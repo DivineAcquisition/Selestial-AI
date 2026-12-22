@@ -375,6 +375,7 @@ describe("the founding host", () => {
     expect(at("/founding")).toEqual(serves(false));
     expect(at("/founding/og.png")).toEqual(serves(false));
     expect(at("/api/founding/status")).toEqual(serves(false));
+    expect(at("/api/recruiter/status")).toEqual(serves(false));
   });
 
   it("sends everything else to the host that serves it, including the one pre-call page", () => {

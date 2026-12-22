@@ -12,6 +12,12 @@ Partner included. See "The $1.00 card check before every plan" below.
 - **What it is:** Autumn plan `recruiter_free`, no price. It is Recruiter in every respect (the app reads it as
   `recruiter`), with **150 Selestial Credits a month** (`RECRUITER_FREE.credits` in `convex/lib/billing/catalog.ts`)
   that reset monthly and never roll over.
+- **15 companies at most** (the Owner's decision of December 22, 2026; `RECRUITER_FREE.places`,
+  `convex/lib/billing/freePlaces.ts`). A place is held when the Owner confirms, claimed for good once Autumn shows the
+  plan, and given back if the start fails or is abandoned for 24 hours. Upgrading or leaving never frees a place.
+  Companies already on the plan count; companies marked `excludeFromCounts` don't. The landing page's counter reads
+  `recruiterOffer.freePlaces` through `/api/recruiter/status`; once full, the page shows the paid offer. Deploy
+  Convex before (or with) the site.
 - **Where it starts:** `/app/recruiter-start`, "Verify card and start free" (`recruiterOffer.startFree`). Since
   December 19, 2026 it is previewed and confirmed like every start, then the card check, then Autumn
   (`offer: "recruiter_free"`; docs/recruiter/14-activation-repairs.md). Since December 18, 2026 it needs

@@ -66,7 +66,7 @@ export const RECRUITER_INTRO = { firstMonthCents: 39_00, plan: "recruiter" as Pl
  * credits, and an upgrade prompt at the cap). Free has no card and no invoice, so it is cancelled at once, never "at
  * the end of the cycle" (Autumn refuses that for a free plan).
  */
-export const RECRUITER_FREE = { plan: "recruiter" as PlanId, credits: 150, offerId: "recruiter-free", version: "2026-12-10.1" } as const;
+export const RECRUITER_FREE = { plan: "recruiter" as PlanId, credits: 150, /** Companies that can ever hold it (freePlaces.ts). */ places: 15, offerId: "recruiter-free", version: "2026-12-10.1" } as const;
 
 /**
  * What a company on Recruiter Free is told when its monthly credits run out, or when it asks for a credit pack. Essentials

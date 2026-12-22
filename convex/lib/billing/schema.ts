@@ -86,6 +86,21 @@ export const messagingControlsValidator = v.object({
 export const storedCardValidator = v.object({ brand: v.string(), last4: v.string(), expMonth: v.number(), expYear: v.number(), checkedAt: v.number() });
 
 export const billingTables = {
+  /** One of the 15 Recruiter Free places (lib/billing/freePlaces.ts): held while a free start is under way, then claimed for good. */
+  recruiterFreePlaces: defineTable({
+    companyId: v.id("companies"),
+    env: envValidator,
+    state: v.union(v.literal("reserved"), v.literal("claimed"), v.literal("released")),
+    intentId: v.optional(v.id("billingIntents")),
+    reservedAt: v.number(),
+    reservedUntil: v.number(),
+    claimedAt: v.optional(v.number()),
+    releasedAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_company_env", ["companyId", "env"])
+    .index("by_env_state", ["env", "state"]),
+
   billingAccounts: defineTable({
     companyId: v.id("companies"),
     env: envValidator,
@@ -149,7 +164,8 @@ export const billingTables = {
     card: v.optional(v.union(v.null(), storedCardValidator)),
   })
     .index("by_company_env", ["companyId", "env"])
-    .index("by_env_customer", ["env", "customerId"]),
+    .index("by_env_customer", ["env", "customerId"])
+    .index("by_env_autumn_plan", ["env", "autumnPlanId"]),
 
   /** One row per piece of AI work: what it was, what it was priced at, and how its charge was settled. */
   aiExecutions: defineTable({

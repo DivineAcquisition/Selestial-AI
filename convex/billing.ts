@@ -20,6 +20,7 @@ import { isUpgrade, OBJECTIVES, PLAN_LIMITS } from "./lib/subscriptions/plans";
 import { assertMaySubscribe, maySubscribe, releaseStates } from "./lib/subscriptions/release";
 import { afterPlanStored } from "./lib/subscriptions/sync";
 import { offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/billing/earlyOffer";
+import { FREE_FULL_WORDS, freePlaceFor, onFreePlanSynced, releaseFreePlace, reserveFreePlace } from "./lib/billing/freePlaces";
 import { returnAllowance } from "./lib/billing/allowance";
 import { HOLD_MS, noteExecution } from "./lib/billing/executions";
 import { changedOfferWords, offerKey, operateOffer, sameOffer } from "./lib/billing/operateOffer";
@@ -333,6 +334,8 @@ export const storeAccount = internalMutation({
       const intro = await onRecruiterSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
       if (intro) await recordEvent(ctx, { companyId: args.companyId, type: `billing.recruiter_intro_${intro}`, actor: { kind: "system" }, subject: { table: "companies", id: args.companyId }, data: { source: "autumn" } });
     }
+    // Recruiter Free: one of its 15 places is claimed for good once Autumn shows the plan active.
+    if (billingState().connected) await onFreePlanSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
     // A Recruiter purchase confirmed late (the Owner closed the tab, or the payment took time): its guided setup opens now.
     await onPlanSynced(ctx, args.companyId, now);
     // Funds arrived (a purchase paid on Stripe's page, an automatic top-up): messages that waited are checked again and sent.
@@ -738,6 +741,11 @@ export const confirmIntent = ownerMutation({
         return null;
       }
     }
+    // The one point where the last of the 15 free places is decided: held here, or refused before anything is attached.
+    if (intent.offer === "recruiter_free" && !(await reserveFreePlace(ctx, { companyId: ctx.companyId, env: intent.env, intentId: intent._id, now: Date.now() }))) {
+      await ctx.db.patch(intent._id, { stage: "failed", problem: FREE_FULL_WORDS, updatedAt: Date.now() });
+      return null;
+    }
     const shown = payingAccount?.card && methodKey(payingAccount.card, Date.now()) !== "none" ? { brand: payingAccount.card.brand, last4: payingAccount.card.last4 } : undefined;
     await ctx.db.patch(intent._id, { stage: "submitting", updatedAt: Date.now(), ...(intent.kind === "top_up" ? { grantBaseline: payingAccount?.credits?.purchased.granted ?? 0 } : {}), ...(shown ? { confirmedMethod: shown } : {}), ...(args.payInForm ? { payInForm: true } : {}) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: `billing.${intent.kind}_confirmed`, actor: byMember(ctx), subject: { table: "billingIntents", id: intent._id }, data: { dueNowCents: intent.preview?.dueNowCents ?? null } });
@@ -909,6 +917,10 @@ export const intentAnswered = internalMutation({
     if (args.stage === "failed" && intent.offer === "recruiter_intro") {
       const intro = await introFor(ctx, intent.companyId, intent.env);
       if (intro?.intentId === intent._id) await releaseIntro(ctx, intro, "The purchase did not go through, so the introductory month was not used.", Date.now());
+    }
+    if (args.stage === "failed" && intent.offer === "recruiter_free") {
+      const place = await freePlaceFor(ctx, intent.companyId, intent.env);
+      if (place?.intentId === intent._id) await releaseFreePlace(ctx, place, Date.now());
     }
     // A Founding Partner activation that billing refused goes back to waiting, so the link can be used again.
     if (args.stage === "failed" && intent.offer === "founding_partner") await activationFailed(ctx, intent, args.problem ?? null);

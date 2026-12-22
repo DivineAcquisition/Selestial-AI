@@ -137,7 +137,6 @@ export const HERO = {
   supporting: "You approve hiring decisions. Messaging and additional usage are billed separately.",
   capabilities: ["Shareable application link", "Applicant tracking", "Automated follow-ups", "Human-approved offers"],
   capabilityNote: "Automatic messages start switched off. You choose which ones run on their own.",
-  book: "Prefer to talk it through first? Book a call",
   video: "Recruiter in two minutes",
   /** The share card's subtitle and note (src/app/recruiter/opengraph-image.tsx). */
   eyebrow: "AI recruiting for cleaning companies",

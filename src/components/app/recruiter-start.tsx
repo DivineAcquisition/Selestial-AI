@@ -43,7 +43,7 @@ const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency
 const day = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
 const WHY_NOT: Record<string, { title: string; body: string }> = {
-  closed: { title: "Online checkout for Recruiter isn’t open yet", body: "Nothing has been charged. Book a call and we’ll set Recruiter up with you; if you already booked a demo, it’s still on." },
+  closed: { title: "Online checkout for Recruiter isn’t open yet", body: "Nothing has been charged. Write to support@selestial.io and we’ll tell you when it opens. If you already booked a demo, it’s still on." },
   used: { title: "This company has already used the introductory month", body: "The $39 first month is once per company." },
   not_new: { title: "The introductory month is for companies new to Recruiter", body: "This company has had Recruiter before, so the $39 first month doesn’t apply." },
 };
@@ -295,9 +295,9 @@ function Body({ companyId, state, owner, busy, cameForFree = false, onStart, onS
     );
   if (cameForFree && !state.freeAvailable && !paidChosen)
     return (
-      <Card title="Recruiter Free isn’t available for this account right now">
-        <p>Nothing has been charged, and nothing will be unless you choose a paid plan. This can happen while Recruiter Free is being switched on, or if this company already had a plan.</p>
-        <p className="text-sm">You can write to support@selestial.io and we’ll sort it out, or look at the paid options.</p>
+      <Card title={state.freeFull ? `All ${state.terms.freePlaces} free places are taken` : "Recruiter Free isn’t available for this account right now"}>
+        <p>Nothing has been charged, and nothing will be unless you choose a paid plan.{state.freeFull ? "" : " This can happen while Recruiter Free is being switched on, or if this company already had a plan."}</p>
+        {state.freeFull ? null : <p className="text-sm">You can write to support@selestial.io and we’ll sort it out, or look at the paid options.</p>}
         <div>
           <Button className="h-11 px-5 text-[15px]" variant="outline" onClick={() => setPaidChosen(true)}>
             See paid options
