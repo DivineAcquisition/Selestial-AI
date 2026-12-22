@@ -156,6 +156,16 @@ const prospectorUnsubscribe = oneClickUnsubscribe({
 http.route({ path: "/prospector/unsubscribe", method: "POST", handler: prospectorUnsubscribe });
 http.route({ path: "/prospector/unsubscribe", method: "GET", handler: prospectorUnsubscribe });
 
+/** A company's marketing email (convex/lib/booking/unsubscribe.ts): the mail program's button POSTs; a browser goes to the page, which asks. */
+const bookingUnsubscribe = oneClickUnsubscribe({
+  post: async (ctx, token) => {
+    await ctx.runMutation(internal.bookingPublic.oneClickUnsubscribe, { token });
+  },
+  page: (token) => `${siteOrigin()}/b/unsubscribe#${token}`,
+});
+http.route({ path: "/booking/unsubscribe", method: "POST", handler: bookingUnsubscribe });
+http.route({ path: "/booking/unsubscribe", method: "GET", handler: bookingUnsubscribe });
+
 /** A Growth email's Unsubscribe (convex/lib/growth/unsubscribe.ts): the mail program's button POSTs; a browser goes to the page. */
 const growthUnsubscribeRoute = oneClickUnsubscribe({
   post: async (ctx, token) => {

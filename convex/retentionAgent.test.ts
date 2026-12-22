@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv } from "../tests/dispatchHarness";
 import { addMember, company, dispatchJob, person, refusal } from "../tests/harness";
-import { careLink, CUSTOMER_PHONE, DAY, flush, HOUR, JOB_START, retentionSetup, textsTo, WEEK } from "../tests/retentionHarness";
+import { careLink, CUSTOMER_PHONE, DAY, flush, HOUR, JOB_START, mailingAddress, retentionSetup, textsTo, WEEK } from "../tests/retentionHarness";
 import { homeSpec, publish } from "../tests/salesHarness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
@@ -458,6 +458,7 @@ describe("relationships at the right level", () => {
     await s.as.mutation(api.customers.update, { companyId: s.companyId, customerId: s.place.customerId, email: "dana@example.com" });
     await s.t.run(async (ctx) => ctx.db.patch(s.place.customerId, { communication: { preferredChannel: "email" } }));
     process.env.EMAIL_PROVIDER = "mock";
+    await mailingAddress(s.t, s.companyId);
     await s.t.run(async (ctx) => {
       const profile = (await ctx.db.query("complianceProfiles").collect()).find((row) => row.companyId === s.companyId)!;
       await ctx.db.patch(profile._id, { messaging: { ...profile.messaging, emailFromAddress: "hello@alpha.example" } });
@@ -488,6 +489,7 @@ describe("relationships at the right level", () => {
     await s.as.mutation(api.customers.update, { companyId: s.companyId, customerId: s.place.customerId, email: "dana@example.com" });
     await s.t.run(async (ctx) => ctx.db.patch(s.place.customerId, { communication: { preferredChannel: "email" } }));
     process.env.EMAIL_PROVIDER = "mock";
+    await mailingAddress(s.t, s.companyId);
     await s.t.run(async (ctx) => {
       const profile = (await ctx.db.query("complianceProfiles").collect()).find((row) => row.companyId === s.companyId)!;
       await ctx.db.patch(profile._id, { messaging: { ...profile.messaging, emailFromAddress: "hello@alpha.example" } });

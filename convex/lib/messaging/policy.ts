@@ -228,6 +228,10 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
     if (permission) return permission;
   }
 
+  // Marketing email must carry the company's postal address in its footer. Checked when it's planned and again as it goes;
+  // nobody else's address ever stands in for a missing one.
+  if (input.channel === "email" && input.category === "marketing" && !(await marketingAddress(ctx, input.companyId))) return no("sender_not_ready", MARKETING_ADDRESS_MISSING);
+
   // Sending hours, on the recipient's own clock (lib/messaging/recipientTime.ts). Selestial's floor: no texts to
   // people outside the company from 9 PM to 8 AM their time. The company's own quiet hours can narrow that further,
   // never widen it. A reply to STOP/HELP/START and something the person asked for themselves go at once. Texts to
@@ -265,6 +269,17 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
     }
   }
   return { ok: true };
+}
+
+export const MARKETING_ADDRESS_MISSING = "Marketing email must show your business mailing address. Add it in Booking › Booking rules, then send this again.";
+
+/** The mailing address the company gave for its email footers, or null. */
+export async function marketingAddress(ctx: Ctx, companyId: Id<"companies">): Promise<string | null> {
+  const row = await ctx.db
+    .query("bookingSettings")
+    .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .first();
+  return row?.profile.mailingAddress?.trim() || null;
 }
 
 async function permissionAnswer(ctx: Ctx, input: PolicyInput, address: string): Promise<PolicyAnswer | null> {

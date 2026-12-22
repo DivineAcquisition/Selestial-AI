@@ -13,6 +13,7 @@ import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { AUTUMN, FOUNDING_PARTNER, isNoChargeAutumnPlan, monthlyCentsOf, planIdFromAutumn } from "./lib/billing/catalog";
+import { SELESTIAL_POSTAL_ADDRESS } from "./lib/email/platformIdentity";
 import { mockEmailOutbox } from "./lib/email/provider";
 import { addMonths, applyGrantReceipt, grantTokenFor, receiptState } from "./lib/foundingPartners/grants";
 import { recurringMonthlyCents } from "./lib/growth/revenue";
@@ -81,6 +82,33 @@ describe("Founding Partners", () => {
   it("counts six calendar months from activation, clamping to the month's last day", () => {
     expect(new Date(addMonths(Date.UTC(2026, 11, 14, 15, 30), 6)).toISOString()).toBe("2027-06-14T15:30:00.000Z");
     expect(new Date(addMonths(Date.UTC(2026, 7, 31, 9), 6)).toISOString()).toBe("2027-02-28T09:00:00.000Z");
+  });
+
+  it("carries Selestial's address and a way to stop, and an address that stopped isn't emailed again", async () => {
+    vi.stubEnv("CONVEX_SITE_URL", "https://actions.selestial.test");
+    const t = start();
+    const { ops } = await invited(t);
+    const [mail] = mockEmailOutbox;
+    expect(mail.text).toContain(SELESTIAL_POSTAL_ADDRESS);
+    expect(mail.text).toContain("Selestial invited Partner Luxe Cleaning");
+    const token = /\/g\/unsubscribe#(\S+)/.exec(mail.text)![1];
+    expect(mail.headers).toMatchObject({ "List-Unsubscribe": expect.stringContaining("/growth/unsubscribe?t="), "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
+    const url = new URL(mail.headers!["List-Unsubscribe"].slice(1, -1));
+    const suppressed = () => t.run(async (ctx) => (await ctx.db.query("growthSuppressions").collect()).map((row) => row.address));
+    // Opening it changes nothing, nor does a changed token.
+    await t.fetch(`${url.pathname}${url.search}`, { method: "GET" });
+    await t.fetch(`${url.pathname}?t=${encodeURIComponent(`${token}x`)}`, { method: "POST" });
+    expect(await suppressed()).toEqual([]);
+    for (let press = 0; press < 2; press += 1) expect((await t.fetch(`${url.pathname}${url.search}`, { method: "POST" })).status).toBeLessThan(300);
+    expect(await suppressed()).toEqual([INVITE.email]);
+    // Another invitation to that address is written down as not sent.
+    mockEmailOutbox.length = 0;
+    const first = (await t.run((ctx) => ctx.db.query("foundingPartnerGrants").collect()))[0];
+    await ops.mutation(api.foundingPartners.revoke, { grantId: first._id, reason: "Sent by mistake." } as never);
+    const again = await ops.mutation(api.foundingPartners.invite, { ...INVITE, confirmVersion: FOUNDING_PARTNER.version });
+    await settle(t);
+    expect(mockEmailOutbox).toHaveLength(0);
+    expect((await grantOf(t, again)).delivery).toMatchObject({ state: "not_sent", problem: expect.stringContaining("asked Selestial to stop") });
   });
 
   it("is invited only by staff with billing rights, after confirming the terms, and emails once with the copy", async () => {

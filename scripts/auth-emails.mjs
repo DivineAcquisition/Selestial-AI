@@ -15,7 +15,8 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 
-import { BRAND, emailLayout, emailText, escapeHtml } from "../convex/lib/email/layout.ts";
+import { BRAND, emailLayout as layout, emailText as plain, escapeHtml } from "../convex/lib/email/layout.ts";
+import { platformClosing } from "../convex/lib/email/platformIdentity.ts";
 
 const API = "https://api.clerk.com/v1";
 const args = process.argv.slice(2);
@@ -31,6 +32,11 @@ function origin(input) {
     return null;
   }
 }
+
+/** Every sign-in email ends with the same help address, policies and sender as Selestial's other email. No opt-out: these are always sent. */
+const closing = platformClosing();
+const emailLayout = (input) => layout({ ...input, closing });
+const emailText = (input) => plain({ ...input, closing });
 
 const paragraph = (text) => `<p style="margin:0 0 16px 0;font-size:15px;line-height:24px;color:${BRAND.text};">${text}</p>`;
 const quiet = (text) => `<p style="margin:0 0 16px 0;font-size:14px;line-height:22px;color:${BRAND.secondary};">${text}</p>`;

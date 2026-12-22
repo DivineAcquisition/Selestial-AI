@@ -10,7 +10,7 @@ import type { MutationCtx } from "./_generated/server";
 import { internalMutation } from "./_generated/server";
 import { publicQuery, serverMutation } from "./lib/builders";
 import { cancelQueued, growthEvent, isSuppressed, setConsent, suppress } from "./lib/growth/records";
-import { growthMessageForToken } from "./lib/growth/unsubscribe";
+import { optOutTarget } from "./lib/growth/unsubscribe";
 
 const INVALID = "This unsubscribe link isn't valid. You can reply \"unsubscribe\" to any of our emails instead.";
 
@@ -18,22 +18,25 @@ const INVALID = "This unsubscribe link isn't valid. You can reply \"unsubscribe\
 export const info = publicQuery({
   args: { token: v.string() },
   handler: async (ctx, args) => {
-    const message = await growthMessageForToken(ctx, args.token);
-    if (!message) return null;
+    const target = await optOutTarget(ctx, args.token);
+    if (!target) return null;
     // Erased at the person's request: the address went, and stays suppressed (lib/growth/dataRights.ts keepSuppressed).
-    if (!message.to) return { off: true };
-    return { off: await isSuppressed(ctx, message.to, "email") };
+    if (!target.address) return { off: true };
+    return { off: await isSuppressed(ctx, target.address, "email") };
   },
 });
 
 async function stop(ctx: MutationCtx, token: string, via: "page" | "one_click"): Promise<{ ok: true } | { ok: false; why: string }> {
-  const message = await growthMessageForToken(ctx, token);
-  if (!message) return { ok: false, why: INVALID };
+  const target = await optOutTarget(ctx, token);
+  if (!target) return { ok: false, why: INVALID };
+  const { address, message } = target;
   // Erased: every address the person was known by is already suppressed, and there is nothing left to change.
-  if (!message.to) return { ok: true };
+  if (!address) return { ok: true };
   // Already done: a second press, or the mail program and the page both, changes nothing.
-  if (await isSuppressed(ctx, message.to, "email")) return { ok: true };
-  await suppress(ctx, message.to, "email", via === "one_click" ? "Unsubscribed with the mail program's button" : "Unsubscribed from the link in a Growth email", message.prospectId);
+  if (await isSuppressed(ctx, address, "email")) return { ok: true };
+  await suppress(ctx, address, "email", via === "one_click" ? "Unsubscribed with the mail program's button" : message ? "Unsubscribed from the link in a Growth email" : "Unsubscribed from the link in a Founding Partner invitation", message?.prospectId);
+  // An invitation has no prospect: the address on the list is what stops the next one.
+  if (!message) return { ok: true };
   await setConsent(ctx, message.prospectId, "email", "revoked", { source: "unsubscribe_link", note: via === "one_click" ? "Pressed Unsubscribe in their mail program" : "Used the unsubscribe link in a Growth email", messageId: message._id });
   await cancelQueued(ctx, message.prospectId, "They unsubscribed from Growth email", "email");
   await growthEvent(ctx, { key: `email_unsubscribed:${message.prospectId}`, kind: "email_unsubscribed", phase: "execution", prospectId: message.prospectId, ref: { table: "growthMessages", id: message._id }, words: "Unsubscribed from Growth email" });

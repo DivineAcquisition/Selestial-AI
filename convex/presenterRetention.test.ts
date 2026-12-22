@@ -98,7 +98,7 @@ describe("the Retention scenario", () => {
     expect(toHer).toHaveLength(1);
     expect(toHer[0]).toMatchObject({ channel: "sms", purpose: "feedback_request" });
     expect(toHer[0].body).toContain("/c/care/");
-    for (const row of outbox) expect(row.body).not.toMatch(/https:\/\/(app\.|link\.)?selestial\.io/);
+    for (const row of outbox) expect(row.body).not.toMatch(/https:\/\/(app\.|link\.)?selestial\.io(?!\/(privacy|terms)\b)/);
     expect(after.consent.some((row) => (row as { recipient?: { id?: string } }).recipient?.id === customerId)).toBe(true);
     await t.run(async (ctx) => {
       const messages = (await ctx.db.query("messages").collect()).filter((row) => row.companyId === made.companyId);

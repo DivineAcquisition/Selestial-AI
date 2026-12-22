@@ -1,7 +1,7 @@
 /**
  * Selestial's email kit: the pieces every email is built from, for mail programs (docs/email/01-design.md).
  *
- * Pure: no imports, nothing only Convex or only Node has, so functions, tests, a script and the preview
+ * Pure: it imports only Selestial's own identity (platformIdentity.ts), nothing only Convex or only Node has, so functions, tests, a script and the preview
  * gallery all render the same thing. Every block returns its HTML and its plain-text twin together, so the
  * text version can never drift from what the HTML says.
  *
@@ -10,6 +10,8 @@
  * palette for the clients that honour it. No scripts, no web fonts, no tracking pixels, no progress bars.
  * Every value passed in is escaped here; nothing a caller passes can add markup.
  */
+
+import { PLATFORM_HELP, PLATFORM_POLICIES, platformSenderLine } from "./platformIdentity";
 
 // ── Tokens ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -133,7 +135,7 @@ export function facts(rows: { label: string; value: string | null | undefined }[
     .map(
       (r, i) => `<tr>
         <td valign="top" style="padding:${i ? 10 : 0}px 16px 0 0;width:38%;font-family:${FONT};font-size:14px;line-height:20px;color:${TOKENS.secondary};" class="sx-sub">${escapeHtml(r.label)}</td>
-        <td valign="top" style="padding:${i ? 10 : 0}px 0 0 0;font-family:${FONT};font-size:14px;line-height:20px;font-weight:600;color:${TOKENS.text};" class="sx-text">${escapeHtml(r.value!)}</td>
+        <td valign="top" style="padding:${i ? 10 : 0}px 0 0 0;font-family:${FONT};font-size:14px;line-height:20px;font-weight:600;color:${TOKENS.text};overflow-wrap:anywhere;word-break:break-word;" class="sx-text">${escapeHtml(r.value!)}</td>
       </tr>`,
     )
     .join("");
@@ -157,7 +159,7 @@ export function action(input: { label: string; url: string; accent?: string | nu
   // For a link that matters on its own (an invitation), the address is also written out, for a mail
   // program that won't show the button.
   const address = input.showAddress
-    ? `<tr><td style="padding:12px 0 0 0;font-family:${FONT};font-size:13px;line-height:20px;color:${TOKENS.secondary};word-break:break-all;" class="sx-sub">If the button doesn't work, copy this address into your browser:<br><a href="${escapeHtml(url)}" target="_blank" style="color:${TOKENS.violetDeep};text-decoration:underline;" class="sx-link">${escapeHtml(url)}</a></td></tr>`
+    ? `<tr><td style="padding:12px 0 0 0;font-family:${FONT};font-size:13px;line-height:20px;color:${TOKENS.secondary};overflow-wrap:anywhere;word-break:break-word;" class="sx-sub">If the button doesn't work, copy this address into your browser:<br><a href="${escapeHtml(url)}" target="_blank" style="color:${TOKENS.violetDeep};text-decoration:underline;" class="sx-link">${escapeHtml(url)}</a></td></tr>`
     : "";
   return {
     html: `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td>
@@ -286,7 +288,7 @@ export type Identity =
    */
   | { kind: "platform"; markUrl?: string | null }
   /** A cleaning company writing to its customers, applicants or cleaners. */
-  | { kind: "company"; name: string; logoUrl?: string | null; accent?: string | null; viaSelestial: boolean; address?: string | null };
+  | { kind: "company"; name: string; logoUrl?: string | null; accent?: string | null; viaSelestial: boolean; address?: string | null; /** The company's own help address and privacy page, when it has them. */ supportEmail?: string | null; privacyUrl?: string | null };
 
 export type Footer = {
   /** Why this person got it: "You're getting this because you're the Owner of Sparkle Cleaning." */
@@ -317,20 +319,43 @@ function header(identity: Identity): Block {
   };
 }
 
-function footer(identity: Identity, f: Footer): Block {
-  const links = [
-    webAddress(f.preferencesUrl) ? `<a href="${escapeHtml(f.preferencesUrl!)}" target="_blank" style="color:${TOKENS.secondary};text-decoration:underline;" class="sx-sub">Notification settings</a>` : null,
-    webAddress(f.unsubscribeUrl) ? `<a href="${escapeHtml(f.unsubscribeUrl!)}" target="_blank" style="color:${TOKENS.secondary};text-decoration:underline;" class="sx-sub">Unsubscribe</a>` : null,
-  ].filter(Boolean);
-  const sender =
-    identity.kind === "platform"
-      ? "Selestial · Software for cleaning companies"
-      : `${oneLine(identity.name)}${identity.viaSelestial ? " · sent via Selestial" : ""}${identity.address ? ` · ${oneLine(identity.address)}` : ""}`;
+/** What the footer says, once, for both versions: the HTML and the plain text are written from these same lines. */
+function footerParts(identity: Identity, f: Footer): { reason: string; help: string | null; links: { label: string; url: string }[]; sender: string } {
+  const platform = identity.kind === "platform";
+  // Selestial's public pages stay linked even when the signed-in app's address isn't known. A company's email never
+  // carries Selestial's help address or policies: only its own, and only the ones it has.
+  const candidates = [
+    { label: "Notification settings", url: webAddress(f.preferencesUrl) },
+    { label: "Unsubscribe", url: webAddress(f.unsubscribeUrl) },
+    ...(platform ? PLATFORM_POLICIES : [{ label: "Privacy policy", url: webAddress(identity.privacyUrl) }]),
+  ];
+  const support = platform ? null : oneLine(identity.supportEmail ?? "");
   return {
-    html: `<p style="margin:0;font-family:${FONT};font-size:12px;line-height:18px;color:${TOKENS.secondary};" class="sx-sub">${escapeHtml(f.reason)}</p>
-      ${links.length ? `<p style="margin:8px 0 0 0;font-family:${FONT};font-size:12px;line-height:18px;color:${TOKENS.secondary};" class="sx-sub">${links.join(" &nbsp;·&nbsp; ")}</p>` : ""}
-      <p style="margin:8px 0 0 0;font-family:${FONT};font-size:12px;line-height:18px;color:${TOKENS.muted};">${escapeHtml(sender)}</p>`,
-    text: [f.reason, webAddress(f.preferencesUrl) ? `Notification settings: ${f.preferencesUrl}` : null, webAddress(f.unsubscribeUrl) ? `Unsubscribe: ${f.unsubscribeUrl}` : null, sender].filter(Boolean).join("\n"),
+    reason: oneLine(f.reason),
+    help: platform ? PLATFORM_HELP : support && /^[^\s@<>"]+@[^\s@<>"]+$/.test(support) ? `Questions? Contact ${support}.` : null,
+    links: candidates.filter((c): c is { label: string; url: string } => c.url !== null),
+    sender: platform ? platformSenderLine() : `${oneLine(identity.name)}${identity.viaSelestial ? " · sent via Selestial" : ""}${identity.address ? ` · ${oneLine(identity.address)}` : ""}`,
+  };
+}
+
+/** The footer as plain text, for a message that goes without the frame (a company's own Gmail or HighLevel). */
+export function footerText(identity: Identity, f: Footer): string {
+  const { reason, help, links, sender } = footerParts(identity, f);
+  return [reason, help, ...links.map((l) => `${l.label}: ${l.url}`), sender].filter(Boolean).join("\n");
+}
+
+function footer(identity: Identity, f: Footer): Block {
+  const { reason, help, links, sender } = footerParts(identity, f);
+  const style = `font-family:${FONT};font-size:12px;line-height:18px;color:${TOKENS.secondary};overflow-wrap:anywhere;word-break:break-word;`;
+  const anchors = links.map((l) => `<a href="${escapeHtml(l.url)}" target="_blank" style="color:${TOKENS.secondary};text-decoration:underline;" class="sx-sub">${l.label}</a>`);
+  return {
+    html: [
+      `<p style="margin:0;${style}" class="sx-sub">${escapeHtml(reason)}</p>`,
+      help ? `<p style="margin:6px 0 0;${style}" class="sx-sub">${escapeHtml(help)}</p>` : "",
+      anchors.length ? `<p style="margin:8px 0 0;${style}" class="sx-sub">${anchors.join(" &nbsp;·&nbsp; ")}</p>` : "",
+      `<p style="margin:8px 0 0;${style}" class="sx-sub">${escapeHtml(sender)}</p>`,
+    ].join(""),
+    text: footerText(identity, f),
   };
 }
 

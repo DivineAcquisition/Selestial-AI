@@ -10,7 +10,7 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { unsubscribeUrl } from "./lib/booking/unsubscribe";
+import { marketingControls } from "./lib/booking/unsubscribe";
 import { internalAction, internalMutation, type ActionCtx, type MutationCtx } from "./_generated/server";
 import { conversationAt, ensureConversation, highlevelEmailRoute, smsRouteFor } from "./lib/quo/route";
 import { sendThroughHighLevel } from "./lib/highlevel/send";
@@ -34,7 +34,7 @@ import { checkSend } from "./lib/messaging/policy";
 import { emailProvider, noticeEmailProvider } from "./lib/messaging/email";
 import { continuesManaged, countSend, resolveManagedFrom, type ManagedFrom } from "./lib/email/managed";
 import { MANAGED_TAKEN_OVER, MANAGED_WAITING, recordManagedOutcome, threadHeaders } from "./lib/email/managedSend";
-import { companyEmail } from "./lib/messaging/companyMail";
+import { companyEmail, withMarketingFooter } from "./lib/messaging/companyMail";
 import { composeNotice } from "./lib/notify/compose";
 import { suppressAfterProblem } from "./lib/notify/delivery";
 import { accessToken, googleApp, rawMessage, replySubject, sendFromGmail, threadReplyHeaders } from "./lib/recruiter/gmail";
@@ -455,22 +455,27 @@ export const claim = internalMutation({
       return null;
     }
     if (billed.kind === "reserve") body = billed.body;
-    // Marketing email always carries a working way to stop it (platform review P4-029: a Retention return offer went
-    // with none). The booking reminder writes its own; anything else gets one here, or does not go.
-    if (channel === "email" && message.purpose !== "booking_recovery" && (await isMarketing(ctx, message._id))) {
-      const url = await unsubscribeUrl(message._id);
-      if (!url) {
-        await ctx.db.patch(message._id, { status: "not_sent", problem: "Unsubscribe links aren't set up on this deployment, so the marketing email wasn't sent." });
-        await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose } });
+    // Marketing email always carries a working way to stop it (platform review P4-029) and the company's mailing address,
+    // which the sending policy above has already required. What makes it marketing is its recorded intent, never its words.
+    let optOut: Awaited<ReturnType<typeof marketingControls>> = null;
+    if (channel === "email" && (message.purpose === "booking_recovery" || sendIntent.category === "marketing")) {
+      optOut = await marketingControls(message._id);
+      if (!optOut) {
+        const problem = "Unsubscribe links aren't set up on this deployment, so the marketing email wasn't sent.";
+        // Refused while checking with the provider: still not known whether the first attempt went, so it stays unconfirmed.
+        if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${problem}`);
         if (billed.kind === "reserve") await releaseCharge(ctx, billed.chargeId, "The email could not be prepared, so it was not sent.");
+        await ctx.db.patch(message._id, { status: "not_sent", problem });
+        await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose } });
         return null;
       }
-      body = `${body}\n\nStop marketing email from ${fromName || "us"}: ${url}`;
+      // From the company's own Gmail or HighLevel there is no frame, so the footer follows the words.
+      if (via || hlEmail) body = await withMarketingFooter(ctx, message, body, optOut.pageUrl);
     }
     // Email through Selestial's shared sender goes as "{Company} via Selestial", in the company's frame.
     let email: { from: string; html: string; text: string; headers: Record<string, string>; verifiedCustomDomain?: string } | null = null;
     if (channel === "email" && !via && !hlEmail) {
-      const framed = await companyEmail(ctx, message, { fromName, text: body, ...(managed ? { from: managed.from } : {}) });
+      const framed = await companyEmail(ctx, message, { fromName, text: body, ...(managed ? { from: managed.from } : {}), ...(optOut ? { unsubscribeUrl: optOut.pageUrl } : {}) });
       if (!framed.ok) {
         // Refused while checking with the provider: still not known whether the first attempt went, so it stays unconfirmed.
         if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${framed.problem}`);
@@ -480,7 +485,7 @@ export const claim = internalMutation({
         if (billed.kind === "reserve") await releaseCharge(ctx, billed.chargeId, "The email could not be prepared, so it was not sent.");
         return null;
       }
-      email = { from: framed.from, html: framed.html, text: framed.text, headers: managed?.thread ? threadHeaders(managed.thread) : {}, ...(managed?.customDomain ? { verifiedCustomDomain: managed.customDomain } : {}) };
+      email = { from: framed.from, html: framed.html, text: framed.text, headers: { ...(managed?.thread ? threadHeaders(managed.thread) : {}), ...(optOut?.headers ?? {}) }, ...(managed?.customDomain ? { verifiedCustomDomain: managed.customDomain } : {}) };
     }
     // A check with the provider replays the first attempt under the same key. Telnyx answers a different body
     // under that key with 422, so a text that would now read differently (a link reissued, a name changed) is
@@ -515,7 +520,7 @@ export const claim = internalMutation({
       if (billed.kind === "reserve") await releaseCharge(ctx, billed.chargeId, "The photo could not be sent, so the text was not sent.");
       return null;
     }
-    return { to: message.to, from, messagingProfileId, body, attempt, channel, mediaUrls, subject: message.subject ?? "", replyTo: (managed ? managed.replyTo : message.replyTo) ?? "", fromName, via, email, threadId, notice: false, billing: billed.kind === "reserve" ? { chargeId: billed.chargeId, needsLock: billed.needsLock } : null, quo: quo ? { connectionId: quo.connectionId, senderId: quo.senderId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null, highlevel: hl ? { connectionId: hl.connectionId, contactId: hl.contactId, conversationId: hl.conversationId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : hlEmail ? { ...hlEmail, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null };
+    return { to: message.to, from, messagingProfileId, body, attempt, channel, mediaUrls, subject: message.subject ?? "", replyTo: (managed ? managed.replyTo : message.replyTo) ?? "", fromName, via, email, threadId, listHeaders: optOut?.headers ?? {}, notice: false, billing: billed.kind === "reserve" ? { chargeId: billed.chargeId, needsLock: billed.needsLock } : null, quo: quo ? { connectionId: quo.connectionId, senderId: quo.senderId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null, highlevel: hl ? { connectionId: hl.connectionId, contactId: hl.contactId, conversationId: hl.conversationId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : hlEmail ? { ...hlEmail, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null };
   },
 });
 
@@ -552,6 +557,7 @@ async function claimNotice(ctx: MutationCtx, message: Doc<"messages">) {
     replyTo: composed.replyTo ?? "",
     fromName: "",
     via: null,
+    listHeaders: {} as Record<string, string>,
     email: { from: composed.from, html: composed.email.html, text: composed.email.text, headers: composed.headers },
     threadId: null,
     notice: true,
@@ -681,7 +687,7 @@ async function sendThroughMailbox(
   ctx: ActionCtx,
   messageId: Id<"messages">,
   via: { connectionId: Id<"mailboxConnections">; address: string },
-  claimed: { to: string; body: string; subject: string; replyTo: string; fromName: string; threadId: string | null },
+  claimed: { to: string; body: string; subject: string; replyTo: string; fromName: string; threadId: string | null; listHeaders: Record<string, string> },
 ): Promise<{ ok: true; providerMessageId: string; delivered: boolean } | { ok: false; retryable: boolean; problem: string; waitForInbox?: boolean }> {
   const app = googleApp();
   const credential = await ctx.runQuery(internal.recruiterMailbox.credentialFor, { connectionId: via.connectionId });
@@ -709,7 +715,7 @@ async function sendThroughMailbox(
     }
   }
   const subject = reply?.subject ? replySubject(reply.subject) : claimed.subject;
-  const raw = rawMessage({ from: via.address, fromName: claimed.fromName, to: claimed.to, replyTo: claimed.replyTo || undefined, subject, text: claimed.body, messageId, inReplyTo: reply?.inReplyTo, references: reply?.references });
+  const raw = rawMessage({ from: via.address, fromName: claimed.fromName, to: claimed.to, replyTo: claimed.replyTo || undefined, subject, text: claimed.body, messageId, inReplyTo: reply?.inReplyTo, references: reply?.references, headers: claimed.listHeaders });
   const result = await sendFromGmail({ token, raw, threadId: reply ? claimed.threadId! : undefined });
   if (!result.ok && result.problem.startsWith("The company's mailbox no longer")) {
     await ctx.runMutation(internal.recruiterMailbox.sendRefused, { connectionId: via.connectionId });
@@ -1014,13 +1020,4 @@ async function interviewChanged(ctx: MutationCtx, dedupeKey: string | undefined)
   const interview = interviewId ? await ctx.db.get(interviewId) : null;
   if (!interview || interview.status !== "confirmed" || interview.startsAt !== Number(match[3])) return `The interview time was cancelled or changed after this ${match[1] === "confirm" ? "confirmation" : "reminder"} was planned.`;
   return null;
-}
-
-/** Whether this message was sent as marketing (what its send intent recorded). */
-async function isMarketing(ctx: MutationCtx, messageId: Id<"messages">): Promise<boolean> {
-  const intent = await ctx.db
-    .query("sendIntents")
-    .withIndex("by_message", (q) => q.eq("messageId", messageId))
-    .first();
-  return intent?.category === "marketing";
 }

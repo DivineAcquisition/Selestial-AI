@@ -285,7 +285,7 @@ export const PREVIEWS: readonly Preview[] = [
         recruiterPath: "/app/agents/recruiter?company=sample-company",
         finished: true,
         inboxConnected: false,
-        because: "you started this Recruiter setup (sent once when it finishes, and again only when you ask)",
+        reason: `You're receiving this because you set up Recruiter for Sparkle & Shine Cleaning.`,
       }),
   },
 ];

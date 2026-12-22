@@ -158,8 +158,9 @@ stop: reply "unsubscribe", or the signed link to `/g/unsubscribe#<token>`. It al
 The link page changes nothing until the person presses the button, and shows nothing about them. Either way the
 address is suppressed, email consent is revoked (`unsubscribe_link`), queued Growth email to them is cancelled, and
 no Growth email reaches the address again. The footer is added at sending; the conversation keeps only what was
-written. The token is signed with `ACTION_LINK_SECRET` for this purpose alone; without it, the footer still gives the
-address and the reply-to-stop line.
+written. The footer also gives a reason taken from the recorded source, the support address and the policies. The token
+is signed with `ACTION_LINK_SECRET` for this purpose alone; without it, Growth email isn't sent. The rule for new live
+journeys, and the rest of the footer rules, are in `docs/email/07-footers.md`.
 
 ## Inbound routing
 

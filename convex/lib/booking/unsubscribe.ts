@@ -1,5 +1,5 @@
 /**
- * The unsubscribe link in a "finish your booking" reminder (marketing email). The token names the message
+ * The unsubscribe link in a company's marketing email: a "finish your booking" reminder, a return offer. The token names the message
  * it came in, `<message id>.<signature>`, signed with ACTION_LINK_SECRET under words of its own so it can
  * never open a booking, a pay page or a cleaner's link. It travels in the address's fragment
  * (`/b/unsubscribe#<token>`), so it never reaches a server log. All it can do is take the address that
@@ -33,9 +33,19 @@ function same(a: string, b: string): boolean {
 
 export const unsubscribeLinksConfigured = () => secret() !== null;
 
-export async function unsubscribeUrl(messageId: Id<"messages">): Promise<string | null> {
+/**
+ * What every marketing email from a company carries: the page that stops it, and the headers that give a mail program
+ * its own Unsubscribe button (RFC 8058). The page asks first; only a POST to the header's address acts by itself.
+ */
+export async function marketingControls(messageId: Id<"messages">): Promise<{ pageUrl: string; headers: Record<string, string> } | null> {
   const key = secret();
-  return key ? `${siteOrigin()}/b/unsubscribe#${messageId}.${await sign(messageId, key)}` : null;
+  if (!key) return null;
+  const token = `${messageId}.${await sign(messageId, key)}`;
+  const site = process.env.CONVEX_SITE_URL?.trim().replace(/\/+$/, "");
+  return {
+    pageUrl: `${siteOrigin()}/b/unsubscribe#${token}`,
+    headers: site && /^https:\/\//.test(site) ? { "List-Unsubscribe": `<${site}/booking/unsubscribe?t=${encodeURIComponent(token)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : {},
+  };
 }
 
 /** The marketing message a token names, or null for anything else (a wrong signature, another kind of message). */

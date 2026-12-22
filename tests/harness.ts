@@ -5,6 +5,8 @@ import type { FunctionReference } from "convex/server";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
+import { SELESTIAL_POSTAL_ADDRESS } from "../convex/lib/email/platformIdentity";
+import { SEED } from "../convex/lib/trust/seed";
 import { currentVersion } from "../convex/lib/trust/documents";
 
 const modules = import.meta.glob(["../convex/**/*.ts", "!../convex/**/*.test.ts"]);
@@ -280,4 +282,15 @@ export async function dispatchJob(
 /** A Selestial staff admin holding these granted capabilities (convex/lib/support/catalog.ts), as an admin would grant them. */
 export async function staffWith(t: T, identity: { subject: string; email: string; name: string }, capabilities: ("billing.adjust" | "communications.send" | "records.destroy" | "outbound.suspend")[]) {
   await t.run((ctx) => ctx.db.insert("staff", { userId: identity.subject, email: identity.email.toLowerCase(), name: identity.name, role: "admin", status: "active", addedAt: Date.now(), addedBy: "console", capabilities }));
+}
+
+/**
+ * What live Growth email needs: the verified trust record gives the same mailing address Growth email shows
+ * (convex/lib/growth/address.ts). The test sets ACTION_LINK_SECRET itself when it expects email to go.
+ */
+export async function readyForGrowthEmail(t: T): Promise<void> {
+  await t.run(async (ctx) => {
+    if (await ctx.db.query("trustSettings").first()) return;
+    await ctx.db.insert("trustSettings", { key: "public", ...SEED.settings, mailingAddress: SELESTIAL_POSTAL_ADDRESS, updatedAt: Date.now(), updatedBy: "test" });
+  });
 }

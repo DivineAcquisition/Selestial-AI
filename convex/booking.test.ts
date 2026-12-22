@@ -500,14 +500,16 @@ describe("a residential booking with no payment", () => {
       expect(sent).toMatchObject({ status: "queued" });
       const messages = await s.t.run(async (ctx) => ctx.db.query("messages").collect().then((rows) => rows.filter((m) => m.purpose !== "member_notice")));
       expect(messages.filter((m) => m.purpose === "booking_recovery" && m.status !== "not_sent")).toHaveLength(1);
-      expect(messages.find((m) => m.customerId === leeId)!.body).toContain("Alpha Cleaning, 100 Congress Ave, Austin, TX 78701");
+      // The stored body is only the letter: the address and the way to stop are Selestial's to add, as it goes.
+      expect(messages.find((m) => m.customerId === leeId)!.body).not.toMatch(/unsubscribe|Congress Ave/i);
 
       // What arrives has a working unsubscribe link (in the fragment), and the stored message never holds it.
       mockEmails.length = 0;
       await settle(s.t);
       const delivered = mockEmails.find((m) => m.to === "lee@example.com")!;
       const link = /https:\/\/link\.selestial\.test\/b\/unsubscribe#(\S+)/.exec(delivered.text)![1];
-      expect((await s.t.run(async (ctx) => ctx.db.query("messages").collect().then((rows) => rows.filter((m) => m.purpose !== "member_notice")))).find((m) => m.customerId === leeId)!.body).toContain("{unsubscribe}");
+      expect(delivered.text.match(/100 Congress Ave/g)).toHaveLength(1);
+      expect(JSON.stringify(await s.t.run(async (ctx) => ctx.db.query("messages").collect()))).not.toContain(link);
       expect(await s.t.query(api.bookingPublic.unsubscribeInfo, { token: link })).toEqual({ company: "Alpha Cleaning", done: false });
       expect(await s.t.query(api.bookingPublic.unsubscribeInfo, { token: `${link}x` })).toBeNull();
       expect(await refusal(s.t.mutation(api.bookingPublic.unsubscribe, { secret: "wrong-secret-value-wrong-secret-value", token: link } as never))).toBeTruthy();

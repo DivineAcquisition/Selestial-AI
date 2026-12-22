@@ -6,6 +6,7 @@
  * decides; nothing is approved, accepted or changed by opening a link.
  */
 import { action, agentStatus, alert, checklist, digestSection, divider, eyebrow, facts, illustration, lead, oneLine, paragraph, renderEmail, stats, textLink, title, type Block } from "../kit";
+import { PLATFORM } from "../platformIdentity";
 import { AGENT_FACES, appLink, count, dayOf, emailAssets, firstName, listWords, memberFooter, money, timeOf, when, type AgentId, type Email, type EmailArt, type MemberRole } from "./shared";
 
 type Recipient = { origin?: string | null; companyName: string; timezone?: string; role: MemberRole; unsubscribeUrl?: string | null };
@@ -87,7 +88,7 @@ export function securityEmail(input: Recipient & { change: SecurityChange; byNam
       lead(words.body),
       facts([...words.rows, { label: "Changed by", value: by }, { label: "When", value: when(input.at, input.timezone) }]),
       expected
-        ? alert({ tone: "warning", title: "Didn't expect this?", steps: ["Open Selestial and check who has access.", "Remove anyone you don't recognize, and change your password.", "Reply to this email and our team will help."] })
+        ? alert({ tone: "warning", title: "Didn't expect this?", steps: ["Open Selestial and check who has access.", "Remove anyone you don't recognize, and change your password.", `Write to ${PLATFORM.supportEmail} and our team will help.`] })
         : { html: "", text: "" },
       action({ label: words.button, url: appLink(input.origin, words.path) ?? "" }),
     ],
@@ -347,6 +348,8 @@ export function alertEmail(input: Recipient & {
   button: { label: string; path: string };
   essential?: boolean;
   because?: string;
+  /** The whole reason, when it isn't about the person's role (memberFooter). */
+  reason?: string;
   /** An illustration above the heading, for the notices that have one. */
   art?: EmailArt;
 }): Email {
@@ -363,7 +366,7 @@ export function alertEmail(input: Recipient & {
       input.note ? alert({ tone: input.tone, title: input.note }) : { html: "", text: "" },
       action({ label: input.button.label, url: appLink(input.origin, input.button.path) ?? "" }),
     ],
-    footer: memberFooter({ ...input, essential: input.essential, because: input.because }),
+    footer: memberFooter({ ...input, essential: input.essential, because: input.because, footerReason: input.reason }),
   });
 }
 
@@ -387,7 +390,8 @@ export function recruiterReadyEmail(input: Recipient & {
   recruiterPath: string;
   finished: boolean;
   inboxConnected: boolean;
-  because: string;
+  /** Why this person got it, as a whole sentence: they set Recruiter up, or a teammate did. */
+  reason: string;
 }): Email {
   const doc = input.document;
   return finish({
@@ -408,7 +412,7 @@ export function recruiterReadyEmail(input: Recipient & {
       input.applicationUrl ? textLink({ label: "Open Recruiter", url: appLink(input.origin, input.recruiterPath) ?? "" }) : { html: "", text: "" },
       alert({ tone: "info", title: "Nothing was sent to applicants, and nothing is approved or signed. Recruiter asks you before it sends anything unless you chose otherwise." }),
     ],
-    footer: memberFooter({ ...input, because: input.because }),
+    footer: memberFooter({ ...input, footerReason: input.reason }),
   });
 }
 

@@ -133,21 +133,32 @@ function Identity({ view }: { view: Overview }) {
 // ── Branding, signature and preview ─────────────────────────────────────────────────────────────
 
 function Preview() {
-  const { companyId } = useCompany();
+  const { companyId, role } = useCompany();
+  const owner = role === "owner";
+  const [kind, setKind] = useState<"service" | "marketing">("service");
   const [team, setTeam] = useState<Team>("hiring");
   const [size, setSize] = useState<"desktop" | "mobile">("desktop");
-  const view = useQuery(api.managedEmail.preview, { companyId, team });
+  const view = useQuery(api.managedEmail.preview, { companyId, team: kind === "marketing" ? "team" : team, kind });
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline">Sample</Badge>
-        <div role="group" aria-label="Which email" className="flex gap-1">
-          {(["hiring", "team"] as const).map((value) => (
-            <Button key={value} size="xs" variant={team === value ? "secondary" : "ghost"} aria-pressed={team === value} onClick={() => setTeam(value)}>
-              {value === "hiring" ? "To an applicant" : "To a customer"}
+        <div role="group" aria-label="Kind of email" className="flex gap-1">
+          {(["service", "marketing"] as const).map((value) => (
+            <Button key={value} size="xs" variant={kind === value ? "secondary" : "ghost"} aria-pressed={kind === value} onClick={() => setKind(value)}>
+              {value === "service" ? "Service email" : "Marketing email"}
             </Button>
           ))}
         </div>
+        {kind === "service" ? (
+          <div role="group" aria-label="Which email" className="flex gap-1">
+            {(["hiring", "team"] as const).map((value) => (
+              <Button key={value} size="xs" variant={team === value ? "secondary" : "ghost"} aria-pressed={team === value} onClick={() => setTeam(value)}>
+                {value === "hiring" ? "To an applicant" : "To a customer"}
+              </Button>
+            ))}
+          </div>
+        ) : null}
         <div role="group" aria-label="Screen size" className="flex gap-1">
           {(["desktop", "mobile"] as const).map((value) => (
             <Button key={value} size="xs" variant={size === value ? "secondary" : "ghost"} aria-pressed={size === value} onClick={() => setSize(value)}>
@@ -176,7 +187,25 @@ function Preview() {
           </dl>
           {/* The email's own HTML, isolated: no scripts, no same-origin access. */}
           <iframe title="Sample email" sandbox="" srcDoc={view.html} className={cn("h-[420px] rounded-lg border border-border bg-white", size === "mobile" ? "mx-auto w-[375px] max-w-full" : "w-full")} />
-          <p className="text-xs text-muted-foreground">A sample with made-up names. Real emails use the words your agents or your team write.</p>
+          <p className="text-xs text-muted-foreground">
+            A sample with made-up names. Real emails use the words your agents or your team write. {kind === "marketing" ? "Marketing email goes only to people who agreed to it, and always has your mailing address and a way to stop." : "Selestial adds the footer; nobody can edit it out."}
+          </p>
+          {view.missing.length ? (
+            <ul className="grid gap-1.5 text-xs" aria-label="Missing details">
+              {view.missing.map((row) => (
+                <li key={row.key} className={row.required ? "text-warning-foreground" : "text-muted-foreground"}>
+                  {row.words}{" "}
+                  {owner ? (
+                    <Link href={row.href} className="font-medium text-strong underline underline-offset-2">
+                      Open booking rules
+                    </Link>
+                  ) : (
+                    "Your company's Owner can add it."
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       )}
     </div>

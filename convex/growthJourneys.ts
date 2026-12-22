@@ -20,6 +20,7 @@ import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/
 import { staffMutation, staffQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { appOrigin } from "./lib/invitations";
+import { promotionalAddressProblem } from "./lib/growth/address";
 import { CONDITIONS, CUSTOMER_TRIGGERS, MERGE_FIELDS, TEMPLATES, TRIGGER_WORDS, failedCondition, firstName, render, validateSteps, type Step } from "./lib/growth/journeys";
 import { checkSend, queueMessage } from "./lib/growth/outbound";
 import { audit, cancelJourneyQueued, conversationOf, ensureConversation, growthSettings, openTask } from "./lib/growth/records";
@@ -378,6 +379,14 @@ export const publish = staffMutation({
     if (!j) throw userError("That journey no longer exists.");
     const problems = validateSteps(j.draft, STAGE_KEYS);
     if (problems.length) throw userError(`Fix before publishing: ${problems[0]}`);
+    if (j.mode === "live" && sendsEmail(j.draft)) {
+      // Editing email a live journey already sends carries on; adding email to one that sent none is new promotional email.
+      const live = await ctx.db
+        .query("growthJourneyVersions")
+        .withIndex("by_journey", (q) => q.eq("journeyId", j._id).eq("version", j.publishedVersion ?? 0))
+        .first();
+      if (!live || !sendsEmail(live.steps)) await requirePromotionalAddress(ctx);
+    }
     const version = (j.publishedVersion ?? 0) + 1;
     const now = Date.now();
     await ctx.db.insert("growthJourneyVersions", { journeyId: j._id, version, steps: j.draft, publishedBy: ctx.staff._id, publishedAt: now, ...(args.note?.trim() ? { note: args.note.trim().slice(0, 200) } : {}) });
@@ -411,6 +420,13 @@ export const publish = staffMutation({
   },
 });
 
+const sendsEmail = (steps: Doc<"growthJourneyVersions">["steps"]) => steps.some((step) => step.kind === "message" && step.channel === "email");
+
+async function requirePromotionalAddress(ctx: MutationCtx): Promise<void> {
+  const problem = await promotionalAddressProblem(ctx);
+  if (problem) throw userError(problem);
+}
+
 /** Turns a published journey off, to dry run, or live. Live sends only while Growth automation is also live. */
 export const setMode = staffMutation({
   capability: "growth.publish",
@@ -419,6 +435,13 @@ export const setMode = staffMutation({
     const j = await ctx.db.get(args.journeyId);
     if (!j) throw userError("That journey no longer exists.");
     if (args.mode !== "off" && j.publishedVersion === undefined) throw userError("Publish the journey first.");
+    if (args.mode === "live" && j.mode !== "live") {
+      const version = await ctx.db
+        .query("growthJourneyVersions")
+        .withIndex("by_journey", (q) => q.eq("journeyId", j._id).eq("version", j.publishedVersion!))
+        .first();
+      if (version && sendsEmail(version.steps)) await requirePromotionalAddress(ctx);
+    }
     await ctx.db.patch(j._id, { mode: args.mode, updatedBy: ctx.staff._id, updatedAt: Date.now() });
     // What it queued while live was planned for a live journey: off or a dry run, none of it goes (claim checks again).
     if (args.mode !== "live") await cancelJourneyQueued(ctx, j._id, args.mode === "off" ? "The journey was turned off" : "The journey was switched to a dry run");

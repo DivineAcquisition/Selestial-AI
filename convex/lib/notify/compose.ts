@@ -11,7 +11,7 @@ import { platformSender } from "../email/senders";
 import { documentWords, noticeFacts, readyWords } from "../recruiter/onboarding";
 import { roleFacts } from "../recruiter/roleSets";
 import { activationEmail, agentActedEmail, agentApprovalEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, recruiterReadyEmail, securityEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
-import { AGENT_FACES, money, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
+import { AGENT_FACES, money, ROLE_WORDS, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
 import { outcomeWords } from "../dispatch/coverRule";
 import { weeklyDigestData } from "./digest";
 import { actionDef } from "../permissionCatalog";
@@ -858,15 +858,22 @@ async function activation(ctx: MutationCtx, company: Doc<"companies">, kind: "fi
   return activationEmail({ ...c, kind, agent: lead as AgentId, focus: FOCUS_WORDS[row.focus] ?? "Your first work", outputs: outputs.slice(0, 8), waiting: waiting.slice(0, 5), blockers: blockers.slice(0, 4), failed, button: target });
 }
 
+/** Only the person who set Recruiter up is told they did. Anyone else hears that a teammate did, and why it reached them. */
+function recruiterReason(company: Doc<"companies">, member: Doc<"members">, startedBy: Id<"members"> | undefined, role: MemberRole): string {
+  return startedBy === member._id
+    ? `You're receiving this because you set up Recruiter for ${company.name}.`
+    : `You're receiving this because a teammate set up Recruiter for ${company.name} and you're ${ROLE_WORDS[role]}.`;
+}
+
 /**
  * Recruiter's setup has finished, or (follow-up "document") the role's document was finished after that notice:
  * written from the records as they are now, so every clause is true when it goes. The application link is the
  * role's real public address and only appears while that address really works; the document link opens that
  * exact document in this company after sign-in.
  */
-async function recruiterReady(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, c: Context, followUp: string | null): Promise<Built> {
+async function recruiterReady(ctx: MutationCtx, company: Doc<"companies">, member: Doc<"members">, ref: string | undefined, c: Context, followUp: string | null): Promise<Built> {
   const setId = ref ? ctx.db.normalizeId("hiringRoleSets", ref) : null;
-  if (setId) return recruiterRolesReady(ctx, company, setId, c);
+  if (setId) return recruiterRolesReady(ctx, company, member, setId, c);
   const id = ref ? ctx.db.normalizeId("recruiterOnboardings", ref) : null;
   const row = id ? await ctx.db.get(id) : null;
   if (!row || row.companyId !== company._id) return { problem: "Recruiter's setup record no longer exists." };
@@ -887,7 +894,7 @@ async function recruiterReady(ctx: MutationCtx, company: Doc<"companies">, ref: 
     recruiterPath: row.status === "complete" ? `/app/agents/recruiter?company=${company._id}` : `/app/recruiter-start?company=${company._id}`,
     finished: row.status === "complete",
     inboxConnected: facts.inboxConnected,
-    because: followUp === "document" ? "you set up this role in Recruiter (sent once, when its document is ready)" : "you started this Recruiter setup (sent once when it finishes, and again only when you ask)",
+    reason: recruiterReason(company, member, row.startedBy, c.role),
   });
 }
 
@@ -895,7 +902,7 @@ async function recruiterReady(ctx: MutationCtx, company: Doc<"companies">, ref: 
  * The role list's notice (lib/recruiter/roleSets.ts): each role's own application link and agreement draft, read now.
  * An agreement is never attached or linked publicly: the Owner opens its preview signed in.
  */
-async function recruiterRolesReady(ctx: MutationCtx, company: Doc<"companies">, setId: Id<"hiringRoleSets">, c: Context): Promise<Built> {
+async function recruiterRolesReady(ctx: MutationCtx, company: Doc<"companies">, member: Doc<"members">, setId: Id<"hiringRoleSets">, c: Context): Promise<Built> {
   const set = await ctx.db.get(setId);
   if (!set || set.companyId !== company._id) return { problem: "The role list no longer exists." };
   const roles = await roleFacts(ctx, company, set);
@@ -915,7 +922,7 @@ async function recruiterRolesReady(ctx: MutationCtx, company: Doc<"companies">, 
     ]),
     note: "Nothing was sent to applicants. Agreements are never attached to this email or reachable from an application link.",
     button: { label: "Open your roles", path: "/app/agents/recruiter/hiring-setup#roles" },
-    because: "Selestial sends this once, when every role you set up together has a live application.",
+    reason: recruiterReason(company, member, set.createdBy, c.role),
   });
 }
 
@@ -1014,7 +1021,7 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
     case "activation_summary":
       return activation(ctx, company, "summary", notice.ref, c);
     case "recruiter_ready":
-      return recruiterReady(ctx, company, notice.ref, c, typeof facts?.followUp === "string" ? facts.followUp : null);
+      return recruiterReady(ctx, company, member, notice.ref, c, typeof facts?.followUp === "string" ? facts.followUp : null);
     case "service_attention": {
       // Written from the incident as it is now: one that is already fixed sends nothing.
       const id = notice.ref ? ctx.db.normalizeId("incidents", notice.ref) : null;

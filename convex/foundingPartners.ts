@@ -24,6 +24,9 @@ import { updateSubscription } from "./lib/billing/autumn";
 import { APPROVED_INCLUDED_CREDITS, AUTUMN, FOUNDING_PARTNER, isFreeAutumnPlan, PLANS } from "./lib/billing/catalog";
 import { syncAccount } from "./lib/billing/reserve";
 import { ownerMutation, ownerQuery, publicQuery, staffMutation, staffQuery } from "./lib/builders";
+import { siteOrigin } from "./lib/dispatch/links";
+import { isSuppressed } from "./lib/growth/records";
+import { invitationUnsubscribeFor } from "./lib/growth/unsubscribe";
 import { emailProvider } from "./lib/email/provider";
 import { platformSender } from "./lib/email/senders";
 import { foundingPartnerEndingEmail, foundingPartnerInvitationEmail } from "./lib/email/templates/foundingPartner";
@@ -113,7 +116,7 @@ export const previewEmail = staffQuery({
       if (error instanceof ConvexError) return { problem: (error.data as { message?: string }).message ?? "Check the details." } as const;
       throw error;
     }
-    const mail = foundingPartnerInvitationEmail({ origin: appOrigin(), ...input, monthlyCredits: monthlyCredits(), url: `${appOrigin() ?? "https://app.selestial.io"}/invite/partner/PREVIEW-LINK`, senderName: input.senderName ?? ctx.staff.name });
+    const mail = foundingPartnerInvitationEmail({ origin: appOrigin(), ...input, monthlyCredits: monthlyCredits(), url: `${appOrigin() ?? "https://app.selestial.io"}/invite/partner/PREVIEW-LINK`, unsubscribeUrl: `${siteOrigin()}/g/unsubscribe`, senderName: input.senderName ?? ctx.staff.name });
     const existing = await ctx.db
       .query("foundingPartnerGrants")
       .withIndex("by_email", (q) => q.eq("email", input.email))
@@ -400,7 +403,7 @@ export const mine = ownerQuery({
 
 // ── Sending the invitation ───────────────────────────────────────────────────────────────────────
 
-type ToSend = { ready: false } | { ready: true; to: string; cc: string[]; replyTo: string | null; contactName: string; companyName: string; months: number; senderName: string | null; publicId: string; attempts: number };
+type ToSend = { ready: false; stopped?: boolean } | { ready: true; to: string; cc: string[]; replyTo: string | null; contactName: string; companyName: string; months: number; senderName: string | null; publicId: string; attempts: number };
 
 export const forDelivery = internalQuery({
   args: { grantId: v.id("foundingPartnerGrants"), sendNumber: v.number() },
@@ -408,6 +411,8 @@ export const forDelivery = internalQuery({
     const grant = await ctx.db.get(args.grantId);
     // Revoked, sent again since, or already settled: this email is nobody's to send.
     if (!grant || grant.state !== "invited" || grant.delivery.sendNumber !== args.sendNumber || grant.delivery.state !== "queued") return { ready: false };
+    // Checked as it goes, on every try: someone who stopped Selestial's sales email isn't invited by it.
+    if (await isSuppressed(ctx, grant.email, "email")) return { ready: false, stopped: true };
     return { ready: true, to: grant.email, cc: grant.cc, replyTo: grant.replyTo ?? null, contactName: grant.contactName, companyName: grant.companyName, months: grant.months, senderName: grant.senderName ?? null, publicId: grant.publicId, attempts: grant.delivery.attempts };
   },
 });
@@ -448,7 +453,7 @@ export const deliver = internalAction({
       return null;
     };
     const found: ToSend = await ctx.runQuery(internal.foundingPartners.forDelivery, args);
-    if (!found.ready) return null;
+    if (!found.ready) return found.stopped ? record({ kind: "not_sent", problem: "This address asked Selestial to stop emailing it, so the invitation wasn't sent." }) : null;
     const origin = appOrigin();
     if (!origin) return record({ kind: "not_sent", problem: "APP_ORIGIN isn't set, so the email would have no link to open." });
     const token = await grantTokenFor(found.publicId);
@@ -457,11 +462,13 @@ export const deliver = internalAction({
     if (!provider) return record({ kind: "not_sent", problem: "Email isn't connected on this backend." });
     const sender = platformSender();
     if (!sender.ok) return record({ kind: "not_sent", problem: sender.words });
-    const mail = foundingPartnerInvitationEmail({ origin, contactName: found.contactName, companyName: found.companyName, email: found.to, months: found.months, monthlyCredits: monthlyCredits(), url: `${origin}${grantPath(token)}`, senderName: found.senderName });
+    const optOut = await invitationUnsubscribeFor(args.grantId);
+    if (!optOut) return record({ kind: "not_sent", problem: "Unsubscribe links aren't set up on this backend, so the invitation wasn't sent." });
+    const mail = foundingPartnerInvitationEmail({ origin, unsubscribeUrl: optOut.pageUrl, contactName: found.contactName, companyName: found.companyName, email: found.to, months: found.months, monthlyCredits: monthlyCredits(), url: `${origin}${grantPath(token)}`, senderName: found.senderName });
     let outcome: Outcome;
     try {
       // One key per send: a retry of the same send can never deliver it twice.
-      const result = await provider.send({ to: found.to, cc: found.cc, subject: mail.subject, html: mail.html, text: mail.text, from: sender.from, replyTo: found.replyTo ?? sender.replyTo, idempotencyKey: `founding-partner-${args.grantId}-${args.sendNumber}` });
+      const result = await provider.send({ to: found.to, cc: found.cc, subject: mail.subject, html: mail.html, text: mail.text, from: sender.from, replyTo: found.replyTo ?? sender.replyTo, headers: optOut.headers, idempotencyKey: `founding-partner-${args.grantId}-${args.sendNumber}` });
       outcome = result.ok ? { kind: "sent", providerMessageId: result.providerMessageId } : { kind: "failed", retryable: result.retryable, problem: result.problem };
     } catch {
       // Nothing about the error is kept: it could carry the address or the link.
