@@ -74,6 +74,8 @@ describe("agents beyond their fixed workflow", () => {
     expect(DRAFTERS.every((tool) => tool.kind === "draft")).toBe(true);
     expect(LOOKUPS.map((tool) => tool.name)).toEqual(expect.arrayContaining(["find_records", "list_jobs", "recruiter_setup_state"]));
     expect(LOOKUPS.map((tool) => tool.name)).not.toContain("read_agent_chat");
+    // An agent chat answers "how is my objective going?" by reading, the same as Company Chat.
+    expect(LOOKUPS.map((tool) => tool.name)).toEqual(expect.arrayContaining(["list_objectives", "explain_objective"]));
   });
 
   it("offers every agent every other agent's tools, and Selestial's actions, with no lane held back", () => {

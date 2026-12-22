@@ -8,8 +8,9 @@
  *     on its own clock: a message after hours starts the clock at the next opening, and a daylight-saving change is
  *     the company's local hours either way. A hand-off to another agent or a person never restarts it.
  *   - It stops at the first reply that actually went to the client for this request (a Care step that sent a message
- *     the provider accepted). A relay to the team, a hand-off, an internal note or a thanks-only acknowledgment never
- *     stops it. A reply that failed to send doesn't either.
+ *     the provider accepted), or at a phone call a person logged where they spoke with the client, at the time of
+ *     the call. A relay to the team, a hand-off, an internal note, a thanks-only acknowledgment, a voicemail or an
+ *     unanswered call never stops it. A reply that failed to send doesn't either.
  *   - Within: stopped at or before N business minutes. Missed: stopped later, or still unanswered past N. Waiting:
  *     still inside N and unanswered: not judged yet.
  *
@@ -101,19 +102,31 @@ export function routine(request: Pick<Doc<"careRequests">, "urgency" | "category
   return request.urgency === "normal" && request.category !== "complaint" && request.origin !== "staff";
 }
 
-/** The first reply that went to the client for this request, or null. Relays, hand-offs and failed sends don't count. */
-export async function firstReplyAt(ctx: QueryCtx | MutationCtx, request: Pick<Doc<"careRequests">, "_id">): Promise<number | null> {
+/** How the first response reached the client: a sent message, a call a person logged, or the request's resolution. */
+export type FirstResponse = { at: number; by: "message" | "call" | "resolution"; who?: Id<"members"> };
+
+/**
+ * The first reply that went to the client for this request, or null. Relays, hand-offs and failed sends don't count;
+ * a logged call counts only when the person spoke with the client, at the time of the call.
+ */
+export async function firstReplyAt(ctx: QueryCtx | MutationCtx, request: Pick<Doc<"careRequests">, "_id">): Promise<FirstResponse | null> {
   const steps = await ctx.db
     .query("careSteps")
     .withIndex("by_request", (q) => q.eq("requestId", request._id))
     .take(50);
-  let first: number | null = null;
+  let first: FirstResponse | null = null;
   for (const step of steps) {
+    if (step.kind === "call") {
+      const call = step.payload.call;
+      if (step.status !== "done" || call?.outcome !== "reached") continue;
+      if (first === null || call.at < first.at) first = { at: call.at, by: "call", who: step.createdBy.kind === "member" ? step.createdBy.memberId : undefined };
+      continue;
+    }
     if (!REPLY_STEPS.has(step.kind) || step.permission === ACKNOWLEDGE || !step.messageId) continue;
     const message = await ctx.db.get(step.messageId);
     if (!message || !SENT.has(message.status)) continue;
     const at = message.sentAt ?? message.queuedAt ?? step.updatedAt;
-    if (first === null || at < first) first = at;
+    if (first === null || at < first.at) first = { at, by: "message" };
   }
   return first;
 }
@@ -129,12 +142,12 @@ export function excludedWhy(request: Pick<Doc<"careRequests">, "urgency" | "cate
   return null;
 }
 
-export type CareRow = { request: Doc<"careRequests">; repliedAt: number | null; excluded: string | null };
+export type CareRow = { request: Doc<"careRequests">; repliedAt: number | null; replied: FirstResponse | null; excluded: string | null };
 
 /**
  * Requests the client opened since `since`, with the first reply and whether each one counts. A request touched
  * after `since` was necessarily opened before its last touch, so the company's update index finds every one.
- * A resolution with no message on record (a person called) stops the clock at the resolution.
+ * A resolution with nothing on record before it (no message, no logged call) stops the clock at the resolution.
  */
 export async function careRequestsSince(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, since: number): Promise<{ rows: CareRow[]; truncated: boolean }> {
   const touched = await ctx.db
@@ -144,9 +157,8 @@ export async function careRequestsSince(ctx: QueryCtx | MutationCtx, companyId: 
   const rows: CareRow[] = [];
   for (const request of touched.slice(0, 1000)) {
     if (request.createdAt < since) continue;
-    const reply = await firstReplyAt(ctx, request);
-    const repliedAt = reply ?? request.resolution?.at ?? null;
-    rows.push({ request, repliedAt, excluded: excludedWhy(request, repliedAt !== null) });
+    const replied = (await firstReplyAt(ctx, request)) ?? (request.resolution ? { at: request.resolution.at, by: "resolution" as const } : null);
+    rows.push({ request, repliedAt: replied?.at ?? null, replied, excluded: excludedWhy(request, replied !== null) });
   }
   return { rows, truncated: touched.length > 1000 };
 }
