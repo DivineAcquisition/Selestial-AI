@@ -21,6 +21,9 @@ const arg = (name, fallback) => {
   return i < 0 ? fallback : (process.argv[i + 1] ?? true);
 };
 const FPS = Number(arg("fps", 60));
+// Full-range JPEG to video-range BT.709, once only: a second pass turns white grey.
+const TO_VIDEO = "scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv444p";
+const BT709 = ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"];
 mkdirSync(build, { recursive: true });
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--allow-file-access-from-files", "--force-color-profile=srgb"] });
@@ -68,7 +71,7 @@ if (process.argv.includes("--cues")) {
     parts.map(async ([from, to], i) => {
       const { shoot } = i === 0 ? first : await open();
       const file = path.join(build, `part-${i}.mkv`);
-      const enc = spawn("ffmpeg", ["-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", String(FPS), "-i", "-", "-c:v", "libx264", "-preset", "ultrafast", "-qp", "6", "-pix_fmt", "yuv444p", file], { stdio: ["pipe", "inherit", "inherit"] });
+      const enc = spawn("ffmpeg", ["-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", String(FPS), "-i", "-", "-vf", TO_VIDEO, "-c:v", "libx264", "-preset", "ultrafast", "-qp", "4", ...BT709, file], { stdio: ["pipe", "inherit", "inherit"] });
       const closed = new Promise((resolve, reject) => enc.on("close", (code) => (code ? reject(new Error(`ffmpeg ${code}`)) : resolve())));
       for (let f = from; f < to; f += 1) {
         const frame = await shoot(f / FPS);
@@ -88,7 +91,7 @@ if (process.argv.includes("--cues")) {
   mkdirSync(path.dirname(out), { recursive: true });
   execFileSync(
     "ffmpeg",
-    ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", path.join(build, "parts.txt"), ...(sound ? ["-i", score] : []), "-vf", "scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", String(arg("crf", 17)), "-profile:v", "high", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv", ...(sound ? ["-c:a", "aac", "-b:a", "256k"] : []), "-t", String(duration), "-movflags", "+faststart", out],
+    ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", path.join(build, "parts.txt"), ...(sound ? ["-i", score] : []), "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", String(arg("crf", 17)), "-profile:v", "high", ...BT709, ...(sound ? ["-c:a", "aac", "-b:a", "256k"] : []), "-t", String(duration), "-movflags", "+faststart", out],
     { stdio: "inherit" },
   );
   execFileSync("ffmpeg", ["-v", "error", "-y", "-ss", "62", "-i", out, "-frames:v", "1", "-q:v", "2", path.join(here, "dist", "poster.jpg")]);
