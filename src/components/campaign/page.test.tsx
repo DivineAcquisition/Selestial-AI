@@ -53,6 +53,12 @@ describe("access hero", () => {
     expect(html.split(`id="${BOOKING_ANCHOR}"`)).toHaveLength(2);
   });
 
+  it("closes the page with one more booking button, after the questions", () => {
+    const final = html.indexOf('data-cta-position="final"');
+    expect(final).toBeGreaterThan(html.indexOf('id="questions"'));
+    expect(html.indexOf('data-cta-position="final"', final + 1)).toBe(-1);
+  });
+
   it("never names a setup time in days", () => {
     expect(html).not.toMatch(/\b\d+\s*(?:business\s+)?days? (?:to set up|setup|to go live)/i);
     expect(html).toContain("agreed with you on the call");
