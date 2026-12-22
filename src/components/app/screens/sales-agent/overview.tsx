@@ -16,6 +16,7 @@ import { AskList, OverviewPart, WEEK_MS } from "@/components/app/agentic/overvie
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
 import { useNow } from "@/components/app/use-now";
 import { PauseCircleIcon, Play } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -174,6 +175,7 @@ export function SalesOverviewScreen() {
                 {overview.paused ? "Resume Sales" : "Pause Sales"}
               </Button>
             ) : null}
+            <ViewWorkflows agent="sales" />
             <AskAbout prompt="Which open sales opportunities are waiting on me, and what is the next step on each?" />
             <NewInquiryButton onCreated={open} />
           </>

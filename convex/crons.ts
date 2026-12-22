@@ -237,4 +237,7 @@ crons.interval("old rate-limit counters are deleted", { hours: 6 }, internal.rat
 // Security events are kept thirteen months (convex/lib/security/catalog.ts SECURITY_RETENTION_DAYS).
 crons.interval("old security events are deleted", { hours: 24 }, internal.securityEvents.purge, {});
 
+// The company's own workflows: a run whose moment passed without its job, after an outage or a failed step, is looked at again.
+crons.interval("custom workflows: runs whose moment passed", { minutes: 15 }, internal.workflowRuns.sweep, {});
+
 export default crons;

@@ -41,18 +41,20 @@ export type WorkflowDef<S, C = Doc<"companies">> = {
 /** How far the count of work under way reads: past this, "more than". */
 export const IN_FLIGHT_LIMIT = 200;
 
-/** The work under way on a published revision: how many, whether there are more, and in words. */
-export type InFlight = { count: number; more: boolean; words: string };
+/** The work under way on a published revision: how many, whether there are more, what it is ("3 covers"), and in words. */
+export type InFlight = { count: number; more: boolean; what: string; words: string };
 
 /** In-flight work from the open records read (at most IN_FLIGHT_LIMIT + 1) and the ones pinned to a revision. */
 export function inFlightOf(read: number, pinned: number, noun: { one: string; many: string }): InFlight {
   const more = read > IN_FLIGHT_LIMIT;
   const count = Math.min(pinned, IN_FLIGHT_LIMIT);
+  const one = count === 1 && !more;
+  const what = `${more ? `More than ${count}` : count === 0 ? "No" : count} ${one ? noun.one : noun.many}`;
   const words =
     count === 0 && !more
       ? `No ${noun.many} are running under a published revision now.`
-      : `${more ? `More than ${count}` : count} ${count === 1 && !more ? noun.one + " is" : noun.many + " are"} running under a published revision and will finish on it.`;
-  return { count, more, words };
+      : `${what} ${one ? "is" : "are"} running under a published revision and will finish on it.`;
+  return { count, more, what, words };
 }
 
 export type StoredCase = Doc<"workflowTestRuns">["cases"][number];
@@ -104,8 +106,8 @@ export async function workflowState<S>(ctx: Ctx, company: Doc<"companies">, def:
   return {
     key: def.key,
     live: { ...live, fingerprint: liveFingerprint },
-    paused: pause ? { revision: pause.revision, at: pause.at, by: await memberName(ctx, pause.by) } : null,
-    inFlight,
+    paused: pause ? { revision: pause.revision, at: pause.at, by: await memberName(ctx, pause.by), held: pause.held === true, stopped: pause.stopped ?? null } : null,
+    inFlight: pause?.held && inFlight.count > 0 ? { ...inFlight, words: `${inFlight.what} ${inFlight.count === 1 && !inFlight.more ? "is" : "are"} ${pause.stopped ? "being ended" : "on hold"}.` } : inFlight,
     draft: draft
       ? {
           settings: settingsOf<S>(draft),
@@ -271,7 +273,7 @@ export function pauseOf(company: Pick<Doc<"companies">, "pausedWorkflows">, key:
 }
 
 /** The published revision a control acts on, checked against the one the person or agent read. */
-function publishedRevision<S>(ctx: MutationCtx & MemberAccess, def: WorkflowDef<S>, expectedRevision: number): number {
+export function publishedRevision<S>(ctx: MutationCtx & MemberAccess, def: WorkflowDef<S>, expectedRevision: number): number {
   const live = def.live(ctx.company);
   if (live.revision === 0) throw userError("This workflow isn't published, so there is nothing running to change. The agent follows its Playbook.");
   if (live.revision !== expectedRevision) throw userError(`Revision ${live.revision} was published since this was read. Look at it again before you change it.`);
@@ -284,7 +286,8 @@ function publishedRevision<S>(ctx: MutationCtx & MemberAccess, def: WorkflowDef<
  */
 export async function pauseWorkflow<S>(ctx: MutationCtx & MemberAccess, def: WorkflowDef<S>, expectedRevision: number): Promise<{ revision: number }> {
   const revision = publishedRevision(ctx, def, expectedRevision);
-  if (pauseOf(ctx.company, def.key)) throw userError("This workflow is already paused.");
+  const was = pauseOf(ctx.company, def.key);
+  if (was) throw userError(was.stopped ? "This workflow is stopped, so new work already follows the Playbook." : was.held ? "This workflow is on hold, so new work already follows the Playbook." : "This workflow is already paused.");
   await ctx.db.patch(ctx.companyId, { pausedWorkflows: [...(ctx.company.pausedWorkflows ?? []), { key: def.key, revision, at: Date.now(), by: ctx.member._id }] });
   await recordEvent(ctx, { companyId: ctx.companyId, type: "workflow.paused", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { workflow: def.key, revision } });
   return { revision };
@@ -294,7 +297,7 @@ export async function pauseWorkflow<S>(ctx: MutationCtx & MemberAccess, def: Wor
 export async function resumeWorkflow<S>(ctx: MutationCtx & MemberAccess, def: WorkflowDef<S>, expectedRevision: number, workflowsOn: boolean): Promise<{ revision: number }> {
   const revision = publishedRevision(ctx, def, expectedRevision);
   const pause = pauseOf(ctx.company, def.key);
-  if (!pause) throw userError("This workflow isn't paused.");
+  if (!pause) throw userError("This workflow isn't paused, on hold or stopped.");
   if (!workflowsOn) throw userError("Workflows aren't switched on for your company yet, so a resumed workflow would still not run. Selestial switches them on when your rollout starts.");
   await ctx.db.patch(ctx.companyId, { pausedWorkflows: (ctx.company.pausedWorkflows ?? []).filter((row) => row.key !== def.key) });
   await recordEvent(ctx, { companyId: ctx.companyId, type: "workflow.resumed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { workflow: def.key, revision } });
@@ -308,6 +311,8 @@ export async function resumeWorkflow<S>(ctx: MutationCtx & MemberAccess, def: Wo
  */
 export async function deleteWorkflow<S>(ctx: MutationCtx & MemberAccess, def: WorkflowDef<S>, expectedRevision: number, clear: Partial<Pick<Doc<"companies">, "coverRule" | "quoteRule" | "applicationReminderRule" | "complaintRule" | "returnOfferRule">>): Promise<{ revision: number }> {
   const revision = publishedRevision(ctx, def, expectedRevision);
+  // Deleting lets work already started finish. What is on hold needs a clear answer first: carry on, or end.
+  if (pauseOf(ctx.company, def.key)?.held) throw userError("This workflow is on hold. Resume it to let the work on hold carry on, or stop it to end that work. Then delete it.");
   const draft = await draftOf(ctx, ctx.companyId, def.key);
   await ctx.db.patch(ctx.companyId, { ...clear, pausedWorkflows: (ctx.company.pausedWorkflows ?? []).filter((row) => row.key !== def.key) });
   if (draft) await ctx.db.delete(draft._id);

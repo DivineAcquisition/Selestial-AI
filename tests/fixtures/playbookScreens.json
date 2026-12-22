@@ -2179,7 +2179,7 @@
     "level": "execute",
     "measures": null,
     "money": false,
-    "note": "A draft only. You approve it, and you launch it yourself in Meta or Google. Selestial never spends or publishes.",
+    "note": "A draft only. Approving it authorizes no spending: creating it in an ad account, turning it on and its budget are separate permissions.",
     "ownerDecides": false,
     "perActionCents": null,
     "perDayCents": null,
@@ -2215,11 +2215,11 @@
     "changed": false,
     "implemented": true,
     "key": "marketing.draft_content_plan",
-    "label": "Draft a month of organic posts for you to approve and post yourself",
+    "label": "Draft a month of organic posts for you to approve (publishing them is a separate permission)",
     "level": "execute",
     "measures": null,
     "money": false,
-    "note": "Posts are drafts until you approve them, and you post them yourself.",
+    "note": "Posts are drafts until you approve them. Publishing them is a separate permission, or you post them yourself.",
     "ownerDecides": false,
     "perActionCents": null,
     "perDayCents": null,
@@ -2386,6 +2386,277 @@
     "until": null
    },
    {
+    "agent": "marketing",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "marketing.schedule_post",
+    "label": "Schedule an approved post to publish on your connected Facebook Page, Instagram account or Google Business Profile",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": "Only a post you approved, exactly as approved. Facebook Pages and Instagram need Meta publishing connected; Google Business Profile needs Google Business connected. Anywhere else, you post it yourself.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": {
+      "href": "/app/agents/marketing/content-creative?view=publishing",
+      "label": "Connect where to publish"
+     },
+     "reason": "Blocked: Nowhere to publish is connected: connect a Facebook Page for publishing, or Google Business Profile.",
+     "status": "setup_required",
+     "words": "Setup required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "marketing",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "marketing.publish_post",
+    "label": "Publish an approved post now on your connected Facebook Page, Instagram account or Google Business Profile",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": "Only a post you approved, exactly as approved. It shows as published only once the platform confirms it, with its link.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": {
+      "href": "/app/agents/marketing/content-creative?view=publishing",
+      "label": "Connect where to publish"
+     },
+     "reason": "Blocked: Nowhere to publish is connected: connect a Facebook Page for publishing, or Google Business Profile.",
+     "status": "setup_required",
+     "words": "Setup required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "marketing",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "marketing.create_paused_campaign",
+    "label": "Create an approved campaign in your connected ad account, paused (nothing runs or spends)",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": "Google Search campaigns only for now. Created paused: nothing runs or spends until it is turned on, which is its own permission. Meta campaigns are still launched by you from the launch package.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": {
+      "href": "/app/settings/integrations?tool=ads",
+      "label": "Connect Google Ads"
+     },
+     "reason": "Blocked: Google Ads isn't connected.",
+     "status": "setup_required",
+     "words": "Setup required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "marketing",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "marketing.pause_paid_campaign",
+    "label": "Pause a running campaign Selestial created (stops spending)",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": "Only campaigns Selestial created. Stop Advertising on the Marketing Overview pauses every one of them at once, whatever this is set to.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": {
+      "href": "/app/settings/integrations?tool=ads",
+      "label": "Connect Google Ads"
+     },
+     "reason": "Blocked: Google Ads isn't connected.",
+     "status": "setup_required",
+     "words": "Setup required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "marketing",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "marketing.activate_paid_campaign",
+    "label": "Turn on a paused campaign so it starts spending, within the budget you authorized for it",
+    "level": "off",
+    "measures": "The campaign's daily budget. It also needs your ad-spend authorization for that campaign, which sets its daily, monthly and total limits and its dates.",
+    "money": true,
+    "note": "Never runs without your ad-spend authorization for the campaign, and never past its end date.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "Switched off. The agent leaves this to your team.",
+     "status": "off",
+     "words": "Off"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "marketing",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "marketing.resume_paid_campaign",
+    "label": "Turn a paused campaign back on, within the budget you authorized for it",
+    "level": "off",
+    "measures": "The campaign's daily budget. It also needs a current ad-spend authorization for that campaign.",
+    "money": true,
+    "note": "A campaign you or Stop Advertising paused is never turned back on by this: only one Marketing paused itself.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "Switched off. The agent leaves this to your team.",
+     "status": "off",
+     "words": "Off"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "marketing",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "marketing.adjust_budget",
+    "label": "Change a running campaign's daily budget inside the range you authorized for it",
+    "level": "off",
+    "measures": "The new daily budget. A raise is refused past the range in the campaign's ad-spend authorization, and never while leads aren't turning into bookings.",
+    "money": true,
+    "note": "Raising the total an authorization allows is always yours.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "Switched off. The agent leaves this to your team.",
+     "status": "off",
+     "words": "Off"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
     "agent": "prospector",
     "allowance": null,
     "approvers": {
@@ -2418,7 +2689,7 @@
       "href": "/app/settings/billing",
       "label": "Open Plan & Usage"
      },
-     "reason": "Prospector is not released yet. No plan or purchase makes it available before then.",
+     "reason": "Prospector needs an active plan.",
      "status": "unavailable",
      "words": "Unavailable"
     },
@@ -2575,7 +2846,7 @@
       "href": "/app/settings/billing",
       "label": "Open Plan & Usage"
      },
-     "reason": "Prospector is not released yet. No plan or purchase makes it available before then.",
+     "reason": "Prospector needs an active plan.",
      "status": "unavailable",
      "words": "Unavailable"
     },
@@ -3944,13 +4215,18 @@
    "enabled": false,
    "size": 3
   },
+  "canControl": true,
+  "canDelete": true,
   "canEdit": true,
   "canPublish": true,
+  "canResume": true,
+  "canTest": true,
   "draft": null,
   "enabled": false,
   "inFlight": {
    "count": 0,
    "more": false,
+   "what": "No covers",
    "words": "No covers are running under a published revision now."
   },
   "key": "dispatch.callout_cover",
@@ -3979,14 +4255,19 @@
   "revisions": []
  },
  "workflowsSales:quoteFollowUp": {
+  "canControl": true,
+  "canDelete": true,
   "canEdit": true,
   "canPublish": true,
+  "canResume": true,
+  "canTest": true,
   "draft": null,
   "enabled": false,
   "hoursListed": false,
   "inFlight": {
    "count": 0,
    "more": false,
+   "what": "No quote reminders",
    "words": "No quote reminders are running under a published revision now."
   },
   "key": "sales.quote_follow_up",
@@ -4349,8 +4630,12 @@
  },
  "recruiter:inboxRuns": [],
  "workflowsRecruiter:applicationReminders": {
+  "canControl": true,
+  "canDelete": true,
   "canEdit": true,
   "canPublish": true,
+  "canResume": true,
+  "canTest": true,
   "draft": null,
   "enabled": false,
   "facts": {
@@ -4376,6 +4661,7 @@
   "inFlight": {
    "count": 0,
    "more": false,
+   "what": "No applicants' reminders",
    "words": "No applicants' reminders are running under a published revision now."
   },
   "key": "recruiter.application_reminders",
@@ -4419,8 +4705,12 @@
   "revisions": []
  },
  "workflowsCare:complaintHandling": {
+  "canControl": true,
+  "canDelete": true,
   "canEdit": true,
   "canPublish": true,
+  "canResume": true,
+  "canTest": true,
   "draft": null,
   "enabled": false,
   "facts": {
@@ -4432,6 +4722,7 @@
   "inFlight": {
    "count": 0,
    "more": false,
+   "what": "No complaints under review",
    "words": "No complaints under review are running under a published revision now."
   },
   "key": "care.complaint_handling",
@@ -4460,8 +4751,12 @@
   "revisions": []
  },
  "workflowsRetention:returnOffers": {
+  "canControl": true,
+  "canDelete": true,
   "canEdit": true,
   "canPublish": true,
+  "canResume": true,
+  "canTest": true,
   "draft": null,
   "enabled": false,
   "facts": {
@@ -4471,6 +4766,7 @@
   "inFlight": {
    "count": 0,
    "more": false,
+   "what": "No return offers in progress",
    "words": "No return offers in progress are running under a published revision now."
   },
   "key": "retention.return_offers",
@@ -4514,6 +4810,7 @@
  "workflowsTests:state": {
   "blocked": "Workflows aren’t switched on for your company yet, so nothing can be tested on real work.",
   "canOwn": true,
+  "canStop": true,
   "candidate": null,
   "draftVersion": null,
   "liveRevision": 0,

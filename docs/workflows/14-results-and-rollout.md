@@ -5,7 +5,7 @@ or roll back. Nothing here sends a message or changes a company's settings by it
 
 ## Results by revision
 
-Each workflow screen has a **Results** panel, below the running controls, for Owners and Managers. It reads
+Each workflow screen has a **Results** panel, below the running controls, for people who may see workflows. It reads
 `api.workflowsResults.results({ companyId, workflow })`. The query is read-only and returns null when the person's
 plan or role doesn't reach the workflow. It counts the agent's own records, one row per start, each pinned to the
 revision it started under (`lib/workflows/measure.ts`).
@@ -56,9 +56,11 @@ From widest to narrowest:
 
 | Control | Who | Where | Effect |
 | --- | --- | --- | --- |
-| Platform stop | Selestial engineers | Deployment setting `WORKFLOWS_STOPPED=on` (also `1` or `true`) | Every company's published workflows stop at their next step, as if each company were switched off. Companies' switches, drafts and revisions are untouched. Unset it to lift the stop |
-| Company switch | Staff admins, with a reason | Staff console → company → Selestial Workflows (`api.workflows.setEnabled`), stored in `companies.workflows` | The same, for one company. Off by default. The Owner can only publish while it is on |
-| Pause | Owner or Manager, or the agent from chat | The workflow's screen (`pause` / `resume`), stored in `companies.pausedWorkflows` | New work follows the Playbook. Work already started finishes on its revision |
+| Platform stop | Selestial engineers | Deployment setting `WORKFLOWS_STOPPED=on` (also `1` or `true`) | Every company's published workflows, built-in and the ones it made itself, stop at their next step, as if each company were switched off. Companies' switches, drafts and revisions are untouched. Unset it to lift the stop |
+| Company switch | Staff admins, with a reason | Staff console → company → Selestial Workflows (`api.workflows.setEnabled`), stored in `companies.workflows` | The same, for one company. Off by default, unless `WORKFLOWS_DEFAULT=on` ([16](16-workspace-build.md#release-and-rollback)). The Owner can only publish while it is on |
+| Pause | Whoever the Owner lets, an Owner or Manager to begin with, or the agent from chat | The workflow's screen (`pause` / `resume`), stored in `companies.pausedWorkflows` | New work follows the Playbook. Work already started finishes on its revision |
+| Hold | The same | The same | New work follows the Playbook. Work already started waits until it is resumed |
+| Stop | The same | The same | New work follows the Playbook. Work already started ends |
 | Delete | Owner | The workflow's screen | Goes back to the Playbook. Revisions are kept |
 | Per record | Owner or Manager | All workflows → Take over / Hand back / Cancel | One visit, deal, applicant, complaint or case |
 
@@ -70,7 +72,7 @@ banner, with each workflow as "Platform stop".
 The staff console's Selestial Workflows section lists every workflow for the company. It reads
 `api.workflowsStaff.diagnostics` (staff only, read-only), and for each workflow shows:
 - whether new work starts, and the first reason it doesn't: platform stop, company switch off, nothing published,
-  or paused;
+  or paused, held or stopped;
 - the live revision and when it was published;
 - the draft;
 - the last Test run, and whether it passed;

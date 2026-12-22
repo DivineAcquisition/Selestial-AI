@@ -3443,6 +3443,7 @@ textarea.bk-input {
  */
 :root {
   --app-sidebar-width: 16rem; /* 256px: within the 240-264px enterprise range (was 272px) */
+  --app-sidebar-rail-width: 4rem; /* the sidebar while it is collapsed to icons */
   --app-header-height: 3.5rem;
   --app-chrome-height: var(--app-header-height);
   --app-gutter: 0.75rem;
@@ -3519,6 +3520,10 @@ textarea.bk-input {
 /* The tallest a sticky inspector may be, so its own scroll reaches its last line. */
 @utility max-h-app-sticky {
   max-height: calc(100dvh - var(--app-sticky-top) - var(--app-sticky-gap) - var(--app-bottom-bar));
+}
+/* Collapsed (AppShell), the sidebar gives its room to the page. Not while a recording hides the sidebar: then it takes none. */
+html:not([data-rec-hide~="sidebar"]) [data-sidebar="collapsed"] {
+  --app-sidebar-width: var(--app-sidebar-rail-width);
 }
 /* Page gutters, and the way out of them for a full-bleed toolbar or footer. */
 @utility px-app-gutter {

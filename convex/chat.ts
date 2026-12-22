@@ -205,6 +205,7 @@ export const send = companyMutation({
         v.object({ kind: v.literal("service_draft"), serviceId: v.id("services") }),
         v.object({ kind: v.literal("recruiter_setup"), setupId: v.id("recruiterSetups") }),
         v.object({ kind: v.literal("marketing"), campaignId: v.optional(v.id("marketingCampaigns")) }),
+        v.object({ kind: v.literal("workflow"), workflowId: v.optional(v.id("customWorkflows")) }),
       ),
     ),
     /** From a service workspace: the draft revision on screen when the person asked (see chatMessages.draftRevision). */
@@ -251,6 +252,7 @@ export const send = companyMutation({
         origin = { kind: "recruiter_setup", setupId: setup._id };
       }
       if (args.origin?.kind === "marketing") origin = { kind: "marketing", ...(args.origin.campaignId ? { campaignId: (await owned(ctx, args.origin.campaignId))._id } : {}) };
+      if (args.origin?.kind === "workflow") origin = { kind: "workflow", ...(args.origin.workflowId ? { workflowId: (await owned(ctx, args.origin.workflowId))._id } : {}) };
       const id = await ctx.db.insert("conversations", { companyId: ctx.companyId, createdBy: ctx.member._id, title, titleSource: "generated", visibility: "private", state: "idle", searchText: searchTextFor(title, [words]), shelf: "active", messageCount: 0, modelKey, ...(origin ? { origin } : {}), createdAt: now, updatedAt: now });
       conversation = (await ctx.db.get(id))!;
       if (origin?.kind === "recruiter_setup") await ctx.db.patch(origin.setupId, { conversationId: id, updatedAt: now });

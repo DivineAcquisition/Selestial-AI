@@ -11,6 +11,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { recordEvent, type Actor } from "../events";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { OPEN_STATUSES, type Fact, type RequestStatus } from "./schema";
+import { wakeRunsFor } from "../workflows/custom/wake";
 
 type Ctx = QueryCtx | MutationCtx;
 export type Request = Doc<"careRequests">;
@@ -81,6 +82,8 @@ export async function openRequest(ctx: MutationCtx, input: NewRequest, actor: Ac
     updatedAt: now,
   });
   await recordEvent(ctx, { companyId: input.companyId, type: "care_request.opened", actor, subject: { table: "careRequests", id }, data: { category: input.category, urgency: input.urgency } });
+  // A company's own workflow for this client may stop for an answer or a complaint (custom/records.ts).
+  await wakeRunsFor(ctx, input.companyId, [input.customerId]);
   const row = (await ctx.db.get(id))!;
   await syncTask(ctx, row, actor);
   return (await ctx.db.get(id))!;
@@ -117,6 +120,7 @@ export async function moveRequest(ctx: MutationCtx, row: Request, move: RequestM
   await ctx.db.patch(row._id, patch);
   const fresh = (await ctx.db.get(row._id))!;
   if (changedStatus) await recordEvent(ctx, { companyId: row.companyId, type: `care_request.${to}`, actor, subject: { table: "careRequests", id: row._id }, data: { from: row.status, category: fresh.category } });
+  if (move.lastCustomerAt !== undefined) await wakeRunsFor(ctx, row.companyId, [row.customerId]);
   await syncTask(ctx, fresh, actor);
   return fresh;
 }

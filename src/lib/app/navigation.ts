@@ -92,7 +92,7 @@ export const DEPARTMENTS: readonly Department[] = [
 
 // ── Company-wide items ──────────────────────────────────────────────────────────────────────────────
 
-export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "cleaners" | "agreements" | "knowledge" | "finance" | "migration" | "reports" | "help" | "referrals" | "settings";
+export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "cleaners" | "agreements" | "knowledge" | "finance" | "workflows" | "reports" | "help" | "referrals" | "settings";
 
 /**
  * A heading in the sidebar that holds several company-wide items. It has no page and no address of its own:
@@ -235,17 +235,18 @@ export const SHARED_ITEMS: readonly NavItem[] = [
     availability: LIVE,
     minimumRole: "owner",
     accessNote: "The Owner only, by the owner's decision on November 15, 2026. Invoices, payments, credits, refunds, Team Pay and Expenses are built; Profitability is shown as not built yet.",
-  },  {
-    // Under Company from December 11, 2026 (the owner's decision): the one place where the software a company is
-    // leaving is named, with its export guides. Those platforms are migration sources, never integrations.
-    id: "migration",
-    label: "Move to Selestial",
+  },
+  {
+    // Takes the place "Move to Selestial" had, right after Revenue (the owner's decision, December 21, 2026). Moving
+    // records in is now Settings › Business › Import & Migration; its address, /app/migration, did not change.
+    id: "workflows",
+    label: "Workflows",
     section: "shared",
-    purpose: "Move clients, properties, services and upcoming work in from the software you're leaving or a spreadsheet: export guides for each platform, upload, review every record, then import.",
-    path: `${APP_ROOT}/migration`,
+    purpose: "Everything your agents do on their own, in one place: find, build, test, publish and watch every workflow.",
+    path: `${APP_ROOT}/workflows`,
     availability: LIVE,
     minimumRole: "manager",
-    accessNote: "Owners and Managers. Imported work is held until the Owner releases it; nothing is messaged, charged or assigned by importing history.",
+    accessNote: "Owners and Managers, and anyone the Owner gave a workflow permission. What each person may draft, test, publish or stop is the Owner's choice, checked in Convex (docs/workflows/16-workspace-build.md).",
   },
 ];
 
@@ -314,8 +315,17 @@ export const SETTINGS_PAGES: readonly { path: string; label: string; purpose: st
 export const AGENT_RUN_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/agents/runs`, label: "Agent runs", purpose: "Every agent run, newest first: which agent, what started it, what it did and what it cost." },
   { path: `${APP_ROOT}/agents/runs/[runId]`, label: "Agent run", purpose: "One run step by step: each model turn and tool call, the permission gate's decision and why." },
-  { path: `${APP_ROOT}/agents/workflows`, label: "All workflows", purpose: "Every workflow in one place: where each stands, the work running under it record by record, and a link to the Playbook that builds it." },
   { path: `${APP_ROOT}/agents/chat`, label: "Agent chat", purpose: "Talk to each agent directly: it looks things up and acts within your permissions, shows its steps, and asks for approval inline." },
+];
+
+/** One workflow, open in the builder. Reached from Workflows, a chat that drafted it, and an agent's Playbook. */
+export const WORKFLOW_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/workflows/[workflowId]`, label: "Workflow", purpose: "One workflow on the canvas: its steps, rules, messages, tests, revisions and the work running under it." },
+];
+
+/** The guided move from other software. Reached from Settings › Business › Import & Migration, setup, search and the empty Clients, Cleaners and Services lists. */
+export const MIGRATION_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/migration`, label: "Move to Selestial", purpose: "Move clients, properties, services and upcoming work in: export guides, upload, review every record, then import. Imported work is held until the Owner releases it." },
 ];
 
 /** Objectives: what the Owner asked Selestial to accomplish. Reached from Today, the plan cards and the agent pages that show an objective; no sidebar entry of their own. */
@@ -699,6 +709,7 @@ export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes
   { pattern: `${APP_ROOT}/agents/marketing/lead-sources`, today: "Redirects to Marketing › Results, the sources view (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/performance`, today: "Redirects to Marketing › Results (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/playbook`, today: "Redirects to Marketing › Playbook (setup), where the playbook is (December 5, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/workflows`, today: "Redirects to Workflows (December 21, 2026), keeping its query.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/insights`, today: "Redirects to Performance at /app/reports (December 18, 2026), keeping its query.", becomes: "Removed once old links have had time to move." },
   {
     pattern: `${APP_ROOT}/departments/[department]`,

@@ -27,9 +27,12 @@ import { testTagValidator } from "../workflows/testTag";
 import { applyTest } from "../workflows/tests";
 import { recruiterSettings } from "./settings";
 
-/** The waits an application runs under: the revision, the hours after the link for each reminder, and the wording. */
-/** `test`: on an application only, the one-setting test it was assigned to and which side. */
-export const reminderPinValidator = v.object({ revision: v.number(), hours: v.array(v.number()), message: v.optional(messageDesignValidator), test: v.optional(testTagValidator) });
+/**
+ * The waits an application runs under: the revision, the hours after the link for each reminder, and the wording.
+ * `endedAt`: the workflow was stopped then, and `hours` was cut to the reminders already sent (lib/workflows/running.ts).
+ * `test`: on an application only, the one-setting test it was assigned to and which side.
+ */
+export const reminderPinValidator = v.object({ revision: v.number(), hours: v.array(v.number()), message: v.optional(messageDesignValidator), endedAt: v.optional(v.number()), test: v.optional(testTagValidator) });
 export type ReminderPin = typeof reminderPinValidator.type;
 
 /** The Playbook's own limits for reminder times (convex/recruiter.ts#updatePlaybook). */

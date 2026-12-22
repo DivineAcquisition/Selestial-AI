@@ -34,7 +34,7 @@ import { foundingPartnerTables } from "./lib/foundingPartners/schema";
 import { managedEmailTables } from "./lib/email/managedSchema";
 import { v } from "convex/values";
 
-import { actorValidator, eventDataValidator, subjectValidator } from "./lib/events";
+import { actorValidator, eventDataValidator, subjectValidator } from "./lib/eventShapes";
 import { levelValidator } from "./lib/permissionCatalog";
 import { recruiterSettingsValidator, recruiterTables } from "./lib/recruiter/schema";
 import { applicantBriefTables } from "./lib/recruiter/briefSchema";
@@ -67,6 +67,7 @@ import { agentRuntimeTables } from "./agents/runtime/schema";
 import { planTables } from "./lib/plans/schema";
 import { objectiveTables } from "./lib/objectives/schema";
 import { subscriptionTables } from "./lib/subscriptions/schema";
+import { customWorkflowTables } from "./lib/workflows/custom/schema";
 import { workflowKeyValidator, workflowTables } from "./lib/workflows/schema";
 import { testTagValidator } from "./lib/workflows/testTag";
 import { intelligenceTables } from "./intelligence/schema";
@@ -89,6 +90,7 @@ import { noticeEventValidator, noticeFactsValidator } from "./lib/notify/catalog
 import { notifyTables } from "./lib/notify/schema";
 import { quoTables } from "./lib/quo/schema";
 import { inboxTables } from "./lib/inbox/schema";
+import { workflowPowerValidator } from "./lib/workflows/powers";
 import { areaValidator } from "./lib/areas";
 import {
   agentValidator,
@@ -221,6 +223,9 @@ export const proposalValidator = v.union(
   v.object({ kind: v.literal("prospector_outreach"), sequenceId: v.id("prospectorSequences"), stamp: v.string(), firstReview: v.optional(v.boolean()) }),
   /** Hand one interested business to Sales with everything Prospector learned, if it is still Prospector's. */
   v.object({ kind: v.literal("prospector_handoff"), organizationId: v.id("prospectorOrganizations"), sequenceId: v.id("prospectorSequences") }),
+  // The company's own workflows (convex/lib/workflows/custom/approvals.ts carries these out).
+  /** Carry out one step of a workflow for one record exactly as shown, or answer its question, if nothing about the record has changed since. */
+  v.object({ kind: v.literal("workflow_step"), runId: v.id("customWorkflowRuns"), stepId: v.string(), opKey: v.string() }),
   // Marketing (convex/marketingExecution.ts carries it out).
   /**
    * Carry out one external step Marketing prepared (publish a post, create a paused campaign, turn one on or off,
@@ -524,12 +529,17 @@ export default defineSchema({
      * pilot company; switching it off stops every behaviour a published workflow added, and the agents carry on as before.
      */
     workflows: v.optional(v.object({ enabled: v.boolean(), changedAt: v.number(), changedBy: v.id("staff"), note: v.optional(v.string()) })),
+    /** Set when the company first publishes a workflow of its own, so everyone else is asked nothing about them (lib/workflows/custom/claims.ts). */
+    customWorkflows: v.optional(v.boolean()),
     /**
      * Published workflows paused for this company (docs/workflows/08-running-work.md). A paused workflow's rule stays
      * stored, but new work follows the agent's Playbook as if nothing were published; work already started keeps the
      * revision it started under. Resuming brings the published revision back for new work.
+     *
+     * `held`: work already started waits too, until it is resumed (convex/lib/workflows/running.ts). `stopped`: work
+     * already started was ended, and `ended` counts how much; resuming starts new work only. Absent: only paused.
      */
-    pausedWorkflows: v.optional(v.array(v.object({ key: workflowKeyValidator, revision: v.number(), at: v.number(), by: v.id("members") }))),
+    pausedWorkflows: v.optional(v.array(v.object({ key: workflowKeyValidator, revision: v.number(), at: v.number(), by: v.id("members"), held: v.optional(v.boolean()), stopped: v.optional(v.object({ ended: v.number() })) }))),
     /**
      * One-setting tests running now (docs/workflows/15-one-setting-tests.md), at most one per workflow: the test, the
      * revision it runs against, and the rule its "b" side follows, as JSON in the shape of that workflow's company rule.
@@ -642,6 +652,8 @@ export default defineSchema({
      * as before areas existed. Owners are never limited.
      */
     areas: v.optional(v.array(areaValidator)),
+    /** What this member may do with workflows (convex/lib/workflows/powers.ts). Absent: what their role always could. */
+    workflowPowers: v.optional(v.array(workflowPowerValidator)),
     createdAt: v.number(),
   })
     .index("by_company_user", ["companyId", "userId"])
@@ -1223,6 +1235,8 @@ export default defineSchema({
     careStepId: v.optional(v.id("careSteps")),
     /** A message in a Sales conversation: the opportunity it belongs to. */
     opportunityId: v.optional(v.id("salesOpportunities")),
+    /** Sent by a step of the company's own workflow (convex/lib/workflows/custom): asked again, at the moment of sending, whether the record still wants it. */
+    workflowRunId: v.optional(v.id("customWorkflowRuns")),
     /** Finance messages: the customer and the invoice whose pay link the message carries as "{link}". */
     customerId: v.optional(v.id("customers")),
     invoiceId: v.optional(v.id("invoices")),
@@ -1249,7 +1263,7 @@ export default defineSchema({
     /** The route that actually carried it, written when it is handed over (the planned `provider` can change). */
     sentVia: v.optional(v.string()),
     /** Why a held message is waiting: quiet hours, or messaging funds and limits. Held for funds, it is checked again before it goes. */
-    holdReason: v.optional(v.union(v.literal("quiet_hours"), v.literal("messaging_balance"), v.literal("messaging_limit"), v.literal("billing_unavailable"), v.literal("messaging_paused"), v.literal("provider_paused"))),
+    holdReason: v.optional(v.union(v.literal("quiet_hours"), v.literal("messaging_balance"), v.literal("messaging_limit"), v.literal("billing_unavailable"), v.literal("messaging_paused"), v.literal("provider_paused"), v.literal("workflow_held"))),
     heldAt: v.optional(v.number()),
     /** A delivery report that arrived before the send was settled; applied when it is. */
     earlyReceipt: v.optional(v.object({ outcome: v.union(v.literal("delivered"), v.literal("failed"), v.literal("bounced"), v.literal("unconfirmed")), problem: v.optional(v.string()), at: v.number(), beforeCarrier: v.optional(v.boolean()), errorCode: v.optional(v.string()) })),
@@ -1403,6 +1417,9 @@ export default defineSchema({
      * already under way. Absent: Dispatch's standard cover. Read only while workflows are on for the company.
      */
     rule: v.optional(coverRuleValidator),
+    /** The company's own workflow that has this place (convex/lib/workflows/custom). Dispatch asks nobody until its "Find replacement cover" step runs, which sets workflowSearch. */
+    workflowRunId: v.optional(v.id("customWorkflowRuns")),
+    workflowSearch: v.optional(v.boolean()),
     /** When Care's update for the customer was prepared for review, once cover was confirmed. Set once. */
     careUpdateAt: v.optional(v.number()),
   })
@@ -1562,6 +1579,7 @@ export default defineSchema({
   ...agentRuntimeTables,
   // ── Selestial Workflows: drafts, published revisions and Test runs (convex/lib/workflows/schema.ts) ──
   ...workflowTables,
+  ...customWorkflowTables,
   ...planTables,
   ...objectiveTables,
   ...intelligenceTables,

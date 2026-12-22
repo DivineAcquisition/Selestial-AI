@@ -5,7 +5,7 @@
  *   start     Owner only, from the draft version they reviewed and its passing Test run, against the live revision
  *             they saw. One test per workflow at a time. Nothing else about the workflow changes.
  *   assign    each new record gets a side from a stable hash (lib/workflows/tests.ts) and keeps it: pinned with its rule.
- *   stop      an Owner or Manager, any time. Records already on a side finish on it.
+ *   stop      anyone who may pause, hold and stop workflows (lib/workflows/powers.ts), any time. Records already on a side finish on it.
  *   guard     once a day: the test ends by itself when the change does clearly worse, after MAX_DAYS, when a new
  *             revision is published, or when Workflows are switched off.
  *   promote   Owner only: the change becomes the draft. It goes live only when they publish that draft, with its own
@@ -20,12 +20,13 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { memberMayUse } from "./lib/areas";
 import { agentAccessFor } from "./lib/billing/entitlements";
-import { managerMutation, managerQuery, ownerMutation, type MemberAccess } from "./lib/builders";
+import { ownerMutation, workflowBuilders, type MemberAccess } from "./lib/builders";
 import { workflowPaused, workflowsOn } from "./lib/dispatch/coverRule";
 import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
 import { isOwner } from "./lib/roles";
 import type { WorkflowAuthoring } from "./lib/workflows/authoring";
+import { mayWorkflow } from "./lib/workflows/powers";
 import { toRule, type CalloutSettings } from "./lib/workflows/callout";
 import { liveApplicationReminders, type ApplicationReminderSettings } from "./lib/workflows/applicationReminders";
 import { cleanDesign } from "./lib/workflows/messageDesign";
@@ -40,6 +41,8 @@ import { QUOTE_AUTHORING } from "./workflowsSales";
 import { APPLICATION_AUTHORING } from "./workflowsRecruiter";
 import { COMPLAINT_AUTHORING } from "./workflowsCare";
 import { RETURN_OFFER_AUTHORING } from "./workflowsRetention";
+
+const { workflowQuery, controlMutation } = workflowBuilders();
 
 const DAY = 24 * 60 * 60 * 1000;
 /** The longest a test runs. Past it, it ends by itself and the Owner decides from what it found. */
@@ -182,7 +185,7 @@ async function view(ctx: QueryCtx, company: Company, testing: Testing, test: Doc
 }
 
 /** Everything the Tests panel shows for one workflow. */
-export const state = managerQuery({
+export const state = workflowQuery({
   args: { workflow: v.string() },
   handler: async (ctx, args) => {
     const testing = testingFor(ctx, args.workflow);
@@ -195,6 +198,7 @@ export const state = managerQuery({
       outcomeWords: readerFor(testing.entry.name)!.outcomeWords,
       maxDays: MAX_DAYS,
       canOwn: isOwner(ctx.role),
+      canStop: mayWorkflow(ctx.member, ctx.role, "control"),
       liveRevision: testing.entry.def.live(ctx.company).revision,
       draftVersion: draft?.version ?? null,
       candidate: "candidate" in found ? found.candidate : null,
@@ -276,7 +280,7 @@ export async function stopTest(ctx: MutationCtx, test: Doc<"workflowTests">, by:
 }
 
 /** Stops a running test. New records follow what is live; records already on a side finish on it. */
-export const stop = managerMutation({
+export const stop = controlMutation({
   args: { workflow: v.string(), testId: v.id("workflowTests") },
   handler: async (ctx, args) => {
     const testing = testingFor(ctx, args.workflow);

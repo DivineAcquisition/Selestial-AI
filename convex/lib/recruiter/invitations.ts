@@ -12,6 +12,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { authorityFor } from "../authority";
 import type { CarriedOut } from "../dispatch/workflow";
+import { workflowHeld } from "../dispatch/coverRule";
 import type { Actor } from "../events";
 import { messageByKey } from "../messaging/outbox";
 import { askPerson, firstName, isActive, RECRUITER, setNextAction, setStage, settleTask, SYSTEM } from "./applications";
@@ -24,6 +25,9 @@ import { AWAITING_FORM, USABLE_CONTACT, type Stage } from "./schema";
 import { DAY, HOUR, recruiterSettings } from "./settings";
 import { invitationWords } from "./forms";
 import { designedFollowUpEmail, followUpText, invitationText, partsFor } from "./words";
+import { claimedRun } from "../workflows/custom/claims";
+import { OPEN_RUNS } from "../workflows/custom/schema";
+import { applicationOwnedBy } from "../workflows/ownership";
 
 export const SEND_INVITATION = "recruiter.send_invitation";
 export const FOLLOW_UP = "recruiter.follow_up";
@@ -258,9 +262,14 @@ export async function followUpSweep(ctx: MutationCtx, now: number): Promise<numb
       const found = await load(ctx, application._id);
       if (!found || !found.need || !application.invitedAt) continue;
       const { applicant, company } = found;
+      // The company's own workflow has these reminders. Once it is finished, silence still comes to a person here.
+      const own = await claimedRun(ctx, company, application._id, "application.reminders");
+      if (own && OPEN_RUNS.includes(own.status)) continue;
+      // On hold under the published workflow: nothing goes, and nobody is told the reminders ran out, until it is resumed.
+      if (applicationOwnedBy(company, application) && workflowHeld(company, "recruiter.application_reminders")) continue;
       const settings = recruiterSettings(company);
       // The Playbook's reminder times, or the published workflow's this application was invited under.
-      const { hours } = remindersFor(company, application);
+      const hours = own ? [] : remindersFor(company, application).hours;
       const attempt = application.followUpsSent + 1;
       const gap = hours[attempt - 1];
       const link = await liveApplicantLink(ctx, application, "apply");
@@ -268,7 +277,7 @@ export async function followUpSweep(ctx: MutationCtx, now: number): Promise<numb
 
       if (gap === undefined || !linkOpen) {
         // Silence is not a rejection. When reminders run out, or the link closes, a person decides what happens.
-        const lastAt = application.invitedAt + (hours.at(-1) ?? 0) * HOUR;
+        const lastAt = own?.endedAt ?? application.invitedAt + (hours.at(-1) ?? 0) * HOUR;
         if ((!linkOpen || now >= lastAt + 2 * DAY) && !application.withPersonSince && !application.questionSince && application.nextAction?.by !== "owner") {
           const what = linkOpen ? `No finished application after ${application.followUpsSent} reminder${application.followUpsSent === 1 ? "" : "s"}.` : "The application link has closed and the form was not finished.";
           await setNextAction(ctx, application, { what: `${what} Decide: send a new link, reach them another way, or close the application.`, by: "owner", dueAt: now + 3 * DAY });

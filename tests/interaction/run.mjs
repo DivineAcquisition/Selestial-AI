@@ -77,7 +77,7 @@ const resultsSample = {
 // ?answers=tests-ready and ?answers=tests-running: the one-setting tests panel, shaped as workflowsTests.state returns
 // it. Synthetic counts only.
 const side = (starts, open, finished, unresolved, stopped, count, of) => ({ revision: 1, starts, open, finished, stopped, unresolved, outcome: { count, of, rate: of >= 20 ? count / of : null }, replies: null, messages: starts, costCents: starts, approval: null });
-const testsBase = { ...answers["workflowsTests:state"], canOwn: true, liveRevision: 1, draftVersion: 3, blocked: null, candidate: null, running: null, past: [] };
+const testsBase = { ...answers["workflowsTests:state"], canOwn: true, canStop: true, liveRevision: 1, draftVersion: 3, blocked: null, candidate: null, running: null, past: [] };
 const runningTest = {
   id: "test-1", revision: 1, label: "Follow-up", before: "One follow-up after 3 days with no answer", after: "One follow-up after 7 days with no answer", status: "running", startedAt: Date.UTC(2026, 11, 1, 15), startedBy: "Owner A", endedAt: null, endWords: null, guardWords: null, promotedAt: null, days: 60,
   results: { a: side(30, 4, 20, 4, 2, 5, 24), b: side(28, 3, 21, 2, 2, 9, 23), comparison: { newer: 1, older: 1, differencePoints: 18.3, low: -6.1, high: 42.7, clear: false, words: "Came back: no clear difference between the change and what is live yet (9 of 23 against 5 of 24)." }, guard: null, thin: null },
@@ -88,7 +88,7 @@ const variants = {
   "tests-ready": { "workflowsTests:state": { ...testsBase, candidate: { draftVersion: 3, liveRevision: 1, field: "followUpDays", label: "Follow-up", before: "One follow-up after 3 days with no answer", after: "One follow-up after 7 days with no answer" } } },
   "tests-running": { "workflowsTests:state": { ...testsBase, running: runningTest } },
 };
-// All workflows (docs/workflows/10-all-workflows.md), shaped as workflowsActivity.overview returns it: synthetic records only.
+// The built-in workflows (docs/workflows/10-all-workflows.md), shaped as workflowsActivity.overview returns it: synthetic records only.
 const AT = Date.UTC(2027, 2, 4, 15);
 const overview = {
   enabled: true,
@@ -712,7 +712,7 @@ await check("fields: a stored number clears to nothing, a deposit keeps cents, a
 
 // --- All workflows -------------------------------------------------------------------------------------
 
-await check("all workflows: each workflow says where it stands; Take over sends the visit's own control once and the row then offers Hand back", async (page) => {
+await check("workflows: each workflow says where it stands; Take over sends the visit's own control once and the row then offers Hand back", async (page) => {
   await page.addInitScript(() => {
     window.__afterCall = {
       "dispatch:takeOver": (answers) => {
@@ -722,12 +722,15 @@ await check("all workflows: each workflow says where it stands; Take over sends 
       },
     };
   });
-  await page.goto(`${base}?screen=all-workflows`);
-  await page.getByRole("heading", { name: "All workflows" }).waitFor();
-  truthy(await page.getByText("Revision 3 running").isVisible(), "Dispatch's state");
-  truthy(await page.getByText("Paused · revision 2").isVisible(), "Sales' paused state");
-  truthy(await page.getByText(/Nothing is published, so Recruiter follows its Playbook\. Draft version 1/).isVisible(), "Recruiter's draft");
-  truthy(await page.getByRole("link", { name: "Open in Dispatch’s Playbook" }).isVisible(), "the link to the Playbook");
+  await page.goto(`${base}?screen=workflows&company=new&view=runs`);
+  await page.getByRole("heading", { name: "Workflows", exact: true }).waitFor();
+  await page.getByRole("tab", { name: /My workflows/ }).or(page.getByRole("button", { name: /My workflows/ })).first().click();
+  const row = (name) => page.getByRole("table", { name: "Workflows" }).getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
+  truthy(await row("Callout cover").getByText("Live").isVisible(), "Dispatch's state");
+  truthy(await row("Quote follow-up").getByText("Paused").isVisible(), "Sales' paused state");
+  truthy(await row("Application reminders").getByText("Draft").isVisible(), "Recruiter's draft");
+  same(await page.getByRole("link", { name: "Callout cover", exact: true }).getAttribute("href"), overview.workflows[0].href, "the link to the Playbook");
+  await page.getByRole("tab", { name: /Run history/ }).or(page.getByRole("button", { name: /Run history/ })).first().click();
   const cover = page.getByRole("list", { name: "Running under “Callout cover”" });
   await cover.getByRole("button", { name: "Take over" }).click();
   await cover.getByRole("button", { name: "Hand back to Dispatch" }).waitFor();
@@ -738,20 +741,20 @@ await check("all workflows: each workflow says where it stands; Take over sends 
   await page.getByRole("button", { name: "Cancel this reminder" }).click();
   await page.getByRole("list", { name: "Running under “Quote follow-up”" }).getByRole("alert").waitFor();
   same((await calls(page)).length, 2, "calls after the failed cancel");
-  if (shots) await page.screenshot({ path: path.join(shots, "all-workflows.png"), fullPage: true });
+  if (shots) await page.screenshot({ path: path.join(shots, "studio-built-in.png"), fullPage: true });
 });
 
-await check("all workflows: a phone gets every row without sideways scrolling", async (page) => {
-  await page.goto(`${base}?screen=all-workflows`);
-  await page.getByRole("heading", { name: "All workflows" }).waitFor();
+await check("workflows: a phone gets every row without sideways scrolling", async (page) => {
+  await page.goto(`${base}?screen=workflows&company=new&view=runs`);
+  await page.getByRole("heading", { name: "Workflows", exact: true }).waitFor();
   same(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "fits the phone's width");
   truthy(await page.getByRole("button", { name: "Cancel this reminder" }).isVisible(), "the reminder's control on a phone");
-  if (shots) await page.screenshot({ path: path.join(shots, "all-workflows-phone.png"), fullPage: true });
+  if (shots) await page.screenshot({ path: path.join(shots, "studio-built-in-phone.png"), fullPage: true });
 }, { viewport: { width: 375, height: 812 } });
 
-await check("all workflows: Office is told who sees it, and nothing is asked of the server", async (page) => {
-  await page.goto(`${base}?screen=all-workflows&role=office`);
-  await page.getByText("Owners and Managers see all workflows.").waitFor();
+await check("workflows: Office is told who sees it, and nothing is asked of the server", async (page) => {
+  await page.goto(`${base}?screen=workflows&company=new&role=office`);
+  await page.getByText("You don’t have access to Workflows. Your Owner decides who does, in Settings, Team.").waitFor();
   same(await page.evaluate(() => window.__unanswered ?? []), [], "queries asked");
 });
 
@@ -1045,7 +1048,7 @@ await check("sales Workflows: homes only, the next business day then 3 days late
   if (shots) await page.screenshot({ path: path.join(shots, "sales-workflows.png"), fullPage: true });
 });
 
-await check("sales Workflows, running: Pause names the live revision once, a paused workflow offers Resume, and Delete asks first", async (page) => {
+await check("sales Workflows, running: the Playbook, Hold and Stop each say what happens to work already started; Resume and Delete follow", async (page) => {
   await page.addInitScript(() => {
     // A published, running revision 3: set on the answers as the page's own script hands them over.
     let held;
@@ -1054,14 +1057,24 @@ await check("sales Workflows, running: Pause names the live revision once, a pau
       get: () => held,
       set: (answers) => {
         const key = "workflowsSales:quoteFollowUp";
-        answers[key] = { ...answers[key], enabled: true, paused: null, live: { ...answers[key].live, revision: 3 } };
+        answers[key] = { ...answers[key], enabled: true, paused: null, inFlight: { count: 2, more: false, what: "2 quote reminders", words: "2 quote reminders are running under a published revision and will finish on it." }, live: { ...answers[key].live, revision: 3 } };
         held = answers;
       },
     });
     window.__afterCall = {
       "workflowsSales:pause": (answers) => {
         const key = "workflowsSales:quoteFollowUp";
-        answers[key] = { ...answers[key], paused: { revision: 3, at: Date.UTC(2026, 11, 13, 15), by: "Owner A" } };
+        answers[key] = { ...answers[key], paused: { revision: 3, at: Date.UTC(2026, 11, 13, 15), by: "Owner A", held: false, stopped: null } };
+        return { revision: 3 };
+      },
+      "workflowsSales:hold": (answers) => {
+        const key = "workflowsSales:quoteFollowUp";
+        answers[key] = { ...answers[key], inFlight: { count: 2, more: false, what: "2 quote reminders", words: "2 quote reminders are on hold." }, paused: { ...answers[key].paused, held: true } };
+        return { revision: 3 };
+      },
+      "workflowsSales:stop": (answers) => {
+        const key = "workflowsSales:quoteFollowUp";
+        answers[key] = { ...answers[key], inFlight: { count: 0, more: false, what: "No quote reminders", words: "No quote reminders are running under a published revision now." }, paused: { ...answers[key].paused, held: false, stopped: { ended: 2 } } };
         return { revision: 3 };
       },
       "workflowsSales:remove": (answers) => {
@@ -1074,21 +1087,35 @@ await check("sales Workflows, running: Pause names the live revision once, a pau
   await open(page, "sales", "#workflows");
   const running = page.getByRole("region", { name: "Running" });
   await running.getByText(/Revision 3 is running/).waitFor();
-  await running.getByRole("button", { name: "Pause" }).click();
-  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsSales:pause"], "calls after Pause");
-  same((await calls(page))[0].args.expectedRevision, 3, "Pause names the revision on screen");
-  await running.getByText(/^Paused by Owner A/).waitFor();
+  await running.getByRole("button", { name: "Use Playbook for new work" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsSales:pause"], "calls after the Playbook takes new work");
+  same((await calls(page))[0].args.expectedRevision, 3, "it names the revision on screen");
+  await running.getByText(/^Paused by Owner A.*work already started finishes/).waitFor();
   truthy(await page.getByText("Paused · revision 3").first().isVisible(), "the header says it is paused");
   truthy(await running.getByRole("button", { name: "Resume revision 3" }).isVisible(), "a paused workflow offers Resume");
 
-  // Delete asks once more, and keeping it sends nothing.
+  // Hold and Stop say how much is under way before anything changes, and keeping it sends nothing.
+  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await running.getByRole("button", { name: "Hold everything" }).click();
+  await dialog.getByText(/2 quote reminders would wait where they are/).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, "workflow-hold.png") });
+  await dialog.getByRole("button", { name: "Keep it running" }).click();
+  same((await calls(page)).length, 1, "keeping it running sends nothing");
+  await running.getByRole("button", { name: "Hold everything" }).click();
+  await dialog.getByRole("button", { name: "Hold everything" }).click();
+  await running.getByText(/^On hold by Owner A.*nothing it prepared goes/).waitFor();
+  truthy(await page.getByText("On hold · revision 3").first().isVisible(), "the header says it is on hold");
+  same(await running.getByRole("button", { name: "Delete…" }).count(), 0, "work on hold is resumed or stopped before the workflow is deleted");
+  await running.getByRole("button", { name: "Stop and end active work" }).click();
+  await dialog.getByText(/2 quote reminders would end now and won't start again/).waitFor();
+  await dialog.getByRole("button", { name: "Stop and end active work" }).click();
+  await running.getByText(/^Stopped by Owner A.*was ended \(2\)/).waitFor();
+
+  // Delete asks once more too.
   await running.getByRole("button", { name: "Delete…" }).click();
-  await running.getByRole("button", { name: "Keep it" }).click();
-  same((await calls(page)).length, 1, "keeping it sends nothing");
-  await running.getByRole("button", { name: "Delete…" }).click();
-  truthy(await running.getByText(/Every revision stays below/).isVisible(), "Delete says the history is kept");
-  await running.getByRole("button", { name: "Delete workflow" }).click();
-  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsSales:pause", "workflowsSales:remove"], "calls after Delete");
+  await dialog.getByText(/Every revision stays in the history/).waitFor();
+  await dialog.getByRole("button", { name: "Delete workflow" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsSales:pause", "workflowsSales:hold", "workflowsSales:stop", "workflowsSales:remove"], "every control sent once");
   await running.waitFor({ state: "detached" });
 });
 
@@ -1310,9 +1337,9 @@ await check("care Workflows canvas: a check-in added from the palette needs its 
   if (shots) await page.getByRole("region", { name: "Complaint handling builder" }).screenshot({ path: path.join(shots, "builder-canvas-care.png") });
 });
 
-await check("all workflows: a complaint under review offers Take over, sent as Care's own control", async (page) => {
-  await page.goto(`${base}?screen=all-workflows`);
-  await page.getByRole("heading", { name: "All workflows" }).waitFor();
+await check("workflows: a complaint under review offers Take over, sent as Care's own control", async (page) => {
+  await page.goto(`${base}?screen=workflows&company=new&view=runs`);
+  await page.getByRole("heading", { name: "Workflows", exact: true }).waitFor();
   const complaints = page.getByRole("list", { name: "Running under “Handle a client's complaint”" });
   truthy(await complaints.getByText("1 of 3 check-ins sent; Quality and Retention are reviewing.").isVisible(), "where the complaint stands");
   same(await complaints.getByRole("link", { name: "Dana Test (fictional)" }).getAttribute("href"), "/app/agents/customer-care/requests?open=req-1", "the link to the request");
@@ -1440,9 +1467,9 @@ await check("workflow tests: a running test shows both sides, claims nothing unc
   if (shots) await page.locator("section", { has: page.getByRole("heading", { name: "Test one change", exact: true }) }).screenshot({ path: path.join(shots, "workflow-tests.png") });
 });
 
-await check("all workflows: a return offer offers Take over, sent as Retention's own control", async (page) => {
-  await page.goto(`${base}?screen=all-workflows`);
-  await page.getByRole("heading", { name: "All workflows" }).waitFor();
+await check("workflows: a return offer offers Take over, sent as Retention's own control", async (page) => {
+  await page.goto(`${base}?screen=workflows&company=new&view=runs`);
+  await page.getByRole("heading", { name: "Workflows", exact: true }).waitFor();
   const offers = page.getByRole("list", { name: "Running under “Invite former customers back”" });
   truthy(await offers.getByText("Waiting for your approval in Approvals.").isVisible(), "where the offer stands");
   same(await offers.getByRole("link", { name: "Sam Rivers (fictional)" }).getAttribute("href"), "/app/agents/retention/re-engagement?case=case-1", "the link to the case");
@@ -1882,7 +1909,7 @@ await check("leaving: closing the tab with unsaved edits asks the browser to con
 // Every setup and playbook screen this harness can draw opens without a page error at a desk and a phone width; with a
 // screenshots folder, each is saved, so a layout review can see all of them, not only the ones a check walks through.
 await check("setup and playbook screens open at desk and phone widths", async (page) => {
-  for (const screen of ["sales", "retention", "dispatch", "quality", "care", "marketing", "recruiter", "pricing", "coverage", "payments-setup", "standards", "all-workflows"]) {
+  for (const screen of ["sales", "retention", "dispatch", "quality", "care", "marketing", "recruiter", "pricing", "coverage", "payments-setup", "standards"]) {
     for (const width of [1366, 390]) {
       await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
       await open(page, screen);
@@ -1894,6 +1921,10 @@ await check("setup and playbook screens open at desk and phone widths", async (p
 
 const { checkWorkspaces } = await import("./check-workspaces.mjs");
 await checkWorkspaces({check,base,shots});
+const { checkStudio } = await import("./check-studio.mjs");
+await checkStudio({ check, base, shots });
+const { checkSidebar } = await import("./check-sidebar.mjs");
+await checkSidebar({ check, base, shots });
 await browser.close();
 server.close();
 console.log(results.join("\n"));

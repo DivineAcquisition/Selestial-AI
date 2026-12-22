@@ -14,7 +14,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { recordEvent } from "../events";
 import { clock, dayName } from "../time";
-import { retireOpenActions } from "./actions";
+import { retireOpenActions } from "./quiet";
 import { SYSTEM, load, syncTask, type Opp } from "./agentOpportunity";
 import { stopFollowUps } from "./agentFollowUps";
 import { checkCapacity, liveHold } from "./capacity";

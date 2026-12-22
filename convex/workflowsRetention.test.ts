@@ -207,6 +207,37 @@ describe("Invite former customers back", () => {
     expect((await state()).running).toBeNull();
   }, 30_000);
 
+  it("holds the results and the test panel to what the Owner lets each person do, and a stopped workflow keeps each side's records", async () => {
+    const s = await setup();
+    const customer = await s.former();
+    await s.enable();
+    await s.publish(RULE);
+    const version = await s.draft({ afterDays: 30, perWeek: 5, followUpDays: 7 });
+    const which = { companyId: s.companyId, workflow: "return_offers" };
+    const { testId } = await s.as.mutation(api.workflowsTests.start, { ...which, draftVersion: version, expectedRevision: 1 });
+    const manager = await addMember(s.t, s.as, s.companyId, "manager-powers", "manager");
+    const member = await s.t.run(async (ctx) => (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", s.companyId)).collect()).find((row) => row.role === "manager")!);
+    const allow = (powers: ("view" | "control")[]) => s.t.run((ctx) => ctx.db.patch(member._id, { workflowPowers: powers }));
+
+    expect((await manager.query(api.workflowsTests.state, which)).canStop).toBe(true);
+    await allow(["view"]);
+    expect(await manager.query(api.workflowsTests.state, which)).toMatchObject({ canStop: false, canOwn: false });
+    expect(await manager.query(api.workflowsResults.results, which)).not.toBeNull();
+    await expect(manager.mutation(api.workflowsTests.stop, { ...which, testId })).rejects.toThrow(/can't pause, hold or stop/);
+    await allow([]);
+    await expect(manager.query(api.workflowsTests.state, which)).rejects.toThrow(/don't have access to Workflows/);
+    await expect(manager.query(api.workflowsResults.results, which)).rejects.toThrow(/don't have access to Workflows/);
+
+    // Stop ends the work already started. The customer still counts on the side they were given.
+    await s.daysLater(31);
+    const arm = armFor(testId, customer._id);
+    expect((await s.cases())[0].returnOfferRule?.test).toEqual({ id: testId, arm });
+    await s.as.mutation(api.workflowsRetention.stop, { companyId: s.companyId, expectedRevision: 1 });
+    const [row] = await s.cases();
+    expect(row.returnOfferRule).toMatchObject({ endedAt: expect.any(Number), test: { id: testId, arm } });
+    expect((await s.as.query(api.workflowsTests.state, which)).running!.results[arm].starts).toBe(1);
+  }, 30_000);
+
   it("sends no follow-up after the customer writes back; the case goes to a person", async () => {
     const s = await setup();
     await s.former();

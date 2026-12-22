@@ -360,7 +360,7 @@ export function HandoffButton({ href, children, onLeave, variant = "outline" }: 
 
 /**
  * For an Owner who said their records are in other software: the export guide for that platform and the upload,
- * both in Company › Move to Selestial. Optional here; setup goes on without it and the page stays there for later.
+ * both in Settings › Import & Migration. Optional here; setup goes on without it and the page stays there for later.
  */
 function Switching({ onLeave }: { onLeave: (href: string) => void }) {
   return (
@@ -375,7 +375,7 @@ function Switching({ onLeave }: { onLeave: (href: string) => void }) {
           Upload a file
         </HandoffButton>
       </div>
-      <p className="text-xs text-muted-foreground">Not now? Skip it and carry on. It&apos;s under Company › Move to Selestial whenever you&apos;re ready.</p>
+      <p className="text-xs text-muted-foreground">Not now? Skip it and carry on. It&apos;s under Settings › Import & Migration whenever you&apos;re ready.</p>
     </div>
   );
 }

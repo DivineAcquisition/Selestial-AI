@@ -24,13 +24,16 @@ export type Authority =
  * it can work), the older automatic paths stand down for that action, so nothing is handled twice: to them the agent
  * reads as paused. Every other action stays with its workflow. The runtime's own calls carry its run (`run` on the
  * context), and a query only shows levels, so neither is affected.
+ *
+ * Work under a published workflow revision is the exception (`under`): the path that carries the revision out keeps the
+ * action for that record, and the runtime's tools leave it alone (lib/workflows/ownership.ts).
  */
 async function runtimeHandles(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, agent: string, action: string): Promise<boolean> {
   if (!("scheduler" in ctx) || "run" in ctx) return false;
   return runtimeTakes(ctx, companyId, agent as Agent, action);
 }
 
-export async function authorityFor(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, action: string, now = Date.now()): Promise<Authority> {
+export async function authorityFor(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, action: string, now = Date.now(), under?: { revision: number } | null): Promise<Authority> {
   if (PERSON_ONLY.some((entry) => entry.key === action)) return { kind: "person_only" };
   const def = actionDef(action);
   // An action that is not in the catalog is never allowed. It is not treated as Off, which an owner could change.
@@ -43,7 +46,7 @@ export async function authorityFor(ctx: QueryCtx | MutationCtx, companyId: Id<"c
   // An emergency stop (the Owner's "Stop all agents", or Selestial's) holds every agent action, in the older workflows
   // as in the runtime: to an automatic path the agent reads as paused. A query only shows levels, so it is not affected.
   if ("scheduler" in ctx && (await agentsStopped(ctx, companyId))) return { kind: "paused" };
-  if (await runtimeHandles(ctx, companyId, def.agent, action)) return { kind: "paused" };
+  if (!under && (await runtimeHandles(ctx, companyId, def.agent, action))) return { kind: "paused" };
   // Not on the company's plan (or the plan ended): the agent records, a person acts (lib/billing/access.ts agentMayAct).
   const may = await agentMayAct(ctx, company, def.agent);
   // Launch's client inbox triage (lib/clientCare/triage.ts) may answer, acknowledge and hand off with Care's workflows,

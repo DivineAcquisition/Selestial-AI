@@ -173,7 +173,7 @@ changed so far, not a measured comparison.
 | `/app/agents/sales/setups/[setupId]` | Agent: sales | SetupDetail | - | Awaiting inspection |
 | `/app/agents/team-coordinator` | Agent: team-coordinator | PageHeader | - | Awaiting inspection |
 | `/app/agents/team-coordinator/[tab]` | Agent: team-coordinator | redirect | - | Redirect (no screen) |
-| `/app/agents/workflows` | Agent: workflows | AllWorkflows | interaction | Inspected at 1366 and 390 (no change needed) |
+| `/app/workflows` | Company: workflows | WorkflowsHub | interaction | Inspected at 1366 and 390 (no change needed) |
 | `/app/agreements` | Agreements | AgreementsOverview | - | Awaiting inspection |
 | `/app/agreements/[id]` | Agreements | AgreementGuard | - | Awaiting inspection |
 | `/app/agreements/all` | Agreements | Library | - | Awaiting inspection |

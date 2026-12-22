@@ -16,7 +16,7 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { channelValidator } from "../compliance/schema";
-import { actorValidator } from "../events";
+import { actorValidator } from "../eventShapes";
 import { literals } from "../statuses";
 import { quotePinValidator } from "./quoteSteps";
 import { SERVICE_KINDS, serviceKindValidator, type ServiceKind } from "./serviceKinds";

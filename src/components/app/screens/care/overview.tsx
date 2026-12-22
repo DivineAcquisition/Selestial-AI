@@ -14,6 +14,7 @@ import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
 import { useNow } from "@/components/app/use-now";
 import { AlertTriangle, PauseCircleIcon, Play } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -77,6 +78,7 @@ export function CareOverviewScreen() {
         lead={CARE_LEAD}
         actions={
           <>
+            <ViewWorkflows agent="customer-care" />
             <AskAbout prompt="Which client requests are waiting on me, and what was promised to each client?" />
             {role === "owner" ? (
               <Button variant="outline" size="sm" loading={busy} onClick={() => run(() => (overview.agent.paused ? resume({ companyId, agent: "customer-care" }) : pause({ companyId, agent: "customer-care" })))}>

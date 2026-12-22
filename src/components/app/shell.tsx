@@ -4,17 +4,19 @@ import Link from "next/link";
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { AgentOverviewBand, AgentOverviewCards } from "@/components/app/agent-overview";
-import { Hand, Menu, ScheduleIcon } from "@/components/icons";
+import { Hand, Menu, PanelLeftIcon, ScheduleIcon } from "@/components/icons";
 import { PageHeader as SharedPageHeader, useLayoutVariable } from "@/components/app/layout";
+import { useSidebarCollapse } from "@/components/app/sidebar-state";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
+import { Tooltip } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/theme/preferences";
 import { linkTo } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
 /**
  * The frame every signed-in page sits in. The sidebar is drawn from the navigation definition
- * (src/components/app/sidebar.tsx): fixed on a desk, a drawer on a phone that closes once a
- * destination is chosen. Approvals and the Calendar are one click away from anywhere.
+ * (src/components/app/sidebar.tsx): fixed on a desk, where it can be collapsed to a strip of icons, and a
+ * drawer on a phone that closes once a destination is chosen. Approvals and the Calendar are one click away from anywhere.
  */
 export function AppShell({
   company,
@@ -45,6 +47,8 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const [menu, setMenu] = useState(false);
+  const folding = useSidebarCollapse();
+  const sidebarId = useId();
   const approvals = linkTo("approvals");
   // The company-wide Calendar. Dispatch › Schedule stays the staffing view, reached from Calendar and Dispatch.
   const schedule = linkTo("calendar");
@@ -53,8 +57,9 @@ export function AppShell({
   useLayoutVariable("--app-chrome-height", chrome);
   return (
     // data-app-text scopes the operator type, colour and edge tokens (globals.css, "The operator application").
-    <div data-app-text className="flex min-h-dvh bg-background">
-      <aside data-rec="sidebar" aria-label="Navigation" className="sticky top-0 hidden h-dvh w-(--app-sidebar-width) shrink-0 border-r border-line-subtle bg-card lg:block">
+    // data-sidebar narrows --app-sidebar-width for everything placed beside the sidebar, not only the sidebar itself.
+    <div data-app-text data-sidebar={folding?.collapsed ? "collapsed" : "open"} className="flex min-h-dvh bg-background">
+      <aside id={sidebarId} data-rec="sidebar" aria-label="Navigation" className="sticky top-0 hidden h-dvh w-(--app-sidebar-width) shrink-0 overflow-hidden border-r border-line-subtle bg-card transition-[width] duration-(--duration-normal) ease-standard motion-reduce:transition-none lg:block">
         {sidebar()}
       </aside>
 
@@ -72,6 +77,13 @@ export function AppShell({
             <button type="button" onClick={() => setMenu(true)} aria-label="Open menu" className="-ml-1 inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-strong hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500 lg:hidden">
               <Menu className="size-5" aria-hidden />
             </button>
+            {folding ? (
+              <Tooltip label={folding.collapsed ? "Expand sidebar" : "Collapse sidebar"} side="bottom">
+                <button type="button" onClick={folding.toggle} aria-label={folding.collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!folding.collapsed} aria-controls={sidebarId} className="-ml-1.5 hidden size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500 lg:inline-flex">
+                  <PanelLeftIcon className="size-[18px]" aria-hidden />
+                </button>
+              </Tooltip>
+            ) : null}
             <span title={company} className="min-w-0 truncate text-sm font-semibold text-strong lg:hidden">
               {company}
             </span>
@@ -114,9 +126,10 @@ export function AppShell({
           The page is a size container (@container/main): a layout chooses its columns from the room left
           after the sidebar and any open panel, not from the width of the screen.
         */}
-        <main className="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 px-app-gutter pt-5 pb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] sm:pt-6">{children}</main>
+        <main className="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 has-data-[page=full]:max-w-none px-app-gutter pt-5 pb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] sm:pt-6">{children}</main>
       </div>
-      <div data-rec="dock" className="contents">{dock}</div>
+      {/* A page that fills the screen (the workflow editor) has its own bar at the foot, where the team console would sit. */}
+      <div data-rec="dock" className="contents in-[:has([data-page=full])]:hidden">{dock}</div>
       {panel}
     </div>
   );

@@ -17,7 +17,7 @@ import type { MutationCtx } from "../../_generated/server";
 import type { RecipientRecord } from "../compliance/recipients";
 import { AGENT_PROFILES } from "../departments";
 import { allow } from "../rateLimit";
-import { quiet } from "./actions";
+import { quiet } from "./quiet";
 import { agentStage, load, setStage, SYSTEM, type Opp } from "./agentOpportunity";
 import { fileInquiry, hasServiceHistory, openOpportunityFor, recordInbound } from "./intake";
 import { OPEN_STAGES } from "./agentSchema";

@@ -12,6 +12,8 @@ export const returnOfferPinValidator = v.object({
   afterDays: v.number(),
   perWeek: v.number(),
   followUpDays: v.optional(v.number()),
+  /** The workflow was stopped then: no follow-up is sent (lib/workflows/running.ts). */
+  endedAt: v.optional(v.number()),
   /** On a case only: the one-setting test it was assigned to, and which side. */
   test: v.optional(testTagValidator),
 });

@@ -17,6 +17,7 @@ import { RecruiterHomeCard } from "@/components/app/recruiter/home-card";
 import { TodayObjectives } from "@/components/app/objectives/today";
 import { HiringEmailCard } from "@/components/app/settings/business-email";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
 import { useNow } from "@/components/app/use-now";
 import { Loader2, PauseCircleIcon, Play, TriangleAlert } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -93,19 +94,22 @@ export function RecruiterOverviewScreen() {
       title="Recruiter"
       lead="Finds hiring conversations, explains them, prepares the next message, and tracks what happened."
       actions={
-        role === "owner" && overview ? (
-          <>
-            {roles ? (
-              <Button variant="primary" size="sm" render={<Link href="/app/agents/recruiter/setup" />}>
-                {roles.length === 0 ? "Set up with Recruiter" : "Talk to Recruiter"}
+        <>
+          <ViewWorkflows agent="recruiter" />
+          {role === "owner" && overview ? (
+            <>
+              {roles ? (
+                <Button variant="primary" size="sm" render={<Link href="/app/agents/recruiter/setup" />}>
+                  {roles.length === 0 ? "Set up with Recruiter" : "Talk to Recruiter"}
+                </Button>
+              ) : null}
+              <Button variant="outline" size="sm" loading={busy} onClick={() => void run(() => (overview.paused ? resumeAgent : pauseAgent)({ companyId, agent: "recruiter" }))}>
+                {overview.paused ? <Play aria-hidden /> : <PauseCircleIcon aria-hidden />}
+                {overview.paused ? "Resume Recruiter" : "Pause Recruiter"}
               </Button>
-            ) : null}
-          <Button variant="outline" size="sm" loading={busy} onClick={() => void run(() => (overview.paused ? resumeAgent : pauseAgent)({ companyId, agent: "recruiter" }))}>
-            {overview.paused ? <Play aria-hidden /> : <PauseCircleIcon aria-hidden />}
-            {overview.paused ? "Resume Recruiter" : "Pause Recruiter"}
-          </Button>
-          </>
-        ) : null
+            </>
+          ) : null}
+        </>
       }
     />
   );

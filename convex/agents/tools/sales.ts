@@ -16,7 +16,18 @@ import { FOLLOW_UP_PURPOSES, type ActionKind, type FollowUpPurpose } from "../..
 import { salesSettings } from "../../lib/sales/settings";
 import { formatCents } from "../../lib/services/words";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
-import { idField, isRunEntity, own, refuse, sendProblem } from "./common";
+import { claimedBy } from "../../lib/workflows/custom/claims";
+import { quoteOwnedBy, type Owned } from "../../lib/workflows/ownership";
+import { idField, isRunEntity, own, refuse, sendProblem, workflowHas } from "./common";
+
+/** What the runtime is told when a published workflow follows up on the quote. */
+const QUOTE_FOLLOW_UPS = "follows up here on its own schedule";
+
+/** The published workflow that has these follow-ups: one the company made, or the built-in quote follow-up. */
+async function followUpsOwnedBy(ctx: ToolCtx, opportunity: Pick<Doc<"salesOpportunities">, "_id" | "quoteId">, purpose?: FollowUpPurpose): Promise<Owned | null> {
+  const quote = purpose === "missing_info" ? null : ((await claimedBy(ctx, ctx.company, opportunity.quoteId, "quote.follow_up")) ?? (await quoteOwnedBy(ctx, ctx.company, opportunity)));
+  return quote ?? (purpose === "quote" ? null : claimedBy(ctx, ctx.company, opportunity._id, "inquiry.follow_up"));
+}
 
 const opportunityInput = { type: "object" as const, properties: { opportunityId: idField("opportunity") } };
 
@@ -268,6 +279,8 @@ export const SALES_TOOLS: AgentTool[] = [
     async execute(ctx, input) {
       const opportunity = await opportunityOf(ctx, input.opportunityId);
       if (!opportunity) return { ok: false, why: "There is no such opportunity." };
+      const owned = input.purpose === "quote" || input.purpose === "missing_info" ? workflowHas(ctx, await followUpsOwnedBy(ctx, opportunity, input.purpose as FollowUpPurpose), QUOTE_FOLLOW_UPS) : null;
+      if (owned) return { ok: false, why: owned };
       const planned = await planFollowUp(ctx, ctx.company, opportunity, { purpose: input.purpose as FollowUpPurpose, attempt: Number(input.attempt), reason: String(input.reason), preview: String(input.preview), quoteId: opportunity.quoteId, at: input.at as number | undefined, actor: SALES });
       return planned ? { ok: true, summary: `Follow-up planned for ${whenWords({ startsAt: planned.dueAt }, ctx.company.timezone)}.`, result: { followUpId: planned._id, dueAt: planned.dueAt } } : { ok: false, why: "The owner's follow-up timing allows no more follow-ups of this kind." };
     },
@@ -320,7 +333,10 @@ export const SALES_TOOLS: AgentTool[] = [
     action: FOLLOW_UP,
     input: { type: "object", properties: { opportunityId: idField("opportunity"), body: { type: "string", max: 1500 } } },
     async review(ctx, input) {
-      return customerSend(ctx, await opportunityOf(ctx, input.opportunityId), [String(input.body)], (first) => `Follow up with ${first}: "${String(input.body).slice(0, 300)}"`);
+      const opportunity = await opportunityOf(ctx, input.opportunityId);
+      const owned = opportunity ? workflowHas(ctx, await followUpsOwnedBy(ctx, opportunity), QUOTE_FOLLOW_UPS) : null;
+      if (owned) return refuse("Follow up", owned);
+      return customerSend(ctx, opportunity, [String(input.body)], (first) => `Follow up with ${first}: "${String(input.body).slice(0, 300)}"`);
     },
     async execute(ctx, input) {
       const opportunity = (await opportunityOf(ctx, input.opportunityId))!;

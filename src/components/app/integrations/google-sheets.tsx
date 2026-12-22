@@ -78,7 +78,7 @@ function Body({ status, companyId }: { status: Status; companyId: Id<"companies"
   if (!status.available)
     return (
       <Panel flush title="Not available yet">
-        <p className="p-4 text-sm text-muted-foreground sm:p-5">Selestial&apos;s team is finishing Google setup for your account. You can still upload a CSV exported from your sheet in Company › Move to Selestial.</p>
+        <p className="p-4 text-sm text-muted-foreground sm:p-5">Selestial&apos;s team is finishing Google setup for your account. You can still upload a CSV exported from your sheet in Settings › Import & Migration.</p>
       </Panel>
     );
   const connected = status.state === "connected" || status.state === "access_removed";
@@ -434,7 +434,7 @@ function Imports({ status }: { status: Status }) {
         <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
         Worksheets join the same import as uploaded files. Everything is also in{" "}
         <Link className="font-medium text-brand-300 underline-offset-2 hover:underline" href="/app/migration?step=files">
-          Company › Move to Selestial
+          Settings › Import & Migration
         </Link>
         .
       </p>

@@ -66,9 +66,21 @@ export function workflowsStopped(env: Record<string, string | undefined> = typeo
   return value === "1" || value === "true" || value === "on";
 }
 
-/** Whether a company's published workflows run: Selestial switched them on for it and the platform stop is off. */
+/**
+ * The company's own switch, leaving the platform stop aside: what the staff console shows and changes. What Selestial
+ * staff set for the company always wins; a company nobody has set follows WORKFLOWS_DEFAULT ("on" releases Workflows to
+ * everyone, anything else keeps them off).
+ */
+export function companySwitchOn(company: Pick<Doc<"companies">, "workflows">): boolean {
+  return company.workflows ? company.workflows.enabled === true : process.env.WORKFLOWS_DEFAULT === "on";
+}
+
+/**
+ * Whether published workflows run for this company, built-in and its own: its switch is on and the platform stop is
+ * off. On with nothing published changes nothing: every agent follows its Playbook.
+ */
 export function workflowsOn(company: Pick<Doc<"companies">, "workflows">): boolean {
-  return company.workflows?.enabled === true && !workflowsStopped();
+  return companySwitchOn(company) && !workflowsStopped();
 }
 
 /**
@@ -77,6 +89,14 @@ export function workflowsOn(company: Pick<Doc<"companies">, "workflows">): boole
  */
 export function workflowPaused(company: Pick<Doc<"companies">, "pausedWorkflows">, key: Doc<"workflowDrafts">["workflowKey"]): boolean {
   return (company.pausedWorkflows ?? []).some((row) => row.key === key);
+}
+
+/**
+ * Whether the company put this workflow on hold: work already started waits where it is, and nothing it prepared goes,
+ * until it is resumed (lib/workflows/running.ts). New work follows the Playbook, as when it is paused.
+ */
+export function workflowHeld(company: Pick<Doc<"companies">, "pausedWorkflows">, key: Doc<"workflowDrafts">["workflowKey"]): boolean {
+  return (company.pausedWorkflows ?? []).some((row) => row.key === key && row.held === true);
 }
 
 /**

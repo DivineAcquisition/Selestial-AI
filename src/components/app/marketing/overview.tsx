@@ -15,6 +15,7 @@ import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
 import { useNow } from "@/components/app/use-now";
 import { AlertTriangle, ArrowRight, ChatIcon, Lightbulb, PauseCircleIcon, Play, Plus, Settings2, Users } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -92,6 +93,7 @@ export function MarketingOverviewScreen() {
         lead={MARKETING_LEAD}
         actions={
           <>
+            <ViewWorkflows agent="marketing" />
             <Button variant="outline" size="sm" onClick={() => setChat(true)} disabled={!overview.access.workspace.ok}>
               <ChatIcon className="size-4" aria-hidden /> Ask Marketing
             </Button>
