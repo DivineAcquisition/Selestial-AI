@@ -4,7 +4,7 @@
  * pricing page, or applied to an existing subscription: the live catalog decides what every company has today.
  *
  * Since the Owner's pricing brief (December 2026) the live catalog has absorbed the proposal: Essentials is a plan id
- * with its three agents and 1,500 credits, Operate has seven released agents (Prospector joined it December 18, 2026), and Expand keeps all eight with
+ * with its three agents and 1,500 credits, Operate has eight released agents (Prospector joined it December 18, 2026, Quality December 19), and Expand keeps all eight with
  * its approved 7,500 credits (December 18, 2026), provisionally, until its consumption costs are validated. Each row reads the live catalog,
  * so the two can't drift, and `auditProposal` reports whatever still differs instead of papering over it.
  */

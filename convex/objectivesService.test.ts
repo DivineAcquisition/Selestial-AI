@@ -237,7 +237,7 @@ describe("Service standards: end to end", () => {
   });
 
   it("Quality: checks each done visit at its mark, and a review missing a photo stays an exception", async () => {
-    // Quality is on Expand.
+    // Quality is on Operate and Expand.
     const s = await setup({ plan: "expand" });
     const customerId = await customer(s);
     const propertyId = await s.as.mutation(api.properties.create, { companyId: s.companyId, customerId, kind: "home", address: { line1: "12 Elm St", city: "Austin", region: "TX", postalCode: "78701" } });

@@ -4,7 +4,7 @@
  *
  * Product facts used below were checked on December 2, 2026 against convex/lib/departments.ts (Sales,
  * Recruiter, Dispatch, Retention and Care built), convex/lib/billing/catalog.ts (Operate is the plan on sale;
- * Marketing unreleased; Quality only in Expand or as the early-user bonus), docs/care/00-architecture.md and
+ * its agents, Marketing, Prospector and Quality included, are read from that catalog), docs/care/00-architecture.md and
  * docs/migration/00-migration.md. Nothing here states a customer result; every product picture is an example.
  * The one exception is CASE_STUDY below: a customer result the owner confirmed, shown only while it is approved.
  */
