@@ -109,7 +109,6 @@ export function OverviewScreen() {
           {recruiterOnly ? <RecruiterHomeCard applicants={applicants} /> : null}
           <MigrationBanner />
           <IntakeReview />
-          <SetupContinuation />
           {canManage(role) ? <GettingStarted placement="home.getting_started" compact /> : null}
         </>
       }
@@ -119,6 +118,7 @@ export function OverviewScreen() {
           <IssueCards place="home" />
         </>
       }
+      setup={recruiterOnly ? null : <SetupContinuation />}
       objectives={<TodayObjectives />}
       footer={<ReferInvitation />}
       recruiterOnly={recruiterOnly}

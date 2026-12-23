@@ -17,7 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "../../../../convex/_generated/api";
 import { PRIORITY_INFO } from "../../../../convex/lib/setup/path";
 
-const NAMES = { sales: "Sales", dispatch: "Dispatch", recruiter: "Recruiter", retention: "Retention" } as const;
+const NAMES: Record<string, string> = { sales: "Sales", dispatch: "Dispatch", recruiter: "Recruiter", retention: "Retention", marketing: "Marketing", prospector: "Prospector", "customer-care": "Care", quality: "Quality" };
 
 export function FirstWork() {
   const { companyId } = useCompany();

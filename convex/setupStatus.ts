@@ -22,8 +22,10 @@ import { companyQuery, isClosing, ownerMutation, staffQuery } from "./lib/builde
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { verifyOutput, type Viewer } from "./lib/setup/evidence";
-import { OUTCOMES, outcomeOf } from "./lib/setup/outcomes";
+import { activeSelection } from "./lib/setup/coverage";
+import { agentOfPriority, OUTCOMES, outcomeOf } from "./lib/setup/outcomes";
 import { priorityValidator, type Priority } from "./lib/setup/schema";
+import { workspaceOn } from "./lib/setup/rollout";
 import { setupStatusOf } from "./lib/setup/status";
 import { scopeOf, setupOf } from "./setup";
 
@@ -32,6 +34,20 @@ export const overview = companyQuery({
   handler: async (ctx) => {
     const { access } = await scopeOf(ctx, ctx.company);
     return setupStatusOf(ctx, ctx.company, access, { role: ctx.role, member: ctx.member }, Date.now());
+  },
+});
+
+/**
+ * Whether an agent's page should show its first work from setup: setup was built, chose this agent, didn't set it aside,
+ * and isn't finished. One row, so every agent page can ask.
+ */
+export const relevant = companyQuery({
+  args: { agent: v.string() },
+  handler: async (ctx, args) => {
+    if (!workspaceOn(ctx.companyId)) return false;
+    const setup = await setupOf(ctx, ctx.companyId);
+    if (!setup?.build || setup.milestones.completedAt !== undefined || !setup.priority) return false;
+    return activeSelection({ priority: setup.priority, secondary: setup.secondary, deferred: setup.deferred }).some((value) => agentOfPriority(value) === args.agent);
   },
 });
 

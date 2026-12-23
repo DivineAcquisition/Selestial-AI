@@ -913,6 +913,7 @@ export const current = companyQuery({
     return {
       activation: {
         id: activation._id,
+        source: activation.source,
         focus: { id: activation.focus, words: FOCUS[activation.focus].words, agent: FOCUS[activation.focus].agent },
         status: activation.status,
         startedAt: activation.startedAt,

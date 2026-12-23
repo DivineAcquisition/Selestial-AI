@@ -1,127 +1,160 @@
 "use client";
 
 /**
- * Setup's place on Home, for the Owner: the outcome they chose, the most useful thing prepared for it,
- * what is still running, the one next thing to do, and a short list of what else is left. It reads the
- * same records as setup, so it never shows a step that is done or a result that isn't real. Closing it
- * keeps a small "Show setup" link, so setup is never lost.
+ * Setup on Home, for the Owner: one headline with verified counts and one recommended step, then what is ready to review,
+ * what is in the way with its fix, and what is still running, from the same server answer the setup wizard and each
+ * agent's page read (convex/setupStatus.ts). It is live: work that finished while the Owner was away is simply there.
+ * Hiding it keeps a small link, and opening it again rebuilds nothing.
  */
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 
-import { AgentAvatar, type AgentId } from "@/components/app/agent";
+import { AgentAvatar } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
-import { ArrowRight, ArrowUpRight, LoaderCircle, Sparkles, X } from "@/components/icons";
+import { ArrowRight, Sparkles, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useQuietly } from "@/lib/app/report-failure";
 
 import { api } from "../../../../convex/_generated/api";
-import { PRIORITY_INFO } from "../../../../convex/lib/setup/path";
-import { OUTCOMES } from "../../../../convex/lib/setup/outcomes";
-import { countWords } from "./business";
-import { StateBadge } from "./build-panel";
+import { ClassicContinuation } from "./classic-continuation";
+import { AccessLine } from "./existing";
+import { groupsOf } from "./results";
+import { avatarOf, EvidenceRow, IssueList, RetryButton, StagePill, useStageAnnouncements, type Overview } from "./status-parts";
+
+/** The most rows of each kind on Home; the rest are one press away in setup. */
+const SHOWN = 4;
 
 export function SetupContinuation() {
   const quietly = useQuietly();
   const { companyId, role } = useCompany();
   const owner = role === "owner";
   const view = useQuery(api.setup.state, owner ? { companyId } : "skip");
-  const status = useQuery(api.setup.buildStatus, owner ? { companyId } : "skip");
-  const list = useQuery(api.setupProgress.checklist, owner ? { companyId } : "skip");
+  // A Recruiter-only company has its own guided setup; the full-platform one never appears beside it.
+  const general = owner && view !== undefined && view.recruiter === null && !view.scope.recruiterOnly;
+  const own = general && view.workspace;
+  const status = useQuery(api.setupStatus.overview, own ? { companyId } : "skip");
+  const purchase = useQuery(api.setup.purchase, own ? { companyId } : "skip");
   const dismiss = useMutation(api.setupProgress.dismissChecklist);
   const reopen = useMutation(api.setup.reopen);
-  const setup = view?.setup;
-  // In progress, the owner is in setup itself; a company with no setup row never sees this.
-  if (!owner || !setup || setup.status !== "entered") return null;
-  if (setup.checklistDismissed) {
+  const opened = useMutation(api.setup.opened);
+  if (general && !view.workspace) return <ClassicContinuation />;
+  if (!own) return null;
+  if (status === undefined) return <Skeleton className="h-40 rounded-2xl" />;
+  if (view.setup?.checklistDismissed) {
     return (
       <p className="text-xs text-muted-foreground">
-        <button type="button" className="font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500" onClick={() => quietly(reopen({ companyId }), "setup.checklist.reopen")}>
+        <button type="button" className="min-h-11 rounded font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-0" onClick={() => quietly(reopen({ companyId }), "setup.checklist.reopen")}>
           Show setup progress
         </button>
       </p>
     );
   }
-  const outcome = PRIORITY_INFO.find((item) => item.id === setup.priority);
-  const started = status?.started === true ? status : null;
-  const lead = started?.lead ?? null;
-  // One next action: unfinished setup first, then the lead result's own next step, then what's left.
-  const next = !started
-    ? { label: setup.priority ? "Build my workspace" : "Choose what Selestial helps with first", href: `/app/setup?step=${setup.priority ? "build" : "outcome"}` }
-    : lead?.state === "ready" && lead.outputs[0]
-      ? { label: "Review your first result", href: lead.outputs[0].href }
-      : lead?.action
-        ? { label: lead.action.label, href: lead.action.href }
-        : list?.items[0]
-          ? { label: list.items[0].words, href: list.items[0].href }
-          : null;
-  // The other outcomes the Owner chose that need them (a plan, a resumed agent, an answer, their own workspace), from the
-  // same answer setup shows, so Home never says an outcome is handled when it has no work.
-  const outcomeItems = (started?.outcomes ?? [])
-    .filter((row) => !row.primary && row.action && row.state !== "ready" && row.state !== "working")
-    .map((row) => ({ words: `${OUTCOMES[row.outcome].title}: ${row.action!.label}`, href: row.action!.href }));
-  const others = [...outcomeItems, ...(list?.items ?? [])].filter((item, index, all) => item.href !== next?.href && all.findIndex((other) => other.words === item.words) === index).slice(0, 4);
+  // Finished, with nothing waiting: setup steps aside on its own.
+  if (status.owner.state === "complete" && !status.counts.drafts && !status.counts.decisions && !status.counts.agents.needYou && !status.counts.running) return null;
+  return <SetupHomeView status={status} purchaseWords={purchase && purchase.state !== "built" && purchase.state !== "review" ? purchase.words : null} onHide={() => quietly(dismiss({ companyId }), "setup.checklist.dismiss")} onOpened={(key) => quietly(opened({ companyId, key }), "setup.home.opened")} />;
+}
+
+export function SetupHomeView({ status, purchaseWords, onHide, onOpened }: { status: Overview; purchaseWords: string | null; onHide: () => void; onOpened: (key: string) => void }) {
+  const said = useStageAnnouncements(status.outcomes);
+  const none = status.owner.state === "none";
+  const groups = groupsOf(status.outcomes);
+  const queue = groups.ready.flatMap((row) => row.evidence.filter((item) => item.state === "draft" || item.state === "decision").map((item) => ({ row, item })));
+  const blockers = [...groups.needsYou, ...groups.alsoNeeds];
+  const quiet = groups.inProgress.filter((row) => row.running > 0 || row.stage === "queued");
+  const accessNeeds = status.access.action !== null;
   return (
-    <section className="grid gap-3 rounded-2xl border border-[#6838ef]/25 bg-white p-4 sm:p-5" aria-labelledby="setup-continue">
+    <section className="grid gap-4 rounded-2xl border border-[#6838ef]/25 bg-white p-4 sm:p-5" aria-labelledby="setup-continue" data-setup-home={status.owner.state}>
+      <p className="sr-only" role="status" aria-live="polite">
+        {said}
+      </p>
       <div className="flex items-start gap-3">
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#eee8ff] text-[#6838ef]" aria-hidden>
           <Sparkles className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium text-[#5126c7]">{outcome ? outcome.title : "Your setup"}</p>
-          <h2 id="setup-continue" className="font-display text-lg font-semibold text-strong">
-            {started ? started.headline : setup.priority ? "Your workspace isn't built yet" : "Finish setting up"}
+          <h2 id="setup-continue" className="font-display text-lg font-semibold break-words text-strong">
+            {none ? "Review your company setup" : status.headline}
           </h2>
-          <p className="text-sm text-muted-foreground" aria-live="polite">
-            {started ? countWords(started.counts) : "Your answers are saved. Nothing has been prepared and no agent work has started."}
-          </p>
+          <p className="text-sm text-muted-foreground">{none ? (status.onRecord.length ? `On record: ${status.onRecord.flatMap((row) => row.items.map((item) => item.label.toLowerCase())).slice(0, 5).join(", ")}.` : "Nothing is on record yet.") : (purchaseWords ?? `${status.summary}.`.replace(/\.\.$/, "."))}</p>
         </div>
-        <Button variant="ghost" size="icon-sm" aria-label="Hide setup progress" onClick={() => quietly(dismiss({ companyId }), "setup.checklist.dismiss")}>
+        <Button variant="ghost" size="icon-sm" aria-label="Hide setup progress" onClick={onHide} className={none ? "hidden" : undefined}>
           <X aria-hidden />
         </Button>
       </div>
 
-      {lead ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#f7f5ff] px-3 py-2.5 text-sm">
-          {lead.agent ? <AgentAvatar agent={lead.agent as AgentId} size="xs" /> : null}
-          <span className="min-w-0 flex-1 font-medium text-strong">{lead.outputs[0]?.label ?? lead.title}</span>
-          <StateBadge state={lead.state} />
-        </div>
-      ) : null}
-      {started && started.counts.preparing ? (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <LoaderCircle className="size-4 animate-spin text-[#6838ef] motion-reduce:animate-none" aria-hidden />
-          {started.counts.preparing === 1 ? "1 item is" : `${started.counts.preparing} items are`} still being prepared. You&apos;ll be notified when it&apos;s ready.
-        </p>
-      ) : null}
+      {none || accessNeeds ? <AccessLine access={status.access} compact /> : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        {next ? (
-          <Button variant="primary" size="sm" render={<Link href={next.href} />}>
-            {next.label}
+        {status.next && !purchaseWords ? (
+          <Button variant="primary" className="min-h-11" render={<Link href={status.next.href} />} onClick={() => onOpened("home_next")}>
+            {status.next.label}
             <ArrowRight aria-hidden />
           </Button>
         ) : null}
-        <Button variant="outline" size="sm" render={<Link href={`/app/setup?step=${started ? "result" : setup.step}`} />}>
-          {started ? "Open setup" : "Continue setup"}
+        <Button variant={status.next && !purchaseWords ? "outline" : "primary"} className="min-h-11" render={<Link href={none ? "/app/setup" : status.owner.built ? "/app/setup?step=result" : `/app/setup?step=${status.owner.step ?? "outcome"}`} />}>
+          {none ? "Review my setup" : status.owner.built ? "Open setup" : "Continue setup"}
         </Button>
       </div>
 
-      {others.length ? (
-        <div className="grid gap-1 border-t border-border pt-2">
-          <p className="text-xs font-medium text-muted-foreground">Also left, whenever you&apos;re ready</p>
-          <ul className="grid gap-0.5">
-            {others.map((item) => (
-              <li key={item.words}>
-                <Link href={item.href} className="flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm text-strong hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-brand-500">
-                  <span className="size-3.5 shrink-0 rounded-full border-2 border-border" aria-hidden />
-                  <span className="min-w-0 flex-1">{item.words}</span>
-                  <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                </Link>
+      {queue.length ? (
+        <div className="grid gap-2">
+          <h3 className="text-sm font-semibold text-strong">
+            Ready for your review <span className="font-normal text-muted-foreground tabular-nums">({queue.length})</span>
+          </h3>
+          <ul className="grid gap-1.5 lg:grid-cols-2">
+            {queue.slice(0, SHOWN).map(({ item }) => (
+              <EvidenceRow key={item.key} item={item} />
+            ))}
+          </ul>
+          {queue.length > SHOWN ? (
+            <Link href="/app/setup?step=result" className="inline-flex min-h-11 items-center justify-self-start rounded text-sm font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-0">
+              See all {queue.length}
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+
+      {blockers.length ? (
+        <div className="grid gap-2">
+          <h3 className="text-sm font-semibold text-strong">In the way</h3>
+          <ul className="grid gap-2">
+            {blockers.slice(0, SHOWN).map((row) => (
+              <li key={row.id} className="grid gap-2 rounded-xl border border-border px-3.5 py-3 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <AgentAvatar agent={avatarOf(row)} size="xs" />
+                  <span className="min-w-0 flex-1 basis-40 font-medium text-strong">{row.agentName}</span>
+                  {row.stage !== "ready_for_review" ? <StagePill outcome={row} /> : null}
+                </div>
+                {row.issues.length ? (
+                  <IssueList outcome={row} />
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="min-w-0 flex-1 basis-48 text-muted-foreground">{row.words}</p>
+                    {row.next ? (
+                      <Button variant="outline" size="sm" className="min-h-11 sm:min-h-8" render={<Link href={row.next.href} />}>
+                        {row.next.label}
+                      </Button>
+                    ) : null}
+                    {row.retry ? <RetryButton retry={row.retry} stage={row.stage} /> : null}
+                  </div>
+                )}
               </li>
             ))}
           </ul>
         </div>
+      ) : null}
+
+      {quiet.length || groups.deferred.length || groups.settled.length ? (
+        <ul className="flex flex-wrap gap-2 border-t border-border pt-3" aria-label="Everything else your team is on">
+          {[...quiet, ...groups.settled, ...groups.deferred].map((row) => (
+            <li key={row.id} className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs text-strong">
+              <AgentAvatar agent={avatarOf(row)} size="xs" />
+              {row.agentName}
+              <StagePill outcome={row} />
+            </li>
+          ))}
+        </ul>
       ) : null}
     </section>
   );

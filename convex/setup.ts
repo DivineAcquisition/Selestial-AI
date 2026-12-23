@@ -36,6 +36,8 @@ import { checkedNeed } from "./hiringNeeds";
 import { engagementFromFacts, UNCONFIRMED_PROVENANCE } from "./lib/recruiter/roleDefinition";
 import { allowedQuestions, checkAnswer, contextFor, isKnownStep, QUESTIONS, UNSURE, KEPT_ANSWERS, normalizeStep, progress, stepsFor, unanswered, type Known } from "./lib/setup/path";
 import { buildPlan, buildSentence, fromCard, fromTask, leadHeadline, missingConnections, ordered, planSummary, summarize, type BuildItem } from "./lib/setup/build";
+import { proposalFrom } from "./lib/setup/proposal";
+import { workspaceOn } from "./lib/setup/rollout";
 import { safeSetupPath, setupDestination } from "./lib/setup/routes";
 import { snapshotOf } from "./lib/activation/snapshot";
 import { MAX_BATCH_TASKS, planFor, type Snapshot } from "./lib/activation/plan";
@@ -155,6 +157,8 @@ export const state = companyQuery({
       recruiterRequired: owner && (recruiterStatus === "in_progress" || (recruiterStatus === "purchase" && verifiedPlan(ctx.company) === null) || (!recruiter && scope.recruiterOnly && !hasOpenRole)),
       recruiter: recruiter ? { status: recruiterStatus, stage: recruiter.stage } : null,
       canEdit: owner,
+      /** Whether this company gets the rebuilt results and Home section (lib/setup/rollout.ts), or the earlier ones. */
+      workspace: workspaceOn(ctx.companyId),
       setup: view,
       company: { name: ctx.company.name, timezone: ctx.company.timezone, postalCodes: settings.serviceAreas, hours: settings.hours.length },
       facts: known,
@@ -202,6 +206,21 @@ export const questions = companyQuery({
       stillNeeded: unanswered(setup.priority, known).map((question) => question.id),
       records: known.records,
     };
+  },
+});
+
+/**
+ * What the Owner's own words suggest, checked against what this company can choose (lib/setup/proposal.ts). It reads the
+ * request as saved, writes nothing, and every part waits for the Owner to confirm it through `save`.
+ */
+export const proposal = companyQuery({
+  args: {},
+  handler: async (ctx) => {
+    if (!isOwner(ctx.role)) return null;
+    const setup = await setupOf(ctx, ctx.companyId);
+    if (!setup?.firstRequest) return null;
+    const { access } = await scopeOf(ctx, ctx.company);
+    return proposalFrom(setup.firstRequest, access);
   },
 });
 
@@ -1022,7 +1041,17 @@ export const purchase = companyQuery({
     const intent = await ctx.db.get(attempt.intentId);
     if (!intent || intent.companyId !== ctx.companyId) return null;
     const plan = PLANS[attempt.plan as keyof typeof PLANS]?.name ?? attempt.plan;
-    const base = { intentId: attempt.intentId, plan: attempt.plan, planName: plan, startedAt: attempt.createdAt, note: attempt.note ?? null, url: null as string | null };
+    const check = intent.stage === "checking_card" && intent.cardCheckId ? await ctx.db.get(intent.cardCheckId) : null;
+    const base = {
+      intentId: attempt.intentId,
+      plan: attempt.plan,
+      planName: plan,
+      startedAt: attempt.createdAt,
+      note: attempt.note ?? null,
+      url: null as string | null,
+      /** The bank is asking the Owner to approve the card check: only they can, in the purchase itself. */
+      approval: check?.status === "authenticating",
+    };
     if (attempt.state === "built") return { ...base, state: "built" as const, words: `${plan} is active.` };
     if (attempt.state === "resume") return { ...base, state: "resume" as const, words: attempt.note ?? `${plan} is active. Build your workspace when you're ready.` };
     if (attempt.state === "verified") return { ...base, state: "building" as const, words: `${plan} is active. We're preparing your workspace.` };

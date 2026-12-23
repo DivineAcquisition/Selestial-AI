@@ -13,11 +13,11 @@ import type { Choice, FactKey } from "./facts";
 import type { Priority } from "./schema";
 
 export const STAGES = [
-  { id: "outcome", label: "Choose an outcome" },
-  { id: "essentials", label: "Confirm essentials" },
-  { id: "context", label: "Add context" },
-  { id: "build", label: "Build your workspace" },
-  { id: "result", label: "Review your first result" },
+  { id: "outcome", label: "What you want help with" },
+  { id: "essentials", label: "Your company" },
+  { id: "context", label: "How it should work" },
+  { id: "build", label: "Review and activate" },
+  { id: "result", label: "First results" },
 ] as const;
 export type StageId = (typeof STAGES)[number]["id"];
 
@@ -630,13 +630,14 @@ export const CONNECTIONS: Connection[] = [
   { id: "google-ads", title: "Google Ads lead forms", does: "Read incoming customer inquiries from your ads.", href: "/app/settings/integrations", for: ["sales"] },
   { id: "quo", title: "Quo (formerly OpenPhone)", does: "Text through your own numbers instead of a new one.", href: "/app/settings/integrations/quo", for: ["dispatch", "sales", "retention", "recruiter"] },
   { id: "stripe", title: "Payments", does: "Collect customer payments and deposits.", href: "/app/finance/setup", for: ["booking", "sales"] },
+  { id: "texting", title: "Business texting", does: "Send texts from a registered number. Registering isn't approval: carriers take days to approve one.", href: "/app/texting", for: ["sales", "dispatch", "retention", "recruiter", "care"] },
   { id: "google-drive", title: "Google Drive", does: "Bring in price lists and documents you already keep.", href: "/app/settings/integrations", for: ["pricing", "booking"] },
 ];
 
-export function connectionsFor(primary: Priority | undefined | null, secondary: Priority[] = []): Connection[] {
+export function connectionsFor(primary: Priority | undefined | null, secondary: Priority[] = [], most = 3): Connection[] {
   if (!primary) return [];
   const chosen = [primary, ...secondary];
   return CONNECTIONS.filter((row) => row.for.some((value) => chosen.includes(value)))
     .sort((a, b) => Number(b.for.includes(primary)) - Number(a.for.includes(primary)))
-    .slice(0, 3);
+    .slice(0, most);
 }

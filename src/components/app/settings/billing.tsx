@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AiFeatures } from "@/components/app/billing/ai-features";
 import { CardForm, CARD_SETUP_PARAM } from "@/components/app/billing/card-form";
 import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
+import { methodName } from "@/components/app/billing/checkout/format";
 import { DEFAULT_CARD_USES, PaymentMethodRow } from "@/components/app/billing/checkout/parts";
 import { OpenPurchases, useCreditCheckout } from "@/components/app/billing/checkout/provider";
 import { PayInvoice } from "@/components/app/billing/pay-invoice";
@@ -777,7 +778,11 @@ function PlanChangeEffects({ plan }: { plan: "essentials" | "operate" | "expand"
   );
 }
 
-export function IntentDialog({ intentId, onClose, openedByClick = true }: { intentId: Id<"billingIntents">; onClose: () => void; openedByClick?: boolean }) {
+/**
+ * `hosted`: a card is only ever entered on Stripe's own page, never in a form here (setup). Everything else, the exact
+ * amounts, the agreement and the card check, is the same purchase.
+ */
+export function IntentDialog({ intentId, onClose, openedByClick = true, hosted = false }: { intentId: Id<"billingIntents">; onClose: () => void; openedByClick?: boolean; hosted?: boolean }) {
   const report = useReportFailure();
   const quietly = useQuietly();
   const { companyId } = useCompany();
@@ -827,7 +832,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   const payLabel = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} · Pay ${dueNow}` : intent.kind === "plan_change" ? (preview && preview.dueNowCents > 0 ? `Confirm ${intent.change?.fromName ? "upgrade" : "purchase"} · ${dueNow}` : intent.cardCheckDisclosure ? "Verify card and start" : "Confirm change") : "Confirm and pay";
   const card = intent.card?.details && intent.card.status === "valid" ? intent.card.details : null;
   return (
-    <div role="dialog" aria-label={what} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
+    <div role={hosted ? "region" : "dialog"} aria-label={what} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
       {purchase ? <p className="text-xs font-medium text-brand-600">Secure checkout</p> : null}
       <h3 className="text-base font-semibold text-strong">{what}</h3>
       {intent.stage === "previewing" || (intent.stage === "submitting" && !intent.problem) ? <p className="mt-1 text-sm text-muted-foreground">Asking billing…</p> : null}
@@ -836,7 +841,13 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
       {intent.stage === "card_needed" ? (
         <div className="mt-2 grid gap-2 text-sm">
           <p role="status" className="text-strong">{intent.problem}</p>
-          {changingCard === true ? (
+          {hosted ? (
+            <div>
+              <Button size="sm" variant="primary" className="min-h-11 sm:min-h-8" loading={hostedCard.waiting} onClick={() => (intent.url ? window.location.assign(intent.url) : openHostedCard())}>
+                Add your card on Stripe
+              </Button>
+            </div>
+          ) : changingCard === true ? (
             <CardForm companyId={companyId} title="Add a card" onClose={() => setChangingCard(false)} onFallback={() => (intent.url ? window.location.assign(intent.url) : fallbackCard())} />
           ) : (
             <div className="flex flex-wrap items-center gap-2">
@@ -909,7 +920,20 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
             <p className="text-xs text-muted-foreground">Takes effect {preview.effectiveAt ? day(preview.effectiveAt) : "once the payment is confirmed"}.{preview.nextCycleCents !== null ? ` Then ${money(preview.nextCycleCents)} from ${day(preview.nextCycleAt)}.` : ""} Any sales tax is added on the invoice.</p>
           </div>
           {/* The method billing charges, and a new card only with agreement that it becomes the default (never silently). */}
-          {purchase && preview.dueNowCents > 0 ? <PaymentMethodRow companyId={companyId} method={intent.card} onFallback={fallbackCard} /> : null}
+          {purchase && preview.dueNowCents > 0 ? (
+            hosted ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3.5 py-2.5">
+                <p className="min-w-0 text-strong">{card ? `Paid with ${methodName(card)}` : "You’ll enter your card on Stripe’s secure page next."}</p>
+                {card ? (
+                  <Button size="sm" variant="ghost" loading={hostedCard.waiting} onClick={openHostedCard}>
+                    Use a different card
+                  </Button>
+                ) : null}
+              </div>
+            ) : (
+              <PaymentMethodRow companyId={companyId} method={intent.card} onFallback={fallbackCard} />
+            )
+          ) : null}
           {intent.terms ? (
             <details className="mt-1 rounded-lg border border-border bg-[#f8f9fc] px-3 py-2 text-sm">
               <summary className="cursor-pointer font-medium text-strong focus-visible:outline-2 focus-visible:outline-[#6838ef]">What you&apos;re agreeing to</summary>
@@ -960,7 +984,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <PayInvoice invoiceId={intent.payInvoiceId} label={preview ? `Pay ${money(preview.dueNowCents)}` : "Pay now"} />
-              <Button size="sm" variant="ghost" onClick={() => setChangingCard("consent")}>
+              <Button size="sm" variant="ghost" loading={hosted && hostedCard.waiting} onClick={() => (hosted ? openHostedCard() : setChangingCard("consent"))}>
                 Use a different card
               </Button>
             </div>

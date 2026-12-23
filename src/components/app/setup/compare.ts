@@ -36,6 +36,7 @@ export function compareRows(pending: Patch, saved: Form, labelOf: (group: "answe
   };
   if (pending.priority !== undefined) add("priority", "Main goal", priority(pending.priority), priority(saved.priority));
   if (pending.secondary !== undefined) add("secondary", "Other goals", pending.secondary.map(priority), saved.secondary.map(priority));
+  if (pending.deferred !== undefined) add("deferred", "Set aside for later", pending.deferred.map(priority), saved.deferred.map(priority));
   if (pending.methods !== undefined) add("methods", "How Selestial learns about the business", pending.methods, saved.methods);
   if (pending.company?.name !== undefined) add("company.name", "Business name", pending.company.name, saved.name);
   if (pending.company?.timezone !== undefined) add("company.timezone", "Time zone", pending.company.timezone, saved.timezone);
