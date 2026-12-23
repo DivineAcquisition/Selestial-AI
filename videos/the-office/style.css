@@ -1,0 +1,18 @@
+@font-face { font-family: Inter; src: url(../../src/fonts/InterVariable.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; }
+html, body { background: #2a1272; overflow: hidden; }
+body { font-family: Inter, sans-serif; font-feature-settings: "cv11", "ss03", "calt"; color: #171520; text-rendering: geometricPrecision; -webkit-font-smoothing: antialiased; }
+#stage { position: absolute; overflow: hidden; }
+#stage > *, .w > * { position: absolute; }
+svg { display: block; overflow: visible; } svg.i { width: 1em; height: 1em; fill: currentColor; }
+.w { left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.big { font-weight: 740; letter-spacing: -.058em; line-height: .98; color: #fff; white-space: nowrap; }
+.big span { display: inline-block; }
+.lav { color: #d9c9ff; }
+.scr { background: #fff; border-radius: 26px; overflow: hidden; }
+.t { font-size: 31px; font-weight: 650; letter-spacing: -.034em; white-space: nowrap; } .s { font-size: 24px; color: #626b7a; letter-spacing: -.02em; white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 8px; border-radius: 13px; padding: 9px 16px; font-size: 25px; font-weight: 640; letter-spacing: -.02em; white-space: nowrap; }
+.ok { color: #087653; background: #e0f5eb; } .vi { color: #5126c7; background: #eee8ff; } .am { color: #995800; background: #fdf0d8; }
+.pn { display: grid; place-items: center; border-radius: 50%; font-weight: 660; flex: none; }
+.qr { display: flex; justify-content: space-between; font-size: 28px; letter-spacing: -.025em; color: #505766; padding: 9px 0; } .qr b { color: #171520; font-weight: 600; }
+.cap { left: 0; right: 0; display: flex; justify-content: center; z-index: 50; } .cap b { font-size: 50px; font-weight: 660; letter-spacing: -.035em; color: #fff; background: rgba(26,10,82,.92); border-radius: 26px; padding: 17px 34px 20px; white-space: nowrap; box-shadow: 0 24px 50px -18px rgba(12,2,60,.7); }
