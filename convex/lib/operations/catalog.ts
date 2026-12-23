@@ -110,6 +110,7 @@ export const KINDS = [
   "plan_payment_unconfirmed",
   // A credit pack or messaging funds whose paid invoice could belong to an identical purchase (convex/billing.ts closePaidIntents).
   "purchase_reconcile_ambiguous",
+  "purchase_not_applied",
   "plan_payment_processing_long",
   // Company deletion (convex/companyDeletion.ts)
   "company_deletion_due",
@@ -187,6 +188,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   client_failure_repeated: "Same app failure for several people",
   plan_payment_unconfirmed: "Plan payment outcome unknown",
   purchase_reconcile_ambiguous: "Purchase can't be matched to one payment",
+  purchase_not_applied: "Payment made, plan or credits not applied",
   plan_payment_processing_long: "Plan bank payment still processing",
   file_check_held: "Upload held: its check didn't finish",
   file_check_stuck: "Upload check never ran",

@@ -50,7 +50,7 @@ export const startTopUp = ownerMutation({
     const account = await accountFor(ctx, ctx.companyId, state.env);
     if (!account?.plan) throw userError("Messaging funds are for companies with an active plan. Choose a plan first.");
     // $1 buys 10,000 units: the quantity is the units, so the charge is exactly the amount chosen.
-    return startIntent(ctx, { kind: "messaging_top_up", planId: AUTUMN.messagingTopUpPlan, quantity: centsToUnits(args.cents), stage: "previewing" });
+    return startIntent(ctx, { kind: "messaging_top_up", planId: AUTUMN.messagingTopUpPlan, quantity: centsToUnits(args.cents), stage: "previewing", origin: "messaging" });
   },
 });
 

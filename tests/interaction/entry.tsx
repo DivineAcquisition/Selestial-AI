@@ -2,6 +2,7 @@
  * The interaction harness's page: real screens and dialogs, mounted in a real browser over fixtures, with
  * "convex/react" and "next/*" replaced by the stand-ins in ./mocks (see run.mjs). `?screen=` picks one.
  */
+import { HostedDemo, hostedScreens } from "./hosted-checkout";
 import { checkoutAnswers, CreditCheckoutDemo, noCardFormAnswers } from "./credit-checkout";
 import { prepareWorkspace, WorkspaceDemo } from "./workspaces";
 import { useState } from "react";
@@ -151,8 +152,9 @@ const screen = new URLSearchParams(window.location.search).get("screen") ?? "sal
 // The credit checkout reads its own made-up purchase (./credit-checkout.tsx).
 if (screen === "credit-checkout") Object.assign((window as Window & { __answers?: Record<string, unknown> }).__answers ?? {}, checkoutAnswers);
 if (screen === "credit-checkout-form") Object.assign((window as Window & { __answers?: Record<string, unknown> }).__answers ?? {}, noCardFormAnswers);
+if (screen in hostedScreens) Object.assign((window as Window & { __answers?: Record<string, unknown> }).__answers ?? {}, hostedScreens[screen as keyof typeof hostedScreens]);
 const role = (new URLSearchParams(window.location.search).get("role") ?? "owner") as "owner" | "manager" | "office";
-const render = SCREENS[screen];
+const render = screen in hostedScreens ? () => <HostedDemo screen={screen} /> : SCREENS[screen];
 const host = document.getElementById("root");
 if (!host || !render) throw new Error(`No screen called ${screen}`);
 if (screen === "workflows") {

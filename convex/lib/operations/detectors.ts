@@ -1201,12 +1201,34 @@ const planPayments: Detector = {
       .query("billingIntents")
       .withIndex("by_reconcile", (q) => q.eq("reconcile", "ambiguous"))
       .take(50);
-    return [...[...unknown, ...slow].filter((row) => row.kind === "pay_invoice").map((row) => ref("billingRequests", row._id)), ...ambiguous.map((row) => ref("billingIntents", row._id))];
+    // Paid on the provider's page, or for another amount, and Autumn's record hasn't followed after every read (convex/billingHosted.ts).
+    const stuck = await ctx.db
+      .query("billingIntents")
+      .withIndex("by_reconcile", (q) => q.eq("reconcile", "stuck"))
+      .take(50);
+    return [...[...unknown, ...slow].filter((row) => row.kind === "pay_invoice").map((row) => ref("billingRequests", row._id)), ...[...ambiguous, ...stuck].map((row) => ref("billingIntents", row._id))];
   },
   async evaluate(ctx, source, now) {
     if (source.table === "billingIntents") {
       const intent = await load(ctx, "billingIntents", source);
-      if (!intent || intent.reconcile !== "ambiguous" || intent.paidAt !== undefined) return null;
+      if (!intent || intent.reconcile === undefined || (intent.reconcile === "ambiguous" && intent.paidAt !== undefined) || intent.fulfilledAt !== undefined) return null;
+      if (intent.reconcile === "stuck")
+        return {
+          key: `purchase_not_applied:${intent._id}`,
+          kind: "purchase_not_applied",
+          area: "billing",
+          companyId: intent.companyId,
+          provider: "autumn",
+          severity: "high",
+          state: "needs_staff",
+          title: "A payment was made and its plan or credits haven't arrived",
+          impact: "The Owner paid, or finished the payment page, and Autumn's record doesn't show what was bought (or shows a different amount). They keep the access they had, see “Checking your payment” and are asked not to pay again.",
+          nextAction: "In Stripe and Autumn, find the company's invoice for this purchase and what it granted. Once Autumn is right, run billingHosted:recheck for the purchase: it only reads. Never charge again, and refund in Stripe only if nothing can be granted.",
+          diagnostics: `purchase ${intent._id}, ${intent.kind}${intent.planId ? ` ${intent.planId}` : ""}${intent.quantity ? ` × ${intent.quantity}` : ""}, ${intent.paidAt ? "paid invoice found" : "no paid invoice found"}, created ${new Date(intent.createdAt).toISOString()}`,
+          source,
+          since: intent.updatedAt,
+          attempts: 0,
+        };
       return {
         key: `purchase_reconcile_ambiguous:${intent.companyId}`,
         kind: "purchase_reconcile_ambiguous",

@@ -206,6 +206,30 @@ export async function resumeCardWaits(ctx: MutationCtx, input: { companyId: Id<"
   }
 }
 
+export const FOLLOW_UP_DECLINED_WORDS = "The card you paid with was declined for a $1.00 check. Your plan is active and the check wasn't charged. Update your card in Plan & Usage › Billing so your next payment goes through.";
+
+/**
+ * A plan paid on the provider's own page can be paid with another card than the one checked before it opened. The $1.00
+ * check then covers the wrong card, so the card now on file gets one of its own. The plan has already started and was
+ * paid for: this check never stops it (docs/billing/16-hosted-checkout.md, open decisions). One per card per purchase.
+ */
+export async function checkCardThatPaid(ctx: MutationCtx, input: { intent: Doc<"billingIntents">; account: Doc<"billingAccounts">; now: number }): Promise<boolean> {
+  const { intent, account, now } = input;
+  const earlier = intent.cardCheckId ? await ctx.db.get(intent.cardCheckId) : null;
+  const cardKey = cardKeyOf(account.card);
+  if (!earlier || earlier.cardKey === undefined || !cardKey || cardKey === earlier.cardKey || !account.stripeCustomerId || !cardCheckRequired(intent.env)) return false;
+  const rows = await ctx.db
+    .query("billingCardChecks")
+    .withIndex("by_company_created", (q) => q.eq("companyId", intent.companyId))
+    .order("desc")
+    .take(20);
+  if (rows.some((row) => row.intentId === intent._id && row.cardKey === cardKey)) return false;
+  const checkId = await ctx.db.insert("billingCardChecks", { companyId: intent.companyId, env: intent.env, intentId: intent._id, stripeCustomerId: account.stripeCustomerId, status: "pending", cents: CARD_CHECK_CENTS, attempts: 0, followUp: true, cardKey, createdAt: now, updatedAt: now });
+  await recordEvent(ctx, { companyId: intent.companyId, type: "billing.card_check_followed_up", actor: { kind: "system" }, subject: { table: "billingCardChecks", id: checkId }, data: { env: intent.env, reason: "paid_with_another_card" } });
+  await ctx.scheduler.runAfter(0, internal.billingCardCheck.run, { checkId });
+  return true;
+}
+
 /** The check ended: the purchase waiting on it is attached, or refused with the reason. */
 async function continuePurchase(ctx: MutationCtx, row: Doc<"billingCardChecks">, status: Doc<"billingCardChecks">["status"]): Promise<void> {
   const intent = await ctx.db.get(row.intentId);
@@ -269,7 +293,7 @@ export const update = internalMutation({
     }
     if (status === "declined" && row.status !== "declined") {
       const account = await accountFor(ctx, row.companyId, row.env);
-      if (account) await ctx.db.patch(account._id, { notices: [{ kind: "card_check_declined" as const, at: now, text: DECLINED_WORDS }, ...account.notices.filter((notice) => notice.kind !== "card_check_declined")].slice(0, 10) });
+      if (account) await ctx.db.patch(account._id, { notices: [{ kind: "card_check_declined" as const, at: now, text: row.followUp ? FOLLOW_UP_DECLINED_WORDS : DECLINED_WORDS }, ...account.notices.filter((notice) => notice.kind !== "card_check_declined")].slice(0, 10) });
     }
     if (status !== row.status) await continuePurchase(ctx, row, status);
   },
