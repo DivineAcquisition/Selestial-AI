@@ -32,7 +32,8 @@ Code:
    - The side is pinned with the rule (`test: { id, arm }` on the pin). A record is pinned once, so it is in one
      test, on one side, for good.
    - With no test running, records are pinned exactly as before.
-4. **Stop.** An Owner or Manager can stop a test at any time. New records then follow live. Records already on a
+4. **Stop.** Whoever may pause, hold and stop workflows can stop a test at any time (an Owner or Manager, unless the Owner
+   chose otherwise). New records then follow live. Records already on a
    side finish on it.
 5. **Ending by itself.** A daily job (`workflowsTests.guard`, 09:43 UTC) ends a test when any of these happen:
    - A new revision is published, the workflow is deleted, or Workflows are switched off.

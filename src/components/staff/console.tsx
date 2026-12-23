@@ -30,6 +30,7 @@ import { ObjectivesSwitch } from "@/components/staff/objectives-switch";
 import { StaffShell } from "@/components/staff/shell";
 import { SecondFactor } from "@/components/app/support/verify";
 import { Detail, EmptyState, FilterTabs, ListSkeleton, Monogram, QueueCard, StatTile, ago } from "@/components/staff/ui";
+import { WorkflowResults } from "./workflow-results";
 
 /**
  * Selestial's own staff console: the public request queues, the trust records the public pages are
@@ -1084,7 +1085,7 @@ function WorkflowsSwitch({ companyId }: { companyId: Id<"companies"> }) {
               {status.enabled ? "On" : "Off"}
             </Badge>
             <span className="text-muted-foreground">
-              {status.changedAt ? `${status.enabled ? "Switched on" : "Switched off"} ${ago(status.changedAt, now)}${status.by ? ` by ${status.by}` : ""}${status.note ? `: “${status.note}”` : ""}.` : "Never switched on."}
+              {status.byDefault && status.enabled ? "On, as for every company nobody has set." : status.changedAt ? `${status.enabled ? "Switched on" : "Switched off"} ${ago(status.changedAt, now)}${status.by ? ` by ${status.by}` : ""}${status.note ? `: “${status.note}”` : ""}.` : "Never switched on."}
             </span>
           </p>
           {status.platformStopped ? (
@@ -1112,6 +1113,7 @@ function WorkflowsSwitch({ companyId }: { companyId: Id<"companies"> }) {
           </p>
           {done ? <p role="status" className="text-sm text-success-foreground">{done}</p> : null}
           <FormError message={error} />
+          <WorkflowResults companyId={companyId} />
         </div>
       )}
     </section>
@@ -1121,6 +1123,8 @@ function WorkflowsSwitch({ companyId }: { companyId: Id<"companies"> }) {
 const RUN_STATE: Record<string, { label: string; tone: "success" | "outline" | "warning" | "error" }> = {
   running: { label: "Running", tone: "success" },
   paused: { label: "Paused by the company", tone: "warning" },
+  held: { label: "On hold by the company", tone: "warning" },
+  stopped: { label: "Stopped by the company", tone: "warning" },
   nothing_published: { label: "Nothing published", tone: "outline" },
   company_off: { label: "Company switch off", tone: "outline" },
   platform_stopped: { label: "Platform stop", tone: "error" },

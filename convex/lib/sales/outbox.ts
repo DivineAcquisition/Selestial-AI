@@ -57,6 +57,8 @@ export type PlannedSalesMessage = {
   links: SalesLink[];
   dedupeKey: string;
   actor: Actor;
+  /** The company's own workflow whose step this is (lib/workflows/custom). */
+  workflowRunId?: Id<"customWorkflowRuns">;
 };
 
 export async function ownMailbox(ctx: Ctx, companyId: Id<"companies">) {
@@ -106,6 +108,7 @@ export async function queueSalesMessage(ctx: MutationCtx, planned: PlannedSalesM
     ...(planned.actionId || intent.agent ? { agent: "sales" } : {}),
     salesLinks: planned.links,
     ...(opportunity ? { opportunityId: opportunity._id } : {}),
+    ...(planned.workflowRunId ? { workflowRunId: planned.workflowRunId } : {}),
     to: status === "not_sent" ? undefined : (to ?? undefined),
     body: planned.body,
     dedupeKey: planned.dedupeKey,

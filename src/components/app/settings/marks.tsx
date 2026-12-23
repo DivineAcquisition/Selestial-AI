@@ -1,10 +1,11 @@
-import { Bell, BotIcon, CodeIcon, Mail, MessageSquareText, Building2, Sparkles, HistoryIcon, KeyIcon, PackageOpen, Plug, ScrollTextIcon, ShieldCheck, Users, Wallet, type LucideIcon } from "@/components/icons";
+import { Bell, BotIcon, CodeIcon, Mail, MessageSquareText, Building2, Sparkles, HistoryIcon, KeyIcon, PackageOpen, Plug, ScrollTextIcon, ShieldCheck, Upload, Users, Wallet, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 const ICON: Record<string, LucideIcon> = {
   business: Building2,
   services: PackageOpen,
   people: Users,
+  import: Upload,
   agents: BotIcon,
   messaging: MessageSquareText,
   "company-messages": Mail,

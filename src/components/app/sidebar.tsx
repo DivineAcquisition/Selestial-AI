@@ -4,162 +4,36 @@ import { isLocked, LockMark, lockLabel, useUpgrade, type AgentAccess } from "@/c
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
+import { mayDo, useOptionalCompany } from "@/components/app/company";
 import { useHelp } from "@/components/app/help/context";
 import { useNavOwner } from "@/components/app/nav-owner";
 
 import { agentPortrait } from "@/components/app/agent";
 import { LogoMark } from "@/components/brand/logo";
-import {
-  BookOpen,
-  BroomIcon,
-  ChatIcon,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  CircleDashed,
-  DashboardIcon,
-  FileText,
-  GearIcon,
-  Hand,
-  HouseIcon,
-  InsightsIcon,
-  GiftIcon,
-  LifeBuoy,
-  LightningIcon,
-  PriceTagIcon,
-  ScheduleIcon,
-  Search,
-  SirenIcon,
-  Sparkles,
-  Upload,
-  Wallet,
-  type LucideIcon,
-} from "@/components/icons";
+import { companyRows, current, GROUP_ICON, ITEM_ICON, linked, NavBadge, NotBuilt, overviewOf, type BusinessOption } from "@/components/app/sidebar-parts";
+import { SidebarRail } from "@/components/app/sidebar-rail";
+import { useSidebarStore } from "@/components/app/sidebar-state";
+import { Check, ChevronDown, ChevronRight, Sparkles } from "@/components/icons";
 import { agentBadge, approvalsBadge, tabBadge, type SidebarFacts } from "@/lib/app/badges";
-import { DEPARTMENTS, FOOTER_ITEMS, HOME_ITEMS, NAV_GROUPS, PERSISTENT_ITEMS, SHARED_ITEMS, type AgentId, type AgentNav, type Badge, type DepartmentId, type NavGroupId, type NavItem, type NavItemId, type Role } from "@/lib/app/navigation";
+import { DEPARTMENTS, FOOTER_ITEMS, HOME_ITEMS, NAV_GROUPS, PERSISTENT_ITEMS, SHARED_ITEMS, type AgentId, type AgentNav, type Badge, type DepartmentId, type NavItem, type NavItemId, type Role } from "@/lib/app/navigation";
 import {
   activeFor,
   agentsIn,
   disclosedTabs,
   hrefFor,
   mayShow,
-  parseSidebarState,
   selectDepartment,
-  serializeSidebarState,
   shownDepartment,
-  sidebarStorageKey,
-  syncToPath,
   toggleAgent,
-  type SidebarState,
 } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
+export { SidebarStateProvider } from "@/components/app/sidebar-state";
+export type { BusinessOption };
+
 // Everything below is drawn from src/lib/app/navigation.ts. This file adds only icons and markup.
-
-const ITEM_ICON: Record<NavItemId, LucideIcon> = {
-  home: DashboardIcon,
-  approvals: Hand,
-  calendar: ScheduleIcon,
-  inbox: ChatIcon,
-  search: Search,
-  chat: Sparkles,
-  services: PriceTagIcon,
-  customers: HouseIcon,
-  agreements: FileText,
-  knowledge: BookOpen,
-  cleaners: BroomIcon,
-  finance: Wallet,
-  migration: Upload,
-  reports: InsightsIcon,
-  help: LifeBuoy,
-  referrals: GiftIcon,
-  settings: GearIcon,
-};
-
-// ── Remembered state ────────────────────────────────────────────────────────────────────────────────
-
-type Held = { key: string; path: string; state: SidebarState };
-type SidebarStore = { state: SidebarState; update: (change: (state: SidebarState) => SidebarState) => void };
-const SidebarContext = createContext<SidebarStore | null>(null);
-
-function stored(key: string): string | null {
-  try {
-    return typeof window === "undefined" ? null : window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Holds the selected department and the open agents for one person in one company, and keeps them
- * across visits. One store serves both the desktop sidebar and the phone drawer, so they never disagree.
- */
-export function SidebarStateProvider({ userId, companyId, children }: { userId: string; companyId: string; children: React.ReactNode }) {
-  const pathname = usePathname();
-  const key = sidebarStorageKey(userId, companyId);
-  const fresh = (): Held => ({ key, path: pathname, state: syncToPath(parseSidebarState(stored(key)), pathname) });
-  const [held, setHeld] = useState<Held>(fresh);
-
-  // Arriving somewhere new, by a click or a deep link, opens the agent that page belongs to. Staying on a
-  // page changes nothing, so a person can switch department or close an agent while they are on its page.
-  let current = held;
-  if (held.key !== key) {
-    current = fresh();
-    setHeld(current);
-  } else if (held.path !== pathname) {
-    current = { ...held, path: pathname, state: syncToPath(held.state, pathname) };
-    setHeld(current);
-  }
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(current.key, serializeSidebarState(current.state));
-    } catch {
-      // Private browsing or a full disk: the sidebar still works, it just is not remembered.
-    }
-  }, [current.key, current.state]);
-
-  const update: SidebarStore["update"] = (change) => setHeld((before) => ({ ...before, state: change(before.state) }));
-  return <SidebarContext.Provider value={{ state: current.state, update }}>{children}</SidebarContext.Provider>;
-}
-
-function useSidebarStore(): SidebarStore {
-  const store = useContext(SidebarContext);
-  if (!store) throw new Error("The sidebar needs a SidebarStateProvider");
-  return store;
-}
-
-// ── Badges ──────────────────────────────────────────────────────────────────────────────────────────
-
-const BADGE: Record<Badge["kind"], { icon: LucideIcon; tone: string; word: string }> = {
-  urgent: { icon: SirenIcon, tone: "bg-status-danger-soft text-status-danger", word: "Urgent" },
-  decision: { icon: Hand, tone: "bg-status-warning-soft text-status-warning", word: "Needs your decision" },
-  attention: { icon: CircleDashed, tone: "bg-status-info-soft text-status-info", word: "To look at" },
-  working: { icon: LightningIcon, tone: "bg-surface-secondary text-fg-secondary", word: "In progress" },
-};
-
-/**
- * A badge is words with an icon. The color only reinforces what the words already say. It never grows
- * past its row: a long label is cut short on screen, and the whole label stays in its accessible name and
- * its tooltip.
- */
-function NavBadge({ badge }: { badge: Badge }) {
-  const look = BADGE[badge.kind];
-  const Icon = look.icon;
-  return (
-    <span title={badge.label} className={cn("inline-flex max-w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-2xs leading-none font-medium", look.tone)}>
-      <Icon className="size-3 shrink-0" aria-hidden />
-      <span className="sr-only">{look.word}: </span>
-      <span className="min-w-0 truncate">{badge.label}</span>
-    </span>
-  );
-}
-
-function NotBuilt({ quiet }: { quiet?: boolean }) {
-  return quiet ? <span className="sr-only"> (not built yet)</span> : <span className="shrink-0 rounded-full border border-dashed border-border px-1.5 py-0.5 text-2xs leading-none font-medium whitespace-nowrap text-muted-foreground">Not built yet</span>;
-}
 
 // ── Rows ────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -180,10 +54,6 @@ const MARK = "flex size-6 shrink-0 items-center justify-center";
 const GUIDE = "ml-5 border-l border-border";
 /** A work tab's name starts in the name column: 8 + 24 + 10 = 42px from the row's edge, less the 21px guide. */
 const INSET = "pl-[1.3125rem]";
-// Rows read in the sidebar's ink (darker than secondary text); the open page is filled lavender with a violet bar,
-// a stronger label and a violet icon, so it is found at a glance without relying on colour alone.
-const linked = "text-sidebar-foreground transition-colors duration-(--duration-fast) ease-standard hover:bg-state-hover hover:text-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 [&_svg]:text-muted-foreground hover:[&_svg]:text-strong";
-const current = "relative bg-brand-950 font-semibold text-brand-300 before:absolute before:inset-y-2 before:-left-3 before:w-[3px] before:rounded-r-full before:bg-brand-500";
 const arrow =
   "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500";
 
@@ -312,9 +182,7 @@ function AgentRow({ agent, open, active, facts, access, onToggle, onNavigate }: 
     );
   }
   const built = agent.workflow === "built";
-  // An agent that is not released opens its coming-soon page, at the path its overview will have.
-  const notice = agent.overview.availability.status === "planned" && agent.overview.availability.notice === true;
-  const overview = hrefFor(agent.overview) ?? (notice ? agent.overview.path : null);
+  const overview = overviewOf(agent);
   const here = active.agent === agent.id;
   const onOverview = here && active.tab === null;
   const badge = built ? agentBadge(agent.id, facts) : null;
@@ -372,12 +240,6 @@ function AgentRow({ agent, open, active, facts, access, onToggle, onNavigate }: 
 }
 
 /**
- * Chat, beside Inbox in the company-wide items. The name opens the conversation workspace; the separate arrow only shows and
- * hides previous chats, and never starts a new one. The list itself comes from the live record.
- */
-const GROUP_ICON: Record<NavGroupId, LucideIcon> = { library: BookOpen };
-
-/**
  * A sidebar group, such as Library: a name with no page of its own, holding company-wide items that keep their
  * own addresses. It opens by itself while one of its items is the current page, and closes only when asked.
  */
@@ -414,22 +276,10 @@ function GroupRow({ group, items, active, onNavigate }: { group: (typeof NAV_GRO
   );
 }
 
-/** The company-wide items in their order, with grouped items drawn once, under their group, where the first of them stands. */
-function companyRows(items: readonly NavItem[]): ({ kind: "item"; item: NavItem } | { kind: "group"; group: (typeof NAV_GROUPS)[number]; items: NavItem[] })[] {
-  const rows: ({ kind: "item"; item: NavItem } | { kind: "group"; group: (typeof NAV_GROUPS)[number]; items: NavItem[] })[] = [];
-  for (const item of items) {
-    const group = NAV_GROUPS.find((row) => row.id === item.group);
-    if (!group) {
-      rows.push({ kind: "item", item });
-      continue;
-    }
-    const existing = rows.find((row) => row.kind === "group" && row.group.id === group.id);
-    if (existing && existing.kind === "group") existing.items.push(item);
-    else rows.push({ kind: "group", group, items: [item] });
-  }
-  return rows;
-}
-
+/**
+ * Chat, beside Inbox in the company-wide items. The name opens the conversation workspace; the separate arrow only shows and
+ * hides previous chats, and never starts a new one. The list itself comes from the live record.
+ */
 function ChatRow({ item, active, onNavigate, sessions }: { item: NavItem; active: boolean; onNavigate?: () => void; sessions?: (onNavigate?: () => void) => React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
@@ -455,8 +305,6 @@ function ChatRow({ item, active, onNavigate, sessions }: { item: NavItem; active
 }
 
 // ── Business selector ───────────────────────────────────────────────────────────────────────────────
-
-export type BusinessOption = { companyId: string; name: string };
 
 /** The active cleaning company. Choosing another changes the whole workspace and its data. */
 function BusinessSelector({ company, businesses, activeId, onSwitch }: { company: string; businesses: BusinessOption[]; activeId: string; onSwitch: (companyId: string) => void }) {
@@ -595,20 +443,20 @@ const heading = "px-2 text-xs font-medium text-fg-tertiary";
 
 /**
  * Keeps the open page's link on screen. It scrolls only when that link is out of view, and only when
- * the page changes, so browsing the list never jumps back.
+ * the page changes or the sidebar is collapsed or opened, so browsing the list never jumps back.
  */
-function useActiveInView(container: React.RefObject<HTMLElement | null>, pathname: string) {
+function useActiveInView(container: React.RefObject<HTMLElement | null>, pathname: string, collapsed: boolean) {
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const box = container.current;
-      const link = box?.querySelector<HTMLElement>('[aria-current="page"]');
+      const link = box?.querySelector<HTMLElement>('[aria-current="page"], [aria-current="true"]');
       if (!box || !link) return;
       const outer = box.getBoundingClientRect();
       const inner = link.getBoundingClientRect();
       if (inner.top < outer.top || inner.bottom > outer.bottom) link.scrollIntoView({ block: "nearest" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [container, pathname]);
+  }, [container, pathname, collapsed]);
 }
 
 /**
@@ -617,6 +465,9 @@ function useActiveInView(container: React.RefObject<HTMLElement | null>, pathnam
  *
  * `onNavigate` is called when a destination is chosen, so a phone's drawer can close. Choosing a
  * department or pressing an agent's arrow does not call it.
+ *
+ * Collapsed, it is the strip of icons in sidebar-rail.tsx. The button that collapses it is in the page
+ * header (shell.tsx), where a phone has its menu button.
  */
 export function Sidebar({
   company,
@@ -659,10 +510,33 @@ export function Sidebar({
   const tabId = (department: DepartmentId) => `${ids}-tab-${department}`;
   const department = shownDepartment(state, recruiterOnly);
   const scroller = useRef<HTMLDivElement>(null);
-  useActiveInView(scroller, pathname);
+  // Collapsing is for the sidebar beside the page. In the phone's drawer (which closes when a destination is
+  // chosen, so it passes onNavigate) the whole list is always shown.
+  const collapsed = state.collapsed === true && !onNavigate;
+  useActiveInView(scroller, pathname, collapsed);
   // Showing a link is a courtesy. Whether a person may read or change anything is decided in Convex.
-  const shown = (items: readonly NavItem[]) => items.filter((item) => mayShow(item, role));
+  const powers = useOptionalCompany()?.workflowPowers;
+  // Workflows follows what the Owner let this person do with them, which may differ from their role.
+  const shown = (items: readonly NavItem[]) => items.filter((item) => (item.id === "workflows" ? mayDo({ role, workflowPowers: powers }, "view") : mayShow(item, role)));
 
+  if (collapsed) {
+    return (
+      <SidebarRail
+        company={company}
+        companyId={companyId}
+        businesses={businesses}
+        onSwitchBusiness={onSwitchBusiness}
+        persistent={shown(PERSISTENT_ITEMS)}
+        shared={shown(SHARED_ITEMS)}
+        footer={shown(FOOTER_ITEMS)}
+        active={active}
+        facts={facts}
+        agentAccess={agentAccess}
+        helpAttention={helpAttention}
+        scroller={scroller}
+      />
+    );
+  }
   return (
     <div className="flex h-full min-h-0 flex-col">
       <BusinessSelector company={company} businesses={businesses} activeId={companyId} onSwitch={onSwitchBusiness} />

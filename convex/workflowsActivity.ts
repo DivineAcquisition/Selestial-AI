@@ -10,10 +10,10 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { memberMayUse } from "./lib/areas";
 import { agentAccessFor } from "./lib/billing/entitlements";
-import { managerQuery, type MemberAccess } from "./lib/builders";
+import { workflowBuilders, type MemberAccess } from "./lib/builders";
 import { coverKey } from "./lib/dispatch/workflow";
 import { liveTaskByKey } from "./lib/taskState";
-import { IN_FLIGHT_LIMIT, pauseOf, workflowState } from "./lib/workflows/store";
+import { IN_FLIGHT_LIMIT, workflowState } from "./lib/workflows/store";
 import { workflowsOn } from "./lib/dispatch/coverRule";
 import { CALLOUT_AUTHORING } from "./workflows";
 import { QUOTE_AUTHORING } from "./workflowsSales";
@@ -38,6 +38,8 @@ type Wording = { subject: string; body: string; edited: boolean; editedBy: strin
  * control (recruiterFindings.saveDraft), and whether it can be skipped (not the last one).
  */
 type ApplicantReminder = { findingId: Id<"recruiterFindings">; attempt: number; of: number; dueAt: number | null; subject: string; body: string; edited: boolean; canSkip: boolean };
+
+const { workflowQuery } = workflowBuilders();
 
 /** How many records of each kind the page lists. The count above each list says when there are more. */
 const SHOWN = 50;
@@ -69,7 +71,7 @@ async function covers(ctx: QueryCtx, companyId: Id<"companies">): Promise<Runnin
     .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "open"))
     .take(IN_FLIGHT_LIMIT + 1);
   const out: Running[] = [];
-  for (const row of open.filter((one) => one.rule).slice(0, SHOWN)) {
+  for (const row of open.filter((one) => one.rule && !one.workflowRunId).slice(0, SHOWN)) {
     const job = await ctx.db.get(row.jobId);
     if (!job) continue;
     const task = await liveTaskByKey(ctx, companyId, coverKey(job._id));
@@ -121,7 +123,7 @@ async function applicants(ctx: QueryCtx, companyId: Id<"companies">): Promise<Ru
     .withIndex("by_company_stage", (q) => q.eq("companyId", companyId).eq("stage", "invited"))
     .take(IN_FLIGHT_LIMIT + 1);
   const out: Running[] = [];
-  for (const row of invited.filter((one) => one.reminderRule).slice(0, SHOWN)) {
+  for (const row of invited.filter((one) => one.reminderRule && !one.reminderRule.endedAt).slice(0, SHOWN)) {
     const [applicant, need] = await Promise.all([ctx.db.get(row.applicantId), row.needId ? ctx.db.get(row.needId) : null]);
     const planned = row.reminderRule!.hours.length;
     const withPerson = row.withPersonSince !== undefined;
@@ -185,7 +187,7 @@ async function returnOffers(ctx: QueryCtx, companyId: Id<"companies">): Promise<
     .order("desc")
     .take(IN_FLIGHT_LIMIT + 1);
   const out: Running[] = [];
-  for (const row of rows.filter((one) => one.status !== "closed" && one.returnOfferRule).slice(0, SHOWN)) {
+  for (const row of rows.filter((one) => one.status !== "closed" && one.returnOfferRule && !one.returnOfferRule.endedAt).slice(0, SHOWN)) {
     const withPerson = row.heldBy !== undefined;
     out.push({ kind: "return_offer", id: row._id, who: await nameOf(ctx, row.customerId), when: row.createdAt, revision: row.returnOfferRule!.revision, withPerson, next: withPerson ? "You have this case. Retention sends nothing until you hand it back." : row.needs ?? row.doing });
   }
@@ -209,7 +211,7 @@ function visible(ctx: QueryCtx & MemberAccess, entry: Entry): boolean {
   return included(ctx.company, entry.contract.agent) && memberMayUse(ctx.member, ctx.role, entry.area);
 }
 
-export const overview = managerQuery({
+export const overview = workflowQuery({
   args: {},
   handler: async (ctx) => {
     const company = ctx.company;
@@ -224,7 +226,9 @@ export const overview = managerQuery({
         href: entry.href,
         reaches: entry.contract.reaches.words,
         liveRevision: state.live.revision,
-        paused: pauseOf(company, entry.def.key) !== null,
+        paused: state.paused !== null,
+        held: state.paused?.held === true && !state.paused.stopped,
+        stopped: Boolean(state.paused?.stopped),
         draftVersion: state.draft?.version ?? null,
         inFlight: state.inFlight,
         running,

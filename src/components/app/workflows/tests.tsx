@@ -63,9 +63,11 @@ function TestsBody({ workflow, data }: { workflow: string; data: Data }) {
           timezone={timezone}
           actions={
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" loading={busy} onClick={() => void run(() => stop({ companyId, workflow, testId: data.running!.id }))}>
-                Stop the test
-              </Button>
+              {data.canStop ? (
+                <Button size="sm" variant="outline" loading={busy} onClick={() => void run(() => stop({ companyId, workflow, testId: data.running!.id }))}>
+                  Stop the test
+                </Button>
+              ) : null}
               {data.canOwn ? (
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirming({ promote: data.running!.id })}>
                   Make the change the draft

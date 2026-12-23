@@ -14,6 +14,7 @@ import { FormError, useRun } from "@/components/app/form";
 import { ActivityFeed } from "@/components/app/overview/activity-feed";
 import { DecisionsScreen } from "@/components/app/screens/decisions";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
 import { useNow } from "@/components/app/use-now";
 import { PauseCircleIcon, Play } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -142,6 +143,7 @@ export function DispatchOverviewScreen() {
         lead="Staffs jobs, manages scheduling and coverage, and monitors service progress."
         actions={
           <>
+            <ViewWorkflows agent="dispatch" />
             <AskAbout prompt="Are any visits today or tomorrow unstaffed or not yet accepted, and who is free to cover them?" />
             {role === "owner" ? (
               <Button variant="outline" size="sm" loading={busy} onClick={() => void run(() => (overview.paused ? resumeAgent : pauseAgent)({ companyId, agent: "dispatch" }))}>

@@ -3,7 +3,7 @@
 /**
  * Help & tutorials: the getting-started setup guides first, then Selestial's own and spreadsheet walkthroughs,
  * searchable. Opening one uses the same dialog as everywhere else. Unpublished tutorials are not listed. Export
- * guides for the software a company is leaving are only in Company › Move to Selestial.
+ * guides for the software a company is leaving are only in Settings › Import & Migration.
  */
 import Link from "next/link";
 import { useQuery } from "convex/react";
@@ -21,7 +21,7 @@ import { audienceWords, isSetupGuide, lengthWords, supportHref, useTutorials } f
 import { GettingStarted } from "./setup-help";
 
 /**
- * Export guides for the software a company is leaving live only in Company › Move to Selestial
+ * Export guides for the software a company is leaving live only in Settings › Import & Migration
  * (December 11, 2026). Help lists Selestial's own and spreadsheet walkthroughs; it never names those platforms.
  */
 const MIGRATION_PLATFORMS: readonly Platform[] = ["jobber", "housecall_pro", "bookingkoala"];
@@ -56,7 +56,7 @@ export function TutorialDirectory({ embedded = false }: { embedded?: boolean } =
         <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
           Switching from other software? Export guides for each platform are in
           <Link href="/app/migration?step=source" className="font-medium text-brand-300 underline-offset-4 hover:underline">
-            Company › Move to Selestial
+            Settings › Import & Migration
           </Link>
         </p>
       </div>

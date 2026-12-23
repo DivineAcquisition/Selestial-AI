@@ -18,7 +18,7 @@ import { salesLinkMutation, salesLinkQuery } from "./lib/builders";
 import { readProfile } from "./lib/compliance/profile";
 import { recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
-import { quiet } from "./lib/sales/actions";
+import { quiet } from "./lib/sales/quiet";
 import { agentStage, bump, load, setNext, setStage, SYSTEM } from "./lib/sales/agentOpportunity";
 import { dateIn, openTimes, pageState, quoteView } from "./lib/sales/agentQuotes";
 import { withFact } from "./lib/sales/facts";

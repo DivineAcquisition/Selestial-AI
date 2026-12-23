@@ -8,12 +8,14 @@ import { v } from "convex/values";
 
 import { internalMutation } from "./_generated/server";
 import { companyQuery, managerMutation } from "./lib/builders";
+import { workflowHeld } from "./lib/dispatch/coverRule";
 import { byMember, recordEvent } from "./lib/events";
 import { userError } from "./lib/errors";
 import { ownedFollowUp, planFollowUp, PURPOSE_WORDS, STOP_CONDITIONS } from "./lib/sales/agentFollowUps";
 import { load, setNext } from "./lib/sales/agentOpportunity";
 import { enqueueRun } from "./lib/sales/runs";
 import { cleanDesign, designProblem, QUOTE_REMINDER_SPEC } from "./lib/workflows/messageDesign";
+import { followUpOwnedBy } from "./lib/workflows/ownership";
 
 const DAY = 24 * 60 * 60_000;
 
@@ -28,6 +30,9 @@ export const due = internalMutation({
       await ctx.db.patch(followUp._id, { status: "cancelled", stopReason: "The opportunity no longer exists.", doneAt: Date.now() });
       return null;
     }
+    // On hold under the published workflow: it stays planned, and Sales' sweep asks again once it is resumed.
+    const company = await ctx.db.get(followUp.companyId);
+    if (company && followUpOwnedBy(company, followUp) && workflowHeld(company, "sales.quote_follow_up")) return null;
     return enqueueRun(ctx, opportunity, { trigger: "follow_up_due", key: `follow-up:${followUp._id}`, followUpId: followUp._id });
   },
 });

@@ -7,7 +7,7 @@ import { v } from "convex/values";
 
 import { notFound } from "./lib/errors";
 import { staffQuery } from "./lib/builders";
-import { workflowsStopped } from "./lib/dispatch/coverRule";
+import { companySwitchOn, workflowsStopped } from "./lib/dispatch/coverRule";
 import { workflowState } from "./lib/workflows/store";
 import type { WorkflowAuthoring } from "./lib/workflows/authoring";
 import { CALLOUT_AUTHORING } from "./workflows";
@@ -19,7 +19,7 @@ import { RETURN_OFFER_AUTHORING } from "./workflowsRetention";
 const ENTRIES = [CALLOUT_AUTHORING, QUOTE_AUTHORING, APPLICATION_AUTHORING, COMPLAINT_AUTHORING, RETURN_OFFER_AUTHORING] as unknown as readonly WorkflowAuthoring<unknown>[];
 
 /** Why a workflow does or doesn't run new work, first reason first. */
-export type RunState = "platform_stopped" | "company_off" | "nothing_published" | "paused" | "running";
+export type RunState = "platform_stopped" | "company_off" | "nothing_published" | "paused" | "held" | "stopped" | "running";
 
 export const diagnostics = staffQuery({
   args: { companyId: v.id("companies") },
@@ -27,11 +27,11 @@ export const diagnostics = staffQuery({
     const company = await ctx.db.get(args.companyId);
     if (!company) notFound();
     const platformStopped = workflowsStopped();
-    const companyOn = company.workflows?.enabled === true;
+    const companyOn = companySwitchOn(company);
     const workflows = [];
     for (const entry of ENTRIES) {
       const state = await workflowState(ctx, company, entry.def);
-      const runState: RunState = platformStopped ? "platform_stopped" : !companyOn ? "company_off" : state.live.revision === 0 ? "nothing_published" : state.paused ? "paused" : "running";
+      const runState: RunState = platformStopped ? "platform_stopped" : !companyOn ? "company_off" : state.live.revision === 0 ? "nothing_published" : state.paused ? (state.paused.stopped ? "stopped" : state.paused.held ? "held" : "paused") : "running";
       workflows.push({
         name: entry.name,
         title: entry.contract.title,

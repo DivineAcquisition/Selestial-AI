@@ -27,6 +27,8 @@ import { openRecovery } from "../retention/recovery";
 import { checkCapacity } from "../sales/capacity";
 import { businessSettingsOf, checkArea, checkHours } from "../settings/business";
 import { openTask } from "../taskState";
+import { complaintOwnedBy } from "../workflows/ownership";
+import { COMPLAINT_ACTIONS } from "./complaintRule";
 import { careReplyClaimable, queueCareReply } from "./outbox";
 import { addExtra } from "./extras";
 import { changeRules } from "./policy";
@@ -125,7 +127,9 @@ export type Routed = { status: "carried_out" | "awaiting_approval" | "blocked" |
 export async function routeStep(ctx: MutationCtx, company: Doc<"companies">, request: Request, step: Step): Promise<Routed> {
   if (step.status !== "proposed") return { status: step.status === "awaiting_approval" ? "awaiting_approval" : "carried_out", detail: step.result ?? "Already routed." };
   const def = actionDef(step.permission);
-  const authority = await authorityFor(ctx, company._id, step.permission);
+  // A complaint under a published revision is acknowledged and updated by Care's own path (lib/workflows/ownership.ts).
+  const under = COMPLAINT_ACTIONS.has(step.permission) ? complaintOwnedBy(company, request) : null;
+  const authority = await authorityFor(ctx, company._id, step.permission, Date.now(), under);
   const label = def?.label.toLowerCase() ?? "this";
   const toPerson = async (words: string): Promise<Routed> => {
     await patchStep(ctx, step, { status: "blocked", result: words });

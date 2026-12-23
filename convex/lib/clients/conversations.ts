@@ -17,6 +17,7 @@ import { recordEvent, type Actor } from "../events";
 import { checkSend, type PolicyAnswer } from "../messaging/policy";
 import { emailProvider } from "../messaging/email";
 import type { SendIntent } from "../messaging/outbox";
+import { wakeRunsFor } from "../workflows/custom/wake";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -124,5 +125,7 @@ export async function fileClientText(
     if (input.kind === "message") await stopFollowUps(ctx, input.companyId, client.customerId, "replied", { kind: "system" });
     if (input.kind === "opt_out") await stopFollowUps(ctx, input.companyId, client.customerId, "opted_out", { kind: "system" });
   }
+  // A company's own workflow may be waiting on this client: an answer or an opt-out ends it now, not at its next look.
+  await wakeRunsFor(ctx, input.companyId, clients.map((client) => client.customerId));
   return clients;
 }

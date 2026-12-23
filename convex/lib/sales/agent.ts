@@ -18,7 +18,8 @@ import { publishedCatalog } from "../services/store";
 import { formatCents } from "../services/words";
 import { businessSettingsOf, normalizePostalCode } from "../settings/business";
 import { AI_MODES, designSummary, type MessageDesign } from "../workflows/messageDesign";
-import { CONFIRM_BOOKING, FOLLOW_UP, prepareAction, quiet, REPLY_AND_QUOTE, routeAction, voiceOf, type NewAction, type Routed } from "./actions";
+import { CONFIRM_BOOKING, FOLLOW_UP, prepareAction, REPLY_AND_QUOTE, routeAction, voiceOf, type NewAction, type Routed } from "./actions";
+import { quiet } from "./quiet";
 import { bookingReadiness, whenWords } from "./agentBooking";
 import { dueProblem, planFollowUp, PURPOSE_WORDS } from "./agentFollowUps";
 import { approvedAnswer, PRICE_QUESTION } from "./decide";
@@ -30,7 +31,7 @@ import { asFacts, lostReasonFrom } from "./interpret";
 import { canReach } from "./outbox";
 import { quoteReminderDesign } from "./quoteRule";
 import { salesSettings } from "./settings";
-import { acceptOnPageMessage, answerMessage, bookingHeldMessage, bookingStepsMessage, designedQuoteReminder, missingInfoReminder, plural, questionMessage, quoteMessage, requestedDateMessage, serviceQuestion } from "./words";
+import { shortDate, acceptOnPageMessage, answerMessage, bookingHeldMessage, bookingStepsMessage, designedQuoteReminder, missingInfoReminder, plural, questionMessage, quoteMessage, requestedDateMessage, serviceQuestion } from "./words";
 
 export const TOOLS = ["read_opportunity", "read_services", "record_facts", "ask_customer", "answer_question", "calculate_quote", "prepare_quote", "request_approval", "send_message", "schedule_follow_up", "cancel_follow_ups", "check_booking_readiness", "request_booking", "escalate", "close_opportunity", "defer_opportunity"] as const;
 export type Tool = (typeof TOOLS)[number];
@@ -66,7 +67,6 @@ export type RunOutput = { steps: RunStep[]; result: string; drafts: Id<"salesAct
 /** A first name to greet by, or a neutral word when the record only has a number or an address for them. */
 const firstName = (name: string, fallback: string) => (/^[+\d\s().-]+$/.test(name.trim()) || name.includes("@") || !name.trim() ? fallback : name.trim().split(/\s+/)[0]);
 
-const shortDate = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric" }).format(new Date(at));
 
 export async function advance(ctx: MutationCtx, company: Doc<"companies">, opportunityId: Id<"salesOpportunities">, input: RunInput): Promise<RunOutput> {
   const steps: RunStep[] = [];

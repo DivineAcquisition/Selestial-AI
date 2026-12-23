@@ -20,7 +20,7 @@ import { receive as careReceive } from "./lib/clientCare/intake";
 import { normalAddress } from "./lib/compliance/recipients";
 import { recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
-import { quiet } from "./lib/sales/actions";
+import { quiet } from "./lib/sales/quiet";
 import { load, setNext, SYSTEM, view } from "./lib/sales/agentOpportunity";
 import { belongsToCare } from "./lib/sales/inbound";
 import { recordInbound } from "./lib/sales/intake";

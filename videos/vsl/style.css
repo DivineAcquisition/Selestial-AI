@@ -1,0 +1,19 @@
+/* What the product film adds to ../intro/style.css: app windows, cut-out components, phones. */
+.plane { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.app { position: absolute; left: 0; top: 0; overflow: hidden; border-radius: 18px; background: #f9f9fe; box-shadow: 0 0 0 1px rgba(255,255,255,.55), 0 60px 120px -30px rgba(22,6,84,.55), 0 20px 46px -16px rgba(22,6,84,.3); }
+iframe { border: 0; display: block; position: absolute; left: 0; top: 0; pointer-events: none; }
+.piece { position: absolute; left: 0; top: 0; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px rgba(58,30,150,.09), 0 34px 64px -18px rgba(24,8,90,.46), 0 10px 24px -8px rgba(24,8,90,.2); }
+.phone { position: absolute; left: 0; top: 0; width: 422px; height: 868px; border-radius: 68px; background: linear-gradient(145deg, #4a4560 0, #17132a 22%, #221d38 60%, #5b5575 100%); box-shadow: inset 0 0 0 2px rgba(255,255,255,.16), inset 0 0 0 5px #0d0a1a, 0 70px 110px -36px rgba(18,4,70,.68), 0 26px 50px -18px rgba(18,4,70,.42); }
+.phone .scr { position: absolute; left: 16px; top: 16px; width: 390px; height: 836px; border-radius: 53px; overflow: hidden; background: #f9f9fe; }
+.phone .bar { position: absolute; left: 0; right: 0; top: 0; height: 50px; z-index: 3; font-size: 16px; font-weight: 650; letter-spacing: -.01em; color: #17122b; }
+.phone .bar b { position: absolute; left: 34px; top: 17px; font-weight: 650; } .phone .bar svg { position: absolute; right: 28px; top: 19px; }
+.phone .isl { position: absolute; left: 50%; top: 11px; width: 112px; height: 32px; margin-left: -56px; border-radius: 17px; background: #0b0816; z-index: 4; }
+.phone .glare { position: absolute; inset: 16px; border-radius: 53px; background: linear-gradient(118deg, rgba(255,255,255,.2) 0, rgba(255,255,255,.05) 22%, transparent 34%); z-index: 5; }
+.phone .page { position: absolute; left: 0; top: 0; width: 390px; }
+.tag { position: absolute; font-size: 17px; font-weight: 520; letter-spacing: -.005em; color: rgba(255,255,255,.72); white-space: nowrap; }
+.eyebrow img { width: 58px; height: 58px; border-radius: 50%; box-shadow: 0 0 0 4px #fff, 0 10px 22px -8px rgba(40,16,130,.5); }
+.ring { position: absolute; left: 0; top: 0; border-radius: 50%; border: 3px solid #7c55f7; }
+.lav { background: linear-gradient(100deg, #cdbcff 0, #efe8ff 60%, #fff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* two even lines, never one word alone on the second */
+.sub { text-wrap: balance; }

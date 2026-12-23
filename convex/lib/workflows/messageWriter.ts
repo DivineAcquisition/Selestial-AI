@@ -8,7 +8,7 @@
  * words go and the reason is kept. Prices, dates and the link are merge fields the writer may place, never type.
  *
  * Each agent's own model switch picks the writer, as for its other AI work: RECRUITER_MODEL for Recruiter, SALES_MODEL
- * for Sales. "claude" needs ANTHROPIC_API_KEY; "mock" is for tests. With neither, AI writing is unavailable.
+ * for Sales, CARE_MODEL for Care and RETENTION_MODEL for Retention. "claude" needs ANTHROPIC_API_KEY; "mock" is for tests. With neither, AI writing is unavailable.
  *
  * Charged as one "Personalized follow-up draft" (task follow_up_draft) when usable words come back. A Test run never
  * calls a writer: it shows labeled fixtures instead.
@@ -43,9 +43,9 @@ export interface MessageWriter {
   write(input: WriteInput): Promise<Written>;
 }
 
-export type WritingAgent = "recruiter" | "sales";
+export type WritingAgent = "recruiter" | "sales" | "customer-care" | "retention";
 
-const SWITCH: Record<WritingAgent, string> = { recruiter: "RECRUITER_MODEL", sales: "SALES_MODEL" };
+const SWITCH: Record<WritingAgent, string> = { recruiter: "RECRUITER_MODEL", sales: "SALES_MODEL", "customer-care": "CARE_MODEL", retention: "RETENTION_MODEL" };
 
 const SYSTEM = `You write one short part of a message that a cleaning company sends to someone it is already in touch with.
 Use ONLY the facts you are given and the company's own note or instructions. Do not state anything else.
@@ -58,6 +58,10 @@ Write plainly and warmly, in the company's voice, as its assistant. Do not prete
 const RULES: Record<MessageKind, string> = {
   application_reminder: "The reader applied for a job and has not finished the application form. Never say or suggest that they are hired, offered, shortlisted, approved or rejected, or that they will get an interview or work.",
   quote_reminder: "The reader asked for a cleaning quote and has not answered yet. The price, the service and the date the quote is open until come from the quote: use {price}, {service} and {valid_until} for them.",
+  proposal_reminder: "The reader was sent a proposal for ongoing or commercial cleaning and has not answered yet. Never state or suggest a different price, scope or term: use {proposal} and {valid_until}.",
+  inquiry_follow_up: "The reader asked about cleaning and has not answered the company's last message. Never state a price or an open time.",
+  client_update: "The reader is an existing client with a visit. Never promise a refund, a credit, a new time or a named cleaner: use {service}, {visit_day} and {visit_time}.",
+  client_check_in: "The reader is an existing client. Ask how their cleaning is going. Never offer a credit, a discount or a new time, and never mention a complaint.",
 };
 
 const SCHEMA = {
@@ -78,7 +82,7 @@ export function writingPrompt(input: WriteInput): string {
   const task =
     input.part === "line"
       ? `Write ONE sentence, at most ${spec.limits.line} characters, to go where {personal_line} is in the template below. Plain words only: no merge fields. It must read naturally between the sentences around it and add something useful and true from the facts.`
-      : `Write the whole ${input.channel === "sms" ? "text message, short enough for two SMS segments," : "email body (no subject),"} at most ${spec.limits.body} characters. Start with a greeting using {first_name}. Include {link} exactly once. No sign-off: one is added for you.`;
+      : `Write the whole ${input.channel === "sms" ? "text message, short enough for two SMS segments," : "email body (no subject),"} at most ${spec.limits.body} characters. Start with a greeting using {first_name}. ${spec.fields.some((field) => field.token === "{link}") ? "Include {link} exactly once. " : ""}No sign-off: one is added for you.`;
   return `${RULES[input.kind]}
 
 ${task}

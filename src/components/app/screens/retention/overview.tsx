@@ -14,6 +14,7 @@ import { AskList, OverviewPart, WEEK_MS } from "@/components/app/agentic/overvie
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
 import { useNow } from "@/components/app/use-now";
 import { CheckCircle2, PauseCircleIcon, Play, RefreshCw } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -122,6 +123,7 @@ export function RetentionOverviewScreen() {
         lead={LEAD}
         actions={
           <>
+            <ViewWorkflows agent="retention" />
             <AskAbout prompt="Which retention cases are waiting on me, and what is due next?" />
             {role !== "office" ? (
               <Button variant="outline" size="sm" loading={reading.busy} disabled={overview.paused} onClick={() => void reading.run(() => reconcile({ companyId }))} title="Read the records again now instead of waiting for the next scheduled check">

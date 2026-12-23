@@ -28,6 +28,7 @@ import type { Fact } from "../sales/agentSchema";
 import { fileInquiry } from "../sales/intake";
 import { enqueueRun } from "../sales/runs";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
+import { claimedBy } from "../workflows/custom/claims";
 import { settingsOf } from "./settings";
 import { QUALIFIERS, QUALIFIER_WORDS, REPLY_WORDS, type Qualifier } from "./spec";
 import { endThread, PROSPECTOR, threadMessages } from "./threads";
@@ -50,6 +51,14 @@ export async function handOffOrAsk(ctx: MutationCtx, input: { sequence: Doc<"pro
   const org = await ctx.db.get(sequence.organizationId);
   const contact = await ctx.db.get(sequence.contactId);
   if (!org || !contact) return { kind: "task", words: "The account is gone." };
+  // The company's own workflow decides when an interested business goes to Sales.
+  const company = await ctx.db.get(sequence.companyId);
+  const owned = company ? await claimedBy(ctx, company, org._id, "prospect.hand_off") : null;
+  if (owned) {
+    const words = `Your workflow “${owned.workflow}” has it from here.`;
+    await ctx.db.patch(org._id, { nextAction: words.slice(0, 200), updatedAt: now });
+    return { kind: "task", words };
+  }
   const authority = await authorityFor(ctx, sequence.companyId, "prospector.hand_off", now);
   if (authority.kind === "level" && (authority.level === "execute" || authority.level === "execute_and_report")) {
     const opportunityId = await handOff(ctx, { sequence, why: input.why, actor: PROSPECTOR, now });

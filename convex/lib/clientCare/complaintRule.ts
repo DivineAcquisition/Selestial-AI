@@ -69,6 +69,9 @@ export function playbookComplaint(company: Pick<Doc<"companies">, "clientCare">)
   return { waits: Array.from({ length: PLAYBOOK_CHECK_INS + 1 }, () => every), seriousHours: PLAYBOOK_SERIOUS_HOURS };
 }
 
+/** What a published complaint schedule covers: the acknowledgment and the promised updates. */
+export const COMPLAINT_ACTIONS: ReadonlySet<string> = new Set(["care.complaint_intake", "care.send_update"]);
+
 /**
  * What a complaint acknowledged now would be pinned to, or nothing: Care's Playbook applies. With `requestKey`, a
  * one-setting test running on this workflow assigns the request a side (lib/workflows/tests.ts).

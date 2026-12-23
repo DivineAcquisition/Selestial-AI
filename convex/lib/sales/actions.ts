@@ -16,16 +16,18 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
-import { authorityFor } from "../authority";
+import { authorityFor, type Authority } from "../authority";
 import type { Channel } from "../compliance/schema";
 import { recordEvent, type Actor } from "../events";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
+import { followUpOwnedBy } from "../workflows/ownership";
 import { requestFromAgent } from "../../bookings";
-import { planFollowUp, stopFollowUps } from "./agentFollowUps";
+import { planFollowUp } from "./agentFollowUps";
 import { isOpen, load, SALES, setNext, setStage, type Opp } from "./agentOpportunity";
 import { draftFor, ensurePublicId, markSent, priceOpportunity, sendProblem } from "./agentQuotes";
 import type { ActionKind } from "./agentSchema";
 import { queueSalesMessage, type SalesLink, type SalesPurpose } from "./outbox";
+import { OPEN_STATUSES, closeApproval, openActions, retire } from "./quiet";
 import { salesSettings } from "./settings";
 import type { Voice } from "./words";
 
@@ -48,44 +50,8 @@ export const ACTION_WORDS: Record<ActionKind, string> = {
 };
 
 const PURPOSE: Record<Exclude<ActionKind, "escalation">, SalesPurpose> = { reply: "sales_reply", question: "sales_reply", send_quote: "sales_quote", follow_up: "sales_follow_up", booking_steps: "sales_booking", booking_request: "sales_booking" };
-const OPEN_STATUSES: readonly Doc<"salesActions">["status"][] = ["prepared", "awaiting_approval"];
 
 export const BATCH_KEY = "sales.first-batch";
-
-export async function openActions(ctx: Ctx, opportunity: Pick<Opp, "_id" | "companyId">): Promise<Doc<"salesActions">[]> {
-  const rows = await ctx.db
-    .query("salesActions")
-    .withIndex("by_company_opportunity", (q) => q.eq("companyId", opportunity.companyId).eq("opportunityId", opportunity._id))
-    .order("desc")
-    .take(50);
-  return rows.filter((row) => OPEN_STATUSES.includes(row.status));
-}
-
-/** Closes an approval that no longer has anything to approve, with why, so it leaves the queue. */
-async function closeApproval(ctx: MutationCtx, approvalId: Id<"approvals"> | undefined, note: string) {
-  const approval = approvalId ? await ctx.db.get(approvalId) : null;
-  if (!approval || approval.status !== "pending") return;
-  await ctx.db.patch(approval._id, { status: "expired", note: `No longer needed: ${note}`.slice(0, 500), decidedAt: Date.now() });
-  await recordEvent(ctx, { companyId: approval.companyId, type: "approval.expired", actor: { kind: "system" }, subject: { table: "approvals", id: approval._id }, data: { action: approval.action } });
-}
-
-/** Sets an open action aside because the conversation moved on. It is kept, marked stale, and never sent. */
-export async function retire(ctx: MutationCtx, action: Doc<"salesActions">, why: string, status: "stale" | "discarded" = "stale") {
-  if (!OPEN_STATUSES.includes(action.status)) return;
-  await ctx.db.patch(action._id, { status, result: why.slice(0, 400), updatedAt: Date.now() });
-  await closeApproval(ctx, action.approvalId, why);
-}
-
-/** When the conversation moves on (a reply, a takeover, a close), what the agent had waiting is set aside. */
-export async function retireOpenActions(ctx: MutationCtx, opportunity: Pick<Opp, "_id" | "companyId">, why: string, keep: (action: Doc<"salesActions">) => boolean = () => false): Promise<number> {
-  let count = 0;
-  for (const action of await openActions(ctx, opportunity)) {
-    if (keep(action)) continue;
-    await retire(ctx, action, why);
-    count += 1;
-  }
-  return count;
-}
 
 export type NewAction = {
   kind: ActionKind;
@@ -103,10 +69,16 @@ export type NewAction = {
   writtenBy?: string;
 };
 
+/** What Sales may do with this action now. A quote reminder under a published revision is this path's to send (lib/workflows/ownership.ts). */
+async function actionAuthority(ctx: MutationCtx, company: Doc<"companies">, action: Pick<Doc<"salesActions">, "permission" | "followUpId">): Promise<Authority> {
+  const followUp = action.followUpId ? await ctx.db.get(action.followUpId) : null;
+  return authorityFor(ctx, company._id, action.permission, Date.now(), followUpOwnedBy(company, followUp));
+}
+
 /** Writes one action. An older open action for the same opportunity is replaced, not duplicated. */
 export async function prepareAction(ctx: MutationCtx, company: Doc<"companies">, opportunity: Opp, input: NewAction): Promise<Doc<"salesActions">> {
   for (const older of await openActions(ctx, opportunity)) if (older.kind === input.kind || older.kind !== "escalation") await retire(ctx, older, "Replaced by newer work on this opportunity.");
-  const authority = await authorityFor(ctx, company._id, input.permission);
+  const authority = await actionAuthority(ctx, company, input);
   const now = Date.now();
   const actionId = await ctx.db.insert("salesActions", {
     companyId: company._id,
@@ -178,7 +150,7 @@ export async function sendAction(ctx: MutationCtx, company: Doc<"companies">, op
   // A person's approval is the authority for this one message, but only for something Sales may do at all:
   // an action the Owner has since switched off, or one that is a person's decision, is not sent. (A pause is
   // checked by the send itself, which holds the message instead of dropping it.)
-  const authority = await authorityFor(ctx, company._id, action.permission);
+  const authority = await actionAuthority(ctx, company, action);
   if (authority.kind === "person_only" || authority.kind === "unknown" || (authority.kind === "level" && authority.level === "off")) {
     const why = authority.kind === "level" ? "This kind of message is switched off in Sales's permissions." : "This is a decision for a person, not something Sales may send.";
     await retire(ctx, action, why);
@@ -315,7 +287,7 @@ export async function routeAction(ctx: MutationCtx, company: Doc<"companies">, o
     await setNext(ctx, opportunity, { what: action.summary, by: "owner", dueAt: now + 4 * HOUR });
     return "for_person";
   }
-  const authority = await authorityFor(ctx, company._id, action.permission);
+  const authority = await actionAuthority(ctx, company, action);
   if (authority.kind === "paused") {
     await ctx.db.patch(action._id, { result: "Sales is paused, so this was prepared and not sent. It can go when Sales is resumed, or you can send it yourself.", updatedAt: now });
     await setNext(ctx, opportunity, { what: `Sales is paused. A ${ACTION_WORDS[action.kind].toLowerCase()} for ${name} is prepared and waiting.`, by: "owner", dueAt: now + DAY });
@@ -385,8 +357,3 @@ export async function decideAction(ctx: MutationCtx, company: Doc<"companies">, 
   return sendAction(ctx, company, await load(ctx, opportunity._id), (await ctx.db.get(action._id))!, actor);
 }
 
-/** Ends reminders and waiting drafts when a stop condition is met, in one place. */
-export async function quiet(ctx: MutationCtx, opportunity: Pick<Opp, "_id" | "companyId">, why: string, actor: Actor): Promise<void> {
-  await stopFollowUps(ctx, opportunity, why, actor);
-  await retireOpenActions(ctx, opportunity, why);
-}

@@ -20,6 +20,7 @@ import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
 import { ArrowRight, Eye, FileText, Plus, Upload } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -79,7 +80,7 @@ function FirstUse({ home }: { home: Home }) {
   const blocked = !home.readiness.can.send || !home.readiness.can.find;
   return (
     <>
-      <PageHeader title="Prospector" lead={PROSPECTOR_LEAD} />
+      <PageHeader title="Prospector" lead={PROSPECTOR_LEAD} actions={<ViewWorkflows agent="prospector" />} />
       <FormError message={error} />
       <div className="grid gap-5">
         <section className="relative overflow-hidden rounded-2xl border border-border bg-card" aria-labelledby="prospector-start">
@@ -136,7 +137,7 @@ function WithCampaigns({ home }: { home: Home }) {
   const status = CAMPAIGN_STATUS[lead.status]!;
   return (
     <>
-      <PageHeader title="Prospector" lead={PROSPECTOR_LEAD} />
+      <PageHeader title="Prospector" lead={PROSPECTOR_LEAD} actions={<ViewWorkflows agent="prospector" />} />
       <div className="grid gap-5">
         <section className="relative overflow-hidden rounded-2xl border border-border bg-card" aria-labelledby="prospector-lead">
           <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_12%,transparent),transparent_70%)]" />

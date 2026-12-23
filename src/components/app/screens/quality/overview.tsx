@@ -15,6 +15,7 @@ import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
 import { useNow } from "@/components/app/use-now";
 import { AlertTriangle, PauseCircleIcon, Play } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -101,6 +102,7 @@ export function QualityOverviewScreen() {
         lead={LEAD}
         actions={
           <>
+            <ViewWorkflows agent="quality" />
             <AskAbout prompt="Which Quality cases need a person, and what was found on each?" />
             {role === "owner" ? (
               <Button variant="outline" size="sm" loading={busy} onClick={() => run(() => setPaused({ companyId, agents: overview.agent.paused ? pausedAgents.filter((a: string) => a !== "quality") : [...pausedAgents, "quality"] }))}>

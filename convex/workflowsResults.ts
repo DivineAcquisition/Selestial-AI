@@ -12,7 +12,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { memberMayUse } from "./lib/areas";
 import { agentAccessFor } from "./lib/billing/entitlements";
-import { managerQuery } from "./lib/builders";
+import { workflowBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { rateCardAt } from "./lib/messagingBilling/rates";
 import { STAGES as APPLICATION_STAGES } from "./lib/recruiter/schema";
@@ -23,6 +23,8 @@ import { APPLICATION_AUTHORING } from "./workflowsRecruiter";
 import { COMPLAINT_AUTHORING } from "./workflowsCare";
 import { RETURN_OFFER_AUTHORING } from "./workflowsRetention";
 import type { WorkflowAuthoring } from "./lib/workflows/authoring";
+
+const { workflowQuery } = workflowBuilders();
 
 const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
@@ -263,7 +265,7 @@ export function readerFor(workflow: string): { outcomeWords: string; textCents: 
 }
 
 /** One workflow's results by revision, for the last WINDOW_DAYS; null when the plan or role doesn't reach it. */
-export const results = managerQuery({
+export const results = workflowQuery({
   args: { workflow: v.string() },
   handler: async (ctx, args): Promise<(Results & { title: string; outcomeWords: string; partial: boolean }) | null> => {
     const entry = ENTRIES.find((one) => one.name === args.workflow);

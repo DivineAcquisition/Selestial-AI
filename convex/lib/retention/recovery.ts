@@ -29,6 +29,7 @@ import { enqueueRun } from "./runs";
 import { enqueueQualityRun } from "../quality/runs";
 import { raiseSignal, attachSignal } from "./signals";
 import { followUpFor, followUpWords } from "./returnOfferRule";
+import { workflowHeld, workflowsOn } from "../dispatch/coverRule";
 import { retentionSettings } from "./settings";
 import type { Diagnosis } from "./schema";
 
@@ -496,6 +497,8 @@ export async function noteNextService(ctx: MutationCtx, company: Doc<"companies"
  */
 export async function followUpOffer(ctx: MutationCtx, company: Doc<"companies">, row: Doc<"retentionCases">): Promise<boolean> {
   if (row.status !== "waiting_on_customer" || !row.returnOfferRule) return false;
+  // On hold: the case waits where it is, neither followed up nor closed as unanswered.
+  if (workflowsOn(company) && workflowHeld(company, "retention.return_offers")) return true;
   const actions = await actionsOf(ctx, row);
   const sentOffers = actions.filter((a) => a.kind === "return_offer" && a.messageId);
   const latest = sentOffers.at(-1);

@@ -63,7 +63,7 @@ export const LINK = "{link}";
 /** What a preview, a Test run or a model ever sees in place of a private link. */
 export const LINK_PREVIEW = "[secure link]";
 
-export type MessageKind = "application_reminder" | "quote_reminder";
+export type MessageKind = "application_reminder" | "quote_reminder" | "proposal_reminder" | "inquiry_follow_up" | "client_update" | "client_check_in";
 
 export type MessageSpec = {
   kind: MessageKind;
@@ -131,7 +131,98 @@ export const QUOTE_REMINDER_SPEC: MessageSpec = {
   },
 };
 
-export const MESSAGE_SPECS: Record<MessageKind, MessageSpec> = { application_reminder: APPLICATION_REMINDER_SPEC, quote_reminder: QUOTE_REMINDER_SPEC };
+// The three below are used only by workflows a company makes itself (lib/workflows/custom).
+
+export const PROPOSAL_REMINDER_SPEC: MessageSpec = {
+  kind: "proposal_reminder",
+  label: "proposal follow-up",
+  audience: "customer",
+  fields: [
+    { token: "{first_name}", label: "Customer first name", sample: "Dana", fallback: "there" },
+    { token: "{proposal}", label: "Proposal title", sample: "Office cleaning, 3 nights a week", fallback: "your proposal", protected: true },
+    { token: "{valid_until}", label: "Proposal open until", sample: "Friday, March 12", fallback: "the date on the proposal", protected: true },
+    { token: "{company}", label: "Company name", sample: "Oak Street Cleaning", fallback: null },
+    { token: LINK, label: "Proposal link", sample: LINK_PREVIEW, fallback: null, required: true, bodyOnly: true },
+  ],
+  standard: {
+    subject: "Your proposal from {company}",
+    body: "Hi {first_name},\n\nI wanted to check in on the proposal we sent: {proposal}. It's open until {valid_until}, and you can read it and answer here:\n{link}\n\nIf you have a question about what's included, just reply to this email.",
+  },
+  locked: ["The proposal, its price and its date come from the proposal itself. The message never changes them."],
+  limits: { subject: 160, body: 3000, line: 240, instructions: 600 },
+  typedPrice: true,
+  fixtures: {
+    line: "If the schedule needs to change, tell me and I'll have it looked at.",
+    body: "Hi {first_name}, a quick note about {proposal}. It's open until {valid_until}, and you can read it and answer here:\n{link}\n\nReply with any questions.",
+  },
+};
+
+export const INQUIRY_FOLLOW_UP_SPEC: MessageSpec = {
+  kind: "inquiry_follow_up",
+  label: "inquiry follow-up",
+  audience: "customer",
+  fields: [
+    { token: "{first_name}", label: "Customer first name", sample: "Dana", fallback: "there" },
+    { token: "{service}", label: "Service", sample: "Standard cleaning", fallback: "cleaning", protected: true },
+    { token: "{company}", label: "Company name", sample: "Oak Street Cleaning", fallback: null },
+  ],
+  standard: {
+    subject: "Your cleaning request with {company}",
+    body: "Hi {first_name}! It's {company}, following up on your {service} request. Reply here with a good time or any questions, and I'll take it from there.",
+  },
+  locked: ["Your signature, or your company name on an email, is added after the message."],
+  limits: { subject: 160, body: 640, line: 200, instructions: 600 },
+  typedPrice: true,
+  fixtures: { line: "A few details about your home are all I need to give you a price.", body: "Hi {first_name}, it's {company}. I'm following up on your {service} request. Reply here with any questions." },
+};
+
+export const CLIENT_UPDATE_SPEC: MessageSpec = {
+  kind: "client_update",
+  label: "client message",
+  audience: "client",
+  fields: [
+    { token: "{first_name}", label: "Client first name", sample: "Dana", fallback: "there" },
+    { token: "{service}", label: "Service", sample: "Standard cleaning", fallback: "cleaning", protected: true },
+    { token: "{visit_day}", label: "Visit day", sample: "Friday, March 12", fallback: "your visit day", protected: true },
+    { token: "{visit_time}", label: "Visit time", sample: "9:00 AM", fallback: "the time on your visit", protected: true },
+    { token: "{company}", label: "Company name", sample: "Oak Street Cleaning", fallback: null },
+  ],
+  standard: {
+    subject: "About your visit with {company}",
+    body: "Hi {first_name}, it's {company} about your {service} visit on {visit_day} at {visit_time}. Reply here with any questions.",
+  },
+  locked: ["The service, the day and the time come from the visit itself."],
+  limits: { subject: 160, body: 640, line: 200, instructions: 600 },
+  typedPrice: true,
+  fixtures: { line: "Let us know if anything has changed at your home.", body: "Hi {first_name}, it's {company}. A note about your {service} visit on {visit_day} at {visit_time}. Reply with any questions." },
+};
+
+export const CLIENT_CHECK_IN_SPEC: MessageSpec = {
+  kind: "client_check_in",
+  label: "check-in",
+  audience: "client",
+  fields: [
+    { token: "{first_name}", label: "Client first name", sample: "Dana", fallback: "there" },
+    { token: "{company}", label: "Company name", sample: "Oak Street Cleaning", fallback: null },
+  ],
+  standard: {
+    subject: "How is your cleaning going?",
+    body: "Hi {first_name}, it's {company}. How is everything with your cleaning? Reply here and tell us if anything could be better. A person on our team reads every answer.",
+  },
+  locked: ["No offer, credit or discount can go out this way."],
+  limits: { subject: 160, body: 640, line: 200, instructions: 600 },
+  typedPrice: true,
+  fixtures: { line: "We'd like your next visit to be just right.", body: "Hi {first_name}, it's {company}. We'd like to know how your cleaning is going. Reply here any time." },
+};
+
+export const MESSAGE_SPECS: Record<MessageKind, MessageSpec> = {
+  application_reminder: APPLICATION_REMINDER_SPEC,
+  quote_reminder: QUOTE_REMINDER_SPEC,
+  proposal_reminder: PROPOSAL_REMINDER_SPEC,
+  inquiry_follow_up: INQUIRY_FOLLOW_UP_SPEC,
+  client_update: CLIENT_UPDATE_SPEC,
+  client_check_in: CLIENT_CHECK_IN_SPEC,
+};
 
 /** What the agent's standard wording is, as a design an owner can start editing from. */
 export function startingTemplate(spec: MessageSpec): { subject: string; body: string } {
@@ -154,6 +245,8 @@ export function cleanDesign(design: MessageDesign | undefined): MessageDesign {
 }
 
 /** Checks a design against its message. Returns the words a person reads, or null. */
+const priceProblem = (spec: MessageSpec) => (spec.fields.some((field) => field.token === "{price}") ? "Use {price} instead of typing a price, so it always matches the quote." : "This message can't state a price.");
+
 export function designProblem(input: MessageDesign | undefined, spec: MessageSpec): string | null {
   const design = cleanDesign(input);
   if (design.mode === "standard") return null;
@@ -166,7 +259,7 @@ export function designProblem(input: MessageDesign | undefined, spec: MessageSpe
     if (!known.has(token)) return `The subject uses ${token}, which Selestial can't fill in.`;
     if (spec.fields.find((field) => field.token === token)?.bodyOnly) return `${token} can't go in the subject. Put it in the message.`;
   }
-  if (spec.typedPrice && PRICE.test(subject)) return "Use {price} instead of typing a price, so it always matches the quote.";
+  if (spec.typedPrice && PRICE.test(subject)) return priceProblem(spec);
   if (design.mode === "instructions") {
     const instructions = design.instructions ?? "";
     if (instructions.length < 20) return "Write a sentence or two of instructions: what the message should say, and how.";
@@ -184,8 +277,8 @@ export function designProblem(input: MessageDesign | undefined, spec: MessageSpe
   }
   for (const field of spec.fields) if (field.required && count(body, field.token) === 0) return `The message must include ${field.token}, the ${field.label.toLowerCase()}.`;
   if (count(body, LINK) > 1) return `Use ${LINK} once.`;
-  if (spec.typedPrice && PRICE.test(body)) return "Use {price} instead of typing a price, so it always matches the quote.";
-  if (/https?:\/\/|www\./i.test(body)) return `Use ${LINK} instead of typing a link. Each person gets their own private link when the message goes.`;
+  if (spec.typedPrice && PRICE.test(body)) return priceProblem(spec);
+  if (/https?:\/\/|www\./i.test(body)) return known.has(LINK) ? `Use ${LINK} instead of typing a link. Each person gets their own private link when the message goes.` : "This message can't include a link.";
   if (design.mode === "personalize") {
     if (count(body, PERSONAL_LINE) !== 1) return `Put ${PERSONAL_LINE} once in the message, where AI's sentence goes.`;
     const note = design.instructions ?? "";

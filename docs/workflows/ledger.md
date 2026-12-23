@@ -2,18 +2,44 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
-## 22 December 2026, Phase 5 (last part): editing and skipping one reminder
+## 23 December 2026, Phase 5 (last part): editing and skipping one reminder
 
-- **Done:** on All workflows, a person changes the words of one waiting reminder, or skips it, for quote follow-up and
-  application reminders. See [10-all-workflows.md](10-all-workflows.md#editing-one-waiting-reminder).
+- **Done:** in the Workflows hub's running records (`hub/running-row.tsx`), a person changes the words of one waiting
+  reminder, or skips it, for quote follow-up and application reminders. See
+  [10-all-workflows.md](10-all-workflows.md#editing-one-waiting-reminder).
   - Sales: `salesFollowUps.editWording` and `salesFollowUps.skip`; `salesFollowUps.personWording`.
   - Recruiter: `applications.skipReminder`; `applications.remindersSkipped`; `nextReminderAttempt`. Editing uses
     Recruiter's existing `recruiterFindings.saveDraft`.
+  - These are a person acting by hand, so they stay open whichever path owns the record
+    (`lib/workflows/ownership.ts`).
 - **Fixed:** an applicant reminder a person edited ahead of time went in the standard words. The test fails without
   the fix.
-- **Not done:** editing or skipping steps of Dispatch's cover, Care's updates or Retention's offers from this page;
-  retrying a failed step.
-- **Off by default:** these act only on records running under a published revision, which needs Workflows switched on.
+- **Not done:** editing or skipping steps of Dispatch's cover, Care's updates or Retention's offers; retrying a failed
+  step.
+
+## 22 December 2026: the Workflows workspace, and workflows a company makes itself
+
+- **Owner's choices:** broad workflows across all eight agents; AI may build and publish in one request; the Owner sets
+  each person's permissions; Pause keeps its meaning, with Hold and Stop beside it; released to all eligible companies.
+- **Done:** [16-workspace-build.md](16-workspace-build.md). The page and the editor, workflows run on the server,
+  building by asking in every chat, Hold and Stop on the five built-in workflows, 15 ready templates, results by version.
+- **Off by default:** nothing runs until staff switch a company on, or `WORKFLOWS_DEFAULT=on` is set. Nothing was deployed.
+- **Merged with main at `3a125ee`** (results by revision, one-setting tests and the platform stop for the built-in
+  workflows). Both are kept. What had to be joined:
+  - `WORKFLOWS_STOPPED` also stops the workflows a company made itself, before a step and again before a message goes;
+  - `companySwitchOn` is the company's own switch, so staff see it apart from the platform stop;
+  - Results and one-setting tests follow the permissions the Owner set. Starting a test stays with the Owner;
+  - stopping return offers kept no record of which side of a test a customer was on. It does now.
+- **Fixed on the way, found by the new tests:**
+  - a workflow that handed a business to Sales ended itself before its own next step;
+  - a client's reply or opt-out ended a waiting workflow only at its next look. It now ends at once;
+  - the review before publishing didn't say that finding cover texts cleaners, or that those texts cost money.
+- **Tests, on stand-ins for every provider:**
+  - Full vitest on the merged code, in four shards: 717 files passed and 2 skipped; 6,377 tests passed and 25 skipped.
+  - Browser checks: 106 of 106 (14 for the new page and editor). They run the real screens without signing in.
+  - Lint: 0 errors, 15 warnings. Both typechecks pass. The production build passes.
+- **Next:** one test company with a test phone and mailbox, and the Recruiter reminder once for real. It sends, so it needs
+  the Owner's go-ahead.
 
 ## 21 December 2026, Phase 6 (part 3): stopping a test from chat
 

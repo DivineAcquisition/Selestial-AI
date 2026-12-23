@@ -13,7 +13,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
-import { actorValidator } from "../events";
+import { actorValidator } from "../eventShapes";
 import { complaintPinValidator } from "./complaintPin";
 import { planRefValidator, PLAN_CHANGES } from "../retention/schema";
 import { agentValidator, literals } from "../statuses";

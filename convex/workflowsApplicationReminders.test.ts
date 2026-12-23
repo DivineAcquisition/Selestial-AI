@@ -18,6 +18,10 @@ import type { ApplicationFacts, ApplicationReminderSettings } from "./lib/workfl
 import { simulateApplication, type ApplicationEvent } from "./lib/workflows/applicationSim";
 import { mockWriter } from "./lib/workflows/messageWriter";
 
+// The first test also loads the whole backend, which can pass the 5-second default on a busy machine, and its late
+// email then failed the next test too (as in recruiterHiring.test.ts). The checks themselves are unchanged.
+vi.setConfig({ testTimeout: 30_000 });
+
 const TZ = "America/Chicago";
 const MARIA = "maria.lopez@example.test";
 const LEE = "lee.wong@example.test";
