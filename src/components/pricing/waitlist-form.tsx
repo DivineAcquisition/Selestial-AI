@@ -12,7 +12,7 @@ import { startTransition, useActionState, useEffect, useId, useRef, useState, us
 
 import { joinWaitlist } from "@/app/waitlist/actions";
 import { ArrowRight, Check } from "@/components/icons";
-import { TurnstileNotice, useTurnstile } from "@/components/turnstile/turnstile";
+import { TurnstileNoScript, TurnstileNotice, useOneAtATime, useTurnstile } from "@/components/turnstile/turnstile";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { WAITLIST_TRAP, type WaitlistState } from "@/lib/pricing/waitlist-submit";
 import { marketingField, marketingFieldControl, marketingFieldSelect, marketingFormLabel } from "@/lib/marketing/ui";
@@ -56,6 +56,7 @@ export function WaitlistForm({ plan, source, attribution, turnstile = null }: { 
   // exactly as it always has.
   const verifier = useTurnstile(turnstile);
   const [checking, setChecking] = useState(false);
+  const oneAtATime = useOneAtATime();
   // Until the script runs (on the server and before hydration), every step shows: the form works without JavaScript.
   const enhanced = useSyncExternalStore(noop, () => true, () => false);
   const [step, setStep] = useState(0);
@@ -81,14 +82,16 @@ export function WaitlistForm({ plan, source, attribution, turnstile = null }: { 
   const submit = turnstile
     ? async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        if (pending || checking) return;
+        if (pending) return;
         const data = new FormData(event.currentTarget);
-        setChecking(true);
-        const token = await verifier.token();
-        setChecking(false);
-        if (!token && turnstile.mode === "enforce") return;
-        if (token) data.set(TOKEN_FIELD, token);
-        startTransition(() => action(data));
+        await oneAtATime(async () => {
+          setChecking(true);
+          const token = await verifier.token();
+          setChecking(false);
+          if (!token && turnstile.mode === "enforce") return;
+          if (token) data.set(TOKEN_FIELD, token);
+          startTransition(() => action(data));
+        });
       }
     : undefined;
   const busy = pending || checking;
@@ -124,6 +127,7 @@ export function WaitlistForm({ plan, source, attribution, turnstile = null }: { 
 
   return (
     <form ref={form} action={action} onSubmit={submit} aria-busy={busy || undefined} className="rounded-[20px] border border-border bg-card p-5 shadow-[0_24px_60px_-40px_rgba(33,26,53,0.5)] sm:p-7" noValidate={false}>
+      <TurnstileNoScript widget={turnstile} />
       <input type="hidden" name="plan" value={plan} />
       <input type="hidden" name="source" value={source} />
       {attribution.utm_source ? <input type="hidden" name="utm_source" value={attribution.utm_source} /> : null}
@@ -252,7 +256,7 @@ export function WaitlistForm({ plan, source, attribution, turnstile = null }: { 
       </fieldset>
 
       {turnstile ? <div className="mt-5">{verifier.slot}</div> : null}
-      {state.status === "error" && !(checking || verifier.status === "failed") ? (
+      {state.status === "error" && !checking && !(verifier.status === "failed" && turnstile?.mode === "enforce") ? (
         <p role="alert" className="mt-5 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-strong">
           {state.message}
         </p>

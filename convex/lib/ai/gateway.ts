@@ -34,6 +34,8 @@ const ANTHROPIC_HOST = "api.anthropic.com";
 export type GatewayRoute = { base: string; token: string };
 export type GatewaySettings = { ok: true; route: GatewayRoute } | { ok: false; why: string };
 
+/** A Convex deployment's own name, such as happy-otter-123. */
+const DEPLOYMENT = /^[a-z]+-[a-z]+-\d+$/;
 const ACCOUNT = /^[0-9a-f]{32}$/;
 const GATEWAY = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const TOKEN = /^[A-Za-z0-9_.-]{20,200}$/;
@@ -43,6 +45,8 @@ export function gatewaySettings(task: string, env: Env = process.env): GatewaySe
   if (env.CF_AI_GATEWAY_ENABLED?.trim().toLowerCase() !== "true") return { ok: false, why: "The AI Gateway pilot is off (CF_AI_GATEWAY_ENABLED)." };
   const name = deploymentName(env);
   if (name && PRODUCTION_DEPLOYMENTS.includes(name)) return { ok: false, why: "The AI Gateway pilot never runs on the production backend." };
+  // A backend that can't be named (no address, or a custom domain nobody listed) could be the live one, so it is refused.
+  if (!name || !DEPLOYMENT.test(name)) return { ok: false, why: "The AI Gateway pilot runs only on a named development backend, and this one's name isn't known." };
   if (!(PILOT_TASKS as readonly string[]).includes(task)) return { ok: false, why: "This task is not part of the AI Gateway pilot." };
   const listed = (env.CF_AI_GATEWAY_TASKS ?? "")
     .split(",")

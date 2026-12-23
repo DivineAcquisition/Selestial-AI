@@ -12,8 +12,11 @@
  *    by the time it is sent. Most visitors see nothing; Cloudflare shows the widget only when it needs an interaction.
  *  - A challenge that expires or times out is refreshed once on its own. After that the visitor sees why and a
  *    "Try again" button. Their answers stay in the form throughout.
- *  - observe: if the check can't finish (blocked script, no answer in 10 seconds), the form is sent without a token.
- *    enforce: it isn't sent, and the visitor is told so.
+ *  - observe: if the check can't finish (blocked or stalled script, no answer in 10 seconds, an error inside
+ *    Cloudflare's script), the form is sent without a token. enforce: it isn't sent, and the visitor is told so.
+ *    The time limit covers everything from the click, loading the script included, so a form never waits forever.
+ *  - Nothing is reported before the visitor submits: an error or expiry with no submission waiting is dealt with quietly
+ *    by a fresh check at the next one.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -74,8 +77,27 @@ export function loadTurnstile(): Promise<TurnstileApi> {
   return loading;
 }
 
+/**
+ * A form's submissions, one at a time. `run` ignores a second click, an Enter pressed twice or a script submitting again
+ * while the first is still being checked or sent: a state flag alone would let through two in the same moment.
+ */
+export function useOneAtATime(): (work: () => Promise<void>) => Promise<void> {
+  const working = useRef(false);
+  return useCallback(async (work) => {
+    if (working.current) return;
+    working.current = true;
+    try {
+      await work();
+    } finally {
+      working.current = false;
+    }
+  }, []);
+}
+
 /** How long a submission waits for the check before giving up: briefly when observing, long enough for a person when enforcing. */
 const WAIT_MS = { observe: 10_000, enforce: 120_000 } as const;
+/** How long of that Cloudflare's script may take to arrive. The rest is for a person solving a challenge. */
+const LOAD_MS = 15_000;
 
 export type TurnstileStatus = "idle" | "checking" | "failed";
 
@@ -94,7 +116,8 @@ export function useTurnstile(widget: TurnstileWidget | null): TurnstileControl {
   const id = useRef<string | null>(null);
   const api = useRef<TurnstileApi | null>(null);
   const waiting = useRef<{ resolve: (token: string | null) => void; timer: ReturnType<typeof setTimeout> } | null>(null);
-  const used = useRef(false);
+  /** The widget holds a spent, failed or expired answer: it is reset before it runs again. */
+  const stale = useRef(false);
   const refreshed = useRef(false);
   const [status, setStatus] = useState<TurnstileStatus>("idle");
 
@@ -106,8 +129,9 @@ export function useTurnstile(widget: TurnstileWidget | null): TurnstileControl {
     pending.resolve(token);
   }, []);
 
+  /** Ends the submission that is waiting, without a token. With none waiting there is nobody to tell. */
   const fail = useCallback(() => {
-    setStatus("failed");
+    stale.current = true;
     settle(null);
   }, [settle]);
 
@@ -115,9 +139,13 @@ export function useTurnstile(widget: TurnstileWidget | null): TurnstileControl {
   const refreshOnce = useCallback(() => {
     if (!refreshed.current && api.current && id.current && waiting.current) {
       refreshed.current = true;
-      api.current.reset(id.current);
-      api.current.execute(id.current);
-      return;
+      try {
+        api.current.reset(id.current);
+        api.current.execute(id.current);
+        return;
+      } catch {
+        // Cloudflare's script refused: the same as a failed check.
+      }
     }
     fail();
   }, [fail]);
@@ -134,26 +162,30 @@ export function useTurnstile(widget: TurnstileWidget | null): TurnstileControl {
     }
     if (!container.current) return false;
     api.current = turnstile;
-    id.current ??=
-      turnstile.render(container.current, {
-        sitekey: widget.siteKey,
-        action: widget.action,
-        execution: "execute",
-        appearance: "interaction-only",
-        size: "flexible",
-        theme: "light",
-        retry: "never",
-        "refresh-expired": "never",
-        "refresh-timeout": "never",
-        "response-field": false,
-        callback: (token) => settle(token),
-        "error-callback": () => {
-          fail();
-          return true;
-        },
-        "expired-callback": refreshOnce,
-        "timeout-callback": refreshOnce,
-      }) ?? null;
+    try {
+      id.current ??=
+        turnstile.render(container.current, {
+          sitekey: widget.siteKey,
+          action: widget.action,
+          execution: "execute",
+          appearance: "interaction-only",
+          size: "flexible",
+          theme: "light",
+          retry: "never",
+          "refresh-expired": "never",
+          "refresh-timeout": "never",
+          "response-field": false,
+          callback: (token) => settle(token),
+          "error-callback": () => {
+            fail();
+            return true;
+          },
+          "expired-callback": refreshOnce,
+          "timeout-callback": refreshOnce,
+        }) ?? null;
+    } catch {
+      return false;
+    }
     return id.current !== null;
   }, [widget, settle, fail, refreshOnce]);
 
@@ -162,41 +194,62 @@ export function useTurnstile(widget: TurnstileWidget | null): TurnstileControl {
     void mount();
     return () => {
       settle(null);
-      if (api.current && id.current) api.current.remove(id.current);
+      try {
+        if (api.current && id.current) api.current.remove(id.current);
+      } catch {
+        // Already gone.
+      }
       id.current = null;
     };
   }, [widget, mount, settle]);
 
   const reset = useCallback(() => {
-    used.current = false;
     refreshed.current = false;
-    if (api.current && id.current) api.current.reset(id.current);
+    stale.current = true;
   }, []);
 
   const token = useCallback(async (): Promise<string | null> => {
     if (!widget) return null;
     setStatus("checking");
-    // A script that failed to load (a content blocker, a dropped connection) is asked for again on each submission.
-    if (!(await mount()) || !api.current || !id.current) {
-      setStatus("failed");
-      return null;
-    }
-    const turnstile = api.current;
-    const widgetId = id.current;
-    if (used.current) turnstile.reset(widgetId);
-    used.current = true;
+    settle(null);
     refreshed.current = false;
-    const result = await new Promise<string | null>((resolve) => {
-      settle(null);
-      waiting.current = { resolve, timer: setTimeout(() => fail(), WAIT_MS[widget.mode]) };
-      turnstile.execute(widgetId);
+    // The clock starts before the script is loaded: a stalled download ends like any other check that didn't finish.
+    const answer = new Promise<string | null>((resolve) => {
+      waiting.current = { resolve, timer: setTimeout(fail, WAIT_MS[widget.mode]) };
     });
+    const mine = waiting.current;
+    const loading = setTimeout(() => waiting.current === mine && !id.current && fail(), LOAD_MS);
+    // A script that failed to load (a content blocker, a dropped connection) is asked for again on each submission.
+    void mount().then((ready) => {
+      // Too late, or a newer submission is waiting: this one has been answered.
+      if (waiting.current !== mine) return;
+      if (!ready || !api.current || !id.current) return fail();
+      try {
+        if (stale.current) api.current.reset(id.current);
+        stale.current = true;
+        api.current.execute(id.current);
+      } catch {
+        fail();
+      }
+    });
+    const result = await answer;
+    clearTimeout(loading);
     setStatus(result ? "idle" : "failed");
     return result;
   }, [widget, mount, settle, fail]);
 
   const slot = widget ? <div ref={container} data-turnstile-slot={widget.action} className="empty:hidden" /> : null;
   return { token, reset, status, slot };
+}
+
+/** For a visitor without JavaScript, where an enforced check can't run: said up front, not after they have filled it in. */
+export function TurnstileNoScript({ widget }: { widget: TurnstileWidget | null }) {
+  if (widget?.mode !== "enforce") return null;
+  return (
+    <noscript>
+      <p className="mb-5 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-strong">This form needs JavaScript to be sent. Turn it on in your browser and reload the page.</p>
+    </noscript>
+  );
 }
 
 /** What the visitor sees while the check runs and when it failed. Announced to assistive technology. */

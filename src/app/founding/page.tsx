@@ -8,6 +8,7 @@ import { FoundingStatusProvider } from "@/components/founding/status-context";
 import { trackingTools } from "@/lib/consent/tools";
 import { META } from "@/lib/founding/content";
 import { loadFoundingView } from "@/lib/founding/status";
+import { turnstileWidget } from "@/lib/turnstile/server";
 import { FOUNDING_PATH, hostMap } from "@/lib/hosts";
 
 /**
@@ -43,7 +44,7 @@ export default async function Founding() {
   const map = hostMap(process.env);
   return (
     <FoundingStatusProvider initial={view} hosts={{ public: map.public, app: map.app }}>
-      <FoundingPage holiday={view.holiday} />
+      <FoundingPage holiday={view.holiday} turnstile={turnstileWidget("founding_claim")} />
       <ConsentControls tools={tools} />
       <Suspense fallback={null}>
         <Trackers tools={tools} offer="platform" />

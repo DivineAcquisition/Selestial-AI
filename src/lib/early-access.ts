@@ -4,6 +4,7 @@
  */
 import { EARLY_ACCESS } from "@/lib/marketing/content";
 
+import type { BusinessResult } from "../../convex/lib/formVerification/words";
 import { ASSESSMENT_QUESTIONS, checkedAnswers, phoneOk, websiteOk, type AssessmentAnswers, type AssessmentQuestion } from "../../convex/lib/assessment";
 
 /** `verification: "failed"`: the Turnstile check refused the submission (nothing was saved). */
@@ -26,9 +27,12 @@ function text(form: FormData, key: string, max: number) {
 
 const error = (message: string): EarlyAccessState => ({ status: "error", message });
 
-export async function submitEarlyAccess(form: FormData, visitorKey: string, save: Save): Promise<EarlyAccessState> {
+export async function submitEarlyAccess(form: FormData, visitorKey: string, save: Save, became: (result: BusinessResult) => void = () => undefined): Promise<EarlyAccessState> {
   // A field people never see. Only an automated form filler completes it, and it is told nothing useful.
-  if (text(form, TRAP_FIELD, 200)) return { status: "done" };
+  if (text(form, TRAP_FIELD, 200)) {
+    became("trapped");
+    return { status: "done" };
+  }
 
   const name = text(form, "name", 120);
   const email = text(form, "email", 200).toLowerCase();
@@ -38,9 +42,15 @@ export async function submitEarlyAccess(form: FormData, visitorKey: string, save
   const raw = {} as Record<AssessmentQuestion, string>;
   for (const question of ASSESSMENT_QUESTIONS) raw[question] = text(form, question, 40);
   const answers = checkedAnswers(raw);
-  if (!name || !company || !EMAIL.test(email) || !answers || !phoneOk(phone) || !websiteOk(website)) return error(EARLY_ACCESS.errors.invalid);
+  if (!name || !company || !EMAIL.test(email) || !answers || !phoneOk(phone) || !websiteOk(website)) {
+    became("invalid");
+    return error(EARLY_ACCESS.errors.invalid);
+  }
 
-  if (!save) return error(EARLY_ACCESS.errors.closed);
+  if (!save) {
+    became("not_saved");
+    return error(EARLY_ACCESS.errors.closed);
+  }
   try {
     const result = await save({
       ...answers,
@@ -53,11 +63,13 @@ export async function submitEarlyAccess(form: FormData, visitorKey: string, save
       smsConsent: form.get("smsConsent") === "yes",
       visitorKey,
     });
+    became(result.status === "saved" || result.status === "limited" || result.status === "invalid" ? result.status : "not_saved");
     if (result.status === "saved") return { status: "done" };
     if (result.status === "limited") return error(EARLY_ACCESS.errors.limited);
     if (result.status === "invalid") return error(EARLY_ACCESS.errors.invalid);
     return error(EARLY_ACCESS.errors.failed);
   } catch {
+    became("not_saved");
     return error(EARLY_ACCESS.errors.failed);
   }
 }
