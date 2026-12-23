@@ -13,6 +13,7 @@ Two films about Recruiter for cleaning companies, told on the app's own screens 
 | `*/film.js` | The scenes and their times, on a 120 BPM grid. |
 | `*/voice.py`, `../speech.py` | The script, and the voice that reads it. |
 | `*/score.py`, `../band.py` | Music, effects and mix. Also writes `captions.vtt` and `captions.srt`. |
+| `recruiter/thumbnail.mjs` | The 90-second film's thumbnail, for the player. |
 | `recruiter/screens/` | Copies of the app's screens on demo data. Both films use them. |
 
 `../vsl/stage.js` puts the screens on stage and `../intro/engine.js` moves them. The team line-up at the end of the 90-second film comes from `../vsl/screens`.
