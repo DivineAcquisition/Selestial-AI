@@ -13,6 +13,7 @@ import type { Doc } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import { staffMutation, staffQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
+import { spendIn } from "./lib/growth/spend";
 import { cac, classifyChange, recurringMonthlyCents, summarizeCash, summarizeMovements, type CashKind } from "./lib/growth/revenue";
 import { audit } from "./lib/growth/records";
 
@@ -169,13 +170,9 @@ export const summary = staffQuery({
     const growthAiUnits = aiRuns.slice(0, 10000).reduce((sum, r) => sum + (r.costMicros ?? 0), 0);
 
     // Spend and CAC.
-    const spendRows = await ctx.db
-      .query("growthSpend")
-      .withIndex("by_period", (q) => q.gte("periodStart", args.from).lte("periodStart", args.to))
-      .take(2000);
-    const spendUsd = spendRows.filter((s) => s.currency.toUpperCase() === "USD");
-    const spendCents = spendUsd.length ? spendUsd.reduce((sum, s) => sum + s.amountCents, 0) : null;
-    if (spendRows.length !== spendUsd.length) notes.push("Some spend isn't in USD and is left out of CAC.");
+    const reading = await spendIn(ctx, args.from, args.to + 1);
+    const spendCents = reading.usdCents;
+    notes.push(...reading.notes);
 
     const usdCollected = cash.collected.USD ?? 0;
     const usdRefunds = cash.refunds.USD ?? 0;
@@ -196,7 +193,8 @@ export const summary = staffQuery({
         contributionCents: servingCents === null ? null : usdCollected - usdRefunds - servingCents - growthCostCents,
         basis: "Known provider costs only: AI and messaging for serving customers (monthly economics) and Selestial's own Growth messages and AI. Payment processing, hosting and people are not included.",
       },
-      spend: { cents: spendCents, entries: spendRows.length, cac: cac(spendCents, newCustomers) },
+      /** Ad spend only. What Selestial spends on messages, AI, people and tools to win a customer is not in it. */
+      spend: { cents: spendCents, entries: reading.entries, source: reading.source, conflict: reading.conflict, cac: cac(spendCents, newCustomers), basis: "Ad spend entered or read for the window, divided by new paying customers. Not a fully loaded cost." },
       notes,
       freshness: { computedAt: now },
     };

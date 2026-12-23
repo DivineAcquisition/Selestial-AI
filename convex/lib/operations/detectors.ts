@@ -929,6 +929,24 @@ async function pausedProvider(ctx: QueryCtx, source: Related, now: number): Prom
     .withIndex("by_provider", (q) => q.eq("provider", source.id))
     .first();
   if (!row || row.state !== "open") return null;
+  // The agents' model (agents/runtime/takeover.ts): nothing is held; the older workflows do the automatic work meanwhile.
+  if (row.provider === "agent_model") {
+    return {
+      key: "provider:agent_model:paused",
+      kind: "provider_paused",
+      area: "communications",
+      provider: row.provider,
+      severity: "high",
+      state: "waiting_provider",
+      title: "The agents' AI model isn't answering",
+      impact: "Runs fail one after another. New automatic work goes to the built-in workflows meanwhile; work a person asks an agent for fails with the reason.",
+      nextAction: "Open Key health and check the AI keys, then the model provider's status page. Agents take work again by themselves once a run gets an answer.",
+      diagnostics: `${row.failures} failures in a row; last: ${row.lastProblem ?? "no detail"}`.slice(0, 300),
+      source,
+      since: row.openedAt ?? row.updatedAt,
+      attempts: row.opens,
+    };
+  }
   const name = row.provider.charAt(0).toUpperCase() + row.provider.slice(1);
   const next = row.probeAt && row.probeAt > now ? `The next test send is in ${ago(row.probeAt - now)}.` : "A test send is due now.";
   return {

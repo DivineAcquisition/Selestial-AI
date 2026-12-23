@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { CALENDAR_NAMES } from "../../../../convex/lib/prospects/pipeline";
 import { Conversation } from "./inbox";
 import { CONSENT_WORDS, ConsentBadges, IMPLEMENTATION_WORDS, Kicker, LEVEL_WORDS, SOURCE_OPTIONS, localInput, selectClass } from "./shared";
 
@@ -898,7 +899,7 @@ function Timeline({ data }: { data: Data }) {
           <Kicker>Calls</Kicker>
           {data.appointments.map((a) => (
             <p key={a.id} className="text-sm">
-              {a.startAt ? formatWhen(a.startAt) : "No time"} · {a.provider === "iclosed" ? "iClosed" : "GoHighLevel"} · <span className="font-medium text-strong">{a.status.replace(/_/g, " ")}</span>
+              {a.startAt ? formatWhen(a.startAt) : "No time"} · {CALENDAR_NAMES[a.provider]} · <span className="font-medium text-strong">{a.status.replace(/_/g, " ")}</span>
               {a.host ? <span className="text-muted-foreground"> · {a.host}</span> : null}
             </p>
           ))}
