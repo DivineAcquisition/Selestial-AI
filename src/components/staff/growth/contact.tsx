@@ -596,11 +596,11 @@ function BookingLink({ data }: { data: Data }) {
   const send = useMutation(api.growth.sendBookingLink);
   const { run, busy, error } = useRun();
   const [done, setDone] = useState(false);
-  if (!data.bookingUrl) return <p className="text-sm text-muted-foreground">No booking link is set. Add the iClosed link in Growth settings.</p>;
+  if (!data.bookingUrl) return <p className="text-sm text-muted-foreground">No booking link is set. Add one in Growth settings.</p>;
   return (
     <div className="grid gap-2">
       <p className="text-sm">
-        Sends the iClosed booking link: <span className="break-all text-muted-foreground">{data.bookingUrl}</span>. iClosed sends the confirmation and reminders after they book.
+        Sends the booking link: <span className="break-all text-muted-foreground">{data.bookingUrl}</span>. Cal.com sends the confirmation and reminders after they book.
       </p>
       <div className="flex gap-2">
         {(["sms", "email"] as const).map((channel) => (

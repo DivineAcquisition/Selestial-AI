@@ -1114,6 +1114,9 @@ import type * as lib_support_requestCatalog from "../lib/support/requestCatalog.
 import type * as lib_support_requestSchema from "../lib/support/requestSchema.js";
 import type * as lib_support_requests from "../lib/support/requests.js";
 import type * as lib_taskState from "../lib/taskState.js";
+import type * as lib_testing_catalog from "../lib/testing/catalog.js";
+import type * as lib_testing_evidence from "../lib/testing/evidence.js";
+import type * as lib_testing_scenarios from "../lib/testing/scenarios.js";
 import type * as lib_text from "../lib/text.js";
 import type * as lib_texting_activities from "../lib/texting/activities.js";
 import type * as lib_texting_businessState from "../lib/texting/businessState.js";
@@ -1348,6 +1351,7 @@ import type * as teamPay from "../teamPay.js";
 import type * as teamSecurity from "../teamSecurity.js";
 import type * as teamSetup from "../teamSetup.js";
 import type * as telnyxCheck from "../telnyxCheck.js";
+import type * as testingCenter from "../testingCenter.js";
 import type * as texting from "../texting.js";
 import type * as textingCase from "../textingCase.js";
 import type * as textingConfig from "../textingConfig.js";
@@ -2486,6 +2490,9 @@ declare const fullApi: ApiFromModules<{
   "lib/support/requestSchema": typeof lib_support_requestSchema;
   "lib/support/requests": typeof lib_support_requests;
   "lib/taskState": typeof lib_taskState;
+  "lib/testing/catalog": typeof lib_testing_catalog;
+  "lib/testing/evidence": typeof lib_testing_evidence;
+  "lib/testing/scenarios": typeof lib_testing_scenarios;
   "lib/text": typeof lib_text;
   "lib/texting/activities": typeof lib_texting_activities;
   "lib/texting/businessState": typeof lib_texting_businessState;
@@ -2720,6 +2727,7 @@ declare const fullApi: ApiFromModules<{
   teamSecurity: typeof teamSecurity;
   teamSetup: typeof teamSetup;
   telnyxCheck: typeof telnyxCheck;
+  testingCenter: typeof testingCenter;
   texting: typeof texting;
   textingCase: typeof textingCase;
   textingConfig: typeof textingConfig;

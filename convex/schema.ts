@@ -2,6 +2,7 @@
  * The shared record (brief, section 9). Every company table carries `companyId` and is read through an
  * index that starts with it. Times are milliseconds since 1970. Money is whole cents.
  */
+import { testingTables } from "./lib/testing/schema";
 import { defineSchema, defineTable } from "convex/server";
 
 import { agentAccessTables } from "./lib/agentAccess/schema";
@@ -411,6 +412,7 @@ export default defineSchema({
   // ── Selestial's own acquisition records and Meta delivery (convex/lib/acquisition/schema.ts) ─────────
   ...acquisitionTables,
   // ── Selestial's own prospects: the user-acquisition pipeline (convex/lib/prospects/schema.ts) ─────────
+  ...testingTables,
   ...prospectTables,
   ...growthTables,
   // ── Selestial's own emails and appointment texts around a booked sales call (convex/lib/demo/sequence/schema.ts) ──
