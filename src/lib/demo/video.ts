@@ -29,8 +29,18 @@ export type VideoSource =
 /** /demo/confirmed: the pre-call welcome video (Wistia media liyugmddy3, from the embed code supplied on December 1, 2026). */
 export const DEMO_WELCOME_VIDEO: VideoSource = { kind: "wistia", mediaId: "liyugmddy3", title: "Before your call: an introduction to Selestial" };
 
-/** /recruiter: the Recruiter video (Wistia media 2er6m6dxoj, from the embed code supplied on November 28, 2026). */
-export const RECRUITER_VIDEO: VideoSource = { kind: "wistia", mediaId: "2er6m6dxoj", title: "Selestial Recruiter in two minutes" };
+/**
+ * /recruiter, under the headline: the 90-second Recruiter film (Wistia media 4jpybq7bn6, from the embed code supplied on
+ * December 23, 2026; its source is videos/recruiter, its thumbnail videos/recruiter/thumbnail.mjs).
+ */
+export const RECRUITER_FILM: VideoSource = { kind: "wistia", mediaId: "4jpybq7bn6", title: "Selestial Recruiter: hire without the chasing", poster: "/videos/selestial-recruiter-film.webp", chapters: false };
+
+/**
+ * /recruiter, further down: Malik's 2:46 video about Recruiter (Wistia media 2er6m6dxoj, from the embed code supplied on
+ * November 28, 2026), under the headline until the film replaced it there. It names an earlier price ($39) and a call,
+ * so the words beside it send visitors to the page for both.
+ */
+export const RECRUITER_WALKTHROUGH: VideoSource = { kind: "wistia", mediaId: "2er6m6dxoj", title: "Malik explains Selestial Recruiter" };
 
 /**
  * /ai-team, under the headline: the two-minute product film (Wistia media aiq17lltt1, from the embed code supplied on
