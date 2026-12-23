@@ -169,9 +169,9 @@ describe("Company setup", () => {
   it("asks only what nothing already answers: earlier answers, confirmed facts and records", () => {
     const known = (over: Partial<Known> = {}): Known => ({ answers: {}, facts: {}, records: { ...NO_RECORDS }, ...over });
     expect(toAsk(undefined, known())).toEqual([]);
-    expect(toAsk("sales", known()).map((question) => question.id)).toEqual(["pricing.path", "inquiries.channels", "company.areas", "contact.phone"]);
+    expect(toAsk("sales", known()).map((question) => question.id)).toEqual(["pricing.path", "services.cadence", "pricing.basis", "inquiries.channels", "company.areas", "contact.phone"]);
     // Facts confirmed on the website panel, or typed earlier, remove their questions.
-    expect(toAsk("sales", known({ facts: { "company.areas": "Austin", "contact.phone": "512" } })).map((question) => question.id)).toEqual(["pricing.path", "inquiries.channels"]);
+    expect(toAsk("sales", known({ facts: { "company.areas": "Austin", "contact.phone": "512" } })).map((question) => question.id)).toEqual(["pricing.path", "services.cadence", "pricing.basis", "inquiries.channels"]);
     // An older setup's answer to "How do you price a job today?" answers "Do you already have prices?".
     expect(toAsk("pricing", known({ answers: { "pricing.state": "set_prices" } }))).toEqual([]);
     expect(pricingPath({ "pricing.state": "quote_each" })).toBe("later");
@@ -179,7 +179,9 @@ describe("Company setup", () => {
     expect(answeredBy(toAsk("booking", known())[0], known({ records: { ...NO_RECORDS, activeServices: 1 } }))).toContain("published service");
     // Records answer questions: upcoming jobs, customers, an open role.
     expect(toAsk("dispatch", known({ records: { ...NO_RECORDS, upcomingJobs: 3 } })).map((question) => question.id)).toEqual(["jobs.assigning"]);
-    expect(toAsk("retention", known({ records: { ...NO_RECORDS, customers: 12 } }))).toEqual([]);
+    // With customers on record only the optional choices behind a follow-up plan are left, and none of them holds anything up.
+    expect(toAsk("retention", known({ records: { ...NO_RECORDS, customers: 12 } })).map((question) => question.id)).toEqual(["services.cadence", "retention.lapse", "retention.channels"]);
+    expect(unanswered("retention", known({ records: { ...NO_RECORDS, customers: 12 } }))).toEqual([]);
     expect(unanswered("recruiter", known({ records: { ...NO_RECORDS, openRoles: 1 }, facts: { "workforce.arrangement": ["employees"] } }))).toEqual([]);
     // A fact merely found on a website answers nothing: only confirmed facts are passed in as known.
     // Each role chooses its own engagement (never defaulted), and how many openings; the business-wide mix is optional.

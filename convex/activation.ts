@@ -27,7 +27,11 @@ import { companyQuery, ownerMutation } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { recordEvent, type Actor } from "./lib/events";
 import { kindFor, noticeInApp } from "./lib/activation/notices";
-import { FOCUS, MAX_BATCH_TASKS, NOT_BUILT, planFor, regate, STATE_WORDS, type Snapshot, type TemplateId } from "./lib/activation/plan";
+import { FOCUS, inputsKeyOf, MAX_BATCH_TASKS, MAX_TASKS, NOT_BUILT, planFor, regate, STATE_WORDS, TEMPLATES, wantedFor, type Snapshot, type TemplateId } from "./lib/activation/plan";
+import { countOutputs, countWords, isUseful } from "./lib/activation/outputs";
+import { outdatedTasks } from "./lib/activation/outdated";
+import { activeSecondary } from "./lib/setup/coverage";
+import { agentOfPriority } from "./lib/setup/outcomes";
 import { roomIn } from "./lib/activation/followOn";
 import { templatesFor } from "./lib/activation/outcomes";
 import { BLOCKED_STATES, FINAL_STATES, type Blocker, type Output, type TaskState } from "./lib/activation/schema";
@@ -103,7 +107,9 @@ async function focusOf(ctx: Ctx, companyId: Id<"companies">, args: { focus?: Pri
     .withIndex("by_company", (q) => q.eq("companyId", companyId))
     .first();
   const focus = args.focus ?? setup?.priority ?? null;
-  const secondary = (args.secondary ?? setup?.secondary ?? []).filter((value) => value !== focus).slice(0, MAX_REQUESTED);
+  // From setup, what the Owner set aside stays recorded there and is left out here (lib/setup/coverage.ts).
+  const chosen = args.secondary ?? (setup ? activeSecondary({ priority: setup.priority ?? null, secondary: setup.secondary, deferred: setup.deferred }) : []);
+  const secondary = chosen.filter((value) => value !== focus).slice(0, MAX_REQUESTED);
   return { focus, secondary, setup };
 }
 
@@ -187,7 +193,7 @@ export async function startActivation(
 
   // Setup leaves out supporting work that could only start blocked: the owner sees their own outcome's
   // work, and what it needs, instead of a list of tasks waiting on data a new company doesn't have yet.
-  const planned = planFor(focus, secondary, snapshot).filter((t) => !args.exclude.includes(t.template) && (!args.trimBlocked || t.priority === 1 || t.state === "queued"));
+  const planned = planFor(focus, secondary, snapshot, MAX_TASKS, args.exclude).filter((t) => !args.trimBlocked || t.priority === 1 || t.state === "queued");
   if (!planned.length) return { kind: "empty" };
   const credits = planned.reduce((sum, t) => sum + t.estimate.credits, 0);
   const words = budgetWords(credits, billingState().connected);
@@ -207,8 +213,10 @@ export async function startActivation(
   });
   await insertTasks(ctx, ctx.companyId, activationId, planned, args.exclude, now);
   // What was asked for and couldn't be added now is recorded, so a later wake or rebuild adds it (extendActivation).
-  const outstanding = outstandingIn(focus, secondary, new Set(planned.map((t) => t.template)), args.exclude, snapshot);
-  if (outstanding.length) await ctx.db.patch(activationId, { outstanding });
+  const placed = new Set<string>(planned.map((t) => t.template));
+  const outstanding = outstandingIn(focus, secondary, placed, args.exclude, snapshot);
+  const later = laterIn(focus, secondary, placed, args.exclude, snapshot);
+  if (outstanding.length || later.length) await ctx.db.patch(activationId, { ...(outstanding.length ? { outstanding } : {}), ...(later.length ? { later } : {}) });
   // Work that can't start yet is told once, with the one thing that unblocks it.
   for (const row of await tasksOf(ctx, activationId)) if (row.state === "waiting_info" || row.state === "waiting_connection") await noticeTask(ctx, (await ctx.db.get(activationId))!, row);
   await recordEvent(ctx, { companyId: ctx.companyId, type: "activation.started", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "companies", id: ctx.companyId }, data: { focus, tasks: planned.length, source: args.source, version } });
@@ -267,14 +275,75 @@ export async function extendActivation(
   activationId: Id<"activations">,
   secondary: Priority[],
   exclude: string[],
+  /** The selection as it stands now: outcomes no longer in it stop (kept on record), and drafts made from older answers are checked again. */
+  options: { replace?: boolean } = {},
 ): Promise<string[]> {
   const activation = await ctx.db.get(activationId);
   if (!activation || activation.companyId !== ctx.companyId || activation.status === "canceled") return [];
-  const wanted = [...new Set([...activation.secondary, ...secondary])].filter((value) => value !== activation.focus).slice(0, MAX_REQUESTED);
-  const added = await addRequested(ctx, ctx.company, ctx.member._id, activation, wanted, exclude);
+  const wanted = [...new Set([...(options.replace ? [] : activation.secondary), ...secondary])].filter((value) => value !== activation.focus).slice(0, MAX_REQUESTED);
+  if (options.replace) {
+    const snapshot = await snapshotOf(ctx, ctx.company, Date.now());
+    await retireRemoved(ctx, activation, wanted, snapshot);
+    const again = (await reviveRetired(ctx, activation, wanted, snapshot)) + (await refreshOutdated(ctx, activation, snapshot));
+    // A new run of work gets its own recap when it settles (settle).
+    if (again && activation.status !== "running") await ctx.db.patch(activation._id, { status: "running", finishedAt: undefined, updatedAt: Date.now() });
+    if (again) {
+      await nextRecap(ctx, activation._id);
+      await ctx.scheduler.runAfter(0, internal.activation.tick, { activationId: activation._id });
+    }
+  }
+  const added = await addRequested(ctx, ctx.company, ctx.member._id, (await ctx.db.get(activationId))!, wanted, exclude);
+  if (added.length) await nextRecap(ctx, activation._id);
   // What waited may be in place now (the Owner filled in what was missing and pressed Build again): checked again.
   await ctx.scheduler.runAfter(0, internal.activation.reevaluate, { companyId: ctx.companyId });
   return added;
+}
+
+/** The outcomes a batch works for now, as agents: a task belongs to an outcome by the agent that does it. */
+const agentsOf = (activation: Doc<"activations">, wanted: readonly Priority[]) => new Set<string>([activation.focus, ...wanted].map(agentOfPriority));
+
+/**
+ * An outcome the Owner removed or set aside: its work that hasn't finished stops. What it already made stays where it
+ * is, and the task stays on record with why it stopped, so taking the outcome up again picks up from here.
+ */
+async function retireRemoved(ctx: MutationCtx, activation: Doc<"activations">, wanted: readonly Priority[], snapshot: Snapshot) {
+  const agents = agentsOf(activation, wanted);
+  const supports = new Set<string>(wantedFor(activation.focus, snapshot).map(([id]) => id));
+  const now = Date.now();
+  for (const task of await tasksOf(ctx, activation._id)) {
+    if (FINAL_STATES.includes(task.state) || agents.has(task.agent) || supports.has(task.template)) continue;
+    await ctx.db.patch(task._id, { state: "canceled", retired: { reason: "set_aside", at: now }, statusLine: "Set aside for later.", blocker: undefined, leaseUntil: undefined, watching: undefined, finishedAt: now, steps: [...task.steps, { at: now, words: "You set this outcome aside. Anything already made was kept, and it can be taken up again.", kind: "info" as const }].slice(-40), updatedAt: now });
+  }
+}
+
+/** Taken up again: its stopped work goes back in line, or waits for the one thing it needs. Returns how many can go now. */
+async function reviveRetired(ctx: MutationCtx, activation: Doc<"activations">, wanted: readonly Priority[], snapshot: Snapshot): Promise<number> {
+  const agents = agentsOf(activation, wanted);
+  const now = Date.now();
+  let queued = 0;
+  for (const task of await tasksOf(ctx, activation._id)) {
+    if (task.state !== "canceled" || !task.retired || !agents.has(task.agent)) continue;
+    const gate = regate(task.template as TemplateId, snapshot);
+    await ctx.db.patch(task._id, { state: gate?.state ?? "queued", retired: undefined, attempts: 0, nextRunAt: now, finishedAt: undefined, blocker: gate?.blocker, statusLine: gate?.statusLine ?? TEMPLATES[task.template as TemplateId].queuedLine, steps: [...task.steps, { at: now, words: "You took this outcome up again.", kind: "info" as const }].slice(-40), updatedAt: now });
+    if (!gate) queued += 1;
+  }
+  return queued;
+}
+
+/** Runs those again. Each builder rewrites its draft only while nobody has touched it (lib/activation/work.ts). */
+async function refreshOutdated(ctx: MutationCtx, activation: Doc<"activations">, snapshot: Snapshot): Promise<number> {
+  const now = Date.now();
+  const outdated = outdatedTasks(await tasksOf(ctx, activation._id), snapshot);
+  for (const task of outdated) {
+    await ctx.db.patch(task._id, { state: "queued", attempts: 0, nextRunAt: now, finishedAt: undefined, statusLine: "Checking this against your new answers.", steps: [...task.steps, { at: now, words: "Your answers changed, so this draft is checked again. Anything you edited is kept.", kind: "info" as const }].slice(-40), updatedAt: now });
+  }
+  return outdated.length;
+}
+
+/** The next time this batch settles it may be summarized again, as a new run of work the Owner asked for. */
+async function nextRecap(ctx: MutationCtx, activationId: Id<"activations">) {
+  const row = await ctx.db.get(activationId);
+  if (row?.noticed.summaryAt !== undefined) await ctx.db.patch(row._id, { noticed: { ...row.noticed, summaryAt: undefined, recaps: (row.noticed.recaps ?? 1) + 1 } });
 }
 
 /** The requested priorities the planner serves that the batch has no task for (and that configuration doesn't make). */
@@ -285,20 +354,38 @@ function outstandingIn(focus: Priority, requested: readonly Priority[], have: Re
   });
 }
 
-/** The reconciliation itself, shared by extendActivation (the Owner's Build) and reevaluate (a wake). */
-async function addRequested(ctx: MutationCtx, company: Doc<"companies">, memberId: Id<"members">, activation: Doc<"activations">, wanted: Priority[], exclude: string[]): Promise<string[]> {
+/** Work that could start now and isn't in the batch: what had no room. */
+function laterIn(focus: Priority, wanted: Priority[], have: ReadonlySet<string>, exclude: readonly string[], snapshot: Snapshot): string[] {
+  return planFor(focus, wanted, snapshot, MAX_PLANNED, exclude).filter((t) => t.state === "queued" && !have.has(t.template)).map((t) => t.template);
+}
+/** Past every template there is: the whole plan, before any limit. */
+const MAX_PLANNED = 40;
+
+/**
+ * The reconciliation itself, shared by extendActivation (the Owner's Build) and reevaluate (a wake). A wake adds only
+ * what the batch already recorded as waiting for room or for something the Owner gave (`outstanding`, `later`): it never
+ * finds new work for a batch made before that work existed.
+ */
+async function addRequested(ctx: MutationCtx, company: Doc<"companies">, memberId: Id<"members">, activation: Doc<"activations">, wanted: Priority[], exclude: string[], wake = false): Promise<string[]> {
   const now = Date.now();
-  const added = await missingWork(ctx, company, activation, wanted, exclude, now);
+  const recorded = new Set<string>(activation.later ?? []);
+  const owed = new Set<string>((activation.outstanding ?? []).map(agentOfPriority));
+  const added = (await missingWork(ctx, company, activation, wanted, exclude, now)).filter((t) => !wake || recorded.has(t.template) || owed.has(t.agent));
   const queued = added.filter((t) => t.state === "queued");
   const snapshot = await snapshotOf(ctx, company, now);
   const have = new Set([...(await tasksOf(ctx, activation._id)).map((t) => t.template), ...added.map((t) => t.template)]);
   const outstanding = outstandingIn(activation.focus, wanted, have, exclude, snapshot);
   const changed = wanted.length !== activation.secondary.length || wanted.some((value) => !activation.secondary.includes(value));
   const sameOutstanding = (activation.outstanding ?? []).length === outstanding.length && outstanding.every((value) => (activation.outstanding ?? []).includes(value));
-  if (changed || !sameOutstanding || added.length) {
+  // A wake keeps the list the Owner's own build recorded, less what was just added or can't start any more.
+  const room = laterIn(activation.focus, wanted, have, exclude, snapshot);
+  const later = wake ? room.filter((id) => recorded.has(id)) : room;
+  const sameLater = (activation.later ?? []).join() === later.join();
+  if (changed || !sameOutstanding || !sameLater || added.length) {
     await ctx.db.patch(activation._id, {
       secondary: wanted,
       outstanding,
+      later,
       ...(queued.length && activation.status !== "running" ? { status: "running", finishedAt: undefined } : !queued.length && added.length && activation.status === "completed" ? { status: "partial" } : {}),
       updatedAt: now,
     });
@@ -324,9 +411,9 @@ async function missingWork(ctx: MutationCtx, company: Doc<"companies">, activati
   const snapshot = await snapshotOf(ctx, company, now);
   // The first round's MAX_TASKS, then one bounded follow-on round once it has settled (lib/activation/followOn.ts).
   const room = roomIn(existing);
-  const focusOnly = new Set(planFor(activation.focus, [], snapshot).map((t) => t.template));
-  return planFor(activation.focus, wanted, snapshot, MAX_BATCH_TASKS)
-    .filter((t) => !have.has(t.template) && !exclude.includes(t.template) && (t.state === "queued" || (BLOCKED_STATES.includes(t.state) && !focusOnly.has(t.template))))
+  const focusOnly = new Set(planFor(activation.focus, [], snapshot, MAX_BATCH_TASKS, exclude).map((t) => t.template));
+  return planFor(activation.focus, wanted, snapshot, MAX_BATCH_TASKS, exclude)
+    .filter((t) => !have.has(t.template) && (t.state === "queued" || (BLOCKED_STATES.includes(t.state) && t.priority <= 2 && !focusOnly.has(t.template))))
     .slice(0, room);
 }
 
@@ -348,7 +435,8 @@ export const repairMissingWork = internalMutation({
       .first();
     const exclude = setup?.build?.activationId === activation._id ? setup.build.exclude : [];
     const now = Date.now();
-    const missing = await missingWork(ctx, company, activation, activation.secondary, exclude, now);
+    // Each saved priority's own first task only: a repair never adds the optional extras.
+    const missing = (await missingWork(ctx, company, activation, activation.secondary, exclude, now)).filter((t) => t.priority <= 2);
     if (dryRun || !missing.length) return { dryRun, activationId: activation._id, missing: missing.map((t) => t.template) };
     await ctx.db.patch(activation._id, { ...(missing.some((t) => t.state === "queued") && activation.status !== "running" ? { status: "running", finishedAt: undefined } : {}), updatedAt: now });
     await insertTasks(ctx, args.companyId, activation._id, missing, exclude, now);
@@ -401,9 +489,11 @@ function workingLine(template: TemplateId): string {
     "sales.faq_answers": "Writing proposed answers from your confirmed details.",
     "sales.inquiry_follow_through": "Reviewing imported inquiries.",
     "recruiter.role_draft": "Creating your application form.",
+    "recruiter.role_documents": "Drafting the role's document.",
     "recruiter.applicant_review": "Reading your hiring inbox.",
     "dispatch.coverage_review": "Checking coverage for upcoming appointments.",
     "dispatch.readiness": "Checking what Dispatch needs to offer work.",
+    "retention.follow_up_plan": "Drafting your follow-up plan.",
     "retention.review": "Reviewing completed services and recurring plans.",
     "retention.care_setup": "Preparing your feedback and recovery steps.",
     "marketing.campaign_draft": "Starting your campaign brief.",
@@ -472,12 +562,12 @@ export const step = internalMutation({
     }
     const access = accessFor(ctx, company, starter);
     const result = await runStep({ ctx, access, company, activation, task, snapshot, now }, args.phase);
-    await applyResult(ctx, activation, task, result);
+    await applyResult(ctx, activation, task, result, inputsKeyOf(task.template as TemplateId, snapshot));
     return null;
   },
 });
 
-async function applyResult(ctx: MutationCtx, activation: Doc<"activations">, task: Doc<"activationTasks">, result: Result) {
+async function applyResult(ctx: MutationCtx, activation: Doc<"activations">, task: Doc<"activationTasks">, result: Result, inputsKey: string) {
   const now = Date.now();
   if (result.kind === "watch") {
     await ctx.db.patch(task._id, { statusLine: result.statusLine, steps: [...task.steps, ...result.steps].slice(-40), outputs: result.outputs, watching: result.watching, leaseUntil: now + result.checkAfterMs + LEASE_MS, updatedAt: now });
@@ -485,6 +575,7 @@ async function applyResult(ctx: MutationCtx, activation: Doc<"activations">, tas
     await ctx.scheduler.runAfter(result.checkAfterMs + LEASE_MS + 5 * SECOND, internal.activation.recover, { taskId: task._id, attempt: task.attempts });
     return;
   }
+  if (result.kind === "done") await ctx.db.patch(task._id, { inputsKey });
   await finishTask(ctx, task, { state: result.state, statusLine: result.statusLine, steps: result.steps, outputs: result.outputs, ...(result.kind === "blocked" ? { blocker: result.blocker } : {}) });
   await ctx.scheduler.runAfter(0, internal.activation.tick, { activationId: activation._id });
 }
@@ -509,13 +600,14 @@ async function finishTask(ctx: MutationCtx, task: Doc<"activationTasks">, change
   const activation = await ctx.db.get(task.activationId);
   if (!activation) return;
   if (change.state !== task.state || (change.outputs?.length ?? 0) > 0) await noticeTask(ctx, activation, { ...task, state: change.state, statusLine: change.statusLine, outputs, blocker: change.blocker });
-  if ((change.state === "completed" || change.state === "ready_for_review") && outputs.length) await noteMilestone(ctx, task.companyId, "firstUsableAt", { via: task.template });
+  // Usable is something to open: a draft, an existing record, or a decision. A check that found nothing doesn't count.
+  if ((change.state === "completed" || change.state === "ready_for_review") && outputs.some(isUseful)) await noteMilestone(ctx, task.companyId, "firstUsableAt", { via: task.template });
   if (final) await recordEvent(ctx, { companyId: task.companyId, type: `activation.task_${change.state}`, actor: { kind: "agent", agent: task.agent }, subject: { table: "companies", id: task.companyId }, data: { template: task.template, outputs: outputs.length } });
 }
 
 async function noticeTask(ctx: MutationCtx, activation: Doc<"activations">, task: Doc<"activationTasks">) {
   if (task.state === "canceled" || task.state === "unavailable" || task.state === "paused") return;
-  const firstResult = activation.noticed.firstResultAt === undefined && task.outputs.length > 0 && (task.state === "completed" || task.state === "ready_for_review");
+  const firstResult = activation.noticed.firstResultAt === undefined && task.outputs.some(isUseful) && (task.state === "completed" || task.state === "ready_for_review");
   const kind = kindFor(task.state, task.outputs, firstResult);
   if (!kind) return;
   // From setup, the owner is watching one progress panel: they are told about the first result, what needs
@@ -627,14 +719,15 @@ export const reevaluate = internalMutation({
     const blocked = tasks.filter((t) => BLOCKED_STATES.includes(t.state));
     const offPlan = tasks.filter(blockedByPlan);
     const outstanding = activation.outstanding ?? [];
-    if (!blocked.length && !offPlan.length && !outstanding.length) return null;
+    const later = activation.later ?? [];
+    if (!blocked.length && !offPlan.length && !outstanding.length && !later.length) return null;
     const starter = await ctx.db.get(activation.startedBy);
     if (!starter || starter.status !== "active" || roleOf(starter.role) !== "owner") return null;
     // Work that was asked for but had no task: added now if it can start (an agent resumed, a record arrived, room freed).
-    if (outstanding.length) {
+    if (outstanding.length || later.length) {
       const setup = await ctx.db.query("companySetups").withIndex("by_company", (q) => q.eq("companyId", company._id)).first();
       const exclude = setup?.build?.activationId === activation._id ? setup.build.exclude : [];
-      await addRequested(ctx, company, starter._id, activation, activation.secondary, exclude);
+      await addRequested(ctx, company, starter._id, activation, activation.secondary, exclude, true);
     }
     const snapshot = await snapshotOf(ctx, company, Date.now());
     // Work the plan left out: only its words follow the plan. It is never queued from here (blockedByPlan).
@@ -673,23 +766,51 @@ async function settle(ctx: MutationCtx, activation: Doc<"activations">) {
   const now = Date.now();
   const clean = tasks.every((t) => t.state === "completed" || t.state === "ready_for_review" || t.state === "unavailable");
   const status = clean ? "completed" : "partial";
-  await ctx.db.patch(activation._id, { status, finishedAt: now, updatedAt: now, ...(activation.noticed.summaryAt === undefined ? { noticed: { ...activation.noticed, summaryAt: now } } : {}) });
-  // Work the Owner asked for that had no room: the round has settled, so its follow-on round is added now (bounded).
-  if ((activation.outstanding ?? []).length) await ctx.scheduler.runAfter(0, internal.activation.reevaluate, { companyId: activation.companyId });
+  await ctx.db.patch(activation._id, { status, finishedAt: now, updatedAt: now });
+  // Work the Owner asked for that had no room: the round has settled, so its follow-on round is added now (bounded). The
+  // recap waits for it: one summary for one run of work, however many rounds it took.
+  if ((activation.outstanding ?? []).length || ((activation.later ?? []).length && roomIn(tasks) > 0)) {
+    await ctx.scheduler.runAfter(0, internal.activation.reevaluate, { companyId: activation.companyId });
+    await ctx.scheduler.runAfter(RECAP_AFTER_MS, internal.activation.recap, { activationId: activation._id });
+    return;
+  }
+  await tellRecap(ctx, (await ctx.db.get(activation._id))!);
+}
+
+/** Long enough for a follow-on round to be added; if one was, its own settling sends the recap instead. */
+const RECAP_AFTER_MS = 5 * SECOND;
+
+export const recap = internalMutation({
+  args: { activationId: v.id("activations") },
+  handler: async (ctx, args) => {
+    const activation = await ctx.db.get(args.activationId);
+    if (activation && (activation.status === "completed" || activation.status === "partial")) await tellRecap(ctx, activation);
+    return null;
+  },
+});
+
+/** The one summary of a run of work, counted from what the tasks actually hold. Sent once per run; a retry never sends another. */
+async function tellRecap(ctx: MutationCtx, activation: Doc<"activations">) {
   if (activation.noticed.summaryAt !== undefined) return;
-  const made = tasks.reduce((sum, t) => sum + t.outputs.length, 0);
+  const now = Date.now();
+  await ctx.db.patch(activation._id, { noticed: { ...activation.noticed, summaryAt: now } });
+  const tasks = (await tasksOf(ctx, activation._id)).filter((t) => t.state !== "canceled");
+  const counts = countOutputs(tasks.filter((t) => t.state === "completed" || t.state === "ready_for_review").flatMap((t) => t.outputs));
   const waiting = tasks.filter((t) => BLOCKED_STATES.includes(t.state)).length;
+  const failed = tasks.filter((t) => t.state === "failed").length;
+  const usable = counts.assets + counts.decisions;
+  const run = activation.noticed.recaps ?? 1;
   await noticeInApp(ctx, {
     companyId: activation.companyId,
     kind: "batch_finished",
-    headline: clean ? "Your agents finished their first work" : "Your agents' first work is partly done",
-    summary: `${made} ${made === 1 ? "result" : "results"} ready${waiting ? `, ${waiting} waiting on something from you` : ""}.`,
+    headline: usable === 0 ? "Your agents need something from you first" : waiting || failed ? "Some of your agents' work is ready" : "Your agents' first work is ready to review",
+    summary: `${countWords({ assets: counts.assets, decisions: counts.decisions, waiting, failed })}.`,
     activationId: activation._id,
     target: { table: "activations", id: activation._id, label: "Your agents' work", href: `/app?activation=${activation._id}` },
-    key: `activation:${activation._id}:settled`,
+    key: `activation:${activation._id}:settled${run > 1 ? `:${run}` : ""}`,
   });
-  await notifyMembers(ctx, { companyId: activation.companyId, event: "activation_summary", ref: activation._id, key: "summary", also: [activation.startedBy] });
-  await recordEvent(ctx, { companyId: activation.companyId, type: `activation.${status}`, actor: SYSTEM, subject: { table: "companies", id: activation.companyId }, data: { results: made, waiting } });
+  if (run === 1) await notifyMembers(ctx, { companyId: activation.companyId, event: "activation_summary", ref: activation._id, key: "summary", also: [activation.startedBy] });
+  await recordEvent(ctx, { companyId: activation.companyId, type: `activation.${activation.status}`, actor: SYSTEM, subject: { table: "companies", id: activation.companyId }, data: { results: counts.assets, created: counts.created, reused: counts.reused, decisions: counts.decisions, waiting, failed, run } });
 }
 
 async function stopActivation(ctx: MutationCtx, activation: Doc<"activations">, words: string, by?: Id<"members">) {
@@ -753,6 +874,17 @@ export async function retryTask(ctx: MutationCtx & { companyId: Id<"companies"> 
   }
   if (task.state !== "failed" && !BLOCKED_STATES.includes(task.state)) throw userError(task.state === "working" || task.state === "queued" ? "It's already going." : "This task already finished. Its results are kept.");
   await ctx.db.patch(task._id, { state: "queued", attempts: 0, blocker: undefined, nextRunAt: now, finishedAt: undefined, statusLine: bySupport ? "Queued again by Selestial Support." : "Queued again at your request.", steps: [...task.steps, { at: now, words: bySupport ? "Selestial Support tried it again." : "You asked to try it again.", kind: "info" as const }].slice(-40), updatedAt: now });
+  if (activation.status !== "running") await ctx.db.patch(activation._id, { status: "running", finishedAt: undefined, updatedAt: now });
+  await ctx.scheduler.runAfter(0, internal.activation.tick, { activationId: activation._id });
+}
+
+/** What a finished task made is gone, and the Owner asked for it again (convex/setupStatus.ts remake checks that first). */
+export async function retryRemade(ctx: MutationCtx, task: Doc<"activationTasks">): Promise<void> {
+  const activation = await ctx.db.get(task.activationId);
+  if (!activation || activation.status === "canceled") throw userError("This work was canceled. Start your agents again from Home.");
+  if (task.state !== "ready_for_review" && task.state !== "completed") throw userError(task.state === "working" || task.state === "queued" ? "It's already going." : "Try this one again from its own card.");
+  const now = Date.now();
+  await ctx.db.patch(task._id, { state: "queued", attempts: 0, outputs: [], madeHash: undefined, nextRunAt: now, finishedAt: undefined, statusLine: "Queued again at your request.", steps: [...task.steps, { at: now, words: "What it made is gone, and you asked for it again.", kind: "info" as const }].slice(-40), updatedAt: now });
   if (activation.status !== "running") await ctx.db.patch(activation._id, { status: "running", finishedAt: undefined, updatedAt: now });
   await ctx.scheduler.runAfter(0, internal.activation.tick, { activationId: activation._id });
 }

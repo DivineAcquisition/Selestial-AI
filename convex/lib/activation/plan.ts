@@ -34,6 +34,8 @@ export type Snapshot = {
   companyName: string;
   plan: Record<Agent, { ok: boolean; words: string }>;
   paused: Agent[];
+  /** Every agent is stopped: the Owner's "Stop all agents", or Selestial's. Absent in older fixtures: not stopped. */
+  stopped?: boolean;
   /** Confirmed facts only, in the owner's words. A fact merely found on a page is not here. */
   facts: { areas: string | null; categories: string[]; phone: string | null; email: string | null; location: string | null; workforce: string[] };
   sales: { activeServices: number; draftServiceId: string | null; bookingPageId: string | null; agreementId: string | null; openInquiries: number; inquiryIds: string[]; approvedAnswers: number; proposedAnswers: number; firstBatchDecided: boolean; replyLevel: string };
@@ -51,7 +53,25 @@ export type Snapshot = {
    * older snapshots and fixtures: read as nothing there and nothing said (workspacesOf).
    */
   workspaces?: Workspaces;
+  /** What the Owner said about recurring work in setup, and real counts behind a follow-up plan. Absent in older fixtures. */
+  recurring?: Recurring;
 };
+
+export type Recurring = {
+  cadence: "weekly" | "biweekly" | "monthly" | null;
+  lapseDays: number | null;
+  channels: string[];
+  /** Customers with a completed visit on record and no active recurring plan. Counted from records, never estimated. */
+  oneTimeCustomers: number;
+  plan: { exists: boolean; edited: boolean; reviewed: boolean; inputsKey: string | null };
+};
+
+export function recurringOf(s: Snapshot): Recurring {
+  return s.recurring ?? { cadence: null, lapseDays: null, channels: [], oneTimeCustomers: 0, plan: { exists: false, edited: false, reviewed: false, inputsKey: null } };
+}
+
+/** "every two weeks", for sentences. */
+export const CADENCE_WORDS: Record<NonNullable<Recurring["cadence"]>, string> = { weekly: "every week", biweekly: "every two weeks", monthly: "every month" };
 
 export type Workspaces = {
   /** The newest campaign that isn't archived: a first draft is never made beside one. */
@@ -80,9 +100,11 @@ export type TemplateId =
   | "sales.faq_answers"
   | "sales.inquiry_follow_through"
   | "recruiter.role_draft"
+  | "recruiter.role_documents"
   | "recruiter.applicant_review"
   | "dispatch.coverage_review"
   | "dispatch.readiness"
+  | "retention.follow_up_plan"
   | "retention.review"
   | "retention.care_setup"
   | "marketing.campaign_draft"
@@ -259,6 +281,24 @@ export const TEMPLATES: Record<TemplateId, Template> = {
     },
     queuedLine: "Waiting to draft your role.",
   },
+  "recruiter.role_documents": {
+    agent: "recruiter",
+    kind: "preparation",
+    title: "Draft the role's agreement or offer letter",
+    objective: (s) => `Prepare the ${s.role?.engagement === "employee" ? "offer letter" : "agreement"} for the role you're hiring, from your approved template when you have one.`,
+    expectedOutput: () => "One document draft for the role, with every open term marked for you. It is not sent or signed.",
+    completion: "The role's document is drafted for exactly this role, or Recruiter has named the choice it waits for.",
+    sources: (s) => [{ label: "Pay, as you described it", count: s.role?.pay ? 1 : 0 }],
+    authority: () => ({ action: null, words: "Internal preparation. Approving, sending and signing a document are always a person's." }),
+    estimate: () => NONE,
+    dependsOn: ["recruiter.role_draft"],
+    // Never a contractor agreement by default: the Owner's choice for this role comes first.
+    gate: (s) => {
+      const ask = s.recruiter.openNeedId ? null : roleAsk(s);
+      return ask ? { state: "waiting_info" as const, statusLine: "The role's document waits for your choice.", blocker: { kind: "information" as const, words: ask, action: { label: "Choose for this role", href: "/app/agents/recruiter/hiring-setup#roles" } } } : null;
+    },
+    queuedLine: "Waiting to draft the role's document.",
+  },
   "recruiter.applicant_review": {
     agent: "recruiter",
     kind: "agent_workflow",
@@ -322,6 +362,25 @@ export const TEMPLATES: Record<TemplateId, Template> = {
     estimate: () => NONE,
     gate: () => null,
     queuedLine: "Waiting to check what Dispatch needs.",
+  },
+  "retention.follow_up_plan": {
+    agent: "retention",
+    kind: "preparation",
+    title: "Draft your customer follow-up plan",
+    objective: (s) => {
+      const cadence = recurringOf(s).cadence;
+      return cadence ? `Give you a plan and message for turning one-time customers into ones who come back ${CADENCE_WORDS[cadence]}.` : "Give you a plan and message for bringing past customers back.";
+    },
+    expectedOutput: (s) => (recurringOf(s).plan.edited ? "Your follow-up plan, kept as you edited it." : "A private follow-up plan in Retention: who, when and the message, for you to edit."),
+    completion: "A follow-up plan is in Retention's Playbook for your review. Nothing is sent, and no offer is prepared until you turn that on.",
+    sources: (s) => [
+      { label: "Customers with a past visit and no recurring plan", count: recurringOf(s).oneTimeCustomers, href: "/app/clients" },
+      { label: "Active recurring plans", count: s.retention.activePlans },
+    ],
+    authority: () => ({ action: null, words: "Internal preparation. Contacting a customer always follows Retention's own permissions." }),
+    estimate: () => NONE,
+    gate: () => null,
+    queuedLine: "Waiting to draft your follow-up plan.",
   },
   "retention.review": {
     agent: "retention",
@@ -444,6 +503,7 @@ function wanted(focus: Priority, s: Snapshot): [TemplateId, number][] {
     case "recruiter":
       return [
         ["recruiter.role_draft", 1],
+        ["recruiter.role_documents", 1],
         ["recruiter.applicant_review", 1],
         ["dispatch.coverage_review", 2],
         ["dispatch.readiness", 3],
@@ -456,6 +516,7 @@ function wanted(focus: Priority, s: Snapshot): [TemplateId, number][] {
       ];
     case "retention":
       return [
+        ["retention.follow_up_plan", 1],
         ["retention.review", 1],
         ["retention.care_setup", 1],
       ];
@@ -487,9 +548,10 @@ export function supporting(priority: Priority, s: Snapshot): TemplateId | null {
     case "recruiter":
       return "recruiter.role_draft";
     case "dispatch":
-      return "dispatch.coverage_review";
+      // Without a visit to cover, the useful first step is what Dispatch still needs: cleaners, their hours, texting.
+      return s.dispatch.upcomingJobs > 0 ? "dispatch.coverage_review" : "dispatch.readiness";
     case "retention":
-      return s.retention.completedJobs + s.retention.activePlans > 0 ? "retention.review" : "retention.care_setup";
+      return "retention.follow_up_plan";
     case "marketing":
       return "marketing.campaign_draft";
     case "prospector":
@@ -502,26 +564,95 @@ export function supporting(priority: Priority, s: Snapshot): TemplateId | null {
 }
 
 /**
+ * What a chosen outcome adds beside its first task, once every chosen outcome has one: the review of real history behind
+ * a follow-up plan, and the document for a drafted role. Optional enrichment, so it never takes another outcome's place.
+ */
+function enrichment(priority: Priority, s: Snapshot): TemplateId[] {
+  if (priority === "retention") return s.retention.completedJobs + s.retention.activePlans > 0 ? ["retention.review"] : [];
+  if (priority === "recruiter") return ["recruiter.role_documents"];
+  return [];
+}
+
+/** Room is given in this order: the first outcome's own first task, one for every other chosen outcome, then the rest. */
+const SEAT = { first: 0, chosen: 1, own: 2, enrichment: 3, support: 4 } as const;
+
+/**
  * The plan for this focus and these records. The same inputs always give the same plan. A first batch takes MAX_TASKS;
  * its follow-on round reads the plan up to MAX_BATCH_TASKS, so work past the first eight can be found (activation.ts).
+ *
+ * `exclude` is what another worker already makes (business configuration): it is left out before the limit is applied,
+ * so it never takes a place from an outcome that needs one. Every chosen outcome gets its first task before any
+ * outcome gets a second.
  */
-export function planFor(focus: Priority, secondary: Priority[], s: Snapshot, limit: number = MAX_TASKS): Planned[] {
-  const chosen = new Map<TemplateId, number>();
-  for (const [id, priority] of wanted(focus, s)) if (!chosen.has(id)) chosen.set(id, priority);
+export function planFor(focus: Priority, secondary: Priority[], s: Snapshot, limit: number = MAX_TASKS, exclude: readonly string[] = []): Planned[] {
+  const chosen = new Map<TemplateId, { priority: number; seat: number }>();
+  const add = (id: TemplateId, priority: number, seat: number) => {
+    const had = chosen.get(id);
+    if (!had) chosen.set(id, { priority, seat });
+    else chosen.set(id, { priority: Math.min(had.priority, priority), seat: Math.min(had.seat, seat) });
+  };
+  const left = new Set<string>(exclude);
+  const agent = FOCUS[focus].agent;
+  let led = false;
+  for (const [id, priority] of wanted(focus, s)) {
+    if (left.has(id)) continue;
+    const own = TEMPLATES[id].agent === agent;
+    add(id, priority, own && !led ? SEAT.first : own ? SEAT.own : SEAT.support);
+    if (own) led = true;
+  }
   for (const extra of secondary.filter((value) => value !== focus)) {
     const id = supporting(extra, s);
-    if (id && !chosen.has(id)) chosen.set(id, 2);
+    if (id && !left.has(id)) add(id, 2, SEAT.chosen);
+    for (const more of enrichment(extra, s)) if (!left.has(more)) add(more, 3, SEAT.enrichment);
   }
-  // A dependency is always in the plan with what depends on it.
-  for (const id of [...chosen.keys()]) for (const dep of TEMPLATES[id].dependsOn ?? []) if (!chosen.has(dep)) chosen.set(dep, chosen.get(id)!);
+  // A dependency is always in the plan with what depends on it, and never behind it.
+  for (const [id, row] of [...chosen.entries()]) for (const dep of TEMPLATES[id].dependsOn ?? []) if (!left.has(dep)) add(dep, row.priority, row.seat);
 
-  const rows = [...chosen.entries()]
-    .sort((a, b) => a[1] - b[1])
-    .slice(0, limit)
-    .map(([id, priority]) => describe(id, priority, s));
+  const seated = [...chosen.entries()].sort((a, b) => a[1].seat - b[1].seat || a[1].priority - b[1].priority).slice(0, limit);
+  const rows = seated.sort((a, b) => a[1].priority - b[1].priority || a[1].seat - b[1].seat).map(([id, row]) => describe(id, row.priority, s));
   // A dependency cut by the cap takes what depends on it with it.
-  const kept = new Set(rows.map((row) => row.template));
+  const kept = new Set<string>([...rows.map((row) => row.template), ...left]);
   return rows.filter((row) => row.dependsOn.every((dep) => kept.has(dep)));
+}
+
+/**
+ * A fingerprint of the answers and facts one template reads. When it differs from the one kept on a finished task, that
+ * draft was made from older answers: only those drafts are offered an update, and nothing else is touched.
+ */
+export function inputsKeyOf(id: TemplateId, s: Snapshot): string {
+  const w = workspacesOf(s);
+  const r = recurringOf(s);
+  const facts = s.facts;
+  const parts: Record<TemplateId, unknown> = {
+    "sales.service_draft": [facts.categories],
+    "sales.booking_page": [facts.categories],
+    "sales.agreement_draft": [facts.categories],
+    "sales.faq_answers": [facts.areas, facts.categories, facts.phone, facts.email],
+    "sales.inquiry_follow_through": [],
+    "recruiter.role_draft": [s.role ?? null, facts.categories, facts.location, facts.workforce],
+    "recruiter.role_documents": [s.role ?? null],
+    "recruiter.applicant_review": [],
+    "dispatch.coverage_review": [],
+    "dispatch.readiness": [],
+    "retention.follow_up_plan": [s.companyName, r.cadence, r.lapseDays, [...r.channels].sort()],
+    "retention.review": [],
+    "retention.care_setup": [],
+    "marketing.campaign_draft": [w.marketing.offer, [...w.marketing.channels].sort(), facts.categories],
+    "prospector.strategy_draft": [[...w.prospector.segments].sort()],
+    "care.playbook_check": [[...w.care.escalate].sort()],
+    "quality.standard_draft": [w.quality.evidence, facts.categories],
+  };
+  return fingerprint(JSON.stringify([id, parts[id]]));
+}
+
+/** A short, stable fingerprint. Not a security measure: it only tells one set of answers from another. */
+export function fingerprint(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < value.length; i += 1) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(36).padStart(7, "0");
 }
 
 function describe(id: TemplateId, priority: number, s: Snapshot): Planned {
@@ -542,6 +673,7 @@ function describe(id: TemplateId, priority: number, s: Snapshot): Planned {
   };
   const plan = s.plan[t.agent];
   if (!plan.ok) return { ...base, prerequisites: [{ words: plan.words, met: false }], state: "unavailable", statusLine: "Not on your current plan.", blocker: { kind: "plan", words: plan.words, action: { label: "Choose a plan", href: "/app/settings/billing" } } };
+  if (s.stopped) return { ...base, prerequisites: [{ words: "Your agents aren't stopped.", met: false }], state: "paused", statusLine: STOPPED.statusLine, blocker: STOPPED.blocker };
   if (s.paused.includes(t.agent)) {
     return { ...base, prerequisites: [{ words: `${cap(t.agent)} is not paused.`, met: false }], state: "paused", statusLine: `${cap(t.agent)} is paused.`, blocker: { kind: "paused", words: `${cap(t.agent)} is paused, so it does nothing until you resume it.`, action: { label: `Resume ${cap(t.agent)}`, href: "/app/settings/agents" } } };
   }
@@ -553,6 +685,9 @@ function describe(id: TemplateId, priority: number, s: Snapshot): Planned {
 
 /** The agent's name as the Owner sees it ("Care", not "customer-care"). */
 const cap = (agent: Agent) => AGENT_PROFILES[agent].name;
+
+/** An emergency stop holds preparation too. Lifting it wakes the work (lib/activation/wake.ts). */
+const STOPPED: { statusLine: string; blocker: Blocker } = { statusLine: "Your agents are stopped.", blocker: { kind: "paused", words: "All agents are stopped for your company, so nothing is prepared until you let them work again.", action: { label: "Open agent controls", href: "/app/settings/agents" } } };
 
 /** Each prerequisite as the owner can check it: the condition, and whether the record meets it now. */
 export function prerequisitesFor(id: TemplateId, s: Snapshot): { words: string; met: boolean }[] {
@@ -583,6 +718,7 @@ export function regate(id: TemplateId, s: Snapshot): ReturnType<Template["gate"]
   const t = TEMPLATES[id];
   const plan = s.plan[t.agent];
   if (!plan.ok) return { state: "unavailable", statusLine: "Not on your current plan.", blocker: { kind: "plan", words: plan.words, action: { label: "Choose a plan", href: "/app/settings/billing" } } };
+  if (s.stopped) return { state: "paused", ...STOPPED };
   if (s.paused.includes(t.agent)) return { state: "paused", statusLine: `${cap(t.agent)} is paused.`, blocker: { kind: "paused", words: `${cap(t.agent)} is paused, so it does nothing until you resume it.`, action: { label: `Resume ${cap(t.agent)}`, href: "/app/settings/agents" } } };
   return t.gate(s);
 }

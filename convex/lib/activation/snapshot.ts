@@ -17,8 +17,9 @@ import { salesSettings } from "../sales/settings";
 import { OPEN_STAGES } from "../sales/agentSchema";
 import { activeRun } from "../sales/runs";
 import { factsOf } from "../setup/facts";
+import { agentsStopped } from "../../agents/runtime/settings";
 import { AGENTS, type Agent } from "../statuses";
-import type { Snapshot, Workspaces } from "./plan";
+import { fingerprint, type Recurring, type Snapshot, type Workspaces } from "./plan";
 
 type Ctx = QueryCtx | MutationCtx;
 const DAY = 86_400_000;
@@ -163,12 +164,18 @@ export async function snapshotOf(ctx: Ctx, company: Doc<"companies">, now: numbe
   }
   const retention = retentionSettings(company);
 
+  // Customers seen once or more in these completed visits who have no recurring plan: the only people a follow-up plan is about.
+  const onPlan = new Set(plans.map((row) => row.customerId as string));
+  const oneTimeCustomers = new Set(completed.map((row) => row.customerId as string | undefined).filter((id): id is string => Boolean(id) && !onPlan.has(id!))).size;
+
   return {
     workspaces: await workspacesOf(ctx, company, setup?.answers ?? {}),
+    recurring: recurringAnswers(setup?.answers ?? {}, company, oneTimeCustomers),
     now,
     companyName: company.name,
     plan: await planVerdicts(ctx, company),
     paused: company.pausedAgents as Agent[],
+    stopped: await agentsStopped(ctx, companyId),
     facts: { areas: one("company.areas"), categories: many("services.categories"), phone: one("contact.phone"), email: one("contact.email"), location: one("company.location"), workforce: many("workforce.arrangement") },
     role: roleAnswers(setup?.answers ?? {}),
     sales: {
@@ -215,15 +222,7 @@ export async function snapshotOf(ctx: Ctx, company: Doc<"companies">, now: numbe
   };
 }
 
-/** A short, stable fingerprint. Not a security measure: it only tells one context from another. */
-export function fingerprint(value: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < value.length; i += 1) {
-    hash ^= value.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash.toString(36).padStart(7, "0");
-}
+export { fingerprint } from "./plan";
 
 /**
  * The context the plan is made from, and its version. The same answers, facts and records give the same
@@ -292,5 +291,20 @@ function roleAnswers(answers: Record<string, string | string[]>): Snapshot["role
     days: Array.isArray(answers["hiring.days"]) ? (answers["hiring.days"] as string[]) : [],
     pay: payWords(answers),
     payFrequency: str("hiring.payFrequency") === "later" ? null : str("hiring.payFrequency"),
+  };
+}
+
+/** Recurring work as the Owner described it in setup (lib/setup/path.ts), and where the drafted follow-up plan stands. */
+function recurringAnswers(answers: Record<string, string | string[]>, company: Doc<"companies">, oneTimeCustomers: number): Recurring {
+  const cadence = answers["services.cadence"];
+  const lapse = answers["retention.lapse"];
+  const channels = answers["retention.channels"];
+  const plan = company.retention?.followUpPlan;
+  return {
+    cadence: cadence === "weekly" || cadence === "biweekly" || cadence === "monthly" ? cadence : null,
+    lapseDays: typeof lapse === "string" && /^\d{2,3}$/.test(lapse) ? Number(lapse) : null,
+    channels: Array.isArray(channels) ? channels.filter((value) => value !== "unsure") : [],
+    oneTimeCustomers,
+    plan: { exists: plan !== undefined, edited: plan?.editedAt !== undefined, reviewed: plan?.reviewedAt !== undefined, inputsKey: plan?.inputsKey ?? null },
   };
 }

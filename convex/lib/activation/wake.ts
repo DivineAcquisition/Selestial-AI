@@ -22,6 +22,7 @@ export const ACTIVATION_WAKE_TYPES = new Set([
   "hiring_need.opened",
   "service.approved",
   "company.agents_paused_changed",
+  "agent_runtime.resumed",
   "company.plan_changed",
   "compliance.messaging_updated",
   "compliance.registration_recorded",
@@ -36,7 +37,7 @@ export async function wakeActivation(ctx: MutationCtx, companyId: Id<"companies"
     .withIndex("by_company_started", (q) => q.eq("companyId", companyId))
     .order("desc")
     .first();
-  if (latest && latest.status !== "canceled" && (latest.outstanding ?? []).length > 0) {
+  if (latest && latest.status !== "canceled" && (latest.outstanding ?? []).length + (latest.later ?? []).length > 0) {
     await ctx.scheduler.runAfter(0, internal.activation.reevaluate, { companyId });
     return;
   }

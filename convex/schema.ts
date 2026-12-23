@@ -74,7 +74,7 @@ import { intelligenceTables } from "./intelligence/schema";
 import { learningTables } from "./lib/learning/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
-import { retentionSettingsValidator, retentionTables } from "./lib/retention/schema";
+import { retentionTables, storedRetentionValidator } from "./lib/retention/schema";
 import { qualitySettingsValidator, qualityTables } from "./lib/quality/schema";
 import { fieldSettingsValidator, fieldTables, ISSUE_CATEGORIES, ISSUE_URGENCIES } from "./lib/field/schema";
 import { marketingTables } from "./lib/marketing/schema";
@@ -551,7 +551,7 @@ export default defineSchema({
     /** How the Cleaners workspace works for this company: follow-up rules and who decides personnel requests. */
     cleaners: v.optional(cleanersSettingsValidator),
     /** How Retention works for this company: feedback, the guarantee in the company's words, links and renewals (convex/lib/retention/settings.ts). */
-    retention: v.optional(retentionSettingsValidator),
+    retention: v.optional(storedRetentionValidator),
     /** How Quality works for this company: request timing and limits, link length, what it may read (convex/lib/quality/settings.ts). */
     quality: v.optional(qualitySettingsValidator),
     /** Field operations: safety guidance for cleaners, what customers are told before a visit (convex/lib/field/schema.ts). */

@@ -39,9 +39,15 @@ import { createDraft } from "../services/workflow";
 import { TEMPLATES as SERVICE_TEMPLATES } from "../services/templates";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import type { Agent } from "../statuses";
-import { BATCH_LIMIT, roleAsk, workspacesOf, type Snapshot, type TemplateId } from "./plan";
+import { BATCH_LIMIT, CADENCE_WORDS, inputsKeyOf, recurringOf, roleAsk, workspacesOf, type Snapshot, type TemplateId } from "./plan";
 import type { Blocker, Output } from "./schema";
 import { engagementFromFacts, UNCONFIRMED_PROVENANCE } from "../recruiter/roleDefinition";
+import { prepareAgreementFor } from "../recruiter/onboarding";
+import { roleSetOf } from "../recruiter/roleSets";
+import { draftPlan } from "../retention/followUpPlan";
+import { canonical } from "../services/store";
+import { sha256 } from "../agreements/hash";
+import { checkedNeed } from "../../hiringNeeds";
 
 export type Step = { at: number; words: string; kind: "done" | "info" | "failed" | "waiting" };
 export type Env = {
@@ -71,6 +77,30 @@ export function accessFor(ctx: MutationCtx, company: Doc<"companies">, member: D
 }
 
 const agentActor = (agent: Agent): Actor => ({ kind: "agent", agent });
+
+// ── Updating a draft after an answer changes ──────────────────────────────────────────────────────────
+// A task keeps a hash of exactly what it wrote (madeHash). When its answers change and it runs again, the draft is
+// rewritten only if it still matches: a person's edit, a publish or an approval makes it theirs, and it is kept as it is
+// with the difference named, for them to decide.
+
+export const hashOf = (value: unknown) => sha256(canonical(value));
+
+/** Whether this task made the record with this id, and nobody has changed it since. */
+function stillOurs(task: Doc<"activationTasks">, id: string, content: unknown): boolean {
+  return task.madeHash !== undefined && task.outputs.some((o) => o.ref.id === id) && task.madeHash === hashOf(content);
+}
+/** This task's answers changed since it last finished: only then is anything rewritten. */
+const answersChanged = (env: Env) => env.task.inputsKey !== undefined && env.task.inputsKey !== inputsKeyOf(env.task.template as TemplateId, env.snapshot);
+const madeEarlier = (task: Doc<"activationTasks">, id: string) => task.outputs.some((o) => o.ref.id === id && o.created);
+const keepMade = (env: Env, content: unknown) => env.ctx.db.patch(env.task._id, { madeHash: hashOf(content) });
+
+/**
+ * Work started from setup prepares and reviews; it never lets an agent write to a customer, a cleaner or an applicant,
+ * even where the Owner already allows that agent to act on its own. That agent's own routine keeps doing so on its own
+ * schedule, under the permission they gave it. Work an Owner starts from Home shows its permission first and runs as before.
+ */
+const actsOnItsOwn = (level: string) => level === "execute" || level === "execute_and_report";
+const fromSetup = (env: Env) => env.activation.source === "setup";
 
 /** Records a draft on the setup row too, so going through setup again opens the same draft. */
 async function notePrepared(ctx: MutationCtx, companyId: Id<"companies">, patch: Partial<NonNullable<Doc<"companySetups">["prepared"]>>) {
@@ -219,6 +249,9 @@ async function inquiryFollowThrough(env: Env, phase: "start" | "check"): Promise
   if (phase === "start") {
     const keys: string[] = [];
     let skipped = 0;
+    if (fromSetup(env) && env.snapshot.sales.firstBatchDecided && actsOnItsOwn(env.snapshot.sales.replyLevel)) {
+      return summarizeInquiries(env, [], [step(now, `Read ${plural(env.snapshot.sales.openInquiries, "open inquiry", "open inquiries")}. You already allow Sales to reply on its own, so its routine works them; setup sent nothing.`, "info")]);
+    }
     for (const id of env.snapshot.sales.inquiryIds.slice(0, BATCH_LIMIT.inquiries)) {
       const row = await ctx.db.get(id as Id<"salesOpportunities">);
       const opp = row && row.companyId === company._id ? opportunityView(row) : null;
@@ -367,11 +400,58 @@ export function roleDraftFor(s: Snapshot) {
   };
 }
 
+/** What a role says, for telling an untouched draft from one a person changed. */
+const roleContent = (need: Doc<"hiringNeeds">) => ({ title: need.title, responsibilities: need.responsibilities, location: need.location, requiredAvailability: need.requiredAvailability, engagement: need.engagement, openings: need.openings, status: need.status, questions: need.questions ?? null, criteria: need.criteria ?? null, compensation: need.compensation ?? null, formId: need.formId ?? null, rev: need.rev ?? 0 });
+
+/**
+ * The role's own document: a contractor agreement or an offer letter, from the company's approved template when it has
+ * one, through the same builder the role list uses (lib/recruiter/onboarding.ts). An edited, reviewed or sent document
+ * is never touched. Pay the Owner described in words is left as a decision, never copied into a term.
+ */
+async function roleDocuments(env: Env): Promise<Result> {
+  const { ctx, snapshot: s, now } = env;
+  const needId = (s.recruiter.openNeedId ?? s.recruiter.draftNeedId) as Id<"hiringNeeds"> | null;
+  const need = needId ? await ctx.db.get(needId) : null;
+  if (!need || need.companyId !== env.company._id) {
+    const words = roleQuestionFor(s) ?? "Draft the role first: its document is made for exactly that role.";
+    return { kind: "blocked", state: "waiting_info", statusLine: "The role's document waits for the role.", blocker: { kind: "information", words, action: { label: "Describe your roles", href: "/app/agents/recruiter/hiring-setup#roles" } }, steps: [step(now, words, "waiting")], outputs: [] };
+  }
+  const listed = (await roleSetOf(ctx, env.company._id))?.roles.find((row) => row.needId === need._id)?.agreementId ?? null;
+  const mine = env.task.outputs.find((o) => o.kind === "role_document")?.ref.id;
+  const existing = listed ?? (mine ? ctx.db.normalizeId("agreements", mine) : null);
+  const made = await prepareAgreementFor(env.access, need, existing, { ...(s.role?.pay ? { payWords: s.role.pay } : {}), ...(s.role?.payFrequency ? { payFrequency: s.role.payFrequency } : {}) });
+  const agreement = made.agreementId ? await ctx.db.get(made.agreementId) : null;
+  if (!agreement) {
+    const words = made.missing[0] ?? "Choose whether this role is for employees or independent contractors.";
+    return { kind: "blocked", state: "waiting_info", statusLine: "The role's document waits for your choice.", blocker: { kind: "information", words, action: { label: "Choose for this role", href: "/app/agents/recruiter/hiring-setup#roles" } }, steps: [step(now, words, "waiting")], outputs: [] };
+  }
+  return {
+    kind: "done",
+    state: "ready_for_review",
+    statusLine: made.words.endsWith(".") ? made.words : `${made.words}.`,
+    steps: [step(now, `${made.words}, for the role “${need.title}”.`), ...(made.missing.length ? [step(now, `Left ${plural(made.missing.length, "term")} for you to decide.`, "waiting")] : [])],
+    outputs: [{ kind: "role_document", ref: { table: "agreements", id: agreement._id, label: agreement.title, href: `/app/agreements/${agreement._id}` }, state: agreement.workflow, created: existing === null || madeEarlier(env.task, agreement._id), flags: ["A draft: nothing is approved, sent or signed.", ...made.missing.slice(0, 4)] }],
+  };
+}
+
 async function roleDraft(env: Env): Promise<Result> {
   const { ctx, snapshot: s, now } = env;
   for (const id of [s.recruiter.openNeedId, s.recruiter.draftNeedId]) {
     const need = id ? await ctx.db.get(id as Id<"hiringNeeds">) : null;
     if (need && need.companyId === env.company._id) {
+      const content = roleContent(need);
+      if (answersChanged(env) && need.status === "draft" && !roleQuestionFor(s) && stillOurs(env.task, need._id, content)) {
+        const { provenance, ...draft } = roleDraftFor(s);
+        await ctx.db.patch(need._id, { ...checkedNeed(draft), ...(provenance ? { provenance } : {}) });
+        await keepMade(env, roleContent((await ctx.db.get(need._id))!));
+        return {
+          kind: "done",
+          state: "ready_for_review",
+          statusLine: `Your role “${draft.title}” was updated from your new answers.`,
+          steps: [step(now, `Updated the draft role to “${draft.title}”, because you changed your hiring answers and hadn't edited it.`)],
+          outputs: [{ kind: "hiring_role", ref: { table: "hiringNeeds", id: need._id, label: `${draft.title}: role and application form`, href: "/app/agents/recruiter/hiring-setup#roles" }, state: "draft, not published", created: true, flags: ["Draft: applicants can't apply and nobody is invited until you open the role.", "Pay is not set."] }],
+        };
+      }
       const open = need.status === "open";
       const words = open ? "open to applicants" : need.status === "paused" ? "paused, not taking applications" : "draft, not published";
       return {
@@ -379,7 +459,7 @@ async function roleDraft(env: Env): Promise<Result> {
         state: open ? "completed" : "ready_for_review",
         statusLine: open ? `Your open role “${need.title}” already has an application form.` : `Your role “${need.title}” is ready for review.`,
         steps: [step(now, `Found your role “${need.title}” (${words}) and left it exactly as it is.`)],
-        outputs: [{ kind: "hiring_role", ref: { table: "hiringNeeds", id: need._id, label: `${need.title}: role and application form`, href: "/app/agents/recruiter/hiring-setup#roles" }, state: words, created: false }],
+        outputs: [{ kind: "hiring_role", ref: { table: "hiringNeeds", id: need._id, label: `${need.title}: role and application form`, href: "/app/agents/recruiter/hiring-setup#roles" }, state: words, created: madeEarlier(env.task, need._id), ...(answersChanged(env) ? { flags: ["You changed your hiring answers after this role was edited, so it was kept as you left it. Check it against your new answers."] } : {}) }],
       };
     }
   }
@@ -400,6 +480,7 @@ async function roleDraft(env: Env): Promise<Result> {
   if (provenance) await ctx.db.patch(needId, { provenance });
   else if (!draft.confirmed) await ctx.db.patch(needId, { provenance: UNCONFIRMED_PROVENANCE });
   await notePrepared(ctx, env.company._id, { hiringNeedId: needId });
+  await keepMade(env, roleContent((await ctx.db.get(needId))!));
   return {
     kind: "done",
     state: "ready_for_review",
@@ -430,6 +511,15 @@ async function applicantReview(env: Env, phase: "start" | "check"): Promise<Resu
         blocker: { kind: "connection", words: "I prepared your hiring application. Connect your hiring inbox to identify applicants who should receive it.", action: { label: "Connect your hiring inbox", href: "/app/agents/recruiter/applicants" } },
         steps: [],
         outputs: [],
+      };
+    }
+    if (fromSetup(env) && env.snapshot.recruiter.openNeeds > 0 && actsOnItsOwn(env.snapshot.recruiter.inviteLevel)) {
+      return {
+        kind: "done",
+        state: "completed",
+        statusLine: env.snapshot.recruiter.applications ? `${plural(env.snapshot.recruiter.applications, "application")} on file. Recruiter keeps reading your inbox.` : "Recruiter already reads your hiring inbox every 10 minutes.",
+        steps: [step(now, "You already allow Recruiter to invite applicants on its own, so its routine reads the inbox; setup invited nobody.", "info")],
+        outputs: env.snapshot.recruiter.applications ? [{ kind: "applicants", ref: { table: "companies", id: company._id, label: "Applicants on file", href: "/app/agents/recruiter/applicants" }, state: "filed", created: false, count: env.snapshot.recruiter.applications }] : [],
       };
     }
     for (const mailbox of mailboxes) await ctx.scheduler.runAfter(0, internal.recruiterInbox.sync, { connectionId: mailbox._id });
@@ -501,7 +591,24 @@ const COVER_GROUP: Record<CoverState, "covered" | "offered" | "decision" | "gap"
   too_early: "skip",
 };
 
+/** Setup's coverage review: what is uncovered, read from the schedule. It offers no visit and assigns nobody. */
+function coverageReport(env: Env): Result {
+  const d = env.snapshot.dispatch;
+  const covered = d.upcomingJobs - d.uncoveredJobs;
+  const steps: Step[] = [step(env.now, `Checked coverage for ${plural(d.upcomingJobs, "upcoming visit")}: ${covered} already ${covered === 1 ? "has" : "have"} every cleaner needed.`)];
+  if (d.uncoveredJobs) steps.push(step(env.now, "Offered no visit to anyone: open Dispatch to choose who covers each one.", "info"));
+  if (d.uncoveredJobs && !d.readyCleaners) steps.push(step(env.now, "No cleaner is marked ready for work yet, so there is nobody to offer them to.", "waiting"));
+  return {
+    kind: "done",
+    state: d.uncoveredJobs ? "ready_for_review" : "completed",
+    statusLine: d.uncoveredJobs ? `${plural(d.uncoveredJobs, "upcoming visit")} ${d.uncoveredJobs === 1 ? "needs" : "need"} a cleaner.` : "Every upcoming visit is covered.",
+    steps,
+    outputs: [{ kind: "coverage_plan", ref: { table: "jobs", id: d.uncoveredJobIds[0] ?? "schedule", label: "Coverage for the next two weeks", href: "/app/schedule" }, state: d.uncoveredJobs ? `${d.uncoveredJobs} need coverage` : "covered", created: false, count: d.uncoveredJobs }],
+  };
+}
+
 async function coverageReview(env: Env): Promise<Result> {
+  if (fromSetup(env)) return coverageReport(env);
   const { ctx, now } = env;
   const ids = env.snapshot.dispatch.uncoveredJobIds.slice(0, BATCH_LIMIT.jobs);
   const groups: Record<"covered" | "offered" | "decision" | "gap" | "skip", Id<"jobs">[]> = { covered: [], offered: [], decision: [], gap: [], skip: [] };
@@ -569,6 +676,41 @@ async function readiness(env: Env): Promise<Result> {
 }
 
 // ── Retention ───────────────────────────────────────────────────────────────────────────────────────
+
+const PLAN_HREF = "/app/agents/retention/playbook#follow-up-plan";
+
+async function followUpPlan(env: Env): Promise<Result> {
+  const { ctx, snapshot: s, now } = env;
+  const r = recurringOf(s);
+  const company = (await ctx.db.get(env.company._id))!;
+  const before = company.retention?.followUpPlan;
+  const key = inputsKeyOf("retention.follow_up_plan", s);
+  const cadence = r.cadence ? CADENCE_WORDS[r.cadence] : null;
+  const counted = r.oneTimeCustomers ? `${plural(r.oneTimeCustomers, "customer")} on record had a visit in the last 90 days and ${r.oneTimeCustomers === 1 ? "has" : "have"} no recurring plan.` : "No past customers without a recurring plan are on record yet, so it lists nobody. Import customers and their visits to see who it covers.";
+  const flags = (created: boolean) => [counted, ...(r.lapseDays === null && created ? ["60 days is a starting point: confirm it."] : []), "A private draft: nothing is sent, and Retention prepares no offers from it until you turn that on."];
+  const output = (state: string, created: boolean, extra: string[] = []): Output => ({ kind: "follow_up_plan", ref: { table: "companies", id: company._id, label: "Customer follow-up plan", href: PLAN_HREF }, state, created, count: r.oneTimeCustomers, flags: [...extra, ...flags(created)] });
+  if (before && (before.editedAt !== undefined || before.reviewedAt !== undefined || before.inputsKey === key)) {
+    const theirs = before.editedAt !== undefined || before.reviewedAt !== undefined;
+    const differs = before.inputsKey !== key;
+    return {
+      kind: "done",
+      state: before.reviewedAt !== undefined && !differs ? "completed" : "ready_for_review",
+      statusLine: before.reviewedAt !== undefined && !differs ? "Your follow-up plan is reviewed." : "Your follow-up plan is ready for review.",
+      steps: [step(now, theirs ? "Found your follow-up plan and left it exactly as you made it." : "Your follow-up plan already matches your answers.")],
+      outputs: [output(before.reviewedAt !== undefined ? "reviewed" : "draft", madeEarlier(env.task, company._id), differs ? [`Your answers changed since you edited it${cadence ? `: you now want customers back ${cadence}` : ""}. It was kept as you left it.`] : [])],
+    };
+  }
+  const plan = draftPlan({ company: company.name, cadence: r.cadence, lapseDays: r.lapseDays, channels: r.channels, eligible: r.oneTimeCustomers, inputsKey: key, now, before });
+  await ctx.db.patch(company._id, { retention: { ...(company.retention ?? {}), followUpPlan: plan } });
+  await recordEvent(ctx, { companyId: company._id, type: before ? "retention.follow_up_plan_updated" : "retention.follow_up_plan_drafted", actor: agentActor("retention"), subject: { table: "companies", id: company._id }, data: { cadence: plan.cadence ?? "none", eligible: plan.eligible } });
+  return {
+    kind: "done",
+    state: "ready_for_review",
+    statusLine: before ? "Your follow-up plan was updated from your new answers." : "Your follow-up plan is ready for review.",
+    steps: [step(now, `${before ? "Updated" : "Drafted"} a plan and message for ${cadence ? `customers who could come back ${cadence}` : "bringing past customers back"}, after ${plan.lapseDays} days without a visit.`), step(now, counted, "info")],
+    outputs: [output("draft", true)],
+  };
+}
 
 async function retentionReview(env: Env, phase: "start" | "check"): Promise<Result> {
   const { ctx, company, task, now } = env;
@@ -658,6 +800,11 @@ async function careSetup(env: Env): Promise<Result> {
 /** Setup's "where would you share it" choices are all unpaid channels: a first brief never carries ad spend. */
 const UNPAID_SHARING = ["email", "social", "google_business", "print"];
 
+const campaignContent = async (ctx: MutationCtx, row: Doc<"marketingCampaigns">) => {
+  const version = row.currentVersionId ? await ctx.db.get(row.currentVersionId) : null;
+  return { name: row.name, goal: row.goal ?? null, serviceKind: row.serviceKind ?? null, channel: row.channel ?? null, state: row.state, number: version?.number ?? null, revision: version?.revision ?? null, stages: version?.stages ?? null };
+};
+
 async function campaignDraft(env: Env): Promise<Result> {
   const { ctx, now } = env;
   const w = workspacesOf(env.snapshot).marketing;
@@ -668,23 +815,27 @@ async function campaignDraft(env: Env): Promise<Result> {
       .order("desc")
       .take(50)
   ).find((row) => row.state !== "archived");
-  if (existing) {
+  const refresh = existing && answersChanged(env) && stillOurs(env.task, existing._id, await campaignContent(ctx, existing)) ? existing : null;
+  if (existing && !refresh) {
     return {
       kind: "done",
       state: "ready_for_review",
       statusLine: `Your campaign “${existing.name}” is in Marketing.`,
       steps: [step(now, `Found your campaign “${existing.name}” and left it exactly as it is.`)],
-      outputs: [{ kind: "campaign_draft", ref: { table: "marketingCampaigns", id: existing._id, label: existing.name, href: `/app/agents/marketing/campaigns/${existing._id}` }, state: existing.state, created: false }],
+      outputs: [{ kind: "campaign_draft", ref: { table: "marketingCampaigns", id: existing._id, label: existing.name, href: `/app/agents/marketing/campaigns/${existing._id}` }, state: existing.state, created: madeEarlier(env.task, existing._id), ...(answersChanged(env) ? { flags: [`You changed what to promote after this campaign was edited, so it was kept as you left it.${w.offer ? ` Your answer now is “${w.offer}”.` : ""}`] } : {}) }],
     };
   }
   const categories = env.snapshot.facts.categories;
   const serviceKind = categories.length && categories.every((c) => c === "commercial") ? ("commercial" as const) : categories.length && categories.every((c) => c === "short_term_rental") ? ("short_term_rental" as const) : undefined;
   const organic = w.channels.some((c) => UNPAID_SHARING.includes(c));
   const name = w.offer ? `Promote ${w.offer}` : undefined;
+  // An untouched brief from older answers is set aside for a new one: archived, never deleted.
+  if (refresh) await ctx.db.patch(refresh._id, { state: "archived", updatedAt: now });
   const campaignId = await createCampaignFor(env.access, { name, ...(w.offer ? { goal: "promote_service" as const } : {}), ...(serviceKind ? { serviceKind } : {}), ...(organic ? { channel: "organic" as const } : {}) });
   const made = await ctx.db.get(campaignId);
+  if (made) await keepMade(env, await campaignContent(ctx, made));
   const label = made?.name ?? name ?? "Campaign draft";
-  const steps = [step(now, `Started the draft campaign “${label}” in Marketing from your service areas and services.`)];
+  const steps = [step(now, refresh ? `Replaced the untouched brief “${refresh.name}” with “${label}”, because you changed your answers. The old one is in Marketing's archive.` : `Started the draft campaign “${label}” in Marketing from your service areas and services.`)];
   if (organic) steps.push(step(now, "Set it to unpaid sharing, as you chose in setup. It carries no ad budget."));
   return {
     kind: "done",
@@ -713,6 +864,8 @@ const SEGMENTS_FOR: Record<string, Segment[]> = {
   gyms: ["fitness"],
 };
 
+const strategyContent = (row: Doc<"prospectorSettings">) => ({ status: row.status, mode: row.mode, targets: row.targets, customSegments: row.customSegments, roles: row.roles, serviceIds: row.serviceIds, claims: row.claims, excluded: row.excludedPostalCodes, limits: row.limits, senderName: row.senderName ?? null, postalAddress: row.postalAddress ?? null, sources: row.sources });
+
 async function strategyDraft(env: Env): Promise<Result> {
   const { ctx, now } = env;
   const href = "/app/agents/prospector/strategy";
@@ -720,6 +873,18 @@ async function strategyDraft(env: Env): Promise<Result> {
     .query("prospectorSettings")
     .withIndex("by_company", (q) => q.eq("companyId", env.company._id))
     .first();
+  const chosen = [...new Set(workspacesOf(env.snapshot).prospector.segments.flatMap((value) => SEGMENTS_FOR[value] ?? []))];
+  if (existing && chosen.length && answersChanged(env) && existing.status === "draft" && stillOurs(env.task, existing._id, strategyContent(existing))) {
+    await ctx.db.patch(existing._id, { targets: chosen, prefilled: existing.prefilled.filter((field) => field !== "targets"), updatedAt: now });
+    await keepMade(env, strategyContent((await ctx.db.get(existing._id))!));
+    return {
+      kind: "done",
+      state: "ready_for_review",
+      statusLine: "Your Prospector strategy was updated from your new answers.",
+      steps: [step(now, `Changed the kinds of business to ${chosen.map((t) => SEGMENT_DEFS[t].label).join(", ")}, because you changed your answers and hadn't edited the draft.`)],
+      outputs: [{ ...env.task.outputs[0], state: "draft", created: true }],
+    };
+  }
   if (existing) {
     const active = existing.status === "active";
     return {
@@ -727,12 +892,13 @@ async function strategyDraft(env: Env): Promise<Result> {
       state: active ? "completed" : "ready_for_review",
       statusLine: active ? "Prospector is already working from the strategy you confirmed." : "Your Prospector strategy is ready for you to confirm.",
       steps: [step(now, active ? "Found the strategy you confirmed and left it exactly as it is." : "Found your draft strategy and left it exactly as it is.")],
-      outputs: [{ kind: "strategy_draft", ref: { table: "prospectorSettings", id: existing._id, label: "Prospector targeting strategy", href }, state: active ? "confirmed" : "draft", created: false }],
+      outputs: [{ kind: "strategy_draft", ref: { table: "prospectorSettings", id: existing._id, label: "Prospector targeting strategy", href }, state: active ? "confirmed" : "draft", created: madeEarlier(env.task, existing._id), ...(answersChanged(env) ? { flags: ["You changed which businesses you want after this strategy was edited, so it was kept as you left it."] } : {}) }],
     };
   }
   const row = await prospectorDraftRow(ctx, env.company, now);
-  const stated = [...new Set(workspacesOf(env.snapshot).prospector.segments.flatMap((value) => SEGMENTS_FOR[value] ?? []))];
+  const stated = chosen;
   const id = await ctx.db.insert("prospectorSettings", stated.length ? { ...row, targets: stated, prefilled: row.prefilled.filter((field) => field !== "targets") } : row);
+  await keepMade(env, strategyContent((await ctx.db.get(id))!));
   await recordEvent(ctx, { companyId: env.company._id, type: "prospector.onboarding_started", actor: agentActor("prospector"), subject: { table: "prospectorSettings", id }, data: { via: "activation" } });
   const targets = stated.length ? stated : row.targets;
   const flags = ["A draft only: Prospector researches no business and sends nothing until you confirm this strategy and approve its first email."];
@@ -795,6 +961,8 @@ export function withEvidenceChoice(requirements: Requirement[], evidence: string
   return requirements.map((r) => (photo(r) ? { ...r, level: "advisory" as const } : r));
 }
 
+const standardContent = (row: Doc<"qualityStandards">) => ({ status: row.status, name: row.name, template: row.template ?? null, requirements: row.requirements, remedy: row.remedy ?? null });
+
 async function standardDraft(env: Env): Promise<Result> {
   const { ctx, now } = env;
   const href = "/app/agents/quality/standards";
@@ -807,13 +975,14 @@ async function standardDraft(env: Env): Promise<Result> {
       .first();
     if (row && (!existing || row.updatedAt > existing.updatedAt)) existing = row;
   }
-  if (existing) {
+  const refresh = existing && existing.status === "draft" && answersChanged(env) && stillOurs(env.task, existing._id, standardContent(existing)) ? existing : null;
+  if (existing && !refresh) {
     return {
       kind: "done",
       state: existing.status === "published" ? "completed" : "ready_for_review",
       statusLine: existing.status === "published" ? `Quality checks visits against “${existing.name}”.` : `Your standard “${existing.name}” is ready for review.`,
       steps: [step(now, `Found your standard “${existing.name}” and left it exactly as it is.`)],
-      outputs: [{ kind: "quality_standard", ref: { table: "qualityStandards", id: existing._id, label: existing.name, href }, state: existing.status, created: false }],
+      outputs: [{ kind: "quality_standard", ref: { table: "qualityStandards", id: existing._id, label: existing.name, href }, state: existing.status, created: madeEarlier(env.task, existing._id), ...(answersChanged(env) && existing.status === "draft" ? { flags: ["You changed what a cleaner should show after this standard was edited, so it was kept as you left it."] } : {}) }],
     };
   }
   const categories = env.snapshot.facts.categories;
@@ -823,7 +992,9 @@ async function standardDraft(env: Env): Promise<Result> {
   const versions = await versionsOf(ctx, env.company._id, key);
   const requirements = checkedRequirements(withEvidenceChoice(STANDARD_TEMPLATES[template].requirements, evidence), "company");
   const name = "Company standard";
-  const id = await ctx.db.insert("qualityStandards", { companyId: env.company._id, level: "company", key, version: (versions[0]?.version ?? 0) + 1, status: "draft", name, template, requirements, createdBy: agentActor("quality"), createdAt: now, updatedAt: now });
+  if (refresh) await ctx.db.patch(refresh._id, { template, requirements, updatedAt: now });
+  const id = refresh?._id ?? (await ctx.db.insert("qualityStandards", { companyId: env.company._id, level: "company", key, version: (versions[0]?.version ?? 0) + 1, status: "draft", name, template, requirements, createdBy: agentActor("quality"), createdAt: now, updatedAt: now }));
+  await keepMade(env, standardContent((await ctx.db.get(id))!));
   await recordEvent(ctx, { companyId: env.company._id, type: "quality_standard.drafted", actor: agentActor("quality"), subject: { table: "qualityStandards", id }, data: { level: "company", via: "activation" } });
   const flags = ["A draft: no visit is reviewed against it until you publish it."];
   if (template === "residential_recurring" && categories.some((c) => c === "commercial")) flags.push("You also clean commercial sites: add a Commercial standard for those services in Quality, from its template.");
@@ -831,7 +1002,7 @@ async function standardDraft(env: Env): Promise<Result> {
   return {
     kind: "done",
     state: "ready_for_review",
-    statusLine: "Your quality standard is ready for review.",
+    statusLine: refresh ? "Your quality standard was updated from your new answers." : "Your quality standard is ready for review.",
     steps: [step(now, `Started from the “${TEMPLATE_WORDS[template]}” template because of who you clean for.`), step(now, `Drafted “${name}” in Quality with ${plural(requirements.length, "requirement")}. It is not published.`)],
     outputs: [{ kind: "quality_standard", ref: { table: "qualityStandards", id, label: name, href }, state: "draft", created: true, flags }],
   };
@@ -852,12 +1023,16 @@ export async function runStep(env: Env, phase: "start" | "check"): Promise<Resul
       return inquiryFollowThrough(env, phase);
     case "recruiter.role_draft":
       return roleDraft(env);
+    case "recruiter.role_documents":
+      return roleDocuments(env);
     case "recruiter.applicant_review":
       return applicantReview(env, phase);
     case "dispatch.coverage_review":
       return coverageReview(env);
     case "dispatch.readiness":
       return readiness(env);
+    case "retention.follow_up_plan":
+      return followUpPlan(env);
     case "retention.review":
       return retentionReview(env, phase);
     case "retention.care_setup":

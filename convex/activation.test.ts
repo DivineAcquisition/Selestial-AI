@@ -500,6 +500,7 @@ describe("Activation plan", () => {
     const hire = planFor("recruiter", [], base);
     expect(hire.map((row) => [row.template, row.priority])).toEqual([
       ["recruiter.role_draft", 1],
+      ["recruiter.role_documents", 1],
       ["recruiter.applicant_review", 1],
       ["dispatch.coverage_review", 2],
       ["dispatch.readiness", 3],
