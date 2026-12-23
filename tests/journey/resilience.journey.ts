@@ -1,5 +1,5 @@
 /** Saving, offline, a second tab, the browser's Back button, and answers that change after the work was made. */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "../../convex/_generated/api";
 import type { Priority } from "../../convex/lib/setup/schema";
@@ -142,6 +142,29 @@ describe("setup keeps its word", () => {
     await page.getByRole("button", { name: "Update my workspace" }).first().click({ timeout: 15_000 }).catch(() => undefined);
     await page.waitForTimeout(4000);
     expect((await owner.as.query(api.retentionAgent.followUpPlan, { companyId: owner.companyId }))!.message).toContain("We'd love to look after your home again");
+    expect(j.problems).toEqual([]);
+  });
+
+  it("switched off for a company, the earlier results and Home card show the same records", async () => {
+    vi.stubEnv("SETUP_WORKSPACE", "off");
+    const owner = await newOwner(j.t, { plan: "operate" });
+    await answer(owner, "sales", ["retention", "marketing"] as Priority[], { answers: { "pricing.path": "later" }, step: "build" });
+    const { page } = await j.open("owner-a");
+    await page.goto("/app/setup?step=build");
+    await page.getByRole("contentinfo").getByRole("button", { name: "Build my workspace" }).click({ timeout: 15_000 });
+    await expect.poll(async () => { const now = await overview(owner); return now.counts.running === 0 && now.counts.agents.ready === 3; }, { timeout: 60_000, interval: 1000 }).toBe(true);
+    await page.getByRole("heading", { name: "Everything you asked for" }).waitFor({ timeout: 15_000 });
+    await sound(page, "the earlier results");
+    await page.getByRole("button", { name: "Open my workspace" }).click();
+    await page.waitForURL("**/app");
+    await page.getByRole("link", { name: "Open setup" }).waitFor({ timeout: 15_000 });
+    expect(await page.locator("[data-setup-home]").count()).toBe(0);
+    await sound(page, "Home with the earlier card");
+    const before = (await tasksOf(j.t, owner.companyId)).length;
+    // Turned back on, nothing is made again.
+    vi.stubEnv("SETUP_WORKSPACE", "all");
+    await page.locator("[data-setup-home]").waitFor({ timeout: 15_000 });
+    expect((await tasksOf(j.t, owner.companyId)).length).toBe(before);
     expect(j.problems).toEqual([]);
   });
 });

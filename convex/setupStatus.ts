@@ -107,6 +107,8 @@ const STAFF_VIEWER: Viewer = { role: "owner", member: {} };
  */
 export const diagnose = staffQuery({
   args: { companyId: v.id("companies") },
+  // Tighter than being staff: it is about one company, so it needs the same right as opening its workspace to look.
+  capability: "workspace.view",
   handler: async (ctx, args) => {
     const company = await ctx.db.get(args.companyId);
     if (!company) return null;

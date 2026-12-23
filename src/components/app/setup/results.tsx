@@ -77,7 +77,7 @@ export function TeamResults({ status, onOpen, onTakeUp, busy }: { status: Overvi
         <article className="grid gap-3 rounded-2xl border border-[#6838ef]/30 bg-white p-4 shadow-[0_1px_2px_rgba(33,26,53,0.06),0_8px_24px_-12px_rgba(104,56,239,0.25)] sm:p-5" aria-labelledby="lead-result">
           <header className="flex flex-wrap items-start gap-3">
             <AgentAvatar agent={avatarOf(lead)} size="sm" />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-44">
               <p className="text-xs font-medium text-muted-foreground">{lead.agentName} · open this first</p>
               <h2 id="lead-result" className="font-display text-xl font-semibold break-words text-strong">
                 {first.label}
