@@ -55,7 +55,7 @@ async function evidence(ctx: QueryCtx): Promise<Record<string, KeyEvidence>> {
   const say = (key: string, at: number | null, did: string, never: string) => (out[key] = { at, words: at === null ? never : did });
   for (const [key, route] of Object.entries(WEBHOOK_ROUTES)) {
     const row = await ctx.db
-      .query("webhookDeliveries")
+      .query("providerCallbacks")
       .withIndex("by_route", (q) => q.eq("route", route))
       .first();
     say(key, row?.lastAcceptedAt ?? null, "Last signed delivery accepted", "No signed delivery seen yet, so the secret isn't proven");

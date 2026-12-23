@@ -4,7 +4,7 @@
  * The Testing Center: every advertised action and integration has a row whose result never passes its evidence, and its
  * sandbox checks run the real handlers, leave nothing behind, can't run on production, and fail when the product does.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { company, person, refusal, staffWith, start, type T } from "../tests/harness";
@@ -43,6 +43,26 @@ describe("coverage", () => {
     expect(rows.map((row) => row.key).sort()).toEqual([...ACTIONS.map((def) => def.key), ...INTEGRATION_IDS.map((id) => `integration.${id}`)].sort());
     for (const row of rows) for (const file of row.tests) expect(existsSync(file), `${row.key}: ${file}`).toBe(true);
     expect(rows.filter((row) => row.area === "integration" && row.planned === null)).toHaveLength(BUILT.length);
+  });
+
+  it("is the table in the repository (UPDATE_COVERAGE=1 rewrites it)", () => {
+    const file = "docs/reliability/40-coverage.md";
+    const cell = (text: string) => text.replace(/\|/g, "/").replace(/\s+/g, " ");
+    const table = capabilityRows().map((row) => `| \`${row.key}\` | ${row.owner} | ${cell(row.label)} | ${cell(row.eligibility)} | ${cell(row.provider)} | ${row.planned ? `Planned: ${cell(row.planned)}` : row.tests.length ? "Automated tests only" : "No test names it"} | ${row.tests.map((test) => `\`${test}\``).join(", ") || "-"} |`);
+    const words = [
+      "# Coverage: every advertised action and integration",
+      "",
+      "Generated from the code (`UPDATE_COVERAGE=1 npx vitest run convex/testingCenter.test.ts`). One row for everything in the permission catalog and the integration catalog. The result here is what the repository alone can show; Staff › Operations › Testing Center adds what each backend's own records show, and never more than that. A test is listed when it names the action or the tool that carries it out (`scripts/capability-evidence.mjs`).",
+      "",
+      "Triggers: an agent's events are in `convex/agents/triggers/events.ts`, its daily check in `schedule.ts`; every action can also be asked for in chat. Every action is checked against the plan, credits, pauses and the Owner's level before it runs, is refused with a reason or held for approval, and keeps nothing when it fails part way.",
+      "",
+      "| Action or integration | Owner | What it does | Needs | Provider | Result | Tests |",
+      "| --- | --- | --- | --- | --- | --- | --- |",
+      ...table,
+      "",
+    ].join("\n");
+    if (process.env.UPDATE_COVERAGE === "1") writeFileSync(file, words);
+    expect(readFileSync(file, "utf8")).toBe(words);
   });
 
   it("never raises a result above its evidence", () => {
@@ -100,6 +120,25 @@ describe("the sandbox checks", () => {
     // A check that passed is not replayed, and neither is the older failure behind it.
     expect(await refusal(as.mutation(api.testingCenter.retry, { runId: passed.id }))).toContain("passed");
     expect(await refusal(as.mutation(api.testingCenter.retry, { runId: failed.id }))).toContain("newer run");
+  });
+
+  it("records the answers its screen is checked with in a browser (UPDATE_FIXTURES=1 rewrites them)", async () => {
+    const t = start();
+    const as = await staff(t);
+    const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await t.run((ctx) => ctx.db.insert("messages", { companyId, purpose: "reminder", to: "+15125550123", body: "x", status: "held", refusal: "not_registered", attempts: 0, dedupeKey: "k", queuedAt: Date.now() - 11 * 86_400_000 }));
+    for (const scenario of SCENARIOS) await as.mutation(api.testingCenter.start, { scenario: scenario.key });
+    vi.stubEnv("AGENT_EVENTS_DEFAULT", "off");
+    await as.mutation(api.testingCenter.start, { scenario: "event_once" });
+    const answers = { "testingCenter:overview": await as.query(api.testingCenter.overview, {}), "heldMessages:overview": await as.query(api.heldMessages.overview, {}) };
+    const file = "tests/fixtures/testingCenter.json";
+    if (process.env.UPDATE_FIXTURES === "1") writeFileSync(file, `${JSON.stringify(answers, null, 1)}\n`);
+    // The recorded answers still have the shape the backend gives: the same capability rows and checks.
+    const recorded = JSON.parse(readFileSync(file, "utf8")) as typeof answers;
+    expect(recorded["testingCenter:overview"].rows.map((row) => row.key)).toEqual(answers["testingCenter:overview"].rows.map((row) => row.key));
+    expect(recorded["testingCenter:overview"].checks.map((check) => check.key)).toEqual(SCENARIOS.map((scenario) => scenario.key));
+    expect(Object.keys(recorded["heldMessages:overview"].groups[0]).sort()).toEqual(Object.keys(answers["heldMessages:overview"].groups[0]).sort());
+    expect(JSON.stringify(recorded)).not.toMatch(/5550123|Alpha/);
   });
 
   it("runs nothing on production, by hand or by schedule, and still shows what is proven", async () => {

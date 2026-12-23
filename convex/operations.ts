@@ -96,7 +96,7 @@ export const webhookDue = internalQuery({
   args: { route: v.string() },
   handler: async (ctx, args) => {
     const row = await ctx.db
-      .query("webhookDeliveries")
+      .query("providerCallbacks")
       .withIndex("by_route", (q) => q.eq("route", args.route))
       .first();
     return !row || Date.now() - row.lastAcceptedAt > 10 * MINUTE;
@@ -109,10 +109,10 @@ export const webhookAccepted = internalMutation({
   handler: async (ctx, args) => {
     const now = Date.now();
     const row = await ctx.db
-      .query("webhookDeliveries")
+      .query("providerCallbacks")
       .withIndex("by_route", (q) => q.eq("route", args.route))
       .first();
-    if (!row) await ctx.db.insert("webhookDeliveries", { route: args.route, lastAcceptedAt: now });
+    if (!row) await ctx.db.insert("providerCallbacks", { route: args.route, lastAcceptedAt: now });
     else if (now - row.lastAcceptedAt > 10 * MINUTE) await ctx.db.patch(row._id, { lastAcceptedAt: now });
     return null;
   },

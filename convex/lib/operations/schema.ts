@@ -208,7 +208,7 @@ export const operationsTables = {
    * When each provider last called in and was believed: the only proof a webhook's signing secret works. One row per
    * route (its first two path segments, never a query or an id), written at most every ten minutes. No contents.
    */
-  webhookDeliveries: defineTable({
+  providerCallbacks: defineTable({
     route: v.string(),
     lastAcceptedAt: v.number(),
   }).index("by_route", ["route"]),

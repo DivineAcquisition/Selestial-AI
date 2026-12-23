@@ -102,7 +102,9 @@ const overview = {
   ],
   playbookOnly: [],
 };
-const own = { ...agents, "workflowsActivity:overview": overview, "marketing:setup": { ...marketing, access: { ok: true } }, "finance:refundPreview": { blocked: null, source: "stripe", bindsTo: "preview-1", lines: ["Stripe returns $180.00 to Dana Lee's Visa. It usually reaches them in 5 to 10 business days.", "The invoice is credited $180.00."] } };
+// Staff › Operations › Testing Center, over answers its Convex test wrote (convex/testingCenter.test.ts).
+const testing = JSON.parse(readFileSync(path.join(root, "tests/fixtures/testingCenter.json"), "utf8"));
+const own = { ...agents, ...testing, "workflowsActivity:overview": overview, "marketing:setup": { ...marketing, access: { ok: true } }, "finance:refundPreview": { blocked: null, source: "stripe", bindsTo: "preview-1", lines: ["Stripe returns $180.00 to Dana Lee's Visa. It usually reaches them in 5 to 10 business days.", "The invoice is credited $180.00."] } };
 writeFileSync(
   path.join(out, "index.html"),
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -1925,6 +1927,8 @@ const { checkStudio } = await import("./check-studio.mjs");
 await checkStudio({ check, base, shots });
 const { checkSidebar } = await import("./check-sidebar.mjs");
 await checkSidebar({ check, base, shots });
+const { checkTestingCenter } = await import("./check-testing-center.mjs");
+await checkTestingCenter({ check, base, shots });
 await browser.close();
 server.close();
 console.log(results.join("\n"));

@@ -144,9 +144,13 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   "quality.open_case": [
     "convex/agents/executionSafety.test.ts"
   ],
-  "quality.prepare_correction": [],
+  "quality.prepare_correction": [
+    "convex/lib/controls/enforced.test.ts"
+  ],
   "quality.customer_clarification": [],
-  "quality.verify_correction": [],
+  "quality.verify_correction": [
+    "convex/qualityAgent.test.ts"
+  ],
   "quality.propose_improvement": [],
   "care.answer_question": [
     "convex/authority.test.ts",
@@ -219,6 +223,7 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/marketingLearning.test.ts"
   ],
   "marketing.gather_research": [
+    "convex/lib/controls/enforced.test.ts",
     "convex/marketingBoundaries.test.ts"
   ],
   "marketing.hand_off": [
