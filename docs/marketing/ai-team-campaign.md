@@ -28,7 +28,7 @@ copy of the main site, which is what it did on December 2, 2026. Set in producti
 | | `/ai-team` (new campaign page) | `/demo/confirmed` (existing pre-call page) |
 |---|---|---|
 | For | Cleaning company owners who haven't booked | People who have booked |
-| Video | The 86-second product film, Wistia `aiq17lltt1` (`AI_TEAM_VSL`), and further down the 5:26 sales video, Wistia `5lrpfxz8cn` (`AI_TEAM_WALKTHROUGH`) | The Wistia pre-call video `liyugmddy3` (`DEMO_WELCOME_VIDEO`) |
+| Video | The two-minute product film, Wistia `aiq17lltt1` (`AI_TEAM_VSL`), and further down the 5:26 sales video, Wistia `5lrpfxz8cn` (`AI_TEAM_WALKTHROUGH`) | The Wistia pre-call video `liyugmddy3` (`DEMO_WELCOME_VIDEO`) |
 | Calendar | iClosed, always | None |
 | Booking details | — | iClosed's call-details widget (iClosed bookings) and Selestial's appointment card (webhook-verified) |
 
