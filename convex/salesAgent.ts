@@ -186,7 +186,7 @@ export const finish = internalMutation({
         const opportunity = await load(ctx, action.opportunityId).catch(() => null);
         if (opportunity) {
           const routed = await routeAction(ctx, company, opportunity, (await ctx.db.get(action._id))!);
-          steps.push(note("send_message", routed === "sent" ? "done" : routed === "failed" || routed === "not_allowed" ? "refused" : "proposed", `${routed === "sent" ? "Sent" : routed === "awaiting_approval" ? "Waiting for your approval" : routed === "batched" ? "In your first review batch" : routed === "held" ? "Held: Sales is paused" : routed === "not_allowed" ? "Not sent: switched off for Sales" : "Could not be sent"}: ${action.summary}`));
+          steps.push(note("send_message", routed === "sent" ? "done" : routed === "failed" || routed === "not_allowed" ? "refused" : "proposed", `${routed === "sent" ? "Sent" : routed === "awaiting_approval" ? "Waiting for your approval" : routed === "batched" ? "In your first review batch" : routed === "held" ? "Held: Sales isn't sending this by itself" : routed === "not_allowed" ? "Not sent: switched off for Sales" : "Could not be sent"}: ${action.summary}`));
         }
       }
       await end(ctx, (await ctx.db.get(run._id))!, "done", run.result ?? "Done.", steps);

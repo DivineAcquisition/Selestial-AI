@@ -11,7 +11,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
-import { authorityFor } from "../authority";
+import { authorityFor, pausedLabel } from "../authority";
 import type { Actor } from "../events";
 import { assignmentMessages, queueMessage } from "../messaging/outbox";
 import { openTask, liveTaskByKey, setTaskState } from "../taskState";
@@ -70,7 +70,7 @@ async function assignmentOf(ctx: MutationCtx, company: Doc<"companies">, input: 
 /** "dispatch.x at execute", or why not. A paused or switched-off action is never "allowed". */
 async function allowed(ctx: MutationCtx, company: Doc<"companies">, action: string) {
   const authority = await authorityFor(ctx, company._id, action);
-  if (authority.kind === "paused") return { ok: false as const, label: `${action}: Dispatch is paused`, level: null };
+  if (authority.kind === "paused") return { ok: false as const, label: `${action}: ${pausedLabel("Dispatch", authority.by)}`, level: null };
   if (authority.kind !== "level" || authority.level === "off") return { ok: false as const, label: `${action}: not allowed`, level: null };
   return { ok: true as const, label: `${action} at ${authority.level}`, level: authority.level };
 }

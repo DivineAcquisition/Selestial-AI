@@ -9,7 +9,7 @@
 import { allowanceToday, reserve } from "../controls/allowance";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { authorityFor } from "../authority";
+import { authorityFor, pausedLabel, pausedWords } from "../authority";
 import { recordEvent, type Actor } from "../events";
 import { actionDef, type Level } from "../permissionCatalog";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
@@ -396,7 +396,7 @@ export type Permit =
 export async function permitFor(ctx: Ctx, companyId: Id<"companies">, permission: string, cost?: { cents: number | null }, spend?: { key: string; source: { table: string; id: string } }): Promise<Permit> {
   const def = actionDef(permission);
   const authority = await authorityFor(ctx, companyId, permission);
-  if (authority.kind === "paused") return { mode: "refuse", label: `${permission}: Retention is paused`, why: "Retention is paused, so it does nothing. A person can still act." };
+  if (authority.kind === "paused") return { mode: "refuse", label: `${permission}: ${pausedLabel("Retention", authority.by)}`, why: `${pausedWords("Retention", authority.by)} A person can still act.` };
   if (authority.kind !== "level") return { mode: "refuse", label: `${permission}: not allowed`, why: "This is something only a person does." };
   if (authority.level === "off") return { mode: "refuse", label: `${permission}: off`, why: `"${def?.label ?? permission}" is switched off for Retention.` };
   if (authority.level === "propose") return { mode: "ask", label: `${permission} at propose`, why: "This is set to Ask me first." };

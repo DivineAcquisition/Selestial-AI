@@ -141,7 +141,7 @@ async function allowed(ctx: MutationCtx, env: Env, action: ActionDef): Promise<A
   if (!action.permission) return { kind: "go" };
   const name = action.agent ? AGENT_LABELS[action.agent] : "The agent";
   const authority = await authorityFor(ctx, env.company._id, action.permission, env.now, { revision: env.run.revision });
-  if (authority.kind === "paused") return { kind: "wait", words: `${name} is paused, so this waits.` };
+  if (authority.kind === "paused") return { kind: "wait", words: authority.by === "stop" ? "All agents are stopped, so this waits." : `${name} is paused, so this waits.` };
   if (authority.kind === "unavailable") return { kind: "no", words: authority.why };
   if (authority.kind !== "level") return { kind: "no", words: `This is a person's decision, not something ${name} may do.` };
   if (authority.level === "off") return { kind: "no", words: `${name} isn't allowed to do this. Agent Controls has it off.` };

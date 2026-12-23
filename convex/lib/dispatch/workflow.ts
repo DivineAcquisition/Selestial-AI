@@ -11,10 +11,12 @@
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { activeRun } from "../../agents/runtime/runs";
 import { requestApproval } from "../approvalQueue";
 import { authorityFor } from "../authority";
 import { agentMayAct, planEnded } from "../billing/access";
 import { recordEvent, type Actor } from "../events";
+import { ACTIVE_ASSIGNMENT } from "../statuses";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { coverOwnedBy } from "../workflows/ownership";
 import { jobCoverageRequests, settleCoverage } from "./coverage";
@@ -152,6 +154,20 @@ export async function currentCoverAction(ctx: QueryCtx | MutationCtx, job: Doc<"
   const company = await ctx.db.get(job.companyId);
   const requests = await jobCoverageRequests(ctx, job);
   return coverAction(assignments, (company ? coverNow(company, job, requests) : requests.filter(isOpenRequest)).length > 0);
+}
+
+/**
+ * Where Dispatch's own work on this visit stands, for a visit it handles in its own runs (agents/runtime/takeover.ts).
+ * A run is about the visit, or about the assignment a cleaner left. Nothing under way is said plainly, so a visit nobody
+ * is working on never reads as if somebody were.
+ */
+async function ownRunWords(ctx: MutationCtx, job: Doc<"jobs">, assignments: Doc<"assignments">[]): Promise<string> {
+  const about = [`jobs:${job._id}`, ...assignments.filter((row) => !ACTIVE_ASSIGNMENT.includes(row.status)).map((row) => `assignments:${row._id}`)];
+  for (const key of about) {
+    const run = await activeRun(ctx, job.companyId, "dispatch", key);
+    if (run) return run.status === "waiting_approval" ? "Dispatch has a suggestion for this visit. It waits for your decision in Approvals." : "Dispatch is working on this visit now.";
+  }
+  return "Dispatch isn't working on this visit now. Offer it to a cleaner yourself, or ask Dispatch to find one.";
 }
 
 const isOpenRequest = (row: Doc<"coverageRequests">) => row.status === "open" || row.status === "unresolved";
@@ -428,7 +444,13 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
   // Cover under a published revision is this sequence's to run (lib/workflows/ownership.ts).
   const authority = await authorityFor(ctx, company._id, action, now, backup ? coverOwnedBy(company, openRequests) : null);
   if (authority.kind === "paused") {
-    await setTaskState(ctx, task, "open", { nextAction: "Dispatch is paused. Resume Dispatch, or offer this visit to a cleaner yourself.", dueAt: taskDeadline(job, settings, now) }, DISPATCH, same);
+    const nextAction =
+      authority.by === "run"
+        ? await ownRunWords(ctx, job, assignments)
+        : authority.by === "stop"
+          ? "All agents are stopped. Resume them in Settings, or offer this visit to a cleaner yourself."
+          : "Dispatch is paused. Resume Dispatch, or offer this visit to a cleaner yourself.";
+    await setTaskState(ctx, task, "open", { nextAction, dueAt: taskDeadline(job, settings, now) }, DISPATCH, same);
     return "paused";
   }
   if (authority.kind === "unavailable") {

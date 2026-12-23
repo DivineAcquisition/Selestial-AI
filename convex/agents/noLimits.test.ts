@@ -82,7 +82,7 @@ describe("agents take events by default, and the workflows pick up whenever they
     const s = await setup();
     expect(await s.t.run((ctx) => ctx.db.query("agentRuntimeSettings").collect())).toEqual([]);
     expect(await s.event(1)).toMatchObject({ outcome: "started" });
-    expect(await s.covered()).toEqual({ kind: "paused" });
+    expect(await s.covered()).toEqual({ kind: "paused", by: "run" });
     expect((await s.uncovered()).kind).toBe("level");
     // Settings › Agents shows it working on its own.
     const overview = await s.as.query(api.agentRuntime.overview, { companyId: s.companyId });
@@ -102,7 +102,7 @@ describe("agents take events by default, and the workflows pick up whenever they
     expect((await s.covered()).kind).toBe("level");
     expect(await s.event(3)).toBeNull();
     await s.as.mutation(api.agentRuntime.setAgent, { companyId: s.companyId, agent: "dispatch", enabled: true });
-    expect(await s.covered()).toEqual({ kind: "paused" });
+    expect(await s.covered()).toEqual({ kind: "paused", by: "run" });
 
     await s.t.run(async (ctx) => {
       for (const row of await ctx.db.query("agentRuntimeSettings").collect()) await ctx.db.delete(row._id);
@@ -115,7 +115,7 @@ describe("agents take events by default, and the workflows pick up whenever they
   it("stops both the agent and the workflow under the kill switch", async () => {
     const s = await setup();
     await s.as.mutation(api.agentRuntime.setKillSwitch, { companyId: s.companyId, killed: true });
-    expect(await s.covered()).toEqual({ kind: "paused" });
+    expect(await s.covered()).toEqual({ kind: "paused", by: "stop" });
     expect(await s.event(5)).toBeNull();
   });
 

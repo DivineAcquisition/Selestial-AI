@@ -5,7 +5,7 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { authorityFor } from "../authority";
+import { authorityFor, pausedLabel, pausedWords } from "../authority";
 import { actionDef, type Level } from "../permissionCatalog";
 import { agentState } from "./runs";
 
@@ -16,7 +16,7 @@ export async function permitQuality(ctx: QueryCtx | MutationCtx, company: Doc<"c
   const state = agentState(company);
   if (!state.ok) return { mode: "refuse", label: `${permission}: ${state.code}`, why: state.reason };
   const authority = await authorityFor(ctx, company._id, permission);
-  if (authority.kind === "paused") return { mode: "refuse", label: `${permission}: Quality is paused`, why: "Quality is paused, so it does nothing. A person can still act." };
+  if (authority.kind === "paused") return { mode: "refuse", label: `${permission}: ${pausedLabel("Quality", authority.by)}`, why: `${pausedWords("Quality", authority.by)} A person can still act.` };
   if (authority.kind !== "level") return { mode: "refuse", label: `${permission}: not allowed`, why: "This is something only a person does." };
   if (authority.level === "off") return { mode: "refuse", label: `${permission}: off`, why: `"${def?.label ?? permission}" is switched off for Quality.` };
   if (authority.level === "propose") return { mode: "ask", label: `${permission} at propose`, why: "This is set to Ask me first." };

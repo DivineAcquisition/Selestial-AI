@@ -97,7 +97,7 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
       sent: `${action.kind === "booking_request" ? "Done" : "Sent"}: ${action.summary}`,
       awaiting_approval: `Prepared and waiting for your approval: ${action.summary}`,
       batched: `Prepared for your first review batch: ${action.summary}`,
-      held: `Prepared, not sent, because Sales is paused: ${action.summary}`,
+      held: `Prepared, not sent, because Sales isn't sending this by itself: ${action.summary}`,
       not_allowed: `Prepared, not sent, because this is switched off for Sales: ${action.summary}`,
       failed: `Could not be done: ${action.summary}`,
       for_person: `Handed to you: ${action.summary}`,

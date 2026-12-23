@@ -193,7 +193,14 @@ export async function routeApplication(ctx: MutationCtx, applicationId: Id<"appl
 
   const authority = await authorityFor(ctx, company._id, SEND_INVITATION);
   if (authority.kind === "paused") {
-    await setNextAction(ctx, application, { what: "Recruiter is paused. Send the application link yourself, or resume Recruiter.", by: "owner", dueAt: soon });
+    // Recruiter's own run may still send the link. These words are not refreshed when it ends, so they stay true either way.
+    const what =
+      authority.by === "run"
+        ? "Check that Recruiter sent the application link, or send it yourself."
+        : authority.by === "stop"
+          ? "All agents are stopped. Send the application link yourself, or resume them in Settings."
+          : "Recruiter is paused. Send the application link yourself, or resume Recruiter.";
+    await setNextAction(ctx, application, { what, by: "owner", dueAt: soon });
     return;
   }
   // The application link is prepared as a finding (findings.ts). It goes by itself only where the Owner

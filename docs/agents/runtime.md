@@ -65,7 +65,8 @@ returns to "only once switched on"; the test setup sets it). The daily sweeps re
 
 The runtime takes over only the catalog actions its own tools carry out (`RUNTIME_ACTIONS`, kept equal to the tools
 by `agents/noLimits.test.ts`). For those, `authorityFor` reports the agent as **paused** to every mutation that is not
-the runtime's own, so the older automatic paths take no action and nothing is handled twice. Every other action (a
+the runtime's own (`by: "run"`; an emergency stop says `by: "stop"`), so the older automatic paths take no action and
+nothing is handled twice. `pausedWords` gives the reason to show: only an agent someone paused is called paused. Every other action (a
 cleaner's visit reminder, an onboarding reminder, a feedback request, a detector) stays with its workflow.
 
 And only while the runtime can work (`whoWorks`): the agent isn't switched off, `mayRun` passes (plan, billing,

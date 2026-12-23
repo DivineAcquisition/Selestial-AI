@@ -10,19 +10,25 @@ import { runtimeTakes } from "../agents/runtime/takeover";
 import { agentsStopped } from "../agents/runtime/settings";
 import type { Agent } from "./statuses";
 
+export type PausedBy = "run" | "stop";
+
 export type Authority =
   | { kind: "person_only" }
   | { kind: "unknown" }
   /** In the catalog, but no execution path does it: nothing can turn it on (convex/lib/controls/capabilities.ts). */
   | { kind: "unavailable"; why: string }
-  | { kind: "paused" }
+  /**
+   * Nothing goes out by this path now. Only without `by` did someone pause this agent. "stop": every agent is stopped.
+   * "run": nothing is paused; the agent does this action in its own runs, so the older paths leave it alone.
+   */
+  | { kind: "paused"; by?: PausedBy }
   /** `expired`: a temporary level above Ask me first ran out, so this is Ask me first now. */
   | { kind: "level"; level: Level; perActionCents?: number; perDayCents?: number; expired?: true };
 
 /**
  * While the agent runtime handles an action (convex/agents/runtime/takeover.ts: the actions its tools carry out, while
  * it can work), the older automatic paths stand down for that action, so nothing is handled twice: to them the agent
- * reads as paused. Every other action stays with its workflow. The runtime's own calls carry its run (`run` on the
+ * reads as paused, by its own run (`by: "run"`). Every other action stays with its workflow. The runtime's own calls carry its run (`run` on the
  * context), and a query only shows levels, so neither is affected.
  *
  * Work under a published workflow revision is the exception (`under`): the path that carries the revision out keeps the
@@ -31,6 +37,18 @@ export type Authority =
 async function runtimeHandles(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, agent: string, action: string): Promise<boolean> {
   if (!("scheduler" in ctx) || "run" in ctx) return false;
   return runtimeTakes(ctx, companyId, agent as Agent, action);
+}
+
+/** Why nothing was done here, as a sentence. An agent is called paused only when someone paused it. */
+export function pausedWords(name: string, by: PausedBy | undefined): string {
+  if (by === "stop") return `All agents are stopped, so ${name} does nothing.`;
+  if (by === "run") return `${name} does this in its own work now, so nothing was done here.`;
+  return `${name} is paused, so it does nothing.`;
+}
+
+/** The same, short, for the authorization kept with an action. */
+export function pausedLabel(name: string, by: PausedBy | undefined): string {
+  return by === "stop" ? "all agents are stopped" : by === "run" ? `left to ${name}'s own work` : `${name} is paused`;
 }
 
 export async function authorityFor(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, action: string, now = Date.now(), under?: { revision: number } | null): Promise<Authority> {
@@ -45,8 +63,8 @@ export async function authorityFor(ctx: QueryCtx | MutationCtx, companyId: Id<"c
   if (company.pausedAgents.includes(def.agent)) return { kind: "paused" };
   // An emergency stop (the Owner's "Stop all agents", or Selestial's) holds every agent action, in the older workflows
   // as in the runtime: to an automatic path the agent reads as paused. A query only shows levels, so it is not affected.
-  if ("scheduler" in ctx && (await agentsStopped(ctx, companyId))) return { kind: "paused" };
-  if (!under && (await runtimeHandles(ctx, companyId, def.agent, action))) return { kind: "paused" };
+  if ("scheduler" in ctx && (await agentsStopped(ctx, companyId))) return { kind: "paused", by: "stop" };
+  if (!under && (await runtimeHandles(ctx, companyId, def.agent, action))) return { kind: "paused", by: "run" };
   // Not on the company's plan (or the plan ended): the agent records, a person acts (lib/billing/access.ts agentMayAct).
   const may = await agentMayAct(ctx, company, def.agent);
   // Launch's client inbox triage (lib/clientCare/triage.ts) may answer, acknowledge and hand off with Care's workflows,
