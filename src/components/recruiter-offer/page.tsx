@@ -27,6 +27,7 @@ import {
   recruiterFreeShown,
   RECRUITER_PRICE,
   SUPPORT_EMAIL,
+  WALKTHROUGH,
   WORKFLOW,
 } from "@/lib/recruiter-offer/content";
 import { cn } from "@/lib/utils";
@@ -40,7 +41,7 @@ import { HeroWorkspace } from "./hero-workspace";
 import { PermissionsPanel } from "./permissions-panel";
 import { RecruiterDesk } from "./recruiter-desk";
 import { RecruiterNav } from "./nav";
-import { RecruiterVideo } from "./video";
+import { RecruiterVideo, RecruiterWalkthrough } from "./video";
 import { RecruiterStickyCta } from "./sticky-cta";
 import { WorkflowPreview } from "./workflow";
 
@@ -85,8 +86,8 @@ function ModeNote({ className, inverse = false }: { className?: string; inverse?
 
 /**
  * The hero: qualifier, headline, subhead, the one action, the supporting line and the capability strip, with
- * Recruiter's desk (the agentic visual) beside them from lg and below them on smaller screens. The Recruiter video
- * follows. The only path is starting online: free while a place is left, then paid. No call is offered.
+ * Recruiter's desk (the agentic visual) beside them from lg and below them on smaller screens. The Recruiter film
+ * sits under the headline. The only path is starting online: free while a place is left, then paid. No call is offered.
  */
 function Hero({ ctaHref, free }: { ctaHref: string; free: boolean }) {
   const [before] = HERO.headline.split(HERO.highlight);
@@ -185,6 +186,26 @@ function Workflow() {
       </ol>
       <WorkflowPreview />
     </Section>
+  );
+}
+
+/** Malik's longer video, after the steps it talks through, with the page's own action beside it. */
+function Walkthrough({ ctaHref, free }: { ctaHref: string; free: boolean }) {
+  return (
+    <section id={WALKTHROUGH.id} aria-labelledby={`${WALKTHROUGH.id}-title`} className={cn(gutter, "scroll-mt-24 border-t border-border pt-20 sm:pt-28")}>
+      <div className={cn(shell, "grid items-center gap-8 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-14")}>
+        <div className="min-w-0">
+          <p className={cn(eyebrow, "mb-4")}>{WALKTHROUGH.label}</p>
+          <h2 id={`${WALKTHROUGH.id}-title`} className={h2}>
+            {WALKTHROUGH.headline}
+          </h2>
+          <p className={cn(lead, "mt-4")}>{WALKTHROUGH.copy}</p>
+          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{WALKTHROUGH.note}</p>
+          <RecruiterCta href={ctaHref} position="walkthrough" className="mt-7 w-full sm:w-auto" label={free ? RECRUITER_FREE_CTA : undefined} />
+        </div>
+        <RecruiterWalkthrough />
+      </div>
+    </section>
   );
 }
 
@@ -411,6 +432,7 @@ export function RecruiterOfferPage({ places = null }: { /** The free places when
         <Hero ctaHref={ctaHref} free={free} />
         <Problem />
         <Workflow />
+        <Walkthrough ctaHref={ctaHref} free={free} />
         <Included />
         <GettingStarted />
         <Control privacyHref={hrefFor("/privacy", hosts)} securityHref={hrefFor("/security", hosts)} />
