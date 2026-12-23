@@ -23,6 +23,7 @@ Each film sells one outcome, never the product. They follow one shape, so the se
 | Outcome | Film | Opens with | Audience | State |
 | --- | --- | --- | --- | --- |
 | The whole platform, as a service | **Your office, as a service** (`videos/as-a-service`) | "You don't need another app." | None | **Rejected by the owner, December 23, 2026: off brand. Don't run it** |
+| The whole platform, as a service | **Hand it over** (`videos/hand-it-over`) | "Don't manage it. Hand it over." | Cold | Made, 9:16 and 4:5 |
 | Hiring without the chasing | **Watch the game** (`videos/watch-the-game`) | "You need another cleaner." | Cold | Made, 9:16 and 4:5 |
 | Quotes answered while you're out | **Keep driving** (pull request 384) | "A new customer wants a price." | Cold | Made, 9:16. Needs an ad cut, see below |
 | Call-outs covered | **Don't touch your phone** (pull request 384) | "Your cleaner just called out." | Cold | Made, 9:16. Needs an ad cut, see below |
