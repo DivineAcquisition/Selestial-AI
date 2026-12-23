@@ -91,6 +91,33 @@ async function autoReconcile(ctx: MutationCtx, now: number) {
   for (const message of rows) if (reconcilable(message, now) && !message.reconcile && now - (firstAttempt(message) ?? now) < AUTO_RECONCILE_MS) await startReconcile(ctx, message, { kind: "system" });
 }
 
+/** Whether this route's last accepted delivery is due to be written down again. Read first, so most callbacks write nothing. */
+export const webhookDue = internalQuery({
+  args: { route: v.string() },
+  handler: async (ctx, args) => {
+    const row = await ctx.db
+      .query("webhookDeliveries")
+      .withIndex("by_route", (q) => q.eq("route", args.route))
+      .first();
+    return !row || Date.now() - row.lastAcceptedAt > 10 * MINUTE;
+  },
+});
+
+/** A provider called in with a signature that checked out, and it was handled (convex/lib/builders.ts providerWebhook). */
+export const webhookAccepted = internalMutation({
+  args: { route: v.string() },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const row = await ctx.db
+      .query("webhookDeliveries")
+      .withIndex("by_route", (q) => q.eq("route", args.route))
+      .first();
+    if (!row) await ctx.db.insert("webhookDeliveries", { route: args.route, lastAcceptedAt: now });
+    else if (now - row.lastAcceptedAt > 10 * MINUTE) await ctx.db.patch(row._id, { lastAcceptedAt: now });
+    return null;
+  },
+});
+
 /** A provider callback that verified but could not be processed (convex/lib/builders.ts providerWebhook). */
 export const webhookFailed = internalMutation({
   args: { source: v.string(), detail: v.string() },
