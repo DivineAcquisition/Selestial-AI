@@ -287,6 +287,19 @@ describe("reconciling what was missed", () => {
     expect(ghl).toEqual([]);
   });
 
+  it("never files someone who asked to be forgotten after booking; a booking they make later is a new one", async () => {
+    const t = start();
+    const as = await staff(t);
+    await missed(t, "bk_missed1");
+    const { keyHash, keyOf } = await import("./lib/growth/dataRights");
+    const hash = await keyHash(keyOf("bk_missed1@example.com")!);
+    await t.run(async (ctx) => ctx.db.insert("growthDataRights", { kind: "erasure", keyKind: "email", keyHash: hash, keyHint: "b", subjects: { prospects: [], contacts: [], partners: [] }, state: "completed", unit: 0, batchSize: 1, counts: {}, reason: "They asked us to.", staffId: (await ctx.db.query("staff").first())!._id, createdAt: NOW - DAY, updatedAt: NOW - DAY } as never));
+    expect((await as.query(api.growthReconcile.overview, window)).gaps).toEqual([expect.objectContaining({ standing: "erased", canFile: false })]);
+    expect(await as.mutation(api.growthReconcile.apply, { bookingIds: [(await all(t)).bookings[0]._id], confirm: "FILE" })).toEqual({ filed: 0, left: 1 });
+    await send(t, delivery("BOOKING_CREATED", booking("bk_later01", { attendees: [{ name: "Back", email: "bk_missed1@example.com", timeZone: "America/New_York" }] })));
+    expect((await all(t)).prospects).toHaveLength(1);
+  });
+
   it("is refused to a signed-in person who isn't staff", async () => {
     const t = start();
     await expect(t.withIdentity(person("someone")).query(api.growthReconcile.overview, window)).rejects.toThrow();

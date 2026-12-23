@@ -16,6 +16,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { byUid, chainTo, currentOf, providerOf } from "../demo/chain";
 import { bookingOutcome } from "../demo/sequence/engine";
 import { allowlist } from "../demo/sequence/settings";
+import { ERASED_REASON, keyHash, keyOf } from "../growth/dataRights";
 import { normalEmail } from "../growth/policy";
 import type { Touch } from "../attribution/model";
 import { activity, applyAppointments, currentAppointment, findProspect, noteHealth, settleScheduling, touchFromUtm, upsertProspect, type Actor, type AppointmentInput, type Quiet } from "./records";
@@ -30,7 +31,7 @@ export const CAL_REVIEW = {
 export type CalReview = keyof typeof CAL_REVIEW;
 
 /** Where a booking stands with the pipeline. `ready`: it can be filed now. */
-export type CalStanding = "ready" | "filed" | "not_cal" | "unverified" | "waiting_for_host" | "never_confirmed" | "not_a_sales_call" | "own_test" | CalReview;
+export type CalStanding = "ready" | "filed" | "not_cal" | "unverified" | "waiting_for_host" | "never_confirmed" | "not_a_sales_call" | "own_test" | "erased" | CalReview;
 
 /** Whether this is one of Selestial's sales calls. With no list on the server every booking counts: a lead is never dropped for a missing setting. */
 export function salesCall(booking: Pick<Booking, "eventTypeId" | "organizerId" | "organizerUsername">, list = allowlist()): boolean {
@@ -68,6 +69,8 @@ export async function standing(ctx: Ctx, booking: Booking, organizerEmail: strin
   if (current.status === "pending" || current.status === "rescheduled") return at("unverified");
   // A move the host still has to approve: the earlier time stands in the pipeline until they do.
   if (current.status === "requested") return at("waiting_for_host");
+  // They asked to be forgotten: nothing about this booking brings their record back. One they make later is a new one.
+  if (prospect?.automationPausedReason === ERASED_REASON || (!prospect && (await erasedSince(ctx, current.attendeeEmail, chain[0].firstSeenAt)))) return at("erased");
   if (!salesCall(current)) return at("not_a_sales_call");
   if (!prospect && !chain.some((row) => row.verifiedAt !== undefined)) return at("never_confirmed");
   const email = normalEmail(current.attendeeEmail);
@@ -77,6 +80,19 @@ export async function standing(ctx: Ctx, booking: Booking, organizerEmail: strin
   const known = await appointmentFor(ctx, current.uid);
   const same = known !== null && (current.status === "cancelled") === (known.status === "cancelled") && known.startAt === current.startTime;
   return at(same ? "filed" : "ready");
+}
+
+/** Whether an erasure for this address was asked for after the booking was made (convex/growthDataRights.ts). */
+async function erasedSince(ctx: Ctx, email: string | undefined, bookedAt: number): Promise<boolean> {
+  const key = email ? keyOf(email) : null;
+  if (!key) return false;
+  const hash = await keyHash(key);
+  const rows = await ctx.db
+    .query("growthDataRights")
+    .withIndex("by_key", (q) => q.eq("keyHash", hash))
+    .order("desc")
+    .take(20);
+  return rows.some((row) => row.kind === "erasure" && row.createdAt >= bookedAt);
 }
 
 async function review(ctx: MutationCtx, rootUid: string, why: CalReview) {
@@ -159,8 +175,8 @@ export async function fileCalBooking(ctx: MutationCtx, booking: Booking, extra: 
 
 /** The confirmation page brought the visitor's campaign visits after the booking was filed. */
 export async function calTouches(ctx: MutationCtx, booking: Booking) {
-  const { chain, prospect } = await standing(ctx, booking);
-  if (prospect) await applyTouches(ctx, prospect._id, [chain[0].touches?.first, chain[0].touches?.last]);
+  const { chain, prospect, standing: is } = await standing(ctx, booking);
+  if (prospect && is !== "erased") await applyTouches(ctx, prospect._id, [chain[0].touches?.first, chain[0].touches?.last]);
 }
 
 /**

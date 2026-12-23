@@ -34,6 +34,7 @@ const WHY: Record<CalStanding, string> = {
   never_confirmed: "Cancelled or declined before it was ever confirmed.",
   not_a_sales_call: "Its event type or host isn't one of the sales calls listed on the server.",
   own_test: "Booked with the host's own address.",
+  erased: "They asked to be forgotten, so it is never filed.",
   no_email: CAL_REVIEW.no_email,
   other_person: CAL_REVIEW.other_person,
 };
