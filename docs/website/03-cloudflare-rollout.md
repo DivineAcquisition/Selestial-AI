@@ -7,6 +7,31 @@ against their own documentation that day (sources at the end).
 Nothing here moves Selestial off Vercel, Convex or Clerk. Nothing here changes DNS, proxy status, a Cloudflare
 account or a production setting: every such step below is written for the Owner to do, and is marked **(Owner)**.
 
+## 0. Where it stands (December 23, 2026)
+
+Read this first. Sections 1 to 3 and the December 15 notes below are the record of how it started; where they differ
+from this section or §4, this section and §4 are current.
+
+| Host and form | State | Evidence |
+|---|---|---|
+| `www.selestial.io` waitlists (Expand, Enterprise) | **Observing** in production (site `7e879f8`). Nobody is refused | Both live pages carry the real site key and `observe`. Whether a real check has ever passed is **unproven**: see below |
+| `link.selestial.io` text sign-up (`texts`) | Built and tested, **off** | Automated tests and browser checks with Cloudflare's test keys |
+| `access.selestial.io/founding` claim (`founding_claim`) | Built and tested, **off** | Same. The live page says enrollment opens soon and shows no claim form, so there is nothing to protect yet |
+| Early access (`early_access`) | Server side only, **off** | No page renders the form |
+| Applications, booking, trust requests | **Deferred**; no setting can switch them on | §4.6 |
+| AI Gateway pilot | Offline tests only | §5.4. Production is refused in code |
+| R2 | **Not proposed** | §6 |
+
+Why nothing is proven yet: Vercel's Pro plan keeps runtime logs for **one day**, so the week of log-watching this plan
+first asked for could never have been read back. The day before this check held no log line of any kind for the project,
+which fits "nobody submitted" but can't confirm it. Turnstile's counts are now kept in Selestial's own database (§4.4).
+Counting starts when that release goes live; earlier submissions can't be recovered.
+
+Three faults in observe were found in the browser and fixed in the same release. Until it is deployed, production still
+has them: (1) if Cloudflare's script started to load and never finished, the form stayed on "Checking…" and never sent;
+(2) the same if Cloudflare's script threw an error; (3) if the check couldn't run and the save then failed, the visitor
+was told nothing.
+
 ## 1. What was found
 
 | Area | Current behaviour | Evidence | Risk | Change in this work | How it is checked |
@@ -101,22 +126,29 @@ token put in turnstileToken    2. off → straight to step 5
                                4. enforce and not passed → refuse, nothing written
                                5. existing serverMutation (PUBLIC_FORM_SECRET) ───────────────────► write, rate limit,
                                6. one log line: form, mode, outcome, reason, saved or not           confirmation email
+                               7. after the visitor is answered: add one to the day's count ──────► formVerificationDays
 ```
 
 - The token is checked at the server action, before anything is written, sent, scheduled or counted. The browser
   never says whether it passed. A token is not a business key: the waitlist row is still one per plan and email.
 - The server checks Cloudflare's answer itself: `success`, the `action` equals the form (`waitlist`,
-  `early_access`), the `hostname` is one of `TURNSTILE_HOSTNAMES` (default: the public site's host), and the token
-  was solved within 5 minutes. Test keys skip action and host, which Cloudflare's test keys don't fill in.
+  `early_access`, `texts`, `founding_claim`), the `hostname` is one the form is served on (§4.2), and the token was
+  solved within 5 minutes. Test keys skip action and host, which Cloudflare's test keys don't fill in; an answer
+  Cloudflare marks as made with a test key is refused when real keys are set.
 - One Siteverify request per submission, retried once (with the same `idempotency_key`) only when Cloudflare did not
   answer or answered `internal-error`; each try is limited to 3.5 seconds; redirects are refused.
 - The visitor's address is sent to Cloudflare only when it looks like an address, and never logged.
-- The log line holds no token, secret, address, name, email or form field. Example:
-  `{"event":"turnstile","environment":"production","form":"waitlist","mode":"observe","outcome":"passed","reason":"ok","proceeded":true,"business":"saved"}`
+- The log line holds no token, secret, address, name, email or form field. `id` is random and belongs to that one
+  submission; `host` is one of the form's own hosts or `other`. Example:
+  `{"event":"turnstile","id":"37bef29f-f81e","environment":"production","deployment":"7e879f8","host":"www.selestial.io","form":"waitlist","mode":"observe","outcome":"passed","reason":"ok","proceeded":true,"business":"saved","sample":"live","ms":331}`
 - The widget is rendered with `execution: "execute"` and `appearance: "interaction-only"`: most visitors never see
   it; a visitor Cloudflare wants to check sees it appear above the button. An expired or timed-out token is
   refreshed once; a failed check shows "We couldn't verify your request. Your answers are still here." with
   **Try again**, and the answers stay in the form.
+- In observe the form waits at most ten seconds from the click, loading Cloudflare's script included, then sends without
+  a token. In enforce, a script that hasn't arrived in 15 seconds is reported. An error or expiry before anyone submits is never shown. One submission runs at a time, so a double click or
+  a scripted second submit sends once.
+- Without JavaScript: observe still saves; enforce says up front that the form needs JavaScript and saves nothing.
 - Off means off: no script, no widget, no Siteverify call, the forms exactly as before.
 
 Kept away from Turnstile on purpose: `robots.txt`, sitemaps, Clerk sign-in and sign-up, the scheduler embed and
@@ -128,10 +160,26 @@ and webhooks.
 | Name | Value | Where | Notes |
 |---|---|---|---|
 | `TURNSTILE_MODE` | `off` (default), `observe`, `enforce` | Vercel | Anything else is refused at build time |
-| `TURNSTILE_FORMS` | `waitlist`, `early_access`, comma-separated | Vercel | Unknown names are refused |
+| `TURNSTILE_FORMS` | `waitlist`, `early_access`, `texts`, `founding_claim`, comma-separated | Vercel | The one list of what takes part. Unknown names are refused |
+| `TURNSTILE_FORM_MODES` | e.g. `waitlist=enforce,texts=observe` | Vercel | Optional. A listed form not named here keeps `TURNSTILE_MODE`. Unlisted, repeated or malformed entries are refused, and so is setting this with no `TURNSTILE_MODE` |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Site key (plain name `TURNSTILE_SITE_KEY` also read) | Vercel | Public. A value shaped like a secret is refused |
 | `TURNSTILE_SECRET_KEY` | Secret key | Vercel, **Production only**, marked Sensitive | Server only. Never in a `NEXT_PUBLIC_` name |
-| `TURNSTILE_HOSTNAMES` | e.g. `www.selestial.io` | Vercel | Optional. No wildcards. Never a preview host on production |
+| `TURNSTILE_HOSTNAMES` | e.g. `www.selestial.io` | Vercel | Optional, for the forms on the public site. No wildcards. A preview or local host is refused on production |
+| `TURNSTILE_FORM_HOSTNAMES` | e.g. `texts=link.selestial.io` (several: `a\|b`) | Vercel | Optional. Default: the host that serves the form (`LINK_ORIGIN` for `texts`, `FOUNDING_ORIGIN` for `founding_claim`). Another role's host is refused |
+
+`TURNSTILE_MODE=off` turns every form off on its own, whatever the per-form settings say. With no per-form setting,
+everything behaves as it did when there was only the global mode.
+
+**Hosts in the Cloudflare widget (Owner).** The widget lists `www.selestial.io` only. Before `texts` or
+`founding_claim` is switched on, add `link.selestial.io` or `access.selestial.io` to it: Cloudflare › Turnstile ›
+Selestial public forms › Settings › Hostname Management. Add those exact names, never `selestial.io`: Cloudflare extends
+a name to all of its subdomains. A company's own domain is never needed, because an embedded text sign-up is still served
+from the link host.
+
+**The secret is checked at build time.** `scripts/turnstile-secret-check.mjs` sends Siteverify a token that can't be
+valid and reads whether Cloudflare knows the secret. The build log says "Cloudflare recognises the secret key", or warns
+(observe) or stops the build (enforce) when it is refused. No answer never stops a build. This proves the secret works,
+not that it belongs to the same widget as the site key; the first passed check of a real submission proves that.
 
 The build (`next.config.ts` → `assertTurnstileBuild`) fails, naming the setting but never its value, when a mode
 other than off has a missing or malformed key, when the site key holds the secret, when Cloudflare's test keys are
@@ -153,9 +201,10 @@ production.
 3. **Preview:** `TURNSTILE_MODE=observe`, `TURNSTILE_FORMS=waitlist`, the test keys. Submit the Expand waitlist with
    a synthetic address on the preview's own backend; check the log line.
 4. **Production, observe:** `TURNSTILE_MODE=observe`, `TURNSTILE_FORMS=waitlist`, the real keys (secret Production
-   only), redeploy. Watch for at least a week (§4.4). Nobody is refused in this mode.
-5. **Production, enforce:** only after the Owner has looked at the observe numbers and decided (see the decision in
-   the PR). `TURNSTILE_MODE=enforce`, redeploy.
+   only), redeploy. *Done December 15.* The week of watching starts when the counts (§4.4) are live. Nobody is refused.
+5. **Production, enforce:** only after the Owner has looked at the numbers and decided (§4.8). Set
+   `TURNSTILE_FORM_MODES=waitlist=enforce` and leave `TURNSTILE_MODE=observe`, so a form added later starts by
+   observing. Redeploy.
 6. `early_access` is added to `TURNSTILE_FORMS` only when a page renders that form again; it then passes
    `turnstileWidget("early_access")` to it.
 
@@ -163,34 +212,63 @@ Every setting is read at build time for the static waitlist pages, so each chang
 
 ### 4.4 Watching it
 
-Vercel › selestial-ai › Logs, filtered on `"event":"turnstile"`:
+**Staff › Growth › Search › Form checks (Turnstile)** (Growth staff): each form's mode, hosts and deployment, the last
+check that passed, how many submissions passed, failed, expired, had no token or met Cloudflare trouble, what became of
+them, and how many of those saved while observing enforce would have refused. It covers 14 days, from daily counts in
+`formVerificationDays` (`convex/formVerification.ts`): fixed words, a host, a commit and a time, and nothing about anyone.
+It reads "No verification data yet." until something is counted.
 
-- **outcome** `passed`, `missing`, `rejected`, `expired`, `unavailable`; **reason** a short code
-  (`ok`, `no_token`, `token_too_long`, `invalid_token`, `expired_or_used`, `wrong_action`, `wrong_host`, `stale`,
-  `secret_rejected`, `bad_request`, `cloudflare_error`, `no_answer`, `misconfigured`, `off`).
-- **proceeded** whether the submission went on; **business** `saved`, `not_saved` or `not_submitted`.
+- Counting happens after the visitor is answered and is best effort. A lost count logs `turnstile_count_failed`.
+- **What became of a submission** (`business`): `saved`, `updated` (a repeat), `invalid`, `limited`, `not_saved`,
+  `not_submitted` (enforce refused it), `trapped` (the hidden field was filled in, so it was automation). Before this
+  release a trapped submission was logged as `saved`.
+- **Kept apart:** labelled Selestial tests and trapped submissions. Everything else is of unknown origin; a saved
+  submission isn't proof of a person.
+- **Conversion isn't shown.** Visits to these pages aren't counted, so there is nothing to divide by.
+- The same event is in Vercel › selestial-ai › Logs, filtered on `"event":"turnstile"`, for one day.
+- **Reasons:** `ok`, `no_token`, `token_too_long`, `invalid_token`, `expired_or_used`, `wrong_action`, `wrong_host`,
+  `stale`, `secret_rejected`, `bad_request`, `cloudflare_error`, `no_answer`, `misconfigured`.
 
-What to look for in observe: the share of `passed` among submissions that were `saved` (real people should almost
-all pass); `wrong_host` or `wrong_action` (a configuration error, fix before enforcing); `unavailable` (Cloudflare
-or the network). In enforce: any rise in `proceeded:false`, and the waitlist count in Staff dropping against the
-week before. Cloudflare's own Turnstile analytics show solve and challenge rates for the widget.
+**Alerts.** Staff › Operations opens one incident per form and reason, however many submissions show it: at once when
+Cloudflare refuses the secret or the request, and after three in a day for `wrong_host` or `wrong_action`. It is critical
+when enforce is refusing people because of it. A settings incident closes at the form's next passed check.
 
 ### 4.5 Turning it off
 
-- Fastest: Vercel › Deployments › the previous production deployment › **Instant Rollback**.
-- Or set `TURNSTILE_MODE=off` and redeploy. No data changes either way; nothing to clean up.
+1. **Fastest: Instant Rollback.** Vercel › Deployments › the last deployment from before the change. It brings back that
+   build with the settings it was built with. Vercel then **stops giving new deployments the production domains**: after
+   the fix, promote the good deployment by hand, which turns that back on. The backend isn't rolled back; the counts
+   are additive, so the previous site works with it.
+2. **By setting:** `TURNSTILE_FORM_MODES=waitlist=observe` (back to observing) or `TURNSTILE_MODE=off` (everything off),
+   then redeploy. A changed setting does nothing until a new deployment.
+
+Then check: the live page's markup shows the mode you expect (or no `turnstile` value for off), one normal submission is
+saved, and the baseline (§2) matches. No data changes either way; nothing to clean up.
+
+| What you see | What it means | What to do |
+|---|---|---|
+| `secret_rejected` | The secret isn't one Cloudflare knows, or a test key is in use | Enforcing: roll back first. Copy the secret again from the widget |
+| `wrong_host` | The token was solved on a host the form isn't served on | Compare the widget's hostnames with the staff panel's. Never widen the server's list to make it pass |
+| `wrong_action` | The token was made for another form | One is likely tampering; several mean the page and the action disagree |
+| `misconfigured` | Settings are incomplete | The build should have stopped it. The staff panel names the setting |
+| `no_token` rising | Content blockers, no JavaScript, or automation | In observe, compare with `trapped` before deciding |
+| `no_answer`, `cloudflare_error` | Cloudflare or the network | Check Cloudflare's status. Enforcing: refusals until it recovers |
+
 - `secret_rejected` or `misconfigured` in enforce refuses every submission: roll back first, then fix the keys.
 
 In enforce, a Cloudflare outage refuses submissions ("couldn't verify, try again"); the answers stay in the form.
 Observe never refuses. The Owner chose this on December 15, 2026: in enforce, a submission Cloudflare could not
 verify is refused, never let through, and the visitor keeps their answers to try again.
 
-### 4.6 The other public forms (second rollout, not done here)
+### 4.6 The other public forms
+
+`signUpForTexts` and `startFoundingClaim` are now built in (`texts`, `founding_claim`) and off. The rest are not in
+`TURNSTILE_FORMS`, so no setting, and no company, can switch them on.
 
 | Form | Where | What a bot can do today | Existing protection | Recommendation |
 |---|---|---|---|---|
-| `signUpForTexts` | A company's text sign-up page (link host) | Record SMS consent for numbers it doesn't own, which the company may then text | 10/visitor/h, 500/page/h, page must exist | **First of the second rollout.** Observe, then enforce. Hostname: the link host. Consent ownership still needs the STOP/HELP flow |
-| `startFoundingClaim` | `access.selestial.io/founding` | Start claims that hold founding places until they expire | Per-visitor and global hourly limits | Second. Observe first. Turnstile on the claim only, never on Clerk's sign-up that follows |
+| `signUpForTexts` | A company's text sign-up page (link host) | Record SMS consent for numbers it doesn't own, which the company may then text | 10/visitor/h, 500/page/h, page must exist | **Next, once the waitlist is settled.** Built, off. Add the link host to the widget, observe, then enforce. A passed check never shows the person owns the number; STOP and HELP are untouched |
+| `startFoundingClaim` | `access.selestial.io/founding` | Start claims that hold founding places until they expire | Per-visitor and global hourly limits | Built, off. Enrollment isn't open, so the form isn't shown. Observe first when it is. On the claim only, never on Clerk's sign-up that follows |
 | `startApplication` | A company's hiring page | Fill a company's applicant list | 8/visitor/h, 300/role/h | Only with the company's agreement (it is their applicants' friction). Observe only |
 | `startBooking` | A company's booking page | Start booking sessions | 12/visitor/h, 600/page/h | Defer. Real customers paying; turn on only if abuse is seen. Never on signing, payment return or unsubscribe |
 | Privacy, vulnerability, security review requests | `www` trust pages | Fill the trust queue | Per visitor, per email, global | Observe at most; never refuse a privacy request because a check failed |
@@ -203,6 +281,19 @@ its action, the widget in its form, and the same observe-then-enforce steps.
 
 ### 4.7 What was checked, and how
 
+Checked December 23, 2026:
+
+- **In a real browser, with Cloudflare's real script and Siteverify and its published test keys:**
+  `node tests/e2e/turnstile.mjs` (28 checks). It runs the real pages and server actions against Selestial's real backend
+  functions on an isolated in-memory backend; no email, text or production write is possible. The 15 observe checks also
+  ran against a production build (`--start`). This closes the December 14 "pending" item below, except for a deployed
+  preview.
+- **Mocked answers** (`src/lib/turnstile/turnstile.test.ts`, `src/app/waitlist/actions.test.ts`): host and action
+  mismatches, stale tokens and Cloudflare outages, which test keys can't produce.
+- **Not proven anywhere yet:** a real token from the production widget accepted on `www.selestial.io`.
+
+Checked December 14, 2026:
+
 - `npx vitest run src/lib/turnstile src/app/waitlist scripts/public-env.test.mjs`: settings, Siteverify outcomes,
   retries and idempotency key, action/host/age checks, log contents, and both actions: off never calls Cloudflare;
   observe saves whatever the check says; enforce refuses without a token or with a rejected one before Convex is
@@ -211,7 +302,37 @@ its action, the widget in its form, and the same observe-then-enforce steps.
   `challenges.cloudflare.com` was not reachable from the checking machine): the widget is rendered with the site key
   and the `waitlist` action, the token reaches the server action, enforce with Siteverify unreachable refuses with
   the message and keeps the answers, observe goes on to the backend, off loads no Cloudflare script.
-- **Pending:** a check against Cloudflare's real Siteverify with the test keys, and on a preview deployment.
+- **Pending:** a check against Cloudflare's real Siteverify with the test keys (done December 23, above), and on a
+  preview deployment.
+
+### 4.8 Deciding on enforcement
+
+**Not yet.** Recommend enforcing the waitlist only when all of these hold: this release is live; both waitlists have a
+passed check on `www.selestial.io` from the current deployment; at least a week of counts, with enough submissions to
+mean something; no open Turnstile incident; the refusals enforce would have made have been looked at; the Owner has seen
+the panel; and the rollback above is ready. Time passing with no submissions is not evidence.
+
+If real submissions stay rare, a **controlled test** (needs the Owner's approval first, because it writes to production):
+
+1. On `https://www.selestial.io/waitlist/expand`, then `/enterprise`, submit once in an ordinary browser with
+   `owner+turnstile-test@selestial.io` (any name before the `+`). That address, and only that pattern, saves a real
+   waitlist entry with **no email, no prospect and no follow-up**, and is counted as a test. Neither page sends an ad
+   conversion when someone joins.
+2. In the staff panel, check that the last passed check names `www.selestial.io` and the current commit. That proves the
+   site key and secret are a pair.
+3. Repeat once with a content blocker on: it should save, and count as `no token`.
+4. Clean up: `npx convex run waitlist:removeControlledTests` on the production backend. It deletes only those entries.
+
+**Release checklist** (Owner approves; previous values in brackets):
+
+- [ ] This branch merged, the production deployment ready, and its commit the one in the staff panel
+- [ ] Build log: "Turnstile: Cloudflare recognises the secret key"
+- [ ] `TURNSTILE_FORMS` = `waitlist` [`waitlist`], `TURNSTILE_MODE` = `observe` [`observe`]
+- [ ] `TURNSTILE_FORM_MODES` = `waitlist=enforce` [not set]
+- [ ] `TURNSTILE_HOSTNAMES`, `TURNSTILE_FORM_HOSTNAMES` [not set]; site and secret keys unchanged
+- [ ] Redeploy; both live pages show `"mode":"enforce"`; the baseline (§2) matches
+- [ ] For the first day, watch `not_submitted` and saved counts in the staff panel, and Operations
+- [ ] Roll back at once on `secret_rejected`, `misconfigured`, or refusals of people known to be real
 
 ## 5. AI Gateway: a development-only pilot
 
@@ -249,11 +370,12 @@ Nothing that names a company, person or case is added (no `cf-aig-metadata`, no 
 header and any `cf-aig-*` header from the caller are dropped, and `redirect: "error"` stops both keys from following
 a redirect. The pilot uses the provider endpoint, not the gateway's universal endpoint, so the gateway has no
 fallback of its own. The settings refuse the production backend by name (`PRODUCTION_DEPLOYMENTS`, custom domain
-included), any task but `retention.assessment`, and incomplete or malformed values; the reason never contains a value.
+included), any backend that can't be named (since December 23, 2026: before, an unidentified one was allowed), any task but `retention.assessment`, and incomplete or malformed values; the reason never contains a value.
 
 `npx convex run aiGatewayPilot:compare` (internal, development backend) runs the reader on three made-up messages,
 once direct and once through the gateway, with the OpenRouter stand-in off for both, and returns per message: the
 category each route read and whether it matched, milliseconds, attempts and statuses seen by the meter, token counts,
+the cost estimated from published rates,
 and the gateway's cache status (must never be `HIT`). No text is returned or logged. The calls belong to no company,
 so they are not written to `aiUsage`; the result carries the token counts.
 
@@ -273,9 +395,9 @@ so they are not written to `aiUsage`; the result carries the token counts.
    limiting, no guardrails, no DLP, no Bring-Your-Own-Keys (the provider key stays in Convex), no Unified Billing
    (its requests are always logged). Leave the gateway's own **Retry Requests** default off; the pilot's
    `cf-aig-max-attempts: 1` overrides it per request either way.
-2. **(Owner)** Create an API token with **AI Gateway: Run** only. AI Gateway permissions can't be limited to one
-   gateway: the token can use every gateway in the account, so keep the account's other gateways (if any) free of
-   stored provider keys, give the token a short expiry, and revoke it after the pilot. Never a Global API Key.
+2. **(Owner)** Create an API token with Run only, limited to this one gateway: Cloudflare now offers **Individual AI
+   Gateway Run** (checked December 23, 2026; on December 14 a token covered every gateway). Give it a short expiry and
+   revoke it after the pilot. Never a Global API Key.
 3. A developer sets the six values above on their own Convex deployment and runs the comparison.
 
 New gateways created after September 24, 2026 store logs under Workers Logs pricing; a pilot of a few dozen
@@ -283,11 +405,11 @@ requests stays far inside any free allowance, but the Owner should confirm the a
 
 ### 5.4 Checked, pending, and how to stop
 
-- `npx vitest run convex/lib/ai/gateway.test.ts` (10 tests, stand-in fetch, no network): settings and the production
+- `npx vitest run convex/lib/ai/gateway.test.ts` (11 tests, stand-in fetch, no network): settings and the production
   refusal; the rewrite and every header; other requests untouched and never given the gateway token; the same request
   body and answer direct and through the gateway, and the meter counting both; a gateway 503 with the stand-in set
   goes to OpenRouter without the gateway token; the comparison keeps no text and never uses the stand-in.
-- **Pending:** a real run against a gateway (needs steps 1–3), and reading the gateway's log to confirm no payload
+- **Pending, needs the Owner's approval because the calls are paid:** a real run against a gateway (needs steps 1–3), and reading the gateway's log to confirm no payload
   was stored and no cache entry was made.
 - To stop: unset `CF_AI_GATEWAY_ENABLED` (or any other value), revoke the token, delete the gateway. Nothing in
   production ever depended on it.
@@ -323,6 +445,11 @@ The difference is before the cost of building and running a second storage syste
 shared with everything else on the team, so the Convex column is a floor (`--no-included` prices without them).
 Current file storage and egress are not known here: read them from Convex dashboard › Team › Usage.
 
+Checked again December 23, 2026: both providers' prices are the ones above. R2 isn't enabled in the account, so a
+subscription started after January 1, 2027 pays $0.0185 from its first day. Actual photo volume and egress still aren't
+known here, so every figure stays an **assumption**. At the same assumptions Convex passes about $300 a month at 200
+companies and $457.56 at 300 (R2: about $96 and $144).
+
 ### 6.3 Recommendation
 
 **Keep photos in Convex. Don't build an R2 test now.** At today's likely volume the saving is tens of dollars a month,
@@ -331,7 +458,7 @@ scanner, the held-until-cleared rule, per-company access, erasure, backups, and 
 in the browser (as the Inbox already does) cuts storage and egress about five times on either platform, with no
 migration, but it changes how much detail the evidence keeps: that is a product decision for the Owner, not made here.
 
-Look again when Convex photo storage plus egress passes a few hundred dollars a month, or before a single large
+Look again when Convex photo storage plus egress passes **$300 a month** (about 5 TB stored and 1.3 TB served a month), or before a single large
 customer would multiply volume. If R2 is ever piloted, it must keep: a private bucket per environment; object keys
 generated by the server (opaque, never chosen by the caller or containing names); presigned PUT and GET only, short
 lived, from `<account>.r2.cloudflarestorage.com`; CORS limited to Selestial's own origins; a bucket-scoped R2 token,
@@ -347,7 +474,8 @@ files and every existing upload left where they are.
 | 2. Merge Turnstile with nothing set | None (off) | Review | Revert |
 | 3. Turnstile widget, preview in observe with test keys | Cloudflare widget created; preview settings | **Owner** | Delete widget; unset |
 | 4. Production observe on `waitlist` | Production settings, redeploy | **Owner** | Instant Rollback, or `TURNSTILE_MODE=off` + redeploy |
-| 5. Production enforce on `waitlist` | Production setting, redeploy | **Owner**, after a week of observe | Same |
+| 4b. Release the daily counts, the staff panel and the observe fixes | Site and backend deploy; no setting changes | **Owner** approves the merge | Instant Rollback |
+| 5. Production enforce on `waitlist` | `TURNSTILE_FORM_MODES`, redeploy | **Owner**, on the evidence in §4.8 | Same |
 | 6. Second rollout (§4.6), one form at a time | Per form | **Owner** | Same |
 | 7. AI Gateway pilot on a development backend | A gateway and a Run-only token in Cloudflare; settings on a dev backend | **Owner** creates; developer runs | Unset, revoke, delete |
 | — R2 | Not proposed (§6) | — | — |

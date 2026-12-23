@@ -68,6 +68,19 @@ describe("the waitlists", () => {
     ]);
   });
 
+  it("saves Selestial's own labelled test with no email and no prospect, and removes only those", async () => {
+    const t = start();
+    expect(await t.mutation(api.waitlist.join, answers({ email: "Owner+turnstile-test@selestial.io" }) as never)).toEqual({ status: "saved", already: false });
+    await settle(t);
+    expect(mockEmailOutbox).toHaveLength(0);
+    expect(await t.run((ctx) => ctx.db.query("prospects").collect())).toHaveLength(0);
+    await t.mutation(api.waitlist.join, answers({ email: "dana+turnstile-test@example.com", visitorKey: "visitor-2" }) as never);
+    await settle(t);
+    expect(mockEmailOutbox).toHaveLength(1);
+    expect(await t.mutation(internal.waitlist.removeControlledTests, {})).toEqual({ removed: 1 });
+    expect((await entries(t)).map((row) => row.email)).toEqual(["dana+turnstile-test@example.com"]);
+  });
+
   it("keeps waitlist consent apart from marketing and texts, which are only what the person chose", async () => {
     const t = start();
     await t.mutation(api.waitlist.join, answers({ sms: true }) as never);

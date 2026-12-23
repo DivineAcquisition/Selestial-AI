@@ -18,6 +18,8 @@ import { environment } from "../environment";
 import { isInternalCompany } from "../../intelligence/internal";
 import { parseFingerprint, WATCHED_KINDS } from "../failures";
 import { monthOf } from "../economics/governorStore";
+import { MISMATCH_ALERT_AT, MISMATCH_REASONS, SETTINGS_REASONS, VERIFIED_FORMS, type VerificationReason } from "../formVerification/words";
+import { dayOf } from "../tutorials/content";
 import { bpsText, centsText, microsToCents } from "../economics/margin";
 
 const MINUTE = 60 * 1000;
@@ -1433,6 +1435,69 @@ const usageCost: Detector = {
   },
 };
 
+// ── Turnstile on the public forms ─────────────────────────────────────────────────────────────────
+
+/**
+ * A Turnstile check that can't work as set up (convex/formVerification.ts): Cloudflare refuses the secret or the
+ * request, or tokens keep arriving for another form or host. One incident per form and reason, however many
+ * submissions show it. A refused secret closes at the form's next passed check; anything closes a day after its last sign.
+ */
+const VERIFICATION_WINDOW = DAY;
+const VERIFICATION_WORDS: Partial<Record<VerificationReason, string>> = {
+  secret_rejected: "Cloudflare refuses the Turnstile secret key",
+  bad_request: "Cloudflare refuses the Turnstile request",
+  misconfigured: "the Turnstile settings are incomplete",
+  wrong_action: "Turnstile tokens arrive for another form",
+  wrong_host: "Turnstile tokens arrive from another host",
+};
+
+const formVerification: Detector = {
+  check: "form_verification",
+  everyMinutes: 5,
+  async scan(ctx, now) {
+    const rows = await ctx.db
+      .query("formVerificationDays")
+      .withIndex("by_day_outcome", (q) => q.gte("day", dayOf(now - VERIFICATION_WINDOW)))
+      .take(2000);
+    const watched: readonly string[] = [...SETTINGS_REASONS, ...MISMATCH_REASONS];
+    return [...new Set(rows.filter((row) => watched.includes(row.reason)).map((row) => `${row.form}:${row.reason}`))].map((id) => ref("formVerification", id));
+  },
+  async evaluate(ctx, source, now) {
+    if (source.table !== "formVerification") return null;
+    const [form, reason] = source.id.split(":");
+    const known = VERIFIED_FORMS.find((name) => name === form);
+    if (!known) return null;
+    const rows = await ctx.db
+      .query("formVerificationDays")
+      .withIndex("by_form_day", (q) => q.eq("form", known).gte("day", dayOf(now - VERIFICATION_WINDOW)))
+      .take(2000);
+    const bad = rows.filter((row) => row.reason === reason && row.lastAt > now - VERIFICATION_WINDOW);
+    if (!bad.length) return null;
+    const seen = bad.reduce((sum, row) => sum + row.count, 0);
+    const last = Math.max(...bad.map((row) => row.lastAt));
+    const settings = (SETTINGS_REASONS as readonly string[]).includes(reason);
+    if (settings && rows.some((row) => row.outcome === "passed" && row.lastAt > last)) return null;
+    if (!settings && seen < MISMATCH_ALERT_AT) return null;
+    const refused = bad.some((row) => row.business === "not_submitted");
+    const words = VERIFICATION_WORDS[reason as VerificationReason] ?? reason;
+    return {
+      key: `form_verification_misconfigured:${form}:${reason}`,
+      kind: "form_verification_misconfigured",
+      area: "platform",
+      provider: "cloudflare",
+      severity: refused && settings ? "critical" : refused ? "high" : "medium",
+      state: "needs_staff",
+      title: `On the ${form.replace(/_/g, " ")} form, ${words}`,
+      impact: refused ? "Real people may be refused by this form right now. They are asked to try again and nothing they sent is saved." : "Submissions are still being saved. The check's results can't be trusted, so don't turn enforcement on.",
+      nextAction: refused ? "Roll the site back to the previous production deployment, or set TURNSTILE_MODE=off and redeploy. Then fix the setting (docs/website/03-cloudflare-rollout.md §4.5)." : "Check the Turnstile settings against the widget in Cloudflare (docs/website/03-cloudflare-rollout.md §4.5).",
+      diagnostics: `${reason}; ${seen} counted since ${dayOf(now - VERIFICATION_WINDOW)}; hosts ${[...new Set(bad.map((row) => row.host))].join(", ")}; site ${bad.find((row) => row.lastAt === last)?.deployment}`,
+      source,
+      since: Math.min(...bad.map((row) => row.lastAt)),
+      attempts: 0,
+    };
+  },
+};
+
 export const DETECTORS: readonly Detector[] = [
   agentWork,
   chatRuns,
@@ -1457,6 +1522,7 @@ export const DETECTORS: readonly Detector[] = [
   fileChecks,
   scheduledFunctions,
   usageCost,
+  formVerification,
 ];
 
 export function detectorFor(check: Check): Detector {

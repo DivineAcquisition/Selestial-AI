@@ -8,6 +8,7 @@ import { AGENTS_SECTION, CLAIM, FAQ, FINAL, FOUNDING_MONTHS, FOUNDING_PRICE, HER
 import { HolidayOffer } from "@/components/holiday/offer";
 import { holidayCopy, TRIAL_SIGNUP_PATH, type HolidayCopy } from "@/lib/holiday/content";
 import { ACCESS_BOOK_PATH, hostMap, hrefFor } from "@/lib/hosts";
+import type { TurnstileWidget } from "@/lib/turnstile/config";
 import { cn } from "@/lib/utils";
 
 import { AgentDesk } from "./agent-desk";
@@ -276,7 +277,7 @@ function Offer({ copy }: { copy: HolidayCopy | null }) {
   );
 }
 
-function Claim() {
+function Claim({ turnstile }: { turnstile: TurnstileWidget | null }) {
   return (
     <section id={CLAIM.id} aria-labelledby="claim-title" className={cn(gutter, "scroll-mt-20 border-t border-border bg-[#fbfaff] py-20 sm:py-28")}>
       <div className={cn(shell, "grid items-start gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-14")}>
@@ -292,7 +293,7 @@ function Claim() {
             </span>
           </p>
         </div>
-        <ClaimForm />
+        <ClaimForm turnstile={turnstile} />
       </div>
     </section>
   );
@@ -381,7 +382,7 @@ function Final({ copy }: { copy: HolidayCopy | null }) {
  * server) the action is the free trial: the offer card replaces the enrollment card and the claim form, and the
  * price lines, terms and questions say the trial's terms.
  */
-export function FoundingPage({ holiday = null }: { holiday?: Holiday }) {
+export function FoundingPage({ holiday = null, turnstile = null }: { holiday?: Holiday; turnstile?: TurnstileWidget | null }) {
   const copy = holiday ? holidayCopy(holiday.trialDays, holiday.endsAt) : null;
   return (
     <div className="site-headlines contents">
@@ -396,7 +397,7 @@ export function FoundingPage({ holiday = null }: { holiday?: Holiday }) {
         <Walkthrough />
         <Setup />
         <Offer copy={copy} />
-        {holiday ? null : <Claim />}
+        {holiday ? null : <Claim turnstile={turnstile} />}
         <Faq copy={copy} />
       </main>
       <Final copy={copy} />

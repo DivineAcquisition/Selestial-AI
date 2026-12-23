@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Missing, PageFrame } from "@/components/texting/legal-page";
 import { SignupForm } from "@/components/texting/signup-form";
 import { loadTextingPage } from "@/lib/texting/public";
+import { turnstileWidget } from "@/lib/turnstile/server";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ embed?: string }> };
 
@@ -16,7 +17,7 @@ export default async function Page({ params, searchParams }: Props) {
   const handle = (await params).handle.toLowerCase();
   const page = await loadTextingPage(handle, "signup");
   if (!page) return <Missing />;
-  const form = <SignupForm handle={handle} version={page.version} company={page.company.name} consent={page.body} marketing={page.marketing} links={page.links} />;
+  const form = <SignupForm handle={handle} version={page.version} company={page.company.name} consent={page.body} marketing={page.marketing} links={page.links} turnstile={turnstileWidget("texts")} />;
   if ((await searchParams).embed === "1") return <div className="bg-white p-4">{form}</div>;
   return (
     <PageFrame company={page.company}>

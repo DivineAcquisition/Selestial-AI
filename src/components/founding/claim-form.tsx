@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useId, useRef } from "react";
+import { startTransition, useActionState, useEffect, useId, useRef, useState } from "react";
 
 import { startFoundingClaim, type ClaimState } from "@/app/founding/actions";
+import { TurnstileNoScript, TurnstileNotice, useOneAtATime, useTurnstile } from "@/components/turnstile/turnstile";
 import { Button } from "@/components/ui/button";
 import { trackFounding } from "@/lib/founding/analytics";
 import { CLAIM, OFFER, STATUS } from "@/lib/founding/content";
+import { TOKEN_FIELD, type TurnstileWidget } from "@/lib/turnstile/config";
 import { cn } from "@/lib/utils";
 
 import { CURRENT_SOFTWARE, PRIORITIES, TEAM_SIZES } from "../../../convex/lib/founding/offer";
@@ -65,10 +67,15 @@ const ERRORS: Record<Exclude<ClaimState["status"], "idle">, string> = CLAIM.erro
  * tell us (name and work email come from sign-up, and an existing account just signs in). Submitting
  * saves the answers and goes straight on to sign-up; it is never presented as a finished founding signup.
  */
-export function ClaimForm() {
+export function ClaimForm({ turnstile = null }: { turnstile?: TurnstileWidget | null }) {
   const { view } = useFounding();
   const href = useFoundingHref();
   const [state, action, pending] = useActionState(startFoundingClaim, { status: "idle" } as ClaimState);
+  // Turnstile, only when the page says this form takes part (src/lib/turnstile/server.ts); on this claim and nothing after it.
+  const verifier = useTurnstile(turnstile);
+  const { reset: resetVerifier } = verifier;
+  const [checking, setChecking] = useState(false);
+  const oneAtATime = useOneAtATime();
   const formRef = useRef<HTMLFormElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const nameId = useId();
@@ -83,8 +90,10 @@ export function ClaimForm() {
   };
 
   useEffect(() => {
-    if (state.status !== "idle") errorRef.current?.focus();
-  }, [state]);
+    if (state.status === "idle") return;
+    errorRef.current?.focus();
+    resetVerifier();
+  }, [state, resetVerifier]);
 
   if (!view.canClaim) {
     const notice = view.state === "closed_full" ? STATUS.closedFull : view.state === "closed_deadline" || view.state === "closed" ? STATUS.closedDeadline : view.state === "unavailable" ? STATUS.unavailable : STATUS.notOpen;
@@ -107,10 +116,29 @@ export function ClaimForm() {
     <form
       ref={formRef}
       action={action}
-      onSubmit={() => {
+      onSubmit={(event) => {
         attribute();
-        trackFounding("founding_signup_started");
-      }} className="rounded-2xl border border-border bg-card p-5 shadow-[0_24px_60px_-36px_rgba(81,38,199,0.5)] sm:p-8">
+        if (!turnstile) {
+          trackFounding("founding_signup_started");
+          return;
+        }
+        // Sent by hand once checked, so a refused claim keeps its answers.
+        event.preventDefault();
+        if (pending) return;
+        const data = new FormData(event.currentTarget);
+        void oneAtATime(async () => {
+          setChecking(true);
+          const token = await verifier.token();
+          setChecking(false);
+          if (!token && turnstile.mode === "enforce") return;
+          if (token) data.set(TOKEN_FIELD, token);
+          trackFounding("founding_signup_started");
+          startTransition(() => action(data));
+        });
+      }}
+      aria-busy={pending || checking || undefined}
+      className="rounded-2xl border border-border bg-card p-5 shadow-[0_24px_60px_-36px_rgba(81,38,199,0.5)] sm:p-8">
+      <TurnstileNoScript widget={turnstile} />
       <ol className="mb-7 grid grid-cols-4 gap-2" aria-label="Claim steps">
         {CLAIM.stepsLabel.map((label, index) => (
           <li key={label} className="grid gap-1.5" aria-current={index === 0 ? "step" : undefined}>
@@ -139,12 +167,18 @@ export function ClaimForm() {
         <input type="hidden" name="utm_campaign" defaultValue="" />
       </div>
       <p ref={errorRef} tabIndex={-1} role="alert" className={cn("mt-5 text-sm font-medium text-destructive outline-none", state.status === "idle" && "sr-only")}>
-        {state.status !== "idle" ? ERRORS[state.status] : ""}
+        {state.status !== "idle" && !checking ? ERRORS[state.status] : ""}
       </p>
+      {turnstile ? (
+        <div className="mt-5 empty:hidden">
+          {verifier.slot}
+          <TurnstileNotice status={verifier.status} enforce={turnstile.mode === "enforce"} onRetry={() => formRef.current?.requestSubmit()} />
+        </div>
+      ) : null}
       <div className="mt-6 rounded-xl bg-[#f5f2ff] px-4 py-3 text-sm leading-relaxed text-strong ring-1 ring-[#6838ef]/15">{OFFER.payment}</div>
       <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <Button type="submit" variant="gradient" size="xl" loading={pending} className="h-12! w-full rounded-[10px]! px-6! text-[15px]! before:rounded-[9px]! sm:w-auto">
-          {pending ? CLAIM.sending : CLAIM.submit}
+        <Button type="submit" variant="gradient" size="xl" loading={pending || checking} className="h-12! w-full rounded-[10px]! px-6! text-[15px]! before:rounded-[9px]! sm:w-auto">
+          {pending || checking ? CLAIM.sending : CLAIM.submit}
         </Button>
         <p className="text-sm text-muted-foreground">
           {CLAIM.already}{" "}

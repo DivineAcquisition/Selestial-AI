@@ -7,6 +7,8 @@ import { ConvexError } from "convex/values";
 import { headers } from "next/headers";
 
 import { serverBackendUrl } from "@/lib/app/server-backend";
+import { VERIFY_MESSAGE } from "@/lib/turnstile/gate";
+import { checkTurnstile, recordTurnstile } from "@/lib/turnstile/server";
 
 import { api } from "../../../convex/_generated/api";
 
@@ -79,16 +81,30 @@ export async function unsubscribeFromBookingEmail(input: { token: string }): Pro
 /**
  * Someone agrees to a company's texts on its sign-up page. The page version they saw is sent with it, so
  * the permission is recorded against exactly that wording.
+ *
+ * Turnstile, when this form takes part (src/lib/turnstile/config.ts), is checked first: a refused check records no
+ * permission. A passed one says a person is likely there, never that the number is theirs. STOP and HELP are the
+ * texting side's own and never come through here.
  */
-export async function signUpForTexts(input: { handle: string; version: number; name: string; phone: string; texts: boolean; marketing: boolean }): Promise<{ ok: true; words: string } | { ok: false; why: string }> {
+export async function signUpForTexts(input: { handle: string; version: number; name: string; phone: string; texts: boolean; marketing: boolean; verification?: string }): Promise<{ ok: true; words: string } | { ok: false; why: string }> {
+  const gate = await checkTurnstile("texts", input.verification);
+  if (!gate.proceed) {
+    recordTurnstile("texts", gate, "not_submitted");
+    return { ok: false, why: gate.message ?? VERIFY_MESSAGE };
+  }
   const c = client();
-  if (!c) return { ok: false, why: "Sign-up isn't available right now. Please contact the business directly." };
+  if (!c) {
+    recordTurnstile("texts", gate, "not_saved");
+    return { ok: false, why: "Sign-up isn't available right now. Please contact the business directly." };
+  }
   try {
     const { key } = await visitor(c.secret);
     const result = await c.client.mutation(api.textingPublic.signup, { secret: c.secret, handle: input.handle.slice(0, 60), version: input.version, name: input.name.slice(0, 120), phone: input.phone.slice(0, 40), texts: input.texts === true, marketing: input.marketing === true, visitorKey: key });
+    recordTurnstile("texts", gate, "refused" in result ? "invalid" : "saved");
     if ("refused" in result) return { ok: false, why: result.refused };
     return { ok: true, words: result.words };
   } catch (error) {
+    recordTurnstile("texts", gate, "not_saved");
     return { ok: false, why: why(error) };
   }
 }

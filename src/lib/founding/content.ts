@@ -203,6 +203,7 @@ export const CLAIM = {
     closed: "Founding enrollment isn’t open right now, so this claim couldn’t start.",
     limited: "Too many attempts from this connection. Please try again in an hour.",
     failed: "That didn’t go through. Please try again in a moment.",
+    unverified: "We couldn’t verify your request. Your answers are still here. Please try again.",
     unconfigured: "Claims can’t be started from this site yet. Please try again soon.",
   },
 };
