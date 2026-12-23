@@ -31,7 +31,7 @@ edit lists the guide asks to leave out; run `python score.py feed` first.
 - The footage is enlarged and lightly sharpened. Nothing about Will is changed.
 - The $16K is right from the first frame, because that frame can become the thumbnail.
 - It follows [Meta's Reels ad guide](https://www.facebook.com/business/ads-guide/update/video/instagram-reels): 9:16, 1440x2560, and
-  14% at the top, 35% at the bottom and 6% at each side free of text and logos. `node safe.mjs` measures it, and `node safe.mjs words`
+  14% at the top, 35% at the bottom and 6% at each side free of text and logos. `node ../safe.mjs will-cole` measures it, and adding `words`
   measures the second cut.
 
 ## Files
@@ -46,4 +46,4 @@ edit lists the guide asks to leave out; run `python score.py feed` first.
 | `captions.py` | `captions.js` (on-screen words), `captions.vtt`, `captions-words.vtt` |
 | `stills.mjs`, `cover.mjs`, `render.mjs` | Contact sheets (`CUT=words` for the second cut), covers and the final render |
 
-Kokoro is Apache-2.0, Inter is OFL and Phosphor is MIT. The music and effects are original to this folder.
+Kokoro is Apache-2.0, Geist is OFL and Phosphor is MIT. The music and effects are original to this folder.

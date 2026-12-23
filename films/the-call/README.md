@@ -1,6 +1,6 @@
 # What happens on the call
 
-A 25-second vertical retargeting ad (1080x1920, 60 fps, narrated) for people who looked at the calendar and didn't book. One
+A 25-second vertical retargeting ad (1440x2560, 60 fps, narrated) for people who looked at the calendar and didn't book. One
 agenda card stays on screen while the call unfolds: what takes your time, what you'd hand off first and its rules, and what it
 takes to get started. The look and the timeline engine follow `films/hand-it-off`.
 
@@ -25,4 +25,4 @@ node render.mjs the-call.mp4
 node cover.mjs thumbnail.jpg
 ```
 
-Kokoro is Apache-2.0, Inter is OFL and Phosphor is MIT. The music and effects are original to this folder.
+Kokoro is Apache-2.0, Geist is OFL and Phosphor is MIT. The music and effects are original to this folder.

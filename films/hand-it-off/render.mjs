@@ -10,6 +10,8 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i < 0 ? d : Number(process.argv[i + 1]); };
 const out = process.argv[2], jobs = arg("jobs", 4), FPS = 60, draft = process.argv.includes("--draft");
 const here = (f) => fileURLToPath(new URL(f, import.meta.url));
+// 1440x2560 is what Meta's guide recommends for Reels ads; the page is laid out at 1080x1920. The clip below carries the scale too.
+const SCALE = draft ? 1 : 4 / 3;
 const F0 = Math.round(arg("from", 0) * FPS), F1 = Math.round(arg("to", 60) * FPS), SUB = draft ? 1 : 4;
 // Seconds where something crosses the frame quickly.
 const FAST = [[.3, 4.9], [5.1, 7.4], [7.4, 9], [11.4, 13.2], [14.9, 15.9], [19.2, 21.4], [21.5, 23.2], [23.6, 24.4], [27.5, 29.7], [31.2, 32.4], [33.5, 35.2], [39.5, 42.0], [42.3, 43], [45.4, 49.5], [51.5, 54], [55, 55.5]];
@@ -20,7 +22,7 @@ const queue = [...segs].sort((a, b) => (b.e - b.f) * b.s - (a.e - a.f) * a.s);
 const ff = (args, input) => new Promise((ok, no) => { const p = spawn("ffmpeg", ["-y", "-v", "error", ...args], { stdio: [input ? "pipe" : "ignore", "inherit", "inherit"] }); p.on("close", (c) => (c ? no(new Error("ffmpeg " + c)) : ok())); if (input) input(p.stdin); });
 async function worker() {
   const b = await chromium.launch({ args: ["--font-render-hinting=none", "--disable-lcd-text", "--force-color-profile=srgb"] });
-  const p = await b.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 }); p.on("pageerror", (e) => { throw e; });
+  const p = await b.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: SCALE }); p.on("pageerror", (e) => { throw e; });
   await p.goto("file://" + here("index.html")); await p.evaluate(() => window.ready); const cdp = await p.context().newCDPSession(p);
   for (let g; (g = queue.shift()); ) {
     let pipe; // Screenshots are full-range BT.601 JPEGs; the film is limited-range BT.709. Say so once, here, or whites turn grey.
@@ -29,7 +31,7 @@ async function worker() {
     const enc = ff(["-f", "image2pipe", "-c:v", "mjpeg", "-framerate", String(FPS * g.s), "-i", "-", ...vf, "-r", String(FPS), "-frames:v", String(g.e - g.f), "-c:v", "libx264", "-preset", "ultrafast", "-qp", "6", "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", join(dir, `${g.i}.mkv`)], (s) => (pipe = s));
     for (let f = g.f; f < g.e; f++) for (let s = 0; s < g.s; s++) {
       await p.evaluate((t) => { seek(t); }, f / FPS + s / (g.s * 2 * FPS));
-      const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 97, optimizeForSpeed: true }); shots++;
+      const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 97, optimizeForSpeed: true, clip: { x: 0, y: 0, width: 1080, height: 1920, scale: SCALE } }); shots++;
       if (!pipe.write(Buffer.from(data, "base64"))) await new Promise((r) => pipe.once("drain", r));
     }
     pipe.end(); await enc; done++;

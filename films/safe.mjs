@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Measures every piece of text and the logo against Meta's Reels margins (14% top, 35% bottom, 6% sides) five times a second.
-// Text on its way in or out, and the role cards under the closing words, are picture and are skipped. node safe.mjs [words]
+// Text on its way in or out, and the role cards under the closing words, are picture and are skipped. node safe.mjs <folder> [words]
 import { createRequire } from "node:module"; import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1080, height: 1920 } });
-await p.goto("file://" + fileURLToPath(new URL("index.html", import.meta.url)) + (process.argv[2] ? "?cut=words" : "")); await p.evaluate(() => window.ready);
+await p.goto("file://" + fileURLToPath(new URL(process.argv[2] + "/index.html", import.meta.url)) + (process.argv[3] ? "?cut=words" : "")); await p.evaluate(() => window.ready);
 const found = await p.evaluate(async () => {
   const S = { l: 64.8, r: 1015.2, t: 268.8, b: 1248 }, last = new Map(), out = new Map(); let n = 0, box = { l: 1e9, t: 1e9, r: 0, b: 0 };
   const walk = document.createTreeWalker(document.getElementById("stage"), NodeFilter.SHOW_TEXT), items = [];

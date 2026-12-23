@@ -2,7 +2,7 @@
 /** The ad thumbnail: one moment of the film. node cover.mjs <out.jpg> */
 import { createRequire } from "node:module"; import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright");
-const b = await chromium.launch({ args: ["--force-color-profile=srgb"] }), p = await b.newPage({ viewport: { width: 1080, height: 1920 } });
+const b = await chromium.launch({ args: ["--force-color-profile=srgb"] }), p = await b.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 4 / 3 });
 p.on("pageerror", (e) => { throw e; });
 await p.goto("file://" + fileURLToPath(new URL("index.html", import.meta.url))); await p.evaluate(() => window.ready);
 await p.evaluate(() => { seek(3.3); });

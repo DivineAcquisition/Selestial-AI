@@ -1,6 +1,6 @@
 # Hand it off
 
-A 60-second vertical ad (1080x1920, 60 fps, narrated) for Facebook and Instagram. Messages pile up on the owner of a cleaning
+A 60-second vertical ad (1440x2560, 60 fps, narrated) for Facebook and Instagram. Messages pile up on the owner of a cleaning
 company; four agents each take one; at the end four are handled and one needs the owner. It closes on "What would you hand off
 first?", the question the booked call answers.
 
@@ -45,4 +45,4 @@ node cover.mjs thumbnail.jpg
 
 ## Licences
 
-Kokoro is Apache-2.0, Inter is OFL and Phosphor is MIT. The music, effects and drawings are original to this folder.
+Kokoro is Apache-2.0, Geist is OFL and Phosphor is MIT. The music, effects and drawings are original to this folder.

@@ -3,7 +3,7 @@
    src/lib/campaign/ai-team.ts, and the 30-minute event in CAL_COM. It never says "you opened the calendar", which would make
    people feel watched. Everything that has to be read sits inside SAFE, clear of Facebook's interface. */
 const { set, to, from, hook, val, E: Ez, clamp, lerp } = TL;
-const DURATION = 25, W = 1080, H = 1920, CX = W / 2, SAFE = { l: 65, r: 1015, t: 268, b: 1248 };
+const DURATION = 25, W = 1080, H = 1920, CX = W / 2, SAFE = { l: 65, r: 1015, t: 271, b: 1248 };
 document.body.style.cssText = `width:${W}px;height:${H}px`; document.body.classList.add("reel");
 const stage = document.getElementById("stage");
 const icon = (n) => `<svg class="i" viewBox="0 0 256 256">${ICONS[n]}</svg>`;
@@ -98,14 +98,14 @@ const inkL = lockup("#5e30e0", "#211a35", stage); stage.insertBefore(inkL, panel
 const whiteBox = add(`<div class="layer"></div>`), whiteL = lockup("#fff", "#fff", whiteBox);
 hook((t) => { const q = (k) => val(panel, k, t), l = q("l"), a = q("t"); whiteBox.style.clipPath = `inset(${a}px ${W - l - q("w")}px ${H - a - q("h")}px ${l}px round ${q("rad")}px)`; });
 [inkL, whiteL].forEach((e) => {
-  set(e, { x: 864, y: 266, s: .43, o: 1 }); 
+  set(e, { x: 860, y: 269, s: .43, o: 1 }); 
   to(e, 18.9, .85, { x: CX - 177 * 1.16, y: 276, s: 1.16 }, "glide");
 });
 /* ---------- headlines ---------- */
 const ln = (a, g) => `<span class="ln"><span${g ? ' class="grad"' : ""}>${a}</span></span>`;
 /** white: for the violet; otherwise ink, for paper. still: already in place at t0. */
 function head(t0, t1, { eyebrow, lines, size, who, top = SAFE.t, white, still, centre, at = [.12, .25, .38], gap = 22 }) {
-  const el = add(`<div class="abs" style="left:${centre ? 0 : 64}px;${centre ? "right:0;text-align:center;" : ""}top:${top}px">${eyebrow ? `<div class="eyebrow"${white ? ' style="color:#fff"' : ""}>${who ? `<img src="${av(who)}" style="width:52px;height:52px;border-radius:50%">` : `<span class="tile"></span>`}<span>${eyebrow}</span></div>` : ""}<div class="h${white ? " white" : ""}" style="font-size:${size}px;margin-top:${gap}px">${lines}</div></div>`);
+  const el = add(`<div class="abs" style="left:${centre ? 0 : 66}px;${centre ? "right:0;text-align:center;" : ""}top:${top}px">${eyebrow ? `<div class="eyebrow"${white ? ' style="color:#fff"' : ""}>${who ? `<img src="${av(who)}" style="width:52px;height:52px;border-radius:50%">` : `<span class="tile"></span>`}<span>${eyebrow}</span></div>` : ""}<div class="h${white ? " white" : ""}" style="font-size:${size}px;margin-top:${gap}px">${lines}</div></div>`);
   if (eyebrow && !still) { const [ti, et] = $(".eyebrow", el).children; pop(ti, t0, .6, .1); enter(et, t0 + .08, { x: -26, y: 0, dur: .7 }); }
   set(el, { o: 1 });
   if (!still) $$(".ln > span", el).forEach((l, i) => from(l, t0 + at[i], .95, { y: size * 1.25 }, "expo"));
@@ -115,12 +115,12 @@ function head(t0, t1, { eyebrow, lines, size, who, top = SAFE.t, white, still, c
 
 /** A slow breath, so a held shot is never frozen. */
 const breathe = (el, a, b, ph = 0, k = 1) => hook((t) => { if (t >= a && t <= b) el.style.translate = `${(3 * k * Math.sin(t * .8 + ph)).toFixed(3)}px ${(5 * k * Math.sin(t * 1.05 + ph * 1.4)).toFixed(3)}px`; });
-const chip = (tone, words, ic, size = 27) => `<span class="chip ${tone}" style="font-size:${size}px;padding:${size * .4}px ${size * .72}px;border-radius:${size * .66}px;gap:${size * .35}px">${ic ? icon(ic) : ""}${words}</span>`;
+const chip = (tone, words, ic, size = 28) => `<span class="chip ${tone}" style="font-size:${size}px;padding:${size * .4}px ${size * .72}px;border-radius:${size * .66}px;gap:${size * .35}px">${ic ? icon(ic) : ""}${words}</span>`;
 
 /* ---------- the call: one card that stays on screen while its agenda moves on ---------- */
 const STEPS = [6, 10, 15], OUT = 18.6;
 const card = add(`<div class="win abs" style="left:75px;top:0;width:930px;height:486px;overflow:hidden;z-index:3">
-  <div style="display:flex;align-items:center;gap:22px;height:124px;padding:0 32px"><span style="width:80px;height:80px;border-radius:24px;background:linear-gradient(140deg,#a78cff,#6438ea 55%,#3c1fa8);display:grid;place-items:center;flex:none"><svg width="31" height="54" viewBox="0 0 58 100"><path fill="#fff" d="${LOGO.mark}"/></svg></span><div><b class="t1" style="font-size:38px">Your call with Malik</b><span class="t2" style="font-size:28px;margin-top:3px">Founder, Selestial</span></div><span style="margin-left:auto">${chip("violet", "30 minutes", "", 29)}</span></div>
+  <div style="display:flex;align-items:center;gap:22px;height:124px;padding:0 32px"><span style="width:80px;height:80px;border-radius:24px;background:linear-gradient(140deg,#a78cff,#6438ea 55%,#3c1fa8);display:grid;place-items:center;flex:none"><svg width="31" height="54" viewBox="0 0 58 100"><path fill="#fff" d="${LOGO.mark}"/></svg></span><div><b class="t1" style="font-size:40px">Your call with Malik</b><span class="t2" style="font-size:28px;margin-top:3px">Founder, Selestial</span></div><span style="margin-left:auto">${chip("violet", "30 minutes", "", 28)}</span></div>
   <div style="display:flex;gap:12px;padding:0 32px">${[0, 1, 2].map(() => `<i class="bar" style="flex:1;height:10px;border-radius:5px;background:#e9e4f8;overflow:hidden;display:block"><i style="display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#8b66ff,#5a2fdc);transform-origin:0 50%"></i></i>`).join("")}</div></div>`);
 set(card, { persp: 1800, o: 1, y: 752, rx: 0, r: 0 }); to(card, 5.98, .9, { y: 662 }, "expo"); to(card, OUT, .4, { y: 1900, r: 6 }, "in"); to(card, OUT + .4, .01, { o: 0 }, "linear"); breathe(card, 0, OUT, 1, .7); sweep(card, 3.4, "139,102,255", .22);
 $$(".bar > i", card).forEach((b, i) => { set(b, { sx: 0 }); to(b, STEPS[i] + .1, [3.8, 4.8, 3.4][i], { sx: 1 }, "linear"); });
@@ -128,26 +128,26 @@ $$(".bar > i", card).forEach((b, i) => { set(b, { sx: 0 }); to(b, STEPS[i] + .1,
 const page = (html, a, b) => { const el = add(`<div class="abs" style="left:32px;right:32px;top:158px;height:304px">${html}</div>`, card); set(el, { o: 1 }); hook((t) => { el.style.display = t >= a - .05 && t < b + .4 ? "" : "none"; }); if (b < OUT) leave(el, b, { x: -60, y: 0, dur: .3 }); return el; };
 
 /* ---------- 1 · 0–6 s: what this is ---------- */
-head(0, 5.62, { eyebrow: "What happens on the call", lines: ln("Thinking about") + ln("booking a call?") + ln("Here’s the plan.", 1), size: 116, gap: 14, still: true });
+head(0, 5.62, { eyebrow: "What happens on the call", lines: ln("Thinking about") + ln("booking a call?") + ln("Here’s the plan.", 1), size: 100, gap: 14, still: true });
 {
-  const p = page(`<div style="font-size:50px;font-weight:680;letter-spacing:-.04em;margin-top:30px;color:#16122a">Not a generic demo.</div><div style="font-size:37px;line-height:1.36;letter-spacing:-.026em;color:#55506a;margin-top:16px">We work through your company with you,<br>and map out your AI team.</div>`, 3.35, 5.72);
+  const p = page(`<div style="font-size:48px;font-weight:600;letter-spacing:-.05em;margin-top:30px;color:#16122a">Not a generic demo.</div><div style="font-size:36px;line-height:1.36;letter-spacing:-.035em;color:#55506a;margin-top:16px">We work through your company with you,<br>and map out your AI team.</div>`, 3.35, 5.72);
   enter(p.children[0], 3.5, { x: 70, y: 0, dur: .7 }); enter(p.children[1], 3.75, { x: 70, y: 0, dur: .7 });
-  const plan = page("What takes<br>your time|Your first<br>hand-off|Getting<br>started".split("|").map((w, i) => `<div class="pl abs" style="left:${i * 293}px;top:0;width:280px;height:298px;border-radius:28px;background:#f6f3fe;padding:30px 26px"><span style="display:grid;place-items:center;width:84px;height:84px;border-radius:50%;font-size:44px;font-weight:720;color:#fff;background:linear-gradient(140deg,#9b7bff,#5a2fdc)">${i + 1}</span><b style="display:block;font-size:40px;font-weight:650;letter-spacing:-.04em;line-height:1.16;margin-top:36px;white-space:nowrap">${w}</b></div>`).join(""), 0, 3.3);
+  const plan = page("What takes<br>your time|Your first<br>hand-off|Getting<br>started".split("|").map((w, i) => `<div class="pl abs" style="left:${i * 293}px;top:0;width:280px;height:298px;border-radius:28px;background:#f6f3fe;padding:30px 26px"><span style="display:grid;place-items:center;width:84px;height:84px;border-radius:50%;font-size:48px;font-weight:600;color:#fff;background:linear-gradient(140deg,#9b7bff,#5a2fdc)">${i + 1}</span><b style="display:block;font-size:40px;font-weight:600;letter-spacing:-.035em;line-height:1.16;margin-top:36px;white-space:nowrap">${w}</b></div>`).join(""), 0, 3.3);
   $$(".pl", plan).forEach((e, i) => { const a = 2.1 + i * .22; set(e, { s: 1, y: 0 }); to(e, a, .14, { s: 1.06, y: -8 }, "out"); to(e, a + .14, .5, { s: 1, y: 0 }, "pop"); sweep(e, a, "139,102,255", .3); });
 }
 
 /* ---------- 2 · 6–10 s: what takes your time ---------- */
-head(5.94, 9.62, { eyebrow: "First", lines: ln("What takes") + ln("your time?", 1), size: 122, gap: 14, at: [.05, .2] });
+head(5.94, 9.62, { eyebrow: "First", lines: ln("What takes") + ln("your time?", 1), size: 100, gap: 14, at: [.05, .2] });
 const JOBS = [["sales", "Price requests"], ["dispatch", "Call-outs"], ["customer-care", "Client messages"], ["recruiter", "Hiring"]];
 {
-  const p = page(JOBS.map(([id, w], i) => `<div class="job abs" style="left:${(i % 2) * 441}px;top:${Math.floor(i / 2) * 156}px;width:425px;height:142px;border-radius:28px;background:#f6f3fe;display:flex;align-items:center;gap:20px;padding:0 24px"><img src="${av(id)}" style="width:88px;height:88px;border-radius:50%"><b style="font-size:35px;font-weight:640;letter-spacing:-.035em;white-space:nowrap">${w}</b></div>`).join(""), 6, 9.7);
+  const p = page(JOBS.map(([id, w], i) => `<div class="job abs" style="left:${(i % 2) * 441}px;top:${Math.floor(i / 2) * 156}px;width:425px;height:142px;border-radius:28px;background:#f6f3fe;display:flex;align-items:center;gap:20px;padding:0 24px"><img src="${av(id)}" style="width:88px;height:88px;border-radius:50%"><b style="font-size:36px;font-weight:600;letter-spacing:-.035em;white-space:nowrap">${w}</b></div>`).join(""), 6, 9.7);
   $$(".job", p).forEach((j, i) => { pop(j, 6.35 + i * .22, .55, .6); const g = add(`<i class="abs" style="inset:0;border-radius:28px;border:5px solid #7c55f7"></i>`, j); set(g, { o: 0 }); if (i) { to(g, 7.5 + i * .3, .1, { o: 1 }, "linear"); to(g, 7.75 + i * .3, .15, { o: 0 }, "linear"); } else { to(g, 8.85, .12, { o: 1 }, "linear"); to(j, 8.85, .14, { s: 1.05 }, "out"); to(j, 9.0, .45, { s: 1 }, "pop"); } });
 }
 
 /* ---------- 3 · 10–15 s: what you hand off first, and the rules ---------- */
-head(9.94, 14.62, { eyebrow: "Then", lines: ln("What you’d") + ln("hand off first.", 1), size: 122, gap: 14, at: [.05, .2] });
+head(9.94, 14.62, { eyebrow: "Then", lines: ln("What you’d") + ln("hand off first.", 1), size: 100, gap: 14, at: [.05, .2] });
 {
-  const p = page([["Quote from your price list", "green", "On its own", "check"], ["Discount past your limit", "amber", "Asks you first", "hand-palm"]].map(([w, tone, c, ic]) => `<div class="rule" style="display:flex;align-items:center;height:142px;margin-bottom:14px;border-radius:28px;background:#f6f3fe;padding:0 28px;position:relative"><b style="font-size:36px;font-weight:620;letter-spacing:-.035em;white-space:nowrap">${w}</b><span class="chips">${chip(tone, c, ic, 28)}</span></div>`).join(""), 10, 14.7);
+  const p = page([["Quote from your price list", "green", "On its own", "check"], ["Discount past your limit", "amber", "Asks you first", "hand-palm"]].map(([w, tone, c, ic]) => `<div class="rule" style="display:flex;align-items:center;height:142px;margin-bottom:14px;border-radius:28px;background:#f6f3fe;padding:0 28px;position:relative"><b style="font-size:36px;font-weight:600;letter-spacing:-.035em;white-space:nowrap">${w}</b><span class="chips">${chip(tone, c, ic, 28)}</span></div>`).join(""), 10, 14.7);
   $$(".rule", p).forEach((r, i) => { const a = 10.4 + i * 1.5; enter(r, a, { x: 80, y: 0, dur: .7 }); const c = $(".chip", r); pop(c, a + .55, .55, .3); if (!i) burst(c, a + .62, undefined, 16, 120); sweep(r, a + .65, i ? "240,182,74" : "70,197,150", .28); });
 }
 // the four agents wait underneath; the one you would start with steps forward
@@ -160,16 +160,16 @@ JOBS.forEach(([id], i) => {
 });
 
 /* ---------- 4 · 15–19 s: getting started ---------- */
-head(14.94, 18.5, { eyebrow: "And", lines: ln("What it takes") + ln("to get started.", 1), size: 122, gap: 14, at: [.05, .2] });
+head(14.94, 18.5, { eyebrow: "And", lines: ln("What it takes") + ln("to get started.", 1), size: 100, gap: 14, at: [.05, .2] });
 {
-  const p = page(["What setup involves", "Moving over from other software", "Which plan fits, and what it costs"].map((w) => `<div class="it" style="display:flex;align-items:center;gap:22px;height:101px;font-size:38px;font-weight:600;letter-spacing:-.034em;border-bottom:1.5px solid #f0eef6;white-space:nowrap"><span class="tk" style="width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font-size:32px;color:#fff;background:linear-gradient(140deg,#9b7bff,#5a2fdc)">${icon("check")}</span><span>${w}</span></div>`).join(""), 15, 99);
+  const p = page(["What setup involves", "Moving over from other software", "Which plan fits, and what it costs"].map((w) => `<div class="it" style="display:flex;align-items:center;gap:22px;height:101px;font-size:40px;font-weight:600;letter-spacing:-.035em;border-bottom:1.5px solid #f0eef6;white-space:nowrap"><span class="tk" style="width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font-size:32px;color:#fff;background:linear-gradient(140deg,#9b7bff,#5a2fdc)">${icon("check")}</span><span>${w}</span></div>`).join(""), 15, 99);
   $$(".it", p).forEach((r, i) => { const a = 15.35 + i * .7; enter(r, a, { x: 60, y: 0, dur: .6 }); pop($(".tk", r), a + .12, .5, .2); });
 }
 
 /* ---------- 5 · 19–25 s: pick a time ---------- */
 {
-  const q = add(`<div class="h white abs" style="left:0;right:0;top:456px;text-align:center;font-size:136px">${ln("Pick a time") + ln("that suits you.")}</div>`); set(q, { o: 1 }); $$(".ln > span", q).forEach((l, i) => from(l, 19.12 + i * .13, 1.0, { y: 190 }, "expo"));
-  const c = add(`<div class="abs" style="left:0;right:0;top:812px;text-align:center;color:#fff"><b style="display:block;font-size:66px;font-weight:700;letter-spacing:-.045em;line-height:1.16">30 minutes with Malik.</b><span style="display:block;font-size:46px;font-weight:540;letter-spacing:-.035em;line-height:1.24;margin-top:14px">Bring the one job you’d<br>love to hand off.</span><span style="display:block;font-size:42px;font-weight:560;letter-spacing:-.03em;margin-top:26px;color:rgba(255,255,255,.82)">selestial.io</span></div>`), [a, b, u] = c.children; pop(a, 20.0, .7, .7); enter(b, 21.0, { y: 26, dur: .8 }); enter(u, 22.6, { y: 20, dur: .8 });
+  const q = add(`<div class="h white abs" style="left:0;right:0;top:456px;text-align:center;font-size:128px">${ln("Pick a time") + ln("that suits you.")}</div>`); set(q, { o: 1 }); $$(".ln > span", q).forEach((l, i) => from(l, 19.12 + i * .13, 1.0, { y: 190 }, "expo"));
+  const c = add(`<div class="abs" style="left:0;right:0;top:812px;text-align:center;color:#fff"><b style="display:block;font-size:64px;font-weight:600;letter-spacing:-.05em;line-height:1.16">30 minutes with Malik.</b><span style="display:block;font-size:48px;font-weight:500;letter-spacing:-.05em;line-height:1.24;margin-top:14px">Bring the one job you’d<br>love to hand off.</span><span style="display:block;font-size:40px;font-weight:500;letter-spacing:-.035em;margin-top:26px;color:rgba(255,255,255,.82)">selestial.io</span></div>`), [a, b, u] = c.children; pop(a, 20.0, .7, .7); enter(b, 21.0, { y: 26, dur: .8 }); enter(u, 22.6, { y: 20, dur: .8 });
   const role = (id, n, sub, ch, words, tone) => add(`<div class="role abs"><div class="hd g-${tone}"></div><div class="bd"><h3>${n}</h3><div class="t2">${sub}</div><span class="chip violet">${ch}</span><p>${words}</p></div><div class="tl"><img src="${av(id)}"></div></div>`);
   [["dispatch", "Dispatch", "Operations · your schedule", "Call-outs", "Offers open visits to your cleaners in your order.", "amber"], ["sales", "Sales", "Growth · your inquiries", "Quotes", "Answers inquiries and quotes from the prices you publish.", "violet"],
     ["customer-care", "Care", "Operations · your clients", "Client texts", "Answers clients from their visits, plans and invoices.", "blue"], ["recruiter", "Recruiter", "Team · your hiring", "Hiring", "Screens applicants and books interviews into your open times.", "green"]].forEach((d, i) => {
@@ -187,5 +187,5 @@ CAPTIONS.forEach((c) => {
 });
 window.DURATION = DURATION;
 window.seek = (t) => TL.render(t);
-window.ready = Promise.all([document.fonts.load("600 20px Inter"), ...[...document.images].map((i) => i.decode())]).then(() => TL.render(0));
+window.ready = Promise.all([document.fonts.load("600 20px Geist"), ...[...document.images].map((i) => i.decode())]).then(() => TL.render(0));
 if (location.hash === "#play") ready.then(() => { const s = performance.now(); (function f() { seek(((performance.now() - s) / 1000) % DURATION); requestAnimationFrame(f); })(); });

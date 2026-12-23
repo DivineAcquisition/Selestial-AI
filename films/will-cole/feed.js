@@ -121,7 +121,7 @@ function head(t0, t1, { eyebrow, lines, size, who, top = SAFE.t, white, still, c
 
 /** A slow breath, so a held shot is never frozen. */
 const breathe = (el, a, b, ph = 0, k = 1) => hook((t) => { if (t >= a && t <= b) el.style.translate = `${(3 * k * Math.sin(t * .8 + ph)).toFixed(3)}px ${(5 * k * Math.sin(t * 1.05 + ph * 1.4)).toFixed(3)}px`; });
-const chip = (tone, words, ic, size = 27) => `<span class="chip ${tone}" style="font-size:${size}px;padding:${size * .4}px ${size * .72}px;border-radius:${size * .66}px;gap:${size * .35}px">${ic ? icon(ic) : ""}${words}</span>`;
+const chip = (tone, words, ic, size = 28) => `<span class="chip ${tone}" style="font-size:${size}px;padding:${size * .4}px ${size * .72}px;border-radius:${size * .66}px;gap:${size * .35}px">${ic ? icon(ic) : ""}${words}</span>`;
 
 Z = X;
 /* ---------- Will: talking from the first frame ---------- */
@@ -139,21 +139,21 @@ const source = (t) => Math.min(10.72 + t - 9.42, 19);
     FRAME = `footage/${String(Math.floor(source(t) * 30 + 1e-4)).padStart(4, "0")}.jpg`;
   });
 }
-const pill = (words, y, size = 29) => add(`<div class="abs" style="left:0;right:0;top:${y}px;display:flex;justify-content:center;z-index:6"><span style="font-size:${size}px;line-height:1.28;font-weight:560;letter-spacing:-.015em;color:#fff;background:rgba(22,12,62,.8);padding:10px 24px 12px;border-radius:20px;text-align:center">${words}</span></div>`);
+const pill = (words, y, size = 32) => add(`<div class="abs" style="left:0;right:0;top:${y}px;display:flex;justify-content:center;z-index:6"><span style="font-size:${size}px;line-height:1.28;font-weight:500;letter-spacing:-.02em;color:#fff;background:rgba(22,12,62,.8);padding:10px 24px 12px;border-radius:20px;text-align:center">${words}</span></div>`);
 
 Z = 0;
 /* ---------- 1 · Will's own words ---------- */
-head(0, 7.93, { eyebrow: "In his own words", lines: ln("Hear it from a") + ln("cleaning company owner.", 1), size: 90, gap: 12, still: true });
+head(0, 7.93, { eyebrow: "In his own words", lines: ln("Hear it from a") + ln("cleaning company owner.", 1), size: 88, gap: 12, still: true });
 {
-  const id = add(`<div class="abs" style="left:76px;top:896px;color:#fff;z-index:4;text-shadow:0 2px 18px rgba(20,4,84,.6)"><b style="display:block;font-size:42px;font-weight:700;letter-spacing:-.04em">Will Cole</b><span style="font-size:31px;letter-spacing:-.02em;color:rgba(255,255,255,.92)">Owner, Mean Cleaning &amp; Restoration</span></div>`);
+  const id = add(`<div class="abs" style="left:76px;top:896px;color:#fff;z-index:4;text-shadow:0 2px 18px rgba(20,4,84,.6)"><b style="display:block;font-size:40px;font-weight:600;letter-spacing:-.035em">Will Cole</b><span style="font-size:32px;letter-spacing:-.035em;color:rgba(255,255,255,.92)">Owner, Mean Cleaning &amp; Restoration</span></div>`);
   set(id, { o: 1 }); leave(id, 7.93, { y: 0, dur: .25 }); // both are there from the first frame
-  const d = pill("Will is a client and business partner of Selestial’s founder.", 1222, 31); set(d, { o: 1 }); leave(d, 7.93, { y: 0, dur: .25 });
+  const d = pill("Will is a client and business partner of Selestial’s founder.", 1222, 32); set(d, { o: 1 }); leave(d, 7.93, { y: 0, dur: .25 });
 }
 Z = X + .75; // the last two scenes were timed for 17 and 23
 /* ---------- 3 · what Selestial is ---------- */
-head(16.94, 22.62, { eyebrow: "Meet Selestial", lines: ln("An AI team for") + ln("cleaning companies.", 1), size: 94, gap: 12, at: [.05, .2] });
+head(16.94, 22.62, { eyebrow: "Meet Selestial", lines: ln("An AI team for") + ln("cleaning companies.", 1), size: 88, gap: 12, at: [.05, .2] });
 [["sales", "Quote from your price list"], ["dispatch", "Find cover for a call-out"], ["customer-care", "Answer a client’s question"], ["recruiter", "Book an interview"]].forEach(([id, w], i) => {
-  const el = add(`<div class="win abs" style="left:75px;top:${382 + i * 178}px;width:930px;height:158px;display:flex;align-items:center;gap:26px;padding:0 32px;border-radius:40px"><img src="${av(id)}" style="width:112px;height:112px;border-radius:50%"><b style="font-size:40px;font-weight:620;letter-spacing:-.035em;white-space:nowrap">${w}</b><span class="chips">${chip("amber", "Asks you first", "hand-palm", 29)}${chip("green", "On its own", "check", 29)}</span></div>`), a = 17.3 + i * .22, [ask, own] = $$(".chip", el);
+  const el = add(`<div class="win abs" style="left:75px;top:${382 + i * 178}px;width:930px;height:158px;display:flex;align-items:center;gap:26px;padding:0 32px;border-radius:40px"><img src="${av(id)}" style="width:112px;height:112px;border-radius:50%"><b style="font-size:40px;font-weight:600;letter-spacing:-.035em;white-space:nowrap">${w}</b><span class="chips">${chip("amber", "Asks you first", "hand-palm", 28)}${chip("green", "On its own", "check", 28)}</span></div>`), a = 17.3 + i * .22, [ask, own] = $$(".chip", el);
   set(el, { persp: 1600, o: 0, y: 300, rx: -40 }); to(el, a, .12, { o: 1 }, "linear"); to(el, a, .9, { y: 0, rx: 0 }, "expo"); pop(ask, a + .45, .5, .3); set(own, { o: 0 });
   if (i < 2) { const f = 20.95 + i * .5; to(ask, f, .1, { o: 0 }, "linear"); pop(own, f + .04, .55, .3); sweep(el, f + .1, "70,197,150", .3); burst(own, f + .1, undefined, 16, 130); } // you choose, one action at a time
   to(el, 22.55 + i * .03, .4, { y: 1400, r: i % 2 ? 5 : -5 }, "in"); to(el, 22.98, .01, { o: 0 }, "linear"); breathe(el, 17, 23, i * .6, .6);
@@ -161,8 +161,8 @@ head(16.94, 22.62, { eyebrow: "Meet Selestial", lines: ln("An AI team for") + ln
 
 /* ---------- 4 · the question, and the call ---------- */
 {
-  const q = add(`<div class="h white abs" style="left:0;right:0;top:226px;text-align:center;font-size:136px">${ln("What would you") + ln("hand off first?")}</div>`); set(q, { o: 1 }); $$(".ln > span", q).forEach((l, i) => from(l, 23.12 + i * .13, 1.0, { y: 190 }, "expo"));
-  const c = add(`<div class="abs" style="left:0;right:0;top:560px;text-align:center;color:#fff"><b style="display:block;font-size:86px;font-weight:720;letter-spacing:-.05em;line-height:1.1">Book a call.</b><span style="display:block;font-size:50px;font-weight:540;letter-spacing:-.035em;margin-top:10px">We’ll map out your AI team.</span><span style="display:block;font-size:42px;font-weight:560;letter-spacing:-.03em;margin-top:26px;color:rgba(255,255,255,.82)">selestial.io</span></div>`), [a, b, u] = c.children; pop(a, 25.55, .7, .7); enter(b, 26.25, { y: 26, dur: .8 }); enter(u, 27.0, { y: 20, dur: .8 });
+  const q = add(`<div class="h white abs" style="left:0;right:0;top:226px;text-align:center;font-size:128px">${ln("What would you") + ln("hand off first?")}</div>`); set(q, { o: 1 }); $$(".ln > span", q).forEach((l, i) => from(l, 23.12 + i * .13, 1.0, { y: 190 }, "expo"));
+  const c = add(`<div class="abs" style="left:0;right:0;top:560px;text-align:center;color:#fff"><b style="display:block;font-size:88px;font-weight:600;letter-spacing:-.05em;line-height:1.1">Book a call.</b><span style="display:block;font-size:48px;font-weight:500;letter-spacing:-.05em;margin-top:10px">We’ll map out your AI team.</span><span style="display:block;font-size:40px;font-weight:500;letter-spacing:-.035em;margin-top:26px;color:rgba(255,255,255,.82)">selestial.io</span></div>`), [a, b, u] = c.children; pop(a, 25.55, .7, .7); enter(b, 26.25, { y: 26, dur: .8 }); enter(u, 27.0, { y: 20, dur: .8 });
   const role = (id, n, sub, ch, words, tone) => add(`<div class="role abs"><div class="hd g-${tone}"></div><div class="bd"><h3>${n}</h3><div class="t2">${sub}</div><span class="chip violet">${ch}</span><p>${words}</p></div><div class="tl"><img src="${av(id)}"></div></div>`);
   [["dispatch", "Dispatch", "Operations · your schedule", "Call-outs", "Offers open visits to your cleaners in your order.", "amber"], ["sales", "Sales", "Growth · your inquiries", "Quotes", "Answers inquiries and quotes from the prices you publish.", "violet"],
     ["customer-care", "Care", "Operations · your clients", "Client texts", "Answers clients from their visits, plans and invoices.", "blue"], ["recruiter", "Recruiter", "Team · your hiring", "Hiring", "Screens applicants and books interviews into your open times.", "green"]].forEach((d, i) => {
@@ -183,5 +183,5 @@ window.DURATION = DURATION;
 const will = $("#photo img");
 /** Draws one moment. Wait for it: the frame of Will has to be decoded before a picture is taken. */
 window.seek = async (t) => { TL.render(t); if (!will.src.endsWith(FRAME)) { will.src = FRAME; await will.decode(); } };
-window.ready = Promise.all([document.fonts.load("600 20px Inter"), ...[...document.images].map((i) => i.decode())]).then(() => seek(0));
+window.ready = Promise.all([document.fonts.load("600 20px Geist"), ...[...document.images].map((i) => i.decode())]).then(() => seek(0));
 if (location.hash === "#play") ready.then(() => { const s = performance.now(); (function f() { seek(((performance.now() - s) / 1000) % DURATION); requestAnimationFrame(f); })(); });
