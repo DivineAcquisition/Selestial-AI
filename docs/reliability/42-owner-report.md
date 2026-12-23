@@ -33,7 +33,7 @@ Check Cal.com itself for calls booked since December 9: anyone there is missing 
 | 2 | May this be merged, which also deploys it? | It waits | Everything above |
 | 3 | Set the same secret in Cal.com's webhook and `CAL_WEBHOOK_SECRET` | No booking arrives, merged or not | Every call booked on your site |
 | 4 | Keep `CONVEX_PROD_DEPLOY_KEY` in Claude's environment? | It stays; used here to read only | It can replace the live backend without the release checks, so a key for the test backend is safer |
-| 5 | Hunter: turned on in production on December 23 at your request (Free plan, 50 credits) | It stays on | Prospector finding new businesses. Nothing runs until a campaign is confirmed and started |
+| 5 | Hunter: turned on in production on December 23 at your request (Free plan, 50 credits) | It stays on | Prospector finding new businesses. Still blocked: the live rate card (`2026-12r`) has no price for any Prospector step, so its research waits for you to approve prices |
 | 6 | Telnyx has $16.15. Top it up, and read the account warning there | It runs down | All texting |
 | 7 | HighLevel's customer app: about 3,400 messages refused since December 15 | Nothing breaks today: no company is connected | The next company that connects HighLevel |
 
