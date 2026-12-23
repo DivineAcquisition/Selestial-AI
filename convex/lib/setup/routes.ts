@@ -40,7 +40,28 @@ const RULES: Rule[] = [
   // Drafts setup prepared, reviewed where they live.
   { path: "/app/services", family: true, kind: "review" },
   { path: "/app/agents/sales/booking-forms", family: true, kind: "review" },
+  { path: "/app/agents/sales", family: false, kind: "review" },
   { path: "/app/agents/sales/playbook", family: false, kind: "review" },
+  { path: "/app/agents/sales/pipeline", family: false, kind: "review" },
+  { path: "/app/agents/sales/new", family: false, kind: "records" },
+  // Every other agent's first draft and its decisions, where they live (lib/setup/registry.ts destinations). Before
+  // December 2026 these were missing, so opening one from setup sent the owner straight back.
+  { path: "/app/agents/recruiter", family: false, kind: "review" },
+  { path: "/app/agents/dispatch", family: false, kind: "review" },
+  { path: "/app/agents/retention", family: false, kind: "review" },
+  { path: "/app/agents/retention/playbook", family: false, kind: "review" },
+  { path: "/app/agents/retention/needs-attention", family: false, kind: "review" },
+  { path: "/app/agents/marketing", family: false, kind: "review" },
+  { path: "/app/agents/marketing/campaigns", family: true, kind: "review" },
+  { path: "/app/agents/prospector", family: false, kind: "review" },
+  { path: "/app/agents/prospector/strategy", family: false, kind: "review" },
+  { path: "/app/agents/customer-care", family: false, kind: "review" },
+  { path: "/app/agents/customer-care/care-setup", family: false, kind: "review" },
+  { path: "/app/agents/quality", family: false, kind: "review" },
+  { path: "/app/agents/quality/standards", family: false, kind: "review" },
+  // What each agent may do, and resuming one that is paused: named as a blocker's fix.
+  { path: "/app/settings/agents", family: false, kind: "review" },
+  { path: "/app/settings/messaging", family: false, kind: "texting" },
   { path: "/app/agreements", family: true, kind: "review" },
   { path: "/app/first-work", family: false, kind: "review" },
   // Approvals setup asks for.
