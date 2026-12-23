@@ -97,8 +97,8 @@ describe("first-service follow-through and recovery", () => {
     expect((await s.t.mutation(api.retentionCare.confirmCorrection, { token: confirmToken, answer: "resolved" })).ok).toBe(true);
     const closed = await s.detail(recovery._id);
     expect(closed.card).toMatchObject({ status: "closed", outcome: { code: "customer_confirmed", verified: true } });
-    // Every link of a closed case stops working.
-    expect((await s.t.query(api.retentionCare.view, { token: confirmToken }))?.state).toBe("revoked");
+    // Every link of a closed case stops working, and the customer who just answered is still thanked.
+    expect(await s.t.query(api.retentionCare.view, { token: confirmToken })).toMatchObject({ state: "revoked", answered: { describedIssue: false, reviewUrl: null } });
   }, 20_000);
 });
 

@@ -87,6 +87,7 @@ import { servicesTables } from "./lib/services/schema";
 import { tutorialTables } from "./lib/tutorials/schema";
 import { docsTables } from "./lib/docs/schema";
 import { searchVisibilityTables } from "./lib/searchVisibility/schema";
+import { formVerificationTables } from "./lib/formVerification/schema";
 import { noticeEventValidator, noticeFactsValidator } from "./lib/notify/catalog";
 import { notifyTables } from "./lib/notify/schema";
 import { quoTables } from "./lib/quo/schema";
@@ -1629,6 +1630,7 @@ export default defineSchema({
   ...tutorialTables,
   ...docsTables,
   ...searchVisibilityTables,
+  ...formVerificationTables,
   // ── Operations: incidents, their history, and when each monitoring check last ran (convex/lib/operations) ─
   ...operationsTables,
   // ── Admin Support Sessions: staff inside a company, for a reason and a time (convex/lib/support) ─────

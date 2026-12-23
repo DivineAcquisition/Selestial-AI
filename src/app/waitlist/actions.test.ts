@@ -15,7 +15,16 @@ vi.mock("convex/browser", () => ({
   },
 }));
 
+const afterwards: (() => Promise<void>)[] = [];
+vi.mock("next/server", () => ({ after: (work: () => Promise<void>) => afterwards.push(work) }));
+
 const { joinWaitlist } = await import("./actions");
+const { signUpForTexts } = await import("../b/actions");
+const { startFoundingClaim } = await import("../founding/actions");
+/** Runs what the server does once the visitor has been answered. */
+const settle = async () => {
+  for (const work of afterwards.splice(0)) await work();
+};
 const { requestEarlyAccess } = await import("../actions");
 
 const SITE = "0x4AAAAAAAB1cD2eF3gH4iJ5";
@@ -31,6 +40,7 @@ const assessment = { name: "Dana Rivera", email: "dana@example.com", company: "R
 
 let siteverify: ReturnType<typeof vi.fn>;
 beforeEach(() => {
+  afterwards.length = 0;
   mutation.mockReset();
   mutation.mockResolvedValue({ status: "saved", already: false });
   siteverify = vi.fn(async () => Response.json({ success: true, action: "waitlist", hostname: "www.selestial.io", challenge_ts: new Date().toISOString(), "error-codes": [] }));
@@ -114,6 +124,87 @@ describe("the waitlist action with Turnstile", () => {
     vi.stubEnv("NEXT_PUBLIC_CONVEX_URL", "https://stoic-gazelle-731.convex.cloud");
     expect(await joinWaitlist({ status: "idle" }, form(waitlist))).toMatchObject({ status: "error" });
     expect(mutation).not.toHaveBeenCalled();
+  });
+});
+
+describe("counting what happened", () => {
+  const counted = () => mutation.mock.calls.map((call) => call[1] as Record<string, unknown>).filter((args) => "outcome" in args);
+  beforeEach(() => {
+    vi.stubEnv("TURNSTILE_MODE", "observe");
+    vi.stubEnv("TURNSTILE_FORMS", "waitlist");
+  });
+
+  it("counts after the visitor is answered: fixed words only, nothing they typed", async () => {
+    await joinWaitlist({ status: "idle" }, form({ ...waitlist, turnstileToken: "tok-123" }));
+    expect(counted()).toHaveLength(0);
+    await settle();
+    expect(counted()).toEqual([{ secret: "a-long-shared-secret-for-tests-only", form: "waitlist", mode: "observe", outcome: "passed", reason: "ok", business: "saved", sample: "live", host: "other", ms: expect.any(Number), deployment: "local" }]);
+    const everything = JSON.stringify(counted()) + JSON.stringify(vi.mocked(console.info).mock.calls);
+    for (const typed of ["dana@example.com", "Dana", "Rivera", "tok-123", "203.0.113.9", SECRET]) expect(everything).not.toContain(typed);
+  });
+
+  it("tells a save, a repeat, a refusal, a failure and automation apart", async () => {
+    const cases = [
+      [async () => ({ status: "saved", already: true }), {}, "updated"],
+      [async () => ({ status: "invalid", problem: "x" }), {}, "invalid"],
+      [async () => ({ status: "limited" }), {}, "limited"],
+      [async () => Promise.reject(new Error("down")), {}, "not_saved"],
+      [async () => ({ status: "saved", already: false }), { fax: "spam" }, "trapped"],
+    ] as const;
+    for (const [answer, extra, business] of cases) {
+      mutation.mockReset();
+      mutation.mockImplementationOnce(answer);
+      const state = await joinWaitlist({ status: "idle" }, form({ ...waitlist, ...extra, turnstileToken: "tok" }));
+      if (business === "not_saved") expect(state).toMatchObject({ status: "error" });
+      const line = JSON.parse(String(vi.mocked(console.info).mock.lastCall![0]));
+      expect(line.business).toBe(business);
+    }
+  });
+
+  it("a lost count never costs the lead, and says only that a count was lost", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mutation.mockResolvedValueOnce({ status: "saved", already: false }).mockRejectedValueOnce(new Error("backend down: dana@example.com"));
+    expect(await joinWaitlist({ status: "idle" }, form(waitlist))).toMatchObject({ status: "done" });
+    await settle();
+    expect(JSON.parse(String(warn.mock.calls[0][0]))).toEqual({ event: "turnstile_count_failed", id: expect.any(String), form: "waitlist" });
+  });
+
+  it("counts Selestial's own labelled test apart", async () => {
+    await joinWaitlist({ status: "idle" }, form({ ...waitlist, email: "owner+turnstile-test@selestial.io" }));
+    await settle();
+    expect(counted()[0]).toMatchObject({ sample: "test" });
+  });
+});
+
+describe("the text sign-up and founding claim", () => {
+  const signup = { handle: "rivera", version: 1, name: "Dana", phone: "5125550142", texts: true, marketing: false };
+  const claim = { companyName: "Rivera Cleaning", currentSoftware: "none", teamSize: "1_4", priority: "leads" };
+  beforeEach(() => {
+    vi.stubEnv("LINK_ORIGIN", "https://link.selestial.io");
+    vi.stubEnv("FOUNDING_ORIGIN", "https://access.selestial.io");
+  });
+
+  it("stay off while only the waitlist takes part, even enforced", async () => {
+    vi.stubEnv("TURNSTILE_MODE", "enforce");
+    vi.stubEnv("TURNSTILE_FORMS", "waitlist");
+    mutation.mockResolvedValueOnce({ ok: true, words: "Thanks" }).mockResolvedValueOnce({ status: "closed" });
+    expect(await signUpForTexts(signup)).toEqual({ ok: true, words: "Thanks" });
+    expect(await startFoundingClaim({ status: "idle" }, form(claim))).toEqual({ status: "closed" });
+    expect(siteverify).not.toHaveBeenCalled();
+  });
+
+  it("enforce: without a passed check, no permission is recorded and no claim is started", async () => {
+    vi.stubEnv("TURNSTILE_MODE", "enforce");
+    vi.stubEnv("TURNSTILE_FORMS", "texts,founding_claim");
+    expect(await signUpForTexts(signup)).toMatchObject({ ok: false, why: expect.stringContaining("Your answers are still here") });
+    // A token solved for the waitlist on the main site is not one for this form.
+    expect(await signUpForTexts({ ...signup, verification: "tok" })).toMatchObject({ ok: false });
+    expect(await startFoundingClaim({ status: "idle" }, form(claim))).toEqual({ status: "unverified" });
+    expect(mutation).not.toHaveBeenCalled();
+    siteverify.mockResolvedValue(Response.json({ success: true, action: "texts", hostname: "link.selestial.io", challenge_ts: new Date().toISOString() }));
+    mutation.mockResolvedValueOnce({ ok: true, words: "Thanks" });
+    expect(await signUpForTexts({ ...signup, verification: "tok" })).toEqual({ ok: true, words: "Thanks" });
+    expect(JSON.stringify(mutation.mock.calls[0][1])).not.toContain("tok");
   });
 });
 

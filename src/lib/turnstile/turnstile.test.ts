@@ -1,8 +1,9 @@
 /** Turnstile's settings, the Siteverify check and the decision at the form boundary (docs/website/03-cloudflare-rollout.md). */
 import { describe, expect, it, vi } from "vitest";
 
-import { assertTurnstileBuild, formMode, TEST_SECRET_KEYS, TEST_SITE_KEYS, turnstileConfig, widgetFor } from "./config";
-import { gateLog, turnstileGate, VERIFY_MESSAGE } from "./gate";
+import { assertTurnstileBuild, formMode, TURNSTILE_FORMS, TEST_SECRET_KEYS, TEST_SITE_KEYS, turnstileConfig, widgetFor } from "./config";
+import { VERIFICATION_OUTCOMES, VERIFICATION_REASONS, VERIFIED_FORMS } from "../../../convex/lib/formVerification/words";
+import { approvedHost, gateLog, turnstileGate, VERIFY_MESSAGE } from "./gate";
 import { MAX_TOKEN_LENGTH, SITEVERIFY_URL, verifyTurnstile } from "./verify";
 
 const SITE = "0x4AAAAAAAB1cD2eF3gH4iJ5"; // shaped like a real site key; not one
@@ -85,6 +86,69 @@ describe("Turnstile settings", () => {
   });
 });
 
+describe("each form's own mode and host", () => {
+  const HOSTS = { LINK_ORIGIN: "https://link.selestial.io", FOUNDING_ORIGIN: "https://access.selestial.io" };
+  const mixed = { ...LIVE, ...HOSTS, TURNSTILE_MODE: "observe", TURNSTILE_FORMS: "waitlist,texts" };
+
+  it("keeps the one global mode for every listed form when no form has its own", () => {
+    const config = turnstileConfig({ ...mixed, TURNSTILE_MODE: "enforce" });
+    expect(config.problems).toEqual([]);
+    expect(TURNSTILE_FORMS.map((form) => formMode(config, form))).toEqual(["enforce", "off", "enforce", "off"]);
+  });
+
+  it("enforces one form while another only observes, and never touches a form nobody listed", async () => {
+    const config = turnstileConfig({ ...mixed, TURNSTILE_FORM_MODES: "waitlist=enforce" });
+    expect(config.problems).toEqual([]);
+    expect(TURNSTILE_FORMS.map((form) => formMode(config, form))).toEqual(["enforce", "off", "observe", "off"]);
+    expect(await turnstileGate({ config, form: "waitlist", token: undefined })).toMatchObject({ proceed: false, mode: "enforce" });
+    expect(await turnstileGate({ config, form: "texts", token: undefined })).toMatchObject({ proceed: true, mode: "observe", outcome: "missing" });
+    expect(await turnstileGate({ config, form: "founding_claim", token: undefined })).toMatchObject({ proceed: true, mode: "off" });
+  });
+
+  it("turns everything off with TURNSTILE_MODE=off alone, whatever the per-form settings say", () => {
+    const env = { ...mixed, TURNSTILE_MODE: "off", TURNSTILE_FORM_MODES: "waitlist=enforce" };
+    expect(TURNSTILE_FORMS.map((form) => formMode(turnstileConfig(env), form))).toEqual(["off", "off", "off", "off"]);
+    expect(() => assertTurnstileBuild(env)).not.toThrow();
+  });
+
+  it("accepts a form's token only from the host that serves it", async () => {
+    const config = turnstileConfig({ ...mixed, TURNSTILE_FORMS: "waitlist,texts,founding_claim", TURNSTILE_MODE: "enforce" });
+    expect(config.formHostnames).toMatchObject({ waitlist: ["www.selestial.io"], texts: ["link.selestial.io"], founding_claim: ["access.selestial.io"] });
+    const texts = (hostname: string) => turnstileGate({ config, form: "texts", token: "tok", fetchImpl: siteverify(pass({ action: "texts", hostname })).fetchImpl, now: () => NOW });
+    expect(await texts("link.selestial.io")).toMatchObject({ proceed: true, outcome: "passed" });
+    expect(await texts("www.selestial.io")).toMatchObject({ proceed: false, reason: "wrong_host" });
+    expect(await texts("customer.example")).toMatchObject({ proceed: false, reason: "wrong_host" });
+    expect(approvedHost(config, "texts", "link.selestial.io:443")).toBe("link.selestial.io");
+    expect(approvedHost(config, "texts", "customer.example")).toBe("other");
+  });
+
+  it("refuses unknown, repeated, malformed and unsafe settings, without repeating a pasted key", () => {
+    for (const [env, words] of [
+      [{ TURNSTILE_FORM_MODES: "booking=observe" }, /can't take part: booking/],
+      [{ TURNSTILE_FORM_MODES: "application=observe" }, /can't take part: application/],
+      [{ TURNSTILE_FORM_MODES: "waitlist=enforce,waitlist=observe" }, /more than once/],
+      [{ TURNSTILE_FORM_MODES: "waitlist" }, /isn't form=value/],
+      [{ TURNSTILE_FORM_MODES: "waitlist=strict" }, /a mode that is not one of/],
+      [{ TURNSTILE_FORM_MODES: "founding_claim=enforce" }, /TURNSTILE_FORMS doesn't list/],
+      [{ TURNSTILE_FORM_MODES: "waitlist=enforce", TURNSTILE_MODE: "" }, /TURNSTILE_MODE is not/],
+      [{ TURNSTILE_FORM_HOSTNAMES: "texts=*.selestial.io" }, /no wildcards/],
+      [{ TURNSTILE_FORM_HOSTNAMES: "texts=www.selestial.io" }, /the public host, which doesn't serve it/],
+      [{ LINK_ORIGIN: "" }, /check texts tokens against: set LINK_ORIGIN/],
+      [{ TURNSTILE_HOSTNAMES: "www.selestial.io,selestial-git-x.vercel.app" }, /preview or local host/],
+      [{ TURNSTILE_FORM_HOSTNAMES: "texts=localhost.test" }, /preview or local host/],
+    ] as const) {
+      expect(turnstileConfig({ ...mixed, ...env }).problems.join(" "), JSON.stringify(env)).toMatch(words);
+    }
+    for (const env of [{ TURNSTILE_FORMS: SECRET }, { TURNSTILE_FORM_MODES: `${SECRET}=observe` }]) expect(turnstileConfig({ ...mixed, ...env }).problems.join(" ")).not.toContain(SECRET);
+  });
+
+  it("uses the same words as the backend's counts", () => {
+    expect([...VERIFIED_FORMS]).toEqual([...TURNSTILE_FORMS]);
+    expect(new Set(VERIFICATION_OUTCOMES).size).toBe(VERIFICATION_OUTCOMES.length);
+    expect(VERIFICATION_REASONS).toContain("secret_rejected");
+  });
+});
+
 describe("Siteverify", () => {
   const base = { form: "waitlist" as const, secret: SECRET, hostnames: ["www.selestial.io"], testKeys: false, now: () => NOW, newKey: () => "key-1" };
 
@@ -112,6 +176,11 @@ describe("Siteverify", () => {
       [pass({ action: undefined }), "rejected", "wrong_action"],
       [{ success: false, "error-codes": ["timeout-or-duplicate"] }, "expired", "expired_or_used"],
       [pass({ challenge_ts: new Date(NOW - 301_000).toISOString() }), "expired", "stale"],
+      [pass({ challenge_ts: new Date(NOW + 3_600_000).toISOString() }), "expired", "stale"],
+      [pass({ challenge_ts: "yesterday" }), "expired", "stale"],
+      [{ success: "true", action: "waitlist", hostname: "www.selestial.io" }, "rejected", "invalid_token"],
+      // Cloudflare's own mark on an answer made with its test keys.
+      [pass({ metadata: { result_with_testing_key: true } }), "unavailable", "secret_rejected"],
     ];
     for (const [answer, outcome, reason] of cases) {
       const { fetchImpl } = siteverify(answer);
@@ -199,8 +268,8 @@ describe("the decision at the form's boundary", () => {
 
   it("logs counts only: no token, secret, address or answer", async () => {
     const gate = await turnstileGate({ config: config("enforce"), form: "waitlist", token: "secret-token-value", remoteIp: "203.0.113.9", fetchImpl: siteverify(pass()).fetchImpl, now: () => NOW });
-    const line = JSON.stringify(gateLog({ form: "waitlist", gate, business: "saved", environment: "production" }));
-    expect(JSON.parse(line)).toEqual({ event: "turnstile", environment: "production", form: "waitlist", mode: "enforce", outcome: "passed", reason: "ok", proceeded: true, business: "saved" });
+    const line = JSON.stringify(gateLog({ form: "waitlist", gate: { ...gate, id: "1f0c2d3e-aaaa", host: "www.selestial.io", ms: 120 }, business: "saved", sample: "live", environment: "production", deployment: "7e879f8" }));
+    expect(JSON.parse(line)).toEqual({ event: "turnstile", id: "1f0c2d3e-aaaa", environment: "production", deployment: "7e879f8", host: "www.selestial.io", sample: "live", ms: 120, form: "waitlist", mode: "enforce", outcome: "passed", reason: "ok", proceeded: true, business: "saved" });
     for (const secret of ["secret-token-value", "203.0.113.9", SECRET]) expect(line).not.toContain(secret);
   });
 });

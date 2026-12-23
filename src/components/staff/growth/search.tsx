@@ -22,6 +22,7 @@ import { PageHeader, Panel } from "@/components/app/shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState, FilterTabs, ListSkeleton, StatTile, formatWhen } from "@/components/staff/ui";
+import { FormVerification } from "@/components/staff/growth/form-verification";
 import type { Crawler } from "@/lib/seo/crawlers";
 
 import { api } from "../../../../convex/_generated/api";
@@ -376,6 +377,7 @@ export function GrowthSearch({ policy, origin }: { policy: CrawlerPolicy; origin
               The audit of {formatWhen(lastFailed.requestedAt)} stopped: {lastFailed.error ?? "no reason recorded"}.
             </p>
           ) : null}
+          <FormVerification />
           <Limits />
           <Policy policy={policy} latest={lastDone} />
           <Referrals data={data} />

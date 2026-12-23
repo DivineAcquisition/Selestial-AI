@@ -64,6 +64,23 @@ async function contact(ctx: QueryCtx | MutationCtx, company: Doc<"companies">) {
   return { name: profile.messaging.senderName ?? company.name, phone: profile.identity.supportPhone ?? null, email: profile.identity.supportEmail ?? null, timezone: company.timezone };
 }
 
+/** What the customer already told the company through a feedback, issue or correction link, or null when nothing yet. */
+async function answerThrough(ctx: QueryCtx, link: Doc<"retentionLinks">): Promise<{ describedIssue: boolean } | null> {
+  if (link.purpose === "feedback" || link.purpose === "issue") {
+    const given = await ctx.db
+      .query("retentionFeedback")
+      .withIndex("by_company_link", (q) => q.eq("companyId", link.companyId).eq("linkId", link._id))
+      .first();
+    const reported = link.purpose === "issue" && link.lastAction === "describe_issue";
+    return given || reported ? { describedIssue: given?.issue !== undefined || reported } : null;
+  }
+  if (link.purpose === "confirm" && link.lastAction === "confirm_correction") {
+    const row = link.caseId ? await ctx.db.get(link.caseId) : null;
+    return { describedIssue: row?.verification?.customerAnswer?.answer === "not_resolved" };
+  }
+  return null;
+}
+
 const STATUS_WORDS = {
   scheduled: "Scheduled. Your crew arrives in the window above.",
   underway: "Your crew has arrived and is working.",
@@ -129,7 +146,13 @@ export const view = salesLinkQuery({
     const state = careLinkState(link, now);
     const who = await contact(ctx, company);
     // A closed link shows who to ask, and nothing about the customer, the property or the service.
-    if (state !== "active" || company.suspendedAt) return { state: state === "active" ? ("revoked" as const) : state, purpose: link.purpose, company: who };
+    if (state !== "active" || company.suspendedAt) {
+      const closed = { state: state === "active" ? ("revoked" as const) : state, purpose: link.purpose, company: who };
+      // A good answer closes its case at once, and the case closes the link while the customer is still reading the page.
+      // They are thanked, with the same review invitation as everyone, not told that nothing was changed.
+      const answer = company.suspendedAt ? null : await answerThrough(ctx, link);
+      return answer ? { ...closed, answered: { ...answer, reviewUrl: link.purpose === "confirm" ? null : await reviewLinkFor(ctx, company) } } : closed;
+    }
     const customer = await ctx.db.get(link.customerId);
     if (!customer) return null;
     const tz = company.timezone;
@@ -175,12 +198,8 @@ export const view = salesLinkQuery({
       return { ...page, visit };
     }
     if (link.purpose === "feedback" || link.purpose === "issue") {
-      const given = await ctx.db
-        .query("retentionFeedback")
-        .withIndex("by_company_link", (q) => q.eq("companyId", company._id).eq("linkId", link._id))
-        .first();
-      const reported = link.purpose === "issue" && link.lastAction === "describe_issue";
-      return { ...page, feedback: { submitted: given !== null || reported, describedIssue: given?.issue !== undefined || reported, crewKnown: job !== null } };
+      const answer = await answerThrough(ctx, link);
+      return { ...page, feedback: { submitted: answer !== null, describedIssue: answer?.describedIssue ?? false, crewKnown: job !== null } };
     }
     if (link.purpose === "remedy") {
       const action = link.actionId ? await ctx.db.get(link.actionId) : null;

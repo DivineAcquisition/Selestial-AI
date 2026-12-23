@@ -61,6 +61,7 @@ export const CHECKS = [
   "file_checks",
   "scheduled_functions",
   "usage_cost",
+  "form_verification",
 ] as const;
 export type Check = (typeof CHECKS)[number];
 export const checkValidator = literals(CHECKS);
@@ -133,6 +134,8 @@ export const KINDS = [
   "file_check_stuck",
   // Background work (scheduled Convex functions) failing again and again (section 32).
   "scheduled_function_failing",
+  // Turnstile on Selestial's public forms, set up wrongly (convex/formVerification.ts).
+  "form_verification_misconfigured",
   // Grouped: one provider failing for several companies at once.
   "provider_outage",
 ] as const;
@@ -191,6 +194,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   file_check_held: "Upload held: its check didn't finish",
   file_check_stuck: "Upload check never ran",
   scheduled_function_failing: "Background task failing repeatedly",
+  form_verification_misconfigured: "Public form check set up wrongly",
   provider_outage: "Provider failing for several companies",
 };
 
