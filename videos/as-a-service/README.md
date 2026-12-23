@@ -1,5 +1,7 @@
 # Your office, as a service
 
+**Rejected by the owner on December 23, 2026: it left the brand’s look. Don’t publish it.**
+
 A 36-second narrated film (60 fps) in 9:16 and 4:5 that sells Selestial as a service rather than as software: "You don't need another
 app. You need the work done." It is one camera move with no cuts. A job drops in as light and runs along a ribbon through every step
 the agent takes, waits where the owner decides, and lands.
