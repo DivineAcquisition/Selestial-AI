@@ -9,7 +9,7 @@ Branch `claude/dreamy-mayer-mk6gif`, from `main` at `7e879f843f31ba886ae6f718a06
 | Website in production | Vercel `selestial-ai`, production deployment `dpl_4XJFe2HgStKNwcu1MiukwsazV9Er`, READY, built from `7e879f8` |
 | Backend in production | `https://api.selestial.io/health` answered `{"ok":true}`. **Which code it runs was not verified**: the build deploys both together, but a Vercel deployment proves only the site |
 | Live booking pages | www `/book-a-call` and access `/ai-team` both serve the Cal.com calendar (read from their public scripts) |
-| Production records | Read-only queries on `stoic-gazelle-731`, December 23, about 16:00 UTC, after Malik confirmed the key may be used here. Counts, states and setting names only. Nothing was written, except that one unsigned test request to `/webhooks/cal` was refused and counted |
+| Production records | Read-only queries on `stoic-gazelle-731`, December 23, about 16:00 UTC, after Malik confirmed the key may be used here. Counts, states and setting names only. Nothing was written by those reads, except that one unsigned test request to `/webhooks/cal` was refused and counted |
 
 The audit of December 22 was of `24eeab9`, one merge earlier. Its findings were checked again against the code, not copied.
 
@@ -26,7 +26,7 @@ The audit of December 22 was of `24eeab9`, one merge earlier. Its findings were 
 | Held texts | 4, for company messaging balance, 4.8 to 11.8 days old | Not quiet hours, registration or Telnyx. With this branch they close unsent |
 | Telnyx | $16.15, key accepted | Low. The filing threshold needs a person in Telnyx |
 | Agent runs, 7 days | Sales 7 and Retention 7, all daily checks, all done; company chat 2 | The other six agents had no event to act on |
-| Hunter | Key accepted, Free plan, 50 credits; `HUNTER_PLATFORM_USE` not set | Gated as intended: a key is not Hunter's permission to resell its data in a product |
+| Hunter | Key accepted, Free plan, 50 credits; `HUNTER_PLATFORM_USE` was not set | Turned on later that day at Malik's request. The one setting changed in production |
 | Growth senders, `TAX_ID_KEY`, `DEMO_CAL_EVENT_TYPE_IDS` | Not set | As the audit said. With no event list, every Cal.com event type counts as a sales call |
 | Ad spend | No entry in either table | No cost figures can be shown |
 
@@ -67,7 +67,7 @@ adds each backend's own evidence.
 | Resend | Not reached | Delivered, bounced and unsubscribed recorded | Existing suite | Automated tests only | Staff: Key health after release |
 | Stripe, Autumn | Test stand-ins | Ownership, refunds and first payment counted once | Existing suite, journey test | Automated tests only | - |
 | Square, Jobber, HighLevel, QuickBooks, Google | Provider stand-ins | OAuth, refresh, reconnect, revoke | Existing suites | Automated tests only | Engineer: connect one sandbox account of each |
-| Hunter discovery | Not used | Gated until Hunter agrees in writing | `HUNTER_PLATFORM_USE` unchanged; imports work | Blocked | Malik: Hunter's written permission |
+| Hunter discovery | Production, `7e879f8` | Finds businesses inside a company's limit | Key accepted; `HUNTER_PLATFORM_USE=approved` set December 23 at Malik's request; no search has run | Configured only | Staff: run one small search and check the credits used |
 | Taxpayer numbers | Local | Nothing collected without a key | `convex/lib/cleaners/taxKey.test.ts` | Automated tests only | Malik: set `TAX_ID_KEY` before 1099 collection (`docs/operations/12-tax-key.md`) |
 | Meta spend read from Meta | - | Spend read, not typed | No code writes a `meta_api` entry | Planned | Not started |
 | QuickBooks Payments, PayPal, Meta Lead Ads, Outlook, OneDrive, Yelp, Facebook Reviews, Xero | - | Labelled planned, left out of working counts | Catalog and a test | Planned | - |
@@ -116,7 +116,6 @@ Run again: `npm ci`, `npx vitest run`, `npm run typecheck`, `npx tsc --noEmit -p
 
 | Path | Why | Until |
 | --- | --- | --- |
-| Hunter discovery and contact finding | No written permission on file | Hunter agrees |
 | Releasing any held text | Needs Malik's approval; expiry closes stale ones without sending | Never in bulk |
 | Growth journeys and the demo follow-up going live | GoHighLevel owns those messages; both on would send twice | GoHighLevel's copy of each step is confirmed off |
 | Selestial's own call bookings | Production refuses Cal.com's deliveries | The secrets match and a test booking arrives |

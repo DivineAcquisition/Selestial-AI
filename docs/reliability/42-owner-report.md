@@ -1,6 +1,6 @@
 # For Malik: what was found, what changed, what needs you
 
-December 23, 2026. Nothing has been merged, deployed, sent, charged or released. Production was read, not changed. The details are in
+December 23, 2026. Nothing has been merged, deployed, sent, charged or released. One production setting was changed, at your request: Hunter is on. The details are in
 `docs/reliability/41-end-to-end-reliability.md`.
 
 ## The one that matters today
@@ -33,12 +33,12 @@ Check Cal.com itself for calls booked since December 9: anyone there is missing 
 | 2 | May this be merged, which also deploys it? | It waits | Everything above |
 | 3 | Set the same secret in Cal.com's webhook and `CAL_WEBHOOK_SECRET` | No booking arrives, merged or not | Every call booked on your site |
 | 4 | Keep `CONVEX_PROD_DEPLOY_KEY` in Claude's environment? | It stays; used here to read only | It can replace the live backend without the release checks, so a key for the test backend is safer |
-| 5 | Hunter's written permission for platform use. The key works (Free plan, 50 credits), but a key isn't that permission | Stays off; imported lists work | Prospector finding new businesses |
+| 5 | Hunter: turned on in production on December 23 at your request (Free plan, 50 credits) | It stays on | Prospector finding new businesses. Nothing runs until a campaign is confirmed and started |
 | 6 | Telnyx has $16.15. Top it up, and read the account warning there | It runs down | All texting |
 | 7 | HighLevel's customer app: about 3,400 messages refused since December 15 | Nothing breaks today: no company is connected | The next company that connects HighLevel |
 
 ## What isn't proven
 
-Nothing was run against a real sandbox account. Production was only read. Every result is from automated tests against stand-ins. 27 of the 121 advertised rows have no test that names them, and eight
+Nothing was run against a real sandbox account. Production was only read, apart from the Hunter switch. Every result is from automated tests against stand-ins. 27 of the 121 advertised rows have no test that names them, and eight
 integrations are still planned. The platform should not be called fully operational until the sandbox pass in the
 engineering report is done.
