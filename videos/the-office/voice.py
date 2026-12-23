@@ -13,13 +13,24 @@ import soundfile as sf
 
 VOICE = "af_heart"
 LINES = [  # line, words, speed
-    ("1a", "Every cleaning company has an office to run.", 0.98),
-    ("1b", "Celestial runs yours.", 0.94),
-    ("2a", "A price request comes in.", 1.0),
-    ("2b", "Sales quotes it, and books it.", 1.0),
-    ("3a", "Dispatch finds the cleaner.", 1.0),
-    ("9a", "You run the company.", 0.98),
-    ("9b", "Celestial runs the office.", 0.96),
+    ("1a", "You clean all day.", 0.96),
+    ("1b", "Then the office starts.", 0.98),
+    ("2a", "Meet Celestial.", 0.94),
+    ("2b", "Its A.I. agents run your office.", 1.0),
+    ("3a", "Someone wants a price.", 1.0),
+    ("3b", "Sales sends your price, and books the job.", 1.0),
+    ("4a", "Dispatch finds a cleaner who's free.", 1.0),
+    ("4b", "Priya says yes.", 1.0),
+    ("5a", "Someone applies.", 1.0),
+    ("5b", "Recruiter checks your requirements, and books the interview.", 1.02),
+    ("6a", "A client needs to move Friday.", 1.0),
+    ("6b", "Care moves it, and lets her know.", 1.0),
+    ("7a", "And when it's past your limit?", 0.98),
+    ("7b", "It comes to you.", 0.98),
+    ("8a", "You decide. It handles the rest.", 1.0),
+    ("9a", "You run the company.", 0.96),
+    ("9b", "Celestial runs the office.", 0.95),
+    ("9c", "Book a call.", 0.94),
 ]
 
 

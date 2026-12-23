@@ -7,7 +7,9 @@ Written December 22, 2026. Covers TikTok, Instagram, and Facebook and Instagram 
 **The office work gets handled while you're living your life, and the decisions stay yours.**
 
 Films stay in the brand's look: light canvas, ink and violet headlines, white cards, the agents' portraits, one violet panel and the
-product's real screens. Show the owner still frames before rendering a new idea.
+product's real screens. A film needs a
+place, a story and a camera that travels: the owner found a headline over a card in a box, scene after scene, too generic. Show the
+owner a short moving sample before rendering a new idea; still frames hide that.
 
 Each film sells one outcome, never the product. They follow one shape, so the set reads as a series:
 
@@ -25,6 +27,7 @@ Each film sells one outcome, never the product. They follow one shape, so the se
 | The whole platform, as a service | **Your office, as a service** (`videos/as-a-service`) | "You don't need another app." | None | **Rejected by the owner, December 23, 2026: off brand. Don't run it** |
 | The whole platform, as a service | **Hand it over** (`videos/hand-it-over`) | "Don't manage it. Hand it over." | Cold | Made, 9:16 and 4:5 |
 | One text becomes a regular client: what Selestial does, step by step | **One text** (`videos/one-text`) | "A new customer just texted you." | Cold and warm | Made, 60 seconds, 9:16 and 4:5 |
+| The office runs without you in it | **The office** (`videos/the-office`) | "You clean all day. Then the office starts." | Cold, and the page itself | Made, 60 seconds, 9:16 and 4:5 |
 | Hiring without the chasing | **Watch the game** (`videos/watch-the-game`) | "You need another cleaner." | Cold | Made, 9:16 and 4:5 |
 | Quotes answered while you're out | **Keep driving** (pull request 384) | "A new customer wants a price." | Cold | Made, 9:16. Needs an ad cut, see below |
 | Call-outs covered | **Don't touch your phone** (pull request 384) | "Your cleaner just called out." | Cold | Made, 9:16. Needs an ad cut, see below |
