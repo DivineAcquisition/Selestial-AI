@@ -6,6 +6,7 @@
  * the same answer. While something is being confirmed nothing else can be bought from here, and there is always a way on.
  */
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 
 import { ArrowUpRight, CheckCircle2, CircleAlertIcon, LoaderCircle, RefreshCw } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -20,12 +21,17 @@ export type Purchase = NonNullable<FunctionReturnType<typeof api.setup.purchase>
 export const PENDING: readonly Purchase["state"][] = ["card", "payment", "checking", "confirming", "building"];
 
 export function PurchaseStatus({ purchase, checking, exhausted, problem, busy, onCheck, onBuild, onReview, onDismiss }: { purchase: Purchase; checking: boolean; exhausted: boolean; problem: string | null; busy: boolean; onCheck: () => void; onBuild: () => void; onReview: () => void; onDismiss: () => void }) {
+  // What it says changed: it is brought into view, because the form that was here is gone and the page has moved.
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "nearest" });
+  }, [purchase.state]);
   if (purchase.state === "built" || purchase.state === "review") return null;
   const waiting = purchase.state === "checking" || purchase.state === "confirming" || purchase.state === "building";
   const failed = purchase.state === "failed";
   const Icon = failed ? CircleAlertIcon : purchase.state === "resume" ? CheckCircle2 : waiting && !exhausted ? LoaderCircle : CircleAlertIcon;
   return (
-    <section className={cn("grid gap-3 rounded-2xl border px-4 py-3.5 text-sm", failed ? "border-destructive/30 bg-destructive/5" : "border-[#6838ef]/30 bg-[#f7f5ff]")} aria-label={`Your ${purchase.planName} plan`} data-purchase={purchase.state}>
+    <section ref={box} className={cn("scroll-my-28 grid gap-3 rounded-2xl border px-4 py-3.5 text-sm", failed ? "border-destructive/30 bg-destructive/5" : "border-[#6838ef]/30 bg-[#f7f5ff]")} aria-label={`Your ${purchase.planName} plan`} data-purchase={purchase.state}>
       <div className="flex items-start gap-2.5">
         <Icon className={cn("mt-0.5 size-4 shrink-0", failed ? "text-destructive-foreground" : "text-[#5126c7]", waiting && !exhausted && "animate-spin motion-reduce:animate-none")} aria-hidden />
         <div className="min-w-0 flex-1">

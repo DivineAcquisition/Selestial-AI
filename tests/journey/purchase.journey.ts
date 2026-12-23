@@ -131,6 +131,8 @@ describe("a plan bought from setup", () => {
     await purchase.getByRole("button", { name: /Confirm purchase/ }).click();
     const failed = page.locator("[data-purchase=failed]");
     await failed.waitFor({ timeout: 20_000 });
+    // It is said where they pressed, not somewhere above the screen.
+    await expect.poll(() => failed.evaluate((node) => { const box = node.getBoundingClientRect(); return box.top < window.innerHeight && box.bottom > 0; })).toBe(true);
     await shot(page, "44-declined-390", false);
     expect(await failed.innerText()).toMatch(/Your answers and preview are saved/);
     expect(await failed.getByRole("button", { name: "Try again" }).count()).toBe(1);

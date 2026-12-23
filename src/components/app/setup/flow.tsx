@@ -37,7 +37,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import { CATEGORY_CHOICES } from "../../../../convex/lib/setup/facts";
 import { OUTCOMES, outcomeOf } from "../../../../convex/lib/setup/outcomes";
-import { PRIORITY_INFO, STAGES, type StageId } from "../../../../convex/lib/setup/path";
+import { STAGES, type StageId } from "../../../../convex/lib/setup/path";
 import { safeSetupPath } from "../../../../convex/lib/setup/routes";
 import type { Priority } from "../../../../convex/lib/setup/schema";
 import { STATUS_WORDS, useAutosave, type Patch } from "./autosave";
@@ -437,6 +437,23 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
       </details>
     </TeamPanel>
   );
+  const purchaseStatus =
+    purchase && purchase.intentId !== dismissed && purchase !== (stepId === "build" ? theirs : null) ? (
+      <PurchaseStatus
+        purchase={purchase}
+        checking={confirming.checking}
+        exhausted={confirming.exhausted}
+        problem={confirming.problem}
+        busy={busy}
+        onCheck={() => void confirming.checkNow()}
+        onBuild={() => void startBuild()}
+        onReview={() => void go("build").then(() => (option ? choosePlan(option) : undefined))}
+        onDismiss={() => {
+          setDismissed(purchase.intentId);
+          quietly(cancelPlan({ companyId, intentId: purchase.intentId }), "setup.cancelPlan");
+        }}
+      />
+    ) : null;
   const outdated = overview?.outdated === true;
   const missing = (overview?.outcomes ?? []).some((row) => row.chosen && row.stage === "planned");
   const chosenAgents = (overview?.outcomes ?? []).filter((row) => row.chosen && row.stage !== "deferred");
@@ -539,22 +556,8 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
 
       <div className="mx-auto grid w-full max-w-6xl flex-1 content-start gap-6 px-4 py-6 pb-36 sm:px-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <main className="grid min-w-0 content-start gap-4" aria-labelledby="step-heading">
-          {purchase && !(stepId === "build" && theirs) && purchase.intentId !== dismissed ? (
-            <PurchaseStatus
-              purchase={purchase}
-              checking={confirming.checking}
-              exhausted={confirming.exhausted}
-              problem={confirming.problem}
-              busy={busy}
-              onCheck={() => void confirming.checkNow()}
-              onBuild={() => void startBuild()}
-              onReview={() => void go("build").then(() => (option ? choosePlan(option) : undefined))}
-              onDismiss={() => {
-                setDismissed(purchase.intentId);
-                quietly(cancelPlan({ companyId, intentId: purchase.intentId }), "setup.cancelPlan");
-              }}
-            />
-          ) : null}
+          {/* On the review stage it is where the plan is, so it changes where the Owner pressed; elsewhere it leads. */}
+          {stepId !== "build" ? purchaseStatus : null}
           <div className="grid gap-5 rounded-2xl border border-border bg-white p-4 shadow-[0_1px_2px_rgba(33,26,53,0.04)] sm:p-7">
             {stepId === "outcome" ? <OutcomeStep form={form} update={update} access={view.scope.access} proposal={proposal} onLater={() => { update({ deferred: form.secondary }); void go("essentials"); }} /> : null}
             {stepId === "essentials" ? <EssentialsStep view={view} form={form} update={update} /> : null}
@@ -568,6 +571,7 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
                   lead={built ? "This is what your team makes from your answers now. Updating refreshes only the drafts you haven’t edited." : needsPlan ? "Here’s what your team can prepare from what you told us. Check it, then choose the plan that covers it." : "Here’s what your team will prepare from what you told us. Check it, then build."}
                 />
                 <SelectionPreview preview={preview} stale={!settled || (preview != null && preview.revision !== setup.revision)} onEdit={(to) => void go(to as StageId)} onAside={(row) => setAside(row.outcome, row.state !== "deferred")} />
+                {purchaseStatus}
                 {theirs ? (
                   <section id="plan-step" aria-label="Your plan" className="grid gap-2">
                     <IntentDialog
@@ -812,13 +816,13 @@ function Summary({ form }: { form: Form }) {
     ["Cleans for", many(form.facts["services.categories"]).map((value) => CATEGORY_CHOICES.find((choice) => choice.value === value)?.label ?? value).join(", ")],
     ["Website", one(form.facts["company.website"])],
   ];
-  const first = PRIORITY_INFO.find((item) => item.id === form.priority);
+  const first = form.priority ? OUTCOMES[outcomeOf(form.priority)] : null;
   return (
     <div className="grid gap-4">
       <div className="rounded-xl bg-[#eee8ff] px-3 py-2.5 text-sm">
         <p className="text-xs font-medium text-[#5126c7]">First outcome</p>
         <p className="text-strong">{first ? first.title : "Not chosen yet"}</p>
-        {first ? <p className="mt-0.5 text-xs text-muted-foreground">{first.first}</p> : null}
+        {first ? <p className="mt-0.5 text-xs text-muted-foreground">{first.promise}</p> : null}
         {form.secondary.length ? <p className="mt-1.5 text-xs text-strong">Also: {[...new Set(form.secondary.map((value) => OUTCOMES[outcomeOf(value)].title + (form.deferred.includes(value) ? " (later)" : "")))].join(", ")}</p> : null}
       </div>
       <dl className="grid gap-2 text-sm">

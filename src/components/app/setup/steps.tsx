@@ -20,7 +20,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import { activeSecondary } from "../../../../convex/lib/setup/coverage";
 import { CATEGORY_CHOICES, SCALE_CHOICES, TOOL_CHOICES, WORKFORCE_CHOICES, type Choice, type FactKey } from "../../../../convex/lib/setup/facts";
-import { contextFor, contextGroups, pricingPath, PRIORITY_INFO, UNSURE, type Known, type Question } from "../../../../convex/lib/setup/path";
+import { contextFor, contextGroups, pricingPath, UNSURE, type Known, type Question } from "../../../../convex/lib/setup/path";
 import { OUTCOMES, outcomeOf, SELECTABLE, type OutcomeAccess, type OutcomeId } from "../../../../convex/lib/setup/outcomes";
 import type { Proposal, ProposedDetail, ProposedOutcome } from "../../../../convex/lib/setup/proposal";
 import type { Priority } from "../../../../convex/lib/setup/schema";
@@ -541,7 +541,6 @@ function ContextQuestions({ view, form, update, records, onLeave, outcome }: { v
   // What was open on arrival stays on screen while the owner answers it; only what was already known is set aside.
   const { asked, settled: set, change } = useAsked(rows);
   const path = pricingPath(form.answers);
-  const info = PRIORITY_INFO.find((item) => item.id === outcome)!;
   const secondary = activeSecondary({ priority: outcome, secondary: form.secondary, deferred: form.deferred });
   // The other chosen outcomes' questions, each once (a question two agents share is asked under the first), in short
   // groups that say why and how much is still open. None of them holds up Continue.
@@ -552,7 +551,7 @@ function ContextQuestions({ view, form, update, records, onLeave, outcome }: { v
   const questionFields = asked.map((row) => <QuestionField key={row.question.id} question={row.question} form={form} update={update} />);
   return (
     <>
-      <StepHeading id="step-heading" eyebrow={`Step 3 · ${info.title}`} title="Add what makes your first result useful" lead="Only what changes what Selestial prepares. Everything else can wait." />
+      <StepHeading id="step-heading" eyebrow="Step 3 · How it should work" title="Add what makes your first result useful" lead="Only what changes what Selestial prepares. Everything else can wait." />
       {outcome !== "dispatch" && outcome !== "retention" ? questionFields : null}
 
       {["pricing", "sales", "booking"].includes(outcome) && path === "existing" && records.activeServices === 0 ? <FirstService prepared={view.prepared.service} /> : null}

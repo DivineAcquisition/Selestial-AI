@@ -580,6 +580,12 @@ async function applyResult(ctx: MutationCtx, activation: Doc<"activations">, tas
   await ctx.scheduler.runAfter(0, internal.activation.tick, { activationId: activation._id });
 }
 
+/** What a task left, told apart: made now, found already there, and things only the Owner can decide. For the event, not the screen. */
+const made = (outputs: Output[]) => {
+  const counts = countOutputs(outputs);
+  return { new: counts.created, reused: counts.reused, decisions: counts.decisions };
+};
+
 /** Moves a task to a resting state, with what it made, and tells the right people once. */
 async function finishTask(ctx: MutationCtx, task: Doc<"activationTasks">, change: { state: TaskState; statusLine: string; steps: Doc<"activationTasks">["steps"]; outputs?: Output[]; blocker?: Doc<"activationTasks">["blocker"]; lastError?: string }) {
   const now = Date.now();
@@ -602,7 +608,7 @@ async function finishTask(ctx: MutationCtx, task: Doc<"activationTasks">, change
   if (change.state !== task.state || (change.outputs?.length ?? 0) > 0) await noticeTask(ctx, activation, { ...task, state: change.state, statusLine: change.statusLine, outputs, blocker: change.blocker });
   // Usable is something to open: a draft, an existing record, or a decision. A check that found nothing doesn't count.
   if ((change.state === "completed" || change.state === "ready_for_review") && outputs.some(isUseful)) await noteMilestone(ctx, task.companyId, "firstUsableAt", { via: task.template });
-  if (final) await recordEvent(ctx, { companyId: task.companyId, type: `activation.task_${change.state}`, actor: { kind: "agent", agent: task.agent }, subject: { table: "companies", id: task.companyId }, data: { template: task.template, outputs: outputs.length } });
+  if (final) await recordEvent(ctx, { companyId: task.companyId, type: `activation.task_${change.state}`, actor: { kind: "agent", agent: task.agent }, subject: { table: "companies", id: task.companyId }, data: { template: task.template, agent: task.agent, source: activation.source, outputs: outputs.length, ...made(outputs) } });
 }
 
 async function noticeTask(ctx: MutationCtx, activation: Doc<"activations">, task: Doc<"activationTasks">) {

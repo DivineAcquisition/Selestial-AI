@@ -2,14 +2,16 @@
  * Both versions of a setup conflict, field by field, so the owner can choose knowingly (audit finding 05:
  * conflicting versions are kept side by side, never discarded). Pure.
  */
+import { OUTCOMES, outcomeOf } from "../../../../convex/lib/setup/outcomes";
 import { PRIORITY_INFO } from "../../../../convex/lib/setup/path";
+import type { Priority } from "../../../../convex/lib/setup/schema";
 import type { Patch } from "./autosave";
 import type { Form } from "./steps";
 
 export type CompareRow = { field: string; label: string; yours: string; saved: string };
 
 const NOT_SET = "Not set";
-const priority = (value: unknown) => (typeof value === "string" ? (PRIORITY_INFO.find((row) => row.id === value)?.title ?? value) : value);
+const priority = (value: unknown) => (typeof value === "string" ? (PRIORITY_INFO.some((row) => row.id === value) ? OUTCOMES[outcomeOf(value as Priority)].title : value) : value);
 
 function words(value: unknown): string {
   if (value === undefined || value === null || value === "") return NOT_SET;

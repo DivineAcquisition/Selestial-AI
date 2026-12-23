@@ -77,6 +77,12 @@ export function TeamRow({ outcome, planned, open, onToggle, onOpen }: { outcome:
   );
 }
 
+const teamCount = (rows: Outcome[]) => {
+  const aside = rows.filter((row) => row.stage === "deferred").length;
+  const on = rows.length - aside;
+  return `${on === 1 ? "1 agent" : `${on} agents`}${aside ? ` · ${aside} set aside` : ""}`;
+};
+
 export function TeamPanel({ status, planned = {}, onOpen, heading = "Your AI team", announce = true, children }: { status: Overview | undefined; planned?: Partial<Record<string, string>>; onOpen?: (href: string, key: string) => void; heading?: string; /** Off where the results beside it already say each change. */ announce?: boolean; children?: React.ReactNode }) {
   const [open, setOpen] = useState<string | null>(null);
   const said = useStageAnnouncements(status?.outcomes);
@@ -86,7 +92,7 @@ export function TeamPanel({ status, planned = {}, onOpen, heading = "Your AI tea
       <div className="flex items-center gap-2">
         <Sparkles className="size-4 text-[#6838ef]" aria-hidden />
         <h2 className="text-sm font-semibold text-strong">{heading}</h2>
-        {status && rows.length ? <span className="ml-auto text-xs text-muted-foreground tabular-nums">{rows.length === 1 ? "1 agent" : `${rows.length} agents`}</span> : null}
+        {status && rows.length ? <span className="ml-auto text-xs text-muted-foreground tabular-nums">{teamCount(rows)}</span> : null}
       </div>
       {announce ? (
         <p className="sr-only" role="status" aria-live="polite">

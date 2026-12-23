@@ -52,6 +52,18 @@ describe("all eight agents", () => {
     await sound(page, "eight results");
     await shot(page, "22-all-eight-results");
 
+    // Every connection it offers says its real state, and none that can't be made has a button to make it.
+    await page.getByText("Connect your tools").click();
+    await page.getByText("See and change each agent’s choice").click();
+    await page.getByRole("complementary", { name: "Your AI team, live" }).getByRole("button", { name: /^Care/ }).click();
+    for (const row of await page.locator("[data-connection]").all()) {
+      const said = await row.innerText();
+      expect(said).toMatch(/Connected|Not connected|Not finished|Reconnect needed|Not available yet/);
+      if (/Not available yet/.test(said)) expect(await row.getByRole("button").count()).toBe(0);
+    }
+    await sound(page, "connections and permissions open");
+    await shot(page, "22b-connections-and-permissions");
+
     // What the page lists is what exists: each draft and decision once, nothing more.
     const items = status.outcomes.flatMap((row) => row.evidence.filter((item) => item.state === "draft" || item.state === "decision"));
     const text = await page.locator("main").innerText();
