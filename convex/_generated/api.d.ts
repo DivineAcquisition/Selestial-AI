@@ -89,6 +89,7 @@ import type * as billing from "../billing.js";
 import type * as billingCardCheck from "../billingCardCheck.js";
 import type * as billingCardUpdate from "../billingCardUpdate.js";
 import type * as billingCheckoutForm from "../billingCheckoutForm.js";
+import type * as billingHosted from "../billingHosted.js";
 import type * as billingDisputes from "../billingDisputes.js";
 import type * as billingLock from "../billingLock.js";
 import type * as billingUsage from "../billingUsage.js";
@@ -341,6 +342,8 @@ import type * as lib_billing_entitledModules from "../lib/billing/entitledModule
 import type * as lib_billing_entitlements from "../lib/billing/entitlements.js";
 import type * as lib_billing_executions from "../lib/billing/executions.js";
 import type * as lib_billing_freePlaces from "../lib/billing/freePlaces.js";
+import type * as lib_billing_hosted from "../lib/billing/hosted.js";
+import type * as lib_billing_hostedPurchase from "../lib/billing/hostedPurchase.js";
 import type * as lib_billing_lock from "../lib/billing/lock.js";
 import type * as lib_billing_operateOffer from "../lib/billing/operateOffer.js";
 import type * as lib_billing_pace from "../lib/billing/pace.js";
@@ -1455,6 +1458,7 @@ declare const fullApi: ApiFromModules<{
   billingCardCheck: typeof billingCardCheck;
   billingCardUpdate: typeof billingCardUpdate;
   billingCheckoutForm: typeof billingCheckoutForm;
+  billingHosted: typeof billingHosted;
   billingDisputes: typeof billingDisputes;
   billingLock: typeof billingLock;
   billingUsage: typeof billingUsage;
@@ -1707,6 +1711,8 @@ declare const fullApi: ApiFromModules<{
   "lib/billing/entitlements": typeof lib_billing_entitlements;
   "lib/billing/executions": typeof lib_billing_executions;
   "lib/billing/freePlaces": typeof lib_billing_freePlaces;
+  "lib/billing/hosted": typeof lib_billing_hosted;
+  "lib/billing/hostedPurchase": typeof lib_billing_hostedPurchase;
   "lib/billing/lock": typeof lib_billing_lock;
   "lib/billing/operateOffer": typeof lib_billing_operateOffer;
   "lib/billing/pace": typeof lib_billing_pace;

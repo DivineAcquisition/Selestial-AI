@@ -228,7 +228,9 @@ export type PreviewData = {
   incoming?: { plan_id: string; effective_at: number | null }[];
   outgoing?: { plan_id: string; effective_at: number | null }[];
   requires_payment_method?: boolean;
+  /** Whether attach would send the customer to a page, asked with the same `redirect_mode`, and whose page it would be. */
   redirect_to_checkout?: boolean;
+  checkout_type?: "stripe_checkout" | "autumn_checkout" | null;
   /** Only when Autumn calculated tax (a Stripe customer with a location): `status` "complete" makes `total` final. */
   tax?: { total?: number; status?: string } | null;
 };
@@ -237,18 +239,21 @@ export type PreviewData = {
  * The body for a plan change or a top-up. On every plan change, usage so far this cycle carries over to
  * the new plan's allowance, so switching plans can never hand out a fresh allowance.
  */
-export function attachBody(input: { customerId: string; planId: string; successUrl: string; quantity?: number; featureId?: string; schedule?: "immediate" | "end_of_cycle"; trialDays?: number; orderId?: string }) {
+export function attachBody(input: { customerId: string; planId: string; successUrl: string; quantity?: number; featureId?: string; schedule?: "immediate" | "end_of_cycle"; trialDays?: number; orderId?: string; /** Pay on the provider's own page (lib/billing/hosted.ts). */ hosted?: { expiresAt: number; cancelUrl: string } }) {
   return {
     // The purchase's own id, which Autumn copies onto the Stripe invoice it creates: the invoice is matched to
     // exactly this purchase (lib/billing/checkout.ts). Keys starting "autumn_" are Autumn's; this one isn't.
     ...(input.orderId ? { metadata: { [ORDER_METADATA_KEY]: input.orderId } } : {}),
     // A card-required trial: Autumn collects the card on its payment page and bills when the trial ends ("bill"),
     // unless the plan is cancelled first. `on_end` is always sent: left out it defaults silently.
-    ...(input.trialDays ? { free_trial: { duration_length: input.trialDays, duration_type: "day", card_required: true, on_end: "bill" }, long_lived_checkout: true } : {}),
+    ...(input.trialDays ? { free_trial: { duration_length: input.trialDays, duration_type: "day", card_required: true, on_end: "bill" as const }, ...(input.hosted ? {} : { long_lived_checkout: true }) } : {}),
     customer_id: input.customerId,
     plan_id: input.planId,
     success_url: input.successUrl,
-    redirect_mode: "if_required" as "if_required" | "elements",
+    redirect_mode: (input.hosted ? "always" : "if_required") as "if_required" | "elements" | "always",
+    // Passed on to the Stripe page Autumn makes (ignored when Autumn shows its own): it closes when Selestial stops
+    // offering it, its Back link returns to Selestial, and it carries the order. The same purchase always sends the same values.
+    ...(input.hosted ? { checkout_session_params: { expires_at: Math.floor(input.hosted.expiresAt / 1000), cancel_url: input.hosted.cancelUrl, ...(input.orderId ? { metadata: { [ORDER_METADATA_KEY]: input.orderId } } : {}) } } : {}),
     ...(input.quantity !== undefined ? { feature_quantities: [{ feature_id: input.featureId ?? AUTUMN.credits, quantity: input.quantity }] } : { carry_over_usages: { enabled: true, feature_ids: [AUTUMN.credits] } }),
     ...(input.schedule ? { plan_schedule: input.schedule } : {}),
   };

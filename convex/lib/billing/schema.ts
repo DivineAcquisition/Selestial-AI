@@ -9,6 +9,7 @@ import { v } from "convex/values";
 
 import { literals } from "../statuses";
 import { PLAN_IDS, STORED_AGENT_IDS } from "./catalog";
+import { HOSTED_KINDS } from "./hosted";
 import { TASK_IDS } from "./rateCards";
 import { CHECKOUT_ORIGINS, RETURN_PAGE_KEYS } from "./returns";
 import { addressValidator, detailsValidator, invoiceFields, methodValidator } from "./workspace";
@@ -383,7 +384,11 @@ export const billingTables = {
     /** When the grant it bought was seen: purchased credits, the messaging funds ledger row, or the plan on Autumn's record. */
     fulfilledAt: v.optional(v.number()),
     /** Paid invoices exist that it or an identical purchase could own, and nothing says which: left for support, never guessed. */
-    reconcile: v.optional(v.literal("ambiguous")),
+    /**
+     * "ambiguous": the paid invoices that exist could be this purchase's or an identical one's. "stuck": it was paid, or
+     * its page completed, and Autumn's record hasn't followed (or the paid amount isn't what was bought). Both go to staff.
+     */
+    reconcile: v.optional(v.union(v.literal("ambiguous"), v.literal("stuck"))),
     /** The payment method shown when the Owner confirmed: brand and last four only. */
     confirmedMethod: v.optional(v.object({ brand: v.string(), last4: v.string() })),
     /** Checkout steps already counted (billing.checkout_* events), so a retry or a second tab never counts one twice. */
@@ -395,6 +400,32 @@ export const billingTables = {
      * the Owner's checkout while the session is open, and is cleared once Stripe answers.
      */
     form: v.optional(v.object({ sessionId: v.string(), clientSecret: v.optional(v.string()), openedAt: v.number(), submittedAt: v.optional(v.number()), checks: v.optional(v.number()) })),
+    /**
+     * Paid on the provider's own page (lib/billing/hosted.ts). Set when the purchase starts, from the flag, and kept for
+     * its whole life, so turning the flag off never changes one that is open. The page's address stays in `url` only
+     * while it is offered; it is never recorded in events or logs.
+     */
+    hosted: v.optional(
+      v.object({
+        kind: literals(HOSTED_KINDS),
+        /** Whose page Autumn said it would be when the total was shown. */
+        offered: v.optional(v.union(v.literal("stripe_checkout"), v.literal("autumn_checkout"))),
+        /** When Autumn was first asked for the page. Its closing time counts from here, so a request sent again is identical. */
+        sentAt: v.optional(v.number()),
+        destination: v.optional(v.union(v.literal("stripe_checkout"), v.literal("stripe_invoice"), v.literal("autumn_checkout"))),
+        host: v.optional(v.string()),
+        /** Stripe's session id when the page is Stripe Checkout: read back, never written to. */
+        sessionId: v.optional(v.string()),
+        openedAt: v.optional(v.number()),
+        /** Stripe said the page was completed. Not proof of a plan or credits. */
+        completedAt: v.optional(v.number()),
+        /** The page is no longer offered: Stripe closed it, Selestial's hour passed, or the Owner started over. A late payment is still matched. */
+        closedAt: v.optional(v.number()),
+        closed: v.optional(v.union(v.literal("expired"), v.literal("timed_out"), v.literal("started_over"))),
+        /** Autumn answered as if the saved card was already charged, or tried, before the Owner saw the page. */
+        early: v.optional(v.union(v.literal("maybe_charged"), v.literal("attempted"))),
+      }),
+    ),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -438,6 +469,8 @@ export const billingTables = {
      * bank" exception). Absent on older rows and on other plans.
      */
     strict: v.optional(v.boolean()),
+    /** Made after a hosted payment left a different card on file than the one checked: it checks that card and decides nothing. */
+    followUp: v.optional(v.boolean()),
     /** The saved payment method the hold was placed on (a Stripe id, never card data). */
     paymentMethodId: v.optional(v.string()),
     /** The card on file when the check opened ("visa 4242 08/30"): a different card later means a new check. */
