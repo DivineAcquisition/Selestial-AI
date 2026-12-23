@@ -55,6 +55,24 @@ describe("Retention feedback", () => {
     expect(row.outcome?.code).toBe("feedback_no_issue");
   });
 
+  it("A2. a customer whose good rating closes the case is thanked and invited to review, not told the link was closed", async () => {
+    const s = await retentionSetup();
+    await s.trust();
+    await s.completed({ scope: SCOPE, checklist: DONE });
+    const token = careLink();
+    const reviewUrl = "https://reviews.example.test/alpha";
+    await s.t.run(async (ctx) => ctx.db.patch(s.companyId, { retention: { ...((await ctx.db.get(s.companyId))!.retention ?? {}), reviewUrl } }));
+    expect((await s.t.mutation(api.retentionCare.submitFeedback, { token, rating: 5, clientKey: "five-stars-01" })).ok).toBe(true);
+    await flush(s.t);
+    expect((await s.cases()).find((c) => c.kind === "follow_through")).toMatchObject({ status: "closed" });
+    // Exactly this: no name, property or service on a closed link.
+    expect(await s.t.query(api.retentionCare.view, { token })).toEqual({ state: "revoked", purpose: "feedback", company: expect.objectContaining({ name: "Alpha Cleaning" }), answered: { describedIssue: false, reviewUrl } });
+    // It stays closed: a second answer adds nothing, and nothing else can be done with it.
+    await s.t.mutation(api.retentionCare.submitFeedback, { token, rating: 1, clientKey: "second-try-01" });
+    expect((await s.feedback()).map((row) => row.rating)).toEqual([5]);
+    expect(await s.t.mutation(api.retentionCare.describeIssue, { token, issue: { description: "Late words", areas: [], wantsDifferentCleaner: false }, clientKey: "third-try-001" })).toMatchObject({ ok: false });
+  });
+
   it("B. a 1-star rating whose comment says what was wrong reaches a person", async () => {
     const s = await retentionSetup();
     await s.trust();

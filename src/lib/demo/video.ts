@@ -33,11 +33,11 @@ export const DEMO_WELCOME_VIDEO: VideoSource = { kind: "wistia", mediaId: "liyug
 export const RECRUITER_VIDEO: VideoSource = { kind: "wistia", mediaId: "2er6m6dxoj", title: "Selestial Recruiter in two minutes" };
 
 /**
- * /ai-team, under the headline: the 86-second product film (Wistia media aiq17lltt1, from the embed code supplied on
+ * /ai-team, under the headline: the two-minute product film (Wistia media aiq17lltt1, from the embed code supplied on
  * December 22, 2026; its source is videos/vsl, its thumbnail videos/vsl/thumbnail.mjs). Never set this to the pre-call
  * video (liyugmddy3): that one is for people who have already booked.
  */
-export const AI_TEAM_VSL: VideoSource = { kind: "wistia", mediaId: "aiq17lltt1", title: "Selestial in 86 seconds: your office, on one screen", poster: "/videos/selestial-product-film.webp", chapters: false };
+export const AI_TEAM_VSL: VideoSource = { kind: "wistia", mediaId: "aiq17lltt1", title: "Selestial: your office, on one screen", poster: "/videos/selestial-product-film.webp", chapters: false };
 
 /**
  * /ai-team, further down: Malik's 5:26 sales video with the app walkthroughs cut in (Wistia media 5lrpfxz8cn, from the
