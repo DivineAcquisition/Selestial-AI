@@ -100,7 +100,7 @@ describe("every selectable outcome is real", () => {
   it("sends every known decision straight to where it is fixed, and that page exists and opens from setup", () => {
     for (const [key, fix] of Object.entries(DECISION_FIX)) {
       expect(exists(fix.href), key).toBe(true);
-      expect(allowedDuringSetup(fix.href), key).toBe(true);
+      expect(safeSetupPath(fix.href), key).toBe(fix.href);
     }
   });
 
@@ -109,7 +109,7 @@ describe("every selectable outcome is real", () => {
     for (const variant of [EMPTY, blocked, { ...blocked, paused: [...AGENT_IDS] }, { ...blocked, stopped: true }, { ...blocked, plan: Object.fromEntries(AGENT_IDS.map((agent) => [agent, { ok: false, words: "Not on your plan." }])) as Snapshot["plan"] }] as Snapshot[]) {
       for (const id of OUTCOME_IDS) for (const row of planFor(id as Priority, [], variant, 40)) if (row.blocker) {
         expect(exists(row.blocker.action.href), `${row.template}: ${row.blocker.action.href}`).toBe(true);
-        expect(allowedDuringSetup(row.blocker.action.href), `${row.template}: ${row.blocker.action.href}`).toBe(true);
+        expect(safeSetupPath(row.blocker.action.href), `${row.template}: ${row.blocker.action.href}`).toBe(row.blocker.action.href);
       }
     }
   });

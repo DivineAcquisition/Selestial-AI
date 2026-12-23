@@ -1137,7 +1137,13 @@ export const runIntent = internalAction({
       return;
     }
     if (answer.kind === "replayed") {
-      if (!topUp) return answered("done");
+      if (!topUp) {
+        // The plan is Autumn's already: its record is read now, so the plan (and a setup that was waiting for it) doesn't
+        // wait for the webhook or the next check.
+        await answered("done");
+        await syncAccount(ctx, intent.companyId);
+        return;
+      }
       // Autumn already has this exact purchase from an earlier try whose answer was lost. Whether it was paid
       // is read from Autumn's record: the sync closes it as soon as its paid invoice is there.
       await answered("payment_needed", { problem: "Billing already has this purchase. It shows here as soon as the payment is confirmed." });

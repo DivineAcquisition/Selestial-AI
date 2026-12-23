@@ -51,6 +51,14 @@ export type Stage =
   | "no_room"
   | "deferred";
 
+/** A company's name in a headline: whole when it fits, else its first words, so the counts are never pushed off a phone. */
+export function shortName(name: string, most = 40): string {
+  const whole = name.trim();
+  if (whole.length <= most) return whole;
+  const cut = whole.slice(0, most - 1);
+  return `${cut.slice(0, cut.lastIndexOf(" ") > 12 ? cut.lastIndexOf(" ") : undefined).replace(/[\s,&.\-–]+$/, "")}…`;
+}
+
 export const STAGE_WORDS: Record<Stage, string> = {
   not_chosen: "Not chosen",
   planned: "Planned",
@@ -384,7 +392,11 @@ export async function setupStatusOf(ctx: QueryCtx, company: Doc<"companies">, ac
         return at(none ? "unavailable" : "needs_plan", none ? `${row.words}${kept}` : `${agentName} needs ${row.plan?.name ?? "a plan"}.${kept} You can preview it before choosing.`, none ? null : { label: "Compare plans", href: isChosen ? "/app/setup?step=build" : "/app/settings/billing" });
       }
       if (snapshot.stopped && isChosen) return at("paused", `All agents are stopped, so nothing is prepared.${kept}`, { label: "Open agent controls", href: "/app/settings/agents" });
-      if (open.length) return at("ready_for_review", readyWords(open), openAction, failed[0]?.retry ?? null);
+      if (open.length) {
+        const ready = at("ready_for_review", readyWords(open), openAction, failed[0]?.retry ?? null);
+        // Something to decide isn't a draft to review, and doesn't say it is.
+        return open.some((item) => item.role === "asset") ? ready : { ...ready, stageWords: open.length === 1 ? "Decision for you" : "Decisions for you" };
+      }
       if (work.running) return at(work.working ? "processing" : "queued", work.line ?? (work.working ? `${agentName} is preparing this now.` : `${agentName} is next in line.`));
       if (settled.length) return at("done", settled.length === 1 ? `${settled[0].label} is ${settled[0].state === "published" ? "live" : settled[0].state === "reviewed" ? "reviewed" : "decided"}.` : `${settled.length} items are published, reviewed or decided.`, { label: `Open ${agentName}`, href: agentHref(id) });
       if (failed.length) return at("failed", failed[0].words, null, failed[0].retry);
@@ -464,9 +476,9 @@ export async function setupStatusOf(ctx: QueryCtx, company: Doc<"companies">, ac
         ? "Your workspace isn't built yet"
         : "Choose what you'd like help with"
       : usable
-        ? `${company.name}: ${countWords({ assets: drafts.length, decisions: decisions.length })}`
+        ? `${shortName(company.name)}: ${countWords({ assets: drafts.length, decisions: decisions.length })}`
         : counts.running
-          ? `Your team is preparing work for ${company.name}`
+          ? `Your team is preparing work for ${shortName(company.name)}`
           : activeRows.length && activeRows.every((row) => row.stage === "done" || row.stage === "checked")
             ? "You're caught up"
             : "Your team needs something from you";

@@ -52,8 +52,11 @@ export function StagePill({ outcome }: { outcome: Pick<Outcome, "stage" | "stage
 
 const STATE_WORDS: Record<Evidence["state"], string> = { draft: "Private draft", reviewed: "Reviewed", published: "Live", decision: "Your decision", decided: "Decided", info: "Checked" };
 
+/** What a record's count counts. One without words here shows no number. */
+const COUNT_WORDS: Record<string, [string, string]> = { proposed_answers: ["answer", "answers"], applicants: ["applicant", "applicants"], follow_up_drafts: ["message", "messages"], coverage_plan: ["uncovered visit", "uncovered visits"], retention_cases: ["customer", "customers"], follow_up_plan: ["past customer", "past customers"], checklist_item: ["item", "items"] };
+
 /** One record, with its own state. "New" and "already yours" are told apart, so nothing found is shown as made. */
-export function EvidenceRow({ item, onOpen }: { item: Evidence; onOpen?: (href: string, key: string) => void }) {
+export function EvidenceRow({ item, by, onOpen }: { item: Evidence; /** Whose it is, where rows from several agents are listed together. */ by?: string; onOpen?: (href: string, key: string) => void }) {
   const href = item.state === "decision" && item.fix ? item.fix.href : item.href;
   const label = item.state === "decision" ? (item.fix?.label ?? "Decide") : item.state === "info" ? "See it" : "Open";
   return (
@@ -62,15 +65,15 @@ export function EvidenceRow({ item, onOpen }: { item: Evidence; onOpen?: (href: 
         <span className="min-w-0 flex-1 basis-40">
           <span className="block font-medium break-words text-strong">{item.label}</span>
           <span className="block text-xs text-muted-foreground">
+            {by ? `${by} · ` : ""}
             {STATE_WORDS[item.state]}
             {item.role === "asset" ? (item.made === "new" ? " · made for you" : " · already yours, left as it was") : ""}
-            {item.count !== null && item.count > 0 && item.role !== "decision" ? ` · ${item.count}` : ""}
+            {item.count && COUNT_WORDS[item.kind] ? ` · ${item.count} ${COUNT_WORDS[item.kind][item.count === 1 ? 0 : 1]}` : ""}
           </span>
         </span>
-        <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" render={<Link href={href} />} onClick={onOpen ? (event) => { event.preventDefault(); onOpen(href, item.kind); } : undefined}>
+        <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" aria-label={`${label}: ${item.label}`} render={<Link href={href} />} onClick={onOpen ? (event) => { event.preventDefault(); onOpen(href, item.kind); } : undefined}>
           {label}
           <ArrowUpRight className="size-3.5" aria-hidden />
-          <span className="sr-only">: {item.label}</span>
         </Button>
       </div>
       {item.notes.length ? (

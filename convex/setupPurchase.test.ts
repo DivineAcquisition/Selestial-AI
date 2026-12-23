@@ -225,9 +225,8 @@ describe("a plan bought from setup", () => {
     await soon(t, 30);
     expect(await activationsOf(t, owner.companyId)).toEqual([]);
     expect((await owner.as.query(api.setup.purchase, { companyId: owner.companyId }))!.state).toMatch(/checking|confirming/);
-    await soon(t, 120);
-    await t.mutation(internal.setup.sweepAttempts, {});
-    await soon(t, 60);
+    // No sweep, webhook or open page is needed: billing's own second try reads the plan as soon as it is answered.
+    await soon(t, 180);
     expect((await overview(owner)).access.planName).toBe("Operate");
     expect((await setupRow(t, owner.companyId)).attempt).toMatchObject({ state: "built" });
     expect(await activationsOf(t, owner.companyId)).toHaveLength(1);

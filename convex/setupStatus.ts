@@ -46,7 +46,8 @@ export const relevant = companyQuery({
   handler: async (ctx, args) => {
     if (!workspaceOn(ctx.companyId)) return false;
     const setup = await setupOf(ctx, ctx.companyId);
-    if (!setup?.build || setup.milestones.completedAt !== undefined || !setup.priority) return false;
+    // Still inside setup, the page already carries the way back to it.
+    if (!setup?.build || setup.status !== "entered" || setup.milestones.completedAt !== undefined || !setup.priority) return false;
     return activeSelection({ priority: setup.priority, secondary: setup.secondary, deferred: setup.deferred }).some((value) => agentOfPriority(value) === args.agent);
   },
 });

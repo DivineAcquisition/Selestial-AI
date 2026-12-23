@@ -15,7 +15,7 @@ import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { OUTCOME_IDS } from "./lib/setup/outcomes";
-import { allowedDuringSetup } from "./lib/setup/routes";
+import { safeSetupPath } from "./lib/setup/routes";
 import type { Priority } from "./lib/setup/schema";
 
 const ALL = [...OUTCOME_IDS] as Priority[];
@@ -75,7 +75,9 @@ describe("full-platform onboarding", () => {
         expect(real.length, row.id).toBeGreaterThan(0);
         expect(row.next, row.id).not.toBeNull();
         for (const item of real) {
-          expect(allowedDuringSetup(item.href), item.href).toBe(true);
+          // Exactly this address, its section included: setup opens it as it is, or the button would do nothing.
+          expect(safeSetupPath(item.href), item.href).toBe(item.href);
+          if (item.fix) expect(safeSetupPath(item.fix.href), item.fix.href).toBe(item.fix.href);
           expect(item.key).not.toMatch(/undefined/);
         }
         const task = tasks.find((item) => item.agent === row.agent)!;

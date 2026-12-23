@@ -18,6 +18,12 @@ describe("Where an Owner may go during setup", () => {
   it("follows only same-site paths setup allows, so a return address can never redirect elsewhere", () => {
     expect(safeSetupPath("/app/settings/integrations?tool=gmail&result=confirm")).toBe("/app/settings/integrations?tool=gmail&result=confirm");
     expect(safeSetupPath("/app/setup?step=context")).toBe("/app/setup?step=context");
+    // A link to one part of a page keeps it, and only when it is a plain name.
+    expect(safeSetupPath("/app/agents/retention/playbook#follow-up-plan")).toBe("/app/agents/retention/playbook#follow-up-plan");
+    expect(safeSetupPath("/app/setup?step=result#ready")).toBe("/app/setup?step=result#ready");
+    expect(safeSetupPath("/app/setup#<script>")).toBe("/app/setup");
+    expect(safeSetupPath("/app/agents/dispatch?open=task:k17abc")).toBe("/app/agents/dispatch?open=task:k17abc");
+    expect(safeSetupPath("/app/agents/dispatch?next=javascript:x")).toBe("/app/agents/dispatch");
     for (const raw of ["https://evil.example/app/setup", "//evil.example/app/setup", "/\\evil.example", "/app/../evil", "/%2F%2Fevil.example", "javascript:alert(1)", "/app/chat", "", null, undefined, "/app/setup\u0000", "/app/setup?next=<script>"]) {
       expect(safeSetupPath(raw as string), String(raw)).toBe(raw === "/app/setup?next=<script>" ? "/app/setup" : null);
     }

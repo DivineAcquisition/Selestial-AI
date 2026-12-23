@@ -114,11 +114,15 @@ export function safeSetupPath(raw: string | null | undefined): string | null {
   for (const value of [raw, decoded]) {
     if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\") || /[\u0000-\u001f]/.test(value) || /^\/[^/]*:/.test(value)) return null;
   }
-  const [path, query = ""] = raw.split("?", 2);
+  const [address, fragment = ""] = raw.split("#", 2);
+  const [path, query = ""] = address.split("?", 2);
   if (!/^\/[A-Za-z0-9/_\-.]*$/.test(path) || path.includes("..")) return null;
   if (!allowedDuringSetup(path)) return null;
-  const search = query.split("#")[0];
-  return search && /^[A-Za-z0-9_\-.=&%+]*$/.test(search) ? `${path}?${search}` : path;
+  // "open=task:<id>" names one record in this company for its page to open; no other value may hold a colon.
+  const plain = query.replace(/(^|&)open=[a-z_]{1,20}:[A-Za-z0-9]{1,64}(?=&|$)/g, "$1");
+  const search = query && /^[A-Za-z0-9_\-.=&%+]*$/.test(plain) ? `?${query}` : "";
+  // The part of the page to open at, e.g. "#follow-up-plan". Anything but a plain name is left off.
+  return `${path}${search}${/^[A-Za-z0-9_-]{1,60}$/.test(fragment) ? `#${fragment}` : ""}`;
 }
 
 // ── Recruiter's guided setup ────────────────────────────────────────────────────────────────────

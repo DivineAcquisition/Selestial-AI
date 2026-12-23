@@ -1,0 +1,147 @@
+/** Saving, offline, a second tab, the browser's Back button, and answers that change after the work was made. */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { api } from "../../convex/_generated/api";
+import type { Priority } from "../../convex/lib/setup/schema";
+import { answer, newOwner, overview, setupRow, tasksOf } from "../onboardingHarness";
+import { begin, shot, sound, type Journey } from "./journey";
+
+describe("setup keeps its word", () => {
+  let j: Journey;
+  beforeEach(async () => {
+    j = await begin();
+  });
+  afterEach(async () => {
+    await j.close();
+  });
+  const saved = (page: import("playwright").Page) => page.locator("header [data-save]");
+
+  it("offline says so, and what was typed is saved by itself when the connection is back", async () => {
+    const owner = await newOwner(j.t, { plan: "operate" });
+    const { page, context } = await j.open("owner-a");
+    await page.goto("/app/setup");
+    await page.getByRole("checkbox", { name: /Answer leads/ }).click();
+    await expect.poll(() => saved(page).getAttribute("data-save")).toBe("saved");
+    await context.setOffline(true);
+    await page.getByRole("checkbox", { name: /Bring customers back/ }).click();
+    await expect.poll(() => saved(page).innerText()).toBe("Offline");
+    await page.getByText("You’re offline. Your edits are kept on this device and save when you’re back.").waitFor();
+    await shot(page, "50-offline", false);
+    expect((await setupRow(j.t, owner.companyId)).secondary).toEqual([]);
+    await context.setOffline(false);
+    await expect.poll(() => saved(page).getAttribute("data-save"), { timeout: 10_000 }).toBe("saved");
+    expect((await setupRow(j.t, owner.companyId)).secondary).toEqual(["retention"]);
+    expect(j.problems).toEqual([]);
+  });
+
+  it("a failed save is retried with one press, and a second tab's edits are never overwritten silently", async () => {
+    const owner = await newOwner(j.t, { plan: "operate" });
+    const { page, context } = await j.open("owner-a");
+    await page.goto("/app/setup");
+    await page.getByRole("checkbox", { name: /Answer leads/ }).click();
+    await expect.poll(() => saved(page).getAttribute("data-save")).toBe("saved");
+    j.bridge.lose = { name: "setup:save", when: "before" };
+    await page.getByRole("checkbox", { name: /Hire cleaners/ }).click();
+    await expect.poll(() => saved(page).getAttribute("data-save")).toBe("failed");
+    await shot(page, "51-save-failed", false);
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect.poll(() => saved(page).getAttribute("data-save")).toBe("saved");
+    expect((await setupRow(j.t, owner.companyId)).secondary).toEqual(["recruiter"]);
+
+    // Two tabs: the second saves while the first has something unsaved.
+    const second = await context.newPage();
+    await second.goto("/app/setup");
+    await second.getByRole("checkbox", { name: /Plan a campaign/ }).waitFor();
+    let release = () => undefined as void;
+    j.bridge.hold.set("setup:save", new Promise<void>((resolve) => (release = resolve)));
+    await page.getByLabel("Tell us in your own words").fill("Typed in the first tab");
+    await second.getByRole("checkbox", { name: /Plan a campaign/ }).click();
+    await page.waitForTimeout(1200);
+    j.bridge.hold.delete("setup:save");
+    release();
+    // Whichever arrived second is told, with both versions to compare; nothing it typed is gone.
+    await expect.poll(async () => [await saved(page).getAttribute("data-save"), await saved(second).getAttribute("data-save")].sort(), { timeout: 10_000 }).toEqual(["conflict", "saved"]);
+    const told = (await saved(page).getAttribute("data-save")) === "conflict" ? page : second;
+    await told.getByText(/Compare both versions/).click();
+    await shot(told, "52-two-tabs", false);
+    await told.getByRole("button", { name: "Keep my changes" }).click();
+    await expect.poll(() => saved(told).getAttribute("data-save"), { timeout: 10_000 }).toBe("saved");
+    const row = await setupRow(j.t, owner.companyId);
+    expect([row.firstRequest, row.secondary.includes("marketing")]).toEqual(["Typed in the first tab", true]);
+    expect(j.problems).toEqual([]);
+  });
+
+  it("Back and Forward move through setup with everything kept, and a reload stays where it was", async () => {
+    await newOwner(j.t, { plan: "operate" });
+    const { page } = await j.open("owner-a");
+    await page.goto("/app/setup");
+    await page.getByRole("checkbox", { name: /Answer leads/ }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("heading", { name: "Confirm a few essentials" }).waitFor();
+    expect(new URL(page.url()).search).toBe("?step=essentials");
+    // The new screen's heading has the focus, for someone who can't see it change.
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe("step-heading");
+    await page.getByLabel(/Where you're based/).fill("Baltimore, MD");
+    await page.goBack();
+    await page.getByRole("heading", { name: "Let’s set up your AI office team." }).waitFor();
+    await page.goForward();
+    await page.getByRole("heading", { name: "Confirm a few essentials" }).waitFor();
+    // Given once, it is shown to confirm instead of being asked again.
+    await page.getByRole("button", { name: "Change where you're based" }).waitFor();
+    expect(await page.locator("main").innerText()).toContain("Baltimore, MD");
+    await page.reload();
+    await page.getByRole("heading", { name: "Confirm a few essentials" }).waitFor({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Change where you're based" }).waitFor();
+    expect(j.problems).toEqual([]);
+  });
+
+  it("biweekly becomes monthly: drafts nobody edited follow, an edited one is left alone, and hiring isn't redone", async () => {
+    const owner = await newOwner(j.t, { plan: "operate" });
+    await answer(owner, "sales", ["retention", "recruiter"] as Priority[], { answers: { "services.cadence": "biweekly", "pricing.path": "later", "hiring.now": "now", "hiring.role": "residential_cleaner", "hiring.openings": "2", "hiring.engagement": "employee" }, step: "build" });
+    const { page } = await j.open("owner-a");
+    await page.goto("/app/setup?step=build");
+    await page.getByRole("contentinfo").getByRole("button", { name: "Build my workspace" }).click({ timeout: 15_000 });
+    await expect.poll(async () => { const now = await overview(owner); return now.counts.running === 0 && now.counts.agents.ready === 3; }, { timeout: 60_000, interval: 1000 }).toBe(true);
+    const roleBefore = await j.t.run((ctx) => ctx.db.query("hiringNeeds").collect());
+    const plan = await owner.as.query(api.retentionAgent.followUpPlan, { companyId: owner.companyId });
+    expect(plan!.message).toContain("every two weeks");
+
+    // The answer is changed where it was given.
+    await page.goto("/app/setup?step=build");
+    await page.getByRole("button", { name: "Edit details" }).click({ timeout: 15_000 });
+    await page.getByText(/Already answered \(\d+\)/).click();
+    await page.getByRole("button", { name: /^Change: How often/ }).first().click();
+    await page.getByText("Every month", { exact: true }).click();
+    await expect.poll(() => saved(page).getAttribute("data-save")).toBe("saved");
+    await page.goto("/app/setup?step=result");
+    await page.getByRole("region", { name: "Your answers changed" }).waitFor({ timeout: 15_000 });
+    await sound(page, "outdated results");
+    await shot(page, "53-answers-changed", false);
+    await page.getByRole("button", { name: "Update my workspace" }).first().click();
+    await expect.poll(async () => (await owner.as.query(api.retentionAgent.followUpPlan, { companyId: owner.companyId }))!.message, { timeout: 30_000, interval: 500 }).toContain("once a month");
+    await expect.poll(async () => (await overview(owner)).outdated, { timeout: 30_000, interval: 500 }).toBe(false);
+    await expect.poll(() => page.getByRole("region", { name: "Your answers changed" }).count()).toBe(0);
+    const roleAfter = await j.t.run((ctx) => ctx.db.query("hiringNeeds").collect());
+    expect(roleAfter.map((row) => [row._id, row.title])).toEqual(roleBefore.map((row) => [row._id, row.title]));
+    const templates = (await tasksOf(j.t, owner.companyId)).map((task) => task.template);
+    expect(new Set(templates).size).toBe(templates.length);
+
+    // The Owner makes the plan theirs. From then on an answer never rewrites it.
+    await page.goto("/app/agents/retention/playbook#follow-up-plan");
+    await page.getByRole("button", { name: "Change it" }).click({ timeout: 15_000 });
+    await page.getByLabel(/^The message/).fill("Hi {first name}, it's Harbor. We'd love to look after your home again whenever suits you.");
+    await page.getByRole("button", { name: "Save my version" }).click();
+    await page.getByText("We'd love to look after your home again").waitFor();
+    await shot(page, "54-plan-edited", false);
+    await page.goto("/app/setup?step=context");
+    await page.getByText(/Already answered \(\d+\)/).click({ timeout: 15_000 });
+    await page.getByRole("button", { name: /^Change: How often/ }).first().click();
+    await page.getByText("Every week", { exact: true }).click();
+    await expect.poll(() => saved(page).getAttribute("data-save")).toBe("saved");
+    await page.goto("/app/setup?step=result");
+    await page.getByRole("button", { name: "Update my workspace" }).first().click({ timeout: 15_000 }).catch(() => undefined);
+    await page.waitForTimeout(4000);
+    expect((await owner.as.query(api.retentionAgent.followUpPlan, { companyId: owner.companyId }))!.message).toContain("We'd love to look after your home again");
+    expect(j.problems).toEqual([]);
+  });
+});

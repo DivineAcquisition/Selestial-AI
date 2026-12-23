@@ -10,7 +10,7 @@ import { useState } from "react";
 import { AgentAvatar, type AgentId } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { Field, messageOf, TextInput } from "@/components/app/form";
-import { ArrowUpRight, Check, ChevronDown, CircleHelp, Info, PenLine } from "@/components/icons";
+import { ArrowUpRight, Check, ChevronDown, CircleHelp, Info, PenLine, Plus } from "@/components/icons";
 import { SelectionCard, SelectionCards } from "@/components/ui/selection";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -141,8 +141,8 @@ export function OutcomeStep({ form, update, access, proposal, onLater }: { form:
               <li key={id} className="flex flex-wrap items-center gap-2">
                 <AgentAvatar agent={OUTCOME_AGENT[id]} size="xs" />
                 <span className="min-w-0 flex-1 basis-40 text-strong">{OUTCOMES[id].title}</span>
-                <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" onClick={() => update({ deferred: form.deferred.filter((value) => outcomeOf(value) !== id) })}>
-                  Take it up now<span className="sr-only">: {OUTCOMES[id].title}</span>
+                <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" aria-label={`Take it up now: ${OUTCOMES[id].title}`} onClick={() => update({ deferred: form.deferred.filter((value) => outcomeOf(value) !== id) })}>
+                  Take it up now
                 </Button>
               </li>
             ))}
@@ -167,7 +167,7 @@ export function OutcomeStep({ form, update, access, proposal, onLater }: { form:
       ) : null}
       {active.length > 1 ? (
         <div>
-          <Button variant="ghost" size="sm" className="h-auto min-h-11 whitespace-normal text-left sm:min-h-8" onClick={onLater}>
+          <Button variant="ghost" size="sm" className="h-auto min-h-11 whitespace-normal py-2 text-left sm:h-auto sm:min-h-8" onClick={onLater}>
             Start with {primary ? OUTCOMES[primary].title.toLowerCase() : "one"}, set up the rest later
           </Button>
         </div>
@@ -235,7 +235,7 @@ function RequestBox({ form, update, proposal }: { form: Form; update: (patch: Pa
                   </div>
                   <span className="flex gap-1.5">
                     <Button variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={() => confirm([row], [])}>
-                      <Check aria-hidden />
+                      <Plus aria-hidden />
                       Add<span className="sr-only"> {row.agentName}</span>
                     </Button>
                     <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" onClick={() => dismiss(row.key)}>
@@ -251,7 +251,7 @@ function RequestBox({ form, update, proposal }: { form: Form; update: (patch: Pa
               {details.map((row) => (
                 <li key={row.key}>
                   <button type="button" onClick={() => confirm([], [row])} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-white px-3.5 text-sm text-strong hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-9">
-                    <Check className="size-3.5 text-[#6838ef]" aria-hidden />
+                    <Plus className="size-3.5 text-[#6838ef]" aria-hidden />
                     {row.label}
                   </button>
                 </li>
@@ -539,9 +539,7 @@ function ContextQuestions({ view, form, update, records, onLeave, outcome }: { v
   const known: Known = { answers: form.answers, facts: form.facts, records };
   const rows = contextFor(outcome, known);
   // What was open on arrival stays on screen while the owner answers it; only what was already known is set aside.
-  const [openOnArrival] = useState(() => new Set(rows.filter((row) => row.answeredBy === null).map((row) => row.question.id)));
-  const asked = rows.filter((row) => row.answeredBy === null || openOnArrival.has(row.question.id));
-  const set = rows.filter((row) => !asked.includes(row));
+  const { asked, settled: set, change } = useAsked(rows);
   const path = pricingPath(form.answers);
   const info = PRIORITY_INFO.find((item) => item.id === outcome)!;
   const secondary = activeSecondary({ priority: outcome, secondary: form.secondary, deferred: form.deferred });
@@ -663,18 +661,12 @@ function ContextQuestions({ view, form, update, records, onLeave, outcome }: { v
       <Connections priority={outcome} secondary={secondary} onLeave={onLeave} />
 
       {set.length ? (
-        <details className="rounded-xl bg-muted/40 px-3 py-2.5 text-sm">
-          <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-strong">
-            <CircleHelp className="size-4 text-muted-foreground" aria-hidden />
-            Not asked: already known ({set.length})
+        <details className="rounded-xl bg-muted/40 px-3 py-2.5 text-sm" open={!asked.length || undefined}>
+          <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+            <Check className="size-4 text-success-foreground" aria-hidden />
+            Already answered ({set.length}). Change any of them here
           </summary>
-          <ul className="mt-2 grid gap-1 text-muted-foreground">
-            {set.map((row) => (
-              <li key={row.question.id}>
-                {row.question.title} <span className="text-xs">· {row.answeredBy}</span>
-              </li>
-            ))}
-          </ul>
+          <Answered rows={set} form={form} onChange={change} />
         </details>
       ) : null}
       {!asked.length && outcome !== "dispatch" && outcome !== "retention" ? <Why>Nothing else to ask: what you already gave covers it.</Why> : null}
@@ -682,9 +674,55 @@ function ContextQuestions({ view, form, update, records, onLeave, outcome }: { v
   );
 }
 
+type Asked = ReturnType<typeof contextFor>;
+
+/**
+ * Which questions are on screen: everything open on arrival, for as long as the screen is, so answering one never makes
+ * it vanish; and any answered one the owner opens again to change.
+ */
+function useAsked(rows: Asked) {
+  const [shown, setShown] = useState(() => new Set(rows.filter((row) => row.answeredBy === null).map((row) => row.question.id)));
+  const asked = rows.filter((row) => row.answeredBy === null || shown.has(row.question.id));
+  return { asked, settled: rows.filter((row) => !asked.includes(row)), change: (id: string) => setShown((current) => new Set([...current, id])) };
+}
+
+/** What a question was answered with, in the words of its own choices. */
+function answerWords(question: Question, form: Form): string | null {
+  const value = question.fact ? form.facts[question.fact] : form.answers[question.id];
+  if (value === undefined || value === "" || (Array.isArray(value) && !value.length)) return null;
+  const label = (item: string) => (item === UNSURE ? "To decide later" : (question.choices.find((choice) => choice.value === item)?.label ?? item));
+  return Array.isArray(value) ? value.map(label).join(", ") : label(value);
+}
+
+/** The questions already answered, each with its answer and a way to change it here. One a record settles names the record instead. */
+function Answered({ rows, form, onChange }: { rows: Asked; form: Form; onChange: (id: string) => void }) {
+  return (
+    <ul className="mt-2 grid gap-1.5 text-sm">
+      {rows.map((row) => {
+        const words = answerWords(row.question, form);
+        return (
+          <li key={row.question.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="min-w-0 flex-1 basis-52">
+              <span className="block text-muted-foreground">{row.question.title}</span>
+              <span className="block text-strong">{words ?? row.answeredBy}</span>
+            </span>
+            {words ? (
+              <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" aria-label={`Change: ${row.question.title}`} onClick={() => onChange(row.question.id)}>
+                <PenLine aria-hidden className="size-3.5" />
+                Change
+              </Button>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** One other chosen outcome's questions, collapsed, with why they're asked and how many are still open. */
 function OtherOutcome({ outcome, open, rows, form, update }: { outcome: Priority; open: number; rows: ReturnType<typeof contextFor>; form: Form; update: (patch: Patch) => void }) {
   const info = OUTCOMES[outcomeOf(outcome)];
+  const { asked, settled, change } = useAsked(rows);
   const later = rows.filter((row) => row.answeredBy === null && row.question.optional);
   return (
     <details className="group rounded-2xl border border-border bg-white">
@@ -696,11 +734,10 @@ function OtherOutcome({ outcome, open, rows, form, update }: { outcome: Priority
       </summary>
       <div className="grid gap-4 border-t border-border p-4">
         <Why>These shape what’s prepared for “{info.title}”. Optional now: anything left open is named in your results.</Why>
-        {rows
-          .filter((row) => row.answeredBy === null)
-          .map((row) => (
-            <QuestionField key={row.question.id} question={row.question} form={form} update={update} />
-          ))}
+        {asked.map((row) => (
+          <QuestionField key={row.question.id} question={row.question} form={form} update={update} />
+        ))}
+        {settled.length ? <Answered rows={settled} form={form} onChange={change} /> : null}
         {later.length ? (
           <div>
             <Button variant="ghost" size="sm" onClick={() => update({ answers: Object.fromEntries(later.map((row) => [row.question.id, UNSURE])) })}>

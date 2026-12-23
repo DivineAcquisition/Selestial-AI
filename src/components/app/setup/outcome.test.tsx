@@ -106,7 +106,7 @@ describe("Setup: the plan for the whole selection", () => {
     expect(page).toContain("3,000 AI credits a month");
     // The cheaper plan never drops an outcome without the Owner pressing exactly that.
     expect(page).toContain("(not included)");
-    expect(page).toContain("Set aside plan a campaign, and choose Launch");
+    expect(page).toContain("Set aside Marketing, and choose Launch");
     // The hold is a check, never described as a charge or revenue.
     expect(page).toContain("A $1 hold checks your card and is released right away; it’s never charged.");
   });

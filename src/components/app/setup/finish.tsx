@@ -81,7 +81,7 @@ export function FinishSetup({ status, onChange, onFinished, beforeFinish }: { st
             Finish setup
           </Button>
         ) : !complete && !primary && others.length ? (
-          <Button variant="outline" size="sm" className="h-auto min-h-11 whitespace-normal sm:min-h-8" loading={busy} onClick={() => void run(others.map((row) => row.id))}>
+          <Button variant="outline" size="sm" className="h-auto min-h-11 whitespace-normal py-2 sm:h-auto sm:min-h-8" loading={busy} onClick={() => void run(others.map((row) => row.id))}>
             Set aside {list(others.map((row) => row.agentName))} and finish
           </Button>
         ) : null}

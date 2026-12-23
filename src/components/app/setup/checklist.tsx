@@ -59,8 +59,9 @@ export function SetupHomeView({ status, purchaseWords, onHide, onOpened }: { sta
   const said = useStageAnnouncements(status.outcomes);
   const none = status.owner.state === "none";
   const groups = groupsOf(status.outcomes);
-  const queue = groups.ready.flatMap((row) => row.evidence.filter((item) => item.state === "draft" || item.state === "decision").map((item) => ({ row, item })));
-  const blockers = [...groups.needsYou, ...groups.alsoNeeds];
+  // One from each agent before a second from any, so a long list from one never hides what another needs.
+  const queue = groups.open.flatMap((row, order) => row.evidence.filter((item) => item.state === "draft" || item.state === "decision").map((item, turn) => ({ row, item, turn, order }))).sort((a, b) => a.turn - b.turn || a.order - b.order);
+  const blockers = [...groups.needsYou.filter((row) => row.stage !== "ready_for_review"), ...groups.alsoNeeds];
   const quiet = groups.inProgress.filter((row) => row.running > 0 || row.stage === "queued");
   const accessNeeds = status.access.action !== null;
   return (
@@ -76,7 +77,7 @@ export function SetupHomeView({ status, purchaseWords, onHide, onOpened }: { sta
           <h2 id="setup-continue" className="font-display text-lg font-semibold break-words text-strong">
             {none ? "Review your company setup" : status.headline}
           </h2>
-          <p className="text-sm text-muted-foreground">{none ? (status.onRecord.length ? `On record: ${status.onRecord.flatMap((row) => row.items.map((item) => item.label.toLowerCase())).slice(0, 5).join(", ")}.` : "Nothing is on record yet.") : (purchaseWords ?? `${status.summary}.`.replace(/\.\.$/, "."))}</p>
+          <p className="text-sm text-muted-foreground">{none ? (status.onRecord.length ? `On record: ${status.onRecord.flatMap((row) => row.items.map((item) => item.label.toLowerCase())).slice(0, 5).join(", ")}.` : "Nothing is on record yet.") : (purchaseWords ?? (queue.length && !status.counts.running ? "Open each one and change what you like. Nothing is published or sent until you do it." : `${status.summary}.`.replace(/\.\.$/, ".")))}</p>
         </div>
         <Button variant="ghost" size="icon-sm" aria-label="Hide setup progress" onClick={onHide} className={none ? "hidden" : undefined}>
           <X aria-hidden />
@@ -103,8 +104,8 @@ export function SetupHomeView({ status, purchaseWords, onHide, onOpened }: { sta
             Ready for your review <span className="font-normal text-muted-foreground tabular-nums">({queue.length})</span>
           </h3>
           <ul className="grid gap-1.5 lg:grid-cols-2">
-            {queue.slice(0, SHOWN).map(({ item }) => (
-              <EvidenceRow key={item.key} item={item} />
+            {queue.slice(0, SHOWN).map(({ row, item }) => (
+              <EvidenceRow key={item.key} item={item} by={row.agentName} />
             ))}
           </ul>
           {queue.length > SHOWN ? (

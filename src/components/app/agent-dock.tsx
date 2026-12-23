@@ -14,13 +14,13 @@ import { cn } from "@/lib/utils";
 
 import type { Described, EventRef } from "../../../convex/lib/eventWords";
 
-/** One line for the whole team: what is moving, what is waiting, what is with you. */
+/** One line for the whole team: what is open, what is waiting, what is with you. An open item can be yours to do, so it isn't called in progress. */
 export function teamLine(agents: TeamAgent[]): string {
   const built = agents.filter((agent) => agent.state !== "not_built");
   if (built.length === 0) return "No agent is working yet";
   if (built.every((agent) => agent.state === "paused")) return "Your team is paused";
   const total = (key: "open" | "waiting" | "needsDecision") => built.reduce((sum, agent) => sum + agent.counts[key], 0);
-  const parts = [total("needsDecision") ? `${total("needsDecision")} with you` : "", total("open") ? `${total("open")} in progress` : "", total("waiting") ? `${total("waiting")} waiting` : ""].filter(Boolean);
+  const parts = [total("needsDecision") ? `${total("needsDecision")} with you` : "", total("open") ? `${total("open")} open` : "", total("waiting") ? `${total("waiting")} waiting` : ""].filter(Boolean);
   return parts.length > 0 ? parts.join(" · ") : "Nothing open right now";
 }
 

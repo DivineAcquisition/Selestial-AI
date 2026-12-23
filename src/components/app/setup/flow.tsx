@@ -289,7 +289,6 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
   const index = ORDER.indexOf(stepId);
   const hasService = Boolean(view.prepared.service);
   const needsContext = contextNeeded(form.priority, form, records, hasService);
-  const editStep = needsContext ? "context" : "essentials";
   const needsPlan = review?.needsPlan === true;
   const option = review?.options.find((row) => row.recommended) ?? null;
   const settled = autosave.status === "saved";
@@ -361,7 +360,10 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
   /** Leaves setup for a page it allows (an import, a connection, a draft): saved first, and remembered for "Return to setup". */
   async function leaveTo(href: string, key?: string) {
     const safe = safeSetupPath(href);
-    if (!safe) return;
+    if (!safe) {
+      setError("That page opens from your workspace. Press “Save and exit” to go there; your setup stays as it is.");
+      return;
+    }
     if (!(await autosave.flush())) return;
     if (key) quietly(opened({ companyId, key }), "setup.opened");
     await handoff({ companyId, href: safe, phase: "started" }).catch((caught: unknown) => report(caught, "setup.handoff"));
@@ -420,7 +422,7 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
     if (stepId === "essentials") return needsContext ? go("context") : go("build", { skip: "context" });
     if (stepId === "context") return go("build");
   };
-  const previous = stepId === "result" ? "build" : stepId === "build" ? editStep : index > 0 ? ORDER[index - 1] : null;
+  const previous = stepId === "result" ? "build" : index > 0 ? ORDER[index - 1] : null;
 
   const planned = Object.fromEntries((preview?.selections ?? []).map((row) => [row.outcome, row.makes]));
   const summary = <Summary form={form} />;
@@ -565,7 +567,7 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
                   title={built ? "Review your changes" : "Review your workspace"}
                   lead={built ? "This is what your team makes from your answers now. Updating refreshes only the drafts you haven’t edited." : needsPlan ? "Here’s what your team can prepare from what you told us. Check it, then choose the plan that covers it." : "Here’s what your team will prepare from what you told us. Check it, then build."}
                 />
-                <SelectionPreview preview={preview} stale={!settled || (preview != null && preview.revision !== setup.revision)} onEdit={(to) => void go(to === "context" && !needsContext ? "essentials" : (to as StageId))} onAside={(row) => setAside(row.outcome, row.state !== "deferred")} />
+                <SelectionPreview preview={preview} stale={!settled || (preview != null && preview.revision !== setup.revision)} onEdit={(to) => void go(to as StageId)} onAside={(row) => setAside(row.outcome, row.state !== "deferred")} />
                 {theirs ? (
                   <section id="plan-step" aria-label="Your plan" className="grid gap-2">
                     <IntentDialog
@@ -599,7 +601,7 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
             {stepId === "result" && form.priority ? (
               view.workspace ? (
                 <>
-                  <StepHeading id="step-heading" eyebrow={`Step 5 · ${STAGES[4].label}`} title={overview ? overview.headline : "Reading your results"} lead={overview?.counts.running ? `${overview.summary}. You can leave: the work keeps going.`.replace("..", ".") : overview?.summary ? `${overview.summary}.`.replace("..", ".") : undefined} />
+                  <StepHeading id="step-heading" eyebrow={`Step 5 · ${STAGES[4].label}`} title={overview ? overview.headline : "Reading your results"} lead={!overview ? undefined : overview.counts.running ? "Results appear here as they’re ready. You can leave: the work keeps going." : "Open each one and change what you like. Nothing is published or sent until you do it."} />
                   {overview ? (
                     <>
                       {outdated || missing ? <UpdateNotice outdated={outdated} busy={busy} disabled={!settled} onUpdate={() => void startBuild()} onReview={() => void go("build")} /> : null}
@@ -613,7 +615,7 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
                   )}
                 </>
               ) : (
-                <ClassicResult companyId={companyId} onEdit={() => void go(editStep)} onLater={() => setLeaving(true)} beforeLeave={() => autosave.flush()} onChange={() => void go("outcome")} onRebuild={() => void startBuild()} busy={busy} />
+                <ClassicResult companyId={companyId} onEdit={() => void go("context")} onLater={() => setLeaving(true)} beforeLeave={() => autosave.flush()} onChange={() => void go("outcome")} onRebuild={() => void startBuild()} busy={busy} />
               )
             ) : null}
 

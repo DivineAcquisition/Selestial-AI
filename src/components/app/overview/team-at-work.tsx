@@ -38,7 +38,7 @@ export function presenceLine(agent: TeamAgent, now: number, timezone: string): s
  */
 function Flow({ counts }: { counts: TeamAgent["counts"] }) {
   const stages = [
-    { label: "in progress", count: counts.open, dot: "bg-status-success" },
+    { label: "open", count: counts.open, dot: "bg-status-success" },
     { label: "waiting on a reply", count: counts.waiting, dot: "bg-status-info" },
     { label: "with you", count: counts.needsDecision, dot: "bg-status-warning" },
   ].filter((stage) => stage.count > 0);

@@ -17,9 +17,14 @@ const NEEDS: Outcome["stage"][] = ["awaiting_input", "awaiting_connection", "fai
 
 export function groupsOf(outcomes: readonly Outcome[]) {
   const rows = outcomes.filter((row) => row.chosen).sort((a, b) => Number(b.primary) - Number(a.primary));
+  const open = rows.filter((row) => row.stage === "ready_for_review");
+  const drafted = (row: Outcome) => row.evidence.some((item) => item.state === "draft");
   return {
-    ready: rows.filter((row) => row.stage === "ready_for_review"),
-    needsYou: rows.filter((row) => NEEDS.includes(row.stage)),
+    /** Everything with something to open now, the first outcome leading. */
+    open,
+    ready: open.filter(drafted),
+    // Only decisions, and no draft: that's the Owner's to do, not something to read.
+    needsYou: rows.filter((row) => NEEDS.includes(row.stage) || (row.stage === "ready_for_review" && !drafted(row))),
     // Ready with a part still waiting: the waiting part is the Owner's too, listed under its own heading.
     alsoNeeds: rows.filter((row) => row.stage === "ready_for_review" && row.issues.length > 0),
     inProgress: rows.filter((row) => row.stage === "processing" || row.stage === "queued" || row.stage === "planned"),
@@ -59,9 +64,10 @@ function Card({ outcome, children }: { outcome: Outcome; children?: React.ReactN
 export function TeamResults({ status, onOpen, onTakeUp, busy }: { status: Overview; onOpen: (href: string, key: string) => void; onTakeUp: (outcome: Outcome) => void; busy: boolean }) {
   const groups = groupsOf(status.outcomes);
   const said = useStageAnnouncements(status.outcomes);
-  const lead = groups.ready[0] ?? null;
+  const lead = groups.open[0] ?? null;
   const first = lead?.evidence.find((item) => item.state === "draft") ?? lead?.evidence.find((item) => item.state === "decision") ?? lead?.evidence[0] ?? null;
-  const others = groups.ready.slice(1);
+  const others = groups.ready.filter((row) => row !== lead);
+  const needsYou = groups.needsYou.filter((row) => row !== lead);
   return (
     <div className="grid gap-6">
       <p className="sr-only" role="status" aria-live="polite">
@@ -112,8 +118,8 @@ export function TeamResults({ status, onOpen, onTakeUp, busy }: { status: Overvi
         ))}
       </Group>
 
-      <Group id="group-needs" title="Needs you" count={groups.needsYou.length}>
-        {groups.needsYou.map((row) => (
+      <Group id="group-needs" title="Needs you" count={needsYou.length}>
+        {needsYou.map((row) => (
           <Card key={row.id} outcome={row}>
             {row.evidence.length ? (
               <ul className="grid gap-1.5">
@@ -122,13 +128,14 @@ export function TeamResults({ status, onOpen, onTakeUp, busy }: { status: Overvi
                 ))}
               </ul>
             ) : null}
-            <div className="flex flex-wrap items-center gap-2">
-              {row.next ? (
+            <IssueList outcome={row.stage === "ready_for_review" ? row : { ...row, issues: [] }} onOpen={onOpen} />
+            <div className="flex flex-wrap items-center gap-2 empty:hidden">
+              {row.next && row.stage !== "ready_for_review" ? (
                 <Button variant="outline" size="sm" className="min-h-11 sm:min-h-8" render={<Link href={row.next.href} />} onClick={(event) => { event.preventDefault(); onOpen(row.next!.href, row.id); }}>
                   {row.next.label}
                 </Button>
               ) : null}
-              {row.retry ? <RetryButton retry={row.retry} stage={row.stage} /> : null}
+              {row.retry && row.stage !== "ready_for_review" ? <RetryButton retry={row.retry} stage={row.stage} /> : null}
             </div>
           </Card>
         ))}

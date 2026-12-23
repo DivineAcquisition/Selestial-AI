@@ -14,13 +14,14 @@ import { cn } from "@/lib/utils";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../../../convex/_generated/api";
 import { OUTCOMES } from "../../../../convex/lib/setup/outcomes";
+import { AGENT_NAMES } from "../../../../convex/lib/texting/businessState";
 
 export type Review = NonNullable<FunctionReturnType<typeof api.setup.planReview>>;
 export type PlanOption = Review["options"][number];
 
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents % 100 ? 2 : 0 });
 const names = (ids: readonly (keyof typeof OUTCOMES)[]) => {
-  const list = ids.map((id) => OUTCOMES[id].title.toLowerCase());
+  const list = ids.map((id) => AGENT_NAMES[OUTCOMES[id].agent as keyof typeof AGENT_NAMES]);
   return list.length <= 1 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
 };
 
@@ -47,7 +48,7 @@ export function PlanReview({ review, busy, onChoose, children }: { review: Revie
       </div>
       {!review.billingReady ? <p className="rounded-xl bg-muted/50 px-3 py-2.5 text-sm text-strong">Plans can’t be bought right now. Your answers and preview are saved.</p> : null}
       <ul className="grid gap-3 sm:grid-cols-2">
-        {review.options.map((option) => (
+        {[...review.options].sort((a, b) => Number(b.recommended) - Number(a.recommended)).map((option) => (
           <li key={option.plan} className={cn("grid content-start gap-2.5 rounded-2xl border bg-white p-4", option.recommended ? "border-[#6838ef]" : "border-border")}>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-display text-lg font-semibold text-strong">{option.name}</h3>
@@ -85,7 +86,7 @@ export function PlanReview({ review, busy, onChoose, children }: { review: Revie
               </div>
             </dl>
             {option.leavesOut.length ? (
-              <Button variant="outline" size="sm" className="min-h-11" disabled={busy || !review.billingReady} onClick={() => onChoose(option)}>
+              <Button variant="outline" className="h-auto min-h-11 whitespace-normal py-2.5 sm:h-auto" disabled={busy || !review.billingReady} onClick={() => onChoose(option)}>
                 Set aside {names(option.leavesOut)}, and choose {option.name}
               </Button>
             ) : (

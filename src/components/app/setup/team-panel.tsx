@@ -23,7 +23,8 @@ const READINESS: Record<Outcome["readiness"]["state"], string> = { ready: "Can a
 export function TeamRow({ outcome, planned, open, onToggle, onOpen }: { outcome: Outcome; planned?: string; open: boolean; onToggle: () => void; onOpen?: (href: string, key: string) => void }) {
   const now = useNow();
   const id = `${useId()}-${outcome.id}`;
-  const words = outcome.stage === "planned" && planned ? planned : outcome.words;
+  // Before there is anything to report, what this agent will prepare says more than the plan it needs.
+  const words = planned && !outcome.evidence.length && (outcome.stage === "planned" || outcome.stage === "needs_plan") ? planned : outcome.words;
   return (
     <li className={cn("rounded-xl border bg-white", outcome.stage === "ready_for_review" ? "border-[#6838ef]/35" : outcome.stage === "failed" ? "border-destructive/30" : "border-border")}>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle} className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-brand-500">
