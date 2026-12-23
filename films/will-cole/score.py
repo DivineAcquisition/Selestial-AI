@@ -1,15 +1,15 @@
 """Music, sound effects and mix for "Will Cole". The music and effects are synthesised here; audio/voice and audio/will are read.
 
-  pip install numpy scipy soundfile && python score.py [words]
-Writes audio/mix.wav, or audio/mix-words.wav for the cut without a number (48 kHz stereo, -14 LUFS). 120 BPM, D major. The instruments, the key and the mix are the Selestial
+  pip install numpy scipy soundfile && python score.py [words|feed]
+Writes audio/mix.wav, audio/mix-words.wav for the cut without a number, or audio/mix-feed.wav for the feed variation (48 kHz stereo, -14 LUFS). 120 BPM, D major. The instruments, the key and the mix are the Selestial
 intro film's, so the films sound like one family; the arrangement and the effects follow film.js.
 """
 import sys
 import numpy as np, soundfile as sf
 from times import END, TEAM, X as SHIFT, times
 from scipy.signal import butter, sosfilt, sosfiltfilt, fftconvolve, resample_poly
-WORDS = "words" in sys.argv; CUT = "words" if WORDS else "result"; X = SHIFT[CUT]; S2, S3, S4 = 6 + X, TEAM + X, END + X
-SR, DUR = 48000, 30.0 + X; OUT = "audio/mix-words.wav" if WORDS else "audio/mix.wav"
+CUT = sys.argv[1] if len(sys.argv) > 1 else "result"; X = SHIFT[CUT]; S2, S3, S4 = 6 + X, TEAM + X, END + X
+SR, DUR = 48000, 30.0 + X; OUT = "audio/mix.wav" if CUT == "result" else f"audio/mix-{CUT}.wav"
 N = int(SR * DUR); rng = np.random.default_rng(4)
 hz = lambda m: 440 * 2 ** ((m - 69) / 12)
 T = lambda d: np.arange(int(d * SR)) / SR
@@ -52,7 +52,7 @@ def shaker(): t = T(.09); return filt(rng.standard_normal(len(t)), [5000, 11000]
 D, AC, BM, GM, EM = ([50, 57, 62, 66, 69], 38), ([49, 57, 61, 64, 69], 37), ([47, 57, 62, 66, 69], 35), ([43, 55, 59, 62, 69], 31), ([40, 55, 59, 64, 67], 28)
 P, K, B, A, H, V = bus(), bus(), bus(), bus(), bus(), bus()
 # warm and forward, then out of Will's way, then the team arrives, then home
-BARS = ([(0, D, 2), (2, AC, 1)] if WORDS else [(0, D, 2), (2, GM, 2), (4, AC, 2)]) + [(t + X, c, d) for t, c, d in ((6, BM, 2), (8, GM, 2), (10, D, 2), (12, AC, 2), (14, GM, 2), (16, AC, 1.75), (17.75, D, 2), (19.75, GM, 2), (21.75, AC, 2))]
+BARS = {"result": [(0, D, 2), (2, GM, 2), (4, AC, 2)], "words": [(0, D, 2), (2, AC, 1)], "feed": [(0, D, .58)]}[CUT] + [(t + X, c, d) for t, c, d in ((6, BM, 2), (8, GM, 2), (10, D, 2), (12, AC, 2), (14, GM, 2), (16, AC, 1.75), (17.75, D, 2), (19.75, GM, 2), (21.75, AC, 2)) if t + X >= 0]
 quiet = lambda t: S2 <= t < S3
 for t, (c, r), d in BARS:
     brk, lift = quiet(t), t >= S3
@@ -71,7 +71,7 @@ for t in KICKS:
     if int(round((t - (S3 if t >= S3 else 0)) * 2)) % 2: put(H, clap(), t, .26)
     [put(H, shaker(), t + k * .125, .09 if k % 2 else .14, -.35) for k in range(4)]
 for i in range(8): put(H, clap(), S3 - .67 + i / 12, .05 + .025 * i)
-TUNE = [(0, 74), (.75, 78), (1.5, 81), *((S3 + t, m) for t, m in ((0, 81), (.75, 78), (1.5, 76), (2, 74), (3, 78), (4, 81), (5, 76)))]
+TUNE = [*([] if CUT == "feed" else [(0, 74), (.75, 78), (1.5, 81)]), *((S3 + t, m) for t, m in ((0, 81), (.75, 78), (1.5, 76), (2, 74), (3, 78), (4, 81), (5, 76)))]
 for t, m in TUNE: put(V, bell(m, 1.8), t, .12, .2 if int(t) % 2 else -.2)
 for t, (c, r), d in ((S4, D, 2.4), (S4 + 2, GM, 1.4), (S4 + 3, AC, 1.4), (S4 + 4, D, 2.2)): put(P, filt(pad(c + [c[2] + 12], d), 2700), t, .82); put(B, bass(r + (12 if t == S4 + 4 else 0), d - .5), t, .42)
 for i in range(16): c = (D if i < 8 else GM if i < 12 else AC)[0]; put(A, pluck(c[2 + i % 3] + 12, .9, .8), S4 + i * .25, .15 * (1 - i / 36), .5 * (-1) ** i)
@@ -101,7 +101,7 @@ def rise(d):
 def buzz(d=.34): t = T(d); return (np.sin(2 * np.pi * 172 * t) + .5 * np.sin(2 * np.pi * 344 * t)) * (.6 + .4 * np.sign(np.sin(2 * np.pi * 27 * t))) * env(len(t), .008, .08)
 def purr(d, hi): t = T(d); f = np.interp(t, [0, d * .4, d], [48, hi, hi * .6]); ph = 2 * np.pi * np.cumsum(f) / SR; return filt(np.sin(ph) + .6 * np.sin(2 * ph) + .35 * np.sin(3 * ph) + .2 * np.sin(5 * ph), 700) * env(len(t), .06, .5)
 def won(t, pan=0.0): put(FX, ding(78, 81, 86, gap=.085, d=1.3), t, .32, pan); put(FX, shimmer(1.4), t + .06, .42); put(FX, popfx(980, 1.5, .08), t, .14, pan)
-if not WORDS:
+if CUT == "result":
     won(.16)
 for t in (S2 - .35, S3 - .35): put(FX, whoosh(1.0, 260, 4600, .42), t, .55)
 put(FX, boom(), S2, .4); put(FX, popfx(520), S2 + .35, .2, -.3)

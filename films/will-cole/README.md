@@ -13,6 +13,13 @@ Cole's approved video, then the video plays: he introduces himself and says what
 
 `node render.mjs result.mp4 words.mp4` makes both. They are the same from the moment his video starts, so that part is drawn once.
 
+## The Facebook Feed variation
+
+`feed.html` and `feed.js` are a 20.6-second version for the feed: 4:5 at 1440x1800, as
+[Meta's feed guide](https://www.facebook.com/business/ads-guide/update/video/facebook-feed) recommends. It opens on Will already talking
+about Selestial, has no number, and says its point in words from the first frame. `node render.mjs feed feed.mp4` makes it, without the
+edit lists the guide asks to leave out; run `python score.py feed` first.
+
 ## Rules it follows
 
 - Facts come from `CASE_STUDY` in `src/lib/campaign/ai-team.ts`. No other figure may be added without the owner's confirmation. If

@@ -98,3 +98,4 @@ svg.i { width: 1em; height: 1em; fill: currentColor; display: block; }
 .chips > * { justify-self: end; }
 .say { margin: 0 66px; width: 900px; font-size: 68px; font-weight: 700; line-height: 1.14; letter-spacing: -.042em; text-wrap: balance; color: #fff; text-shadow: 0 3px 22px rgba(20,4,84,.6); }
 .say em { font-style: normal; color: #cbb8ff; }
+.say.feed { margin: 0 76px; }

@@ -1,7 +1,7 @@
 """The words on screen, timed one by one, from the voice lines, Will's recordings and times.py.
 
   pip install soundfile faster-whisper && python captions.py
-Writes captions.js (on-screen words for both cuts) and captions.vtt / captions-words.vtt.
+Writes captions.js (on-screen words for every version) and one .vtt file for each.
 """
 import json, re, numpy as np, soundfile as sf
 from faster_whisper import WhisperModel
@@ -20,9 +20,10 @@ def words(k, at):
         assert len(w) == len(mine), (k, [h.word for h in w]); heard[k] = [[m, float(max(h.start, h.end - .6))] for m, h in zip(mine, w)]
     return [[w, round(at + t, 2)] for w, t in heard[k]]
 out = {}
-for cut in ("result", "words"):
+for cut in ("result", "words", "feed"):
     at = times(cut); reel = [{"a": at["8a"], "b": round(at["8a"] + dur("8a") + .3, 2), "words": words("8a", at["8a"])}]
     for k, cuts in (("will/a", (6,)), ("will/b", (9, 13, 19))):  # two lines on screen at a time, split where he breathes
+        if k not in at: continue
         w = words(k, at[k]); parts = [w[a:b] for a, b in zip((0, *cuts), (*cuts, len(w)))]
         for i, p in enumerate(parts):
             end = parts[i + 1][0][1] - .08 if i + 1 < len(parts) else at[k] + dur(k) - (.05 if k == "will/a" else 0)
@@ -32,7 +33,7 @@ for cut in ("result", "words"):
     out[cut] = sorted(reel, key=lambda c: c["a"])
 open("captions.js", "w").write("// Written by captions.py: [word, second it is spoken]\nwindow.CAPTIONS = " + json.dumps(out, ensure_ascii=False).replace("}, {", "},\n  {") + ";\n")
 ts = lambda s: f"00:{int(s // 60):02}:{s % 60:06.3f}"
-for name, cut in (("captions.vtt", "result"), ("captions-words.vtt", "words")):
+for name, cut in (("captions.vtt", "result"), ("captions-words.vtt", "words"), ("captions-feed.vtt", "feed")):
     at = times(cut); keys = list(at); o = ["WEBVTT", ""]
     for i, k in enumerate(keys):
         end = at[k] + dur(k) + .25
