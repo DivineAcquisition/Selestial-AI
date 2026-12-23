@@ -53,7 +53,7 @@ const live = (el) => { const d = $(".top em i", el); if (d) hook((t) => { d.styl
 function say(rows, a, b, { top = 292, size = 128, mid, z = 50, hot = -1 } = {}) {
   const el = add(`<div class="say${mid ? " mid" : ""}" style="top:${top}px;font-size:${size}px;z-index:${z}">${rows.map((r, i) => `<div class="${i === hot ? "hot" : ""}">${r.map((w) => `<span>${w[0]}</span>`).join(" ")}</div>`).join("")}</div>`), all = rows.flat(), spans = $$("span", el);
   spans.forEach((s, i) => { const t = all[i][1]; hook((now) => { if (now < a - .1 || now > b + .5) return; const up = a <= 0 ? 1 : Ez.expo(clamp((now - a - i * .045) / .8)), lit = a <= 0 && now < .4 ? 1 : clamp((now - t + .1) / .16); s.style.transform = `translateY(${((1 - up) * size * .7).toFixed(2)}px)`; s.style.opacity = (up * lerp(.3, 1, lit)).toFixed(3); s.style.filter = up < .98 ? `blur(${((1 - up) * 16).toFixed(1)}px)` : "none"; }); });
-  set(el, { o: a <= 0 ? 1 : 0, y: 0, s: 1 }); if (a > 0) to(el, a, .01, { o: 1 }, "linear"); if (b < END) { to(el, b, .34, { y: -70, s: 1.03 }, "in"); to(el, b + .06, .28, { o: 0 }, "linear"); } return el;
+  set(el, { o: a <= 0 ? 1 : 0, y: 0, s: 1 }); if (a > 0) to(el, a, .01, { o: 1 }, "linear"); /* gone before the next line arrives */ if (b < END) { to(el, b, .18, { y: -44, s: 1.02 }, "in"); to(el, b, .12, { o: 0 }, "linear"); } return el;
 }
 const V = (k, ...cut) => { const w = WORDS[k], out = []; let i = 0; for (const n of [...cut, w.length]) { out.push(w.slice(i, n)); i = n; } return out; };
 
