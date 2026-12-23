@@ -20,7 +20,8 @@ import { audit, growthSettings } from "./lib/growth/records";
 import { CAL_REVIEW, fileCalBooking, standing, type CalStanding } from "./lib/prospects/cal";
 
 const DAY = 86_400_000;
-const CAP = 1500;
+/** Bookings read at once: each is followed through its moves and into four other tables, and one query may make 4,096 reads. */
+const CAP = 400;
 const MAX_DAYS = 92;
 /** The most bookings one approval files. */
 export const MAX_APPLY = 25;

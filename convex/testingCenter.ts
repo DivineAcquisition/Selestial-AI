@@ -33,8 +33,8 @@ import { STAGE_LABELS } from "./lib/testing/schema";
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 export const WINDOW_DAYS = 14;
-/** Recent agent runs read for what agents did, and steps read of each. */
-const RUNS = 150;
+/** Recent agent runs read for what agents did, and steps read of each. A run carries its whole conversation, so few. */
+const RUNS = 80;
 const STEPS = 40;
 /** Checks one person may start in an hour. */
 const PER_HOUR = 30;
