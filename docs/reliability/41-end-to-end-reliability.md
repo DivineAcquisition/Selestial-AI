@@ -42,7 +42,7 @@ adds each backend's own evidence.
 
 | Capability | Environment and build | Expected outcome | Observed evidence | Result | Remaining action and owner |
 | --- | --- | --- | --- | --- | --- |
-| Cal.com booking → one prospect, one opportunity | Local, this branch | Repeats, moves, cancellations and late deliveries end in one place | 18 tests; journey test replays every callback | Automated tests only | Malik: check GoHighLevel stage workflows, approve merge, book one test call |
+| Cal.com booking → one prospect, one opportunity | Local, this branch | Repeats, moves, cancellations and late deliveries end in one place | 19 tests; a journey test replays every callback | Automated tests only | Malik: check GoHighLevel stage workflows, approve merge, book one test call |
 | Ad → booking → payment → onboarding | Local, this branch | One Schedule, one Purchase, one customer, one intake, no message from Selestial | `convex/journeyAdToCustomer.test.ts` | Automated tests only | As above |
 | Agent runtime, gate and approvals, eight agents and company chat | Local, this branch | An approval binds to the exact action; nothing runs twice | `convex/agents/*.test.ts` | Automated tests only | Engineer: run each agent once on the sandbox with a live test model |
 | Recovery after a model outage | Local, this branch | One run, one charge, no double work | 10 tests | Automated tests only | Watch Agent health after release |
@@ -60,7 +60,27 @@ outcome was observed in this work.
 
 ## Verification
 
-@@RESULTS@@
+Run on December 23, 2026 on this branch, after `npm ci`, with no deploy key in the environment. Baseline: the same suite
+on untouched `7e879f8`.
+
+| Check | Before | After |
+| --- | --- | --- |
+| Full suite, four shards as CI runs them, checked by `scripts/test-evidence.mjs` | 6,434 tests: 6,409 passed, 0 failed, 25 skipped | 6,539 tests in 735 files: **6,514 passed, 0 failed, 25 skipped**; every test file ran |
+| Type check, app and backend | - | Clean |
+| Lint | - | 0 errors, 15 warnings (limit 50); none in changed files |
+| Production build (`npm run build`, no backend deployed) | - | Built |
+| Built site, smoke | - | 55 of 55 |
+| Real browser: keyboard, dialogs, phone width | - | 115 of 115, four of them new for the Testing Center |
+| Real browser: objectives | - | 18 of 18 |
+
+The same 25 are skipped before and after: 19 live model evaluations and one Quality reader evaluation that are billed,
+one waiting for real job-board samples, one that records screens, and three that read a customer import kept outside Git.
+`convex/agents/runtime/stepWords.test.ts`, which could not load its imports in the audit's partial checkout, loads and
+passes. The browser checks used this container's Chromium through `PLAYWRIGHT_CHROMIUM`.
+
+Two mistakes made on the way were caught by these checks and are fixed: a new table named the same as the customer
+webhooks' own (now `providerCallbacks`, with `convex/schemaTables.test.ts` guarding every name), and erasure of a person
+who had booked a call (now covers the new prospect record, and a later callback can't bring them back).
 
 Run again: `npm ci`, `npx vitest run`, `npm run typecheck`, `npx tsc --noEmit -p convex`, `npx eslint --max-warnings 50`,
 `npm run build` (never with `CONVEX_DEPLOY_KEY` and `VERCEL_ENV=production` set: that deploys),
