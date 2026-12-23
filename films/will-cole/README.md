@@ -6,10 +6,12 @@ Cole's approved video, then the video plays: he introduces himself and says what
 
 ## Two cuts, one timeline
 
-| Cut | Length | Opens with | Render |
-| --- | --- | --- | --- |
-| Result | 30 s | "$16K in new monthly recurring revenue in 42 days, using Selestial" | `node render.mjs out.mp4` |
-| Own words | 27 s | "Don't take our word for it. Take Will's." No number anywhere | `node render.mjs out.mp4 --words` |
+| Cut | Length | Opens with |
+| --- | --- | --- |
+| Result | 30 s | "$16K in new monthly recurring revenue in 42 days, using Selestial" |
+| Own words | 27 s | "Don't take our word for it. Take Will's." No number anywhere |
+
+`node render.mjs result.mp4 words.mp4` makes both. They are the same from the moment his video starts, so that part is drawn once.
 
 ## Rules it follows
 
