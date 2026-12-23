@@ -6,7 +6,10 @@ Written December 22, 2026. Covers TikTok, Instagram, and Facebook and Instagram 
 
 **The office work gets handled while you're living your life, and the decisions stay yours.**
 
-Each film sells one outcome, never the product. All follow one shape, so the set reads as a series:
+**Your office, as a service** carries that position for the platform as a whole: owners don't need another app, they need the work done.
+"As a service" always travels with "AI agents", so nobody takes Selestial for a staffing agency.
+
+Every other film sells one outcome, never the product. They follow one shape, so the set reads as a series:
 
 1. The problem, in the first 3 seconds.
 2. An instruction to the owner: "Keep driving." "Watch the game."
@@ -19,6 +22,7 @@ Each film sells one outcome, never the product. All follow one shape, so the set
 
 | Outcome | Film | Opens with | Audience | State |
 | --- | --- | --- | --- | --- |
+| The whole platform, as a service | **Your office, as a service** (`videos/as-a-service`) | "You don't need another app." | Cold, and the page itself | Made, 9:16 and 4:5 |
 | Hiring without the chasing | **Watch the game** (`videos/watch-the-game`) | "You need another cleaner." | Cold | Made, 9:16 and 4:5 |
 | Quotes answered while you're out | **Keep driving** (pull request 384) | "A new customer wants a price." | Cold | Made, 9:16. Needs an ad cut, see below |
 | Call-outs covered | **Don't touch your phone** (pull request 384) | "Your cleaner just called out." | Cold | Made, 9:16. Needs an ad cut, see below |

@@ -4,7 +4,7 @@ import { createRequire } from "node:module"; import { fileURLToPath } from "node
 const { chromium } = createRequire(import.meta.url)("playwright");
 const feed = process.argv.includes("--feed"), safe = process.argv.includes("--safe"), [VW, VH] = [1080, feed ? 1350 : 1920];
 const [out, cols, ...times] = process.argv.slice(2).filter((a) => !a.startsWith("--")), w = 1920 / cols;
-const b = await chromium.launch(), p = await b.newPage({ viewport: { width: VW, height: VH } });
+const b = await chromium.launch({ executablePath: process.env.CHROMIUM }), p = await b.newPage({ viewport: { width: VW, height: VH } });
 p.on("pageerror", (e) => console.error("PAGE", e.stack.slice(0, 500))); p.on("console", (m) => m.type() === "error" && console.error(m.text()));
 await p.goto("file://" + fileURLToPath(new URL("index.html", import.meta.url)) + (feed ? "?format=feed" : "")); await p.evaluate(() => window.ready);
 if (safe) await p.evaluate(() => { // Meta: top 14%, bottom 35%, sides 6%. TikTok: a 180 px column of buttons on the lower right.

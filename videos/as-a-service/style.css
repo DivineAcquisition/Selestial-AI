@@ -1,0 +1,38 @@
+@font-face { font-family: Inter; src: url(../../src/fonts/InterVariable.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; }
+html, body { background: #0b0327; overflow: hidden; }
+body { font-family: Inter, sans-serif; font-feature-settings: "cv11", "ss03", "calt"; color: #fff; text-rendering: geometricPrecision; -webkit-font-smoothing: antialiased; }
+#stage { position: absolute; overflow: hidden; }
+#stage > * { position: absolute; }
+canvas { left: 0; top: 0; }
+#front { mix-blend-mode: plus-lighter; }
+svg.i { width: 1em; height: 1em; fill: currentColor; display: block; }
+
+/* type: large words that light up as they are spoken */
+.say { left: 60px; font-weight: 720; letter-spacing: -.058em; line-height: .98; white-space: nowrap; }
+.say.mid { left: 0; right: 0; text-align: center; }
+.say span { display: inline-block; padding: 0 .06em .16em 0; margin-bottom: -.16em; background: linear-gradient(180deg, #fff 20%, #d9caff 92%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.say .hot span, .say span.hot { background-image: linear-gradient(100deg, #f1e8ff 0, #cdb3ff 55%, #a97dff 100%); }
+
+/* glass */
+.pane { left: 0; top: 0; transform-origin: 0 0; border-radius: 46px; background: linear-gradient(150deg, rgba(128,86,246,.72), rgba(58,22,170,.84) 45%, rgba(26,7,96,.92)); box-shadow: inset 0 0 0 2px rgba(214,196,255,.34), inset 0 3px 2px rgba(255,255,255,.42), inset 0 -50px 90px -40px rgba(150,100,255,.42), 0 50px 110px -20px rgba(5,0,40,.75), 0 0 90px -10px rgba(122,69,255,.5); }
+.pane .top { display: flex; align-items: center; gap: 20px; height: 104px; padding: 0 38px 0 26px; font-size: 36px; font-weight: 650; letter-spacing: -.032em; white-space: nowrap; }
+.pane .top img { width: 66px; height: 66px; border-radius: 50%; box-shadow: 0 0 0 3px rgba(255,255,255,.85); }
+.pane .top em { margin-left: auto; font-style: normal; font-weight: 540; font-size: 31px; color: #d7c8ff; display: flex; align-items: center; gap: 13px; }
+.pane .top em i { width: 15px; height: 15px; border-radius: 50%; background: #b694ff; box-shadow: 0 0 18px 4px rgba(170,130,255,.9); }
+.pane .in { position: absolute; left: 34px; right: 34px; top: 104px; bottom: 32px; }
+.line { display: flex; align-items: center; gap: 20px; height: 82px; font-size: 35px; font-weight: 570; letter-spacing: -.032em; white-space: nowrap; }
+.dot { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-size: 27px; flex: none; color: #0d3b27; background: linear-gradient(140deg, #b9f7da, #46c596); box-shadow: 0 0 26px rgba(70,197,150,.6); }
+.pill { font-size: 26px; font-weight: 640; letter-spacing: -.02em; padding: 9px 20px; border-radius: 17px; background: rgba(255,255,255,.14); color: #e9dfff; }
+.pill.ok { background: rgba(70,197,150,.24); color: #b6f5d8; box-shadow: inset 0 0 0 1.5px rgba(120,230,185,.5); }
+.pill.ask { background: rgba(240,182,74,.24); color: #ffe0a0; box-shadow: inset 0 0 0 1.5px rgba(250,205,120,.6); }
+.bub { position: absolute; font-size: 35px; line-height: 1.3; letter-spacing: -.025em; font-weight: 500; padding: 22px 30px; border-radius: 32px; }
+.bub.a { background: linear-gradient(135deg, #8d62ff, #5f2cf0); border-bottom-right-radius: 9px; transform-origin: 100% 100%; }
+.bub.b { background: rgba(255,255,255,.94); color: #1a0d47; border-bottom-left-radius: 9px; transform-origin: 0 100%; font-weight: 600; }
+.track { position: relative; flex: 1; height: 46px; border-radius: 14px; background: rgba(255,255,255,.08); overflow: hidden; }
+.track i { position: absolute; top: 0; bottom: 0; border-radius: 12px; background: rgba(190,165,255,.4); }
+.ex { font-size: 27px; font-weight: 520; letter-spacing: -.01em; color: rgba(232,222,255,.92); white-space: nowrap; text-shadow: 0 0 14px rgba(12,2,60,.9), 0 0 4px rgba(12,2,60,.8); }
+
+/* the apps nobody needs another of */
+.app { left: 0; top: 0; transform-origin: 0 0; border-radius: 34px; display: grid; place-items: center; color: rgba(236,228,255,.9); background: linear-gradient(150deg, rgba(160,125,255,.5), rgba(60,24,165,.7)); box-shadow: inset 0 0 0 2px rgba(214,196,255,.3), inset 0 3px 2px rgba(255,255,255,.35), 0 30px 60px -20px rgba(5,0,40,.8); }
+.app b { position: absolute; right: -14px; top: -14px; min-width: 50px; height: 50px; padding: 0 13px; border-radius: 25px; display: grid; place-items: center; font-size: 28px; font-weight: 700; color: #fff; background: #ff5b7f; box-shadow: 0 8px 18px -4px rgba(120,0,50,.6); }
