@@ -232,20 +232,36 @@ describe("multi-agent setup outcomes", () => {
 
   it("names what supporting work waits for when setup left it out because it could only start blocked", async () => {
     const { t, as, companyId } = await onPlan("operate");
-    // No upcoming jobs: Dispatch's coverage review could only wait, so setup leaves it out of the first batch.
-    await choose(as, companyId, "sales", ["dispatch"]);
+    // Employees and contractors both, and no choice for this role: Recruiter can only wait, so its role waits for that one choice.
+    await choose(as, companyId, "sales", ["recruiter"], { "workforce.arrangement": ["employees", "contractors"] });
     await as.mutation(api.setup.build, { companyId });
     await drain(t, 5);
-    expect((await tasksOf(t, companyId)).filter((row) => row.template === "dispatch.coverage_review")).toEqual([]);
+    const waiting = (await tasksOf(t, companyId)).filter((row) => row.agent === "recruiter");
+    expect(waiting).toEqual([expect.objectContaining({ template: "recruiter.role_draft", state: "waiting_info", attempts: 0 })]);
     const status = (await as.query(api.setup.buildStatus, { companyId }))!;
     if (!status.started) throw new Error("expected a build");
-    const dispatch = status.outcomes.find((row) => row.priority === "dispatch")!;
-    expect(dispatch.state).toBe("waiting");
-    expect(dispatch.words).toMatch(/upcoming visit/i);
-    expect(dispatch.action).not.toBeNull();
-    expect(status.included).not.toContain("dispatch");
-    // It is outstanding, so the first job that arrives brings its task (lib/activation/wake.ts).
-    expect((await latestActivation(t, companyId)).outstanding).toContain("dispatch");
+    const recruiter = status.outcomes.find((row) => row.priority === "recruiter")!;
+    expect(recruiter.state).toBe("waiting");
+    expect(recruiter.words).toMatch(/employee|contractor/i);
+    expect(recruiter.action).not.toBeNull();
+    // The choice arrives: the same task goes on by itself, without building again.
+    const { revision } = (await as.query(api.setup.state, { companyId })).setup!;
+    await as.mutation(api.setup.save, { companyId, expectedRevision: revision, step: "context", facts: { "workforce.arrangement": ["employees"] } });
+    await drain(t, 5);
+    expect((await tasksOf(t, companyId)).find((row) => row.template === "recruiter.role_draft")!.state).toBe("ready_for_review");
+  });
+
+  it("Dispatch with no visits and no cleaners gives a real next step instead of waiting for a visit", async () => {
+    const { t, as, companyId } = await onPlan("operate");
+    await choose(as, companyId, "sales", ["dispatch"]);
+    await as.mutation(api.setup.build, { companyId });
+    await drain(t, 8);
+    const task = (await tasksOf(t, companyId)).find((row) => row.agent === "dispatch")!;
+    expect(task).toMatchObject({ template: "dispatch.readiness", state: "ready_for_review" });
+    expect(task.outputs.map((row) => row.ref.label)).toContain("Add cleaners who are ready for work");
+    const status = (await as.query(api.setup.buildStatus, { companyId }))!;
+    if (!status.started) throw new Error("expected a build");
+    expect(status.outcomes.find((row) => row.priority === "dispatch")!.state).toBe("ready");
   });
 
   it("keeps every outcome card selectable at once: a selection is never cut short", async () => {
@@ -444,7 +460,7 @@ describe("outcome resolution, without a database", () => {
     expect(rows.find((row) => row.priority === "quality")?.state).toBe("needs_plan");
   });
 
-  it("points two outcomes served by one task at that one task", () => {
+  it("never calls an outcome ready because another agent's supporting work finished", () => {
     const rows = resolveOutcomes({
       focus: "sales",
       secondary: ["dispatch"],
@@ -457,7 +473,8 @@ describe("outcome resolution, without a database", () => {
     });
     const sales = rows.find((row) => row.priority === "sales")!;
     const dispatch = rows.find((row) => row.priority === "dispatch")!;
-    expect(sales.templates).toEqual(expect.arrayContaining(["dispatch.coverage_review", "sales.booking_page"]));
+    // Dispatch's finished review is Dispatch's: Sales is only as far along as its own work.
+    expect(sales).toMatchObject({ state: "working", templates: ["sales.booking_page"] });
     expect(dispatch).toMatchObject({
       state: "ready",
       templates: ["dispatch.coverage_review"],
@@ -519,7 +536,11 @@ describe("the private preview and the plan step", () => {
     // Only company decisions: no start date (a per-hire detail), and employee or contractor is already chosen.
     expect(preview.primary?.decisions).toEqual(["Which state's law governs the agreement"]);
     // The commercial quote request gets its own short preview beside the hiring one.
-    expect(preview.others.find((row) => row.outcome === "sales")).toMatchObject({ state: "prepared", line: expect.stringMatching(/^Preview: quote request form asking for .*business name and type of space; a walkthrough time, or a quote by email\. Prices stay yours to approve\.$/) });
+    expect(preview.others.find((row) => row.outcome === "sales")).toMatchObject({ state: "prepared", line: "Sales will prepare a quote form and answers to common questions." });
+    const sales = preview.selections.find((row) => row.outcome === "sales")!;
+    expect(sales.sections.find((row) => row.heading === "The form asks for")!.lines).toEqual(expect.arrayContaining(["Business name and type of space", "A walkthrough time, or a quote by email"]));
+    expect(sales.sections.find((row) => row.heading === "Price")!.lines).toEqual(["Customers ask for a quote. No price is shown until you publish one."]);
+    expect(sales.decisions.join(" ")).toMatch(/You approve every price/);
     // The plan the preview needs, named from the plan on sale; nothing can be built yet.
     expect(preview.activate).toMatchObject({ id: "operate", name: "Operate" });
     expect(preview.ready).toBe(false);

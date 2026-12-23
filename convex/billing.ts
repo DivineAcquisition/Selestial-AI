@@ -33,6 +33,7 @@ import { isEnterpriseAutumnPlan } from "./lib/billing/enterprise";
 import { onSynced as enterpriseSynced } from "./enterprise";
 import { planChangeEffects as effectsOfChange, planChangeWords } from "./lib/billing/planChange";
 import { effectiveStatus, onboardingOf, onPlanSynced } from "./lib/recruiter/onboarding";
+import { settleSetupPurchase } from "./lib/setup/continue";
 import type { Projection } from "./lib/billing/projection";
 import { TASKS } from "./lib/billing/rateCards";
 import { AUTO_TOP_UP_BELOW, AUTO_TOP_UP_MAX_PER_MONTH, creditAutoTopUpWording, monthStart } from "./lib/billing/autoTopUp";
@@ -338,6 +339,9 @@ export const storeAccount = internalMutation({
     if (billingState().connected) await onFreePlanSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
     // A Recruiter purchase confirmed late (the Owner closed the tab, or the payment took time): its guided setup opens now.
     await onPlanSynced(ctx, args.companyId, now);
+    // A plan bought from company setup: the workspace the Owner asked for is built once, from here, whether or not their
+    // browser is still open (lib/setup/continue.ts). A plan bought anywhere else changes nothing in setup.
+    if (billingState().connected) await settleSetupPurchase(ctx, args.companyId, now);
     // Funds arrived (a purchase paid on Stripe's page, an automatic top-up): messages that waited are checked again and sent.
     if (projection.messaging && projection.messaging.remaining > 0) await ctx.scheduler.runAfter(0, internal.messagingBilling.releaseHeld, { companyId: args.companyId });
   },

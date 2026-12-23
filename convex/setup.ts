@@ -8,9 +8,10 @@
 import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { internalAction, internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { isTimezone } from "./lib/availability";
-import { companyQuery, ownerMutation } from "./lib/builders";
+import { companyQuery, ownerMutation, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isOwner } from "./lib/roles";
@@ -19,7 +20,14 @@ import { AGENT_IDS, isFullPlan, PLANS, type AgentId } from "./lib/billing/catalo
 import { accessContextFor, eligiblePlanFor, entitlementsOf } from "./lib/billing/entitlements";
 import { buildable, outcomeAccess, outcomeOf, selectable, OUTCOMES, type OutcomeAccess } from "./lib/setup/outcomes";
 import { fulfilledOf, resolveOutcomes } from "./lib/activation/outcomes";
-import { planToActivate, previewFor } from "./lib/setup/preview";
+import { previewFor } from "./lib/setup/preview";
+import { activeSecondary, coverageOf, coverageWords, type Coverage, type FullPlanId } from "./lib/setup/coverage";
+import { ATTEMPT_MS, BUILD_TRIES, NOT_SENT, selectionOf, setupInputsKey, UNDER_WAY } from "./lib/setup/attempt";
+import { accessFor } from "./lib/activation/work";
+import { cardCheckRequired } from "./billingCardCheck";
+import { accountFor, billingState } from "./lib/billing/access";
+import { operateOffer } from "./lib/billing/operateOffer";
+import { APPROVED_INCLUDED_CREDITS } from "./lib/billing/catalog";
 import { startPlanChangeFor } from "./billing";
 import { roleOf } from "./lib/roles";
 import { roomState } from "./lib/activation/followOn";
@@ -30,8 +38,9 @@ import { allowedQuestions, checkAnswer, contextFor, isKnownStep, QUESTIONS, UNSU
 import { buildPlan, buildSentence, fromCard, fromTask, leadHeadline, missingConnections, ordered, planSummary, summarize, type BuildItem } from "./lib/setup/build";
 import { safeSetupPath, setupDestination } from "./lib/setup/routes";
 import { snapshotOf } from "./lib/activation/snapshot";
-import { planFor, type Snapshot } from "./lib/activation/plan";
+import { MAX_BATCH_TASKS, planFor, type Snapshot } from "./lib/activation/plan";
 import { extendActivation, retryTask, startActivation } from "./activation";
+import { outdatedTasks } from "./lib/activation/outdated";
 import { cardsOf, queueForSetup, requeueChanged, requeueKind } from "./configure";
 import { outputKindValidator } from "./lib/configure/schema";
 import { servicesToPrepare } from "./lib/configure/catalog";
@@ -108,6 +117,7 @@ export const state = companyQuery({
           methods: setup.methods,
           priority: setup.priority ?? null,
           secondary: setup.secondary,
+          deferred: setup.deferred ?? [],
           firstRequest: setup.firstRequest ?? null,
           answers: setup.answers,
           skipped: setup.skipped,
@@ -120,6 +130,8 @@ export const state = companyQuery({
           resumedAt: setup.milestones.resumedAt ?? null,
           handoff: setup.handoff ?? null,
           checklistDismissed: setup.checklistDismissedAt !== undefined,
+          completedAt: setup.milestones.completedAt ?? null,
+          optedIn: setup.optedIn === true,
         }
       : null;
     const prepared = setup?.prepared ? await preparedView(ctx, ctx.companyId, setup.prepared) : { service: null, agreement: null, booking: null, hiringBrief: null };
@@ -219,6 +231,8 @@ export const save = ownerMutation({
     methods: v.optional(v.array(methodValidator)),
     priority: v.optional(priorityValidator),
     secondary: v.optional(v.array(priorityValidator)),
+    /** Chosen outcomes set aside for later. Reversible: saving the list without one takes it up again. */
+    deferred: v.optional(v.array(priorityValidator)),
     answers: v.optional(v.record(v.string(), factValueValidator)),
     skip: v.optional(v.string()),
     company: v.optional(v.object({ name: v.optional(v.string()), timezone: v.optional(v.string()) })),
@@ -237,6 +251,8 @@ export const save = ownerMutation({
     const priority = args.priority ?? setup.priority;
     // Every outcome card can be chosen at once: a selection is never cut short (it was five before December 2026).
     const secondary = [...new Set(args.secondary ?? setup.secondary)].filter((value) => value !== priority).slice(0, 9);
+    // Set aside is always one of the other chosen outcomes: the first one is what setup prepares, so it can't be.
+    const deferred = [...new Set(args.deferred ?? setup.deferred ?? [])].filter((value) => secondary.includes(value));
     // Checked again here, on the server, from the verified plan: an outcome no plan you can buy today includes (waitlisted,
     // unreleased) can't be chosen at all. One your plan leaves out but a plan on sale includes can be chosen: it waits as
     // "needs <plan>" and is never built until that plan is verified (recruiterUpgrade.test.ts).
@@ -304,6 +320,7 @@ export const save = ownerMutation({
       methods,
       priority,
       secondary,
+      ...(deferred.length || setup.deferred ? { deferred } : {}),
       firstRequest,
       answers,
       skipped,
@@ -356,6 +373,16 @@ function setupExclusions(outcome: Priority, known: Known): string[] {
 export const build = ownerMutation({
   args: { expectedRevision: v.optional(v.number()) },
   handler: async (ctx, args) => {
+    const result = await buildFor(ctx, args);
+    // The Owner built it themselves after a payment: that purchase has nothing left to do.
+    const setup = (await setupOf(ctx, ctx.companyId))!;
+    if (setup.attempt && (setup.attempt.state === "resume" || setup.attempt.state === "verified")) await ctx.db.patch(setup._id, { attempt: { ...setup.attempt, state: "built", closedAt: Date.now(), note: undefined, ...(result.activationId ? { activationId: result.activationId } : {}) } });
+    return result;
+  },
+});
+
+/** The build itself, for the Owner's button and for the one that follows a verified payment (continueBuild): one path, one set of checks. */
+async function buildFor(ctx: MutationCtx & MemberAccess, args: { expectedRevision?: number; via?: "purchase" }) {
     const setup = await setupOf(ctx, ctx.companyId);
     if (!setup) throw userError("Setup has not been started for this company.");
     if (args.expectedRevision !== undefined && args.expectedRevision !== setup.revision) throw userError(STALE);
@@ -370,7 +397,10 @@ export const build = ownerMutation({
     }
     const { known } = await knownOf(ctx, ctx.company, setup);
     const categories = known.facts["services.categories"];
-    const plan = buildPlan(outcome, Array.isArray(categories) && categories.length > 0, setup.secondary);
+    // What the Owner set aside, and what the plan doesn't open, stay recorded and are left out of the work.
+    const secondary = activeSecondary({ priority: outcome, secondary: setup.secondary, deferred: setup.deferred });
+    const plan = buildPlan(outcome, Array.isArray(categories) && categories.length > 0, secondary.filter((value) => buildable(access, value)));
+    const inputsKey = setupInputsKey(setup, await factsOf(ctx, ctx.companyId), ctx.company.name);
     const now = Date.now();
     const already = setup.build !== undefined && setup.build.outcome === outcome;
 
@@ -381,16 +411,16 @@ export const build = ownerMutation({
     const previous = already && setup.build?.activationId ? await ctx.db.get(setup.build.activationId) : null;
     let started: { kind: "started" | "already" | "extended"; activationId: Id<"activations"> } | { kind: "empty" };
     if (previous && previous.status !== "canceled") {
-      const added = await extendActivation(ctx, previous._id, setup.secondary, exclude);
+      const added = await extendActivation(ctx, previous._id, secondary, exclude, { replace: true });
       started = { kind: added.length ? "extended" : "already", activationId: previous._id };
     } else {
-      started = await startActivation(ctx, { source: "setup", focus: outcome, secondary: setup.secondary, exclude, trimBlocked: true });
+      started = await startActivation(ctx, { source: "setup", focus: outcome, secondary, exclude, trimBlocked: true });
       // A batch for another outcome is still running: the new outcome's own work is added to it, rather than the new
       // outcome being recorded against work that never includes it (platform review P1-007: no hiring role was ever
       // drafted after switching to Recruiter while the Sales batch ran).
       if (started.kind === "already") {
         const running = await ctx.db.get(started.activationId);
-        if (running && running.focus !== outcome) await extendActivation(ctx, running._id, [outcome, ...setup.secondary], exclude);
+        if (running && running.focus !== outcome) await extendActivation(ctx, running._id, [outcome, ...secondary], exclude);
       }
     }
     const activationId = started.kind === "empty" ? undefined : started.activationId;
@@ -406,6 +436,7 @@ export const build = ownerMutation({
         exclude,
         ...(activationId ? { activationId } : (fresh.build?.activationId ? { activationId: fresh.build.activationId } : {})),
         ...(started.kind === "empty" ? { activationNote: "No agent work was needed for this outcome yet." } : {}),
+        inputsKey,
         updatedAt: now,
       },
       // The preview turns into real drafts once: the first build after it records the conversion; later builds only
@@ -425,19 +456,19 @@ export const build = ownerMutation({
       type: already ? "setup.build_requested_again" : "setup.build_started",
       actor: byMember(ctx),
       subject: { table: "companies", id: ctx.companyId },
-      data: { priority: outcome, entry: setup.entry ?? "manual", configure: queued.join(", "), activation: started.kind, minutes: Math.round((now - setup.milestones.startedAt) / 60_000) },
+      data: { priority: outcome, entry: setup.entry ?? "manual", configure: queued.join(", "), activation: started.kind, selected: 1 + setup.secondary.length, deferred: (setup.deferred ?? []).length, via: args.via ?? "owner", minutes: Math.round((now - setup.milestones.startedAt) / 60_000) },
     });
     return { queued, activation: started.kind, activationId: activationId ?? null, revision: fresh.revision + 1 };
-  },
-});
+}
 
 /** Before Build: the one sentence of what it will prepare, and what it will not do. */
 async function buildPreview(ctx: QueryCtx, company: Doc<"companies">, setup: Doc<"companySetups">, outcome: Priority) {
   const { known, snapshot } = await knownOf(ctx, company, setup);
   const categories = known.facts["services.categories"];
-  const plan = buildPlan(outcome, Array.isArray(categories) && categories.length > 0, setup.secondary);
+  const secondary = activeSecondary({ priority: outcome, secondary: setup.secondary, deferred: setup.deferred });
+  const plan = buildPlan(outcome, Array.isArray(categories) && categories.length > 0, secondary);
   const exclude = [...plan.exclude, ...setupExclusions(outcome, known)];
-  const tasks = planFor(outcome, setup.secondary, snapshot).filter((t) => !exclude.includes(t.template) && (t.priority === 1 || t.state === "queued"));
+  const tasks = planFor(outcome, secondary, snapshot, MAX_BATCH_TASKS, exclude).filter((t) => t.priority === 1 || t.state === "queued");
   return { plan, sentence: buildSentence(outcome, plan, tasks.map((t) => t.title)), tasks: tasks.map((t) => ({ template: t.template, agent: t.agent, title: t.title, startsBlocked: t.state !== "queued", blocker: t.blocker?.words ?? null })) };
 }
 
@@ -467,8 +498,8 @@ export const buildStatus = companyQuery({
       const tasks = await ctx.db
         .query("activationTasks")
         .withIndex("by_activation", (q) => q.eq("activationId", activation._id))
-        .take(20);
-      for (const task of tasks.sort((a, b) => a.priority - b.priority || a.createdAt - b.createdAt)) {
+        .take(40);
+      for (const task of tasks.filter((row) => !row.retired).sort((a, b) => a.priority - b.priority || a.createdAt - b.createdAt)) {
         items.push(fromTask({ id: task._id, template: task.template, agent: task.agent, title: task.title, state: task.state, statusLine: task.statusLine, outputs: task.outputs, blocker: task.blocker ?? null }));
       }
     }
@@ -478,14 +509,16 @@ export const buildStatus = companyQuery({
     const batch = mine ? await ctx.db.query("activationTasks").withIndex("by_activation", (q) => q.eq("activationId", mine._id)).take(40) : [];
     const { access } = await scopeOf(ctx, ctx.company);
     // One answer per requested outcome, from the tasks that exist: asked for is never shown as done.
-    const planned = planFor(outcome, setup.secondary, snapshot).map((row) => ({ template: row.template, state: row.state, blocker: row.blocker ?? null }));
+    const secondary = activeSecondary({ priority: outcome, secondary: setup.secondary, deferred: setup.deferred });
+    const planned = planFor(outcome, secondary, snapshot, MAX_BATCH_TASKS, setup.build.exclude).map((row) => ({ template: row.template, state: row.state, blocker: row.blocker ?? null }));
     const room = roomState(batch);
-    const outcomes = resolveOutcomes({ focus: outcome, secondary: setup.secondary, access, snapshot, tasks: batch.map((task) => ({ template: task.template, state: task.state, blocker: task.blocker ?? null })), batchFull: room === "open" ? false : room, planned });
+    const outcomes = resolveOutcomes({ focus: outcome, secondary: setup.secondary, deferred: setup.deferred, access, snapshot, tasks: batch.map((task) => ({ template: task.template, state: task.state, blocker: task.blocker ?? null, outputs: task.outputs, statusLine: task.statusLine })), batchFull: room === "open" ? false : room, planned });
     return {
       started: true as const,
       outcome,
       requestedAt: setup.build.requestedAt,
-      outdated: setup.build.outcome !== outcome || cards.some((card) => card.changed),
+      /** Something it made was made from older answers. Only those drafts are updated, and never one a person edited. */
+      outdated: setup.build.outcome !== outcome || cards.some((card) => card.changed) || outdatedTasks(batch, snapshot).length > 0 || (setup.build.inputsKey !== undefined && outcomes.some((row) => row.state === "not_added" && access.find((a) => a.id === row.outcome)?.state === "included" && !mine?.outstanding?.includes(row.priority))),
       /**
        * Additional priorities with work in the batch (a task exists for each). Before December 2026 this listed what the
        * Owner asked for, so an outcome with no task read as included.
@@ -495,7 +528,7 @@ export const buildStatus = companyQuery({
       outcomes,
       headline: leadHeadline(outcome, lead),
       counts: summarize(items),
-      plan: planSummary(items, missingConnections(outcome, setup.secondary, known.records.hiringInbox)),
+      plan: planSummary(items, missingConnections(outcome, secondary, known.records.hiringInbox)),
       /** The batch's own words about credits and allowances, stored when it started. */
       allowance: activation && activation.companyId === ctx.companyId ? { credits: activation.budget.ceilingCredits, words: activation.budget.allowance } : null,
       lead,
@@ -798,7 +831,20 @@ export const prepareHiringBrief = ownerMutation({
 /** How long a preview is offered as current before it is shown again from the latest answers. */
 const PREVIEW_DAYS = 14;
 
-/** The private preview for this setup, and the plan to activate first, if the verified plan doesn't open the first outcome. */
+/** Everything the plan decision needs, resolved on the server: what the selection needs, what the plan covers, and who may buy what. */
+async function coverageFor(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, setup: Doc<"companySetups">): Promise<{ coverage: Coverage; access: OutcomeAccess[]; needsPlan: boolean }> {
+  const { access } = await scopeOf(ctx, company);
+  const context = await accessContextFor(ctx, company);
+  const coverage = coverageOf({ priority: setup.priority ?? null, secondary: setup.secondary, deferred: setup.deferred, plan: verifiedPlan(company), bonuses: company.agentBonuses, releases: context.releases });
+  // Where no plan is required (local development, the sandbox) everything is already open: nothing to buy.
+  const needsPlan = coverage.needed.some((id) => {
+    const state = access.find((row) => row.id === id)?.state;
+    return state !== "included" && state !== "paused";
+  });
+  return { coverage, access, needsPlan };
+}
+
+/** The private preview for this setup, and the plan its whole selection needs, if the verified plan doesn't cover it. */
 export const preview = companyQuery({
   args: {},
   handler: async (ctx) => {
@@ -806,20 +852,71 @@ export const preview = companyQuery({
     if (roleOf(ctx.member.role) !== "owner") return null;
     const setup = await setupOf(ctx, ctx.companyId);
     if (!setup?.priority) return null;
-    const { known } = await knownOf(ctx, ctx.company, setup);
-    const { access } = await scopeOf(ctx, ctx.company);
-    const content = previewFor({ company: ctx.company.name, priority: setup.priority, secondary: setup.secondary, answers: known.answers, facts: known.facts, access });
-    const activate = planToActivate(access, setup.priority);
+    const { known, snapshot } = await knownOf(ctx, ctx.company, setup);
+    const { coverage, access, needsPlan } = await coverageFor(ctx, ctx.company, setup);
+    const content = previewFor({ company: ctx.company.name, priority: setup.priority, secondary: setup.secondary, deferred: setup.deferred, answers: known.answers, facts: known.facts, access, coverage, records: known.records, oneTimeCustomers: snapshot.recurring?.oneTimeCustomers ?? 0 });
     const record = setup.preview && setup.preview.revision === setup.revision && setup.preview.expiresAt > Date.now() ? setup.preview : null;
+    const recommended = needsPlan && coverage.recommended ? { id: coverage.recommended.plan, name: coverage.recommended.name, monthlyCents: coverage.recommended.monthlyCents } : null;
     return {
       ...content,
-      /** A plan anyone can buy today that opens the first outcome; null when the verified plan already does. */
-      activate,
+      /** The least expensive plan anyone can buy today that covers every chosen outcome; null when nothing has to be bought, or no single plan does. */
+      activate: recommended,
+      coverage: { ...coverage, words: coverageWords(coverage), needsPlan },
       /** Whether Build can run now: the verified plan opens the first outcome and its agent isn't paused. */
       ready: buildable(access, setup.priority),
       /** Converted into real drafts already (a build ran after it). */
       converted: setup.preview?.convertedAt !== undefined,
       current: record !== null,
+      revision: setup.revision,
+    };
+  },
+});
+
+/**
+ * The plan step: each plan that adds something, what it covers and leaves out, and its price and offer, from the same
+ * calculation the purchase uses (lib/billing/operateOffer.ts). The exact amount due today, with tax and any proration,
+ * is billing's own answer and is shown before the Owner confirms: an upgrade says so here instead of guessing.
+ */
+export const planReview = companyQuery({
+  args: {},
+  handler: async (ctx) => {
+    if (roleOf(ctx.member.role) !== "owner") return null;
+    const setup = await setupOf(ctx, ctx.companyId);
+    if (!setup?.priority) return null;
+    const { coverage, needsPlan } = await coverageFor(ctx, ctx.company, setup);
+    const billing = billingState();
+    const account = billing.connected ? await accountFor(ctx, ctx.companyId, billing.env) : null;
+    const offer = billing.connected ? await operateOffer(ctx, { companyId: ctx.companyId, env: billing.env, account, now: Date.now() }) : null;
+    const upgrading = coverage.current !== null;
+    const options = coverage.options.map((option) => {
+      const operate = option.plan === "operate" ? offer : null;
+      const first = operate?.firstMonthlyCents ?? option.monthlyCents;
+      return {
+        ...option,
+        recommended: coverage.recommended?.plan === option.plan,
+        includedCredits: APPROVED_INCLUDED_CREDITS[option.plan],
+        firstMonthlyCents: first,
+        /** Months at that price before the regular one, when it is an introductory price. */
+        discountMonths: operate?.discountMonths ?? null,
+        trialDays: operate?.trialDays ?? null,
+        /** Null for an upgrade: billing works out the proration and shows it before anything is confirmed. */
+        dueTodayCents: upgrading ? null : operate?.trialDays ? 0 : first,
+      };
+    });
+    return {
+      needsPlan,
+      state: coverage.state,
+      words: coverageWords(coverage),
+      current: coverage.current,
+      needed: coverage.needed,
+      deferred: coverage.deferred,
+      unavailable: coverage.unavailable,
+      options,
+      upgrading,
+      billingReady: billing.connected,
+      /** The refundable $1.00 authorization every plan start makes, where cards can be checked (convex/billingCardCheck.ts). */
+      holdCents: billing.connected && cardCheckRequired(billing.env) ? 100 : null,
+      card: account?.card ? { brand: account.card.brand, last4: account.card.last4 } : null,
     };
   },
 });
@@ -836,31 +933,210 @@ export const openPreview = ownerMutation({
     const now = Date.now();
     if (setup.preview && setup.preview.revision === setup.revision && setup.preview.expiresAt > now && setup.preview.convertedAt === undefined) return setup.preview.revision;
     if (setup.preview?.convertedAt !== undefined && setup.preview.revision === setup.revision) return setup.preview.revision;
-    const { access } = await scopeOf(ctx, ctx.company);
-    const plan = planToActivate(access, setup.priority);
-    await ctx.db.patch(setup._id, { preview: { revision: setup.revision, createdAt: now, expiresAt: now + PREVIEW_DAYS * 24 * 60 * 60 * 1000, ...(plan ? { plan: plan.id } : {}) }, updatedAt: now });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "setup.preview_opened", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { outcome: setup.priority, plan: plan?.id ?? null } });
+    const { coverage, needsPlan } = await coverageFor(ctx, ctx.company, setup);
+    const plan = needsPlan ? coverage.recommended : null;
+    await ctx.db.patch(setup._id, { preview: { revision: setup.revision, createdAt: now, expiresAt: now + PREVIEW_DAYS * 24 * 60 * 60 * 1000, ...(plan ? { plan: plan.plan } : {}) }, updatedAt: now });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "setup.preview_opened", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { outcome: setup.priority, selected: coverage.needed.length, deferred: coverage.deferred.length, plan: plan?.plan ?? null, coverage: coverage.state } });
     return setup.revision;
   },
 });
 
 /**
- * Starts the plan the preview needs, from setup: the same plan purchase as Plan & Usage (billing.startPlanChange: the
- * real price, offer, card check and every rule), returning to setup. Refused when the verified plan already opens the
- * first outcome, so an entitled Owner is never asked to pay, or to verify a card, again.
+ * Starts the plan the whole selection needs, from setup: the same purchase as Plan & Usage (billing.startPlanChangeFor:
+ * the real price, offer, card check and every rule), returning to setup. Refused when the verified plan already covers
+ * the selection, so an entitled Owner is never asked to pay, or to verify a card, again.
+ *
+ * `plan` names another plan from the comparison. One that leaves out a chosen outcome is refused until the Owner sets
+ * that outcome aside: nothing is ever dropped for them. A purchase already under way for the same plan is returned
+ * instead of starting a second one, from any tab or device.
  */
 export const startPlan = ownerMutation({
-  args: {},
-  handler: async (ctx): Promise<Id<"billingIntents">> => {
+  args: { plan: v.optional(v.union(v.literal("essentials"), v.literal("operate"), v.literal("expand"))), expectedRevision: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<Id<"billingIntents">> => {
     const setup = await setupOf(ctx, ctx.companyId);
     if (!setup?.priority) throw userError("Choose what you'd like Selestial to help with first.");
-    const { access } = await scopeOf(ctx, ctx.company);
-    if (buildable(access, setup.priority)) throw userError("Your plan already includes this. Build your workspace.");
-    const plan = planToActivate(access, setup.priority);
-    if (!plan || (plan.id !== "essentials" && plan.id !== "operate" && plan.id !== "expand")) throw userError("No plan you can choose today includes this. Choose another outcome to start with.");
-    const intentId = await startPlanChangeFor(ctx, { plan: plan.id, from: "setup" });
+    if (args.expectedRevision !== undefined && args.expectedRevision !== setup.revision) throw userError(STALE);
+    const { coverage, needsPlan } = await coverageFor(ctx, ctx.company, setup);
+    if (!needsPlan || coverage.state === "covered") throw userError("Your plan already includes this. Build your workspace.");
+    const option = args.plan ? coverage.options.find((row) => row.plan === args.plan) : coverage.recommended;
+    if (!option) throw userError(args.plan ? "That plan can't be bought today, or it adds nothing you chose. Choose one from the list." : `${coverageWords(coverage)}`);
+    if (option.leavesOut.length) throw userError(`${option.name} doesn't include ${option.leavesOut.map((id) => OUTCOMES[id].title.toLowerCase()).join(", ")}. Set ${option.leavesOut.length === 1 ? "it" : "them"} aside for later first${coverage.recommended ? `, or choose ${coverage.recommended.name}` : ""}.`);
+
+    const now = Date.now();
+    const inputsKey = setupInputsKey(setup, await factsOf(ctx, ctx.companyId), ctx.company.name);
+    const earlier = setup.attempt?.state === "open" ? await ctx.db.get(setup.attempt.intentId) : null;
+    if (setup.attempt && earlier && earlier.companyId === ctx.companyId && (UNDER_WAY as readonly string[]).includes(earlier.stage)) {
+      const sent = !(NOT_SENT as readonly string[]).includes(earlier.stage);
+      const stale = !sent && now - earlier.updatedAt > 30 * 60_000;
+      if (setup.attempt.plan === option.plan && !stale) {
+        // The same purchase, with the answers as they are now: a price already accepted is still the price.
+        await ctx.db.patch(setup._id, { attempt: { ...setup.attempt, revision: setup.revision, inputsKey, selection: selectionOf(setup) } });
+        return earlier._id;
+      }
+      if (sent) throw userError("Another plan purchase is already under way. Finish it, or wait for billing to confirm it, before choosing a different plan.");
+      if (earlier.dismissedAt === undefined) await ctx.db.patch(earlier._id, { dismissedAt: now });
+    }
+    const intentId = await startPlanChangeFor(ctx, { plan: option.plan as FullPlanId, from: "setup" });
     const fresh = (await ctx.db.get(setup._id))!;
-    await ctx.db.patch(setup._id, { preview: { ...(fresh.preview ?? { revision: fresh.revision, createdAt: Date.now(), expiresAt: Date.now() + PREVIEW_DAYS * 24 * 60 * 60 * 1000 }), plan: plan.id, intentId }, updatedAt: Date.now() });
+    await ctx.db.patch(setup._id, {
+      preview: { ...(fresh.preview ?? { revision: fresh.revision, createdAt: now, expiresAt: now + PREVIEW_DAYS * 24 * 60 * 60 * 1000 }), plan: option.plan, intentId },
+      attempt: { intentId, memberId: ctx.member._id, plan: option.plan, revision: fresh.revision, inputsKey, selection: selectionOf(fresh), returnTo: "setup", state: "open", createdAt: now, expiresAt: now + ATTEMPT_MS },
+      updatedAt: now,
+    });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "setup.plan_selected", actor: byMember(ctx), subject: { table: "billingIntents", id: intentId }, data: { plan: option.plan, recommended: coverage.recommended?.plan === option.plan, selected: coverage.needed.length, deferred: coverage.deferred.length } });
     return intentId;
+  },
+});
+
+/**
+ * The Owner closed the purchase. Before anything was sent to billing, that ends it: nothing builds from it later. Once
+ * it was sent, money may be moving, so it stays open and setup keeps saying it is being confirmed.
+ */
+export const cancelPlan = ownerMutation({
+  args: { intentId: v.id("billingIntents") },
+  handler: async (ctx, args): Promise<{ canceled: boolean }> => {
+    const setup = await setupOf(ctx, ctx.companyId);
+    const intent = await ctx.db.get(args.intentId);
+    if (!setup?.attempt || setup.attempt.intentId !== args.intentId || !intent || intent.companyId !== ctx.companyId) return { canceled: false };
+    const now = Date.now();
+    if (intent.dismissedAt === undefined) await ctx.db.patch(intent._id, { dismissedAt: now });
+    if (setup.attempt.state !== "open") return { canceled: false };
+    if (!(NOT_SENT as readonly string[]).includes(intent.stage) && intent.stage !== "failed") return { canceled: false };
+    await ctx.db.patch(setup._id, { attempt: { ...setup.attempt, state: "canceled", closedAt: now } });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "setup.checkout_abandoned", actor: byMember(ctx), subject: { table: "billingIntents", id: intent._id }, data: { plan: setup.attempt.plan, stage: intent.stage } });
+    return { canceled: true };
+  },
+});
+
+/**
+ * Where the plan bought from setup stands, for the plan step and Home, from the purchase's own record: never from the
+ * address the browser came back with. Null when nothing was started, or it is finished with.
+ */
+export const purchase = companyQuery({
+  args: {},
+  handler: async (ctx) => {
+    if (roleOf(ctx.member.role) !== "owner") return null;
+    const setup = await setupOf(ctx, ctx.companyId);
+    const attempt = setup?.attempt;
+    if (!setup || !attempt || attempt.state === "canceled") return null;
+    const intent = await ctx.db.get(attempt.intentId);
+    if (!intent || intent.companyId !== ctx.companyId) return null;
+    const plan = PLANS[attempt.plan as keyof typeof PLANS]?.name ?? attempt.plan;
+    const base = { intentId: attempt.intentId, plan: attempt.plan, planName: plan, startedAt: attempt.createdAt, note: attempt.note ?? null, url: null as string | null };
+    if (attempt.state === "built") return { ...base, state: "built" as const, words: `${plan} is active.` };
+    if (attempt.state === "resume") return { ...base, state: "resume" as const, words: attempt.note ?? `${plan} is active. Build your workspace when you're ready.` };
+    if (attempt.state === "verified") return { ...base, state: "building" as const, words: `${plan} is active. We're preparing your workspace.` };
+    if (attempt.state === "failed" || (intent.stage === "failed" && !intent.unconfirmed)) return { ...base, state: "failed" as const, words: intent.problem ?? attempt.note ?? "The payment didn't go through. Nothing was charged." };
+    if (intent.stage === "card_needed") return { ...base, state: "card" as const, words: intent.problem ?? "Add a card to continue. Nothing has been charged.", url: intent.url ?? null };
+    if (intent.stage === "payment_needed") return { ...base, state: "payment" as const, words: "Your payment needs one more step. Nothing changes until billing confirms it.", url: intent.url ?? null };
+    // "Payment received" only on evidence: billing accepted the charge, or its record already shows the plan.
+    if (intent.stage === "done") return { ...base, state: "confirming" as const, words: intent.preview && intent.preview.dueNowCents > 0 ? "Payment received. We're confirming your access." : "Billing accepted your plan. We're confirming your access." };
+    if (intent.stage === "submitting" || intent.stage === "checking_card" || intent.unconfirmed) return { ...base, state: "checking" as const, words: intent.stage === "checking_card" ? "Checking your card. You aren't charged for this check." : "Checking your payment. You won't be charged twice." };
+    return { ...base, state: "review" as const, words: `Review ${plan} before you confirm. Nothing has been charged.` };
+  },
+});
+
+// ── After a verified payment ────────────────────────────────────────────────────────────────────────
+
+/** Runs the one build a verified setup purchase asked for. A failure is recorded in its own transaction and tried again. */
+export const runContinue = internalAction({
+  args: { companyId: v.id("companies"), intentId: v.id("billingIntents") },
+  handler: async (ctx, args): Promise<void> => {
+    try {
+      await ctx.runMutation(internal.setup.continueBuild, args);
+    } catch (error) {
+      const data = (error as { data?: { message?: unknown } }).data;
+      await ctx.runMutation(internal.setup.continueFailed, { ...args, problem: data && typeof data.message === "string" ? data.message.slice(0, 200) : "" });
+    }
+  },
+});
+
+/** Builds, and marks the purchase built, in one transaction: a duplicate webhook or a second worker finds it done. */
+export const continueBuild = internalMutation({
+  args: { companyId: v.id("companies"), intentId: v.id("billingIntents") },
+  handler: async (ctx, args) => {
+    const setup = await setupOf(ctx, args.companyId);
+    const attempt = setup?.attempt;
+    if (!setup || !attempt || attempt.intentId !== args.intentId || attempt.state !== "verified") return null;
+    const company = await ctx.db.get(args.companyId);
+    const member = await ctx.db.get(attempt.memberId);
+    const now = Date.now();
+    const resume = (note: string) => ctx.db.patch(setup._id, { attempt: { ...attempt, state: "resume", note } });
+    if (!company || company.suspendedAt !== undefined) return null;
+    if (!member || member.companyId !== args.companyId || member.status !== "active" || roleOf(member.role) !== "owner") {
+      await resume("Your plan is active. The person who bought it is no longer an Owner here, so an Owner needs to build the workspace.");
+      return null;
+    }
+    // Read once more at the moment of building: the answers may have changed between the payment and now.
+    if (setupInputsKey(setup, await factsOf(ctx, args.companyId), company.name) !== attempt.inputsKey) {
+      await resume("Your plan is active. You changed your answers after choosing it, so nothing was built from the older ones. Check them, then build your workspace.");
+      return null;
+    }
+    const result = await buildFor(accessFor(ctx, company, member), { via: "purchase" });
+    const fresh = (await setupOf(ctx, args.companyId))!;
+    await ctx.db.patch(fresh._id, { attempt: { ...attempt, state: "built", closedAt: now, note: undefined, ...(result.activationId ? { activationId: result.activationId } : {}) } });
+    return result.activationId;
+  },
+});
+
+const CONTINUE_RETRY_MS = [30_000, 5 * 60_000];
+
+export const continueFailed = internalMutation({
+  args: { companyId: v.id("companies"), intentId: v.id("billingIntents"), problem: v.string() },
+  handler: async (ctx, args) => {
+    const setup = await setupOf(ctx, args.companyId);
+    const attempt = setup?.attempt;
+    if (!setup || !attempt || attempt.intentId !== args.intentId || attempt.state !== "verified") return null;
+    const tries = (attempt.tries ?? 0) + 1;
+    if (tries < BUILD_TRIES) {
+      await ctx.db.patch(setup._id, { attempt: { ...attempt, tries } });
+      await ctx.scheduler.runAfter(CONTINUE_RETRY_MS[Math.min(tries - 1, CONTINUE_RETRY_MS.length - 1)], internal.setup.runContinue, { companyId: args.companyId, intentId: args.intentId });
+      return null;
+    }
+    await ctx.db.patch(setup._id, { attempt: { ...attempt, tries, state: "resume", note: `Your plan is active and paid, but preparing your workspace didn't finish${args.problem ? ` (${args.problem.replace(/\.$/, "")})` : ""}. Retry setup: there's nothing more to pay.` } });
+    await recordEvent(ctx, { companyId: args.companyId, type: "setup.build_after_payment_failed", actor: { kind: "system" }, subject: { table: "billingIntents", id: args.intentId }, data: { tries } });
+    return null;
+  },
+});
+
+/**
+ * Every few minutes: setup purchases that billing hasn't confirmed here yet (a webhook that never came, a closed tab) are
+ * asked about again, and a verified one whose worker vanished is picked up. It only reads billing and never charges.
+ */
+export const sweepAttempts = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    let asked = 0;
+    const open = await ctx.db
+      .query("companySetups")
+      .withIndex("by_attempt_state", (q) => q.eq("attempt.state", "open").gte("attempt.createdAt", now - 7 * ATTEMPT_MS))
+      .order("desc")
+      .take(100);
+    for (const setup of open) {
+      const intent = await ctx.db.get(setup.attempt!.intentId);
+      if (!intent) continue;
+      // A review nobody confirmed ends by itself: nothing was sent, so nothing can come of it.
+      if ((NOT_SENT as readonly string[]).includes(intent.stage)) {
+        if (now - intent.updatedAt > 60 * 60_000) await ctx.db.patch(setup._id, { attempt: { ...setup.attempt!, state: "canceled", closedAt: now, note: "The price you were reviewing expired. Start again to see the current one." } });
+        continue;
+      }
+      // Often in the first hour, then about once an hour: a payment page can be finished long after it was opened.
+      const age = now - setup.attempt!.createdAt;
+      if (age > 60 * 60_000 && age % (60 * 60_000) > 5 * 60_000) continue;
+      await ctx.scheduler.runAfter(0, internal.billing.syncCompany, { companyId: setup.companyId });
+      asked += 1;
+    }
+    const verified = await ctx.db
+      .query("companySetups")
+      .withIndex("by_attempt_state", (q) => q.eq("attempt.state", "verified"))
+      .take(50);
+    let resumed = 0;
+    for (const setup of verified) {
+      if (now - (setup.attempt!.verifiedAt ?? now) < 10 * 60_000) continue;
+      await ctx.scheduler.runAfter(0, internal.setup.runContinue, { companyId: setup.companyId, intentId: setup.attempt!.intentId });
+      resumed += 1;
+    }
+    return { asked, resumed };
   },
 });
