@@ -256,7 +256,7 @@ scene(52, () => {
     rows[d === bad ? "bad" : "good"] = ["At least 2 after photos", "Every checklist item is marked done"].map((x) => T(d, x, "li"));
     photos(d).forEach((im, i) => (im.src = new URL(shot(["before", "kitchen", "bathroom"][i]), location.href).href)); T(d, "Close", "button")?.style.setProperty("visibility", "hidden");
   }
-  rev.cam.go(.1, 1.2, { ay: 128, rx: 0, ry: -3 }, "expo"); rev.cam.go(1.35, 8, { ry: 2 }, "soft"); rev.cam.go(9.7, .6, { ay: 1300, rx: 10 }, "in");
+  rev.cam.go(.1, 1.2, { ay: 128, rx: 0, ry: -3 }, "expo"); rev.cam.go(1.35, 8, { ry: 2 }, "soft"); rev.cam.go(7.0, 2.6, { z: 1.34, fy: 22 }, "soft"); rev.cam.go(9.7, .6, { ay: 1300, rx: 10 }, "in");
   const icon0 = (r) => $("svg", r), [miss, met] = rows.bad; enter(met, .85, { y: 40, dur: .7 }); enter(miss, 1.0, { y: 40, dur: .7 }); photos(bad).forEach((im, i) => enter(im.parentElement, 1.1 + i * .08, { y: 50, dur: .8 }));
   pop(icon0(met), 1.75, .5, .3); pop(icon0(miss), 2.15, .5, .3);
   const tint = (e, rgb, t, a = .16) => hook((now) => { if (now > -1 && now < 11) e.style.background = `rgba(${rgb},${a * clamp((now - t) / .25)})`; }); tint(miss, "240,166,58", 2.15); tint(rows.good[0], "70,197,150", 6.2, .15);
