@@ -83,6 +83,16 @@ export async function finish(ctx: MutationCtx, run: Doc<"agentRuns">, status: "d
   // Only a run that finished its work is charged; any other end releases the hold. Safe to call twice.
   await settleRunCharge(ctx, run.executionId ?? null, status, { setupWork: status === "done" && (await isSetupRun(ctx, run)) });
   await postRunState(ctx, run._id, status, words);
+  await lookAgain(ctx, run);
+}
+
+/** Dispatch's run on a visit ended: the visit is looked at at once, not at the next check, in case it still has no cleaner. */
+async function lookAgain(ctx: MutationCtx, run: Doc<"agentRuns">): Promise<void> {
+  if (run.agent !== "dispatch") return;
+  const [table, id = ""] = run.entityKey.split(":");
+  const assignmentId = table === "assignments" ? ctx.db.normalizeId("assignments", id) : null;
+  const jobId = table === "jobs" ? ctx.db.normalizeId("jobs", id) : assignmentId ? ((await ctx.db.get(assignmentId))?.jobId ?? null) : null;
+  if (jobId) await ctx.scheduler.runAfter(0, internal.dispatch.cover, { jobId });
 }
 
 /** The most pictures and documents sent with one request, newest first; older ones stay in the record, not in the request. */

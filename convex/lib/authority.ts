@@ -12,6 +12,10 @@ import type { Agent } from "./statuses";
 
 export type PausedBy = "run" | "stop";
 
+/** `under` for work an agent's own run left undone (agents/runtime/unfinished.ts). The caller has checked no run is on it. */
+export const UNFINISHED = { unfinished: true } as const;
+export type Under = { revision: number } | typeof UNFINISHED | null;
+
 export type Authority =
   | { kind: "person_only" }
   | { kind: "unknown" }
@@ -32,7 +36,8 @@ export type Authority =
  * context), and a query only shows levels, so neither is affected.
  *
  * Work under a published workflow revision is the exception (`under`): the path that carries the revision out keeps the
- * action for that record, and the runtime's tools leave it alone (lib/workflows/ownership.ts).
+ * action for that record, and the runtime's tools leave it alone (lib/workflows/ownership.ts). So is a visit or a
+ * reminder no run is on any more (UNFINISHED).
  */
 async function runtimeHandles(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, agent: string, action: string): Promise<boolean> {
   if (!("scheduler" in ctx) || "run" in ctx) return false;
@@ -51,7 +56,7 @@ export function pausedLabel(name: string, by: PausedBy | undefined): string {
   return by === "stop" ? "all agents are stopped" : by === "run" ? `left to ${name}'s own work` : `${name} is paused`;
 }
 
-export async function authorityFor(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, action: string, now = Date.now(), under?: { revision: number } | null): Promise<Authority> {
+export async function authorityFor(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, action: string, now = Date.now(), under?: Under): Promise<Authority> {
   if (PERSON_ONLY.some((entry) => entry.key === action)) return { kind: "person_only" };
   const def = actionDef(action);
   // An action that is not in the catalog is never allowed. It is not treated as Off, which an owner could change.

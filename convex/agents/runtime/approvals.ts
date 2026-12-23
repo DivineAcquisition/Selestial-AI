@@ -16,6 +16,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { agentVerdict } from "../../lib/billing/access";
 import { check, InputError } from "../../lib/chat/fields";
+import { afterRunOffer } from "../../lib/dispatch/workflow";
 import { recordEvent, type Actor } from "../../lib/events";
 import { remember } from "../memory/store";
 import { actionAuthority, countExecuted, logStep, outsideContract, ownerOf, recipientKey, sendCapReason, stopFor, toolCtx } from "./gate";
@@ -64,6 +65,7 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
   if (step.decision !== "proposed" || step.frozenInput === undefined) return save(ctx, approval, { ok: false, detail: "This was already handled." });
 
   if (decision !== "approved") {
+    await afterRunOffer(ctx, run.companyId, proposal.tool, step.frozenInput, decision, decidedBy);
     await settleStep(ctx, step, { decision: "refused", why: decision === "changed" ? `A person did it their way: ${approval.note ?? ""}`.trim() : `A person said no${approval.note ? `: ${approval.note}` : "."}` });
     if (approval.note) {
       await remember(ctx, { companyId: run.companyId, scope: "entity", entityKey: run.entityKey, agent: run.agent, kind: "rejection", text: `The owner ${decision === "changed" ? "changed" : "declined"} "${approval.summary}": ${approval.note}`, source: "approval", runId: run._id });
@@ -172,7 +174,10 @@ export async function afterRuntimeExpiry(ctx: MutationCtx, approval: Doc<"approv
   const proposal = approval.proposal;
   if (proposal?.kind !== "agent_runtime") return;
   const step = await ctx.db.get(proposal.stepId);
-  if (step && step.decision === "proposed") await settleStep(ctx, step, { decision: "refused", why: "Nobody decided in time, so it did not happen." });
+  if (step && step.decision === "proposed") {
+    if (step.frozenInput !== undefined) await afterRunOffer(ctx, step.companyId, proposal.tool, step.frozenInput, "expired", { kind: "system" });
+    await settleStep(ctx, step, { decision: "refused", why: "Nobody decided in time, so it did not happen." });
+  }
   await noteDecision(ctx, proposal.runId, approval._id, `Nobody decided on "${approval.summary}" in time, so it did not happen.`);
 }
 

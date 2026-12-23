@@ -81,6 +81,8 @@ describe("with the agent runtime on, Recruiter's published reminders", { timeout
     return { ...s, applicationId };
   }
   const reminders = () => emailsTo(MARIA).filter((email) => /^Reminder: /.test(email.subject));
+  /** Reminders handed to the outbox, which may hold them for the company's sending hours. */
+  const planned = async (t: T) => (await t.run((ctx) => ctx.db.query("messages").collect())).filter((row) => row.purpose === "application_follow_up").length;
 
   it("go on the revision's schedule, once, and the runtime's own reminder tool leaves the applicant alone", async () => {
     const s = await invited(true);
@@ -98,14 +100,66 @@ describe("with the agent runtime on, Recruiter's published reminders", { timeout
     expect(reminders()).toHaveLength(1);
   });
 
-  it("stay with the runtime when nothing is published", async () => {
+  it("go at the Playbook's times when nothing is published and no run of Recruiter's is on the applicant, one at a time", async () => {
     const s = await invited(false);
+    expect(await takenOver(s.t, s.companyId, "recruiter.follow_up")).toBe("paused");
+    await later(s.t, 47 * HOUR);
+    expect(await planned(s.t)).toBe(0);
+    await later(s.t, 2 * HOUR);
+    expect(await planned(s.t)).toBe(1);
+    for (let i = 0; i < 6; i += 1) await later(s.t, HOUR);
+    expect(await planned(s.t)).toBe(1);
+    // The second is due at 120 hours, and goes once.
+    await later(s.t, 67 * HOUR);
+    expect(await planned(s.t)).toBe(2);
+    await later(s.t, 2 * 24 * HOUR);
+    expect(await planned(s.t)).toBe(2);
+  });
+
+  it("wait while a run is on the applicant", async () => {
+    const s = await invited(false);
+    await later(s.t, 47 * HOUR);
+    await s.t.run((ctx) => enqueueAgentRun(ctx as unknown as MutationCtx, { companyId: s.companyId, agent: "recruiter", trigger: { kind: "event", name: "application.reply_answered" }, entityKey: `applications:${s.applicationId}`, dedupKey: "reply", goal: "Read it.", delayMs: 3 * HOUR }));
+    await s.t.run(async (ctx) => {
+      const run = (await ctx.db.query("agentRuns").collect()).find((row) => row.dedupKey === "reply")!;
+      await ctx.db.patch(run._id, { status: "running", heartbeatAt: Date.now() });
+    });
+    await later(s.t, 2 * HOUR);
+    expect(await planned(s.t)).toBe(0);
+  });
+
+  it("don't go to applicants from weeks ago, or two together after one went late", async () => {
+    const old = await invited(false);
+    // Nothing looked at reminders for eight days: both were due long ago.
+    vi.advanceTimersByTime(8 * 24 * HOUR);
+    await later(old.t, HOUR);
+    expect(await planned(old.t)).toBe(0);
+    expect((await old.ready()).map((row) => row.prepared?.kind)).toEqual(["reminder"]);
+  });
+
+  it("count the next one from when the last really went, so two never go together", async () => {
+    const s = await invited(false);
+    // The first was due at 48 hours, is looked at after 94, and is then held for the company's sending hours.
+    vi.advanceTimersByTime(90 * HOUR);
+    for (let i = 0; i < 50 && (await planned(s.t)) < 2; i += 1) await later(s.t, 4 * HOUR);
+    const [first, second] = (await s.t.run((ctx) => ctx.db.query("messages").collect())).filter((row) => row.purpose === "application_follow_up");
+    // The Playbook's gap between the two: 120 hours less 48.
+    expect(second.queuedAt - first.sentAt!).toBeGreaterThanOrEqual(72 * HOUR);
+    expect(second.queuedAt - first.sentAt!).toBeLessThan(80 * HOUR);
+  });
+
+  it("wait for a person where reminders are not switched on, and keep to Recruiter's daily limit", async () => {
+    const s = await invited(false);
+    await s.as.mutation(api.agentRuntime.setAgent, { companyId: s.companyId, agent: "recruiter", enabled: true, dailySendCap: 0 });
     await later(s.t, 49 * HOUR);
-    expect(reminders()).toHaveLength(0);
-    const sent = await runTool(s.t, s.companyId, "recruiter", `applications:${s.applicationId}`, "send_application_reminder", { applicationId: s.applicationId });
-    await recruiterFlush(s.t);
-    expect(sent.isError, JSON.stringify(sent)).toBeFalsy();
-    expect(reminders()).toHaveLength(1);
+    expect(await planned(s.t)).toBe(0);
+    await s.as.mutation(api.agentRuntime.setAgent, { companyId: s.companyId, agent: "recruiter", dailySendCap: null });
+    await s.as.mutation(api.recruiterAutomation.set, { companyId: s.companyId, key: "reminders", on: false });
+    await later(s.t, HOUR);
+    expect(await planned(s.t)).toBe(0);
+    await s.as.mutation(api.recruiterAutomation.set, { companyId: s.companyId, key: "reminders", on: true });
+    await later(s.t, HOUR);
+    expect(await planned(s.t)).toBe(1);
   });
 
   it("stop with everything else under the owner's emergency stop", async () => {
