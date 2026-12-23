@@ -17,7 +17,6 @@ LINES = [  # line, words, speed. Will's own words are recordings in audio/will a
     ("1b", "In forty two days.", 1.0),
     ("2a", "Don't take our word for it.", 1.0),
     ("2b", "Take Will's.", 0.96),
-    ("2c", "Will owns a cleaning company.", 1.0),
     ("3a", "Celestial is an A.I. team for cleaning companies.", 1.02),
     ("8a", "You choose what they do alone.", 1.02),
     ("0a", "So, what would you hand off first?", 0.98),

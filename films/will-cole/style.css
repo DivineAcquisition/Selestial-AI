@@ -96,3 +96,5 @@ svg.i { width: 1em; height: 1em; fill: currentColor; display: block; }
 .tag small { font-size: 27px; letter-spacing: -.02em; color: #77738b; }
 .tag > i { position: absolute; left: 50%; bottom: -15px; width: 34px; height: 34px; margin-left: -17px; background: #fff; border-radius: 8px; transform: rotate(45deg); z-index: -1; }
 .chips > * { justify-self: end; }
+.say { margin: 0 66px; width: 900px; font-size: 68px; font-weight: 700; line-height: 1.14; letter-spacing: -.042em; text-wrap: balance; color: #fff; text-shadow: 0 3px 22px rgba(20,4,84,.6); }
+.say em { font-style: normal; color: #cbb8ff; }

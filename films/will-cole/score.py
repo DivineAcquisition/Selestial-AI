@@ -6,9 +6,10 @@ intro film's, so the films sound like one family; the arrangement and the effect
 """
 import sys
 import numpy as np, soundfile as sf
+from times import END, TEAM, X as SHIFT, times
 from scipy.signal import butter, sosfilt, sosfiltfilt, fftconvolve, resample_poly
-SR, DUR = 48000, 30.0
-WORDS = "words" in sys.argv; OUT = "audio/mix-words.wav" if WORDS else "audio/mix.wav"
+WORDS = "words" in sys.argv; CUT = "words" if WORDS else "result"; X = SHIFT[CUT]; S2, S3, S4 = 6 + X, TEAM + X, END + X
+SR, DUR = 48000, 30.0 + X; OUT = "audio/mix-words.wav" if WORDS else "audio/mix.wav"
 N = int(SR * DUR); rng = np.random.default_rng(4)
 hz = lambda m: 440 * 2 ** ((m - 69) / 12)
 T = lambda d: np.arange(int(d * SR)) / SR
@@ -50,11 +51,11 @@ def shaker(): t = T(.09); return filt(rng.standard_normal(len(t)), [5000, 11000]
 # ---- harmony: (start, chord and bass note, length)
 D, AC, BM, GM, EM = ([50, 57, 62, 66, 69], 38), ([49, 57, 61, 64, 69], 37), ([47, 57, 62, 66, 69], 35), ([43, 55, 59, 62, 69], 31), ([40, 55, 59, 64, 67], 28)
 P, K, B, A, H, V = bus(), bus(), bus(), bus(), bus(), bus()
-# 0-6 warm and forward, 6-17 out of Will's way, 17-23 the team arrives, 23-30 home
-BARS = [(0, D, 2), (2, GM, 2), (4, AC, 2), (6, BM, 2), (8, GM, 2), (10, D, 2), (12, AC, 2), (14, GM, 2), (16, AC, 1), (17, D, 2), (19, GM, 2), (21, AC, 2)]
-quiet = lambda t: 6 <= t < 17
+# warm and forward, then out of Will's way, then the team arrives, then home
+BARS = ([(0, D, 2), (2, AC, 1)] if WORDS else [(0, D, 2), (2, GM, 2), (4, AC, 2)]) + [(t + X, c, d) for t, c, d in ((6, BM, 2), (8, GM, 2), (10, D, 2), (12, AC, 2), (14, GM, 2), (16, AC, 1.75), (17.75, D, 2), (19.75, GM, 2), (21.75, AC, 2))]
+quiet = lambda t: S2 <= t < S3
 for t, (c, r), d in BARS:
-    brk, lift = quiet(t), t >= 17
+    brk, lift = quiet(t), t >= S3
     put(P, filt(pad(c + ([c[2] + 12] if lift else []), d + .45), 1000 if brk else 2900 if lift else 2000), t, .7)
     for k in np.arange(0, d, 2.0):
         for o, q in (((0, .95), (1, .9)) if brk else ((0, .42), (.75, .2), (1.0, .4), (1.5, .2), (1.75, .2))):
@@ -63,18 +64,18 @@ for t, (c, r), d in BARS:
     for i in range(int(d * 4)):
         if brk and i % 2: continue
         put(A, pluck(arp[i % 8] + 12, .8, 1.0 if lift else .7), t + i * .25, (.20 if lift else .13 if brk else .17) * (1 if i % 4 == 0 else .72), .55 * np.sin(i * 2.1))
-KICKS = [t for t in np.arange(0, 25, .5) if not quiet(t) and not 22.5 <= t < 23]
+KICKS = [*np.arange(0, S2, .5), *np.arange(S3, S4 - .5, .5), *np.arange(S4, S4 + 2, .5)]
 for t in KICKS:
-    if t >= 23: put(K, kick(), t, .75); continue
+    if t >= S4: put(K, kick(), t, .75); continue
     put(K, kick(), t, .84); put(H, hat(.045), t + .25, .20, .15)
-    if int(round((t - (17 if t >= 17 else 0)) * 2)) % 2: put(H, clap(), t, .26)
+    if int(round((t - (S3 if t >= S3 else 0)) * 2)) % 2: put(H, clap(), t, .26)
     [put(H, shaker(), t + k * .125, .09 if k % 2 else .14, -.35) for k in range(4)]
-for i in range(8): put(H, clap(), 16.33 + i / 12, .05 + .025 * i)
-TUNE = [(0, 74), (.75, 78), (1.5, 81), (17, 81), (17.75, 78), (18.5, 76), (19, 74), (20, 78), (21, 81), (22, 76)]
+for i in range(8): put(H, clap(), S3 - .67 + i / 12, .05 + .025 * i)
+TUNE = [(0, 74), (.75, 78), (1.5, 81), *((S3 + t, m) for t, m in ((0, 81), (.75, 78), (1.5, 76), (2, 74), (3, 78), (4, 81), (5, 76)))]
 for t, m in TUNE: put(V, bell(m, 1.8), t, .12, .2 if int(t) % 2 else -.2)
-for t, (c, r), d in ((23, D, 2.4), (25, GM, 2.4), (27, AC, 1.4), (28, D, 2.0)): put(P, filt(pad(c + [c[2] + 12], d), 2700), t, .82); put(B, bass(r + (12 if t == 28 else 0), d - .5), t, .42)
-for i in range(20): c = (D if i < 8 else GM if i < 16 else AC)[0]; put(A, pluck(c[2 + i % 3] + 12, .9, .8), 23 + i * .25, .15 * (1 - i / 36), .5 * (-1) ** i)
-for i, m in enumerate((62, 69, 74, 78, 81, 86)): put(V, bell(m, 2.0), 28 + i * .055, .12, -.5 + i * .2)
+for t, (c, r), d in ((S4, D, 2.4), (S4 + 2, GM, 1.4), (S4 + 3, AC, 1.4), (S4 + 4, D, 2.2)): put(P, filt(pad(c + [c[2] + 12], d), 2700), t, .82); put(B, bass(r + (12 if t == S4 + 4 else 0), d - .5), t, .42)
+for i in range(16): c = (D if i < 8 else GM if i < 12 else AC)[0]; put(A, pluck(c[2 + i % 3] + 12, .9, .8), S4 + i * .25, .15 * (1 - i / 36), .5 * (-1) ** i)
+for i, m in enumerate((62, 69, 74, 78, 81, 86)): put(V, bell(m, 2.0), S4 + 4 + i * .055, .12, -.5 + i * .2)
 
 # ---- sound effects, timed to film.js
 FX = bus()
@@ -102,19 +103,18 @@ def purr(d, hi): t = T(d); f = np.interp(t, [0, d * .4, d], [48, hi, hi * .6]); 
 def won(t, pan=0.0): put(FX, ding(78, 81, 86, gap=.085, d=1.3), t, .32, pan); put(FX, shimmer(1.4), t + .06, .42); put(FX, popfx(980, 1.5, .08), t, .14, pan)
 if not WORDS:
     won(.16)
-for t in (5.65, 16.65): put(FX, whoosh(1.0, 260, 4600, .42), t, .55)
-put(FX, boom(), 6.0, .4); put(FX, popfx(520), 6.35, .2, -.3)
-for i in range(4): put(FX, whoosh(.4, 400, 3600, .6), 17.2 + i * .22, .16); put(FX, popfx(520 + 80 * i), 17.75 + i * .22, .26, -.3 + .2 * i)
-for i in range(2): put(FX, popfx(900 + 120 * i), 20.99 + i * .5, .2, .3); put(FX, ding(81 + 5 * i, d=.9), 21.02 + i * .5, .12, .3)
-put(FX, rise(1.4), 21.6, .24); put(FX, boom(), 23.0, .7); put(FX, shimmer(), 23.8, .6)
-for i in range(4): put(FX, popfx(420 + 70 * i, 1.35, .14), 23.4 + i * .1, .16, -.45 + .3 * i)
-put(FX, popfx(520), 26.0, .32); put(FX, ding(81, 86, d=1.2), 26.04, .22)
-for t in (2.4, 28.5): put(FX, whoosh(.9, 1800, 9000, .45), t, .09)  # light sweeps
+for t in (S2 - .35, S3 - .35): put(FX, whoosh(1.0, 260, 4600, .42), t, .55)
+put(FX, boom(), S2, .4); put(FX, popfx(520), S2 + .35, .2, -.3)
+for i in range(4): put(FX, whoosh(.4, 400, 3600, .6), S3 + .2 + i * .22, .16); put(FX, popfx(520 + 80 * i), S3 + .75 + i * .22, .26, -.3 + .2 * i)
+for i in range(2): put(FX, popfx(900 + 120 * i), S3 + 3.99 + i * .5, .2, .3); put(FX, ding(81 + 5 * i, d=.9), S3 + 4.02 + i * .5, .12, .3)
+put(FX, rise(1.4), S4 - 1.4, .24); put(FX, boom(), S4, .7); put(FX, shimmer(), S4 + .8, .6)
+for i in range(4): put(FX, popfx(420 + 70 * i, 1.35, .14), S4 + .4 + i * .1, .16, -.45 + .3 * i)
+put(FX, popfx(520), S4 + 2.55, .32); put(FX, ding(81, 86, d=1.2), S4 + 2.59, .22)
+for t in (1.6,): put(FX, whoosh(.9, 1800, 9000, .45), t, .09)  # light sweeps
 
 # ---- voice
-VO = {**({"2a": .3, "2b": 1.95, "2c": 3.35} if WORDS else {"1a": .15, "1b": 0}), "will/a": 6.4, "will/b": 10.1, "3a": 17.4, "8a": 20.75, "0a": 23.45, "0b": 25.95}
+VO = times(CUT)
 wav = lambda k: f"audio/{k}.wav" if "/" in k else f"audio/voice/{k}.wav"
-if not WORDS: VO["1b"] = round(VO["1a"] + sf.info(wav("1a")).duration + .02, 2)
 vo = np.zeros(N)
 for k, t in VO.items():
     x, r = sf.read(wav(k)); x = resample_poly(x, SR // 1000, r // 1000); i = int(t * SR); vo[i:i + len(x)] += x / np.sqrt(np.mean(x[np.abs(x) > .02] ** 2)) * .12
@@ -139,7 +139,7 @@ music *= (1 - .50 * np.clip(speech * 1.25, 0, 1))[:, None]
 fx = FX * .55 + wet(FX, hall) * .16
 fx *= (1 - .45 * np.clip(speech * 1.2, 0, 1))[:, None]
 v2 = np.stack([VOm, VOm], 1); mix = music * .47 + fx * .85 + v2 * 1.75 + wet(v2, room) * .07
-mix = filt(mix, 28, "high"); mix *= curve([(0, 1), (29.2, 1), (30, 0)])[:, None]
+mix = filt(mix, 28, "high"); mix *= curve([(0, 1), (DUR - .8, 1), (DUR, 0)])[:, None]
 mix = np.tanh(mix / np.abs(mix).max() * 1.2); mix *= .84 / np.abs(mix).max()
 # master: a fixed gain to -14 LUFS into a limiter, so nothing pumps
 import os, re, subprocess, tempfile
