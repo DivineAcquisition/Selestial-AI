@@ -22,6 +22,8 @@ a distinctive animation for the moment Selestial appears. The sample's night ver
 python score.py                                                 # numpy scipy soundfile, and ffmpeg
 node ../intro/render.mjs reel.mp4 --film ../the-office --reel    # 1080x1920
 node ../intro/render.mjs ad.mp4 --film ../the-office --feed      # 1080x1350
+# fine grain, or the pale sky shows rings; do the same for ad.mp4
+ffmpeg -i reel.mp4 -vf "gradfun=1.6:18,noise=c0s=4:c0f=t+u" -c:v libx264 -crf 18 -pix_fmt yuv420p -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:a copy -movflags +faststart reel-final.mp4
 ```
 
 ## Rules it follows
