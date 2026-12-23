@@ -17,7 +17,7 @@ function paint() { // runs in the page, once the film has drawn
   add(`<img src="${av("recruiter")}" class="abs" style="left:1290px;top:400px;width:420px;height:420px;border-radius:50%;box-shadow:0 0 0 12px rgba(255,255,255,.96),0 0 0 30px rgba(255,255,255,.15),0 60px 90px -24px rgba(12,2,60,.8)">`, cover);
   const tick = `<svg width="60" height="60" viewBox="0 0 92 92"><circle cx="46" cy="46" r="46" fill="#46c596"/><path d="M27 47.500l13 13 25-28" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const chip = (x, y, r, a, b) => add(`<div class="abs" style="left:${x}px;top:${y}px;transform:rotate(${r}deg);background:#fff;border-radius:30px;padding:24px 34px;display:flex;align-items:center;gap:22px;box-shadow:0 40px 70px -20px rgba(12,2,60,.75);white-space:nowrap">${tick}<div><div style="font-size:42px;font-weight:700;letter-spacing:-.04em;color:#120f24">${a}</div><div style="font-size:29px;font-weight:500;letter-spacing:-.02em;color:#6b6785">${b}</div></div></div>`, cover);
-  chip(1150, 870, -3, "Interview booked", "Wed, 10:00 AM"); chip(1470, 730, 4, "Offer accepted", "House Cleaner");
+  chip(1440, 690, 4, "Offer accepted", "House Cleaner"); chip(1130, 880, -3, "Interview booked", "Wed, 10:00 AM");
   return Promise.all([...document.images].map((i) => i.decode()));
 }
 
