@@ -9,16 +9,33 @@ Branch `claude/dreamy-mayer-mk6gif`, from `main` at `7e879f843f31ba886ae6f718a06
 | Website in production | Vercel `selestial-ai`, production deployment `dpl_4XJFe2HgStKNwcu1MiukwsazV9Er`, READY, built from `7e879f8` |
 | Backend in production | `https://api.selestial.io/health` answered `{"ok":true}`. **Which code it runs was not verified**: the build deploys both together, but a Vercel deployment proves only the site |
 | Live booking pages | www `/book-a-call` and access `/ai-team` both serve the Cal.com calendar (read from their public scripts) |
-| Production records, key diagnostics, held queue, Telnyx balance, Growth settings | **Not read.** The only way in from here is `CONVEX_PROD_DEPLOY_KEY`, a key that can replace the live backend. This repository's own rule is production credentials in production only (`docs/foundation/06-deployments.md`), so it was not used. It should be removed from this environment |
+| Production records | Read-only queries on `stoic-gazelle-731`, December 23, about 16:00 UTC, after Malik confirmed the key may be used here. Counts, states and setting names only. Nothing was written, except that one unsigned test request to `/webhooks/cal` was refused and counted |
 
 The audit of December 22 was of `24eeab9`, one merge earlier. Its findings were checked again against the code, not copied.
+
+## What production showed
+
+| Read | Found | Means |
+| --- | --- | --- |
+| Demo bookings | **None, ever**, and no confirmation-page key either | The Setup funnel has never recorded a call |
+| `/webhooks/cal` | Secret set; no delivery ever accepted; two refused on December 21 (16:48 and 20:06 UTC) for their signature | Most likely the secret in Cal.com and in Convex differ. Finding 2 below comes after this one: both have to be fixed |
+| `/webhooks/crm` (customers' HighLevel) | About 3,400 refused since December 15, still arriving; none seen accepted. All three connections are disconnected | Check the public key against HighLevel's current one before anyone connects again |
+| `/webhooks/autumn` | 88 refused since December 15; others accepted, the last on December 20 | Probably a second endpoint or environment posting to the same address with another secret |
+| Prospects | 4: three in Booking Incomplete, one Call Booked (iClosed). None has a next step with a date | - |
+| GoHighLevel sync | Parked jobs saying the pipeline's stages are missing; the last setup check found nothing missing; last success December 14 | Retry them from Settings › Bookings |
+| Held texts | 4, for company messaging balance, 4.8 to 11.8 days old | Not quiet hours, registration or Telnyx. With this branch they close unsent |
+| Telnyx | $16.15, key accepted | Low. The filing threshold needs a person in Telnyx |
+| Agent runs, 7 days | Sales 7 and Retention 7, all daily checks, all done; company chat 2 | The other six agents had no event to act on |
+| Hunter | Key accepted, Free plan, 50 credits; `HUNTER_PLATFORM_USE` not set | Gated as intended: a key is not Hunter's permission to resell its data in a product |
+| Growth senders, `TAX_ID_KEY`, `DEMO_CAL_EVENT_TYPE_IDS` | Not set | As the audit said. With no event list, every Cal.com event type counts as a sales call |
+| Ad spend | No entry in either table | No cost figures can be shown |
 
 ## Root causes and fixes
 
 | # | Finding | Root cause | Fix | Regression test |
 | --- | --- | --- | --- | --- |
 | 1 | 1/1, 2/2, 3/3 failed runs read "Healthy" | The rate rule needed four runs before it could say anything else | Every run failing is a problem from the first; small samples said apart; blocked, interrupted, partly done, awaiting approval, cancelled named. Thresholds from four runs up unchanged | `convex/agentHealthSmallSamples.test.ts` |
-| 2 | **Cal.com bookings never reached the pipeline** | `/webhooks/cal` wrote `demoBookings` only; GHL and iClosed had their own handoffs, Cal.com had none, and the prospect tables could not even name it | `convex/lib/prospects/cal.ts`, one writer used by the webhook, the host's word and reconciliation | `convex/calProspects.test.ts` |
+| 2 | **A Cal.com booking could not reach the pipeline** | `/webhooks/cal` wrote `demoBookings` only; GHL and iClosed had their own handoffs, Cal.com had none, and the prospect tables could not even name it | `convex/lib/prospects/cal.ts`, one writer used by the webhook, the host's word and reconciliation | `convex/calProspects.test.ts` |
 | 3 | Campaign lost when a visitor closed the tab | The embed passed bare `utm_*`; Cal.com returns only `metadata[...]` in its webhook | Both forms are passed; the webhook reads them | `src/components/campaign/cal-widget.test.tsx` |
 | 4 | Work lost when the AI model is down | The runtime claimed events, told workflows to stand down, then failed with no retry; with no key at all it still claimed them | Work stays with the workflow while no model can answer; a failed event run goes on after 5 and 30 minutes only if the runtime still has it | `convex/agents/runtimeRecovery.test.ts` |
 | 5 | A record stuck for good | A queued run whose worker never began was invisible to the sweep, and every later event joined it | The sweep starts it again, or closes it after a day | same |
@@ -102,18 +119,21 @@ Run again: `npm ci`, `npx vitest run`, `npm run typecheck`, `npx tsc --noEmit -p
 | Hunter discovery and contact finding | No written permission on file | Hunter agrees |
 | Releasing any held text | Needs Malik's approval; expiry closes stale ones without sending | Never in bulk |
 | Growth journeys and the demo follow-up going live | GoHighLevel owns those messages; both on would send twice | GoHighLevel's copy of each step is confirmed off |
-| Filing past Cal.com bookings | Changes production records | An admin ticks them in Settings › Bookings |
+| Selestial's own call bookings | Production refuses Cal.com's deliveries | The secrets match and a test booking arrives |
 
 Nothing else found here loses a lead, sends or charges twice, crosses companies, bypasses an approval or hides a failure
-once this branch is live. Until then, finding 2 is live: **Cal.com bookings are not reaching the pipeline today.**
+once this branch is live **and the Cal.com secret matches**. Until then a Cal.com booking reaches neither Setup nor the
+pipeline.
 
 ## Rollout
 
-1. In GoHighLevel, check which stage workflows are active (`docs/sales/message-ownership.md`). Do this first.
+1. Make the Cal.com webhook's secret and `CAL_WEBHOOK_SECRET` the same, and send Cal.com's test. Until it is accepted no
+   booking reaches Selestial at all, merged or not. Then, in GoHighLevel, check which stage workflows are active (`docs/sales/message-ownership.md`). Do both first.
 2. Merge. Vercel's production build deploys the backend, then the site, after CI passes on the commit.
 3. Within the hour: Staff › Key health › Check all keys; Operations › Testing Center; Growth › Settings › Bookings.
 4. Book one test call on `/book-a-call`, move it, cancel it. Expect one prospect moving through 3, 4 and 5.
-5. In Settings › Bookings, read the gaps since December 9 and file the real ones.
+5. Compare Cal.com's own list of bookings since December 9 with Settings › Bookings. None was recorded, so any real one
+   has to be added by hand.
 6. A day later: Agent health, and the held messages list, which should hold nothing older than a week.
 
 ## Rollback
