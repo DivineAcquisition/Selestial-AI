@@ -22,7 +22,7 @@ established from the repository or a safe runtime check.
 | Sending from the company's Gmail with Outreach purpose, gate at send time, threading, List-Unsubscribe, uncertain sends never retried | Existing | `prospectorSend.ts`, `gate.ts`, `optout.ts`, `lib/recruiter/gmail.ts rawMessage` |
 | Links in the sent message | Partial | `rawMessage` produces `text/plain; charset=UTF-8`, 8bit, no HTML part. A full `https://` URL in the text survives and is linked by mail clients. No CTA link was ever written into an email. |
 | Rules composer (greeting, one usable fact, industry angle, reply ask, claims check, CAN-SPAM footer) | Existing | `compose.ts`, `marketing/claims.ts` |
-| Structured AI writing | Externally blocked | `prospector_message_draft` has no approved rate on the active card (`rateCards.ts`; `2026-12p` proposed, not approved). Decision 3. |
+| Structured AI writing | Externally blocked | `prospector_message_draft` has no approved rate on the active card (`rateCards.ts`; `2026-12p`, in force since December 23, 2026, prices it). Decision 3. |
 | Discovery (Hunter Discover, Apollo, Data Axle) | Externally blocked | `providers/*Status()`: Awaiting access until `*_PLATFORM_USE=approved`. Data Axle mapping unverified. |
 | Contact verification | Externally blocked | Hunter is the only verifier (`PROVIDER_INFO`); needs Hunter approval **and** rate card `2026-12p` (`prospector_email_verification` priced `null` on the active card). |
 | Gmail `gmail.send` Google verification | Unverified | Not observable from the code. A company whose mailbox connected with `canSend` can send; Google's app-verification state is shown as Unknown. |

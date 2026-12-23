@@ -67,7 +67,7 @@ adds each backend's own evidence.
 | Resend | Not reached | Delivered, bounced and unsubscribed recorded | Existing suite | Automated tests only | Staff: Key health after release |
 | Stripe, Autumn | Test stand-ins | Ownership, refunds and first payment counted once | Existing suite, journey test | Automated tests only | - |
 | Square, Jobber, HighLevel, QuickBooks, Google | Provider stand-ins | OAuth, refresh, reconnect, revoke | Existing suites | Automated tests only | Engineer: connect one sandbox account of each |
-| Hunter discovery | Production, `7e879f8` | Finds businesses inside a company's limit | Key accepted; `HUNTER_PLATFORM_USE=approved` set December 23 at Malik's request; no search has run | Blocked | Malik: approve prices for Prospector's steps; the live card `2026-12r` has none |
+| Hunter discovery | Production, `7e879f8` | Finds businesses inside a company's limit | Key accepted; `HUNTER_PLATFORM_USE=approved` set December 23 at Malik's request; rate card `2026-12p` in force the same day; no search has run | Configured only | Staff: finish one Prospector setup, run one small search and check the credits charged |
 | Taxpayer numbers | Local | Nothing collected without a key | `convex/lib/cleaners/taxKey.test.ts` | Automated tests only | Malik: set `TAX_ID_KEY` before 1099 collection (`docs/operations/12-tax-key.md`) |
 | Meta spend read from Meta | - | Spend read, not typed | No code writes a `meta_api` entry | Planned | Not started |
 | QuickBooks Payments, PayPal, Meta Lead Ads, Outlook, OneDrive, Yelp, Facebook Reviews, Xero | - | Labelled planned, left out of working counts | Catalog and a test | Planned | - |
@@ -116,7 +116,6 @@ Run again: `npm ci`, `npx vitest run`, `npm run typecheck`, `npx tsc --noEmit -p
 
 | Path | Why | Until |
 | --- | --- | --- |
-| Prospector research and contact finding | The live rate card prices none of it | Malik approves the prices |
 | Releasing any held text | Needs Malik's approval; expiry closes stale ones without sending | Never in bulk |
 | Growth journeys and the demo follow-up going live | GoHighLevel owns those messages; both on would send twice | GoHighLevel's copy of each step is confirmed off |
 | Selestial's own call bookings | Production refuses Cal.com's deliveries | The secrets match and a test booking arrives |
@@ -146,6 +145,7 @@ an index, `cal` as a calendar. Nothing was removed or renamed, so the previous s
   `convex/agents/runtime/schema.ts`, `convex/lib/prospects/schema.ts` and `convex/lib/operations/schema.ts`. Convex
   refuses a schema that existing records don't fit, and minutes after release there are agent runs with `dueAt`. A full
   revert would fail its schema check and change nothing.
+- Prospector's prices: `BILLING_RATE_CARD=2026-12r`. Hunter: remove `HUNTER_PLATFORM_USE`.
 - One part at a time, without a deploy: `AGENT_EVENTS_DEFAULT=off` returns events to the workflows;
   `AGENT_RUNTIME_PAUSED=1` stops agents; clearing `CAL_WEBHOOK_SECRET` stops booking intake (bookings are then lost, so
   only in an emergency).
