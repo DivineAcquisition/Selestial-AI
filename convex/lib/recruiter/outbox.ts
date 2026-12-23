@@ -76,7 +76,7 @@ export async function sendProblem(ctx: QueryCtx | MutationCtx, application: Doc<
     // The Playbook's limit, or the published workflow's this application was invited under (lib/recruiter/reminderRule.ts).
     const company = await ctx.db.get(application.companyId);
     const limit = company ? remindersFor(company, application).hours.length : settings.maxFollowUps;
-    if (application.followUpsSent >= limit) return "The most reminders allowed have been sent.";
+    if (application.followUpsSent + (application.remindersSkipped ?? 0) >= limit) return application.remindersSkipped ? "Every reminder allowed has been sent or skipped." : "The most reminders allowed have been sent.";
   }
   return null;
 }

@@ -22,6 +22,22 @@ import { COMPLAINT_AUTHORING } from "./workflowsCare";
 import { RETURN_OFFER_AUTHORING } from "./workflowsRetention";
 import { OPEN_STATUSES } from "./lib/clientCare/schema";
 import type { WorkflowAuthoring } from "./lib/workflows/authoring";
+import { quoteReminderDesign } from "./lib/sales/quoteRule";
+import { openFinding } from "./lib/recruiter/findings";
+import { nextReminderAttempt } from "./lib/recruiter/reminderRule";
+import { QUOTE_REMINDER_SPEC, withoutPersonalLine } from "./lib/workflows/messageDesign";
+
+/**
+ * The words a waiting reminder will use, for a person to change before it goes: their own, if they already changed
+ * them, else the published wording's template (Sales fills in the quote's details when it goes).
+ */
+type Wording = { subject: string; body: string; edited: boolean; editedBy: string | null };
+
+/**
+ * The next reminder Recruiter has prepared for an applicant: its words, for a person to change through Recruiter's own
+ * control (recruiterFindings.saveDraft), and whether it can be skipped (not the last one).
+ */
+type ApplicantReminder = { findingId: Id<"recruiterFindings">; attempt: number; of: number; dueAt: number | null; subject: string; body: string; edited: boolean; canSkip: boolean };
 
 /** How many records of each kind the page lists. The count above each list says when there are more. */
 const SHOWN = 50;
@@ -37,8 +53,8 @@ const PLAYBOOK_AGENTS = [
 
 type Running =
   | { kind: "cover"; id: Id<"jobs">; who: string; when: number; revision: number; withPerson: boolean; next: string }
-  | { kind: "quote_reminder"; id: Id<"salesFollowUps">; record: Id<"salesOpportunities">; who: string; when: number; revision: number; withPerson: boolean; next: string }
-  | { kind: "applicant"; id: Id<"applications">; who: string; when: number; revision: number; withPerson: boolean; next: string }
+  | { kind: "quote_reminder"; id: Id<"salesFollowUps">; record: Id<"salesOpportunities">; who: string; when: number; revision: number; withPerson: boolean; next: string; wording: Wording; canSkip: boolean }
+  | { kind: "applicant"; id: Id<"applications">; who: string; when: number; revision: number; withPerson: boolean; next: string; reminder: ApplicantReminder | null }
   | { kind: "complaint"; id: Id<"careRequests">; who: string; when: number; revision: number; withPerson: boolean; next: string }
   | { kind: "return_offer"; id: Id<"retentionCases">; who: string; when: number; revision: number; withPerson: boolean; next: string };
 
@@ -72,9 +88,31 @@ async function quoteReminders(ctx: QueryCtx, companyId: Id<"companies">): Promis
   for (const row of waiting.filter((one) => one.purpose === "quote" && one.rule).slice(0, SHOWN)) {
     const opportunity = await ctx.db.get(row.opportunityId);
     const withPerson = opportunity?.followUps === "paused";
-    out.push({ kind: "quote_reminder", id: row._id, record: row.opportunityId, who: await nameOf(ctx, row.customerId), when: row.dueAt, revision: row.rule!.revision, withPerson, next: `Quote reminder ${row.attempt} of ${row.maxAttempts}.` });
+    out.push({
+      kind: "quote_reminder",
+      id: row._id,
+      record: row.opportunityId,
+      who: await nameOf(ctx, row.customerId),
+      when: row.dueAt,
+      revision: row.rule!.revision,
+      withPerson,
+      next: `Quote reminder ${row.attempt} of ${row.maxAttempts}.${row.personWording ? " In a person's own words." : ""}`,
+      wording: await quoteWording(ctx, row),
+      canSkip: row.attempt < row.maxAttempts && !withPerson,
+    });
   }
   return out;
+}
+
+async function quoteWording(ctx: QueryCtx, row: Doc<"salesFollowUps">): Promise<Wording> {
+  if (row.personWording) {
+    const member = await ctx.db.get(row.personWording.by);
+    return { subject: row.personWording.subject, body: row.personWording.body, edited: true, editedBy: member?.name ?? null };
+  }
+  const company = await ctx.db.get(row.companyId);
+  const design = company ? quoteReminderDesign(company, row.rule) : { mode: "standard" as const };
+  const own = (design.mode === "exact" || design.mode === "personalize") && design.body;
+  return { subject: (own && design.subject) || QUOTE_REMINDER_SPEC.standard.subject, body: own ? withoutPersonalLine(design.body!) : QUOTE_REMINDER_SPEC.standard.body, edited: false, editedBy: null };
 }
 
 async function applicants(ctx: QueryCtx, companyId: Id<"companies">): Promise<Running[]> {
@@ -94,10 +132,21 @@ async function applicants(ctx: QueryCtx, companyId: Id<"companies">): Promise<Ru
       when: row.invitedAt ?? row.appliedAt,
       revision: row.reminderRule!.revision,
       withPerson,
-      next: withPerson ? "You have this application. Recruiter sends nothing until you hand it back." : `${Math.min(row.followUpsSent, planned)} of ${planned} ${planned === 1 ? "reminder" : "reminders"} sent; the form isn't finished yet.`,
+      next: withPerson
+        ? "You have this application. Recruiter sends nothing until you hand it back."
+        : `${Math.min(row.followUpsSent, planned)} of ${planned} ${planned === 1 ? "reminder" : "reminders"} sent${row.remindersSkipped ? `, ${row.remindersSkipped} skipped` : ""}; the form isn't finished yet.`,
+      reminder: withPerson ? null : await preparedReminder(ctx, row, planned),
     });
   }
   return out;
+}
+
+async function preparedReminder(ctx: QueryCtx, application: Doc<"applications">, planned: number): Promise<ApplicantReminder | null> {
+  const finding = await openFinding(ctx, application._id);
+  const prepared = finding?.prepared;
+  if (!finding || !prepared || prepared.kind !== "reminder" || (finding.status !== "scheduled" && finding.status !== "ready")) return null;
+  const attempt = prepared.attempt ?? nextReminderAttempt(application);
+  return { findingId: finding._id, attempt, of: planned, dueAt: finding.scheduledFor ?? null, subject: prepared.subject, body: prepared.body, edited: prepared.writtenBy === "person", canSkip: attempt < planned };
 }
 
 async function complaints(ctx: QueryCtx, companyId: Id<"companies">): Promise<Running[]> {

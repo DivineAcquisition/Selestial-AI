@@ -179,6 +179,8 @@ export const salesInput = internalQuery({
   handler: async (ctx, args): Promise<{ input: WriteInput; approved: string } | null> => {
     const followUp = await ctx.db.get(args.followUpId);
     if (!followUp || followUp.status !== "scheduled" || followUp.purpose !== "quote") return null;
+    // A person wrote this one reminder's words: nothing for AI to write, and no credit is spent.
+    if (followUp.personWording) return null;
     const company = await ctx.db.get(followUp.companyId);
     const row = await ctx.db.get(followUp.opportunityId);
     const opportunity = row ? view(row) : null;

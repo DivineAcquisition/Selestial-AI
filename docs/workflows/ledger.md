@@ -2,6 +2,19 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
+## 22 December 2026, Phase 5 (last part): editing and skipping one reminder
+
+- **Done:** on All workflows, a person changes the words of one waiting reminder, or skips it, for quote follow-up and
+  application reminders. See [10-all-workflows.md](10-all-workflows.md#editing-one-waiting-reminder).
+  - Sales: `salesFollowUps.editWording` and `salesFollowUps.skip`; `salesFollowUps.personWording`.
+  - Recruiter: `applications.skipReminder`; `applications.remindersSkipped`; `nextReminderAttempt`. Editing uses
+    Recruiter's existing `recruiterFindings.saveDraft`.
+- **Fixed:** an applicant reminder a person edited ahead of time went in the standard words. The test fails without
+  the fix.
+- **Not done:** editing or skipping steps of Dispatch's cover, Care's updates or Retention's offers from this page;
+  retrying a failed step.
+- **Off by default:** these act only on records running under a published revision, which needs Workflows switched on.
+
 ## 21 December 2026, Phase 6 (part 3): stopping a test from chat
 
 - **Choice:** chat can stop a running test; starting and promoting stay Owner-only buttons. This was my

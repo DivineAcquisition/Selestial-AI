@@ -562,6 +562,8 @@ export const recruiterTables = {
     invitationApprovalId: v.optional(v.id("approvals")),
     invitedAt: v.optional(v.number()),
     followUpsSent: v.number(),
+    /** Reminders a person skipped for this application (All workflows): never sent, and the next one keeps its own time. */
+    remindersSkipped: v.optional(v.number()),
     /** The reminder times this application was invited under, while a published workflow set them (lib/recruiter/reminderRule.ts). */
     reminderRule: v.optional(reminderPinValidator),
     formStartedAt: v.optional(v.number()),

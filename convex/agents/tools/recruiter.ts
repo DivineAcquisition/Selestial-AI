@@ -9,6 +9,7 @@ import type { Id } from "../../_generated/dataModel";
 import { RECRUITER, isActive } from "../../lib/recruiter/applications";
 import { liveInterview, sendInterviewInvite } from "../../lib/recruiter/interviews";
 import { autoEligible, sendFollowUp, sendInvitation } from "../../lib/recruiter/invitations";
+import { nextReminderAttempt } from "../../lib/recruiter/reminderRule";
 import { USABLE_CONTACT } from "../../lib/recruiter/schema";
 import { recruiterSettings } from "../../lib/recruiter/settings";
 import { liveOffer, prepareOffer } from "../../lib/recruiter/offers";
@@ -151,7 +152,7 @@ export const RECRUITER_TOOLS: AgentTool[] = [
     review: (ctx, args) => applicantSend(ctx, args.applicationId, [], (name) => `Remind ${name} to finish their application`),
     async execute(ctx, args) {
       const application = (await own(ctx, "applications", args.applicationId))!;
-      return done(await sendFollowUp(ctx, application._id, application.followUpsSent + 1, RECRUITER));
+      return done(await sendFollowUp(ctx, application._id, nextReminderAttempt(application), RECRUITER));
     },
   }),
 

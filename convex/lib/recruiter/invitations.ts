@@ -19,7 +19,7 @@ import { automate, writeReminder } from "./act";
 import { CONTACT_WORDS, contactNextStep } from "./contact";
 import { applicantLinkState, issueApplicantLink, liveApplicantLink } from "./links";
 import { applicationMessages, queueApplicantMessage, sendProblem } from "./outbox";
-import { reminderDesignFor, remindersFor } from "./reminderRule";
+import { nextReminderAttempt, reminderDesignFor, remindersFor } from "./reminderRule";
 import { AWAITING_FORM, USABLE_CONTACT, type Stage } from "./schema";
 import { DAY, HOUR, recruiterSettings } from "./settings";
 import { invitationWords } from "./forms";
@@ -229,7 +229,7 @@ export async function sendFollowUp(ctx: MutationCtx, applicationId: Id<"applicat
   if (!found || !found.need) return { ok: false, detail: "The application no longer exists." };
   const { application, applicant, company, need } = found;
   const settings = recruiterSettings(company);
-  if (attempt !== application.followUpsSent + 1) return { ok: false, detail: "This reminder was already sent, or is out of turn." };
+  if (attempt !== nextReminderAttempt(application)) return { ok: false, detail: "This reminder was already sent, or is out of turn." };
   const gate = await sendProblem(ctx, application, applicant, "application_follow_up", settings);
   if (gate) return { ok: false, detail: gate };
   const link = await liveApplicantLink(ctx, application, "apply");
@@ -261,7 +261,7 @@ export async function followUpSweep(ctx: MutationCtx, now: number): Promise<numb
       const settings = recruiterSettings(company);
       // The Playbook's reminder times, or the published workflow's this application was invited under.
       const { hours } = remindersFor(company, application);
-      const attempt = application.followUpsSent + 1;
+      const attempt = nextReminderAttempt(application);
       const gap = hours[attempt - 1];
       const link = await liveApplicantLink(ctx, application, "apply");
       const linkOpen = link !== null && applicantLinkState(link, now) === "active";

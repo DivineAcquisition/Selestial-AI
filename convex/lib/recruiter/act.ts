@@ -28,7 +28,7 @@ import { applicationMessages, queueApplicantMessage, type ApplicantPurpose } fro
 import type { PreparedKind } from "./schema";
 import { DAY, recruiterSettings } from "./settings";
 import { AI_MODES } from "../workflows/messageDesign";
-import { reminderDesignFor } from "./reminderRule";
+import { nextReminderAttempt, reminderDesignFor } from "./reminderRule";
 
 export const REPLY_INQUIRY = "recruiter.reply_inquiry";
 export const ANSWER_QUESTIONS = "recruiter.answer_questions";
@@ -105,8 +105,9 @@ export async function carryOut(ctx: MutationCtx, finding: Doc<"recruiterFindings
       }
       break;
     case "reminder":
-      // Words a person or AI wrote go as they are; otherwise Recruiter writes the reminder again from the record.
-      result = await sendFollowUp(ctx, application._id, prepared.attempt ?? application.followUpsSent + 1, actor, edit || prepared.writtenBy === "assistant" ? text : undefined);
+      // Words a person or AI wrote go as they are (a person's saved edit too); otherwise Recruiter writes the reminder
+      // again from the record.
+      result = await sendFollowUp(ctx, application._id, prepared.attempt ?? nextReminderAttempt(application), actor, edit || prepared.writtenBy !== "template" ? text : undefined);
       break;
     case "interview_reminder":
       result = prepared.interviewId ? await sendInterviewReminder(ctx, prepared.interviewId, actor, edit ? text : undefined) : { ok: false, detail: "The interview is gone." };

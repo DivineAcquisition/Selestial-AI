@@ -181,6 +181,63 @@ describe("Workflows: remind applicants to finish, through Recruiter's own functi
     expect((await running()).running[0]).toMatchObject({ withPerson: false });
   });
 
+  it("sends a person's edit of one applicant's waiting reminder by itself, in their words", async () => {
+    const s = await setup();
+    await s.enable();
+    await s.publish(ONCE_AFTER_A_DAY);
+    await s.automatic();
+    await s.receive(indeedApplication());
+    const { applicationId } = await from(s, MARIA);
+    const running = async () => (await s.as.query(api.workflowsActivity.overview, { companyId: s.companyId })).workflows.find((row) => row.name === "application_reminders")!;
+    const row = (await running()).running[0];
+    expect(row).toMatchObject({ kind: "applicant", reminder: { attempt: 1, of: 1, edited: false, canSkip: false, subject: "Reminder: your House Cleaner application at Alpha Cleaning" } });
+    const reminder = (row as { reminder: { findingId: Id<"recruiterFindings">; body: string } }).reminder;
+    expect(reminder.body).toContain("{link}");
+
+    // The edit is Recruiter's own control on the prepared reminder; it is kept while the facts stay the same.
+    await s.as.mutation(api.recruiterFindings.saveDraft, { companyId: s.companyId, findingId: reminder.findingId, subject: "Your House Cleaner application", body: "Hi Maria, we'd love to have you on the team. Finish here: {link}" });
+    expect((await running()).running[0]).toMatchObject({ reminder: { edited: true, subject: "Your House Cleaner application" } });
+
+    // A day on, it goes by itself in the person's words, with Maria's own link.
+    await later(s.t, 25 * HOUR);
+    const sent = emailsTo(MARIA).filter((email) => email.subject === "Your House Cleaner application");
+    expect(sent).toHaveLength(1);
+    expect(sent[0].text).toMatch(/^Hi Maria, we'd love to have you on the team\. Finish here: https?:\/\/\S+\/c\/apply\//);
+    expect((await s.application(applicationId)).followUpsSent).toBe(1);
+    // The last reminder couldn't be skipped: there was nothing after it.
+    expect(await refusal(s.as.mutation(api.applications.skipReminder, { companyId: s.companyId, applicationId, attempt: 2 }))).toBeTruthy();
+  });
+
+  it("skips one applicant's reminder: it never goes, the next keeps its own time, and the last can't be skipped", async () => {
+    const s = await setup();
+    await s.enable();
+    await s.publish({ hours: [24, 72] });
+    await s.automatic();
+    await s.receive(indeedApplication());
+    const { applicationId } = await from(s, MARIA);
+    const skip = (attempt: number) => s.as.mutation(api.applications.skipReminder, { companyId: s.companyId, applicationId, attempt });
+
+    // Only the reminder the person saw: a stale number is refused.
+    expect(await refusal(skip(2))).toMatch(/already sent or skipped/);
+    const skipped = await skip(1);
+    expect(skipped).toEqual({ nextAttempt: 2, nextDueAt: (await s.application(applicationId)).invitedAt! + 72 * HOUR });
+    const running = async () => (await s.as.query(api.workflowsActivity.overview, { companyId: s.companyId })).workflows.find((row) => row.name === "application_reminders")!;
+    expect((await running()).running[0]).toMatchObject({ next: "0 of 2 reminders sent, 1 skipped; the form isn't finished yet.", reminder: { attempt: 2, of: 2, canSkip: false } });
+    // The last one can't be skipped.
+    expect(await refusal(skip(2))).toMatch(/last reminder/);
+
+    // A day on: nothing. Three days on: reminder 2 goes, once.
+    await later(s.t, 30 * HOUR);
+    expect(reminders(MARIA)).toHaveLength(0);
+    await later(s.t, 43 * HOUR);
+    expect(reminders(MARIA)).toHaveLength(1);
+    await later(s.t, 2 * HOUR);
+    expect(reminders(MARIA)).toHaveLength(1);
+    expect(await s.application(applicationId)).toMatchObject({ followUpsSent: 1, remindersSkipped: 1 });
+    const events = (await s.t.run((ctx) => ctx.db.query("events").collect())).map((row) => row.type);
+    expect(events).toContain("application.reminder_skipped");
+  });
+
   it("does not send a reminder held for sending hours once the form is finished, and leaves who advances to you", async () => {
     const s = await setup();
     await s.enable();
