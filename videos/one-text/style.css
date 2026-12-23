@@ -1,0 +1,54 @@
+/* What this film adds to ../intro/style.css: the site’s light canvas, the product’s cards and chips, and a phone. */
+html, body { background: #fcfcff; }
+#stage { background: radial-gradient(1000px 760px at 92% -4%, #ece5ff 0, transparent 70%), radial-gradient(900px 700px at 0 104%, #efeaff 0, transparent 70%), linear-gradient(#fdfdff, #f7f7fd); }
+.card { background: #fff; border-radius: 38px; box-shadow: 0 0 0 1.5px rgba(38,20,102,.07), 0 40px 80px -22px rgba(30,12,96,.42), 0 12px 28px -10px rgba(30,12,96,.18); }
+.ask { font-size: 42px; font-weight: 580; letter-spacing: -.036em; line-height: 1.2; margin-top: 14px; color: #171520; white-space: nowrap; }
+.sub2 { font-size: 27px; font-weight: 440; letter-spacing: -.018em; color: #626b7a; margin-top: 1px; white-space: nowrap; }
+.chip { border: 0; border-radius: 15px; }
+.chip.big { font-size: 28px; padding: 11px 20px; }
+.chip.big svg.i { font-size: 26px; }
+.chips > * { justify-self: end; }
+.green { color: #087653; background: #e7f5ef; } .violet { color: #5126c7; background: #eee8ff; } .amber { color: #995800; background: #fdf3e3; }
+.step { display: flex; align-items: center; gap: 20px; height: 68px; font-size: 34px; font-weight: 550; letter-spacing: -.03em; color: #211a35; white-space: nowrap; }
+.tk { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-size: 27px; color: #087653; background: #e7f5ef; flex: none; }
+.line { display: flex; align-items: center; gap: 24px; height: 134px; padding: 0 30px 0 28px; }
+.line > img { width: 84px; height: 84px; border-radius: 50%; }
+.row4 { border-top: 1.5px solid #eceef2; height: 132px; margin: 0 28px 0 28px; padding: 0 2px 0 0; }
+.two { position: absolute; left: 0; top: 0; right: 0; }
+.two b { display: block; font-size: 36px; font-weight: 660; letter-spacing: -.034em; line-height: 46px; color: #171520; white-space: nowrap; }
+.two i { display: block; font-style: normal; font-size: 28px; letter-spacing: -.02em; line-height: 36px; color: #626b7a; white-space: nowrap; }
+.band { position: absolute; left: 34px; right: 34px; bottom: 32px; border-radius: 22px; background: #f6f3ff; padding: 24px 28px; font-size: 32px; letter-spacing: -.026em; color: #3b2a78; white-space: nowrap; }
+.band b { font-weight: 660; color: #5126c7; }
+.pic { border-radius: 50%; background: #fff; box-shadow: 0 0 0 7px #fff, 0 26px 48px -12px rgba(24,8,90,.55); }
+.face { width: 250px; height: 330px; border-radius: 38px; background: #fff; overflow: hidden; text-align: center; box-shadow: 0 34px 60px -22px rgba(24,8,90,.6); }
+.face > div:first-child { height: 140px; }
+.face > img { width: 150px; height: 150px; border-radius: 50%; margin-top: -96px; box-shadow: 0 0 0 8px #fff; }
+.face b { display: block; margin-top: 14px; font-size: 37px; font-weight: 670; letter-spacing: -.04em; color: #171520; }
+iframe { border: 0; display: block; position: absolute; left: 0; top: 0; pointer-events: none; }
+.piece { position: absolute; left: 0; top: 0; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px rgba(58,30,150,.09), 0 34px 64px -18px rgba(24,8,90,.46), 0 10px 24px -8px rgba(24,8,90,.2); }
+.phone { position: absolute; left: 0; top: 0; width: 422px; height: 868px; border-radius: 68px; background: linear-gradient(145deg, #4a4560 0, #17132a 22%, #221d38 60%, #5b5575 100%); box-shadow: inset 0 0 0 2px rgba(255,255,255,.16), inset 0 0 0 5px #0d0a1a, 0 70px 110px -36px rgba(18,4,70,.68), 0 26px 50px -18px rgba(18,4,70,.42); }
+.phone .scr { position: absolute; left: 16px; top: 16px; width: 390px; height: 836px; border-radius: 53px; overflow: hidden; background: #f9f9fe; }
+.phone .bar { position: absolute; left: 0; right: 0; top: 0; height: 50px; z-index: 3; font-size: 16px; font-weight: 650; letter-spacing: -.01em; color: #17122b; }
+.phone .bar b { position: absolute; left: 34px; top: 17px; font-weight: 650; } .phone .bar svg { position: absolute; right: 28px; top: 19px; }
+.phone .isl { position: absolute; left: 50%; top: 11px; width: 112px; height: 32px; margin-left: -56px; border-radius: 17px; background: #0b0816; z-index: 4; }
+.phone .glare { position: absolute; inset: 16px; border-radius: 53px; background: linear-gradient(118deg, rgba(255,255,255,.2) 0, rgba(255,255,255,.05) 22%, transparent 34%); z-index: 5; }
+.phone .page { position: absolute; left: 0; top: 0; width: 390px; }
+.pill { right: 60px; top: 254px; height: 74px; display: flex; align-items: center; gap: 13px; padding: 0 12px 0 11px; border-radius: 26px; background: #fff; box-shadow: 0 0 0 1.5px rgba(38,20,102,.08), 0 20px 40px -18px rgba(30,12,96,.45); z-index: 8; white-space: nowrap; }
+.pill .pn { width: 52px; height: 52px; font-size: 20px; background: #eee8ff; color: #5126c7; }
+.pill b { font-size: 29px; font-weight: 640; letter-spacing: -.03em; }
+.pill .chip { font-size: 25px; padding: 9px 15px; } .pill .chip svg.i { font-size: 23px; }
+.tagline { right: 62px; top: 340px; font-size: 22px; font-weight: 500; letter-spacing: -.01em; color: #77738b; }
+.msg { position: relative; width: fit-content; max-width: 690px; font-size: 35px; line-height: 1.32; letter-spacing: -.026em; font-weight: 500; padding: 18px 27px 20px; border-radius: 28px; margin: 22px 32px 0; color: #211a35; }
+.in1 { background: #f0f1f4; border-bottom-left-radius: 8px; transform-origin: 0 100%; } .ag { background: #eee8ff; margin-left: auto; border-bottom-right-radius: 8px; transform-origin: 100% 100%; }
+.lvl { flex: 1; height: 98px; border-radius: 24px; display: grid; place-items: center; font-size: 33px; font-weight: 620; letter-spacing: -.03em; color: #626b7a; white-space: nowrap; } .lvl.on { background: #eee8ff; color: #5126c7; box-shadow: inset 0 0 0 2.5px #6838ef; }
+.lab { display: flex; justify-content: space-between; padding: 22px 36px 0; font-size: 33px; font-weight: 600; letter-spacing: -.03em; color: #171520; } .lab span + span { color: #5126c7; font-variant-numeric: tabular-nums; }
+.barr { height: 16px; margin: 14px 36px 0; border-radius: 8px; background: #eceef2; overflow: hidden; } .barr i { display: block; height: 100%; border-radius: 8px; background: linear-gradient(90deg, #9b7bff, #6838ef); transform-origin: 0 50%; }
+.shots { display: flex; gap: 22px; padding: 26px 34px 0; } .shot { position: relative; flex: 1; height: 288px; border-radius: 26px; background: #f7f7fb; overflow: hidden; box-shadow: inset 0 0 0 1.5px #e3e1ec; }
+.shot svg:not(.i), .got svg { width: 100%; height: 214px; display: block; } .got { position: absolute; left: 0; right: 0; top: 0; height: 214px; overflow: hidden; }
+.shot > b { position: absolute; left: 24px; bottom: 19px; font-size: 32px; font-weight: 640; letter-spacing: -.03em; } .shot > .tk { position: absolute; right: 18px; bottom: 13px; }
+.none { position: absolute; left: 16px; right: 16px; top: 16px; height: 182px; border-radius: 16px; border: 3px dashed #d9b877; background: #fdf3e3; color: #995800; display: grid; place-items: center; font-size: 30px; font-weight: 620; letter-spacing: -.025em; }
+.lim { font-size: 34px; font-weight: 600; letter-spacing: -.032em; color: #171520; white-space: nowrap; }
+.face { width: 200px; height: 300px; } .face > img { width: 132px; height: 132px; margin-top: -90px; } .face b { font-size: 31px; }
+.ex { font-size: 20px; padding: 7px 12px; }
+.msg { margin-top: 24px; }
+.pill .chips { margin-left: 0; width: 0; justify-items: start; } .pill .chips > * { justify-self: start; transform-origin: 0 50%; }
