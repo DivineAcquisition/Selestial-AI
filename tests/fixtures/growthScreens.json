@@ -2473,7 +2473,7 @@
     {
      "id": "host_alerts",
      "ok": false,
-     "words": "Nobody is emailed when something waits (DEMO_HOST_EMAIL)"
+     "words": "Nobody is copied, or told when something waits (DEMO_HOST_EMAIL)"
     },
     {
      "id": "sending",

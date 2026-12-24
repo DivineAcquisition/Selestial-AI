@@ -141,7 +141,7 @@ Settings, all on the Convex deployment. Names only here; values never go in this
 | `DEMO_SEQUENCE_SENDING` | `on` lets live mode really send. Leave unset until step 6 |
 | `DEMO_SEQUENCE_TEST_INBOX`, `DEMO_SEQUENCE_TEST_HANDSET` | The one internal inbox and phone used for tests |
 | `DEMO_FOUNDER_EMAIL_FROM` | Malik's sending address: `malik@selestial.io`, chosen by the owner. Set in production on December 24, 2026 |
-| `DEMO_HOST_EMAIL` | Where Malik is told something is waiting |
+| `DEMO_HOST_EMAIL` | Malik's own address: copied (CC) on every email Selestial sends about a booking, and told when something is waiting. After a bounce that may be his copy, the rest of that booking's emails go to the person alone |
 | `NOTIFY_EMAIL_FROM`, `PLATFORM_REPLY_TO`, `GROWTH_REPLY_DOMAIN` | Already used: Selestial's sender, and the domain replies come back to |
 | `DEMO_RESEARCH_SEARCH` | `on` allows research searches |
 | `DEMO_SMS_FROM`, `DEMO_SMS_PROFILE_ID` | The dedicated number and its own messaging profile |
