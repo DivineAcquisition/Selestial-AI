@@ -57,7 +57,7 @@ export function InboxFrame({
     <div
       data-inbox-frame
       className={cn(
-        // The page from under the header to above the team console: the app's own measures, once, here.
+        // The page from under the header to above the agent chat button: the app's own measures, once, here.
         "flex h-[calc(100dvh-var(--app-chrome-height)-var(--app-bottom-bar)-var(--app-dock-clearance)-1.25rem)] min-h-[26rem] min-w-0 flex-col sm:h-[calc(100dvh-var(--app-chrome-height)-var(--app-bottom-bar)-var(--app-dock-clearance)-1.5rem)]",
         className,
       )}

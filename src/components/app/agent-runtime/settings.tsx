@@ -219,9 +219,10 @@ function Metrics() {
 }
 
 /** What agents repeat on a schedule someone asked for, with a way to stop each. */
-function Routines() {
+function Routines({ agent }: { agent?: string } = {}) {
   const { companyId, timezone } = useCompany();
-  const rows = useQuery(api.agentRuntime.routines, { companyId });
+  const all = useQuery(api.agentRuntime.routines, { companyId });
+  const rows = agent ? all?.filter((row) => row.agent === agent) : all;
   const stop = useMutation(api.agentRuntime.stopRoutine);
   const { busy, error, run } = useRun();
   if (!rows?.length) return null;
@@ -254,35 +255,59 @@ function Routines() {
 }
 
 /**
- * Agent runtime controls on the Agents settings page. The Owner turns the runtime on per agent; once on, the agent
- * plans and carries out work in its lane on its own, at the levels set on each action above (Off, Ask me first,
- * Act and notify me, Act). Managers see the same, read-only.
+ * One agent's runtime, inside its Controls (agent-operations/controls.tsx): whether it works on its own, its daily
+ * model budget, send cap and tone, and its repeating tasks. Owners change it; Managers read it; Office doesn't see it.
+ * The team-wide stop stays on Settings › Agents, apart from any one agent's Pause.
  */
-export function AgentRuntimeSettings() {
+export function AgentRuntimeFor({ agent }: { agent: string }) {
   const { companyId, role } = useCompany();
   const overview = useQuery(api.agentRuntime.overview, role === "office" ? "skip" : { companyId });
-  const readiness = useQuery(api.agentReadiness.all, role === "office" ? "skip" : { companyId });
+  if (role === "office") return <p className="text-sm text-muted-foreground">Owners and Managers see how this agent runs.</p>;
+  if (!overview) return <Skeleton className="h-32" />;
+  const row = overview.agents.find((item) => item.agent === agent);
+  return (
+    <div className="grid gap-4">
+      {overview.killed ? <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-strong">Every agent is stopped by the team-wide stop in Settings › Agents. Pausing or resuming one agent doesn&apos;t lift it.</p> : null}
+      {row ? (
+        <ul className="grid">
+          <AgentCard row={row} owner={role === "owner"} />
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">This agent has no runtime settings.</p>
+      )}
+      <Routines agent={agent} />
+    </div>
+  );
+}
+
+/**
+ * The team-wide part of agent runtime, for Settings › Agents: the Owner's emergency stop for every agent (which is
+ * not Pause), routines across agents, usage and company memory. Each agent's own card is in its Controls
+ * (AgentRuntimeFor), so no agent's details are repeated here.
+ */
+export function TeamRuntime() {
+  const { companyId, role } = useCompany();
+  const overview = useQuery(api.agentRuntime.overview, role === "office" ? "skip" : { companyId });
   const kill = useMutation(api.agentRuntime.setKillSwitch);
   const { busy, error, run } = useRun();
   if (role === "office") return null;
   if (!overview) return <Skeleton className="h-40" />;
   const owner = role === "owner";
   return (
-    <section aria-labelledby="agent-runtime" className="grid gap-5 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-labelledby="team-runtime" className="grid gap-5 rounded-2xl border border-border bg-card p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 max-w-2xl">
-          <h2 id="agent-runtime" className="text-base font-semibold text-strong">
-            Agents that act on their own
+          <h2 id="team-runtime" className="text-base font-semibold text-strong">
+            Every agent at once
           </h2>
           <p className="text-sm text-muted-foreground">
-            Each agent plans and carries out the work in its lane on its own, step by step, within the levels you set for each action, and does what anyone on your team asks it in chat. Switch one off to hand its work back to the older automatic steps. Anything you set to Ask me first comes to Approvals, word for word. Every step is logged.{" "}
-            <Link href="/app/agents/runs" className="font-medium text-brand-600 underline-offset-2 hover:underline">
+            Routines, usage and memory across your team. Every step is logged.{" "}
+            <Link href="/app/agents/runs" className="font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-300">
               See what they did
             </Link>
           </p>
         </div>
         {overview.killed ? (
-          // The Owner's reason can be long: it wraps beside the badge instead of widening the page on a phone.
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <Badge variant="error">Stopped</Badge>
             {overview.killReason ? <span className="min-w-0 text-xs break-words text-destructive-foreground">{overview.killReason}</span> : null}
@@ -290,19 +315,22 @@ export function AgentRuntimeSettings() {
         ) : overview.globallyPaused ? <Badge variant="warning">Paused by Selestial</Badge> : null}
       </div>
       {owner ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/20 bg-destructive/5 px-3 py-2">
-          <p className="min-w-0 flex-1 text-sm">{overview.killed ? "Every agent action is stopped. Records, schedules and cleaner links keep working." : "Stop every agent action at once. Nothing already sent is undone."}</p>
-          <Button size="sm" variant={overview.killed ? "outline" : "destructive-outline"} loading={busy} onClick={() => void run(() => kill({ companyId, killed: !overview.killed }))}>
-            {overview.killed ? "Resume agents" : "Stop all agents"}
-          </Button>
+        <div className="grid gap-2 rounded-xl border border-destructive/20 bg-destructive/5 px-3 py-2.5">
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="min-w-0 flex-1 text-sm">
+              <span className="font-medium text-strong">Emergency stop. </span>
+              {overview.killed ? "Every agent action is stopped. Records, schedules and cleaner links keep working." : "Stops every action of every agent at once. Nothing already sent is undone."}
+            </p>
+            <Button size="sm" variant={overview.killed ? "outline" : "destructive-outline"} loading={busy} onClick={() => void run(() => kill({ companyId, killed: !overview.killed }))} className="max-sm:h-11">
+              {overview.killed ? "Resume agents" : "Stop all agents"}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">Only the Owner sees this. It isn&apos;t the same as pausing: a paused agent keeps its settings and starts nothing new; the stop blocks every agent action, whatever its permissions, until you resume.</p>
         </div>
-      ) : null}
+      ) : (
+        <p className="text-xs text-muted-foreground">Only the company&apos;s Owner can stop every agent at once.</p>
+      )}
       <FormError message={error} />
-      <ul className="grid gap-3 lg:grid-cols-2">
-        {overview.agents.map((row) => (
-          <AgentCard key={row.agent} row={row} owner={owner} readiness={readiness?.find((item) => item.agent === row.agent)} />
-        ))}
-      </ul>
       <Routines />
       <Metrics />
       {owner ? <Memory /> : null}

@@ -327,7 +327,7 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
 /**
  * The booking's summary and next step on a phone or tablet, fixed to the bottom of the screen. It starts
  * where the sidebar ends, keeps clear of the phone's home indicator, and tells the page how tall it is so
- * the last field can still be scrolled above it and the team console rises over it.
+ * the last field can still be scrolled above it and the agent chat button rises over it.
  */
 function MobileBookingBar({ open, onToggle, firstCents, needs, children }: { open: boolean; onToggle: () => void; firstCents: number | null; needs: number | null; children: React.ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);

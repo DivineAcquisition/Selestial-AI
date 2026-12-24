@@ -239,7 +239,7 @@
     box-shadow: var(--glass-lens-shadow);
   }
 
-  /* Header links and the team console's pill. A border stays, so forced colours still draw an edge. */
+  /* Header links. A border stays, so forced colours still draw an edge. */
   .glass-control {
     border: 1px solid var(--glass-line);
     border-radius: 999px;

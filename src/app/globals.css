@@ -3439,14 +3439,14 @@ textarea.bk-input {
 
 /*
  * Application layout. The frame every signed-in page sits in is measured in these, once, so the sidebar,
- * the header, sticky toolbars, inspectors, bottom bars and the team console agree with each other
+ * the header, sticky toolbars, inspectors, bottom bars and the agent chat button agree with each other
  * instead of each guessing a number. docs/foundation/07-layout.md explains them.
  *
  * Three are written by the shell while it runs, from what is actually on screen:
  *   --app-chrome-height  the header plus any banner under it. Sticky things start below it.
  *   --app-toolbar-height a page's own sticky toolbar, under the header (0 when the page has none).
  *   --app-bottom-bar     the height of a bar fixed to the bottom of the screen (0 when there is none).
- *   --app-dock-lift      how far the team console must rise to clear a sticky save bar (0 when none).
+ *   --app-dock-lift      how far the agent chat button must rise to clear a sticky save bar (0 when none).
  *   --app-panel-width    the chat panel's width while it is open beside the page (0 when closed).
  */
 :root {
@@ -3462,7 +3462,7 @@ textarea.bk-input {
   --app-dock-lift: 0px;
   --app-dock-size: 3rem;
   --app-dock-offset: 0.75rem;
-  /* Room kept under the last row of a page so the team console never sits on it. */
+  /* Room kept under the last row of a page so the agent chat button never sits on it. */
   --app-dock-clearance: calc(var(--app-dock-size) + var(--app-dock-offset) * 2);
   --app-panel-width: 0px;
   /* Content widths: a focused form, a record, and the widest a workspace grows. */
@@ -3484,7 +3484,7 @@ textarea.bk-input {
  *   raised    sticky within a section: a table header, a card's footer
  *   sticky    a page's own sticky toolbar or save bar
  *   header    the application header
- *   floating  the team console and bars fixed to the bottom of the screen
+ *   floating  the agent chat button and bars fixed to the bottom of the screen
  *   panel     the chat panel beside the page (not modal)
  *   modal     dialogs, sheets and drawers, with their backdrop
  *   popover   select lists, menus, popovers and suggestions: above a modal so they work inside one

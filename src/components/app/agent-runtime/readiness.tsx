@@ -16,7 +16,7 @@ type CheckRow = Readiness["checks"][number];
 
 const STATE_ICON: Record<CheckRow["state"], { icon: typeof CheckCircle2; className: string; words: string }> = {
   ok: { icon: CheckCircle2, className: "text-success", words: "Done" },
-  limited: { icon: Info, className: "text-[#6838ef] dark:text-[#C3B6FE]", words: "Limited" },
+  limited: { icon: Info, className: "text-brand-600 dark:text-brand-300", words: "Limited" },
   blocked: { icon: AlertTriangle, className: "text-warning-foreground", words: "Needs a step" },
   not_needed: { icon: MinusCircle, className: "text-muted-foreground", words: "Not needed" },
   unknown: { icon: CircleDashed, className: "text-muted-foreground", words: "Can't be confirmed" },
@@ -73,9 +73,9 @@ export function ReadinessView({ readiness, className }: { readiness: Readiness; 
   const detailsId = `readiness-${readiness.agent}`;
   const Mark = ready ? CheckCircle2 : paused ? PauseCircleIcon : readiness.status === "needs_setup" ? AlertTriangle : Info;
   return (
-    <section aria-label={`${readiness.name} readiness`} data-readiness={readiness.status} className={cn("rounded-2xl border bg-card p-4 sm:p-5", readiness.status === "needs_setup" || paused ? "border-warning/35" : "border-[#e7e3f5] dark:border-border", className)}>
+    <section aria-label={`${readiness.name} readiness`} data-readiness={readiness.status} className={cn("rounded-2xl border bg-card p-4 sm:p-5", readiness.status === "needs_setup" || paused ? "border-warning/35" : "border-border", className)}>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-        <span aria-hidden className={cn("mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full", ready ? "bg-success/10 text-success" : readiness.status === "limited" ? "bg-[#eee8ff] dark:bg-white/10 text-[#6838ef] dark:text-[#C3B6FE]" : "bg-warning/12 text-warning-foreground")}>
+        <span aria-hidden className={cn("mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full", ready ? "bg-success/10 text-success" : readiness.status === "limited" ? "bg-brand-500/10 text-brand-600 dark:text-brand-300" : "bg-warning/12 text-warning-foreground")}>
           <Mark className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
@@ -101,7 +101,7 @@ export function ReadinessView({ readiness, className }: { readiness: Readiness; 
         {fixes.length > 0 ? (
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
             {fixes.slice(0, 2).map((row) => (
-              <Link key={row.key} href={row.action!.href} className="inline-flex min-h-9 items-center gap-1 rounded-full border border-[#e7e3f5] dark:border-border px-3 text-sm font-medium text-[#5126c7] dark:text-[#C3B6FE] hover:bg-[#f8f6ff] dark:hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-[#6838ef]">
+              <Link key={row.key} href={row.action!.href} className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border px-3 text-sm font-medium text-brand-600 hover:bg-state-hover focus-visible:outline-2 focus-visible:outline-brand-500 dark:text-brand-300">
                 {row.action!.label}
                 <ArrowRight aria-hidden className="size-3.5" />
               </Link>
@@ -109,12 +109,12 @@ export function ReadinessView({ readiness, className }: { readiness: Readiness; 
           </div>
         ) : null}
       </div>
-      <button type="button" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)} className="mt-3 inline-flex min-h-8 items-center gap-1 text-xs font-medium text-muted-foreground hover:text-strong">
-        What&apos;s checked
-        <ChevronDown aria-hidden className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+      <button type="button" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)} className="mt-3 inline-flex min-h-11 items-center sm:min-h-8 gap-1 text-xs font-medium text-muted-foreground hover:text-strong">
+        View checks
+        <ChevronDown aria-hidden className={cn("size-3.5 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
       </button>
       {open ? (
-        <ul id={detailsId} className="mt-2 grid gap-2 border-t border-[#efecf8] pt-3">
+        <ul id={detailsId} className="mt-2 grid gap-2 border-t border-border pt-3">
           {readiness.checks.map((row) => {
             const mark = STATE_ICON[row.state];
             return (
