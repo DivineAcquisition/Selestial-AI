@@ -116,25 +116,22 @@ export function AgentChatProvider({ children, support = false }: { children: Rea
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
-/** Opens agent chat on the agent whose page this is, else the last one talked to, else the first available. */
-export function useLaunchAgentChat(): { launch: () => void; unread: number | undefined; hidden: boolean } {
+/**
+ * The round button in the bottom corner: the way into agent chat from any page. It opens the agent whose page this is,
+ * else the last one talked to, else the first available. A dot when an agent spoke first.
+ */
+export function AgentChatLauncher() {
   const { companyId, role } = useCompany();
   const { openChat, embedded } = useAgentChat();
   const pathname = usePathname();
   const unread = useQuery(api.agentChat.unread, role && !embedded ? { companyId } : "skip");
   const agents = useQuery(api.agentChat.agents, role && !embedded ? { companyId } : "skip");
+  if (!role || embedded) return null;
   const here = agentForPath(pathname ?? "");
   const launch = () => {
     const remembered = typeof window === "undefined" ? null : (window.localStorage.getItem(LAST) as Agent | null);
     openChat(here ?? remembered ?? agents?.find((a) => a.available)?.agent ?? "sales");
   };
-  return { launch, unread, hidden: !role || !!embedded };
-}
-
-/** The round button beside the team dock: the way into agent chat from any page. A dot when an agent spoke first. */
-export function AgentChatLauncher() {
-  const { launch, unread, hidden } = useLaunchAgentChat();
-  if (hidden) return null;
   return (
     <button
       type="button"

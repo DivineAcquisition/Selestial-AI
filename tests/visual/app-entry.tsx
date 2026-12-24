@@ -2,7 +2,7 @@
  * The operator visual harness's page (tests/visual/app.mjs): the real application frame (AppShell and Sidebar) around
  * real screens, answered from tests/visual/app-fixture.ts through the interaction harness's stand-ins for
  * "convex/react" and "next/*". `?screen=` picks the screen, `?role=` the signed-in person's role. `?dock=1` adds the
- * team console and the chat button, `?companies=2` a second company to switch to.
+ * agent chat button, `?companies=2` a second company to switch to.
  */
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
@@ -446,7 +446,7 @@ createRoot(document.getElementById("root")!).render(
             <AppShell
               company={company.name}
               decisionCount={3}
-              dock={params.get("dock") ? <AgentDock departments={(answers["overview:team"] as { departments: never }).departments} activity={answers["details:activity"] as never} now={Date.now()} timezone={company.timezone} onOpen={() => undefined} launcher={<AgentChatLauncher />} /> : undefined}
+              dock={params.get("dock") ? <AgentDock><AgentChatLauncher /></AgentDock> : undefined}
               sidebar={(close) => (
                 <Sidebar
                   company={company.name}

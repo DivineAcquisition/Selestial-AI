@@ -17,7 +17,7 @@ export const HIDEABLE = [
   { key: "banner", label: "Demo strip and notices", hint: "The \"Demo workspace\" strip and any notice under the header." },
   { key: "sidebar", label: "Navigation sidebar", hint: "The page widens to fill the room." },
   { key: "notices", label: "Notification bell", hint: "" },
-  { key: "dock", label: "Team console", hint: "The agents' dock at the bottom of the screen." },
+  { key: "dock", label: "Agent chat button", hint: "The round button at the bottom of the screen." },
   { key: "assistant", label: "Ask button", hint: "" },
   { key: "user", label: "Account menu", hint: "Your name and picture in the header." },
 ] as const;
