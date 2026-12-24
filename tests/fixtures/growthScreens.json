@@ -2,11 +2,11 @@
  "now": 1796320800000,
  "ids": {
   "lena": "00000000000000000010015prospects",
-  "ana": "00000000000000000010038prospects",
-  "kai": "00000000000000000010056prospects",
-  "dana": "00000000000000000010079prospects",
+  "ana": "00000000000000000010036prospects",
+  "kai": "00000000000000000010053prospects",
+  "dana": "00000000000000000010074prospects",
   "journey": "000000000000010004growthJourneys",
-  "importId": "0000000000000010109growthImports"
+  "importId": "0000000000000010102growthImports"
  },
  "answers": {
   "growth:overview": {
@@ -20,54 +20,54 @@
     {
      "at": 1796320800000,
      "detail": "“Yes please. Does it work with Housecall Pro? We just switched.”",
-     "href": "/sales/inbox?thread=0000000010044growthConversations",
+     "href": "/sales/inbox?thread=0000000010042growthConversations",
      "kind": "reply",
-     "prospectId": "00000000000000000010038prospects",
+     "prospectId": "00000000000000000010036prospects",
      "title": "Reyes Clean Team",
      "tone": "danger"
     },
     {
      "at": 1796320800003,
      "detail": "AI handed this to you: AI isn't configured on this deployment, so a person answers",
-     "href": "/sales/contacts/00000000000000000010038prospects",
+     "href": "/sales/contacts/00000000000000000010036prospects",
      "kind": "escalation",
-     "prospectId": "00000000000000000010038prospects",
+     "prospectId": "00000000000000000010036prospects",
      "title": "Reyes Clean Team",
      "tone": "danger"
     },
     {
      "at": 1796320800001,
      "detail": "Checkout shared today, not paid yet",
-     "href": "/sales/contacts/00000000000000000010056prospects",
+     "href": "/sales/contacts/00000000000000000010053prospects",
      "kind": "checkout",
-     "prospectId": "00000000000000000010056prospects",
+     "prospectId": "00000000000000000010053prospects",
      "title": "Morgan Home Services",
      "tone": "brand"
     },
     {
      "at": 1796320800001,
      "detail": "Checkout Sent · nothing planned",
-     "href": "/sales/contacts/00000000000000000010056prospects",
+     "href": "/sales/contacts/00000000000000000010053prospects",
      "kind": "no_next_step",
-     "prospectId": "00000000000000000010056prospects",
+     "prospectId": "00000000000000000010053prospects",
      "title": "Morgan Home Services",
      "tone": "neutral"
     },
     {
      "at": 1796320800002,
      "detail": "New Inquiry · nothing planned",
-     "href": "/sales/contacts/00000000000000000010133prospects",
+     "href": "/sales/contacts/00000000000000000010126prospects",
      "kind": "no_next_step",
-     "prospectId": "00000000000000000010133prospects",
+     "prospectId": "00000000000000000010126prospects",
      "title": "Hart Clean",
      "tone": "neutral"
     },
     {
      "at": 1796320800002,
      "detail": "New Inquiry · nothing planned",
-     "href": "/sales/contacts/00000000000000000010130prospects",
+     "href": "/sales/contacts/00000000000000000010123prospects",
      "kind": "no_next_step",
-     "prospectId": "00000000000000000010130prospects",
+     "prospectId": "00000000000000000010123prospects",
      "title": "Diaz Maids",
      "tone": "neutral"
     }
@@ -101,7 +101,7 @@
      "sms": "unknown"
     },
     "email": "tom@example.com",
-    "id": "00000000000000000010133prospects",
+    "id": "00000000000000000010126prospects",
     "implementation": "none",
     "lastMessageAt": null,
     "name": "Tom Hart",
@@ -139,7 +139,7 @@
      "sms": "unknown"
     },
     "email": "rosa@example.com",
-    "id": "00000000000000000010130prospects",
+    "id": "00000000000000000010123prospects",
     "implementation": "none",
     "lastMessageAt": null,
     "name": "Rosa Diaz",
@@ -168,7 +168,7 @@
     "updatedAt": 1796320800002
    },
    {
-    "accountCompanyId": "00000000000000000010083companies",
+    "accountCompanyId": "00000000000000000010078companies",
     "appointmentAt": null,
     "appointmentZone": null,
     "company": "Bright Homes",
@@ -177,7 +177,7 @@
      "sms": "unknown"
     },
     "email": "dana@example.com",
-    "id": "00000000000000000010079prospects",
+    "id": "00000000000000000010074prospects",
     "implementation": "onboarding",
     "lastMessageAt": null,
     "name": "Dana Lee",
@@ -215,7 +215,7 @@
      "sms": "unknown"
     },
     "email": "kai@example.com",
-    "id": "00000000000000000010056prospects",
+    "id": "00000000000000000010053prospects",
     "implementation": "scope_agreed",
     "lastMessageAt": null,
     "name": "Kai Morgan",
@@ -253,7 +253,7 @@
      "sms": "granted"
     },
     "email": null,
-    "id": "00000000000000000010038prospects",
+    "id": "00000000000000000010036prospects",
     "implementation": "none",
     "lastMessageAt": 1796320800000,
     "name": "Ana Reyes",
@@ -398,7 +398,7 @@
         "sms": "unknown"
        },
        "email": "tom@example.com",
-       "id": "00000000000000000010133prospects",
+       "id": "00000000000000000010126prospects",
        "implementation": "none",
        "lastMessageAt": null,
        "name": "Tom Hart",
@@ -436,7 +436,7 @@
         "sms": "unknown"
        },
        "email": "rosa@example.com",
-       "id": "00000000000000000010130prospects",
+       "id": "00000000000000000010123prospects",
        "implementation": "none",
        "lastMessageAt": null,
        "name": "Rosa Diaz",
@@ -474,7 +474,7 @@
         "sms": "granted"
        },
        "email": null,
-       "id": "00000000000000000010038prospects",
+       "id": "00000000000000000010036prospects",
        "implementation": "none",
        "lastMessageAt": 1796320800000,
        "name": "Ana Reyes",
@@ -619,7 +619,7 @@
         "sms": "unknown"
        },
        "email": "kai@example.com",
-       "id": "00000000000000000010056prospects",
+       "id": "00000000000000000010053prospects",
        "implementation": "scope_agreed",
        "lastMessageAt": null,
        "name": "Kai Morgan",
@@ -657,7 +657,7 @@
     {
      "cards": [
       {
-       "accountCompanyId": "00000000000000000010083companies",
+       "accountCompanyId": "00000000000000000010078companies",
        "appointmentAt": null,
        "appointmentZone": null,
        "company": "Bright Homes",
@@ -666,7 +666,7 @@
         "sms": "unknown"
        },
        "email": "dana@example.com",
-       "id": "00000000000000000010079prospects",
+       "id": "00000000000000000010074prospects",
        "implementation": "onboarding",
        "lastMessageAt": null,
        "name": "Dana Lee",
@@ -765,7 +765,7 @@
    "conversationId": "0000000010029growthConversations",
    "enrollments": [
     {
-     "id": "000000000010120growthEnrollments",
+     "id": "000000000010113growthEnrollments",
      "journey": "Booked call preparation",
      "journeyId": "000000000000010004growthJourneys",
      "mode": "dry_run",
@@ -777,7 +777,7 @@
        "at": 1796320800002,
        "checks": [],
        "detail": "Would open a task: Generate the call brief and review triage",
-       "id": "000000000000010136growthStepRuns",
+       "id": "000000000000010129growthStepRuns",
        "preview": "Generate the call brief and review triage",
        "state": "dry_run",
        "step": "Generate the call brief and review triage"
@@ -1049,7 +1049,7 @@
     "at": 1796320800001,
     "by": "Malik",
     "detail": "meta: 420.00 USD",
-    "id": "000000000000000010123growthAudit",
+    "id": "000000000000000010116growthAudit",
     "kind": "spend_added",
     "prospectId": null
    },
@@ -1057,7 +1057,7 @@
     "at": 1796320800001,
     "by": "Malik",
     "detail": "Booked call preparation: off → dry_run",
-    "id": "000000000000000010119growthAudit",
+    "id": "000000000000000010112growthAudit",
     "kind": "journey_mode",
     "prospectId": null
    },
@@ -1065,7 +1065,7 @@
     "at": 1796320800001,
     "by": "Malik",
     "detail": "Booked call preparation v1 (finish_on_old)",
-    "id": "000000000000000010118growthAudit",
+    "id": "000000000000000010111growthAudit",
     "kind": "journey_published",
     "prospectId": null
    },
@@ -1073,7 +1073,7 @@
     "at": 1796320800001,
     "by": "Malik",
     "detail": "Inquiry to booked call v1 (finish_on_old)",
-    "id": "000000000000000010116growthAudit",
+    "id": "000000000000000010109growthAudit",
     "kind": "journey_published",
     "prospectId": null
    },
@@ -1081,7 +1081,7 @@
     "at": 1796320800001,
     "by": "Malik",
     "detail": "Austin owners meetup: 2 new, 0 duplicates (skip)",
-    "id": "000000000000000010114growthAudit",
+    "id": "000000000000000010107growthAudit",
     "kind": "import_committed",
     "prospectId": null
    },
@@ -1089,31 +1089,31 @@
     "at": 1796320800001,
     "by": "Malik",
     "detail": "decision_pending → checkout_sent",
-    "id": "000000000000000010078growthAudit",
+    "id": "000000000000000010073growthAudit",
     "kind": "stage_override",
-    "prospectId": "00000000000000000010056prospects"
+    "prospectId": "00000000000000000010053prospects"
    },
    {
     "at": 1796320800001,
     "by": "Malik",
     "detail": "v1: 3 record types, 3 exclusions",
-    "id": "000000000000000010074growthAudit",
+    "id": "000000000000000010069growthAudit",
     "kind": "scope_agreed",
-    "prospectId": "00000000000000000010056prospects"
+    "prospectId": "00000000000000000010053prospects"
    },
    {
     "at": 1796320800001,
     "by": "Malik",
     "detail": "new_inquiry → decision_pending",
-    "id": "000000000000000010069growthAudit",
+    "id": "000000000000000010064growthAudit",
     "kind": "stage_override",
-    "prospectId": "00000000000000000010056prospects"
+    "prospectId": "00000000000000000010053prospects"
    },
    {
     "at": 1796317200001,
     "by": "Malik",
     "detail": "new_inquiry → call_booked",
-    "id": "000000000000000010037growthAudit",
+    "id": "000000000000000010035growthAudit",
     "kind": "stage_override",
     "prospectId": "00000000000000000010015prospects"
    },
@@ -1137,13 +1137,13 @@
   "growthInbox:threads": [
    {
     "at": 1796320800000,
-    "id": "0000000010044growthConversations",
+    "id": "0000000010042growthConversations",
     "lastDirection": "inbound",
     "needsReply": true,
     "owner": "Malik",
     "person": "Ana Reyes",
     "preview": "Yes please. Does it work with Housecall Pro? We just switched.",
-    "prospectId": "00000000000000000010038prospects",
+    "prospectId": "00000000000000000010036prospects",
     "stage": "new_inquiry",
     "takeover": null,
     "title": "Reyes Clean Team",
@@ -1159,11 +1159,11 @@
      "draft": null,
      "error": null,
      "escalation": "AI isn't configured on this deployment, so a person answers",
-     "id": "00000000000000010054growthAiRuns",
+     "id": "00000000000000010051growthAiRuns",
      "model": null,
      "references": [
       {
-       "id": "000000000000010051growthMessages",
+       "id": "000000000000010048growthMessages",
        "label": "Their message",
        "table": "growthMessages"
       }
@@ -1201,7 +1201,7 @@
      "ok": true
     }
    },
-   "conversationId": "0000000010044growthConversations",
+   "conversationId": "0000000010042growthConversations",
    "messages": [
     {
      "aiRunId": null,
@@ -1237,7 +1237,7 @@
      "deliveredAt": 1796317200002,
      "direction": "outbound",
      "dueAt": 1796317200001,
-     "id": "000000000000010045growthMessages",
+     "id": "000000000000010043growthMessages",
      "problem": null,
      "sentAt": 1796317200002,
      "status": "delivered",
@@ -1258,7 +1258,7 @@
      "deliveredAt": null,
      "direction": "inbound",
      "dueAt": null,
-     "id": "000000000000010051growthMessages",
+     "id": "000000000000010048growthMessages",
      "problem": null,
      "sentAt": null,
      "status": "received",
@@ -1274,7 +1274,7 @@
      "sms": "granted"
     },
     "email": null,
-    "id": "00000000000000000010038prospects",
+    "id": "00000000000000000010036prospects",
     "name": "Ana Reyes",
     "paused": false,
     "phone": "+15125550177",
@@ -1522,7 +1522,7 @@
    "enrollments": [
     {
      "enrolledAt": 1796320800001,
-     "id": "000000000010120growthEnrollments",
+     "id": "000000000010113growthEnrollments",
      "mode": "dry_run",
      "nextRunAt": 1796321700002,
      "prospectId": "00000000000000000010015prospects",
@@ -1579,7 +1579,7 @@
    "onPublish": "finish_on_old",
    "problems": [],
    "published": 1,
-   "sampleProspectId": "00000000000000000010133prospects",
+   "sampleProspectId": "00000000000000000010126prospects",
    "stages": [
     "new_inquiry",
     "booking_incomplete",
@@ -1781,7 +1781,7 @@
     "campaign": "Spring scheduling ad",
     "channel": "meta",
     "currency": "USD",
-    "id": "000000000000000010122growthSpend",
+    "id": "000000000000000010115growthSpend",
     "note": "Ads Manager, week of 11/26",
     "periodEnd": 1796317200000,
     "periodStart": 1795712400000,
@@ -1812,10 +1812,11 @@
    },
    "ghl": {
     "legacyScheduled": 0,
-    "mode": "sync",
+    "mode": "retired",
     "queuedSync": 0,
     "retiredAt": null
    },
+   "highLevel": false,
    "knowledge": [],
    "limits": {
     "dailyAiBudgetCents": 500,
@@ -1863,6 +1864,7 @@
     "settings": true,
     "stop": true
    },
+   "highLevel": false,
    "stopped": null
   },
   "growthScope:get": {
@@ -1906,7 +1908,7 @@
       "staffId": "000000000000000000000010000staff"
      }
     ],
-    "id": "00000000000000010070growthScopes",
+    "id": "00000000000000010065growthScopes",
     "milestones": [
      {
       "title": "Exports received",
@@ -1942,7 +1944,7 @@
    },
    "prospect": {
     "focus": "Quality agent: inspections, complaints and re-cleans",
-    "id": "00000000000000000010056prospects",
+    "id": "00000000000000000010053prospects",
     "implementation": "scope_agreed",
     "profile": {
      "bottleneck": "Quality complaints and re-cleans",
@@ -1957,7 +1959,7 @@
    },
    "versions": [
     {
-     "id": "00000000000000010070growthScopes",
+     "id": "00000000000000010065growthScopes",
      "state": "agreed",
      "updatedAt": 1796320800001,
      "version": 1
@@ -1977,7 +1979,7 @@
      "valid": 2
     },
     "createdAt": 1796320800001,
-    "id": "0000000000000010109growthImports",
+    "id": "0000000000000010102growthImports",
     "name": "Austin owners meetup",
     "state": "committed"
    }
@@ -2064,7 +2066,7 @@
     "Company",
     "Team size"
    ],
-   "id": "0000000000000010109growthImports",
+   "id": "0000000000000010102growthImports",
    "mapping": {
     "Company": "company",
     "Email": "email",
@@ -2078,7 +2080,7 @@
      "index": 0,
      "issues": [],
      "match": null,
-     "prospectId": "00000000000000000010130prospects",
+     "prospectId": "00000000000000000010123prospects",
      "status": "created",
      "values": {
       "Company": "Diaz Maids",
@@ -2091,7 +2093,7 @@
      "index": 1,
      "issues": [],
      "match": null,
-     "prospectId": "00000000000000000010133prospects",
+     "prospectId": "00000000000000000010126prospects",
      "status": "created",
      "values": {
       "Company": "Hart Clean",
@@ -2125,6 +2127,7 @@
   },
   "acquisitionWorkspace:settings": {
    "canEdit": true,
+   "highLevel": false,
    "messagesLive": false,
    "senders": [
     {
@@ -2323,87 +2326,12 @@
    "ghlCheckedAt": null,
    "ghlMissing": null,
    "health": {
-    "ghl": {
-     "lastError": "GoHighLevel isn't connected: set GHL_PRIVATE_INTEGRATION_TOKEN and GHL_LOCATION_ID on the Convex backend.",
-     "lastErrorAt": 1796320800002
-    },
+    "ghl": {},
     "iclosed": {}
    },
+   "highLevel": false,
    "inbox": [],
-   "jobs": [
-    {
-     "attempts": 1,
-     "error": "GoHighLevel isn't connected: set GHL_PRIVATE_INTEGRATION_TOKEN and GHL_LOCATION_ID on the Convex backend.",
-     "id": "0000000010035acquisitionSyncJobs",
-     "prospect": {
-      "appointmentAt": null,
-      "appointmentZone": "America/Chicago",
-      "company": "Sparkle & Co Cleaning",
-      "email": "lena@example.com",
-      "id": "00000000000000000010015prospects",
-      "name": "Lena Ortiz",
-      "nextActionDueAt": 1796490000000,
-      "provider": null,
-      "qualification": null,
-      "scheduling": "none",
-      "source": null,
-      "stage": "call_booked",
-      "status": "open",
-      "syncState": "needs_attention",
-      "updatedAt": 1796317200001
-     },
-     "state": "needs_attention",
-     "updatedAt": 1796317200002
-    },
-    {
-     "attempts": 1,
-     "error": "GoHighLevel isn't connected: set GHL_PRIVATE_INTEGRATION_TOKEN and GHL_LOCATION_ID on the Convex backend.",
-     "id": "0000000010067acquisitionSyncJobs",
-     "prospect": {
-      "appointmentAt": null,
-      "appointmentZone": null,
-      "company": "Morgan Home Services",
-      "email": "kai@example.com",
-      "id": "00000000000000000010056prospects",
-      "name": "Kai Morgan",
-      "nextActionDueAt": null,
-      "provider": null,
-      "qualification": null,
-      "scheduling": "none",
-      "source": null,
-      "stage": "checkout_sent",
-      "status": "open",
-      "syncState": "needs_attention",
-      "updatedAt": 1796320800001
-     },
-     "state": "needs_attention",
-     "updatedAt": 1796320800002
-    },
-    {
-     "attempts": 1,
-     "error": "GoHighLevel isn't connected: set GHL_PRIVATE_INTEGRATION_TOKEN and GHL_LOCATION_ID on the Convex backend.",
-     "id": "0000000010097acquisitionSyncJobs",
-     "prospect": {
-      "appointmentAt": null,
-      "appointmentZone": null,
-      "company": "Bright Homes",
-      "email": "dana@example.com",
-      "id": "00000000000000000010079prospects",
-      "name": "Dana Lee",
-      "nextActionDueAt": null,
-      "provider": null,
-      "qualification": null,
-      "scheduling": "none",
-      "source": null,
-      "stage": "customer_paid",
-      "status": "won",
-      "syncState": "needs_attention",
-      "updatedAt": 1796320800001
-     },
-     "state": "needs_attention",
-     "updatedAt": 1796320800002
-    }
-   ],
+   "jobs": [],
    "suggested": []
   },
   "acquisitionWorkspace:findAccounts": [],
@@ -2448,7 +2376,7 @@
      "fit": null,
      "focus": "Following up with leads.",
      "focusSource": "booking",
-     "id": "00000000000000010144demoBookings",
+     "id": "00000000000000010137demoBookings",
      "past": true,
      "provider": "cal",
      "recruiterIntro": null,
@@ -2468,7 +2396,7 @@
      "fit": null,
      "focus": "Coordinating my team.",
      "focusSource": "booking",
-     "id": "00000000000000010139demoBookings",
+     "id": "00000000000000010132demoBookings",
      "past": false,
      "provider": "cal",
      "recruiterIntro": null,
@@ -2642,27 +2570,23 @@
   "demoFollowUp:settingsHistory": [],
   "growthReconcile:overview": {
    "byCalendar": {
-    "cal": 1,
+    "cal": 0,
     "ghl": 0,
     "iclosed": 0
    },
    "capped": false,
-   "confirmed": 1,
-   "crm": {
-    "needs_attention": 1
-   },
+   "confirmed": 0,
+   "crm": {},
    "gaps": [],
-   "ghl": "on",
-   "meta": {
-    "no_choice_recorded": 1
-   },
+   "ghl": "retired",
+   "meta": {},
    "outcomes": {
     "attended": 0,
     "cancelled": 0,
     "host_absent": 0,
     "no_show": 0,
     "not_recorded": 0,
-    "upcoming": 1
+    "upcoming": 0
    },
    "ownership": [
     {
@@ -2685,41 +2609,41 @@
      "alsoLive": [],
      "label": "Pre-call preparation",
      "moment": "pre_call",
-     "owner": "GoHighLevel",
-     "state": "one_owner",
-     "words": "GoHighLevel is meant to send this. Selestial sends nothing here and can't see whether GoHighLevel did."
+     "owner": "Nobody",
+     "state": "nobody",
+     "words": "GoHighLevel is retired and nothing in Selestial is live for this, so nobody sends it."
     },
     {
      "alsoLive": [],
      "label": "Cancellation and rebooking",
      "moment": "cancellation",
-     "owner": "GoHighLevel",
-     "state": "one_owner",
-     "words": "GoHighLevel is meant to send this. Selestial sends nothing here and can't see whether GoHighLevel did."
+     "owner": "Nobody",
+     "state": "nobody",
+     "words": "GoHighLevel is retired and nothing in Selestial is live for this, so nobody sends it."
     },
     {
      "alsoLive": [],
      "label": "No-show recovery (after the host confirms it)",
      "moment": "no_show",
-     "owner": "GoHighLevel",
-     "state": "one_owner",
-     "words": "GoHighLevel is meant to send this. Selestial sends nothing here and can't see whether GoHighLevel did."
+     "owner": "Nobody",
+     "state": "nobody",
+     "words": "GoHighLevel is retired and nothing in Selestial is live for this, so nobody sends it."
     },
     {
      "alsoLive": [],
      "label": "After the call",
      "moment": "post_call",
-     "owner": "GoHighLevel",
-     "state": "one_owner",
-     "words": "GoHighLevel is meant to send this. Selestial sends nothing here and can't see whether GoHighLevel did."
+     "owner": "Nobody",
+     "state": "nobody",
+     "words": "GoHighLevel is retired and nothing in Selestial is live for this, so nobody sends it."
     },
     {
      "alsoLive": [],
      "label": "Checkout follow-up",
      "moment": "checkout",
-     "owner": "GoHighLevel",
-     "state": "one_owner",
-     "words": "GoHighLevel is meant to send this. Selestial sends nothing here and can't see whether GoHighLevel did."
+     "owner": "Nobody",
+     "state": "nobody",
+     "words": "GoHighLevel is retired and nothing in Selestial is live for this, so nobody sends it."
     },
     {
      "alsoLive": [],
@@ -2738,13 +2662,11 @@
      "words": "Selestial (product) sends this."
     }
    ],
-   "pipeline": {
-    "filed": 1
-   },
-   "setup": 1,
+   "pipeline": {},
+   "setup": 0,
    "window": {
-    "from": 1793728800004,
-    "to": 1796320800004
+    "from": 1793728800002,
+    "to": 1796320800002
    }
   },
   "acquisition:report": {
@@ -2863,9 +2785,9 @@
      "company": "Bright Homes",
      "currency": null,
      "datasetId": null,
-     "eventId": "registration_00000000000000000010083companies",
+     "eventId": "registration_00000000000000000010078companies",
      "eventName": "CompleteRegistration",
-     "id": "0000000000000000010089metaEvents",
+     "id": "0000000000000000010084metaEvents",
      "lastError": null,
      "nextAttemptAt": null,
      "occurredAt": 1796320800001,
@@ -3066,7 +2988,7 @@
          "sms": "unknown"
         },
         "email": "kai@example.com",
-        "id": "00000000000000000010056prospects",
+        "id": "00000000000000000010053prospects",
         "implementation": "scope_agreed",
         "lastMessageAt": null,
         "name": "Kai Morgan",
@@ -3104,7 +3026,7 @@
      {
       "cards": [
        {
-        "accountCompanyId": "00000000000000000010083companies",
+        "accountCompanyId": "00000000000000000010078companies",
         "appointmentAt": null,
         "appointmentZone": null,
         "company": "Bright Homes",
@@ -3113,7 +3035,7 @@
          "sms": "unknown"
         },
         "email": "dana@example.com",
-        "id": "00000000000000000010079prospects",
+        "id": "00000000000000000010074prospects",
         "implementation": "onboarding",
         "lastMessageAt": null,
         "name": "Dana Lee",
@@ -3220,7 +3142,7 @@
       "at": 1796320800000,
       "by": "Malik",
       "channel": "email",
-      "id": "0000000010060growthConsentEvents",
+      "id": "0000000010057growthConsentEvents",
       "note": "Said email is best, on the call.",
       "source": "verbal",
       "state": "granted"
@@ -3236,7 +3158,7 @@
     },
     "conversationId": null,
     "enrollments": [],
-    "id": "00000000000000000010056prospects",
+    "id": "00000000000000000010053prospects",
     "implementation": "scope_agreed",
     "lost": null,
     "merged": null,
@@ -3264,7 +3186,7 @@
      "action": "next_step",
      "basis": [
       {
-       "id": "00000000000000000010056prospects",
+       "id": "00000000000000000010053prospects",
        "label": "The opportunity",
        "table": "prospects"
       }
@@ -3275,7 +3197,7 @@
     "salesAllowed": true,
     "scheduling": "none",
     "scope": {
-     "id": "00000000000000010070growthScopes",
+     "id": "00000000000000010065growthScopes",
      "state": "agreed",
      "updatedAt": 1796320800001,
      "version": 1
@@ -3361,7 +3283,7 @@
       "at": 1796320800001,
       "body": null,
       "by": "staff",
-      "key": "a-00000000010075prospectActivities",
+      "key": "a-00000000010070prospectActivities",
       "kind": "stage",
       "ref": null,
       "title": "Stage: checkout sent (set by staff)"
@@ -3370,7 +3292,7 @@
       "at": 1796320800001,
       "body": null,
       "by": "staff",
-      "key": "a-00000000010073prospectActivities",
+      "key": "a-00000000010068prospectActivities",
       "kind": "scope",
       "ref": null,
       "title": "Setup & Migration Plan v1 agreed"
@@ -3379,7 +3301,7 @@
       "at": 1796320800001,
       "body": null,
       "by": "staff",
-      "key": "a-00000000010064prospectActivities",
+      "key": "a-00000000010061prospectActivities",
       "kind": "stage",
       "ref": null,
       "title": "Stage: decision pending (set by staff)"
@@ -3388,7 +3310,7 @@
       "at": 1796320800001,
       "body": null,
       "by": "staff",
-      "key": "a-00000000010062prospectActivities",
+      "key": "a-00000000010059prospectActivities",
       "kind": "triage",
       "ref": null,
       "title": "Triage updated (2 unknown)"
@@ -3397,7 +3319,7 @@
       "at": 1796320800000,
       "body": null,
       "by": "staff",
-      "key": "a-00000000010061prospectActivities",
+      "key": "a-00000000010058prospectActivities",
       "kind": "consent",
       "ref": null,
       "title": "Email consent granted (verbal)"
@@ -3406,7 +3328,7 @@
       "at": 1796320800000,
       "body": null,
       "by": "staff",
-      "key": "a-00000000010057prospectActivities",
+      "key": "a-00000000010054prospectActivities",
       "kind": "captured",
       "ref": null,
       "title": "Contact captured"
@@ -3471,7 +3393,7 @@
       "sms": "unknown"
      },
      "email": "kai@example.com",
-     "id": "00000000000000000010056prospects",
+     "id": "00000000000000000010053prospects",
      "name": "Kai Morgan",
      "paused": false,
      "phone": "+15125550190",

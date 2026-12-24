@@ -33,7 +33,7 @@ function Connections({ data }: { data: Settings }) {
     <Panel flush title="Calendars and sync">
       <div className="grid gap-4 p-5">
         <p className="text-sm text-muted-foreground">
-          Bookings come from Cal.com, on the access site’s /ai-team page and the main site’s Book a call page. Each signed booking is filed on the prospect. Bookings made earlier on iClosed or the GoHighLevel calendar keep their ids; GHL sync continues only until GoHighLevel is retired in Sales settings.
+          Bookings come from Cal.com, on the access site’s /ai-team page and the main site’s Book a call page. Each signed booking is filed on the prospect. {data.highLevel ? "Bookings made earlier on iClosed or the GoHighLevel calendar keep their ids; GHL sync continues only until GoHighLevel is retired in Sales settings." : "Bookings made earlier on other calendars keep their ids. Nothing is sent to GoHighLevel."}
         </p>
         {data.canEdit ? (
           <div className="grid gap-2">
@@ -42,14 +42,18 @@ function Connections({ data }: { data: Settings }) {
               <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(() => reconcile({}))}>
                 Reconcile iClosed now
               </Button>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(() => check({ createMissingFields: false }))}>
-                Check GHL pipeline and fields
-              </Button>
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => check({ createMissingFields: true }))}>
-                Create missing GHL fields
-              </Button>
+              {data.highLevel ? (
+                <>
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(() => check({ createMissingFields: false }))}>
+                    Check GHL pipeline and fields
+                  </Button>
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => check({ createMissingFields: true }))}>
+                    Create missing GHL fields
+                  </Button>
+                </>
+              ) : null}
             </div>
-            <p className="text-xs text-muted-foreground">Results appear under Connection health below. Existing GHL fields with the same key or name are reused; only missing ones are created.</p>
+            <p className="text-xs text-muted-foreground">Results appear under Connection health below.{data.highLevel ? " Existing GHL fields with the same key or name are reused; only missing ones are created." : ""}</p>
           </div>
         ) : null}
         {data.webhook ? <p className="text-xs text-muted-foreground">iClosed webhook address: {data.webhook} (the key is ICLOSED_WEBHOOK_SECRET, kept on the backend).</p> : null}
@@ -134,7 +138,7 @@ export function AcquisitionSettings() {
   const data = useQuery(api.acquisitionWorkspace.settings, {});
   return (
     <div className="grid gap-5">
-      <PageHeader title="Booking connections" crumbs={[{ label: "Sales", href: "/sales" }, { label: "Settings", href: "/sales/settings" }, { label: "Booking connections" }]} lead="Whether the booking counts agree, connection health, and the GoHighLevel sync and older follow-ups that sales journeys replace." />
+      <PageHeader title="Booking connections" crumbs={[{ label: "Sales", href: "/sales" }, { label: "Settings", href: "/sales/settings" }, { label: "Booking connections" }]} lead="Whether the booking counts agree, how each calendar is connected, and the older follow-ups that sales journeys replace." />
       {!data ? (
         <ListSkeleton rows={3} />
       ) : (

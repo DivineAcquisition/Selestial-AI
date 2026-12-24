@@ -1,6 +1,9 @@
 # Retiring GoHighLevel from Selestial's own acquisition
 
-> **Not done, and not decided.** On December 23, 2026 GoHighLevel still owns Selestial's prospect pipeline and sales
+> **Decided December 24, 2026:** the owner no longer uses GoHighLevel as Selestial's CRM. "Retired" is now the default, so
+> nothing is sent to it unless staff press "Undo". Its own workflows can only be switched off inside GoHighLevel.
+>
+> Before that: on December 23, 2026 GoHighLevel still owned Selestial's prospect pipeline and sales
 > follow-up, and Cal.com (not iClosed) books the calls. This page is the plan if that changes; see
 > `docs/sales/message-ownership.md` for who sends what now.
 

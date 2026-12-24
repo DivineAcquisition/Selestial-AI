@@ -1,8 +1,9 @@
 # Texts about a booked sales call: the number and its registration
 
 What has to exist before `DEMO_SMS_FROM` can be set. The messages, switches and safeguards are in
-[demo-follow-up.md](demo-follow-up.md). Nothing here has been bought or filed yet (December 24, 2026);
-the owner chose the toll-free number that day.
+[demo-follow-up.md](demo-follow-up.md). On December 24, 2026 the owner chose the toll-free route: the profile
+and the number (steps 1 and 2) exist, and `DEMO_SMS_FROM` and `DEMO_SMS_PROFILE_ID` are set in production. The verification
+(step 3) is not filed yet, so no text can go.
 
 ## Why a number of its own
 
@@ -24,8 +25,7 @@ The app accepts either (`convex/lib/demo/sequence/telnyxNumber.ts`).
 ## In Telnyx
 
 1. Create a messaging profile, **Selestial · call reminders**: United States only, a small daily spend limit, webhook
-   `https://stoic-gazelle-731.convex.site/webhooks/telnyx` (API v2). That is the address **Check Telnyx** compares with
-   while `TELNYX_WEBHOOK_URL` is unset, as it is in production. Put nothing else on this profile.
+   `https://api.selestial.io/webhooks/telnyx` (API v2), the address **Check Telnyx** compares with in production. Put nothing else on this profile.
 2. Buy one toll-free number with SMS and put it on that profile.
 3. File its verification with the text below. The registration number (EIN) and its owner's details are typed into Telnyx by
    the owner, never kept here.

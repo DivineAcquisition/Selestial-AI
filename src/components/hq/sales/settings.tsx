@@ -346,7 +346,7 @@ function Ghl({ data }: { data: Data }) {
         {data.ghl.mode === "retired" ? (
           <div className="grid gap-2">
             <p>
-              <Badge variant="success">Retired</Badge> GoHighLevel was retired for Selestial&apos;s own acquisition {data.ghl.retiredAt ? formatWhen(data.ghl.retiredAt) : ""}. Historical GHL ids stay on each record. Customers&apos; own HighLevel integrations are untouched.
+              <Badge variant="success">Retired</Badge> GoHighLevel is no longer Selestial&apos;s CRM{data.ghl.retiredAt ? ` (since ${formatWhen(data.ghl.retiredAt)})` : ""}: nothing is sent to it. Historical GHL ids stay on each record. Customers&apos; own HighLevel integrations are untouched.
             </p>
             {data.can.senders ? (
               <Button size="xs" variant="ghost" className="w-fit" disabled={busy} onClick={() => void run(() => restore({}))}>
