@@ -136,8 +136,13 @@ describe("demand exceeds capacity (end to end, real Convex functions)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
+    // The runtime starts work only while a model can answer (agents/runtime/takeover.ts modelReady).
+    process.env.AGENT_LLM_PROVIDER = "mock";
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    delete process.env.AGENT_LLM_PROVIDER;
+    vi.useRealTimers();
+  });
 
   it("finds nothing when the booked work fits", async () => {
     const s = await setup(2);

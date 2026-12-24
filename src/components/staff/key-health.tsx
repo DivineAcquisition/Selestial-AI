@@ -17,11 +17,12 @@ import { api } from "../../../convex/_generated/api";
 type State = "passed" | "failed" | "warning" | "not_set" | "untestable";
 
 const STATE: Record<State, { label: string; variant: "success" | "error" | "warning" | "outline" | "info" }> = {
-  passed: { label: "Works", variant: "success" },
+  // The provider took the key. That says nothing about any company's access or a delivery: the evidence line does.
+  passed: { label: "Key accepted", variant: "success" },
   failed: { label: "Broken", variant: "error" },
   warning: { label: "Couldn't confirm", variant: "warning" },
   not_set: { label: "Not set", variant: "outline" },
-  untestable: { label: "Set", variant: "info" },
+  untestable: { label: "Set, not proven", variant: "info" },
 };
 
 const GROUPS: { id: string; label: string }[] = [
@@ -91,6 +92,13 @@ export function KeyHealthPage() {
                       <div className="min-w-0">
                         <p className="font-medium text-strong">{row.label}</p>
                         <p className="text-muted-foreground">{row.detail}</p>
+                        {data.evidence[row.key] ? (
+                          <p className="text-strong">
+                            <span className="text-muted-foreground">In use: </span>
+                            {data.evidence[row.key].words}
+                            {data.evidence[row.key].at !== null ? `: ${new Date(data.evidence[row.key].at!).toLocaleString()}` : ""}
+                          </p>
+                        ) : null}
                         <p className="mt-0.5 font-mono text-xs text-muted-foreground">{row.names.join(" · ")}</p>
                       </div>
                     </li>

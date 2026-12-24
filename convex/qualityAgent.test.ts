@@ -146,6 +146,33 @@ describe("cases, findings and corrections", () => {
     await expect(s.as.mutation(api.quality.proposeCorrectionAction, { companyId: s.companyId, caseId: qcase._id, findingIds: [findings[0]._id], areas: ["oven"], scope: "targeted", afterPhotos: 1, checklistLabels: ["oven"], inspection: false })).rejects.toThrow(/outside the booked scope/);
   });
 
+  it.each(["off", "propose"] as const)("a finished correction waits for a person when verifying it is set to %s", async (level) => {
+    const s = await qualitySetup();
+    await s.publishCompany();
+    await s.submitted({ scope: SCOPE, checklist: [{ label: "Clean the shower", state: "skipped", skipReason: "Not done" }, CHECKLIST[1]], after: 3 });
+    const [qcase] = await s.qcases();
+    const [finding] = await s.findings();
+    await s.as.mutation(api.quality.reviewFindingAction, { companyId: s.companyId, findingId: finding._id, action: "confirm" });
+    await s.as.mutation(api.quality.proposeCorrectionAction, { companyId: s.companyId, caseId: qcase._id, findingIds: [finding._id], areas: ["shower"], scope: "targeted", afterPhotos: 0, checklistLabels: ["shower"], inspection: false });
+    await s.setPay(5000);
+    await s.later(11 * 60_000);
+    let [correction] = await s.corrections();
+    await s.t.run(async (ctx) => {
+      await ctx.db.insert("checklistItems", { companyId: s.companyId, jobId: correction.correctionJobId!, order: 1, label: "Clean the shower", requiresPhoto: false, state: "done" });
+      for (const row of await ctx.db.query("permissions").collect()) if (row.companyId === s.companyId && row.action === "quality.verify_correction") await ctx.db.delete(row._id);
+      await ctx.db.insert("permissions", { companyId: s.companyId, action: "quality.verify_correction", level, updatedAt: Date.now(), updatedBy: (await ctx.db.query("members").first())!._id } as never);
+    });
+    await s.finish(correction.correctionJobId!);
+    await s.later(11 * 60_000);
+    [correction] = await s.corrections();
+    expect(correction.state).toBe("completed");
+    expect(correction.verification).toBeUndefined();
+    expect((await s.qcases())[0]).toMatchObject({ stage: "needs_decision", needs: expect.stringContaining("Check its record") });
+    // A person records the check, and that is what verifies it.
+    await s.as.mutation(api.quality.recordCorrectionInspection, { companyId: s.companyId, correctionId: correction._id, note: "Checked the shower: clean." });
+    expect((await s.corrections())[0]).toMatchObject({ state: "quality_verified", verification: { by: { kind: "member" } } });
+  });
+
   it("9 and 10. a correction goes through Retention's remedy and Dispatch, Quality verifies it, and the customer's answer stays separate", async () => {
     const s = await qualitySetup();
     await s.publishCompany();

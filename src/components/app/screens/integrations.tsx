@@ -36,6 +36,15 @@ type Live = {
   health?: string;
   /** For one that needs the Owner: what keeps working and what waits. */
   notice?: { title: string; body: string; pauses: string } | null;
+  /** How much is proven: signed in is not the same as working. */
+  evidence?: { evidence: string; words: string };
+};
+
+/** A connected card whose last read failed, is overdue or never happened: the words beside its dot. Absent: it works. */
+const UNPROVEN: Record<string, { dot: string; word: string } | undefined> = {
+  degraded: { dot: "bg-warning", word: "Having trouble" },
+  stale: { dot: "bg-warning", word: "Not checked lately" },
+  untested: { dot: "bg-muted-foreground/50", word: "Connected, not used yet" },
 };
 
 function liveOf(integration: Integration, overview: Overview | undefined): Live | null {
@@ -69,7 +78,9 @@ function Status({ integration, live, requested, explain = false }: { integration
   const health = useSearchHealth(status.kind === "built_in");
   const look =
     status.kind === "available"
-      ? live?.state === "connected"
+      ? live?.state === "connected" && live.evidence && UNPROVEN[live.evidence.evidence]
+        ? { ...UNPROVEN[live.evidence.evidence]!, pulse: false, title: live.evidence.words }
+        : live?.state === "connected"
         ? { dot: "bg-success", word: live.detail ? (live.detail.startsWith("Ready") ? live.detail : `Connected · ${live.detail}`) : "Connected", pulse: false, title: undefined }
         : live?.state === "in_progress"
           ? live.detail === "Needs reconnection"

@@ -78,6 +78,10 @@ export const agentRuntimeTables = {
     limits: v.object({ maxSteps: v.number(), maxCostMicros: v.number(), timeoutMs: v.number() }),
     /** Times Selestial staff resumed this run after an interruption (convex/agentHealth.ts, at most MAX_RESUMES). */
     resumes: v.optional(v.number()),
+    /** Times the runtime itself went on with this run after the model failed or its worker stopped (runtime/recover.ts). */
+    autoRetries: v.optional(v.number()),
+    /** When its next step is due while it is queued. One still waiting well past this lost its worker (loop.ts sweep). */
+    dueAt: v.optional(v.number()),
     /** Tool calls refused for repeating an identical earlier call in this run (gate.ts, REPEAT_LIMIT). Two stop the run. */
     repeats: v.optional(v.number()),
     /**
@@ -115,6 +119,7 @@ export const agentRuntimeTables = {
     .index("by_company_created", ["companyId", "createdAt"])
     .index("by_company_agent_created", ["companyId", "agent", "createdAt"])
     .index("by_status_heartbeat", ["status", "heartbeatAt"])
+    .index("by_status_due", ["status", "dueAt"])
     // Staff › Operations › Agent health reads recent runs across companies.
     .index("by_created", ["createdAt"]),
 

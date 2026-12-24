@@ -10,6 +10,9 @@
 
 export const PIPELINE_NAME = "Selestial — User Acquisition";
 
+/** The calendars, as staff read them. */
+export const CALENDAR_NAMES = { cal: "Cal.com", iclosed: "iClosed", ghl: "GoHighLevel" } as const;
+
 export const STAGES = [
   { key: "new_inquiry", name: "1. New Inquiry", nextAction: "Record attribution and current booking status" },
   { key: "booking_incomplete", name: "2. Booking Incomplete", nextAction: "Send an eligible booking reminder" },

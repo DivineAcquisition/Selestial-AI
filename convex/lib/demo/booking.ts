@@ -104,7 +104,12 @@ export type CalEvent = {
   /** People invited besides the person who booked. Counted only: nothing is sent to them. */
   otherAttendees: number;
   answers: FormAnswers;
+  /** The campaign parameters the embed handed Cal.com as booking metadata (src/components/campaign/cal-widget.tsx). */
+  utm: Record<string, string>;
 };
+
+/** The embed's own tracking keys, and nothing else from a booking's metadata. */
+const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_content", "utm_term", "placement"] as const;
 
 const TRIGGERS: Record<string, CalEvent["trigger"]> = {
   BOOKING_CREATED: "created",
@@ -186,6 +191,7 @@ export function parseCalEvent(body: string): CalEvent | null {
     organizer: { id: whole(organizer.id), username: str(organizer.username, 80), email: str(organizer.email, 200)?.toLowerCase() ?? null },
     otherAttendees: Math.max(0, attendees.length - 1),
     answers,
+    utm: Object.fromEntries(UTM_KEYS.flatMap((name) => (str(metadata[name], 200) ? [[name, str(metadata[name], 200)!]] : []))),
   };
 }
 

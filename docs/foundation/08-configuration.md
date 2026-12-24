@@ -238,7 +238,8 @@ the code has a safe default.
 | `CLERK_WEBHOOK_SECRET` | Verifies Clerk's user webhooks | Secret | Prod, Preview |
 | `ACTION_LINK_SECRET` | Signs cleaner, invitation and other action links (32+ characters) | Secret | All; must not change on a live backend |
 | `MAILBOX_TOKEN_KEY` | Seals every company credential (32 bytes, base64) | Secret | All; different per backend, never changed on a live one |
-| `TAX_ID_KEY` | Seals cleaners' taxpayer numbers | Secret | Prod, before 1099 collection is turned on |
+| `TAX_ID_KEY` | Seals cleaners' taxpayer numbers (`docs/operations/12-tax-key.md`) | Secret | Prod, before 1099 collection is turned on |
+| `TAX_ID_KEY_PREVIOUS` | Opens numbers sealed with the key before, only while it is being replaced | Secret | Only during a replacement |
 | `PLATFORM_SMS_KEY` | Keyed hash of phone numbers for platform texts (falls back to `ACTION_LINK_SECRET`) | Secret | Optional |
 | `SITE_ORIGIN`, `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN` | Building links in email and texts | Config | Prod; test backend its own preview hosts |
 | `ALLOWED_APP_ORIGINS` | Extra return addresses OAuth flows may send someone back to | Config | Optional |
