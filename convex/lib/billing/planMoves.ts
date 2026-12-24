@@ -27,9 +27,11 @@ export function moveDownProblem(account: Pick<Doc<"billingAccounts">, "plan" | "
   return null;
 }
 
-/** Whether anyone on a larger plan may move down to this one: the same release switches that decide who may start it. */
-async function openTo(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, plan: PlanId): Promise<boolean> {
-  return plan === "recruiter" ? recruiterCheckoutOn() : (await maySubscribe(ctx, company, plan)).ok;
+/** Why this company may not move to the plan, or null: the same release switches, and words, that decide who may start it. */
+async function closedWords(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, plan: PlanId): Promise<string | null> {
+  if (plan === "recruiter") return recruiterCheckoutOn() ? null : "Recruiter isn't open right now. Nothing was changed.";
+  const verdict = await maySubscribe(ctx, company, plan);
+  return verdict.ok ? null : verdict.words;
 }
 
 /** Every plan this company can move to, for the screen. `problem` says why the smaller ones can't be chosen right now. */
@@ -39,7 +41,7 @@ export async function planMoves(ctx: QueryCtx | MutationCtx, company: Doc<"compa
   if (!account || !current || isEnterpriseAutumnPlan(account.autumnPlanId)) return { moves: [], problem: null };
   const moves: PlanMove[] = [];
   for (const plan of PLAN_IDS) {
-    if (plan === current || !(await openTo(ctx, company, plan))) continue;
+    if (plan === current || (await closedWords(ctx, company, plan)) !== null) continue;
     if (isUpgrade(current, plan)) moves.push({ plan, when: "now" });
     else if (!isNoChargeAutumnPlan(account.autumnPlanId)) moves.push({ plan, when: "renewal" });
   }
@@ -51,5 +53,5 @@ export async function moveDownRefusal(ctx: QueryCtx | MutationCtx, company: Doc<
   const problem = moveDownProblem(account);
   if (problem) return problem;
   if (plan === account!.plan || isUpgrade(account!.plan, plan)) return `${PLANS[plan].name} isn't a smaller plan than the one you're on now. Nothing was changed.`;
-  return (await openTo(ctx, company, plan)) ? null : `${PLANS[plan].name} isn't open right now. Nothing was changed.`;
+  return closedWords(ctx, company, plan);
 }
