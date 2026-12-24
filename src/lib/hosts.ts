@@ -195,7 +195,8 @@ export function roleOfPath(pathname: string): PathRole {
   // HQ: Selestial's own sales work, for its own staff. Sign-in stays on the workspace host, as for the console.
   if (HQ_PREFIXES.some((base) => under(path, base))) return "hq";
   // My Work (/work): a cleaner signed in to their own assignments. Signed-in pages live on the workspace host.
-  if (under(path, "/app") || under(path, "/work") || isAuthPath(path)) return "app";
+  // The page the live chat runs in, inside the workspace (src/lib/live-chat/frame.ts).
+  if (under(path, "/app") || under(path, "/work") || path === "/chat-frame" || isAuthPath(path)) return "app";
   // Link pages need no sign-in: cleaner links (/c), booking (/b), the unsubscribe pages for notices (/n), Growth
   // email (/g) and Prospector email (/p), and the company's application pages (/apply). Every one of these is
   // linked on the link host (convex/lib/dispatch/links.ts, siteOrigin), which serves link pages only, so a path

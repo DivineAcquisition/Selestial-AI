@@ -168,6 +168,7 @@ and the build log names the setting (never its value).
 | `NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER` | `GOOGLE_CLOUD_PROJECT_NUMBER` |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | `GOOGLE_MAPS_API_KEY` (a Google browser key; never `GOOGLE_MAPS_SERVER_KEY`) |
 | `NEXT_PUBLIC_META_PIXEL_ID` | `META_PIXEL_ID` |
+| `NEXT_PUBLIC_CRISP_WEBSITE_ID` | `CRISP_WEBSITE_ID` (a UUID) |
 | `NEXT_PUBLIC_GA4_ID`, `NEXT_PUBLIC_GOOGLE_ADS_ID` | `GA4_ID`, `GOOGLE_ADS_ID` |
 | `NEXT_PUBLIC_VERCEL_ANALYTICS`, `NEXT_PUBLIC_ATTRIBUTION_COOKIE` | `VERCEL_ANALYTICS`, `ATTRIBUTION_COOKIE` (`1`) |
 
@@ -226,6 +227,7 @@ the code has a safe default.
 | `NEXT_PUBLIC_META_PIXEL_ID` | Meta Pixel on allowed public pages, after consent | Vercel | Public | Prod |
 | `NEXT_PUBLIC_ATTRIBUTION_COOKIE` | `"1"` keeps campaign attribution in a first-party cookie | Vercel | Public | Prod |
 | `NEXT_PUBLIC_VERCEL_ANALYTICS`, `NEXT_PUBLIC_GA4_ID`, `NEXT_PUBLIC_GOOGLE_ADS_ID` | Analytics tools, each only after consent (`src/lib/consent/tools.ts`) | Vercel | Public | Prod, optional (none set today) |
+| `NEXT_PUBLIC_CRISP_WEBSITE_ID` (plain name `CRISP_WEBSITE_ID` accepted) | Live chat with Selestial for Owners (docs/support/01-live-chat.md). Unset: no chat | Vercel | Public | Prod, optional (not set today) |
 | `NEXT_PUBLIC_TUTORIAL_DEMO` | Tutorial recording mode | Laptop | Public | Dev only |
 | `CONVEX_DEPLOY_KEY` | Lets the production build deploy the live backend (`scripts/build.mjs`) | Vercel | Secret | **Prod only** |
 | `VERCEL_ENV`, `NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA` | Set by Vercel | Vercel (system) | Config | Automatic |

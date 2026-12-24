@@ -1215,6 +1215,7 @@ import type * as lib_workflows_scenarios from "../lib/workflows/scenarios.js";
 import type * as lib_workflows_simulate from "../lib/workflows/simulate.js";
 import type * as lib_workflows_store from "../lib/workflows/store.js";
 import type * as links from "../links.js";
+import type * as liveChat from "../liveChat.js";
 import type * as managedEmail from "../managedEmail.js";
 import type * as marketing from "../marketing.js";
 import type * as marketingContent from "../marketingContent.js";
@@ -2611,6 +2612,7 @@ declare const fullApi: ApiFromModules<{
   "lib/workflows/simulate": typeof lib_workflows_simulate;
   "lib/workflows/store": typeof lib_workflows_store;
   links: typeof links;
+  liveChat: typeof liveChat;
   managedEmail: typeof managedEmail;
   marketing: typeof marketing;
   marketingContent: typeof marketingContent;

@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ConnectionNotice } from "@/components/app/connection-notice";
 import { AgentDock } from "@/components/app/agent-dock";
+import { LiveChatLauncher, LiveChatPanel, LiveChatProvider, useLiveChat } from "@/components/app/live-chat/live-chat";
 import { LockedGate, PaymentWarning } from "@/components/app/billing/locked";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
 import { CreditsNotice } from "@/components/app/billing/credits-notice";
@@ -279,14 +280,16 @@ function Onboarding() {
   );
 }
 
-/** The agent chat button in the bottom corner. */
+/** The bottom corner: live chat with Selestial (the Owner, where it is on) and the agent chat button. */
 function Dock() {
   // The chat panels take the same corner; one floating thing at a time.
   const { panelOpen } = useChat();
   const agentChat = useAgentChat();
-  if (panelOpen || agentChat.open) return null;
+  const liveChat = useLiveChat();
+  if (panelOpen || agentChat.open || liveChat?.open) return null;
   return (
     <AgentDock>
+      <LiveChatLauncher />
       <AgentChatLauncher />
     </AgentDock>
   );
@@ -416,6 +419,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
         <HelpProvider enabled={!support}>
         <DetailProvider>
         <AgentChatProvider key={userId + ":" + companyId} support={!!support}>
+        <LiveChatProvider enabled={role === "owner" && !support}>
           <SidebarStateProvider userId={userId} companyId={companyId}>
             <AppShell
               company={company.name}
@@ -432,6 +436,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
                     <ChatPanel />
                     <AgentChatPanel />
                     <HelpPanel />
+                    <LiveChatPanel />
                     {presenting ? <PresenterConsole /> : null}
                     {sandboxMember ? <SandboxConsole /> : null}
                   </>
@@ -442,6 +447,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
               {children}
             </AppShell>
           </SidebarStateProvider>
+        </LiveChatProvider>
         </AgentChatProvider>
         </DetailProvider>
         </HelpProvider>

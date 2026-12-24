@@ -9,6 +9,7 @@ import { saveTheme, useDarkTheme } from "@/components/theme/preferences";
 import { clearLocalDrafts } from "@/lib/app/local-drafts";
 import { TUTORIAL_DEMO_EMAIL, TUTORIAL_DEMO_NAME, tutorialDemoEnabled } from "@/lib/app/tutorial-demo";
 import { AUTH } from "@/lib/auth/routes";
+import { forgetLiveChat } from "@/lib/live-chat/config";
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -25,6 +26,8 @@ export function useSignOut() {
     } catch {
       // Storage this browser won't open holds no drafts either.
     }
+    // So does their live chat with us, so the next person on this browser never sees it.
+    forgetLiveChat();
     return signOut({ redirectUrl: `${AUTH.login}?reason=signed_out` });
   };
 }

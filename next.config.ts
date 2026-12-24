@@ -101,6 +101,16 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "no-store" },
         ],
       },
+      // The page the live chat runs in: framed by the workspace, on this site only (src/lib/live-chat/frame.ts).
+      {
+        source: "/chat-frame",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
       // OAuth returns carry a one-time code in their address: never cached, indexed or sent on.
       {
         source: "/oauth/:provider(google|quickbooks|highlevel|crm)/callback",
