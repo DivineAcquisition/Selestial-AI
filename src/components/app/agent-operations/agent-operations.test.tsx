@@ -170,3 +170,39 @@ describe("Settings › Agents", () => {
     expect(words).not.toContain("Emergency stop.");
   });
 });
+
+// With VISUAL_OUT set, the pages are written out for tests/visual/agent-operations.mjs to screenshot.
+describe.skipIf(!process.env.VISUAL_OUT)("visual snapshots", () => {
+  it("writes Marketing's Overview and Controls, and Settings › Agents", async () => {
+    const { writeFileSync } = await import("node:fs");
+    const { MarketingOverviewScreen } = await import("../marketing/overview");
+    const out = process.env.VISUAL_OUT!;
+    const draft = (n: number, name: string) => ({ id: `d${n}`, name, channelWords: "Meta ads to your booking page", version: { number: 1, state: "draft", origin: "agent" }, updatedAt: Date.UTC(2026, 11, n), state: "draft", stateWords: "Draft", platform: null });
+    data = {
+      "agentChat:agents": [{ agent: "marketing", name: "Marketing", available: true }],
+      "marketing:overview": {
+        access: { workspace: { ok: true }, agent: { ok: true } }, drafterReady: true, setup: { done: true, claims: 1 },
+        counts: { draft: 2, in_review: 0, approved: 0, launched: 0, ended: 0, archived: 0 },
+        campaigns: [draft(16, "Spring deep cleans"), draft(12, "Move-out cleans")],
+        opportunities: [], missing: [], reviews: [], runs: [], content: { month: "2026-12", planned: 0, approved: 0, posted: 0 }, playbook: ["Lead with recurring service"], canEdit: true,
+      },
+      "marketingExecution:overview": { targets: { facebook: { ok: false, why: "", label: "Facebook" } }, steps: [], running: [], spending: false, authorizations: 0 },
+      "permissions:list": permissions([
+        { ...act("marketing.draft_campaign", "Draft a campaign", "execute"), agent: "marketing" },
+        { ...act("marketing.publish_post", "Publish an approved post", "propose"), agent: "marketing" },
+        { ...act("marketing.run_ads", "Run approved ads", "propose", { money: true }), agent: "marketing" },
+      ]),
+      "controls:workspace": { ...workspace(true), agents: [{ ...workspace(true).agents[0], agent: "marketing", awaitingApproval: 0 }, ...workspace(true).agents] },
+      "agentRuntime:overview": { killed: false, killReason: null, globallyPaused: false, agents: [] },
+    };
+    path = "/app/agents/marketing";
+    const shell = (node: React.ReactNode) => render("owner", <BriefingReturn.Provider value="/app/agents/marketing">{node}</BriefingReturn.Provider>);
+    search = new URLSearchParams("view=operations");
+    writeFileSync(`${out}/marketing-after.html`, shell(<MarketingOverviewScreen />));
+    search = new URLSearchParams("view=controls");
+    writeFileSync(`${out}/marketing-controls.html`, shell(<MarketingOverviewScreen />));
+    path = "/app/settings/agents";
+    search = new URLSearchParams();
+    writeFileSync(`${out}/settings-agents.html`, render("owner", <AgentSettings />));
+  });
+});
