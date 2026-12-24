@@ -8,7 +8,7 @@ Follows [multi-agent-onboarding.md](multi-agent-onboarding.md). Written December
 
 - **Nothing here has run against a deployed Convex, Autumn's sandbox or Stripe's test mode.** The server functions ran for real, in `convex-test`, with the repository's stand-ins for Autumn and Stripe. The screens ran for real, in Chromium, over those functions. No production system was read or changed, nothing was pushed, and no message, charge or publication was made.
 - The baseline is `01a1d77e` (main). No deployed version was checked, so this says nothing about what production runs today.
-- Built on `claude/full-platform-onboarding` and merged into main with hosted checkout (#398), at the Owner's request on December 24, 2026. The merge was tested with hosted checkout off, as it is today, and on.
+- Built on `claude/full-platform-onboarding` and merged into main with hosted checkout (#398) and #396, at the Owner's request on December 24, 2026. The merge was tested with hosted checkout off, as it is today, and on.
 
 | Mark | Means |
 | --- | --- |
@@ -128,8 +128,8 @@ The $1.00 hold is always described as a check that is released, never as a charg
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Full suite | `npx vitest run` | 6,512 passed, 0 failed, 25 skipped (the same 25 as the baseline) |
-| Browser journeys | `npx vitest run --config tests/journey/vitest.config.ts` | 17 passed, 0 failed |
+| Full suite | `npx vitest run` | 6,682 passed, 0 failed, 25 skipped, on the tree that went to main |
+| Browser journeys | `npx vitest run --config tests/journey/vitest.config.ts` | 19 passed, 0 failed |
 | Types, server | `npx tsc --noEmit -p convex` | No errors |
 | Types, app | `npx tsc --noEmit` | No errors |
 | Lint | `npx eslint .` | 0 errors, 15 warnings, all in the baseline too |
@@ -159,7 +159,8 @@ Baseline for comparison: 6,437 passed, 25 skipped.
 | A result deleted; an agent paused; a plan ended | Fakes | Pass |
 | Existing company, with and without a plan | Browser, Fakes | Pass |
 | `SETUP_WORKSPACE` off, then on | Browser | Pass: the earlier panel and card, and nothing made again |
-| The older screens over these functions | Browser | Pass: one purchase, one build |
+| The older screens over these functions, both the baseline's and the site live on December 24 | Browser | Pass: one purchase, one build |
+| An older company hides the review card on Home | Browser | Pass: one press, no setup started, a way back |
 | Recruiter-only company | Fakes | Pass: its own setup is unchanged |
 | 320, 390, 768, 1280, 1440 pixels; 200% zoom; keyboard only; reduced motion; a 102-letter name | Browser | Pass |
 | A screen reader | | **Untested**: labels, focus and announcements are checked, not a real reader |
