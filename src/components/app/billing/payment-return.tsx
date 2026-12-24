@@ -113,7 +113,7 @@ export function PaymentReturn({ purchase, onConfirmed, confirmedText }: { purcha
       ) : null}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {status.url ? (
-          <a className="inline-flex h-8 items-center rounded-lg bg-[#6838ef] px-3 text-sm font-medium text-white hover:bg-[#5126c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]" href={status.url}>
+          <a className="inline-flex h-8 items-center ui-btn-primary rounded-lg bg-[#6838ef] px-3 text-sm font-medium text-white shadow-[var(--primary-shadow,0_0_#0000)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]" href={status.url}>
             Finish paying
           </a>
         ) : null}

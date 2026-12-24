@@ -76,13 +76,17 @@ export function overlayCollisionPadding(): { top: number; right: number; bottom:
 /**
  * A view switch: one tray with the chosen option raised on it. The segmented radio group uses it, and so do the
  * few tab lists that switch a view in place (Home's days, the applicant views), so every switcher looks the same.
- * Every option keeps the same weight, so choosing one never shifts the others.
+ * Every option keeps the same weight, so choosing one never shifts the others. In the workspace the tray is a recessed
+ * well and the chosen option a raised capsule (`--tray-*`, violet-glass.css); elsewhere each falls back to a flat look.
  */
-export const trayGroup = "inline-flex max-w-full flex-wrap gap-0.5 justify-self-start rounded-lg border border-border bg-muted p-0.5";
+export const trayGroup = "inline-flex max-w-full flex-wrap gap-0.5 justify-self-start rounded-[var(--tray-radius,var(--radius))] border border-[var(--tray-edge,var(--border))] bg-[var(--tray-fill,var(--muted))] p-0.5 shadow-[var(--tray-well,0_0_#0000)]";
+/** The chosen option, raised on the tray. */
+export const trayOn =
+  "ui-tray-on bg-[var(--tray-on,var(--card))] text-[color:var(--tray-on-ink,var(--strong))] shadow-[var(--tray-on-shadow,var(--elevation-xs))] ring-1 ring-[var(--tray-on-rim,var(--border))] dark:bg-[var(--tray-on,rgb(255_255_255/0.1))]";
 export function trayItem(on: boolean, density: Density = "compact"): string {
   return [
-    "inline-flex cursor-pointer items-center rounded-md font-medium transition-[background-color,color,box-shadow] duration-150 motion-reduce:transition-none",
+    "inline-flex cursor-pointer items-center rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] font-medium transition-[background-color,color,box-shadow] duration-150 motion-reduce:transition-none",
     density === "compact" ? "min-h-[max(1.5rem,calc(var(--spacing-control-sm)-6px))] px-2.5 text-xs" : "min-h-[max(1.75rem,calc(var(--spacing-control-md)-6px))] px-3 py-1 text-sm",
-    on ? "bg-card text-strong shadow-(--elevation-xs) ring-1 ring-border dark:bg-white/10" : "text-muted-foreground hover:bg-card/60 hover:text-strong dark:hover:bg-white/5",
+    on ? trayOn : "text-muted-foreground hover:bg-card/60 hover:text-strong dark:hover:bg-white/5",
   ].join(" ");
 }

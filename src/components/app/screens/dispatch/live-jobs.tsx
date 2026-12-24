@@ -24,6 +24,7 @@ import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { addLocalDays, clock, dayName, localDate, localDayStart, zonedInstant } from "@/lib/app/format";
 import { UNAVAILABLE_FIX, UNAVAILABLE_WORDS } from "@/lib/app/maps";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
@@ -122,7 +123,7 @@ function LiveJobs() {
       {/* Toolbar */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <DayPicker day={dayKey} isToday={!state.day || from === today} timezone={timezone} from={from} onDay={(day) => go({ day: day && now && day === localDate(now, timezone) ? null : day })} />
-        <div role="tablist" aria-label="View" className="inline-flex rounded-lg border border-border bg-muted p-0.5">
+        <div role="tablist" aria-label="View" className={trayGroup}>
           {VIEWS.map((option) => (
             <button
               key={option.id}
@@ -130,7 +131,7 @@ function LiveJobs() {
               role="tab"
               aria-selected={view === option.id}
               onClick={() => go({ view: option.id })}
-              className={cn("rounded-md px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", view === option.id ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}
+              className={cn("rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", view === option.id ? trayOn : "text-muted-foreground hover:text-strong")}
             >
               {option.label}
             </button>
@@ -281,11 +282,11 @@ function DayPicker({ day, isToday, from, timezone, onDay }: { day: string; isTod
   const step = (days: number) => onDay(localDate(addLocalDays(from, days, timezone), timezone));
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="inline-flex rounded-lg border border-border bg-muted p-0.5">
+      <div className={trayGroup}>
         <button type="button" onClick={() => step(-1)} className="rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500" aria-label="Previous day">
           ‹
         </button>
-        <button type="button" onClick={() => onDay(null)} aria-pressed={isToday} className={cn("rounded-md px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", isToday ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}>
+        <button type="button" onClick={() => onDay(null)} aria-pressed={isToday} className={cn("rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", isToday ? trayOn : "text-muted-foreground hover:text-strong")}>
           Today
         </button>
         <button type="button" onClick={() => step(1)} className="rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500" aria-label="Next day">

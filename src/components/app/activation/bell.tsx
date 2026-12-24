@@ -37,7 +37,7 @@ export function NotificationBell() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
-        className={cn("relative inline-flex size-9 items-center justify-center rounded-lg border bg-card text-strong hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500", unread ? "border-brand-500/50" : "border-border")}
+        className={cn("glass-control relative inline-flex size-9 items-center justify-center text-strong focus-visible:outline-2 focus-visible:outline-brand-500", unread && "border-brand-500/50")}
       >
         <Bell className="size-4" aria-hidden />
         {unread ? <span className="absolute -top-1 -right-1 grid min-w-4.5 place-items-center rounded-full bg-brand-500 px-1 text-2xs font-semibold text-white tabular-nums">{unread > 99 ? "99+" : unread}</span> : null}

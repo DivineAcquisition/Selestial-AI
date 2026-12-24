@@ -131,7 +131,7 @@ export function FoundingClaim() {
         <header className="border-b border-border bg-background px-5 py-4 sm:px-8">
           <div className="mx-auto flex max-w-3xl items-center justify-between">
             <Logo />
-            <span className="text-xs font-semibold text-[#5126c7]">Founding Access</span>
+            <span className="text-xs font-semibold text-brand-300">Founding Access</span>
           </div>
         </header>
       ) : null}

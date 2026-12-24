@@ -366,7 +366,7 @@ export function Composer({
                 <Square className="size-3.5" aria-hidden /> {stopping ? "Stopping…" : "Stop"}
               </button>
             ) : null}
-            <button type="submit" disabled={!canSend} aria-label="Send" className="inline-flex size-9 items-center justify-center rounded-full bg-gradient-to-b from-brand-400 via-brand-500 to-brand-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_20px_-10px_rgba(104,56,239,0.9)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-40 disabled:shadow-none">
+            <button type="submit" disabled={!canSend} aria-label="Send" className="inline-flex size-9 items-center justify-center rounded-full bg-gradient-to-b from-[#7a4df7] via-brand-500 to-[#5126c7] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_20px_-10px_rgba(104,56,239,0.9)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-40 disabled:shadow-none">
               {busy ? <Spinner className="size-4" /> : <ArrowUp className="size-4" aria-hidden />}
             </button>
           </div>

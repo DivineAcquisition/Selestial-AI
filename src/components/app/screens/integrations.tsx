@@ -124,7 +124,7 @@ function Status({ integration, live, requested, explain = false }: { integration
 }
 
 const action = "inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-50";
-const primary = cn(action, "bg-brand-500 text-white shadow-sm hover:bg-brand-600");
+const primary = cn(action, "ui-btn-primary bg-brand-500 text-white shadow-[var(--primary-shadow,0_1px_2px_rgba(33,26,53,0.12))]");
 const secondary = cn(action, "border border-border bg-card text-strong hover:bg-muted");
 
 /**

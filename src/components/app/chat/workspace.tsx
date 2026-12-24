@@ -12,6 +12,7 @@ import { CheckCircle2, Copy, Download, FileText, Hand, PenLine, Split, TriangleA
 import { Button } from "@/components/ui/button";
 import { diffCounts, diffLines } from "@/lib/app/chat/diff";
 import { plainText } from "@/lib/app/chat/markdown";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -101,7 +102,7 @@ export function DocumentWorkspace({ artifactId, onClose }: { artifactId: string;
       </header>
 
       <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-4 py-2">
-        <div role="tablist" aria-label="View" className="flex rounded-lg border border-border bg-muted p-0.5">
+        <div role="tablist" aria-label="View" className={trayGroup}>
           {(["read", "edit", "compare"] as const).map((value) => (
             <button
               key={value}
@@ -116,7 +117,7 @@ export function DocumentWorkspace({ artifactId, onClose }: { artifactId: string;
                 if (value === "edit") setEdit(content);
                 if (value === "compare" && !compareTo && doc.versions.length > 1) setCompareTo(doc.versions.find((row) => row.version < (doc.version?.version ?? 0))?.version ?? null);
               }}
-              className={cn("inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-semibold disabled:opacity-40", mode === value ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}
+              className={cn("inline-flex h-7 items-center gap-1 rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-2.5 text-xs font-medium disabled:opacity-40", mode === value ? trayOn : "text-muted-foreground hover:text-strong")}
             >
               {value === "read" ? <FileText className="size-3.5" aria-hidden /> : value === "edit" ? <PenLine className="size-3.5" aria-hidden /> : <Split className="size-3.5" aria-hidden />}
               {value === "read" ? "Preview" : value === "edit" ? "Edit" : "Compare"}

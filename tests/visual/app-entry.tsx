@@ -1,7 +1,8 @@
 /**
  * The operator visual harness's page (tests/visual/app.mjs): the real application frame (AppShell and Sidebar) around
  * real screens, answered from tests/visual/app-fixture.ts through the interaction harness's stand-ins for
- * "convex/react" and "next/*". `?screen=` picks the screen, `?role=` the signed-in person's role.
+ * "convex/react" and "next/*". `?screen=` picks the screen, `?role=` the signed-in person's role. `?dock=1` adds the
+ * team console and the chat button, `?companies=2` a second company to switch to.
  */
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
@@ -29,7 +30,8 @@ import { CompanyProvider, type Role } from "@/components/app/company";
 import { DetailProvider } from "@/components/app/detail-panel";
 import { HelpProvider } from "@/components/app/help/context";
 import { ChatProvider } from "@/components/app/chat/chat-context";
-import { AgentChatProvider } from "@/components/app/agent-chat/panel";
+import { AgentDock } from "@/components/app/agent-dock";
+import { AgentChatLauncher, AgentChatProvider } from "@/components/app/agent-chat/panel";
 import { NavOwnerProvider } from "@/components/app/nav-owner";
 import { TutorialHost } from "@/components/app/tutorials/host";
 import { PageHeader } from "@/components/app/layout";
@@ -438,11 +440,12 @@ createRoot(document.getElementById("root")!).render(
             <AppShell
               company={company.name}
               decisionCount={3}
+              dock={params.get("dock") ? <AgentDock departments={(answers["overview:team"] as { departments: never }).departments} activity={answers["details:activity"] as never} now={Date.now()} timezone={company.timezone} onOpen={() => undefined} launcher={<AgentChatLauncher />} /> : undefined}
               sidebar={(close) => (
                 <Sidebar
                   company={company.name}
                   companyId="company_visual"
-                  businesses={[{ companyId: "company_visual", name: company.name }]}
+                  businesses={[{ companyId: "company_visual", name: company.name }, ...(params.get("companies") ? [{ companyId: "company_other", name: "Harbor Clean Commercial and Post-Construction" }] : [])]}
                   onSwitchBusiness={() => undefined}
                   role={role}
                   facts={answers["overview:sidebar"] as never}

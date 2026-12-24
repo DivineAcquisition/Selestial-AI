@@ -26,7 +26,7 @@ const STATUS_WORDS: Record<string, { label: string; tone: "ok" | "wait" | "bad" 
   not_sent: { label: "Not sent", tone: "muted" },
 };
 
-const TONE = { ok: "bg-emerald-500/10 text-emerald-700 ring-emerald-500/20", wait: "bg-amber-500/10 text-amber-700 ring-amber-500/20", bad: "bg-red-500/10 text-red-700 ring-red-500/20", muted: "bg-muted text-muted-foreground ring-border" } as const;
+const TONE = { ok: "bg-emerald-500/10 text-success-foreground ring-emerald-500/20", wait: "bg-amber-500/10 text-warning-foreground ring-amber-500/20", bad: "bg-red-500/10 text-destructive-foreground ring-red-500/20", muted: "bg-muted text-muted-foreground ring-border" } as const;
 
 function Row({ label, about, on, locked, onChange, busy }: { label: string; about: string; on: boolean; locked: boolean; onChange: (on: boolean) => void; busy: boolean }) {
   const id = useId();
@@ -108,7 +108,7 @@ export function PreferencesView({ data: mine, timezone, busy, error, onToggle, o
         </ul>
       </Panel>
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-destructive-foreground">
           {error} That change was not saved.
         </p>
       ) : null}

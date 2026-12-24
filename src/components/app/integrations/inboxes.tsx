@@ -149,7 +149,7 @@ function ConnectForm({ onCancel, initial }: { onCancel?: () => void; initial?: {
       </p>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-destructive-foreground">
           {error}
         </p>
       ) : null}
@@ -169,7 +169,7 @@ function ConnectForm({ onCancel, initial }: { onCancel?: () => void; initial?: {
 }
 
 function StateBadge({ inbox }: { inbox: Inbox }) {
-  const tone = inbox.status === "connected" ? "bg-emerald-500/10 text-emerald-700 ring-emerald-500/20" : inbox.status === "disconnected" ? "bg-muted text-muted-foreground ring-border" : "bg-red-500/10 text-red-700 ring-red-500/20";
+  const tone = inbox.status === "connected" ? "bg-emerald-500/10 text-success-foreground ring-emerald-500/20" : inbox.status === "disconnected" ? "bg-muted text-muted-foreground ring-border" : "bg-red-500/10 text-destructive-foreground ring-red-500/20";
   return <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium ring-1", tone)}>{inbox.state}</span>;
 }
 
@@ -220,7 +220,7 @@ function InboxCard({ inbox, owner }: { inbox: Inbox; owner: boolean }) {
       </div>
 
       {broken ? (
-        <p className="flex items-start gap-2 rounded-lg bg-red-500/10 p-2.5 text-sm text-red-800">
+        <p className="flex items-start gap-2 rounded-lg bg-red-500/10 p-2.5 text-sm text-destructive-foreground">
           <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
           {inbox.problem ?? "Selestial can't use this inbox right now."} Nothing is sent from another address in the meantime.
         </p>
@@ -289,7 +289,7 @@ function InboxCard({ inbox, owner }: { inbox: Inbox; owner: boolean }) {
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-destructive-foreground">
           {error}
         </p>
       ) : null}
@@ -380,7 +380,7 @@ function InboxesView({ listing, owner, result }: { listing: Listing; owner: bool
     <div className="grid gap-4">
       <p className="text-sm text-muted-foreground">Connect your company&apos;s Gmail and choose what it&apos;s for. Agents reply from your own address, in the same conversation, so customers and applicants see you, not a template.</p>
       {outcome ? (
-        <p role="status" className={cn("flex items-start gap-2 rounded-lg p-3 text-sm", outcome.tone === "ok" ? "bg-emerald-500/10 text-emerald-800" : "bg-red-500/10 text-red-800")}>
+        <p role="status" className={cn("flex items-start gap-2 rounded-lg p-3 text-sm", outcome.tone === "ok" ? "bg-emerald-500/10 text-success-foreground" : "bg-red-500/10 text-destructive-foreground")}>
           {outcome.tone === "ok" ? <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0" /> : <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />}
           {outcome.words}
         </p>

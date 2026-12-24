@@ -73,7 +73,7 @@ export function TodayObjectives({ agent }: { agent?: "recruiter" } = {}) {
             <span className="min-w-0 flex-1">
               <span className="font-medium">From your setup:</span> &ldquo;{starters.firstRequest}&rdquo;
             </span>
-            <button type="button" onClick={() => setText(starters.firstRequest ?? "")} className="font-medium text-[#5126c7] hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+            <button type="button" onClick={() => setText(starters.firstRequest ?? "")} className="font-medium text-brand-300 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
               Use this
             </button>
           </div>

@@ -19,6 +19,7 @@ import { Modal } from "@/components/app/modal";
 import { CalendarIcon, Check, ExternalLink, Loader2, RefreshCw, TriangleAlert, Unplug } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -106,7 +107,7 @@ export function JobberWorkspace() {
         <>
           <Overview status={status} />
           <div>
-            <div role="tablist" aria-label="Jobber" className="mb-4 flex flex-wrap gap-1 rounded-xl border border-border bg-[#f8f9fc] p-1 dark:bg-muted/30">
+            <div role="tablist" aria-label="Jobber" className={cn(trayGroup, "mb-4")}>
               {TABS.map((item) => (
                 <button
                   key={item.id}
@@ -114,7 +115,7 @@ export function JobberWorkspace() {
                   role="tab"
                   aria-selected={tab === item.id}
                   onClick={() => setTab(item.id)}
-                  className={cn("rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", tab === item.id ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}
+                  className={cn("rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", tab === item.id ? trayOn : "text-muted-foreground hover:text-strong")}
                 >
                   {item.label}
                   {item.id === "review" && status.toReview > 0 ? <span className="ml-1.5 rounded-full bg-brand-500 px-1.5 text-2xs font-semibold text-white">{status.toReview}</span> : null}

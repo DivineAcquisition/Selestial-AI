@@ -607,7 +607,7 @@ function Readiness() {
         {result.checks.map((row) => (
           <li key={row.key} className="rounded-lg border border-border p-2">
             <div className="flex items-center gap-2">
-              <span aria-hidden className={row.ok ? "text-emerald-600" : "text-destructive"}>{row.ok ? "✓" : "✕"}</span>
+              <span aria-hidden className={row.ok ? "text-success-foreground" : "text-destructive"}>{row.ok ? "✓" : "✕"}</span>
               <span className="font-medium text-strong">{row.label}</span>
               <span className="sr-only">{row.ok ? "passed" : "needs attention"}</span>
             </div>

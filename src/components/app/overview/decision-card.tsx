@@ -68,7 +68,7 @@ export function DecisionCard({
       data-decision={decision.ref.id}
       aria-current={focused || undefined}
       className={cn(
-        "live-enter relative overflow-hidden rounded-xl border bg-card shadow-(--elevation-xs)",
+        "live-enter relative overflow-hidden rounded-2xl border bg-card shadow-(--panel-shadow)",
         compact ? "p-4" : "p-4 sm:p-5",
         // Urgency is the deadline badge's words. Only a missed deadline repeats it on the edge; a coming one is the badge
         // alone, so a page of decisions isn't a page of orange frames.
@@ -172,7 +172,7 @@ export function DecisionCard({
         </p>
       ) : null}
 
-      <footer className={cn("-mx-4 flex flex-wrap items-center gap-2 border-t border-line-subtle px-4 pt-3", compact ? "mt-3" : "mt-4 sm:-mx-5 sm:px-5")}>
+      <footer className={cn("-mx-4 flex flex-wrap items-center gap-2 border-t border-line-subtle px-4 pt-3 max-sm:[&_[data-slot=button]]:min-h-11", compact ? "mt-3" : "mt-4 sm:-mx-5 sm:px-5")}>
         {proposal ? (
           <>
             <HoldButton label="Hold to approve" holdingLabel="Keep holding" busy={busy} onConfirm={() => onApprove(decision)} />
@@ -189,12 +189,12 @@ export function DecisionCard({
                 onSubmit={(picked) => onSkip(decision, picked)}
               />
             ) : null}
-            <Button variant="ghost" size="sm" className="ms-auto" onClick={() => onOpen(decision.ref)}>
+            <Button variant="ghost" size="sm" className={compact ? "-ms-2" : "max-sm:-ms-2 sm:ms-auto"} onClick={() => onOpen(decision.ref)}>
               Alternatives or handle myself
             </Button>
           </>
         ) : (
-          <Button variant="primary" size="sm" onClick={() => onOpen(decision.ref)}>
+          <Button variant="primary" size="sm" className="max-sm:px-4" onClick={() => onOpen(decision.ref)}>
             <LightningIcon aria-hidden />
             Decide
           </Button>

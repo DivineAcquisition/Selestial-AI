@@ -90,7 +90,7 @@ export function BillingWorkspace({ plan, fallback }: { plan: { name: string | nu
       {refreshProblem ? (
         <p role="status" className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
           <span>We couldn&rsquo;t refresh your billing details, so they may be a few minutes old. {refreshProblem}</span>
-          <button type="button" onClick={reload} className="font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+          <button type="button" onClick={reload} className="font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
             Try again
           </button>
         </p>

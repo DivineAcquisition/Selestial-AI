@@ -1,8 +1,8 @@
 /**
  * Stands in for "@clerk/nextjs" in the operator visual harness (tests/visual/app.mjs): one made-up signed-in person,
- * no network. Never used outside the harness.
+ * no network. `?name=` gives them another first name. Never used outside the harness.
  */
-const user = { id: "user_visual", firstName: "Rae", lastName: "Owner", fullName: "Rae Owner", imageUrl: "", primaryEmailAddress: { emailAddress: "rae@example.com" }, emailAddresses: [{ emailAddress: "rae@example.com" }], twoFactorEnabled: false };
+const user = { id: "user_visual", firstName: new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).get("name") ?? "Rae", lastName: "Owner", fullName: "Rae Owner", imageUrl: "", primaryEmailAddress: { emailAddress: "rae@example.com" }, emailAddresses: [{ emailAddress: "rae@example.com" }], twoFactorEnabled: false };
 export function useUser() {
   return { isLoaded: true, isSignedIn: true, user };
 }
