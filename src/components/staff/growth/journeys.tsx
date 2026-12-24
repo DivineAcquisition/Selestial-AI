@@ -39,7 +39,7 @@ export function GrowthJourneys() {
   const [trigger, setTrigger] = useState("captured");
   return (
     <div className="grid gap-5">
-      <PageHeader title="Journeys" lead="Follow-up that runs by itself within your rules. iClosed sends booking confirmations and reminders; these handle nurture, call prep, recovery and what happens after." />
+      <PageHeader title="Journeys" lead="Follow-up that runs by itself within your rules. Cal.com sends booking confirmations and reminders; these handle nurture, call prep, recovery and what happens after." />
       {data === undefined ? (
         <ListSkeleton rows={4} />
       ) : (

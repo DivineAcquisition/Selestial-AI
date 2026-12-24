@@ -209,7 +209,7 @@ export const overview = staffQuery({
         detail: "Sessions are not tracked. Screens report failures (sampled and deduplicated), so failures are counted but sessions without one are not.",
         href: "/staff/reliability",
       },
-      ended.length < MIN_RUNS_FOR_RATE
+      ended.length < MIN_RUNS_FOR_RATE && (completed > 0 || ended.length === 0)
         ? { key: "agents", label: `Agent completion, ${WINDOW_DAYS} days`, status: "collecting", detail: `${ended.length} finished run${ended.length === 1 ? "" : "s"} so far; a rate needs ${MIN_RUNS_FOR_RATE}.`, href: "/staff/operations/agent-health" }
         : { key: "agents", label: `Agent completion, ${WINDOW_DAYS} days`, status: "measured", value: pct(completed, ended.length), unit: "percent", tone: completed / ended.length < 0.8 ? "bad" : completed / ended.length < 0.95 ? "warning" : "good", detail: `${completed} of ${ended.length} finished runs completed (stopped by a person not counted).`, href: "/staff/operations/agent-health", capped: !runsComplete },
       { key: "recovery", label: "Pending recovery", status: "measured", value: recovering + interrupted, unit: "count", tone: recovering + interrupted ? "warning" : "good", detail: `${recovering} incidents recovering automatically; ${interrupted} agent runs ended early in the last three days.`, href: "/staff/operations/agent-health", capped: !runsComplete },

@@ -14,6 +14,7 @@ import { PageTabs } from "@/components/app/layout";
 import { StatTile } from "@/components/staff/ui";
 import { SecondFactor } from "@/components/app/support/verify";
 import { AgentHealthView } from "@/components/staff/agent-health";
+import { TestingCenterView } from "@/components/staff/testing-center";
 import { ReliabilityFigures } from "@/components/staff/reliability-figures";
 import { AlertSettingsPanel } from "@/components/staff/alert-settings";
 import { CancellationsPanel } from "@/components/staff/cancellations";
@@ -43,6 +44,7 @@ const VIEW_LEAD: Record<OperationsView, string> = {
   attention: "Every open incident, worst first. Waiting on the owner or a provider is shown apart from what needs Selestial.",
   agents: "Agent steps that stopped reporting and first work that failed after its retries. Work waiting for an approval is not here: that is normal.",
   "agent-health": "Each agent and Selestial AI over the last week: runs going, finished, failed and interrupted, credit used, and each run's account with audited Cancel and Resume.",
+  testing: "What each advertised action and integration has going for it, sandbox checks with every stage they reached, and messages waiting to go. Nothing here sends anything.",
   communications: "Messages whose delivery is not confirmed, failing notices and callbacks, and texting registrations that are stuck or need the owner.",
   connections: "Inboxes and apps whose authorization ended or whose reads keep failing, and Google work that failed or is uncertain.",
   billing: "Charges that could not be settled after every retry, and balances at their floor. The work behind each charge is never run again.",
@@ -112,7 +114,7 @@ export function OperationsWorkspace({ view }: { view: OperationsView }) {
           <CancellationsPanel />
         </>
       ) : null}
-      {view === "" ? <OverviewView onOpen={setOpenId} /> : view === "activity" ? <ActivityView onOpen={setOpenId} /> : view === "agent-health" ? <AgentHealthView /> : <IncidentsView area={VIEW_AREA[view]} onOpen={setOpenId} />}
+      {view === "" ? <OverviewView onOpen={setOpenId} /> : view === "activity" ? <ActivityView onOpen={setOpenId} /> : view === "agent-health" ? <AgentHealthView /> : view === "testing" ? <TestingCenterView /> : <IncidentsView area={VIEW_AREA[view]} onOpen={setOpenId} />}
       <IncidentPanel id={openId} onClose={() => setOpenId(null)} />
     </>
   );

@@ -65,6 +65,7 @@ import { admit as admitToProvider, MAX_HOLD_MS, noteOutcome } from "./lib/provid
 import { blocksExternal, DEMO_UNSAFE, isPresenterDemo } from "./lib/presenter/identity";
 import { applyGrantReceipt } from "./lib/foundingPartners/grants";
 import { atSend } from "./lib/workflows/custom/runner";
+import { heldTooLong, TOO_LATE_WORDS } from "./lib/messaging/heldAge";
 import { heldFor, ON_HOLD } from "./lib/workflows/held";
 
 const MAX_ATTEMPTS = 3;
@@ -184,6 +185,14 @@ export const claim = internalMutation({
     // Messages to applicants are asked this too, and then also pass the Recruiter's own gate below.
     // A verification code is only ever queued from the person's own link, at their request (lib/cleaners/outbox.ts).
     const answer = await checkSend(ctx, { companyId: message.companyId, channel: message.channel ?? "sms", to: message.to, now: Date.now(), messageId: message._id, ...(await intentOf(ctx, message)), requestedCode: (message.purpose === "verification_code" && message.cleanerId !== undefined) || message.purpose === "texting_test" || message.purpose === "email_test" });
+    // Allowed now, or asked to wait longer: either way a held message whose moment has passed closes here instead.
+    const waitedTooLong = message.status === "held" && !message.reconcile && message.purpose !== "verification_code" && (answer.ok || answer.retryAt !== undefined) && heldTooLong(message, Date.now());
+    if (waitedTooLong) {
+      await ctx.db.patch(message._id, { status: "not_sent", problem: TOO_LATE_WORDS, refusal: "too_late", holdReason: undefined });
+      await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: "too_late" } });
+      await afterNotSent(ctx, message, TOO_LATE_WORDS);
+      return null;
+    }
     if (!answer.ok) {
       // A sign-in code is only useful now, and its code travels only in this call: it is never held for later.
       // A check with the provider is never held for later (the replay window would pass): a person decides again.

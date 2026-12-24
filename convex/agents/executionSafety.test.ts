@@ -279,7 +279,12 @@ describe("a borrowed send is held to both agents' send caps", () => {
 });
 
 describe("emergency stops cover the runtime, the older workflows and the last check before sending", () => {
+  // The runtime takes work only while a model can answer (takeover.ts modelReady), so these say there is one.
+  beforeEach(() => {
+    process.env.AGENT_LLM_PROVIDER = "mock";
+  });
   afterEach(() => {
+    delete process.env.AGENT_LLM_PROVIDER;
     delete process.env.AGENT_RUNTIME_PAUSED;
     delete process.env.AGENT_EVENTS_DEFAULT;
   });

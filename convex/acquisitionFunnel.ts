@@ -26,6 +26,7 @@ import { billingState } from "./lib/billing/access";
 import { staffMutation, staffQuery } from "./lib/builders";
 import { chainTo, currentOf, firstVerifiedAt } from "./lib/demo/chain";
 import { notAllowed, userError } from "./lib/errors";
+import { spendIn } from "./lib/growth/spend";
 
 const DAY = 86_400_000;
 const MONTH = /^(20[2-9][0-9])-(0[1-9]|1[0-2])$/;
@@ -159,7 +160,11 @@ export const funnel = staffQuery({
       .query("acquisitionSpend")
       .withIndex("by_month_channel", (q) => q.eq("month", args.month).eq("channel", "meta"))
       .first();
-    const spend = spendRow ? { cents: spendRow.amountCents, currency: spendRow.currency, note: spendRow.note ?? null, updatedAt: spendRow.updatedAt } : null;
+    // One reading of both spend tables (lib/growth/spend.ts), so this page and Growth › Revenue show the same cost.
+    const reading = await spendIn(ctx, start, end);
+    const currencies = Object.keys(reading.byCurrency);
+    const currency = reading.byCurrency.USD !== undefined || !currencies.length ? "USD" : currencies[0];
+    const spend = reading.source === "none" ? null : { cents: reading.byCurrency[currency], currency: currency.toLowerCase(), note: spendRow?.note ?? null, updatedAt: spendRow?.updatedAt ?? null };
     const per = (count: number) => (spend && count > 0 ? Math.round(spend.cents / count) : null);
     const bookedCalls = appointments.list.length - cancelled;
 
@@ -174,6 +179,7 @@ export const funnel = staffQuery({
       paying: payments.length,
       revenue,
       spend,
+      spendDetail: { source: reading.source, notes: reading.notes, conflict: reading.conflict, timezone: reading.timezone, monthlyFigureCents: spendRow?.amountCents ?? null },
       costs: { perAppointment: per(bookedCalls), perRegistration: per(registrations), perPayingCustomer: per(payments.length) },
       delivery: { failed, scheduleQueued: schedules.length, scheduleAccepted: schedules.filter((e) => e.status === "accepted").length },
       byCampaign: [...campaigns.values()].filter((c) => c.appointments + c.registrations + c.trials + c.paying > 0).sort((a, b) => b.paying - a.paying || b.appointments - a.appointments || b.registrations - a.registrations).slice(0, 30),

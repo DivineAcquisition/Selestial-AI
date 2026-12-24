@@ -28,6 +28,7 @@ import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbo
 import { Button } from "@/components/ui/button";
 import { CentsField, Disclosure, PhoneInput, StoredNumberField } from "@/components/ui/fields";
 import { LeaveDemo, RecoveryDemo } from "./recovery-demo";
+import { TestingCenterView } from "@/components/staff/testing-center";
 import { prepareSidebar, SidebarDemo } from "./sidebar";
 import { prepareStudio, StudioDemo } from "./studio";
 
@@ -140,6 +141,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   standards: () => <QualityStandardsScreen />,
   workflows: () => <StudioDemo />,
   sidebar: () => <SidebarDemo />,
+  testing: () => <TestingCenterView />,
   reason: () => <ReasonDemo />,
   modal: () => <ModalDemo />,
   recovery: () => <RecoveryDemo />,

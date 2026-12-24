@@ -284,17 +284,28 @@ describe("the staff side of a sales call's messages", () => {
     expect(metrics.byFocus.map((line) => line.booked).reduce((a, b) => a + b)).toBe(6);
   }, LONG);
 
-  it("goes with the person when they ask to be forgotten, and leaves the appointment", async () => {
+  it("goes with the person when they ask to be forgotten, leaves the appointment, and a later callback doesn't bring them back", async () => {
     const { t, as } = await on();
     await cal(t, "BOOKING_CREATED", calBooking("bk_forget", CALL));
     await emailReply(t, "Thanks, see you then");
-    expect(await as.mutation(api.growthDataRights.erase, { key: JORDAN.email, confirm: "ERASE", reason: "They asked us to by email" })).toMatchObject({ status: "calls_erased" });
+    expect(await as.mutation(api.growthDataRights.erase, { key: JORDAN.email, confirm: "ERASE", reason: "They asked us to by email" })).toMatchObject({ status: "started" });
     expect(await chains(t)).toEqual([]);
+    // The booking is a prospect too since Cal.com reaches the pipeline, so the erasure covers that record as well.
+    const prospect = () => t.run((ctx) => ctx.db.query("prospects").collect());
+    const [erased] = await prospect();
+    expect(erased.email).toBeUndefined();
     expect(await steps(t)).toEqual([]);
     expect((await bookings(t))[0]).toMatchObject({ status: "accepted" });
     expect((await bookings(t))[0].prep).toBeUndefined();
     await until(t, CALL);
     expect(mailTo()).toHaveLength(1);
+    // Cal.com can still call about the appointment that was left.
+    await cal(t, "BOOKING_RESCHEDULED", { ...calBooking("bk_forget_2", CALL + DAY), rescheduleUid: "bk_forget" });
+    const after = await prospect();
+    expect(after).toHaveLength(1);
+    expect(after[0]).toMatchObject({ _id: erased._id, name: erased.name });
+    expect(after[0].email).toBeUndefined();
+    expect(after[0].phone).toBeUndefined();
   }, LONG);
 
   it("has nothing to read for a booking that isn't there", async () => {

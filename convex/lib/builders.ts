@@ -1046,8 +1046,21 @@ export function providerWebhook(def: {
     }
     // A check that needed the database refused it (an unknown or wrong per-connection secret).
     if (status === 401 || status === 403) await refusedWebhook(ctx, request);
+    else await acceptedWebhook(ctx, request);
     return new Response(null, { status: typeof status === "number" ? status : 200 });
   });
+}
+
+const webhookRoute = (request: Request) => `/${new URL(request.url).pathname.split("/").filter(Boolean).slice(0, 2).join("/")}`;
+
+/** Notes that the provider's calls arrive and are believed (Key health). Never fails the delivery it is about. */
+async function acceptedWebhook(ctx: ActionCtx, request: Request): Promise<void> {
+  const route = webhookRoute(request);
+  try {
+    if (await ctx.runQuery(internal.operations.webhookDue, { route })) await ctx.runMutation(internal.operations.webhookAccepted, { route });
+  } catch {
+    // The delivery itself was handled; only the note about it wasn't written.
+  }
 }
 
 /**
@@ -1056,7 +1069,7 @@ export function providerWebhook(def: {
  * token in the address is never stored. Never the request's contents.
  */
 async function refusedWebhook(ctx: ActionCtx, request: Request): Promise<void> {
-  const route = `/${new URL(request.url).pathname.split("/").filter(Boolean).slice(0, 2).join("/")}`;
+  const route = webhookRoute(request);
   await ctx.runMutation(internal.securityEvents.note, { signal: "access.webhook_signature_refused", detail: route, countBy: route }).catch(() => undefined);
 }
 
