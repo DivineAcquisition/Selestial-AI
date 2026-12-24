@@ -3,7 +3,7 @@
  *
  *  - `record`: one submission's check and what became of it, sent by the web server only, after the visitor has been
  *    answered (src/lib/turnstile/count.ts). Best effort: a count that is lost loses no submission.
- *  - `overview`: the last 14 days, for Staff › Growth › Search.
+ *  - `overview`: the last 14 days, for HQ › Sales › Search.
  *
  * Settings gone wrong (a refused secret, tokens for another host) open one incident per form and reason in Staff ›
  * Operations (lib/operations/detectors.ts), which is what keeps repeats to one alert.

@@ -13,7 +13,7 @@ Selestial's **own** sales calls. A cleaning company's HighLevel connection is a 
 | Checkout follow-up | GoHighLevel, stage 9 | Growth journey on "checkout_sent" | the journey's mode |
 | Welcome after payment, onboarding | Selestial (product) | Growth journey on "paid" | the journey's mode |
 
-Staff › Growth › Settings › Bookings works this out from what is switched on now (`convex/lib/growth/ownership.ts`) and
+HQ › Sales › Settings › Bookings works this out from what is switched on now (`convex/lib/growth/ownership.ts`) and
 marks a moment with two live senders. Selestial can't see inside GoHighLevel or Cal.com, so for those it says who is
 *meant* to send and never that they did.
 

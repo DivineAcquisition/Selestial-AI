@@ -147,7 +147,7 @@ export async function transition(ctx: MutationCtx, prospectId: Id<"prospects">, 
 /** The GoHighLevel outbox: one open job per prospect. */
 /** Queues a GoHighLevel sync for the prospect. False when nothing was queued: after the GHL cutover nothing is sent. */
 export async function queueSync(ctx: MutationCtx, prospectId: Id<"prospects">): Promise<boolean> {
-  // After the GHL cutover (Staff › Growth › Settings) nothing is sent to GoHighLevel. Its ids stay on the record.
+  // After the GHL cutover (HQ › Sales › Settings) nothing is sent to GoHighLevel. Its ids stay on the record.
   if ((await growthSettings(ctx)).ghl === "retired") return false;
   const now = Date.now();
   const open = await ctx.db
