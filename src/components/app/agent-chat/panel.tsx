@@ -85,7 +85,7 @@ export function AgentChatProvider({ children, support = false }: { children: Rea
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
-/** The round button beside the team dock: the way into agent chat from any page. A dot when an agent spoke first. */
+/** The round button in the bottom corner: the way into agent chat from any page. A dot when an agent spoke first. */
 export function AgentChatLauncher() {
   const { companyId, role } = useCompany();
   const { openChat, embedded } = useAgentChat();

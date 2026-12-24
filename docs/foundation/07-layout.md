@@ -1,7 +1,7 @@
 # Layout
 
 How every signed-in page is framed, so the sidebar, header, toolbars, forms, popups, save bars and the
-team console never get in each other's way. The numbers live once, in `src/app/globals.css` ("Application
+agent chat button never get in each other's way. The numbers live once, in `src/app/globals.css` ("Application
 layout" and "Overlay layers"); the pieces that use them live in `src/components/app/layout.tsx`.
 
 Added November 21, 2026, with the layout refinement pass.
@@ -18,8 +18,8 @@ Added November 21, 2026, with the layout refinement pass.
 | Page gutters | `--app-gutter`, `px-app-gutter`, `-mx-app-gutter` | 0.75rem on a phone, 1.5rem from 640px. A full-bleed bar breaks out with `-mx-app-gutter`, never a guessed `-mx-4`. |
 | Content widths | `--app-width-focused` / `-detail` / `-wide` | 52rem, 72rem, 93.75rem. |
 | Bottom bar | `--app-bottom-bar` | Height of a bar fixed to the bottom (`useBottomBar`). The page keeps that much room under its last row. |
-| Console lift | `--app-dock-lift` | How much of the bottom a sticky bar covers right now (`useDockLift`, `StickyBar`). The console rises above it. |
-| Console clearance | `--app-dock-clearance` | Room under every page's last row so the console never sits on it. |
+| Chat button lift | `--app-dock-lift` | How much of the bottom a sticky bar covers right now (`useDockLift`, `StickyBar`). The button rises above it. |
+| Chat button clearance | `--app-dock-clearance` | Room under every page's last row so the button never sits on it. |
 | Chat panel | `--app-panel-width` | Width of the chat panel while open. From 1280px the page makes room for it instead of sitting under it. |
 
 The page (`<main>`) is a size container named `main`. **A layout chooses its columns from the room left
@@ -83,7 +83,7 @@ One scale, lowest first. A collision is fixed by choosing the right layer, never
 | `z-raised` | 10 | Sticky within a section: a table header, a composer |
 | `z-sticky` | 20 | A page's sticky toolbar, save bar or step footer |
 | `z-header` | 30 | The application header (and banner) |
-| `z-floating` | 40 | The team console; bars fixed to the bottom |
+| `z-floating` | 40 | The agent chat button; bars fixed to the bottom |
 | `z-panel` | 45 | The chat panel beside the page (not modal) |
 | `z-modal` | 50 | Dialogs, sheets, drawers and their backdrop |
 | `z-popover` | 60 | Select lists, menus, popovers, suggestions: above a modal, so they work inside one |

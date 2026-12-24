@@ -16,7 +16,7 @@ has no shell, so it keeps the values in `globals.css`. `src/app/violet-glass.tes
 | Header | `glass-bar` | The one real `backdrop-filter`. Opaque where it is unsupported and under reduced transparency. |
 | Sidebar, phone drawer | `glass-nav`, `glass-nav-solid` | Fill, inner highlight and a soft cast shadow. No blur: nothing scrolls behind them. |
 | Open page in the navigation | `glass-lens` | Lavender lens, strong ink, semibold label. |
-| Header links, assistant, bell, theme, team console | `glass-control` | One family of capsules. |
+| Header links, assistant, bell, theme | `glass-control` | One family of capsules. |
 | Home's greeting | `glass-hero` | The one feature surface (24px corner), with Selestial's own house illustration (`HomeArt`) in a column of its own. |
 | Main action | `ui-btn-primary` / `-default` / `-gradient` | `--primary-paint` over the variant's flat violet; reflection, edge and halo in `--primary-shadow`. |
 | View switches | `trayGroup`, `trayItem`, `trayOn` | A recessed tray with the choice raised. Home's Today / Performance (`data-tray="lead"`) inks the choice violet. |
