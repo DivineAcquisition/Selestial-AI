@@ -40,6 +40,7 @@ import { CHANGE_WORDS, loadPlan, openBilling, previewPlanChange } from "./lib/re
 import { MISSING_DATA } from "./lib/retention/reconcile";
 import { customerAnswered, openRecovery, originalVisit, planRecovery, GUIDANCE } from "./lib/retention/recovery";
 import { prepareRenewal, prepareReturn, reactivationCandidates, relationshipSummary, renewalRow, serviceReview } from "./lib/retention/relationships";
+import { CHANNEL_WORDS, planProblem } from "./lib/retention/followUpPlan";
 import { ACTION_KINDS, DIAGNOSES, OUTCOMES, PLAN_CHANGES, planRefValidator, retentionSettingsValidator, type CaseStatus } from "./lib/retention/schema";
 import { checkedSettings, retentionSettings } from "./lib/retention/settings";
 import { attachSignal, SIGNAL_WORDS } from "./lib/retention/signals";
@@ -863,6 +864,48 @@ export const saveSettings = ownerMutation({
     await ctx.db.patch(ctx.companyId, { retention: next });
     await keepVersion(ctx, { companyId: ctx.companyId, agent: "retention", memberId: ctx.member._id, before: ctx.company.retention, after: next });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "retention.settings_changed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { changed: [...Object.keys(args.settings), ...(args.clear ?? [])].join(", ") } });
+    return null;
+  },
+});
+
+/** The follow-up plan Retention drafted (lib/retention/followUpPlan.ts), for the Owner and managers to read. */
+export const followUpPlan = companyQuery({
+  args: {},
+  handler: async (ctx) => {
+    const plan = ctx.company.retention?.followUpPlan;
+    return plan ? { ...plan, reviewedBy: undefined, canEdit: isOwner(ctx.role), channelChoices: Object.entries(CHANNEL_WORDS).map(([id, words]) => ({ id, words })) } : null;
+  },
+});
+
+/** The Owner's own version of the plan. From here on Retention never rewrites it. Saving sends nothing. */
+export const saveFollowUpPlan = ownerMutation({
+  fullPlan: true,
+  args: { revision: v.number(), cadence: v.union(v.literal("weekly"), v.literal("biweekly"), v.literal("monthly"), v.null()), lapseDays: v.number(), followUpDays: v.number(), channels: v.array(v.string()), message: v.string() },
+  handler: async (ctx, args) => {
+    const plan = ctx.company.retention?.followUpPlan;
+    if (!plan) throw userError("There's no follow-up plan yet.", "not_found");
+    if (plan.revision !== args.revision) throw userError("This plan changed since you opened it. Your screen now shows the latest; check it and save again.");
+    const problem = planProblem(args);
+    if (problem) throw userError(problem);
+    const now = Date.now();
+    const next = { ...plan, cadence: args.cadence, lapseDays: args.lapseDays, followUpDays: args.followUpDays, channels: [...new Set(args.channels)], message: args.message.trim(), revision: plan.revision + 1, editedAt: now, reviewedAt: undefined, reviewedBy: undefined, updatedAt: now };
+    await ctx.db.patch(ctx.companyId, { retention: { ...(ctx.company.retention ?? {}), followUpPlan: next } });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "retention.follow_up_plan_edited", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
+    return { revision: next.revision };
+  },
+});
+
+/** The Owner read the plan and it is right. It turns nothing on: offers start only from the rule they publish in Workflows. */
+export const reviewFollowUpPlan = ownerMutation({
+  args: { revision: v.number() },
+  handler: async (ctx, args) => {
+    const plan = ctx.company.retention?.followUpPlan;
+    if (!plan) throw userError("There's no follow-up plan yet.", "not_found");
+    if (plan.revision !== args.revision) throw userError("This plan changed since you opened it. Read the latest before you mark it reviewed.");
+    if (plan.reviewedAt !== undefined) return null;
+    const now = Date.now();
+    await ctx.db.patch(ctx.companyId, { retention: { ...(ctx.company.retention ?? {}), followUpPlan: { ...plan, reviewedAt: now, reviewedBy: ctx.member._id, updatedAt: now } } });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "retention.follow_up_plan_reviewed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
     return null;
   },
 });

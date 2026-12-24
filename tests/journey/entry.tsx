@@ -1,0 +1,92 @@
+/**
+ * The product as an Owner opens it, for tests/journey: the real gate, frame, layouts and pages under src/app, matched to
+ * the address as Next.js would, with sign-in, routing and Convex's socket stood in for (./mocks). A page that fails says
+ * so in window.__crash instead of leaving a blank screen that a check could miss.
+ */
+import { Component, Suspense, use, useMemo } from "react";
+import { createRoot } from "react-dom/client";
+
+import { AppGate } from "@/components/app/gate";
+import { MotionPreferences } from "@/components/motion/preferences";
+
+import { usePathname, useSearchParams, Redirect } from "./mocks/next-navigation";
+
+type Module = { default: React.ComponentType<{ children?: React.ReactNode; params?: Promise<Record<string, string>>; searchParams?: Promise<Record<string, string>> }> };
+const ROOT = "../../src/app/(product)/app";
+const pages = import.meta.glob<Module>("../../src/app/(product)/app/**/page.tsx");
+const layouts = import.meta.glob<Module>(["../../src/app/(product)/app/**/layout.tsx", "!../../src/app/(product)/app/layout.tsx"]);
+
+const segmentsOf = (file: string, leaf: string) => file.slice(ROOT.length + 1, -leaf.length).split("/").filter((part) => part && !/^\(.*\)$/.test(part));
+function match(pattern: string[], path: string[]): Record<string, string> | null {
+  const params: Record<string, string> = {};
+  for (const [index, part] of pattern.entries()) {
+    if (/^\[\[?\.\.\./.test(part)) return { ...params, [part.replace(/[[\].]/g, "")]: path.slice(index).join("/") };
+    if (path[index] === undefined) return null;
+    if (/^\[/.test(part)) params[part.slice(1, -1)] = decodeURIComponent(path[index]);
+    else if (part !== path[index]) return null;
+  }
+  return pattern.length === path.length ? params : null;
+}
+const routes = Object.entries(pages).map(([file, load]) => ({ pattern: segmentsOf(file, "page.tsx"), load }));
+// A named page wins over one that takes any name, as in Next.js.
+routes.sort((a, b) => a.pattern.filter((part) => part.startsWith("[")).length - b.pattern.filter((part) => part.startsWith("[")).length);
+const frames = Object.entries(layouts).map(([file, load]) => ({ pattern: segmentsOf(file, "layout.tsx"), load })).sort((a, b) => a.pattern.length - b.pattern.length);
+
+const loaded = new Map<string, Promise<unknown>>();
+const once = <T,>(key: string, make: () => Promise<T>): Promise<T> => {
+  if (!loaded.has(key)) loaded.set(key, make());
+  return loaded.get(key) as Promise<T>;
+};
+
+function Page() {
+  const pathname = usePathname();
+  const search = useSearchParams().toString();
+  const path = useMemo(() => pathname.replace(/^\/app\/?/, "").split("/").filter(Boolean), [pathname]);
+  const found = routes.map((route) => ({ route, params: match(route.pattern, path) })).find((row) => row.params);
+  if (!found) return <main data-missing>No page at {pathname}</main>;
+  const { route, params } = found;
+  const key = route.pattern.join("/");
+  const loadedPage = use(once(`page:${key}`, route.load));
+  const wraps = frames.filter((frame) => frame.pattern.every((part, index) => part === path[index])).map((frame) => use(once(`layout:${frame.pattern.join("/")}`, frame.load)).default);
+  const props = { params: once(`params:${pathname}`, async () => params!), searchParams: once(`search:${search}`, async () => Object.fromEntries(new URLSearchParams(search))) };
+  const Screen = loadedPage.default;
+  // A page that is an async function runs on the server in Next.js; here it is awaited before it is drawn.
+  const body = Screen.constructor.name === "AsyncFunction" ? use(once(`async:${pathname}?${search}`, async () => (Screen as unknown as (props: object) => Promise<React.ReactNode>)(props))) : <Screen {...props} />;
+  return wraps.reduceRight<React.ReactNode>((inner, Layout) => <Layout>{inner}</Layout>, body);
+}
+
+class Catch extends Component<{ children: React.ReactNode; at: string }, { error: Error | null; at: string }> {
+  state = { error: null as Error | null, at: this.props.at };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  static getDerivedStateFromProps(props: { at: string }, state: { at: string }) {
+    return props.at === state.at ? null : { error: null, at: props.at };
+  }
+  componentDidCatch(error: Error) {
+    if (error instanceof Redirect) return window.history.replaceState(null, "", error.href);
+    ((window as unknown as { __crash?: string[] }).__crash ??= []).push(`${this.props.at}: ${error.stack ?? error.message}`);
+  }
+  render() {
+    return this.state.error ? <main data-crash>{this.state.error.message}</main> : this.props.children;
+  }
+}
+
+function App() {
+  const pathname = usePathname();
+  return (
+    <MotionPreferences>
+      <Catch at={pathname}>
+        <AppGate>
+          <Catch at={pathname}>
+            <Suspense fallback={<p>Loading…</p>}>
+              <Page />
+            </Suspense>
+          </Catch>
+        </AppGate>
+      </Catch>
+    </MotionPreferences>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(<App />);

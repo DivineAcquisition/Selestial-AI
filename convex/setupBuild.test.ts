@@ -122,8 +122,8 @@ describe("Build my workspace", () => {
       recruiter: { lead: "activation:recruiter.role_draft", state: "ready" },
       // No upcoming jobs: the dispatch setup leads, and the coverage review waits, saying what starts it.
       dispatch: { lead: "activation:dispatch.readiness", state: "ready" },
-      // No customers: the follow-up setup leads, and the review says what it needs.
-      retention: { lead: "activation:retention.care_setup" },
+      // No customers: a private follow-up plan to review still leads, and the history review says what it needs.
+      retention: { lead: "activation:retention.follow_up_plan", state: "ready" },
     };
     const answers: Partial<Record<Priority, Record<string, string | string[]>>> = {
       sales: { "pricing.path": "assist", "inquiries.channels": ["email"] },

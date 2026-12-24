@@ -78,6 +78,7 @@ export function OverviewView({
   checklist,
   attention,
   objectives,
+  setup,
   footer,
   connected = false,
   recruiterOnly = false,
@@ -94,6 +95,8 @@ export function OverviewView({
   onSkip?: (decision: Decision, picked: PickedReason) => Promise<unknown>;
   approving?: string | null;
   approveError?: { id: string; message: string } | null;
+  /** The Owner's setup and first results (components/app/setup/checklist.tsx): under problems, above the day. */
+  setup?: React.ReactNode;
   /** Shown under the briefing: for an Owner fresh from setup, what is left (components/app/setup/checklist.tsx). */
   checklist?: React.ReactNode;
   /** Problems affecting the company's work and what Selestial is doing about them (components/app/issues). */
@@ -139,6 +142,9 @@ export function OverviewView({
 
       {/* Problems affecting the company's work come before everything else. */}
       {attention}
+
+      {/* For an Owner whose first agent work is waiting for them: before the day, because it is the reason they are here. */}
+      {setup}
 
       {/*
         The owner's order: what needs them, then today's work, in the leading column; the briefing and the agents'

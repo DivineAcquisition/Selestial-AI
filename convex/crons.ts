@@ -186,6 +186,8 @@ crons.daily("workflow tests: guardrails and endings", { hourUTC: 9, minuteUTC: 4
 
 // Activation: steps whose worker never reported back are retried or failed, running batches get their next
 // tick, and blocked first work is checked again. Each step is re-checked before it runs; nothing runs twice.
+// Company setup: a plan bought from setup whose confirmation never arrived is asked about again; a paid build whose worker vanished goes on.
+crons.interval("setup purchases reconcile with billing", { minutes: 5 }, internal.setup.sweepAttempts, {});
 crons.interval("activation recovers and resumes first work", { minutes: 5 }, internal.activation.sweep, {});
 crons.interval("Recruiter setup resumes prepared work", { minutes: 5 }, internal.recruiterOnboarding.sweep, {});
 crons.interval("business setup recovers interrupted preparation", { minutes: 5 }, internal.configure.sweep, {});

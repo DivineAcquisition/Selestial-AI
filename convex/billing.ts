@@ -35,6 +35,7 @@ import { planChangeEffects as effectsOfChange, planChangeWords } from "./lib/bil
 import { hostedKindOf, hostedKinds, hostedOffered, HOSTED_TTL_MS, planArrived, PRORATION_DRIFT_CENTS, readAnswer, targetPlanOf, termsChanged } from "./lib/billing/hosted";
 import { closesAt, hostedOnItsWay, pageOffered } from "./lib/billing/hostedPurchase";
 import { effectiveStatus, onboardingOf, onPlanSynced } from "./lib/recruiter/onboarding";
+import { settleSetupPurchase } from "./lib/setup/continue";
 import type { Projection } from "./lib/billing/projection";
 import { TASKS } from "./lib/billing/rateCards";
 import { AUTO_TOP_UP_BELOW, AUTO_TOP_UP_MAX_PER_MONTH, creditAutoTopUpWording, monthStart } from "./lib/billing/autoTopUp";
@@ -341,6 +342,9 @@ export const storeAccount = internalMutation({
     if (billingState().connected) await onFreePlanSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
     // A Recruiter purchase confirmed late (the Owner closed the tab, or the payment took time): its guided setup opens now.
     await onPlanSynced(ctx, args.companyId, now);
+    // A plan bought from company setup: the workspace the Owner asked for is built once, from here, whether or not their
+    // browser is still open (lib/setup/continue.ts). A plan bought anywhere else changes nothing in setup.
+    if (billingState().connected) await settleSetupPurchase(ctx, args.companyId, now);
     // Funds arrived (a purchase paid on Stripe's page, an automatic top-up): messages that waited are checked again and sent.
     if (projection.messaging && projection.messaging.remaining > 0) await ctx.scheduler.runAfter(0, internal.messagingBilling.releaseHeld, { companyId: args.companyId });
   },
@@ -1245,7 +1249,13 @@ export const runIntent = internalAction({
       return;
     }
     if (answer.kind === "replayed") {
-      if (!topUp) return answered("done");
+      if (!topUp) {
+        // The plan is Autumn's already: its record is read now, so the plan (and a setup that was waiting for it) doesn't
+        // wait for the webhook or the next check.
+        await answered("done");
+        await syncAccount(ctx, intent.companyId);
+        return;
+      }
       // Autumn already has this exact purchase from an earlier try whose answer was lost. Whether it was paid
       // is read from Autumn's record: the sync closes it as soon as its paid invoice is there.
       await answered("payment_needed", { problem: "Billing already has this purchase. It shows here as soon as the payment is confirmed." });

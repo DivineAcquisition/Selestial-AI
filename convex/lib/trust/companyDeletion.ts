@@ -652,6 +652,7 @@ export const COMPANY_TOMBSTONE_CLEARS = [
   "sales",
   "businessSettings",
   "settingsRevision",
+  "setupReviewHiddenAt",
   "controlsRevision",
   "setupKey",
   "createdBy",

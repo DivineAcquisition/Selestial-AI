@@ -14,7 +14,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AiFeatures } from "@/components/app/billing/ai-features";
 import { CardForm, CARD_SETUP_PARAM } from "@/components/app/billing/card-form";
 import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
-import { price } from "@/components/app/billing/checkout/format";
+import { methodName, price } from "@/components/app/billing/checkout/format";
 import { CardCheckNote, continueLabel, HostedProgress, NextStepNote, purchaseWords, useGoOnce } from "@/components/app/billing/checkout/hosted";
 import { DEFAULT_CARD_USES, OrderSummary, PaymentMethodRow, type SummaryRow } from "@/components/app/billing/checkout/parts";
 import { OpenPurchases, useCreditCheckout } from "@/components/app/billing/checkout/provider";
@@ -781,7 +781,11 @@ function PlanChangeEffects({ plan }: { plan: "essentials" | "operate" | "expand"
   );
 }
 
-export function IntentDialog({ intentId, onClose, openedByClick = true }: { intentId: Id<"billingIntents">; onClose: () => void; openedByClick?: boolean }) {
+/**
+ * `inline`: drawn as part of a page (setup) instead of a dialog, and a card is only ever entered on Stripe's own page,
+ * never in a form here. Everything else, the exact amounts, the agreement and the card check, is the same purchase.
+ */
+export function IntentDialog({ intentId, onClose, openedByClick = true, inline = false }: { intentId: Id<"billingIntents">; onClose: () => void; openedByClick?: boolean; inline?: boolean }) {
   const report = useReportFailure();
   const quietly = useQuietly();
   const { companyId } = useCompany();
@@ -827,7 +831,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   if (intent === null) return null;
   // Credits are bought in the credit checkout: the same purchase, its own dialog (components/app/billing/checkout).
   if (intent.kind === "top_up") return <TopUpCheckout intentId={intentId} onClose={onClose} />;
-  if (intent.checkout.hosted) return <HostedDialog intent={intent} offer={offer} busy={busy} error={error} onClose={close} onContinue={() => void run(async () => {
+  if (intent.checkout.hosted) return <HostedDialog intent={intent} inline={inline} offer={offer} busy={busy} error={error} onClose={close} onContinue={() => void run(async () => {
     if (intent.kind === "plan_change") await noteJourney({ companyId, journey: journeyArgs() }).catch((caught: unknown) => report(caught, "billing.journey"));
     setConfirmedHere(true);
     await confirm({ companyId, intentId, expectedTotalCents: intent.preview?.dueNowCents });
@@ -839,7 +843,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   const payLabel = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} · Pay ${dueNow}` : intent.kind === "plan_change" ? (preview && preview.dueNowCents > 0 ? `Confirm ${intent.change?.fromName ? "upgrade" : "purchase"} · ${dueNow}` : intent.cardCheckDisclosure ? "Verify card and start" : "Confirm change") : "Confirm and pay";
   const card = intent.card?.details && intent.card.status === "valid" ? intent.card.details : null;
   return (
-    <div role="dialog" aria-label={what} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
+    <div role={inline ? "region" : "dialog"} aria-label={what} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
       {purchase ? <p className="text-xs font-medium text-brand-600">Secure checkout</p> : null}
       <h3 className="text-base font-semibold text-strong">{what}</h3>
       {intent.stage === "previewing" || (intent.stage === "submitting" && !intent.problem) ? <p className="mt-1 text-sm text-muted-foreground">Asking billing…</p> : null}
@@ -848,7 +852,13 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
       {intent.stage === "card_needed" ? (
         <div className="mt-2 grid gap-2 text-sm">
           <p role="status" className="text-strong">{intent.problem}</p>
-          {changingCard === true ? (
+          {inline ? (
+            <div>
+              <Button size="sm" variant="primary" className="min-h-11 sm:min-h-8" loading={hostedCard.waiting} onClick={() => (intent.url ? window.location.assign(intent.url) : openHostedCard())}>
+                Add your card on Stripe
+              </Button>
+            </div>
+          ) : changingCard === true ? (
             <CardForm companyId={companyId} title="Add a card" onClose={() => setChangingCard(false)} onFallback={() => (intent.url ? window.location.assign(intent.url) : fallbackCard())} />
           ) : (
             <div className="flex flex-wrap items-center gap-2">
@@ -921,7 +931,20 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
             <p className="text-xs text-muted-foreground">Takes effect {preview.effectiveAt ? day(preview.effectiveAt) : "once the payment is confirmed"}.{preview.nextCycleCents !== null ? ` Then ${money(preview.nextCycleCents)} from ${day(preview.nextCycleAt)}.` : ""} Any sales tax is added on the invoice.</p>
           </div>
           {/* The method billing charges, and a new card only with agreement that it becomes the default (never silently). */}
-          {purchase && preview.dueNowCents > 0 ? <PaymentMethodRow companyId={companyId} method={intent.card} onFallback={fallbackCard} /> : null}
+          {purchase && preview.dueNowCents > 0 ? (
+            inline ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3.5 py-2.5">
+                <p className="min-w-0 text-strong">{card ? `Paid with ${methodName(card)}` : "You’ll enter your card on Stripe’s secure page next."}</p>
+                {card ? (
+                  <Button size="sm" variant="ghost" loading={hostedCard.waiting} onClick={openHostedCard}>
+                    Use a different card
+                  </Button>
+                ) : null}
+              </div>
+            ) : (
+              <PaymentMethodRow companyId={companyId} method={intent.card} onFallback={fallbackCard} />
+            )
+          ) : null}
           {intent.terms ? (
             <details className="mt-1 rounded-lg border border-border bg-[#f8f9fc] px-3 py-2 text-sm">
               <summary className="cursor-pointer font-medium text-strong focus-visible:outline-2 focus-visible:outline-[#6838ef]">What you&apos;re agreeing to</summary>
@@ -972,7 +995,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <PayInvoice invoiceId={intent.payInvoiceId} label={preview ? `Pay ${money(preview.dueNowCents)}` : "Pay now"} />
-              <Button size="sm" variant="ghost" onClick={() => setChangingCard("consent")}>
+              <Button size="sm" variant="ghost" loading={inline && hostedCard.waiting} onClick={() => (inline ? openHostedCard() : setChangingCard("consent"))}>
                 Use a different card
               </Button>
             </div>
@@ -1026,7 +1049,7 @@ type ShownIntent = NonNullable<ReturnType<typeof useQuery<typeof api.billing.int
  * Reviewing a plan or messaging funds that are paid on the provider's own page, and then where that purchase is. The
  * figures are Autumn's; the button says what the next page is, and nothing here charges anything.
  */
-function HostedDialog({ intent, offer, busy, error, onClose, onContinue }: { intent: ShownIntent; offer: React.ComponentProps<typeof EarlyOfferConfirmNote>["offer"]; busy: boolean; error: string | null; onClose: () => void; onContinue: () => void }) {
+function HostedDialog({ intent, inline, offer, busy, error, onClose, onContinue }: { intent: ShownIntent; inline: boolean; offer: React.ComponentProps<typeof EarlyOfferConfirmNote>["offer"]; busy: boolean; error: string | null; onClose: () => void; onContinue: () => void }) {
   const hosted = intent.checkout.hosted!;
   const preview = intent.preview;
   const plan = intent.kind === "plan_change";
@@ -1047,7 +1070,7 @@ function HostedDialog({ intent, offer, busy, error, onClose, onContinue }: { int
     if (plan) rows.push({ label: "Starts", value: preview.effectiveAt ? day(preview.effectiveAt) : intent.trialDays ? "When you confirm" : "When your payment is confirmed" });
   }
   return (
-    <div role="dialog" aria-label={title} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
+    <div role={inline ? "region" : "dialog"} aria-label={title} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
       <h3 className="font-heading text-lg leading-tight text-strong">{title}</h3>
       {intent.stage === "previewing" ? <p role="status" className="mt-1 text-sm text-muted-foreground">Getting your total…</p> : null}
       {reviewing ? (

@@ -13,11 +13,11 @@ import type { Choice, FactKey } from "./facts";
 import type { Priority } from "./schema";
 
 export const STAGES = [
-  { id: "outcome", label: "Choose an outcome" },
-  { id: "essentials", label: "Confirm essentials" },
-  { id: "context", label: "Add context" },
-  { id: "build", label: "Build your workspace" },
-  { id: "result", label: "Review your first result" },
+  { id: "outcome", label: "What you want help with" },
+  { id: "essentials", label: "Your company" },
+  { id: "context", label: "How it should work" },
+  { id: "build", label: "Review and activate" },
+  { id: "result", label: "First results" },
 ] as const;
 export type StageId = (typeof STAGES)[number]["id"];
 
@@ -36,15 +36,14 @@ export const PRIORITY_INFO: PriorityInfo[] = [
   { id: "sales", title: "Turn more inquiries into bookings", hint: "A quote or booking form, and answers to common customer questions.", agent: "sales", first: "Sales prepares your quote request or booking form and proposed answers to common questions." },
   { id: "dispatch", title: "Keep upcoming jobs covered", hint: "A coverage review of your real upcoming jobs and cleaners.", agent: "dispatch", first: "Dispatch reviews coverage for your upcoming jobs and names what is missing." },
   { id: "recruiter", title: "Find and onboard cleaners", hint: "A hiring role, application and screening questions.", agent: "recruiter", first: "Recruiter drafts your hiring role, application and screening questions." },
-  { id: "retention", title: "Keep customers coming back", hint: "Follow-up opportunities found in your customer history.", agent: "retention", first: "Retention reviews your customers and past visits for real follow-up opportunities." },
+  { id: "retention", title: "Keep customers coming back", hint: "Follow-up opportunities found in your customer history.", agent: "retention", first: "Retention drafts a follow-up plan and message for you to review, with real counts from your records." },
   { id: "pricing", title: "Set up services and pricing", hint: "Service drafts with your prices, or help working them out.", agent: null, first: "We prepare your service drafts, with your prices or clearly marked examples." },
   { id: "booking", title: "Launch my booking form", hint: "A booking form preview, and what it needs to go live.", agent: null, first: "We prepare a booking form preview and show exactly what it needs before it can be published." },
-  // The four outcomes added in December 2026 (lib/setup/outcomes.ts). Setup records them; their first draft is made in
-  // their own workspace, so `first` says exactly that and promises nothing setup doesn't prepare.
-  { id: "marketing", title: "Plan a campaign", hint: "A campaign brief and copy for one of your services.", agent: "marketing", first: "Marketing's campaign brief is started in Marketing. Nothing is launched or posted." },
-  { id: "prospector", title: "Find commercial clients", hint: "A commercial targeting strategy and an outreach preview.", agent: "prospector", first: "Prospector's targeting strategy is started in Prospector. No list is bought and nothing is sent." },
-  { id: "care", title: "Handle customer requests", hint: "Answers from your approved policies, and when to bring you in.", agent: "customer-care", first: "Care's answers are drafted in Care, from policies you approve. No refund is automatic." },
-  { id: "quality", title: "Check completed cleans", hint: "An inspection checklist for each service.", agent: "quality", first: "Quality's checklists are proposed in Quality › Standards for you to adjust. No job is marked approved." },
+  // The four outcomes added in December 2026 (lib/setup/outcomes.ts): `first` says exactly what their first task makes.
+  { id: "marketing", title: "Plan a campaign", hint: "A private campaign brief for one of your services.", agent: "marketing", first: "Marketing prepares a private campaign brief for one of your services. Nothing is launched or posted." },
+  { id: "prospector", title: "Find commercial clients", hint: "A commercial targeting strategy for you to confirm.", agent: "prospector", first: "Prospector drafts a commercial targeting strategy for you to confirm. No list is bought and nothing is sent." },
+  { id: "care", title: "Handle customer requests", hint: "Your policies checked, and the decisions only you can make.", agent: "customer-care", first: "Care checks your playbook and lists the policies only you can decide. No refund is automatic." },
+  { id: "quality", title: "Check completed cleans", hint: "A draft standard for a finished clean.", agent: "quality", first: "Quality drafts one company standard with a checklist for you to adjust. No job is marked approved." },
 ];
 
 /**
@@ -82,6 +81,8 @@ export type Question = {
   choices: Choice[];
   /** Can be left without stopping anything. */
   optional: boolean;
+  /** What waits while this is left for later, in the owner's words. Shown beside "Decide later". */
+  delays?: string;
   /** Saved as a confirmed company fact instead of a setup answer, so every agent reads it. */
   fact?: FactKey;
   placeholder?: string;
@@ -118,6 +119,39 @@ export const QUESTIONS: Question[] = [
     ],
     optional: false,
     answeredBy: (k) => (pricingPath(k.answers) ? "You answered this earlier." : k.records.activeServices > 0 ? "You already have a published service with prices." : null),
+  },
+  {
+    id: "services.cadence",
+    for: ["sales", "retention"],
+    title: "How often would you like customers to come back?",
+    why: "Your quote form, follow-up wording and follow-up timing are drafted for this schedule. Changing it later updates the drafts you haven't edited.",
+    kind: "single",
+    choices: [
+      { value: "weekly", label: "Every week" },
+      { value: "biweekly", label: "Every two weeks" },
+      { value: "monthly", label: "Every month" },
+      { value: "one_time", label: "Mostly one-time cleans" },
+    ],
+    optional: true,
+    delays: "Drafts stay neutral about how often you clean until you choose.",
+  },
+  {
+    id: "pricing.basis",
+    for: ["sales", "pricing", "booking"],
+    title: "How do you price a clean?",
+    why: "Only so your form asks for what your prices need. No price is worked out or shown from this.",
+    kind: "single",
+    choices: [
+      { value: "flat", label: "A flat price" },
+      { value: "hourly", label: "By the hour" },
+      { value: "bed_bath", label: "By bedrooms and bathrooms" },
+      { value: "square_foot", label: "By square footage" },
+      { value: "custom", label: "A mix, or my own way" },
+      { value: "quote_only", label: "I quote every job" },
+    ],
+    optional: true,
+    delays: "Customers ask for a quote, and your form asks general questions about the space.",
+    answeredBy: (k) => (k.records.activeServices > 0 ? "Your published service already says how it's priced." : has(k.answers["pricing.state"]) ? "You answered this earlier." : null),
   },
   {
     id: "inquiries.channels",
@@ -346,10 +380,39 @@ export const QUESTIONS: Question[] = [
     answeredBy: (k) => (k.records.customers > 0 ? `You already have ${k.records.customers === 1 ? "a customer" : `${k.records.customers} customers`} in Selestial.` : null),
   },
   {
+    id: "retention.lapse",
+    for: ["retention"],
+    title: "After how long without a visit should Retention suggest reaching out?",
+    why: "Sets when a past customer counts as lapsed in your follow-up plan. Nothing is sent from setup.",
+    kind: "single",
+    choices: [
+      { value: "30", label: "30 days" },
+      { value: "60", label: "60 days" },
+      { value: "90", label: "90 days" },
+      { value: "180", label: "6 months" },
+    ],
+    optional: true,
+    delays: "The plan is drafted with 60 days, marked for you to confirm.",
+  },
+  {
+    id: "retention.channels",
+    for: ["retention"],
+    title: "How may Retention reach past customers?",
+    why: "The plan is written for these. A channel still needs its own connection and permission before anything is sent.",
+    kind: "multi",
+    choices: [
+      { value: "text", label: "Text message" },
+      { value: "email", label: "Email" },
+      { value: "person", label: "I'll contact them myself" },
+    ],
+    optional: true,
+    delays: "The plan names no channel until you choose one.",
+  },
+  {
     id: "marketing.offer",
     for: ["marketing"],
     title: "Which service should a first campaign promote?",
-    why: "Marketing drafts a brief and copy for one service you already offer. Nothing is launched or posted.",
+    why: "Marketing starts a campaign brief for one service you already offer. Nothing is launched or posted.",
     kind: "text",
     choices: [],
     optional: true,
@@ -415,7 +478,7 @@ export const QUESTIONS: Question[] = [
     id: "quality.evidence",
     for: ["quality"],
     title: "What should a cleaner show when a clean is done?",
-    why: "Quality proposes a checklist for each service. Photos are only asked for if you choose them here.",
+    why: "Quality drafts your standard for a finished clean. Photos are only required if you choose them here.",
     kind: "single",
     choices: [
       { value: "checklist", label: "The completed checklist" },
@@ -567,13 +630,14 @@ export const CONNECTIONS: Connection[] = [
   { id: "google-ads", title: "Google Ads lead forms", does: "Read incoming customer inquiries from your ads.", href: "/app/settings/integrations", for: ["sales"] },
   { id: "quo", title: "Quo (formerly OpenPhone)", does: "Text through your own numbers instead of a new one.", href: "/app/settings/integrations/quo", for: ["dispatch", "sales", "retention", "recruiter"] },
   { id: "stripe", title: "Payments", does: "Collect customer payments and deposits.", href: "/app/finance/setup", for: ["booking", "sales"] },
+  { id: "texting", title: "Business texting", does: "Send texts from a registered number. Registering isn't approval: carriers take days to approve one.", href: "/app/texting", for: ["sales", "dispatch", "retention", "recruiter", "care"] },
   { id: "google-drive", title: "Google Drive", does: "Bring in price lists and documents you already keep.", href: "/app/settings/integrations", for: ["pricing", "booking"] },
 ];
 
-export function connectionsFor(primary: Priority | undefined | null, secondary: Priority[] = []): Connection[] {
+export function connectionsFor(primary: Priority | undefined | null, secondary: Priority[] = [], most = 3): Connection[] {
   if (!primary) return [];
   const chosen = [primary, ...secondary];
   return CONNECTIONS.filter((row) => row.for.some((value) => chosen.includes(value)))
     .sort((a, b) => Number(b.for.includes(primary)) - Number(a.for.includes(primary)))
-    .slice(0, 3);
+    .slice(0, most);
 }

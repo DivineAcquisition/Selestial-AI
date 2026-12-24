@@ -55,6 +55,7 @@ import { noteMilestone } from "./lib/setup/milestones";
 import { noticeInApp } from "./lib/activation/notices";
 import { pricingPath } from "./lib/setup/path";
 import type { WeeklyWindow } from "./lib/availability";
+import type { PlanCadence } from "./lib/retention/schema";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -83,6 +84,8 @@ export type Inputs = {
   /** ZIP codes or a distance circle: either limits where bookings are accepted. */
   coverageSet: boolean;
   hours: WeeklyWindow[];
+  /** How often the owner wants customers back, as they said in setup. Absent for companies that never said. */
+  cadence?: PlanCadence;
 };
 
 export async function inputsOf(ctx: Ctx, company: Doc<"companies">): Promise<Inputs> {
@@ -120,8 +123,11 @@ export async function inputsOf(ctx: Ctx, company: Doc<"companies">): Promise<Inp
     serviceAreas: business.serviceAreas,
     coverageSet: business.serviceAreas.length > 0 || business.radii.length > 0,
     hours: business.hours,
+    ...(isCadence(answer("services.cadence")) ? { cadence: answer("services.cadence") as PlanCadence } : {}),
   };
 }
+const isCadence = (value: string | null): value is PlanCadence => value === "weekly" || value === "biweekly" || value === "monthly";
+const EVERY: Record<PlanCadence, string> = { weekly: "every week", biweekly: "every two weeks", monthly: "every month" };
 
 /** Prices can be worked out from the owner's costs, and they don't quote every job by hand. */
 export function pricedFrom(inputs: Inputs): boolean {
@@ -136,7 +142,8 @@ export function inputsHash(kind: OutputKind, inputs: Inputs): string {
     kind === "services"
       ? { templates: inputs.templates, costs: inputs.costs, pricingState: inputs.pricingState }
       : kind === "booking"
-        ? { templates: inputs.templates, priced: pricedFrom(inputs), pricingState: inputs.pricingState }
+        ? // Read only once it was said, so forms prepared before this question existed aren't taken as out of date.
+          { templates: inputs.templates, priced: pricedFrom(inputs), pricingState: inputs.pricingState, ...(inputs.cadence ? { cadence: inputs.cadence } : {}) }
         : kind === "agreements"
           ? { templates: inputs.templates, have: inputs.agreementsHave }
           : { templates: inputs.templates };
@@ -544,6 +551,11 @@ async function buildBooking(ctx: Access, row: Doc<"configOutputs">, inputs: Inpu
     }
     def.behavior.mode = mode;
     def.behavior.paymentPolicyId = null;
+    // The schedule the owner asked for, in the words a customer reads. Never a price, a discount or a claim.
+    if (inputs.cadence && kind === "residential") {
+      def.content.requestTitle = `Ask for a clean ${EVERY[inputs.cadence]}.`;
+      def.content.requestBody = `Tell us about your place and we'll send a quote for a clean ${EVERY[inputs.cadence]}, or as often as suits you.`;
+    }
     const draft = normalizeDefinition(def);
     const generatedHash = sha256(canonical(draft));
     const name = KIND_LABELS[kind].label;

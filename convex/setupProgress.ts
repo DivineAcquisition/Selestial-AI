@@ -208,6 +208,8 @@ export const dismissChecklist = ownerMutation({
   handler: async (ctx) => {
     const setup = await setupOf(ctx, ctx.companyId);
     if (setup && setup.checklistDismissedAt === undefined) await ctx.db.patch(setup._id, { checklistDismissedAt: Date.now() });
+    // A company from before setup has no setup row, and hiding a card must not start one.
+    if (!setup && ctx.company.setupReviewHiddenAt === undefined) await ctx.db.patch(ctx.companyId, { setupReviewHiddenAt: Date.now() });
     return null;
   },
 });

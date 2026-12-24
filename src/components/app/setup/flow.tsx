@@ -1,46 +1,60 @@
 "use client";
 
 /**
- * Company setup: choose an outcome → confirm essentials → add relevant context → build the workspace →
- * review the first useful result. About three short decisions before anything is prepared; everything
- * else (full hours, ZIP codes, every agreement, every integration, every permission) can wait.
+ * Company setup: choose outcomes → confirm essentials → add what shapes the work → review and activate → first results.
+ * One decision per screen, and beside every screen the chosen agents with what each will prepare, then what each really
+ * did (team-panel.tsx, over the server's one read model). Everything else (full hours, ZIP codes, every agreement,
+ * every integration, every permission) can wait.
  *
  * Saving is the same on every screen (autosave.ts): edits save on their own after a pause and before every
  * move, "Saved" means the server has them, and another tab's newer save is never overwritten silently.
- * Leaving and coming back, a reload, or a trip to an integration resumes at the same stage.
+ * Leaving and coming back, a reload, the browser's Back button, or a trip to an integration resumes at the same stage.
+ *
+ * A plan bought here is followed on the server (setup.purchase, setup.continueBuild): the page only shows where it is.
+ * Closing the tab after paying loses nothing, and no reload, second tab or return from checkout can build twice.
  */
 import { useMutation, useQuery } from "convex/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { AgentAvatar } from "@/components/app/agent";
+import { PaymentReturn } from "@/components/app/billing/payment-return";
+import { useConfirmationPolling } from "@/components/app/billing/use-billing-refresh";
 import { useCompany } from "@/components/app/company";
-import { FormError, messageOf, useRun } from "@/components/app/form";
+import { messageOf, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Rocket, Sparkles } from "@/components/icons";
+import { IntentDialog } from "@/components/app/settings/billing";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Rocket } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { dropFirstRequest, readFirstRequest } from "@/lib/app/first-request";
 import { localDraftKey } from "@/lib/app/local-drafts";
 import { LANDING_PATH } from "@/lib/app/navigation";
-import { timeZoneLabel, timeZoneOptions } from "@/lib/app/timezones";
 import { useQuietly, useReportFailure } from "@/lib/app/report-failure";
+import { timeZoneLabel, timeZoneOptions } from "@/lib/app/timezones";
 import { cn } from "@/lib/utils";
 
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import { CATEGORY_CHOICES } from "../../../../convex/lib/setup/facts";
-import { PRIORITY_INFO, STAGES, type StageId } from "../../../../convex/lib/setup/path";
 import { OUTCOMES, outcomeOf } from "../../../../convex/lib/setup/outcomes";
+import { STAGES, type StageId } from "../../../../convex/lib/setup/path";
 import { safeSetupPath } from "../../../../convex/lib/setup/routes";
 import type { Priority } from "../../../../convex/lib/setup/schema";
 import { STATUS_WORDS, useAutosave, type Patch } from "./autosave";
-import { compareRows } from "./compare";
+import { Autonomy } from "./autonomy";
 import { ResultPanel } from "./build-panel";
-import { BuildStep, ContextStep, contextBlocked, contextNeeded, EssentialsStep, OutcomeStep, PlanStep, StepHeading, TeamPreviewPanel, type Form } from "./steps";
-import { PaymentReturn } from "@/components/app/billing/payment-return";
-import { IntentDialog } from "@/components/app/settings/billing";
-import { useConfirmationPolling } from "@/components/app/billing/use-billing-refresh";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { dropFirstRequest, readFirstRequest } from "@/lib/app/first-request";
+import { compareRows } from "./compare";
+import { Connections } from "./connections";
+import { ExistingCompany } from "./existing";
+import { FinishSetup, UpdateNotice } from "./finish";
+import { PlanReview, type PlanOption } from "./plan-review";
+import { PENDING, PurchaseStatus } from "./purchase";
+import { TeamResults } from "./results";
+import { SelectionPreview } from "./selection-preview";
+import { avatarOf, type Outcome, type Overview } from "./status-parts";
+import { ContextStep, contextBlocked, contextNeeded, EssentialsStep, OutcomeStep, StepHeading, type Form } from "./steps";
+import { TeamPanel } from "./team-panel";
 
 type View = FunctionReturnType<typeof api.setup.state>;
 type Setup = NonNullable<View["setup"]>;
@@ -49,9 +63,9 @@ type Value = string | string[];
 export function SetupScreen() {
   const { companyId } = useCompany();
   const view = useQuery(api.setup.state, { companyId });
+  const existing = useQuery(api.setupStatus.overview, view?.canEdit && !view.setup ? { companyId } : "skip");
   const begin = useMutation(api.setup.begin);
   const beginning = useRun();
-  const [version, setVersion] = useState(0);
   if (view === undefined) {
     return (
       <div className="mx-auto grid min-h-dvh max-w-5xl content-start gap-4 p-6" aria-busy="true" aria-label="Loading your setup">
@@ -60,28 +74,18 @@ export function SetupScreen() {
       </div>
     );
   }
-  if (!view.canEdit) return <Message title="Setup is the Owner's" body="Your company's Owner sets this up. You can start working in the workspace now." />;
-  if (!view.setup) {
-    return (
-      <Message title="Your company is already working in Selestial" body="Setup is optional for you. Going through it lets you confirm what Selestial knows about your company and choose what it helps with first. Nothing you have is changed, and no permission is reset.">
-        <Button variant="primary" loading={beginning.busy} onClick={() => void beginning.run(() => begin({ companyId }))}>
-          Go through setup
-        </Button>
-        <FormError message={beginning.error} />
-      </Message>
-    );
-  }
-  return <Flow key={version} view={view} setup={view.setup} onReload={() => setVersion((value) => value + 1)} />;
+  if (!view.canEdit) return <OwnersOnly />;
+  if (!view.setup) return <ExistingCompany status={existing} busy={beginning.busy} error={beginning.error} onBegin={() => void beginning.run(() => begin({ companyId }))} />;
+  return <Flow view={view} setup={view.setup} />;
 }
 
-function Message({ title, body, children }: { title: string; body: string; children?: React.ReactNode }) {
+function OwnersOnly() {
   const router = useRouter();
   return (
     <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-4 p-6 text-center">
-      <h1 className="font-display text-2xl font-semibold text-strong">{title}</h1>
-      <p className="text-sm text-muted-foreground">{body}</p>
-      <div className="flex justify-center gap-2">
-        {children}
+      <h1 className="font-display text-2xl font-semibold text-strong">Setup is the Owner&apos;s</h1>
+      <p className="text-sm text-muted-foreground">Your company&apos;s Owner sets this up. You can start working in the workspace now.</p>
+      <div className="flex justify-center">
         <Button variant="outline" onClick={() => router.push(LANDING_PATH)}>
           Open workspace
         </Button>
@@ -98,6 +102,7 @@ function fromServer(view: View, setup: Setup): Form {
   return {
     priority: setup.priority,
     secondary: setup.secondary,
+    deferred: setup.deferred,
     answers: setup.answers,
     facts: Object.fromEntries(Object.entries(view.facts).filter(([, row]) => row.state === "confirmed").map(([key, row]) => [key, row.value])),
     name: view.company.name,
@@ -112,6 +117,7 @@ function apply(form: Form, patch: Patch): Form {
     ...form,
     ...(patch.priority !== undefined ? { priority: patch.priority as Priority } : {}),
     ...(patch.secondary !== undefined ? { secondary: patch.secondary as Priority[] } : {}),
+    ...(patch.deferred !== undefined ? { deferred: patch.deferred as Priority[] } : {}),
     ...(patch.methods !== undefined ? { methods: patch.methods } : {}),
     ...(patch.firstRequest !== undefined ? { firstRequest: patch.firstRequest } : {}),
     answers: { ...form.answers, ...patch.answers },
@@ -122,8 +128,13 @@ function apply(form: Form, patch: Patch): Form {
 }
 
 const ORDER: StageId[] = STAGES.map((stage) => stage.id);
+const stepInUrl = (): StageId | null => {
+  const asked = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("step");
+  return asked && (ORDER as string[]).includes(asked) ? (asked as StageId) : null;
+};
+const urlFor = (step: StageId) => `${window.location.pathname}?step=${step}`;
 
-function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: () => void }) {
+function Flow({ view, setup }: { view: View; setup: Setup }) {
   const report = useReportFailure();
   const quietly = useQuietly();
   const { companyId, userId } = useCompany();
@@ -134,38 +145,34 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
   const enter = useMutation(api.setup.enter);
   const resume = useMutation(api.setup.resume);
   const handoff = useMutation(api.setup.handoff);
-  const questions = useQuery(api.setup.questions, { companyId });
-  const status = useQuery(api.setup.buildStatus, { companyId });
-  const teamPreview = useQuery(api.setup.preview, { companyId });
+  const opened = useMutation(api.setup.opened);
   const openPreview = useMutation(api.setup.openPreview);
   const startPlan = useMutation(api.setup.startPlan);
-  const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(null);
-  // Back from a payment page: the return proves nothing, so setup waits for billing to confirm, then builds once.
-  const [returnedFromCheckout] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("checkout") === "returned");
-  // The purchase it came back for, kept before the address is tidied: a payment page left open is resumed from here.
-  const [returnedPurchase] = useState(() => {
-    const id = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("purchase");
-    return id && /^[a-z0-9]{10,64}$/i.test(id) ? id : null;
-  });
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("checkout") !== "returned") return;
-    for (const key of ["checkout", "billing", "purchase", "company"]) params.delete(key);
-    const rest = params.toString();
-    window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
-  }, []);
-  const confirming = useConfirmationPolling(companyId, returnedFromCheckout && teamPreview?.ready === false);
+  const cancelPlan = useMutation(api.setup.cancelPlan);
+  const questions = useQuery(api.setup.questions, { companyId });
+  const overview = useQuery(api.setupStatus.overview, { companyId });
+  const preview = useQuery(api.setup.preview, { companyId });
+  const review = useQuery(api.setup.planReview, { companyId });
+  const purchase = useQuery(api.setup.purchase, { companyId });
+  const proposal = useQuery(api.setup.proposal, { companyId });
 
   // A link can open a stage directly ("Return to setup", Home); otherwise setup resumes where it was.
   const [stepId, setStepId] = useState<StageId>(() => {
-    const asked = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("step");
-    const wanted = asked && (ORDER as string[]).includes(asked) ? (asked as StageId) : setup.step;
+    const wanted = stepInUrl() ?? setup.step;
     return wanted === "result" && !setup.built ? "build" : wanted;
   });
+  // Back from a payment page. The return itself proves nothing: it only means billing is worth asking now.
+  const [returned] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("checkout") === "returned");
+  // The purchase it came back for: a payment page left open is resumed from here, and one just paid isn't called unpaid.
+  const [returnedPurchase] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("purchase")));
+  // The address always names the stage on screen, so a reload, a bookmark and Back all agree with it.
+  useEffect(() => {
+    if (stepInUrl() !== stepId || new URLSearchParams(window.location.search).has("checkout")) window.history.replaceState(null, "", urlFor(stepId));
+  }, [stepId]);
 
   const save = useCallback(
     (input: Patch & { expectedRevision: number; step: string; skip?: string; confirmContext?: boolean }) =>
-      saveSetup({ companyId, ...input, priority: input.priority as Priority | undefined, secondary: input.secondary as Priority[] | undefined, methods: input.methods as ("website" | "connect" | "manual")[] | undefined }),
+      saveSetup({ companyId, ...input, priority: input.priority as Priority | undefined, secondary: input.secondary as Priority[] | undefined, deferred: input.deferred as Priority[] | undefined, methods: input.methods as ("website" | "connect" | "manual")[] | undefined }),
     [saveSetup, companyId],
   );
   // Unsaved edits: a local copy per person and company, and a server draft when a save fails or meets a newer version.
@@ -180,22 +187,27 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
     }),
     [savedDraft, keepDraftMutation, clearDraftMutation, companyId],
   );
-  const restoreForm = useRef<((patch: Patch) => void) | null>(null);
-  const onRestore = useCallback((patch: Patch) => restoreForm.current?.(patch), []);
-  const autosave = useAutosave({ storageKey: localDraftKey("setup", userId, companyId), legacyKey: `selestial.setup.pending.${companyId}`, serverRevision: setup.revision, step: stepId, save, onExternal: onReload, draft, onRestore });
+  // The newest answers from the server, for when another tab, or the build after a payment, saved while this was open.
+  const latest = useRef({ view, setup });
+  useEffect(() => {
+    latest.current = { view, setup };
+  }, [view, setup]);
+  const formFrom = useRef<{ patch: (patch: Patch) => void; server: () => void } | null>(null);
+  const onRestore = useCallback((patch: Patch) => formFrom.current?.patch(patch), []);
+  const onExternal = useCallback(() => formFrom.current?.server(), []);
+  const autosave = useAutosave({ storageKey: localDraftKey("setup", userId, companyId), legacyKey: `selestial.setup.pending.${companyId}`, serverRevision: setup.revision, step: stepId, save, onExternal, draft, onRestore });
   // One outcome on the plan (Recruiter only): it is the outcome. It is chosen for the owner in the form and
   // saved with the next move, like any choice; a different one saved before the plan was known is replaced.
   const onlyOutcome = view.scope.outcomes.length === 1 ? view.scope.outcomes[0] : null;
   const outcomePatch: Patch | undefined = onlyOutcome && setup.priority !== onlyOutcome ? { priority: onlyOutcome } : undefined;
   const [form, setForm] = useState<Form>(() => apply(apply(fromServer(view, setup), autosave.pending), outcomePatch ?? {}));
   useEffect(() => {
-    restoreForm.current = (patch) => setForm((current) => apply(current, patch));
+    formFrom.current = { patch: (patch) => setForm((current) => apply(current, patch)), server: () => setForm(fromServer(latest.current.view, latest.current.setup)) };
   }, []);
   const conflictRows = useMemo(() => (autosave.status === "conflict" ? compareRows(autosave.pending, fromServer(view, setup)) : []), [autosave.status, autosave.pending, view, setup]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [previewOpen, setPreviewOpen] = useState(false);
   const zones = useMemo(() => new Set(timeZoneOptions(view.company.timezone).map((row) => row.id)), [view.company.timezone]);
 
   const update = useCallback(
@@ -236,7 +248,7 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
   useEffect(() => {
     const root = document.documentElement;
     const before = root.style.scrollPaddingBottom;
-    root.style.scrollPaddingBottom = "7rem";
+    root.style.scrollPaddingBottom = "8rem";
     return () => {
       root.style.scrollPaddingBottom = before;
     };
@@ -254,61 +266,81 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
   }, [stepId]);
 
   // The preview is recorded once per revision of the answers when the Owner reaches it (setup.openPreview).
+  const built = setup.built !== null;
   const previewSeen = useRef<number | null>(null);
+  const hasPreview = Boolean(preview);
   useEffect(() => {
-    if (stepId !== "build" || status?.started || !teamPreview || previewSeen.current === setup.revision) return;
+    if (stepId !== "build" || built || !hasPreview || previewSeen.current === setup.revision) return;
     previewSeen.current = setup.revision;
     quietly(openPreview({ companyId }), "setup.openPreview");
-  }, [stepId, status?.started, teamPreview, setup.revision, openPreview, companyId, quietly]);
+  }, [stepId, built, hasPreview, setup.revision, openPreview, companyId, quietly]);
+
+  // ── The plan ─────────────────────────────────────────────────────────────────────────────────────
+  const pending = purchase ? PENDING.includes(purchase.state) : false;
+  const confirming = useConfirmationPolling(companyId, purchase?.state === "checking" || purchase?.state === "confirming" || (returned && (purchase?.state === "payment" || purchase?.state === "card")));
+  // The server built it after the payment: the results open by themselves, once, wherever the page was when it happened.
+  const [seenPurchase, setSeenPurchase] = useState(purchase?.state);
+  if (purchase?.state !== seenPurchase) {
+    setSeenPurchase(purchase?.state);
+    if (purchase?.state === "built" && stepId === "build" && (seenPurchase !== undefined || returned)) setStepId("result");
+  }
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  // Closed here, but still on its way: it folds to one line with a way back to it, and is never just hidden.
+  const [folded, setFolded] = useState<string | null>(null);
+  // Only the Owner can act on these, so the purchase itself is open on the review stage; anything else is just shown.
+  const theirs = purchase && purchase.intentId !== dismissed && purchase.intentId !== folded && (purchase.state === "review" || purchase.state === "card" || purchase.state === "payment" || purchase.approval || (purchase.hosted && purchase.state === "checking")) ? purchase : null;
+
+  // Back from a payment page: where that purchase stands is what they came back to see, so it is on screen.
+  const cameBackTo = returned && theirs !== null && theirs.intentId === returnedPurchase;
+  useEffect(() => {
+    if (cameBackTo) document.getElementById("plan-step")?.scrollIntoView({ block: "center" });
+  }, [cameBackTo]);
 
   const records = questions?.records ?? null;
   const index = ORDER.indexOf(stepId);
-  const info = PRIORITY_INFO.find((item) => item.id === form.priority);
-  const built = status?.started === true;
+  const hasService = Boolean(view.prepared.service);
+  const needsContext = contextNeeded(form.priority, form, records, hasService);
+  const needsPlan = review?.needsPlan === true;
+  const option = review?.options.find((row) => row.recommended) ?? null;
+  const settled = autosave.status === "saved";
 
-  async function go(to: StageId, extra: { skip?: string; confirmContext?: boolean } = {}): Promise<boolean> {
+  async function move(to: StageId, extra: { skip?: string; confirmContext?: boolean } = {}): Promise<boolean> {
     setError(null);
     const ok = await autosave.flush({ step: to, ...extra, ...(outcomePatch ? { patch: outcomePatch } : {}) });
     if (ok) setStepId(to);
     return ok;
   }
-
-  // After a plan started from setup is verified, the build runs once by itself (a second tab finds it built).
-  const activatedKey = `selestial:setup-activated:${companyId}`;
-  const autoBuilt = useRef(false);
+  async function go(to: StageId, extra: { skip?: string; confirmContext?: boolean } = {}): Promise<boolean> {
+    if (to === stepId) return true;
+    if (!(await move(to, extra))) return false;
+    if (stepInUrl() !== to) window.history.pushState(null, "", urlFor(to));
+    return true;
+  }
+  // The browser's Back and Forward are moves like any other: saved first, and refused only where a save is refused.
+  const onPop = useRef<() => void>(() => undefined);
   useEffect(() => {
-    if (autoBuilt.current || status === undefined || status?.started || teamPreview?.ready !== true) return;
-    let pending = false;
-    try {
-      pending = window.sessionStorage.getItem(activatedKey) !== null;
-    } catch {
-      pending = returnedFromCheckout;
-    }
-    if (!pending && !returnedFromCheckout) return;
-    autoBuilt.current = true;
-    try {
-      window.sessionStorage.removeItem(activatedKey);
-    } catch {
-      // Nothing to clear.
-    }
-    void startBuild();
-    // startBuild is stable enough for a one-time call; the ref keeps it to one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, teamPreview?.ready, returnedFromCheckout, activatedKey]);
+    onPop.current = () => {
+      const asked = stepInUrl();
+      const to = asked === "result" && !built ? "build" : asked;
+      if (!to || to === stepId) return;
+      void move(to).then((ok) => {
+        if (!ok) window.history.pushState(null, "", urlFor(stepId));
+      });
+    };
+  });
+  useEffect(() => {
+    const listener = () => onPop.current();
+    window.addEventListener("popstate", listener);
+    return () => window.removeEventListener("popstate", listener);
+  }, []);
 
-  async function activate() {
+  /** Runs one thing at a time, and says what went wrong in place. */
+  async function act(run: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      if (!(await autosave.flush({ step: "build", confirmContext: true }))) return;
-      const id = await startPlan({ companyId });
-      try {
-        window.sessionStorage.setItem(activatedKey, String(Date.now()));
-      } catch {
-        // Without storage, the return from checkout still builds once (?checkout=returned).
-      }
-      setIntentId(id);
+      await run();
     } catch (caught) {
       setError(messageOf(caught));
     } finally {
@@ -316,66 +348,73 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
     }
   }
 
-  async function startBuild() {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
+  /** Opens the purchase for a plan. One that leaves something out sets those aside first, because the Owner pressed exactly that. */
+  const choosePlan = (chosen: PlanOption) =>
+    act(async () => {
+      const patch: Patch | undefined = chosen.leavesOut.length ? { deferred: [...new Set([...form.deferred, ...form.secondary.filter((value) => chosen.leavesOut.includes(outcomeOf(value)))])] } : undefined;
+      if (patch) setForm((current) => apply(current, patch));
+      if (!(await autosave.flush({ step: "build", confirmContext: true, ...(patch ? { patch } : {}) }))) return;
+      setDismissed(null);
+      setFolded(null);
+      await startPlan({ companyId, plan: chosen.plan, expectedRevision: autosave.revision() });
+      document.getElementById("plan-step")?.scrollIntoView({ block: "nearest" });
+    });
+
+  const startBuild = () =>
+    act(async () => {
       if (!(await autosave.flush({ step: "build", confirmContext: true }))) return;
-      const result = await build({ companyId });
+      const result = await build({ companyId, expectedRevision: autosave.revision() });
       autosave.adopt(result.revision);
       setStepId("result");
-    } catch (caught) {
-      setError(messageOf(caught));
-    } finally {
-      setBusy(false);
-    }
-  }
+      if (stepInUrl() !== "result") window.history.pushState(null, "", urlFor("result"));
+    });
 
   /** Leaves setup for a page it allows (an import, a connection, a draft): saved first, and remembered for "Return to setup". */
-  async function leaveTo(href: string) {
+  async function leaveTo(href: string, key?: string) {
     const safe = safeSetupPath(href);
-    if (!safe) return;
+    if (!safe) {
+      setError("That page opens from your workspace. Press “Save and exit” to go there; your setup stays as it is.");
+      return;
+    }
     if (!(await autosave.flush())) return;
+    if (key) quietly(opened({ companyId, key }), "setup.opened");
     await handoff({ companyId, href: safe, phase: "started" }).catch((caught: unknown) => report(caught, "setup.handoff"));
     router.push(safe);
   }
 
-  async function exitNow() {
-    setBusy(true);
-    try {
+  const leaveWith = (run: () => Promise<unknown>) =>
+    act(async () => {
       if (!(await autosave.flush())) {
         setLeaving(false);
         return;
       }
-      await exit({ companyId });
+      await run();
       router.push(LANDING_PATH);
-    } catch (caught) {
-      setError(messageOf(caught));
-      setLeaving(false);
-    } finally {
-      setBusy(false);
-    }
-  }
+    });
 
-  async function openWorkspace() {
-    setBusy(true);
-    try {
-      if (!(await autosave.flush())) return;
-      await enter({ companyId });
-      router.push(LANDING_PATH);
-    } catch (caught) {
-      setError(messageOf(caught));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const setAside = (outcome: string, aside: boolean) => {
+    const rest = form.deferred.filter((value) => outcomeOf(value) !== outcome);
+    update({ deferred: aside ? [...rest, ...form.secondary.filter((value) => outcomeOf(value) === outcome)] : rest });
+  };
+  /** Taking up something set aside after the build: saved, then added, or its plan shown when it needs one. */
+  const takeUp = (row: Outcome) =>
+    act(async () => {
+      const patch: Patch = { deferred: form.deferred.filter((value) => outcomeOf(value) !== row.id) };
+      setForm((current) => apply(current, patch));
+      if (!(await autosave.flush({ patch }))) return;
+      if (row.access.state !== "included") {
+        await go("build");
+        return;
+      }
+      const result = await build({ companyId, expectedRevision: autosave.revision() });
+      autosave.adopt(result.revision);
+    });
 
   const blocked =
     stepId === "outcome"
       ? form.priority
         ? null
-        : "Choose what Selestial should help with first."
+        : "Choose at least one."
       : stepId === "essentials"
         ? !form.name.trim()
           ? "Your company needs a name."
@@ -390,21 +429,50 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
           ? contextBlocked(form.priority, form, records)
           : null;
 
-  // "Set up the rest later": only the main focus goes on; the other outcomes are cleared here and can be chosen again.
-  const later = () => {
-    update({ secondary: [] });
-    return go("essentials");
-  };
   const next = (): Promise<boolean> | void => {
     if (stepId === "outcome") return go("essentials");
-    if (stepId === "essentials") return contextNeeded(form.priority, form, records, Boolean(view.prepared.service)) ? go("context") : go(built ? "result" : "build", { skip: "context" });
-    if (stepId === "context") return go(built ? "result" : "build");
-    if (stepId === "build") return built ? go("result") : void startBuild();
+    if (stepId === "essentials") return needsContext ? go("context") : go("build", { skip: "context" });
+    if (stepId === "context") return go("build");
   };
-  const previous = stepId === "result" ? "context" : stepId === "build" ? (contextNeeded(form.priority, form, records, Boolean(view.prepared.service)) ? "context" : "essentials") : index > 0 ? ORDER[index - 1] : null;
+  const previous = stepId === "result" ? "build" : index > 0 ? ORDER[index - 1] : null;
 
+  const planned = Object.fromEntries((preview?.selections ?? []).map((row) => [row.outcome, row.makes]));
   const summary = <Summary form={form} />;
-  const wide = stepId === "result" || stepId === "build";
+  const team = (announce: boolean) => (
+    <TeamPanel status={overview} planned={planned} onOpen={(href, key) => void leaveTo(href, key)} announce={announce}>
+      <details className="rounded-xl bg-muted/40 text-sm">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-3 font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+          What Selestial knows so far
+          <ChevronDown className="ml-auto size-4 text-muted-foreground" aria-hidden />
+        </summary>
+        <div className="px-3 pb-3">{summary}</div>
+      </details>
+    </TeamPanel>
+  );
+  const purchaseStatus =
+    purchase && purchase.intentId !== dismissed && purchase !== (stepId === "build" ? theirs : null) ? (
+      <PurchaseStatus
+        purchase={purchase}
+        checking={confirming.checking}
+        exhausted={confirming.exhausted}
+        problem={confirming.problem}
+        busy={busy}
+        onCheck={() => void confirming.checkNow()}
+        onBuild={() => void startBuild()}
+        onOpen={() => {
+          setFolded(null);
+          if (stepId !== "build") void go("build");
+        }}
+        onReview={() => void go("build").then(() => (option ? choosePlan(option) : undefined))}
+        onDismiss={() => {
+          setDismissed(purchase.intentId);
+          quietly(cancelPlan({ companyId, intentId: purchase.intentId }), "setup.cancelPlan");
+        }}
+      />
+    ) : null;
+  const outdated = overview?.outdated === true;
+  const missing = (overview?.outcomes ?? []).some((row) => row.chosen && row.stage === "planned");
+  const chosenAgents = (overview?.outcomes ?? []).filter((row) => row.chosen && row.stage !== "deferred");
 
   return (
     // The same lavender page as sign-in and sign-up (globals.css .auth-page), so the first screens after sign-up match.
@@ -426,10 +494,10 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
               );
             })}
           </ol>
-          <p className={cn("ml-auto text-xs", autosave.status === "failed" || autosave.status === "conflict" ? "font-medium text-destructive-foreground" : "text-muted-foreground")} role="status" aria-live="polite">
-            {STATUS_WORDS[autosave.status]}
+          <p className={cn("ml-auto text-xs", autosave.shown === "failed" || autosave.shown === "conflict" || autosave.shown === "offline" ? "font-medium text-destructive-foreground" : "text-muted-foreground")} role="status" aria-live="polite" data-save={autosave.shown}>
+            {STATUS_WORDS[autosave.shown]}
           </p>
-          <Button variant="ghost" size="sm" onClick={() => setLeaving(true)}>
+          <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" onClick={() => setLeaving(true)}>
             Save and exit
           </Button>
         </div>
@@ -443,33 +511,38 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
         </div>
       </header>
 
-      {autosave.status === "conflict" || autosave.status === "failed" ? (
+      {autosave.shown === "conflict" || autosave.shown === "failed" || autosave.shown === "offline" ? (
         <div className="border-b border-destructive/20 bg-destructive/5" role="alert">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-2.5 text-sm sm:px-6">
-            <p className="min-w-0 flex-1 text-strong">
-              {autosave.status === "conflict" ? "Setup was changed in another tab or on another device. Your edits here are kept until you choose." : `Your latest changes aren't saved yet${autosave.error ? ` (${autosave.error})` : ""}. ${autosave.backup === "account" ? "They're kept in your account and on this device." : "They're kept on this device."}`}
+            <p className="min-w-0 flex-1 basis-60 text-strong">
+              {autosave.shown === "conflict"
+                ? "Setup was changed in another tab or on another device. Your edits here are kept until you choose."
+                : autosave.shown === "offline"
+                  ? "You’re offline. Your edits are kept on this device and save when you’re back."
+                  : `Your latest changes aren't saved yet${autosave.error ? ` (${autosave.error})` : ""}. ${autosave.backup === "account" ? "They're kept in your account and on this device." : "They're kept on this device."}`}
             </p>
-            {autosave.status === "conflict" ? (
+            {autosave.shown === "conflict" ? (
               <>
                 <Button
                   variant="outline"
                   size="sm"
+                  className="min-h-11 sm:min-h-8"
                   onClick={() => {
                     autosave.discard();
-                    onReload();
+                    setForm(fromServer(view, setup));
                   }}
                 >
                   Load the latest
                 </Button>
-                <Button variant="primary" size="sm" onClick={() => void autosave.keepMine()}>
+                <Button variant="primary" size="sm" className="min-h-11 sm:min-h-8" onClick={() => void autosave.keepMine()}>
                   Keep my changes
                 </Button>
               </>
-            ) : (
-              <Button variant="primary" size="sm" onClick={() => void autosave.flush()}>
-                Try again
+            ) : autosave.shown === "failed" ? (
+              <Button variant="primary" size="sm" className="min-h-11 sm:min-h-8" onClick={() => void autosave.flush()}>
+                Retry
               </Button>
-            )}
+            ) : null}
           </div>
           {conflictRows.length ? (
             <details className="mx-auto max-w-6xl px-4 pb-3 text-sm sm:px-6">
@@ -497,37 +570,77 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
         </div>
       ) : null}
 
-      <div className={cn("mx-auto grid w-full flex-1 gap-6 px-4 py-6 pb-28 sm:px-6", wide ? "max-w-3xl" : "max-w-6xl lg:grid-cols-[minmax(0,1fr)_20rem]")}>
-        <main className="min-w-0" aria-labelledby="step-heading">
-          <div className="grid gap-5 rounded-2xl border border-border bg-white p-5 shadow-[0_1px_2px_rgba(33,26,53,0.04)] sm:p-7">
-            {stepId === "outcome" ? <OutcomeStep form={form} update={update} access={view.scope.access} onLater={() => void later()} /> : null}
+      <div className="mx-auto grid w-full max-w-6xl flex-1 content-start gap-6 px-4 py-6 pb-36 sm:px-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <main className="grid min-w-0 content-start gap-4" aria-labelledby="step-heading">
+          {/* On the review stage it is where the plan is, so it changes where the Owner pressed; elsewhere it leads. */}
+          {stepId !== "build" ? purchaseStatus : null}
+          <div className="grid gap-5 rounded-2xl border border-border bg-white p-4 shadow-[0_1px_2px_rgba(33,26,53,0.04)] sm:p-7">
+            {stepId === "outcome" ? <OutcomeStep form={form} update={update} access={view.scope.access} proposal={proposal} onLater={() => { update({ deferred: form.secondary }); void go("essentials"); }} /> : null}
             {stepId === "essentials" ? <EssentialsStep view={view} form={form} update={update} /> : null}
             {stepId === "context" ? <ContextStep view={view} form={form} update={update} records={records} onLeave={(href) => void leaveTo(href)} /> : null}
             {stepId === "build" && form.priority ? (
-              status?.started ? (
-                <>
-                  <StepHeading id="step-heading" eyebrow="Step 4 · Build" title="Your workspace is built" lead={status.outdated ? "Your answers changed since it was built. Update it to refresh the drafts you haven't edited; anything you changed is kept." : "Everything is running or ready. See your first result."} />
-                  {status.outdated ? (
-                    <Button variant="outline" className="justify-self-start" loading={busy} onClick={() => void startBuild()}>
-                      Update my workspace
-                    </Button>
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  <TeamPreviewPanel preview={teamPreview} onEdit={() => void go(contextNeeded(form.priority, form, records, Boolean(view.prepared.service)) ? "context" : "essentials")} />
-                  {returnedFromCheckout && returnedPurchase && !teamPreview?.ready ? <PaymentReturn purchase={returnedPurchase} /> : null}
-                  {teamPreview?.activate && !teamPreview.ready ? <PlanStep plan={teamPreview.activate} returning={returnedFromCheckout && !confirming.exhausted} /> : null}
-                  {teamPreview?.activate && !teamPreview.ready ? null : <BuildStep preview={status && !status.started ? status : undefined} outcome={form.priority} />}
-                </>
-              )
+              <>
+                <StepHeading
+                  id="step-heading"
+                  eyebrow={`Step 4 · ${STAGES[3].label}`}
+                  title={built ? "Review your changes" : "Review your workspace"}
+                  lead={built ? "This is what your team makes from your answers now. Updating refreshes only the drafts you haven’t edited." : needsPlan ? "Here’s what your team can prepare from what you told us. Check it, then choose the plan that covers it." : "Here’s what your team will prepare from what you told us. Check it, then build."}
+                />
+                <SelectionPreview preview={preview} stale={!settled || (preview != null && preview.revision !== setup.revision)} onEdit={(to) => void go(to as StageId)} onAside={(row) => setAside(row.outcome, row.state !== "deferred")} />
+                {purchaseStatus}
+                {theirs ? (
+                  <section id="plan-step" aria-label="Your plan" className="grid gap-2">
+                    {returned && theirs.hosted && theirs.state !== "review" && returnedPurchase === theirs.intentId ? (
+                      <PaymentReturn purchase={theirs.intentId} />
+                    ) : (
+                      <IntentDialog
+                        key={theirs.intentId}
+                        intentId={theirs.intentId}
+                        inline
+                        onClose={() => {
+                          setFolded(theirs.intentId);
+                          quietly(cancelPlan({ companyId, intentId: theirs.intentId }), "setup.cancelPlan");
+                        }}
+                      />
+                    )}
+                    <p className="text-xs text-muted-foreground">Your answers and preview are saved. Once billing confirms the plan, your workspace is built from them, even if you close this page.</p>
+                  </section>
+                ) : pending ? null : (
+                  <PlanReview review={review} busy={busy} onChoose={(chosen) => void choosePlan(chosen)}>
+                    {preview?.ready && !built ? (
+                      <p className="text-sm text-muted-foreground">
+                        Or{" "}
+                        <button type="button" className="min-h-11 rounded font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-0" disabled={busy} onClick={() => void startBuild()}>
+                          build what your plan includes now
+                        </button>
+                        . The rest stays in your setup.
+                      </p>
+                    ) : null}
+                  </PlanReview>
+                )}
+                {!needsPlan && !built ? <Connections priority={form.priority} secondary={form.secondary} onLeave={(href) => void leaveTo(href)} /> : null}
+                <Autonomy outcomes={chosenAgents.map((row) => ({ id: row.id, agent: row.agent, agentName: row.agentName }))} />
+              </>
             ) : null}
             {stepId === "result" && form.priority ? (
-              <>
-                <StepHeading id="step-heading" eyebrow={info ? `Your first result · ${info.title}` : "Your first result"} title={status?.started ? (status.counts.preparing && !status.counts.usable ? "Your workspace is being prepared" : "Here's what Selestial prepared") : "Preparing your workspace"} lead={status?.started && status.counts.preparing ? "Results appear here as they're ready. You can leave: the work keeps going." : undefined} />
-                {status?.started ? <ResultPanel status={status} onEdit={() => void go(contextNeeded(form.priority, form, records, Boolean(view.prepared.service)) ? "context" : "essentials")} onFinishLater={() => setLeaving(true)} beforeLeave={() => autosave.flush()} /> : <Skeleton className="h-48 rounded-2xl" />}
-                {status?.started ? <OutcomeStatus outcomes={status.outcomes} onChange={() => void go("outcome")} onRebuild={() => void startBuild()} busy={busy} /> : null}
-              </>
+              view.workspace ? (
+                <>
+                  <StepHeading id="step-heading" eyebrow={`Step 5 · ${STAGES[4].label}`} title={overview ? overview.headline : "Reading your results"} lead={!overview ? undefined : overview.counts.running ? "Results appear here as they’re ready. You can leave: the work keeps going." : "Open each one and change what you like. Nothing is published or sent until you do it."} />
+                  {overview ? (
+                    <>
+                      {outdated || missing ? <UpdateNotice outdated={outdated} busy={busy} disabled={!settled} onUpdate={() => void startBuild()} onReview={() => void go("build")} /> : null}
+                      <TeamResults status={overview} onOpen={(href, key) => void leaveTo(href, key)} onTakeUp={(row) => void takeUp(row)} busy={busy} />
+                      <Connections priority={form.priority} secondary={form.secondary} onLeave={(href) => void leaveTo(href)} />
+                      <Autonomy outcomes={chosenAgents.map((row) => ({ id: row.id, agent: row.agent, agentName: row.agentName }))} />
+                      <FinishSetup status={overview} onChange={() => void go("outcome")} onFinished={() => router.push(LANDING_PATH)} beforeFinish={() => autosave.flush()} />
+                    </>
+                  ) : (
+                    <Skeleton className="h-64 rounded-2xl" />
+                  )}
+                </>
+              ) : (
+                <ClassicResult companyId={companyId} onEdit={() => void go("context")} onLater={() => setLeaving(true)} beforeLeave={() => autosave.flush()} onChange={() => void go("outcome")} onRebuild={() => void startBuild()} busy={busy} />
+              )
             ) : null}
 
             {error ? (
@@ -537,86 +650,119 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
             ) : null}
           </div>
 
-          {!wide ? (
-            <details className="mt-4 rounded-2xl border border-border bg-white lg:hidden" open={previewOpen} onToggle={(event) => setPreviewOpen((event.target as HTMLDetailsElement).open)}>
-              <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-strong">
-                <Sparkles className="size-4 text-[#6838ef]" aria-hidden />
-                What Selestial knows so far
-                <ChevronDown className={cn("ml-auto size-4 text-muted-foreground transition-transform motion-reduce:transition-none", previewOpen && "rotate-180")} aria-hidden />
-              </summary>
-              <div className="border-t border-border p-4">{summary}</div>
-            </details>
-          ) : null}
+          {/* On a phone the team is one line under the work, open when wanted; the results list already is the team. */}
+          {stepId !== "result" ? <TeamSummary status={overview}>{team(false)}</TeamSummary> : null}
         </main>
 
-        {!wide ? (
-          <aside className="hidden lg:block" aria-label="What Selestial knows so far">
-            <div className="sticky top-6 rounded-2xl border border-border bg-white p-5">
-              <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-strong">
-                <Sparkles className="size-4 text-[#6838ef]" aria-hidden />
-                What Selestial knows so far
-              </p>
-              {summary}
-            </div>
-          </aside>
-        ) : null}
+        <aside className="hidden lg:block" aria-label="Your AI team, live">
+          <div className="sticky top-6 max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-2xl border border-border bg-white p-4">{team(stepId !== "result")}</div>
+        </aside>
       </div>
 
-      <footer className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-white/95 backdrop-blur">
+      <footer className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-3 sm:px-6">
           {previous ? (
-            <Button variant="ghost" onClick={() => void go(previous)} disabled={busy || autosave.status === "saving"}>
+            <Button variant="ghost" className="min-h-11" onClick={() => void go(previous)} disabled={busy || autosave.status === "saving"}>
               <ArrowLeft aria-hidden />
               Back
             </Button>
           ) : null}
-          <p className="min-w-0 flex-1 text-right text-xs text-muted-foreground" aria-live="polite">
+          <p className="order-first basis-full text-xs text-muted-foreground empty:hidden sm:order-none sm:min-w-0 sm:flex-1 sm:basis-0 sm:text-right" aria-live="polite">
             {blocked ?? ""}
           </p>
-          {stepId === "result" ? (
-            <Button variant="primary" size="lg" onClick={() => void openWorkspace()} loading={busy}>
-              Open my workspace
-              <ArrowRight aria-hidden />
-            </Button>
-          ) : stepId === "build" && !built && teamPreview?.activate && !teamPreview.ready ? (
-            <Button variant="primary" size="lg" onClick={() => void activate()} disabled={busy || !form.priority} loading={busy}>
-              Activate {teamPreview.activate.name}
-              <ArrowRight aria-hidden />
-            </Button>
-          ) : stepId === "build" && !built ? (
-            <Button variant="primary" size="lg" onClick={() => void startBuild()} disabled={busy || !form.priority} loading={busy}>
-              <Rocket aria-hidden />
-              Build my workspace
-            </Button>
-          ) : (
-            <Button variant="primary" size="lg" onClick={() => void next()} disabled={Boolean(blocked) || busy} loading={autosave.status === "saving" && busy}>
-              {stepId === "build" ? "See your result" : "Continue"}
-              <ArrowRight aria-hidden />
-            </Button>
-          )}
+          <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
+            {stepId === "result" ? (
+              <Button variant="primary" size="lg" className="min-h-11" onClick={() => void leaveWith(() => enter({ companyId }))} loading={busy}>
+                Open my workspace
+                <ArrowRight aria-hidden />
+              </Button>
+            ) : stepId !== "build" ? (
+              <Button variant="primary" size="lg" className="min-h-11" onClick={() => void next()} disabled={Boolean(blocked) || busy} loading={autosave.status === "saving" && busy}>
+                Continue
+                <ArrowRight aria-hidden />
+              </Button>
+            ) : theirs || pending ? (
+              <p className="text-sm text-muted-foreground">{theirs ? "Finish with your plan above." : purchase?.words}</p>
+            ) : needsPlan && option ? (
+              <Button variant="primary" size="lg" className="min-h-11" onClick={() => void choosePlan(option)} disabled={busy || review?.billingReady === false} loading={busy}>
+                Review {option.name}
+                <ArrowRight aria-hidden />
+              </Button>
+            ) : built && !outdated && !missing ? (
+              <Button variant="primary" size="lg" className="min-h-11" onClick={() => void go("result")} disabled={busy}>
+                See your results
+                <ArrowRight aria-hidden />
+              </Button>
+            ) : needsPlan && !preview?.ready ? (
+              // No single plan on sale covers it: the options above say what each one leaves out.
+              <p className="text-sm text-muted-foreground">{review?.options.length ? "Choose a plan above to continue." : "Your answers are saved."}</p>
+            ) : (
+              <Button variant="primary" size="lg" className="min-h-11" onClick={() => void startBuild()} disabled={busy || !form.priority || !preview?.ready} loading={busy}>
+                <Rocket aria-hidden />
+                {built ? "Update my workspace" : "Build my workspace"}
+              </Button>
+            )}
+          </div>
         </div>
       </footer>
-
-      {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
 
       <Modal open={leaving} onClose={() => setLeaving(false)} title="Save and exit setup?" description="Everything you entered is saved.">
         <div className="grid gap-3 text-sm">
           <p className="text-muted-foreground">
             {built
               ? "The preparation you started keeps running in the background, and you'll be notified when results are ready. Your agents send nothing and publish nothing on their own."
-              : "Nothing has been prepared yet and no agent work has started. Come back from Home whenever you're ready: setup opens where you left it."}
+              : pending
+                ? "Your plan is still being confirmed. When it is, your workspace is built from these answers, whether or not this page is open."
+                : "Nothing has been prepared yet and no agent work has started. Come back from Home whenever you're ready: setup opens where you left it."}
           </p>
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="ghost" onClick={() => setLeaving(false)}>
+            <Button variant="ghost" className="min-h-11" onClick={() => setLeaving(false)}>
               Stay in setup
             </Button>
-            <Button variant="primary" loading={busy} onClick={() => void exitNow()}>
+            <Button variant="primary" className="min-h-11" loading={busy} onClick={() => void leaveWith(() => exit({ companyId }))}>
               Save and open my workspace
             </Button>
           </div>
         </div>
       </Modal>
     </div>
+  );
+}
+
+/** The team in one line, for a phone: who is on it and where things stand. Opens to the full panel. */
+function TeamSummary({ status, children }: { status: Overview | undefined; children: React.ReactNode }) {
+  const rows = (status?.outcomes ?? []).filter((row) => row.chosen && row.stage !== "deferred");
+  return (
+    <details className="group rounded-2xl border border-border bg-white lg:hidden">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2.5 rounded-2xl px-4 py-2 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+        <span className="flex -space-x-2" aria-hidden>
+          {rows.slice(0, 5).map((row) => (
+            <span key={row.id} className="rounded-full ring-2 ring-white">
+              <AgentAvatar agent={avatarOf(row)} size="xs" />
+            </span>
+          ))}
+        </span>
+        <span className="min-w-0 flex-1">
+          Your AI team
+          <span className="block text-xs font-normal text-muted-foreground">{status === undefined ? "Loading…" : rows.length ? (status.owner.built ? status.summary : `${rows.length === 1 ? "1 agent" : `${rows.length} agents`}. See what each will prepare`) : "No one chosen yet"}</span>
+        </span>
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+      </summary>
+      <div className="border-t border-border p-3">{children}</div>
+    </details>
+  );
+}
+
+/** The earlier results panel, for a company the rebuilt one is switched off for (convex/lib/setup/rollout.ts). */
+function ClassicResult({ companyId, onEdit, onLater, beforeLeave, onChange, onRebuild, busy }: { companyId: ReturnType<typeof useCompany>["companyId"]; onEdit: () => void; onLater: () => void; beforeLeave: () => Promise<boolean>; onChange: () => void; onRebuild: () => void; busy: boolean }) {
+  const status = useQuery(api.setup.buildStatus, { companyId });
+  const started = status?.started ? status : null;
+  return (
+    <>
+      <StepHeading id="step-heading" eyebrow="Your first results" title={started ? (started.counts.preparing && !started.counts.usable ? "Your workspace is being prepared" : started.headline) : "Reading your results"} lead={started?.counts.preparing ? "Results appear here as they're ready. You can leave: the work keeps going." : undefined} />
+      {started ? <ResultPanel status={started} onEdit={onEdit} onFinishLater={onLater} beforeLeave={beforeLeave} /> : <Skeleton className="h-48 rounded-2xl" />}
+      {started ? <OutcomeStatus outcomes={started.outcomes} onChange={onChange} onRebuild={onRebuild} busy={busy} /> : null}
+    </>
   );
 }
 
@@ -627,10 +773,11 @@ const RESOLUTION_WORDS: Record<Resolution["state"], string> = {
   working: "Being prepared",
   waiting: "Needs you",
   not_added: "Not added yet",
-  set_up_later: "Set up in its workspace",
   needs_plan: "Needs a plan",
   paused: "Paused",
   failed: "Couldn't be prepared",
+  checked: "Checked",
+  deferred: "Set aside",
 };
 
 /**
@@ -689,14 +836,14 @@ function Summary({ form }: { form: Form }) {
     ["Cleans for", many(form.facts["services.categories"]).map((value) => CATEGORY_CHOICES.find((choice) => choice.value === value)?.label ?? value).join(", ")],
     ["Website", one(form.facts["company.website"])],
   ];
-  const first = PRIORITY_INFO.find((item) => item.id === form.priority);
+  const first = form.priority ? OUTCOMES[outcomeOf(form.priority)] : null;
   return (
     <div className="grid gap-4">
       <div className="rounded-xl bg-[#eee8ff] px-3 py-2.5 text-sm">
         <p className="text-xs font-medium text-[#5126c7]">First outcome</p>
         <p className="text-strong">{first ? first.title : "Not chosen yet"}</p>
-        {first ? <p className="mt-0.5 text-xs text-muted-foreground">{first.first}</p> : null}
-        {form.secondary.length ? <p className="mt-1.5 text-xs text-strong">Also: {[...new Set(form.secondary.map((value) => OUTCOMES[outcomeOf(value)].title))].join(", ")}</p> : null}
+        {first ? <p className="mt-0.5 text-xs text-muted-foreground">{first.promise}</p> : null}
+        {form.secondary.length ? <p className="mt-1.5 text-xs text-strong">Also: {[...new Set(form.secondary.map((value) => OUTCOMES[outcomeOf(value)].title + (form.deferred.includes(value) ? " (later)" : "")))].join(", ")}</p> : null}
       </div>
       <dl className="grid gap-2 text-sm">
         {rows.map(([label, value]) => (

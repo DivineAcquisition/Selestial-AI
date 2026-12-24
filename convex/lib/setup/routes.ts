@@ -40,7 +40,28 @@ const RULES: Rule[] = [
   // Drafts setup prepared, reviewed where they live.
   { path: "/app/services", family: true, kind: "review" },
   { path: "/app/agents/sales/booking-forms", family: true, kind: "review" },
+  { path: "/app/agents/sales", family: false, kind: "review" },
   { path: "/app/agents/sales/playbook", family: false, kind: "review" },
+  { path: "/app/agents/sales/pipeline", family: false, kind: "review" },
+  { path: "/app/agents/sales/new", family: false, kind: "records" },
+  // Every other agent's first draft and its decisions, where they live (lib/setup/registry.ts destinations). Before
+  // December 2026 these were missing, so opening one from setup sent the owner straight back.
+  { path: "/app/agents/recruiter", family: false, kind: "review" },
+  { path: "/app/agents/dispatch", family: false, kind: "review" },
+  { path: "/app/agents/retention", family: false, kind: "review" },
+  { path: "/app/agents/retention/playbook", family: false, kind: "review" },
+  { path: "/app/agents/retention/needs-attention", family: false, kind: "review" },
+  { path: "/app/agents/marketing", family: false, kind: "review" },
+  { path: "/app/agents/marketing/campaigns", family: true, kind: "review" },
+  { path: "/app/agents/prospector", family: false, kind: "review" },
+  { path: "/app/agents/prospector/strategy", family: false, kind: "review" },
+  { path: "/app/agents/customer-care", family: false, kind: "review" },
+  { path: "/app/agents/customer-care/care-setup", family: false, kind: "review" },
+  { path: "/app/agents/quality", family: false, kind: "review" },
+  { path: "/app/agents/quality/standards", family: false, kind: "review" },
+  // What each agent may do, and resuming one that is paused: named as a blocker's fix.
+  { path: "/app/settings/agents", family: false, kind: "review" },
+  { path: "/app/settings/messaging", family: false, kind: "texting" },
   { path: "/app/agreements", family: true, kind: "review" },
   { path: "/app/first-work", family: false, kind: "review" },
   // Approvals setup asks for.
@@ -93,11 +114,15 @@ export function safeSetupPath(raw: string | null | undefined): string | null {
   for (const value of [raw, decoded]) {
     if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\") || /[\u0000-\u001f]/.test(value) || /^\/[^/]*:/.test(value)) return null;
   }
-  const [path, query = ""] = raw.split("?", 2);
+  const [address, fragment = ""] = raw.split("#", 2);
+  const [path, query = ""] = address.split("?", 2);
   if (!/^\/[A-Za-z0-9/_\-.]*$/.test(path) || path.includes("..")) return null;
   if (!allowedDuringSetup(path)) return null;
-  const search = query.split("#")[0];
-  return search && /^[A-Za-z0-9_\-.=&%+]*$/.test(search) ? `${path}?${search}` : path;
+  // "open=task:<id>" names one record in this company for its page to open; no other value may hold a colon.
+  const plain = query.replace(/(^|&)open=[a-z_]{1,20}:[A-Za-z0-9]{1,64}(?=&|$)/g, "$1");
+  const search = query && /^[A-Za-z0-9_\-.=&%+]*$/.test(plain) ? `?${query}` : "";
+  // The part of the page to open at, e.g. "#follow-up-plan". Anything but a plain name is left off.
+  return `${path}${search}${/^[A-Za-z0-9_-]{1,60}$/.test(fragment) ? `#${fragment}` : ""}`;
 }
 
 // ── Recruiter's guided setup ────────────────────────────────────────────────────────────────────
