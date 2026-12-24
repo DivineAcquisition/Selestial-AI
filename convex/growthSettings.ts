@@ -21,6 +21,7 @@ export const status = staffQuery({
     const caps = capabilitiesOf(ctx.staff);
     return {
       automation: settings.automation,
+      highLevel: settings.ghl !== "retired",
       stopped: settings.stopped ? { at: settings.stopped.at, reason: settings.stopped.reason } : null,
       can: { stop: caps.has("growth.edit"), resume: caps.has("growth.publish"), finance: caps.has("growth.finance"), settings: caps.has("growth.read") },
     };
@@ -60,6 +61,7 @@ export const get = staffQuery({
       limits: settings.limits,
       channels: settings.channels,
       automation: settings.automation,
+      highLevel: settings.ghl !== "retired",
       stopped: settings.stopped ? { at: settings.stopped.at, reason: settings.stopped.reason, by: stoppedBy ? stoppedBy.name || stoppedBy.email : null } : null,
       aiReplies: settings.aiReplies,
       escalation: settings.escalation,

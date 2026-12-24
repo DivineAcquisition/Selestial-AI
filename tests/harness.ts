@@ -1,4 +1,5 @@
 /** Shared by the Convex tests. Kept outside convex/ so it is never bundled into a deployment. */
+import { DEFAULT_SETTINGS } from "../convex/lib/growth/policy";
 import { convexTest } from "convex-test";
 import type { FunctionReference } from "convex/server";
 
@@ -293,4 +294,13 @@ export async function readyForGrowthEmail(t: T): Promise<void> {
     if (await ctx.db.query("trustSettings").first()) return;
     await ctx.db.insert("trustSettings", { key: "public", ...SEED.settings, mailingAddress: SELESTIAL_POSTAL_ADDRESS, updatedAt: Date.now(), updatedBy: "test" });
   });
+}
+
+/**
+ * GoHighLevel switched on as Selestial's own CRM, as it was before December 24, 2026. Retired is the default now
+ * (convex/lib/growth/policy.ts); staff can still turn the sync back on, and these tests hold what it then does.
+ */
+export async function highLevelOn(t: T): Promise<T> {
+  await t.run((ctx) => ctx.db.insert("growthSettings", { key: "main", ...DEFAULT_SETTINGS, ghl: "sync", updatedAt: Date.now() }));
+  return t;
 }

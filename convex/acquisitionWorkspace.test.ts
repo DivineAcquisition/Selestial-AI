@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, person, refusal, staffWith, start, type T } from "../tests/harness";
+import { highLevelOn, company, person, refusal, staffWith, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 
@@ -58,7 +58,7 @@ describe("acquisition workspace", () => {
   });
 
   it("is for Selestial staff only, never a company's members", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await seedProspect(t);
     const { as } = await company(t, "owner-1", "Juniper Cleaning");
     expect(await refusal(as.query(api.acquisitionWorkspace.overview, {}))).toMatch(/not found/i);
@@ -71,7 +71,7 @@ describe("acquisition workspace", () => {
 
 
   it("won't switch a workflow on until its sender, content and permissions are verified, and an edit resets them", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await staffWith(t, ADMIN, []);
     const staff = t.withIdentity(person(ADMIN.subject, { email: ADMIN.email, name: ADMIN.name }));
     expect(await refusal(staff.mutation(api.acquisitionWorkspace.setWorkflowEnabled, { key: "paid_onboarding", enabled: true }))).toMatch(/sender configuration/);
@@ -84,7 +84,7 @@ describe("acquisition workspace", () => {
   });
 
   it("sends nothing while messaging isn't live, and stops planned messages on opt-out", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await staffWith(t, ADMIN, []);
     const staff = t.withIdentity(person(ADMIN.subject, { email: ADMIN.email, name: ADMIN.name }));
     for (const check of ["sender", "content", "permissions"] as const) await staff.mutation(api.acquisitionWorkspace.verifyWorkflow, { key: "paid_onboarding", check, value: true });
@@ -110,7 +110,7 @@ describe("acquisition workspace", () => {
   });
 
   it("records a no-show only from the host, and only after the call's time", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await staffWith(t, ADMIN, []);
     const staff = t.withIdentity(person(ADMIN.subject, { email: ADMIN.email, name: ADMIN.name }));
     const prospectId = await seedProspect(t);
@@ -126,7 +126,7 @@ describe("acquisition workspace", () => {
 
 
   it("lets the new customer's Owner review the business facts they gave, without switching anything on", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     const prospectId = (await t.mutation(internal.prospects.iclosedSynced, {
       calls: [
         parsedCall("401", {
@@ -151,7 +151,7 @@ describe("acquisition workspace", () => {
     expect(company_!.pausedAgents).toEqual([]);
   });
   it("retries parked GHL syncs once per prospect, reopening the job instead of adding another", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     const prospectId = await seedProspect(t);
     await settle(t);
     const jobs = () => t.run((ctx) => ctx.db.query("acquisitionSyncJobs").collect());
@@ -162,15 +162,13 @@ describe("acquisition workspace", () => {
     await staffWith(t, ADMIN, []);
     const staff = t.withIdentity(person(ADMIN.subject, { email: ADMIN.email, name: ADMIN.name }));
     // After the GHL cutover nothing is sent, so "Retry all" says none was retried and the parked job stays.
-    const cutover = await t.run(async (ctx) => {
-      const { DEFAULT_SETTINGS } = await import("./lib/growth/policy");
-      return ctx.db.insert("growthSettings", { key: "main", ...DEFAULT_SETTINGS, ghl: "retired", updatedAt: NOW });
-    });
+    const setHighLevel = (ghl: "retired" | "sync") => t.run(async (ctx) => ctx.db.patch((await ctx.db.query("growthSettings").first())!._id, { ghl }));
+    await setHighLevel("retired");
     expect(await staff.mutation(api.acquisitionWorkspace.retryProblemSyncs, {})).toEqual({ retried: 0, superseded: 1 });
-    await t.run(async (ctx) => {
-      await ctx.db.delete(cutover);
-      await ctx.db.patch(stale, { state: "needs_attention", completedAt: undefined });
-    });
+    // And the screen lists none of them: a sync that will never be sent needs nobody.
+    expect(await staff.query(api.acquisitionWorkspace.issues, {})).toMatchObject({ highLevel: false, jobs: [], ghlMissing: null });
+    await setHighLevel("sync");
+    await t.run((ctx) => ctx.db.patch(stale, { state: "needs_attention", completedAt: undefined }));
     expect(await staff.mutation(api.acquisitionWorkspace.retryProblemSyncs, {})).toEqual({ retried: 1, superseded: 1 });
     await settle(t);
     const after = await jobs();

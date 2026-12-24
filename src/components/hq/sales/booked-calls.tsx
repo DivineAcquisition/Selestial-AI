@@ -66,6 +66,7 @@ export function CalConnection() {
 }
 
 export function BookedCalls() {
+  const status = useQuery(api.growthSettings.status, {});
   return (
     <div className="grid gap-5 [&>*]:min-w-0">
       <PageHeader
@@ -79,7 +80,8 @@ export function BookedCalls() {
       />
       <CalConnection />
       <DemoBookingsPanel />
-      <GhlSecretPanel />
+      {/* The older GoHighLevel calendar only matters while that sync is on. */}
+      {status?.highLevel ? <GhlSecretPanel /> : null}
     </div>
   );
 }
