@@ -8,6 +8,7 @@
  * function whose next call waits until window.__release() is called, to see what typing during a save does.
  */
 import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import { useSyncExternalStore } from "react";
 
 type Ref = Parameters<typeof getFunctionName>[0];
@@ -31,6 +32,9 @@ const answer = (ref: Ref, args?: unknown) => {
   }
   return w.__answers?.[name];
 };
+
+/** window.__ConvexError: what the server throws when it refuses, for an __afterCall that refuses. */
+if (typeof window !== "undefined") (window as Window & { __ConvexError?: typeof ConvexError }).__ConvexError = ConvexError;
 
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {

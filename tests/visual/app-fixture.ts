@@ -115,7 +115,7 @@ const activity = [
 ];
 
 const decision = (n: number, agent: string, agentName: string, department: string, title: string, situation: string, recommended: string | null, hours: number, context: { label: string; value: string }[] = []) => ({
-  ref: { kind: n % 2 ? "approval" : "task", id: id("decision", n) },
+  ref: { kind: n % 2 ? "approval" : "task", id: `decision${String(n).padStart(6, "0")}` },
   agent,
   agentName,
   department,
@@ -130,7 +130,7 @@ const decision = (n: number, agent: string, agentName: string, department: strin
   canDecide: true,
   carriesOut: Boolean(recommended),
   run: [],
-  reasons: recommended ? { skip: [{ id: "not_now", label: "Not now" }], takeOver: [] } : null,
+  reasons: recommended ? { skip: [{ code: "not_now", label: "Not now" }] } : null,
   oneByOne: false,
 });
 
@@ -535,6 +535,21 @@ export const answers: Record<string, unknown> = {
     },
   },
   "overview:decisions": decisions,
+  // The first decision's own record, as details.get answers it.
+  "details:get": {
+    ref: decisions[0].ref,
+    title: decisions[0].title,
+    subtitle: "Dispatch · Operations",
+    responsible: { label: "You. The agent is waiting for a decision.", agent: null },
+    status: { label: "Needs your decision", tone: "attention" },
+    situation: [decisions[0].situation],
+    context: [...decisions[0].context, { label: "Cleaner", value: "Grace Kim", ref: null }, { label: "Time to answer", value: "120 minutes", ref: null }],
+    next: { action: decisions[0].authorizes, when: decisions[0].deadline, ifFails: decisions[0].ifWaiting },
+    history: [event(91, 6, "dispatch", "Dispatch", "asked to offer the visit to Grace Kim.", null), event(92, 9, null, "Maria Lopez", "declined Thursday’s visit.", null)],
+    job: null,
+    approval: { status: "pending", canDecide: true, carriesOut: true, note: null, authorizes: decisions[0].authorizes, ifWaiting: decisions[0].ifWaiting, jobId: null, reasons: { skip: [{ code: "not_now", label: "Not now" }], change: [{ code: "someone_else", label: "Ask someone else" }] }, email: null, runtime: null },
+    task: null,
+  },
   "overview:decisionCount": decisions.length,
   "overview:schedule": {
     visits: [

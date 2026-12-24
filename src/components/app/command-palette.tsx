@@ -44,7 +44,12 @@ const isMac = () => /mac|iphone|ipad/i.test(navigator.platform || navigator.user
 
 export function CommandPaletteProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const show = useCallback(() => setOpen(true), []);
+  // What had the keyboard when it opened. Kept here because the search field takes the focus before the dialog looks.
+  const from = useRef<HTMLElement | null>(null);
+  const show = useCallback(() => {
+    from.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setOpen(true);
+  }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const at = event.target instanceof HTMLElement ? event.target : null;
@@ -56,11 +61,11 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
       }
       if (document.querySelector(ON_TOP)) return;
       event.preventDefault();
-      setOpen(true);
+      show();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [show]);
   const value = useMemo(() => ({ open, show }), [open, show]);
   // Where the keyboard goes when it closes: back to what had it, unless something was chosen that takes it instead.
   const chosen = useRef(false);
@@ -74,20 +79,19 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
           finalFocus={() => {
             const leave = chosen.current;
             chosen.current = false;
-            return !leave;
+            return leave ? false : (from.current ?? true);
           }}
           className="max-w-xl gap-0 overflow-hidden p-0 max-sm:h-full sm:mt-[8vh] sm:self-start"
         >
           <DialogTitle className="sr-only">Search and go to</DialogTitle>
-          {open ? (
-            <Body
-              onChoose={() => {
-                chosen.current = true;
-                setOpen(false);
-              }}
-              onClose={() => setOpen(false)}
-            />
-          ) : null}
+          {/* Mounted with the dialog, so it starts empty each time and stays whole while the dialog leaves. */}
+          <Body
+            onChoose={() => {
+              chosen.current = true;
+              setOpen(false);
+            }}
+            onClose={() => setOpen(false)}
+          />
         </DialogPopup>
       </Dialog>
     </PaletteContext.Provider>

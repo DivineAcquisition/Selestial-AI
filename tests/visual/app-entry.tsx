@@ -456,6 +456,11 @@ function SiteButtons() {
 // An agent's home reads the address (a thread, a filter): the harness's own parameters are taken off it first.
 if (screen === "agent-home") window.history.replaceState(null, "", window.location.pathname);
 
+/** The header, the sidebar, the dock and Home read one count, as gate.tsx gives it them. */
+function Decisions({ children }: { children: (count: number) => React.ReactNode }) {
+  return children(useQuery(api.overview.decisionCount, { companyId: "company_visual" as never }) ?? 0);
+}
+
 createRoot(document.getElementById("root")!).render(
   screen === "site-buttons" ? <SiteButtons /> :
   // The public pages a Prospector email links to: outside the operator application, as a prospect sees them.
@@ -473,9 +478,10 @@ createRoot(document.getElementById("root")!).render(
         <AgentChatProvider>
           <SidebarStateProvider userId="user_visual" companyId="company_visual">
             <CommandPaletteProvider>
-            <AppShell
+            <Decisions>
+            {(decisionCount) => <AppShell
               company={company.name}
-              decisionCount={3}
+              decisionCount={decisionCount}
               panel={params.get("dock") ? <><ChatPanel /><AgentChatPanel /></> : undefined}
               assistant={params.get("dock") ? <AskButton /> : undefined}
               dock={params.get("dock") ? <LiveTeamDock /> : undefined}
@@ -486,14 +492,15 @@ createRoot(document.getElementById("root")!).render(
                   businesses={[{ companyId: "company_visual", name: company.name }, ...(params.get("companies") ? [{ companyId: "company_other", name: "Harbor Clean Commercial and Post-Construction" }] : [])]}
                   onSwitchBusiness={() => undefined}
                   role={role}
-                  facts={answers["overview:sidebar"] as never}
+                  facts={{ ...(answers["overview:sidebar"] as object), decisions: decisionCount } as never}
                   agentAccess={((window as HarnessWindow).__answers!["billing:entitlements"] as { agents: never }).agents}
                   onNavigate={close}
                 />
               )}
             >
               {SCREENS[screen]?.() ?? <p>No screen “{screen}”.</p>}
-            </AppShell>
+            </AppShell>}
+            </Decisions>
             </CommandPaletteProvider>
           </SidebarStateProvider>
         </AgentChatProvider>
