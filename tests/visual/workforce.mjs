@@ -92,6 +92,8 @@ const list = [
     const before = await page.locator("[data-dock-decisions]").innerText();
     await page.click("[data-dock-trigger]");
     await page.waitForSelector("[data-dock-console]");
+    // Opened means seen: mounted at no opacity is not open.
+    await page.waitForFunction(() => getComputedStyle(document.querySelector("[data-dock-console]")).opacity === "1");
     assert.equal(await page.locator("[data-dock-decision]").count(), 3);
     await shot(page, "journey-1-dock");
     await page.click(`[data-dock-decision="${id}"]`);
