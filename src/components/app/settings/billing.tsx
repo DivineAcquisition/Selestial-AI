@@ -16,7 +16,7 @@ import { CardForm, CARD_SETUP_PARAM } from "@/components/app/billing/card-form";
 import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
 import { methodName, price } from "@/components/app/billing/checkout/format";
 import { CardCheckNote, continueLabel, HostedProgress, NextStepNote, purchaseWords, useGoOnce } from "@/components/app/billing/checkout/hosted";
-import { DEFAULT_CARD_USES, OrderSummary, PaymentMethodRow, type SummaryRow } from "@/components/app/billing/checkout/parts";
+import { CheckoutStatus, DEFAULT_CARD_USES, OrderSummary, PaymentMethodRow, type SummaryRow } from "@/components/app/billing/checkout/parts";
 import { OpenPurchases, useCreditCheckout } from "@/components/app/billing/checkout/provider";
 import { PayInvoice } from "@/components/app/billing/pay-invoice";
 import { BillingWorkspace } from "@/components/app/billing/workspace";
@@ -41,6 +41,7 @@ import { EARLY_OFFER, PUBLIC_MONTHLY_CENTS } from "../../../../convex/lib/billin
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { money } from "@/lib/app/format";
+import { cn } from "@/lib/utils";
 import { journeyArgs } from "@/lib/attribution/browser";
 import { useQuietly, useReportFailure } from "@/lib/app/report-failure";
 
@@ -108,7 +109,7 @@ function PlanUsageInner() {
       ) : (
         <ConnectedView data={data} />
       )}
-      {(!data.connected && tabOf(params) !== "impact") || (data.connected && tabOf(params) === "plan") ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected} trialDays={data.connected ? data.operateTrialDays : null} holiday={data.connected && data.holidayOffer !== null} free={data.connected && data.account?.free === true} terms={data.connected ? data.operateOffer : null} /> : null}
+      {(!data.connected && tabOf(params) !== "impact") || (data.connected && tabOf(params) === "plan") ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected} trialDays={data.connected ? data.operateTrialDays : null} holiday={data.connected && data.holidayOffer !== null} free={data.connected && data.account?.free === true} terms={data.connected ? data.operateOffer : null} moves={data.connected ? data.moves : undefined} moveDownBlocked={data.connected ? data.moveDownBlocked : null} renewsAt={data.connected ? (data.account?.subscription.periodEnd ?? null) : null} /> : null}
       {data.connected && tabOf(params) === "plan" && data.plan !== "expand" ? <ExpandWaitlistCard /> : null}
       {!data.connected && tabOf(params) !== "impact" ? (
         <Guard>
@@ -358,7 +359,13 @@ export function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id
               Upgrade to Recruiter
             </Link>
           ) : null}
-          {plan === "operate" ? null : !sub?.scheduledPlan ? (
+          {data.moves?.length ? (
+            // The same page's plan cards, each with its own button: a larger plan now, a smaller one at renewal.
+            <Button size="sm" variant="outline" render={<a href="#plans" />}>
+              Change plan
+            </Button>
+          ) : null}
+          {plan === "operate" || (plan === "expand" && !data.moves?.some((move) => move.plan === "operate")) ? null : !sub?.scheduledPlan && !(plan === "expand" && data.moveDownBlocked) ? (
             // From Recruiter or Launch the move is an upgrade that starts now (prorated by billing); from Expand it waits for renewal.
             <Button size="sm" variant={plan === "recruiter" || plan === "essentials" ? "default" : "outline"} loading={busy} onClick={() => void run(async () => onIntent(await change({ companyId, plan: "operate" })))}>
               {plan === "recruiter" || plan === "essentials" ? (data.operateTrialDays ? `Try Operate free for ${data.operateTrialDays} days` : "Upgrade to Operate") : "Move to Operate at renewal"}
@@ -578,7 +585,7 @@ export function earlyPriceFor<T extends { kind: string }>(planId: string, buying
   return offer.kind === "available" || offer.kind === "reserved" ? (offer as Extract<T, { kind: "available" | "reserved" }>) : null;
 }
 
-export function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms = null }: { catalog: Data["catalog"]; current: Data["plan"]; canBuy: boolean; trialDays: number | null; holiday: boolean; free: boolean; terms?: OperateTerms }) {
+export function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms = null, moves = [], moveDownBlocked = null, renewsAt = null }: { catalog: Data["catalog"]; current: Data["plan"]; canBuy: boolean; trialDays: number | null; holiday: boolean; free: boolean; terms?: OperateTerms; moves?: Connected["moves"]; moveDownBlocked?: string | null; renewsAt?: number | null }) {
   // Recruiter on its own, or Launch, can buy a larger plan: an upgrade of the same subscription, not a second one.
   const upgrading = current === "recruiter" || current === "essentials";
   const { companyId } = useCompany();
@@ -590,6 +597,10 @@ export function Comparison({ catalog, current, canBuy, trialDays, holiday, free,
   // Chosen on the pricing page before signing up (?plan=operate or ?plan=essentials for Launch): its price is shown
   // once, to confirm or close, if anyone can buy it now. Previewing charges nothing; only the Owner's "Confirm and pay" does.
   const param = useSearchParams()?.get("plan");
+  const review = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (intentId) review.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [intentId]);
   const chosen = param === "operate" || param === "essentials" ? param : null;
   const previewed = useRef(false);
   useEffect(() => {
@@ -603,14 +614,19 @@ export function Comparison({ catalog, current, canBuy, trialDays, holiday, free,
     void run(async () => setIntentId(await change({ companyId, plan: chosen })));
   }, [canBuy, current, upgrading, chosen, catalog.plans, companyId, change, run]);
   return (
+    <section id="plans" className="scroll-mt-24">
     <Panel title="Plans">
-      <p className="mb-3 text-sm text-muted-foreground">{catalog.plans.length > 1 ? "Your plan, and the plan Selestial offers today." : `One plan, with ${catalog.agents.filter((row) => row.released && includedIn(row, catalog.plans[0]?.id ?? "operate")).length} agents that work today.`}</p>
+      {/* The review opens above the cards; on a phone the button pressed can be a screen or two below it. */}
+      <div ref={review} className="scroll-mt-24" />
+      <p className="mb-3 text-sm text-muted-foreground">{catalog.plans.length > 2 ? "Your plan, and the plans you can move to." : catalog.plans.length > 1 ? "Your plan, and the plan Selestial offers today." : `One plan, with ${catalog.agents.filter((row) => row.released && includedIn(row, catalog.plans[0]?.id ?? "operate")).length} agents that work today.`}</p>
       {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
-      <div className={catalog.plans.length > 1 ? "grid gap-4 md:grid-cols-2" : "grid max-w-2xl gap-4"}>
+      <div className={catalog.plans.length > 1 ? cn("grid gap-4 md:grid-cols-2", catalog.plans.length === 3 && "xl:grid-cols-3") : "grid max-w-2xl gap-4"}>
         {catalog.plans.map((plan) => {
           const currentRow = current ? (catalog.plans.find((row) => row.id === current) ?? null) : null;
           const mine = current === plan.id;
-          const buying = canBuy && (!current || upgrading) && plan.onSale && plan.id !== current;
+          const move = moves.find((row) => row.plan === plan.id) ?? null;
+          const buying = canBuy && (!current || upgrading || move?.when === "now") && move?.when !== "renewal" && plan.onSale && plan.id !== current;
+          const movingDown = canBuy && move?.when === "renewal";
           const agents = catalog.agents.filter((row) => includedIn(row, plan.id));
           const working = agents.filter((row) => row.released);
           const later = agents.filter((row) => !row.released);
@@ -692,18 +708,25 @@ export function Comparison({ catalog, current, canBuy, trialDays, holiday, free,
                       const id = plan.id;
                       if (id !== "recruiter") void run(async () => setIntentId(await change({ companyId, plan: id })));
                     }}>
-                      {plan.id === "operate" && trialDays ? `Start your ${trialDays}-day free trial` : upgrading ? `Upgrade to ${plan.name}` : `Choose ${plan.name}`}
+                      {plan.id === "operate" && trialDays ? `Start your ${trialDays}-day free trial` : current ? `Upgrade to ${plan.name}` : `Choose ${plan.name}`}
                     </Button>
                     <p className="text-center text-xs text-muted-foreground">
                       {plan.id === "operate" && trialDays
                         ? `Card required. Nothing is charged today: we place a $1.00 hold to check the card and release it right away. ${plan.name} is ${money(early ? early.monthlyCents : plan.monthlyCents)} a month from day ${trialDays + 1}${early ? ` for your first ${early.months} months, then ${money(early.fullCents)}` : ""}, unless you cancel before then in Plan & Usage.${holiday ? " Holiday offer: Selestial's team sets up your company with you." : ""}`
-                        : upgrading && !free
+                        : current && !free
                           ? "You’ll see what is due today, prorated, and the new monthly price before you pay."
                           : plan.id === "operate" && terms && !current
                             ? operateChargeWords(terms)
                             : "You’ll see the exact charge before you pay."}
                       {plan.id === "operate" && trialDays ? "" : " Card required: a $1.00 hold checks it first and is released right away."}
                     </p>
+                  </div>
+                ) : movingDown ? (
+                  <div className="mt-auto grid gap-3 pt-1">
+                    <Button className="w-full" size="lg" variant="outline" loading={busy} disabled={moveDownBlocked !== null} onClick={() => void run(async () => setIntentId(await change({ companyId, plan: plan.id })))}>
+                      Move to {plan.name} at renewal
+                    </Button>
+                    <p className="text-center text-xs text-muted-foreground">{moveDownBlocked ?? `You keep ${currentRow?.name ?? "your plan"} until ${renewsAt ? day(renewsAt) : "it renews"}. Nothing is charged today, and you see what changes before you confirm.`}</p>
                   </div>
                 ) : null}
               </div>
@@ -745,7 +768,7 @@ export function Comparison({ catalog, current, canBuy, trialDays, holiday, free,
               </td>
               {catalog.plans.map((plan) => (
                 <td key={plan.id} className="py-1.5 text-muted-foreground">
-                  {plan.id === "expand" ? (row.built ? "Included" : "Included when available") : row.expandOnly ? "—" : "Included"}
+                  {plan.id === "expand" ? (row.built ? "Included" : "Included when available") : plan.id === "recruiter" ? (plan.details?.features.includes(row.name) ? "Included" : "—") : row.expandOnly ? "—" : "Included"}
                 </td>
               ))}
             </tr>
@@ -757,6 +780,7 @@ export function Comparison({ catalog, current, canBuy, trialDays, holiday, free,
       <p className="mt-3 text-xs text-muted-foreground">Also included: {catalog.bothInclude.join("; ")}. Bespoke implementation, migration and custom development are scoped separately.</p>
       <FormError message={error} />
     </Panel>
+    </section>
   );
 }
 
@@ -765,14 +789,15 @@ export function Comparison({ catalog, current, canBuy, trialDays, holiday, free,
  * Before a move down: what changes here, screen by screen (convex/lib/billing/planChange.ts). Agents leaving the plan with
  * their open work, features, and anything over the new plan's team or objective limits. Nothing is removed by the move.
  */
-function PlanChangeEffects({ plan }: { plan: "essentials" | "operate" | "expand" }) {
+function PlanChangeEffects({ plan }: { plan: "essentials" | "operate" | "expand" | "recruiter" }) {
   const { companyId } = useCompany();
   const effects = useQuery(api.billing.planChangeEffects, { companyId, plan });
-  if (!effects || effects.lines.length === 0) return null;
+  if (!effects || (effects.lines.length === 0 && !effects.givesUpEarlyPrice)) return null;
   return (
     <div className="grid gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm" data-plan-change-effects>
       <p className="font-medium text-strong">What changes on {effects.toName}</p>
       <ul className="grid list-disc gap-1 pl-4 text-muted-foreground">
+        {effects.givesUpEarlyPrice ? <li className="font-medium text-strong">You give up your early-user price for Operate. It can&apos;t be offered to you again.</li> : null}
         {effects.lines.map((line) => (
           <li key={line}>{line}</li>
         ))}
@@ -831,6 +856,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true, inline =
   if (intent === null) return null;
   // Credits are bought in the credit checkout: the same purchase, its own dialog (components/app/billing/checkout).
   if (intent.kind === "top_up") return <TopUpCheckout intentId={intentId} onClose={onClose} />;
+  if (intent.atRenewal) return <MoveDownDialog intent={intent} busy={busy} error={error} onClose={close} onConfirm={() => void run(async () => void (await confirm({ companyId, intentId, expectedTotalCents: intent.preview?.dueNowCents })))} />;
   if (intent.checkout.hosted) return <HostedDialog intent={intent} inline={inline} offer={offer} busy={busy} error={error} onClose={close} onContinue={() => void run(async () => {
     if (intent.kind === "plan_change") await noteJourney({ companyId, journey: journeyArgs() }).catch((caught: unknown) => report(caught, "billing.journey"));
     setConfirmedHere(true);
@@ -1042,6 +1068,65 @@ export function IntentDialog({ intentId, onClose, openedByClick = true, inline =
   );
 }
 
+
+/**
+ * Moving to a smaller plan at renewal: nothing is paid today, the current plan runs to the end of its period, and it can
+ * be undone until then. What the company would lose is said before the button, and "scheduled" only once billing shows it.
+ */
+function MoveDownDialog({ intent, busy, error, onClose, onConfirm }: { intent: ShownIntent; busy: boolean; error: string | null; onClose: () => void; onConfirm: () => void }) {
+  const to = intent.change?.toName ?? planName(intent.planId) ?? "the smaller plan";
+  const from = intent.change?.fromName ?? "your current plan";
+  const preview = intent.preview;
+  const at = preview?.effectiveAt ?? preview?.nextCycleAt ?? intent.renewsAt;
+  const when = at ? day(at) : "your next renewal";
+  const reviewing = intent.stage === "awaiting_confirmation" && preview;
+  const scheduled = intent.stage === "done" && intent.checkout.planActive;
+  const title = `Move to ${to}`;
+  return (
+    <div role="dialog" aria-label={title} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
+      <h3 className="font-heading text-lg leading-tight text-strong">{title}</h3>
+      {intent.stage === "previewing" ? <p role="status" className="mt-1 text-sm text-muted-foreground">Getting the details…</p> : null}
+      {reviewing ? (
+        <div className="mt-3 grid gap-3">
+          <p className="text-sm text-muted-foreground">
+            You keep <span className="font-medium text-strong">{from}</span> until {when}. Nothing is charged today, and you can undo this any time before then.
+          </p>
+          <OrderSummary
+            rows={[
+              { label: "Due today", value: price(0, preview.currency), tone: "total" },
+              { label: `${to} starts`, value: when },
+              { label: `Then each month, from ${when}`, value: price(preview.nextCycleCents ?? intent.change?.toMonthlyCents ?? 0, preview.currency), tone: "strong", hint: `${intent.change?.fromMonthlyCents ? `Instead of ${price(intent.change.fromMonthlyCents, preview.currency)}. ` : ""}Renews until you cancel. Sales tax, if any, is added on the invoice.` },
+              ...(intent.terms?.includedCredits ? [{ label: "AI credits each month", value: n(intent.terms.includedCredits), hint: "Credits you bought stay yours." }] : []),
+            ]}
+          />
+          {intent.planId === "essentials" || intent.planId === "operate" || intent.planId === "recruiter" ? <PlanChangeEffects plan={intent.planId} /> : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" loading={busy} onClick={onConfirm}>
+              {at ? `Move to ${to} on ${when}` : `Move to ${to} at renewal`}
+            </Button>
+            <Button variant="ghost" onClick={onClose}>
+              Keep {from}
+            </Button>
+          </div>
+        </div>
+      ) : intent.stage === "previewing" ? null : (
+        <div className="mt-3 grid gap-3">
+          {intent.stage === "failed" ? (
+            <CheckoutStatus tone="danger" title="Your plan wasn't changed">{intent.problem ?? "Nothing was changed or charged."}</CheckoutStatus>
+          ) : scheduled ? (
+            <CheckoutStatus tone="success" title={`${to} starts ${when}`}>You keep {from} until then. To undo this, choose &ldquo;Keep the current plan&rdquo; on your plan card.</CheckoutStatus>
+          ) : (
+            <CheckoutStatus tone="progress" busy title="Scheduling your change…">{intent.problem ?? "Nothing is charged. This updates by itself once billing confirms it."}</CheckoutStatus>
+          )}
+          <Button className="justify-self-start" size="sm" variant="ghost" onClick={onClose}>
+            {scheduled ? "Done" : "Close"}
+          </Button>
+        </div>
+      )}
+      <FormError message={error} />
+    </div>
+  );
+}
 
 type ShownIntent = NonNullable<ReturnType<typeof useQuery<typeof api.billing.intent>>>;
 

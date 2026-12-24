@@ -34,6 +34,7 @@ import { onSynced as enterpriseSynced } from "./enterprise";
 import { planChangeEffects as effectsOfChange, planChangeWords } from "./lib/billing/planChange";
 import { hostedKindOf, hostedKinds, hostedOffered, HOSTED_TTL_MS, planArrived, PRORATION_DRIFT_CENTS, readAnswer, targetPlanOf, termsChanged } from "./lib/billing/hosted";
 import { closesAt, hostedOnItsWay, pageOffered } from "./lib/billing/hostedPurchase";
+import { moveDownRefusal, planMoves } from "./lib/billing/planMoves";
 import { effectiveStatus, onboardingOf, onPlanSynced } from "./lib/recruiter/onboarding";
 import { settleSetupPurchase } from "./lib/setup/continue";
 import type { Projection } from "./lib/billing/projection";
@@ -655,7 +656,7 @@ export function topUpPacks(): CreditPack[] {
   return CREDIT_PACKS.filter((pack) => sizes.has(pack.credits));
 }
 
-export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, fields: { kind: Doc<"billingIntents">["kind"]; planId?: string; quantity?: number; stage: "previewing" | "submitting"; offer?: "early" | "recruiter_intro" | "recruiter_free" | "founding_partner"; trialDays?: number; promo?: string; flowId?: Id<"cancelFlows">; returnTo?: ReturnPage; origin?: CheckoutOrigin }) {
+export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, fields: { kind: Doc<"billingIntents">["kind"]; planId?: string; quantity?: number; stage: "previewing" | "submitting"; offer?: "early" | "recruiter_intro" | "recruiter_free" | "founding_partner"; trialDays?: number; promo?: string; flowId?: Id<"cancelFlows">; returnTo?: ReturnPage; origin?: CheckoutOrigin; atRenewal?: boolean }) {
   const state = connectedOrRefuse();
   // One payment page at a time for a kind of purchase: a second click, another tab or another pack gets the open one back,
   // to finish or start over, never a second page that could also be paid.
@@ -671,7 +672,7 @@ export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies"
   const hosted = hostedKind && hostedKinds().has(hostedKind) ? { kind: hostedKind } : null;
   if (!(await allow(ctx, `billing:${ctx.companyId}`, 20, 10 * MINUTE))) throw userError("That is a lot of billing requests in a few minutes. Wait a moment and try again.", "limit");
   const now = Date.now();
-  const intentId = await ctx.db.insert("billingIntents", { companyId: ctx.companyId, env: state.env, kind: fields.kind, planId: fields.planId, quantity: fields.quantity, memberId: ctx.member._id, stage: fields.stage, createdAt: now, updatedAt: now, ...(fields.offer ? { offer: fields.offer } : {}), ...(fields.trialDays ? { trialDays: fields.trialDays } : {}), ...(fields.promo ? { promo: fields.promo } : {}), ...(fields.flowId ? { flowId: fields.flowId } : {}), ...(fields.returnTo ? { returnTo: fields.returnTo } : {}), ...(fields.origin ? { origin: fields.origin } : {}), ...(hosted ? { hosted } : {}) });
+  const intentId = await ctx.db.insert("billingIntents", { companyId: ctx.companyId, env: state.env, kind: fields.kind, planId: fields.planId, quantity: fields.quantity, memberId: ctx.member._id, stage: fields.stage, createdAt: now, updatedAt: now, ...(fields.offer ? { offer: fields.offer } : {}), ...(fields.trialDays ? { trialDays: fields.trialDays } : {}), ...(fields.promo ? { promo: fields.promo } : {}), ...(fields.flowId ? { flowId: fields.flowId } : {}), ...(fields.returnTo ? { returnTo: fields.returnTo } : {}), ...(fields.origin ? { origin: fields.origin } : {}), ...(hosted ? { hosted } : {}), ...(fields.atRenewal ? { atRenewal: true } : {}) });
   await recordEvent(ctx, { companyId: ctx.companyId, type: `billing.${fields.kind}_started`, actor: byMember(ctx), subject: { table: "billingIntents", id: intentId }, data: { planId: fields.planId ?? null, quantity: fields.quantity ?? null } });
   await ctx.scheduler.runAfter(0, internal.billing.runIntent, { intentId });
   return intentId;
@@ -681,25 +682,34 @@ export const startPlanChange = ownerMutation({
   // Essentials and Expand are known plans; whether this company may start one is decided below, on the server.
   // `from: "setup"` only decides where a hosted payment page returns (setup, which waits for billing to confirm);
   // the price, offer, card check and every rule below are the same for every route.
-  args: { plan: v.union(v.literal("essentials"), v.literal("operate"), v.literal("expand")), from: v.optional(v.literal("setup")) },
+  // Recruiter is here only as a move down at renewal: a first Recruiter plan starts on its own page (convex/recruiterOffer.ts).
+  args: { plan: v.union(v.literal("essentials"), v.literal("operate"), v.literal("expand"), v.literal("recruiter")), from: v.optional(v.literal("setup")) },
   handler: async (ctx, args) => startPlanChangeFor(ctx, args),
 });
 
 /** The plan purchase every route shares (Plan & Usage, setup's plan step): one set of rules, decided on the server. */
-export async function startPlanChangeFor(ctx: MutationCtx & { companyId: Id<"companies">; company: Doc<"companies">; member: Doc<"members"> }, args: { plan: "essentials" | "operate" | "expand"; from?: "setup" }): Promise<Id<"billingIntents">> {
+export async function startPlanChangeFor(ctx: MutationCtx & { companyId: Id<"companies">; company: Doc<"companies">; member: Doc<"members"> }, args: { plan: PlanId; from?: "setup" }): Promise<Id<"billingIntents">> {
     const state = connectedOrRefuse();
     const account = await accountFor(ctx, ctx.companyId, state.env);
+    if (args.plan === "recruiter" && (!account?.plan || isFreeAutumnPlan(account.autumnPlanId))) throw userError("Start Recruiter from its own page. Nothing was charged.");
     // A complimentary Founding Partner grant reads as Operate; choosing Operate itself is the Owner's explicit move to paying.
     const complimentary = isComplimentaryAutumnPlan(account?.autumnPlanId);
     if (account?.plan === args.plan && !account.subscription.scheduledPlan && !complimentary) throw userError(`This company is already on ${PLANS[args.plan].name}.`);
+    // A smaller plan waits for the renewal: one set of rules, here and again at confirmation (lib/billing/planMoves.ts).
+    const down = !!account?.plan && account.plan !== args.plan && !isUpgrade(account.plan, args.plan);
+    if (down) {
+      const refusal = await moveDownRefusal(ctx, ctx.company, account, args.plan);
+      if (refusal) throw userError(refusal);
+    }
     // A plan the company may not start (its release state: lib/subscriptions/release.ts) can only be kept, by undoing a
     // scheduled move away from it, never newly bought. Expand on its waitlist is refused here for every route.
-    if (account?.plan !== args.plan) await assertMaySubscribe(ctx, ctx.company, args.plan);
+    else if (account?.plan !== args.plan && args.plan !== "recruiter") await assertMaySubscribe(ctx, ctx.company, args.plan);
     // A retention discount is tied to the current plan's price: changing plan while it runs would end it unseen.
     if (account?.plan && (await discountRunning(ctx, ctx.companyId, state.env, Date.now()))) throw userError("Your subscription discount applies to your current plan until its last discounted payment. You can change plans after that, or write to support@selestial.io.");
     // The one Operate offer calculation (lib/billing/operateOffer.ts): the early-user price, the trial and the holiday
     // offer, exactly as the plan card showed them. Nothing is reserved yet: that happens when the Owner confirms.
     const offer = args.plan === "operate" ? await operateOffer(ctx, { companyId: ctx.companyId, env: state.env, account, now: Date.now() }) : null;
+    if (down) return startIntent(ctx, { kind: "plan_change", planId: args.plan, stage: "previewing", returnTo: "billing", origin: "plan", atRenewal: true });
     return startIntent(ctx, { kind: "plan_change", planId: args.plan, stage: "previewing", ...(offer?.offer ? { offer: offer.offer } : {}), ...(offer?.trialDays ? { trialDays: offer.trialDays } : {}), ...(offer?.promo ? { promo: offer.promo } : {}), ...(args.from === "setup" ? { returnTo: "setup" as const, origin: "plan" as const } : {}) });
 }
 
@@ -803,8 +813,13 @@ export const confirmIntent = ownerMutation({
       if (!payingAccount?.plan) throw userError("Credit packs add to an active plan, and this company has none now. Nothing was charged.");
       if (isFreeAutumnPlan(payingAccount.autumnPlanId)) throw userError(FREE_CAP_WORDS);
     }
+    // A move down is checked again too: anything that changed since (a cancellation, another change, a payment that failed) stops it.
+    if (intent.atRenewal) {
+      const refusal = await moveDownRefusal(ctx, ctx.company, payingAccount, intent.planId as PlanId);
+      if (refusal) throw userError(refusal);
+    }
     // Checked again at the moment of confirmation: a plan withdrawn since the preview is never bought.
-    if (intent.kind === "plan_change" && (intent.planId === "essentials" || intent.planId === "operate" || intent.planId === "expand")) {
+    if (intent.kind === "plan_change" && !intent.atRenewal && (intent.planId === "essentials" || intent.planId === "operate" || intent.planId === "expand")) {
       const account = await accountFor(ctx, ctx.companyId, intent.env);
       if (account?.plan !== intent.planId) await assertMaySubscribe(ctx, ctx.company, intent.planId);
     }
@@ -813,7 +828,7 @@ export const confirmIntent = ownerMutation({
       const offered = await ctx.db.query("enterpriseContracts").withIndex("by_autumn_plan", (q) => q.eq("autumnPlanId", intent.planId!)).first();
       if (!offered || offered.companyId !== ctx.companyId || offered.state !== "offered") throw userError("This Enterprise offer is no longer open. Nothing was charged.");
     }
-    if (intent.kind === "plan_change" && intent.planId === "operate") {
+    if (intent.kind === "plan_change" && !intent.atRenewal && intent.planId === "operate") {
       // The offer is worked out again at the moment of confirmation. If anything that decides the charge changed
       // since the preview (a place taken, the holiday offer ended, a trial used meanwhile), nothing is sent: the
       // purchase is previewed again with the new terms for the Owner to confirm.
@@ -1104,7 +1119,8 @@ export const runIntent = internalAction({
   handler: async (ctx, args): Promise<void> => {
     const found = await ctx.runQuery(internal.billing.intentFor, { intentId: args.intentId });
     if (!found) return;
-    const { intent, plan, bonuses, stripeCustomerId } = found;
+    const { intent, bonuses, stripeCustomerId } = found;
+    let plan = found.plan;
     const customerId = customerIdFor(intent.companyId);
     // A fixed Selestial page chosen on the server (lib/billing/returns.ts); a browser never supplies the address.
     // A Recruiter purchase returns to Recruiter's own page, for the same company, which waits for billing to
@@ -1125,6 +1141,10 @@ export const runIntent = internalAction({
 
     // The customer must exist in Autumn before anything is attached to it.
     if (!(await syncAccount(ctx, intent.companyId))) return intent.stage === "submitting" && (intent.attempts ?? 0) > 0 ? unknown() : failed({ kind: "unavailable" });
+
+    // A move down is decided on the plan billing just reported, not the copy from before: one that ended meanwhile has no
+    // renewal to wait for, and sending the smaller plan then would buy it today.
+    if (intent.atRenewal) plan = (await ctx.runQuery(internal.billing.intentFor, { intentId: intent._id }))?.plan ?? null;
 
     if (intent.kind === "portal") {
       // Stripe's billing portal for the company's own Stripe customer on Selestial's account, opened by Selestial with
@@ -1160,6 +1180,8 @@ export const runIntent = internalAction({
     // every other plan change is an upgrade that starts now, prorated by Autumn (lib/subscriptions/plans.ts PLAN_RANK).
     const toPlan = intent.kind === "plan_change" && (PLAN_IDS as readonly string[]).includes(intent.planId ?? "") ? (intent.planId as PlanId) : null;
     const downgrade = plan !== null && toPlan !== null && plan !== toPlan && !isUpgrade(plan, toPlan);
+    // Read from billing just now: a move down whose larger plan has ended or changed would start a plan today, so it isn't sent.
+    if (intent.atRenewal && !downgrade) return answered("failed", { problem: "Your plan changed since you asked for this, so nothing was scheduled and nothing was charged. Check your plan and choose again." });
     const topUp = intent.kind === "top_up" || intent.kind === "messaging_top_up";
     // On a hosted page (lib/billing/hosted.ts) the request is the same order, asking for the page instead of a direct charge.
     const leftUrl = purchaseReturnUrl(appOrigin(), returnPage, intent._id, intent.companyId, "left");
@@ -1173,6 +1195,8 @@ export const runIntent = internalAction({
       const data = answer.data;
       const lost = downgrade && plan && toPlan ? lostOnChange(plan, toPlan, bonuses) : { agents: [], features: [] };
       const preview = previewOf(data, target, lost);
+      // A move down is offered only as "nothing today". If billing would charge anything now, it is not shown as one.
+      if (intent.atRenewal && preview.dueNowCents !== 0) return answered("failed", { problem: "This change can't be scheduled for your renewal right now. Nothing was changed or charged. Please contact support@selestial.io." });
       // A credit pack is sold only at its approved price: if Autumn would charge anything else, nothing is offered.
       const pack = intent.kind === "top_up" ? CREDIT_PACKS.find((row) => row.planId === intent.planId) : undefined;
       if (intent.kind === "top_up" && (!pack || beforeTax(preview) !== pack.priceCents)) return answered("failed", { problem: "This credit pack can't be bought right now. Nothing was charged. Please contact support@selestial.io." });
@@ -1591,7 +1615,7 @@ export const intent = ownerQuery({
     const publishableKey = stripeConfig()?.publishableKey ?? null;
     const pageOpen = pageOffered(row, now);
     const form = formOpen(row, now) && checkoutFormAvailable(row.env) && publishableKey ? { clientSecret: row.form!.clientSecret!, publishableKey, submitted: row.form!.submittedAt !== undefined } : null;
-    return { id: row._id, kind: row.kind, planId: row.kind === "top_up" ? null : (row.planId ?? null), quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.hosted && row.stage === "payment_needed" && !pageOpen ? null : (row.url ?? null), problem: row.problem ?? null, offer: row.offer ?? null, trialDays: row.trialDays ?? null, promo: row.promo ?? null, terms, change, card, cardCheck, cardCheckDisclosure: strictStart, cardCheckRequired: row.kind === "plan_change" && cardCheckRequired(row.env), payInvoiceId, form, checkout: await checkoutView(ctx, row, account, payInvoiceId !== null, now) };
+    return { id: row._id, kind: row.kind, planId: row.kind === "top_up" ? null : (row.planId ?? null), quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.hosted && row.stage === "payment_needed" && !pageOpen ? null : (row.url ?? null), problem: row.problem ?? null, offer: row.offer ?? null, trialDays: row.trialDays ?? null, promo: row.promo ?? null, terms, change, card, cardCheck, cardCheckDisclosure: strictStart, cardCheckRequired: row.kind === "plan_change" && cardCheckRequired(row.env), payInvoiceId, form, atRenewal: row.atRenewal === true, renewsAt: account?.subscription.periodEnd ?? null, checkout: await checkoutView(ctx, row, account, payInvoiceId !== null, now) };
   },
 });
 
@@ -1603,7 +1627,7 @@ export const intent = ownerQuery({
 async function checkoutView(ctx: QueryCtx & { company: Doc<"companies"> }, row: Doc<"billingIntents">, account: Doc<"billingAccounts"> | null, payInvoice: boolean, now: number) {
   const ledger = row.kind === "messaging_top_up" ? await ctx.db.query("messagingTopUps").withIndex("by_intent", (q) => q.eq("intentId", row._id)).first() : null;
   const planObserved = row.hosted && row.kind === "plan_change" ? planArrived(targetPlanOf(row), { autumnPlanId: account?.autumnPlanId, scheduledAutumnPlanId: account?.subscription.scheduledAutumnPlanId }) : row.kind === "plan_change" && !!row.planId && (account?.plan === row.planId || account?.autumnPlanId === row.planId || account?.subscription.scheduledPlan === row.planId);
-  const state = checkoutState({ kind: row.kind, stage: row.stage, attempts: row.attempts, unconfirmed: row.unconfirmed, reconcile: row.reconcile, paidAt: row.paidAt, fulfilledAt: row.fulfilledAt, url: row.url ?? null, payInvoice, planObserved, refunded: ledger?.status === "refunded" || ledger?.status === "partly_refunded" || (await packRefunded(ctx, row, account)), pageOpen: pageOffered(row, now), ...(row.hosted && row.kind === "plan_change" ? { hostedPlan: { due: (row.preview?.dueNowCents ?? 0) > 0 } } : {}), payForm: formOpen(row, now) && checkoutFormAvailable(row.env) && row.form?.submittedAt === undefined });
+  const state = checkoutState({ kind: row.kind, stage: row.stage, attempts: row.attempts, unconfirmed: row.unconfirmed, reconcile: row.reconcile, paidAt: row.paidAt, fulfilledAt: row.fulfilledAt, url: row.url ?? null, payInvoice, planObserved, refunded: ledger?.status === "refunded" || ledger?.status === "partly_refunded" || (await packRefunded(ctx, row, account)), pageOpen: pageOffered(row, now), ...(row.hosted && row.kind === "plan_change" ? { hostedPlan: { due: (row.preview?.dueNowCents ?? 0) > 0 } } : {}), atRenewal: row.atRenewal === true, payForm: formOpen(row, now) && checkoutFormAvailable(row.env) && row.form?.submittedAt === undefined });
   const invoice = row.invoiceId ? (account?.invoices.find((entry) => entry.id === row.invoiceId) ?? null) : null;
   const policy = account?.controls.autoTopUp;
   return {
@@ -1756,12 +1780,14 @@ export const entitlements = companyQuery({
  * Null for a move up or to the same plan: an upgrade removes nothing.
  */
 export const planChangeEffects = ownerQuery({
-  args: { plan: v.union(v.literal("essentials"), v.literal("operate"), v.literal("expand")) },
+  args: { plan: v.union(v.literal("essentials"), v.literal("operate"), v.literal("expand"), v.literal("recruiter")) },
   handler: async (ctx, args) => {
     const from = verifiedPlan(ctx.company);
     if (!from || from === args.plan || isUpgrade(from, args.plan)) return null;
     const effects = await effectsOfChange(ctx, ctx.company, args.plan);
-    return effects ? { ...effects, toName: PLANS[args.plan].name, lines: planChangeWords(effects) } : null;
+    const state = billingState();
+    const account = state.connected ? await accountFor(ctx, ctx.companyId, state.env) : null;
+    return effects ? { ...effects, toName: PLANS[args.plan].name, lines: planChangeWords(effects), /** The $199 early-user price ends with the move and is never offered again. */ givesUpEarlyPrice: account?.autumnPlanId === AUTUMN.earlyPlan } : null;
   },
 });
 
@@ -1772,11 +1798,14 @@ export const planAndUsage = ownerQuery({
     const plan = verifiedPlan(ctx.company);
     const buyable = new Set<PlanId>();
     for (const id of ["essentials", "operate", "expand"] as const) if ((await maySubscribe(ctx, ctx.company, id)).ok) buyable.add(id);
+    const holding = state.connected ? await accountFor(ctx, ctx.companyId, state.env) : null;
+    const { moves, problem: moveDownBlocked } = await planMoves(ctx, ctx.company, holding);
     const catalog = {
       // Plans on sale, plus the one this company is on (a plan no longer sold is kept, never offered).
       // Plans this company may start now (their release state: lib/subscriptions/release.ts), plus the one it is on (a plan
       // no longer sold is kept, never offered). Expand's price reaches only a company on Expand or invited to it.
-      plans: PLAN_IDS.filter((id) => buyable.has(id) || id === plan).map((id) => ({
+      // The smaller plans it can move down to at renewal are listed too, Recruiter included.
+      plans: PLAN_IDS.filter((id) => buyable.has(id) || id === plan || moves.some((move) => move.plan === id)).map((id) => ({
         id,
         name: PLANS[id].name,
         monthlyCents: PLANS[id].monthlyCents,
@@ -1827,6 +1856,9 @@ export const planAndUsage = ownerQuery({
       connected: true as const,
       env: state.env,
       problem: state.problem,
+      /** The plans this company can move to: a larger one now, a smaller one at renewal. And why the smaller ones can't be chosen now. */
+      moves,
+      moveDownBlocked,
       rateCard: state.card ? { version: state.card.version, fixture: state.card.fixture, rates: TASKS_LIST.map((task) => ({ task, label: TASKS[task].label, unit: TASKS[task].unit, available: TASKS[task].available, credits: state.card!.rates[task] })) } : null,
       plan,
       catalog,

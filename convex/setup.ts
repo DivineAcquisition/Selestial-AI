@@ -103,6 +103,17 @@ export async function knownOf(ctx: QueryCtx | MutationCtx, company: Doc<"compani
   };
 }
 
+/** Whether the company is on Recruiter because its Owner scheduled that move from a larger plan (lib/billing/planMoves.ts). */
+async function movedDownToRecruiter(ctx: QueryCtx, companyId: Id<"companies">): Promise<boolean> {
+  const row = await ctx.db
+    .query("billingIntents")
+    .withIndex("by_company_created", (q) => q.eq("companyId", companyId))
+    .order("desc")
+    .filter((q) => q.and(q.eq(q.field("atRenewal"), true), q.eq(q.field("planId"), "recruiter"), q.eq(q.field("stage"), "done")))
+    .first();
+  return row !== null;
+}
+
 /** Everything the setup screens and the workspace's "continue setup" need, for whoever is asking. */
 export const state = companyQuery({
   args: {},
@@ -153,9 +164,10 @@ export const state = companyQuery({
        * The Owner is taken to Recruiter's guided setup: their Recruiter plan is verified and Recruiter isn't set up.
        * A purchase still being confirmed is not (the page says so and waits). Staff are never taken there.
        */
+      // A company that chose to move down to Recruiter from a larger plan keeps the workspace it has: it is never forced here.
       // An Owner who came for Recruiter and hasn't chosen how to start it yet ("purchase": no plan) is taken back to its
       // start page, not left in a workspace whose agents are all locked.
-      recruiterRequired: owner && (recruiterStatus === "in_progress" || (recruiterStatus === "purchase" && verifiedPlan(ctx.company) === null) || (!recruiter && scope.recruiterOnly && !hasOpenRole)),
+      recruiterRequired: owner && (recruiterStatus === "in_progress" || (recruiterStatus === "purchase" && verifiedPlan(ctx.company) === null) || (!recruiter && scope.recruiterOnly && !hasOpenRole && !(owner && (await movedDownToRecruiter(ctx, ctx.companyId))))),
       recruiter: recruiter ? { status: recruiterStatus, stage: recruiter.stage } : null,
       canEdit: owner,
       /** Whether this company gets the rebuilt results and Home section (lib/setup/rollout.ts), or the earlier ones. */

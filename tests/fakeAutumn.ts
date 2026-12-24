@@ -359,7 +359,7 @@ export function fakeAutumn() {
           return json(200, { currency: "usd", total, subtotal, ...offer(customer, body), line_items: [{ display_name: "Credit top-up", total: subtotal }], plan_activates: "on_payment", incoming: [{ plan_id: plan, effective_at: null }], ...(state.tax ? { tax: state.tax } : {}) });
         }
         const target = plan as PlanId;
-        const downgrade = customer.plan === "expand" && target === "operate";
+        const downgrade = body.plan_schedule === "end_of_cycle";
         // An immediate upgrade is prorated the way Stripe does by default: the price difference for the part of
         // the 30-day period that is left, to the cent. Never a flat difference of the two monthly prices.
         const due = downgrade || body.free_trial ? 0 : dueNow(customer, target);

@@ -346,6 +346,11 @@ export const billingTables = {
         taxCents: v.optional(v.number()),
       }),
     ),
+    /**
+     * A move to a smaller plan at renewal (lib/billing/planMoves.ts). It is only ever sent as a scheduled change: if the
+     * plan it was moving down from is gone by then, nothing is sent, so it can never become a purchase.
+     */
+    atRenewal: v.optional(v.boolean()),
     /** Where to send the Owner: Stripe Checkout, a payment page, or the billing portal. */
     url: v.optional(v.string()),
     problem: v.optional(v.string()),

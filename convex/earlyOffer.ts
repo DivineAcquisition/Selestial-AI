@@ -47,6 +47,8 @@ const dollars = (cents: number) => `$${Math.round(cents / 100)}`;
 export function switchDue(row: Doc<"earlyOffers">, account: Doc<"billingAccounts"> | null, now: number): boolean {
   if (row.state !== "claimed" || !row.offerEndsAt || row.switchConfirmedAt) return false;
   if (!account || account.autumnPlanId !== AUTUMN.earlyPlan || account.subscription.endsAt !== null) return false;
+  // The Owner scheduled a move to a smaller plan: that is their choice, and the month-12 move must not replace it.
+  if (account.subscription.scheduledPlan !== null && account.subscription.scheduledPlan !== "operate") return false;
   const periodEnd = account.subscription.periodEnd;
   // Only in the 12th period (or later, if it was missed): end_of_cycle then takes effect at month 12, never before.
   if (periodEnd === null || periodEnd < row.offerEndsAt - PERIOD_SLACK_MS) return false;

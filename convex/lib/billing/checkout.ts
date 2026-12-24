@@ -158,6 +158,8 @@ export type StateInput = {
   pageOpen?: boolean;
   /** A plan paid on the provider's page: whether anything was due today, so the plan alone isn't taken as proof of payment. */
   hostedPlan?: { due: boolean };
+  /** A move to a smaller plan at renewal: nothing is paid, so once billing accepted it there is no payment to check. */
+  atRenewal?: boolean;
 };
 
 /**
@@ -197,7 +199,7 @@ export function checkoutState(input: StateInput): CheckoutState {
       return input.unconfirmed ? "checking" : "failed";
     case "done":
       if (purchase) return "checking";
-      if (input.kind === "plan_change") return input.planObserved ? "fulfilled" : "checking";
+      if (input.kind === "plan_change" && !input.atRenewal) return input.planObserved ? "fulfilled" : "checking";
       return "fulfilled";
   }
 }
