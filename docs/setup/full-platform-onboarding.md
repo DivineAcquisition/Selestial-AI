@@ -8,7 +8,7 @@ Follows [multi-agent-onboarding.md](multi-agent-onboarding.md). Written December
 
 - **Nothing here has run against a deployed Convex, Autumn's sandbox or Stripe's test mode.** The server functions ran for real, in `convex-test`, with the repository's stand-ins for Autumn and Stripe. The screens ran for real, in Chromium, over those functions. No production system was read or changed, nothing was pushed, and no message, charge or publication was made.
 - The baseline is `01a1d77e` (main). No deployed version was checked, so this says nothing about what production runs today.
-- Work is on `claude/full-platform-onboarding`, local commits only. Pushing starts a Vercel preview build, so that is the Owner's call.
+- Work is on `claude/full-platform-onboarding`. `vercel.json` turns Vercel deployments off for that branch alone, so pushing it builds no preview. Remove that entry to get one, and before merging.
 
 | Mark | Means |
 | --- | --- |
@@ -236,7 +236,7 @@ With a made-up company in a development workspace:
 
 ## Decisions for the Owner
 
-1. **Push the branch?** It starts a Vercel preview build.
+1. **A preview build?** Off for this branch until the `git.deploymentEnabled` entry in `vercel.json` is removed.
 2. **Who sees it first?** Suggested: your own test company, then everyone.
 3. **Should AI read the Owner's words after they have a plan?** The rules handle plain requests. A model would need a price on the rate card first, and its suggestions would go through the same check.
 4. **Is Launch right to offer beside Operate** when it leaves something out? It is shown with what is lost. It could be hidden.
