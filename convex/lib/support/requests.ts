@@ -191,7 +191,7 @@ export async function attachmentView(row: Doc<"supportAttachments">, now: number
     contentType: row.contentType,
     size: row.size,
     state,
-    why: state === "deleted" ? "Removed 180 days after the request was resolved." : (row.why ?? null),
+    why: state === "deleted" ? (row.chatId ? "Removed 180 days after it was sent." : "Removed 180 days after the request was resolved.") : (row.why ?? null),
     url: state === "ready" ? await signedFileUrl(row._id, now) : null,
     inline: opensInline(row.contentType),
     scanned: false,
@@ -327,7 +327,7 @@ export async function claimAttachments(ctx: MutationCtx, companyId: Id<"companie
   const rows: Doc<"supportAttachments">[] = [];
   for (const id of unique) {
     const row = await ctx.db.get(id);
-    if (!row || row.companyId !== companyId || row.uploadedBy.kind !== "member" || row.uploadedBy.memberId !== memberId || row.messageId !== undefined || row.requestId !== undefined) throw new Error("not_yours");
+    if (!row || row.companyId !== companyId || row.uploadedBy.kind !== "member" || row.uploadedBy.memberId !== memberId || row.messageId !== undefined || row.requestId !== undefined || row.chatId !== undefined) throw new Error("not_yours");
     if (row.state === "rejected") throw new Error("rejected");
     rows.push(row);
   }
@@ -340,11 +340,11 @@ export async function attachTo(ctx: MutationCtx, rows: Doc<"supportAttachments">
 
 // ── Telling people ───────────────────────────────────────────────────────────────────────────────
 
-/** A staff alert: new requests go at once, the rest are grouped every five minutes (convex/supportMail.ts). */
-export async function queueAlert(ctx: MutationCtx, input: { requestId?: Id<"supportRequests">; inboxId?: Doc<"supportAlerts">["inboxId"]; reason: Doc<"supportAlerts">["reason"]; urgent: boolean }) {
+/** A staff alert: new requests and live chat messages go at once, the rest are grouped every five minutes (convex/supportMail.ts). */
+export async function queueAlert(ctx: MutationCtx, input: { requestId?: Id<"supportRequests">; inboxId?: Doc<"supportAlerts">["inboxId"]; chatId?: Id<"liveChats">; reason: Doc<"supportAlerts">["reason"]; urgent: boolean }) {
   const now = Date.now();
-  await ctx.db.insert("supportAlerts", { ...(input.requestId ? { requestId: input.requestId } : {}), ...(input.inboxId ? { inboxId: input.inboxId } : {}), reason: input.reason, urgent: input.urgent, at: now, sentAt: 0 });
-  if (input.reason === "new" || input.urgent) await ctx.scheduler.runAfter(0, internal.supportMail.sendStaffAlerts, {});
+  await ctx.db.insert("supportAlerts", { ...(input.requestId ? { requestId: input.requestId } : {}), ...(input.inboxId ? { inboxId: input.inboxId } : {}), ...(input.chatId ? { chatId: input.chatId } : {}), reason: input.reason, urgent: input.urgent, at: now, sentAt: 0 });
+  if (input.reason === "new" || input.reason === "chat" || input.urgent) await ctx.scheduler.runAfter(0, internal.supportMail.sendStaffAlerts, {});
 }
 
 /**

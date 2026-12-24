@@ -30,7 +30,7 @@ import { queueNoticeIn } from "./platformSms";
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 
-const REASON_WORDS = { new: "New request", customer_replied: "Customer replied", reopened: "Reopened", email_inbox: "Email needs a look" } as const;
+const REASON_WORDS = { new: "New request", customer_replied: "Customer replied", reopened: "Reopened", email_inbox: "Email needs a look", chat: "Live chat message" } as const;
 
 export const pendingStaffAlerts = internalQuery({
   args: {},
@@ -40,14 +40,16 @@ export const pendingStaffAlerts = internalQuery({
       .withIndex("by_sent_at", (q) => q.eq("sentAt", 0))
       .take(100);
     if (rows.length === 0) return null;
-    const lines: { reason: keyof typeof REASON_WORDS; reference: string; company: string | null; area: string | null; priority: string | null; urgent: boolean }[] = [];
+    const lines: { reason: keyof typeof REASON_WORDS; reference: string | null; company: string | null; area: string | null; priority: string | null; urgent: boolean }[] = [];
     for (const row of rows) {
       const request = row.requestId ? await ctx.db.get(row.requestId) : null;
-      const company = request ? await ctx.db.get(request.companyId) : null;
-      if (row.requestId && !request) continue;
+      const chat = row.chatId ? await ctx.db.get(row.chatId) : null;
+      const companyId = request?.companyId ?? chat?.companyId;
+      const company = companyId ? await ctx.db.get(companyId) : null;
+      if ((row.requestId && !request) || (row.chatId && !chat)) continue;
       lines.push({
         reason: row.reason,
-        reference: request?.reference ?? "help@",
+        reference: request?.reference ?? (chat ? null : "help@"),
         company: company?.name ?? null,
         area: request ? AREA_INFO[request.area].label : null,
         priority: request?.priority ?? null,
@@ -60,7 +62,7 @@ export const pendingStaffAlerts = internalQuery({
       ids: rows.map((row) => row._id),
       key: `${rows[0]._id}-${rows.length}`,
       lines,
-      consoleUrl: origin ? `${origin.replace(/\/$/, "")}/staff/support` : null,
+      consoleUrl: origin ? `${origin.replace(/\/$/, "")}/staff/${lines.length && lines.every((line) => line.reason === "chat") ? "chat" : "support"}` : null,
       recipients: staff.map((row) => ({ email: row.email, name: row.name })),
     };
   },
@@ -110,11 +112,12 @@ export const textUrgent = internalMutation({
 });
 
 /** The grouped staff email. It names references and companies; never what anyone wrote. */
-export function staffAlertEmail(lines: { reason: keyof typeof REASON_WORDS; reference: string; company: string | null; area: string | null; priority: string | null }[], consoleUrl: string | null) {
+export function staffAlertEmail(lines: { reason: keyof typeof REASON_WORDS; reference: string | null; company: string | null; area: string | null; priority: string | null }[], consoleUrl: string | null) {
   const fresh = lines.filter((line) => line.reason === "new").length;
-  const heading = fresh ? `${fresh} new support ${fresh === 1 ? "request" : "requests"}` : `${lines.length} support ${lines.length === 1 ? "update" : "updates"} waiting`;
+  const chats = lines.filter((line) => line.reason === "chat").length;
+  const heading = chats === lines.length ? `${chats} live chat ${chats === 1 ? "message" : "messages"} waiting` : fresh ? `${fresh} new support ${fresh === 1 ? "request" : "requests"}` : `${lines.length} support ${lines.length === 1 ? "update" : "updates"} waiting`;
   const words = lines.map((line) => [REASON_WORDS[line.reason], line.reference, line.company, line.area, line.priority].filter(Boolean).join(" · "));
-  const action = consoleUrl ? { label: "Open Support", url: consoleUrl } : undefined;
+  const action = consoleUrl ? { label: chats === lines.length ? "Open Live chat" : "Open Support", url: consoleUrl } : undefined;
   return {
     subject: heading,
     html: emailLayout({ preheader: words[0] ?? heading, heading, bodyHtml: words.map((line) => `<p style="margin:0 0 10px 0;">${escapeHtml(line)}</p>`).join(""), action, footnote: "What the customer wrote is in the staff Support workspace, not in this email." }),
@@ -208,7 +211,7 @@ export const attachmentFile = internalQuery({
   handler: async (ctx, args) => {
     const id = ctx.db.normalizeId("supportAttachments", args.attachmentId);
     const row = id ? await ctx.db.get(id) : null;
-    if (!row || row.state !== "ready" || row.deletedAt !== undefined || !row.storageId || !row.requestId) return null;
+    if (!row || row.state !== "ready" || row.deletedAt !== undefined || !row.storageId || (!row.requestId && !row.chatId)) return null;
     return { storageId: row.storageId, contentType: row.contentType, name: row.name };
   },
 });

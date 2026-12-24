@@ -1094,12 +1094,36 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
     case "support_needs_info":
     case "support_resolved":
       return supportNotice(ctx, company, member, notice.event, notice.ref, facts, c);
+    case "live_chat_message":
+      return liveChatNotice(ctx, company, facts, c);
     case "weekly_digest": {
       const weekStart = num(facts, "weekStart");
       if (weekStart === null) return { problem: "The notice didn't say which week it was for." };
       return weeklyDigestEmail({ ...c, memberName: member.name, ...(await weeklyDigestData(ctx, company, member, weekStart)) });
     }
   }
+}
+
+/** A live chat message the Owners haven't read, quoted as written. One already read by the time it goes sends nothing. */
+async function liveChatNotice(ctx: MutationCtx, company: Doc<"companies">, facts: NoticeFacts | undefined, c: Context): Promise<Built> {
+  const raw = str(facts, "messageId");
+  const id = raw ? ctx.db.normalizeId("liveChatMessages", raw) : null;
+  const message = id ? await ctx.db.get(id) : null;
+  const chat = message ? await ctx.db.get(message.chatId) : null;
+  if (!message || !chat || message.companyId !== company._id || message.author !== "staff") return { problem: "The message isn't in this chat any more." };
+  if (chat.ownerSeenAt >= message.at) return { problem: "The message was read before this went." };
+  const form = message.formId ? await ctx.db.get(message.formId) : null;
+  const by = message.staffName ? `${message.staffName} at Selestial` : "Selestial";
+  return supportEmail({
+    ...c,
+    subject: `${by} sent you a message`,
+    heading: "You have a message from Selestial",
+    body: "Open the chat to read it and answer.",
+    quote: message.body ? { by, text: message.body } : null,
+    facts: form ? [{ label: "Feedback form", value: form.title }] : [],
+    button: { label: "Open the chat", path: "/app/help?tab=chat" },
+    replyByEmail: false,
+  });
 }
 
 /** The request a support notice is about, if it is still this person's own request in this company. */
