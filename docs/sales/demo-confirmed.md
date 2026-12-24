@@ -128,8 +128,10 @@ GoHighLevel setup, **historical** (before December 6, 2026; the sub-account that
 The event type is https://cal.com/malik-sannie-sfhzzi/30min ("Selestial — Built Around Your Cleaning Business", 30 minutes on Google Meet).
 To use a different event type, set the `NEXT_PUBLIC_CAL_BOOKING_URL` environment variable.
 
-1. **Redirect on booking** (Event Type > Advanced > Redirect on booking): `https://www.selestial.io/demo/confirmed`
-   with **parameter forwarding** enabled. Cal.com adds `uid`, the attendee's name and email to that address;
+1. **After booking**, our own calendar pages take the visitor to `/demo/confirmed` with the booking's `uid`
+   (`src/components/campaign/cal-widget.tsx`, `afterBooking`). On December 24, 2026 the live event had no redirect set, so
+   until then nobody who booked was brought there. For people who book on cal.com itself, also set **Redirect on booking** (Event Type >
+   Advanced): `https://www.selestial.io/demo/confirmed` with **parameter forwarding** enabled. Cal.com adds `uid`, the attendee's name and email to that address;
    the server turns `uid` into a confirmation key and redirects to `/demo/confirmed#<key>` before anything
    renders, dropping the rest.
 
