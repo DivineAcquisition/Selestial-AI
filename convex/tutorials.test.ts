@@ -13,6 +13,7 @@ import { api } from "./_generated/api";
 import { NOT_FOUND } from "./lib/errors";
 import { LIBRARY, matches, PLACEMENTS, relatedLinkProblem, reviewDue, SETUP_SERIES, TUTORIALS, tutorialById } from "./lib/tutorials/catalog";
 import { checkGuideWords, wordsOf } from "./lib/tutorials/content";
+import { LESSONS_FOR_REVIEW } from "./lib/tutorials/lessons";
 import { SETUP_TUTORIALS } from "./lib/tutorials/setup";
 
 const LIBRARY_IDS = LIBRARY.map((guide) => guide.id);
@@ -195,6 +196,42 @@ describe("Setup guides", () => {
     expect(shown.some((row) => ["setup-clients", "setup-cleaners", "setup-communication"].includes(row.id))).toBe(false);
     // A transcript address must be https or on Selestial's own site.
     await expect(admin.mutation(api.tutorials.setMedia, { tutorialId: "setup-company", media: { ...MEDIA, transcript: "ftp://media.example/t.txt" } })).rejects.toThrow(/https/);
+  });
+});
+
+describe("Lessons waiting for review", () => {
+  beforeEach(() => {
+    process.env.STAFF_BOOTSTRAP_EMAIL = ADMIN.email;
+  });
+  afterEach(() => {
+    delete process.env.STAFF_BOOTSTRAP_EMAIL;
+  });
+
+  it("belong to a guide that exists, never reuse its live version, and start inside the app", () => {
+    for (const [id, lesson] of Object.entries(LESSONS_FOR_REVIEW)) {
+      const guide = tutorialById(id);
+      expect(guide, id).toBeTruthy();
+      expect(lesson.media.version, id).toBeGreaterThan(guide!.media?.version ?? 0);
+      expect(lesson.media.video, id).toBe(`/tutorials/${id}/v${lesson.media.version}/tutorial.mp4`);
+      expect(lesson.media.durationSeconds, id).toBeGreaterThan(60);
+      expect(lesson.media.durationSeconds, id).toBeLessThanOrEqual(600);
+      expect(lesson.start.href, id).toMatch(/^\/app/);
+    }
+    const numbers = Object.values(LESSONS_FOR_REVIEW).map((lesson) => lesson.number);
+    expect(new Set(numbers).size).toBe(numbers.length);
+  });
+
+  it("are shown to staff only, and leave the published guides as they are", async () => {
+    const t = start();
+    const { admin } = await staffSetup(t);
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const staff = await admin.query(api.tutorials.staffList, {});
+    expect(staff.find((row) => row.id === "setup-services")?.lesson).toMatchObject({ number: 2, media: { version: 2 } });
+    expect(staff.find((row) => row.id === "jobber-export-clients")?.lesson).toBeNull();
+
+    const shown = await as.query(api.tutorials.published, { companyId });
+    expect(shown.filter((row) => row.id in LESSONS_FOR_REVIEW).map((row) => [row.id, row.media?.version])).toEqual([["setup-company", 1], ["setup-services", 1]]);
+    for (const lesson of Object.values(LESSONS_FOR_REVIEW)) expect(JSON.stringify(shown)).not.toContain(lesson.media.video);
   });
 });
 

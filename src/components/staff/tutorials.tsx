@@ -12,6 +12,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
 import { messageOf } from "@/components/app/form";
+import { clock, TutorialPlayer } from "@/components/app/tutorials/player";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -92,6 +93,39 @@ export function TutorialsAdmin() {
   );
 }
 
+/** A new video for this guide, to watch before it goes live. Owners keep seeing the current one. */
+function LessonDraft({ lesson }: { lesson: NonNullable<Row["lesson"]> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section aria-label={`Lesson ${lesson.number}, waiting for review`} className="grid gap-3 rounded-xl border border-border bg-muted/40 p-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="grid gap-1">
+          <p className="font-medium text-strong">
+            Lesson {lesson.number}: {lesson.title}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Draft, version {lesson.media.version} · {clock(lesson.media.durationSeconds)} · checked in the app {lesson.checkedOn} · starts at{" "}
+            <a href={lesson.start.href} className="text-brand-300 underline-offset-4 hover:underline">
+              {lesson.start.label}
+            </a>
+          </p>
+          <p className="text-xs text-muted-foreground">The owner&apos;s task: {lesson.task}</p>
+          <p className="text-xs text-muted-foreground">Owners don&apos;t see this. Putting it live takes a release, so its words and video change together.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="xs" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? "Close the draft" : "Watch the draft"}
+          </Button>
+          <a href={lesson.media.transcript} target="_blank" rel="noreferrer" className="inline-flex h-7 items-center text-xs text-brand-300 underline-offset-4 hover:underline">
+            Read the transcript
+          </a>
+        </div>
+      </div>
+      {open ? <TutorialPlayer media={lesson.media} title={lesson.title} /> : null}
+    </section>
+  );
+}
+
 function TutorialRow({ row }: { row: Row }) {
   const setState = useMutation(api.tutorials.setState);
   const setMedia = useMutation(api.tutorials.setMedia);
@@ -111,6 +145,7 @@ function TutorialRow({ row }: { row: Row }) {
           <p className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-strong">{row.title}</span>
             <Badge variant={STATE_BADGE[row.state]}>{STATE_WORDS[row.state]}</Badge>
+            {row.lesson ? <Badge variant="info">New video to review</Badge> : null}
             {row.reports.length ? <Badge variant="warning">{row.reports.length} reported changed</Badge> : null}
           </p>
           <p className="text-xs text-muted-foreground">
@@ -148,6 +183,8 @@ function TutorialRow({ row }: { row: Row }) {
           ))}
         </ul>
       ) : null}
+
+      {row.lesson ? <LessonDraft lesson={row.lesson} /> : null}
 
       {editing ? (
         <form

@@ -1165,6 +1165,7 @@ import type * as lib_trust_seed from "../lib/trust/seed.js";
 import type * as lib_trust_staffSchema from "../lib/trust/staffSchema.js";
 import type * as lib_tutorials_catalog from "../lib/tutorials/catalog.js";
 import type * as lib_tutorials_content from "../lib/tutorials/content.js";
+import type * as lib_tutorials_lessons from "../lib/tutorials/lessons.js";
 import type * as lib_tutorials_library from "../lib/tutorials/library.js";
 import type * as lib_tutorials_setup from "../lib/tutorials/setup.js";
 import type * as lib_uploads from "../lib/uploads.js";
@@ -2560,6 +2561,7 @@ declare const fullApi: ApiFromModules<{
   "lib/trust/staffSchema": typeof lib_trust_staffSchema;
   "lib/tutorials/catalog": typeof lib_tutorials_catalog;
   "lib/tutorials/content": typeof lib_tutorials_content;
+  "lib/tutorials/lessons": typeof lib_tutorials_lessons;
   "lib/tutorials/library": typeof lib_tutorials_library;
   "lib/tutorials/setup": typeof lib_tutorials_setup;
   "lib/uploads": typeof lib_uploads;
