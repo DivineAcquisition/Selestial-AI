@@ -37,8 +37,8 @@ import { DetailProvider } from "@/components/app/detail-panel";
 import { HelpProvider } from "@/components/app/help/context";
 import { CommandPaletteProvider } from "@/components/app/command-palette";
 import { AskButton, ChatPanel } from "@/components/app/chat/panel";
-import { ChatProvider } from "@/components/app/chat/chat-context";
-import { AgentChatLauncher, AgentChatPanel, AgentChatProvider } from "@/components/app/agent-chat/panel";
+import { ChatProvider, useChat } from "@/components/app/chat/chat-context";
+import { AgentChatLauncher, AgentChatPanel, AgentChatProvider, useAgentChat } from "@/components/app/agent-chat/panel";
 import { NavOwnerProvider } from "@/components/app/nav-owner";
 import { TutorialHost } from "@/components/app/tutorials/host";
 import { PageHeader } from "@/components/app/layout";
@@ -430,6 +430,13 @@ const SCREENS: Record<string, () => React.ReactNode> = {
 // Performance is drawn from a New York company's records (tests/fixtures/performanceScreens.json); everything else is in Chicago.
 const company = { companyId: "company_visual" as never, name: "Harbor Clean Co.", timezone: screen === "performance" ? "America/New_York" : "America/Chicago", role, userId: "user_visual" };
 
+/** The chat button as gate.tsx mounts it: away while a chat panel is open. */
+function Dock() {
+  const { panelOpen } = useChat();
+  const agentChat = useAgentChat();
+  return panelOpen || agentChat.open ? null : <AgentDock><AgentChatLauncher /></AgentDock>;
+}
+
 /** The shared buttons as the public sites draw them: outside the operator application, so with their gradient. */
 function SiteButtons() {
   return (
@@ -479,7 +486,7 @@ createRoot(document.getElementById("root")!).render(
               decisionCount={decisionCount}
               panel={params.get("dock") ? <><ChatPanel /><AgentChatPanel /></> : undefined}
               assistant={params.get("dock") ? <AskButton /> : undefined}
-              dock={params.get("dock") ? <AgentDock><AgentChatLauncher /></AgentDock> : undefined}
+              dock={params.get("dock") ? <Dock /> : undefined}
               sidebar={(close) => (
                 <Sidebar
                   company={company.name}

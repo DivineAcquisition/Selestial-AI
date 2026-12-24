@@ -285,14 +285,7 @@ function Dock() {
   // The chat panels take the same corner; one floating thing at a time.
   const { panelOpen } = useChat();
   const agentChat = useAgentChat();
-  const covered = panelOpen || agentChat.open;
-  // The button leaves while chat is open, so what opened chat may be gone when it closes: the focus comes back here.
-  const chatWasOpen = useRef(agentChat.open);
-  useEffect(() => {
-    if (chatWasOpen.current && !covered && (document.activeElement === document.body || !document.activeElement)) document.querySelector<HTMLElement>("[data-agent-chat-launcher]")?.focus();
-    chatWasOpen.current = agentChat.open;
-  }, [agentChat.open, covered]);
-  if (covered) return null;
+  if (panelOpen || agentChat.open) return null;
   return (
     <AgentDock>
       <AgentChatLauncher />
