@@ -187,7 +187,7 @@ function Studio() {
       </nav>
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {tab === "scenes" ? (
-          <Scenes onPreset={(preset) => updateRecording(applyPreset(preset))} canRecord={capabilities.has("record")} />
+          <Scenes onPreset={(preset) => updateRecording(applyPreset(preset))} onCapture={(preset) => updateRecording({ ...applyPreset(preset), on: true })} canRecord={capabilities.has("record")} />
         ) : tab === "companies" ? (
           <Companies />
         ) : tab === "activity" ? (
@@ -238,7 +238,7 @@ export function Said({ said }: { said: { ok: boolean; words: string } | null }) 
 
 const PACES = [4, 6, 9] as const;
 
-function Scenes({ onPreset, canRecord }: { onPreset: (preset: keyof typeof PRESETS) => void; canRecord: boolean }) {
+function Scenes({ onPreset, onCapture, canRecord }: { onPreset: (preset: keyof typeof PRESETS) => void; onCapture: (preset: keyof typeof PRESETS) => void; canRecord: boolean }) {
   const session = useQuery(api.presenter.session, {});
   const start = useAction(api.presenter.startScenario);
   const advance = useAction(api.presenter.advance);
@@ -404,9 +404,22 @@ function Scenes({ onPreset, canRecord }: { onPreset: (preset: keyof typeof PRESE
               </div>
               {position === "now" ? <p className="mt-1 pl-6 text-xs text-muted-foreground">{step.explain}</p> : null}
               {position === "now" && step.open ? (
-                <Link href={step.open} className="mt-1 ml-6 inline-block text-xs font-medium text-brand-600 underline underline-offset-2">
-                  Open where this happens
-                </Link>
+                <div className="mt-1 ml-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <Link href={step.open} className="font-medium text-brand-600 underline underline-offset-2">
+                    Open where this happens
+                  </Link>
+                  {canRecord ? (
+                    <>
+                      {/* Focus on the current artifact: the page alone, larger. Display only; the studio comes back with Shift+Alt+P. */}
+                      <Link href={step.open} onClick={() => onCapture("focus")} className="text-muted-foreground underline underline-offset-2 hover:text-strong">
+                        Open in focus
+                      </Link>
+                      <Link href={step.open} onClick={() => onCapture("mobile")} className="text-muted-foreground underline underline-offset-2 hover:text-strong">
+                        Open in 9:16
+                      </Link>
+                    </>
+                  ) : null}
+                </div>
               ) : null}
             </li>
           );

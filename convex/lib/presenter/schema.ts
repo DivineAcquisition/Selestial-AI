@@ -7,7 +7,7 @@ import { v } from "convex/values";
 
 import { internalRoleValidator } from "./roles";
 
-export const SCENARIOS = ["sales", "recruiter", "dispatch", "care", "quality", "retention", "marketing"] as const;
+export const SCENARIOS = ["sales", "recruiter", "dispatch", "care", "quality", "retention", "marketing", "prospector", "team"] as const;
 export type ScenarioId = (typeof SCENARIOS)[number];
 export const scenarioValidator = v.union(...SCENARIOS.map((id) => v.literal(id)));
 

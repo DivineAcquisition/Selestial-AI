@@ -30,7 +30,9 @@ async function checker(ctx: MutationCtx, objective: Doc<"objectives">, now: numb
         const supply = await loadSupply(ctx, company, now, now + days * DAY);
         const forecast = forecastCapacity(supply, now, days);
         // A read that was cut short isn't a confirmation: what lies past it isn't known.
-        value = supply.through !== undefined ? null : forecast.days.reduce((sum, d) => sum + d.openMinutes, 0);
+        // Free cleaner time: what cleaners have available, less visits they hold and visits still needing a cleaner.
+        // (A forecast day's `openMinutes` is that unstaffed demand, not free time.)
+        value = supply.through !== undefined ? null : forecast.days.reduce((sum, d) => sum + Math.max(0, d.availableMinutes - d.committedMinutes - d.openMinutes), 0);
       } catch {
         value = null;
       }

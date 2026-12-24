@@ -28,7 +28,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { authorityFor } from "./lib/authority";
 import { recordEvent } from "./lib/events";
-import { blocksExternal, DEMO_NOT_SENT } from "./lib/presenter/identity";
+import { blocksExternal, DEMO_NOT_SENT, presenterEnvironment } from "./lib/presenter/identity";
 import { workspaceState } from "./lib/prospector/access";
 import { checkBeforeSend } from "./lib/prospector/gate";
 import { handOffOrAsk } from "./lib/prospector/handoff";
@@ -258,7 +258,13 @@ export const deliver = internalAction({
       await ctx.runMutation(internal.prospectorSend.settle, { messageId: claimed.messageId, outcome });
       return null;
     };
-    // The presenter demo calls nothing outside, not even Google's token endpoint.
+    // The presenter demo calls nothing outside, not even Google's token endpoint. There the email is recorded in the demo
+    // outbox exactly as it would have gone, and settles as sent (never delivered), like every other demo message. An
+    // unsafe demo or sandbox sends nothing at all.
+    if (presenterEnvironment().state === "demo") {
+      await ctx.runMutation(internal.prospectorSend.simulateSend, { messageId: claimed.messageId, to: claimed.to, subject: claimed.subject, body: claimed.body });
+      return settle({ kind: "sent", providerMessageId: `presenter-demo-${claimed.messageId}`, threadId: claimed.threadId ?? `presenter-demo-${claimed.replyKey}` });
+    }
     if (blocksExternal()) return settle({ kind: "failed", problem: DEMO_NOT_SENT });
 
     const app = googleApp();
@@ -315,6 +321,18 @@ export const deliver = internalAction({
       return settle({ kind: "mailbox_refused" });
     }
     return settle(result.retryable ? { kind: "retry", problem: result.problem } : { kind: "failed", problem: result.problem });
+  },
+});
+
+/** The presenter demo's stand-in for Gmail: the email, recorded in the demo outbox. Refused anywhere but the demo. */
+export const simulateSend = internalMutation({
+  args: { messageId: v.id("prospectorMessages"), to: v.string(), subject: v.string(), body: v.string() },
+  handler: async (ctx, args): Promise<null> => {
+    if (presenterEnvironment().state !== "demo") throw new Error(DEMO_NOT_SENT);
+    const message = await ctx.db.get(args.messageId);
+    if (!message) return null;
+    await ctx.db.insert("presenterOutbox", { companyId: message.companyId, direction: "outbound", channel: "email", address: args.to, subject: args.subject, body: args.body, purpose: "prospector_outreach", at: Date.now() });
+    return null;
   },
 });
 

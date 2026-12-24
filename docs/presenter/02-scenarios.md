@@ -17,7 +17,7 @@ So a step only shows as done when the database says it happened. Starting or res
 fictional people (a new prospect, a new client, a new applicant) so repeating it never doubles anything, and a
 saved step number stops two clicks moving it twice.
 
-## The seven scenarios
+## The nine scenarios
 
 | Scenario | Story | Human approvals kept | Detail |
 |----------|-------|----------------------|--------|
@@ -28,12 +28,17 @@ saved step number stops two clicks moving it twice.
 | Quality | A visit is reported done without photos; Quality asks for evidence; the cleaner sends it; you close the review | You close the review | `scenarios-care-quality.md` |
 | Retention | After a first clean, you close the visit, approve a feedback request, the client replies, Retention hands a plan offer to Sales | You approve the request and make the offer | `scenarios-sales-retention.md` |
 | Marketing | Business context → campaign package → your review → manual launch; example performance labelled as demo data | You review and launch | `scenarios-recruiter-marketing.md` |
+| Prospector | Fictional clinics found and researched → buyer verified (one address can't be checked, so it isn't written to) → your first-email review → sent to the demo outbox inside sending hours → walkthrough reply → handed to Sales | You review the first email | `scenarios-prospector-team.md` |
+| Team objective | You start a revenue goal with the team → Sales and Retention (former customers first) start together, Marketing prepares → Dispatch confirms room from the schedule → Marketing's launch waits on the 14-day checkpoint → you set the ad planning ceiling → you book a recurring plan and the result moves | You start it, set the ceiling and book the plan | `scenarios-prospector-team.md` |
 
 Cross-agent handoffs that the product already makes are shown as they happen: Sales → Dispatch after a booking,
-Retention → Sales for a recurring-plan offer, Recruiter → onboarding, Care → Dispatch for a moved visit.
+Retention → Sales for a recurring-plan offer, Recruiter → onboarding, Care → Dispatch for a moved visit, Prospector →
+Sales for a walkthrough request, and the team objective's step order (Dispatch's check before Marketing's launch).
 
 ## What is prepared, and what is live
 
 Agent wording in the demo comes from the product's deterministic ("mock") model path, chosen by the server on the
-demo backend, so every run reads the same and nothing depends on a model provider being up. The console header
+demo backend, so every run reads the same and nothing depends on a model provider being up. Agent runs an objective
+starts take the same path (agents/runtime/providers/index.ts follows `preparedResponsesOnly`), so they finish on the
+demo without a model key. The console header
 says **AI: prepared**. A live-AI mode is not built in this phase.

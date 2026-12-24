@@ -123,7 +123,9 @@ describe("The team working together: end to end", () => {
     expect(runs.map((run) => run.agent).sort()).toEqual(["marketing", "retention", "sales"]);
     expect(runs.find((run) => run.agent === "marketing")!.objective?.step).toBe("demand");
     const order = await s.t.run((ctx) => ctx.db.query("objectiveStepStates").collect());
-    expect(Object.fromEntries(order.map((row) => [row.key, row.state]))).toMatchObject({ grow: "ready", protect: "ready", demand: "ready", capacity: "waiting", launch: "waiting" });
+    // Ana and Bo have free time over the next two weeks, so Dispatch's check confirms room; launch still waits on the checkpoint.
+    expect(Object.fromEntries(order.map((row) => [row.key, row.state]))).toMatchObject({ grow: "ready", protect: "ready", demand: "ready", capacity: "completed", launch: "waiting" });
+    expect(order.find((row) => row.key === "capacity")!.why).toMatch(/Dispatch confirmed \d+ hours of open cleaner time/);
     const waits = (await s.t.run((ctx) => ctx.db.query("objectiveEvents").collect())).filter((e) => e.type === "step_waiting");
     await s.t.mutation(internal.objectives.evaluateNow, { objectiveId, reason: "test" });
     expect((await s.t.run((ctx) => ctx.db.query("objectiveEvents").collect())).filter((e) => e.type === "step_waiting")).toHaveLength(waits.length);

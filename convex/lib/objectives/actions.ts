@@ -224,7 +224,7 @@ export async function reviseObjective(ctx: MutationCtx, who: Access, args: { obj
     was.kind === RECRUITER_KIND
       ? { ...was, target: args.change.target ?? was.target, deadline: args.change.deadline ?? was.deadline, zips: args.change.zips ?? was.zips, minWeekdays: args.change.minWeekdays ?? was.minWeekdays }
       : was.kind === SALES_KIND
-        ? { ...was, amountCents: args.change.target ?? was.amountCents, deadline: args.change.deadline ?? was.deadline, allowDiscounts: args.change.allowDiscounts ?? was.allowDiscounts, ...(args.change.zips ? { zips: args.change.zips } : {}) }
+        ? { ...was, amountCents: args.change.target ?? was.amountCents, deadline: args.change.deadline ?? was.deadline, allowDiscounts: args.change.allowDiscounts ?? was.allowDiscounts, ...(args.change.zips ? { zips: args.change.zips } : {}), ...(args.change.adCeilingCents !== undefined ? { adCeilingCents: Math.max(0, Math.round(args.change.adCeilingCents)) } : {}) }
         : was.kind === RETENTION_KIND
           ? { ...was, amountCents: args.change.target ?? was.amountCents, deadline: args.change.deadline ?? was.deadline, discountCeiling: args.change.discountCeiling ?? was.discountCeiling }
           : was.kind === CARE_KIND
@@ -251,6 +251,7 @@ export async function reviseObjective(ctx: MutationCtx, who: Access, args: { obj
   if (card.scope.kind === "dispatch.coverage" && current.scope.kind === "dispatch.coverage" && card.scope.leadHours !== current.scope.leadHours) changes.push(`Checked ${current.scope.leadHours} → ${card.scope.leadHours} hours ahead`);
   if (card.scope.kind === CARE_KIND && current.scope.kind === CARE_KIND && card.scope.minutes !== current.scope.minutes) changes.push(`Response time ${minutesWords(current.scope.minutes)} → ${minutesWords(card.scope.minutes)}`);
   if (card.scope.kind === QUALITY_KIND && current.scope.kind === QUALITY_KIND && card.scope.hours !== current.scope.hours) changes.push(`Reviewed within ${current.scope.hours} → ${card.scope.hours} hours`);
+  if (card.scope.kind === SALES_KIND && current.scope.kind === SALES_KIND && card.scope.adCeilingCents !== current.scope.adCeilingCents) changes.push(`Ad planning ceiling → ${card.scope.adCeilingCents === undefined ? "none" : dollarsOf(card.scope.adCeilingCents)} (spending still needs its own authorization)`);
   if (card.scope.kind === SALES_KIND && current.scope.kind === SALES_KIND && card.scope.allowDiscounts !== current.scope.allowDiscounts) changes.push(card.scope.allowDiscounts ? "Discounts inside your rules allowed" : "No discounts from now on");
   if (card.scope.kind === RETENTION_KIND && current.scope.kind === RETENTION_KIND && card.scope.discountCeiling !== current.scope.discountCeiling) changes.push(`Discount ceiling ${current.scope.discountCeiling}% → ${card.scope.discountCeiling}%`);
   if (!changes.length) return { confirmed: false, changes, effects: ["Nothing would change."] };
@@ -276,4 +277,9 @@ export async function reviseObjective(ctx: MutationCtx, who: Access, args: { obj
   await logEvent(ctx, { ...objective, revision: next }, { type: "revised", words: `${changes.join("; ")}. Why: ${reason.slice(0, 200)}`, actor: { kind: "member", memberId: who.member._id } });
   if (objective.state === "active") await ctx.scheduler.runAfter(0, internal.objectives.evaluateNow, { objectiveId: objective._id, reason: "revised" });
   return { confirmed: true, changes, effects, revision: next };
+}
+
+/** Whole dollars, for a change summary. */
+function dollarsOf(cents: number): string {
+  return `$${Math.round(cents / 100).toLocaleString("en-US")}`;
 }

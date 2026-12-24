@@ -104,6 +104,8 @@ export const changeValidator = v.object({
   leadHours: v.optional(v.number()),
   /** Sales: whether discounts inside the company's rules are allowed. "Keep the goal but drop discounts". */
   allowDiscounts: v.optional(v.boolean()),
+  /** Sales team plans: the most Marketing may plan in ads, in whole cents. Planning only: spend needs its own authorization. */
+  adCeilingCents: v.optional(v.number()),
   /** Retention: the largest discount a return offer may carry, in percent. */
   discountCeiling: v.optional(v.number()),
   /** Care: business minutes to a first reply. */

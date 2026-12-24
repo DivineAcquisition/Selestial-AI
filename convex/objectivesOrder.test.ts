@@ -10,7 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NOW, type T } from "../tests/harness";
+import { dispatchJob, NOW, type T } from "../tests/harness";
 import { setup } from "../tests/objectivesHarness";
 import { homeSpec, publish } from "../tests/salesHarness";
 import { api, internal } from "./_generated/api";
@@ -70,6 +70,10 @@ describe("step order: end to end", () => {
   it("Marketing's launch step waits on Dispatch and the checkpoint, then starts once", async () => {
     const s = await setup({ plan: "operate" });
     await publish(s.as, s.companyId, homeSpec());
+    // Visits nobody is staffed for are demand, never room: they must not read as open cleaner time.
+    const customerId = await s.as.mutation(api.customers.create, { companyId: s.companyId, name: "Unstaffed Client", kind: "home" });
+    const propertyId = await s.as.mutation(api.properties.create, { companyId: s.companyId, customerId, kind: "home", address: { line1: "1 Elm St", city: "Austin", region: "TX", postalCode: "78701" } });
+    for (let day = 1; day <= 3; day += 1) await dispatchJob(s.as, s.companyId, { customerId, propertyId }, { startsAt: NOW + day * DAY, endsAt: NOW + day * DAY + 4 * 60 * 60_000 });
     const growth = { kind: "sales.net_recurring" as const, mode: "add" as const, amountCents: 500_000, deadline: { kind: "days" as const, days: 45 }, team: true };
     const { objectiveId } = await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: growth, requestKey: "order-1" });
     await s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 });
@@ -77,9 +81,9 @@ describe("step order: end to end", () => {
     let runs = await runsOf(s.t, objectiveId);
     expect(runs.map((r) => r.objective!.step).sort()).toEqual(["demand", "grow"]);
     const states = async () => Object.fromEntries((await s.t.run((ctx) => ctx.db.query("objectiveStepStates").collect())).map((row) => [row.key, row]));
-    // No cleaners with open time: Dispatch's check says so, in its own words.
+    // No cleaners with open time, only unstaffed visits: Dispatch's check says so, in its own words.
     expect((await states()).capacity).toMatchObject({ state: "waiting" });
-    expect((await states()).capacity.why).toMatch(/open cleaner time|whole schedule/);
+    expect((await states()).capacity.why).toMatch(/sees 0 hours of open cleaner time/);
 
     // Dispatch confirmed room earlier (kept once reached), but the 14-day checkpoint hasn't passed.
     await s.t.run(async (ctx) => {

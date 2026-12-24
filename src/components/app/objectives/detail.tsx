@@ -363,7 +363,7 @@ function CoverageStrip({ evidence, kind }: { evidence: { id: string; role: strin
 type Scope =
   | { kind: "recruiter.ready_cleaners"; zips: string[]; minWeekdays: number }
   | { kind: "dispatch.coverage"; leadHours: number; windowDays: number }
-  | { kind: "sales.net_recurring"; mode: "add" | "reach"; allowDiscounts: boolean; area?: string; zips?: string[] }
+  | { kind: "sales.net_recurring"; mode: "add" | "reach"; allowDiscounts: boolean; area?: string; zips?: string[]; team?: boolean; adCeilingCents?: number }
   | { kind: "retention.recovered_bookings"; inactiveDays: number; discountCeiling: number }
   | { kind: "care.first_response"; minutes: number; windowDays: number }
   | { kind: "quality.review_coverage"; hours: number; windowDays: number }
@@ -385,6 +385,7 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
     leadHours: current.scope?.kind === "dispatch.coverage" ? current.scope.leadHours : 48,
     allowDiscounts: current.scope?.kind === "sales.net_recurring" ? current.scope.allowDiscounts : false,
     discountCeiling: current.scope?.kind === "retention.recovered_bookings" ? current.scope.discountCeiling : 0,
+    adCeiling: current.scope?.kind === "sales.net_recurring" && current.scope.adCeilingCents !== undefined ? String(current.scope.adCeilingCents / 100) : "",
     minutes: current.scope?.kind === "care.first_response" ? current.scope.minutes : 30,
     hours: current.scope?.kind === "quality.review_coverage" ? current.scope.hours : 24,
   };
@@ -394,6 +395,9 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
   const [target, setTarget] = useState(String(money ? current.target / 100 : current.target));
   const [allowDiscounts, setAllowDiscounts] = useState(was.allowDiscounts);
   const [discountCeiling, setDiscountCeiling] = useState(String(was.discountCeiling));
+  const [adCeiling, setAdCeiling] = useState(was.adCeiling);
+  // Only a team plan has a Marketing part whose ad planning the Owner bounds.
+  const teamPlan = current.scope?.kind === "sales.net_recurring" && Boolean(current.scope.team);
   const [date, setDate] = useState("");
   const [minWeekdays, setMinWeekdays] = useState(String(was.minWeekdays));
   const [leadHours, setLeadHours] = useState(String(was.leadHours));
@@ -410,6 +414,7 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
     ...(hiring && Number(minWeekdays) !== was.minWeekdays ? { minWeekdays: Number(minWeekdays) } : {}),
     ...(sales && allowDiscounts !== was.allowDiscounts ? { allowDiscounts } : {}),
     ...(winBack && Number(discountCeiling) !== was.discountCeiling ? { discountCeiling: Number(discountCeiling) } : {}),
+    ...(teamPlan && adCeiling.trim() !== "" && adCeiling !== was.adCeiling ? { adCeilingCents: Math.round(Number(adCeiling) * 100) } : {}),
     ...(coverage && Number(leadHours) !== was.leadHours ? { leadHours: Number(leadHours) } : {}),
     ...(care && Number(minutes) !== was.minutes ? { minutes: Number(minutes) } : {}),
     ...(reviews && Number(hours) !== was.hours ? { hours: Number(hours) } : {}),
@@ -481,6 +486,13 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
               <option value="3">At least 3 weekdays</option>
               <option value="5">Monday to Friday</option>
             </select>
+          </label>
+        ) : null}
+        {teamPlan ? (
+          <label className="grid gap-1 text-sm">
+            Ad planning ceiling ($)
+            <input className={field} type="number" min={0} max={100000} step={50} value={adCeiling} placeholder="None set" onChange={(event) => setAdCeiling(event.target.value)} />
+            <span className="text-xs text-muted-foreground">What Marketing may plan within. Turning ads on and spending still need their own authorization.</span>
           </label>
         ) : null}
       </div>
