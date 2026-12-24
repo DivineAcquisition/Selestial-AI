@@ -29,6 +29,9 @@
   --type-page-size: 1.75rem;
   --type-page-line: 2.25rem;
 
+  /* Number and list fields draw their own edge; inside the shell it is the same one every other field has. */
+  --field-edge: var(--field-border);
+
   --glass-blur: 16px;
   /* 1.25rem is a full pill on one row and a soft rectangle when a phone wraps the tray onto two. */
   --tray-radius: 1.25rem;
