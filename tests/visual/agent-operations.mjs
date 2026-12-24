@@ -34,7 +34,7 @@ const page = (body, dark, big) => `<!doctype html><html lang="en" class="${dark 
 @font-face { font-family: "Inter Display"; src: url("${font}") format("woff2"); font-weight: 100 900; }
 :root { --font-sans: "Inter Display"; --font-mono: ui-monospace, monospace; }
 </style></head>
-<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text class="flex min-h-screen flex-col">
+<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text data-operator class="glass-canvas flex min-h-screen flex-col">
 <main class="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 px-app-gutter pt-5 pb-10 sm:pt-6">${body}</main></div></body></html>`;
 
 const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {});
