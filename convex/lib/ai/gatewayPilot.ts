@@ -9,6 +9,7 @@
 import { anthropicKey, envWith } from "./claudeRoute";
 import { gatewayFetch, gatewaySettings, type GatewayAnswer } from "./gateway";
 import { usageMeter, type MeteredCall } from "./meter";
+import { estimateMicros, knownModel } from "./registry";
 import { claudeReader } from "../retention/diagnose";
 
 type Env = Record<string, string | undefined>;
@@ -20,10 +21,21 @@ export const PILOT_SAMPLES = [
   { id: "billing", expected: "billing", words: "My card was charged twice for the same visit last week. Please look into it." },
 ] as const;
 
-export type RouteResult = { category: string | null; matched: boolean; ms: number; attempts: number; statuses: number[]; inputTokens: number; outputTokens: number };
+export type RouteResult = { category: string | null; matched: boolean; ms: number; attempts: number; statuses: number[]; inputTokens: number; outputTokens: number; /** Estimated from published rates, in millionths of a dollar. Null when any answer's model has no known rate. */ costMicros: number | null };
 export type PilotResult =
   | { ran: false; why: string }
   | { ran: true; samples: { id: string; expected: string; direct: RouteResult; gateway: RouteResult & { cacheStatuses: (string | null)[] } }[]; agreed: number; cacheHits: number };
+
+function costOf(calls: MeteredCall[]): number | null {
+  let micros = 0;
+  for (const call of calls.filter((one) => one.ok)) {
+    const model = knownModel(call.provider, call.model);
+    const cost = model && estimateMicros(model, call);
+    if (cost === null) return null;
+    micros += cost;
+  }
+  return micros;
+}
 
 function summary(expected: string, category: string | null, ms: number, calls: MeteredCall[]): RouteResult {
   return {
@@ -34,6 +46,7 @@ function summary(expected: string, category: string | null, ms: number, calls: M
     statuses: calls.map((call) => call.status),
     inputTokens: calls.reduce((sum, call) => sum + call.inputTokens, 0),
     outputTokens: calls.reduce((sum, call) => sum + call.outputTokens, 0),
+    costMicros: costOf(calls),
   };
 }
 

@@ -1,5 +1,8 @@
 "use client";
 
+import { lazy, Suspense, useState } from "react";
+import { ChatBoundary } from "../chat/boundary";
+import type { Subject } from "./details";
 import Link from "next/link";
 import { CalendarIcon, FileText, ListChecks, Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -13,6 +16,8 @@ import { useCompany } from "../company";
 import { useNow } from "../use-now";
 import { Briefing, type BriefProps, type Entry } from "./briefing";
 
+const Details = lazy(() => import("./details"));
+type Row = Entry & { subject?: Subject };
 type Props = BriefProps & { preview: boolean };
 type Work = {
   label: string;
@@ -21,8 +26,8 @@ type Work = {
   next: string;
   handoff: string;
   address: string;
-  decisions: Entry[];
-  records?: Entry[];
+  decisions: Row[];
+  records?: Row[];
   recent: Entry[];
   warning?: string;
 };
@@ -32,6 +37,7 @@ function quantity(count: number, word: string, plural = word + "s") {
 }
 
 function Records({ data, ...props }: Props & { data?: Work }) {
+  const [selected, setSelected] = useState<string | null>(null);
   const { timezone } = useCompany();
   const now = useNow();
   if (!data) return props.preview ? <Skeleton className="h-48" /> : <Briefing {...props} />;
@@ -53,19 +59,37 @@ function Records({ data, ...props }: Props & { data?: Work }) {
           </Button>
         </div>
         {!records.length && <p className="text-sm">No matching records to review.</p>}
-        {records.map((record, index) => (
-          <Link
-            key={record.href + index}
-            href={record.href}
-            className="grid gap-1.5 rounded-xl border border-border bg-card p-4 text-sm hover:border-brand-500/60"
-          >
-            {record.urgent && <span className="font-medium text-warning-foreground">Urgent</span>}
-            <strong className="font-semibold text-strong">{record.title}</strong>
-            {record.detail && <span>{record.detail}</span>}
-            {record.at && <span className="text-xs text-muted-foreground">{whenLabel(record.at, now, timezone)}</span>}
-            <span className="text-xs font-medium text-brand-300">{record.action ?? "Open record"} →</span>
-          </Link>
-        ))}
+        {records.map((record, index) => {
+          const key = record.href + "-" + record.action + "-" + index;
+          const expanded = selected === key;
+          return (
+            <article key={key} className="grid gap-2 rounded-xl border border-border bg-card p-4 text-sm">
+              {record.urgent && <span className="font-medium text-warning-foreground">Urgent</span>}
+              <strong className="font-semibold text-strong">{record.title}</strong>
+              {record.detail && <span>{record.detail}</span>}
+              {record.at && <span className="text-xs text-muted-foreground">{whenLabel(record.at, now, timezone)}</span>}
+              <div className="flex flex-wrap items-center gap-3">
+                {record.subject && (
+                  <Button size="xs" variant="outline" aria-expanded={expanded} onClick={() => setSelected(expanded ? null : key)}>
+                    {expanded ? "Hide details" : "View details"}
+                  </Button>
+                )}
+                <Link href={record.href} className="text-xs font-medium text-brand-300 hover:underline">
+                  {record.action ?? "Open record"} →
+                </Link>
+              </div>
+              {expanded && record.subject && (
+                <div className="grid gap-2 border-t border-border pt-3" aria-live="polite">
+                  <ChatBoundary compact>
+                    <Suspense fallback={<Skeleton className="h-20" />}>
+                      <Details subject={record.subject} />
+                    </Suspense>
+                  </ChatBoundary>
+                </div>
+              )}
+            </article>
+          );
+        })}
       </section>
     );
   const count = decisions.length;
@@ -99,6 +123,7 @@ function Sales(props: Props) {
   const data = useStableQuery(api.salesInquiries.overview, now ? { companyId, asOf: now } : "skip");
   if (!data) return <Records {...props} />;
   const decisions = data.attention.map((row) => ({
+    subject: { kind: "opportunity" as const, id: row.opportunityId },
     title: row.customer,
     detail: row.nextAction?.what ?? row.attentionWords,
     at: row.nextAction?.dueAt,
@@ -117,6 +142,19 @@ function Sales(props: Props) {
         handoff: "Open pipeline",
         address: linkTo("sales.pipeline")!,
         decisions,
+        records: [
+          ...decisions,
+          ...(data.openQuotes ?? [])
+            .filter((row) => !data.attention.some((lead) => lead.opportunityId === row.opportunityId))
+            .map((row) => ({
+              subject: { kind: "opportunity" as const, id: row.opportunityId },
+              title: row.customer,
+              detail: row.stageWords,
+              at: row.followUpAt,
+              href: recordHref("opportunity", row.opportunityId),
+              action: "Open lead",
+            })),
+        ],
         recent: data.recentBookings.map((row) => ({
           title: row.customer,
           detail: row.recurring ? "Recurring service booked" : "One-time service booked",
@@ -149,6 +187,7 @@ function Dispatch(props: Props) {
   );
   const decisions = needs
     .map((job) => ({
+      subject: { kind: "job" as const, id: job.jobId },
       title: job.customer ?? job.serviceType,
       href: recordHref("job", job.jobId),
       at: job.startsAt,
@@ -195,15 +234,30 @@ function Dispatch(props: Props) {
 function Retention(props: Props) {
   const { companyId } = useCompany();
   const now = useNow();
+  const former = useStableQuery(api.retentionAgent.reengagement, props.preview && now ? { companyId, asOf: now } : "skip");
   const data = useStableQuery(api.retentionAgent.overview, now ? { companyId, asOf: now } : "skip");
-  if (!data) return <Records {...props} />;
+  if (!data || (props.preview && !former)) return <Records {...props} />;
   const href = (id: string) => linkTo("retention.recovery") + "?case=" + id;
   const overdue = new Set(data.overdue.map((row) => row.caseId));
   const decisions = [
-    ...data.overdue.map((row) => ({ title: row.title, detail: "Overdue · " + row.statusWords, at: row.dueAt, urgent: true, href: href(row.caseId) })),
+    ...data.overdue.map((row) => ({
+      title: row.title,
+      detail: "Overdue · " + row.statusWords,
+      at: row.dueAt,
+      urgent: true,
+      subject: { kind: "recovery" as const, id: row.caseId },
+      href: href(row.caseId),
+    })),
     ...data.needsOwner
       .filter((row) => !overdue.has(row.caseId))
-      .map((row) => ({ title: row.customer, detail: row.needs ?? row.doing, urgent: row.serious, at: row.dueAt, href: href(row.caseId) })),
+      .map((row) => ({
+        title: row.customer,
+        detail: row.needs ?? row.doing,
+        urgent: row.serious,
+        at: row.dueAt,
+        subject: { kind: "recovery" as const, id: row.caseId },
+        href: href(row.caseId),
+      })),
   ];
   return (
     <Records
@@ -217,7 +271,25 @@ function Retention(props: Props) {
         handoff: "Re-engagement",
         address: linkTo("retention.re-engagement")!,
         decisions,
-        records: [...decisions, ...data.working.map((row) => ({ title: row.customer, detail: row.doing, at: row.dueAt, href: href(row.caseId) }))],
+        records: [
+          ...decisions,
+          ...data.working.map((row) => ({
+            title: row.customer,
+            detail: row.doing,
+            at: row.dueAt,
+            subject: { kind: "recovery" as const, id: row.caseId },
+            href: href(row.caseId),
+          })),
+          ...(former?.candidates ?? []).map((row) => ({
+            title: row.name,
+            at: row.lastServiceAt,
+            detail: [row.lastService, row.basis, row.statedReason?.words, row.eligible ? "May be asked" : "Not now", row.why, row.contact.words]
+              .filter(Boolean)
+              .join(" · "),
+            action: row.caseId ? "Open case" : "Open client",
+            href: row.caseId ? href(row.caseId) : recordHref("client", row.customerId),
+          })),
+        ],
         recent: data.outcomes
           .filter((row) => row.outcome)
           .map((row) => ({ title: row.title, detail: row.outcome?.words, at: row.outcome?.at, href: href(row.caseId) })),
@@ -231,10 +303,11 @@ function Care(props: Props) {
   const now = useNow();
   const data = useStableQuery(api.clientCare.overview, now ? { companyId, asOf: now } : "skip");
   if (!data) return <Records {...props} />;
-  const requests = [...data.urgent, ...data.decisions, ...data.dueUpdates];
+  const requests = [...data.urgent, ...data.decisions, ...data.dueUpdates, ...data.blocked];
   const decisions = requests
     .filter((row, i) => requests.findIndex((other) => other.id === row.id) === i)
     .map((row) => ({
+      subject: { kind: "request" as const, id: row.id },
       title: row.customer.name,
       detail: [row.summary, row.blocker ?? row.waiting ?? row.nextAction].filter(Boolean).join(" · "),
       at: row.promisedBy ?? row.lastClientAt,
@@ -256,6 +329,7 @@ function Care(props: Props) {
         warning: data.agent.available ? undefined : (data.agent.reason ?? "Care is recording requests only."),
         records: [
           ...data.troubled.map((row) => ({
+            subject: { kind: "request" as const, id: row.requestId },
             title: row.summary,
             detail: row.result ?? row.words,
             href: recordHref("careRequest", row.requestId),
@@ -276,6 +350,7 @@ function Quality(props: Props) {
   if (!data) return <Records {...props} />;
   const decisions = [
     ...data.needsAttention.map((row) => ({
+      subject: { kind: "qualityCase" as const, id: row.id },
       title: row.title,
       detail: row.needs ?? row.doing,
       urgent: row.serious,
@@ -283,8 +358,9 @@ function Quality(props: Props) {
       href: recordHref("qualityCase", row.id),
     })),
     ...data.reviews.map((row) => ({
+      subject: { kind: "review" as const, id: row.id },
       title: row.job ? [row.job.customer?.name, row.job.service, row.job.day].filter(Boolean).join(" · ") : "Visit review",
-      detail: row.words,
+      detail: row.words ?? row.summary,
       href: linkTo("quality.reviews") + "?review=" + row.id,
     })),
   ];
@@ -293,6 +369,7 @@ function Quality(props: Props) {
       {...props}
       data={{
         label: "Review exceptions",
+        warning: data.problems[0]?.words,
         summary: quantity(data.reviews.length, "visit review") + " awaiting a decision · " + quantity(data.counts.serious, "serious concern"),
         prompt: "Show visits missing required photos. Compare the evidence with the checklist, flag existing cases and suggest corrective steps.",
         next: "Check evidence",
@@ -313,8 +390,9 @@ function Marketing(props: Props) {
   if (!data) return <Records {...props} />;
   const campaign = (id: string) => linkTo("marketing.campaigns") + "/" + id;
   const cards = data.campaigns.map((row) => ({
+    subject: { kind: "campaign" as const, id: row.id },
     title: row.name,
-    detail: [row.channelWords, row.stateWords, row.version ? "Version " + row.version.number : null].filter(Boolean).join(" · "),
+    detail: [row.goalWords, row.channelWords, row.stateWords, row.version ? "Version " + row.version.number : null].filter(Boolean).join(" · "),
     at: row.updatedAt,
     href: campaign(row.id),
     action: "Open campaign",
@@ -331,7 +409,18 @@ function Marketing(props: Props) {
         handoff: "Creative Studio",
         address: linkTo("marketing.content-creative")!,
         decisions: [...waiting, ...data.reviews.map((row) => ({ title: row.campaign, detail: row.recommendation, href: campaign(row.campaignId) }))],
-        records: cards,
+        records: [
+          ...cards,
+          ...data.reviews
+            .filter((review) => !cards.some((card) => card.href === campaign(review.campaignId)))
+            .map((review) => ({
+              title: review.campaign,
+              detail: review.recommendation,
+              subject: { kind: "campaign" as const, id: review.campaignId },
+              href: campaign(review.campaignId),
+              action: "Open campaign",
+            })),
+        ],
         recent: cards.filter((_, i) => ["approved", "launched", "ended"].includes(data.campaigns[i].state)),
       }}
     />

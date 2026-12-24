@@ -10,11 +10,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { careSetup } from "../tests/careHarness";
 import { dispatchTestEnv, flush } from "../tests/dispatchHarness";
-import { person, staffWith } from "../tests/harness";
+import { addMember, person, staffWith } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { ReturnOfferSettings } from "./lib/retention/returnOfferRule";
 import { returnOfferScenarios, simulateReturnOffer } from "./lib/workflows/returnOffersSim";
+import { armFor } from "./lib/workflows/tests";
 
 const DAY = 24 * 3_600_000;
 const RULE: ReturnOfferSettings = { afterDays: 30, perWeek: 5, followUpDays: 3 };
@@ -74,6 +75,11 @@ describe("Invite former customers back", () => {
     const view = await s.view();
     expect(view.live).toMatchObject({ revision: 0, settings: { afterDays: 60, perWeek: 5, followUpDays: null } });
     expect(view.notes[0]).toMatch(/waits for your approval/);
+    const empty = await s.as.query(api.workflowsResults.results, { companyId: s.companyId, workflow: "return_offers" });
+    expect(empty).toMatchObject({ title: "Invite former customers back", revisions: [], comparison: null, thin: "Nothing has started under a published revision in this window yet.", partial: false });
+    await expect(s.as.query(api.workflowsResults.results, { companyId: s.companyId, workflow: "made_up" })).rejects.toThrow(/no workflow by that name/);
+    const office = await addMember(s.t, s.as, s.companyId, "office-results", "office");
+    await expect(office.query(api.workflowsResults.results, { companyId: s.companyId, workflow: "return_offers" })).rejects.toThrow();
     const version = await s.draft(RULE);
     await expect(s.as.mutation(api.workflowsRetention.publish, { companyId: s.companyId, draftVersion: version })).rejects.toThrow(/aren't switched on/);
     await expect(s.as.mutation(api.workflowsRetention.saveDraft, { companyId: s.companyId, settings: { afterDays: 10, perWeek: 5, followUpDays: null }, expectedVersion: version })).rejects.toThrow(/Time since their last service/);
@@ -127,6 +133,109 @@ describe("Invite former customers back", () => {
     expect(closed).toMatchObject({ status: "closed", outcome: { code: "no_response" } });
     expect(await s.pending()).toEqual([]);
     expect(s.offers()).toHaveLength(2);
+
+    // Results by revision count the case once, with both messages and both decisions; one start is too few for a rate.
+    const results = await s.as.query(api.workflowsResults.results, { companyId: s.companyId, workflow: "return_offers" });
+    if (!results) throw new Error("the Owner should see results");
+    expect(results.revisions).toEqual([expect.objectContaining({ revision: 1, starts: 1, open: 0, finished: 1, stopped: 0, unresolved: 0, outcome: { count: 0, of: 1, rate: null }, messages: 2, approval: expect.objectContaining({ decisions: 2 }) })]);
+    expect(results.revisions[0].costCents).toBeGreaterThan(0);
+    expect(results.thin).toMatch(/^Too little to judge yet: 1 of the 20/);
+    expect(results.comparison).toBeNull();
+  }, 30_000);
+
+  it("runs a one-setting test only when the Owner starts it, pins each customer to a side, and ends it on stop, promotion or a new revision", async () => {
+    const s = await setup();
+    const customer = await s.former();
+    await s.enable();
+    await s.publish(RULE);
+    const state = () => s.as.query(api.workflowsTests.state, { companyId: s.companyId, workflow: "return_offers" });
+    const start = (draftVersion: number, expectedRevision = 1) => s.as.mutation(api.workflowsTests.start, { companyId: s.companyId, workflow: "return_offers", draftVersion, expectedRevision });
+    expect((await state()).blocked).toMatch(/^To test a change, edit the workflow/);
+
+    // Two settings at once, or one that decides who is invited, can't be tested.
+    let version = await s.draft({ afterDays: 45, perWeek: 5, followUpDays: 7 });
+    expect((await state()).blocked).toMatch(/^A test changes one setting at a time. This draft changes 2/);
+    await expect(start(version)).rejects.toThrow(/one setting at a time/);
+    version = await s.draft({ afterDays: 45, perWeek: 5, followUpDays: 3 });
+    expect((await state()).blocked).toMatch(/“Who is invited” can’t be tested/);
+
+    // The follow-up after 7 days instead of 3: a Manager sees it, only the Owner starts it, against the revision they saw.
+    version = await s.draft({ afterDays: 30, perWeek: 5, followUpDays: 7 });
+    expect((await state()).candidate).toMatchObject({ draftVersion: version, liveRevision: 1, field: "followUpDays", label: "Follow-up" });
+    const manager = await addMember(s.t, s.as, s.companyId, "manager-tests", "manager");
+    expect((await manager.query(api.workflowsTests.state, { companyId: s.companyId, workflow: "return_offers" })).canOwn).toBe(false);
+    await expect(manager.mutation(api.workflowsTests.start, { companyId: s.companyId, workflow: "return_offers", draftVersion: version, expectedRevision: 1 })).rejects.toThrow();
+    await expect(start(version, 2)).rejects.toThrow(/A new revision was published/);
+    const { testId } = await start(version);
+    await expect(start(version)).rejects.toThrow(/already running/);
+    // Nothing live changed: the rule, the draft and the revision are as they were.
+    expect((await s.view()).live).toMatchObject({ revision: 1, settings: RULE });
+    expect((await s.view()).draft?.version).toBe(version);
+
+    // The daily look pins Dana to a side, with that side's follow-up, for good.
+    await s.daysLater(31);
+    const [row] = await s.cases();
+    const arm = armFor(testId, customer._id);
+    expect(row.returnOfferRule).toEqual({ revision: 1, afterDays: 30, perWeek: 5, followUpDays: arm === "b" ? 7 : 3, test: { id: testId, arm } });
+    let running = (await state()).running!;
+    expect(running.results[arm]).toMatchObject({ starts: 1, open: 1 });
+    expect(running.results[arm === "a" ? "b" : "a"]).toMatchObject({ starts: 0 });
+    expect(running.results.thin).toMatch(/^Too little to judge yet/);
+    expect(running.results.comparison).toBeNull();
+
+    // A Manager stops it; new customers follow what is live and Dana keeps her side.
+    await manager.mutation(api.workflowsTests.stop, { companyId: s.companyId, workflow: "return_offers", testId });
+    expect((await s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!)).workflowTests).toBeUndefined();
+    const ended = (await state()).past[0];
+    expect(ended).toMatchObject({ id: testId, status: "ended", endWords: "Stopped by a person." });
+    expect((await s.cases())[0].returnOfferRule?.test).toEqual({ id: testId, arm });
+
+    // The Owner promotes the change: it becomes the draft, and nothing goes live until they publish it.
+    await expect(manager.mutation(api.workflowsTests.promote, { companyId: s.companyId, workflow: "return_offers", testId, expectedDraftVersion: version })).rejects.toThrow();
+    const promoted = await s.as.mutation(api.workflowsTests.promote, { companyId: s.companyId, workflow: "return_offers", testId, expectedDraftVersion: version });
+    expect((await s.view()).draft).toMatchObject({ version: promoted.version, settings: { afterDays: 30, perWeek: 5, followUpDays: 7 } });
+    expect((await s.view()).live.revision).toBe(1);
+
+    // A second test, then the change is published: the daily guard ends the test against the old revision.
+    const run = await s.as.mutation(api.workflowsRetention.testRun, { companyId: s.companyId, draftVersion: promoted.version });
+    expect(run.passed).toBe(true);
+    const second = await start(promoted.version);
+    await s.as.mutation(api.workflowsRetention.publish, { companyId: s.companyId, draftVersion: promoted.version });
+    expect(await s.t.mutation(internal.workflowsTests.guard, {})).toEqual({ checked: 1, ended: 1 });
+    running = (await state()).past[0];
+    expect(running).toMatchObject({ id: second.testId, endWords: "Ended when a new revision was published." });
+    expect((await state()).running).toBeNull();
+  }, 30_000);
+
+  it("holds the results and the test panel to what the Owner lets each person do, and a stopped workflow keeps each side's records", async () => {
+    const s = await setup();
+    const customer = await s.former();
+    await s.enable();
+    await s.publish(RULE);
+    const version = await s.draft({ afterDays: 30, perWeek: 5, followUpDays: 7 });
+    const which = { companyId: s.companyId, workflow: "return_offers" };
+    const { testId } = await s.as.mutation(api.workflowsTests.start, { ...which, draftVersion: version, expectedRevision: 1 });
+    const manager = await addMember(s.t, s.as, s.companyId, "manager-powers", "manager");
+    const member = await s.t.run(async (ctx) => (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", s.companyId)).collect()).find((row) => row.role === "manager")!);
+    const allow = (powers: ("view" | "control")[]) => s.t.run((ctx) => ctx.db.patch(member._id, { workflowPowers: powers }));
+
+    expect((await manager.query(api.workflowsTests.state, which)).canStop).toBe(true);
+    await allow(["view"]);
+    expect(await manager.query(api.workflowsTests.state, which)).toMatchObject({ canStop: false, canOwn: false });
+    expect(await manager.query(api.workflowsResults.results, which)).not.toBeNull();
+    await expect(manager.mutation(api.workflowsTests.stop, { ...which, testId })).rejects.toThrow(/can't pause, hold or stop/);
+    await allow([]);
+    await expect(manager.query(api.workflowsTests.state, which)).rejects.toThrow(/don't have access to Workflows/);
+    await expect(manager.query(api.workflowsResults.results, which)).rejects.toThrow(/don't have access to Workflows/);
+
+    // Stop ends the work already started. The customer still counts on the side they were given.
+    await s.daysLater(31);
+    const arm = armFor(testId, customer._id);
+    expect((await s.cases())[0].returnOfferRule?.test).toEqual({ id: testId, arm });
+    await s.as.mutation(api.workflowsRetention.stop, { companyId: s.companyId, expectedRevision: 1 });
+    const [row] = await s.cases();
+    expect(row.returnOfferRule).toMatchObject({ endedAt: expect.any(Number), test: { id: testId, arm } });
+    expect((await s.as.query(api.workflowsTests.state, which)).running!.results[arm].starts).toBe(1);
   }, 30_000);
 
   it("sends no follow-up after the customer writes back; the case goes to a person", async () => {

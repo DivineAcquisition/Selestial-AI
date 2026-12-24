@@ -156,6 +156,16 @@ const prospectorUnsubscribe = oneClickUnsubscribe({
 http.route({ path: "/prospector/unsubscribe", method: "POST", handler: prospectorUnsubscribe });
 http.route({ path: "/prospector/unsubscribe", method: "GET", handler: prospectorUnsubscribe });
 
+/** A company's marketing email (convex/lib/booking/unsubscribe.ts): the mail program's button POSTs; a browser goes to the page, which asks. */
+const bookingUnsubscribe = oneClickUnsubscribe({
+  post: async (ctx, token) => {
+    await ctx.runMutation(internal.bookingPublic.oneClickUnsubscribe, { token });
+  },
+  page: (token) => `${siteOrigin()}/b/unsubscribe#${token}`,
+});
+http.route({ path: "/booking/unsubscribe", method: "POST", handler: bookingUnsubscribe });
+http.route({ path: "/booking/unsubscribe", method: "GET", handler: bookingUnsubscribe });
+
 /** A Growth email's Unsubscribe (convex/lib/growth/unsubscribe.ts): the mail program's button POSTs; a browser goes to the page. */
 const growthUnsubscribeRoute = oneClickUnsubscribe({
   post: async (ctx, token) => {
@@ -455,7 +465,9 @@ http.route({
       } else if (event.kind === "registration") {
         await ctx.runMutation(internal.texting.registrationEvent, { eventId: event.eventId, type: event.type, ...(event.brandId ? { brandId: event.brandId } : {}), ...(event.campaignId ? { campaignId: event.campaignId } : {}), ...(event.phoneNumber ? { phoneNumber: event.phoneNumber } : {}) });
       } else if (event.kind === "inbound") {
-        await ctx.runMutation(internal.inbound.telnyx, { eventId: event.eventId, to: event.to, from: event.from, body: event.text, receivedAt: event.receivedAt, ...(event.providerMessageId ? { providerMessageId: event.providerMessageId } : {}), ...(event.parts ? { parts: event.parts } : {}), media: event.media, ...(event.mediaItems.length ? { mediaItems: event.mediaItems } : {}), ...(event.autoresponseType ? { autoresponseType: event.autoresponseType } : {}) });
+        await ctx.runMutation(internal.inbound.telnyx, { eventId: event.eventId, to: event.to, from: event.from, body: event.text, receivedAt: event.receivedAt, ...(event.providerMessageId ? { providerMessageId: event.providerMessageId } : {}), ...(event.parts ? { parts: event.parts } : {}), media: event.media, ...(event.mediaItems.length ? { mediaItems: event.mediaItems } : {}), ...(event.autoresponseType ? { autoresponseType: event.autoresponseType } : {}), ...(event.messagingProfileId ? { messagingProfileId: event.messagingProfileId } : {}) });
+      } else if (event.kind === "sent") {
+        await ctx.runMutation(internal.demoSequence.textSent, { providerMessageId: event.providerMessageId });
       }
     },
   }),

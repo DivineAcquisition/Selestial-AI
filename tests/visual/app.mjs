@@ -46,6 +46,8 @@ await build({
       { find: /^next\/link$/, replacement: path.join(mocks, "next-link.tsx") },
       { find: /^next\/image$/, replacement: path.join(mocks, "next-image.tsx") },
       { find: /^@clerk\/nextjs$/, replacement: path.join(here, "mocks/clerk.tsx") },
+      { find: /^@stripe\/react-stripe-js\/checkout$/, replacement: path.join(here, "mocks/stripe-checkout.tsx") },
+      { find: /^@stripe\/stripe-js\/pure$/, replacement: path.join(here, "mocks/stripe-pure.ts") },
     ],
   },
   build: { outDir: out, emptyOutDir: false, minify: false, sourcemap: false, rollupOptions: { input: path.join(here, "app-entry.tsx"), output: { entryFileNames: "app.js", format: "es" } } },
@@ -87,6 +89,9 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 const SCREENS = [
   ["home", "/app", "home"],
+  // The greeting with everything in it at once, and the frame's floating parts.
+  ["home-crowded", "/app", "home", "name=Maximiliana-Konstantina&connection=down"],
+  ["home-dock", "/app", "home", "dock=1&companies=2"],
   ["approvals", "/app/approvals", "approvals"],
   ["schedule-board", "/app/departments/operations", "schedule-board"],
   ["integrations", "/app/settings/integrations", "integrations"],
@@ -142,6 +147,23 @@ const SCREENS = [
   ["plan-team", "/app/settings/billing", "plan-team"],
   ["plan-upgrade", "/app/settings/billing", "plan-upgrade"],
   ["plan-downgrade", "/app/settings/billing", "plan-downgrade"],
+  ["plan-topup", "/app/settings/billing", "plan-topup"],
+  // Buy AI credits, in place from Usage, at each point a purchase can be in.
+  ...["plan-moves", "plan-moves-blocked", "plan-move-scheduled", "plan-move-early"].map((name) => [name, "/app/settings/billing", name, "tab=plan"]),
+  ...["hosted-review", "hosted-review-no-card", "hosted-card-needed", "hosted-checking-card", "hosted-page-open", "hosted-funds-review"].map((name) => [name, "/app/settings/billing", name, "tab=plan"]),
+  ...["hosted-back-open", "hosted-back-paid", "hosted-back-support", "hosted-back-done", "hosted-back-trial", "hosted-back-closed", "hosted-back-declined"].map((name) => [name, "/app/settings/billing", name, "billing=returned&purchase=intent0upgrade"]),
+  ...["hosted-credits", "hosted-credits-open"].map((name) => [name, "/app/settings/billing", name, "tab=usage"]),
+  ["checkout-ready", "/app/settings/billing", "checkout-ready", "tab=usage"],
+  ["checkout-preparing", "/app/settings/billing", "checkout-preparing", "tab=usage"],
+  ["checkout-no-card", "/app/settings/billing", "checkout-no-card", "tab=usage"],
+  ["checkout-processing", "/app/settings/billing", "checkout-processing", "tab=usage"],
+  ["checkout-bank", "/app/settings/billing", "checkout-bank", "tab=usage"],
+  ["checkout-checking", "/app/settings/billing", "checkout-checking", "tab=usage"],
+  ["checkout-paid", "/app/settings/billing", "checkout-paid", "tab=usage"],
+  ["checkout-done", "/app/settings/billing", "checkout-done", "tab=usage"],
+  ["checkout-failed", "/app/settings/billing", "checkout-failed", "tab=usage"],
+  ["checkout-form-choice", "/app/settings/billing", "checkout-form-choice", "tab=usage"],
+  ["checkout-form", "/app/settings/billing", "checkout-form", "tab=usage"],
   // The Inbox (made-up records in ./inbox-fixture.ts): the list on its own, a text conversation with a draft to OK,
   // one with a failed send, an unknown number, a blocked provider, and business email.
   ["inbox-list", "/app/inbox", "inbox"],
@@ -178,6 +200,7 @@ const SCREENS = [
   ["prospector-review", "/app/agents/prospector/campaigns/c", "prospector-review", "step=when"],
   ["prospector-running", "/app/agents/prospector/campaigns/c", "prospector-running"],
   ["prospector-results", "/app/agents/prospector", "prospector-results"],
+  ["prospector-overview", "/app/agents/prospector", "prospector-overview"],
   ["prospector-visit", "/c/visit/visual", "prospector-visit"],
   ["prospector-manage", "/c/visit/manage/visual", "prospector-manage"],
 ].filter(([name]) => !only.length || only.some((pick) => name.startsWith(pick)));
@@ -196,6 +219,10 @@ const SIZES = process.env.VISUAL_SIZES === "all" ? [
   ["390", { width: 390, height: 844 }],
   ["360", { width: 360, height: 780 }],
   ["320", { width: 320, height: 640 }],
+] : process.env.VISUAL_SIZES === "review" ? [
+  // The two sizes a design review compares, for a quick look between changes.
+  ["1440", { width: 1440, height: 900 }],
+  ["390", { width: 390, height: 844 }],
 ] : [
   ["1440", { width: 1440, height: 900 }],
   ["1366", { width: 1366, height: 768 }],
@@ -242,7 +269,7 @@ for (const [name, address, screen, extra] of SCREENS) {
     for (const [size, viewport] of sizes) {
       if (theme === "dark" && (size === "1024" || size === "320") && !(screen === "performance" && PERFORMANCE_SWEEP)) continue;
       // The Inbox's records are in the company's own time zone (Chicago), as an operator there sees them.
-      const context = await browser.newContext({ viewport, deviceScaleFactor: 1, ...(screen === "inbox" || screen.startsWith("prospector") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
+      const context = await browser.newContext({ viewport, deviceScaleFactor: Number(process.env.VISUAL_SCALE) || 1, ...(screen === "inbox" || screen.startsWith("prospector") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
       await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("prospector") ? PROSPECTOR_NOW : NOW });
       const page = await context.newPage();
       const errors = [];

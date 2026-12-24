@@ -10,6 +10,7 @@ import { internalMutation } from "../../_generated/server";
 import type { Agent } from "../../lib/statuses";
 import { enqueueAgentRun } from "../runtime/runs";
 import { dayOf, eventsOnByDefault } from "../runtime/settings";
+import { closedCompany } from "../runtime/takeover";
 import { sweepMayStart } from "./sweepGate";
 
 export const DAILY_SWEEPS: Partial<Record<Agent, string>> = {
@@ -17,28 +18,30 @@ export const DAILY_SWEEPS: Partial<Record<Agent, string>> = {
   retention: "Daily quiet-customer check. Find customers whose visits are slowing or stopped (find_quiet_customers). For each without an open case, open a continuity concern; check in where it fits, and tell the owner about accounts at risk.",
 };
 
+const BATCH = 100;
+
+/** The companies that switched an agent on by hand, a page at a time, however many there are. Then every other one. */
 export const daily = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { day: v.optional(v.string()), cursor: v.optional(v.string()) },
+  handler: async (ctx, args) => {
     const now = Date.now();
-    const day = dayOf(now);
-    const rows = await ctx.db.query("agentRuntimeSettings").take(2000);
+    const day = args.day ?? dayOf(now);
+    const page = await ctx.db.query("agentRuntimeSettings").paginate({ cursor: args.cursor ?? null, numItems: BATCH });
     let started = 0;
-    for (const row of rows) {
+    for (const row of page.page) {
       const goal = row.enabled ? DAILY_SWEEPS[row.agent] : undefined;
-      if (!goal) continue;
+      if (!goal || closedCompany(await ctx.db.get(row.companyId))) continue;
       if (!(await sweepMayStart(ctx, row.companyId, row.agent, now))) continue;
       const queued = await enqueueAgentRun(ctx, { companyId: row.companyId, agent: row.agent, trigger: { kind: "schedule", name: `daily:${row.agent}` }, entityKey: `sweep:${row.agent}`, dedupKey: `sweep:${row.agent}:${day}`, goal });
       if (queued && queued.outcome === "started") started += 1;
     }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.agents.triggers.schedule.daily, { day, cursor: page.continueCursor });
     // On by default (the Owner's decision of December 11, 2026): every other company gets its sweeps too, a batch at a
     // time. Each starts only where the runtime can work now (enqueueAgentRun asks takeover.ts); one run per day.
-    if (eventsOnByDefault()) await ctx.scheduler.runAfter(0, internal.agents.triggers.schedule.sweepBatch, { day });
+    else if (eventsOnByDefault()) await ctx.scheduler.runAfter(0, internal.agents.triggers.schedule.sweepBatch, { day });
     return started;
   },
 });
-
-const BATCH = 100;
 
 export const sweepBatch = internalMutation({
   args: { day: v.string(), cursor: v.optional(v.string()) },
@@ -46,7 +49,7 @@ export const sweepBatch = internalMutation({
     const page = await ctx.db.query("companies").paginate({ cursor: args.cursor ?? null, numItems: BATCH });
     let started = 0;
     for (const company of page.page) {
-      if (company.deletedAt !== undefined || company.closingAt !== undefined) continue;
+      if (closedCompany(company)) continue;
       for (const [agent, goal] of Object.entries(DAILY_SWEEPS) as [Agent, string][]) {
         if (!(await sweepMayStart(ctx, company._id, agent, Date.now()))) continue;
         const queued = await enqueueAgentRun(ctx, { companyId: company._id, agent, trigger: { kind: "schedule", name: `daily:${agent}` }, entityKey: `sweep:${agent}`, dedupKey: `sweep:${agent}:${args.day}`, goal });

@@ -12,18 +12,21 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { authorityFor } from "./lib/authority";
-import { companyQuery, managerMutation, ownerMutation, type MemberAccess } from "./lib/builders";
+import { companyQuery, workflowBuilders, type MemberAccess } from "./lib/builders";
 import { complaintSettingsValidator, scheduleSummary, type ComplaintSettings } from "./lib/clientCare/complaintRule";
 import { careSettings } from "./lib/clientCare/settings";
 import { readProfile } from "./lib/compliance/profile";
 import { workflowsOn } from "./lib/dispatch/coverRule";
 import { userError } from "./lib/errors";
-import { isManager, isOwner } from "./lib/roles";
+import { mayWorkflow } from "./lib/workflows/powers";
 import { testedCases, type WorkflowAuthoring } from "./lib/workflows/authoring";
 import { COMPLAINT_CONTRACT } from "./lib/workflows/catalog";
 import { checkedComplaint, COMPLAINT_HANDLING, complaintChanges, complaintFingerprint, complaintNotes, liveComplaint, seriousWords, type ComplaintFacts } from "./lib/workflows/complaint";
 import { complaintScenarios, simulateComplaint } from "./lib/workflows/complaintSim";
+import { holdWorkflow, resumeRunning, stopWorkflow } from "./lib/workflows/running";
 import * as store from "./lib/workflows/store";
+
+const { draftMutation, testMutation, publishMutation, controlMutation, resumeMutation, deleteMutation } = workflowBuilders();
 
 const DEF: store.WorkflowDef<ComplaintSettings> = {
   key: COMPLAINT_HANDLING,
@@ -84,8 +87,12 @@ export const complaintHandling = companyQuery({
     return {
       ...state,
       enabled: workflowsOn(company),
-      canPublish: isOwner(ctx.role),
-      canEdit: isManager(ctx.role),
+      canPublish: mayWorkflow(ctx.member, ctx.role, "publish"),
+      canEdit: mayWorkflow(ctx.member, ctx.role, "draft"),
+      canTest: mayWorkflow(ctx.member, ctx.role, "test"),
+      canControl: mayWorkflow(ctx.member, ctx.role, "control"),
+      canResume: mayWorkflow(ctx.member, ctx.role, "resume"),
+      canDelete: mayWorkflow(ctx.member, ctx.role, "delete"),
       facts,
       notes: complaintNotes(shown, facts),
       recent: await recentComplaints(ctx, company._id),
@@ -93,40 +100,52 @@ export const complaintHandling = companyQuery({
   },
 });
 
-export const saveDraft = managerMutation({
+export const saveDraft = draftMutation({
   args: { settings: complaintSettingsValidator, expectedVersion: v.union(v.number(), v.null()) },
   handler: async (ctx, args) => ({ version: await store.writeDraft(ctx, DEF, args.settings, { expectedVersion: args.expectedVersion, origin: "edit" }) }),
 });
 
-export const discardDraft = managerMutation({
+export const discardDraft = draftMutation({
   args: { expectedVersion: v.number() },
   handler: async (ctx, args) => store.discardDraft(ctx, COMPLAINT_HANDLING, args.expectedVersion),
 });
 
-export const keepDraftOnLive = managerMutation({
+export const keepDraftOnLive = draftMutation({
   args: { expectedVersion: v.number() },
   handler: async (ctx, args) => store.keepDraftOnLive(ctx, DEF, args.expectedVersion),
 });
 
-export const restoreRevision = managerMutation({
+export const restoreRevision = draftMutation({
   args: { revision: v.number(), expectedVersion: v.union(v.number(), v.null()) },
   handler: async (ctx, args) => store.restoreRevision(ctx, DEF, args.revision, args.expectedVersion),
 });
 
 /** Pauses the published workflow: new complaints follow Care's Playbook; complaints already acknowledged keep their revision. */
-export const pause = managerMutation({
+export const pause = controlMutation({
   args: { expectedRevision: v.number() },
   handler: async (ctx, args) => store.pauseWorkflow(ctx, DEF, args.expectedRevision),
 });
 
-/** Resumes the paused workflow: the revision already published applies to new complaints again. */
-export const resume = ownerMutation({
+/** Puts the workflow on hold: new work follows the Playbook, and work already started waits until it is resumed (lib/workflows/running.ts). */
+export const hold = controlMutation({
   args: { expectedRevision: v.number() },
-  handler: async (ctx, args) => store.resumeWorkflow(ctx, DEF, args.expectedRevision, workflowsOn(ctx.company)),
+  handler: async (ctx, args) => holdWorkflow(ctx, DEF, args.expectedRevision),
+});
+
+/** Stops the workflow: new work follows the Playbook, and work already started under it ends now. */
+export const stop = controlMutation({
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => stopWorkflow(ctx, DEF, args.expectedRevision),
+});
+
+/** Resumes the paused workflow: the revision already published applies to new complaints again. */
+export const resume = resumeMutation({
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => resumeRunning(ctx, DEF, args.expectedRevision, workflowsOn(ctx.company)),
 });
 
 /** Deletes the published workflow: Care follows its Playbook for new complaints; the revisions stay in the history. */
-export const remove = ownerMutation({
+export const remove = deleteMutation({
   args: { expectedRevision: v.number() },
   handler: async (ctx, args) => store.deleteWorkflow(ctx, DEF, args.expectedRevision, { complaintRule: undefined }),
 });
@@ -183,7 +202,7 @@ export const COMPLAINT_AUTHORING: WorkflowAuthoring<ComplaintSettings> = {
 };
 
 /** The Test run: every case against the draft (or, with no draft, what is live), on a virtual clock. */
-export const testRun = managerMutation({
+export const testRun = testMutation({
   args: { draftVersion: v.union(v.number(), v.null()) },
   handler: async (ctx, args) => {
     const { settings, draft } = await store.settingsToTest(ctx, DEF, args.draftVersion);
@@ -205,7 +224,7 @@ export async function publishComplaintHandling(ctx: MutationCtx & MemberAccess, 
   return { revision: ready.revision };
 }
 
-export const publish = ownerMutation({
+export const publish = publishMutation({
   args: { draftVersion: v.number(), note: v.optional(v.string()) },
   handler: async (ctx, args) => publishComplaintHandling(ctx, args.draftVersion, args.note),
 });

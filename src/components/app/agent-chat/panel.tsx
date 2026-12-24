@@ -9,7 +9,6 @@ import { useChat } from "@/components/app/chat/chat-context";
 import { useCompany } from "@/components/app/company";
 import { useLayoutVariable } from "@/components/app/layout";
 import { ArrowLeft, ArrowUpRight, ChevronDown, Plus, X } from "@/components/icons";
-import { BorderBeam } from "@/components/ui/border-beam";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -118,7 +117,7 @@ export function AgentChatProvider({ children, support = false }: { children: Rea
 }
 
 /** Opens agent chat on the agent whose page this is, else the last one talked to, else the first available. */
-export function useLaunchAgentChat(): { launch: () => void; unread: number | undefined; working: boolean; hidden: boolean } {
+export function useLaunchAgentChat(): { launch: () => void; unread: number | undefined; hidden: boolean } {
   const { companyId, role } = useCompany();
   const { openChat, embedded } = useAgentChat();
   const pathname = usePathname();
@@ -129,12 +128,12 @@ export function useLaunchAgentChat(): { launch: () => void; unread: number | und
     const remembered = typeof window === "undefined" ? null : (window.localStorage.getItem(LAST) as Agent | null);
     openChat(here ?? remembered ?? agents?.find((a) => a.available)?.agent ?? "sales");
   };
-  return { launch, unread, working: !!agents?.some((a) => a.activity === "working"), hidden: !role || !!embedded };
+  return { launch, unread, hidden: !role || !!embedded };
 }
 
 /** The round button beside the team dock: the way into agent chat from any page. A dot when an agent spoke first. */
 export function AgentChatLauncher() {
-  const { launch, unread, working, hidden } = useLaunchAgentChat();
+  const { launch, unread, hidden } = useLaunchAgentChat();
   if (hidden) return null;
   return (
     <button
@@ -142,12 +141,10 @@ export function AgentChatLauncher() {
       onClick={launch}
       aria-label={unread ? `Talk to your agents, ${unread} new` : "Talk to your agents"}
       title="Talk to your agents"
-      className="group pointer-events-auto relative inline-flex size-(--app-dock-size) shrink-0 items-center justify-center overflow-hidden rounded-full border border-brand-500/40 bg-gradient-to-br from-brand-500 to-brand-800 text-white shadow-[0_12px_32px_-12px_rgba(81,38,199,0.8)] transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+      className="pointer-events-auto relative inline-flex size-(--app-dock-size) shrink-0 items-center justify-center ui-btn-primary rounded-full bg-[#6838ef] text-white shadow-[var(--primary-shadow,0_0_#0000)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
     >
-      {working ? <BorderBeam size={40} duration={3} colorFrom="#ffffff" colorTo="#b39eff" borderWidth={2} /> : null}
-      <span className="absolute inset-0 bg-[radial-gradient(circle_at_30%_25%,rgba(255,255,255,0.35),transparent_55%)]" aria-hidden />
-      <Spark className="relative size-5 transition-transform duration-500 group-hover:rotate-90" />
-      {unread ? <span className="live-pulse absolute top-1 right-1 size-2.5 rounded-full border-2 border-brand-700 bg-warning" aria-hidden /> : null}
+      <Spark className="relative size-5" />
+      {unread ? <span className="absolute top-0 right-0 size-3 rounded-full border-2 border-(--background) bg-warning" aria-hidden /> : null}
     </button>
   );
 }

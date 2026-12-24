@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { longDay } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { EmptyState } from "@/components/app/agentic";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -48,9 +49,9 @@ export function ResultsScreen() {
     <>
       <PageHeader title="Results" lead="What your launched campaigns led to, from ad to booked job, and where your customers come from. What an ad platform reports and what your own records show are kept in separate columns." />
       <div className="grid gap-4">
-        <div role="tablist" aria-label="Results views" className="flex w-fit flex-wrap gap-0.5 rounded-xl border border-border bg-muted p-0.5">
+        <div role="tablist" aria-label="Results views" className={trayGroup}>
           {VIEWS.map((option) => (
-            <button key={option.id} type="button" role="tab" aria-selected={view === option.id} onClick={() => setView(option.id)} className={cn("inline-flex h-9 items-center rounded-[10px] px-3 text-sm font-semibold", view === option.id ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}>
+            <button key={option.id} type="button" role="tab" aria-selected={view === option.id} onClick={() => setView(option.id)} className={cn("inline-flex h-9 items-center rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 text-sm font-medium", view === option.id ? trayOn : "text-muted-foreground hover:text-strong")}>
               {option.label}
             </button>
           ))}

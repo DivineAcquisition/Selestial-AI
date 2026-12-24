@@ -12,8 +12,15 @@ Partner included. See "The $1.00 card check before every plan" below.
 - **What it is:** Autumn plan `recruiter_free`, no price. It is Recruiter in every respect (the app reads it as
   `recruiter`), with **150 Selestial Credits a month** (`RECRUITER_FREE.credits` in `convex/lib/billing/catalog.ts`)
   that reset monthly and never roll over.
-- **Where it starts:** `/app/recruiter-start`, "Start Recruiter free" (`recruiterOffer.startFree`). Nothing to preview:
-  the intent goes straight to the card check, then Autumn (`offer: "recruiter_free"`). Since December 18, 2026 it needs
+- **15 companies at most** (the Owner's decision of December 22, 2026; `RECRUITER_FREE.places`,
+  `convex/lib/billing/freePlaces.ts`). A place is held when the Owner confirms, claimed for good once Autumn shows the
+  plan, and given back if the start fails or is abandoned for 24 hours. Upgrading or leaving never frees a place.
+  Companies already on the plan count; companies marked `excludeFromCounts` don't. The landing page's counter reads
+  `recruiterOffer.freePlaces` through `/api/recruiter/status`; once full, the page shows the paid offer. Deploy
+  Convex before (or with) the site.
+- **Where it starts:** `/app/recruiter-start`, "Verify card and start free" (`recruiterOffer.startFree`). Since
+  December 19, 2026 it is previewed and confirmed like every start, then the card check, then Autumn
+  (`offer: "recruiter_free"`; docs/recruiter/14-activation-repairs.md). Since December 18, 2026 it needs
   a card on file and the $1.00 hold, like every plan; nothing is charged. Billing sync then moves Recruiter's guided
   setup from `purchase` to `in_progress`, the same as after a purchase.
 - **At the cap:** AI work stops with `FREE_CAP_WORDS` (upgrade to Recruiter or try Operate; free credits come back next
@@ -46,10 +53,14 @@ plan starts.
     on Plan & Usage.
   - The bank wants 3-D Secure (`needs_authentication`): a paid plan goes on, because its first payment asks the bank
     itself; a free plan (Recruiter Free, Founding Partner) is refused, since there is no payment to prove the funds.
+    **A new Recruiter start** (Free, the first month, or Recruiter) is checked on-session instead: the Owner approves
+    the hold in their bank's window, and nothing starts until Stripe says the bank approved it
+    (docs/recruiter/14-activation-repairs.md).
   - A bank account, or no saved method (`skipped`): refused, a card is needed. Stripe unreachable: retried with the
     same key, then refused for now (`unverified`). A card that can't be read at all: refused, try again.
 - **Where it runs:** only where the card can be read (a Stripe key in Autumn's mode). `PLAN_CARD_CHECK=off` (or the
-  older `TRIAL_CARD_CHECK=off`) turns it off; on by default.
+  older `TRIAL_CARD_CHECK=off`) turns it off; on by default. A new Recruiter start is never started without it: with the
+  check off or the card unreadable, it is refused, recoverably. A retried intent is checked like a first attempt.
 - A $1.00 hold proves the card is real and open with at least $1.00 available. For a paid plan the first payment,
   taken right after, is the real proof of funds.
 

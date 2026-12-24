@@ -29,7 +29,7 @@ export function Briefing({
   onOpen: (link: Link) => void;
 }) {
   return (
-    <section aria-labelledby="briefing-title" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-labelledby="briefing-title" className="rounded-2xl border border-(--panel-border) bg-card p-4 shadow-(--panel-shadow) sm:p-5">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="briefing-title" className="font-heading text-xl tracking-tight text-strong">Daily briefing</h2>
         {lastChangeAt !== null && <p className="text-xs text-muted-foreground">Last change {ago(lastChangeAt, now, timezone)}</p>}

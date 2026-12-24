@@ -47,7 +47,7 @@ export const AUTUMN = {
   /**
    * Founding Partner: Operate at no charge, granted by Selestial staff to a named company by a signed invitation
    * (convex/foundingPartners.ts; FOUNDING_PARTNER below). Same group and items as "operate", Operate's monthly credits,
-   * and no price at all, so no card is ever asked for and nothing can be billed on it. The app reads it as Operate for
+   * and no price at all, so nothing can be billed on it (its start still needs a card for the $1.00 check). The app reads it as Operate for
    * every entitlement. It is ended by Selestial when the grant's months are over (cancelled at once, as a free plan is);
    * continuing on Operate is a separate purchase the Owner confirms. Never counted as recurring revenue.
    */
@@ -66,7 +66,7 @@ export const RECRUITER_INTRO = { firstMonthCents: 39_00, plan: "recruiter" as Pl
  * credits, and an upgrade prompt at the cap). Free has no card and no invoice, so it is cancelled at once, never "at
  * the end of the cycle" (Autumn refuses that for a free plan).
  */
-export const RECRUITER_FREE = { plan: "recruiter" as PlanId, credits: 150, offerId: "recruiter-free", version: "2026-12-10.1" } as const;
+export const RECRUITER_FREE = { plan: "recruiter" as PlanId, credits: 150, /** Companies that can ever hold it (freePlaces.ts). */ places: 15, offerId: "recruiter-free", version: "2026-12-10.1" } as const;
 
 /**
  * What a company on Recruiter Free is told when its monthly credits run out, or when it asks for a credit pack. Essentials
@@ -85,7 +85,7 @@ export function isFreeAutumnPlan(autumnPlanId: string | null | undefined): boole
 
 /**
  * The Founding Partner grant (the Owner's decision of December 14, 2026): six months of Operate at no charge, with Operate's
- * full entitlements and included monthly credits, for a company Selestial invites by name. No card. The months start when
+ * full entitlements and included monthly credits, for a company Selestial invites by name. A card is needed for the $1.00 check. The months start when
  * Autumn shows the plan active on the company (activation), not when the invitation is sent. When they end the plan is
  * cancelled; nothing renews or charges unless the Owner chooses a plan themselves. One grant per email and per company.
  */
@@ -134,7 +134,7 @@ export const PLAN_FEATURES = {
   customer_portal: { name: "Customer portal", plans: ["expand"], built: false },
   /** The company's own domain (for example book.theircompany.com) for booking pages, instead of link.selestial.io. */
   custom_domain: { name: "Your own domain for booking pages", plans: ["expand"], built: false },
-  advanced_workflows: { name: "Advanced workflow customization", plans: ["expand"], built: false },
+  advanced_workflows: { name: "Advanced workflow customization", plans: ["expand"], built: true },
   advanced_approvals: { name: "Advanced approval routing", plans: ["expand"], built: true },
   template_governance: { name: "Agreement template governance", plans: ["expand"], built: true },
   team_governance: { name: "Advanced team and location governance", plans: ["expand"], built: false },

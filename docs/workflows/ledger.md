@@ -2,6 +2,107 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
+## 23 December 2026, Phase 5 (last part): editing and skipping one reminder
+
+- **Done:** in the Workflows hub's running records (`hub/running-row.tsx`), a person changes the words of one waiting
+  reminder, or skips it, for quote follow-up and application reminders. See
+  [10-all-workflows.md](10-all-workflows.md#editing-one-waiting-reminder).
+  - Sales: `salesFollowUps.editWording` and `salesFollowUps.skip`; `salesFollowUps.personWording`.
+  - Recruiter: `applications.skipReminder`; `applications.remindersSkipped`; `nextReminderAttempt`. Editing uses
+    Recruiter's existing `recruiterFindings.saveDraft`.
+  - These are a person acting by hand, so they stay open whichever path owns the record
+    (`lib/workflows/ownership.ts`).
+- **Fixed:** an applicant reminder a person edited ahead of time went in the standard words. The test fails without
+  the fix.
+- **Not done:** editing or skipping steps of Dispatch's cover, Care's updates or Retention's offers; retrying a failed
+  step.
+
+## 22 December 2026: the Workflows workspace, and workflows a company makes itself
+
+- **Owner's choices:** broad workflows across all eight agents; AI may build and publish in one request; the Owner sets
+  each person's permissions; Pause keeps its meaning, with Hold and Stop beside it; released to all eligible companies.
+- **Done:** [16-workspace-build.md](16-workspace-build.md). The page and the editor, workflows run on the server,
+  building by asking in every chat, Hold and Stop on the five built-in workflows, 15 ready templates, results by version.
+- **Off by default:** nothing runs until staff switch a company on, or `WORKFLOWS_DEFAULT=on` is set. Nothing was deployed.
+- **Merged with main at `3a125ee`** (results by revision, one-setting tests and the platform stop for the built-in
+  workflows). Both are kept. What had to be joined:
+  - `WORKFLOWS_STOPPED` also stops the workflows a company made itself, before a step and again before a message goes;
+  - `companySwitchOn` is the company's own switch, so staff see it apart from the platform stop;
+  - Results and one-setting tests follow the permissions the Owner set. Starting a test stays with the Owner;
+  - stopping return offers kept no record of which side of a test a customer was on. It does now.
+- **Fixed on the way, found by the new tests:**
+  - a workflow that handed a business to Sales ended itself before its own next step;
+  - a client's reply or opt-out ended a waiting workflow only at its next look. It now ends at once;
+  - the review before publishing didn't say that finding cover texts cleaners, or that those texts cost money.
+- **Tests, on stand-ins for every provider:**
+  - Full vitest on the merged code, in four shards: 717 files passed and 2 skipped; 6,377 tests passed and 25 skipped.
+  - Browser checks: 106 of 106 (14 for the new page and editor). They run the real screens without signing in.
+  - Lint: 0 errors, 15 warnings. Both typechecks pass. The production build passes.
+- **Next:** one test company with a test phone and mailbox, and the Recruiter reminder once for real. It sends, so it needs
+  the Owner's go-ahead.
+
+## 21 December 2026, Phase 6 (part 3): stopping a test from chat
+
+- **Choice:** chat can stop a running test; starting and promoting stay Owner-only buttons. This was my
+  recommendation, taken when the user said "continue".
+- **Done:** `stop_test_<workflow>` for all five workflows (`lib/actions/workflows.ts`), approved from its exact
+  preview, Manager or Owner. `read_workflow` shows `oneSettingTest`. `workflowsTests.ts` exports `runningTestOf` and
+  `stopTest`, which the screen's `stop` now uses too. Docs: [15-one-setting-tests.md](15-one-setting-tests.md#from-chat).
+- **Tests:** one new test in `workflowsChat.test.ts`; `chatToolCoverage.test.ts` classifies the five new tools.
+- **Not done:** per record, editing an unsent message and skipping an optional step.
+
+## 15 December 2026, Phase 6 (part 2): one-setting tests
+
+- **Owner's choice:** one setting at a time, records split half and half, each record keeps its side, a guardrail,
+  and the Owner promotes the winner as a draft.
+- **Done:** [15-one-setting-tests.md](15-one-setting-tests.md).
+  - `workflowsTests.ts`: `start` (Owner only), `stop`, `promote` and `state`, plus a daily `guard` cron.
+  - `lib/workflows/tests.ts`: stable assignment. All five pin sites now carry `test: { id, arm }`.
+  - `measureTest`: results per side and the guardrail.
+  - A "Test one change" panel on all five workflow screens. The staff diagnostics show a running test.
+- **Fixed along the way:**
+  - The return offers reader counted a case waiting on its own offer's approval as "came to a person". It is now
+    "still running".
+  - The first assignment hash (plain FNV-1a) split every test the same way. The new test caught it before commit;
+    the hash now uses MurmurHash3's finalizer.
+- **Not done:** starting, stopping or promoting a test from chat. Also, per record, editing an unsent message and
+  skipping an optional step.
+- **Off by default:** a test needs Workflows switched on, a published revision, and the Owner's start.
+- **Tests:**
+  - New: `tests.test.ts` (2), `measure.test.ts` (+2), the one-setting test in `workflowsRetention.test.ts`, and two
+    harness checks.
+  - Updated: the export, deletion and tombstone classifications now cover `workflowTests`. The screens fixture was
+    regenerated.
+  - Full vitest: 5,475 tests passed, 25 skipped. Lint: 0 errors, 14 warnings. Both typechecks and the build pass.
+    Harness: 88 of 88.
+
+## 15 December 2026, Phase 6 (part 1): results by revision, platform stop, diagnostics, rollback rehearsal
+
+- **Base:** `38701e9` on main. Branch `claude/gracious-lovelace-69pl73`.
+- **Done:** [14-results-and-rollout.md](14-results-and-rollout.md).
+  - Results by revision: `lib/workflows/measure.ts` (pure) and `workflowsResults.results`, with one reader per
+    workflow. A **Results** panel is on all five workflow screens for Owners and Managers. Rates are withheld below
+    20 judged starts. A comparison of two revisions gives a 95% interval and never claims a cause.
+  - Platform stop: the deployment setting `WORKFLOWS_STOPPED=on`, read by `workflowsOn`. It stops every company's
+    published workflows without changing their switches.
+  - Staff diagnostics: `workflowsStaff.diagnostics`. The staff console lists each workflow, why it does or doesn't
+    run, the live revision, the draft, the last Test run and what is running, plus a banner when the platform stop
+    is on.
+  - Rollback rehearsal test: restore 1 is published as 3, work under 2 stays on 2, and the platform stop halts and
+    lifts.
+  - Runbook: demo, shadow (the Test run), pilot cut-over, stop, rollback, migration.
+- **Not done:**
+  - Controlled tests (stable assignment, guardrails, promotion with the Owner's approval). The owner needs to
+    decide their scope.
+  - Per record, editing an unsent message and skipping an optional step.
+- **Off by default:** unchanged. Nothing runs until staff switch a company on and its Owner publishes.
+- **Tests:**
+  - New: `measure.test.ts` (4), results checks in `workflowsRetention.test.ts`, the rollback rehearsal in
+    `workflowsOakStreet.test.ts`, and the harness check "workflow Results". The screens fixture was regenerated
+    with the Results answer.
+  - Full vitest: 637 files passed, 2 skipped; 5,470 tests passed, 25 skipped.
+  - Lint: 0 errors, 14 warnings. Both typechecks pass.
+
 ## 15 December 2026, Phase 5 (part 5): Retention's return offers on the canvas
 
 - **Owner's choice:** Retention drafts each return offer for approval, with an optional single follow-up.

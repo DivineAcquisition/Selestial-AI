@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, person, start, type T, TERMS } from "../tests/harness";
+import { company, person, start, type T, TERMS, readyForGrowthEmail } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
@@ -27,6 +27,7 @@ const FLAKY = "+15125550002";
 
 async function growthAdmin(t: T) {
   await t.run((ctx) => ctx.db.insert("staff", { userId: ADMIN.subject, email: ADMIN.email, name: ADMIN.name, role: "admin", status: "active", addedAt: Date.now(), addedBy: "console", capabilities: [] }));
+  await readyForGrowthEmail(t);
   return t.withIdentity(person(ADMIN.subject, { email: ADMIN.email, name: ADMIN.name }));
 }
 type As = Awaited<ReturnType<typeof growthAdmin>>;

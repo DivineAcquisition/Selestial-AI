@@ -10,6 +10,7 @@ import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { recordEvent } from "./lib/events";
 import { emailLayout, emailText } from "./lib/email/layout";
+import { platformClosing } from "./lib/email/platformIdentity";
 import { emailProvider } from "./lib/email/provider";
 import { appOrigin } from "./lib/invitations";
 
@@ -62,8 +63,8 @@ export const emailOwner = internalAction({
         const result = await provider.send({
           to,
           subject: `${subject} · ${found.companyName}`,
-          html: emailLayout({ preheader: args.text.slice(0, 120), heading, bodyHtml: `<p style="margin:0;">${escape(args.text)}</p>`, action, footnote }),
-          text: emailText({ heading, lines: [args.text], action, footnote }),
+          html: emailLayout({ preheader: args.text.slice(0, 120), heading, bodyHtml: `<p style="margin:0;">${escape(args.text)}</p>`, action, footnote, closing: platformClosing() }),
+          text: emailText({ heading, lines: [args.text], action, footnote, closing: platformClosing() }),
           // One email per notice and Owner: a retried action never sends it twice.
           idempotencyKey: `messaging-notice-${args.companyId}-${args.kind}-${args.at}-${to}`,
         });

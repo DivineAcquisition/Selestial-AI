@@ -6,7 +6,8 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { isManager, type Role } from "../roles";
-import { ACTION_WORDS, openActions } from "./actions";
+import { ACTION_WORDS } from "./actions";
+import { openActions } from "./quiet";
 import { openFollowUps } from "./agentFollowUps";
 import { ATTENTION_WORDS, attentionOf, currentQuote, STAGE_WORDS, type Opp } from "./agentOpportunity";
 import { quotePer, quoteTotal } from "./agentQuotes";

@@ -483,6 +483,16 @@ export function CarePage({ token }: { token: string }) {
       </Page>
     );
   }
+  if (!("customerName" in view) && "answered" in view && view.answered) {
+    return (
+      <Page company={view.company.name} title="Thank you">
+        <Notice tone="good" title="We have your answer. Thank you." testId="state-submitted">
+          {view.answered.describedIssue ? "Someone will follow up with you about what you described." : null}
+        </Notice>
+        <ReviewInvite url={view.answered.reviewUrl} />
+      </Page>
+    );
+  }
   if (!("customerName" in view)) {
     return (
       <Page company={view.company.name} title={view.state === "expired" ? "This link has expired" : "This link is no longer active"}>

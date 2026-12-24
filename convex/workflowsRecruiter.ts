@@ -14,7 +14,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { authorityFor } from "./lib/authority";
-import { areaBuilders, type MemberAccess } from "./lib/builders";
+import { areaBuilders, workflowBuilders, type MemberAccess } from "./lib/builders";
 import { workflowsOn } from "./lib/dispatch/coverRule";
 import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
@@ -25,7 +25,7 @@ import { REMINDER_LIMITS, reminderDesignFor } from "./lib/recruiter/reminderRule
 import { AWAITING_FORM, type Stage } from "./lib/recruiter/schema";
 import { recruiterSettings } from "./lib/recruiter/settings";
 import { designedFollowUpEmail, footer, reminderValues } from "./lib/recruiter/words";
-import { isManager, isOwner } from "./lib/roles";
+import { mayWorkflow } from "./lib/workflows/powers";
 import {
   APPLICATION_REMINDERS,
   applicationChanges,
@@ -44,10 +44,12 @@ import { APPLICATION_REMINDER_SPEC, cleanDesign, compose, designSummary, forDisp
 import { aiWriting } from "./lib/workflows/messageWriter";
 import { editedMessage, MESSAGE_EDIT, testedCases, type WorkflowAuthoring } from "./lib/workflows/authoring";
 import { APPLICATION_CONTRACT } from "./lib/workflows/catalog";
+import { holdWorkflow, resumeRunning, stopWorkflow } from "./lib/workflows/running";
 import * as store from "./lib/workflows/store";
 
 /** Recruiting area (convex/lib/areas.ts): refused to a member whose areas leave it out. */
-const { companyQuery, managerMutation, ownerMutation } = areaBuilders("recruiting");
+const { companyQuery } = areaBuilders("recruiting");
+const { draftMutation, testMutation, publishMutation, controlMutation, resumeMutation, deleteMutation } = workflowBuilders("recruiting");
 
 const DEF: store.WorkflowDef<ApplicationReminderSettings> = {
   key: APPLICATION_REMINDERS,
@@ -61,7 +63,7 @@ const DEF: store.WorkflowDef<ApplicationReminderSettings> = {
       .query("applications")
       .withIndex("by_company_stage", (q) => q.eq("companyId", companyId).eq("stage", "invited"))
       .take(store.IN_FLIGHT_LIMIT + 1);
-    return store.inFlightOf(invited.length, invited.filter((row) => row.reminderRule).length, { one: "applicant's reminders", many: "applicants' reminders" });
+    return store.inFlightOf(invited.length, invited.filter((row) => row.reminderRule && !row.reminderRule.endedAt).length, { one: "applicant's reminders", many: "applicants' reminders" });
   },
 };
 
@@ -119,8 +121,12 @@ export const applicationReminders = companyQuery({
     return {
       ...state,
       enabled: workflowsOn(company),
-      canPublish: isOwner(ctx.role),
-      canEdit: isManager(ctx.role),
+      canPublish: mayWorkflow(ctx.member, ctx.role, "publish"),
+      canEdit: mayWorkflow(ctx.member, ctx.role, "draft"),
+      canTest: mayWorkflow(ctx.member, ctx.role, "test"),
+      canControl: mayWorkflow(ctx.member, ctx.role, "control"),
+      canResume: mayWorkflow(ctx.member, ctx.role, "resume"),
+      canDelete: mayWorkflow(ctx.member, ctx.role, "delete"),
       facts,
       playbookHours: playbookHours(company),
       notes: applicationNotes(shown, facts),
@@ -181,22 +187,22 @@ export const reminderPreview = companyQuery({
   },
 });
 
-export const saveDraft = managerMutation({
+export const saveDraft = draftMutation({
   args: { settings: applicationReminderSettingsValidator, expectedVersion: v.union(v.number(), v.null()) },
   handler: async (ctx, args) => ({ version: await store.writeDraft(ctx, DEF, args.settings, { expectedVersion: args.expectedVersion, origin: "edit" }) }),
 });
 
-export const discardDraft = managerMutation({
+export const discardDraft = draftMutation({
   args: { expectedVersion: v.number() },
   handler: async (ctx, args) => store.discardDraft(ctx, APPLICATION_REMINDERS, args.expectedVersion),
 });
 
-export const keepDraftOnLive = managerMutation({
+export const keepDraftOnLive = draftMutation({
   args: { expectedVersion: v.number() },
   handler: async (ctx, args) => store.keepDraftOnLive(ctx, DEF, args.expectedVersion),
 });
 
-export const restoreRevision = managerMutation({
+export const restoreRevision = draftMutation({
   args: { revision: v.number(), expectedVersion: v.union(v.number(), v.null()) },
   handler: async (ctx, args) => store.restoreRevision(ctx, DEF, args.revision, args.expectedVersion),
 });
@@ -205,19 +211,31 @@ export const restoreRevision = managerMutation({
  * Pauses the published workflow (docs/workflows/08-running-work.md): new work follows the agent's Playbook; work
  * already started keeps its revision. Named with the live revision the person saw.
  */
-export const pause = managerMutation({
+export const pause = controlMutation({
   args: { expectedRevision: v.number() },
   handler: async (ctx, args) => store.pauseWorkflow(ctx, DEF, args.expectedRevision),
 });
 
-/** Resumes the paused workflow: the revision already published applies to new work again. */
-export const resume = ownerMutation({
+/** Puts the workflow on hold: new work follows the Playbook, and work already started waits until it is resumed (lib/workflows/running.ts). */
+export const hold = controlMutation({
   args: { expectedRevision: v.number() },
-  handler: async (ctx, args) => store.resumeWorkflow(ctx, DEF, args.expectedRevision, workflowsOn(ctx.company)),
+  handler: async (ctx, args) => holdWorkflow(ctx, DEF, args.expectedRevision),
+});
+
+/** Stops the workflow: new work follows the Playbook, and work already started under it ends now. */
+export const stop = controlMutation({
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => stopWorkflow(ctx, DEF, args.expectedRevision),
+});
+
+/** Resumes the paused workflow: the revision already published applies to new work again. */
+export const resume = resumeMutation({
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => resumeRunning(ctx, DEF, args.expectedRevision, workflowsOn(ctx.company)),
 });
 
 /** Deletes the published workflow: the agent follows its Playbook for new work; the revisions stay in the history. */
-export const remove = ownerMutation({
+export const remove = deleteMutation({
   args: { expectedRevision: v.number() },
   handler: async (ctx, args) => store.deleteWorkflow(ctx, DEF, args.expectedRevision, { applicationReminderRule: undefined }),
 });
@@ -273,7 +291,7 @@ export const APPLICATION_AUTHORING: WorkflowAuthoring<ApplicationReminderSetting
 };
 
 /** The Test run: every case against the draft (or, with no draft, what is live), on a virtual clock. */
-export const testRun = managerMutation({
+export const testRun = testMutation({
   args: { draftVersion: v.union(v.number(), v.null()) },
   handler: async (ctx, args) => {
     const { settings, draft } = await store.settingsToTest(ctx, DEF, args.draftVersion);
@@ -309,7 +327,7 @@ export async function publishApplicationReminders(ctx: MutationCtx & MemberAcces
   return { revision: ready.revision };
 }
 
-export const publish = ownerMutation({
+export const publish = publishMutation({
   args: { draftVersion: v.number(), note: v.optional(v.string()) },
   handler: async (ctx, args) => publishApplicationReminders(ctx, args.draftVersion, args.note),
 });

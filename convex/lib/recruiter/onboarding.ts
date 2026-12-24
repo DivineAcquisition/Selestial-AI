@@ -22,6 +22,7 @@ import { quickApplyForm } from "./formTemplates";
 import { roleBlockers } from "./setup";
 import { activeOf, ensureSetup, messagePreviews, publicLink, saveApplication, type SetupCtx } from "./setupWork";
 import { byMember, recordEvent } from "../events";
+import { NO_LINK_ORIGIN } from "../dispatch/links";
 import { PREP_KEYS, type PrepKey, type PrepState, type PrepTask } from "./onboardingSchema";
 
 export const LEASE_MS = 2 * 60 * 1000;
@@ -263,25 +264,53 @@ export function agreementTypeFor(engagement: Doc<"hiringNeeds">["engagement"]): 
   return engagement === "employee" ? "employee_offer" : "contractor_agreement";
 }
 
-/** What the Owner told us, written into the document's terms. Pay is only ever what the Owner stated. */
+/**
+ * Whether the Owner chose employee or independent contractor for the role. A role drafted through setup starts
+ * with a stored default, so there only a recorded choice counts (its provenance names "engagement"). Roles made
+ * any other way (the Hiring page, Company Chat's approved role) must name it to be saved at all.
+ */
+export function engagementChosen(need: Pick<Doc<"hiringNeeds">, "provenance">): boolean {
+  return !need.provenance || need.provenance.some((row) => row.field === "engagement");
+}
+
+/** How often the person is paid: the schedules an agreement can state as written. Anything else is the Owner's to write in the document. */
+export const PAY_FREQUENCIES = { weekly: "Weekly", biweekly: "Every two weeks", semimonthly: "Twice a month", monthly: "Monthly" } as const;
+export type PayFrequencyKey = keyof typeof PAY_FREQUENCIES;
+export const isPayFrequency = (value: string | undefined): value is PayFrequencyKey => value !== undefined && Object.prototype.hasOwnProperty.call(PAY_FREQUENCIES, value);
+
+/** A governing state the Owner chose: a two-letter code. "Decide later" leaves it unset. Never read from an address. */
+export const isStateCode = (value: string | undefined): value is string => value !== undefined && /^[A-Z]{2}$/.test(value);
+
+/**
+ * What the Owner chose, written into the document's terms. Only structured answers become terms: the pay the
+ * Owner set (cents or basis points, checked on save), a pay schedule from the list, and the governing state
+ * they picked. Words the Owner typed are never inserted as a binding clause; they come back as a decision.
+ */
 export function agreementTerms(company: Pick<Doc<"companies">, "name">, need: Doc<"hiringNeeds">, answers: Doc<"recruiterOnboardings">["answers"]): Terms {
   const terms: Terms = {};
   if (need.title) terms.roleTitle = need.title;
   if (need.location) terms.workLocation = need.location;
   if (need.responsibilities) terms.responsibilities = need.responsibilities;
-  const state = answers.state?.trim().toUpperCase();
-  if (state && /^[A-Z]{2}$/.test(state)) terms.governingState = state;
+  if (isStateCode(answers.governingState)) terms.governingState = answers.governingState;
   const pay = need.compensation?.pay;
-  if (pay?.kind === "share") {
+  if (pay?.kind === "share" && need.engagement === "contractor") {
     terms.payBasis = "share of job price";
     terms.payRateText = `${(pay.shareBps / 100).toFixed(pay.shareBps % 100 ? 2 : 0)}% of the job price`;
-  } else if (pay?.kind === "hourly") {
+  } else if (pay?.kind === "hourly" && need.engagement === "employee") {
     terms.payBasis = "hourly";
     terms.payRateText = `$${(pay.hourlyCents / 100).toFixed(2)} an hour`;
-  } else if (answers.payWords?.trim()) terms.payRateText = answers.payWords.trim();
-  if (answers.payFrequency?.trim()) terms.payFrequency = answers.payFrequency.trim();
+  }
+  if (isPayFrequency(answers.payFrequency)) terms.payFrequency = PAY_FREQUENCIES[answers.payFrequency];
   void company;
   return terms;
+}
+
+/** What the Owner wrote in their own words that the document leaves for their decision, so it is reviewed rather than inserted. */
+export function ownWordsToReview(need: Doc<"hiringNeeds">, answers: Doc<"recruiterOnboardings">["answers"]): string[] {
+  const out: string[] = [];
+  if (!need.compensation?.pay && answers.payWords?.trim()) out.push("Pay: you described it in your own words. Enter the rate in the document; your words weren't copied into it.");
+  if (answers.payFrequency?.trim() && !isPayFrequency(answers.payFrequency)) out.push("Pay schedule: you described it in your own words. Choose a schedule or write it in the document yourself.");
+  return out;
 }
 
 /** Filled in for each person when they are hired, not a decision the company makes now. */
@@ -302,20 +331,45 @@ export function agreementGaps(missing: string[]): { perHire: string[]; decisions
 export async function prepareAgreement(ctx: PrepCtx, row: Doc<"recruiterOnboardings">): Promise<Outcome & { agreementId?: Id<"agreements"> }> {
   const { need } = await roleOfRow(ctx, row);
   if (!need || !need.title) return { state: "needs_info", words: "Waiting for the role", missing: ["Tell us about the role you're hiring for."] };
+  return draftRoleAgreement(ctx, need, row.answers, row.agreementId ?? null, "Recruiter setup");
+}
+
+/**
+ * The agreement draft for one role of the role list (convex/recruiterRoles.ts). `agreementId` is the draft this role
+ * already has, if any. The same work as the guided setup's (draftRoleAgreement): no document until the Owner chose
+ * employee or contractor, and a draft of another company is never touched.
+ */
+export function prepareAgreementFor(ctx: PrepCtx, need: Doc<"hiringNeeds">, agreementId: Id<"agreements"> | null, answers: RoleAnswers): Promise<Outcome & { agreementId?: Id<"agreements"> }> {
+  return draftRoleAgreement(ctx, need, answers, agreementId, "the role list");
+}
+
+/** The answers a role's document is made from, for a role prepared outside the guided setup. */
+export type RoleAnswers = Pick<Doc<"recruiterOnboardings">["answers"], "payWords" | "payFrequency" | "governingState">;
+
+/**
+ * The role's workforce document, made or brought up to date for exactly this role. Shared by the guided setup
+ * and by any role created later, so every role gets the document for its own engagement and its own answers:
+ * never a contractor agreement standing in for an offer letter, never another role's document. `existingId` is
+ * the document already made for this role, if any; it is reused while it is the right kind, updated only while
+ * it is an unedited draft, and set aside (archived) only when it is an unedited draft of the wrong kind.
+ */
+export async function draftRoleAgreement(ctx: PrepCtx, need: Doc<"hiringNeeds">, answers: RoleAnswers, existingId: Id<"agreements"> | null, from: string): Promise<Outcome & { agreementId?: Id<"agreements"> }> {
+  // Never a contractor agreement by default: no document until the Owner chose employee or contractor.
+  if (!engagementChosen(need)) return { state: "needs_info", words: "Waiting for your choice: employee or independent contractor", missing: ["Choose whether this role is for employees or independent contractors."] };
   const docType = agreementTypeFor(need.engagement);
-  const terms = agreementTerms(ctx.company, need, row.answers);
-  let agreement = row.agreementId ? await ctx.db.get(row.agreementId) : null;
-  if (agreement && agreement.companyId !== row.companyId) agreement = null;
+  const terms = agreementTerms(ctx.company, need, { later: [], ...answers });
+  let agreement = existingId ? await ctx.db.get(existingId) : null;
+  if (agreement && agreement.companyId !== need.companyId) agreement = null;
   let kept = false;
   if (agreement && agreement.docType !== docType) {
     // The role changed between contractor and employee. An untouched draft is set aside; an edited one is kept.
-    if (agreement.workflow === "draft" && !(await hasManualEdits(ctx, agreement))) await archive(ctx, agreement, "The role changed between contractor and employee during Recruiter setup.");
+    if (agreement.workflow === "draft" && !(await hasManualEdits(ctx, agreement))) await archive(ctx, agreement, `The role changed between contractor and employee during ${from}.`);
     agreement = null;
   }
   if (!agreement) {
     const templates = await ctx.db
       .query("agreementTemplates")
-      .withIndex("by_company_doctype", (q) => q.eq("companyId", row.companyId).eq("docType", docType))
+      .withIndex("by_company_doctype", (q) => q.eq("companyId", need.companyId).eq("docType", docType))
       .take(50);
     const template = templates.find((t) => t.docType === docType && t.status === "approved" && t.defaultFor.length > 0) ?? templates.find((t) => t.docType === docType && t.status === "approved");
     const built = template ? await kitFromTemplate(ctx, template) : null;
@@ -327,20 +381,22 @@ export async function prepareAgreement(ctx: PrepCtx, row: Doc<"recruiterOnboardi
       kit: built?.kit,
       sourceTemplate: template && built ? { kind: "company", key: docType, templateId: template._id, version: built.version } : undefined,
       terms,
-      note: "Prepared during Recruiter setup. A draft: nothing is approved, sent or signed.",
+      // Governing law is the Owner's choice, asked in setup; a business address is not that choice.
+      prefillGoverningState: false,
+      note: `Prepared during ${from}. A draft: nothing is approved, sent or signed.`,
     });
     agreement = (await ctx.db.get(agreementId))!;
   } else if (agreement.workflow === "draft" && !(await hasManualEdits(ctx, agreement))) {
     const changed = Object.entries(terms).filter(([key, value]) => JSON.stringify(agreement!.terms[key]) !== JSON.stringify(value));
     if (changed.length) {
-      const result = await recordAnswers(ctx, agreement, { baseVersion: agreement.currentVersion, answers: Object.fromEntries(changed), regenerate: true, author: { kind: "system" }, note: "Updated from Recruiter setup" });
+      const result = await recordAnswers(ctx, agreement, { baseVersion: agreement.currentVersion, answers: Object.fromEntries(changed), regenerate: true, author: { kind: "system" }, note: `Updated from ${from}` });
       if (!result.ok) kept = true;
       agreement = (await ctx.db.get(agreement._id))!;
     }
   } else kept = true;
   const check = await agreementReadiness(ctx, agreement);
   const gaps = agreementGaps(check.missing);
-  const missing = [...gaps.decisions.map((label) => `${label}: needs your decision`), ...(check.unresolved.length && !gaps.decisions.length ? ["Some wording needs your review"] : [])];
+  const missing = [...gaps.decisions.map((label) => `${label}: needs your decision`), ...ownWordsToReview(need, { later: [], ...answers }), ...(check.unresolved.length && !gaps.decisions.length ? ["Some wording needs your review"] : [])];
   const name = docType === "employee_offer" ? "Offer letter" : "Contractor agreement";
   const words = kept ? `${name} kept as you edited it` : missing.length ? `${name} drafted, a few terms need you` : `${name} drafted, ready for review`;
   return { state: missing.length ? "needs_info" : "ready", words, missing, agreementId: agreement._id };
@@ -356,38 +412,69 @@ export async function prepareMessages(ctx: PrepCtx, row: Doc<"recruiterOnboardin
 
 // ── The one notice ──────────────────────────────────────────────────────────────────────────────
 
-/** What the notice may say, read from the records at the moment it is written. */
+/**
+ * Whether a person opening the application's public address gets the application: the role is open for public
+ * applications (publicLink says so), the form is published, and the address is a real one. A backend with no
+ * link address writes a placeholder host that opens nothing, and that is never live.
+ */
+export function routeVerified(url: string | null, form: Pick<Doc<"applicationForms">, "publishedVersion" | "archivedAt"> | null): boolean {
+  return Boolean(url) && !url!.startsWith(NO_LINK_ORIGIN) && Boolean(form && form.publishedVersion !== undefined && form.archivedAt === undefined);
+}
+
+/**
+ * What the notice may say, read from the records at the moment it is written. "Live" means the route a person
+ * would open really works: the address is set, the role is open for public applications, and its form is
+ * published. A redirect, a saved stage or a planned email proves none of that.
+ */
 export async function noticeFacts(ctx: QueryCtx, row: Doc<"recruiterOnboardings">) {
   const company = await ctx.db.get(row.companyId);
   const setup = row.setupId ? await ctx.db.get(row.setupId) : null;
-  const { need } = setup ? await activeOf(ctx, setup) : { need: null };
+  const { need, form } = setup ? await activeOf(ctx, setup) : { need: null, form: null };
   const link = company ? await publicLink(ctx, company, need) : { url: null };
   const inboxes = await ctx.db.query("mailboxConnections").withIndex("by_company", (q) => q.eq("companyId", row.companyId)).take(20);
   const agreementTask = row.tasks.find((t) => t.key === "agreement");
-  const agreement = row.agreementId ? await ctx.db.get(row.agreementId) : null;
+  let agreement = row.agreementId ? await ctx.db.get(row.agreementId) : null;
+  if (agreement && (agreement.companyId !== row.companyId || agreement.archivedAt !== undefined)) agreement = null;
+  const live = routeVerified(link.url, form);
   return {
-    linkLive: Boolean(link.url),
-    linkUrl: link.url,
+    companyId: row.companyId,
+    roleTitle: need?.title?.trim() || null,
+    linkLive: live,
+    linkUrl: live ? link.url : null,
     agreement: agreement ? (agreement.docType === "employee_offer" ? ("employee" as const) : ("contractor" as const)) : null,
     agreementReady: Boolean(agreement) && (agreementTask?.state === "ready" || agreementTask?.state === "needs_info"),
     agreementId: agreement?._id ?? null,
+    /** Why there's no agreement yet, in the Owner's terms: their choice is missing, or preparing it failed. */
+    agreementWaiting: agreement ? null : agreementTask?.state === "failed" ? ("failed" as const) : need && !engagementChosen(need) ? ("engagement" as const) : null,
     inboxConnected: inboxes.some((i) => i.status === "connected"),
   };
 }
 
-
-export type NoticeFacts = { linkLive: boolean; agreement: "contractor" | "employee" | null; agreementReady: boolean; inboxConnected: boolean };
+export type NoticeFacts = { roleTitle?: string | null; linkLive: boolean; agreement: "contractor" | "employee" | null; agreementReady: boolean; agreementWaiting?: "engagement" | "failed" | null; inboxConnected: boolean };
 
 /** The notice's words, true to the records: each clause appears only when what it says is so. */
 export function readyWords(facts: NoticeFacts): { headline: string; body: string } {
   const parts: string[] = [];
   const doc = facts.agreement === "employee" ? "offer letter" : "contractor agreement";
+  const role = facts.roleTitle?.trim();
   if (facts.linkLive && facts.agreement && facts.agreementReady) parts.push(`Your application is ready to share, and your ${doc} draft is ready for review.`);
   else if (facts.linkLive) parts.push("Your application is ready to share.");
   else if (facts.agreement && facts.agreementReady) parts.push(`Your ${doc} draft is ready for review.`);
+  if (!facts.agreement && facts.agreementWaiting === "engagement") parts.push("Choose whether the role is for employees or independent contractors, and Recruiter prepares the matching document.");
+  else if (!facts.agreement && facts.agreementWaiting === "failed") parts.push("Your agreement couldn't be prepared yet. You can try again from Recruiter.");
   if (!facts.inboxConnected) parts.push("Connect your hiring inbox to collect applicants who contact you by email.");
   if (!parts.length) parts.push("Recruiter's setup has finished. Open Recruiter to see what's ready.");
-  return { headline: facts.linkLive ? "Recruiter is ready: your application is live" : "Your Recruiter setup has finished", body: parts.join(" ") };
+  const headline = facts.linkLive
+    ? role ? `Your ${role} application is live` : "Your application is live"
+    : facts.agreement && facts.agreementReady && role ? `Your ${role} ${doc} is ready to review` : "Your Recruiter setup has finished";
+  return { headline, body: parts.join(" ") };
+}
+
+/** The follow-up when the role's document was finished after the first notice went: one, never more. */
+export function documentWords(facts: NoticeFacts): { headline: string; body: string } {
+  const doc = facts.agreement === "employee" ? "offer letter" : "contractor agreement";
+  const role = facts.roleTitle?.trim();
+  return { headline: role ? `Your ${role} ${doc} is ready to review` : `Your ${doc} is ready to review`, body: `Your ${doc} draft is ready for review. Nothing is approved, sent or signed until you choose.` };
 }
 
 export type { PrepKey, PrepTask };

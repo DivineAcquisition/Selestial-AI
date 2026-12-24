@@ -17,6 +17,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { emailLayout, emailText, escapeHtml } from "./lib/email/layout";
+import { platformClosing } from "./lib/email/platformIdentity";
 import { emailProvider } from "./lib/email/provider";
 import { platformSender } from "./lib/email/senders";
 import { NOT_SENT_ON_TEST } from "./lib/environment";
@@ -183,13 +184,15 @@ export const helpAnswer = internalAction({
       "For your account's safety we can't make account changes or share account details by email. If you can't sign in, reply with your company's name and we'll help you confirm who you are.",
       "Please don't send passwords, card numbers or codes by email.",
     ];
+    const footnote = "You're getting this automatic reply because you wrote to Selestial Support.";
+    const closing = platformClosing();
     const result = await provider.send({
       to: row.to,
       from: sender.from,
       ...(helpAddress() ? { replyTo: helpAddress()! } : {}),
       subject: row.subject ? `Re: ${row.subject}`.slice(0, 200) : "We got your email",
-      html: emailLayout({ preheader: lines[0], heading, bodyHtml: lines.map((line) => `<p style="margin:0 0 12px 0;">${escapeHtml(line)}</p>`).join("") }),
-      text: emailText({ heading, lines }),
+      html: emailLayout({ preheader: lines[0], heading, bodyHtml: lines.map((line) => `<p style="margin:0 0 12px 0;">${escapeHtml(line)}</p>`).join(""), footnote, closing }),
+      text: emailText({ heading, lines, footnote, closing }),
       idempotencyKey: `support-help-answer-${args.inboxId}`,
       headers: { "Auto-Submitted": "auto-replied" },
     });

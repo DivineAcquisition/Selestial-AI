@@ -12,6 +12,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { invitationOfMember, invitationState, joinByInvitation, revokeInvitation } from "./lib/invitations";
 import { grantableRoleValidator, roleOf } from "./lib/roles";
 import { areaValidator, AREAS } from "./lib/areas";
+import { powersOf, WORKFLOW_POWERS, workflowPowerValidator } from "./lib/workflows/powers";
 import { requireRecentSignIn } from "./lib/recentSignIn";
 
 export const list = companyQuery({
@@ -24,7 +25,7 @@ export const list = companyQuery({
     return rows
       // The Selestial Support member is not part of the team; its work is listed under Support access history.
       .filter((row) => row.status !== "removed" && row.status !== "support")
-      .map((row) => ({ id: row._id, name: row.name, email: row.email, role: roleOf(row.role), status: row.status, areas: row.areas ?? null }));
+      .map((row) => ({ id: row._id, name: row.name, email: row.email, role: roleOf(row.role), status: row.status, areas: row.areas ?? null, workflowPowers: [...powersOf(row, roleOf(row.role))], workflowPowersSet: row.workflowPowers !== undefined }));
   },
 });
 
@@ -124,6 +125,25 @@ export const setAreas = ownerMutation({
   },
 });
 
+/** What one member may do with workflows (lib/workflows/powers.ts). `null` puts them back to what their role always could. */
+export const setWorkflowPowers = ownerMutation({
+  args: { memberId: v.id("members"), powers: v.union(v.array(workflowPowerValidator), v.null()) },
+  handler: async (ctx, args) => {
+    if (ctx.support) throw userError("Only the Owner can change who may work on workflows.", "not_allowed");
+    const target = await owned(ctx, args.memberId);
+    if (target.status === "removed" || target.status === "support") notFound();
+    if (roleOf(target.role) === "owner") throw userError("The Owner can always do everything with workflows.");
+    const powers = args.powers ? WORKFLOW_POWERS.filter((power) => args.powers!.includes(power)) : null;
+    // Giving someone more than they have now widens what they reach, so it needs the Owner at the keyboard. Taking away never asks.
+    const role = roleOf(target.role);
+    const before = powersOf(target, role);
+    if (powersOf({ workflowPowers: powers ?? undefined }, role).some((power) => !before.includes(power))) await requireRecentSignIn(ctx, "give someone more workflow access");
+    await ctx.db.patch(target._id, { workflowPowers: powers ?? undefined });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "member.workflow_powers_changed", actor: byMember(ctx), subject: { table: "members", id: target._id }, data: { powers: powers ? powers.join(",") || "none" : "role" } });
+    return null;
+  },
+});
+
 // ── Handing the company to someone else ─────────────────────────────────────────────────────────────
 
 const OWNERSHIP_OFFER_HOURS = 72;
@@ -170,7 +190,7 @@ export const acceptOwnership = companyMutation({
     const previous = await ctx.db.get(offer.by);
     if (!previous || previous.companyId !== ctx.companyId || previous.status !== "active" || roleOf(previous.role) !== "owner") throw userError("The offer is no longer valid. Ask the Owner to offer it again.", "gone");
     await ctx.db.patch(previous._id, { role: "manager" });
-    await ctx.db.patch(ctx.member._id, { role: "owner", areas: undefined });
+    await ctx.db.patch(ctx.member._id, { role: "owner", areas: undefined, workflowPowers: undefined });
     await ctx.db.patch(ctx.companyId, { ownershipOffer: undefined });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "member.ownership_transferred", actor: byMember(ctx), subject: { table: "members", id: ctx.member._id }, data: { from: previous._id } });
     return null;

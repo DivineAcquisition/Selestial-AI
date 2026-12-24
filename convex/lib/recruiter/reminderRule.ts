@@ -23,10 +23,16 @@ import { v } from "convex/values";
 import type { Doc } from "../../_generated/dataModel";
 import { workflowPaused, workflowsOn } from "../dispatch/coverRule";
 import { messageDesignValidator, STANDARD, type MessageDesign } from "../workflows/messageDesign";
+import { testTagValidator } from "../workflows/testTag";
+import { applyTest } from "../workflows/tests";
 import { recruiterSettings } from "./settings";
 
-/** The waits an application runs under: the revision, the hours after the link for each reminder, and the wording. */
-export const reminderPinValidator = v.object({ revision: v.number(), hours: v.array(v.number()), message: v.optional(messageDesignValidator) });
+/**
+ * The waits an application runs under: the revision, the hours after the link for each reminder, and the wording.
+ * `endedAt`: the workflow was stopped then, and `hours` was cut to the reminders already sent (lib/workflows/running.ts).
+ * `test`: on an application only, the one-setting test it was assigned to and which side.
+ */
+export const reminderPinValidator = v.object({ revision: v.number(), hours: v.array(v.number()), message: v.optional(messageDesignValidator), endedAt: v.optional(v.number()), test: v.optional(testTagValidator) });
 export type ReminderPin = typeof reminderPinValidator.type;
 
 /** The Playbook's own limits for reminder times (convex/recruiter.ts#updatePlaybook). */
@@ -42,10 +48,15 @@ export function reminderHoursProblem(hours: readonly number[]): string | null {
   return null;
 }
 
-/** What an application invited now would be pinned to, or nothing: the Playbook's times apply. */
-export function reminderPinFor(company: Pick<Doc<"companies">, "workflows" | "applicationReminderRule" | "pausedWorkflows">): ReminderPin | undefined {
-  const rule = company.applicationReminderRule;
-  return workflowsOn(company) && !workflowPaused(company, "recruiter.application_reminders") && rule ? { revision: rule.revision, hours: [...rule.hours], ...(rule.message ? { message: { ...rule.message } } : {}) } : undefined;
+/**
+ * What an application invited now would be pinned to, or nothing: the Playbook's times apply. With `applicationKey`,
+ * a one-setting test running on this workflow assigns the application a side (lib/workflows/tests.ts).
+ */
+export function reminderPinFor(company: Pick<Doc<"companies">, "workflows" | "applicationReminderRule" | "pausedWorkflows" | "workflowTests">, applicationKey?: string): ReminderPin | undefined {
+  const live = company.applicationReminderRule;
+  if (!workflowsOn(company) || workflowPaused(company, "recruiter.application_reminders") || !live) return undefined;
+  const rule = applyTest(company, "recruiter.application_reminders", live, applicationKey);
+  return { revision: rule.revision, hours: [...rule.hours], ...(rule.message ? { message: { ...rule.message } } : {}), ...(rule.test ? { test: rule.test } : {}) };
 }
 
 /** The Playbook's reminder wording as a design: the company's own words where it set them, otherwise Recruiter's. */
@@ -83,4 +94,12 @@ export function remindersFor(company: Pick<Doc<"companies">, "name" | "recruiter
   }
   const settings = recruiterSettings(company);
   return { hours: settings.followUpHours.slice(0, settings.maxFollowUps), revision: null };
+}
+
+/**
+ * The number of the next reminder for an application: those sent, plus those a person skipped, plus one. Each reminder
+ * keeps its own time from the invitation, so skipping one never moves the next.
+ */
+export function nextReminderAttempt(application: Pick<Doc<"applications">, "followUpsSent" | "remindersSkipped">): number {
+  return application.followUpsSent + (application.remindersSkipped ?? 0) + 1;
 }

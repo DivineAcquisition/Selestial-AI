@@ -103,11 +103,13 @@ export const ROLE_WORDS = { owner: "the Owner", manager: "a Manager", office: "a
 export type MemberRole = keyof typeof ROLE_WORDS;
 
 /** The footer of a notification to a member: why they got it and where to change it. */
-export function memberFooter(input: { origin?: string | null; companyName: string; role: MemberRole; because?: string; essential?: boolean; unsubscribeUrl?: string | null }): Footer {
+export function memberFooter(input: { origin?: string | null; companyName: string; role: MemberRole; because?: string; /** The whole sentence, for a reason that isn't about the person's role. Not used on essential notices. Named apart from the templates' own `reason`, which some pass along. */ footerReason?: string; essential?: boolean; unsubscribeUrl?: string | null }): Footer {
   const company = oneLine(input.companyName);
   const reason = input.essential
     ? `You're getting this because you're ${ROLE_WORDS[input.role]} of ${company}. Security and account notices are always sent.`
-    : `You're getting this because you're ${ROLE_WORDS[input.role]} of ${company}${input.because ? ` and ${input.because}` : ""}.`;
+    : input.footerReason
+      ? oneLine(input.footerReason)
+      : `You're getting this because you're ${ROLE_WORDS[input.role]} of ${company}${input.because ? ` and ${input.because}` : ""}.`;
   // Security and account notices never carry an unsubscribe link, whatever is passed.
   return { reason, preferencesUrl: appLink(input.origin, "/app/settings/notifications"), unsubscribeUrl: input.essential ? null : (input.unsubscribeUrl ?? null) };
 }

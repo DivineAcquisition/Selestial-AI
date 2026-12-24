@@ -83,4 +83,38 @@ export const workflowTables = {
     by: v.id("members"),
     at: v.number(),
   }).index("by_company_key_at", ["companyId", "workflowKey", "at"]),
+
+  /**
+   * A one-setting test (docs/workflows/15-one-setting-tests.md): the Owner's draft that changes one setting, run on
+   * half of new records ("b") against what is live ("a") on the other half. Started only by the Owner, from the draft
+   * version they reviewed; stopped by a person, by its guardrail, after its full length, or by a new revision. Its
+   * winner becomes a draft only when the Owner promotes it, and goes live only when they publish that draft.
+   */
+  workflowTests: defineTable({
+    companyId: v.id("companies"),
+    workflowKey: workflowKeyValidator,
+    /** The live revision it runs against: "a" is this revision, "b" is it with one setting changed. */
+    revision: v.number(),
+    field: v.string(),
+    label: v.string(),
+    before: v.string(),
+    after: v.string(),
+    /** The draft's whole settings, so promoting the change rebuilds exactly that draft. */
+    settings: settingsValidator,
+    draftVersion: v.number(),
+    testRunId: v.id("workflowTestRuns"),
+    status: v.union(v.literal("running"), v.literal("ended")),
+    startedAt: v.number(),
+    startedBy: v.id("members"),
+    endedAt: v.optional(v.number()),
+    endedBy: v.optional(v.id("members")),
+    /** Why it ended: a person stopped it, its guardrail, its full length, a new revision, Workflows switched off, or promoted. */
+    endReason: v.optional(v.union(v.literal("stopped"), v.literal("guardrail"), v.literal("full_length"), v.literal("new_revision"), v.literal("workflows_off"), v.literal("promoted"))),
+    /** The guardrail's words, when it stopped the test. */
+    guardWords: v.optional(v.string()),
+    /** The draft version promoting it wrote, if the Owner promoted it. */
+    promotedAt: v.optional(v.number()),
+  })
+    .index("by_company_key_started", ["companyId", "workflowKey", "startedAt"])
+    .index("by_status", ["status"]),
 };

@@ -1,0 +1,47 @@
+/** Bundles the product's own screens for the journey once, before any test (./entry.tsx). Nothing here is deployed. */
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "../..");
+const mocks = path.join(root, "tests/interaction/mocks");
+const visual = path.join(root, "tests/visual/mocks");
+
+export default async function setup() {
+  const out = process.env.JOURNEY_BUNDLE ?? path.join(root, "node_modules/.cache/selestial-journey");
+  process.env.JOURNEY_BUNDLE = out;
+  if (process.env.JOURNEY_KEEP_BUNDLE) return;
+  mkdirSync(out, { recursive: true });
+  const require = createRequire(path.join(root, "package.json"));
+  const { build } = await import(require.resolve("vite"));
+  const env = { NODE_ENV: "development", NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_journey", NEXT_PUBLIC_CONVEX_URL: "http://127.0.0.1:3210" };
+  await build({
+    root: here,
+    logLevel: "error",
+    configFile: false,
+    define: { "process.env.NODE_ENV": JSON.stringify("development"), "process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY": JSON.stringify(env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY), "process.env.NEXT_PUBLIC_CONVEX_URL": JSON.stringify(env.NEXT_PUBLIC_CONVEX_URL), "process.env": JSON.stringify(env) },
+    resolve: {
+      alias: [
+        { find: /^@\//, replacement: `${path.join(root, "src")}/` },
+        { find: /^convex\/react$/, replacement: path.join(here, "mocks/convex-react.tsx") },
+        { find: /^next\/navigation$/, replacement: path.join(here, "mocks/next-navigation.ts") },
+        { find: /^next\/link$/, replacement: path.join(here, "mocks/next-link.tsx") },
+        { find: /^next\/image$/, replacement: path.join(mocks, "next-image.tsx") },
+        { find: /^next\/dynamic$/, replacement: path.join(here, "mocks/next-dynamic.tsx") },
+        { find: /^(next\/(headers|server)|@clerk\/nextjs\/server|server-only)$/, replacement: path.join(here, "mocks/empty.ts") },
+        { find: /^@clerk\/nextjs$/, replacement: path.join(visual, "clerk.tsx") },
+        { find: /^@stripe\/react-stripe-js\/checkout$/, replacement: path.join(visual, "stripe-checkout.tsx") },
+        { find: /^@stripe\/react-stripe-js$/, replacement: path.join(visual, "react-stripe-js.tsx") },
+        { find: /^@stripe\/stripe-js\/pure$/, replacement: path.join(visual, "stripe-pure.ts") },
+        { find: /^@stripe\/stripe-js$/, replacement: path.join(visual, "stripe-js.ts") },
+      ],
+    },
+    build: { outDir: out, emptyOutDir: true, minify: false, sourcemap: false, cssCodeSplit: false, rollupOptions: { input: path.join(here, "entry.tsx"), output: { entryFileNames: "app.js", chunkFileNames: "c/[name]-[hash].js", assetFileNames: "a/[name]-[hash][extname]", format: "es" }, onwarn: () => undefined } },
+  });
+  const postcss = require("postcss");
+  const tailwind = require("@tailwindcss/postcss");
+  const css = path.join(root, "src/app/globals.css");
+  writeFileSync(path.join(out, "app.css"), (await postcss([tailwind({ base: root })]).process(readFileSync(css, "utf8"), { from: css })).css + readFileSync(path.join(root, "src/components/motion/preferences.css"), "utf8"));
+}

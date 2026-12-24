@@ -36,8 +36,8 @@ export const ACTION_WORDS: Record<string, { title: string; offer: string }> = {
 };
 
 const STATE: Record<string, { label: string; tone: string; icon: typeof Check }> = {
-  waiting: { label: "Waiting for approval", tone: "bg-[#eee8ff] text-[#5126c7]", icon: CircleHelp },
-  working: { label: "In progress", tone: "bg-[#eee8ff] text-[#5126c7]", icon: Loader2 },
+  waiting: { label: "Waiting for approval", tone: "bg-secondary text-secondary-foreground", icon: CircleHelp },
+  working: { label: "In progress", tone: "bg-secondary text-secondary-foreground", icon: Loader2 },
   done: { label: "Done", tone: "bg-success/10 text-success", icon: CheckCircle2 },
   failed: { label: "Didn’t happen", tone: "bg-destructive/10 text-destructive-foreground", icon: TriangleAlert },
   cancelled: { label: "Stopped", tone: "bg-muted text-muted-foreground", icon: X },
@@ -123,7 +123,7 @@ export function ActionsPanel() {
                     </h3>
                     <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
                       <div>
-                        <dt className="text-xs font-semibold text-[#5126c7]">What will change</dt>
+                        <dt className="text-xs font-semibold text-brand-300">What will change</dt>
                         <dd className="mt-1 grid gap-1 text-strong">
                           {a.change.map((line) => (
                             <p key={line} className="whitespace-pre-line">

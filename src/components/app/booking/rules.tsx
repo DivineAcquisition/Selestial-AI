@@ -127,7 +127,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
           <Field label="Website">
             <TextInput value={state.profile.website} placeholder="https://" onChange={(e) => set({ profile: { ...state.profile, website: e.target.value } })} />
           </Field>
-          <Field label="Mailing address" hint="Printed in reminders to finish a booking, which count as marketing email and must include it.">
+          <Field label="Mailing address" hint="Printed in marketing email, like return offers and reminders to finish a booking. Those can't go without it.">
             <AddressSearchInput
               label="Mailing address"
               value={state.profile.mailingAddress}

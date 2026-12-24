@@ -102,7 +102,7 @@ describe("the Overview", () => {
     const covered = await as.query(api.overview.today, s.at(TUESDAY_MORNING));
     expect(covered.briefing.map((row) => [row.certainty, row.text])).toEqual([
       ["confirmed", "Today's one visit has every cleaner it needs, accepted."],
-      ["confirmed", "Nothing is waiting on your decision."],
+      ["confirmed", "No approvals are waiting for you."],
     ]);
     expect(covered.indicators.coverage).toEqual({ needing: 1, accepted: 1, awaiting: 0, partly: 0, uncovered: 0 });
     expect(covered.lastChangeAt).not.toBeNull();

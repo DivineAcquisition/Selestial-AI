@@ -26,7 +26,8 @@ import { agentPortrait } from "@/components/app/agent";
 import { OutcomesCard } from "@/components/app/agent-runtime/outcomes";
 import { AgentRunList } from "@/components/app/agent-runtime/runs";
 import { AGENT_CARD } from "@/components/app/billing/agent-card";
-import { canManage, useCompany, type Role } from "@/components/app/company";
+import { canManage, mayDo, useCompany, type Role } from "@/components/app/company";
+import { workflowsOf } from "@/components/app/workflows/view-workflows";
 import { FormError, useRun } from "@/components/app/form";
 import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
 import { AlertTriangle, ArrowLeft, ArrowRight, MoreHorizontal, PauseCircleIcon, Play } from "@/components/icons";
@@ -172,12 +173,14 @@ function Portrait({ agent }: { agent: Agent }) {
 }
 
 function OperationsHeader({ agent, name, lead, status, primary, urgent, paused, pauseHint, more = [], tools, back }: AgentOperationsProps & { back: string | null }) {
-  const { companyId, role } = useCompany();
+  const company = useCompany();
+  const { companyId, role } = company;
   const pause = useMutation(api.companies.pauseAgent);
   const resume = useMutation(api.companies.resumeAgent);
   const { busy, error, run } = useRun();
   const owner = role === "owner";
   const items: MoreItem[] = [...more];
+  if (mayDo(company, "view")) items.push({ label: "View workflows", hint: `Workflows that involve ${name}.`, href: workflowsOf(agent) });
   if (owner && paused === false) items.push({ label: `Pause ${name}`, hint: pauseHint ?? "Starts no new work until you resume it.", onSelect: () => void run(() => pause({ companyId, agent })) });
   const goTo = tools ?? [];
   return (

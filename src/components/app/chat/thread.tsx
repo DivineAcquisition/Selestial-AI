@@ -545,7 +545,7 @@ function CorrectionForm({ messageId, onDone }: { messageId: string; onDone: () =
       </label>
       <p className="text-xs text-muted-foreground">Saved to Company knowledge for review. It can&apos;t change a Playbook setting, price or pay.</p>
       {error ? (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-destructive-foreground">
           {error}
         </p>
       ) : null}

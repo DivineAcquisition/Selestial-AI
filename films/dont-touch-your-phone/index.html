@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Selestial · Don’t touch your phone</title>
+<style>
+@font-face { font-family: Inter; src: url(../turn-off-the-light/assets/InterVariable.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; }
+html, body { background: #0d0820; }
+body { font-family: Inter, sans-serif; font-optical-sizing: auto; -webkit-font-smoothing: antialiased; color: #211a35; }
+#stage { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: #0d0820; }
+.abs { position: absolute; left: 0; top: 0; }
+.fill { position: absolute; inset: 0; }
+.c { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.mid { position: absolute; left: 0; top: 0; transform-origin: 50% 50%; }
+svg { display: block; overflow: visible; }
+
+.h { position: absolute; font-weight: 700; letter-spacing: -0.045em; line-height: 1.02; white-space: nowrap; }
+.h .ln { display: block; }
+.h .w { display: inline-block; overflow: hidden; padding: 0.08em 0.06em 0.22em 0; margin: -0.08em -0.06em -0.22em 0; vertical-align: top; }
+.h .w > i { display: inline-block; font-style: normal; }
+
+.ava { border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 650; letter-spacing: -0.02em; flex: none; }
+.sub { color: #5f6880; }
+
+/* The message that lifts off the phone */
+.note { position: absolute; width: 880px; margin-left: -440px; padding: 32px 36px; border-radius: 46px; background: rgba(255,255,255,.98); display: flex; gap: 28px; align-items: center; box-shadow: 0 60px 90px -24px rgba(30,8,10,.7), 0 14px 30px -8px rgba(30,8,10,.4); }
+.note .ava { width: 104px; height: 104px; font-size: 42px; }
+.note .who { display: flex; justify-content: space-between; font-size: 32px; font-weight: 650; letter-spacing: -0.015em; }
+.note .who span { font-weight: 450; color: #5f6880; }
+.note .tx { font-size: 45px; line-height: 1.18; letter-spacing: -0.028em; margin-top: 8px; font-weight: 520; }
+.icon { width: 104px; height: 104px; border-radius: 26px; background: linear-gradient(150deg,#8a5cff,#5126c7); display: grid; place-items: center; flex: none; }
+
+/* The phone */
+.phone { position: absolute; left: -200px; top: -415px; width: 400px; height: 830px; border-radius: 66px; background: linear-gradient(135deg,#4c4368,#17102e 30%,#0c0820 70%,#3b3258); padding: 13px; box-shadow: 0 26px 40px -8px rgba(30,8,10,.75), inset 0 0 3px 1px rgba(255,255,255,.35); }
+.screen { position: relative; width: 100%; height: 100%; border-radius: 54px; overflow: hidden; background: radial-gradient(120% 70% at 50% 0,#8a63f5,#3a1f8c 55%,#170d3a); color: #fff; text-align: center; }
+
+/* The town */
+.card { position: absolute; background: #fff; border-radius: 40px; box-shadow: 0 0 0 1px rgba(33,26,53,.05), 0 40px 80px -20px rgba(6,2,24,.7); }
+.pill { display: inline-flex; align-items: center; gap: 12px; height: 58px; padding: 0 24px; border-radius: 29px; font-size: 30px; font-weight: 630; letter-spacing: -0.015em; white-space: nowrap; }
+.warn { background: #ffedd0; color: #984405; }
+.busy { background: #ece5ff; color: #4d22c0; }
+.good { background: #d8f6e8; color: #04624a; }
+.pin { position: absolute; left: 0; top: 0; }
+.pin .face { position: absolute; left: -62px; top: -168px; width: 124px; height: 124px; border-radius: 50%; border: 8px solid #fff; display: grid; place-items: center; color: #fff; font-size: 48px; font-weight: 680; box-shadow: 0 20px 34px -8px rgba(6,2,24,.75); }
+.pin .stem { position: absolute; left: -9px; top: -50px; border: 9px solid transparent; border-top: 16px solid #fff; border-bottom: 0; }
+.pin .tag { position: absolute; top: -26px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; padding: 11px 22px 13px; border-radius: 24px; background: #fff; white-space: nowrap; box-shadow: 0 16px 30px -8px rgba(6,2,24,.7); font-size: 33px; font-weight: 680; letter-spacing: -0.02em; line-height: 1.15; }
+.pin .tag small { font-size: 27px; font-weight: 580; letter-spacing: -0.01em; }
+.btn { flex: 1; height: 104px; display: flex; align-items: center; justify-content: center; border-radius: 30px; font-size: 40px; font-weight: 640; letter-spacing: -0.02em; }
+#capt { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; max-width: 850px; padding: 14px 30px 17px; border-radius: 26px; background: rgba(16,9,40,.86); color: #fff; font-size: 47px; font-weight: 620; line-height: 1.22; letter-spacing: -0.022em; text-align: center; text-wrap: balance; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="../turn-off-the-light/logo.js"></script>
+<script src="table.js"></script>
+<script src="town.js"></script>
+<script src="film.js"></script>
+</body>
+</html>

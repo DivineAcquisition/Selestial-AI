@@ -53,6 +53,7 @@ export const AREA_MODULES: Readonly<Record<string, Exclude<Area, "operations">>>
   recruiterOffer: "recruiting",
   recruiterOnboarding: "recruiting",
   recruiterPossible: "recruiting",
+  recruiterRoles: "recruiting",
   recruiterSetup: "recruiting",
   recruiterTools: "recruiting",
   workflowsRecruiter: "recruiting",

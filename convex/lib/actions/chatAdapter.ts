@@ -38,7 +38,9 @@ export function chatToolFromAction(action: AppAction, specialist?: Specialist): 
     description: action.description,
     input: action.input,
     kind: KIND[action.risk],
-    minimumRole: action.minimumRole,
+    // A workflow permission is the Owner's choice per member, so it decides instead of the role (lib/chat/tools.ts areaBlock).
+    minimumRole: action.power ? "office" : action.minimumRole,
+    ...(action.power ? { power: action.power } : {}),
     ...(specialist ? { specialist } : {}),
     ...(action.area ? { area: action.area } : {}),
     ...(confirm ? { confirm: true } : {}),

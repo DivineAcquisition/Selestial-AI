@@ -13,6 +13,7 @@ import { AgentDock } from "@/components/app/agent-dock";
 import { LockedGate, PaymentWarning } from "@/components/app/billing/locked";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
 import { CreditsNotice } from "@/components/app/billing/credits-notice";
+import { CheckoutProvider } from "@/components/app/billing/checkout/provider";
 import { UpgradeProvider, useEntitlements } from "@/components/app/billing/entitlements";
 import { ClosingGate } from "@/components/app/closing";
 import { ChatBoundary } from "@/components/app/chat/boundary";
@@ -63,6 +64,7 @@ import { backoffDelay, RETRY_RULES } from "@/lib/app/retry-policy";
 import { api } from "../../../convex/_generated/api";
 import { currentVersion } from "../../../convex/lib/trust/documents";
 import type { Id } from "../../../convex/_generated/dataModel";
+import type { WorkflowPower } from "../../../convex/lib/workflows/powers";
 import { Checkbox } from "@/components/ui/selection";
 
 const STORED = "selestial.company";
@@ -309,7 +311,7 @@ function LiveSidebar({ businesses, onSwitch, onNavigate }: { businesses: Busines
       )} />;
 }
 
-type WorkspaceProps = { companyId: Id<"companies">; role: Role; userId: string; businesses: BusinessOption[]; onSwitch: (companyId: string) => void; support?: { session: SupportSession; onExit: () => void }; children: React.ReactNode };
+type WorkspaceProps = { companyId: Id<"companies">; role: Role; userId: string; businesses: BusinessOption[]; onSwitch: (companyId: string) => void; workflowPowers?: readonly WorkflowPower[]; support?: { session: SupportSession; onExit: () => void }; children: React.ReactNode };
 
 /**
  * A company whose Owner requires two-step verification refuses every read from a sign-in without it
@@ -337,7 +339,7 @@ function TeamTwoStepRequired() {
   );
 }
 
-function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support, children }: WorkspaceProps) {
+function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflowPowers, support, children }: WorkspaceProps) {
   const company = useQuery(api.companies.get, { companyId });
   const count = useQuery(api.overview.decisionCount, { companyId });
   const team = useQuery(api.overview.team, { companyId });
@@ -399,7 +401,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
   );
   if (inSetup) {
     return (
-      <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId }}>
+      <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers }}>
         <UnhandledFailures />
         {/* The setup flow is part of the operator app: the same type and edge tokens (globals.css). */}
         <div data-app-text className="contents">
@@ -410,10 +412,11 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
     );
   }
   return (
-    <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId }}>
+    <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers }}>
       <UnhandledFailures />
       <TutorialHost welcome={!support}>
       <UpgradeProvider>
+      <CheckoutProvider>
       <NavOwnerProvider>
       <ChatProvider userId={userId} companyId={companyId}>
         <HelpProvider enabled={!support}>
@@ -450,6 +453,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
         </HelpProvider>
       </ChatProvider>
       </NavOwnerProvider>
+      </CheckoutProvider>
       </UpgradeProvider>
       </TutorialHost>
     </CompanyProvider>
@@ -523,23 +527,48 @@ function Companies({ userId, whenEmpty, children }: { userId: string; whenEmpty?
   const router = useRouter();
   const mine = useQuery(api.companies.mine, {});
   useConfirmVerifiedAccount(Boolean(mine && mine.length > 0));
+  // A link that names its company (?company=<id>: a checkout return, an email's link to one agreement) opens in
+  // that company, whichever was last open. Only a company the person belongs to is ever chosen; any other is
+  // refused on screen, never swapped silently for another company's workspace.
+  const [requested, setRequested] = useState<string | null>(() => {
+    try {
+      return window.location.pathname.startsWith("/app") ? new URLSearchParams(window.location.search).get("company") : null;
+    } catch {
+      return null;
+    }
+  });
+  const [declined, setDeclined] = useState(false);
   const [chosen, setChosen] = useState<string | null>(() => {
     try {
-      // A Recruiter checkout returns with the company it was bought for, so the purchase is confirmed for that
-      // company even when another was last open. Only a company the person belongs to is ever chosen.
-      const fromReturn = window.location.pathname === "/app/recruiter-start" ? new URLSearchParams(window.location.search).get("company") : null;
-      if (fromReturn) {
-        window.localStorage.setItem(STORED, fromReturn);
-        return fromReturn;
-      }
       return window.localStorage.getItem(STORED);
     } catch {
       return null;
     }
   });
+  const member = Boolean(requested && mine?.some((row) => row.companyId === requested));
+  useEffect(() => {
+    if (!member || !requested) return;
+    try {
+      window.localStorage.setItem(STORED, requested);
+    } catch {
+      // Not remembered across visits; this visit still opens it (`current` below reads `requested`).
+    }
+  }, [member, requested]);
   if (mine === undefined) return <Loading />;
   if (mine.length === 0) return <CheckMembership whenEmpty={whenEmpty} />;
-  const current = mine.find((row) => row.companyId === chosen) ?? mine[0];
+  if (requested && !member && !declined) {
+    return (
+      <main className="mx-auto max-w-md px-5 py-20 text-center">
+        <h1 className="text-xl font-semibold text-strong">This link is for another business</h1>
+        <p role="alert" className="my-3 text-sm text-muted-foreground">You&rsquo;re signed in, but not as a member of the business this link belongs to. Sign in with the account that received it, or continue to your own workspace.</p>
+        <div className="flex items-center justify-center gap-4">
+          <button type="button" className="min-h-11 rounded-xl bg-brand-500 px-4 text-sm font-medium text-white" onClick={() => { setDeclined(true); setRequested(null); router.push(LANDING_PATH); }}>Continue to my workspace</button>
+          <LeaveAccount />
+        </div>
+      </main>
+    );
+  }
+  const current = mine.find((row) => row.companyId === (member ? requested : chosen)) ?? mine[0];
   // Switching company changes the whole workspace, so it lands on Home: a page for one company's
   // record means nothing in another.
   const switchTo = (companyId: string) => {
@@ -548,6 +577,7 @@ function Companies({ userId, whenEmpty, children }: { userId: string; whenEmpty?
     } catch {
       // Not remembered across visits, but the switch still happens.
     }
+    setRequested(null);
     setChosen(companyId);
     router.push(LANDING_PATH);
   };
@@ -557,7 +587,7 @@ function Companies({ userId, whenEmpty, children }: { userId: string; whenEmpty?
   // The Selestial plan is unpaid 7 days after the first failed payment: the payment screen instead of the workspace.
   if (current.locked) return <LockedGate key={current.companyId} companyId={current.companyId as Id<"companies">} businesses={businesses} onSwitch={switchTo} fallback={<Loading />} />;
   return (
-    <Workspace key={current.companyId} companyId={current.companyId as Id<"companies">} role={current.role as Role} userId={userId} businesses={businesses} onSwitch={switchTo}>
+    <Workspace key={current.companyId} companyId={current.companyId as Id<"companies">} role={current.role as Role} workflowPowers={current.workflowPowers} userId={userId} businesses={businesses} onSwitch={switchTo}>
       {children}
     </Workspace>
   );

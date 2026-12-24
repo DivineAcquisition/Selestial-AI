@@ -80,7 +80,7 @@ function Hero({ agent }: { agent: ComingSoonAgent }) {
           <p className="mt-2 text-xs text-muted-foreground">{agent.plan}</p>
         </div>
         <div className="flex justify-center md:justify-end">
-          <a href="#early-access" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-500 px-4 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+          <a href="#early-access" className="inline-flex min-h-10 items-center gap-2 ui-btn-primary rounded-lg bg-brand-500 px-4 text-sm font-semibold text-white shadow-[var(--primary-shadow,0_1px_2px_rgba(33,26,53,0.12))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
             <Bell aria-hidden className="size-4" />
             Request early access
           </a>

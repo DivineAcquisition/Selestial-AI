@@ -53,6 +53,7 @@ async function open(path = "/", options = {}) {
 {
   const { context, page } = await open("/", { javaScriptEnabled: false });
   const text = await page.locator("main").innerText();
+  check("no JS: one main landmark, even with product screens drawn inside it", (await page.locator("main").count()) === 1);
   check("no JS: the headline is the page's only h1", (await page.locator("h1").count()) === 1 && (await page.locator("h1").innerText()).includes("An AI office team for your cleaning business."));
   check("no JS: the hero says what gets done and who decides", text.includes("follows up on quotes and texts available cleaners") && text.includes("decide what needs your approval"));
   check("no JS: the hero's result comes before its steps", text.indexOf("Thursday’s 9 AM clean is covered.") > -1 && text.indexOf("Thursday’s 9 AM clean is covered.") < text.indexOf("Jo called out"));
@@ -80,7 +81,7 @@ async function open(path = "/", options = {}) {
 /* ---------- Anchors, calls to action and headings ---------- */
 {
   const { context, page } = await open("/");
-  for (const id of ["see-it-work", "agents", "how-agents-work", "how-it-works", "control", "platform", "connections", "setup", "pricing", "faq", "early-access", "results"]) {
+  for (const id of ["see-it-work", "agents", "how-agents-work", "how-it-works", "control", "platform", "connections", "setup", "pricing", "faq", "early-access", "results", "what-they-see", "why-it-acted"]) {
     check(`#${id} exists once`, (await page.locator(`[id="${id}"]`).count()) === 1);
   }
   const href = async (selector) => page.locator(selector).first().getAttribute("href");
@@ -167,6 +168,85 @@ async function open(path = "/", options = {}) {
   await team.getByRole("tab", { name: /Fill my schedule/ }).focus();
   await page.keyboard.press("End");
   check("End moves to the last group", (await team.getByRole("tab", { name: /Keep customers coming back/ }).getAttribute("aria-selected")) === "true");
+  await context.close();
+}
+
+/* ---------- What customers and cleaners see: stills of the real screens, one task at a time ---------- */
+{
+  const { context, page } = await open("/");
+  const seen = page.locator("#what-they-see");
+  const titles = {
+    cover: "Priya takes the visit Jo can’t make.",
+    quote: "Erin gets a price she can act on.",
+    booking: "Customers book from your own form.",
+    day: "Priya’s Thursday, from offer to report.",
+    hiring: "From application to first job.",
+  };
+  check("customers and cleaners: the cover offer is shown first", (await seen.locator('[data-seen="cover"]').getAttribute("aria-selected")) === "true");
+  for (const [id, title] of Object.entries(titles)) {
+    await seen.locator(`[data-seen="${id}"]`).click();
+    const panel = seen.locator('[role="tabpanel"]');
+    const figures = await panel.locator("figure").count();
+    const captions = await panel.locator("figcaption").count();
+    const frozen = await panel.locator("[inert]").count();
+    check(`customers and cleaners: ${id} shows its screens`, (await panel.getByRole("heading", { name: title }).count()) === 1 && figures >= 1 && captions === figures && frozen === figures, `${figures} figures, ${captions} captions, ${frozen} frozen`);
+  }
+  // The booking form steps through Maya's booking: her details, her home, her price, booked.
+  await seen.locator('[data-seen="booking"]').click();
+  const form = seen.locator('[role="tabpanel"]');
+  const steps = await form.getByRole("group", { name: "Steps of the booking" }).getByRole("button").allInnerTexts();
+  check("booking form: five steps to step through", steps.join("|") === "1. Her details|2. Her home|3. Her price|4. Her time|5. Booked", steps.join("|"));
+  const detailsShown = (await form.locator("[inert]").innerText()).includes("we serve 78704");
+  await form.getByRole("button", { name: "3. Her price" }).click();
+  const priceText = await form.locator("[inert]").innerText();
+  await form.getByRole("button", { name: "4. Her time" }).click();
+  await page.waitForTimeout(300);
+  const picked = form.locator('[inert] #bk-schedule button[aria-pressed="true"][aria-label="Starts at 9:00 AM"]');
+  const pickedShown = await picked.evaluate((node) => {
+    const root = node.closest("[inert]").getBoundingClientRect();
+    const box = node.getBoundingClientRect();
+    return box.top >= root.top && box.bottom <= root.bottom;
+  });
+  const timeText = (await form.locator("[inert] #bk-schedule").textContent()) ?? "";
+  check("booking form: her time is picked on the real calendar, Thursday at 9:00 AM held", pickedShown && timeText.includes("Pick your date") && timeText.includes("Thursday, January 7") && timeText.includes("Starts at 9:00 AM"), `${pickedShown} / ${timeText.replace(/\s+/g, " ").slice(-200)}`);
+  await form.getByRole("button", { name: "5. Booked" }).click();
+  const bookedText = await form.locator("[inert]").innerText();
+  check("booking form: details, then the engine's $185, then booked for Thursday at 214 Oak Street", detailsShown && priceText.includes("Standard clean") && priceText.includes("$185") && bookedText.includes("Your clean is booked.") && bookedText.includes("Thursday, January 7") && bookedText.includes("214 Oak Street"), `${detailsShown} / ${priceText.slice(0, 80)} / ${bookedText.slice(0, 80)}`);
+  const formFocusable = await form.evaluate((root) => {
+    let count = 0;
+    for (const node of root.querySelectorAll("[inert] a, [inert] button, [inert] input, [inert] textarea")) {
+      node.focus();
+      if (document.activeElement === node) count += 1;
+    }
+    return count;
+  });
+  check("booking form: nothing inside it can be focused", formFocusable === 0, `${formFocusable} focusable`);
+  await seen.locator('[data-seen="hiring"]').click();
+  // Nothing inside a still can take focus: a visitor cannot tab into a fake Accept button.
+  const reachable = await seen.evaluate((root) => {
+    let count = 0;
+    for (const node of root.querySelectorAll("[inert] a, [inert] button, [inert] input, [inert] select, [inert] textarea")) {
+      node.focus();
+      if (document.activeElement === node) count += 1;
+    }
+    return count;
+  });
+  check("customers and cleaners: nothing inside a still can be focused", reachable === 0, `${reachable} focusable`);
+  check("customers and cleaners: the stills open no link page", (await seen.locator('a[href^="/c/"], a[href^="/b/"], a[href^="/apply/"]').count()) === 0);
+
+  const trace = page.locator("#why-it-acted");
+  check("why it acted: the visit's six steps, ending covered", (await trace.locator("ol > li").count()) === 6 && (await trace.innerText()).includes("Priya accepted. The visit is covered."));
+  await context.close();
+}
+{
+  const { context, page } = await open("/", { viewport: { width: 390, height: 844 } });
+  const seen = page.locator("#what-they-see");
+  const visible = async () => seen.locator('[role="tabpanel"] figure').evaluateAll((nodes) => nodes.filter((node) => node.getClientRects().length > 0).map((node) => node.querySelector("figcaption")?.textContent ?? ""));
+  const first = await visible();
+  check("phone: one screen at a time", first.length === 1 && first[0].includes("The text"), JSON.stringify(first));
+  await seen.getByRole("button", { name: "2. The offer" }).click();
+  const second = await visible();
+  check("phone: the step buttons show the next screen", second.length === 1 && second[0].includes("The offer"), JSON.stringify(second));
   await context.close();
 }
 

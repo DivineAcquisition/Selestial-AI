@@ -30,6 +30,7 @@ import { ObjectivesSwitch } from "@/components/staff/objectives-switch";
 import { StaffShell } from "@/components/staff/shell";
 import { SecondFactor } from "@/components/app/support/verify";
 import { Detail, EmptyState, FilterTabs, ListSkeleton, Monogram, QueueCard, StatTile, ago } from "@/components/staff/ui";
+import { WorkflowResults } from "./workflow-results";
 
 /**
  * Selestial's own staff console: the public request queues, the trust records the public pages are
@@ -1084,10 +1085,15 @@ function WorkflowsSwitch({ companyId }: { companyId: Id<"companies"> }) {
               {status.enabled ? "On" : "Off"}
             </Badge>
             <span className="text-muted-foreground">
-              {status.changedAt ? `${status.enabled ? "Switched on" : "Switched off"} ${ago(status.changedAt, now)}${status.by ? ` by ${status.by}` : ""}${status.note ? `: “${status.note}”` : ""}.` : "Never switched on."}
-              {status.liveRevision > 0 ? ` Callout cover revision ${status.liveRevision} is published.` : " Nothing published yet."}
+              {status.byDefault && status.enabled ? "On, as for every company nobody has set." : status.changedAt ? `${status.enabled ? "Switched on" : "Switched off"} ${ago(status.changedAt, now)}${status.by ? ` by ${status.by}` : ""}${status.note ? `: “${status.note}”` : ""}.` : "Never switched on."}
             </span>
           </p>
+          {status.platformStopped ? (
+            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-strong">
+              The platform stop is on (WORKFLOWS_STOPPED): no company&rsquo;s published workflows run, whatever this switch says. Unset it in the deployment&rsquo;s settings to lift it.
+            </p>
+          ) : null}
+          <WorkflowsDiagnostics companyId={companyId} />
           <div className="flex flex-wrap items-end gap-2">
             <Field label="Why" className="min-w-56 flex-1">
               <TextInput value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder={status.enabled ? "What went wrong, or why the pilot ended" : "The pilot or demo this is for"} />
@@ -1107,9 +1113,48 @@ function WorkflowsSwitch({ companyId }: { companyId: Id<"companies"> }) {
           </p>
           {done ? <p role="status" className="text-sm text-success-foreground">{done}</p> : null}
           <FormError message={error} />
+          <WorkflowResults companyId={companyId} />
         </div>
       )}
     </section>
+  );
+}
+
+const RUN_STATE: Record<string, { label: string; tone: "success" | "outline" | "warning" | "error" }> = {
+  running: { label: "Running", tone: "success" },
+  paused: { label: "Paused by the company", tone: "warning" },
+  held: { label: "On hold by the company", tone: "warning" },
+  stopped: { label: "Stopped by the company", tone: "warning" },
+  nothing_published: { label: "Nothing published", tone: "outline" },
+  company_off: { label: "Company switch off", tone: "outline" },
+  platform_stopped: { label: "Platform stop", tone: "error" },
+};
+
+/** Per workflow: whether new work starts and why not, what is live and drafted, the last Test run and what is still running. */
+function WorkflowsDiagnostics({ companyId }: { companyId: Id<"companies"> }) {
+  const data = useQuery(api.workflowsStaff.diagnostics, { companyId });
+  const now = useNow();
+  if (data === undefined) return <Skeleton className="h-24" />;
+  return (
+    <ul className="grid gap-2" aria-label="Workflows for this company">
+      {data.workflows.map((row) => (
+        <li key={row.name} className="rounded-lg border border-border px-3 py-2 text-sm">
+          <p className="flex flex-wrap items-center gap-2 text-strong">
+            {row.title}
+            <span className="text-xs text-muted-foreground">{row.agent}</span>
+            <Badge variant={RUN_STATE[row.runState].tone} size="sm">
+              {RUN_STATE[row.runState].label}
+            </Badge>
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {row.liveRevision > 0 ? `Revision ${row.liveRevision} live${row.publishedAt ? `, published ${ago(row.publishedAt, now)}` : ""}` : "Nothing published"}
+            {row.draft ? `; draft version ${row.draft.version}${row.draft.stale ? " (live changed since it started)" : ""}` : ""}
+            {row.lastRun ? `; last Test run ${row.lastRun.passed ? "passed" : "failed"} ${ago(row.lastRun.at, now)}` : "; never tested"}
+            {row.testing ? "; a one-setting test is running" : ""}. {row.inFlight.words}
+          </p>
+        </li>
+      ))}
+    </ul>
   );
 }
 

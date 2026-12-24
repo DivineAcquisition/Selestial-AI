@@ -74,6 +74,7 @@ import { priceSummary, scheduleFacts } from "../services/engine";
 import type { Schedule } from "../services/spec";
 import { publishedCatalog } from "../services/store";
 import { amountRequested, invoiceState, STATE_WORDS as FINANCE_STATE_WORDS } from "../finance/invoiceState";
+import { mayWorkflow, POWER_WORDS, type WorkflowPower } from "../workflows/powers";
 
 // ── Types ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -114,6 +115,8 @@ export type ChatTool = {
   input: Extract<Field, { type: "object" }>;
   kind: ToolKind;
   minimumRole: Role;
+  /** Workflows: the permission it needs, which the Owner sets per member. It decides instead of the role (areaBlock below). */
+  power?: WorkflowPower;
   specialist?: Specialist;
   /** Also offered in these specialists' own conversations, though it isn't theirs (a configuration plan spans domains). */
   alsoIn?: readonly ("recruiter" | "marketing")[];
@@ -1091,19 +1094,22 @@ export function toolArea(tool: Pick<ChatTool, "area" | "specialist">): Area | un
   return tool.area ?? (tool.specialist === "recruiter" ? "recruiting" : undefined);
 }
 
-/** Why this member may not use this tool's area, or null when they may. */
-export function areaBlock(member: { areas?: readonly string[] }, role: Role, tool: Pick<ChatTool, "area" | "specialist">): string | null {
+type ToolMember = { areas?: readonly string[]; workflowPowers?: readonly WorkflowPower[] };
+
+/** Why this member may not use this tool: its area isn't theirs, or the Owner hasn't given them that workflow permission. Null when they may. */
+export function areaBlock(member: ToolMember, role: Role, tool: Pick<ChatTool, "area" | "specialist" | "power">): string | null {
+  if (tool.power && !mayWorkflow(member, role, tool.power)) return POWER_WORDS[tool.power].refused;
   const area = toolArea(tool);
   return area && !memberMayUse(member, role, area) ? outsideAreaWords(area) : null;
 }
 
 /** The tools a member with this role is offered. A tool they may not use is not offered, and refused if called anyway. */
-export function toolsFor(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: { areas?: readonly string[] }): ChatTool[] {
-  return ALL.filter((tool) => (!only || tool.specialist === only || tool.alsoIn?.includes(only) === true) && (tool.kind === "unavailable" || roleAllows(role, tool.minimumRole)) && specialistBlock(company, tool) === null && (!member || areaBlock(member, role, tool) === null));
+export function toolsFor(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: ToolMember): ChatTool[] {
+  return ALL.filter((tool) => (!only || tool.specialist === only || tool.alsoIn?.includes(only) === true) && (tool.kind === "unavailable" || roleAllows(role, tool.minimumRole)) && specialistBlock(company, tool) === null && (member ? areaBlock(member, role, tool) === null : !tool.power || mayWorkflow({}, role, tool.power)));
 }
 
 /** The tool definitions a model is given. */
-export function toolSpecs(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: { areas?: readonly string[] }) {
+export function toolSpecs(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: ToolMember) {
   return [
     ...toolsFor(role, company, only, member).map((tool) => ({ name: tool.name, description: tool.description, input_schema: jsonSchema(tool.input) })),
     { name: ASK_FOLLOWUP.name, description: ASK_FOLLOWUP.description, input_schema: jsonSchema(ASK_FOLLOWUP.input) },

@@ -129,6 +129,7 @@ import {
   ThumbsUp as PhThumbsUp,
   Trash as PhTrash,
   TrendUp as PhTrendUp,
+  TreeStructure as PhTreeStructure,
   UploadSimple as PhUploadSimple,
   User as PhUser,
   UserMinus as PhUserMinus,
@@ -177,6 +178,7 @@ import {
   Flask as PhNFlask,
   Stack as PhNStack,
   ArrowUUpLeft as PhNArrowUUpLeft,
+  ArrowUUpRight as PhNArrowUUpRight,
   Crown as PhNCrown,
   Phone as PhNPhone,
   Flag as PhNFlag,
@@ -360,6 +362,7 @@ export const User = wrap(PhUser, "User", true);
 export const UserX = wrap(PhUserMinus, "UserX", true);
 export const Users = wrap(PhUsers, "Users", true);
 export const Wallet = wrap(PhWallet, "Wallet", true);
+export const Workflow = wrap(PhTreeStructure, "Workflow", true);
 export const GiftIcon = wrap(PhGift, "GiftIcon", true);
 export const WifiOff = wrap(PhWifiSlash, "WifiOff", true);
 export const WifiOffIcon = wrap(PhWifiSlash, "WifiOffIcon", true);
@@ -409,3 +412,5 @@ export const PriceTagIcon = wrap(PhNTag, "PriceTagIcon", true);
 export const StudioIcon = wrap(PhNFlask, "StudioIcon", true);
 export const TemplateIcon = wrap(PhNStack, "TemplateIcon", true);
 export const RollbackIcon = wrap(PhNArrowUUpLeft, "RollbackIcon", false);
+export const UndoIcon = wrap(PhNArrowUUpLeft, "UndoIcon", false);
+export const RedoIcon = wrap(PhNArrowUUpRight, "RedoIcon", false);

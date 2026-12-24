@@ -8,6 +8,7 @@ import { Select } from "@/components/ui/selection";
 import { TriangleAlert } from "@/components/icons";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { addLocalDays, clock, dayName, localDate, localDayStart, zonedInstant } from "@/lib/app/format";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import type { api } from "../../../../../convex/_generated/api";
@@ -130,7 +131,7 @@ export function RangePicker({ range, week = true }: { range: Range; week?: boole
   ];
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div role="tablist" aria-label="Which days to show" className="inline-flex rounded-lg border border-border bg-muted p-0.5">
+      <div role="tablist" aria-label="Which days to show" className={trayGroup}>
         {options.map((option) => (
           <button
             key={option.id}
@@ -138,7 +139,7 @@ export function RangePicker({ range, week = true }: { range: Range; week?: boole
             role="tab"
             aria-selected={range.mode === option.id}
             onClick={() => range.set(option.id)}
-            className={cn("rounded-md px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", range.mode === option.id ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}
+            className={cn("rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", range.mode === option.id ? trayOn : "text-muted-foreground hover:text-strong")}
           >
             {option.label}
           </button>

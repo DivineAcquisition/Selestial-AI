@@ -1,15 +1,16 @@
 /**
  * The access root (/ai-team) and its customer story: the hero keeps the owner's order (qualifier, headline, VSL,
- * subhead, CTA, supporting line, proof strip), every booking button targets the booking section that ends the page,
+ * subhead, CTA, supporting line, proof strip), every booking button targets the calendar straight after the hero,
  * and the case study shows only while approved and says "using Selestial" only when Selestial is the attribution.
  */
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { WelcomeVideo } from "@/components/media/welcome-video";
-import { BOOKING_ANCHOR, CASE_STUDY, caseStudyHeadline, HERO, QUALIFIERS, type CaseStudy } from "@/lib/campaign/ai-team";
+import { BOOKING_ANCHOR, CALENDAR_ANCHOR, CASE_STUDY, caseStudyHeadline, CONTROL, HERO, MOVING, QUALIFIERS, WALKTHROUGH, type CaseStudy } from "@/lib/campaign/ai-team";
+import { AI_TEAM_VSL } from "@/lib/demo/video";
 
 import { CaseStudySection } from "./case-study";
 import { AiTeamPage } from "./page";
@@ -22,6 +23,7 @@ if (process.env.VISUAL_OUT) {
   writeFileSync(`${process.env.VISUAL_OUT}/case-study-player.fragment`, renderToStaticMarkup(<WelcomeVideo source={CASE_STUDY.video} fallback={null} />));
 }
 const hero = html.slice(html.indexOf('id="hero"'), html.indexOf("</section>", html.indexOf('id="hero"')));
+const afterHero = html.slice(html.indexOf("</section>", html.indexOf('id="hero"')) + "</section>".length);
 
 describe("access hero", () => {
   it("shows the qualifier, headline, VSL, subhead, CTA, supporting line and proof strip in that order", () => {
@@ -43,19 +45,38 @@ describe("access hero", () => {
     expect(hero).toContain("Map Out My AI Team");
   });
 
-  it("points every booking button at the booking section, which holds the calendar and ends the page", () => {
+  it("points every booking button at the calendar, in the booking section straight after the hero", () => {
     const hrefs = [...html.matchAll(/<a href="([^"]*)"[^>]*data-cta-position="([^"]+)"/g)].map((m) => m[1]);
     expect(hrefs.length).toBeGreaterThan(2);
-    expect(new Set(hrefs)).toEqual(new Set([`#${BOOKING_ANCHOR}`]));
-    const booking = html.indexOf(`id="${BOOKING_ANCHOR}"`);
-    expect(booking).toBeGreaterThan(html.indexOf('id="questions"'));
-    expect(html.slice(booking)).toContain('data-calendar-provider="cal"');
-    expect(html.indexOf("<footer")).toBeGreaterThan(booking);
+    expect(new Set(hrefs)).toEqual(new Set([`#${CALENDAR_ANCHOR}`]));
+    expect(afterHero.startsWith(`<section id="${BOOKING_ANCHOR}"`)).toBe(true);
+    expect(afterHero.slice(0, afterHero.indexOf("</section>"))).toContain('data-calendar-provider="cal"');
+    expect(afterHero.slice(0, afterHero.indexOf("</section>"))).toContain(`id="${CALENDAR_ANCHOR}"`);
+    for (const id of [BOOKING_ANCHOR, CALENDAR_ANCHOR]) expect(html.split(`id="${id}"`)).toHaveLength(2);
+  });
+
+  it("closes the page with one more booking button, after the questions", () => {
+    const final = html.indexOf('data-cta-position="final"');
+    expect(final).toBeGreaterThan(html.indexOf('id="questions"'));
+    expect(html.indexOf('data-cta-position="final"', final + 1)).toBe(-1);
   });
 
   it("never names a setup time in days", () => {
     expect(html).not.toMatch(/\b\d+\s*(?:business\s+)?days? (?:to set up|setup|to go live)/i);
     expect(html).toContain("agreed with you on the call");
+  });
+});
+
+describe("the two videos", () => {
+  it("puts the product film, with its own thumbnail, in the hero and the longer video once, further down", () => {
+    expect(AI_TEAM_VSL).toMatchObject({ kind: "wistia", mediaId: "aiq17lltt1" });
+    expect(hero).toContain('media-id="aiq17lltt1"');
+    const poster = AI_TEAM_VSL.kind === "wistia" ? AI_TEAM_VSL.poster : undefined;
+    expect(hero).toContain(`poster="${poster}"`);
+    expect(existsSync(`public${poster}`)).toBe(true);
+    expect(hero).not.toContain("5lrpfxz8cn");
+    expect(html.indexOf(`id="${WALKTHROUGH.id}"`)).toBeGreaterThan(html.indexOf(`id="${MOVING.id}"`));
+    expect(html.indexOf(`id="${WALKTHROUGH.id}"`)).toBeLessThan(html.indexOf(`id="${CONTROL.id}"`));
   });
 });
 
@@ -66,7 +87,7 @@ describe("case study", () => {
     expect(text({ ...CASE_STUDY, approved: false })).toBe("");
   });
 
-  it("shows the approved story straight after the hero, with only the confirmed figures", () => {
+  it("shows the approved story straight after the calendar, with only the confirmed figures", () => {
     expect(CASE_STUDY.approved).toBe(true);
     const story = text(CASE_STUDY);
     expect(story).toContain("Will Cole");
@@ -76,8 +97,8 @@ describe("case study", () => {
     expect(story).toContain("42 days");
     expect(story).toMatch(/results vary/i);
     expect(story).toMatch(/not typical or guaranteed/i);
-    const afterHero = html.slice(html.indexOf("</section>", html.indexOf('id="hero"')) + "</section>".length);
-    expect(afterHero.trimStart().startsWith('<section id="case-study"')).toBe(true);
+    const afterBooking = afterHero.slice(afterHero.indexOf("</section>") + "</section>".length);
+    expect(afterBooking.startsWith('<section id="case-study"')).toBe(true);
   });
 
   it("never shows the unconfirmed figures anywhere on the page", () => {

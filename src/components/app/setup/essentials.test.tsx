@@ -9,7 +9,7 @@ vi.mock("./website-panel", () => ({ WebsitePanel: () => null }));
 
 const { EssentialsStep } = await import("./steps");
 
-const form = { priority: "recruiter" as const, secondary: [], answers: {}, facts: { "company.location": "Austin, TX" }, name: "Bright Homes", timezone: "America/Chicago", methods: [], firstRequest: "" };
+const form = { priority: "recruiter" as const, secondary: [], deferred: [], answers: {}, facts: { "company.location": "Austin, TX" }, name: "Bright Homes", timezone: "America/Chicago", methods: [], firstRequest: "" };
 function render(location: { value: string; state: string } | null, timezone = "America/Chicago") {
   const view = { company: { name: "Bright Homes", timezone }, facts: location ? { "company.location": location } : {} };
   return renderToStaticMarkup(<EssentialsStep view={view as never} form={{ ...form, timezone }} update={() => undefined} />);

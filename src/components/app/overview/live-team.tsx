@@ -1,6 +1,7 @@
 "use client";
 
 import { AgentAvatar, STATE } from "@/components/app/agent";
+import { HomeArt } from "@/components/brand/illustrations";
 import { ChevronRight } from "@/components/icons";
 import { useHighlights } from "@/components/motion/changes";
 import { LiveStatus } from "@/components/motion/live";
@@ -86,26 +87,33 @@ function TaskList({ agents, now, timezone, onOpen }: Pick<Props, "agents" | "now
 /**
  * Home's header: who it is for, whether updates are live, and (while the decisions are not beside the activity)
  * a jump to them. Compact on purpose: the work starts right under it.
+ *
+ * Its surface is the workspace's one feature panel (glass-hero), with Selestial's own house illustration in a
+ * column of its own, so the words wrap beside it and never under it. It is decoration (aria-hidden, never in a
+ * pointer's way), and steps aside below 17rem of page, before a name or the decision link would lose room.
  */
 export function HomeHeader({ firstName, now, timezone, connected, decisions }: Pick<Props, "firstName" | "now" | "timezone" | "connected" | "decisions">) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+    <header className="glass-hero grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-3.5 @2xl/main:gap-x-8 @2xl/main:py-4 @2xl/main:pr-8 @2xl/main:pl-6">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
       <div className="min-w-0">
-        <h1 id="live-team-title" className="min-w-0 font-heading type-display break-words text-strong">
+        <h1 id="live-team-title" className="min-w-0 font-heading type-display break-words text-strong @max-lg/main:text-[1.625rem] @max-lg/main:leading-8">
           {greeting(now, timezone)}
           {firstName ? ", " + firstName : ""}.
         </h1>
-        <p role="status" className="mt-1 inline-flex items-center gap-2 text-sm text-muted-foreground">
-          <span aria-hidden className={cn("size-2 rounded-full", connected ? "bg-success" : "bg-warning")} />
+        <p role="status" className="mt-1 flex items-start gap-2 text-sm text-muted-foreground">
+          <span aria-hidden className={cn("mt-1.5 size-2 shrink-0 rounded-full", connected ? "bg-success" : "bg-warning")} />
           {connected ? "Live updates" : "Reconnecting · Updates may be delayed"}
         </p>
       </div>
       {!!decisions && (
         // Beside the activity on a wide page the decisions are already in view; on a narrower one this jumps to them.
-        <a href="#decisions" className="inline-flex min-h-control-sm items-center gap-1.5 rounded-lg bg-warning/12 px-3 text-sm font-semibold text-warning-foreground hover:bg-warning/20 focus-visible:outline-2 focus-visible:outline-brand-500 @5xl/main:hidden">
+        <a href="#decisions" className="inline-flex min-h-control-sm items-center gap-1.5 rounded-full max-sm:min-h-11 border border-warning/25 bg-warning/12 px-3.5 text-sm font-semibold text-warning-foreground hover:bg-warning/20 focus-visible:outline-2 focus-visible:outline-brand-500 @5xl/main:hidden">
           Review {decisions} {decisions === 1 ? "decision" : "decisions"} <span aria-hidden>↓</span>
         </a>
       )}
+      </div>
+      <HomeArt className="pointer-events-none hidden size-16 select-none @[17rem]/main:block @2xl/main:-my-2 @2xl/main:size-28 print:hidden forced-colors:hidden" />
     </header>
   );
 }
@@ -128,7 +136,7 @@ export function AgentActivity(props: Pick<Props, "agents" | "events" | "now" | "
           View team <span aria-hidden>↓</span>
         </a>
       </div>
-      <div className="rounded-2xl border border-(--panel-border) bg-card">
+      <div className="rounded-2xl border border-(--panel-border) bg-card shadow-(--panel-shadow)">
       <div className="grid gap-1 px-4 pt-3.5 sm:px-5">
         <h3 className="text-xs font-semibold text-muted-foreground">Open tasks</h3>
         <TaskList {...props} />

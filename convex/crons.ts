@@ -105,6 +105,9 @@ crons.interval("growth: deliver due messages and settle stuck sends", { minutes:
 crons.interval("growth: run due journey steps", { minutes: 5 }, internal.growthJourneys.kick, {});
 crons.interval("growth: observe paid accounts' onboarding, migration and activation", { hours: 1 }, internal.growthLifecycle.sweep, {});
 crons.daily("growth: record changes in recurring revenue", { hourUTC: 6, minuteUTC: 17 }, internal.growthRevenue.mrrSweepAll, {});
+// Booked sales calls (docs/sales/demo-follow-up.md): late or interrupted messages, calls with no outcome recorded, and old records.
+crons.interval("demo follow-up: settle due messages", { minutes: 5 }, internal.demoSequence.sweep, {});
+crons.daily("demo follow-up: delete old records", { hourUTC: 8, minuteUTC: 41 }, internal.demoSequence.purge, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
 // Marketing reads what Google and Meta report for launched campaigns (read-only calls), and reviews each one weekly.
 // The sweep publishes posts at their scheduled time (each checked again first) and pauses a campaign Selestial runs
@@ -177,9 +180,14 @@ crons.interval("retention reconciles and follows through", { minutes: 10 }, inte
 crons.interval("client care reads customer replies in care inboxes", { minutes: 10 }, internal.retentionInbox.sweep, {});
 // Care: runs whose worker died, requests due a follow-up or a promised update.
 crons.interval("client care keeps its requests moving", { minutes: 5 }, internal.clientCareWork.sweep, {});
+// Selestial Workflows: one-setting tests end by themselves when the change does clearly worse, after their full
+// length, or when their revision is no longer live (docs/workflows/15-one-setting-tests.md).
+crons.daily("workflow tests: guardrails and endings", { hourUTC: 9, minuteUTC: 43 }, internal.workflowsTests.guard, {});
 
 // Activation: steps whose worker never reported back are retried or failed, running batches get their next
 // tick, and blocked first work is checked again. Each step is re-checked before it runs; nothing runs twice.
+// Company setup: a plan bought from setup whose confirmation never arrived is asked about again; a paid build whose worker vanished goes on.
+crons.interval("setup purchases reconcile with billing", { minutes: 5 }, internal.setup.sweepAttempts, {});
 crons.interval("activation recovers and resumes first work", { minutes: 5 }, internal.activation.sweep, {});
 crons.interval("Recruiter setup resumes prepared work", { minutes: 5 }, internal.recruiterOnboarding.sweep, {});
 crons.interval("business setup recovers interrupted preparation", { minutes: 5 }, internal.configure.sweep, {});
@@ -197,6 +205,8 @@ crons.interval("support assistant closes interrupted answers", { minutes: 2 }, i
 crons.interval("support assistant conversations past 90 days are removed", { hours: 24 }, internal.supportAssistant.purge, {});
 // Selestial's own Telnyx account, read only: the key still works, Telnyx answers, and the balance (convex/providerHealth.ts).
 crons.interval("providers answer a read-only health check", { hours: 1 }, internal.providerHealth.probe, {});
+// The Testing Center's checks, once a day and only on the sandbox (convex/testingCenter.ts). Nothing is sent or charged.
+crons.daily("testing center sandbox checks", { hourUTC: 8, minuteUTC: 19 }, internal.testingCenter.smoke, {});
 // Admin Support Sessions past their hour end and send the owner their summary. Requests already refuse them.
 crons.interval("support sessions end when they expire", { minutes: 1 }, internal.support.expireDue, {});
 // The Impact report (convex/impact.ts): each company's completed AI work is read into the ledger, from where the last run stopped.
@@ -230,5 +240,8 @@ crons.interval("inbox presence is cleared", { hours: 1 }, internal.inbox.sweepPr
 crons.interval("old rate-limit counters are deleted", { hours: 6 }, internal.rateLimits.prune, {});
 // Security events are kept thirteen months (convex/lib/security/catalog.ts SECURITY_RETENTION_DAYS).
 crons.interval("old security events are deleted", { hours: 24 }, internal.securityEvents.purge, {});
+
+// The company's own workflows: a run whose moment passed without its job, after an outage or a failed step, is looked at again.
+crons.interval("custom workflows: runs whose moment passed", { minutes: 15 }, internal.workflowRuns.sweep, {});
 
 export default crons;

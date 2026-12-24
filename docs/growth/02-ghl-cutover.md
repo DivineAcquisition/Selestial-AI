@@ -1,5 +1,9 @@
 # Retiring GoHighLevel from Selestial's own acquisition
 
+> **Not done, and not decided.** On December 23, 2026 GoHighLevel still owns Selestial's prospect pipeline and sales
+> follow-up, and Cal.com (not iClosed) books the calls. This page is the plan if that changes; see
+> `docs/sales/message-ownership.md` for who sends what now.
+
 Selestial is the system of record for its own prospects. iClosed books calls and sends confirmations and
 reminders; Growth (Staff › Growth) owns nurture, call prep, recovery, post-call and customer journeys. GoHighLevel is
 no longer needed internally.

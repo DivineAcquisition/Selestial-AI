@@ -10,6 +10,7 @@ import { serverBackendUrl } from "@/lib/app/server-backend";
 import { checkTurnstile, recordTurnstile } from "@/lib/turnstile/server";
 
 import { api } from "../../convex/_generated/api";
+import type { BusinessResult } from "../../convex/lib/formVerification/words";
 
 /**
  * Saving needs the Convex address and the secret this server shares with it. Without both, the form says
@@ -51,7 +52,8 @@ export async function requestEarlyAccess(_previous: EarlyAccessState, form: Form
     recordTurnstile("early_access", gate, "not_submitted");
     return { status: "error", message: gate.message ?? "", verification: "failed" };
   }
-  const result = await submitEarlyAccess(form, await visitorKey(), saver());
-  recordTurnstile("early_access", gate, result.status === "done" ? "saved" : "not_saved");
+  let became: BusinessResult = "not_saved";
+  const result = await submitEarlyAccess(form, await visitorKey(), saver(), (what) => (became = what));
+  recordTurnstile("early_access", gate, became);
   return result;
 }

@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
 import type { Check } from "./lib/operations/catalog";
+import { selfCheck } from "./operations";
 import { company, refusal, start, type T } from "../tests/harness";
 
 const admin = { subject: "user_ops_admin", email: "ops@selestial.example", emailVerified: true, name: "Ops Admin", fva: [1, 1] };
@@ -348,6 +350,31 @@ describe("Operations incidents", () => {
     expect(Object.keys(failing.body).sort()).toEqual(["ok", "reasons"]);
     await t.run((ctx) => ctx.db.patch(alertId, { sentAt: Date.now() }));
     expect((await health()).status).toBe(200);
+  });
+
+  test("/health gives a check a deployment just added time for its first run, and still says when it never finishes or the tick has stopped", async () => {
+    const t = start();
+    const health = (inMinutes = 0) => t.run((ctx) => selfCheck(ctx, Date.now() + inMinutes * MINUTE));
+    const added = (ctx: MutationCtx) => ctx.db.query("monitorChecks").withIndex("by_check", (q) => q.eq("check", "form_verification")).first();
+    await t.mutation(internal.operations.tick, {});
+    await t.finishAllScheduledFunctions(() => undefined);
+
+    // Just deployed: the tick hasn't met the new check yet.
+    await t.run(async (ctx) => ctx.db.delete((await added(ctx))!._id));
+    expect(await health()).toEqual({ ok: true, reasons: [] });
+    // If the tick never comes, the checks that did run say so.
+    expect(await health(30)).toEqual({ ok: false, reasons: ["checks_stale"] });
+
+    // Started for the first time and not finished: fine at first, a failure after ten minutes.
+    await t.run((ctx) => ctx.db.insert("monitorChecks", { check: "form_verification", lastStartedAt: Date.now() }));
+    expect(await health(5)).toEqual({ ok: true, reasons: [] });
+    expect(await health(11)).toEqual({ ok: false, reasons: ["checks_not_run"] });
+    // It throws every time, so each tick starts it again. That never makes it new again.
+    await t.run(async (ctx) => ctx.db.patch((await added(ctx))!._id, { lastStartedAt: Date.now() + 11 * MINUTE }));
+    expect(await health(11)).toEqual({ ok: false, reasons: ["checks_not_run"] });
+
+    await run(t, "form_verification");
+    expect(await health(11)).toEqual({ ok: true, reasons: [] });
   });
 
   test("/health answers for this backend itself, even on a backend that forwards its old addresses", async () => {

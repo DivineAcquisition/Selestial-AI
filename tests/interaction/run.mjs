@@ -63,28 +63,66 @@ const agents = { "quality:playbook": quality.playbook, "qualityComms:association
 // The sample company has no paid plan, so Marketing's Playbook answers read-only; the checks that save use it with
 // a plan, and ?answers=no-plan gives the sample company's own answer.
 const marketing = answers["marketing:setup"];
-const variants = { "no-plan": { "marketing:setup": marketing } };
-// All workflows (docs/workflows/10-all-workflows.md), shaped as workflowsActivity.overview returns it: synthetic records only.
+// ?answers=results: a workflow's Results panel over two revisions with enough finished starts to compare, shaped as
+// workflowsResults.results returns it. Synthetic counts only.
+const resultsSample = {
+  ...answers["workflowsResults:results"],
+  revisions: [
+    { revision: 2, starts: 46, open: 4, finished: 30, stopped: 6, unresolved: 6, outcome: { count: 14, of: 36, rate: 14 / 36 }, replies: { count: 19, of: 42, rate: 19 / 42 }, messages: 58, costCents: 87, approval: { medianHours: 5.5, decisions: 52 } },
+    { revision: 1, starts: 51, open: 0, finished: 33, stopped: 8, unresolved: 10, outcome: { count: 7, of: 43, rate: 7 / 43 }, replies: { count: 15, of: 51, rate: 15 / 51 }, messages: 61, costCents: 92, approval: { medianHours: 30, decisions: 55 } },
+  ],
+  comparison: { newer: 2, older: 1, differencePoints: 22.6, low: 3.2, high: 42, clear: true, words: "Came back: 22.6 points higher under revision 2 than under 1 (14 of 36 against 7 of 43). This is what happened while each ran, not proof that the change caused it." },
+  thin: null,
+};
+// ?answers=tests-ready and ?answers=tests-running: the one-setting tests panel, shaped as workflowsTests.state returns
+// it. Synthetic counts only.
+const side = (starts, open, finished, unresolved, stopped, count, of) => ({ revision: 1, starts, open, finished, stopped, unresolved, outcome: { count, of, rate: of >= 20 ? count / of : null }, replies: null, messages: starts, costCents: starts, approval: null });
+const testsBase = { ...answers["workflowsTests:state"], canOwn: true, canStop: true, liveRevision: 1, draftVersion: 3, blocked: null, candidate: null, running: null, past: [] };
+const runningTest = {
+  id: "test-1", revision: 1, label: "Follow-up", before: "One follow-up after 3 days with no answer", after: "One follow-up after 7 days with no answer", status: "running", startedAt: Date.UTC(2026, 11, 1, 15), startedBy: "Owner A", endedAt: null, endWords: null, guardWords: null, promotedAt: null, days: 60,
+  results: { a: side(30, 4, 20, 4, 2, 5, 24), b: side(28, 3, 21, 2, 2, 9, 23), comparison: { newer: 1, older: 1, differencePoints: 18.3, low: -6.1, high: 42.7, clear: false, words: "Came back: no clear difference between the change and what is live yet (9 of 23 against 5 of 24)." }, guard: null, thin: null },
+};
+const variants = {
+  "no-plan": { "marketing:setup": marketing },
+  results: { "workflowsResults:results": resultsSample },
+  "tests-ready": { "workflowsTests:state": { ...testsBase, candidate: { draftVersion: 3, liveRevision: 1, field: "followUpDays", label: "Follow-up", before: "One follow-up after 3 days with no answer", after: "One follow-up after 7 days with no answer" } } },
+  "tests-running": { "workflowsTests:state": { ...testsBase, running: runningTest } },
+};
+// The built-in workflows (docs/workflows/10-all-workflows.md), shaped as workflowsActivity.overview returns it: synthetic records only.
 const AT = Date.UTC(2027, 2, 4, 15);
 const overview = {
   enabled: true,
   timezone: "America/Chicago",
   workflows: [
     { name: "callout_cover", title: "Callout cover", agent: "Dispatch", href: "/app/agents/dispatch/playbook#workflows", reaches: "Your cleaners, by text", liveRevision: 3, paused: false, draftVersion: null, inFlight: { count: 1, more: false, words: "1 visit is being covered under revision 3." }, running: [{ kind: "cover", id: "job-1", who: "Dana Lee", when: AT, revision: 3, withPerson: false, next: "Dispatch is finding cover for this visit." }] },
-    { name: "quote_follow_up", title: "Quote follow-up", agent: "Sales", href: "/app/agents/sales/playbook#workflows", reaches: "Customers with an open quote, by text", liveRevision: 2, paused: true, draftVersion: 4, inFlight: { count: 1, more: false, words: "1 quote reminder is waiting under revision 2." }, running: [{ kind: "quote_reminder", id: "fu-1", record: "opp-1", who: "Sam Ortiz with a very long household name that wraps on a phone", when: AT + 86400000, revision: 2, withPerson: false, next: "Quote reminder 1 of 2." }] },
+    { name: "quote_follow_up", title: "Quote follow-up", agent: "Sales", href: "/app/agents/sales/playbook#workflows", reaches: "Customers with an open quote, by text", liveRevision: 2, paused: true, draftVersion: 4, inFlight: { count: 1, more: false, words: "1 quote reminder is waiting under revision 2." }, running: [{ kind: "quote_reminder", id: "fu-1", record: "opp-1", who: "Sam Ortiz with a very long household name that wraps on a phone", when: AT + 86400000, revision: 2, withPerson: false, next: "Quote reminder 1 of 2.", canSkip: true, wording: { subject: "Your quote from {company}", body: "Hi {first_name}! Checking in on your {service} quote ({price}). It's open until {valid_until}: {link}", edited: false, editedBy: null } }] },
     { name: "application_reminders", title: "Application reminders", agent: "Recruiter", href: "/app/agents/recruiter/hiring-setup#workflows", reaches: "Applicants, by text", liveRevision: 0, paused: false, draftVersion: 1, inFlight: { count: 0, more: false, words: "Nothing is running." }, running: [] },
     { name: "complaint_handling", title: "Handle a client's complaint", agent: "Customer Care", href: "/app/agents/customer-care/care-setup#workflows", reaches: "Clients who complained, by text or email", liveRevision: 1, paused: false, draftVersion: null, inFlight: { count: 1, more: false, words: "1 complaint under review is running under a published revision and will finish on it." }, running: [{ kind: "complaint", id: "req-1", who: "Dana Test (fictional)", when: AT, revision: 1, withPerson: false, next: "1 of 3 check-ins sent; Quality and Retention are reviewing." }] },
     { name: "return_offers", title: "Invite former customers back", agent: "Retention", href: "/app/agents/retention/playbook#workflows", reaches: "Former customers, after you approve each message", liveRevision: 1, paused: false, draftVersion: null, inFlight: { count: 1, more: false, words: "1 return offer in progress is running under a published revision and will finish on it." }, running: [{ kind: "return_offer", id: "case-1", who: "Sam Rivers (fictional)", when: AT, revision: 1, withPerson: false, next: "Waiting for your approval in Approvals." }] },
   ],
   playbookOnly: [],
 };
-const own = { ...agents, "workflowsActivity:overview": overview, "marketing:setup": { ...marketing, access: { ok: true } }, "finance:refundPreview": { blocked: null, source: "stripe", bindsTo: "preview-1", lines: ["Stripe returns $180.00 to Dana Lee's Visa. It usually reaches them in 5 to 10 business days.", "The invoice is credited $180.00."] } };
+// ?answers=applicant-running: Recruiter's reminders published, with one invited applicant whose first of two reminders
+// is prepared. Synthetic records only.
+variants["applicant-running"] = {
+  "workflowsActivity:overview": {
+    ...overview,
+    workflows: overview.workflows.map((row) =>
+      row.name !== "application_reminders"
+        ? row
+        : { ...row, liveRevision: 1, draftVersion: null, inFlight: { count: 1, more: false, words: "1 applicant's reminders are running under a published revision and will finish on it." }, running: [{ kind: "applicant", id: "app-1", who: "Maria Test (fictional), House Cleaner", when: AT, revision: 1, withPerson: false, next: "0 of 2 reminders sent; the form isn't finished yet.", reminder: { findingId: "finding-1", attempt: 1, of: 2, dueAt: AT + 86400000, subject: "Reminder: your House Cleaner application", body: "Hi Maria,\n\nYour application is waiting:\n{link}", edited: false, canSkip: true } }] },
+    ),
+  },
+};
+// Staff › Operations › Testing Center, over answers its Convex test wrote (convex/testingCenter.test.ts).
+const testing = JSON.parse(readFileSync(path.join(root, "tests/fixtures/testingCenter.json"), "utf8"));
+const own = { ...agents, ...testing, "workflowsActivity:overview": overview, "marketing:setup": { ...marketing, access: { ok: true } }, "finance:refundPreview": { blocked: null, source: "stripe", bindsTo: "preview-1", lines: ["Stripe returns $180.00 to Dana Lee's Visa. It usually reaches them in 5 to 10 business days.", "The invoice is credited $180.00."] } };
 writeFileSync(
   path.join(out, "index.html"),
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>@font-face{font-family:Inter;src:url("/InterVariable.woff2")}html{--font-sans:Inter,sans-serif}</style>
 <link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"><script>window.__answers = Object.assign(${JSON.stringify(answers)}, ${JSON.stringify(own)}, ${JSON.stringify(variants)}[new URLSearchParams(location.search).get("answers")]); window.__calls = [];</script></head>
-<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text class="flex min-h-screen flex-col">
+<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text data-operator class="flex min-h-screen flex-col">
 <main class="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 px-app-gutter pt-6 pb-10"><div id="root"></div></main></div>
 <script type="module" src="/app.js"></script></body></html>`,
 );
@@ -511,6 +549,168 @@ await check("preview dialog: named and described, Tab stays inside, the close bu
   truthy(await opener.evaluate((node) => node === document.activeElement), "focus should return after the close button");
 });
 
+// --- Paid on the provider's own page --------------------------------------------------------------------
+
+/** The provider's pages, answered here so nothing leaves the machine. Returns the addresses the browser went to. */
+async function providerPages(page) {
+  const visits = [];
+  await page.route(/^https:\/\/(checkout\.useautumn\.com|checkout\.stripe\.com)\//, (route) => {
+    visits.push(route.request().url());
+    return route.fulfill({ contentType: "text/html", body: "<title>Provider page</title>" });
+  });
+  return visits;
+}
+const cardCalls = async (page) => (await calls(page)).filter((call) => call.name.startsWith("billingCardUpdate")).length;
+/** Billing's answer to Continue: the purchase now has a page. */
+const opensPage = (page, url, state = "page_open", stage = "payment_needed") => page.evaluate(([url, state, stage]) => {
+  window.__afterCall = { ...window.__afterCall, "billing:confirmIntent": (answers) => { const row = answers["billing:intent"]; answers["billing:intent"] = { ...row, stage, url, checkout: { ...row.checkout, state } }; } };
+}, [url, state, stage]);
+
+await check("hosted upgrade: the review shows the amounts and the $1.00 check apart, no card form, and Continue goes to the page once", async (page) => {
+  const visits = await providerPages(page);
+  await page.goto(`${base}?screen=hosted-review`);
+  const dialog = page.getByRole("dialog", { name: "Review upgrade to Operate" });
+  await dialog.waitFor();
+  const text = await dialog.innerText();
+  for (const words of ["$133.33", "Then each month, from Jan 3, 2027", "$349.00", "you won't have two", "isn't part of the amount due"]) truthy(text.includes(words), `the review says ${words}`);
+  same(await dialog.getByRole("button", { name: /Pay|Confirm/ }).count(), 0, "buttons that read as a charge");
+  same(await cardCalls(page), 0, "card forms opened");
+  same(await dialog.locator("iframe").count(), 0, "embedded frames");
+  await opensPage(page, "https://checkout.useautumn.com/c/co_example");
+  const sent = page.waitForURL(/checkout\.useautumn\.com/);
+  await dialog.getByRole("button", { name: "Continue to secure checkout" }).dblclick();
+  await sent;
+  same(visits.length, 1, "visits to the page");
+  // Back: the review is there again. Nothing was sent and the browser doesn't bounce to the page.
+  await page.goBack();
+  await page.getByRole("dialog").waitFor();
+  await page.waitForTimeout(300);
+  same(visits.length, 1, "visits after Back");
+});
+
+await check("hosted upgrade: a double click asks billing once, with the total that was shown", async (page) => {
+  await page.goto(`${base}?screen=hosted-review`);
+  await page.evaluate(() => (window.__holdNext = "billing:confirmIntent"));
+  await page.getByRole("button", { name: "Continue to secure checkout" }).dblclick();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => call.args.expectedTotalCents), [13333], "what Continue sends");
+});
+
+await check("hosted checkout already open: a refresh shows how to resume it and never leaves by itself", async (page) => {
+  const visits = await providerPages(page);
+  await page.goto(`${base}?screen=hosted-page-open`);
+  const link = page.getByRole("dialog").getByRole("button", { name: "Continue to secure checkout" }).or(page.getByRole("link", { name: "Continue to secure checkout" }));
+  await link.waitFor();
+  await page.reload();
+  await link.waitFor();
+  await page.waitForTimeout(300);
+  same(visits.length, 0, "visits without a click");
+  same((await calls(page)).filter((call) => call.name === "billing:confirmIntent").length, 0, "purchases sent");
+  await link.click();
+  await page.waitForURL(/checkout\.useautumn\.com/);
+  same(visits.length, 1, "visits after the click");
+});
+
+await check("hosted return: nothing claims a payment until billing does, and a phone can resume or start over", async (page) => {
+  await providerPages(page);
+  await page.goto(`${base}?screen=hosted-back-open&billing=returned&purchase=intent0upgrade`);
+  await page.getByText("We don't see a payment yet").waitFor();
+  same(await page.getByText(/You're on Operate|Payment confirmed/).count(), 0, "success words before evidence");
+  same(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scrolling");
+  await page.getByRole("button", { name: "Start over" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billingHosted:startOver").length, 1, "start over sent");
+  await page.goto(`${base}?screen=hosted-back-paid&billing=returned&purchase=intent0upgrade`);
+  await page.getByText("Payment received, updating your plan").waitFor();
+  await page.goto(`${base}?screen=hosted-back-done&billing=returned&purchase=intent0upgrade`);
+  await page.getByText("You're on Operate").waitFor();
+}, { viewport: { width: 320, height: 640 }, reducedMotion: "reduce" });
+
+await check("hosted credits: a pack is chosen, no card is asked for, and Continue sends the total", async (page) => {
+  await page.goto(`${base}?screen=hosted-credits`);
+  const dialog = page.getByRole("dialog", { name: "Buy AI credits" });
+  await dialog.waitFor();
+  same(await dialog.getByRole("region", { name: "Payment method" }).count(), 0, "payment method rows");
+  await dialog.getByRole("button", { name: "Continue to secure checkout" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => call.args.expectedTotalCents), [5000], "what Continue sends");
+  same(await cardCalls(page), 0, "card forms opened");
+});
+
+await check("smaller plan: its card starts a move at renewal, the review says nothing is charged and what changes, and only the button sends it", async (page) => {
+  await page.goto(`${base}?screen=plan-moves`);
+  await page.evaluate(() => (window.__afterCall = { "billing:startPlanChange": () => "intent_downgrade" }));
+  same(await page.getByRole("button", { name: /^Upgrade to|^Choose/ }).count(), 0, "purchase buttons on smaller plans");
+  await page.getByRole("button", { name: "Move to Launch at renewal" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:startPlanChange").map((call) => call.args.plan), ["essentials"], "the plan asked for");
+  const dialog = page.getByRole("dialog", { name: "Move to Launch" });
+  await dialog.waitFor();
+  await settles(() => dialog.evaluate((node) => { const { top } = node.getBoundingClientRect(); return top >= 0 && top < innerHeight / 2; }), true, "the review is on screen");
+  const text = await dialog.innerText();
+  for (const words of ["You keep Operate until Jan 3, 2027", "$0.00", "$149.00", "What changes on Launch"]) truthy(text.includes(words), `the review says ${words}`);
+  truthy(!/card|hold/i.test(text), "a move down says nothing about a card check");
+  same((await calls(page)).filter((call) => call.name === "billing:confirmIntent").length, 0, "sent before the button");
+  await dialog.getByRole("button", { name: "Move to Launch on Jan 3, 2027" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => call.args.expectedTotalCents), [0], "what the button sends");
+}, { viewport: { width: 320, height: 900 } });
+
+// --- Buy AI credits ------------------------------------------------------------------------------------
+
+await check("credit checkout: named, Tab stays inside, a new card becomes the default only after agreeing, Pay sends what was shown", async (page) => {
+  await page.goto(`${base}?screen=credit-checkout`);
+  const dialog = page.getByRole("dialog", { name: "Buy AI credits" });
+  await dialog.waitFor();
+  const described = await dialog.evaluate((node) => document.getElementById(node.getAttribute("aria-describedby") ?? "")?.textContent);
+  same(described, "Alpha Cleaning · One-time purchase", "the dialog's description");
+  for (let i = 0; i < 8; i += 1) {
+    await tab(page, i >= 4);
+    truthy(await dialog.evaluate((node) => node.contains(document.activeElement)), `Tab ${i + 1} left the dialog`);
+  }
+  // Exactly what billing charges, and the pack chosen.
+  truthy(await dialog.getByText("Visa •••• 4242").isVisible(), "the method on file is shown");
+  same(await dialog.getByRole("button", { pressed: true }).innerText(), "1,000 credits\n$50.00", "the selected pack");
+  // Change asks first: nothing is opened or saved until the Owner agrees the card becomes the default.
+  await dialog.getByRole("button", { name: /Change payment method/ }).click();
+  truthy(await dialog.getByText(/becomes the default for renewals, messaging funds, texting fees, automatic reloads and future purchases/).isVisible(), "the consequence is said first");
+  same((await calls(page)).filter((call) => call.name.startsWith("billingCardUpdate")).length, 0, "card calls before agreeing");
+  await dialog.getByRole("button", { name: "Keep Visa •••• 4242" }).click();
+  same((await calls(page)).filter((call) => call.name.startsWith("billingCardUpdate")).length, 0, "card calls after keeping the card");
+  await dialog.getByRole("button", { name: /Change payment method/ }).click();
+  await dialog.getByRole("button", { name: "Make a new card my default" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billingCardUpdate:start").length, 1, "the card form opens once agreed");
+  // Pay sends the total and method that were on screen, so a change since is refused with nothing charged.
+  await dialog.getByRole("button", { name: "Pay $50.00" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => [call.args.expectedTotalCents, call.args.expectedMethod]), [[5000, "visa:4242"]], "what Pay sends");
+  await page.keyboard.press("Escape");
+  await settles(() => page.evaluate(() => document.body.getAttribute("data-closed")), "1", "Escape closes the checkout");
+});
+
+await check("credit checkout: a phone gets the whole screen without sideways scrolling, and a pack is chosen by keyboard", async (page) => {
+  await page.goto(`${base}?screen=credit-checkout`);
+  const dialog = page.getByRole("dialog", { name: "Buy AI credits" });
+  await dialog.waitFor();
+  const box = await dialog.boundingBox();
+  same([Math.round(box.width), Math.round(box.height)], [320, 640], "the sheet's size");
+  same(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scrolling");
+  await dialog.getByRole("button", { name: /480 credits/ }).focus();
+  await page.keyboard.press("Enter");
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:switchTopUp").map((call) => call.args.credits), [480], "the pack switch sent");
+}, { viewport: { width: 320, height: 640 }, reducedMotion: "reduce" });
+
+await check("credit checkout with no card: Stripe's form is announced, saved as the default in words, and Continue asks for it once; a card can be saved first instead", async (page) => {
+  await page.goto(`${base}?screen=credit-checkout-form`);
+  const dialog = page.getByRole("dialog", { name: "Buy AI credits" });
+  await dialog.waitFor();
+  const method = dialog.getByRole("region", { name: "Payment method" });
+  truthy((await method.innerText()).includes("Stripe’s secure payment form"), "where the card is entered is said");
+  truthy((await method.innerText()).includes("saved as your default for renewals, messaging funds, texting fees, automatic reloads and future purchases"), "that it becomes the default is said");
+  // Nothing is asked of billing until the Owner continues: no session, no card form.
+  same((await calls(page)).filter((call) => call.name === "billing:confirmIntent" || call.name.startsWith("billingCardUpdate")).length, 0, "calls before Continue");
+  await dialog.getByRole("button", { name: "Continue to payment" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => [call.args.expectedTotalCents, call.args.expectedMethod, call.args.payInForm]), [[5000, "none", true]], "what Continue sends");
+  // "Save a card first" keeps Selestial's card form (Stripe's Payment Element), which opens on its own with no card.
+  await dialog.getByRole("button", { name: "Save a card first instead" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billingCardUpdate:start").length, 1, "the card form opens");
+  truthy(await dialog.getByRole("button", { name: "Pay $50.00" }).isDisabled(), "Pay waits for the card");
+});
+
 // --- Forms: retries, money, choices, stored numbers ---------------------------------------------------
 
 await check("calendar task: an empty task sends nothing; a retry after a failure reuses its key; the next task gets a new one", async (page) => {
@@ -628,7 +828,7 @@ await check("fields: a stored number clears to nothing, a deposit keeps cents, a
 
 // --- All workflows -------------------------------------------------------------------------------------
 
-await check("all workflows: each workflow says where it stands; Take over sends the visit's own control once and the row then offers Hand back", async (page) => {
+await check("workflows: each workflow says where it stands; Take over sends the visit's own control once and the row then offers Hand back", async (page) => {
   await page.addInitScript(() => {
     window.__afterCall = {
       "dispatch:takeOver": (answers) => {
@@ -638,12 +838,15 @@ await check("all workflows: each workflow says where it stands; Take over sends 
       },
     };
   });
-  await page.goto(`${base}?screen=all-workflows`);
-  await page.getByRole("heading", { name: "All workflows" }).waitFor();
-  truthy(await page.getByText("Revision 3 running").isVisible(), "Dispatch's state");
-  truthy(await page.getByText("Paused · revision 2").isVisible(), "Sales' paused state");
-  truthy(await page.getByText(/Nothing is published, so Recruiter follows its Playbook\. Draft version 1/).isVisible(), "Recruiter's draft");
-  truthy(await page.getByRole("link", { name: "Open in Dispatch’s Playbook" }).isVisible(), "the link to the Playbook");
+  await page.goto(`${base}?screen=workflows&company=new&view=runs`);
+  await page.getByRole("heading", { name: "Workflows", exact: true }).waitFor();
+  await page.getByRole("tab", { name: /My workflows/ }).or(page.getByRole("button", { name: /My workflows/ })).first().click();
+  const row = (name) => page.getByRole("table", { name: "Workflows" }).getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
+  truthy(await row("Callout cover").getByText("Live").isVisible(), "Dispatch's state");
+  truthy(await row("Quote follow-up").getByText("Paused").isVisible(), "Sales' paused state");
+  truthy(await row("Application reminders").getByText("Draft").isVisible(), "Recruiter's draft");
+  same(await page.getByRole("link", { name: "Callout cover", exact: true }).getAttribute("href"), overview.workflows[0].href, "the link to the Playbook");
+  await page.getByRole("tab", { name: /Run history/ }).or(page.getByRole("button", { name: /Run history/ })).first().click();
   const cover = page.getByRole("list", { name: "Running under “Callout cover”" });
   await cover.getByRole("button", { name: "Take over" }).click();
   await cover.getByRole("button", { name: "Hand back to Dispatch" }).waitFor();
@@ -654,20 +857,89 @@ await check("all workflows: each workflow says where it stands; Take over sends 
   await page.getByRole("button", { name: "Cancel this reminder" }).click();
   await page.getByRole("list", { name: "Running under “Quote follow-up”" }).getByRole("alert").waitFor();
   same((await calls(page)).length, 2, "calls after the failed cancel");
-  if (shots) await page.screenshot({ path: path.join(shots, "all-workflows.png"), fullPage: true });
+  if (shots) await page.screenshot({ path: path.join(shots, "studio-built-in.png"), fullPage: true });
 });
 
-await check("all workflows: a phone gets every row without sideways scrolling", async (page) => {
-  await page.goto(`${base}?screen=all-workflows`);
-  await page.getByRole("heading", { name: "All workflows" }).waitFor();
+await check("workflows: a quote reminder's words are changed and saved once with Sales' own control, and Skip sends Sales' skip once", async (page) => {
+  await page.goto(`${base}?screen=workflows&company=new&view=runs`);
+  await page.getByRole("heading", { name: "Workflows", exact: true }).waitFor();
+  await page.getByRole("tab", { name: /Run history/ }).or(page.getByRole("button", { name: /Run history/ })).first().click();
+  const quote = page.getByRole("list", { name: "Running under “Quote follow-up”" });
+  await quote.getByRole("button", { name: "Edit the message" }).click();
+  const words = quote.getByRole("group", { name: "Change this reminder's words" });
+  same(await words.getByLabel("Message").inputValue(), "Hi {first_name}! Checking in on your {service} quote ({price}). It's open until {valid_until}: {link}", "starts from the workflow's words");
+  same(await words.getByRole("button", { name: "Use the workflow's words" }).count(), 0, "no reset before an edit");
+  await words.getByLabel("Message").fill("Hi {first_name}, I held Tuesday for you: {link}");
+  await words.getByRole("button", { name: "Save these words" }).click();
+  await words.waitFor({ state: "detached" });
+  same(await calls(page), [{ name: "salesFollowUps:editWording", args: { companyId: "c", followUpId: "fu-1", subject: "Your quote from {company}", body: "Hi {first_name}, I held Tuesday for you: {link}" } }], "calls after saving");
+  // A refused edit keeps the editor open with the reason.
+  await quote.getByRole("button", { name: "Edit the message" }).click();
+  await page.evaluate(() => (window.__failNext = "salesFollowUps:editWording"));
+  await quote.getByRole("button", { name: "Save these words" }).click();
+  await quote.getByRole("group", { name: "Change this reminder's words" }).getByRole("alert").waitFor();
+  await quote.getByRole("button", { name: "Close" }).click();
+  await quote.getByRole("button", { name: "Skip this reminder" }).click();
+  await page.waitForFunction(() => (window.__calls ?? []).some((call) => call.name === "salesFollowUps:skip"));
+  same((await calls(page)).filter((call) => call.name === "salesFollowUps:skip"), [{ name: "salesFollowUps:skip", args: { companyId: "c", followUpId: "fu-1" } }], "one skip");
+});
+
+await check("workflows: an applicant's reminder is edited with Recruiter's own control and skipped by its number", async (page) => {
+  await page.goto(`${base}?screen=workflows&company=new&view=runs&answers=applicant-running`);
+  await page.getByRole("heading", { name: "Workflows", exact: true }).waitFor();
+  await page.getByRole("tab", { name: /Run history/ }).or(page.getByRole("button", { name: /Run history/ })).first().click();
+  const list = page.getByRole("list", { name: "Running under “Application reminders”" });
+  await list.getByRole("button", { name: "Edit reminder 1" }).click();
+  const words = list.getByRole("group", { name: "Change this reminder's words" });
+  await words.getByLabel("Subject").fill("Your House Cleaner application");
+  await words.getByRole("button", { name: "Save these words" }).click();
+  await words.waitFor({ state: "detached" });
+  await list.getByRole("button", { name: "Skip reminder 1" }).click();
+  await page.waitForFunction(() => (window.__calls ?? []).length >= 2);
+  same(await calls(page), [
+    { name: "recruiterFindings:saveDraft", args: { companyId: "c", findingId: "finding-1", subject: "Your House Cleaner application", body: "Hi Maria,\n\nYour application is waiting:\n{link}" } },
+    { name: "applications:skipReminder", args: { companyId: "c", applicationId: "app-1", attempt: 1 } },
+  ], "calls");
+  if (shots) await page.screenshot({ path: path.join(shots, "all-workflows-applicant.png"), fullPage: true });
+});
+
+await check("workflows: unsaved words for one applicant reminder never move to the next, and blank words can't be saved", async (page) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${base}?screen=workflows&company=new&view=runs&answers=applicant-running`);
+  await page.getByRole("heading", { name: "Workflows", exact: true }).waitFor();
+  await page.getByRole("tab", { name: /Run history/ }).or(page.getByRole("button", { name: /Run history/ })).first().click();
+  const list = page.getByRole("list", { name: "Running under “Application reminders”" });
+  await list.getByRole("button", { name: "Edit reminder 1" }).click();
+  const words = list.getByRole("group", { name: "Change this reminder's words" });
+  const save = words.getByRole("button", { name: "Save these words" });
+  await words.getByLabel("Message").fill("  ");
+  same(await save.isDisabled(), true, "a blank message can't be saved");
+  await words.getByLabel("Message").fill("Only meant for reminder 1: {link}");
+  same(await save.isDisabled(), false, "words can be saved");
+  if (shots) await page.screenshot({ path: path.join(shots, "all-workflows-applicant-edit-phone.png"), fullPage: true });
+  // Reminder 1 goes while the editor is open: Recruiter prepares reminder 2 in its place.
+  await page.evaluate(() => {
+    const old = window.__answers["workflowsActivity:overview"];
+    const next = (one) => ({ ...one, reminder: { ...one.reminder, findingId: "finding-2", attempt: 2, canSkip: false, body: "Hi Maria, reminder 2: {link}" } });
+    window.__answers["workflowsActivity:overview"] = { ...old, workflows: old.workflows.map((row) => (row.name === "application_reminders" ? { ...row, running: row.running.map(next) } : row)) };
+    window.__notify();
+  });
+  await list.getByRole("button", { name: "Edit reminder 2" }).waitFor();
+  same(await words.getByLabel("Message").inputValue(), "Hi Maria, reminder 2: {link}", "the editor shows reminder 2's own words");
+  same(await calls(page), [], "nothing was saved");
+});
+
+await check("workflows: a phone gets every row without sideways scrolling", async (page) => {
+  await page.goto(`${base}?screen=workflows&company=new&view=runs`);
+  await page.getByRole("heading", { name: "Workflows", exact: true }).waitFor();
   same(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "fits the phone's width");
   truthy(await page.getByRole("button", { name: "Cancel this reminder" }).isVisible(), "the reminder's control on a phone");
-  if (shots) await page.screenshot({ path: path.join(shots, "all-workflows-phone.png"), fullPage: true });
+  if (shots) await page.screenshot({ path: path.join(shots, "studio-built-in-phone.png"), fullPage: true });
 }, { viewport: { width: 375, height: 812 } });
 
-await check("all workflows: Office is told who sees it, and nothing is asked of the server", async (page) => {
-  await page.goto(`${base}?screen=all-workflows&role=office`);
-  await page.getByText("Owners and Managers see all workflows.").waitFor();
+await check("workflows: Office is told who sees it, and nothing is asked of the server", async (page) => {
+  await page.goto(`${base}?screen=workflows&company=new&role=office`);
+  await page.getByText("You don’t have access to Workflows. Your Owner decides who does, in Settings, Team.").waitFor();
   same(await page.evaluate(() => window.__unanswered ?? []), [], "queries asked");
 });
 
@@ -753,7 +1025,10 @@ await check("builder canvas: a phone gets the Outline, with every step's setting
   await open(page, "sales", "#workflows");
   const panel = page.locator('[role="tabpanel"]:not([hidden])');
   await panel.getByRole("list", { name: "The builder’s steps" }).waitFor();
-  same(await page.getByTestId("builder-canvas").count(), 0, "no canvas on a phone");
+  // The canvas may still load inside its hidden column (the column is display: none below @3xl), so what is checked is
+  // that none is shown, not that none was mounted: counting nodes raced the lazily loaded canvas.
+  await page.waitForTimeout(300);
+  same(await page.getByTestId("builder-canvas").filter({ visible: true }).count(), 0, "no canvas on a phone");
   truthy(await panel.getByRole("textbox", { name: "Wait before reminder 1" }).isVisible(), "a wait's time in the Outline");
   truthy(await page.getByRole("button", { name: "Add Wait" }).isVisible(), "the palette on a phone");
   same(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "fits the phone's width");
@@ -958,7 +1233,7 @@ await check("sales Workflows: homes only, the next business day then 3 days late
   if (shots) await page.screenshot({ path: path.join(shots, "sales-workflows.png"), fullPage: true });
 });
 
-await check("sales Workflows, running: Pause names the live revision once, a paused workflow offers Resume, and Delete asks first", async (page) => {
+await check("sales Workflows, running: the Playbook, Hold and Stop each say what happens to work already started; Resume and Delete follow", async (page) => {
   await page.addInitScript(() => {
     // A published, running revision 3: set on the answers as the page's own script hands them over.
     let held;
@@ -967,14 +1242,24 @@ await check("sales Workflows, running: Pause names the live revision once, a pau
       get: () => held,
       set: (answers) => {
         const key = "workflowsSales:quoteFollowUp";
-        answers[key] = { ...answers[key], enabled: true, paused: null, live: { ...answers[key].live, revision: 3 } };
+        answers[key] = { ...answers[key], enabled: true, paused: null, inFlight: { count: 2, more: false, what: "2 quote reminders", words: "2 quote reminders are running under a published revision and will finish on it." }, live: { ...answers[key].live, revision: 3 } };
         held = answers;
       },
     });
     window.__afterCall = {
       "workflowsSales:pause": (answers) => {
         const key = "workflowsSales:quoteFollowUp";
-        answers[key] = { ...answers[key], paused: { revision: 3, at: Date.UTC(2026, 11, 13, 15), by: "Owner A" } };
+        answers[key] = { ...answers[key], paused: { revision: 3, at: Date.UTC(2026, 11, 13, 15), by: "Owner A", held: false, stopped: null } };
+        return { revision: 3 };
+      },
+      "workflowsSales:hold": (answers) => {
+        const key = "workflowsSales:quoteFollowUp";
+        answers[key] = { ...answers[key], inFlight: { count: 2, more: false, what: "2 quote reminders", words: "2 quote reminders are on hold." }, paused: { ...answers[key].paused, held: true } };
+        return { revision: 3 };
+      },
+      "workflowsSales:stop": (answers) => {
+        const key = "workflowsSales:quoteFollowUp";
+        answers[key] = { ...answers[key], inFlight: { count: 0, more: false, what: "No quote reminders", words: "No quote reminders are running under a published revision now." }, paused: { ...answers[key].paused, held: false, stopped: { ended: 2 } } };
         return { revision: 3 };
       },
       "workflowsSales:remove": (answers) => {
@@ -987,21 +1272,35 @@ await check("sales Workflows, running: Pause names the live revision once, a pau
   await open(page, "sales", "#workflows");
   const running = page.getByRole("region", { name: "Running" });
   await running.getByText(/Revision 3 is running/).waitFor();
-  await running.getByRole("button", { name: "Pause" }).click();
-  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsSales:pause"], "calls after Pause");
-  same((await calls(page))[0].args.expectedRevision, 3, "Pause names the revision on screen");
-  await running.getByText(/^Paused by Owner A/).waitFor();
+  await running.getByRole("button", { name: "Use Playbook for new work" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsSales:pause"], "calls after the Playbook takes new work");
+  same((await calls(page))[0].args.expectedRevision, 3, "it names the revision on screen");
+  await running.getByText(/^Paused by Owner A.*work already started finishes/).waitFor();
   truthy(await page.getByText("Paused · revision 3").first().isVisible(), "the header says it is paused");
   truthy(await running.getByRole("button", { name: "Resume revision 3" }).isVisible(), "a paused workflow offers Resume");
 
-  // Delete asks once more, and keeping it sends nothing.
+  // Hold and Stop say how much is under way before anything changes, and keeping it sends nothing.
+  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await running.getByRole("button", { name: "Hold everything" }).click();
+  await dialog.getByText(/2 quote reminders would wait where they are/).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, "workflow-hold.png") });
+  await dialog.getByRole("button", { name: "Keep it running" }).click();
+  same((await calls(page)).length, 1, "keeping it running sends nothing");
+  await running.getByRole("button", { name: "Hold everything" }).click();
+  await dialog.getByRole("button", { name: "Hold everything" }).click();
+  await running.getByText(/^On hold by Owner A.*nothing it prepared goes/).waitFor();
+  truthy(await page.getByText("On hold · revision 3").first().isVisible(), "the header says it is on hold");
+  same(await running.getByRole("button", { name: "Delete…" }).count(), 0, "work on hold is resumed or stopped before the workflow is deleted");
+  await running.getByRole("button", { name: "Stop and end active work" }).click();
+  await dialog.getByText(/2 quote reminders would end now and won't start again/).waitFor();
+  await dialog.getByRole("button", { name: "Stop and end active work" }).click();
+  await running.getByText(/^Stopped by Owner A.*was ended \(2\)/).waitFor();
+
+  // Delete asks once more too.
   await running.getByRole("button", { name: "Delete…" }).click();
-  await running.getByRole("button", { name: "Keep it" }).click();
-  same((await calls(page)).length, 1, "keeping it sends nothing");
-  await running.getByRole("button", { name: "Delete…" }).click();
-  truthy(await running.getByText(/Every revision stays below/).isVisible(), "Delete says the history is kept");
-  await running.getByRole("button", { name: "Delete workflow" }).click();
-  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsSales:pause", "workflowsSales:remove"], "calls after Delete");
+  await dialog.getByText(/Every revision stays in the history/).waitFor();
+  await dialog.getByRole("button", { name: "Delete workflow" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsSales:pause", "workflowsSales:hold", "workflowsSales:stop", "workflowsSales:remove"], "every control sent once");
   await running.waitFor({ state: "detached" });
 });
 
@@ -1223,9 +1522,9 @@ await check("care Workflows canvas: a check-in added from the palette needs its 
   if (shots) await page.getByRole("region", { name: "Complaint handling builder" }).screenshot({ path: path.join(shots, "builder-canvas-care.png") });
 });
 
-await check("all workflows: a complaint under review offers Take over, sent as Care's own control", async (page) => {
-  await page.goto(`${base}?screen=all-workflows`);
-  await page.getByRole("heading", { name: "All workflows" }).waitFor();
+await check("workflows: a complaint under review offers Take over, sent as Care's own control", async (page) => {
+  await page.goto(`${base}?screen=workflows&company=new&view=runs`);
+  await page.getByRole("heading", { name: "Workflows", exact: true }).waitFor();
   const complaints = page.getByRole("list", { name: "Running under “Handle a client's complaint”" });
   truthy(await complaints.getByText("1 of 3 check-ins sent; Quality and Retention are reviewing.").isVisible(), "where the complaint stands");
   same(await complaints.getByRole("link", { name: "Dana Test (fictional)" }).getAttribute("href"), "/app/agents/customer-care/requests?open=req-1", "the link to the request");
@@ -1301,9 +1600,61 @@ await check("retention Workflows canvas: one follow-up at most, and Delete leave
   if (shots) await page.getByRole("region", { name: "Return offers builder" }).screenshot({ path: path.join(shots, "builder-canvas-retention.png") });
 });
 
-await check("all workflows: a return offer offers Take over, sent as Retention's own control", async (page) => {
-  await page.goto(`${base}?screen=all-workflows`);
-  await page.getByRole("heading", { name: "All workflows" }).waitFor();
+await check("workflow Results: counts by revision, a rate only past the sample size, and a comparison that claims no cause", async (page) => {
+  await open(page, "retention", "#workflows");
+  const panel = page.getByRole("region", { name: "Results" }).or(page.locator("section", { has: page.getByRole("heading", { name: "Results", exact: true }) })).first();
+  truthy(await panel.getByText("Nothing has started under a published revision in this window yet.").isVisible(), "an empty workflow says nothing has started");
+  same(await panel.getByRole("list", { name: "Results by revision" }).count(), 0, "no revision rows before anything started");
+
+  await page.goto(`${base}?screen=retention&answers=results#workflows`);
+  const rows = page.getByRole("list", { name: "Results by revision" });
+  await rows.waitFor();
+  same(await rows.getByRole("listitem").count(), 2, "one row per revision");
+  truthy(await rows.getByRole("listitem").first().getByText("39% (14 of 36)").isVisible(), "the newer revision's rate with its counts");
+  truthy(await rows.getByRole("listitem").first().getByText("6 hours, the middle of 52 decisions").isVisible(), "the time to approve");
+  const verdict = page.getByRole("status").filter({ hasText: "Revision 2 against 1" });
+  truthy(await verdict.getByText("Clear difference").isVisible(), "the comparison says it is clear");
+  truthy(await verdict.getByText(/not proof that the change caused it/).isVisible(), "the comparison claims no cause");
+  truthy(await verdict.getByText("The difference could be anywhere from 3.2 to 42 points (95% interval).").isVisible(), "the uncertainty is shown");
+  same((await calls(page)).length, 0, "reading results sends nothing");
+  if (shots) await page.locator("section", { has: page.getByRole("heading", { name: "Results", exact: true }) }).screenshot({ path: path.join(shots, "workflow-results.png") });
+});
+
+await check("workflow tests: the Owner starts a one-setting test from the tested draft only after saying what it does, once", async (page) => {
+  await open(page, "retention", "#workflows");
+  const panel = page.locator("section", { has: page.getByRole("heading", { name: "Test one change", exact: true }) });
+  truthy(await panel.getByText("Workflows aren’t switched on for your company yet, so nothing can be tested on real work.").isVisible(), "why nothing can be tested");
+
+  await page.goto(`${base}?screen=retention&answers=tests-ready#workflows`);
+  await panel.getByText("Ready to test: Follow-up").waitFor();
+  await panel.getByRole("button", { name: "Test it on half of new former customers" }).click();
+  const confirm = panel.getByRole("group", { name: "Start this test" });
+  truthy(await confirm.getByText(/Starting the test approves no message/).isVisible(), "starting says it approves no message");
+  same((await calls(page)).length, 0, "nothing is sent before the Owner confirms");
+  await confirm.getByRole("button", { name: "Start the test" }).click();
+  await settles(async () => await calls(page), [{ name: "workflowsTests:start", args: { companyId: "c", workflow: "return_offers", draftVersion: 3, expectedRevision: 1 } }], "calls after starting the test");
+});
+
+await check("workflow tests: a running test shows both sides, claims nothing unclear, and Stop and Make the draft are sent as asked", async (page) => {
+  await page.goto(`${base}?screen=retention&answers=tests-running#workflows`);
+  const test = page.getByRole("group", { name: "Test of Follow-up" });
+  await test.waitFor();
+  truthy(await test.getByRole("row", { name: /Came back 21% \(5 of 24\) 39% \(9 of 23\)/ }).isVisible(), "the outcome per side");
+  truthy(await test.getByText(/no clear difference between the change and what is live yet/).isVisible(), "an unclear difference is called unclear");
+  await test.getByRole("button", { name: "Stop the test" }).click();
+  await settles(async () => await calls(page), [{ name: "workflowsTests:stop", args: { companyId: "c", workflow: "return_offers", testId: "test-1" } }], "calls after Stop");
+  await test.getByRole("button", { name: "Make the change the draft" }).click();
+  const confirm = page.getByRole("group", { name: "Make the change the draft" });
+  truthy(await confirm.getByText(/Nothing goes live until you test and publish that draft/).isVisible(), "promoting says nothing goes live");
+  await confirm.getByRole("button", { name: "Make it the draft" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsTests:stop", "workflowsTests:promote"], "calls after Make it the draft");
+  same((await calls(page))[1].args, { companyId: "c", workflow: "return_offers", testId: "test-1", expectedDraftVersion: 3 }, "the promotion sent");
+  if (shots) await page.locator("section", { has: page.getByRole("heading", { name: "Test one change", exact: true }) }).screenshot({ path: path.join(shots, "workflow-tests.png") });
+});
+
+await check("workflows: a return offer offers Take over, sent as Retention's own control", async (page) => {
+  await page.goto(`${base}?screen=workflows&company=new&view=runs`);
+  await page.getByRole("heading", { name: "Workflows", exact: true }).waitFor();
   const offers = page.getByRole("list", { name: "Running under “Invite former customers back”" });
   truthy(await offers.getByText("Waiting for your approval in Approvals.").isVisible(), "where the offer stands");
   same(await offers.getByRole("link", { name: "Sam Rivers (fictional)" }).getAttribute("href"), "/app/agents/retention/re-engagement?case=case-1", "the link to the case");
@@ -1733,6 +2084,9 @@ await check("leaving: closing the tab with unsaved edits asks the browser to con
   });
   await openLeave(second);
   await second.getByRole("textbox", { name: "Greeting" }).fill("Unsaved words");
+  // The page tells the browser it now has something to confirm a moment after the edit. A close sent in the same instant,
+  // faster than a person can be, sometimes overtook that on a busy machine and closed without asking.
+  await second.waitForTimeout(100);
   await second.close({ runBeforeUnload: true });
   await settles(() => seen, ["beforeunload"], "the browser's own confirmation");
 });
@@ -1740,7 +2094,7 @@ await check("leaving: closing the tab with unsaved edits asks the browser to con
 // Every setup and playbook screen this harness can draw opens without a page error at a desk and a phone width; with a
 // screenshots folder, each is saved, so a layout review can see all of them, not only the ones a check walks through.
 await check("setup and playbook screens open at desk and phone widths", async (page) => {
-  for (const screen of ["sales", "retention", "dispatch", "quality", "care", "marketing", "recruiter", "pricing", "coverage", "payments-setup", "standards", "all-workflows"]) {
+  for (const screen of ["sales", "retention", "dispatch", "quality", "care", "marketing", "recruiter", "pricing", "coverage", "payments-setup", "standards"]) {
     for (const width of [1366, 390]) {
       await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
       await open(page, screen);
@@ -1752,6 +2106,12 @@ await check("setup and playbook screens open at desk and phone widths", async (p
 
 const { checkWorkspaces } = await import("./check-workspaces.mjs");
 await checkWorkspaces({check,base,shots});
+const { checkStudio } = await import("./check-studio.mjs");
+await checkStudio({ check, base, shots });
+const { checkSidebar } = await import("./check-sidebar.mjs");
+await checkSidebar({ check, base, shots });
+const { checkTestingCenter } = await import("./check-testing-center.mjs");
+await checkTestingCenter({ check, base, shots });
 await browser.close();
 server.close();
 console.log(results.join("\n"));

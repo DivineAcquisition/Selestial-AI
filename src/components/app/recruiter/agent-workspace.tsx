@@ -44,6 +44,7 @@ export function planOf(state: Live): PlanRow[] {
   const questions = state.details?.application?.sections.reduce((sum, section) => sum + section.fields.length, 0) ?? 0;
   const contractor = state.checklist.agreement ? !/employ/i.test(state.checklist.agreement.title) : state.details?.role?.engagement !== "employee";
   const decisions = state.checklist.agreement?.decisions.length ?? 0;
+  const undecided = !state.checklist.agreement && state.details?.role !== undefined && state.details?.role !== null && state.details.role.engagement === null;
   const drafts = state.details?.messages.length ?? 0;
   return [
     {
@@ -63,9 +64,10 @@ export function planOf(state: Live): PlanRow[] {
     },
     {
       id: "agreement",
-      label: contractor ? "Draft your contractor agreement" : "Draft your employee offer",
+      // Until the Owner chooses employee or contractor there is no document, and none is assumed.
+      label: undecided ? "Draft your agreement or offer letter" : contractor ? "Draft your contractor agreement" : "Draft your employee offer",
       status: fromTask(agreement.state),
-      note: agreement.state === "needs_info" ? plural(decisions, "term for you", "terms for you") : agreement.state === "ready" ? "free" : undefined,
+      note: undecided ? "choose employee or contractor" : agreement.state === "needs_info" ? (decisions ? plural(decisions, "term for you", "terms for you") : "needs you") : agreement.state === "ready" ? "free" : undefined,
       retry: agreement.state === "failed" ? "agreement" : undefined,
     },
     {
@@ -143,7 +145,7 @@ function Row({ row, depth, calm, onRetry }: { row: PlanRow; depth: number; calm:
           <span className="sr-only"> ({SR[row.status]})</span>
         </span>
         {row.retry && onRetry ? (
-          <button type="button" onClick={() => onRetry(row.retry!)} className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]">
+          <button type="button" onClick={() => onRetry(row.retry!)} className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]">
             <ArrowClockwise aria-hidden className="size-3" /> Try again
           </button>
         ) : row.status === "queued" ? (
@@ -185,7 +187,7 @@ export function AgentPlan({ state, title = "Recruiter's plan", bare = false }: {
     <div className={bare ? "" : "rounded-xl border border-[#ece8f8] bg-[#fcfbff] p-3.5"}>
       <style>{`.plan-check{stroke-dashoffset:0}@media (prefers-reduced-motion:no-preference){html:not([data-calm="true"]) .plan-check{animation:plan-check-draw .24s cubic-bezier(.23,1,.32,1) both}}@keyframes plan-check-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}`}</style>
       <div className="mb-1 flex items-baseline justify-between">
-        <p className="text-xs font-semibold text-[#5126c7]">{title}</p>
+        <p className="text-xs font-semibold text-brand-300">{title}</p>
         <p className="text-xs text-muted-foreground tabular-nums" aria-label={`${done} of ${all.length} done`}>
           {done}/{all.length}
         </p>
@@ -258,7 +260,7 @@ export function AgentWorkspace({ state }: { state: Live }) {
             <p className="truncate font-mono text-xs text-strong">{url.replace(/^https?:\/\//, "")}</p>
           ) : handle ? (
             <p className="truncate font-mono text-xs text-strong">
-              selestial.io/apply/<span className="text-[#5126c7]">{handle}</span>/…
+              selestial.io/apply/<span className="text-brand-300">{handle}</span>/…
             </p>
           ) : (
             <p className="text-xs text-muted-foreground">You choose the address in the last step.</p>

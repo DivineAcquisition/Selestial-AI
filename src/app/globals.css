@@ -3,6 +3,7 @@
 @import "shadcn/tailwind.css";
 @import "tw-shimmer";
 @import "../components/agent-elements/agent-ui.css";
+@import "./violet-glass.css";
 @plugin "@tailwindcss/typography";
 
 /*
@@ -196,6 +197,7 @@
   --color-state-hover: var(--state-hover);
   --color-state-active: var(--state-active);
   --color-state-selected: var(--state-selected);
+  --color-state-selected-ink: var(--state-selected-ink);
   --color-brand-hover: var(--brand-hover);
   --color-brand-pressed: var(--brand-pressed);
   --color-brand-soft: var(--brand-soft);
@@ -543,7 +545,7 @@
  * The public sites' buttons. Outside the operator application (no [data-app-text] on the page: the main site,
  * the cookie banner, partner, pricing and other public pages) and inside any [data-site-buttons] region, the
  * filled button variants keep the brand's lit gradient and a soft highlight along the top edge. The operator
- * application keeps the flat fills from button-variants.ts. In the components layer, so a caller's own
+ * application paints its main action from violet-glass.css instead. In the components layer, so a caller's own
  * utilities still win; the highlight sits on the button's ::before, so the variant's own shadow stays.
  */
 @layer components {
@@ -1880,6 +1882,7 @@
   --state-hover: #f2f3f6;
   --state-active: #e9ebf0;
   --state-selected: #eee8ff;
+  --state-selected-ink: #5126c7;
 
   --brand-hover: #582bd9;
   --brand-pressed: #5126c7;
@@ -1939,6 +1942,7 @@
   --state-hover: rgba(255, 255, 255, 0.04);
   --state-active: rgba(255, 255, 255, 0.07);
   --state-selected: rgba(104, 56, 239, 0.2);
+  --state-selected-ink: #b39eff;
 
   --brand-hover: #7a4ff2;
   --brand-pressed: #5126c7;
@@ -2013,6 +2017,10 @@ html[data-motion="reduced"] {
  *               the page, 12px for menus and dialogs): the rounder scale made dense operational screens read soft.
  *
  * The dark theme is tuned separately below. Brand colours are unchanged in both.
+ *
+ * These values are what setup draws with. Inside the signed-in shell (data-operator) Violet Glass (violet-glass.css)
+ * lays its rounder corners, plum-grey edges, dark surfaces and materials over them; the type and light-theme text
+ * colours here still apply there.
  */
 :root:has([data-app-text]) {
   --radius: 0.4rem;
@@ -2126,7 +2134,7 @@ html[data-motion="reduced"] {
 :root.dark [data-inbox-frame] {
   --inbox-fill: rgba(255, 255, 255, 0.06);
   --inbox-hover: rgba(255, 255, 255, 0.04);
-  --inbox-selected: rgba(104, 56, 239, 0.2);
+  --inbox-selected: var(--state-selected);
 }
 
 /* ---------- Workflow canvas (AI Elements on React Flow) ----------
@@ -3443,6 +3451,7 @@ textarea.bk-input {
  */
 :root {
   --app-sidebar-width: 16rem; /* 256px: within the 240-264px enterprise range (was 272px) */
+  --app-sidebar-rail-width: 4rem; /* the sidebar while it is collapsed to icons */
   --app-header-height: 3.5rem;
   --app-chrome-height: var(--app-header-height);
   --app-gutter: 0.75rem;
@@ -3519,6 +3528,10 @@ textarea.bk-input {
 /* The tallest a sticky inspector may be, so its own scroll reaches its last line. */
 @utility max-h-app-sticky {
   max-height: calc(100dvh - var(--app-sticky-top) - var(--app-sticky-gap) - var(--app-bottom-bar));
+}
+/* Collapsed (AppShell), the sidebar gives its room to the page. Not while a recording hides the sidebar: then it takes none. */
+html:not([data-rec-hide~="sidebar"]) [data-sidebar="collapsed"] {
+  --app-sidebar-width: var(--app-sidebar-rail-width);
 }
 /* Page gutters, and the way out of them for a full-bleed toolbar or footer. */
 @utility px-app-gutter {
@@ -3741,7 +3754,7 @@ html[data-calm="true"] .agent-bar {
  * size the scale does not have. Inter's weight axis is continuous; these are its own weights, not rounded ones.
  *
  *   type-display   30/38 650 -0.03em    Home's greeting, a dashboard's one number-led heading
- *   type-page      26/34 640 -0.02em    a page title (PageHeader)
+ *   type-page      26/34 640 -0.02em    a page title (PageHeader); 28/36 inside the shell (violet-glass.css)
  *   type-section   18/26 620 -0.015em   a section in a page
  *   type-card      16/24 600 -0.01em    a card or panel title
  *   type-body      15/22 440 -0.003em   long-form reading: messages, notes, the agent's replies
@@ -3759,8 +3772,8 @@ html[data-calm="true"] .agent-bar {
   letter-spacing: -0.03em;
 }
 @utility type-page {
-  font-size: 1.625rem;
-  line-height: 2.125rem;
+  font-size: var(--type-page-size, 1.625rem);
+  line-height: var(--type-page-line, 2.125rem);
   font-weight: 640;
   letter-spacing: -0.02em;
 }

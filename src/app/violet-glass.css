@@ -1,0 +1,311 @@
+/*
+ * ---------- Violet Glass: the signed-in operator application ----------
+ *
+ * Loaded once, from globals.css. The scope is the operator frame's own marker (`data-operator`, on AppShell), never
+ * a label, a heading id or the shape of the markup:
+ *
+ *   - Tokens sit on :root while a shell is on the page, so dialogs, sheets, menus and toasts portalled under <body>
+ *     get them too, and they leave with the shell when a route goes back to a public page.
+ *   - Setup shares `data-app-text` for its type and edges but has no shell, so it, sign-in, the public site, booking
+ *     and the cleaner and customer pages keep globals.css's own values.
+ *
+ * Materials are opt-in classes a component names (glass-bar, glass-nav, glass-lens, glass-control, glass-hero) in the
+ * components layer, so a utility on the element still wins. Buttons, trays, badges, scrims and panels read the
+ * variables below through fallbacks in their own class lists, which is why the same components are unchanged
+ * outside the shell.
+ *
+ * To tune the look, change a token here: --glass-bloom and --glass-sky (canvas light), --glass-fill and --glass-blur
+ * (header), --glass-lens (selected navigation), --primary-paint and --primary-shadow (main action), --radius (every
+ * corner). docs/design-system/04-violet-glass.md has the table.
+ *
+ * Contrast, measured: white on the lightest stop of the main action (#7a4df7) 5.0; selected ink on its wash 7.2
+ * light, 8.6 dark; supporting text on the working surface 7.3 / 8.8; field edge 3.2 / 3.7.
+ */
+:root:has([data-app-text][data-operator]) {
+  /* 10px controls, 14px rows and small cards, 18px panels and dialogs, 22px Home's feature surface. */
+  --radius: 0.625rem;
+  --badge-radius: 999px;
+  --badge-pad-sm: 0.4375rem;
+  --type-page-size: 1.75rem;
+  --type-page-line: 2.25rem;
+
+  /* Number and list fields draw their own edge; inside the shell it is the same one every other field has. */
+  --field-edge: var(--field-border);
+
+  --glass-blur: 16px;
+  /* 1.25rem is a full pill on one row and a soft rectangle when a phone wraps the tray onto two. */
+  --tray-radius: 1.25rem;
+  --tray-item-radius: 999px;
+
+  /* The scrim is a flat plum: a blur that fades in with every dialog costs frames and hides nothing more. */
+  --scrim: rgb(26 18 48 / 0.42);
+  --scrim-blur: 0px;
+
+  --primary-paint: linear-gradient(176deg, #7a4df7 0%, #6838ef 45%, #5729d2 100%);
+  --primary-paint-hover: linear-gradient(176deg, #7244f3 0%, #5f30e2 45%, #4d22be 100%);
+  --primary-paint-pressed: linear-gradient(176deg, #4d22be 0%, #5126c7 100%);
+}
+
+:root:not(.dark):has([data-app-text][data-operator]) {
+  --fg-heading: #211a35;
+  --sidebar-foreground: #423c57;
+  /* The light scale runs pale from 600 up, which left links and labels written in 600 or 700 at 3.9:1 or less. */
+  --color-brand-600: #5c2fdb;
+  --color-brand-700: #5126c7;
+  --state-hover: #f3f2f9;
+  --state-active: #e9e7f3;
+
+  --line-subtle: #ecebf4;
+  --line-default: #e2e0ee;
+  --line-strong: #cbc8dc;
+  --line-field: #918ea6;
+  /* A field is found by its outline alone, in bright light too: 3.2:1 on its own white fill. */
+  --field-border: var(--line-field);
+  --field-border-hover: #6d6985;
+
+  --glass-rim: #ffffff;
+  --glass-line: #dedbed;
+  --glass-fill: rgb(255 255 255 / 0.84);
+  --glass-solid: #ffffff;
+  --glass-bloom: rgb(136 91 255 / 0.16);
+  --glass-sky: rgb(123 214 255 / 0.1);
+  --glass-cast: rgb(66 35 149 / 0.14);
+  --glass-lift: 0 1px 2px rgb(39 19 86 / 0.04), 0 14px 32px -22px rgb(66 35 149 / 0.26);
+  --glass-lens: linear-gradient(180deg, #f6f2ff, #ebe3ff);
+  --glass-lens-shadow: inset 0 1px 0 #ffffff, inset 0 0 0 1px rgb(104 56 239 / 0.13), 0 4px 10px -6px rgb(81 38 199 / 0.35);
+
+  --panel-border: var(--glass-line);
+  --panel-shadow: var(--glass-lift);
+
+  --tray-edge: #dcd9ea;
+  --tray-fill: #eeecf6;
+  --tray-well: inset 0 1px 2px rgb(33 26 53 / 0.08);
+  --tray-on: #ffffff;
+  --tray-on-rim: rgb(81 38 199 / 0.1);
+  --tray-on-shadow: 0 1px 2px rgb(39 19 86 / 0.1), 0 4px 10px -5px rgb(66 35 149 / 0.32);
+
+  --primary-shadow: inset 0 1px 0 rgb(255 255 255 / 0.34), inset 0 -1px 0 rgb(49 18 137 / 0.28), 0 1px 2px rgb(49 18 137 / 0.16), 0 6px 14px -7px rgb(104 56 239 / 0.62);
+}
+
+:root.dark:has([data-app-text][data-operator]) {
+  --surface-primary: #15131f;
+  --surface-secondary: #1d1b2a;
+  --surface-tertiary: #262338;
+  --card: #15131f;
+  --popover: #1b1928;
+  --muted: #1d1b2a;
+  --secondary: #2c2150;
+  --secondary-foreground: #dacbff;
+  --accent: #2c2150;
+  --accent-foreground: #dacbff;
+  --color-ink-900: #15131f;
+  --color-ink-850: #1b1928;
+  --color-ink-800: #211e30;
+  --color-ink-700: #2a273b;
+  /* 600 and 700 are text and marks here, never a fill under white. */
+  --color-brand-600: #a88dff;
+  --color-brand-700: #b39eff;
+  --color-brand-950: #2c2150;
+
+  --strong: #f6f4ff;
+  --fg-heading: #f6f4ff;
+  --fg-primary: #e2dfee;
+  --fg-secondary: #b6b0c6;
+  --fg-tertiary: #a29cb4;
+  --foreground: #d6d2e2;
+  --card-foreground: #f6f4ff;
+  --popover-foreground: #f6f4ff;
+  --muted-foreground: #b6b0c6;
+  --color-silver: #b6b0c6;
+  --color-dim: #a29cb4;
+  --placeholder: #9a94ad;
+  --sidebar-foreground: #c6c1d5;
+
+  --state-hover: rgb(255 255 255 / 0.05);
+  --state-active: rgb(255 255 255 / 0.09);
+  --state-selected: #362760;
+  --state-selected-ink: #dacbff;
+  --brand-soft: #2f2355;
+  --brand-subtle: #211a38;
+
+  --line-subtle: #262335;
+  --line-default: #2f2b40;
+  --line-strong: #4a4560;
+  --line-field: #716e86;
+  --border: var(--line-default);
+  --hairline: var(--line-subtle);
+  --sidebar-border: var(--line-default);
+  --control-border: #474259;
+  --field-bg: #0f0d18;
+  --field-border: var(--line-field);
+  --field-border-hover: #8f8ba6;
+  --mark-border: var(--line-field);
+  --input: var(--line-field);
+
+  --glass-rim: rgb(255 255 255 / 0.09);
+  --glass-line: #373249;
+  --glass-fill: rgb(24 22 37 / 0.91);
+  --glass-solid: #181625;
+  --glass-bloom: rgb(133 84 255 / 0.2);
+  --glass-sky: rgb(85 201 255 / 0.06);
+  --glass-cast: rgb(0 0 0 / 0.5);
+  --glass-lift: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 14px 32px -20px rgb(0 0 0 / 0.7);
+  --glass-lens: linear-gradient(180deg, #3f2e70, #332459);
+  --glass-lens-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), inset 0 0 0 1px rgb(178 150 255 / 0.16), 0 5px 12px -7px rgb(0 0 0 / 0.7);
+
+  --panel-border: var(--glass-line);
+  --panel-shadow: var(--glass-lift);
+  --raised-border: #3b364e;
+  --raised-shadow: var(--elevation-xl);
+  --overlay-shadow: var(--elevation-xl);
+
+  --tray-edge: #322e44;
+  --tray-fill: #0f0d18;
+  --tray-well: inset 0 1px 2px rgb(0 0 0 / 0.5);
+  --tray-on: #302a48;
+  --tray-on-rim: rgb(255 255 255 / 0.1);
+  --tray-on-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 3px 8px -4px rgb(0 0 0 / 0.8);
+
+  --primary-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), inset 0 -1px 0 rgb(30 8 95 / 0.4), 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px -7px rgb(122 77 247 / 0.7);
+}
+
+/* On a phone the ordinary control is a 44px target and a dense one 36px. A saved compact density keeps its own sizes. */
+@media (max-width: 40rem) {
+  :root:has([data-app-text][data-operator]) {
+    --spacing-control-md: 2.75rem;
+    --spacing-control-sm: 2.25rem;
+  }
+}
+
+/* Written for each theme so it outranks the theme's own fill above. */
+@media (prefers-reduced-transparency: reduce) {
+  :root:not(.dark):has([data-app-text][data-operator]),
+  :root.dark:has([data-app-text][data-operator]) {
+    --glass-fill: var(--glass-solid);
+    --glass-blur: 0px;
+  }
+}
+
+@layer components {
+  /* The page's light: one violet bloom at the upper right and a faint cool reflection at the left, both gone within the
+     first screen. It never repeats, and a tool that fills the screen (the workflow canvas) has none. */
+  .glass-canvas {
+    --glass-left: 0px;
+    background-color: var(--background);
+    background-image:
+      radial-gradient(ellipse min(44rem, 110vw) 24rem at calc(100% - 9rem) -3rem, var(--glass-bloom), transparent 72%),
+      radial-gradient(ellipse min(24rem, 50vw) 28rem at var(--glass-left) 8rem, var(--glass-sky), transparent 74%);
+    background-repeat: no-repeat;
+  }
+  @media (min-width: 64rem) {
+    .glass-canvas {
+      --glass-left: var(--app-sidebar-width);
+    }
+  }
+  .glass-canvas:has([data-page="full"]) {
+    background-image: none;
+  }
+
+  /* The sidebar and its phone drawer. Nothing scrolls behind either, so neither blurs. */
+  .glass-nav {
+    border-color: var(--glass-line);
+    background-color: var(--glass-fill);
+    background-image: linear-gradient(168deg, var(--glass-bloom), transparent 13rem);
+    background-repeat: no-repeat;
+    box-shadow: inset -1px 0 0 color-mix(in srgb, var(--glass-rim) 60%, transparent), 6px 0 24px -12px var(--glass-cast);
+  }
+  .glass-nav-solid {
+    background-image: linear-gradient(168deg, var(--glass-bloom), transparent 13rem);
+    background-repeat: no-repeat;
+  }
+
+  /* The sticky header: the one surface with content passing behind it, so the one that really blurs. */
+  .glass-bar {
+    border-color: var(--glass-line);
+    background-color: var(--glass-solid);
+    box-shadow: 0 6px 20px -12px var(--glass-cast);
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass-bar {
+      background-color: var(--glass-fill);
+      -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.3);
+      backdrop-filter: blur(var(--glass-blur)) saturate(1.3);
+    }
+  }
+
+  /* The selected place in the navigation. */
+  .glass-lens {
+    background-image: var(--glass-lens);
+    box-shadow: var(--glass-lens-shadow);
+  }
+
+  /* Header links and the team console's pill. A border stays, so forced colours still draw an edge. */
+  .glass-control {
+    border: 1px solid var(--glass-line);
+    border-radius: 999px;
+    background-color: var(--glass-solid);
+    box-shadow: inset 0 1px 0 var(--glass-rim), 0 1px 2px rgb(39 19 86 / 0.05), 0 5px 12px -9px rgb(66 35 149 / 0.4);
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard);
+  }
+  .glass-control:hover,
+  .glass-control[aria-expanded="true"] {
+    border-color: color-mix(in srgb, var(--brand) 38%, var(--glass-line));
+    background-color: color-mix(in srgb, var(--brand) 5%, var(--glass-solid));
+  }
+
+  /* Home's greeting: the one feature surface. */
+  .glass-hero {
+    border: 1px solid var(--glass-line);
+    border-radius: calc(var(--radius) * 2.4);
+    background-color: var(--glass-solid);
+    background-image:
+      radial-gradient(ellipse 15rem 9rem at calc(100% - 5rem) 118%, var(--glass-sky), transparent 78%),
+      radial-gradient(ellipse 24rem 13rem at 100% -12%, var(--glass-bloom), transparent 78%),
+      linear-gradient(100deg, transparent 38%, color-mix(in srgb, var(--state-selected) 62%, transparent));
+    box-shadow: inset 0 1px 0 var(--glass-rim), var(--glass-lift);
+  }
+
+  /* Home's own switch, Today or Performance, is the one tray whose choice is inked violet; every other tray stays quiet. */
+  [data-tray="lead"] {
+    --tray-on-ink: var(--state-selected-ink);
+  }
+
+  /* The main action. The paint is an image over the variant's own flat violet, so the flat fill is what is left when an
+     image is not drawn; the reflection, edge and halo are --primary-shadow, which the variant's shadow utility reads
+     and composes with its focus ring. */
+  :root:has([data-operator]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient) {
+    background-image: var(--primary-paint);
+  }
+  :root:has([data-operator]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient):hover {
+    background-image: var(--primary-paint-hover);
+  }
+  :root:has([data-operator]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient):is(:active, [data-pressed]) {
+    --primary-shadow: inset 0 2px 4px rgb(30 8 95 / 0.45);
+    background-image: var(--primary-paint-pressed);
+  }
+  :root:has([data-operator]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient):disabled {
+    --primary-shadow: 0 0 #0000;
+  }
+  :root:has([data-operator]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient)[aria-disabled="true"]:not(:disabled) {
+    background-image: none;
+    opacity: 0.55;
+  }
+
+  @media (forced-colors: active) {
+    .glass-canvas,
+    .glass-nav,
+    .glass-nav-solid,
+    .glass-hero,
+    .glass-lens,
+    :root:has([data-operator]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient) {
+      background-image: none;
+    }
+    .glass-lens,
+    :root:has([data-operator]) .ui-tray-on {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
+}

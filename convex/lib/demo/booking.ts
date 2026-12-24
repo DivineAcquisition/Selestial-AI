@@ -12,6 +12,7 @@
  *     check them against a real booking before launch (docs/sales/demo-confirmed.md, "Before launch").
  */
 import { sha256 } from "../agreements/hash";
+import { readAnswers, type FormAnswers } from "./answers";
 
 /** The Cal.com instance the calendar is on (src/lib/marketing/content.ts BOOK_CALL_CAL.origin). */
 export const CAL_ORIGIN = "https://app.cal.com";
@@ -36,16 +37,14 @@ export const DEMO_FOCUS_WORDS: Record<DemoFocus, string> = {
 
 const loose = (text: string) => text.toLowerCase().replace(/[^a-z]/g, "");
 
-/** An answer already given on the booking form, when one of its responses is exactly one of the options. */
+/** One of the call-preparation page's own five options, word for word (or its code). */
+export function focusOption(value: string): DemoFocus | null {
+  return DEMO_FOCUS.find((code) => loose(code) === loose(value) || loose(DEMO_FOCUS_WORDS[code]) === loose(value)) ?? null;
+}
+
+/** What the person most wants help with, from the booking form's answers (convex/lib/demo/answers.ts). */
 export function focusFromResponses(responses: unknown): DemoFocus | null {
-  if (!responses || typeof responses !== "object") return null;
-  for (const raw of Object.values(responses as Record<string, unknown>)) {
-    const value = typeof raw === "string" ? raw : raw && typeof raw === "object" && typeof (raw as { value?: unknown }).value === "string" ? (raw as { value: string }).value : null;
-    if (!value) continue;
-    const found = DEMO_FOCUS.find((code) => loose(code) === loose(value) || loose(DEMO_FOCUS_WORDS[code]) === loose(value));
-    if (found) return found;
-  }
-  return null;
+  return readAnswers({ responses }, focusOption).focus;
 }
 
 // ── Keys ─────────────────────────────────────────────────────────────────────────────────────────
@@ -84,7 +83,7 @@ export async function signCalForTests(secret: string, body: string): Promise<str
 export type CalEvent = {
   /** Unique per delivery as far as Cal.com's payload allows: the trigger, the booking and Cal.com's timestamp. */
   key: string;
-  trigger: "created" | "requested" | "rescheduled" | "cancelled" | "rejected";
+  trigger: "created" | "requested" | "rescheduled" | "cancelled" | "rejected" | "updated";
   uid: string;
   rescheduleUid: string | null;
   title: string | null;
@@ -97,7 +96,20 @@ export type CalEvent = {
   attendeeName: string | null;
   attendeeEmail: string | null;
   focus: DemoFocus | null;
+  /** When Cal.com says it happened, for deliveries that arrive out of order. */
+  occurredAt: number | null;
+  /** Which event type and host the booking is for: what the follow-up's server allowlist reads. */
+  eventTypeId: number | null;
+  organizer: { id: number | null; username: string | null; email: string | null };
+  /** People invited besides the person who booked. Counted only: nothing is sent to them. */
+  otherAttendees: number;
+  answers: FormAnswers;
+  /** The campaign parameters the embed handed Cal.com as booking metadata (src/components/campaign/cal-widget.tsx). */
+  utm: Record<string, string>;
 };
+
+/** The embed's own tracking keys, and nothing else from a booking's metadata. */
+const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_content", "utm_term", "placement"] as const;
 
 const TRIGGERS: Record<string, CalEvent["trigger"]> = {
   BOOKING_CREATED: "created",
@@ -105,6 +117,8 @@ const TRIGGERS: Record<string, CalEvent["trigger"]> = {
   BOOKING_RESCHEDULED: "rescheduled",
   BOOKING_CANCELLED: "cancelled",
   BOOKING_REJECTED: "rejected",
+  // The host (or Cal.com) changed the meeting's place: the join link is refreshed, nothing else.
+  BOOKING_LOCATION_UPDATED: "updated",
 };
 
 const str = (value: unknown, max = 300): string | null => (typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null);
@@ -155,6 +169,8 @@ export function parseCalEvent(body: string): CalEvent | null {
   const attendee = attendees[0] ?? {};
   const metadata = (p.metadata ?? {}) as Record<string, unknown>;
   const location = str(p.location, 300);
+  const answers = readAnswers({ responses: p.responses, userFieldsResponses: p.userFieldsResponses, customInputs: p.customInputs }, focusOption);
+  const whole = (value: unknown) => (typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null);
   return {
     key: `${String(parsed.triggerEvent)}:${uid}:${str(parsed.createdAt, 60) ?? ""}`.slice(0, 220),
     trigger,
@@ -166,10 +182,16 @@ export function parseCalEvent(body: string): CalEvent | null {
     timeZone: str(attendee.timeZone, 80) ?? str(organizer.timeZone, 80),
     hostName: str(organizer.name, 120),
     location: locationWords(location),
-    meetingUrl: httpUrl(metadata.videoCallUrl) ?? httpUrl(location),
+    meetingUrl: httpUrl(metadata.videoCallUrl) ?? httpUrl(location) ?? httpUrl((p.videoCallData as { url?: unknown } | null | undefined)?.url),
     attendeeName: str(attendee.name, 120),
     attendeeEmail: str(attendee.email, 200),
-    focus: focusFromResponses(p.responses),
+    focus: answers.focus,
+    occurredAt: time(parsed.createdAt),
+    eventTypeId: whole(p.eventTypeId),
+    organizer: { id: whole(organizer.id), username: str(organizer.username, 80), email: str(organizer.email, 200)?.toLowerCase() ?? null },
+    otherAttendees: Math.max(0, attendees.length - 1),
+    answers,
+    utm: Object.fromEntries(UTM_KEYS.flatMap((name) => (str(metadata[name], 200) ? [[name, str(metadata[name], 200)!]] : []))),
   };
 }
 

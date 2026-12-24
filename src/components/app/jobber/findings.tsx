@@ -134,7 +134,7 @@ export function FindingsPanel() {
           {shown.map((finding) => (
             <li key={finding.id} className="rounded-2xl border border-border bg-card p-4 sm:p-5">
               <div className="flex items-start gap-3">
-                {finding.agent ? <AgentAvatar agent={AGENT[finding.agent].avatar} size="sm" /> : <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#eee8ff] text-[#5126c7]"><CircleHelp className="size-4" aria-hidden /></span>}
+                {finding.agent ? <AgentAvatar agent={AGENT[finding.agent].avatar} size="sm" /> : <span className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground"><CircleHelp className="size-4" aria-hidden /></span>}
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-medium text-muted-foreground">
                     {finding.agent ? AGENT[finding.agent].name : "For you"} · {NEEDS[finding.needs]}
@@ -143,7 +143,7 @@ export function FindingsPanel() {
                   <p className="mt-1 text-sm text-muted-foreground">{finding.why}</p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     <div>
-                      <p className="text-xs font-semibold text-[#5126c7]">What the records show</p>
+                      <p className="text-xs font-semibold text-brand-300">What the records show</p>
                       <ul className="mt-1 grid gap-0.5 text-sm text-strong">
                         {finding.evidence.map((line) => (
                           <li key={line}>{line}</li>
@@ -173,7 +173,7 @@ export function FindingsPanel() {
                   <ActionLine action={finding.action} offers={actions?.offers} canPrepare={actions?.canPrepare ?? false} findingKey={`${finding.kind}:${finding.records[0]?.jobberId ?? ""}`} onError={setError} />
                   <div className="mt-4 flex flex-wrap items-center gap-2">
                     {finding.next.href ? (
-                      <Link href={finding.next.href} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-500 px-3 text-xs font-semibold text-white shadow-sm hover:bg-[#5126c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+                      <Link href={finding.next.href} className="inline-flex h-8 items-center gap-1.5 ui-btn-primary rounded-lg bg-brand-500 px-3 text-xs font-semibold text-white shadow-[var(--primary-shadow,0_1px_2px_rgba(33,26,53,0.12))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
                         {finding.next.words}
                         <ArrowRight className="size-3.5" aria-hidden />
                       </Link>

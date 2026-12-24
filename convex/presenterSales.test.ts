@@ -86,7 +86,7 @@ describe("the Sales scenario", () => {
     expect(hers.some((row) => row.direction === "outbound" && row.body.includes("/c/quote/") && row.body.includes("$330.00"))).toBe(true);
     expect(hers.some((row) => row.direction === "outbound" && /booked/i.test(row.body))).toBe(true);
     expect(outbox.some((row) => row.direction === "outbound" && row.body.includes("/c/offer/"))).toBe(true);
-    for (const row of outbox) expect(row.body).not.toMatch(/https:\/\/(app\.|link\.)?selestial\.io/);
+    for (const row of outbox) expect(row.body).not.toMatch(/https:\/\/(app\.|link\.)?selestial\.io(?!\/(privacy|terms)\b)/);
     await t.run(async (ctx) => {
       const messages = (await ctx.db.query("messages").collect()).filter((row) => row.companyId === made.companyId);
       expect(messages.filter((row) => row.status === "delivered")).toEqual([]);

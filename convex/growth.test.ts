@@ -13,7 +13,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, person, refusal, start, type T } from "../tests/harness";
+import { company, person, refusal, start, type T, readyForGrowthEmail } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { checkSend } from "./lib/growth/outbound";
@@ -29,6 +29,7 @@ const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
 
 async function staffMember(t: T, who: { subject: string; email: string; name: string }, role: "admin" | "growth") {
   await t.run((ctx) => ctx.db.insert("staff", { userId: who.subject, email: who.email, name: who.name, role, status: "active", addedAt: Date.now(), addedBy: "console", capabilities: [] }));
+  await readyForGrowthEmail(t);
   return t.withIdentity(person(who.subject, { email: who.email, name: who.name }));
 }
 

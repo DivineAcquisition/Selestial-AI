@@ -580,6 +580,80 @@ export const effectiveAccess = {
 const DAY_MS = 86_400_000;
 const RENEWS = Date.UTC(2027, 0, 3, 15, 0);
 const card = { status: "valid", details: { brand: "visa", last4: "4242", expMonth: 8, expYear: 2029 } };
+/**
+ * The Buy AI credits checkout at each point a purchase can be in (components/app/billing/checkout). A made-up company
+ * and the synthetic test card Visa 4242; amounts are the approved $50 pack, as a test fixture only.
+ */
+const topUpPreview = { currency: "usd", dueNowCents: 5_000, nextCycleCents: null, nextCycleAt: null, effectiveAt: null, activates: "on_payment", lines: [{ label: "1,000 Selestial Credits", cents: 5_000 }], lostAgents: [], lostFeatures: [], subtotalCents: 5_000, taxCents: 0 };
+const packs = [
+  { credits: 185, priceCents: 1_000, bonusPercent: 10 },
+  { credits: 480, priceCents: 2_500, bonusPercent: 15 },
+  { credits: 1_000, priceCents: 5_000, bonusPercent: 20 },
+  { credits: 2_090, priceCents: 10_000, bonusPercent: 25 },
+];
+function creditCheckout(stage: string, state: string, extra: Record<string, unknown> = {}, view: Record<string, unknown> = {}) {
+  return {
+    "billing:intent": {
+      id: "intent_topup",
+      kind: "top_up",
+      planId: null,
+      quantity: 1000,
+      stage,
+      preview: topUpPreview,
+      url: null,
+      problem: null,
+      offer: null,
+      trialDays: null,
+      promo: null,
+      terms: null,
+      change: null,
+      card,
+      payInvoiceId: null,
+      form: null,
+      ...extra,
+      checkout: {
+        state,
+        origin: "usage",
+        companyName: "Brightside Cleaning",
+        env: "sandbox",
+        reference: "SEL-7Q2K9XWA",
+        createdAt: NOW - 60_000,
+        sinceMs: 60_000,
+        paidAt: null,
+        fulfilledAt: null,
+        automatic: false,
+        reconciling: false,
+        paidWith: { brand: "visa", last4: "4242" },
+        methodKey: "visa:4242",
+        taxConfirmed: true,
+        formAvailable: false,
+        invoice: null,
+        credits: { available: 240, included: 240, purchased: 0, purchasedExpiresAt: null, syncedAt: NOW - 30_000 },
+        messagingRemaining: null,
+        packs,
+        autoReload: { enabled: false, credits: null, belowCredits: null },
+        ...view,
+      },
+    },
+    "billing:openPurchases": [],
+    "earlyOffer:mine": { kind: "none" },
+  };
+}
+export const checkoutScreens = {
+  "checkout-ready": creditCheckout("awaiting_confirmation", "ready"),
+  "checkout-preparing": creditCheckout("previewing", "preparing", { preview: null }),
+  "checkout-no-card": creditCheckout("awaiting_confirmation", "ready", { card: { status: "none", details: null } }, { methodKey: "none" }),
+  "checkout-processing": creditCheckout("submitting", "submitting"),
+  "checkout-bank": creditCheckout("payment_needed", "bank_action", { url: "https://invoice.stripe.test/confirm", problem: "Your bank asked you to approve this payment." }),
+  "checkout-checking": creditCheckout("submitting", "checking", { problem: "We couldn’t confirm this with billing yet, so we don’t know whether it went through. We’re checking again, and you won’t be charged twice for it." }),
+  "checkout-paid": creditCheckout("done", "paid_pending", {}, { paidAt: NOW - 20_000 }),
+  "checkout-done": creditCheckout("done", "fulfilled", {}, { paidAt: NOW - 20_000, fulfilledAt: NOW - 5_000, invoice: { stripeId: "in_test_redacted", url: "https://invoice.stripe.test/credits", cents: 5_000, currency: "usd", status: "paid" }, credits: { available: 1_240, included: 240, purchased: 1_000, purchasedExpiresAt: null, syncedAt: NOW - 5_000 } }),
+  "checkout-failed": creditCheckout("failed", "failed", { problem: "Your card was declined. Nothing was charged." }),
+  // No card on file, with Stripe's embedded form for Autumn's Checkout Session switched on (sandbox only).
+  "checkout-form-choice": creditCheckout("awaiting_confirmation", "ready", { card: { status: "none", details: null } }, { methodKey: "none", formAvailable: true, paidWith: null }),
+  "checkout-form": creditCheckout("payment_needed", "pay_form", { card: { status: "none", details: null }, form: { clientSecret: "cs_test_redacted_secret_redacted", publishableKey: "pk_test_redacted", submitted: false } }, { methodKey: "none", formAvailable: true, paidWith: null }),
+};
+
 export const planChangeScreens = {
   "plan-team": {
     "subscriptions:teamOnPlan": {
@@ -613,10 +687,13 @@ export const planChangeScreens = {
       change: { fromName: "Launch", fromMonthlyCents: 14_900, toName: "Operate", toMonthlyCents: 34_900, gains: [{ agent: "retention", name: "Retention" }, { agent: "marketing", name: "Marketing" }, { agent: "customer-care", name: "Care" }] },
       card,
       payInvoiceId: null,
+      checkout: { hosted: null },
     },
     "earlyOffer:mine": { kind: "none" },
     "billing:planChangeEffects": null,
   },
+  // The same purchase as checkout-ready, reached through the plan page's IntentDialog (it hands credit purchases to the checkout).
+  "plan-topup": creditCheckout("awaiting_confirmation", "ready"),
   "plan-downgrade": {
     "billing:intent": {
       id: "intent_downgrade",
@@ -634,6 +711,9 @@ export const planChangeScreens = {
       change: { fromName: "Operate", fromMonthlyCents: 34_900, toName: "Launch", toMonthlyCents: 14_900, gains: [] },
       card,
       payInvoiceId: null,
+      atRenewal: true,
+      renewsAt: RENEWS,
+      checkout: { hosted: null, planActive: false },
     },
     "earlyOffer:mine": { kind: "none" },
     "billing:planChangeEffects": {
@@ -648,6 +728,66 @@ export const planChangeScreens = {
     },
   },
 } as const;
+
+/**
+ * Purchases paid on the provider's own page (components/app/billing/checkout/hosted.tsx) at each point they can be in:
+ * the same made-up company, amounts and test card as above. "hosted-back-*" is the banner the Owner comes back to.
+ */
+const upgradeIntent = planChangeScreens["plan-upgrade"]["billing:intent"];
+const autumnPage = { kind: "upgrade", page: "autumn_checkout", open: false, closesAt: null, closed: null, completed: false };
+function hostedPlan(stage: string, state: string, extra: Record<string, unknown> = {}, view: Record<string, unknown> = {}) {
+  return {
+    "billing:intent": { ...upgradeIntent, cardCheck: null, cardCheckRequired: true, cardCheckDisclosure: false, form: null, stage, ...extra, checkout: { state, reference: "SEL-7Q2K9XWA", planActive: false, withSupport: false, hosted: autumnPage, ...view } },
+    "earlyOffer:mine": { kind: "none" },
+    "billing:planChangeEffects": null,
+  };
+}
+const PAGE = "https://checkout.useautumn.com/c/co_example";
+function hostedBack(state: string, extra: Record<string, unknown> = {}, top: Record<string, unknown> = {}) {
+  return {
+    "billing:returning": { kind: "plan_change", planId: "operate", planName: "Operate", state: state === "fulfilled" ? "confirmed" : state === "failed" ? "failed" : "confirming", problem: null, sinceMs: 5_000, url: null, ...top, hosted: { ...autumnPage, intentId: "intent_upgrade", state, stage: "done", reference: "SEL-7Q2K9XWA", planActive: false, trialEndsAt: null, invoice: null, quantity: null, withSupport: false, authenticating: false, note: null, ...extra } },
+  };
+}
+export const hostedScreens = {
+  "hosted-review": hostedPlan("awaiting_confirmation", "ready"),
+  "hosted-review-no-card": hostedPlan("awaiting_confirmation", "ready", { card: { status: "none", details: null }, change: { ...upgradeIntent.change, fromName: null, fromMonthlyCents: null }, preview: { ...upgradeIntent.preview, dueNowCents: 34_900, lines: [{ label: "Operate", cents: 34_900 }] } }, { hosted: { ...autumnPage, kind: "first_plan", page: "stripe_checkout" } }),
+  "hosted-card-needed": hostedPlan("card_needed", "card_needed", { card: { status: "none", details: null }, url: "https://checkout.stripe.com/c/setup/cs_test_example", problem: "Add a card to start your plan. We place a $1.00 hold to check it and release it right away. You aren't charged for it." }),
+  "hosted-checking-card": hostedPlan("checking_card", "card_needed", { cardCheck: { status: "pending", strict: false, authExpiresAt: null } }),
+  "hosted-page-open": hostedPlan("payment_needed", "page_open", { url: PAGE }),
+  "hosted-funds-review": { ...hostedPlan("awaiting_confirmation", "ready", { kind: "messaging_top_up", planId: "messaging_top_up", quantity: 750_000, cardCheckRequired: false, change: null, terms: null, preview: { currency: "usd", dueNowCents: 7_500, nextCycleCents: null, nextCycleAt: null, effectiveAt: null, lines: [{ label: "Messaging funds", cents: 7_500 }], lostAgents: [], lostFeatures: [] } }, { hosted: { ...autumnPage, kind: "messaging" } }) },
+  "hosted-back-open": hostedBack("page_open", { stage: "payment_needed", open: true }, { url: PAGE }),
+  "hosted-back-paid": hostedBack("paid_pending"),
+  "hosted-back-support": hostedBack("paid_pending", { withSupport: true }),
+  "hosted-back-done": hostedBack("fulfilled", { planActive: true }),
+  "hosted-back-trial": hostedBack("fulfilled", { planActive: true, trialEndsAt: RENEWS }),
+  "hosted-back-closed": hostedBack("failed", { stage: "failed", closed: "expired", note: "The secure payment page closed before a payment was made. Nothing was charged. Start again whenever you're ready." }),
+  "hosted-back-declined": hostedBack("failed", { stage: "failed", note: "Your card was declined for a $1.00 check, so the plan wasn't started. Nothing was charged. Update your card in Plan & Usage › Billing, then try again." }),
+  "hosted-credits": creditCheckout("awaiting_confirmation", "ready", {}, { hosted: { ...autumnPage, kind: "credits" }, withSupport: false }),
+  "hosted-credits-open": creditCheckout("payment_needed", "page_open", { url: PAGE }, { hosted: { ...autumnPage, kind: "credits", open: true }, withSupport: false }),
+};
+
+/** Moving down: the same review as plan-downgrade once billing shows the change scheduled, and a company at the early-user price. */
+const downgrade = planChangeScreens["plan-downgrade"];
+export const moveDownScreens = {
+  "plan-move-scheduled": { ...downgrade, "billing:intent": { ...downgrade["billing:intent"], stage: "done", checkout: { hosted: null, planActive: true } } },
+  "plan-move-early": { ...downgrade, "billing:planChangeEffects": { ...downgrade["billing:planChangeEffects"], givesUpEarlyPrice: true } },
+};
+/** The plan cards for a company on Operate: Launch and Recruiter each say when the move would happen. */
+export const operateMoves = {
+  catalog: {
+    plans: [
+      { id: "essentials", name: "Launch", monthlyCents: 14_900, summary: "For a smaller team getting established.", onSale: true, details: { credits: 1_500, limits: { office_users: 2, active_cleaners: 5, locations: 1 }, objectives: 3, objectivesBuilt: true, features: ["Client inbox triage"] } },
+      { id: "operate", name: "Operate", monthlyCents: 34_900, summary: "Delegate your daily operations.", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: true, features: ["Client inbox triage", "Creative Studio"] } },
+      { id: "recruiter", name: "Recruiter", monthlyCents: 4_900, summary: "Hiring only, from applications to onboarding.", onSale: false, details: { credits: 500, limits: null, objectives: null, objectivesBuilt: true, features: [] } },
+    ],
+    features: [
+      { feature: "client_triage", name: "Client inbox triage", built: true, expandOnly: false, here: true },
+      { feature: "creative_studio", name: "Creative Studio", built: true, expandOnly: false, here: true },
+    ],
+  },
+  moves: [{ plan: "essentials", when: "renewal" }, { plan: "recruiter", when: "renewal" }],
+  renewsAt: RENEWS,
+};
 
 /** Answers for the plan-moment screens: credits running low or used up, the Recruiter plan's scope, the waitlist. */
 export const planMoments: Record<string, Record<string, unknown>> = {

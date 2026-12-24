@@ -10,6 +10,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalQuery } from "./_generated/server";
 import { emailLayout, emailText, escapeHtml } from "./lib/email/layout";
+import { PLATFORM, platformClosing } from "./lib/email/platformIdentity";
 import { emailProvider } from "./lib/email/provider";
 import { platformSender } from "./lib/email/senders";
 
@@ -40,7 +41,7 @@ export function noticeCopy(kind: Kind, facts: { name: string; cents?: number; no
     case "rejected":
       return { subject: "Your Selestial Partners application", heading: "Application not approved", lines: [hi, "Thanks for your interest. We're not able to approve this application.", facts.note ?? ""], action: { label: "View details", url: portal("/application") } };
     case "suspended":
-      return { subject: "Your Selestial Partners account is paused", heading: "Account paused", lines: [hi, "Your partner account is paused while our team reviews it. Your earned balance is kept and shown in your portal.", "Reply to this email if you have questions."], action: { label: "Open portal", url: portal("/dashboard") } };
+      return { subject: "Your Selestial Partners account is paused", heading: "Account paused", lines: [hi, "Your partner account is paused while our team reviews it. Your earned balance is kept and shown in your portal.", `Questions? Write to ${PLATFORM.supportEmail}.`], action: { label: "Open portal", url: portal("/dashboard") } };
     case "payout_setup_incomplete":
       return { subject: "Finish your payout setup", heading: "Payout setup needs attention", lines: [hi, "Stripe needs more information before we can send your payouts. Your commissions are still tracked."], action: { label: "Finish setup", url: portal("/payouts") } };
     case "commission_earned":
@@ -99,11 +100,14 @@ export const send = internalAction({
     // Without an occurrence (a call scheduled before it was passed) the key is the payout, commission or partner.
     const subject = args.occurrence ? `${args.partnerId}-${args.occurrence}` : (args.payoutId ?? args.commissionId ?? args.partnerId);
     const key = args.kind === "commission_earned" ? `partner-commission-${facts.dayKey}` : `partner-${args.kind}-${subject}`;
+    // Account and payment notices always go, so they never offer to turn themselves off.
+    const footnote = optional ? "You're receiving this because you're a Selestial Partner. You can turn commission and program news off in your partner settings." : "You're receiving this because you have a Selestial Partners account. Account and payout notices are always sent.";
+    const closing = platformClosing(optional ? [{ label: "Partner settings", url: portal("/settings") }] : []);
     const result = await provider.send({
       to: facts.email,
       subject: copy.subject,
-      html: emailLayout({ preheader: lines[1] ?? copy.heading, heading: copy.heading, bodyHtml: lines.map((l) => `<p style="margin:0 0 14px 0;">${escapeHtml(l)}</p>`).join(""), action: copy.action, footnote: "You're receiving this because you're a Selestial Partner. Manage emails in your partner settings." }),
-      text: emailText({ heading: copy.heading, lines, action: copy.action }),
+      html: emailLayout({ preheader: lines[1] ?? copy.heading, heading: copy.heading, bodyHtml: lines.map((l) => `<p style="margin:0 0 14px 0;">${escapeHtml(l)}</p>`).join(""), action: copy.action, footnote, closing }),
+      text: emailText({ heading: copy.heading, lines, action: copy.action, footnote, closing }),
       idempotencyKey: key,
       from: sender.from,
     });

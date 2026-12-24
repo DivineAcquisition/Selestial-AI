@@ -132,7 +132,7 @@ export function ListInput({
       ) : null}
       {!disabled ? (
         <div ref={box} className="relative">
-          <div className="flex min-h-control-md items-center gap-1 rounded-lg border border-border bg-card pr-1 pl-3 text-sm has-[:focus-visible]:border-[color-mix(in_srgb,var(--sel-accent,var(--brand))_60%,var(--border))] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[color-mix(in_srgb,var(--sel-accent,var(--brand))_55%,transparent)]">
+          <div className="flex min-h-control-md items-center gap-1 rounded-lg border border-[var(--field-edge,var(--border))] bg-card pr-1 pl-3 text-sm has-[:focus-visible]:border-[color-mix(in_srgb,var(--sel-accent,var(--brand))_60%,var(--border))] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[color-mix(in_srgb,var(--sel-accent,var(--brand))_55%,transparent)]">
             <input
               id={inputId}
               role="combobox"

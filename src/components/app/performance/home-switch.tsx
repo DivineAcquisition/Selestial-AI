@@ -15,7 +15,7 @@ export const PERFORMANCE_HREF = "/app/reports";
 export function HomeSwitch({ current, className }: { current: "today" | "performance"; className?: string }) {
   return (
     <nav aria-label="Home view" className={cn("print:hidden", className)}>
-      <ul className={trayGroup}>
+      <ul data-tray="lead" className={trayGroup}>
         {(
           [
             ["today", "Today", TODAY_HREF],

@@ -10,6 +10,7 @@ import { v } from "convex/values";
 import { literals } from "../statuses";
 import { formDefinitionValidator } from "./formDefinition";
 import { reminderPinValidator } from "./reminderRule";
+import { PAY_BASES, ROLE_SHIFTS } from "./roleDefinition";
 
 // ── Lists ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -435,11 +436,48 @@ export const recruiterTables = {
     publicApply: v.optional(v.boolean()),
     /** Set when Dispatch's staffing-gap request led a person to open this. The request itself opens nothing. */
     fromTaskId: v.optional(v.id("tasks")),
+    /**
+     * The workforce document prepared for this role outside the guided setup (recruiterOnboarding.prepareRole),
+     * and the input it was made from: the role's revision, its engagement and the Owner's answers. The same input
+     * never makes a second document.
+     */
+    roleAgreement: v.optional(v.object({ agreementId: v.id("agreements"), inputKey: v.string(), state: v.union(v.literal("ready"), v.literal("needs_info")), preparedAt: v.number() })),
+    /** The key of the role in the company's role list (hiringRoleSets). Absent on roles made anywhere else. */
+    roleKey: v.optional(v.string()),
+    /** The days (0 = Monday) and the part of the day the role works, as the Owner chose them (lib/recruiter/roleDefinition.ts). */
+    schedule: v.optional(v.object({ days: v.array(v.number()), shift: literals(ROLE_SHIFTS) })),
+    /** How pay is worked out, as the Owner chose it. Never an amount: approved pay is `compensation`. */
+    payBasis: v.optional(literals(PAY_BASES)),
     createdBy: v.id("members"),
     createdAt: v.number(),
   })
     .index("by_company_status", ["companyId", "status"])
     .index("by_company_slug", ["companyId", "slug"]),
+
+  /**
+   * The roles a company set up together, each with its own draft application and agreement (convex/recruiterRoles.ts).
+   * One per company. The roles, forms and agreements are the ordinary records; this only remembers which belong
+   * together, so saving the list again updates them instead of making more, and so the Owner is told once.
+   */
+  hiringRoleSets: defineTable({
+    companyId: v.id("companies"),
+    roles: v.array(
+      v.object({
+        key: v.string(),
+        needId: v.id("hiringNeeds"),
+        /** The role's own application draft, until it is published and the role points at it. */
+        formId: v.optional(v.id("applicationForms")),
+        agreementId: v.optional(v.id("agreements")),
+      }),
+    ),
+    /** Counts saves, so an older screen cannot overwrite a newer list. */
+    revision: v.number(),
+    /** The one notice for the roles as they are now: the key it was sent under and the messages it planned. */
+    notice: v.optional(v.object({ key: v.string(), attempt: v.number(), messageIds: v.array(v.id("messages")), at: v.number() })),
+    createdBy: v.id("members"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_company", ["companyId"]),
 
   /**
    * An application form the company built (lib/recruiter/formDefinition.ts). The draft is the working
@@ -524,6 +562,8 @@ export const recruiterTables = {
     invitationApprovalId: v.optional(v.id("approvals")),
     invitedAt: v.optional(v.number()),
     followUpsSent: v.number(),
+    /** Reminders a person skipped for this application (All workflows): never sent, and the next one keeps its own time. */
+    remindersSkipped: v.optional(v.number()),
     /** The reminder times this application was invited under, while a published workflow set them (lib/recruiter/reminderRule.ts). */
     reminderRule: v.optional(reminderPinValidator),
     formStartedAt: v.optional(v.number()),

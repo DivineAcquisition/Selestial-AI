@@ -7,6 +7,7 @@ import { v } from "convex/values";
 
 import { staffMutation, staffQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
+import { promotionalAddressProblem } from "./lib/growth/address";
 import { audit, ensureGrowthSettings, growthSettings } from "./lib/growth/records";
 import { senderStatus } from "./lib/growth/senders";
 import { capabilitiesOf } from "./lib/support/catalog";
@@ -115,6 +116,10 @@ export const saveRules = staffMutation({
     const booking = args.bookingUrl?.trim();
     if (booking && !HTTPS.test(booking)) throw userError("The booking link must start with https://");
     const row = await ensureGrowthSettings(ctx);
+    if (args.channels.email && !row.channels.email && row.automation === "live") {
+      const problem = await promotionalAddressProblem(ctx);
+      if (problem) throw userError(problem);
+    }
     await ctx.db.patch(row._id, { tone: args.tone.trim().slice(0, 400), defaultTimeZone: args.defaultTimeZone, window: { startHour: Math.round(startHour), endHour: Math.round(endHour), days: [...new Set(days.map(Math.round))].sort() }, limits: l, channels: args.channels, aiReplies: args.aiReplies, escalation: args.escalation, bookingUrl: booking || undefined, updatedBy: ctx.staff._id, updatedAt: Date.now() });
     await audit(ctx, ctx.staff._id, "rules_changed", `Window ${startHour}–${endHour}, ${l.maxAutomatedPerContact}/contact, cap ${l.dailyAutomatedCap}/day, AI ${args.aiReplies ? "on" : "off"}, booking ${booking ? "set" : "unset"}`);
     return null;
@@ -128,6 +133,10 @@ export const setAutomation = staffMutation({
   handler: async (ctx, args) => {
     const row = await ensureGrowthSettings(ctx);
     if (args.mode === "live" && args.confirm !== "SEND") throw userError("Type SEND to turn on live sending.");
+    if (args.mode === "live" && row.automation !== "live" && row.channels.email) {
+      const problem = await promotionalAddressProblem(ctx);
+      if (problem) throw userError(problem);
+    }
     await ctx.db.patch(row._id, { automation: args.mode, updatedBy: ctx.staff._id, updatedAt: Date.now() });
     await audit(ctx, ctx.staff._id, "automation_mode", `${row.automation} → ${args.mode}`);
     return null;

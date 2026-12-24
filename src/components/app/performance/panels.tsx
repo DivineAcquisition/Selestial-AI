@@ -115,7 +115,7 @@ export function RankedBars({ rows, total, caption, onOpen, empty }: { rows: Rank
                 <span className="shrink-0 type-support font-semibold tabular-nums text-strong">{row.text}</span>
               </span>
               <span aria-hidden className="mt-1.5 block h-2 rounded-full bg-surface-secondary">
-                <span className={cn("block h-2 rounded-full", row.muted ? "bg-fg-tertiary/50" : "bg-brand-500 dark:bg-brand-600")} style={{ width: `${Math.max(1.5, (row.value / max) * 100)}%` }} />
+                <span className={cn("block h-2 rounded-full", row.muted ? "bg-fg-tertiary/50" : "bg-brand-500")} style={{ width: `${Math.max(1.5, (row.value / max) * 100)}%` }} />
               </span>
             </th>
             <td className="pt-2 pl-3 text-right align-top">
@@ -170,7 +170,7 @@ export function CapacityWeek({ data, onRecords }: { data: CapacityData | undefin
                   <span className="type-meta text-fg-secondary">{dayLabel(d.day)}</span>
                   <span className="min-w-0">
                     <span aria-hidden className="relative block h-2.5 overflow-hidden rounded-full bg-surface-secondary">
-                      <span className="absolute inset-y-0 left-0 rounded-l-full bg-brand-500 dark:bg-brand-600" style={{ width: `${(d.committedMinutes / top) * 100}%` }} />
+                      <span className="absolute inset-y-0 left-0 rounded-l-full bg-brand-500" style={{ width: `${(d.committedMinutes / top) * 100}%` }} />
                       <span className="absolute inset-y-0 bg-[repeating-linear-gradient(135deg,#c95a14_0_2px,transparent_2px_4px)] dark:bg-[repeating-linear-gradient(135deg,#e8762c_0_2px,transparent_2px_4px)]" style={{ left: `calc(${(d.committedMinutes / top) * 100}% + 2px)`, width: `max(0px, calc(${(d.openMinutes / top) * 100}% - 2px))` }} />
                       {d.availableMinutes > 0 && d.availableMinutes < top ? <span className="absolute inset-y-0 w-0.5 bg-fg-secondary" style={{ left: `${(d.availableMinutes / top) * 100}%` }} /> : null}
                     </span>

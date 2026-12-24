@@ -73,6 +73,8 @@ describe("Care's screens", () => {
       const customer = await t.run(async (ctx) => (await ctx.db.query("customers").collect()).find((c) => c.name === name)!);
       return requests.find((r) => r.customerId === customer._id)!._id as Id<"careRequests">;
     };
+    // A person called Priya about the complaint and logged it: kept on the request as a step and in its history.
+    await as.mutation(api.clientCare.logCall, { companyId, requestId: await byName("Priya Nair"), outcome: "reached", minutesAgo: 0, note: "Apologized. Quality is looking into it." });
     const details = {
       reschedule: await as.query(api.clientCare.detail, { companyId, requestId: await byName("Marcus Reed") }),
       complaint: await as.query(api.clientCare.detail, { companyId, requestId: await byName("Priya Nair") }),
@@ -86,6 +88,7 @@ describe("Care's screens", () => {
     expect(details.reschedule.steps.map((st) => st.statusWords)).toContain("Waiting for approval");
     expect(details.partial.steps.find((st) => st.retry)).toBeTruthy();
     expect(details.answered.request.status).toBe("resolved");
+    expect(details.complaint.steps.find((st) => st.kind === "call")).toMatchObject({ status: "done", permission: "Logged by a person" });
     expect(followUps.some((row) => row.mode === "approval")).toBe(true);
     expect(setup.permissions.find((p) => p.key === "care.answer_question")?.level).toBe("execute");
     expect(setup.permissions.find((p) => p.key === "care.reschedule_visit")?.level).toBe("propose");

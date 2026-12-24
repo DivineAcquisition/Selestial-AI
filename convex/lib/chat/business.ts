@@ -143,6 +143,16 @@ export async function conversationFocus(ctx: QueryCtx, conversation: Doc<"conver
     );
     if (campaign && campaign.companyId === conversation.companyId) lines.push(`- This chat sits beside the campaign "${clip(campaign.name, 80)}" (campaign id ${campaign._id}, tracking code ${campaign.trackingCode}). The person sees its stages next to this chat; they update as drafts finish.`);
   }
+  if (conversation.origin?.kind === "workflow") {
+    const workflow = conversation.origin.workflowId ? await ctx.db.get(conversation.origin.workflowId) : null;
+    if (workflow && workflow.companyId === conversation.companyId && workflow.state !== "deleted") {
+      lines.push(
+        `- This chat sits beside the workflow "${clip(workflow.name, 80)}" (workflow id ${workflow._id}, version ${workflow.draftVersion} now). The person sees its canvas next to this chat, and it changes as you change it. "It", "this" and "the workflow" mean this one: read it with read_custom_workflow, then make the change with build_workflow, giving that id. Keep answers short, because they can see the result.`,
+      );
+    } else if (!conversation.origin.workflowId) {
+      lines.push("- It began on the Workflows page, where the person asked for a new workflow. Build it with build_workflow as soon as you know enough, without giving a workflow: it opens on the canvas beside this chat. Keep answers short, because they can see the result.");
+    }
+  }
   if (conversation.origin?.kind === "research") lines.push(`- It began in Services › Market research, with the question: "${clip(conversation.origin.question, 500)}". Keep helping with that research unless the person moves on.`);
   const briefs = await ctx.db
     .query("researchBriefs")

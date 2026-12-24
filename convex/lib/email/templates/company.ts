@@ -6,7 +6,7 @@
  * When the same message goes from the company's connected Gmail instead, it isn't templated at all:
  * `conversationEmail` writes it as a person would, in the existing thread.
  */
-import { action, amounts, checklist, escapeHtml, facts, FONT, lead, oneLine, paragraph, renderEmail, signature, textLink, title, TOKENS, type Block, type Identity } from "../kit";
+import { action, amounts, checklist, escapeHtml, facts, FONT, footerText, lead, oneLine, paragraph, renderEmail, signature, textLink, title, TOKENS, type Block, type Identity } from "../kit";
 import { dayOf, firstName, money, timeOf, when, type Email } from "./shared";
 
 /** The company as its customers know it. Everything here comes from the company's own settings. */
@@ -19,14 +19,17 @@ export type CompanyBrand = {
   phone?: string | null;
   email?: string | null;
   website?: string | null;
+  /** Its own privacy page, when it has a public one. */
+  privacyUrl?: string | null;
 };
 
-function identity(brand: CompanyBrand): Identity {
-  return { kind: "company", name: brand.name, logoUrl: brand.logoUrl, accent: brand.accent, viaSelestial: true, address: brand.address };
+function identity(brand: CompanyBrand, viaSelestial = true): Identity {
+  return { kind: "company", name: brand.name, logoUrl: brand.logoUrl, accent: brand.accent, viaSelestial, address: brand.address, supportEmail: brand.email, privacyUrl: brand.privacyUrl };
 }
 
 function finish(brand: CompanyBrand, input: { subject: string; preheader: string; blocks: Block[]; reason: string; unsubscribeUrl?: string | null }): Email {
-  const { html, text } = renderEmail({ identity: identity(brand), preheader: input.preheader, blocks: input.blocks, footer: { reason: input.reason, unsubscribeUrl: input.unsubscribeUrl } });
+  // These templates sign off with the company's phone and email, so the footer doesn't say them again.
+  const { html, text } = renderEmail({ identity: identity({ ...brand, email: null }), preheader: input.preheader, blocks: input.blocks, footer: { reason: input.reason, unsubscribeUrl: input.unsubscribeUrl } });
   return { subject: oneLine(input.subject), preheader: oneLine(input.preheader), html, text };
 }
 
@@ -211,13 +214,21 @@ function letterParagraph(text: string): Block {
  * frame: its name or logo on top, the words as written, and a footer saying it was sent via Selestial.
  * Nothing is added to what they wrote.
  */
-export function companyLetter(input: { brand: CompanyBrand; text: string; reason: string; preheader?: string; /** The company's own sign-off from its email settings, added after the words. */ signature?: string | null }): { html: string; text: string } {
+export function companyLetter(input: { brand: CompanyBrand; text: string; reason: string; preheader?: string; /** The company's own sign-off from its email settings, added after the words. */ signature?: string | null; /** For marketing email only: the page that stops it. */ unsubscribeUrl?: string | null }): { html: string; text: string } {
   const paragraphs = input.text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
   const signed = input.signature?.trim();
   if (signed && !paragraphs.some((p) => p === signed)) paragraphs.push(signed);
   const first = paragraphs.find((p) => !/https?:\/\//.test(p)) ?? paragraphs[0] ?? "";
-  const { html } = renderEmail({ identity: identity(input.brand), preheader: input.preheader ?? first.slice(0, 140), blocks: paragraphs.map(letterParagraph), footer: { reason: input.reason } });
+  const footer = { reason: input.reason, unsubscribeUrl: input.unsubscribeUrl };
+  const { html } = renderEmail({ identity: identity(input.brand), preheader: input.preheader ?? first.slice(0, 140), blocks: paragraphs.map(letterParagraph), footer });
   // The plain-text version is exactly what they wrote, with the footer.
-  const footer = `${oneLine(input.reason)}\n${oneLine(input.brand.name)} · sent via Selestial${input.brand.address ? ` · ${oneLine(input.brand.address)}` : ""}`;
-  return { html, text: `${paragraphs.join("\n\n")}\n\n—\n\n${footer}\n` };
+  return { html, text: `${paragraphs.join("\n\n")}\n\n—\n\n${footerText(identity(input.brand), footer)}\n` };
+}
+
+/**
+ * The footer marketing email carries when it goes from the company's own Gmail or HighLevel, where nothing is framed:
+ * the same reason, address and way to stop, as plain text after the words. Ordinary mail from those inboxes has none.
+ */
+export function marketingFooterText(input: { brand: CompanyBrand; reason: string; unsubscribeUrl: string }): string {
+  return footerText(identity(input.brand, false), { reason: input.reason, unsubscribeUrl: input.unsubscribeUrl });
 }

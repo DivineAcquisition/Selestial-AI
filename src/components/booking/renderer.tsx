@@ -23,6 +23,7 @@ import { CheckoutStep, ConfirmationStep, DetailsStep } from "./step-finish";
 import { ServiceStep } from "./step-service";
 import { LocationStep, SizeStep } from "./step-start";
 import { resolveTheme } from "./theme";
+import { useStill } from "@/components/still";
 
 export function words(error: unknown): string {
   return messageOf(error, "This booking is unavailable. Check your link or contact the company.");
@@ -145,12 +146,14 @@ export type SurfaceProps = {
   editor?: EditorHooks;
   /** The builder can ask to show a step; `n` changes on every ask, so asking twice works. */
   showStep?: { step: StepId; n: number } | null;
+  /** The step to open on, when it is one of this session's steps. Absent: the first step still to do. */
+  startAt?: StepId;
   className?: string;
 };
 
-export function BookingSurface({ def, company, heroUrl, token, view, actions, preview = false, editor, showStep, className }: SurfaceProps) {
+export function BookingSurface({ def, company, heroUrl, token, view, actions, preview = false, editor, showStep, startAt, className }: SurfaceProps) {
   const steps = useMemo<StepId[]>(() => view?.steps ?? def.steps.map((s) => s.id), [view?.steps, def.steps]);
-  const [step, setStep] = useState<StepId>(() => resumeStep(view, steps));
+  const [step, setStep] = useState<StepId>(() => (startAt && steps.includes(startAt) ? startAt : resumeStep(view, steps)));
   // When the record moves on its own (a payment confirmed by Stripe), the page follows it.
   const [seenStatus, setSeenStatus] = useState(view?.status);
   if (view?.status !== seenStatus) {
@@ -175,6 +178,8 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
   }, [steps, step, go]);
   const back = index > 0 && active !== "confirmation" ? () => go(steps[index - 1]) : null;
   const theme = resolveTheme(def.theme, company);
+  // Inside a still (src/components/still.tsx) the page is drawn without its main landmark.
+  const Main = useStill() ? "div" : "main";
   const value: BookingCtx = { def, company, heroUrl, token, view, actions, step: active, steps, go, next, back, preview };
   const progress = active === "location" && !view ? { index: 1, total: steps.length, label: "Location" } : progressOf(steps, active);
 
@@ -182,7 +187,7 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
     <Ctx.Provider value={value}>
       <div ref={top} className={cn("bk @container flex min-h-full flex-col", className)} style={theme.style}>
         <BookingHeader company={company} progress={progress} header={def.header} />
-        <main className="flex flex-1 flex-col pb-28 @3xl:pb-8" key={active}>
+        <Main className="flex flex-1 flex-col pb-28 @3xl:pb-8" key={active}>
           <div className="bk-rise flex flex-1 flex-col">
             {active === "location" ? <LocationStep /> : null}
             {active === "size" ? <SizeStep /> : null}
@@ -191,7 +196,7 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
             {active === "checkout" ? <CheckoutStep /> : null}
             {active === "confirmation" ? <ConfirmationStep /> : null}
           </div>
-        </main>
+        </Main>
         <BookingFooter company={company} note={def.content.footerNote} clearBar={active !== "confirmation"} />
       </div>
     </Ctx.Provider>

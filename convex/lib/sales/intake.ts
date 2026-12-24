@@ -24,7 +24,7 @@ import type { Channel, PermissionSource } from "../compliance/schema";
 import { recordEvent, type Actor } from "../events";
 import { noteTouch } from "../marketing/records";
 import type { WorkKind } from "../statuses";
-import { quiet } from "./actions";
+import { quiet } from "./quiet";
 import { agentStage, load, SALES, SEGMENT_OF_KIND, setNext, type Opp } from "./agentOpportunity";
 import type { Fact, ServiceKind, Source } from "./agentSchema";
 

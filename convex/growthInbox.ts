@@ -22,7 +22,7 @@ import { checkSend, isAutomated, journeyOf, policyInput, queueMessage, touchConv
 import { decide } from "./lib/growth/policy";
 import { audit, cancelQueued, conversationOf, ensureConversation, growthEvent, growthSettings, pauseEnrollments, setConsent, suppress } from "./lib/growth/records";
 import { growthEmailSender, growthSmsSender, replyAddress, senderStatus } from "./lib/growth/senders";
-import { growthEmail, growthUnsubscribeFor } from "./lib/growth/unsubscribe";
+import { growthEmail, growthReason, growthUnsubscribeFor } from "./lib/growth/unsubscribe";
 import { activity } from "./lib/prospects/records";
 import { capabilitiesOf } from "./lib/support/catalog";
 
@@ -245,7 +245,7 @@ export const resolveUnconfirmed = staffMutation({
 
 // ── Delivery ─────────────────────────────────────────────────────────────────────────────────────
 
-type Claimed = { channel: "sms" | "email"; to: string; body: string; subject: string | null; idempotencyKey: string; attempt: number; from: string; profileId: string | null; replyTo: string | null };
+type Claimed = { channel: "sms" | "email"; to: string; body: string; subject: string | null; idempotencyKey: string; attempt: number; from: string; profileId: string | null; replyTo: string | null; /** Why they got it, for the footer. */ reason: string };
 
 /** Claims a queued message for sending, after checking everything again. Null: it isn't going now. */
 export const claim = internalMutation({
@@ -262,6 +262,11 @@ export const claim = internalMutation({
     };
     if (!p) {
       await settle("blocked", "The record no longer exists");
+      return null;
+    }
+    // Growth email is Selestial's own sales email: without a working way to stop it, it doesn't go.
+    if (m.channel === "email" && !(await growthUnsubscribeFor(m._id))) {
+      await settle("blocked", "Unsubscribe links aren't set up on this deployment (ACTION_LINK_SECRET), so Growth email isn't sent.");
       return null;
     }
     const automated = isAutomated(m.author);
@@ -338,7 +343,7 @@ export const claim = internalMutation({
     }
     const attempt = m.attempts + 1;
     await ctx.db.patch(m._id, { status: "sending", sendingAt: Date.now(), attempts: attempt, checks: verdict.checks, to, from, problem: undefined });
-    return { channel: m.channel, to, body: m.body, subject: m.subject ?? null, idempotencyKey: m.idempotencyKey ?? `growth-${m._id}`, attempt, from, profileId, replyTo };
+    return { channel: m.channel, to, body: m.body, subject: m.subject ?? null, idempotencyKey: m.idempotencyKey ?? `growth-${m._id}`, attempt, from, profileId, replyTo, reason: growthReason(p) };
   },
 });
 
@@ -415,8 +420,12 @@ export const deliver = internalAction({
       // Every Growth email ends with who sent it, Selestial's postal address and how to stop (CAN-SPAM), and
       // carries the one-click Unsubscribe header. The stored message keeps only what the person wrote.
       const optOut = await growthUnsubscribeFor(args.messageId);
-      const mail = growthEmail(claimed.body, optOut?.pageUrl ?? null);
-      const result = await provider.send({ to: claimed.to, from: claimed.from, fromName: "", replyTo: claimed.replyTo ?? "", subject, text: mail.text, html: mail.html, idempotencyKey: claimed.idempotencyKey, attempt: claimed.attempt, ...(optOut && Object.keys(optOut.headers).length ? { headers: optOut.headers } : {}) });
+      if (!optOut) {
+        await ctx.runMutation(internal.growthInbox.settle, { messageId: args.messageId, outcome: "failed", problem: "Unsubscribe links aren't set up on this deployment, so nothing was sent." });
+        return "failed";
+      }
+      const mail = growthEmail(claimed.body, { reason: claimed.reason, pageUrl: optOut.pageUrl });
+      const result = await provider.send({ to: claimed.to, from: claimed.from, fromName: "", replyTo: claimed.replyTo ?? "", subject, text: mail.text, html: mail.html, idempotencyKey: claimed.idempotencyKey, attempt: claimed.attempt, ...(Object.keys(optOut.headers).length ? { headers: optOut.headers } : {}) });
       if (result.ok) {
         await ctx.runMutation(internal.growthInbox.settle, { messageId: args.messageId, outcome: result.delivered ? "delivered" : "sent", provider: provider.name, providerMessageId: result.providerMessageId });
         return "sent";

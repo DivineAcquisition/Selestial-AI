@@ -182,7 +182,7 @@ describe("the Dispatch scenario", () => {
     const outbox = await as.query(api.presenter.outbox, {});
     expect(outbox.some((row) => row.direction === "outbound" && row.body.includes("cover needed"))).toBe(true);
     // Every simulated text carries a demo address, never the live site.
-    for (const row of outbox) expect(row.body).not.toMatch(/https:\/\/(app\.|link\.)?selestial\.io/);
+    for (const row of outbox) expect(row.body).not.toMatch(/https:\/\/(app\.|link\.)?selestial\.io(?!\/(privacy|terms)\b)/);
     // Advancing a finished scenario changes nothing.
     expect(await as.action(api.presenter.advance, { scenario: "dispatch" })).toMatchObject({ moved: false, done: true });
     void internal;

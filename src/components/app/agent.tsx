@@ -11,13 +11,13 @@ export type AgentId = "sales" | "recruiter" | "dispatch" | "retention" | "qualit
 export const AGENT_NAME: Record<AgentId, string> = { sales: "Sales", recruiter: "Recruiter", dispatch: "Dispatch", retention: "Retention", quality: "Quality", "customer-care": "Care", marketing: "Marketing", prospector: "Prospector" };
 
 /** How an agent's state is said and shown. "Active" is never one of them: the state says what is actually happening. */
-export const STATE: Record<AgentState, { label: string; dot: string; pulse: boolean; icon: LucideIcon | null }> = {
-  working: { label: "Working", dot: "bg-success", pulse: true, icon: LightningIcon },
-  waiting: { label: "Waiting on a response", dot: "bg-info", pulse: false, icon: Hourglass },
-  needs_you: { label: "Needs your decision", dot: "bg-warning", pulse: true, icon: Hand },
-  paused: { label: "Paused", dot: "bg-muted-foreground", pulse: false, icon: PauseCircleIcon },
-  clear: { label: "Nothing open", dot: "bg-success/50", pulse: false, icon: CheckCircle2 },
-  not_built: { label: "Not built yet", dot: "bg-border", pulse: false, icon: null },
+export const STATE: Record<AgentState, { label: string; dot: string; icon: LucideIcon | null }> = {
+  working: { label: "Working", dot: "bg-success", icon: LightningIcon },
+  waiting: { label: "Waiting on a response", dot: "bg-info", icon: Hourglass },
+  needs_you: { label: "Needs your decision", dot: "bg-warning", icon: Hand },
+  paused: { label: "Paused", dot: "bg-muted-foreground", icon: PauseCircleIcon },
+  clear: { label: "Nothing open", dot: "bg-success/50", icon: CheckCircle2 },
+  not_built: { label: "Not built yet", dot: "bg-border", icon: null },
 };
 
 const PIXELS = { xs: 20, sm: 28, md: 36, lg: 44 } as const;
@@ -31,8 +31,8 @@ export function agentPortrait(agent: string): string {
 }
 
 /**
- * An agent's face with a dot for its state. The dot breathes only while the agent is acting or waiting on
- * you. Decorative: the agent's name is always written beside it. An agent not built yet is shown faded.
+ * An agent's face with a dot for its state. The dot is still: its colour repeats what
+ * the words beside it say, and a page of agents never pulses. Decorative: the agent's name is always written beside it. An agent not built yet is shown faded.
  */
 export function AgentAvatar({ agent, state, size = "md" }: { agent: AgentId | NavAgentId; state?: AgentState; size?: keyof typeof PIXELS }) {
   const look = state ? STATE[state] : null;
@@ -47,7 +47,7 @@ export function AgentAvatar({ agent, state, size = "md" }: { agent: AgentId | Na
         className={cn("size-full rounded-full object-cover ring-1", state === "not_built" ? "opacity-50 grayscale ring-border" : "ring-brand-500/30")}
       />
       {look && state !== "not_built" ? (
-        <span className={cn("absolute -right-0.5 -top-0.5 rounded-full border-2 border-background", size === "xs" ? "size-2" : "size-2.5", look.dot, look.pulse && "live-pulse")} />
+        <span className={cn("absolute -right-0.5 -top-0.5 rounded-full border-2 border-background", size === "xs" ? "size-2" : "size-2.5", look.dot)} />
       ) : null}
     </span>
   );

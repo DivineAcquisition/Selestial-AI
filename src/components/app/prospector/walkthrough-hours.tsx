@@ -74,7 +74,7 @@ function HoursForm({ data }: { data: Data }) {
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Who goes to walkthroughs" hint="Their Calendar events and walkthroughs are kept clear.">
-              <select className="h-10 rounded-lg border border-border bg-background px-3 text-sm" value={form.memberId} onChange={(e) => setForm({ ...form, memberId: e.target.value as Id<"members"> })}>
+              <select className="h-10 rounded-lg border border-field bg-(--field-bg) px-3 text-sm" value={form.memberId} onChange={(e) => setForm({ ...form, memberId: e.target.value as Id<"members"> })}>
                 {data.members.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
@@ -109,9 +109,9 @@ function HoursForm({ data }: { data: Data }) {
                 </label>
                 {hours ? (
                   <div className="flex items-center gap-2 text-sm">
-                    <input aria-label={`${day} from`} type="time" step={900} className="h-9 rounded-lg border border-border bg-background px-2" value={toTime(hours.start)} onChange={(e) => setDay(weekday, { ...hours, start: fromTime(e.target.value) })} />
+                    <input aria-label={`${day} from`} type="time" step={900} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2" value={toTime(hours.start)} onChange={(e) => setDay(weekday, { ...hours, start: fromTime(e.target.value) })} />
                     <span className="text-muted-foreground">to</span>
-                    <input aria-label={`${day} until`} type="time" step={900} className="h-9 rounded-lg border border-border bg-background px-2" value={toTime(hours.end)} onChange={(e) => setDay(weekday, { ...hours, end: fromTime(e.target.value) })} />
+                    <input aria-label={`${day} until`} type="time" step={900} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2" value={toTime(hours.end)} onChange={(e) => setDay(weekday, { ...hours, end: fromTime(e.target.value) })} />
                   </div>
                 ) : (
                   <span className="text-sm text-muted-foreground">No walkthroughs</span>

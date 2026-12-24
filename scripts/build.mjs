@@ -87,6 +87,9 @@ if (process.env.VERCEL_ENV === "preview" && isLiveBackend(process.env.NEXT_PUBLI
   delete process.env.NEXT_PUBLIC_CONVEX_SITE_URL;
 }
 
+// Whether Cloudflare knows this build's Turnstile secret (scripts/turnstile-secret-check.mjs). Silent while it's off.
+if (spawnSync("node", ["scripts/turnstile-secret-check.mjs"], { stdio: "inherit", env: process.env }).status !== 0) process.exit(1);
+
 if (demoBuild || sandboxSite) {
   console.log(`${demoBuild ? "Presenter demo" : "Sandbox"} build: building the site only, against its own backend. The backend is deployed separately.`);
   run("npx", ["next", "build"]);

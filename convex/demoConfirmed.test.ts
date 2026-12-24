@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember, company, NOW, person, refusal, start, staffWith, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
+import { useCardStandIn } from "../tests/cardStandIn";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { agentVerdict, featureVerdict } from "./lib/billing/access";
@@ -113,6 +114,8 @@ const attaches = () => billing.state.calls.filter((call) => call.path === "/v1/b
 const introOf = (t: T, companyId: Id<"companies">) => t.run(async (ctx) => (await ctx.db.query("recruiterIntros").collect()).find((row) => row.companyId === companyId) ?? null);
 
 describe("demo confirmation and the Recruiter introductory month", () => {
+  // A new Recruiter start needs a card the $1.00 check can read (convex/billingCardCheck.ts coveredStart).
+  useCardStandIn();
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);

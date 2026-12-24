@@ -16,6 +16,7 @@
  *   - not to read from or write to its cache          cf-aig-skip-cache: true
  *   - not to store the request or response bodies     cf-aig-collect-log-payload: false (metadata only)
  *   - not to retry; the SDK is the one owner of retries cf-aig-max-attempts: 1
+ *   - never to bill through Cloudflare instead          cf-aig-no-wholesale: true
  * and nothing that names a company, person or case is added: no cf-aig-metadata, no custom cache key. A redirect is
  * an error, so neither key ever follows one.
  */
@@ -33,6 +34,8 @@ const ANTHROPIC_HOST = "api.anthropic.com";
 export type GatewayRoute = { base: string; token: string };
 export type GatewaySettings = { ok: true; route: GatewayRoute } | { ok: false; why: string };
 
+/** A Convex deployment's own name, such as happy-otter-123. */
+const DEPLOYMENT = /^[a-z]+-[a-z]+-\d+$/;
 const ACCOUNT = /^[0-9a-f]{32}$/;
 const GATEWAY = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const TOKEN = /^[A-Za-z0-9_.-]{20,200}$/;
@@ -42,6 +45,8 @@ export function gatewaySettings(task: string, env: Env = process.env): GatewaySe
   if (env.CF_AI_GATEWAY_ENABLED?.trim().toLowerCase() !== "true") return { ok: false, why: "The AI Gateway pilot is off (CF_AI_GATEWAY_ENABLED)." };
   const name = deploymentName(env);
   if (name && PRODUCTION_DEPLOYMENTS.includes(name)) return { ok: false, why: "The AI Gateway pilot never runs on the production backend." };
+  // A backend that can't be named (no address, or a custom domain nobody listed) could be the live one, so it is refused.
+  if (!name || !DEPLOYMENT.test(name)) return { ok: false, why: "The AI Gateway pilot runs only on a named development backend, and this one's name isn't known." };
   if (!(PILOT_TASKS as readonly string[]).includes(task)) return { ok: false, why: "This task is not part of the AI Gateway pilot." };
   const listed = (env.CF_AI_GATEWAY_TASKS ?? "")
     .split(",")
@@ -94,6 +99,9 @@ export function gatewayFetch(route: GatewayRoute, inner?: typeof fetch, onAnswer
     headers.set("cf-aig-skip-cache", "true");
     headers.set("cf-aig-collect-log-payload", "false");
     headers.set("cf-aig-max-attempts", "1");
+    // Never Cloudflare's Unified Billing: the request carries its own Anthropic key, and a fallback to billing through
+    // Cloudflare would be a second paid route whose requests are always logged.
+    headers.set("cf-aig-no-wholesale", "true");
     const target = `${route.base}${url.pathname}${url.search}`;
     const response = await send(target, { ...init, headers, redirect: "error" });
     onAnswer?.({ status: response.status, cacheStatus: response.headers.get("cf-aig-cache-status")?.slice(0, 20) ?? null });

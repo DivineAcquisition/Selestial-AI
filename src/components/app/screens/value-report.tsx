@@ -78,7 +78,7 @@ function Minutes({ report, onDone }: { report: Report; onDone: () => void }) {
           </li>
         ))}
       </ul>
-      {!valid ? <p className="text-sm text-red-700">Each must be a whole number from 0 to {MAX_MINUTES}.</p> : null}
+      {!valid ? <p className="text-sm text-destructive-foreground">Each must be a whole number from 0 to {MAX_MINUTES}.</p> : null}
       <FormError message={error} />
       <div className="flex flex-wrap gap-2">
         <Button disabled={!valid || busy} onClick={() => void run(async () => { await save({ companyId, minutes: parsed }); onDone(); })}>

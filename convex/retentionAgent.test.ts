@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv } from "../tests/dispatchHarness";
 import { addMember, company, dispatchJob, person, refusal } from "../tests/harness";
-import { careLink, CUSTOMER_PHONE, DAY, flush, HOUR, JOB_START, retentionSetup, textsTo, WEEK } from "../tests/retentionHarness";
+import { careLink, CUSTOMER_PHONE, DAY, flush, HOUR, JOB_START, mailingAddress, retentionSetup, textsTo, WEEK } from "../tests/retentionHarness";
 import { homeSpec, publish } from "../tests/salesHarness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
@@ -97,8 +97,8 @@ describe("first-service follow-through and recovery", () => {
     expect((await s.t.mutation(api.retentionCare.confirmCorrection, { token: confirmToken, answer: "resolved" })).ok).toBe(true);
     const closed = await s.detail(recovery._id);
     expect(closed.card).toMatchObject({ status: "closed", outcome: { code: "customer_confirmed", verified: true } });
-    // Every link of a closed case stops working.
-    expect((await s.t.query(api.retentionCare.view, { token: confirmToken }))?.state).toBe("revoked");
+    // Every link of a closed case stops working, and the customer who just answered is still thanked.
+    expect(await s.t.query(api.retentionCare.view, { token: confirmToken })).toMatchObject({ state: "revoked", answered: { describedIssue: false, reviewUrl: null } });
   }, 20_000);
 });
 
@@ -458,6 +458,7 @@ describe("relationships at the right level", () => {
     await s.as.mutation(api.customers.update, { companyId: s.companyId, customerId: s.place.customerId, email: "dana@example.com" });
     await s.t.run(async (ctx) => ctx.db.patch(s.place.customerId, { communication: { preferredChannel: "email" } }));
     process.env.EMAIL_PROVIDER = "mock";
+    await mailingAddress(s.t, s.companyId);
     await s.t.run(async (ctx) => {
       const profile = (await ctx.db.query("complianceProfiles").collect()).find((row) => row.companyId === s.companyId)!;
       await ctx.db.patch(profile._id, { messaging: { ...profile.messaging, emailFromAddress: "hello@alpha.example" } });
@@ -488,6 +489,7 @@ describe("relationships at the right level", () => {
     await s.as.mutation(api.customers.update, { companyId: s.companyId, customerId: s.place.customerId, email: "dana@example.com" });
     await s.t.run(async (ctx) => ctx.db.patch(s.place.customerId, { communication: { preferredChannel: "email" } }));
     process.env.EMAIL_PROVIDER = "mock";
+    await mailingAddress(s.t, s.companyId);
     await s.t.run(async (ctx) => {
       const profile = (await ctx.db.query("complianceProfiles").collect()).find((row) => row.companyId === s.companyId)!;
       await ctx.db.patch(profile._id, { messaging: { ...profile.messaging, emailFromAddress: "hello@alpha.example" } });

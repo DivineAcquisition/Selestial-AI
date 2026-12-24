@@ -6,7 +6,8 @@ import { Trackers } from "@/components/consent/trackers";
 import { RecruiterOfferPage } from "@/components/recruiter-offer/page";
 import { trackingTools } from "@/lib/consent/tools";
 import { hostMap, hrefFor, RECRUITER_OFFER_PATH } from "@/lib/hosts";
-import { META, RECRUITER_INDEXABLE } from "@/lib/recruiter-offer/content";
+import { META, RECRUITER_INDEXABLE, recruiterFreeShown } from "@/lib/recruiter-offer/content";
+import { loadFreePlaces } from "@/lib/recruiter-offer/free-places";
 
 /** The access host's /recruiter when its host is set (src/lib/hosts.ts); otherwise this path. */
 function canonical(): string {
@@ -26,13 +27,15 @@ export function generateMetadata(): Metadata {
   };
 }
 
-export const revalidate = 300;
+/** Short, so the page moves to the paid offer soon after the last free place goes. The count itself is live. */
+export const revalidate = 60;
 
-export default function Recruiter() {
+export default async function Recruiter() {
+  const places = recruiterFreeShown() ? await loadFreePlaces() : null;
   const tools = trackingTools();
   return (
     <>
-      <RecruiterOfferPage />
+      <RecruiterOfferPage places={places} />
       <ConsentControls tools={tools} />
       <Suspense fallback={null}>
         <Trackers tools={tools} offer="recruiter" />

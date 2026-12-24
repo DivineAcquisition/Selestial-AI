@@ -10,10 +10,10 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { memberMayUse } from "./lib/areas";
 import { agentAccessFor } from "./lib/billing/entitlements";
-import { managerQuery, type MemberAccess } from "./lib/builders";
+import { workflowBuilders, type MemberAccess } from "./lib/builders";
 import { coverKey } from "./lib/dispatch/workflow";
 import { liveTaskByKey } from "./lib/taskState";
-import { IN_FLIGHT_LIMIT, pauseOf, workflowState } from "./lib/workflows/store";
+import { IN_FLIGHT_LIMIT, workflowState } from "./lib/workflows/store";
 import { workflowsOn } from "./lib/dispatch/coverRule";
 import { CALLOUT_AUTHORING } from "./workflows";
 import { QUOTE_AUTHORING } from "./workflowsSales";
@@ -22,6 +22,24 @@ import { COMPLAINT_AUTHORING } from "./workflowsCare";
 import { RETURN_OFFER_AUTHORING } from "./workflowsRetention";
 import { OPEN_STATUSES } from "./lib/clientCare/schema";
 import type { WorkflowAuthoring } from "./lib/workflows/authoring";
+import { quoteReminderDesign } from "./lib/sales/quoteRule";
+import { openFinding } from "./lib/recruiter/findings";
+import { nextReminderAttempt } from "./lib/recruiter/reminderRule";
+import { QUOTE_REMINDER_SPEC, withoutPersonalLine } from "./lib/workflows/messageDesign";
+
+/**
+ * The words a waiting reminder will use, for a person to change before it goes: their own, if they already changed
+ * them, else the published wording's template (Sales fills in the quote's details when it goes).
+ */
+type Wording = { subject: string; body: string; edited: boolean; editedBy: string | null };
+
+/**
+ * The next reminder Recruiter has prepared for an applicant: its words, for a person to change through Recruiter's own
+ * control (recruiterFindings.saveDraft), and whether it can be skipped (not the last one).
+ */
+type ApplicantReminder = { findingId: Id<"recruiterFindings">; attempt: number; of: number; dueAt: number | null; subject: string; body: string; edited: boolean; canSkip: boolean };
+
+const { workflowQuery } = workflowBuilders();
 
 /** How many records of each kind the page lists. The count above each list says when there are more. */
 const SHOWN = 50;
@@ -37,8 +55,8 @@ const PLAYBOOK_AGENTS = [
 
 type Running =
   | { kind: "cover"; id: Id<"jobs">; who: string; when: number; revision: number; withPerson: boolean; next: string }
-  | { kind: "quote_reminder"; id: Id<"salesFollowUps">; record: Id<"salesOpportunities">; who: string; when: number; revision: number; withPerson: boolean; next: string }
-  | { kind: "applicant"; id: Id<"applications">; who: string; when: number; revision: number; withPerson: boolean; next: string }
+  | { kind: "quote_reminder"; id: Id<"salesFollowUps">; record: Id<"salesOpportunities">; who: string; when: number; revision: number; withPerson: boolean; next: string; wording: Wording; canSkip: boolean }
+  | { kind: "applicant"; id: Id<"applications">; who: string; when: number; revision: number; withPerson: boolean; next: string; reminder: ApplicantReminder | null }
   | { kind: "complaint"; id: Id<"careRequests">; who: string; when: number; revision: number; withPerson: boolean; next: string }
   | { kind: "return_offer"; id: Id<"retentionCases">; who: string; when: number; revision: number; withPerson: boolean; next: string };
 
@@ -53,7 +71,7 @@ async function covers(ctx: QueryCtx, companyId: Id<"companies">): Promise<Runnin
     .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "open"))
     .take(IN_FLIGHT_LIMIT + 1);
   const out: Running[] = [];
-  for (const row of open.filter((one) => one.rule).slice(0, SHOWN)) {
+  for (const row of open.filter((one) => one.rule && !one.workflowRunId).slice(0, SHOWN)) {
     const job = await ctx.db.get(row.jobId);
     if (!job) continue;
     const task = await liveTaskByKey(ctx, companyId, coverKey(job._id));
@@ -72,9 +90,31 @@ async function quoteReminders(ctx: QueryCtx, companyId: Id<"companies">): Promis
   for (const row of waiting.filter((one) => one.purpose === "quote" && one.rule).slice(0, SHOWN)) {
     const opportunity = await ctx.db.get(row.opportunityId);
     const withPerson = opportunity?.followUps === "paused";
-    out.push({ kind: "quote_reminder", id: row._id, record: row.opportunityId, who: await nameOf(ctx, row.customerId), when: row.dueAt, revision: row.rule!.revision, withPerson, next: `Quote reminder ${row.attempt} of ${row.maxAttempts}.` });
+    out.push({
+      kind: "quote_reminder",
+      id: row._id,
+      record: row.opportunityId,
+      who: await nameOf(ctx, row.customerId),
+      when: row.dueAt,
+      revision: row.rule!.revision,
+      withPerson,
+      next: `Quote reminder ${row.attempt} of ${row.maxAttempts}.${row.personWording ? " In a person's own words." : ""}`,
+      wording: await quoteWording(ctx, row),
+      canSkip: row.attempt < row.maxAttempts && !withPerson,
+    });
   }
   return out;
+}
+
+async function quoteWording(ctx: QueryCtx, row: Doc<"salesFollowUps">): Promise<Wording> {
+  if (row.personWording) {
+    const member = await ctx.db.get(row.personWording.by);
+    return { subject: row.personWording.subject, body: row.personWording.body, edited: true, editedBy: member?.name ?? null };
+  }
+  const company = await ctx.db.get(row.companyId);
+  const design = company ? quoteReminderDesign(company, row.rule) : { mode: "standard" as const };
+  const own = (design.mode === "exact" || design.mode === "personalize") && design.body;
+  return { subject: (own && design.subject) || QUOTE_REMINDER_SPEC.standard.subject, body: own ? withoutPersonalLine(design.body!) : QUOTE_REMINDER_SPEC.standard.body, edited: false, editedBy: null };
 }
 
 async function applicants(ctx: QueryCtx, companyId: Id<"companies">): Promise<Running[]> {
@@ -83,7 +123,7 @@ async function applicants(ctx: QueryCtx, companyId: Id<"companies">): Promise<Ru
     .withIndex("by_company_stage", (q) => q.eq("companyId", companyId).eq("stage", "invited"))
     .take(IN_FLIGHT_LIMIT + 1);
   const out: Running[] = [];
-  for (const row of invited.filter((one) => one.reminderRule).slice(0, SHOWN)) {
+  for (const row of invited.filter((one) => one.reminderRule && !one.reminderRule.endedAt).slice(0, SHOWN)) {
     const [applicant, need] = await Promise.all([ctx.db.get(row.applicantId), row.needId ? ctx.db.get(row.needId) : null]);
     const planned = row.reminderRule!.hours.length;
     const withPerson = row.withPersonSince !== undefined;
@@ -94,10 +134,21 @@ async function applicants(ctx: QueryCtx, companyId: Id<"companies">): Promise<Ru
       when: row.invitedAt ?? row.appliedAt,
       revision: row.reminderRule!.revision,
       withPerson,
-      next: withPerson ? "You have this application. Recruiter sends nothing until you hand it back." : `${Math.min(row.followUpsSent, planned)} of ${planned} ${planned === 1 ? "reminder" : "reminders"} sent; the form isn't finished yet.`,
+      next: withPerson
+        ? "You have this application. Recruiter sends nothing until you hand it back."
+        : `${Math.min(row.followUpsSent, planned)} of ${planned} ${planned === 1 ? "reminder" : "reminders"} sent${row.remindersSkipped ? `, ${row.remindersSkipped} skipped` : ""}; the form isn't finished yet.`,
+      reminder: withPerson ? null : await preparedReminder(ctx, row, planned),
     });
   }
   return out;
+}
+
+async function preparedReminder(ctx: QueryCtx, application: Doc<"applications">, planned: number): Promise<ApplicantReminder | null> {
+  const finding = await openFinding(ctx, application._id);
+  const prepared = finding?.prepared;
+  if (!finding || !prepared || prepared.kind !== "reminder" || (finding.status !== "scheduled" && finding.status !== "ready")) return null;
+  const attempt = prepared.attempt ?? nextReminderAttempt(application);
+  return { findingId: finding._id, attempt, of: planned, dueAt: finding.scheduledFor ?? null, subject: prepared.subject, body: prepared.body, edited: prepared.writtenBy === "person", canSkip: attempt < planned };
 }
 
 async function complaints(ctx: QueryCtx, companyId: Id<"companies">): Promise<Running[]> {
@@ -136,7 +187,7 @@ async function returnOffers(ctx: QueryCtx, companyId: Id<"companies">): Promise<
     .order("desc")
     .take(IN_FLIGHT_LIMIT + 1);
   const out: Running[] = [];
-  for (const row of rows.filter((one) => one.status !== "closed" && one.returnOfferRule).slice(0, SHOWN)) {
+  for (const row of rows.filter((one) => one.status !== "closed" && one.returnOfferRule && !one.returnOfferRule.endedAt).slice(0, SHOWN)) {
     const withPerson = row.heldBy !== undefined;
     out.push({ kind: "return_offer", id: row._id, who: await nameOf(ctx, row.customerId), when: row.createdAt, revision: row.returnOfferRule!.revision, withPerson, next: withPerson ? "You have this case. Retention sends nothing until you hand it back." : row.needs ?? row.doing });
   }
@@ -160,7 +211,7 @@ function visible(ctx: QueryCtx & MemberAccess, entry: Entry): boolean {
   return included(ctx.company, entry.contract.agent) && memberMayUse(ctx.member, ctx.role, entry.area);
 }
 
-export const overview = managerQuery({
+export const overview = workflowQuery({
   args: {},
   handler: async (ctx) => {
     const company = ctx.company;
@@ -175,7 +226,9 @@ export const overview = managerQuery({
         href: entry.href,
         reaches: entry.contract.reaches.words,
         liveRevision: state.live.revision,
-        paused: pauseOf(company, entry.def.key) !== null,
+        paused: state.paused !== null,
+        held: state.paused?.held === true && !state.paused.stopped,
+        stopped: Boolean(state.paused?.stopped),
         draftVersion: state.draft?.version ?? null,
         inFlight: state.inFlight,
         running,

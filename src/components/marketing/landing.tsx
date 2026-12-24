@@ -4,10 +4,11 @@
  *
  *   1. Hero: what can I hand off? (the Oak Street call-out, result first)
  *   2. Walkthrough: how does it happen? (the one interactive stage, opening on the same visit)
+ *      Then what customers, cleaners and applicants see: the same work on their phones, as stills of real screens.
  *   3. Owner control: what still needs me? (one choice the visitor makes)
  *   4. The team: what else can I delegate?
  *   5. Results and setup: can I see what happened, and keep my tools?
- *   6. Pricing, trust, questions and the invitation.
+ *   6. Pricing; why an agent acted (the visit's run trace); trust, questions and the invitation.
  *
  * Depth is one tap away in native disclosures whose ids keep the old section addresses (src/components/marketing/
  * disclosure.tsx opens them from a link). Everything is drawn on the server and reads with motion off.
@@ -24,14 +25,16 @@ import { EarlyAccessLink, outlineCta } from "@/components/marketing/chrome";
 import { ControlWays, PermissionExamples } from "@/components/marketing/control";
 import { Disclosure, HashReveal } from "@/components/marketing/disclosure";
 import { HeroJob } from "@/components/marketing/home-screen";
+import { RunTrace } from "@/components/app/run-trace";
 import { Questions, SetupSection } from "@/components/marketing/sections";
-import { SetupCard, WeeklySummary } from "@/components/marketing/showcase";
+import { ExampleCard, SetupCard, WeeklySummary } from "@/components/marketing/showcase";
 import { PricingExperience } from "@/components/pricing/pricing";
 import { Button } from "@/components/ui/button";
 import { INTEGRATIONS as CATALOG } from "@/lib/app/integrations";
 import { BONUS_AGENTS, agentDisplayName, planLine } from "@/lib/marketing/catalog";
 import { CONTROL, COORDINATION, DEMO, FAQ, FINAL_CTA, HERO, INTEGRATIONS, PLATFORM, PRICING, SETUP, TEAM, WEEKLY } from "@/lib/marketing/content";
 import { homeChapter, homeGutter, homeHeroTitle, homeLead, homeShell, homeTitle } from "@/lib/marketing/ui";
+import { SEEN, WHY } from "@/lib/marketing/screens";
 import type { PricingView } from "@/lib/pricing/view";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +48,7 @@ const AutonomyDial = dynamic(() => import("@/components/marketing/autonomy-dial"
 const TeamSelector = dynamic(() => import("@/components/marketing/team").then((mod) => mod.TeamSelector));
 const CoordinationMap = dynamic(() => import("@/components/marketing/coordination-map").then((mod) => mod.CoordinationMap));
 const PlatformExplorer = dynamic(() => import("@/components/marketing/platform-explorer").then((mod) => mod.PlatformExplorer));
+const TheirScreens = dynamic(() => import("@/components/marketing/their-screens").then((mod) => mod.TheirScreens));
 const IntegrationExplorer = dynamic(() => import("@/components/marketing/integration-explorer").then((mod) => mod.IntegrationExplorer));
 
 /** A chapter: its title and lead on the shared grid, then its content. */
@@ -128,7 +132,7 @@ function WorksWith() {
 /** The early-user bonus agent, beside the plan it comes with, only while the backend offers the early price. */
 function BonusNote({ pricing }: { pricing: PricingView }) {
   const early = pricing.cards.some((card) => card.offer?.kind === "early");
-  if (!early || BONUS_AGENTS.length === 0) return null;
+  if (!early || BONUS_AGENTS.length === 0 || !HERO.badge) return null;
   const agent = BONUS_AGENTS[0];
   return (
     <p className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#4d4862]">
@@ -196,6 +200,11 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
       >
         <LegacyAnchor id="problem" />
         <ScenarioDemo />
+      </Chapter>
+
+      {/* 2b. What do my customers and cleaners see? The same work, on their phones. */}
+      <Chapter id={SEEN.id} title={SEEN.headline} lead={<p>{SEEN.lead}</p>}>
+        <TheirScreens />
       </Chapter>
 
       {/* 3. What still needs me? */}
@@ -305,6 +314,31 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
         <PricingExperience view={pricing} compact />
         <BonusNote pricing={pricing} />
       </Chapter>
+
+      {/* Why did it do that? The Oak Street visit's run, as Dispatch recorded it. */}
+      <section id={WHY.id} aria-labelledby="why-title" className={cn(homeGutter, homeChapter, "bg-[#F7F6FB]")}>
+        <div className={cn(homeShell, "grid items-start gap-10 lg:grid-cols-12 lg:gap-12")}>
+          <div className="lg:col-span-5">
+            <h2 id="why-title" className={homeTitle}>
+              {WHY.headline}
+            </h2>
+            <p className={cn(homeLead, "mt-4")}>{WHY.lead}</p>
+            <dl className="mt-8 grid gap-5">
+              {WHY.points.map((point) => (
+                <div key={point.title} className="border-l-2 border-[#6838ef]/30 pl-4">
+                  <dt className="text-[15px] font-semibold text-[#100D1C]">{point.title}</dt>
+                  <dd className="mt-1 text-[15px] leading-relaxed text-[#4d4862]">{point.body}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <ExampleCard className="lg:col-span-7" title={WHY.title}>
+            <div className="p-5 sm:p-6">
+              <RunTrace steps={[...WHY.steps]} />
+            </div>
+          </ExampleCard>
+        </div>
+      </section>
 
       {trustSection}
 

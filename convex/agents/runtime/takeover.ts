@@ -8,7 +8,7 @@
  * stops for lack of a runtime tool and nothing is done twice.
  *
  * And only while the runtime can actually work: the agent isn't switched off, its plan includes it, billing can meter
- * it and the company has credits, and today's model spend is under the company's cap. When any of that fails, the
+ * it and the company has credits, today's model spend is under the company's cap, and its model answers. When any of that fails, the
  * workflow does the work as before. The kill switches stop both: nothing acts then.
  *
  * Selestial can return to "only once switched on" without a deploy: AGENT_EVENTS_DEFAULT=off.
@@ -17,7 +17,9 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { mayRun } from "../../intelligence/router";
 import type { Agent } from "../../lib/statuses";
-import { companyKilled, companySpentToday, COMPANY_DAILY_CAP_MICROS, globallyPaused, runtimeEnabled } from "./settings";
+import { breakerState } from "../../lib/providerBreaker";
+import { agentProvider } from "./providers";
+import { agentsStopped, companySpentToday, COMPANY_DAILY_CAP_MICROS, runtimeEnabled } from "./settings";
 
 export { eventsOnByDefault } from "./settings";
 
@@ -33,12 +35,35 @@ export const RUNTIME_ACTIONS: Record<Agent, readonly string[]> = {
   prospector: ["prospector.app_action", "prospector.research_accounts"],
 };
 
+/** The agents' model in the shared breaker (lib/providerBreaker.ts): what its answers are counted under. */
+export const MODEL_BREAKER = "agent_model";
+/** After the model failed over and over, new automatic work stays with the older workflows this long past its last failure. */
+export const MODEL_REST_MS = 15 * 60_000;
+
+/**
+ * Whether the runtime's model can answer: a provider and key are set, and it hasn't just failed for one run after
+ * another. Both engines read this, so work is never held back from a workflow for a model that isn't there. After the
+ * rest, the runtime takes work again; one more failure rests it again.
+ */
+export async function modelReady(ctx: QueryCtx | MutationCtx, now = Date.now()): Promise<boolean> {
+  if (!agentProvider(process.env).ok) return false;
+  const row = await breakerState(ctx, MODEL_BREAKER);
+  return row?.state !== "open" || now - (row.lastFailureAt ?? 0) >= MODEL_REST_MS;
+}
+
+export const closedCompany = (company: Doc<"companies"> | null): boolean => !company || company.deletedAt !== undefined || company.closingAt !== undefined;
+
 export type Takeover = "runtime" | "workflow" | "stopped";
 
-/** Who does this agent's automatic work now: the runtime, the older workflow, or nobody (a kill switch). */
+/**
+ * Who does this agent's automatic work now: the runtime, the older workflow, or nobody (a kill switch). The stops come
+ * first: an emergency stop holds the older workflows too, so switching the runtime off never hands work back to them
+ * while everything is meant to be stopped.
+ */
 export async function whoWorks(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, agent: Agent): Promise<Takeover> {
+  if (await agentsStopped(ctx, company._id)) return "stopped";
   if (!(await runtimeEnabled(ctx, company._id, agent))) return "workflow";
-  if (globallyPaused() || (await companyKilled(ctx, company._id))) return "stopped";
+  if (!(await modelReady(ctx))) return "workflow";
   if ((await companySpentToday(ctx, company._id)) >= COMPANY_DAILY_CAP_MICROS) return "workflow";
   return (await mayRun(ctx, company._id, agent)).ok ? "runtime" : "workflow";
 }

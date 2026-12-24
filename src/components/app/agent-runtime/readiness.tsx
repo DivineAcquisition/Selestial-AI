@@ -33,6 +33,38 @@ export function ReadinessCard({ agent, className }: { agent: Readiness["agent"];
   return <ReadinessView readiness={readiness} className={className} />;
 }
 
+const WORK_STATE: Record<Readiness["work"][number]["status"], string> = { ready: "Works now", approval_required: "Asks you first", setup_required: "Needs a step", paused: "Paused", limit_reached: "Limit reached today", unavailable: "Not available", off: "Off" };
+
+/** Each thing the agent does and where that one stands, the ones needing a step first (convex/intelligence/actionReadiness.ts). */
+function WorkList({ work }: { work: Readiness["work"] }) {
+  const { role } = useCompany();
+  const first = (row: Readiness["work"][number]) => (row.status === "setup_required" ? 0 : 1);
+  return (
+    <li className="border-t border-[#efecf8] pt-3">
+      <p className="text-sm font-medium text-strong">What it does</p>
+      <ul className="mt-2 grid gap-2">
+        {[...work].sort((a, b) => first(a) - first(b)).map((row) => (
+          <li key={row.action} className="text-sm">
+            <p className="text-strong">
+              {row.label} <span className="text-muted-foreground">· {WORK_STATE[row.status]}</span>
+            </p>
+            {row.status === "setup_required" || row.partly ? <p className="text-muted-foreground">{row.partly ?? row.words}</p> : null}
+            {row.status === "setup_required" && row.next ? (
+              row.next.role === "owner" && role !== "owner" ? (
+                <p className="text-muted-foreground">An Owner can do this: {row.next.label}.</p>
+              ) : (
+                <Link href={row.next.href} className="font-medium text-[#5126c7] underline-offset-4 hover:underline dark:text-brand-300">
+                  {row.next.label}
+                </Link>
+              )
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </li>
+  );
+}
+
 export function ReadinessView({ readiness, className }: { readiness: Readiness; className?: string }) {
   const [open, setOpen] = useState(false);
   const ready = readiness.status === "ready";
@@ -97,6 +129,7 @@ export function ReadinessView({ readiness, className }: { readiness: Readiness; 
               </li>
             );
           })}
+          {readiness.work?.length ? <WorkList work={readiness.work} /> : null}
         </ul>
       ) : null}
     </section>

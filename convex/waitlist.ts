@@ -31,6 +31,7 @@ import { INVITATION_STATES, QUALIFICATION_STATES, WAITLIST_PLANS, WAITLIST_REASO
 import { checkAnswers, consentWording, MARKETING_CONSENT_WORDS, SMS_CONSENT_WORDS, teamSizeFor, WAITLIST_WORDS, type WaitlistAnswers } from "./lib/subscriptions/waitlist";
 import { waitlistConfirmationEmail } from "./lib/subscriptions/waitlistEmail";
 import { literals } from "./lib/statuses";
+import { isControlledTest } from "./lib/formVerification/words";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -91,6 +92,8 @@ async function save(ctx: MutationCtx, answers: WaitlistAnswers, extra: Extra): P
   } else {
     entryId = await ctx.db.insert("waitlistEntries", { plan: answers.plan, email: answers.email, ...fields, qualification: "new", notes: [], invitation: { state: "none" }, submissions: 1, createdAt: now });
   }
+  // Selestial's own labelled test of the live form: a real entry staff can see, with no prospect, email or follow-up.
+  if (isControlledTest(answers.email)) return { entryId, already: existing !== null };
   // Filed under Selestial's own Growth prospect, so follow-up happens there and not in a second CRM. No journey starts:
   // joining a waitlist is not consent to sales sequences.
   const { prospect } = await upsertProspect(ctx, { email: answers.email, name: answers.name, phone: answers.phone ?? null, company: answers.companyName }, { kind: "system" }, { journeys: false });
@@ -133,6 +136,20 @@ export const join = serverMutation({
     const attribution = args.attribution ? { source: clean(args.attribution.source), medium: clean(args.attribution.medium), campaign: clean(args.attribution.campaign), landingPage: clean(args.attribution.landingPage) } : undefined;
     const saved = await save(ctx, checked.answers, { source: args.source?.trim() || "pricing", attribution, marketing: args.marketing === true, sms: args.sms === true });
     return { status: "saved", already: saved.already };
+  },
+});
+
+/**
+ * Deletes the entries Selestial's own labelled tests left (lib/formVerification/words.ts isControlledTest), and only
+ * those. Run by hand after a controlled test: `npx convex run waitlist:removeControlledTests`.
+ */
+export const removeControlledTests = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const recent = await ctx.db.query("waitlistEntries").withIndex("by_created").order("desc").take(1000);
+    const tests = recent.filter((entry) => isControlledTest(entry.email) && !entry.companyId && !entry.prospectId);
+    for (const entry of tests) await ctx.db.delete(entry._id);
+    return { removed: tests.length };
   },
 });
 

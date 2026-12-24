@@ -24,6 +24,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useConfirmationPolling } from "@/components/app/billing/use-billing-refresh";
 import { useCompany } from "@/components/app/company";
+import { FreeStartPaywall } from "@/components/app/recruiter/free-paywall";
 import { Completed, GuidedSetup, StaffStatus } from "@/components/app/recruiter/onboarding";
 import { FormError, messageOf, useRun } from "@/components/app/form";
 import { PaymentReturn, usePurchaseReturn } from "@/components/app/billing/payment-return";
@@ -42,7 +43,7 @@ const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency
 const day = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
 const WHY_NOT: Record<string, { title: string; body: string }> = {
-  closed: { title: "Online checkout for Recruiter isn’t open yet", body: "Nothing has been charged. Book a call and we’ll set Recruiter up with you; if you already booked a demo, it’s still on." },
+  closed: { title: "Online checkout for Recruiter isn’t open yet", body: "Nothing has been charged. Write to support@selestial.io and we’ll tell you when it opens. If you already booked a demo, it’s still on." },
   used: { title: "This company has already used the introductory month", body: "The $39 first month is once per company." },
   not_new: { title: "The introductory month is for companies new to Recruiter", body: "This company has had Recruiter before, so the $39 first month doesn’t apply." },
 };
@@ -55,7 +56,6 @@ export function RecruiterStart() {
   const link = useMutation(api.recruiterOffer.linkBooking);
   const start = useMutation(api.recruiterOffer.start);
   const startRegular = useMutation(api.recruiterOffer.startRegular);
-  const startFree = useMutation(api.recruiterOffer.startFree);
   const enter = useMutation(api.recruiterOffer.enter);
   const state = useQuery(api.recruiterOffer.state, { companyId });
   const setup = useQuery(api.setup.state, { companyId });
@@ -78,7 +78,12 @@ export function RecruiterStart() {
 
   // Back from checkout: the return proves nothing, so the page waits for billing to confirm it, asking
   // billing to check again a few times (it is limited on the server), and never offers to buy again meanwhile.
-  const [returnedFromCheckout] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("checkout") === "returned");
+  const [returnedFromCheckout] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const back = new URLSearchParams(window.location.search);
+    // The payment page's own Back link says so: nothing is being confirmed, and the purchase above says what to do.
+    return back.get("checkout") === "returned" && back.get("billing") !== "left";
+  });
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("checkout") !== "returned") return;
@@ -123,7 +128,7 @@ export function RecruiterStart() {
         <header className="border-b border-border bg-white px-5 py-4 sm:px-8">
           <div className={`mx-auto flex items-center justify-between ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
             <Logo />
-            <span className="text-xs font-semibold text-[#5126c7]">Recruiter setup</span>
+            <span className="text-xs font-semibold text-brand-300">Recruiter setup</span>
           </div>
         </header>
       ) : null}
@@ -163,7 +168,7 @@ export function RecruiterStart() {
             ) : null}
           </Card>
         ) : (
-          <Body state={state} owner={owner} busy={busy} cameForFree={cameForFree} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onStartRegular={() => void run(async () => { const id = await startRegular({ companyId }); trackDemo("recruiter_checkout_started", { price: "regular" }); setIntentId(id); })} onStartFree={() => void run(async () => { const id = await startFree({ companyId }); trackDemo("recruiter_checkout_started", { price: "free" }); setIntentId(id); })} onContinue={(id) => { const next = id ?? state.openIntentId; if (next) setIntentId(next); }} onRefresh={() => void confirming.checkNow()} />
+          <Body companyId={companyId} state={state} owner={owner} busy={busy} cameForFree={cameForFree} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onStartRegular={() => void run(async () => { const id = await startRegular({ companyId }); trackDemo("recruiter_checkout_started", { price: "regular" }); setIntentId(id); })} onContinue={(id) => { const next = id ?? state.openIntentId; if (next) setIntentId(next); }} onRefresh={() => void confirming.checkNow()} />
         )}
         <FormError message={error} />
       </main>
@@ -216,7 +221,7 @@ function Card({ title, children, tone = "plain" }: { title: string; children: Re
   );
 }
 
-const cta = "inline-flex h-11 items-center justify-center rounded-[10px] bg-[#6838ef] px-5 text-[15px] font-medium text-white transition-colors hover:bg-[#5126c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
+const cta = "inline-flex h-11 items-center justify-center ui-btn-primary rounded-[10px] bg-[#6838ef] px-5 text-[15px] font-medium text-white shadow-[var(--primary-shadow,0_0_#0000)] transition-colors hover:bg-[#5126c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
 const secondary = "inline-flex h-11 items-center justify-center rounded-[10px] border border-border bg-white px-5 text-[15px] font-medium text-strong hover:bg-[#f8f9fc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
 
 function Ready({ state }: { state: State }) {
@@ -241,7 +246,7 @@ function Ready({ state }: { state: State }) {
   );
 }
 
-function Body({ state, owner, busy, cameForFree = false, onStart, onStartRegular, onStartFree, onContinue, onRefresh }: { state: State; owner: boolean; busy: boolean; cameForFree?: boolean; onStart: () => void; onStartRegular: () => void; onStartFree: () => void; onContinue: (id?: Id<"billingIntents">) => void; onRefresh: () => void }) {
+function Body({ companyId, state, owner, busy, cameForFree = false, onStart, onStartRegular, onContinue, onRefresh }: { companyId: Id<"companies">; state: State; owner: boolean; busy: boolean; cameForFree?: boolean; onStart: () => void; onStartRegular: () => void; onContinue: (id?: Id<"billingIntents">) => void; onRefresh: () => void }) {
   // Someone who came for Recruiter Free is never shown a paid start unless they choose to see one.
   const [paidChosen, setPaidChosen] = useState(false);
   if (state.plan === "essentials" || state.plan === "operate" || state.plan === "expand")
@@ -261,17 +266,12 @@ function Body({ state, owner, busy, cameForFree = false, onStart, onStartRegular
         {state.free ? <FreeUpgrade state={state} owner={owner} busy={busy} onStart={onStart} onStartRegular={onStartRegular} /> : null}
       </Card>
     );
+  // The free start already under way (back from Stripe's page, or another tab): the same paywall picks it up.
+  if (state.startingFree && state.freeIntentId && owner) return <FreeStartPaywall key={state.freeIntentId} companyId={companyId} monthlyCents={state.terms.monthlyCents} freeCredits={state.terms.freeCredits} card={state.card} resumeIntentId={state.freeIntentId} />;
   if (state.startingFree)
     return (
       <Card title="Starting Recruiter Free">
-        <p>Billing is setting up your free plan. Every plan needs a card on file: we place a $1.00 hold to check it and release it right away. Nothing is charged, and this page moves on by itself.</p>
-        {state.freeIntentId && owner ? (
-          <div>
-            <Button variant="default" onClick={() => state.freeIntentId && onContinue(state.freeIntentId)}>
-              Continue
-            </Button>
-          </div>
-        ) : null}
+        <p>Billing is verifying the card for the free plan. Nothing is charged, and this page moves on by itself.</p>
       </Card>
     );
   if (state.processing)
@@ -300,9 +300,9 @@ function Body({ state, owner, busy, cameForFree = false, onStart, onStartRegular
     );
   if (cameForFree && !state.freeAvailable && !paidChosen)
     return (
-      <Card title="Recruiter Free isn’t available for this account right now">
-        <p>Nothing has been charged, and nothing will be unless you choose a paid plan. This can happen while Recruiter Free is being switched on, or if this company already had a plan.</p>
-        <p className="text-sm">You can write to support@selestial.io and we’ll sort it out, or look at the paid options.</p>
+      <Card title={state.freeFull ? `All ${state.terms.freePlaces} free places are taken` : "Recruiter Free isn’t available for this account right now"}>
+        <p>Nothing has been charged, and nothing will be unless you choose a paid plan.{state.freeFull ? "" : " This can happen while Recruiter Free is being switched on, or if this company already had a plan."}</p>
+        {state.freeFull ? null : <p className="text-sm">You can write to support@selestial.io and we’ll sort it out, or look at the paid options.</p>}
         <div>
           <Button className="h-11 px-5 text-[15px]" variant="outline" onClick={() => setPaidChosen(true)}>
             See paid options
@@ -310,22 +310,8 @@ function Body({ state, owner, busy, cameForFree = false, onStart, onStartRegular
         </div>
       </Card>
     );
-  if (state.freeAvailable)
-    return (
-      <Card title="Start Recruiter free" tone="accent">
-        <p>No card and no charge. Recruiter screens applicants, books interviews and keeps your hiring moving, with {state.terms.freeCredits.toLocaleString("en-US")} Selestial Credits a month for its AI work.</p>
-        <ul className="grid gap-1.5 text-sm">
-          <li>Your first Recruiter setup is free: preparing your role, application form and contractor agreement uses no credits, up to 40 setup answers.</li>
-          <li>When the month’s credits run out, Recruiter pauses its AI work until they reset, or until you upgrade: Recruiter is {usd(state.terms.monthlyCents)} a month with {state.terms.credits ? state.terms.credits.toLocaleString("en-US") : "more"} credits.</li>
-          <li>Texts and email are charged separately from a prepaid messaging balance.</li>
-        </ul>
-        <div>
-          <Button className="h-11 px-5 text-[15px]" variant="default" loading={busy} onClick={onStartFree}>
-            Start Recruiter free
-          </Button>
-        </div>
-      </Card>
-    );
+  // The paywall art, Recruiter's value in three lines, Stripe's card form and the $1 line (free-paywall.tsx).
+  if (state.freeAvailable) return <FreeStartPaywall companyId={companyId} monthlyCents={state.terms.monthlyCents} freeCredits={state.terms.freeCredits} card={state.card} />;
   if (state.eligibility !== "eligible" && state.regular)
     return (
       <Card title={`Start Recruiter — ${usd(state.terms.monthlyCents)}/month`} tone="accent">

@@ -189,7 +189,7 @@ Prospector's paid steps are rate-card tasks:
 | Email written by AI | 1 |
 | Reply read by AI | 1 |
 
-These rates are on card `2026-12p`, which is **proposed and not approved**. Nothing is charged until the Owner approves it and sets `BILLING_RATE_CARD`. Until then Prospector does only its free work.
+These rates are on card `2026-12p`, **approved by the Owner and in force since December 23, 2026**. Nothing is charged until the Owner approves it and sets `BILLING_RATE_CARD`. Until then Prospector does only its free work.
 
 **How a charge happens:**
 

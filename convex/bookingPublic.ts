@@ -22,7 +22,8 @@ import { messageForUnsubscribe } from "./lib/booking/unsubscribe";
 import { activeSuppressions, addSuppression, blockingSuppression, currentPermission, setPermission } from "./lib/compliance/permissions";
 import { plain } from "./lib/booking/definition";
 import { textConsentFor } from "./lib/texting/pages";
-import type { QueryCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { verifiedPlan } from "./lib/billing/access";
 import { isFullPlan } from "./lib/billing/catalog";
 import { fileUrl } from "./lib/files/intake";
@@ -222,23 +223,41 @@ export const unsubscribeInfo = publicQuery({
 });
 
 /**
- * Takes the address a reminder went to off that company's marketing email: a suppression, and the
- * customer's marketing email permission withdrawn. Email about their own bookings is unaffected.
+ * Takes the address a marketing email went to off that company's marketing email, and withdraws the customer's marketing
+ * permission. Only that company's, and only marketing: email about their own bookings is unaffected. A second time
+ * changes nothing.
  */
+async function stopMarketing(ctx: MutationCtx, message: Doc<"messages">, how: string): Promise<void> {
+  const now = Date.now();
+  const actor = { kind: "system" } as const;
+  if (blockingSuppression(await activeSuppressions(ctx, message.companyId, "email", message.to!), "marketing") === null) {
+    await addSuppression(ctx, { companyId: message.companyId, channel: "email", address: message.to!, scope: "marketing", reason: "unsubscribe", note: how, at: now, actor });
+  }
+  if (message.customerId) {
+    const current = await currentPermission(ctx, message.companyId, { kind: "customer", id: message.customerId }, "email", "marketing");
+    if (current?.status === "granted") {
+      await setPermission(ctx, { companyId: message.companyId, recipient: { kind: "customer", id: message.customerId }, channel: "email", category: "marketing", status: "withdrawn", source: "web_form", evidence: how, recordedBy: { kind: "recipient" }, at: now, actor });
+    }
+  }
+}
+
+/** The unsubscribe page's button. */
 export const unsubscribe = serverMutation({
   args: { token: v.string() },
   handler: async (ctx, args) => {
     const message = await messageForUnsubscribe(ctx, args.token);
     if (!message?.to) throw userError("This unsubscribe link isn't valid. Please contact the company directly.", "not_found");
-    const now = Date.now();
-    const actor = { kind: "system" } as const;
-    await addSuppression(ctx, { companyId: message.companyId, channel: "email", address: message.to, scope: "marketing", reason: "unsubscribe", note: "Unsubscribe link in a booking reminder.", at: now, actor });
-    if (message.customerId) {
-      const current = await currentPermission(ctx, message.companyId, { kind: "customer", id: message.customerId }, "email", "marketing");
-      if (current?.status === "granted") {
-        await setPermission(ctx, { companyId: message.companyId, recipient: { kind: "customer", id: message.customerId }, channel: "email", category: "marketing", status: "withdrawn", source: "web_form", evidence: "Unsubscribe link in a booking reminder.", recordedBy: { kind: "recipient" }, at: now, actor });
-      }
-    }
+    await stopMarketing(ctx, message, "Unsubscribe link in a marketing email.");
     return { ok: true };
+  },
+});
+
+/** The mail program's own Unsubscribe button (RFC 8058): a POST with the token, through convex/http.ts. */
+export const oneClickUnsubscribe = internalMutation({
+  args: { token: v.string() },
+  handler: async (ctx, args) => {
+    const message = await messageForUnsubscribe(ctx, args.token);
+    if (message?.to) await stopMarketing(ctx, message, "The mail program's Unsubscribe button, in a marketing email.");
+    return null;
   },
 });

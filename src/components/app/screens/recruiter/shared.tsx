@@ -79,7 +79,7 @@ export function PipelineFlow({ rows, counts, attention, selected, onSelect }: { 
               )}
             >
               <span className="flex min-w-0 items-center gap-1.5">
-                <span className={cn("truncate text-2xs font-medium", on ? "text-brand-pressed" : "text-fg-tertiary")}>{step.label}</span>
+                <span className={cn("truncate text-2xs font-medium", on ? "text-brand-pressed dark:text-brand-200" : "text-fg-tertiary")}>{step.label}</span>
                 {needs > 0 ? <span className="shrink-0 rounded-full bg-status-warning-soft px-1.5 text-2xs font-semibold text-warning-foreground tabular-nums">{needs}</span> : null}
               </span>
               <span className={cn("text-xl leading-none font-semibold tabular-nums", count > 0 ? "text-strong" : "text-fg-tertiary")}>{n(count)}</span>

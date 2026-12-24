@@ -58,7 +58,7 @@ export function nextSendTime(now: number, timezone: string, settings: Pick<Recru
  * Why this message may not go to this applicant now, or null. Deterministic, and the only place that
  * decides it.
  */
-export async function sendProblem(ctx: QueryCtx | MutationCtx, application: Doc<"applications">, applicant: Doc<"applicants">, purpose: ApplicantPurpose, settings: RecruiterSettings): Promise<string | null> {
+export async function sendProblem(ctx: QueryCtx | MutationCtx, application: Doc<"applications">, applicant: Doc<"applicants">, purpose: ApplicantPurpose, settings: RecruiterSettings, limitedElsewhere = false): Promise<string | null> {
   if (applicant.doNotContact) return "The applicant asked not to be contacted.";
   if (applicant.redactedAt || application.redactedAt) return "This applicant's details were removed.";
   if (application.stage === "withdrawn") return "The applicant withdrew.";
@@ -75,8 +75,10 @@ export async function sendProblem(ctx: QueryCtx | MutationCtx, application: Doc<
     if (application.questionSince) return "The applicant asked something that has not been answered yet.";
     // The Playbook's limit, or the published workflow's this application was invited under (lib/recruiter/reminderRule.ts).
     const company = await ctx.db.get(application.companyId);
+    // A company's own workflow counts its own messages (lib/workflows/custom/engine.ts), so its limit is not asked here.
+    if (limitedElsewhere) return null;
     const limit = company ? remindersFor(company, application).hours.length : settings.maxFollowUps;
-    if (application.followUpsSent >= limit) return "The most reminders allowed have been sent.";
+    if (application.followUpsSent + (application.remindersSkipped ?? 0) >= limit) return application.remindersSkipped ? "Every reminder allowed has been sent or skipped." : "The most reminders allowed have been sent.";
   }
   return null;
 }
@@ -110,6 +112,8 @@ export type PlannedApplicantMessage = {
   link?: Doc<"applicantLinks"> | null;
   dedupeKey: string;
   actor: Actor;
+  /** The company's own workflow whose step this is (lib/workflows/custom). */
+  workflowRunId?: Id<"customWorkflowRuns">;
   /** Sent at once instead of waiting for sending hours: for an answer to something the applicant just did. */
   immediate?: boolean;
 };
@@ -133,7 +137,7 @@ export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedAp
   const to = email ? application.contact.address : applicant.smsConsent ? `+${applicant.smsConsent.phone}` : undefined;
   const provider = email ? ((await highlevelEmailProvider(ctx, company._id, to)) ?? (ownMailbox ? { name: "gmail" } : emailProvider())) : await textingProvider(ctx, company._id, to);
 
-  let problem = await sendProblem(ctx, application, applicant, planned.purpose, settings);
+  let problem = await sendProblem(ctx, application, applicant, planned.purpose, settings, planned.workflowRunId !== undefined);
   // Not through Gmail or HighLevel: the company's Selestial business email, whose replies come back into Selestial.
   const managedReplies = email && provider?.name !== "gmail" && provider?.name !== "highlevel" && (await managedRepliesReady(ctx, company._id));
   if (!problem && email) problem = emailProblem(application, settings, managedReplies);
@@ -166,6 +170,7 @@ export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedAp
     // Spending: every applicant message is Recruiter's work, sent on its own or after a person approved it.
     agent: "recruiter",
     applicantLinkId: planned.link?._id,
+    ...(planned.workflowRunId ? { workflowRunId: planned.workflowRunId } : {}),
     to: status === "not_sent" ? undefined : to,
     body: planned.body,
     dedupeKey: planned.dedupeKey,

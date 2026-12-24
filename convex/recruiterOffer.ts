@@ -12,9 +12,12 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx, type
 import { startIntent } from "./billing";
 import { accountFor, billingState, customerIdFor } from "./lib/billing/access";
 import { attach, attachBody } from "./lib/billing/autumn";
+import { cardStatus } from "./lib/billing/card";
+import { isOwner } from "./lib/roles";
 import { AUTUMN, isFreeAutumnPlan, isFullPlan, PLANS, RECRUITER_FREE, RECRUITER_INTRO } from "./lib/billing/catalog";
+import { FREE_FULL_WORDS, freePlaceOpen, freePlacesUsed, releaseFreePlace } from "./lib/billing/freePlaces";
 import { syncAccount } from "./lib/billing/reserve";
-import { areaBuilders, type MemberAccess } from "./lib/builders";
+import { areaBuilders, publicQuery, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { DEMO_FOCUS_WORDS, keyHash } from "./lib/demo/booking";
@@ -37,8 +40,10 @@ export function recruiterTerms() {
     monthlyCents: PLANS.recruiter.monthlyCents,
     /** Selestial Credits included each month, or null when no allowance is configured (checkout stays closed). */
     credits: recruiterCredits(),
-    /** Recruiter Free's monthly credits (no card, no charge). */
+    /** Recruiter Free's monthly credits. No charge, but a card on file that takes a $1.00 hold, released at once. */
     freeCredits: RECRUITER_FREE.credits,
+    /** How many companies can ever have Recruiter Free. */
+    freePlaces: RECRUITER_FREE.places,
     /** The messaging rates in force (units of $0.0001), charged from the prepaid balance, apart from the plan. */
     messaging: rateCardAt(Date.now()).rates,
   };
@@ -144,7 +149,9 @@ export const state = companyQuery({
     const open = intents.find((row) => row.offer !== "recruiter_free" && (row.offer === "recruiter_intro" || (row.kind === "plan_change" && row.planId === "recruiter")) && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "card_needed" || row.stage === "checking_card" || row.stage === "submitting" || row.stage === "payment_needed"));
     const onRecruiter = account?.plan === "recruiter";
     const onFree = onRecruiter && isFreeAutumnPlan(account?.autumnPlanId);
-    const startingFree = intents.find((row) => row.offer === "recruiter_free" && (row.stage === "submitting" || row.stage === "previewing" || row.stage === "card_needed" || row.stage === "checking_card"));
+    const freeOffered = billing.connected && recruiterFreeOn() && !account?.plan;
+    const freeAvailable = freeOffered && env !== null && (await freePlaceOpen(ctx, ctx.companyId, env, now));
+    const startingFree = intents.find((row) => row.offer === "recruiter_free" && (row.stage === "submitting" || row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "card_needed" || row.stage === "checking_card"));
     return {
       role: ctx.role,
       connected: billing.connected,
@@ -153,8 +160,15 @@ export const state = companyQuery({
       active: onRecruiter,
       /** On Recruiter Free: the paid plans are offered as upgrades. */
       free: onFree,
-      /** Recruiter Free can be started here: switched on, and the company has no plan yet. */
-      freeAvailable: billing.connected && recruiterFreeOn() && !account?.plan,
+      /** Recruiter Free can be started here: switched on, a place is left, and the company has no plan yet. */
+      freeAvailable,
+      /** It would be, but all of its places are taken. */
+      freeFull: freeOffered && !freeAvailable,
+      /**
+       * Owner only, and only while Recruiter Free can be started: the card on file (brand, last four, expiry), so the
+       * paywall can check that card and ask before a new one replaces it as the default.
+       */
+      card: isOwner(ctx.role) && freeAvailable ? { status: cardStatus(account?.card, now), details: account?.card ? { brand: account.card.brand, last4: account.card.last4, expMonth: account.card.expMonth, expYear: account.card.expYear } : null } : null,
       /** Recruiter Free is being started (no payment): shown as "starting", never offered twice. */
       startingFree: !onRecruiter && startingFree !== undefined,
       /** That free start's purchase: it waits for a card on file and its $1.00 check (convex/billingCardCheck.ts). */
@@ -172,6 +186,20 @@ export const state = companyQuery({
       renewsAt: account?.subscription.periodEnd ?? null,
       progress: onRecruiter || isFullPlan(account?.plan ?? null) ? await recruiterProgress(ctx, ctx.companyId) : null,
     };
+  },
+});
+
+// ── The public count ─────────────────────────────────────────────────────────────────────────────
+
+export type PublicFreePlaces = { places: number; used: number };
+
+/** The landing page's live count of Recruiter Free places: one aggregate, no company. Null when it isn't offered here. */
+export const freePlaces = publicQuery({
+  args: {},
+  handler: async (ctx): Promise<PublicFreePlaces | null> => {
+    const billing = billingState();
+    if (!billing.connected || !recruiterFreeOn()) return null;
+    return { places: RECRUITER_FREE.places, used: Math.min(RECRUITER_FREE.places, await freePlacesUsed(ctx, billing.env)) };
   },
 });
 
@@ -242,9 +270,11 @@ export const startRegular = ownerMutation({
 });
 
 /**
- * Starts Recruiter Free, Owner only: no card and no charge, so there is nothing to preview or confirm. Autumn attaches
- * the free plan at once; billing sync then moves Recruiter's guided setup on, as after a purchase. Offered to a company
- * with no plan only (lib/billing/catalog.ts RECRUITER_FREE). A second click while one is on its way returns it.
+ * Starts Recruiter Free, Owner only. Nothing is charged, but like every plan start it needs a card on file that takes a
+ * $1.00 hold, released at once (convex/billingCardCheck.ts, strict for a new Recruiter start). So it is previewed and
+ * confirmed like every plan: the Owner sees the plan, $0 due now, the monthly credits, the card and the hold before
+ * anything happens. Billing sync then moves Recruiter's guided setup on, as after a purchase. Offered to a company with
+ * no plan only (lib/billing/catalog.ts RECRUITER_FREE). A second click while one is open returns it.
  */
 export const startFree = ownerMutation({
   args: {},
@@ -259,14 +289,15 @@ export const startFree = ownerMutation({
         .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - 30 * 60_000))
         .order("desc")
         .take(10)
-    ).find((row) => row.offer === "recruiter_free" && (row.stage === "submitting" || row.stage === "card_needed" || row.stage === "checking_card"));
+    ).find((row) => row.offer === "recruiter_free" && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "card_needed" || row.stage === "checking_card"));
     if (open) return open._id;
     const account = await accountFor(ctx, ctx.companyId, billing.env);
     if (account?.plan === "recruiter") throw userError(REFUSALS.subscribed);
     if (account?.plan) throw userError(REFUSALS.included);
+    if (!(await freePlaceOpen(ctx, ctx.companyId, billing.env, now))) throw userError(FREE_FULL_WORDS, "limit");
     await enterForRecruiter(ctx, now);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recruiter.free_started", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { offer: RECRUITER_FREE.offerId, version: RECRUITER_FREE.version } });
-    return startIntent(ctx, { kind: "plan_change", planId: "recruiter", stage: "submitting", offer: "recruiter_free", returnTo: "recruiter_start" });
+    return startIntent(ctx, { kind: "plan_change", planId: "recruiter", stage: "previewing", offer: "recruiter_free", returnTo: "recruiter_start" });
   },
 });
 
@@ -278,6 +309,13 @@ export const sweep = internalMutation({
   handler: async (ctx) => {
     const now = Date.now();
     for (const env of ["sandbox", "production"] as const) {
+      // Free starts nobody finished give their place back.
+      for (const row of await ctx.db
+        .query("recruiterFreePlaces")
+        .withIndex("by_env_state", (q) => q.eq("env", env).eq("state", "reserved"))
+        .take(200)) {
+        if (row.reservedUntil <= now) await releaseFreePlace(ctx, row, now);
+      }
       for (const row of await ctx.db
         .query("recruiterIntros")
         .withIndex("by_env_state", (q) => q.eq("env", env).eq("state", "reserved"))

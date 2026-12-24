@@ -31,7 +31,7 @@ import { releaseStates } from "../subscriptions/release";
  *  awaiting_setup  on the plan and released, but its own setup is not finished
  *  upgrade         released, not on this plan, and a plan anyone can buy today includes it: `plan` names the cheapest
  *  waitlist        released, not on this plan, and the only plans that include it are waitlisted or invitation-only
- *                  (Quality on Operate: Expand). No price and no checkout: join the waitlist
+ *                  (today none: every released agent is on Operate). No price and no checkout: join the waitlist
  *  unavailable     released, not on this plan, and no plan includes it that is sold or waitlisted
  *  not_released    not released yet: no plan or purchase opens it, and nothing says an upgrade would
  *  needs_plan      the company has no verified plan where one is required (live billing, or the plan ended): nothing

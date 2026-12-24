@@ -16,6 +16,7 @@ import { ListSkeleton, formatWhen } from "@/components/staff/ui";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
+import { CALENDAR_NAMES } from "../../../../convex/lib/prospects/pipeline";
 
 export function BookingHealth() {
   const data = useQuery(api.acquisitionWorkspace.issues, {});
@@ -44,6 +45,7 @@ export function BookingHealth() {
     <div className="grid gap-5">
       <Panel title="Connection health">
         <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
+          {health("Cal.com", data.health.cal ?? {})}
           {health("iClosed", data.health.iclosed)}
           {health("GoHighLevel", data.health.ghl)}
         </div>
@@ -98,14 +100,14 @@ export function BookingHealth() {
           </ul>
         )}
       </Panel>
-      <Panel title="Webhook deliveries that couldn't be verified">
+      <Panel title="Bookings waiting for a person">
         {data.inbox.length === 0 ? (
-          <p className="p-5 text-sm text-muted-foreground">None. Unverified deliveries are retried by the 15-minute reconciliation.</p>
+          <p className="p-5 text-sm text-muted-foreground">None. iClosed deliveries that couldn’t be verified are retried every 15 minutes; a Cal.com booking listed here needs someone to look.</p>
         ) : (
           <ul className="divide-y divide-border">
             {data.inbox.map((row) => (
               <li key={row.id} className="px-4 py-3 text-sm sm:px-5">
-                <span className="font-medium text-strong">{row.provider === "iclosed" ? "iClosed" : "GHL"} · {row.kind}</span> <span className="text-xs text-muted-foreground">{formatWhen(row.at)}</span>
+                <span className="font-medium text-strong">{CALENDAR_NAMES[row.provider]} · {row.kind}</span> <span className="text-xs text-muted-foreground">{formatWhen(row.at)}</span>
                 <p className="text-muted-foreground">{row.detail}</p>
               </li>
             ))}

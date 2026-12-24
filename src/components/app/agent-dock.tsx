@@ -8,19 +8,18 @@ import { type AgentAccess, isLocked, LockMark, useUpgrade } from "@/components/a
 import { ActivityFeed } from "@/components/app/overview/activity-feed";
 import { presenceLine, type TeamAgent, type TeamDepartment } from "@/components/app/overview/team-at-work";
 import { ChevronDown, Users, X } from "@/components/icons";
-import { BorderBeam } from "@/components/ui/border-beam";
 import { linkTo } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
 import type { Described, EventRef } from "../../../convex/lib/eventWords";
 
-/** One line for the whole team: what is moving, what is waiting, what is with you. */
+/** One line for the whole team: what is open, what is waiting, what is with you. An open item can be yours to do, so it isn't called in progress. */
 export function teamLine(agents: TeamAgent[]): string {
   const built = agents.filter((agent) => agent.state !== "not_built");
   if (built.length === 0) return "No agent is working yet";
   if (built.every((agent) => agent.state === "paused")) return "Your team is paused";
   const total = (key: "open" | "waiting" | "needsDecision") => built.reduce((sum, agent) => sum + agent.counts[key], 0);
-  const parts = [total("needsDecision") ? `${total("needsDecision")} with you` : "", total("open") ? `${total("open")} in progress` : "", total("waiting") ? `${total("waiting")} waiting` : ""].filter(Boolean);
+  const parts = [total("needsDecision") ? `${total("needsDecision")} with you` : "", total("open") ? `${total("open")} open` : "", total("waiting") ? `${total("waiting")} waiting` : ""].filter(Boolean);
   return parts.length > 0 ? parts.join(" · ") : "Nothing open right now";
 }
 
@@ -42,7 +41,6 @@ export function AgentDock({ departments, access, activity, now, timezone, onOpen
   const built = agents.filter((agent) => agent.state !== "not_built");
   const later = agents.filter((agent) => agent.state === "not_built");
   const needsYou = built.some((agent) => agent.state === "needs_you");
-  const working = built.some((agent) => agent.state === "working");
   const pick = (ref: EventRef) => {
     setOpen(false);
     onOpen(ref);
@@ -55,7 +53,7 @@ export function AgentDock({ departments, access, activity, now, timezone, onOpen
     // the team and agent chat. Beside an open chat panel on a wide screen it moves left of the panel.
     <div data-agent-dock className="pointer-events-none fixed right-(--app-dock-offset) bottom-[calc(var(--app-dock-offset)+max(var(--app-bottom-bar),var(--app-dock-lift))+env(safe-area-inset-bottom))] left-(--app-dock-offset) z-floating flex flex-col items-end gap-2 sm:left-auto xl:right-[calc(var(--app-panel-width)+var(--app-dock-offset))]">
       {open ? (
-        <section aria-label="Your team" className="live-enter pointer-events-auto flex max-h-[min(34rem,calc(100dvh-var(--app-chrome-height)-var(--app-dock-size)-var(--app-dock-offset)*3-max(var(--app-bottom-bar),var(--app-dock-lift))))] w-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_24px_60px_-20px_rgba(81,38,199,0.35)] sm:w-[23rem]">
+        <section aria-label="Your team" className="live-enter pointer-events-auto flex max-h-[min(34rem,calc(100dvh-var(--app-chrome-height)-var(--app-dock-size)-var(--app-dock-offset)*3-max(var(--app-bottom-bar),var(--app-dock-lift))))] w-full flex-col overflow-hidden rounded-2xl border border-(--raised-border) bg-card shadow-(--overlay-shadow) sm:w-[23rem]">
           <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
             <div>
               <h2 className="font-heading text-base tracking-tight text-strong">Your team</h2>
@@ -151,16 +149,15 @@ export function AgentDock({ departments, access, activity, now, timezone, onOpen
         aria-expanded={open}
         aria-label={`Your team: ${teamLine(agents)}`}
         className={cn(
-          "pointer-events-auto relative inline-flex h-(--app-dock-size) max-w-full items-center gap-2.5 overflow-hidden rounded-full border bg-card py-1.5 pr-3.5 pl-4 text-sm shadow-[0_12px_32px_-12px_rgba(81,38,199,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
+          "pointer-events-auto relative inline-flex h-(--app-dock-size) max-w-full items-center gap-2.5 glass-control py-1.5 pr-3.5 pl-4 text-sm shadow-(--raised-shadow) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
           onTalk && "max-sm:w-(--app-dock-size) max-sm:justify-center max-sm:px-0",
-          needsYou ? "border-warning/60" : "border-brand-500/40",
+          needsYou && "border-warning/60",
         )}
       >
-        {needsYou || working ? <BorderBeam size={50} duration={needsYou ? 6 : 4} colorFrom={needsYou ? "#f0b45c" : "#6838ef"} colorTo="#b39eff" borderWidth={2} /> : null}
         {onTalk ? (
           <span aria-hidden className="relative sm:hidden">
-            <Users className="size-5 text-brand-300" />
-            {needsYou ? <span className="absolute -top-0.5 -right-1 size-2.5 rounded-full border-2 border-card bg-warning" /> : null}
+            <Users className="size-5 text-brand-600 dark:text-brand-300" />
+            {needsYou ? <span className="absolute -top-0.5 -right-1 size-2.5 rounded-full border-2 border-(--background) bg-warning" /> : null}
           </span>
         ) : null}
         <span className={cn("min-w-0 text-left leading-tight", onTalk && "max-sm:hidden")}>

@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addMember, company, NOW, person, refusal, staffWith, start, type T } from "../tests/harness";
 import { fakeStripe } from "../tests/fakeStripe";
 import { billing } from "../tests/setupBilling";
+import { WORKFLOW_POWERS } from "./lib/workflows/powers";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { LOCK_AFTER_FIRST_FAILURE_MS, parseInvoiceEvent, STOP_AFTER_LOCK_MS } from "./lib/billing/lock";
@@ -128,7 +129,7 @@ describe("an unpaid plan", () => {
     expect(locked?.billingStoppedAt).toBeUndefined();
     expect(locked?.pausedAgents).toEqual(["recruiter"]);
     expect(await notices(s.t, s.companyId)).toEqual(["first_failure", "lock_soon", "locked"]);
-    expect(await s.as.query(api.companies.mine, {})).toEqual([{ companyId: s.companyId, name: "Alpha Cleaning", role: "owner", locked: true }]);
+    expect(await s.as.query(api.companies.mine, {})).toEqual([{ companyId: s.companyId, name: "Alpha Cleaning", role: "owner", locked: true, workflowPowers: [...WORKFLOW_POWERS] }]);
     for (const who of [s.as, manager]) expect(await refusal(who.query(api.companies.get, { companyId: s.companyId }))).toMatch(/locked because the Selestial plan is unpaid/);
     const forOwner = await s.as.query(api.billingLock.status, { companyId: s.companyId });
     expect(forOwner).toMatchObject({ locked: true, stopped: false, owner: true, amountCents: 29900, attempts: 3, payUrl: "https://invoice.stripe.test/in_plan_1", failure: "Your card was declined.", stopAt: lockedAt + STOP_AFTER_LOCK_MS });

@@ -10,7 +10,10 @@
  * "Your payment is processing", and one whose answer was lost shows "We couldn't confirm this payment yet". Both
  * offer "Check payment status", which only reads Stripe again: neither ever starts another payment.
  */
-import { loadStripe, type Stripe } from "@stripe/stripe-js";
+// The pure entry loads Stripe.js on the first loadStripe call, not when this module is imported: every app page imports
+// the checkout, and only the pages that show a payment form should fetch Stripe.js.
+import type { Stripe } from "@stripe/stripe-js";
+import { loadStripe } from "@stripe/stripe-js/pure";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 

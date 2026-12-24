@@ -49,6 +49,10 @@ missed; a coming deadline is said by its badge alone. Explanations inside a card
 
 - Sidebar 256px (`--app-sidebar-width: 16rem`), rows at `--density-nav` with `type-nav`, neutral hover, the open page in
   Soft Lavender with a violet bar. Department tabs size to their labels. Status badges are square soft chips.
+- Collapsed, the sidebar is 64px (`--app-sidebar-rail-width`): icons and portraits, each with a tooltip (`ui/tooltip.tsx`)
+  and an accessible name that says what its badge says. An agent's work tabs open beside it. The button is at the left of
+  the header; the choice is kept per person and company in the browser. The phone's drawer is always the full list. The
+  shell sets `--app-sidebar-width` for both states, so anything placed beside the sidebar uses that and follows it.
 - Header: Calendar and Approvals are quiet outlined links; waiting decisions are a lavender count, not an orange button.
 - Edges between chrome and page are `line-subtle`.
 

@@ -178,10 +178,17 @@ describe("the sign-in emails", () => {
     for (const row of set.filter((item) => item.slug.endsWith("_code"))) expect(`${row.html} ${row.text}`, row.slug).not.toMatch(/\b\d+\s*(minute|hour|day)s?\b/i);
   });
 
+  const POLICIES = ["https://selestial.io/privacy", "https://selestial.io/terms"];
+
   it("have one button at most, and the same address written out in the plain text", () => {
     for (const row of set) {
       const links = [...row.html.matchAll(/<a\s[^>]*href="([^"]+)"/g)].map((match) => match[1]);
-      const addresses = new Set(links);
+      // The Privacy Notice and Terms in the closing are not buttons: each is there once, in both versions.
+      for (const policy of POLICIES) {
+        expect(links.filter((link) => link === policy), row.slug).toHaveLength(1);
+        expect(row.text.split(policy), row.slug).toHaveLength(2);
+      }
+      const addresses = new Set(links.filter((link) => !POLICIES.includes(link)));
       expect(addresses.size, row.slug).toBeLessThanOrEqual(1);
       for (const address of addresses) {
         expect(address.startsWith("https://app.example.test/")).toBe(true);
@@ -191,6 +198,6 @@ describe("the sign-in emails", () => {
   });
 
   it("have no buttons at all without the workspace's address, instead of a broken one", () => {
-    for (const row of templates(null) as { html: string }[]) expect(row.html).not.toMatch(/<a\s/);
+    for (const row of templates(null) as { html: string }[]) expect([...row.html.matchAll(/<a\s[^>]*href="([^"]+)"/g)].map((match) => match[1]).filter((link) => !POLICIES.includes(link))).toEqual([]);
   });
 });

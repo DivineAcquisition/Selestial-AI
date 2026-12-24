@@ -6,6 +6,7 @@
  * decides; nothing is approved, accepted or changed by opening a link.
  */
 import { action, agentStatus, alert, checklist, digestSection, divider, eyebrow, facts, illustration, lead, oneLine, paragraph, renderEmail, stats, textLink, title, type Block } from "../kit";
+import { PLATFORM } from "../platformIdentity";
 import { AGENT_FACES, appLink, count, dayOf, emailAssets, firstName, listWords, memberFooter, money, timeOf, when, type AgentId, type Email, type EmailArt, type MemberRole } from "./shared";
 
 type Recipient = { origin?: string | null; companyName: string; timezone?: string; role: MemberRole; unsubscribeUrl?: string | null };
@@ -87,7 +88,7 @@ export function securityEmail(input: Recipient & { change: SecurityChange; byNam
       lead(words.body),
       facts([...words.rows, { label: "Changed by", value: by }, { label: "When", value: when(input.at, input.timezone) }]),
       expected
-        ? alert({ tone: "warning", title: "Didn't expect this?", steps: ["Open Selestial and check who has access.", "Remove anyone you don't recognize, and change your password.", "Reply to this email and our team will help."] })
+        ? alert({ tone: "warning", title: "Didn't expect this?", steps: ["Open Selestial and check who has access.", "Remove anyone you don't recognize, and change your password.", `Write to ${PLATFORM.supportEmail} and our team will help.`] })
         : { html: "", text: "" },
       action({ label: words.button, url: appLink(input.origin, words.path) ?? "" }),
     ],
@@ -347,6 +348,8 @@ export function alertEmail(input: Recipient & {
   button: { label: string; path: string };
   essential?: boolean;
   because?: string;
+  /** The whole reason, when it isn't about the person's role (memberFooter). */
+  reason?: string;
   /** An illustration above the heading, for the notices that have one. */
   art?: EmailArt;
 }): Email {
@@ -363,7 +366,53 @@ export function alertEmail(input: Recipient & {
       input.note ? alert({ tone: input.tone, title: input.note }) : { html: "", text: "" },
       action({ label: input.button.label, url: appLink(input.origin, input.button.path) ?? "" }),
     ],
-    footer: memberFooter({ ...input, essential: input.essential, because: input.because }),
+    footer: memberFooter({ ...input, essential: input.essential, because: input.because, footerReason: input.reason }),
+  });
+}
+
+// ── Recruiter: the role's application and documents are ready ───────────────────────────────────
+
+/**
+ * The Owner's recap when Recruiter's setup for a role has finished, or the one follow-up when the role's document
+ * was finished later. The application's public address is written out as a real link (in the HTML and in the
+ * plain text), and the document link opens that exact document in that company after sign-in. Every line comes
+ * from the records as they are when it is written; nothing here says a link works unless it does.
+ */
+export function recruiterReadyEmail(input: Recipient & {
+  subject: string;
+  heading: string;
+  body: string;
+  /** The live application's public address. Null when it isn't live: then no link to it is written. */
+  applicationUrl: string | null;
+  /** The role's document, opened in the right company: /app/agreements/<id>?company=<companyId>. */
+  document: { label: string; path: string; status: string } | null;
+  /** The app page that finishes setup, or Recruiter itself. */
+  recruiterPath: string;
+  finished: boolean;
+  inboxConnected: boolean;
+  /** Why this person got it, as a whole sentence: they set Recruiter up, or a teammate did. */
+  reason: string;
+}): Email {
+  const doc = input.document;
+  return finish({
+    origin: input.origin,
+    subject: input.subject,
+    preheader: input.body,
+    blocks: [
+      eyebrow(`Recruiter · ${oneLine(input.companyName)}`),
+      title(input.heading),
+      lead(input.body),
+      facts([
+        { label: "Application", value: input.applicationUrl ?? "Not published yet" },
+        ...(doc ? [{ label: doc.label, value: doc.status }] : []),
+        { label: "Hiring inbox", value: input.inboxConnected ? "Connected" : "Not connected yet" },
+      ]),
+      input.applicationUrl ? action({ label: "Open your application", url: input.applicationUrl, showAddress: true }) : action({ label: input.finished ? "Open Recruiter" : "Finish setting up Recruiter", url: appLink(input.origin, input.recruiterPath) ?? "" }),
+      doc ? textLink({ label: `Review your ${doc.label.toLowerCase()}`, url: appLink(input.origin, doc.path) ?? "", before: "Signed-in members only:" }) : { html: "", text: "" },
+      input.applicationUrl ? textLink({ label: "Open Recruiter", url: appLink(input.origin, input.recruiterPath) ?? "" }) : { html: "", text: "" },
+      alert({ tone: "info", title: "Nothing was sent to applicants, and nothing is approved or signed. Recruiter asks you before it sends anything unless you chose otherwise." }),
+    ],
+    footer: memberFooter({ ...input, footerReason: input.reason }),
   });
 }
 

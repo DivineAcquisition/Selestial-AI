@@ -21,7 +21,7 @@ import { v } from "convex/values";
 
 import { returnOfferPinValidator } from "./returnOfferPin";
 
-import { actorValidator } from "../events";
+import { actorValidator } from "../eventShapes";
 import { literals } from "../statuses";
 
 /** How a relationship is served. Each has its own meaning of "continued" and its own rules. */
@@ -179,6 +179,37 @@ export const retentionSettingsValidator = v.object({
   readCareInbox: v.optional(v.boolean()),
 });
 export type RetentionSettingsInput = typeof retentionSettingsValidator.type;
+
+/** How often a customer would come back, as the owner put it in setup. */
+export const PLAN_CADENCES = ["weekly", "biweekly", "monthly"] as const;
+export type PlanCadence = (typeof PLAN_CADENCES)[number];
+
+/**
+ * A follow-up plan Retention drafted for the owner to review (lib/retention/followUpPlan.ts): who it is for, when, and
+ * the words. It is a private draft. Nothing reads it to send: preparing offers is the owner's own published rule
+ * (lib/retention/returnOfferRule.ts), and sending always follows Retention's permissions.
+ */
+export const followUpPlanValidator = v.object({
+  cadence: v.union(literals(PLAN_CADENCES), v.null()),
+  lapseDays: v.number(),
+  followUpDays: v.number(),
+  channels: v.array(v.string()),
+  message: v.string(),
+  /** Customers with a completed visit on record and no recurring plan, counted when it was drafted. Never estimated. */
+  eligible: v.number(),
+  inputsKey: v.string(),
+  revision: v.number(),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+  /** A person changed the draft: Retention never rewrites it after that. */
+  editedAt: v.optional(v.number()),
+  reviewedAt: v.optional(v.number()),
+  reviewedBy: v.optional(v.id("members")),
+});
+export type FollowUpPlan = typeof followUpPlanValidator.type;
+
+/** What the company row holds: the owner's settings, and the plan Retention drafted, if any. */
+export const storedRetentionValidator = v.object({ ...retentionSettingsValidator.fields, followUpPlan: v.optional(followUpPlanValidator) });
 
 export const retentionTables = {
   retentionSignals: defineTable({

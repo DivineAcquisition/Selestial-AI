@@ -146,9 +146,9 @@ describe("the AI layer", () => {
 
     it("does not run Quality's photo review on a plan that does not include Quality", async () => {
       const { t, as, companyId } = await setup();
-      // Quality is released, and is part of Expand only. On Operate its tools are not offered.
+      // Quality is released, on Operate and Expand (December 19, 2026). On Launch its tools are not offered.
       const { billing } = await import("../tests/setupBilling");
-      billing.seed(companyId, { plan: "operate", grant: 1000 });
+      billing.seed(companyId, { plan: "essentials", grant: 1000 });
       await t.action(internal.billing.syncCompany, { companyId });
       const visit = await visitWithPhotos(t, as, companyId);
       process.env.ANTHROPIC_API_KEY = "test";
@@ -162,8 +162,8 @@ describe("the AI layer", () => {
       expect((await t.run((ctx) => ctx.db.query("aiUsage").collect())).map((row) => row.feature)).not.toContain("photo_review");
       const tools = await t.run(async (ctx) => (await import("./lib/chat/tools")).toolSpecs("owner", (await ctx.db.get(companyId))!).map((tool) => tool.name));
       expect(tools).not.toContain("review_visit_photos");
-      // Marketing (and its creative requests) is on Operate since December 5, 2026.
-      expect(tools).toContain("request_creative");
+      // Launch's own agents keep their tools; Marketing's creative requests are Operate's (December 5, 2026).
+      expect(tools).not.toContain("request_creative");
     });
   });
 

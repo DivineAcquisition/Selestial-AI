@@ -49,7 +49,7 @@ What this table shows:
   `email.delivered` is ignored.
 - A bounce adds a suppression only for applicant mail. The suppression reason `complaint` is never
   written, and `email.suppressed` (Resend's own suppression list) isn't handled.
-- No email carries a `List-Unsubscribe` header. Only booking recovery has an unsubscribe link.
+- (Since changed: see `07-footers.md`.) No email carries a `List-Unsubscribe` header. Only booking recovery has an unsubscribe link.
   `inbound.emailUnsubscribe` exists, but only tests call it.
 - If a message is planned for Gmail and the mailbox disconnects before sending, it goes out through Resend
   while `provider` still says `"gmail"`. Its delivery webhook then can't find it.

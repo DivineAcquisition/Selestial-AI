@@ -349,7 +349,7 @@ function MobileBookingBar({ open, onToggle, firstCents, needs, children }: { ope
         </button>
         {/* Nothing is claimed until the price check has answered. */}
         {needs === null ? null : needs > 0 ? <Chip tone="warning">{needs} still needed</Chip> : <Chip tone="success">Ready</Chip>}
-        <a href="#review" className="inline-flex min-h-9 shrink-0 items-center rounded-lg bg-brand-500 px-3 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+        <a href="#review" className="inline-flex min-h-9 shrink-0 ui-btn-primary items-center rounded-lg bg-brand-500 px-3 text-sm font-medium text-white shadow-[var(--primary-shadow,0_1px_2px_rgba(33,26,53,0.12))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
           Review
         </a>
       </div>

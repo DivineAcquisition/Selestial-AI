@@ -11,6 +11,7 @@ import type { Id } from "./_generated/dataModel";
 import { billing } from "../tests/setupBilling";
 import { addMember, company, drainScheduled, refusal, start, type T } from "../tests/harness";
 import { homeSpec, publish } from "../tests/salesHarness";
+import { studio } from "../tests/workflowHarness";
 import { fixtures, page, prospectorTransport, type Fixtures } from "../tests/prospectorFixtures";
 import { authorityFor } from "./lib/authority";
 import { releaseAgentForTests } from "./lib/billing/catalog";
@@ -1148,6 +1149,106 @@ describe("Prospector · sending from the company's own mailbox", () => {
     expect(await replyTo(key, "Also, Thursday works for us.", { providerId: "later-1" })).toMatchObject({ taken: true, why: "sales" });
     expect(await replyTo(key, "Also, Thursday works for us.", { providerId: "later-1" })).toMatchObject({ why: "duplicate" });
     expect((await conversationOf(opportunity._id)).filter((row) => row.direction === "in").map((row) => row.body)).toEqual([expect.stringContaining("quote"), "Also, Thursday works for us."]);
+  });
+
+  // The brief's reply table, through the inbound mutation (agent ownership and reliability brief, section 4): what is
+  // stored, suppressed, cancelled and handed to Sales. The parser's side is in lib/prospector/replyTable.test.ts.
+  const suppressionsOf = (address: string) => t.run(async (ctx) => (await ctx.db.query("suppressions").collect()).filter((row) => row.address === address));
+  it.each([
+    ["Don’t send me any more quotes", "unsubscribe"],
+    ["Please don't email me again", "unsubscribe"],
+    ["Stop please", "unsubscribe"],
+  ])("an opt-out (%s) is honoured at once: suppressed, nothing left queued, no lead", async (text, category) => {
+    const { key } = await mapleWrittenTo();
+    expect(await replyTo(key, text)).toMatchObject({ taken: true, category });
+    const maple = await threadOf("Maple Offices");
+    expect(maple.sequence).toMatchObject({ state: "stopped", stopReason: "opted_out" });
+    expect(maple.org.stage).toBe("do_not_contact");
+    expect(maple.messages.filter((row) => ["draft", "awaiting_approval", "queued"].includes(row.state))).toHaveLength(0);
+    expect(await suppressionsOf("jordan.reyes@maple-offices.example")).toHaveLength(1);
+    expect(await opportunities()).toHaveLength(0);
+  });
+
+  it.each(["No walkthrough please", "We don’t need a quote."])("a refusal (%s) is never a lead or an appointment", async (text) => {
+    const { key } = await mapleWrittenTo();
+    const result = await replyTo(key, text);
+    expect(["not_interested", "needs_review"]).toContain(result.category);
+    const maple = await threadOf("Maple Offices");
+    expect(maple.org.owner).toBe("prospector");
+    expect(maple.sequence.state).toBe("stopped");
+    expect(await opportunities()).toHaveLength(0);
+  });
+
+  it("reads 'Can you stop by on Friday?' as a walkthrough for Sales, once, however often the webhook repeats it", async () => {
+    const { key } = await mapleWrittenTo();
+    expect(await replyTo(key, "Can you stop by on Friday?", { providerId: "same-delivery" })).toMatchObject({ category: "walkthrough" });
+    expect(await replyTo(key, "Can you stop by on Friday?", { providerId: "same-delivery" })).toMatchObject({ why: "duplicate" });
+    expect(await suppressionsOf("jordan.reyes@maple-offices.example")).toHaveLength(0);
+    const maple = await threadOf("Maple Offices");
+    expect(maple.org).toMatchObject({ owner: "sales", stage: "handed_off" });
+    expect(await opportunities()).toHaveLength(1);
+  });
+
+  // A company's own workflow takes the hand-off (docs/workflows/16-workspace-build.md, "One owner for each action").
+  const ROUTE = {
+    trigger: { key: "prospect_interested" },
+    start: "hand",
+    steps: [
+      { id: "hand", kind: "action" as const, action: "prospector.hand_to_sales", control: "automatic" as const, next: "call", onFailure: "person" as const },
+      { id: "call", kind: "action" as const, action: "team.open_task", inputs: { title: "Call this business today", note: "They wrote back with interest. Read what Prospector learned first.", due_hours: 8 }, control: "automatic" as const, next: "done", onFailure: "person" as const },
+      { id: "done", kind: "end" as const, outcome: "done" as const },
+    ],
+    settings: { stopWhen: [], maxMessages: 0, endAfterDays: 7, again: false },
+  };
+  it("a company's own workflow hands an interested business to Sales once, however often the reply is delivered, and Prospector stands aside", async () => {
+    const { s, key } = await mapleWrittenTo();
+    const w = studio(s);
+    await w.enable();
+    await w.live("Route interested businesses", ROUTE);
+    const ask = "Thanks for reaching out. Could you send over a quote? We're about 12,000 sq ft over two floors.";
+    await replyTo(key, ask, { providerId: "one-reply" });
+    expect(await replyTo(key, ask, { providerId: "one-reply" })).toMatchObject({ why: "duplicate" });
+    for (let i = 0; i < 4; i += 1) await drainScheduled(t);
+    const maple = await threadOf("Maple Offices");
+    expect(maple.org).toMatchObject({ owner: "sales", stage: "handed_off" });
+    expect(await opportunities()).toHaveLength(1);
+    const runs = await w.runs();
+    expect(runs).toHaveLength(1);
+    expect(runs[0].status, (await w.story(runs[0].id)).join("\n")).toBe("completed");
+    expect((await conversationOf((await opportunities())[0]._id)).find((row) => row.direction === "note")!.body).toContain("Route interested businesses");
+    expect(await t.run(async (ctx) => (await ctx.db.query("tasks").collect()).filter((row) => row.title === "Call this business today"))).toHaveLength(1);
+    // The price they asked about went to nobody: Sales answers it.
+    expect(google.state.sent).toHaveLength(1);
+  });
+
+  it("a request to stop starts no workflow and makes no lead, and one that comes while a workflow has the business ends it", async () => {
+    const { s, key } = await mapleWrittenTo();
+    const w = studio(s);
+    await w.enable();
+    // This one asks a person first, so there is something to interrupt.
+    await w.live("Route interested businesses", { ...ROUTE, steps: ROUTE.steps.map((step) => (step.id === "hand" ? { ...step, control: "approval" as const } : step)) });
+    await replyTo(key, "Sounds interesting, happy to chat.");
+    for (let i = 0; i < 3; i += 1) await drainScheduled(t);
+    expect((await w.runs())[0]).toMatchObject({ status: "active" });
+    expect(await opportunities()).toHaveLength(0);
+    await replyTo(key, "Actually, please don't email me again.");
+    for (let i = 0; i < 3; i += 1) await drainScheduled(t);
+    expect((await w.runs())[0]).toMatchObject({ status: "stopped" });
+    expect(await opportunities()).toHaveLength(0);
+    expect((await pendingApprovals()).filter((row) => row.action === "prospector.hand_off")).toHaveLength(0);
+    expect(await suppressionsOf("jordan.reyes@maple-offices.example")).toHaveLength(1);
+  });
+
+  it("an opt-out after the handoff is still honoured on the address Prospector wrote to", async () => {
+    const { key } = await mapleWrittenTo();
+    await replyTo(key, "Could you send over a quote?");
+    expect(await opportunities()).toHaveLength(1);
+    await replyTo(key, "Actually, please remove us from your list.");
+    expect(await suppressionsOf("jordan.reyes@maple-offices.example")).toHaveLength(1);
+    const maple = await threadOf("Maple Offices");
+    const contact = await t.run((ctx) => ctx.db.get(maple.sequence.contactId));
+    expect(contact!.state).toBe("opted_out");
+    expect(await opportunities()).toHaveLength(1);
   });
 
   it("answers interest from approved records once approved, in the same thread, and hands off when Sales has what it needs", async () => {

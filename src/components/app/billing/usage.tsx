@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AgentRoster, CreditRing, HeroCard, HeroStat, type RosterRow } from "@/components/app/billing/visuals";
 import { Badge } from "@/components/ui/badge";
+import { BuyCreditsButton } from "@/components/app/billing/checkout/provider";
 import { MessageSquareText, Palette, Sparkles, TrendingUp, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
@@ -80,9 +81,7 @@ function Overview({ data }: { data: Usage }) {
           Selestial Credits
         </h2>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="primary" render={<Link href="/app/settings/billing?tab=billing#top-ups" />}>
-            Buy credits
-          </Button>
+          <BuyCreditsButton origin="usage" />
           <Button size="sm" variant="outline" render={<a href="#spending" />}>
             Manage spending
           </Button>
@@ -103,11 +102,11 @@ function Overview({ data }: { data: Usage }) {
             Paused: Company Chat answers, Recruiter&apos;s AI reading of hiring email (emails are still filed and read by rules), and Creative Studio generations. Still working: schedules, records, manual work, cleaner text-message links and jobs in progress.
           </p>
           <p className="mt-1">
-            <Link className="underline underline-offset-2" href="/app/settings/billing?tab=billing#top-ups">
-              Buy credits
-            </Link>{" "}
-            or wait for the monthly reset on {date(overview.nextResetAt)}.
+            Buy credits, or wait for the monthly reset on {date(overview.nextResetAt)}.
           </p>
+          <div className="mt-2">
+            <BuyCreditsButton origin="usage" />
+          </div>
         </div>
       ) : null}
       <HeroCard>
@@ -188,9 +187,7 @@ export function CyclePace({ data }: { data: Pick<Usage, "pace" | "upcoming" | "c
       ) : null}
       {pace && (pace.state === "tight" || pace.state === "over") ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="primary" render={<Link href="/app/settings/billing?tab=billing#top-ups" />}>
-            Buy credits
-          </Button>
+          <BuyCreditsButton origin="usage" />
           <Button size="sm" variant="outline" render={<Link href="/app/settings/billing?tab=plan" />}>
             Compare plans
           </Button>

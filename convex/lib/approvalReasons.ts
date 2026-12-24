@@ -87,6 +87,7 @@ const GENERAL: DecisionReasons = {
 };
 
 const BY_KIND: Record<ProposalKind, DecisionReasons> = {
+  workflow_step: { skip: [r("wording", "The wording isn't right"), r("not_needed", "Not needed for this one"), r("bad_timing", "Wrong time for it")], change: [r("do_myself", "I'll do this one myself")] },
   offer_assignment: DISPATCH_OFFER,
   send_reminder: CLEANER_MESSAGE,
   send_cleaner_follow_up: CLEANER_MESSAGE,

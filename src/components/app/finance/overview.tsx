@@ -244,7 +244,7 @@ function Attention({ findings, checkedAt, nav, hasInvoices }: { findings: Findin
   return (
     <section aria-labelledby="attention-title" className="rounded-2xl border border-border bg-card">
       <header className="flex items-center gap-2.5 border-b border-border px-4 py-3.5 sm:px-5">
-        <span className="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand-pressed">
+        <span className="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand-pressed dark:text-brand-200">
           <Sparkles className="size-4" aria-hidden />
         </span>
         <div className="min-w-0">

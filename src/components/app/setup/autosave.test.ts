@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { copyHours } from "./business-inputs";
-import { isEmpty, mergePatch, remaining, restoreLocal } from "./autosave";
+import { isEmpty, mergePatch, remaining, restoreLocal, shownStatus } from "./autosave";
 import { compareRows, humanize } from "./compare";
 
 describe("Setup autosave", () => {
@@ -203,10 +203,21 @@ describe("unsaved edits are never thrown away (audit finding 05)", () => {
     const saved = { priority: "dispatch" as const, secondary: [], answers: { team_size: "5" }, facts: { "company.location": "Austin" }, name: "Sparkle", timezone: "America/Chicago", methods: ["website"] };
     const rows = compareRows({ priority: "sales", company: { name: "Sparkle & Co", timezone: "America/Chicago" }, answers: { team_size: "8" }, facts: { "company.location": "Austin" } }, saved as never);
     expect(rows).toEqual([
-      { field: "priority", label: "Main goal", yours: "Turn more inquiries into bookings", saved: "Keep upcoming jobs covered" },
+      { field: "priority", label: "Main goal", yours: "Answer leads and prepare quotes", saved: "Keep jobs covered" },
       { field: "company.name", label: "Business name", yours: "Sparkle & Co", saved: "Sparkle" },
       { field: "answers.team_size", label: "Team size", yours: "8", saved: "5" },
     ]);
     expect(humanize("serviceArea")).toBe("Service area");
+    // An outcome set aside in one tab and not the other is a difference the owner can see.
+    expect(compareRows({ deferred: ["care"] }, { ...saved, deferred: [] } as never)).toEqual([{ field: "deferred", label: "Set aside for later", yours: "Handle customer requests", saved: "Not set" }]);
+  });
+
+  it("says Offline only for work that isn't saved, and never hides a conflict behind it", () => {
+    expect(shownStatus("saving", false)).toBe("offline");
+    expect(shownStatus("unsaved", false)).toBe("offline");
+    expect(shownStatus("failed", false)).toBe("offline");
+    expect(shownStatus("saved", false)).toBe("saved");
+    expect(shownStatus("conflict", false)).toBe("conflict");
+    expect(shownStatus("saving", true)).toBe("saving");
   });
 });

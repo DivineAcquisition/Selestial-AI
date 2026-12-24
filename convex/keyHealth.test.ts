@@ -75,6 +75,14 @@ describe("key checks", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("says when Stripe's keys and Autumn's key are different modes, since Autumn charges through the same Stripe account", async () => {
+    const same = await byKey({ STRIPE_SECRET_KEY: "sk_test_abc", STRIPE_PUBLISHABLE_KEY: "pk_test_abc", AUTUMN_SECRET_KEY: "am_sk_test_abc" }, provider(200).fetcher);
+    expect(same.stripe.state).toBe("passed");
+    const crossed = await byKey({ STRIPE_SECRET_KEY: "sk_test_abc", STRIPE_PUBLISHABLE_KEY: "pk_test_abc", AUTUMN_SECRET_KEY: "am_sk_live_abc" }, provider(200).fetcher);
+    expect(crossed.stripe.state).toBe("warning");
+    expect(crossed.stripe.detail).toContain("Autumn's live key");
+  });
+
   it("reads Hunter's free account endpoint: the plan, credits left, and whether Prospector may use it yet", async () => {
     const account = { data: { plan_name: "Free", reset_date: "2027-01-08", requests: { credits: { used: 12, available: 50 } } } };
     const { fetcher, calls } = provider(200, account);
@@ -142,5 +150,24 @@ describe("key health for staff", () => {
     const owner = await company(t, "owner-not-staff", "Ortiz Cleaning");
     expect(await refusal(owner.as.query(api.keyHealth.latest, {}))).toBeTruthy();
     expect(await refusal(owner.as.mutation(api.keyHealth.start, {}))).toBeTruthy();
+  });
+});
+
+describe("what a check can and can't prove", () => {
+  const env = (extra: Record<string, string>) => ({ CONVEX_CLOUD_URL: "https://test.convex.cloud", ...extra });
+  const answering = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+  const only = async (key: string, vars: Record<string, string>, status: number, body: unknown) => (await runKeyChecks(env(vars), answering(status, body))).find((row) => row.key === key)!;
+  const meta = { META_PIXEL_ID: "1", META_CONVERSIONS_API_ACCESS_TOKEN: "t" };
+  const square = { SQUARE_APPLICATION_ID: "sandbox-x", SQUARE_APPLICATION_SECRET: "s" };
+
+  it("a send-only Meta token refused a read is not called broken; an expired one is", async () => {
+    expect(await only("meta", meta, 400, { error: { type: "OAuthException", code: 100 } })).toMatchObject({ state: "untestable", detail: expect.stringContaining("only for sending") });
+    expect(await only("meta", meta, 400, { error: { type: "OAuthException", code: 190 } })).toMatchObject({ state: "failed" });
+    expect(await only("meta", meta, 200, { id: "1" })).toMatchObject({ state: "passed" });
+  });
+  it("a bare 401 to a made-up token proves neither the app nor a fault in it", async () => {
+    expect(await only("square", square, 401, { type: "service.not_authorized" })).toMatchObject({ state: "warning", detail: expect.stringContaining("made-up token") });
+    expect(await only("square", square, 401, { error: "invalid_client" })).toMatchObject({ state: "failed" });
+    expect(await only("square", square, 400, { error: "invalid_grant" })).toMatchObject({ state: "passed" });
   });
 });

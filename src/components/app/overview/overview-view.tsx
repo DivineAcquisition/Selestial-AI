@@ -42,7 +42,7 @@ function SectionHeading({ id, title, count, action, detail }: { id: string; titl
       <div className="min-w-0">
         <h2 id={id} className="flex items-center gap-2 font-heading type-section text-strong">
           {title}
-          {count ? <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-brand-soft px-1.5 type-meta font-semibold text-brand-pressed dark:text-brand-200">{count}</span> : null}
+          {count ? <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-soft px-1.5 type-meta font-semibold text-brand-pressed dark:text-brand-200">{count}</span> : null}
         </h2>
         {detail ? <p className="mt-0.5 text-sm text-muted-foreground">{detail}</p> : null}
       </div>
@@ -78,6 +78,7 @@ export function OverviewView({
   checklist,
   attention,
   objectives,
+  setup,
   footer,
   connected = false,
   recruiterOnly = false,
@@ -94,6 +95,8 @@ export function OverviewView({
   onSkip?: (decision: Decision, picked: PickedReason) => Promise<unknown>;
   approving?: string | null;
   approveError?: { id: string; message: string } | null;
+  /** The Owner's setup and first results (components/app/setup/checklist.tsx): under problems, above the day. */
+  setup?: React.ReactNode;
   /** Shown under the briefing: for an Owner fresh from setup, what is left (components/app/setup/checklist.tsx). */
   checklist?: React.ReactNode;
   /** Problems affecting the company's work and what Selestial is doing about them (components/app/issues). */
@@ -140,6 +143,9 @@ export function OverviewView({
       {/* Problems affecting the company's work come before everything else. */}
       {attention}
 
+      {/* For an Owner whose first agent work is waiting for them: before the day, because it is the reason they are here. */}
+      {setup}
+
       {/*
         The owner's order: what needs them, then today's work, in the leading column; the briefing and the agents'
         live work beside it. On a narrower page the side column follows, in the same order.
@@ -158,7 +164,8 @@ export function OverviewView({
             ) : decisions.length === 0 ? (
               <NoDecisions />
             ) : (
-              <div className="grid items-start gap-3 @3xl/main:grid-cols-2">
+              // Three decisions stand as one beside two, so the third is in view rather than under the taller of a pair.
+              <div className="grid items-start gap-3 @3xl/main:grid-cols-2 @3xl/main:[&>:first-child:nth-last-child(3)]:row-span-2">
                 <LiveGroup initial={false} mode="popLayout">
                 {decisions.slice(0, MAX_DECISIONS).map((decision) => (
                   <LiveRow as="div" key={decision.ref.id} arrived={decisionArrivals.has(decision.ref.id)} className="min-w-0">

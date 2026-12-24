@@ -1005,12 +1005,12 @@
    },
    "conversation": {
     "channel": "sms",
-    "clientHref": "/app/clients/00000000000000000010124customers/conversations",
+    "clientHref": "/app/clients/00000000000000000010130customers/conversations",
     "held": null,
-    "inboxHref": "/app/inbox?conversation=0000000000010165smsConversations"
+    "inboxHref": "/app/inbox?conversation=0000000000010171smsConversations"
    },
    "customer": {
-    "id": "00000000000000000010124customers",
+    "id": "00000000000000000010130customers",
     "kind": "home",
     "name": "Priya Nair"
    },
@@ -1018,10 +1018,10 @@
     {
      "at": 1804014000009,
      "by": "Care",
-     "id": "000000000000000010204careEntries",
+     "id": "000000000000000010212careEntries",
      "kind": "update",
      "source": {
-      "id": "000000000000000000010198messages",
+      "id": "000000000000000000010206messages",
       "label": "Message",
       "table": "messages"
      },
@@ -1030,10 +1030,10 @@
     {
      "at": 1804014000008,
      "by": "Care",
-     "id": "000000000000000010196careEntries",
+     "id": "000000000000000010203careEntries",
      "kind": "did",
      "source": {
-      "id": "000000000000010180retentionCases",
+      "id": "000000000000010186retentionCases",
       "label": "Recovery case",
       "table": "retentionCases"
      },
@@ -1042,20 +1042,28 @@
     {
      "at": 1804014000006,
      "by": "Care",
-     "id": "000000000000000010176careEntries",
+     "id": "000000000000000010182careEntries",
      "kind": "received",
      "source": {
-      "id": "00000000000000010168careMessages",
+      "id": "00000000000000010174careMessages",
       "label": "Text",
       "table": "careMessages"
      },
      "text": "Priya Nair wrote: \"The kitchen counters weren't wiped\""
+    },
+    {
+     "at": 1804014000000,
+     "by": "owner-a",
+     "id": "000000000000000010402careEntries",
+     "kind": "did",
+     "source": null,
+     "text": "owner-a called: spoke with the client. Apologized. Quality is looking into it."
     }
    ],
    "facts": [],
    "linked": [
     {
-     "href": "/app/agents/retention/recovery?case=000000000000010180retentionCases",
+     "href": "/app/agents/retention/recovery?case=000000000000010186retentionCases",
      "kind": "Retention recovery case",
      "label": "Priya Nair: kitchen at Nair House, 4 Oak Ave",
      "state": "needs attention"
@@ -1063,12 +1071,12 @@
    ],
    "policy": {
     "noticeHours": 24,
-    "source": "Care Setup: Service terms"
+    "source": "Care's Playbook: Service terms"
    },
    "property": {
     "city": "Austin",
     "hasAccess": false,
-    "id": "0000000000000000010129properties",
+    "id": "0000000000000000010135properties",
     "name": "Nair House, 4 Oak Ave"
    },
    "request": {
@@ -1090,11 +1098,11 @@
     "closedAt": null,
     "createdAt": 1804014000008,
     "customer": {
-     "id": "00000000000000000010124customers",
+     "id": "00000000000000000010130customers",
      "name": "Priya Nair"
     },
     "held": false,
-    "id": "00000000000000010172careRequests",
+    "id": "00000000000000010178careRequests",
     "lastClientAt": 1804014000006,
     "lastUpdateAt": 1804014000009,
     "nextAction": null,
@@ -1120,7 +1128,7 @@
     {
      "approvalId": null,
      "at": 1804014000008,
-     "id": "00000000000000000010179careSteps",
+     "id": "00000000000000000010185careSteps",
      "kind": "complaint",
      "message": "Hi Priya, this is Alpha Cleaning's assistant. I'm sorry it wasn't right after your visit on Tue, Mar 2 at 10:00 AM. I've passed it to our team to review, and I'll update you by 1:00 PM Wed, Mar 3.",
      "parts": [
@@ -1143,6 +1151,27 @@
      "status": "done",
      "statusWords": "Done",
      "summary": "Acknowledge Priya Nair's concern and open the recovery case for the visit on Tue, Mar 2 at 10:00 AM"
+    },
+    {
+     "approvalId": null,
+     "at": 1804014000079,
+     "id": "00000000000000000010401careSteps",
+     "kind": "call",
+     "message": null,
+     "parts": [
+      {
+       "at": 1804014000079,
+       "detail": null,
+       "name": "Record",
+       "state": "done"
+      }
+     ],
+     "permission": "Logged by a person",
+     "result": "Apologized. Quality is looking into it.",
+     "retry": false,
+     "status": "done",
+     "statusWords": "Done",
+     "summary": "owner-a called: spoke with the client."
     }
    ],
    "thread": [
@@ -1152,7 +1181,7 @@
      "by": "Priya Nair",
      "channel": "sms",
      "direction": "in",
-     "id": "00000000000000010168careMessages",
+     "id": "00000000000000010174careMessages",
      "status": null,
      "statusWords": null,
      "withheld": false
@@ -1163,7 +1192,7 @@
      "by": "Care",
      "channel": "sms",
      "direction": "out",
-     "id": "000000000000000000010198messages",
+     "id": "000000000000000000010206messages",
      "status": "delivered",
      "statusWords": "Delivery confirmed",
      "withheld": false
@@ -1171,7 +1200,7 @@
    ],
    "visit": {
     "held": false,
-    "id": "0000000000000000000000010134jobs",
+    "id": "0000000000000000000000010140jobs",
     "service": "standard",
     "status": "completed",
     "when": "Tue, Mar 2 at 10:00 AM"

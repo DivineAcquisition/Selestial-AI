@@ -25,6 +25,8 @@ import { reminderProblem } from "./decide";
 import { quoteRuleFor, stepDueAt } from "./quoteRule";
 import type { QuotePin } from "./quoteSteps";
 import { salesSettings } from "./settings";
+import { claimedBy } from "../workflows/custom/claims";
+import type { Owned } from "../workflows/ownership";
 
 type Ctx = QueryCtx | MutationCtx;
 const HOUR = 60 * 60_000;
@@ -57,9 +59,15 @@ export async function openFollowUps(ctx: Ctx, opportunity: Pick<Doc<"salesOpport
  * rule it started under (`pinned`, from the reminder before; null when that one followed the Playbook), and a new
  * sequence takes the rule for this kind of work. With Workflows switched off, no rule applies at all.
  */
-export function quoteRuleUsed(company: Doc<"companies">, opportunity: Pick<Opp, "agent">, pinned: QuotePin | null | undefined): QuotePin | null {
+export function quoteRuleUsed(company: Doc<"companies">, opportunity: Pick<Opp, "agent"> & { _id?: string }, pinned: QuotePin | null | undefined): QuotePin | null {
   if (!workflowsOn(company)) return null;
-  return pinned !== undefined ? pinned : quoteRuleFor(company, opportunity.agent.kind);
+  return pinned !== undefined ? pinned : quoteRuleFor(company, opportunity.agent.kind, opportunity._id);
+}
+
+/** The company's own workflow that has this kind of reminder for this opportunity (lib/workflows/custom/claims.ts), or null. A date a customer named is not one of them. */
+export async function workflowFollowsUp(ctx: Ctx, company: Doc<"companies">, opportunity: Pick<Opp, "_id">, purpose: FollowUpPurpose, quoteId: Id<"salesQuotes"> | undefined): Promise<Owned | null> {
+  if (purpose === "quote") return claimedBy(ctx, company, quoteId, "quote.follow_up");
+  return purpose === "missing_info" && quoteId === undefined ? claimedBy(ctx, company, opportunity._id, "inquiry.follow_up") : null;
 }
 
 /**
@@ -72,6 +80,8 @@ export async function planFollowUp(
   opportunity: Opp,
   input: { purpose: FollowUpPurpose; attempt: number; reason: string; preview: string; quoteId?: Id<"salesQuotes">; at?: number; actor: Actor; pinned?: QuotePin | null },
 ): Promise<Doc<"salesFollowUps"> | null> {
+  // The company's own workflow follows up on this quote, or on this inquiry: nothing of Sales' own is planned beside it.
+  if (await workflowFollowsUp(ctx, company, opportunity, input.purpose, input.quoteId)) return null;
   // A quote reminder follows the owner's published rule for its kind of work, when there is one (lib/sales/quoteRule.ts).
   const rule = input.purpose === "quote" ? quoteRuleUsed(company, opportunity, input.pinned) : null;
   const hours = sequenceHours(company, input.purpose, { quoteId: input.quoteId });
@@ -131,6 +141,9 @@ export async function stopFollowUps(ctx: MutationCtx, opportunity: Pick<Doc<"sal
  * conversation and the opportunity as they are at that moment, never as they were when it was planned.
  */
 export async function dueProblem(ctx: Ctx, opportunity: Opp, followUp: Doc<"salesFollowUps">): Promise<string | null> {
+  const company = await ctx.db.get(opportunity.companyId);
+  const owned = company ? await workflowFollowsUp(ctx, company, opportunity, followUp.purpose, followUp.basis.quoteId) : null;
+  if (owned) return `“${owned.workflow}” follows up from here.`;
   // The quote is read only for a quote reminder, as before; the decision itself is lib/sales/decide.ts, shared with replay.
   const quote = followUp.purpose === "quote" ? await currentQuote(ctx, opportunity) : null;
   return reminderProblem({

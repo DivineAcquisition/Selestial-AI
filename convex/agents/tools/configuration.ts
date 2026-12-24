@@ -57,7 +57,7 @@ export function runtimeToolFromAction(action: AppAction, agent: Agent): AgentToo
     description: action.description,
     input: action.input,
     risk: changes ? "internal_write" : "read",
-    ...(changes ? { action: action.catalogAction } : {}),
+    ...(changes ? { action: action.catalogActionFor?.(agent) ?? action.catalogAction } : {}),
     async review(ctx, input): Promise<Review> {
       const who = await actorOf(ctx);
       if (!who.ok) return { summary: action.label, refuse: who.why };

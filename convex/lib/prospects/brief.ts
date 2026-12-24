@@ -12,6 +12,7 @@
 import type { Doc } from "../../_generated/dataModel";
 import { touchLabel } from "../attribution/model";
 import type { ModelEntry } from "../ai/registry";
+import { CALENDAR_NAMES } from "./pipeline";
 import { answerLabel, CATEGORY_WORDS } from "./scoring";
 import { claudeClient, claudeKey } from "../ai/claude";
 
@@ -41,7 +42,7 @@ export function briefFacts(p: Doc<"prospects">, appointment: Doc<"prospectAppoin
   if (q?.category) facts.push(`Internal prioritisation (not intent): ${CATEGORY_WORDS[q.category]}`);
   if (p.company) facts.push(`Company: ${p.company}`);
   if (p.website) facts.push(`Website: ${p.website}`);
-  if (appointment?.startAt) facts.push(`Call booked for ${new Date(appointment.startAt).toUTCString()} via ${appointment.provider === "iclosed" ? "iClosed" : "GoHighLevel"}`);
+  if (appointment?.startAt) facts.push(`Call booked for ${new Date(appointment.startAt).toUTCString()} via ${CALENDAR_NAMES[appointment.provider]}`);
   const source = touchLabel(p.first);
   if (source) facts.push(`First came from: ${source}`);
   if (p.callOutcome) facts.push(`Recorded call outcome: ${p.callOutcome}`);

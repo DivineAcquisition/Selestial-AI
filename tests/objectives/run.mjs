@@ -9,7 +9,8 @@
  * What it covers: a starter fills the request, and a request only opens in a chat (Selestial AI's composer, or
  * Recruiter's own chat on the Recruiter plan), never sent; Start sends the reviewed revision once; Adjust sends
  * nothing; Stop and the Owner's stop ask first and say what they leave alone; Office sees nothing and a Manager gets
- * no Owner's stop; keyboard; no sideways scrolling on a phone. What it cannot cover: anything the real backend, sign-in or Next.js routing decides (convex/objectives.test.ts).
+ * no Owner's stop; keyboard; no sideways scrolling on a phone; on a Care request, a person logs a call only once
+ * they say how it went. What it cannot cover: anything the real backend, sign-in or Next.js routing decides (convex/objectives.test.ts).
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -51,6 +52,7 @@ await build({
 const css = path.join(root, "src/app/globals.css");
 writeFileSync(path.join(out, "app.css"), (await postcss([tailwind({ base: root })]).process(readFileSync(css, "utf8"), { from: css })).css);
 const fixture = JSON.parse(readFileSync(path.join(root, "tests/fixtures/objectivesScreens.json"), "utf8"));
+const care = JSON.parse(readFileSync(path.join(root, "tests/fixtures/careScreens.json"), "utf8"));
 writeFileSync(
   path.join(out, "index.html"),
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -62,11 +64,13 @@ const sets = ${JSON.stringify({
   chat: { ...fixture.started, "objectives:starters": { ...fixture.started["objectives:starters"], via: "chat" } },
   // status answers canStop only for the Owner.
   manager: { ...fixture.started, "objectives:status": { ...fixture.started["objectives:status"], canStop: false } },
+  // A Care complaint a person already called about (convex/careScreens.test.ts).
+  care: { "clientCare:detail": care.details.complaint },
 })};
 window.__answers = sets[new URLSearchParams(location.search).get("answers") ?? "started"];
 window.__objectiveId = ${JSON.stringify(fixture.objectiveId)}; window.__calls = []; window.__asked = [];
 </script></head>
-<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text class="flex min-h-screen flex-col">
+<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text data-operator class="flex min-h-screen flex-col">
 <main class="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 px-app-gutter pt-6 pb-10"><div id="root"></div></main></div>
 <script type="module" src="/app.js"></script></body></html>`,
 );
@@ -92,11 +96,11 @@ const results = [];
 const failures = [];
 const PHONE = { width: 390, height: 844 };
 
-async function check(name, run, { viewport = { width: 1280, height: 900 }, reducedMotion = "no-preference" } = {}) {
+async function check(name, run, { viewport = { width: 1280, height: 900 }, reducedMotion = "no-preference", now = fixture.now } = {}) {
   const context = await browser.newContext({ viewport, reducedMotion });
   const page = await context.newPage();
   // The fixture's own "now", so "updated 1 hour ago" reads as it did on the backend.
-  await page.clock.install({ time: fixture.now });
+  await page.clock.install({ time: now });
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   page.on("console", (message) => {
@@ -231,6 +235,29 @@ await check("List: a Manager doesn't get the Owner's stop", async (page) => {
   same(await page.getByRole("button", { name: "Stop all objective work" }).count(), 0, "the Owner's stop for a Manager");
 });
 
+await check("Care request: a logged call is shown as a person's step, and Log a call sends nothing until they say how it went", async (page) => {
+  await open(page, "care-request", "care");
+  await page.getByText("Permission: Logged by a person").waitFor();
+  await page.getByRole("button", { name: "Log a call" }).click();
+  await page.getByRole("button", { name: "Log the call" }).click();
+  await page.getByText("Choose how the call went.").waitFor();
+  same(await calls(page), [], "sent before choosing how the call went");
+  await page.getByRole("radio", { name: "Spoke with the client" }).click();
+  await page.getByLabel("When was the call?").click();
+  await page.getByRole("option", { name: "30 minutes ago" }).click();
+  await page.getByLabel(/What was said/).fill("Confirmed Thursday works.");
+  await page.getByRole("button", { name: "Log the call" }).click();
+  same((await calls(page)).map((call) => [call.name, call.args.outcome, call.args.minutesAgo, call.args.note]), [["clientCare:logCall", "reached", 30, "Confirmed Thursday works."]], "what Log the call sent");
+  same(await page.getByRole("button", { name: "Log the call" }).count(), 0, "the form after logging");
+}, { now: care.now });
+
+await check("Phone: the Care request with Log a call open doesn't scroll sideways", async (page) => {
+  await open(page, "care-request", "care");
+  await page.getByRole("button", { name: "Log a call" }).click();
+  await page.getByRole("button", { name: "Log the call" }).waitFor();
+  await noSidewaysScroll(page, "care-request");
+}, { viewport: PHONE, now: care.now });
+
 for (const [screen, answers] of [["today", "started"], ["plan", "draft"], ["detail", "started"], ["list", "started"]]) {
   await check(`Phone: ${screen} doesn't scroll sideways`, async (page) => {
     await open(page, screen, answers);
@@ -262,6 +289,17 @@ if (shots) {
     await open(page, screen, answers);
     await page.waitForTimeout(250);
     await page.screenshot({ path: path.join(shots, `${screen}-${viewport.width}.png`), fullPage: true });
+    await context.close();
+  }
+  for (const viewport of [{ width: 1280, height: 900 }, PHONE]) {
+    const context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    await page.clock.install({ time: care.now });
+    await open(page, "care-request", "care");
+    await page.getByRole("button", { name: "Log a call" }).click();
+    await page.getByRole("radio", { name: "Spoke with the client" }).click();
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(shots, `care-log-call-${viewport.width}.png`), fullPage: true });
     await context.close();
   }
 }

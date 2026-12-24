@@ -11,7 +11,7 @@ import { person, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mockEmails } from "./lib/messaging/email";
-import { SELESTIAL_POSTAL_ADDRESS, growthEmail } from "./lib/growth/unsubscribe";
+import { SELESTIAL_POSTAL_ADDRESS, growthEmail, growthReason } from "./lib/growth/unsubscribe";
 
 // Thursday 3 December 2026, 11:00 in Chicago: inside the default sending window.
 const NOW = Date.UTC(2026, 11, 3, 17);
@@ -56,7 +56,7 @@ describe("growth email opt-out", () => {
     const { messageId } = await emailed(t);
     const mail = mockEmails.at(-1)!;
     expect(mail.text).toContain("Here's the setup plan we talked about.");
-    expect(mail.text).toContain(`Selestial · ${SELESTIAL_POSTAL_ADDRESS}`);
+    expect(mail.text).toContain(`Selestial LLC · ${SELESTIAL_POSTAL_ADDRESS}`);
     expect(mail.text).toMatch(/reply "unsubscribe" or open https:\/\/\S+\/g\/unsubscribe#/);
     expect(mail.html).toContain("7404 Executive Place, Suite 400 #1014, Lanham, MD 20706");
     expect(mail.html).toMatch(/<a href="https:\/\/\S+\/g\/unsubscribe#[^"]+"[^>]*>unsubscribe here<\/a>/);
@@ -66,11 +66,29 @@ describe("growth email opt-out", () => {
     expect((await t.run((ctx) => ctx.db.get(messageId)))!.body).toBe("Hi Lena,\n\nHere's the setup plan we talked about.");
   });
 
-  it("still gives the address and a way to stop when links aren't set up", () => {
-    const mail = growthEmail("Hello", null);
-    expect(mail.text).toContain(SELESTIAL_POSTAL_ADDRESS);
-    expect(mail.text).toContain('reply "unsubscribe"');
-    expect(mail.html).not.toContain("<a ");
+  it("doesn't go at all when no working unsubscribe link can be made", async () => {
+    delete process.env.ACTION_LINK_SECRET;
+    const t = start();
+    const { messageId } = await emailed(t);
+    expect(mockEmails).toHaveLength(0);
+    expect(await t.run((ctx) => ctx.db.get(messageId))).toMatchObject({ status: "blocked", problem: expect.stringContaining("Unsubscribe links aren't set up") });
+  });
+
+  it("says why it came from the record alone, and never that a business it found signed up", () => {
+    const at = NOW;
+    const reason = (channel?: "website" | "booking" | "meta" | "referral" | "direct_outreach" | "import" | "facebook_group" | "loom" | "other") => growthReason(channel ? { firstSource: { channel, at } } : {});
+    expect(reason("website")).toContain("contacted Selestial through our website");
+    expect(reason("booking")).toContain("booked a call");
+    for (const channel of ["direct_outreach", "import", "facebook_group", "loom", "other", undefined] as const) {
+      expect(reason(channel)).toBe("Selestial is writing to you about its software for cleaning companies.");
+    }
+    expect(reason("referral")).not.toMatch(/you (signed up|asked|contacted|agreed)/i);
+    const mail = growthEmail("Hi <b>", { reason: reason("import"), pageUrl: "https://selestial.test/g/unsubscribe#a.b" });
+    for (const words of [reason("import"), "support@selestial.io", "https://selestial.io/privacy", "https://selestial.io/terms", "https://selestial.test/g/unsubscribe#a.b", SELESTIAL_POSTAL_ADDRESS]) {
+      expect(mail.text).toContain(words);
+      expect(mail.html).toContain(words);
+    }
+    expect(mail.html).toContain("Hi &lt;b&gt;");
   });
 
   it("stops Growth email to that address from the page, once, and shows nothing about the person", async () => {

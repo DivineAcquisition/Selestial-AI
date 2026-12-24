@@ -59,7 +59,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 window.__ids = ${JSON.stringify(fixture.ids)};
 window.__answers = Object.assign(${JSON.stringify(fixture.answers)}, ${JSON.stringify(fixture.variants)}[new URLSearchParams(location.search).get("answers")]);
 window.__calls = [];</script></head>
-<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text class="flex min-h-screen flex-col">
+<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text data-operator class="flex min-h-screen flex-col">
 <main class="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 px-app-gutter pt-6 pb-10"><div id="root"></div></main></div>
 <script type="module" src="/app.js"></script></body></html>`;
 

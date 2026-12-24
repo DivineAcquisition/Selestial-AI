@@ -95,6 +95,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   // Recruiter (convex/lib/recruiter/schema.ts).
   { table: "hiringNeeds", index: "by_company_status" },
   { table: "recruiterSetups", index: "by_company_member" },
+  { table: "hiringRoleSets", index: "by_company" },
   { table: "recruiterSetupChanges", index: "by_company_setup_at" },
   // Configuration plans prepared in chat, and their steps (convex/lib/plans/schema.ts).
   { table: "configurationPlans", index: "by_company_updated" },
@@ -102,7 +103,13 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   // Selestial Workflows: drafts, published revisions and Test runs (convex/lib/workflows/schema.ts).
   { table: "workflowDrafts", index: "by_company_key" },
   { table: "workflowRevisions", index: "by_company_key_revision" },
+  { table: "customWorkflows", index: "by_company_updated" },
+  { table: "customWorkflowRevisions", index: "by_company" },
+  { table: "customWorkflowTests", index: "by_company" },
+  { table: "customWorkflowRuns", index: "by_company_started" },
+  { table: "customWorkflowSteps", index: "by_company" },
   { table: "workflowTestRuns", index: "by_company_key_at" },
+  { table: "workflowTests", index: "by_company_key_started" },
   { table: "recruiterOnboardings", index: "by_company" },
   { table: "applicants", index: "by_company_email" },
   { table: "applications", index: "by_company_stage" },
@@ -136,6 +143,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "cancelFlows", index: "by_company_started", omit: ["facts"], why: "Billing provider details read for the offer, not the company's own data." },
   { table: "retentionOffers", index: "by_company_accepted" },
   { table: "recruiterIntros", index: "by_company_env" },
+  { table: "recruiterFreePlaces", index: "by_company_env" },
   { table: "demoBookings", index: "by_company", omit: ["events"], why: "Provider delivery ids, not the company's data." },
   { table: "foundingClaims", index: "by_company", omit: ["claimKey", "userId"], why: "A random link key and the sign-in service's internal id." },
   { table: "billingIntents", index: "by_company_created", omit: ["url"], why: "A short-lived payment or portal address." },
@@ -487,6 +495,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
 
 /** Company tables kept out of the export, and why. */
 export const NOT_EXPORTED: Readonly<Record<string, string>> = {
+  customWorkflowWatches: "An internal index of which records a workflow run is listening to. The runs and their steps are in the file.",
   inboxPresence: "Who has an Inbox conversation open this minute. It lapses on its own within a minute and says nothing once it has.",
   partnerReferrals: "Selestial Partners: which partner referred the company. Selestial's commission record about a third party (the partner), not the company's own data.",
   partnerCommissions: "Selestial Partners: commissions Selestial paid a partner on the company's payments. Selestial's accounting with the partner, not the company's data.",

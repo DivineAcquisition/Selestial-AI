@@ -9,6 +9,9 @@ import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { useCreditCheckout } from "@/components/app/billing/checkout/provider";
+import { useRun } from "@/components/app/form";
+
 import { AURA_BUTTON, AuraStrip } from "@/components/app/billing/paywall-art";
 import { useCompany } from "@/components/app/company";
 
@@ -28,6 +31,9 @@ export function CreditsNotice({ pathname }: { pathname: string }) {
   const { companyId, role } = useCompany();
   const credits = useQuery(api.billing.creditIndicator, { companyId });
   const [hidden, setHidden] = useState(() => typeof window !== "undefined" && dismissed(companyId));
+  // The Owner buys credits right here and stays on this page (components/app/billing/checkout).
+  const checkout = useCreditCheckout();
+  const buying = useRun();
   // Plan & Usage shows the balance itself.
   if (!credits || pathname.startsWith("/app/settings/billing")) return null;
   const empty = credits.state === "empty";
@@ -55,11 +61,16 @@ export function CreditsNotice({ pathname }: { pathname: string }) {
               {owner ? "" : " Only the Owner can add credits."}
             </span>
           </p>
-          {owner ? (
+          {owner && checkout ? (
+            <button type="button" className={AURA_BUTTON} disabled={buying.busy} aria-busy={buying.busy || undefined} onClick={() => void buying.run(() => checkout.buyCredits("low_balance"))}>
+              Add credits
+            </button>
+          ) : owner ? (
             <Link href="/app/settings/billing?tab=usage" className={AURA_BUTTON}>
               Add credits
             </Link>
           ) : null}
+          {buying.error ? <p role="alert" className="basis-full text-sm text-white">{buying.error}</p> : null}
           {low ? (
             <button type="button" onClick={hide} className="text-sm font-medium text-white/80 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-white">
               Not now

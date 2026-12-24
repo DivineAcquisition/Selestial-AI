@@ -1,7 +1,7 @@
 /**
  * @vitest-environment edge-runtime
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { company, dispatchJob, dispatchPlace, refusal } from "../tests/harness";
 import { ANSWERS, DAY, emailsTo, flush, HOUR, indeedApplication, later, MONDAY_10AM, NEED, recruiterTestEnv, setup, submitted, tokenFor, type Setup } from "../tests/recruiterHarness";
@@ -13,6 +13,10 @@ import { mockEmails } from "./lib/messaging/email";
 import { mockCalendar } from "./lib/recruiter/calendar";
 import { TOOL_NAMES } from "./lib/recruiter/tools";
 import { createHandoff } from "./lib/recruiter/handoff";
+
+// The first test also loads the whole backend, which can pass the 5-second default on a busy machine. When it did, its
+// late email also failed the next test. The checks themselves are unchanged.
+vi.setConfig({ testTimeout: 30_000 });
 
 const MARIA = "maria.lopez@example.test";
 /** Wednesday at 2:00 PM in Chicago, two days after "now". */

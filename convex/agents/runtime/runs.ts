@@ -17,7 +17,7 @@ import { untrusted as wrapUntrusted } from "./safety";
 import { ACTIVE_RUN_STATUSES } from "./schema";
 import { personStopReason } from "./person";
 import { bumpUsage, runtimeEnabled, settingsOf } from "./settings";
-import { whoWorks } from "./takeover";
+import { closedCompany, modelReady, whoWorks } from "./takeover";
 
 const MINUTE = 60_000;
 export const DEFAULT_LIMITS = { maxSteps: 12, maxCostMicros: 500_000, timeoutMs: 8 * MINUTE } as const;
@@ -86,6 +86,8 @@ export async function enqueueAgentRun(
   },
 ): Promise<Enqueued | null> {
   if (!(await runtimeEnabled(ctx, input.companyId, input.agent, input.requestedBy !== undefined))) return null;
+  // Work nobody asked for never starts for a closed company, or while no model can answer: the older workflow has it.
+  if (input.requestedBy === undefined && (closedCompany(await ctx.db.get(input.companyId)) || !(await modelReady(ctx)))) return null;
   // Work for a person who no longer has access to this agent's work is not started (person.ts).
   if (input.requestedBy && (await personStopReason(ctx, { companyId: input.companyId, requestedBy: input.requestedBy }, [input.agent]))) return null;
   // Work nobody asked for, on an agent the Owner didn't switch on by hand: the runtime starts it only while it can
@@ -134,6 +136,7 @@ export async function enqueueAgentRun(
     limits: input.limits ? { ...DEFAULT_LIMITS, ...input.limits } : input.requestedBy ? personLimits(route.limits) : { ...route.limits },
     route: { level: route.level, tier: route.tier, ...(route.model ? { model: route.model } : {}), why: route.why.slice(0, 400), version: route.version },
     createdAt: now,
+    dueAt: now + (input.delayMs ?? 0),
   });
   await bumpUsage(ctx, input.companyId, input.agent, now, { runs: 1 });
   await ctx.scheduler.runAfter(input.delayMs ?? 0, internal.agents.runtime.loop.run, { runId });
@@ -156,7 +159,7 @@ export async function noteDecision(ctx: MutationCtx, runId: Id<"agentRuns">, app
   const waitingOn = (run.waitingOn ?? []).filter((id) => id !== approvalId);
   const inbox = [...(run.inbox ?? []), `[approval:${approvalId}] ${words}`].slice(-20);
   if (run.status === "waiting_approval" && waitingOn.length === 0) {
-    await ctx.db.patch(run._id, { waitingOn, inbox, status: "queued" });
+    await ctx.db.patch(run._id, { waitingOn, inbox, status: "queued", dueAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.agents.runtime.loop.run, { runId });
     return;
   }
