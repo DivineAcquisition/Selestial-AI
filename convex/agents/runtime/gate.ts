@@ -4,7 +4,7 @@
  *
  *   1. Lane: the tool belongs to this run's agent (or is a shared internal tool).
  *   2. Stop: global kill switch, company kill switch, agent paused, runtime off for the agent.
- *   3. Input: checked against the tool's own schema, whatever the model was told.
+ *   3. Input: checked against the tool's own schema, whatever the model was told, with each record id on its own.
  *   4. Once: a call already carried out under the same idempotency key answers with its first result.
  *   5. Authority: the owner's level for the tool's catalog action (lib/authority.ts): person-only, unknown,
  *      unavailable or paused actions are refused; Off is refused and logged.
@@ -23,6 +23,7 @@ import { authorityFor } from "../../lib/authority";
 import { check, InputError } from "../../lib/chat/fields";
 import { recordEvent } from "../../lib/events";
 import { actionDef, type Level } from "../../lib/permissionCatalog";
+import { bareIds } from "../tools/common";
 import { redact, redactText } from "./redact";
 import { lentCall, toolFor, USE_AGENT_TOOL } from "./registry";
 import type { Decision } from "./schema";
@@ -293,7 +294,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
   // 3. Input.
   let input: Record<string, unknown>;
   try {
-    input = check(tool.input, rawInput) as Record<string, unknown>;
+    input = bareIds(check(tool.input, rawInput) as Record<string, unknown>);
   } catch (error) {
     if (!(error instanceof InputError)) throw error;
     await logStep(ctx, run, { ...base, idempotencyKey: undefined, decision: "invalid", why: error.message, input: rawInput });
