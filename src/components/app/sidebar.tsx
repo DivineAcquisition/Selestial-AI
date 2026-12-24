@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { mayDo, useOptionalCompany } from "@/components/app/company";
+import { useCommandPalette } from "@/components/app/command-palette";
 import { useHelp } from "@/components/app/help/context";
 import { useNavOwner } from "@/components/app/nav-owner";
 
@@ -73,6 +74,7 @@ function Disclosure({ open, controls, label, onToggle }: { open: boolean; contro
  */
 function ItemRow({ item, active, badge, onNavigate, onOpen, expanded, launcher }: { item: NavItem; active: boolean; badge?: Badge | null; onNavigate?: () => void; onOpen?: () => void; expanded?: boolean; launcher?: React.Ref<HTMLAnchorElement> }) {
   const Icon = ITEM_ICON[item.id];
+  const palette = useCommandPalette();
   const href = hrefFor(item);
   const inner = (
     <>
@@ -83,6 +85,25 @@ function ItemRow({ item, active, badge, onNavigate, onOpen, expanded, launcher }
       {href === null ? <NotBuilt /> : badge ? <span className="flex max-w-[55%] min-w-0 justify-end">{<NavBadge badge={badge} />}</span> : null}
     </>
   );
+  // Search has no page of its own; inside the workspace its row opens the command palette.
+  if (item.id === "search" && palette && href === null)
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          onNavigate?.();
+          palette.show();
+        }}
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Meta+K Control+K"
+        className={cn(row, "w-full text-left", linked)}
+      >
+        <span className={MARK}>
+          <Icon className="size-[18px]" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      </button>
+    );
   if (href === null) {
     return (
       <span className={cn(row, "text-muted-foreground/70")} aria-disabled="true">

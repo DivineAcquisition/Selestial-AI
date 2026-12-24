@@ -24,6 +24,16 @@ import { exitsOf, stepById, type Definition, type Layout } from "../../../../../
 import { iconOf, STEP_DRAG, type RunPath, type Spot, type StepIcon, type StepMark } from "./drag";
 
 const STEP_ICON = { trigger: Zap, message: MessageSquareText, wait: Clock, branch: Split, person: User, agent: Sparkles, end: CheckCircle2 } as const;
+/** The chip's shape and fill say what kind of step it is before its words are read: what starts it is solid, a choice is a cut corner, a person is outlined. */
+const STEP_CHIP: Record<StepIcon, string> = {
+  trigger: "rounded-full bg-brand-500 text-white",
+  message: "rounded-lg bg-brand-subtle text-brand-500",
+  agent: "rounded-full bg-brand-subtle text-brand-500",
+  branch: "rounded-sm rounded-tr-2xl rounded-bl-2xl bg-info/12 text-info-foreground",
+  person: "rounded-full border-2 border-strong/70 text-strong",
+  wait: "rounded-lg bg-muted text-strong",
+  end: "rounded-lg bg-muted text-muted-foreground",
+};
 
 type Way = { key: string; label: string; open: boolean; across: number };
 type CardData = {
@@ -47,7 +57,7 @@ type LineData = { label: string; exit: string; canEdit: boolean; lit: boolean; d
 type LineEdge = FlowEdge<LineData, "line">;
 
 const Actions = createContext<{ add: (spot: Spot, anchor: HTMLElement) => void; fold: (id: string) => void }>({ add: () => undefined, fold: () => undefined });
-const HANDLE = "!size-2.5 !border-2 !border-card !bg-brand-400 transition-transform hover:!scale-150";
+const HANDLE = "!size-2.5 !rounded-full !border-2 !border-card !bg-brand-400 transition-transform hover:!scale-150";
 
 function AddButton({ spot, label, className }: { spot: Spot; label: string; className?: string }) {
   const { add } = useContext(Actions);
@@ -80,7 +90,7 @@ const Card = memo(function Card({ id, data, selected }: NodeProps<CardNode>) {
       )}
     >
       {data.start ? null : <Handle type="target" position={Position.Top} isConnectable={data.canEdit} className={HANDLE} />}
-      <span aria-hidden className={cn("mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg", data.icon === "end" ? "bg-muted text-muted-foreground" : "bg-brand-subtle text-brand-500")}>
+      <span aria-hidden data-step-kind={data.icon} className={cn("mt-0.5 grid size-8 shrink-0 place-items-center", STEP_CHIP[data.icon])}>
         <Icon className="size-4" />
       </span>
       <span className="grid min-w-0 flex-1 content-start gap-px">

@@ -73,6 +73,7 @@ export function TrendChart({ title, summary, x, series, format, limit, yMax, hei
   const [active, setActive] = useState<number | null>(null);
   const tableId = useId();
   const readingId = useId();
+  const washId = `pf-wash-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const hatchId = `pf-hatch-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const narrow = width < 520;
   const pad = { top: 12, right: narrow ? 8 : 16, bottom: 28, left: narrow ? 44 : 56 };
@@ -112,6 +113,20 @@ export function TrendChart({ title, summary, x, series, format, limit, yMax, hei
       d += `${pen ? "L" : "M"}${cx(i).toFixed(1)},${cy(v).toFixed(1)}`;
       pen = true;
     });
+    return d;
+  }
+
+  /** The same line, closed down to zero over each unbroken stretch: missing days stay empty. */
+  function area(values: (number | null)[]): string {
+    let d = "";
+    let from = -1;
+    for (let i = 0; i <= values.length; i += 1) {
+      const v = values[i] ?? null;
+      if (v !== null && from < 0) from = i;
+      if (v !== null || from < 0) continue;
+      if (i - from > 1) d += `${path(values.map((each, at) => (at >= from && at < i ? each : null)))}V${cy(0).toFixed(1)}H${cx(from).toFixed(1)}Z`;
+      from = -1;
+    }
     return d;
   }
 
@@ -251,7 +266,15 @@ export function TrendChart({ title, summary, x, series, format, limit, yMax, hei
               <rect width="4" height="4" fill="var(--pf-open)" opacity="0.18" />
               <line x1="0" y1="0" x2="0" y2="4" stroke="var(--pf-open)" strokeWidth="2" />
             </pattern>
+            <linearGradient id={washId} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor="var(--pf-current)" stopOpacity="0.16" />
+              <stop offset="1" stopColor="var(--pf-current)" stopOpacity="0" />
+            </linearGradient>
           </defs>
+
+          {lines.filter((s) => s.role === "current").map((s) => (
+            <path key={`${s.id}-wash`} d={area(s.values)} fill={`url(#${washId})`} />
+          ))}
 
           {lines.map((s) => (
             <path key={s.id} d={path(s.values)} fill="none" stroke={fill[s.role]} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={s.role === "previous" ? "5 4" : undefined} />

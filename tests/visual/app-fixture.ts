@@ -4,6 +4,7 @@
  * what the Convex functions return (convex/overview.ts, convex/clients.ts, convex/lib/eventWords.ts) so the real
  * screens draw them as they would draw live answers.
  */
+import { profileAnswers } from "./profile-fixture";
 import { DEFAULT_SMS_QUIET, SMS_CATEGORIES, preferenceView, smsOn } from "../../convex/lib/notify/preferences";
 import { entitlementsOf } from "../../convex/lib/billing/entitlements";
 import { CHAT_MODELS, DEFAULT_CHAT_MODEL, MAKER_NAMES } from "../../convex/lib/ai/chatModels";
@@ -20,9 +21,20 @@ const work = (agent: string, name: string, state: string, title: string, next: s
   name,
   responsibility: `${name} work.`,
   state,
-  counts: { open: 2, waiting: 1, needsDecision: state === "needs_you" ? 1 : 0 },
+  counts: { open: state === "working" ? 2 : state === "needs_you" ? 1 : 0, waiting: state === "waiting" ? 2 : 0, needsDecision: state === "needs_you" ? 1 : 0 },
   lines: title ? [{ taskId: id("task", agent), title, status, dueAt: NOW + 3 * HOUR, nextAction: next, waitingOn: status === "waiting" ? "customer" : null, followUpAt: status === "waiting" ? NOW + 20 * HOUR : null, ...extra }] : [],
 });
+
+const RESPONSIBILITY: Record<string, string> = {
+  marketing: "Prepares campaigns, posts and ads for you to review.",
+  prospector: "Finds commercial accounts and prepares the first approach.",
+  sales: "Answers new leads, quotes from your published prices, follows up and books.",
+  retention: "Handles concerns after a visit and asks for feedback.",
+  dispatch: "Keeps every scheduled visit covered: offers, confirmations, reminders and replacements.",
+  quality: "Reviews completed visits against your standard and verifies corrections.",
+  "customer-care": "Answers clients’ requests from the record and coordinates changes.",
+  recruiter: "Answers applicants, collects what’s missing and schedules interviews.",
+};
 
 const departments = [
   {
@@ -33,7 +45,7 @@ const departments = [
     agents: [
       work("marketing", "Marketing", "clear", "", ""),
       work("prospector", "Prospector", "clear", "", ""),
-      work("sales", "Sales", "working", "Follow up with Priya Shah about a biweekly quote", "Send the revised quote", "waiting"),
+      work("sales", "Sales", "waiting", "Follow up with Priya Shah about a biweekly quote", "Send the revised quote", "waiting"),
       work("retention", "Retention", "working", "Check in with the Okafor household after a missed visit", "Call before noon"),
     ],
   },
@@ -56,6 +68,30 @@ const departments = [
     agents: [work("recruiter", "Recruiter", "working", "Schedule interviews for two house cleaner applicants", "Send interview times")],
   },
 ];
+
+/** The same team in the states an operator can meet (tests/visual/app.mjs `?state=`): each is a whole answer, never a mix. */
+export function teamState(name: string, answers: Record<string, unknown>) {
+  const team = departments.map((department) => ({ ...department, agents: department.agents.map((agent) => ({ ...agent })) }));
+  const each = (change: (agent: (typeof team)[number]["agents"][number]) => void) => team.forEach((department) => department.agents.forEach(change));
+  const none = { open: 0, waiting: 0, needsDecision: 0 };
+  if (name === "paused") each((agent) => (agent.agent === "sales" || agent.agent === "dispatch") && (agent.state = "paused"));
+  if (name === "all-paused") each((agent) => (agent.state = "paused"));
+  if (name === "clear") {
+    each((agent) => Object.assign(agent, { state: "clear", counts: none, lines: [] }));
+    answers["overview:decisions"] = [];
+    answers["details:activity"] = [];
+  }
+  if (name === "long") {
+    each((agent) => agent.lines.forEach((line) => (line.title = "Reschedule Maximiliana-Konstantina Papadopoulou-Featherstonehaugh’s post-construction clean at 1184 Northwest Winnetka Boulevard")));
+    answers["overview:decisions"] = (answers["overview:decisions"] as (typeof decisions)[number][]).map((row) => ({ ...row, title: `${row.title} for Maximiliana-Konstantina Papadopoulou-Featherstonehaugh at 1184 Northwest Winnetka Boulevard` }));
+  }
+  if (name === "many") {
+    const [first] = answers["overview:decisions"] as (typeof decisions)[number][];
+    answers["overview:decisions"] = Array.from({ length: 14 }, (_, n) => ({ ...first!, ref: { kind: "approval", id: id("decision", 20 + n) }, title: `Offer visit ${n + 1} to Grace Kim`, deadline: NOW + (n - 1) * HOUR }));
+  }
+  if (name === "loading") return void delete answers["overview:team"];
+  answers["overview:team"] = { departments: team };
+}
 
 const event = (n: number, minutes: number, agent: string | null, label: string, text: string, ref: unknown = null, kind = agent ? "agent" : "member") => ({
   id: id("event", n),
@@ -219,6 +255,31 @@ const boardJobs = [
   job(5, "Northshore Rentals, Unit 4B", "Turnover clean", "Wilmette", 14, 2, "needs_staffing", [], { requiredCrew: 1, openPlaces: 1 }),
   job(6, "Okafor household", "Deep clean", "Skokie", 15, 3, "awaiting_approval", [{ name: "Ana Silva", role: "lead" }], { requiredCrew: 2, openPlaces: 1, pendingApprovalIds: ["appr_6"] }),
 ];
+// Dispatch › Schedule (convex/dispatchViews.ts schedule): the same visits as lanes. Jo has two visits closer together than
+// the company keeps, Grace's time is held by an unanswered offer, and Maria is off this afternoon.
+const everyDay = (startMinute: number, endMinute: number, days = [1, 2, 3, 4, 5]) => days.map((weekday) => ({ weekday, startMinute, endMinute }));
+const scheduleJobs = [
+  ...boardJobs,
+  job(7, "Priya Shah", "Standard clean", "Chicago", 11, 1.75, "fully_staffed", [{ name: "Jo Park", role: "lead" }]),
+  job(8, "Bright Smiles Orthodontics and Pediatric Dentistry", "Office clean", "Evanston", 11.5, 2, "offers_out", [{ name: "Maria Lopez", role: "lead" }], { requiredCrew: 3, openPlaces: 2, offersOut: 1, offers: [{ assignmentId: "asg_8_o", cleanerId: "cleaner_grace", name: "Grace Kim", role: null, kind: "backup", offeredAt: NOW - 20 * MIN, respondBy: NOW + HOUR, payCents: 9000, text: { status: "delivered" } }] }),
+];
+const laneOf = (cleanerId: string, name: string, windows: unknown[], timeOff: { startsAt: number; endsAt: number }[] = []) => ({
+  cleanerId, name, windows, timeOff,
+  commitments: scheduleJobs.flatMap((row) => [
+    ...row.crew.filter((member) => member.cleanerId === cleanerId).map((member) => ({ jobId: row.jobId, assignmentId: member.assignmentId, kind: "accepted", role: member.role, startsAt: row.startsAt, endsAt: row.endsAt })),
+    ...(row.offers as { cleanerId: string; assignmentId: string; role: null }[]).filter((offer) => offer.cleanerId === cleanerId).map((offer) => ({ jobId: row.jobId, assignmentId: offer.assignmentId, kind: "offered", role: offer.role, startsAt: row.startsAt, endsAt: row.endsAt })),
+  ]),
+});
+const dispatchSchedule = {
+  timezone: "America/Chicago", travelBufferMinutes: 30, jobs: scheduleJobs, truncated: false, cleanersTruncated: false, total: { total: scheduleJobs.length, atLeast: false },
+  cleaners: [
+    laneOf("cleaner_ana", "Ana Silva", everyDay(8 * 60, 18 * 60)),
+    laneOf("cleaner_grace", "Grace Kim", everyDay(10 * 60, 17 * 60)),
+    laneOf("cleaner_jo", "Jo Park", everyDay(8 * 60, 16 * 60)),
+    laneOf("cleaner_maria", "Maria Lopez", everyDay(8 * 60, 18 * 60), [{ startsAt: NOW + 5 * HOUR, endsAt: NOW + 9 * HOUR }]),
+    laneOf("cleaner_theo", "Theodora Papadimitriou-Castellanos", []),
+  ],
+};
 
 // My notifications and Activity history. Invented people and events, for layout only.
 const myNotifications = {
@@ -443,6 +504,8 @@ export const answers: Record<string, unknown> = {
   "notifications:mine": myNotifications,
   "settings:activity": activityRows,
   "dispatchViews:boardPage": boardJobs,
+  "dispatchViews:board": { groups: [], jobs: boardJobs, truncated: false, total: { total: boardJobs.length, atLeast: false } },
+  "dispatchViews:schedule": dispatchSchedule,
   "dispatchViews:rangeTotal": { total: boardJobs.length, atLeast: false },
   "pipeline:list": pipelineList,
   // Chat (convex/chat.ts): a new chat with no history. Every listed model is shown as available.
@@ -452,6 +515,12 @@ export const answers: Record<string, unknown> = {
   "knowledgeBase:workspace": { started: true, collections: [], archivedCollections: [], approved: 14, total: 16, needsReview: 2, blocking: 0, canApprove: true, canManageSources: true, role: "owner", readers: [], kinds: [], accessLevels: [] },
   "integrations:overview": integrationsOverview,
   "overview:team": { departments },
+  "agentChat:agents": departments.flatMap((department) => department.agents).map((agent) => ({ agent: agent.agent, name: agent.name, responsibility: RESPONSIBILITY[agent.agent], available: true, activity: agent.state === "needs_you" ? "waiting" : "idle", why: null, unread: agent.agent === "sales", feedId: null, feedPreview: null })),
+  "agentReadiness:forAgent": null,
+  "agentOutcomes:recent": [
+    { id: "outcome_1", workflow: "cover", label: "Covering a visit", agent: "dispatch", state: "awaiting_evidence", open: true, summary: "Offered Thursday’s deep clean to Maria Lopez", attempts: 1, actionAt: NOW - 14 * MIN, outcome: null, windowEndsAt: NOW + 20 * HOUR, updatedAt: NOW - 14 * MIN },
+    { id: "outcome_2", workflow: "cover", label: "Covering a visit", agent: "dispatch", state: "verified", open: false, summary: "Grace Kim accepted Tuesday’s standard clean", attempts: 1, actionAt: NOW - 95 * MIN, outcome: { kind: "accepted", at: NOW - 92 * MIN, attribution: "direct" }, windowEndsAt: NOW - HOUR, updatedAt: NOW - 92 * MIN },
+  ],
   "overview:today": {
     lastChangeAt: NOW - 8 * MIN,
     briefing: [
@@ -466,6 +535,7 @@ export const answers: Record<string, unknown> = {
     },
   },
   "overview:decisions": decisions,
+  "overview:decisionCount": decisions.length,
   "overview:schedule": {
     visits: [
       visit(1, -1, "Grace Chen", "Chicago", "Standard clean", "completed", "Maria Lopez", ["Maria Lopez"]),
@@ -513,15 +583,20 @@ export const answers: Record<string, unknown> = {
     canManage: true,
   },
   "clients:directory": clients,
+  "clients:find": [],
+  'clients:find#{"companyId":"company_visual","q":"dan"}': [
+    { customerId: "customer_dana", name: "Dana Lee", relationship: "active", archived: false },
+    { customerId: "customer_danforth", name: "Danforth Dental Group and Orthodontics", relationship: "prospect", archived: false },
+  ],
 };
 
 /** One Dispatch run part-way through, as agentRuntime.run answers it: two steps recorded, still running. */
 const runStep = (index: number, minutes: number, step: Record<string, unknown>) => ({ index, text: null, tool: null, action: null, risk: null, decision: null, level: null, why: null, input: null, output: null, approvalId: null, costDollars: null, at: NOW - minutes * MIN, words: null, ...step });
 export const runSteps = [
   runStep(0, 6, { kind: "model", text: "Maria can't make Thursday's deep clean at 418 Alder Street. I'll look for a free cleaner that morning." }),
-  runStep(1, 5, { kind: "tool", tool: "dispatch.find_cover", decision: "read", level: "act", words: { title: "Looked for cover on Thursday morning", detail: "Two cleaners are free from 8:00 AM: Ana Silva and Jo Park." } }),
+  runStep(1, 5, { kind: "tool", tool: "dispatch.find_cover", decision: "read", level: "execute", words: { title: "Looked for cover on Thursday morning", detail: "Two cleaners are free from 8:00 AM: Ana Silva and Jo Park.", inputFacts: [{ label: "Visit", value: "Deep clean, 418 Alder Street" }, { label: "Starts", value: "Thu, Dec 17 at 9:00 AM" }], resultFacts: [{ label: "Free", value: "Ana Silva, Jo Park" }, { label: "Asked", value: "7 cleaners’ calendars" }] } }),
 ];
-export const nextRunStep = runStep(2, 0, { kind: "tool", tool: "dispatch.offer_visit", decision: "proposed", level: "propose", approvalId: "approval_1", words: { title: "Asked to offer the visit to Ana Silva", detail: "Offering a visit is set to ask you first." } });
+export const nextRunStep = runStep(2, 0, { kind: "tool", tool: "dispatch.offer_visit", decision: "proposed", level: "propose", approvalId: "approval_1", words: { title: "Asked to offer the visit to Ana Silva", detail: "Waiting for your approval", inputFacts: [{ label: "Cleaner", value: "Ana Silva" }, { label: "Message", value: "Can you take Thursday’s deep clean at 9:00 AM?" }], resultFacts: [] } });
 Object.assign(answers, {
   "agentRuntime:run": { runId: "run_1", agent: "dispatch", trigger: { kind: "event", name: "assignment.declined" }, goal: "Find cover for Thursday's deep clean at 418 Alder Street after Maria declined.", status: "running", turns: 1, costDollars: 0.03, result: null, error: null, waitingOn: [], createdAt: NOW - 6 * MIN, finishedAt: null, inputTokens: 5210, outputTokens: 640, model: null, steps: runSteps } as unknown,
 });
@@ -842,3 +917,4 @@ export const planMomentsData = {
   teamSetup: null,
 };
 void DAY_MS;
+Object.assign(answers, profileAnswers(NOW));

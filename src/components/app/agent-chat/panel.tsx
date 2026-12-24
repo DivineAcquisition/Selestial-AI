@@ -101,6 +101,7 @@ export function AgentChatLauncher() {
       onClick={() => openChat(here ?? remembered ?? agents?.find((a) => a.available)?.agent ?? "sales")}
       aria-label={unread ? `Talk to your agents, ${unread} new` : "Talk to your agents"}
       title="Talk to your agents"
+      data-agent-chat-launcher
       className="pointer-events-auto relative inline-flex size-(--app-dock-size) shrink-0 items-center justify-center ui-btn-primary rounded-full bg-[#6838ef] text-white shadow-[var(--primary-shadow,0_0_#0000)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
     >
       <Spark className="relative size-5" />

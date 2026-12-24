@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 
-import { AgentOverviewBand, AgentOverviewCards } from "@/components/app/agent-overview";
+import { PaletteButton } from "@/components/app/command-palette";
+import { AgentOverviewCards, useAgentHeader } from "@/components/app/agent-overview";
 import { Hand, Menu, PanelLeftIcon, ScheduleIcon } from "@/components/icons";
 import { PageHeader as SharedPageHeader, useLayoutVariable } from "@/components/app/layout";
 import { useSidebarCollapse } from "@/components/app/sidebar-state";
@@ -89,6 +90,7 @@ export function AppShell({
               {company}
             </span>
             <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <PaletteButton className={cn(HEADER_LINK, "w-9 justify-center px-0")} />
               <span data-rec="assistant" className="contents">{assistant}</span>
               <span data-rec="notices" className="contents">{notices}</span>
               {schedule ? (
@@ -146,11 +148,11 @@ const HEADER_LINK =
 
 /** A page's title, purpose and actions. The shared header (layout.tsx) with the space every page puts under it. */
 export function PageHeader({ title, lead, actions, eyebrow, crumbs }: { title: string; lead?: string; actions?: React.ReactNode; eyebrow?: React.ReactNode; crumbs?: readonly { label: string; href?: string | null }[] }) {
+  const agentHeader = useAgentHeader();
   return (
     <>
       <ReturnBanner />
-      <AgentOverviewBand />
-      <SharedPageHeader title={title} lead={lead} actions={actions} eyebrow={eyebrow} crumbs={crumbs} className="mb-5" />
+      {agentHeader ? <div className="mb-5">{agentHeader({ title, lead, actions })}</div> : <SharedPageHeader title={title} lead={lead} actions={actions} eyebrow={eyebrow} crumbs={crumbs} className="mb-5" />}
       <AgentOverviewCards />
     </>
   );

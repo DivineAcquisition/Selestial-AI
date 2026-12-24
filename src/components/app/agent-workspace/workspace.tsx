@@ -22,6 +22,7 @@ import { AgentOrb, ACTIVITY_WORDS } from "../agent-chat/orb";
 import { useAgentChat } from "../agent-chat/panel";
 import { ChatBoundary } from "../chat/boundary";
 import { useCompany } from "../company";
+import { AgentFacts, AgentProfileHeader } from "../agent-profile";
 import { Modal } from "../modal";
 import { useNow } from "../use-now";
 import { FormError, useRun } from "../form";
@@ -224,48 +225,62 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
     toggle.current?.focus();
   };
   const props = { agent, activity: info.activity, composer, ask, create: () => setModal("application"), operations };
+  // The agent's home opens on its profile; a conversation or a record keeps a one-line header so the work has the room.
+  const resting = !id && !records;
+  const state = (
+    <span role="status">
+      <LiveStatus value={status}>
+        <span
+          className={cn(
+            "rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap",
+            status === "Chat available"
+              ? "bg-success/10 text-success-foreground"
+              : info.activity === "working" && online && !paused
+                ? "bg-brand-500/10 text-brand-300"
+                : info.activity === "waiting" && online && !paused
+                  ? "bg-warning/10 text-warning-foreground"
+                  : "bg-muted text-muted-foreground",
+          )}
+        >
+          {status}
+        </span>
+      </LiveStatus>
+    </span>
+  );
+  const controls = (
+    <>
+      <ViewWorkflows agent={agent} variant="ghost" />
+      <Button size="sm" variant="ghost" aria-label="Operations" title="Operations" render={<Link href={operations} />}>
+        <ListChecks aria-hidden />
+        <span className="hidden sm:inline">Operations</span>
+      </Button>
+      <Button size="sm" variant="ghost" aria-label="History" title="History" onClick={() => setModal("history")}>
+        <HistoryIcon aria-hidden />
+        <span className="hidden sm:inline">History</span>
+        {info.unread && <span className="text-xs text-brand-300">New</span>}
+      </Button>
+      <Button size="icon-sm" variant="ghost" aria-label="Agent controls" title="Agent controls" onClick={() => setModal("controls")}>
+        <Settings2 aria-hidden />
+      </Button>
+    </>
+  );
   return (
     <div className="@container/desk min-w-0">
-      <header className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-        <Link className="flex items-center gap-2 font-semibold tracking-tight text-strong" href={root} aria-label={info.name + " briefing"}>
-          {(id || records) && <ArrowLeft aria-hidden className="size-4" />}
-          <AgentOrb agent={agent} activity={info.activity} size="sm" />
-          {info.name}
-        </Link>
-        <span role="status">
-          <LiveStatus value={status}>
-            <span
-              className={cn(
-                "rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap",
-                status === "Chat available"
-                  ? "bg-success/10 text-success-foreground"
-                  : info.activity === "working" && online && !paused
-                    ? "bg-brand-500/10 text-brand-300"
-                    : info.activity === "waiting" && online && !paused
-                      ? "bg-warning/10 text-warning-foreground"
-                      : "bg-muted text-muted-foreground",
-              )}
-            >
-              {status}
-            </span>
-          </LiveStatus>
-        </span>
-        <div className="ml-auto flex items-center gap-1">
-          <ViewWorkflows agent={agent} variant="ghost" />
-          <Button size="sm" variant="ghost" aria-label="Operations" title="Operations" render={<Link href={operations} />}>
-            <ListChecks aria-hidden />
-            <span className="hidden sm:inline">Operations</span>
-          </Button>
-          <Button size="sm" variant="ghost" aria-label="History" title="History" onClick={() => setModal("history")}>
-            <HistoryIcon aria-hidden />
-            <span className="hidden sm:inline">History</span>
-            {info.unread && <span className="text-xs text-brand-300">New</span>}
-          </Button>
-          <Button size="icon-sm" variant="ghost" aria-label="Agent controls" title="Agent controls" onClick={() => setModal("controls")}>
-            <Settings2 aria-hidden />
-          </Button>
-        </div>
-      </header>
+      {resting ? (
+        <AgentProfileHeader agent={agent} title={info.name} heading="p" lead={info.responsibility} status={state} actions={controls}>
+          <AgentFacts agent={agent} />
+        </AgentProfileHeader>
+      ) : (
+        <header className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+          <Link className="flex items-center gap-2 font-semibold tracking-tight text-strong" href={root} aria-label={info.name + " briefing"}>
+            {(id || records) && <ArrowLeft aria-hidden className="size-4" />}
+            <AgentOrb agent={agent} activity={info.activity} size="sm" />
+            {info.name}
+          </Link>
+          {state}
+          <div className="ml-auto flex items-center gap-1">{controls}</div>
+        </header>
+      )}
       {!online && (
         <p role="status" className="p-2 text-sm">
           Offline. Your draft is here. Reconnect to send.
@@ -279,7 +294,7 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
           </Link>
         </p>
       ) : null}
-      {!id && !records ? (
+      {resting ? (
         Domain ? (
           <Domain {...props} preview={false} />
         ) : (

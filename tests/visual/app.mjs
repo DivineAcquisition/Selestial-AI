@@ -11,93 +11,41 @@
  * height. It also writes metrics.json beside the screenshots: computed text sizes, weights and colours of named
  * elements, so a change to the type scale can be checked by number as well as by eye.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, "../..");
-const mocks = path.join(root, "tests/interaction/mocks");
-const require = createRequire(path.join(root, "package.json"));
-const { chromium } = require("playwright");
-const { build } = await import(require.resolve("vite"));
-const postcss = require("postcss");
-const tailwind = require("@tailwindcss/postcss");
 
 const shots = process.argv[2];
 if (!shots) throw new Error("Usage: node tests/visual/app.mjs <screenshot-directory> [screen ...]");
 mkdirSync(shots, { recursive: true });
 const only = process.argv.slice(3);
-const out = mkdtempSync(path.join(tmpdir(), "app-visual-"));
-
-await build({
-  root: here,
-  logLevel: "warn",
-  configFile: false,
-  define: { "process.env.NODE_ENV": JSON.stringify("development"), "process.env": "{}" },
-  resolve: {
-    alias: [
-      { find: /^@\//, replacement: `${path.join(root, "src")}/` },
-      { find: /^convex\/react$/, replacement: path.join(here, "mocks/convex-react.tsx") },
-      { find: /^next\/navigation$/, replacement: path.join(mocks, "next-navigation.ts") },
-      { find: /^next\/link$/, replacement: path.join(mocks, "next-link.tsx") },
-      { find: /^next\/image$/, replacement: path.join(mocks, "next-image.tsx") },
-      { find: /^@clerk\/nextjs$/, replacement: path.join(here, "mocks/clerk.tsx") },
-      { find: /^@stripe\/react-stripe-js\/checkout$/, replacement: path.join(here, "mocks/stripe-checkout.tsx") },
-      { find: /^@stripe\/stripe-js\/pure$/, replacement: path.join(here, "mocks/stripe-pure.ts") },
-    ],
-  },
-  build: { outDir: out, emptyOutDir: false, minify: false, sourcemap: false, rollupOptions: { input: path.join(here, "app-entry.tsx"), output: { entryFileNames: "app.js", format: "es" } } },
-});
-const css = path.join(root, "src/app/globals.css");
-const motion = path.join(root, "src/components/motion/preferences.css");
-writeFileSync(path.join(out, "app.css"), (await postcss([tailwind({ base: root })]).process(readFileSync(css, "utf8"), { from: css })).css + readFileSync(motion, "utf8"));
-
-// The page as the app serves it: next/font's Inter Variable as --font-sans (src/lib/fonts.ts), Geist Mono stood in by the system mono.
-const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css">
-<style>@font-face { font-family: "Inter Variable"; src: url("/font.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
-:root { --font-sans: "Inter Variable"; --font-mono: ui-monospace, monospace; }</style></head>
-<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div id="root"></div>
-<script type="module" src="/app.js"></script></body></html>`;
-
-const TYPES = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2" };
-const server = createServer((request, response) => {
-  const name = new URL(request.url ?? "/", "http://x").pathname;
-  if (name === "/font.woff2") {
-    response.writeHead(200, { "content-type": "font/woff2" });
-    response.end(readFileSync(path.join(root, "src/fonts/InterVariable.woff2")));
-    return;
-  }
-  const file = name.slice(1);
-  const built = path.join(out, path.normalize(file));
-  const pub = path.join(root, "public", path.normalize(file));
-  const found = file && existsSync(built) ? built : file && existsSync(pub) && path.extname(file) ? pub : null;
-  if (found) {
-    response.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" });
-    response.end(readFileSync(found));
-    return;
-  }
-  response.writeHead(200, { "content-type": "text/html" });
-  response.end(html);
-});
-await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-const base = `http://127.0.0.1:${server.address().port}`;
+const { base, browser, close, root } = await import("./app-server.mjs");
 
 const SCREENS = [
   ["home", "/app", "home"],
   // The greeting with everything in it at once, and the frame's floating parts.
   ["home-crowded", "/app", "home", "name=Maximiliana-Konstantina&connection=down"],
   ["home-dock", "/app", "home", "dock=1&companies=2"],
+  // The team console open, in each state an operator can meet (./app-fixture.ts teamState).
+  ["dock-open", "/app", "home", "dock=1&act=dock"],
+  ...["long", "many", "paused", "all-paused", "clear"].map((state) => [`dock-${state}`, "/app", "home", `dock=1&act=dock&state=${state}`]),
+  ["dock-locked", "/app", "home", "dock=1&act=dock&plan=launch"],
+  ["dock-office", "/app", "home", "dock=1&act=dock&role=office"],
+  ["dock-loading", "/app", "home", "dock=1&state=loading"],
+  ["dock-down", "/app", "home", "dock=1&act=dock-down&connection=down"],
+  // The command palette, empty and with something typed.
+  ["palette", "/app", "home", "dock=1&act=palette"],
+  ["palette-typed", "/app", "home", "dock=1&act=palette-typed"],
+  ["palette-free", "/app", "home", "dock=1&act=palette-free"],
+  ["dock-news", "/app", "home", "dock=1&act=news"],
   ["approvals", "/app/approvals", "approvals"],
   ["schedule-board", "/app/departments/operations", "schedule-board"],
   ["integrations", "/app/settings/integrations", "integrations"],
   ["chat", "/app/chat", "chat"],
   ["pipeline", "/app/agents/sales/pipeline", "pipeline"],
   ["dispatch-board", "/app/agents/dispatch/dispatch-board", "dispatch-board"],
+  // Dispatch › Schedule: the day as lanes, and the same week as a grid.
+  ["schedule-lanes", "/app/agents/dispatch/schedule", "schedule-lanes", "dock=1"],
+  ["schedule-week", "/app/agents/dispatch/schedule", "schedule-lanes", "act=week"],
   ["recruiter-applicants", "/app/agents/recruiter/applicants", "recruiter-applicants"],
   ["sales-quotes", "/app/agents/sales/quotes-proposals", "sales-quotes"],
   ["cleaners", "/app/cleaners", "cleaners"],
@@ -115,6 +63,9 @@ const SCREENS = [
   ["care-requests", "/app/agents/customer-care/requests", "care-requests"],
   ["care-follow-ups", "/app/agents/customer-care/follow-ups", "care-follow-ups"],
   ["clients", "/app/clients", "clients"],
+  ["client-profile", "/app/clients/customer_hannah/overview", "client-profile", "dock=1"],
+  ["cleaner-profile", "/app/cleaners/cleaner_jo/overview", "cleaner-profile"],
+  ["cleaner-activity", "/app/cleaners/cleaner_jo/activity", "cleaner-profile", "section=activity"],
   ["controls", "/app/settings", "controls"],
   ["controls-dialog", "/app/settings", "controls", "dialog=1"],
   ["home-office", "/app", "home", "role=office"],
@@ -130,6 +81,7 @@ const SCREENS = [
   ["locked-needs-plan", "/app/agents/sales", "locked-needs-plan"],
   ["upgrade-dialog", "/app", "upgrade-dialog"],
   ["home-launch", "/app", "home-launch"],
+  ["agent-home", "/app/agents/dispatch", "agent-home", "dock=1"],
   ["agent-art", "/app/settings/agents", "agent-art"],
   ["spots", "/app", "spots"],
   ["plan-compare", "/app/settings/billing", "plan-compare"],
@@ -190,6 +142,8 @@ const SCREENS = [
   ["performance-marketing", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=marketing"],
   ["performance-quality", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=quality"],
   ["performance-agents", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=agents"],
+  // The reference company has no agent work in November, so the busy page is drawn from invented counts.
+  ["performance-agents-busy", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=agents&variant=busy"],
   // Prospector campaigns (tests/fixtures/prospectorScreens.json, the test backend's answers at each stage).
   ["prospector-first", "/app/agents/prospector", "prospector-first"],
   ["prospector-example", "/app/agents/prospector/example", "prospector-example"],
@@ -252,8 +206,53 @@ const MEASURE = {
   button: "main [data-slot='button']",
 };
 
-const executablePath = process.env.PLAYWRIGHT_CHROMIUM || (existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined);
-const browser = await chromium.launch(executablePath ? { executablePath } : {});
+/** What a person does before the picture is taken (`act=` on a screen). */
+const settled = (page, selector) => page.waitForFunction((at) => getComputedStyle(document.querySelector(at)).opacity === "1", selector);
+const ACTS = {
+  dock: async (page) => {
+    await page.click("[data-dock-trigger]");
+    await page.waitForSelector("[data-dock-console]");
+    await settled(page, "[data-dock-console]");
+    await page.waitForTimeout(150);
+  },
+  // The dock waits three seconds before it says the connection is down (as the notice at the top does).
+  "dock-down": async (page) => {
+    await page.clock.runFor(3500);
+    await ACTS.dock(page);
+  },
+  week: async (page) => {
+    await page.getByRole("tab", { name: "7 days" }).click();
+    await page.waitForTimeout(150);
+  },
+  palette: async (page) => {
+    await page.click("[data-palette-button]");
+    await page.waitForSelector("[data-command-palette] input");
+    await page.waitForTimeout(350);
+  },
+  "palette-typed": async (page) => {
+    await ACTS.palette(page);
+    await page.keyboard.type("dan");
+    await page.clock.runFor(400);
+    await page.waitForSelector('[data-palette-row^="client:"]');
+  },
+  "palette-free": async (page) => {
+    await ACTS.palette(page);
+    await page.keyboard.type("find available cleaners tomorrow");
+    await page.clock.runFor(400);
+    await page.waitForSelector('[data-palette-row="free"]');
+  },
+  news: async (page) => {
+    await page.evaluate(() => {
+      const events = window.__answers["details:activity"];
+      window.__answers["details:activity"] = [{ ...events[2], id: "event_news", at: Date.now(), type: "opportunity.booked", text: "booked Dana Lee’s deep clean for Friday at 1:00 PM." }, ...events];
+      window.__notify();
+    });
+    await page.waitForSelector("[data-dock-news]");
+    await settled(page, "[data-dock-news]");
+    await page.waitForTimeout(150);
+  },
+};
+
 const { NOW } = { NOW: Date.UTC(2026, 11, 14, 15, 0) };
 // Performance's fixture has its own clock: Friday, December 18, 2026, 8:05 AM in New York (./performance-fixture.ts).
 const PERFORMANCE_NOW = Date.UTC(2026, 11, 18, 13, 5);
@@ -263,101 +262,111 @@ const PROSPECTOR_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/p
 const PERFORMANCE_SWEEP = process.env.PERFORMANCE_SIZES === "all";
 const failures = [];
 const metrics = {};
-for (const [name, address, screen, extra] of SCREENS) {
-  for (const theme of THEMES) {
-    const sizes = screen === "performance" && PERFORMANCE_SWEEP ? PERFORMANCE_SIZES : SIZES;
-    for (const [size, viewport] of sizes) {
-      if (theme === "dark" && (size === "1024" || size === "320") && !(screen === "performance" && PERFORMANCE_SWEEP)) continue;
-      // The Inbox's records are in the company's own time zone (Chicago), as an operator there sees them.
-      const context = await browser.newContext({ viewport, deviceScaleFactor: Number(process.env.VISUAL_SCALE) || 1, ...(screen === "inbox" || screen.startsWith("prospector") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
-      await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("prospector") ? PROSPECTOR_NOW : NOW });
-      const page = await context.newPage();
-      const errors = [];
-      page.on("pageerror", (error) => errors.push(String(error)));
-      page.on("console", (message) => {
-        if (message.type() === "error" && !/Failed to load resource/.test(message.text())) errors.push(message.text());
-      });
-      const url = new URL(`${base}${address}`);
-      url.searchParams.set("screen", screen);
-      if (theme === "dark") url.searchParams.set("theme", "dark");
-      for (const pair of (extra ?? "").split("&").filter(Boolean)) url.searchParams.set(...pair.split("="));
-      await page.goto(url.href, { waitUntil: "networkidle" });
-      await page.evaluate(() => document.fonts.ready);
-      await page.waitForTimeout(250);
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      if (wide > 1) {
-        // Name the narrowest-nested elements that reach past the screen, so the failure says where to look.
-        const culprits = await page.evaluate(() => {
-          const out = [];
-          for (const node of document.querySelectorAll("body *")) {
-            const box = node.getBoundingClientRect();
-            if (box.width === 0 || box.right <= window.innerWidth + 1) continue;
-            if ([...node.children].some((child) => child.getBoundingClientRect().right > window.innerWidth + 1)) continue;
-            let clipped = false;
-            for (let up = node.parentElement; up && up !== document.body; up = up.parentElement) {
-              if (getComputedStyle(up).overflowX !== "visible" && up.getBoundingClientRect().right <= window.innerWidth + 1) {
-                clipped = true;
-                break;
-              }
-            }
-            if (clipped) continue;
-            const label = node.getAttribute("aria-label") || (node.textContent || "").trim().slice(0, 40);
-            out.push(`${node.tagName.toLowerCase()}${node.className && typeof node.className === "string" ? "." + node.className.split(/\s+/).slice(0, 3).join(".") : ""} "${label}" (right ${Math.round(box.right)})`);
-            if (out.length >= 3) break;
+// Each picture has a browser context of its own, so a few can be taken at once (VISUAL_WORKERS, three by default).
+const captures = SCREENS.flatMap(([name, address, screen, extra]) =>
+  THEMES.flatMap((theme) =>
+    (screen === "performance" && PERFORMANCE_SWEEP ? PERFORMANCE_SIZES : SIZES)
+      .filter(([size]) => !(theme === "dark" && (size === "1024" || size === "320") && !(screen === "performance" && PERFORMANCE_SWEEP)))
+      .map(([size, viewport]) => ({ name, address, screen, extra, theme, size, viewport })),
+  ),
+);
+async function capture({ name, address, screen, extra, theme, size, viewport }) {
+  // The Inbox's records are in the company's own time zone (Chicago), as an operator there sees them.
+  const context = await browser.newContext({ viewport, deviceScaleFactor: Number(process.env.VISUAL_SCALE) || 1, ...(screen === "inbox" || screen.startsWith("prospector") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
+  await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("prospector") ? PROSPECTOR_NOW : NOW });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  page.on("console", (message) => {
+    if (message.type() === "error" && !/Failed to load resource/.test(message.text())) errors.push(message.text());
+  });
+  const url = new URL(`${base}${address}`);
+  url.searchParams.set("screen", screen);
+  if (theme === "dark") url.searchParams.set("theme", "dark");
+  for (const pair of (extra ?? "").split("&").filter(Boolean)) url.searchParams.set(...pair.split("="));
+  const act = url.searchParams.get("act");
+  url.searchParams.delete("act");
+  await page.goto(url.href, { waitUntil: "networkidle" });
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(250);
+  if (act) await ACTS[act](page).catch((error) => errors.push(`${act}: ${String(error).split("\n")[0]}`));
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (wide > 1) {
+    // Name the narrowest-nested elements that reach past the screen, so the failure says where to look.
+    const culprits = await page.evaluate(() => {
+      const out = [];
+      for (const node of document.querySelectorAll("body *")) {
+        const box = node.getBoundingClientRect();
+        if (box.width === 0 || box.right <= window.innerWidth + 1) continue;
+        if ([...node.children].some((child) => child.getBoundingClientRect().right > window.innerWidth + 1)) continue;
+        let clipped = false;
+        for (let up = node.parentElement; up && up !== document.body; up = up.parentElement) {
+          if (getComputedStyle(up).overflowX !== "visible" && up.getBoundingClientRect().right <= window.innerWidth + 1) {
+            clipped = true;
+            break;
           }
-          return out;
-        });
-        errors.push(`${wide}px wider than the screen${culprits.length ? `: ${culprits.join("; ")}` : ""}`);
-      }
-      if (screen === "read-only") {
-        // Earlier records of a locked agent: every control inside the read-only view is disabled, so nothing can start work.
-        const live = await page.evaluate(() => {
-          const view = document.querySelector("[data-read-only-records]");
-          if (!view) return ["no read-only view"];
-          return [...view.querySelectorAll("button, input, select, textarea, [role='combobox'], [role='switch'], [role='checkbox']")]
-            .filter((element) => !element.matches(":disabled, [role='checkbox'], [role='switch']") && element.getAttribute("aria-disabled") !== "true" && !element.hasAttribute("data-disabled"))
-            .map((element) => element.outerHTML.slice(0, 200));
-        });
-        if (live.length) errors.push(`read-only view has ${live.length} live control(s): ${live.slice(0, 5).join(", ")}`);
-        // Controls drawn as ARIA widgets aren't disabled by the fieldset: a click on one must change nothing.
-        const widget = page.locator("[data-read-only-records] [role='checkbox'], [data-read-only-records] [role='switch']").first();
-        if (await widget.count()) {
-          const before = await widget.getAttribute("aria-checked");
-          await widget.evaluate((element) => element.click());
-          if ((await widget.getAttribute("aria-checked")) !== before) errors.push("a checkbox in the read-only view changed when clicked");
         }
+        if (clipped) continue;
+        const label = node.getAttribute("aria-label") || (node.textContent || "").trim().slice(0, 40);
+        out.push(`${node.tagName.toLowerCase()}${node.className && typeof node.className === "string" ? "." + node.className.split(/\s+/).slice(0, 3).join(".") : ""} "${label}" (right ${Math.round(box.right)})`);
+        if (out.length >= 3) break;
       }
-      if (screen === "controls" && !extra) {
-        const rows = await page.evaluate(() =>
-          [...document.querySelectorAll("[data-row]")].map((row) => ({
-            row: row.getAttribute("data-row"),
-            heights: [...row.children].map((child) => Math.round(child.getBoundingClientRect().height)).filter((height) => height > 4),
-          })),
-        );
-        for (const { row, heights } of rows) if (new Set(heights).size > 1) errors.push(`${row} control row heights differ: ${heights.join(", ")}`);
-        metrics[`${name}-${theme}-${size}-rows`] = rows;
-      }
-      if (size === "1440" || size === "390") {
-        metrics[`${name}-${theme}-${size}`] = await page.evaluate((measure) => {
-          const result = {};
-          for (const [key, selector] of Object.entries(measure)) {
-            const element = document.querySelector(selector);
-            if (!element) continue;
-            const style = getComputedStyle(element);
-            result[key] = { size: style.fontSize, line: style.lineHeight, weight: style.fontWeight, color: style.color, tracking: style.letterSpacing, border: style.borderTopColor, height: Math.round(element.getBoundingClientRect().height) };
-          }
-          return result;
-        }, MEASURE);
-      }
-      const file = `${name}-${theme}-${size}.png`;
-      await page.screenshot({ path: path.join(shots, file), fullPage: size !== "1366" });
-      if (size === "1366") await page.screenshot({ path: path.join(shots, `${name}-${theme}-${size}-full.png`), fullPage: true });
-      if (errors.length) failures.push(`${name} (${theme}, ${size}):\n  ${errors.join("\n  ")}`);
-      else console.log(`ok   ${name} (${theme}, ${size})`);
-      await context.close();
+      return out;
+    });
+    errors.push(`${wide}px wider than the screen${culprits.length ? `: ${culprits.join("; ")}` : ""}`);
+  }
+  if (screen === "read-only") {
+    // Earlier records of a locked agent: every control inside the read-only view is disabled, so nothing can start work.
+    const live = await page.evaluate(() => {
+      const view = document.querySelector("[data-read-only-records]");
+      if (!view) return ["no read-only view"];
+      return [...view.querySelectorAll("button, input, select, textarea, [role='combobox'], [role='switch'], [role='checkbox']")]
+        .filter((element) => !element.matches(":disabled, [role='checkbox'], [role='switch']") && element.getAttribute("aria-disabled") !== "true" && !element.hasAttribute("data-disabled"))
+        .map((element) => element.outerHTML.slice(0, 200));
+    });
+    if (live.length) errors.push(`read-only view has ${live.length} live control(s): ${live.slice(0, 5).join(", ")}`);
+    // Controls drawn as ARIA widgets aren't disabled by the fieldset: a click on one must change nothing.
+    const widget = page.locator("[data-read-only-records] [role='checkbox'], [data-read-only-records] [role='switch']").first();
+    if (await widget.count()) {
+      const before = await widget.getAttribute("aria-checked");
+      await widget.evaluate((element) => element.click());
+      if ((await widget.getAttribute("aria-checked")) !== before) errors.push("a checkbox in the read-only view changed when clicked");
     }
   }
+  if (screen === "controls" && !extra) {
+    const rows = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-row]")].map((row) => ({
+        row: row.getAttribute("data-row"),
+        heights: [...row.children].map((child) => Math.round(child.getBoundingClientRect().height)).filter((height) => height > 4),
+      })),
+    );
+    for (const { row, heights } of rows) if (new Set(heights).size > 1) errors.push(`${row} control row heights differ: ${heights.join(", ")}`);
+    metrics[`${name}-${theme}-${size}-rows`] = rows;
+  }
+  if (size === "1440" || size === "390") {
+    metrics[`${name}-${theme}-${size}`] = await page.evaluate((measure) => {
+      const result = {};
+      for (const [key, selector] of Object.entries(measure)) {
+        const element = document.querySelector(selector);
+        if (!element) continue;
+        const style = getComputedStyle(element);
+        result[key] = { size: style.fontSize, line: style.lineHeight, weight: style.fontWeight, color: style.color, tracking: style.letterSpacing, border: style.borderTopColor, height: Math.round(element.getBoundingClientRect().height) };
+      }
+      return result;
+    }, MEASURE);
+  }
+  const file = `${name}-${theme}-${size}.png`;
+  await page.screenshot({ path: path.join(shots, file), fullPage: size !== "1366" && !act });
+  if (size === "1366" && !act) await page.screenshot({ path: path.join(shots, `${name}-${theme}-${size}-full.png`), fullPage: true });
+  if (errors.length) failures.push(`${name} (${theme}, ${size}):\n  ${errors.join("\n  ")}`);
+  else console.log(`ok   ${name} (${theme}, ${size})`);
+  await context.close();
 }
+await Promise.all(
+  Array.from({ length: Math.max(1, Number(process.env.VISUAL_WORKERS) || 3) }, async () => {
+    for (let next = captures.shift(); next; next = captures.shift()) await capture(next);
+  }),
+);
 // Performance's interactions (./performance-checks.mjs): keyboard, touch, reduced motion, 200% zoom, Customize, print.
 if (only.includes("performance-checks")) {
   const { run } = await import("./performance-checks.mjs");
@@ -449,8 +458,7 @@ if (!only.length || only.includes("live")) {
 }
 
 writeFileSync(path.join(shots, "metrics.json"), JSON.stringify(metrics, null, 2));
-await browser.close();
-server.close();
+await close();
 if (failures.length) {
   console.error(`\n${failures.length} screen(s) failed:\n${failures.join("\n")}`);
   process.exitCode = 1;

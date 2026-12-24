@@ -6,9 +6,10 @@ import { SetupContinuation } from "@/components/app/setup/checklist";
 import { GettingStarted } from "@/components/app/tutorials/setup-help";
 import { useUser } from "@clerk/nextjs";
 import { useConvexConnectionState, useMutation, useQuery } from "convex/react";
-import { Suspense, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 
 import { IssueCards } from "@/components/app/issues/issue-cards";
+import { approvedResult, refusedResult, type DecisionResult } from "@/components/app/approvals/decision-result";
 import { canManage, useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { messageOf } from "@/components/app/form";
@@ -32,18 +33,31 @@ import type { Decision, Link } from "../../../../convex/overview";
 export function useApprove() {
   const { companyId } = useCompany();
   const decide = useMutation(api.approvals.decide);
-  const [approving, setApproving] = useState<string | null>(null);
+  // The decisions sent and not refused. One that went through stays here until its card leaves the queue, so a second
+  // press can never send it again; a refused one comes back out and can be tried again.
+  const sent = useRef(new Set<string>());
+  const [approving, setApproving] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<{ id: string; message: string } | null>(null);
+  const [results, setResults] = useState<DecisionResult[]>([]);
+  const report = (result: DecisionResult) => setResults((before) => [result, ...before.filter((row) => row.id !== result.id)].slice(0, 3));
+  const dismiss = (id: string) => setResults((before) => before.filter((row) => row.id !== id));
   async function approve(decision: Decision) {
     if (decision.ref.kind !== "approval") return;
-    setApproving(decision.ref.id);
+    const id = decision.ref.id;
+    if (sent.current.has(id)) return;
+    sent.current.add(id);
+    setApproving(new Set(sent.current));
     setError(null);
+    dismiss(id);
     try {
-      await decide({ companyId, approvalId: decision.ref.id, decision: "approved" });
+      const { carriedOut } = await decide({ companyId, approvalId: id, decision: "approved" });
+      report(approvedResult({ id, title: decision.title, agentName: decision.agentName }, carriedOut));
     } catch (caught) {
-      setError({ id: decision.ref.id, message: messageOf(caught) });
-    } finally {
-      setApproving(null);
+      sent.current.delete(id);
+      setApproving(new Set(sent.current));
+      const message = messageOf(caught);
+      setError({ id, message });
+      report(refusedResult({ id, title: decision.title }, message));
     }
   }
   /** Skipping from a card: the reason picker shows any refusal itself. */
@@ -51,7 +65,7 @@ export function useApprove() {
     if (decision.ref.kind !== "approval") return;
     await decide({ companyId, approvalId: decision.ref.id, decision: "skipped", ...picked });
   }
-  return { approve, skip, approving, error };
+  return { approve, skip, approving, error, results, dismiss };
 }
 
 export function OverviewScreen() {
@@ -79,7 +93,7 @@ export function OverviewScreen() {
   const applicants = recruiting
     ? recruiting.newApplications + recruiting.contactNeeded + recruiting.invitationsAwaitingApproval + recruiting.incompleteApplications + recruiting.awaitingScreening + recruiting.awaitingInterview + recruiting.decisionsAwaitingOwner + recruiting.offersOut + recruiting.awaitingOnboardingHandoff + recruiting.inOnboarding
     : undefined;
-  const { approve, skip, approving, error } = useApprove();
+  const { approve, skip, approving, error, results, dismiss } = useApprove();
 
   function follow(link: Link) {
     if (link.kind !== "view") return open(link);
@@ -107,6 +121,8 @@ export function OverviewScreen() {
       onSkip={skip}
       approving={approving}
       approveError={error}
+      results={results}
+      onDismissResult={dismiss}
       checklist={
         <>
           {recruiterOnly ? <RecruiterHomeCard applicants={applicants} /> : null}
