@@ -4,6 +4,6 @@
 <title>Selestial service ad</title>
 <link rel="stylesheet" href="../intro/style.css"><link rel="stylesheet" href="../vsl/style.css"><link rel="stylesheet" href="style.css">
 <body><div id="stage"></div>
-<script>window.FILM = { w: 1080, h: 1920, screens: "../vsl/screens" };</script>
+<script>window.FILM = { w: 1080, h: new URLSearchParams(location.search).get("format") === "feed" ? 1350 : 1920, screens: "../vsl/screens" };</script>
 <script src="../intro/assets.js"></script><script src="../intro/engine.js"></script><script src="../vsl/stage.js"></script><script src="../recruiter/parts.js"></script><script src="film.js"></script>
 </body></html>
