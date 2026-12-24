@@ -210,4 +210,15 @@ export async function checkStudio({ check, base, shots }) {
     await page.getByRole("table", { name: "Workflows" }).waitFor();
     await shot(page, "phone-hub");
   }, phone);
+
+  for (const width of [390, 360, 320])
+    await check(`studio: every button in the editor's toolbar is on the screen on a ${width}px phone`, async (page) => {
+      await page.goto(`${root}&open=wf1`);
+      const names = ["Undo", "Redo", "Results and versions", "More for this workflow", "Test run", "Review and publish"];
+      const boxes = [];
+      for (const name of names) boxes.push({ name, box: await page.getByRole("button", { name, exact: true }).boundingBox() });
+      for (const { name, box } of boxes) assert.ok(box && box.x >= 0 && box.x + box.width <= width, `${name} is off the screen: ${JSON.stringify(box)}`);
+      boxes.sort((a, b) => a.box.x - b.box.x);
+      for (let i = 1; i < boxes.length; i++) assert.ok(boxes[i].box.x >= boxes[i - 1].box.x + boxes[i - 1].box.width, `${boxes[i].name} overlaps ${boxes[i - 1].name}`);
+    }, { viewport: { width, height: 800 } });
 }

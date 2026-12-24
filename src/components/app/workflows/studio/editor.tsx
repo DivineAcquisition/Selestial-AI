@@ -335,10 +335,11 @@ export function WorkflowEditor({ view, back, startAsking = false }: { view: Work
             ]}
           />
           <Button size="sm" variant="outline" disabled={!canTest} loading={testing} onClick={() => void testNow()}>
-            <Play aria-hidden /> Test run
+            <Play aria-hidden /> <span>Test<span className="max-sm:sr-only"> run</span></span>
           </Button>
           <Button size="sm" variant="primary" onClick={() => void settle().then(() => setReviewing(true))}>
-            {canPublish ? "Review and publish" : "Review"}
+            {/* A phone keeps the whole name for a screen reader and shows "Review", so Undo stays on the screen beside it. */}
+            <span>Review{canPublish ? <span className="max-sm:sr-only"> and publish</span> : null}</span>
           </Button>
         </div>
       </header>
