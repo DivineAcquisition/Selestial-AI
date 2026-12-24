@@ -27,6 +27,7 @@ import { availabilityOf } from "@/lib/marketing/catalog";
 import { DEMO, EXAMPLE_RECORDS } from "@/lib/marketing/content";
 import { demoReducer, initialDemoState, stepDelay, stepStatus } from "@/lib/marketing/demo-state";
 import { SCENARIOS, trailOf, type Scenario } from "@/lib/marketing/scenarios";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 const TOTALS = SCENARIOS.map((scenario) => scenario.steps.length);
@@ -151,7 +152,7 @@ export function ScenarioDemo() {
   return (
     <div ref={root} className="grid gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div role="tablist" aria-label={DEMO.scenarioLabel} className="flex flex-wrap gap-2">
+        <div role="tablist" aria-label={DEMO.scenarioLabel} data-tray="lead" className={trayGroup}>
           {visible.map((item, position) => {
             const selected = item.index === state.scenario;
             const lead = SCENARIOS[item.index].lead;
@@ -171,8 +172,8 @@ export function ScenarioDemo() {
                 onKeyDown={(event) => onTabKey(event, position)}
                 data-scenario={item.id}
                 className={cn(
-                  "flex min-h-11 items-center gap-2 rounded-full border py-1.5 pr-4 pl-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] motion-reduce:transition-none",
-                  selected ? "border-[#6838ef]/60 bg-[#EEE8FF] text-strong" : "border-[#E4E0EE] bg-white text-[#4d4862] hover:text-strong",
+                  "flex min-h-11 items-center gap-2 rounded-full py-1.5 pr-4 pl-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] motion-reduce:transition-none",
+                  selected ? trayOn : "text-muted-foreground hover:bg-card/60 hover:text-strong",
                 )}
               >
                 <Face agent={lead} size="sm" />
@@ -190,7 +191,7 @@ export function ScenarioDemo() {
                 const item = MORE.find((entry) => entry.id === event.target.value);
                 if (item) select(item.index);
               }}
-              className="h-11 cursor-pointer appearance-none rounded-lg border border-[#E4E0EE] bg-white py-0 pr-9 pl-3 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] sm:h-10"
+              className="h-11 cursor-pointer appearance-none rounded-lg border border-border bg-white py-0 pr-9 pl-3 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] sm:h-10"
             >
               <option value="" disabled>
                 {DEMO.moreHint}
@@ -201,16 +202,16 @@ export function ScenarioDemo() {
                 </option>
               ))}
             </select>
-            <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-[#6b6580]" />
+            <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
           </span>
         </label>
       </div>
 
-      <div id={`${base}-panel`} role="tabpanel" aria-labelledby={`${base}-tab-${scenario.id}`} className="overflow-hidden rounded-[22px] bg-white shadow-[0_30px_70px_-46px_rgba(33,26,53,0.45)] ring-1 ring-[#100D1C]/[0.07]">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEEAF7] px-4 py-3 sm:px-6">
+      <div id={`${base}-panel`} role="tabpanel" aria-labelledby={`${base}-tab-${scenario.id}`} className="overflow-hidden glass-card rounded-2xl">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle px-4 py-3 sm:px-6">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h3 className="font-heading text-lg tracking-tight text-strong">{scenario.title}</h3>
-            <span className="rounded-md border border-[#E4E0EE] px-1.5 py-0.5 text-[10px] font-semibold tracking-[0.1em] text-[#6b6580] uppercase">{EXAMPLE_RECORDS}</span>
+            <span className="rounded-md border border-border px-1.5 py-0.5 text-[10px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">{EXAMPLE_RECORDS}</span>
             {availability.kind !== "included" ? <AvailabilityBadge availability={availability} /> : null}
           </div>
           <div className="flex items-center gap-1.5">
@@ -226,21 +227,21 @@ export function ScenarioDemo() {
             </button>
           </div>
         </div>
-        <div className="flex items-center gap-3 border-b border-[#EEEAF7] px-4 py-2 sm:px-6">
+        <div className="flex items-center gap-3 border-b border-line-subtle px-4 py-2 sm:px-6">
           <div className="h-1 flex-1 overflow-hidden rounded-full bg-[#F1EFF6]" aria-hidden>
             <div className="h-full rounded-full bg-[#6838ef] transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${(cursor / total) * 100}%` }} />
           </div>
-          <p className="shrink-0 text-xs font-medium text-[#5E5872] tabular-nums" aria-live={playing ? "off" : "polite"}>
+          <p className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums" aria-live={playing ? "off" : "polite"}>
             {complete ? DEMO.outcome : DEMO.stepOf(cursor + 1, total)}
           </p>
         </div>
 
         <div className="grid lg:grid-cols-12">
           {/* The message, and the one thing being done with it. */}
-          <div className="grid content-start gap-5 border-b border-[#EEEAF7] p-4 sm:p-6 lg:col-span-5 lg:border-r lg:border-b-0">
+          <div className="grid content-start gap-5 border-b border-line-subtle p-4 sm:p-6 lg:col-span-5 lg:border-r lg:border-b-0">
             <section aria-label={DEMO.panels.incoming}>
               <p className={panelLabel}>{DEMO.panels.incoming}</p>
-              <p className="mt-1.5 text-xs text-[#5E5872]">
+              <p className="mt-1.5 text-xs text-muted-foreground">
                 {scenario.incoming.channel} · {scenario.incoming.from}
               </p>
               <p className="mt-2 rounded-2xl rounded-tl-md bg-[#F1EFF6] px-4 py-3 text-[17px] leading-relaxed text-strong">{scenario.incoming.text}</p>
@@ -258,7 +259,7 @@ export function ScenarioDemo() {
                     </span>
                   </p>
                   <p className="mt-1 text-[15px] leading-snug font-medium text-strong">{now.text}</p>
-                  {now.kind === "owner" && now.why ? <p className="mt-1 text-[13px] text-[#5E5872]">{now.why}</p> : null}
+                  {now.kind === "owner" && now.why ? <p className="mt-1 text-[13px] text-muted-foreground">{now.why}</p> : null}
                 </div>
               </div>
             </section>
@@ -273,7 +274,7 @@ export function ScenarioDemo() {
           </div>
         </div>
 
-        <details className="group/checked border-t border-[#EEEAF7]">
+        <details className="group/checked border-t border-line-subtle">
           <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-[#5126c7] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#6838ef] sm:px-6 [&::-webkit-details-marker]:hidden">
             {DEMO.details}
             <ChevronDown aria-hidden className="size-4 transition-transform group-open/checked:rotate-180 motion-reduce:transition-none" />
@@ -308,8 +309,8 @@ export function ScenarioDemo() {
           </div>
         </details>
 
-        <div className="flex min-h-16 flex-wrap items-center justify-between gap-3 border-t border-[#EEEAF7] px-4 py-3 sm:px-6">
-          <p className={cn("max-w-3xl text-sm leading-relaxed transition-opacity duration-300 motion-reduce:transition-none", complete ? "text-strong" : "text-[#5E5872]")}>
+        <div className="flex min-h-16 flex-wrap items-center justify-between gap-3 border-t border-line-subtle px-4 py-3 sm:px-6">
+          <p className={cn("max-w-3xl text-sm leading-relaxed transition-opacity duration-300 motion-reduce:transition-none", complete ? "text-strong" : "text-muted-foreground")}>
             <span className="font-semibold">{DEMO.outcome}: </span>
             {complete ? scenario.outcome : "shows here when the last step finishes."}
           </p>

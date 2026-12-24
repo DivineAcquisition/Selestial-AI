@@ -67,7 +67,7 @@ export function IntegrationExplorer() {
         })}
       </ul>
 
-      <div id={`${base}-detail`} aria-live="polite" className="rounded-2xl border border-border bg-card p-4 sm:p-5 lg:min-h-[27rem]">
+      <div id={`${base}-detail`} aria-live="polite" className="glass-card rounded-2xl p-4 sm:p-5 lg:min-h-[27rem]">
         <div className="flex flex-wrap items-center gap-3">
           <IntegrationMark id={item.id} size="lg" />
           <div className="min-w-0 flex-1">

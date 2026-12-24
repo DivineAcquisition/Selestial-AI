@@ -162,7 +162,7 @@ export function SignupScreen({ policy, google = false }: { policy: PasswordPolic
         <PasswordField label="Confirm password" name="confirm-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} onBlur={() => setTouched(true)} autoComplete="new-password" required error={mismatch ? "The two passwords are not the same." : null} />
         {problem && !emailError && !passwordError ? <Notice tone="error">{problem.message}</Notice> : null}
         {problem?.kind === "exists" ? (
-          <p className="text-sm text-[#667085]">
+          <p className="text-sm text-muted-foreground">
             <AuthLink href={withNext(AUTH.login, next)}>Sign in</AuthLink> or <AuthLink href={AUTH.forgot}>reset your password</AuthLink>.
           </p>
         ) : null}
@@ -176,7 +176,7 @@ export function SignupScreen({ policy, google = false }: { policy: PasswordPolic
           <>
             <OrDivider />
             <GoogleButton mode="signup" next={next} dateOfBirth={birth} disabled={busy || !agreed || birthProblem !== null} onStart={() => (setProblem(null), note("Opening Google"))} onProblem={(found) => (setProblem(found), note("Google sign-up did not start"))} />
-            {!agreed || birthProblem !== null ? <p className="-mt-2 text-center text-xs text-[#667085]">{birthProblem !== null ? "Enter your date of birth and tick the agreement above to continue with Google." : "Tick the agreement above to continue with Google."}</p> : null}
+            {!agreed || birthProblem !== null ? <p className="-mt-2 text-center text-xs text-muted-foreground">{birthProblem !== null ? "Enter your date of birth and tick the agreement above to continue with Google." : "Tick the agreement above to continue with Google."}</p> : null}
           </>
         ) : null}
       </form>
@@ -331,7 +331,7 @@ export function VerifyScreen() {
   if (!isLoaded) {
     return (
       <AuthShell eyebrow="Confirm your email" title="One moment" steps={signupSteps("entering", invited, partner)} events={events}>
-        <p className="text-sm text-[#667085]" role="status">
+        <p className="text-sm text-muted-foreground" role="status">
           Confirming your session.
         </p>
       </AuthShell>

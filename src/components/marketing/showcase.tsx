@@ -22,7 +22,7 @@ const TONE: Record<Tone, string> = {
   done: "border-emerald-200 bg-emerald-50 text-emerald-800",
   needs: "border-amber-300 bg-amber-50 text-amber-900",
   offered: "border-[#7B57FA]/30 bg-[#F3EFFF] text-[#4B2BC9]",
-  waiting: "border-[#E4E0EE] bg-[#F7F6FA] text-[#4d4862]",
+  waiting: "border-border bg-[#F7F6FA] text-[#4d4862]",
 };
 
 export function Chip({ tone, children, className }: { tone: Tone; children: ReactNode; className?: string }) {
@@ -32,12 +32,12 @@ export function Chip({ tone, children, className }: { tone: Tone; children: Reac
 /** One card from the app: an optional icon, a title, the Example badge, then its body. */
 export function ExampleCard({ icon: Icon, title, aside, children, className, label = EXAMPLE_LABEL }: { icon?: React.ComponentType<{ className?: string }>; title: ReactNode; aside?: ReactNode; children: ReactNode; className?: string; label?: string }) {
   return (
-    <div className={cn("overflow-hidden rounded-2xl bg-white text-left shadow-[0_24px_50px_-34px_rgba(36,22,104,0.5)] ring-1 ring-[#100D1C]/[0.07]", className)}>
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-[#EEEAF7] px-4 py-3">
-        {Icon ? <Icon className="size-4 shrink-0 text-[#5E5872]" aria-hidden /> : null}
+    <div className={cn("overflow-hidden rounded-2xl glass-card text-left", className)}>
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-line-subtle px-4 py-3">
+        {Icon ? <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : null}
         <p className="min-w-[12rem] flex-1 text-[15px] font-semibold text-[#100D1C]">{title}</p>
         {aside}
-        <span className="rounded-md border border-[#E4E0EE] px-1.5 py-0.5 text-[10px] font-semibold tracking-[0.1em] text-[#6b6580] uppercase">{label}</span>
+        <span className="rounded-md border border-border px-1.5 py-0.5 text-[10px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">{label}</span>
       </div>
       {children}
     </div>
@@ -51,7 +51,7 @@ export function Row({ lead, title, detail, chip, className }: { lead?: ReactNode
       {lead}
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold text-[#100D1C]">{title}</p>
-        {detail ? <p className="text-[13px] leading-snug text-[#5E5872]">{detail}</p> : null}
+        {detail ? <p className="text-[13px] leading-snug text-muted-foreground">{detail}</p> : null}
       </div>
       {chip}
     </div>
@@ -120,7 +120,7 @@ export function DispatchBoard({ visit, address, candidates, cursor }: { visit: s
             <Row
               key={candidate.name}
               className={cn(first && covered && "bg-emerald-50/50")}
-              lead={<span className={cn("grid size-9 shrink-0 place-items-center rounded-lg text-sm font-semibold", out ? "bg-[#F7F6FA] text-[#6b6580]" : "bg-[#F1EFF6] text-[#100D1C]")}>{out ? "–" : index + 1}</span>}
+              lead={<span className={cn("grid size-9 shrink-0 place-items-center rounded-lg text-sm font-semibold", out ? "bg-[#F7F6FA] text-muted-foreground" : "bg-[#F1EFF6] text-[#100D1C]")}>{out ? "–" : index + 1}</span>}
               title={candidate.name}
               detail={candidate.detail}
               chip={<Chip tone={tone}>{state}</Chip>}
@@ -167,7 +167,7 @@ export function SalesThread({ ask, from, cursor }: { ask: string; from: string; 
         </p>
         <div className="flex min-h-7 flex-wrap items-center gap-2 pt-1">
           {booked ? <Chip tone="done">Booked · Friday, 9 AM</Chip> : replied ? <Chip tone="offered">Quote sent · waiting on Erin</Chip> : <Chip tone="waiting">Pricing from your rates</Chip>}
-          {booked ? <span className="text-xs text-[#5E5872]">Handed to Dispatch to staff</span> : null}
+          {booked ? <span className="text-xs text-muted-foreground">Handed to Dispatch to staff</span> : null}
         </div>
       </div>
     </ExampleCard>
@@ -184,7 +184,7 @@ export function WeeklySummary() {
       {WEEKLY.groups.map((group) => {
         const Icon = GROUP_ICON[group.id as keyof typeof GROUP_ICON];
         return (
-          <section key={group.id} aria-label={group.title} className="border-b border-[#EEEAF7] last:border-b-0">
+          <section key={group.id} aria-label={group.title} className="border-b border-line-subtle last:border-b-0">
             <h3 className={cn("flex items-center gap-2 px-4 pt-3.5 pb-1 text-xs font-semibold tracking-[0.08em] uppercase", group.tone === "needs" ? "text-amber-800" : "text-[#4d4862]")}>
               <Icon className="size-3.5" aria-hidden />
               {group.title}
@@ -197,7 +197,7 @@ export function WeeklySummary() {
                     title={
                       <span className="flex flex-wrap items-baseline gap-x-2">
                         {row.kind}
-                        <span className="text-xs font-medium text-[#6b6580]">{agentName(row.agent as AgentId)}</span>
+                        <span className="text-xs font-medium text-muted-foreground">{agentName(row.agent as AgentId)}</span>
                       </span>
                     }
                     detail={"href" in row ? <a href={row.href} className="rounded underline decoration-[#6838ef]/50 underline-offset-2 hover:text-[#100D1C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">{row.text}</a> : row.text}
@@ -229,13 +229,13 @@ export function SetupCard() {
           </li>
         ))}
       </ol>
-      <div className="border-t border-[#EEEAF7] bg-[#FBFAFE] px-4 py-3">
+      <div className="border-t border-line-subtle bg-[#FBFAFE] px-4 py-3">
         <p className="text-xs font-semibold text-[#4d4862]">What Sales would quote from</p>
         <ul className="mt-2 grid gap-1.5">
           {SETUP.preview.rows.map((row) => (
             <li key={row.label} className="flex items-center justify-between gap-3 text-[13px]">
               <span className="min-w-0">
-                <span className="font-medium text-[#100D1C]">{row.label}</span> <span className="text-[#5E5872]">· {row.value}</span>
+                <span className="font-medium text-[#100D1C]">{row.label}</span> <span className="text-muted-foreground">· {row.value}</span>
               </span>
               <Chip tone={row.state === "Confirmed" ? "done" : "offered"}>{row.state}</Chip>
             </li>

@@ -17,17 +17,12 @@ const focus = "outline-none focus-visible:ring-2 focus-visible:ring-[#6838ef]/60
  * choosing a link, and returns focus to the button. Records the page view once.
  */
 export function RecruiterNav({ ctaHref, signInHref, ctaLabel }: { ctaHref: string; signInHref: string; /** Set while Recruiter Free is on, so every button uses the same words. */ ctaLabel?: string }) {
-  const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement | null>(null);
   const panelId = useId();
 
   useEffect(() => {
     trackRecruiter("recruiter_page_viewed");
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   useEffect(() => {
@@ -44,12 +39,7 @@ export function RecruiterNav({ ctaHref, signInHref, ctaLabel }: { ctaHref: strin
 
   return (
     <header className="sticky top-0 z-50 px-3 pt-3 sm:px-5 sm:pt-4">
-      <div
-        className={cn(
-          "mx-auto max-w-[1200px] rounded-2xl border transition-[background-color,border-color,box-shadow] duration-300 motion-reduce:transition-none",
-          scrolled || open ? "border-border bg-white/90 shadow-[0_18px_50px_-30px_rgba(33,26,53,0.45)] backdrop-blur-xl" : "border-transparent",
-        )}
-      >
+      <div className="glass-float mx-auto max-w-[1200px] rounded-2xl">
         <div className="flex h-14 items-center justify-between gap-3 pr-2 pl-4 sm:pl-5">
           <a href="#content" aria-label="Selestial Recruiter, top of page" className={cn("flex shrink-0 items-center gap-2.5 rounded-md", focus)}>
             <Logo />

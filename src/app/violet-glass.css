@@ -1,13 +1,17 @@
 /*
- * ---------- Violet Glass: the signed-in operator application ----------
+ * ---------- Violet Glass: the signed-in operator application, and Selestial's own public pages ----------
+ *
+ * Selestial's public pages (`data-site-glass`: main site, docs, partners, campaigns, sign-in) share the light tokens and
+ * the main action below; what only they need is in violet-glass-site.css. Pages in a customer's own brand (booking,
+ * applying, the texted links) carry neither marker.
  *
  * Loaded once, from globals.css. The scope is the operator frame's own marker (`data-operator`, on AppShell and HQ's HqShell), never
  * a label, a heading id or the shape of the markup:
  *
  *   - Tokens sit on :root while a shell is on the page, so dialogs, sheets, menus and toasts portalled under <body>
  *     get them too, and they leave with the shell when a route goes back to a public page.
- *   - Setup shares `data-app-text` for its type and edges but has no shell, so it, sign-in, the public site, booking
- *     and the cleaner and customer pages keep globals.css's own values.
+ *   - Setup shares `data-app-text` for its type and edges but has no shell, so it, booking and
+ *     the cleaner and customer pages keep globals.css's own values.
  *
  * Materials are opt-in classes a component names (glass-bar, glass-nav, glass-lens, glass-control, glass-hero) in the
  * components layer, so a utility on the element still wins. Buttons, trays, badges, scrims and panels read the
@@ -21,7 +25,7 @@
  * Contrast, measured: white on the lightest stop of the main action (#7a4df7) 5.0; selected ink on its wash 7.2
  * light, 8.6 dark; supporting text on the working surface 7.3 / 8.8; field edge 3.2 / 3.7.
  */
-:root:has([data-app-text][data-operator]) {
+:root:has([data-app-text][data-operator], [data-site-glass]) {
   /* 10px controls, 14px rows and small cards, 18px panels and dialogs, 22px Home's feature surface. */
   --radius: 0.625rem;
   --badge-radius: 999px;
@@ -46,7 +50,7 @@
   --primary-paint-pressed: linear-gradient(176deg, #4d22be 0%, #5126c7 100%);
 }
 
-:root:not(.dark):has([data-app-text][data-operator]) {
+:root:not(.dark):has([data-app-text][data-operator], [data-site-glass]) {
   --fg-heading: #211a35;
   --sidebar-foreground: #423c57;
   /* The light scale runs pale from 600 up, which left links and labels written in 600 or 700 at 3.9:1 or less. */
@@ -179,7 +183,7 @@
 
 /* Written for each theme so it outranks the theme's own fill above. */
 @media (prefers-reduced-transparency: reduce) {
-  :root:not(.dark):has([data-app-text][data-operator]),
+  :root:not(.dark):has([data-app-text][data-operator], [data-site-glass]),
   :root.dark:has([data-app-text][data-operator]) {
     --glass-fill: var(--glass-solid);
     --glass-blur: 0px;
@@ -275,20 +279,20 @@
   /* The main action. The paint is an image over the variant's own flat violet, so the flat fill is what is left when an
      image is not drawn; the reflection, edge and halo are --primary-shadow, which the variant's shadow utility reads
      and composes with its focus ring. */
-  :root:has([data-operator]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient) {
+  :root:has([data-operator], [data-site-glass]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient) {
     background-image: var(--primary-paint);
   }
-  :root:has([data-operator]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient):hover {
+  :root:has([data-operator], [data-site-glass]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient):hover {
     background-image: var(--primary-paint-hover);
   }
-  :root:has([data-operator]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient):is(:active, [data-pressed]) {
+  :root:has([data-operator], [data-site-glass]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient):is(:active, [data-pressed]) {
     --primary-shadow: inset 0 2px 4px rgb(30 8 95 / 0.45);
     background-image: var(--primary-paint-pressed);
   }
-  :root:has([data-operator]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient):disabled {
+  :root:has([data-operator], [data-site-glass]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient):disabled {
     --primary-shadow: 0 0 #0000;
   }
-  :root:has([data-operator]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient)[aria-disabled="true"]:not(:disabled) {
+  :root:has([data-operator], [data-site-glass]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient)[aria-disabled="true"]:not(:disabled) {
     background-image: none;
     opacity: 0.55;
   }
@@ -299,11 +303,11 @@
     .glass-nav-solid,
     .glass-hero,
     .glass-lens,
-    :root:has([data-operator]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient) {
+    :root:has([data-operator], [data-site-glass]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient) {
       background-image: none;
     }
     .glass-lens,
-    :root:has([data-operator]) .ui-tray-on {
+    :root:has([data-operator], [data-site-glass]) .ui-tray-on {
       outline: 2px solid Highlight;
       outline-offset: -2px;
     }

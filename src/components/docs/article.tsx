@@ -197,7 +197,7 @@ export function Article({ page, pages, appHref }: { page: DocPage; pages: DocPag
 
       <div className="prose prose-slate mt-6 max-w-[70ch] prose-headings:font-display prose-headings:text-strong prose-h2:mt-10 prose-h2:text-xl prose-p:text-[0.975rem] prose-p:leading-relaxed prose-li:text-[0.975rem] prose-strong:text-strong">
         {page.who || page.prerequisites.length ? (
-          <div className="not-prose grid gap-2 rounded-xl border border-border bg-card p-4 text-sm">
+          <div className="not-prose grid gap-2 glass-card rounded-xl p-4 text-sm">
             <p>
               <span className="font-medium text-strong">Who: </span>
               <span className="text-muted-foreground">{page.who}</span>
@@ -243,7 +243,7 @@ export function Article({ page, pages, appHref }: { page: DocPage; pages: DocPag
                   ))}
                 </ul>
               </div>
-              <div className="rounded-xl border border-border bg-card p-4">
+              <div className="glass-card rounded-xl p-4">
                 <p className="text-sm font-semibold text-strong">You</p>
                 <ul className="mt-2 grid gap-1.5 text-sm text-strong">
                   {page.control.you.map((item) => (
@@ -282,7 +282,7 @@ export function Article({ page, pages, appHref }: { page: DocPage; pages: DocPag
             <H2 id="problems">Common problems</H2>
             <div className="not-prose grid gap-2">
               {page.problems.map((row) => (
-                <details key={row.problem} className="group rounded-xl border border-border bg-card">
+                <details key={row.problem} className="group glass-card rounded-xl">
                   <summary className="flex cursor-pointer items-start gap-2 px-4 py-3 text-sm font-medium text-strong outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
                     <CircleAlertIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
                     {row.problem}
@@ -296,7 +296,7 @@ export function Article({ page, pages, appHref }: { page: DocPage; pages: DocPag
 
         {page.sections.map((section) =>
           folded && section.id !== "pause" ? (
-            <details key={section.id} className="not-prose mt-8 rounded-xl border border-border bg-card">
+            <details key={section.id} className="not-prose mt-8 glass-card rounded-xl">
               <summary id={section.id} className="cursor-pointer scroll-mt-24 px-4 py-3 text-base font-semibold text-strong outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
                 {section.title}
               </summary>
@@ -320,7 +320,7 @@ export function Article({ page, pages, appHref }: { page: DocPage; pages: DocPag
       {next?.to || related.length ? (
         <nav aria-label="Next" className="mt-10 grid gap-3 sm:grid-cols-2">
           {next?.to ? (
-            <Link href={href(next.to)} className="group flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-brand-500/40 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none">
+            <Link href={href(next.to)} className="group flex items-center justify-between gap-3 glass-card rounded-xl p-4 transition-colors hover:border-brand-500/40 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none">
               <span>
                 <span className="block text-xs text-muted-foreground">Next</span>
                 <span className="font-medium text-strong">{next.label}</span>
@@ -329,7 +329,7 @@ export function Article({ page, pages, appHref }: { page: DocPage; pages: DocPag
             </Link>
           ) : null}
           {related.length ? (
-            <div className="rounded-xl border border-border bg-card p-4">
+            <div className="glass-card rounded-xl p-4">
               <p className="text-xs text-muted-foreground">Related</p>
               <ul className="mt-1 grid gap-1 text-sm">
                 {related.map((item) => (

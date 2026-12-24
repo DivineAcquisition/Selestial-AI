@@ -7,10 +7,9 @@ import { cn } from "@/lib/utils";
  * every width, so a row of controls lines up. One violet for the main action, lavender for a secondary one, a quiet
  * edge for the rest. Only the main action is lit; icons take the label's colour at full strength.
  *
- * Each filled variant carries a `ui-btn-*` marker. On the public sites (the main site, the cookie banner,
- * partner and pricing pages: everywhere outside the operator application) and inside any `data-site-buttons`
- * region, globals.css gives those markers the brand's lit gradient and soft inset highlight. In the operator
- * application violet-glass.css paints the main action (`--primary-paint`), and its reflection and halo come from
+ * Each filled variant carries a `ui-btn-*` marker. On pages without Violet Glass (booking, applying, the texted
+ * links) and inside any `data-site-buttons` region, globals.css gives those markers the brand's lit gradient and
+ * soft inset highlight. In the operator application and on Selestial's own public pages violet-glass.css paints the main action (`--primary-paint`), and its reflection and halo come from
  * `--primary-shadow`, read by the shadow utilities here so they compose with the focus ring.
  *
  * Variants (December 15): default / primary (the one filled action), secondary (lavender), outline (a quiet edge,

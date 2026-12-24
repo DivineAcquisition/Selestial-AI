@@ -190,7 +190,7 @@ export function RecruiterDesk() {
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className="relative w-full overflow-hidden rounded-[22px] border border-[#e7e1fb] bg-white/90 p-4 shadow-[0_40px_100px_-40px_rgba(81,38,199,0.45),0_0_0_1px_rgba(104,56,239,0.04)] backdrop-blur-xl sm:p-5"
+      className="relative w-full overflow-hidden glass-card rounded-2xl p-4 backdrop-blur-xl sm:p-5"
     >
       <div aria-hidden className="pointer-events-none absolute -top-24 left-1/2 h-48 w-[80%] -translate-x-1/2 rounded-full bg-[#b39eff]/25 blur-3xl" />
 
@@ -227,7 +227,7 @@ export function RecruiterDesk() {
                 transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
                 className={cn(
                   "flex min-w-0 items-start gap-3 rounded-xl border px-3 py-2.5",
-                  step.actor === "owner" && !done ? "border-amber-200 bg-amber-50/70" : index === stepIndex && !done ? "border-[#d9ceff] bg-[#f7f4ff]" : "border-[#efeafd] bg-white",
+                  step.actor === "owner" && !done ? "border-amber-200 bg-amber-50/70" : index === stepIndex && !done ? "border-[#d9ceff] bg-[#f7f4ff]" : "border-line-subtle bg-white",
                 )}
               >
                 <StepAvatar actor={step.actor} />
@@ -244,9 +244,9 @@ export function RecruiterDesk() {
         </AnimatePresence>
       </ol>
 
-      <div className="relative mt-3 flex items-center justify-between gap-3 border-t border-[#efeafd] pt-3 text-xs">
+      <div className="relative mt-3 flex items-center justify-between gap-3 border-t border-line-subtle pt-3 text-xs">
         <p className={cn("transition-colors", waiting ? "font-medium text-amber-800" : "text-[#5b5478]")}>{waiting ? DESK.waiting : DESK.clear}</p>
-        <p className="text-[#8a83a6] tabular-nums">
+        <p className="text-muted-foreground tabular-nums">
           {doneCount} of {DESK.steps.length} handled
         </p>
       </div>

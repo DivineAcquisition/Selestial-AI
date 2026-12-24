@@ -4,6 +4,7 @@
 @import "tw-shimmer";
 @import "../components/agent-elements/agent-ui.css";
 @import "./violet-glass.css";
+@import "./violet-glass-site.css";
 @plugin "@tailwindcss/typography";
 
 /*
@@ -542,14 +543,14 @@
    Tailwind utility, which silently swallowed things like the brand top border
    on a KPI card; inside the layer, a utility on the element still wins. */
 /*
- * The public sites' buttons. Outside the operator application (no [data-app-text] on the page: the main site,
- * the cookie banner, partner, pricing and other public pages) and inside any [data-site-buttons] region, the
- * filled button variants keep the brand's lit gradient and a soft highlight along the top edge. The operator
- * application paints its main action from violet-glass.css instead. In the components layer, so a caller's own
+ * Buttons on pages without Violet Glass (no [data-app-text] and no [data-site-glass]: booking, applying, the texted
+ * links) and inside any [data-site-buttons] region: the filled variants keep the brand's lit gradient and a soft
+ * highlight along the top edge. The operator application and Selestial's own public pages paint their main action
+ * from violet-glass.css instead. In the components layer, so a caller's own
  * utilities still win; the highlight sits on the button's ::before, so the variant's own shadow stays.
  */
 @layer components {
-  :is(:root:not(:has([data-app-text])), [data-site-buttons]) {
+  :is(:root:not(:has([data-app-text], [data-site-glass])), [data-site-buttons]) {
     & :is(.ui-btn-primary, .ui-btn-gradient) {
       background-image: linear-gradient(to bottom, #8e6df6, #6838ef 55%, #5126c7);
       &::before { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }

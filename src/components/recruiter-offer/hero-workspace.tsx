@@ -8,7 +8,7 @@ export function HeroWorkspace() {
   return (
     <figure className="relative">
       <div aria-hidden className="absolute inset-x-0 -inset-y-6 -z-10 rounded-[2.5rem] sm:-inset-6 bg-[radial-gradient(60%_60%_at_70%_20%,rgba(104,56,239,0.14),transparent_70%)]" />
-      <div className="overflow-hidden rounded-3xl border border-border bg-white shadow-[0_40px_90px_-55px_rgba(33,26,53,0.6)]">
+      <div className="overflow-hidden glass-card rounded-2xl">
         <div className="flex items-center justify-between gap-3 border-b border-border bg-[#f8f9fc] px-5 py-3.5">
           <div className="flex items-center gap-3">
             <AgentMark id="recruiter" size="md" />

@@ -84,7 +84,7 @@ export function InviteScreen({ token }: { token: string }) {
   if (preview === undefined || !isLoaded) {
     return (
       <AuthShell eyebrow="Invitation" title="Checking your invitation" steps={steps} events={events}>
-        <p className="text-sm text-[#667085]" role="status">
+        <p className="text-sm text-muted-foreground" role="status">
           One moment.
         </p>
       </AuthShell>
@@ -97,7 +97,7 @@ export function InviteScreen({ token }: { token: string }) {
       <AuthShell eyebrow="Invitation" title={ended.title} lead={ended.body} steps={steps} events={events}>
         <div className="grid gap-3">
           {preview.companyName ? (
-            <p className="rounded-xl border border-[#e4e7ef] bg-[#f8f9fc] px-3.5 py-3 text-sm text-[#667085]">
+            <p className="rounded-xl border border-border bg-[#f8f9fc] px-3.5 py-3 text-sm text-muted-foreground">
               Invitation to <span className="font-semibold text-[#211a35]">{preview.companyName}</span>
             </p>
           ) : null}
@@ -110,20 +110,20 @@ export function InviteScreen({ token }: { token: string }) {
   const role = ROLE_WORDS[preview.role ?? ""] ?? { name: "Member", can: "" };
   const expires = preview.expiresAt ? new Date(preview.expiresAt).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) : null;
   const summary = (
-    <div className="rounded-2xl border border-[#e4e7ef] bg-[#f8f9fc] p-4">
+    <div className="rounded-2xl border border-border bg-[#f8f9fc] p-4">
       <div className="flex items-center gap-3">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eee8ff] text-[#5126c7]">
           <Building2 className="size-5" aria-hidden />
         </span>
         <div className="min-w-0">
           <p className="truncate font-semibold text-[#211a35]">{preview.companyName}</p>
-          <p className="text-sm text-[#667085]">
+          <p className="text-sm text-muted-foreground">
             Role: <span className="font-medium text-[#211a35]">{role.name}</span>
           </p>
         </div>
       </div>
-      {role.can ? <p className="mt-3 text-xs leading-relaxed text-[#667085]">{role.can}</p> : null}
-      <dl className="mt-3 grid gap-1 border-t border-[#e4e7ef] pt-3 text-xs text-[#667085]">
+      {role.can ? <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{role.can}</p> : null}
+      <dl className="mt-3 grid gap-1 border-t border-border pt-3 text-xs text-muted-foreground">
         <div className="flex justify-between gap-3">
           <dt>Sent to</dt>
           <dd className="font-medium text-[#211a35]">{preview.emailHint}</dd>

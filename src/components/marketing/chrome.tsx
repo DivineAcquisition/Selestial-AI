@@ -11,7 +11,7 @@ import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath } from "@/lib/marketing/agen
 import { plainHref } from "@/lib/marketing/nav";
 import { cn } from "@/lib/utils";
 
-const ctaShape = "h-12! rounded-[8px]! before:rounded-[7px]!";
+const ctaShape = "h-12! rounded-lg!";
 
 /** The primary call to action. Every one of these goes to the Book a call page; the conversion fires on its confirmation page. */
 export function EarlyAccessLink({ position, size = "xl", className, children }: { position: string; size?: ButtonSize; className?: string; children: ReactNode }) {
@@ -22,7 +22,7 @@ export function EarlyAccessLink({ position, size = "xl", className, children }: 
   );
 }
 
-export const outlineCta = cn(ctaShape, "border-border bg-card hover:bg-muted");
+export const outlineCta = ctaShape;
 
 /** The public site's header: the floating nav with menus (src/components/marketing/site-nav.tsx). */
 export function SiteHeader({ onHome = true }: { onHome?: boolean }) {

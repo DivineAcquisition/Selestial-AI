@@ -27,18 +27,18 @@ export function HeroJob({ className }: { className?: string }) {
   return (
     <figure className={cn("overflow-hidden rounded-[22px] bg-white text-left shadow-[0_30px_70px_-42px_rgba(81,38,199,0.55)] ring-1 ring-[#100D1C]/[0.07]", className)} aria-labelledby="hero-job-title">
       {/* The result, before any of the proof. */}
-      <div className="border-b border-[#EEEAF7] px-5 pt-4 pb-5 sm:px-6">
+      <div className="border-b border-line-subtle px-5 pt-4 pb-5 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">
             <CheckCircle2 className="size-3.5" aria-hidden />
             {HERO_JOB.status}
           </span>
-          <span className="rounded-md border border-[#E4E0EE] px-1.5 py-0.5 text-[10px] font-semibold tracking-[0.1em] text-[#6b6580] uppercase">{HERO_JOB.label}</span>
+          <span className="rounded-md border border-border px-1.5 py-0.5 text-[10px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">{HERO_JOB.label}</span>
         </div>
         <p id="hero-job-title" className="mt-3 font-heading text-[1.45rem] leading-tight tracking-[-0.02em] text-[#100D1C] sm:text-[1.7rem]">
           {HERO_JOB.title}
         </p>
-        <p className="mt-1 text-sm text-[#5E5872]">
+        <p className="mt-1 text-sm text-muted-foreground">
           {HERO_JOB.visit} · {HERO_JOB.service}
         </p>
       </div>
@@ -50,14 +50,14 @@ export function HeroJob({ className }: { className?: string }) {
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-[#100D1C]">
                 {step.text}
-                <span className="text-xs font-medium text-[#6b6580]">{"agent" in step ? agentName(step.agent as AgentId) : "role" in step ? step.role : "Customer"}</span>
+                <span className="text-xs font-medium text-muted-foreground">{"agent" in step ? agentName(step.agent as AgentId) : "role" in step ? step.role : "Customer"}</span>
               </p>
-              <p className="mt-0.5 text-[13px] leading-snug text-[#5E5872]">{step.detail}</p>
+              <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground">{step.detail}</p>
             </div>
           </li>
         ))}
       </ol>
-      <figcaption className="border-t border-[#EEEAF7] bg-[#FBFAFE] px-5 py-3 text-[13px] leading-snug text-[#4d4862] sm:px-6">{HERO_JOB.fallback}</figcaption>
+      <figcaption className="border-t border-line-subtle bg-[#FBFAFE] px-5 py-3 text-[13px] leading-snug text-[#4d4862] sm:px-6">{HERO_JOB.fallback}</figcaption>
     </figure>
   );
 }

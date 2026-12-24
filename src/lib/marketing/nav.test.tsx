@@ -72,12 +72,12 @@ describe("navigation and footer links", () => {
 });
 
 describe("calls to action", () => {
-  it("go to the booked-call route with their position marked, in the preserved button shape", () => {
+  it("go to the booked-call route with their position marked, in the shared button shape", () => {
     const html = renderToStaticMarkup(<EarlyAccessLink position="hero">{HERO.primaryCta}</EarlyAccessLink>);
     expect(html).toContain(`href="${BOOK_CALL_PATH}"`);
     expect(html).toContain('data-cta-position="hero"');
     expect(html).toContain("h-12!");
-    expect(html).toContain("rounded-[8px]!");
+    expect(html).toContain("rounded-lg!");
     expect(html).toContain(">Book a call<");
   });
 

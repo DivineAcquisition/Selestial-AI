@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/selection";
 
 const button = "inline-flex h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
-const quiet = cn(button, "border-[#d5dae5] bg-white text-[#211a35] hover:bg-[#f8f9fc]");
+const quiet = cn(button, "glass-button text-[#211a35]");
 
 /**
  * The cookie banner and the preferences dialog. Accepting and rejecting are equally easy: same size, side
@@ -45,11 +45,11 @@ export function ConsentControls({ tools }: { tools: TrackingTool[] }) {
   return (
     <>
       {showBanner && !asking ? (
-        <section role="region" aria-label="Cookie notice" className="fixed inset-x-3 bottom-3 z-[60] mx-auto max-w-3xl rounded-2xl border border-[#e4e7ef] bg-white p-4 text-[#211a35] shadow-[0_24px_60px_-24px_rgba(33,26,53,0.45)] sm:p-5">
+        <section role="region" aria-label="Cookie notice" className="fixed inset-x-3 bottom-3 z-[60] mx-auto max-w-3xl glass-card rounded-2xl p-4 text-[#211a35] shadow-[0_24px_60px_-24px_rgba(33,26,53,0.45)] sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1">
               <h2 className="text-sm font-semibold">Cookies on this site</h2>
-              <p className="mt-1 text-sm leading-relaxed text-[#667085]">
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                 We use only essential cookies, which keep the site working and secure. No analytics or advertising cookies run here. If we ever add them, we&apos;ll ask you first.{" "}
                 <a href="/cookies" className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
                   Cookie details
@@ -68,11 +68,11 @@ export function ConsentControls({ tools }: { tools: TrackingTool[] }) {
         </section>
       ) : null}
       {showBanner && asking ? (
-        <section role="region" aria-label="Cookie choices" className="fixed inset-x-3 bottom-3 z-[60] mx-auto max-w-3xl rounded-2xl border border-[#e4e7ef] bg-white p-4 text-[#211a35] shadow-[0_24px_60px_-24px_rgba(33,26,53,0.45)] sm:p-5">
+        <section role="region" aria-label="Cookie choices" className="fixed inset-x-3 bottom-3 z-[60] mx-auto max-w-3xl glass-card rounded-2xl p-4 text-[#211a35] shadow-[0_24px_60px_-24px_rgba(33,26,53,0.45)] sm:p-5">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
               <h2 className="text-sm font-semibold">Your choice on cookies</h2>
-              <p className="mt-1 text-sm leading-relaxed text-[#667085]">
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                 Essential cookies keep this site working. With your permission we also use analytics{configured.some((tool) => tool.category === "advertising") ? " and advertising" : ""} tools. Nothing optional runs until you choose.{" "}
                 <a href="/cookies" className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
                   Cookies and tracking
@@ -80,7 +80,7 @@ export function ConsentControls({ tools }: { tools: TrackingTool[] }) {
               </p>
               {snap.gpc ? <p className="mt-1 text-xs text-[#3f1d9e]">Your browser sent a Global Privacy Control signal. We treat it as opting out: advertising stays off.</p> : null}
             </div>
-            <button type="button" onClick={closeWithoutChoosing} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[#667085] hover:bg-[#f1f3f8] focus-visible:outline-2 focus-visible:outline-[#6838ef]">
+            <button type="button" onClick={closeWithoutChoosing} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-[#f1f3f8] focus-visible:outline-2 focus-visible:outline-[#6838ef]">
               <X className="size-4" aria-hidden />
               <span className="sr-only">Close without choosing. Optional cookies stay off.</span>
             </button>
@@ -143,17 +143,17 @@ function Preferences({ tools, onClose, onSave, failed }: { tools: TrackingTool[]
   const group = (category: "analytics" | "advertising") => tools.filter((tool) => tool.category === category);
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-[#211a35]/50 p-3 sm:items-center" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="consent-title" className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#e4e7ef] bg-white p-5 text-[#211a35] sm:p-6">
+      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="consent-title" className="max-h-[88vh] w-full max-w-lg overflow-y-auto glass-card rounded-2xl p-5 text-[#211a35] sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <h2 id="consent-title" className="font-heading text-xl tracking-tight">
             Cookie preferences
           </h2>
-          <button type="button" onClick={onClose} className="flex size-8 items-center justify-center rounded-lg text-[#667085] hover:bg-[#f1f3f8] focus-visible:outline-2 focus-visible:outline-[#6838ef]">
+          <button type="button" onClick={onClose} className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-[#f1f3f8] focus-visible:outline-2 focus-visible:outline-[#6838ef]">
             <X className="size-4" aria-hidden />
             <span className="sr-only">Close without saving</span>
           </button>
         </div>
-        <p className="mt-1 text-sm text-[#667085]">Your choice applies to this browser and lasts twelve months, or until you change it here.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Your choice applies to this browser and lasts twelve months, or until you change it here.</p>
         {snap.gpc ? <p className="mt-3 rounded-xl border border-[#d9cfff] bg-[#eee8ff] px-3 py-2 text-sm text-[#3f1d9e]">Your browser sent a Global Privacy Control signal. Advertising stays off. You can still turn analytics on yourself.</p> : null}
         <Category title="Essential" body="Keep the site working and remember this choice. Always on." checked locked tools={[]} />
         <Category title="Analytics" body="Help us see which pages are read." checked={analytics} onChange={setAnalytics} tools={group("analytics")} />
@@ -174,7 +174,7 @@ function Preferences({ tools, onClose, onSave, failed }: { tools: TrackingTool[]
             This browser did not let us save your choice. Optional cookies stay off.
           </p>
         ) : null}
-        <p className="mt-4 text-xs text-[#667085]">
+        <p className="mt-4 text-xs text-muted-foreground">
           Full details: <a href="/cookies" className="font-medium text-[#5126c7] underline-offset-4 hover:underline">Cookies and tracking</a>
         </p>
       </div>
@@ -186,17 +186,17 @@ function Category({ title, body, checked, onChange, locked, lockedNote, tools }:
   const id = `consent-${title.toLowerCase()}`;
   const configured = tools.filter((tool) => tool.id);
   return (
-    <div className="mt-4 rounded-xl border border-[#e4e7ef] p-3.5">
+    <div className="mt-4 rounded-xl border border-border p-3.5">
       <div className="flex items-start justify-between gap-3">
         <label htmlFor={id} className="min-w-0">
           <span className="block text-sm font-semibold">{title}</span>
-          <span className="block text-sm text-[#667085]">{body}</span>
+          <span className="block text-sm text-muted-foreground">{body}</span>
         </label>
         <Switch id={id} checked={checked} disabled={locked} onChange={(value) => onChange?.(value)} className="mt-1" />
       </div>
       {lockedNote ? <p className="mt-1 text-xs text-[#3f1d9e]">{lockedNote}</p> : null}
       {tools.length > 0 ? (
-        <ul className="mt-2 grid gap-1 text-xs text-[#667085]">
+        <ul className="mt-2 grid gap-1 text-xs text-muted-foreground">
           {tools.map((tool) => (
             <li key={tool.key}>
               <span className="font-medium text-[#211a35]">{tool.name}</span> ({tool.company}){tool.id ? "" : " — not in use on this site"}
@@ -204,7 +204,7 @@ function Category({ title, body, checked, onChange, locked, lockedNote, tools }:
           ))}
         </ul>
       ) : null}
-      {tools.length > 0 && configured.length === 0 ? <p className="mt-1 text-xs text-[#667085]">None of these is in use on this site right now.</p> : null}
+      {tools.length > 0 && configured.length === 0 ? <p className="mt-1 text-xs text-muted-foreground">None of these is in use on this site right now.</p> : null}
     </div>
   );
 }

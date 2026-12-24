@@ -15,7 +15,7 @@ export function RequestPage({ trust, eyebrow, title, lead, aside, children }: { 
             <p className="mt-4 text-lg leading-relaxed text-[#3d3654]">{lead}</p>
             <div className="mt-8 grid gap-5 text-[15px] leading-relaxed text-[#3d3654] [&_a]:font-medium [&_a]:text-[#5126c7] [&_a]:underline [&_a]:underline-offset-2 [&_h2]:font-semibold [&_h2]:text-[#211a35]">{aside}</div>
           </div>
-          <div className="h-fit rounded-3xl border border-[#e4e7ef] bg-white p-5 shadow-[0_1px_2px_rgba(33,26,53,0.04),0_12px_32px_-16px_rgba(81,38,199,0.18)] sm:p-7">{children}</div>
+          <div className="h-fit glass-card rounded-2xl p-5 sm:p-7">{children}</div>
         </div>
       </div>
     </PublicPage>

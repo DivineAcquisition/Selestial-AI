@@ -51,8 +51,8 @@ function Chip({ tone, children }: { tone: Tone; children: ReactNode }) {
 /** The frame every illustration sits in: a soft white card on a lavender field, with a tiny title bar. */
 function Frame({ label, title, children, className }: { label: string; title: string; children: ReactNode; className?: string }) {
   return (
-    <div role="img" aria-label={label} className={cn("relative overflow-hidden rounded-2xl border border-[#e7e1fb] bg-white shadow-[0_24px_60px_-34px_rgba(81,38,199,0.45)]", className)}>
-      <div aria-hidden className="flex items-center gap-2 border-b border-[#efeafd] bg-[#fbfaff] px-3.5 py-2.5">
+    <div role="img" aria-label={label} className={cn("relative overflow-hidden glass-card rounded-2xl", className)}>
+      <div aria-hidden className="flex items-center gap-2 border-b border-line-subtle bg-[#fbfaff] px-3.5 py-2.5">
         <span className="flex gap-1">
           <span className="size-2 rounded-full bg-[#e3dcfb]" />
           <span className="size-2 rounded-full bg-[#e3dcfb]" />
@@ -79,7 +79,7 @@ function Inquiry() {
         </div>
         <Face agent="sales" size={24} />
       </div>
-      <div className="mt-1 flex items-center justify-between gap-2 rounded-xl border border-[#efeafd] px-3 py-2">
+      <div className="mt-1 flex items-center justify-between gap-2 rounded-xl border border-line-subtle px-3 py-2">
         <span className="text-[12px] text-[#6b6488]">Quote within your pricing rules</span>
         <Chip tone="done">Sent</Chip>
       </div>
@@ -140,7 +140,7 @@ function Dispatch() {
       </div>
       <ul className="grid gap-1.5">
         {options.map((o, i) => (
-          <li key={o.name} className={cn("flex items-center justify-between gap-2 rounded-xl border px-3 py-2", i === 0 ? "border-emerald-200 bg-emerald-50/50" : "border-[#efeafd]", i === 2 && "opacity-60")}>
+          <li key={o.name} className={cn("flex items-center justify-between gap-2 rounded-xl border px-3 py-2", i === 0 ? "border-emerald-200 bg-emerald-50/50" : "border-line-subtle", i === 2 && "opacity-60")}>
             <span className="min-w-0">
               <span className="block text-[13px] font-medium text-strong">{o.name}</span>
               <span className="block truncate text-[11.5px] text-[#6b6488]">{o.why}</span>
@@ -170,7 +170,7 @@ function Outcome() {
       </div>
       <ul className="grid gap-1.5">
         {items.map((item) => (
-          <li key={item.text} className="flex items-center gap-3 rounded-xl border border-[#efeafd] px-3 py-2">
+          <li key={item.text} className="flex items-center gap-3 rounded-xl border border-line-subtle px-3 py-2">
             {item.who === "you" ? <Owner size={24} /> : <Face agent={item.who} size={24} />}
             <span className="min-w-0 flex-1 truncate text-[13px] text-strong">{item.text}</span>
             <Chip tone={item.tone}>{item.state}</Chip>
@@ -221,7 +221,7 @@ export function WorkspaceIllustration({ label, caption }: { label: string; capti
         </div>
         <div className="grid gap-2.5 sm:grid-cols-2">
           {LANES.map((lane) => (
-            <div key={lane.agent} className="rounded-xl border border-[#efeafd] p-3">
+            <div key={lane.agent} className="rounded-xl border border-line-subtle p-3">
               <div className="mb-2 flex items-center gap-2">
                 <Face agent={lane.agent} size={24} />
                 <p className="text-[13px] font-semibold text-strong">{lane.name}</p>
@@ -259,7 +259,7 @@ export function SetupIllustration({ label, caption }: { label: string; caption: 
         <div className="grid items-center gap-3 sm:grid-cols-[1fr_auto_1.2fr]">
           <ul className="grid gap-1.5">
             {files.map((file) => (
-              <li key={file} className="flex items-center gap-2 rounded-lg border border-[#efeafd] bg-[#fbfaff] px-2.5 py-2 text-[12.5px] text-strong">
+              <li key={file} className="flex items-center gap-2 rounded-lg border border-line-subtle bg-[#fbfaff] px-2.5 py-2 text-[12.5px] text-strong">
                 <svg aria-hidden viewBox="0 0 16 16" className="size-4 text-[#6838ef]" fill="none" stroke="currentColor" strokeWidth="1.5">
                   <path d="M4 1.8h5.2L12.5 5v9.2H4z M9 1.8V5.2h3.4" strokeLinejoin="round" />
                 </svg>
@@ -277,7 +277,7 @@ export function SetupIllustration({ label, caption }: { label: string; caption: 
           </div>
           <ul className="grid gap-1.5">
             {checks.map((check) => (
-              <li key={check.text} className="flex items-center justify-between gap-2 rounded-lg border border-[#efeafd] px-2.5 py-2 text-[12.5px] text-strong">
+              <li key={check.text} className="flex items-center justify-between gap-2 rounded-lg border border-line-subtle px-2.5 py-2 text-[12.5px] text-strong">
                 {check.text}
                 <Chip tone={check.tone}>{check.state}</Chip>
               </li>

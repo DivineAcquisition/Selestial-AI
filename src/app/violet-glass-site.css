@@ -1,0 +1,111 @@
+/*
+ * ---------- Violet Glass on Selestial's own public pages ----------
+ *
+ * The main site, docs, partners, campaign pages and sign-in carry `data-site-glass` on their frame. They take the
+ * light tokens, trays and main action from violet-glass.css; this file holds what only a public page needs. Always
+ * light. A page in a customer's own brand never carries the marker (violet-glass.test.ts).
+ *
+ * Classes fall back to the ordinary tokens, because a few of these components are also drawn where neither marker is.
+ */
+:root:has([data-site-glass]) {
+  --muted: #f1eff8;
+  --muted-foreground: var(--fg-secondary);
+  --color-silver: var(--fg-secondary);
+  --color-dim: var(--fg-secondary);
+  --border: var(--line-default);
+  --hairline: var(--line-subtle);
+  --input: var(--line-field);
+  --control-border: var(--line-strong);
+  --raised-border: var(--glass-line);
+  --outline-shadow: 0 1px 2px rgb(39 19 86 / 0.05), 0 5px 12px -9px rgb(66 35 149 / 0.4);
+  --button-hover: var(--brand-hover);
+}
+
+@layer components {
+  /* The floating header bar: the one surface with content passing behind it, so the one that blurs. */
+  .glass-float {
+    border: 1px solid var(--glass-line, var(--border));
+    background-color: var(--glass-solid, var(--card));
+    box-shadow: inset 0 1px 0 var(--glass-rim, transparent), 0 10px 30px -18px var(--glass-cast, transparent);
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass-float {
+      background-color: var(--glass-fill, var(--card));
+      -webkit-backdrop-filter: blur(var(--glass-blur, 0px)) saturate(1.3);
+      backdrop-filter: blur(var(--glass-blur, 0px)) saturate(1.3);
+    }
+  }
+
+  /* A working surface: opaque, a plum-grey edge and one soft lift. */
+  .glass-card {
+    border: 1px solid var(--glass-line, var(--border));
+    background-color: var(--card);
+    box-shadow: var(--glass-lift, none);
+  }
+
+  /* A quiet second action that isn't a Button. */
+  .glass-button {
+    border: 1px solid var(--control-border);
+    background-color: var(--card);
+    box-shadow: var(--outline-shadow, none);
+    transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
+  }
+  .glass-button:hover {
+    border-color: color-mix(in srgb, var(--brand) 38%, var(--control-border));
+    background-color: color-mix(in srgb, var(--brand) 5%, var(--card));
+  }
+
+  /* An alternating chapter: a lavender wash that fades back into the canvas. */
+  .glass-band {
+    border-top: 1px solid var(--glass-line, var(--border));
+    background-image: linear-gradient(180deg, #f1ecfe, rgb(241 236 254 / 0) 32rem);
+  }
+
+  /* Links and buttons drawn with the lit gradient rather than the Button component. */
+  :root:has([data-site-glass]) .icon-gradient:not(:disabled) {
+    border-color: transparent;
+  }
+
+  @media (forced-colors: active) {
+    .glass-band {
+      background-image: none;
+    }
+  }
+}
+
+/* Unlayered, like the rules in globals.css they replace. */
+:root:has([data-site-glass]) .icon-gradient:not(:disabled):not([data-disabled]):not([aria-busy="true"]) {
+  background-image: var(--primary-paint);
+  box-shadow: var(--primary-shadow);
+}
+:root:has([data-site-glass]) .icon-gradient:not(:disabled):not([data-disabled]):not([aria-busy="true"]):hover {
+  background-image: var(--primary-paint-hover);
+}
+:root:has([data-site-glass]) .icon-gradient:not(:disabled):not([data-disabled]):not([aria-busy="true"]):is(:active, [data-pressed]) {
+  background-image: var(--primary-paint-pressed);
+  box-shadow: inset 0 2px 4px rgb(30 8 95 / 0.45);
+}
+/* The paint's shadow would hide a ring drawn with box-shadow, so focus here is an outline. */
+:root:has([data-site-glass]) .icon-gradient:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+:root:has([data-site-glass]) .auth-card {
+  border-color: var(--glass-line);
+  border-radius: calc(var(--radius) * 2.4);
+  box-shadow: inset 0 1px 0 var(--glass-rim), var(--glass-lift);
+}
+:root:has([data-site-glass]) .auth-input {
+  border-color: var(--field-border);
+  border-radius: var(--radius);
+}
+:root:has([data-site-glass]) .auth-input:hover {
+  border-color: var(--field-border-hover);
+}
+:root:has([data-site-glass]) .auth-input:focus-visible {
+  border-color: var(--brand);
+}
+:root:has([data-site-glass]) .auth-input[aria-invalid="true"] {
+  border-color: #dc2626;
+}

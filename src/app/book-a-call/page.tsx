@@ -31,7 +31,7 @@ export default async function BookCallPage() {
           <p className={cn(marketingLead, "mt-4")}>{BOOK_CALL_PAGE.lead}</p>
         </div>
         {/* Wider than the text: the month view needs room for the calendar and its times side by side. */}
-        <div className="mx-auto mt-10 max-w-5xl overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+        <div className="mx-auto mt-10 max-w-5xl overflow-hidden glass-card rounded-2xl">
           <BookCallCalendar />
         </div>
         <div className="mx-auto max-w-2xl">

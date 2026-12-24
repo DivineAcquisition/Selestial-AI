@@ -50,7 +50,7 @@ export function PartnerShell(props: { children: React.ReactNode; needsPartner?: 
   // Without sign-in and the backend (a build with no keys) there is no portal to show, and no provider for its hooks.
   if (!clerkPublishableKey() || !convexUrl()) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f8f9fc] p-6 text-center text-sm text-[#5b5472]">
+      <div data-site-glass className="glass-canvas flex min-h-screen items-center justify-center p-6 text-center text-sm text-[#5b5472]">
         The partner portal isn&rsquo;t available on this deployment yet.
       </div>
     );
@@ -77,8 +77,8 @@ function SignedInShell({ children, needsPartner = true }: { children: React.Reac
   if (isLoading || !isAuthenticated || me === undefined) return <Loading />;
   const active = me.partner?.status === "active";
   return (
-    <div className="min-h-screen bg-[#f8f9fc] text-[#211a35]">
-      <header className="border-b border-[#ece8f7] bg-white">
+    <div data-site-glass className="glass-canvas min-h-screen text-[#211a35]">
+      <header className="glass-bar border-b">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
           <NextLink href={href(active ? "/dashboard" : "")} className="flex items-center gap-2.5" aria-label="Selestial Partners">
             <Logo />
@@ -118,7 +118,7 @@ function SignedInShell({ children, needsPartner = true }: { children: React.Reac
 
 function Loading() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#f8f9fc]" role="status" aria-live="polite">
+    <div data-site-glass className="glass-canvas flex min-h-screen items-center justify-center" role="status" aria-live="polite">
       <span className="size-6 animate-spin rounded-full border-2 border-[#eee8ff] border-t-[#6838ef]" />
       <span className="sr-only">Loading</span>
     </div>
@@ -127,7 +127,7 @@ function Loading() {
 
 function Panel({ title, children, action }: { title?: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-[#ece8f7] bg-white p-5 shadow-[0_1px_2px_rgba(33,26,53,0.04)]">
+    <section className="glass-card rounded-2xl p-5">
       {title ? (
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="font-semibold">{title}</h2>
@@ -217,7 +217,7 @@ function OnboardingForm({ me }: { me: NonNullable<ReturnType<typeof useQuery<typ
       <h1 className="text-2xl font-semibold">{existing ? "Update your application" : "Join Selestial Partners"}</h1>
       <p className="mt-2 text-sm text-[#5b5472]">{me.customer ? "You're a Selestial customer, so your link is ready as soon as you finish." : "A few details so our team can review your application. It takes about two minutes."}</p>
       {!me.emailVerified ? <div className="mt-4"><Banner tone="warning">Confirm your email address before joining.</Banner></div> : null}
-      <form onSubmit={submit} className="mt-6 grid gap-5 rounded-2xl border border-[#ece8f7] bg-white p-5">
+      <form onSubmit={submit} className="mt-6 grid gap-5 glass-card rounded-2xl p-5">
         <fieldset className="grid gap-2">
           <legend className="text-sm font-medium">Joining as</legend>
           <div className="flex gap-2">
@@ -328,7 +328,7 @@ export function ApplicationPage() {
           {steps.map((s) => (
             <li key={s.label} className="flex items-center gap-3 text-sm">
               {s.done ? <CheckCircle size={20} weight="fill" className="text-[#6838ef]" /> : <Clock size={20} className={s.current ? "text-[#6838ef]" : "text-[#b7afcf]"} />}
-              <span className={s.current ? "font-medium" : s.done ? "" : "text-[#8a83a3]"}>{s.label}</span>
+              <span className={s.current ? "font-medium" : s.done ? "" : "text-muted-foreground"}>{s.label}</span>
             </li>
           ))}
         </ol>
@@ -377,8 +377,8 @@ function Figures({ totals }: { totals: { pendingCents: number; availableCents: n
   return (
     <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
       {items.map((i) => (
-        <div key={i.label} className="rounded-2xl border border-[#ece8f7] bg-white p-4">
-          <dt className="text-xs font-medium uppercase tracking-wide text-[#8a83a3]">{i.label}</dt>
+        <div key={i.label} className="glass-card rounded-2xl p-4">
+          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{i.label}</dt>
           <dd className={`mt-1 text-2xl font-semibold tabular-nums ${i.value < 0 ? "text-amber-700" : ""}`}>{money(i.value)}</dd>
           <p className="mt-1 text-xs text-[#5b5472]">{i.hint}</p>
         </div>
@@ -529,7 +529,7 @@ export function EarningsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <caption className="sr-only">Commissions</caption>
-              <thead className="text-xs uppercase tracking-wide text-[#8a83a3]">
+              <thead className="text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th scope="col" className="py-2 pr-3 font-medium">Business</th>
                   <th scope="col" className="py-2 pr-3 font-medium">Earned</th>
@@ -542,7 +542,7 @@ export function EarningsPage() {
                 {data.commissions.map((c) => (
                   <tr key={c.id}>
                     <td className="py-2.5 pr-3">
-                      {c.label} <span className="text-xs text-[#8a83a3]">payment {c.ordinal}</span>
+                      {c.label} <span className="text-xs text-muted-foreground">payment {c.ordinal}</span>
                     </td>
                     <td className="py-2.5 pr-3">{date(c.earnedAt)}</td>
                     <td className="py-2.5 pr-3 text-right tabular-nums">{money(c.eligibleCents)}</td>
@@ -564,7 +564,7 @@ export function EarningsPage() {
             {data.adjustments.map((a) => (
               <li key={a.id} className="flex justify-between gap-3 py-2">
                 <span>
-                  {a.reason} <span className="text-xs text-[#8a83a3]">{date(a.at)}</span>
+                  {a.reason} <span className="text-xs text-muted-foreground">{date(a.at)}</span>
                 </span>
                 <span className={`tabular-nums ${a.cents < 0 ? "text-amber-700" : ""}`}>{money(a.cents)}</span>
               </li>
@@ -622,7 +622,7 @@ function PayoutSetup({ partner, blocked, nextPayoutAt }: { partner: { country: s
         <>
           <ol className="grid gap-2 sm:grid-cols-3">
             {steps.map((s, i) => (
-              <li key={s.label} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${s.done ? "border-[#e4ddfb] bg-[#eee8ff]" : "border-[#ece8f7]"}`}>
+              <li key={s.label} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${s.done ? "border-[#e4ddfb] bg-[#eee8ff]" : "border-border"}`}>
                 {s.done ? <CheckCircle size={18} weight="fill" className="text-[#6838ef]" /> : <span className="flex size-[18px] items-center justify-center rounded-full border border-[#b7afcf] text-[10px]">{i + 1}</span>}
                 {s.label}
               </li>
@@ -712,10 +712,10 @@ export function ResourcesPage() {
               <li key={l.id} className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <span className="w-40 shrink-0 text-sm font-medium">
                   {DESTINATION_OPTIONS.find((d) => d.key === l.destination)?.label}
-                  {l.campaign ? <span className="block text-xs font-normal text-[#8a83a3]">{l.campaign}</span> : null}
+                  {l.campaign ? <span className="block text-xs font-normal text-muted-foreground">{l.campaign}</span> : null}
                 </span>
                 <code className="flex-1 truncate rounded-lg bg-[#f8f9fc] px-3 py-2 text-xs">{url}</code>
-                <span className="text-xs text-[#8a83a3]">{l.clicks30d} visits (30d)</span>
+                <span className="text-xs text-muted-foreground">{l.clicks30d} visits (30d)</span>
                 <CopyButton value={url} />
               </li>
             );
@@ -774,7 +774,7 @@ export function ResourcesPage() {
           <li>&ldquo;{DISCLOSURE}&rdquo;</li>
           <li>&ldquo;#ad: Selestial affiliate link.&rdquo;</li>
         </ul>
-        <p className="mt-2 text-xs text-[#8a83a3]">This is guidance, not legal advice. Texting people you don&rsquo;t know, or who haven&rsquo;t agreed to hear from you, may break the law: only message people who expect it.</p>
+        <p className="mt-2 text-xs text-muted-foreground">This is guidance, not legal advice. Texting people you don&rsquo;t know, or who haven&rsquo;t agreed to hear from you, may break the law: only message people who expect it.</p>
       </Panel>
 
       <Panel title="Brand assets and product facts">

@@ -176,7 +176,7 @@ function FinalCta() {
  */
 function Comparison() {
   return (
-    <div className="overflow-hidden rounded-3xl border border-border bg-white shadow-[0_30px_80px_-60px_rgba(81,38,199,0.55)]">
+    <div className="overflow-hidden glass-card rounded-2xl">
       <table className="w-full border-collapse text-left">
         <caption className="sr-only">{COMPARE.headline}</caption>
         <thead className="hidden sm:table-header-group">
@@ -266,7 +266,7 @@ function HolidaySection({ holiday }: { holiday: NonNullable<HolidayView> }) {
  */
 export function AiTeamPage({ holiday = null }: { holiday?: HolidayView }) {
   return (
-    <div className="site-headlines min-h-dvh bg-[#f8f9fc] text-strong">
+    <div data-site-glass className="glass-canvas site-headlines min-h-dvh text-strong">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-[#6838ef] focus:px-3.5 focus:py-2 focus:text-sm focus:text-white">
         Skip to content
       </a>

@@ -91,7 +91,7 @@ export function GoogleButton({ mode, next, disabled, onProblem, onStart, dateOfB
       disabled={busy || disabled || !(mode === "signup" ? signUp : signIn)}
       aria-busy={busy}
       data-testid="google"
-      className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-[#d5dae5] bg-white px-4 text-[15px] font-medium text-[#211a35] transition-colors hover:border-[#b9c0cf] hover:bg-[#f8f9fc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:text-[#98a2b3]"
+      className="flex h-11 w-full items-center justify-center gap-2.5 glass-button rounded-lg px-4 text-[15px] font-medium text-[#211a35] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:text-[#98a2b3]"
     >
       <GoogleMark />
       {busy ? "Opening Google" : "Continue with Google"}
@@ -111,7 +111,7 @@ export function SsoCallbackScreen() {
   ];
   return (
     <AuthShell eyebrow="Signing in" title="Finishing with Google" lead="This takes a moment." steps={steps} events={events}>
-      <div className="flex items-center gap-3 rounded-xl border border-[#e4e7ef] bg-[#f8f9fc] px-3.5 py-3 text-sm text-[#667085]" role="status" aria-live="polite">
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-[#f8f9fc] px-3.5 py-3 text-sm text-muted-foreground" role="status" aria-live="polite">
         <span className="auth-dot relative size-2 shrink-0 rounded-full bg-[#6838ef] text-[#6838ef]" aria-hidden />
         Confirming your Google sign-in.
       </div>

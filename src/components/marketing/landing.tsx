@@ -94,8 +94,8 @@ function Wordmark({ company }: { company: Customer }) {
 /** Cleaning companies that run on Selestial, each with its own logo. Customers only: software is shown with setup. */
 function UsedBy() {
   return (
-    <div className="flex flex-col gap-3 border-t border-[#EEEAF7] pt-6 sm:flex-row sm:items-center sm:gap-8">
-      <p className="text-sm font-medium text-[#5E5872]">{HERO.usedBy.label}</p>
+    <div className="flex flex-col gap-3 border-t border-line-subtle pt-6 sm:flex-row sm:items-center sm:gap-8">
+      <p className="text-sm font-medium text-muted-foreground">{HERO.usedBy.label}</p>
       <ul className="flex flex-wrap items-center gap-x-8 gap-y-3">
         {HERO.usedBy.companies.map((company) => (
           <li key={company.name} className="inline-flex items-center gap-2.5">
@@ -118,13 +118,13 @@ function WorksWith() {
       <p className="text-sm font-medium text-[#4d4862]">{HERO.worksWith.label}</p>
       <ul className="mt-3 flex flex-wrap gap-2">
         {items.map((item) => (
-          <li key={item.id} className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[#E4E0EE] bg-white py-1 pr-3 pl-1 text-[13px] font-medium text-strong">
+          <li key={item.id} className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-white py-1 pr-3 pl-1 text-[13px] font-medium text-strong">
             <IntegrationMark id={item.id} size="sm" className="rounded-full" />
             {item.name.replace(/ \(formerly OpenPhone\)/, "")}
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-xs text-[#6b6580]">{INTEGRATIONS.note}</p>
+      <p className="mt-2 text-xs text-muted-foreground">{INTEGRATIONS.note}</p>
     </div>
   );
 }
@@ -168,7 +168,7 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-start">
               <div className="flex flex-col gap-1.5">
                 <EarlyAccessLink position="hero">{HERO.primaryCta}</EarlyAccessLink>
-                <p className="text-center text-[13px] text-[#5E5872] sm:text-left">{HERO.primaryNote}</p>
+                <p className="text-center text-[13px] text-muted-foreground sm:text-left">{HERO.primaryNote}</p>
               </div>
               <Button variant="outline" size="xl" className={outlineCta} render={<a href={`#${DEMO.id}`} data-cta-position="hero-demo" />}>
                 {HERO.secondaryCta}
@@ -190,11 +190,11 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
       <Chapter
         id={DEMO.id}
         title={DEMO.headline}
-        className="bg-[#F7F6FB]"
+        className="glass-band"
         lead={
           <>
             <p>{DEMO.lead}</p>
-            <p className="mt-1 text-sm text-[#5E5872]">{DEMO.note}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{DEMO.note}</p>
           </>
         }
       >
@@ -262,7 +262,7 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
       </Chapter>
 
       {/* 5. Can I see what happened, and keep my tools? */}
-      <div className="bg-[#F7F6FB]">
+      <div className="glass-band">
         <section id={WEEKLY.id} aria-labelledby="results-title" className={cn(homeGutter, homeChapter)}>
           <div className={cn(homeShell, "grid items-center gap-10 lg:grid-cols-12 lg:gap-12")}>
             <div className="lg:col-span-5">
@@ -270,7 +270,7 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
                 {WEEKLY.headline}
               </h2>
               <p className={cn(homeLead, "mt-4")}>{WEEKLY.lead}</p>
-              <p className="mt-4 max-w-[60ch] text-sm leading-relaxed text-[#5E5872]">{WEEKLY.note}</p>
+              <p className="mt-4 max-w-[60ch] text-sm leading-relaxed text-muted-foreground">{WEEKLY.note}</p>
             </div>
             <div className="lg:col-span-7">
               <WeeklySummary />
@@ -316,7 +316,7 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
       </Chapter>
 
       {/* Why did it do that? The Oak Street visit's run, as Dispatch recorded it. */}
-      <section id={WHY.id} aria-labelledby="why-title" className={cn(homeGutter, homeChapter, "bg-[#F7F6FB]")}>
+      <section id={WHY.id} aria-labelledby="why-title" className={cn(homeGutter, homeChapter, "glass-band")}>
         <div className={cn(homeShell, "grid items-start gap-10 lg:grid-cols-12 lg:gap-12")}>
           <div className="lg:col-span-5">
             <h2 id="why-title" className={homeTitle}>

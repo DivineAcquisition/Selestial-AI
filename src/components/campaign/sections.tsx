@@ -7,7 +7,7 @@ import { BURDEN, CONTROL, FAQ, MOVING, SETUP } from "@/lib/campaign/ai-team";
 import { EXAMPLE_LABEL } from "@/lib/marketing/content";
 import { cn } from "@/lib/utils";
 
-const card = "rounded-2xl border border-[#ebe6fb] bg-white shadow-[0_18px_50px_-38px_rgba(81,38,199,0.5)]";
+const card = "glass-card rounded-2xl";
 
 function ExampleTag() {
   return <span className="rounded-full border border-[#e2d9ff] bg-[#eee8ff] px-2.5 py-1 text-[11px] font-semibold text-[#5126c7]">{EXAMPLE_LABEL}</span>;

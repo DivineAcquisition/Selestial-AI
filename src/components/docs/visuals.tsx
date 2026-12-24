@@ -18,7 +18,7 @@ const focusRing = "outline-none focus-visible:ring-2 focus-visible:ring-brand-50
 /** The frame every demonstration sits in: what it is, and that it is only an example. */
 export function ExampleFrame({ title, kind, children, footer }: { title: string; kind: string; children: React.ReactNode; footer?: React.ReactNode }) {
   return (
-    <figure className="not-prose my-6 overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(33,26,53,0.04),0_12px_32px_-20px_rgba(33,26,53,0.25)]">
+    <figure className="not-prose my-6 overflow-hidden glass-card rounded-2xl">
       <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-brand-950/60 px-4 py-2.5">
         <span className="text-sm font-semibold text-strong">{title}</span>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-500/20 bg-card px-2 py-0.5 text-[11px] font-medium text-brand-300">
@@ -263,7 +263,7 @@ export function VideoWalkthrough({ pageId, title, video, poster, captions, trans
   const started = useRef(false);
   const minutes = Math.max(1, Math.round(durationSeconds / 60));
   return (
-    <figure className="not-prose my-6 overflow-hidden rounded-2xl border border-border bg-card">
+    <figure className="not-prose my-6 overflow-hidden glass-card rounded-2xl">
       <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-brand-950/60 px-4 py-2.5">
         <span className="text-sm font-semibold text-strong">{title}</span>
         <span className="text-[11px] font-medium text-brand-300">Recorded walkthrough · about {minutes} min · captions</span>

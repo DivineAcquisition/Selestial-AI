@@ -221,7 +221,7 @@ function OrganizationIllustration() {
       <div aria-hidden className="mx-auto h-4 w-px bg-[#6838ef]/30" />
       <ul className="grid gap-2 sm:grid-cols-3">
         {sites.map((site) => (
-          <li key={site.name} className="rounded-xl border border-border bg-card p-3">
+          <li key={site.name} className="glass-card rounded-xl p-3">
             <p className="flex items-center gap-1.5 text-[12px] font-semibold text-strong">
               <MapPin aria-hidden className="size-3.5 text-[#5126c7]" />
               {site.name}
@@ -313,7 +313,7 @@ export function EnterpriseBand({ enterprise }: { enterprise: PricingView["enterp
 
 export function RecruiterBand({ recruiter }: { recruiter: PricingView["recruiter"] }) {
   return (
-    <section aria-labelledby="recruiter-title" className="flex flex-col gap-4 rounded-[20px] border border-border bg-card p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+    <section aria-labelledby="recruiter-title" className="flex flex-col gap-4 glass-card rounded-2xl p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
       <div className="flex items-center gap-4">
         <AgentMark id="recruiter" size="lg" />
         <div>
@@ -384,7 +384,7 @@ export function PlanComparison({ comparison }: { comparison: PricingView["compar
         Everything in each plan.
       </h2>
       <p className={cn(marketingLead, "mt-3")}>Open a group to see what each plan includes. Coming soon means it joins the plan once it is released; planned means it is part of a plan that is not open yet.</p>
-      <div className="mt-8 rounded-[20px] border border-border bg-card">
+      <div className="mt-8 glass-card rounded-2xl">
         <div className={cn(grid, "sticky top-16 z-10 rounded-t-[20px] border-b border-border bg-card/95 px-4 py-3 backdrop-blur sm:px-5")} aria-hidden>
           <span className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">Plan</span>
           {comparison.plans.map((plan) => (
@@ -444,7 +444,7 @@ export function PlanComparison({ comparison }: { comparison: PricingView["compar
 function SecondaryOffers({ enterprise, recruiter }: { enterprise: PricingView["enterprise"]; recruiter: PricingView["recruiter"] }) {
   const link = "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded text-sm font-semibold text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
   return (
-    <ul className="grid divide-y divide-border rounded-[20px] border border-border bg-card">
+    <ul className="grid divide-y divide-border glass-card rounded-2xl">
       {enterprise.shown ? (
         <li className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div className="min-w-0">

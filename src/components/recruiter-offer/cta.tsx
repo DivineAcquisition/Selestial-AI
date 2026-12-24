@@ -25,13 +25,13 @@ const focus = "outline-none focus-visible:ring-2 focus-visible:ring-[#6838ef]/60
 
 const STYLES = {
   // The design system's gradient button; the label never wraps (whitespace-nowrap in buttonVariants).
-  primary: cn(buttonVariants({ variant: "gradient", size: "xl" }), "h-12 rounded-[10px] px-6 text-[15px] font-semibold sm:h-12 sm:text-[15px]"),
+  primary: cn(buttonVariants({ variant: "gradient", size: "xl" }), "h-12 rounded-lg px-6 text-[15px] font-semibold sm:h-12 sm:text-[15px]"),
   secondary:
-    "inline-flex h-12 items-center justify-center rounded-[10px] border border-border bg-white px-6 text-[15px] font-semibold text-strong transition-colors hover:bg-[#f8f9fc]",
+    "inline-flex h-12 items-center justify-center glass-button rounded-lg px-6 text-[15px] font-semibold text-strong",
   compact: cn(buttonVariants({ variant: "gradient", size: "default" }), "h-10 rounded-xl px-4 text-sm font-semibold sm:h-10 sm:text-sm"),
   link: "inline-flex min-h-11 items-center justify-center rounded-md text-sm font-medium text-[#5126c7] underline-offset-4 hover:underline",
   inverse:
-    "inline-flex h-12 items-center gap-2 justify-center rounded-[10px] bg-white px-6 text-[15px] font-semibold text-[#5126c7] shadow-[0_10px_30px_-12px_rgba(0,0,0,0.45)] transition-colors hover:bg-[#f3efff]",
+    "inline-flex h-12 items-center gap-2 justify-center rounded-lg bg-white px-6 text-[15px] font-semibold text-[#5126c7] shadow-[0_10px_30px_-12px_rgba(0,0,0,0.45)] transition-colors hover:bg-[#f3efff]",
 } as const;
 
 /**

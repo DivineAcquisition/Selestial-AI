@@ -212,7 +212,7 @@ export function ResetScreen({ policy }: { policy: PasswordPolicy | null }) {
   if (request === undefined) {
     return (
       <AuthShell eyebrow="Reset password" title="One moment" steps={recoverySteps("code")} events={events}>
-        <p className="text-sm text-[#667085]" role="status">
+        <p className="text-sm text-muted-foreground" role="status">
           Loading.
         </p>
       </AuthShell>
@@ -285,7 +285,7 @@ export function ResetScreen({ policy }: { policy: PasswordPolicy | null }) {
         <QuietButton onClick={() => void resend().catch(fail)} disabled={cooldown.left > 0 || busy || !request}>
           {cooldown.left > 0 ? `Send a new code in ${cooldown.left}s` : "Send a new code"}
         </QuietButton>
-        <p className="text-center text-sm text-[#667085]">
+        <p className="text-center text-sm text-muted-foreground">
           Different email? <AuthLink href={AUTH.forgot}>Start again</AuthLink>
         </p>
       </form>

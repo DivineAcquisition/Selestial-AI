@@ -39,7 +39,7 @@ function Mark({ state, index, dark }: { state: TraceState; index: number; dark?:
         active: "border-[#6838ef]/50 bg-[#eee8ff] text-[#5126c7]",
         needs_you: "border-amber-600/40 bg-amber-50 text-amber-700",
         failed: "border-red-600/40 bg-red-50 text-red-700",
-        todo: "border-dashed border-[#d5dae5] text-[#667085]",
+        todo: "border-dashed border-[#d5dae5] text-muted-foreground",
       }[state];
   return (
     <span className={cn("relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold tabular-nums", look)}>
@@ -78,17 +78,17 @@ function AgentLine({ steps }: { steps: TraceStep[] }) {
     needs_you: { word: "Waiting on you", look: "border-amber-200 bg-amber-50 text-amber-800" },
     failed: { word: "Stopped here", look: "border-red-200 bg-red-50 text-red-800" },
     done: { word: "Done", look: "border-emerald-200 bg-emerald-50 text-emerald-800" },
-    todo: { word: "Ready", look: "border-[#e4e7ef] bg-[#f8f9fc] text-[#667085]" },
-    ready: { word: "Ready", look: "border-[#e4e7ef] bg-[#f8f9fc] text-[#667085]" },
+    todo: { word: "Ready", look: "border-border bg-[#f8f9fc] text-muted-foreground" },
+    ready: { word: "Ready", look: "border-border bg-[#f8f9fc] text-muted-foreground" },
   }[state];
   const sentence = allDone ? "Everything on this screen is finished." : step ? `${step.label}${step.state === "active" ? "…" : ""}` : "Ready when you are.";
   return (
-    <div className="mb-5 flex items-center gap-3 border-b border-[#e4e7ef] pb-4" role="status" aria-live="polite">
+    <div className="mb-5 flex items-center gap-3 border-b border-border pb-4" role="status" aria-live="polite">
       <span className={cn("relative flex size-9 shrink-0 items-center justify-center rounded-[10px]", state === "active" && "agent-avatar-working")}>
         <LogoMark className="size-9" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-semibold tracking-[0.14em] text-[#667085] uppercase">Selestial</p>
+        <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Selestial</p>
         <p key={sentence} className={cn("auth-rise text-sm leading-snug font-medium", state === "active" ? "agent-line-working" : "text-[#211a35]")}>
           {sentence}
         </p>
@@ -203,7 +203,7 @@ function CompactTrace({ steps }: { steps: TraceStep[] }) {
 export function AuthShell({ eyebrow, title, lead, steps, events, children, below }: { eyebrow: string; title: string; lead?: React.ReactNode; steps: TraceStep[]; events: TraceEvent[]; children: React.ReactNode; below?: React.ReactNode }) {
   const working = steps.some((step) => step.state === "active");
   return (
-    <div className="auth-page flex min-h-dvh text-[#211a35]">
+    <div data-site-glass className="glass-canvas flex min-h-dvh text-[#211a35]">
       <div className="flex min-w-0 flex-1 flex-col px-5 py-6 sm:px-10 sm:py-8">
         <header className="flex items-center justify-between">
           <Link href="/" aria-label="Selestial home" className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6838ef]">
@@ -220,12 +220,12 @@ export function AuthShell({ eyebrow, title, lead, steps, events, children, below
               {eyebrow}
             </p>
             <h1 className="mt-2 font-heading text-[1.65rem] leading-tight tracking-tight text-[#211a35]">{title}</h1>
-            {lead ? <p className="mt-2 text-sm leading-relaxed text-[#667085]">{lead}</p> : null}
+            {lead ? <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{lead}</p> : null}
             <div className="mt-6">{children}</div>
           </div>
-          {below ? <div className="mt-5 text-center text-sm text-[#667085]">{below}</div> : null}
+          {below ? <div className="mt-5 text-center text-sm text-muted-foreground">{below}</div> : null}
         </main>
-        <footer className="text-xs text-[#667085]">© {new Date().getFullYear()} Selestial</footer>
+        <footer className="text-xs text-muted-foreground">© {new Date().getFullYear()} Selestial</footer>
       </div>
       <AgentPanel steps={steps} events={events} />
     </div>

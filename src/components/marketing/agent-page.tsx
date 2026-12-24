@@ -66,7 +66,7 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
                 <EarlyAccessLink position={`agent-${agent.id}`}>{live ? PRIMARY_CTA.label : `Ask about ${agent.name}`}</EarlyAccessLink>
                 <p className="text-center text-xs text-muted-foreground sm:text-left">{PRIMARY_CTA.note}</p>
               </div>
-              <a href="#watch" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card px-5 text-[15px] font-medium text-strong hover:bg-muted">
+              <a href="#watch" className="inline-flex h-12 items-center justify-center gap-2 glass-button rounded-lg px-5 text-[15px] font-medium text-strong">
                 Watch it work
                 <ArrowRight className="size-4" aria-hidden />
               </a>
@@ -76,7 +76,7 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
           {/* The agent's card, as the "How the agents actually work" ads show it. */}
           <div className="relative mx-auto w-full max-w-sm">
             <div aria-hidden className="absolute -inset-8 -z-10 rounded-[40px] bg-[radial-gradient(60%_60%_at_50%_40%,rgba(156,125,255,0.35),transparent_70%)] blur-2xl" />
-            <AgentCard agent={agent.id} name={agent.name} size="lg" headingLevel="h2" className="bg-white lg:-rotate-2" footer={<p className="text-xs text-[#5E5872]">{AGENT_CARDS.levels}</p>} />
+            <AgentCard agent={agent.id} name={agent.name} size="lg" headingLevel="h2" className="bg-white lg:-rotate-2" footer={<p className="text-xs text-muted-foreground">{AGENT_CARDS.levels}</p>} />
           </div>
         </div>
       </section>
@@ -97,7 +97,7 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
           <h2 className={marketingSectionTitle}>{live ? `${agent.name}, day to day` : `What ${agent.name} will do`}</h2>
           <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {agent.capabilities.map((capability) => (
-              <li key={capability.title} className="grid content-start gap-3 rounded-2xl border border-border bg-card p-3 shadow-sm">
+              <li key={capability.title} className="grid content-start gap-3 glass-card rounded-2xl p-3">
                 <div aria-hidden className="h-32 overflow-hidden rounded-xl border border-border bg-background p-3">
                   <Mock kind={capability.mock} />
                 </div>
@@ -113,7 +113,7 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
 
       <section className={cn(marketingPageGutter, "border-t border-border py-16 sm:py-24")}>
         <div className={cn(shell, "grid gap-6 lg:grid-cols-2")}>
-          <div className="rounded-2xl border border-border bg-card p-6 sm:p-8">
+          <div className="glass-card rounded-2xl p-6 sm:p-8">
             <p className="flex items-center gap-2 text-sm font-semibold text-strong">
               <Hand className="size-4 text-[#5126c7]" aria-hidden />
               {live ? "Always brought back to you" : "Will always bring back to you"}
@@ -128,7 +128,7 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
             </ul>
             <p className="mt-5 text-sm text-muted-foreground">You decide how much it does on its own. Every action is recorded, and you can step in at any point.</p>
           </div>
-          <div className="rounded-2xl border border-border bg-card p-6 sm:p-8">
+          <div className="glass-card rounded-2xl p-6 sm:p-8">
             <p className="text-sm font-semibold text-strong">Works with</p>
             <ul className="mt-4 grid gap-3">
               {agent.handoffs.map((handoff) => {
@@ -155,7 +155,7 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
         <div className={shell}>
           <p className={cn(sectionLabel, "mb-3")}>The rest of the team</p>
           <AgentStrip except={agent.id} />
-          <div className="mt-14 grid justify-items-center gap-4 rounded-3xl border border-border bg-card px-6 py-12 text-center shadow-sm">
+          <div className="mt-14 grid justify-items-center gap-4 glass-card rounded-2xl px-6 py-12 text-center">
             <h2 className={cn(marketingSectionTitle, "max-w-2xl")}>Find out what your cleaning business can delegate.</h2>
             <p className={cn(marketingLead, "mx-auto")}>Tell us how your company operates, and we&apos;ll show you where {agent.name} and the rest of the team could help.</p>
             <EarlyAccessLink position={`agent-${agent.id}-footer`}>{PRIMARY_CTA.label}</EarlyAccessLink>
@@ -174,7 +174,7 @@ export function AgentStrip({ except }: { except?: AgentPageId }) {
         const agent = AGENT_PAGES[id];
         return (
           <li key={id}>
-            <Link href={agentPagePath(id)} className="group flex h-full items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 hover:border-brand-500/40">
+            <Link href={agentPagePath(id)} className="group flex h-full items-center gap-3 glass-card rounded-xl px-4 py-3 hover:border-brand-500/40">
               <Portrait id={id} size={40} />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold text-strong">{agent.name}</span>
@@ -209,7 +209,7 @@ export function AgentsIndex() {
                 const agent = AGENT_PAGES[id];
                 return (
                   <li key={id}>
-                    <Link href={agentPagePath(id)} className="group flex h-full flex-col rounded-2xl border border-border bg-card p-5 shadow-sm transition-colors hover:border-[#6838ef]/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
+                    <Link href={agentPagePath(id)} className="group flex h-full flex-col glass-card rounded-2xl p-5 transition-colors hover:border-[#6838ef]/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <Portrait id={id} size={56} />
                         <StatusPill id={id} />

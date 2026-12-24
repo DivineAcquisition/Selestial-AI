@@ -23,7 +23,7 @@ export function TextField({ label, error, hint, trailing, ...props }: InputProps
       </div>
       <input id={id} aria-invalid={error ? true : undefined} aria-describedby={described} {...props} className={cn("auth-input", props.className)} />
       {hint ? (
-        <p id={`${id}-hint`} className="text-xs leading-relaxed text-[#667085]">
+        <p id={`${id}-hint`} className="text-xs leading-relaxed text-muted-foreground">
           {hint}
         </p>
       ) : null}
@@ -57,14 +57,14 @@ export function PasswordField({ label, error, hint, trailing, ...props }: InputP
           onClick={() => setShown((value) => !value)}
           aria-pressed={shown}
           aria-controls={id}
-          className="absolute inset-y-1 right-1 flex w-10 items-center justify-center rounded-lg text-[#667085] hover:bg-[#f1f3f8] hover:text-[#211a35] focus-visible:outline-2 focus-visible:outline-[#6838ef]"
+          className="absolute inset-y-1 right-1 flex w-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-[#f1f3f8] hover:text-[#211a35] focus-visible:outline-2 focus-visible:outline-[#6838ef]"
         >
           {shown ? <EyeOffIcon className="size-[18px]" aria-hidden /> : <Eye className="size-[18px]" aria-hidden />}
           <span className="sr-only">{shown ? "Hide password" : "Show password"}</span>
         </button>
       </div>
       {hint ? (
-        <div id={`${id}-hint`} className="text-xs leading-relaxed text-[#667085]">
+        <div id={`${id}-hint`} className="text-xs leading-relaxed text-muted-foreground">
           {hint}
         </div>
       ) : null}
@@ -105,7 +105,7 @@ export function Requirements({ rows, extra }: { rows: Requirement[]; extra?: str
   return (
     <ul className="grid gap-1">
       {rows.map((row) => (
-        <li key={row.key} className={cn("flex items-center gap-1.5", row.met ? "text-emerald-700" : "text-[#667085]")}>
+        <li key={row.key} className={cn("flex items-center gap-1.5", row.met ? "text-emerald-700" : "text-muted-foreground")}>
           <span className={cn("flex size-3.5 shrink-0 items-center justify-center rounded-full border", row.met ? "border-emerald-600 bg-emerald-600 text-white" : "border-[#b9c0cf]")} aria-hidden>
             {row.met ? <Check className="size-2.5" /> : null}
           </span>
@@ -115,7 +115,7 @@ export function Requirements({ rows, extra }: { rows: Requirement[]; extra?: str
           </span>
         </li>
       ))}
-      {extra ? <li className="pl-5 text-[#667085]">{extra}</li> : null}
+      {extra ? <li className="pl-5 text-muted-foreground">{extra}</li> : null}
     </ul>
   );
 }
@@ -177,7 +177,7 @@ export function QuietButton({ children, onClick, disabled, type = "button" }: { 
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#d5dae5] bg-white px-4 text-[15px] font-medium text-[#211a35] transition-colors hover:border-[#b9c0cf] hover:bg-[#f8f9fc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:text-[#667085]"
+      className="flex h-11 w-full items-center justify-center gap-2 glass-button rounded-lg px-4 text-[15px] font-medium text-[#211a35] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:text-muted-foreground"
     >
       {children}
     </button>

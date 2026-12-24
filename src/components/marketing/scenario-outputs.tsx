@@ -63,7 +63,7 @@ export function exampleQuote(today: number): QuoteView {
   } as unknown as QuoteView;
 }
 
-const card = "grid gap-3 rounded-2xl border border-border bg-card p-4";
+const card = "grid gap-3 glass-card rounded-2xl p-4";
 const head = "flex items-center gap-2 text-sm font-semibold text-strong";
 
 function Row({ label, value }: { label: string; value: string }) {
@@ -81,7 +81,7 @@ export function ScenarioOutput({ output, cursor }: { output: OutputSpec; cursor:
 
   switch (output.kind) {
     case "quote":
-      return today === null ? <div className="h-[26rem] rounded-2xl border border-border bg-card" aria-hidden /> : <QuotePreview quote={exampleQuote(today)} company="Alpha Cleaning" timezone="America/Chicago" />;
+      return today === null ? <div className="h-[26rem] glass-card rounded-2xl" aria-hidden /> : <QuotePreview quote={exampleQuote(today)} company="Alpha Cleaning" timezone="America/Chicago" />;
 
     case "assignment": {
       const covered = cursor >= 5;

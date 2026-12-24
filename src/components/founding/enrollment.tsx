@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 import { useFounding, useFoundingHref } from "./status-context";
 
-const ctaShape = "h-12! rounded-[10px]! px-6! text-[15px]! before:rounded-[9px]!";
+const ctaShape = "h-12! rounded-lg! px-6! text-[15px]!";
 
 /**
  * The one primary action. While the holiday offer runs it is "Start your free trial" and goes to sign-up with Operate
@@ -35,7 +35,7 @@ export function ClaimCta({ position, className, fullWidth = false, inverse = fal
   if (compact) {
     // The header's button, styled like the main site's nav CTA (icon-gradient, 40px, rounded-xl).
     return (
-      <a href={href} data-cta-position={position} onClick={() => track(position)} className={cn("icon-gradient h-10 items-center rounded-xl px-4 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#6838ef]/60", className ?? "inline-flex")}>
+      <a href={href} data-cta-position={position} onClick={() => track(position)} className={cn("icon-gradient h-10 items-center rounded-lg px-4 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#6838ef]/60", className ?? "inline-flex")}>
         {words}
       </a>
     );
@@ -43,7 +43,7 @@ export function ClaimCta({ position, className, fullWidth = false, inverse = fal
   if (inverse) {
     // On the violet closing panel: a white button, same destinations as below.
     return (
-      <a href={href} data-cta-position={position} onClick={() => track(position)} className={cn("inline-flex h-12 items-center justify-center rounded-[10px] bg-white px-6 text-[15px] font-semibold text-[#5126c7] shadow-[0_10px_30px_-12px_rgba(0,0,0,0.45)] transition-colors hover:bg-[#f3efff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white", className)}>
+      <a href={href} data-cta-position={position} onClick={() => track(position)} className={cn("inline-flex h-12 items-center justify-center rounded-lg bg-white px-6 text-[15px] font-semibold text-[#5126c7] shadow-[0_10px_30px_-12px_rgba(0,0,0,0.45)] transition-colors hover:bg-[#f3efff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white", className)}>
         {words}
       </a>
     );
@@ -96,7 +96,7 @@ export function EnrollmentStatus({ className }: { className?: string }) {
     );
 
   return (
-    <section aria-labelledby="enrollment-title" className={cn("rounded-2xl border border-border bg-card p-5 shadow-[0_18px_44px_-30px_rgba(81,38,199,0.45)] sm:p-6", className)}>
+    <section aria-labelledby="enrollment-title" className={cn("glass-card rounded-2xl p-5 sm:p-6", className)}>
       <h2 id="enrollment-title" className="sr-only">
         Founding enrollment status
       </h2>
