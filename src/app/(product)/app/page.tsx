@@ -1,5 +1,12 @@
-import { OverviewScreen } from "@/components/app/screens/overview";
+import { Suspense } from "react";
+
+import { HomeScreen } from "@/components/app/screens/home";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function OverviewPage() {
-  return <OverviewScreen />;
+  return (
+    <Suspense fallback={<Skeleton className="h-56 rounded-2xl" />}>
+      <HomeScreen />
+    </Suspense>
+  );
 }

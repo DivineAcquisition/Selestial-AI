@@ -263,7 +263,7 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
           key={c.key}
           type="button"
           style={{ left: at.x, top: at.y }}
-          className="absolute grid size-10 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-brand-700 text-sm font-semibold text-white shadow-md focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+          className="absolute grid size-10 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-[#5126c7] text-sm font-semibold text-white shadow-md focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
           aria-label={`${c.count} visits in this area${attention ? `, ${attention} need attention` : ""}. Zoom in.`}
           onClick={() => fit(boundsOf(c.stacks.map((s) => s.point), 0.0005))}
         >

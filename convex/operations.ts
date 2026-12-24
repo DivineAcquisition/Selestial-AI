@@ -91,6 +91,33 @@ async function autoReconcile(ctx: MutationCtx, now: number) {
   for (const message of rows) if (reconcilable(message, now) && !message.reconcile && now - (firstAttempt(message) ?? now) < AUTO_RECONCILE_MS) await startReconcile(ctx, message, { kind: "system" });
 }
 
+/** Whether this route's last accepted delivery is due to be written down again. Read first, so most callbacks write nothing. */
+export const webhookDue = internalQuery({
+  args: { route: v.string() },
+  handler: async (ctx, args) => {
+    const row = await ctx.db
+      .query("providerCallbacks")
+      .withIndex("by_route", (q) => q.eq("route", args.route))
+      .first();
+    return !row || Date.now() - row.lastAcceptedAt > 10 * MINUTE;
+  },
+});
+
+/** A provider called in with a signature that checked out, and it was handled (convex/lib/builders.ts providerWebhook). */
+export const webhookAccepted = internalMutation({
+  args: { route: v.string() },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const row = await ctx.db
+      .query("providerCallbacks")
+      .withIndex("by_route", (q) => q.eq("route", args.route))
+      .first();
+    if (!row) await ctx.db.insert("providerCallbacks", { route: args.route, lastAcceptedAt: now });
+    else if (now - row.lastAcceptedAt > 10 * MINUTE) await ctx.db.patch(row._id, { lastAcceptedAt: now });
+    return null;
+  },
+});
+
 /** A provider callback that verified but could not be processed (convex/lib/builders.ts providerWebhook). */
 export const webhookFailed = internalMutation({
   args: { source: v.string(), detail: v.string() },
@@ -483,13 +510,16 @@ export const sendStaffAlerts = internalAction({
 const ALERT_UNDELIVERED_MS = 20 * MINUTE;
 /** A check is late when it has not finished for three of its intervals plus this. */
 const CHECK_SLACK_MS = 10 * MINUTE;
+/** How long a check added by a deployment has to finish for the first time, from when the tick first asked for it. */
+const FIRST_RUN_MS = 10 * MINUTE;
 
 /**
  * What GET /health answers from (convex/http.ts, docs/operations/06-heartbeat.md). Reason codes only: no
  * company, no id, no count. One indexed read per check and one for the oldest waiting alert, so an outside
  * monitor can ask every minute.
  *
- *  - checks_not_run / checks_stale: the operations tick has stopped starting or finishing its checks;
+ *  - checks_not_run: nothing has ever finished here, or a new check still hasn't ten minutes after it was first started;
+ *  - checks_stale: the operations tick has stopped starting or finishing its checks;
  *  - alerts_undelivered: an alert has waited over twenty minutes, so staff are not being told.
  */
 export const health = internalQuery({
@@ -497,17 +527,27 @@ export const health = internalQuery({
   handler: async (ctx): Promise<{ ok: boolean; reasons: string[] }> => selfCheck(ctx, Date.now()),
 });
 
-/** The self-check behind GET /health, also shown on Staff › Operations (section 28's deployment health). */
+/**
+ * The self-check behind GET /health, also shown on Staff › Operations (section 28's deployment health).
+ *
+ * A check a deployment just added is not a failure while it waits for its first run. Before the tick has met it, it has
+ * no row: if the tick has stopped, the checks that did run go stale and say so. After that its time runs from the row's
+ * creation, never from lastStartedAt, which every tick moves: a new check that always throws would look new for ever.
+ */
 export async function selfCheck(ctx: QueryCtx, now: number): Promise<{ ok: boolean; reasons: string[] }> {
   const reasons = new Set<string>();
+  let finished = 0;
   for (const detector of DETECTORS) {
     const row = await ctx.db
       .query("monitorChecks")
       .withIndex("by_check", (q) => q.eq("check", detector.check))
       .first();
-    if (!row?.lastFinishedAt) reasons.add("checks_not_run");
-    else if (now - row.lastFinishedAt > 3 * detector.everyMinutes * MINUTE + CHECK_SLACK_MS) reasons.add("checks_stale");
+    if (row?.lastFinishedAt) {
+      finished += 1;
+      if (now - row.lastFinishedAt > 3 * detector.everyMinutes * MINUTE + CHECK_SLACK_MS) reasons.add("checks_stale");
+    } else if (row && now - row._creationTime > FIRST_RUN_MS) reasons.add("checks_not_run");
   }
+  if (!finished) reasons.add("checks_not_run");
   const waiting = await ctx.db
     .query("staffAlerts")
     .withIndex("by_sent_at", (q) => q.eq("sentAt", 0))

@@ -26,7 +26,7 @@ import { useQuery } from "convex/react";
 import Image from "next/image";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 
-import { noteBookingConsent, startRecruiter as startRecruiterAction, saveFocus as saveFocusAction } from "@/app/demo/confirmed/actions";
+import { chooseTexts, noteBookingConsent, startRecruiter as startRecruiterAction, saveFocus as saveFocusAction } from "@/app/demo/confirmed/actions";
 import { Logo, LogoMark } from "@/components/brand/logo";
 import { ConsentControls } from "@/components/consent/banner";
 import { useConsent } from "@/components/consent/store";
@@ -261,6 +261,7 @@ function Confirmed({ view, links, confirmationKey }: { view: Verified; links: De
       {!cancelled ? <Welcome /> : null}
       <Offer view={view} links={links} confirmationKey={confirmationKey} />
       {!cancelled ? <Prep initial={view.focus} confirmationKey={confirmationKey} /> : null}
+      {view.texts ? <Texts key={String(view.texts.agreed)} offer={view.texts} links={links} confirmationKey={confirmationKey} /> : null}
       {!cancelled ? <Expectations /> : null}
     </Shell>
   );
@@ -306,6 +307,72 @@ function useConsentForBooking(confirmationKey: string | null) {
     seen.current = at;
     void noteBookingConsent(confirmationKey);
   }, [at, confirmationKey]);
+}
+
+// ── Appointment texts ────────────────────────────────────────────────────────────────────────────
+
+/** An optional yes to texts about this appointment. Unchecked to start with, separate from booking, and shown only when a text could follow. */
+function Texts({ offer, links, confirmationKey }: { offer: NonNullable<Verified["texts"]>; links: DemoLinks; confirmationKey: string }) {
+  const [agreed, setAgreed] = useState(offer.agreed);
+  const [phone, setPhone] = useState("");
+  const [state, setState] = useState<"idle" | "saving" | "on" | "off" | "different_number" | "failed">(offer.agreed ? "on" : "idle");
+  const save = async (yes: boolean) => {
+    setState("saving");
+    setState((await chooseTexts(confirmationKey, yes, phone)).status);
+  };
+  return (
+    <section aria-labelledby="texts-title" className="max-w-2xl">
+      <h2 id="texts-title" className="font-heading text-2xl tracking-tight sm:text-3xl">
+        Want a text before the call?
+      </h2>
+      <form
+        className="mt-5 grid gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save(true);
+        }}
+      >
+        <label className="flex items-start gap-3 text-[15px] leading-relaxed text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={agreed}
+            disabled={state === "saving"}
+            onChange={(event) => {
+              setAgreed(event.target.checked);
+              if (!event.target.checked && state === "on") void save(false);
+            }}
+            className="mt-1 size-5 shrink-0 accent-[#6838ef]"
+          />
+          <span>{offer.wording}</span>
+        </label>
+        <p className="text-sm text-muted-foreground">
+          Read our{" "}
+          <a href={links.privacy} className="text-[#5126c7] underline underline-offset-4">
+            Privacy Policy
+          </a>{" "}
+          and{" "}
+          <a href={links.terms} className="text-[#5126c7] underline underline-offset-4">
+            Terms
+          </a>
+          .
+        </p>
+        {agreed && state !== "on" ? (
+          <div className="grid gap-2 sm:flex sm:items-end sm:gap-3">
+            <label className="grid gap-1.5 text-sm font-medium">
+              The mobile number you booked with
+              <input type="tel" autoComplete="tel" inputMode="tel" required value={phone} onChange={(event) => setPhone(event.target.value)} className="h-11 w-full rounded-[10px] border border-border bg-white px-3.5 text-base font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] sm:w-64" />
+            </label>
+            <button type="submit" disabled={state === "saving"} className={cn(primaryLink, "disabled:opacity-60")}>
+              Text me about this call
+            </button>
+          </div>
+        ) : null}
+        <p role="status" className="min-h-5 text-sm text-muted-foreground">
+          {state === "on" ? "Texts are on for this appointment. Uncheck the box any time." : state === "off" ? "Texts are off. Your emails don’t change." : state === "different_number" ? "That isn’t the number on this booking. Use the one you booked with, or book again with the right one." : state === "failed" ? "That didn’t save. Your booking is fine, and your emails don’t change." : ""}
+        </p>
+      </form>
+    </section>
+  );
 }
 
 // ── The appointment ──────────────────────────────────────────────────────────────────────────────

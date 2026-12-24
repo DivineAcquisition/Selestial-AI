@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv, flush, setup } from "../tests/dispatchHarness";
 import { addMember, company, HOUR, start } from "../tests/harness";
-import { retentionSetup } from "../tests/retentionHarness";
+import { mailingAddress, retentionSetup } from "../tests/retentionHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { requestApproval } from "./lib/approvalQueue";
@@ -155,6 +155,7 @@ describe("Marketing email opt-out", () => {
     await s.as.mutation(api.customers.update, { companyId: s.companyId, customerId: s.place.customerId, email: "dana@example.com" });
     await s.t.run(async (ctx) => ctx.db.patch(s.place.customerId, { communication: { preferredChannel: "email" } }));
     process.env.EMAIL_PROVIDER = "mock";
+    await mailingAddress(s.t, s.companyId);
     await s.t.run(async (ctx) => {
       const profile = (await ctx.db.query("complianceProfiles").collect()).find((row) => row.companyId === s.companyId)!;
       await ctx.db.patch(profile._id, { messaging: { ...profile.messaging, emailFromAddress: "hello@alpha.example" } });

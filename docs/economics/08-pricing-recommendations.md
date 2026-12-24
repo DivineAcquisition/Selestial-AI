@@ -48,8 +48,8 @@ The analysis below was written before the decision and keeps the earlier prices.
 | Launch | $129 | 1,500 | Paid, not on sale | 68.6% Optimization required → 86.2% Exceptional |
 | Operate | $299 | 5,000 | Paid, on sale | 61.1% Optimization required → 82.7% Excellent |
 | Operate early-user | $199 for 12 months | 5,000 | Discount (25 places) | 43.1% Critical → 75.5% Target |
-| Operate trial | $0 for 14 days | 5,000 | Acquisition | $60.23 per trial |
-| Holiday trial | $0 for 7 days | 5,000 | Acquisition | $30.11 per trial |
+| Operate trial (retired December 18, 2026) | $0 for 14 days | 5,000 | Acquisition | $60.23 per trial |
+| Holiday trial (ended December 18, 2026) | $0 for 7 days | 5,000 | Acquisition | $30.11 per trial |
 | Founding Partner | $0 for 6 months (1–24) | 5,000 | Acquisition | $643 over 6 months |
 | Expand | $499 | 10,000 (provisional) | Paid, internal | 41.5% Critical → 74.6% Acceptable |
 | Enterprise | per contract | per contract | Contract | evaluated per contract |
@@ -95,7 +95,7 @@ With all three, every paid offer is above 80% at full use (Recruiter 86%, Launch
 | Operate early-user $199 | **Honor it (a commitment); open no new places** | 43.1% today; 75.5% baseline with levers, but 67.6% at full use |
 | Recruiter $29 first month | Keep as an acquisition cost | One month; 69.4% with levers |
 | Credit packs | **Keep prices**; their profit depends on the card | $100 pack on Operate's mix: 38% today, 72.5% with levers, 83.6% with the proposed card |
-| Trials and Founding Partner | Keep; track as acquisition cost | $60 per 14-day trial today ($26 with levers); Founding Partner $643 for 6 months |
+| Trials and Founding Partner | Trials retired by the Owner on December 18, 2026 (every plan is charged from day one, after a $1.00 card hold); Founding Partner kept as an acquisition cost | Each 14-day trial cost $60 ($26 with levers); Founding Partner $643 for 6 months |
 | Annual prepayment | Not before the levers land | 20% off Operate: 52% today, 79% with levers |
 
 ## Prices for each target (every lever on, all included credits used)

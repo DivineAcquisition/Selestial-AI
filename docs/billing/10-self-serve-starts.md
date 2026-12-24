@@ -1,20 +1,32 @@
-# Self-serve starts: Recruiter Free and the Operate trial
+# Self-serve starts: Recruiter Free, the card check, and the retired Operate trial
 
 The Owner's decisions of December 10, 2026, for companies that sign up on their own (paid ads, the landing pages)
 rather than through a demo. Paid plans and their prices are unchanged.
+
+**December 18, 2026, the Owner's decision:** the Operate trial is retired, the holiday offer ends with it, and **every
+plan start needs a card on file that takes a $1.00 hold** before anything is attached, Recruiter Free and Founding
+Partner included. See "The $1.00 card check before every plan" below.
 
 ## Recruiter Free
 
 - **What it is:** Autumn plan `recruiter_free`, no price. It is Recruiter in every respect (the app reads it as
   `recruiter`), with **150 Selestial Credits a month** (`RECRUITER_FREE.credits` in `convex/lib/billing/catalog.ts`)
   that reset monthly and never roll over.
-- **Where it starts:** `/app/recruiter-start`, "Start Recruiter free" (`recruiterOffer.startFree`). No card, nothing to
-  preview: the intent goes straight to Autumn (`offer: "recruiter_free"`). Billing sync then moves Recruiter's guided
+- **15 companies at most** (the Owner's decision of December 22, 2026; `RECRUITER_FREE.places`,
+  `convex/lib/billing/freePlaces.ts`). A place is held when the Owner confirms, claimed for good once Autumn shows the
+  plan, and given back if the start fails or is abandoned for 24 hours. Upgrading or leaving never frees a place.
+  Companies already on the plan count; companies marked `excludeFromCounts` don't. The landing page's counter reads
+  `recruiterOffer.freePlaces` through `/api/recruiter/status`; once full, the page shows the paid offer. Deploy
+  Convex before (or with) the site.
+- **Where it starts:** `/app/recruiter-start`, "Verify card and start free" (`recruiterOffer.startFree`). Since
+  December 19, 2026 it is previewed and confirmed like every start, then the card check, then Autumn
+  (`offer: "recruiter_free"`; docs/recruiter/14-activation-repairs.md). Since December 18, 2026 it needs
+  a card on file and the $1.00 hold, like every plan; nothing is charged. Billing sync then moves Recruiter's guided
   setup from `purchase` to `in_progress`, the same as after a purchase.
 - **At the cap:** AI work stops with `FREE_CAP_WORDS` (upgrade to Recruiter or try Operate; free credits come back next
   month). Credit packs are refused on the free plan and not listed on Plan & Usage.
 - **Upgrades:** to Recruiter at the $29 first month (still offered, since Free is not a purchase) or $39, or to
-  Operate (with the trial below). Each is an upgrade of the same subscription.
+  Operate. Each is an upgrade of the same subscription.
 - **Leaving:** a free plan has no billing cycle, so a cancel is sent as `cancel_immediately` (Autumn refuses
   `cancel_end_of_cycle` on a free plan; seen in production on December 9, 2026).
 - **Switch:** `RECRUITER_FREE=on` in Convex (the app) and in Vercel (the landing page's "Start free" note). Off by
@@ -22,29 +34,43 @@ rather than through a demo. Paid plans and their prices are unchanged.
   process in 09-catalog-process.md).
 - `SELESTIAL_RECRUITER_FREE_CREDITS` overrides the allowance for the sandbox catalog only.
 
-## The 14-day Operate trial
+## The $1.00 card check before every plan (since December 18, 2026)
 
-- **What it is:** a first Operate purchase is sent with Autumn's attach `free_trial: { duration_length: 14,
-  duration_type: "day", card_required: true, on_end: "bill" }` and `long_lived_checkout: true`. The card is collected on
-  Autumn's payment page; nothing is charged until the trial ends, then Operate's $299 a month unless cancelled first.
-  No catalog change.
-- **Who gets it** (`convex/lib/billing/trial.ts`): a company not on Operate or Expand, with no paid Operate, Expand or
-  early-user invoice, and no trial Autumn accepted before. Autumn also keeps each customer to one trial. It is not
-  combined with the $199 early-user price.
-- **While it runs:** Autumn reports the subscription as `trialing` with `trial_ends_at`; the app treats it as the plan
-  and stores `subscription.trialEndsAt`. Plan & Usage says when the trial ends and what is charged then.
-- **Switch:** `OPERATE_TRIAL=on` in Convex. Off by default. **On in production since December 10, 2026.**
-- **The $1.00 card check** (`convex/billingCardCheck.ts`, the Owner's decision of December 10, 2026): once a sync shows the
-  trial running and Stripe names the customer, a $1.00 hold is placed off-session on the trial's card on Selestial's own
-  Stripe account (manual capture, keyed `card-check:<check>`) and released at once. Nothing is captured, so nothing is
-  charged; the bank may show it as pending for a few days.
-  - Approved: released; the trial goes on (`passed`). Plan & Usage says the card was checked.
-  - Declined (Stripe 402): the trial is ended in Autumn at once (`cancel_immediately`), the Owner gets a notice on Plan &
-    Usage, and the trial counts as used: they start Operate with a working card and pay from that day.
-  - The bank wants 3-D Secure: the hold is dropped and the trial kept (`needs_authentication`).
-  - A bank account, or no saved method: `skipped`. Stripe unreachable: retried with the same key, then `unverified`.
-  - Runs only where the card can be read (a Stripe key in Autumn's mode). `TRIAL_CARD_CHECK=off` turns it off; on by default.
-  - A $1.00 hold proves the card is real and open with at least $1.00 available, not that $299 will be there on day 15.
+`convex/billingCardCheck.ts`, called from `convex/billing.ts` `runIntent` once the Owner has confirmed a plan start and
+just before Autumn's attach. A move to a cheaper plan at renewal charges nothing now and isn't checked; top-ups aren't
+plan starts.
+
+- **No card, or an expired one:** the purchase waits in stage `card_needed`. The purchase dialog shows Selestial's own
+  card form, with Autumn's hosted add-card page (`setup_payment`) as the fallback. The billing sync that reads the new
+  card (`storeAccount` → `resumeCardWaits`) sends the purchase on. After an hour (`CARD_WAIT_MS`) it closes as failed,
+  and whatever it reserved (an early-user place, the introductory month, a Founding Partner activation) is given back.
+  The card step counts as the checkout opening (InitiateCheckout).
+- **A card:** stage `checking_card`. One `billingCardChecks` row per purchase: a $1.00 hold placed off-session on the
+  card Autumn will charge, on Selestial's own Stripe account (manual capture, keyed `card-check:<check>`), released at
+  once. Nothing is captured; the bank may show it as pending for a few days.
+  - Approved: released (`passed`); the plan is attached and its first payment taken from the same card.
+  - Declined (Stripe 402): nothing is attached or charged. The purchase fails with the reason and the Owner gets a notice
+    on Plan & Usage.
+  - The bank wants 3-D Secure (`needs_authentication`): a paid plan goes on, because its first payment asks the bank
+    itself; a free plan (Recruiter Free, Founding Partner) is refused, since there is no payment to prove the funds.
+    **A new Recruiter start** (Free, the first month, or Recruiter) is checked on-session instead: the Owner approves
+    the hold in their bank's window, and nothing starts until Stripe says the bank approved it
+    (docs/recruiter/14-activation-repairs.md).
+  - A bank account, or no saved method (`skipped`): refused, a card is needed. Stripe unreachable: retried with the
+    same key, then refused for now (`unverified`). A card that can't be read at all: refused, try again.
+- **Where it runs:** only where the card can be read (a Stripe key in Autumn's mode). `PLAN_CARD_CHECK=off` (or the
+  older `TRIAL_CARD_CHECK=off`) turns it off; on by default. A new Recruiter start is never started without it: with the
+  check off or the card unreadable, it is refused, recoverably. A retried intent is checked like a first attempt.
+- A $1.00 hold proves the card is real and open with at least $1.00 available. For a paid plan the first payment,
+  taken right after, is the real proof of funds.
+
+## The Operate trial (retired December 18, 2026)
+
+From December 10 to December 18, 2026 a first Operate purchase could carry a card-required 14-day trial (7 days during
+the holiday offer), with a $1.00 check once the trial was running. Retired by the Owner: `operateTrialOn` and
+`holidayOfferOn` (`convex/lib/billing/trial.ts`) now always answer off, whatever `OPERATE_TRIAL` or `HOLIDAY_OFFER`
+say, so no plan card, purchase or public page offers a trial. A trial Autumn had already started keeps running to its
+end. `billingIntents.trialDays` and the `trial_ended` check status stay for those older rows.
 
 ## Scheduled agent work needs a plan
 

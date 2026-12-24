@@ -56,6 +56,10 @@ describe("AI Gateway pilot settings", () => {
     expect(gatewaySettings("retention.assessment", { ...PILOT, CONVEX_CLOUD_URL: "https://api.selestial.io" })).toMatchObject({ ok: false });
   });
 
+  it("never runs on a backend it can't name", () => {
+    for (const url of [undefined, "", "https://convex.somewhere.example", "http://127.0.0.1:3210"]) expect(gatewaySettings("retention.assessment", { ...PILOT, CONVEX_CLOUD_URL: url as string })).toMatchObject({ ok: false });
+  });
+
   it("carries only the pilot's task, even when another is listed", () => {
     const listed = { ...PILOT, CF_AI_GATEWAY_TASKS: "retention.assessment,chat_response_standard" };
     expect(gatewaySettings("chat_response_standard", listed)).toEqual({ ok: false, why: "This task is not part of the AI Gateway pilot." });
@@ -81,6 +85,7 @@ describe("the gateway's fetch", () => {
     expect(seen[0].headers.get("cf-aig-skip-cache")).toBe("true");
     expect(seen[0].headers.get("cf-aig-collect-log-payload")).toBe("false");
     expect(seen[0].headers.get("cf-aig-max-attempts")).toBe("1");
+    expect(seen[0].headers.get("cf-aig-no-wholesale")).toBe("true");
     expect(seen[0].headers.get("cf-aig-cache-ttl")).toBeNull();
     expect(seen[0].headers.get("cf-aig-metadata")).toBeNull();
     expect(seen[0].redirect).toBe("error");

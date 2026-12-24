@@ -47,7 +47,7 @@ export function NeedsReview() {
       {items === undefined ? (
         <Skeleton className="h-60 rounded-2xl" />
       ) : items.length === 0 ? (
-        <EmptyState title={status === "open" ? "Nothing needs review" : "Nothing decided yet"} detail={status === "open" ? "New drafts, changed sources, conflicts and questions Selestial couldn't answer show up here." : "Decisions on review items are kept here."} />
+        <EmptyState caughtUp={status === "open"} title={status === "open" ? "Nothing needs review" : "Nothing decided yet"} detail={status === "open" ? "New drafts, changed sources, conflicts and questions Selestial couldn't answer show up here." : "Decisions on review items are kept here."} />
       ) : (
         <ul className="grid gap-3">
           {items.map((item) => (

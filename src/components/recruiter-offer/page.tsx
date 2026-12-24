@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { CookiePreferencesLink } from "@/components/consent/banner";
 import { Logo } from "@/components/brand/logo";
 import { AgentMark } from "@/components/marketing/agent-mark";
-import { ACCESS_BOOK_PATH, hostMap, hrefFor } from "@/lib/hosts";
+import { hostMap, hrefFor } from "@/lib/hosts";
 import { MetaDisclaimer } from "@/components/campaign/meta-disclaimer";
 import {
   CONTROL,
@@ -27,18 +27,21 @@ import {
   recruiterFreeShown,
   RECRUITER_PRICE,
   SUPPORT_EMAIL,
+  WALKTHROUGH,
   WORKFLOW,
 } from "@/lib/recruiter-offer/content";
 import { cn } from "@/lib/utils";
 
+import type { PublicFreePlaces } from "../../../convex/recruiterOffer";
 import { rateCardAt } from "../../../convex/lib/messagingBilling/rates";
 import { RecruiterCta } from "./cta";
 import { FaqList } from "./faq";
+import { FreeCounter, FreePlacesProvider } from "./free-counter";
 import { HeroWorkspace } from "./hero-workspace";
 import { PermissionsPanel } from "./permissions-panel";
 import { RecruiterDesk } from "./recruiter-desk";
 import { RecruiterNav } from "./nav";
-import { RecruiterVideo } from "./video";
+import { RecruiterVideo, RecruiterWalkthrough } from "./video";
 import { RecruiterStickyCta } from "./sticky-cta";
 import { WorkflowPreview } from "./workflow";
 
@@ -83,10 +86,10 @@ function ModeNote({ className, inverse = false }: { className?: string; inverse?
 
 /**
  * The hero: qualifier, headline, subhead, the one action, the supporting line and the capability strip, with
- * Recruiter's desk (the agentic visual) beside them from lg and below them on smaller screens. The Recruiter video
- * follows. Buying is the primary path; booking a call stays available as a quiet link, never required.
+ * Recruiter's desk (the agentic visual) beside them from lg and below them on smaller screens. The Recruiter film
+ * sits under the headline. The only path is starting online: free while a place is left, then paid. No call is offered.
  */
-function Hero({ bookHref, ctaHref, free }: { bookHref: string; ctaHref: string; free: boolean }) {
+function Hero({ ctaHref, free }: { ctaHref: string; free: boolean }) {
   const [before] = HERO.headline.split(HERO.highlight);
   return (
     <section id="recruiter-hero" aria-labelledby="recruiter-hero-title" className={cn(gutter, "relative isolate -mt-[72px] overflow-hidden bg-gradient-to-b from-white via-white to-[#f8f9fc] pt-28 pb-20 sm:-mt-[76px] sm:pt-36 sm:pb-24")}>
@@ -112,8 +115,8 @@ function Hero({ bookHref, ctaHref, free }: { bookHref: string; ctaHref: string; 
           </p>
           <div className="mt-7 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row sm:gap-5">
             <RecruiterCta href={ctaHref} position="hero" className="w-full sm:w-auto" label={free ? RECRUITER_FREE_CTA : undefined} />
-            <RecruiterCta href={bookHref} position="hero-book" variant="link" label={HERO.book} />
           </div>
+          <FreeCounter className="mt-5 w-full max-w-sm" />
           <p data-hero="supporting" className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground">
             {HERO.supporting}
           </p>
@@ -183,6 +186,26 @@ function Workflow() {
       </ol>
       <WorkflowPreview />
     </Section>
+  );
+}
+
+/** Malik's longer video, after the steps it talks through, with the page's own action beside it. */
+function Walkthrough({ ctaHref, free }: { ctaHref: string; free: boolean }) {
+  return (
+    <section id={WALKTHROUGH.id} aria-labelledby={`${WALKTHROUGH.id}-title`} className={cn(gutter, "scroll-mt-24 border-t border-border pt-20 sm:pt-28")}>
+      <div className={cn(shell, "grid items-center gap-8 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-14")}>
+        <div className="min-w-0">
+          <p className={cn(eyebrow, "mb-4")}>{WALKTHROUGH.label}</p>
+          <h2 id={`${WALKTHROUGH.id}-title`} className={h2}>
+            {WALKTHROUGH.headline}
+          </h2>
+          <p className={cn(lead, "mt-4")}>{WALKTHROUGH.copy}</p>
+          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{WALKTHROUGH.note}</p>
+          <RecruiterCta href={ctaHref} position="walkthrough" className="mt-7 w-full sm:w-auto" label={free ? RECRUITER_FREE_CTA : undefined} />
+        </div>
+        <RecruiterWalkthrough />
+      </div>
+    </section>
   );
 }
 
@@ -291,6 +314,7 @@ function Pricing({ ctaHref, free }: { ctaHref: string; free: boolean }) {
               </li>
             ))}
           </ul>
+          <FreeCounter className="mt-7" />
           <div className="mt-8">
             <RecruiterCta href={ctaHref} position="pricing" className="w-full sm:w-auto" label={free ? RECRUITER_FREE_CTA : undefined} />
             <ModeNote className="mt-3" />
@@ -387,28 +411,28 @@ function Footer({ ctaHref, signInHref, links, free }: { ctaHref: string; signInH
 }
 
 /** Selestial Recruiter, the standalone offer: one focused page, one primary action. */
-export function RecruiterOfferPage() {
+export function RecruiterOfferPage({ places = null }: { /** The free places when the page was rendered; null when unknown, and then no count is shown. */ places?: PublicFreePlaces | null }) {
   const hosts = hostMap(process.env);
   // Each link points at the host that serves it (sign-in and the workspace live on the app host).
-  const free = recruiterFreeShown(process.env);
+  // Once the last free place is taken, the page is the paid offer.
+  const free = recruiterFreeShown(process.env) && !(places && places.used >= places.places);
   // A free start is marked so the workspace knows what was promised here (lib/recruiter-offer/content.ts).
   const ctaHref = hrefFor(free ? RECRUITER_FREE_CTA_PATH : RECRUITER_CTA.path, hosts);
-  // The hero's button always books a call, whatever mode the other actions are in.
-  // The Recruiter offer runs on the access host, so its call is booked on that host's iClosed page.
-  const bookHref = hrefFor(ACCESS_BOOK_PATH, hosts);
   // An existing account signing in from the offer lands on the offer and its checkout, not on a locked agent.
   const signInHref = hrefFor(`/login?next=${encodeURIComponent("/app/recruiter-start")}`, hosts);
   const links = FOOTER.links.map((link) => ({ ...link, href: hrefFor(link.href, hosts) }));
   return (
+    <FreePlacesProvider initial={free ? places : null}>
     <div className="site-headlines contents">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-3.5 focus:py-2 focus:text-sm focus:text-primary-foreground">
         Skip to content
       </a>
       <RecruiterNav ctaHref={ctaHref} signInHref={signInHref} ctaLabel={free ? RECRUITER_FREE_CTA : undefined} />
       <main id="content">
-        <Hero bookHref={bookHref} ctaHref={ctaHref} free={free} />
+        <Hero ctaHref={ctaHref} free={free} />
         <Problem />
         <Workflow />
+        <Walkthrough ctaHref={ctaHref} free={free} />
         <Included />
         <GettingStarted />
         <Control privacyHref={hrefFor("/privacy", hosts)} securityHref={hrefFor("/security", hosts)} />
@@ -418,5 +442,6 @@ export function RecruiterOfferPage() {
       <Footer ctaHref={ctaHref} signInHref={signInHref} links={links} free={free} />
       <RecruiterStickyCta ctaHref={ctaHref} free={free} />
     </div>
+    </FreePlacesProvider>
   );
 }

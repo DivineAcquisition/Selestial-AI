@@ -422,8 +422,8 @@ describe("the Messaging tab", () => {
       plan: "recruiter",
       catalog: {
         plans: [
-          { id: "operate", name: "Operate", monthlyCents: 29900, positioning: "", summary: "", onSale: true },
-          { id: "recruiter", name: "Recruiter", monthlyCents: 4900, positioning: "", summary: "Recruiter-only access.", onSale: false },
+          { id: "operate", name: "Operate", monthlyCents: 29900, positioning: "", summary: "", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: false, features: ["Creative Studio"] } },
+          { id: "recruiter", name: "Recruiter", monthlyCents: 4900, positioning: "", summary: "Recruiter-only access.", onSale: false, details: { credits: 500, limits: null, objectives: null, objectivesBuilt: false, features: [] } },
         ],
         bothInclude: [],
         agents: [agent("sales", "Sales", false), agent("recruiter", "Recruiter", true), agent("dispatch", "Dispatch", false)],
@@ -440,7 +440,12 @@ describe("the Messaging tab", () => {
     expect(text).toContain("prorated");
     // The Recruiter card lists Recruiter alone; Operate's card lists all three.
     expect(text).toContain("1 agent working today");
-    expect(text).toContain("3 agents working today");
+    // Operate's card says exactly what moving to it adds over Recruiter, not a generic list.
+    expect(text).toContain("What changes on Operate");
+    expect(text).toContain("2 more agents");
+    expect(text).toContain("Sales, Dispatch");
+    expect(text).toMatch(/Selestial Credits a month\s*500\s*5,000/);
+    expect(text).toContain("Creative Studio");
     search = "";
   });
 
@@ -551,7 +556,8 @@ describe("the overview and navigation", () => {
 
   it("reaches every page the Owner may open, from the menu or from the page above it, and each one is a real page", () => {
     // Settings › Jobber became an old address on December 11, 2026: it opens only for an earlier connection.
-    expect(listed).toHaveLength(14);
+    // Import & Migration joined on December 21, 2026, when Move to Selestial left the sidebar.
+    expect(listed).toHaveLength(15);
     expect(listed.some((row) => row.id === "jobber")).toBe(false);
     const menu = renderToStaticMarkup(<SettingsNavList sections={menuSections(sectionsFor("owner"))} activeId={undefined} />);
     for (const section of listed) {

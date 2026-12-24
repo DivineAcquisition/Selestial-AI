@@ -1,4 +1,4 @@
-import { FACTS, type DocumentText } from "./types";
+import { FACTS, FORMER_ENTITY, underNewOperator, type DocumentText } from "./types";
 
 export const MESSAGING: DocumentText = {
   versionId: "messaging-2026-11-16",
@@ -155,7 +155,7 @@ export const MESSAGING_2026_12_10: DocumentText = {
       heading: `Texts from ${FACTS.product} itself`,
       blocks: [
         {
-          p: `Program name: ${FACTS.product} Account Alerts. ${FACTS.entity}, which runs ${FACTS.product}, texts people who have a ${FACTS.product} account and have opted in. These texts are:`,
+          p: `Program name: ${FACTS.product} Account Alerts. ${FORMER_ENTITY}, which runs ${FACTS.product}, texts people who have a ${FACTS.product} account and have opted in. These texts are:`,
         },
         {
           list: [
@@ -199,3 +199,6 @@ export const MESSAGING_2026_12_10: DocumentText = {
       ),
   ],
 };
+
+/** Names Selestial LLC as the operator. */
+export const MESSAGING_2026_12_22 = underNewOperator(MESSAGING_2026_12_10, "messaging-2026-12-22");

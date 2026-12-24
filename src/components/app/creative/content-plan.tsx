@@ -19,6 +19,7 @@ import { Checkbox, ChoiceChips, Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { EmptyState } from "@/components/app/agentic";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -121,9 +122,9 @@ export function ContentPlanView({ assets, month, onMonth }: { assets: PlanAsset[
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Month" className="flex flex-wrap gap-0.5 rounded-xl border border-border bg-muted p-0.5">
+        <div role="tablist" aria-label="Month" className={trayGroup}>
           {months.map((m) => (
-            <button key={m} type="button" role="tab" aria-selected={m === month} onClick={() => onMonth(m)} className={cn("inline-flex h-8 items-center rounded-[10px] px-3 text-sm font-semibold", m === month ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}>
+            <button key={m} type="button" role="tab" aria-selected={m === month} onClick={() => onMonth(m)} className={cn("inline-flex h-8 items-center rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 text-sm font-medium", m === month ? trayOn : "text-muted-foreground hover:text-strong")}>
               {monthWords(m)}
             </button>
           ))}
@@ -158,9 +159,9 @@ export function ContentPlanView({ assets, month, onMonth }: { assets: PlanAsset[
             {plural(plan.items.length, "post")} in {monthWords(month)}: {counts.drafts} draft{counts.drafts === 1 ? "" : "s"}
             {counts.blocked ? ` (${counts.blocked} with something to fix)` : ""}, {counts.approved} approved, {counts.posted} posted.
           </p>
-          <div role="tablist" aria-label="Posts" className="flex w-fit flex-wrap gap-0.5 rounded-xl border border-border bg-muted p-0.5">
+          <div role="tablist" aria-label="Posts" className={trayGroup}>
             {FILTERS.map((option) => (
-              <button key={option.id} type="button" role="tab" aria-selected={filter === option.id} onClick={() => setFilter(option.id)} className={cn("inline-flex h-8 items-center rounded-[10px] px-3 text-sm font-semibold", filter === option.id ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}>
+              <button key={option.id} type="button" role="tab" aria-selected={filter === option.id} onClick={() => setFilter(option.id)} className={cn("inline-flex h-8 items-center rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 text-sm font-medium", filter === option.id ? trayOn : "text-muted-foreground hover:text-strong")}>
                 {option.label}
               </button>
             ))}
@@ -178,7 +179,7 @@ export function ContentPlanView({ assets, month, onMonth }: { assets: PlanAsset[
           )}
         </>
       ) : (
-        <EmptyState title={`No posts planned for ${monthWords(month)}`} detail="Marketing can draft a month of posts from your services, confirmed claims and Creative Studio, or you can add posts yourself. Real-results posts use only your real photos, with the customer's permission." action={
+        <EmptyState art="calendar" title={`No posts planned for ${monthWords(month)}`} detail="Marketing can draft a month of posts from your services, confirmed claims and Creative Studio, or you can add posts yourself. Real-results posts use only your real photos, with the customer's permission." action={
                               canEdit ? (
                                 <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
                                   <Plus className="size-4" aria-hidden /> Add a post

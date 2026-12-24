@@ -58,6 +58,7 @@ const REFUSAL_CLASS: Record<string, RefusalClass> = {
   quiet_hours: "hold",
   inbox_disconnected: "hold",
   messaging_paused: "hold",
+  workflow_held: "hold",
 };
 
 const HOLD_WORDS: Record<NonNullable<Doc<"messages">["holdReason"]>, string> = {
@@ -67,6 +68,7 @@ const HOLD_WORDS: Record<NonNullable<Doc<"messages">["holdReason"]>, string> = {
   billing_unavailable: "Waiting for billing to answer",
   messaging_paused: "Paused by the owner",
   provider_paused: "Waiting for the provider to answer again",
+  workflow_held: "Its workflow is on hold",
 };
 
 export function refusalClassOf(code: string | undefined | null): RefusalClass | null {

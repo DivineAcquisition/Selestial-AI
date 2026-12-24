@@ -23,6 +23,7 @@ import { v } from "convex/values";
 import type { Doc } from "../../_generated/dataModel";
 import { localParts } from "../availability";
 import { workflowPaused, workflowsOn } from "../dispatch/coverRule";
+import { applyTest } from "../workflows/tests";
 import { clock, dayName } from "../time";
 import { complaintPinValidator } from "./complaintPin";
 import { CARE_DEFAULTS } from "./defaults";
@@ -68,10 +69,18 @@ export function playbookComplaint(company: Pick<Doc<"companies">, "clientCare">)
   return { waits: Array.from({ length: PLAYBOOK_CHECK_INS + 1 }, () => every), seriousHours: PLAYBOOK_SERIOUS_HOURS };
 }
 
-/** What a complaint acknowledged now would be pinned to, or nothing: Care's Playbook applies. */
-export function complaintPinFor(company: Pick<Doc<"companies">, "workflows" | "complaintRule" | "pausedWorkflows">): ComplaintPin | undefined {
-  const rule = company.complaintRule;
-  return workflowsOn(company) && !workflowPaused(company, COMPLAINT_HANDLING) && rule ? { revision: rule.revision, waits: [...rule.waits], seriousHours: rule.seriousHours } : undefined;
+/** What a published complaint schedule covers: the acknowledgment and the promised updates. */
+export const COMPLAINT_ACTIONS: ReadonlySet<string> = new Set(["care.complaint_intake", "care.send_update"]);
+
+/**
+ * What a complaint acknowledged now would be pinned to, or nothing: Care's Playbook applies. With `requestKey`, a
+ * one-setting test running on this workflow assigns the request a side (lib/workflows/tests.ts).
+ */
+export function complaintPinFor(company: Pick<Doc<"companies">, "workflows" | "complaintRule" | "pausedWorkflows" | "workflowTests">, requestKey?: string): ComplaintPin | undefined {
+  const live = company.complaintRule;
+  if (!workflowsOn(company) || workflowPaused(company, COMPLAINT_HANDLING) || !live) return undefined;
+  const rule = applyTest(company, COMPLAINT_HANDLING, live, requestKey);
+  return { revision: rule.revision, waits: [...rule.waits], seriousHours: rule.seriousHours, ...(rule.test ? { test: rule.test } : {}) };
 }
 
 /** The rule a request runs under now: the one it was acknowledged under, while Workflows are on. Null: Care's Playbook. */

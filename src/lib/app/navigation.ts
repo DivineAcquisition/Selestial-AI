@@ -58,7 +58,6 @@ const LIVE: Availability = { status: "live" };
 const PLANNED: Availability = { status: "planned" };
 /** Not built, with a page that says what it will be (a coming-soon agent). */
 const COMING_SOON_PAGE: Availability = { status: "planned", notice: true };
-const interim = (servedBy: string, missing: string): Availability => ({ status: "interim", servedBy, missing });
 
 // ── Routes ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -93,7 +92,7 @@ export const DEPARTMENTS: readonly Department[] = [
 
 // ── Company-wide items ──────────────────────────────────────────────────────────────────────────────
 
-export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "cleaners" | "agreements" | "knowledge" | "finance" | "migration" | "reports" | "help" | "referrals" | "settings";
+export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "cleaners" | "agreements" | "knowledge" | "finance" | "workflows" | "reports" | "help" | "referrals" | "settings";
 
 /**
  * A heading in the sidebar that holds several company-wide items. It has no page and no address of its own:
@@ -236,32 +235,35 @@ export const SHARED_ITEMS: readonly NavItem[] = [
     availability: LIVE,
     minimumRole: "owner",
     accessNote: "The Owner only, by the owner's decision on November 15, 2026. Invoices, payments, credits, refunds, Team Pay and Expenses are built; Profitability is shown as not built yet.",
-  },  {
-    // Under Company from December 11, 2026 (the owner's decision): the one place where the software a company is
-    // leaving is named, with its export guides. Those platforms are migration sources, never integrations.
-    id: "migration",
-    label: "Move to Selestial",
+  },
+  {
+    // Takes the place "Move to Selestial" had, right after Revenue (the owner's decision, December 21, 2026). Moving
+    // records in is now Settings › Business › Import & Migration; its address, /app/migration, did not change.
+    id: "workflows",
+    label: "Workflows",
     section: "shared",
-    purpose: "Move clients, properties, services and upcoming work in from the software you're leaving or a spreadsheet: export guides for each platform, upload, review every record, then import.",
-    path: `${APP_ROOT}/migration`,
+    purpose: "Everything your agents do on their own, in one place: find, build, test, publish and watch every workflow.",
+    path: `${APP_ROOT}/workflows`,
     availability: LIVE,
     minimumRole: "manager",
-    accessNote: "Owners and Managers. Imported work is held until the Owner releases it; nothing is messaged, charged or assigned by importing history.",
+    accessNote: "Owners and Managers, and anyone the Owner gave a workflow permission. What each person may draft, test, publish or stop is the Owner's choice, checked in Convex (docs/workflows/16-workspace-build.md).",
   },
 ];
 
 /**
  * Destinations reached from Home rather than the sidebar. Reports was folded into Home on December 9, 2026 (the
- * owner's proposal): Home's "This week" opens it, and it keeps its id, its address and who may open it.
+ * owner's proposal), and became Performance on December 18, 2026 (docs/performance/00-architecture.md): Home's
+ * Today / Performance switch and its "This week" both open it. It keeps its id, its address and who may open it,
+ * and it is still not a sidebar destination.
  */
 export const HOME_ITEMS: readonly NavItem[] = [
   {
     id: "reports",
-    label: "Reports",
+    label: "Performance",
     section: "home",
-    purpose: "Business results and agent performance.",
+    purpose: "Revenue, sales, retention, capacity and agent outcomes, from the same calculations as Home.",
     path: `${APP_ROOT}/reports`,
-    availability: interim(`${APP_ROOT}/insights`, "Everything beyond the weekly measures: agent performance, longer periods, breakdowns."),
+    availability: LIVE,
     minimumRole: "office",
   },
 ];
@@ -313,8 +315,17 @@ export const SETTINGS_PAGES: readonly { path: string; label: string; purpose: st
 export const AGENT_RUN_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/agents/runs`, label: "Agent runs", purpose: "Every agent run, newest first: which agent, what started it, what it did and what it cost." },
   { path: `${APP_ROOT}/agents/runs/[runId]`, label: "Agent run", purpose: "One run step by step: each model turn and tool call, the permission gate's decision and why." },
-  { path: `${APP_ROOT}/agents/workflows`, label: "All workflows", purpose: "Every workflow in one place: where each stands, the work running under it record by record, and a link to the Playbook that builds it." },
   { path: `${APP_ROOT}/agents/chat`, label: "Agent chat", purpose: "Talk to each agent directly: it looks things up and acts within your permissions, shows its steps, and asks for approval inline." },
+];
+
+/** One workflow, open in the builder. Reached from Workflows, a chat that drafted it, and an agent's Playbook. */
+export const WORKFLOW_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/workflows/[workflowId]`, label: "Workflow", purpose: "One workflow on the canvas: its steps, rules, messages, tests, revisions and the work running under it." },
+];
+
+/** The guided move from other software. Reached from Settings › Business › Import & Migration, setup, search and the empty Clients, Cleaners and Services lists. */
+export const MIGRATION_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/migration`, label: "Move to Selestial", purpose: "Move clients, properties, services and upcoming work in: export guides, upload, review every record, then import. Imported work is held until the Owner releases it." },
 ];
 
 /** Objectives: what the Owner asked Selestial to accomplish. Reached from Today, the plan cards and the agent pages that show an objective; no sidebar entry of their own. */
@@ -429,12 +440,21 @@ export const MARKETING_PAGES: readonly { path: string; label: string; purpose: s
   { path: `${APP_ROOT}/agents/marketing/campaigns/[campaignId]`, label: "Campaign", purpose: "One campaign: its seven stages, Marketing's drafts as they run, versions, approval, the launch package the Owner uses to launch it by hand, the launch record and its results." },
 ];
 
+/** Pages inside Prospector that are not tabs: its Overview links to each (docs/prospector/05-campaigns.md). */
+export const PROSPECTOR_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/agents/prospector/campaigns/[id]`, label: "Campaign", purpose: "One campaign: who, which businesses, the ask and the schedule while it is set up; then its status, sender, today's allowance, the next send, results and Pause." },
+  { path: `${APP_ROOT}/agents/prospector/example`, label: "Example campaign", purpose: "A made-up campaign showing what Prospector does. Nothing is searched, charged or sent." },
+  { path: `${APP_ROOT}/agents/prospector/guide`, label: "Send your first campaign", purpose: "The steps from the first search to a booked walkthrough, and what Prospector never does." },
+  { path: `${APP_ROOT}/agents/prospector/walkthroughs`, label: "Walkthrough hours", purpose: "Who goes to walkthroughs, how long they take, and the hours a prospect can book from Prospector's email." },
+];
+
 /** Pages inside Cleaners. They have no sidebar entry of their own: the directory links to them. */
 export const CLEANER_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/cleaners/[id]/[[...section]]`, label: "Cleaner", purpose: "One person's profile, each section at its own address: overview, availability and jobs, onboarding and documents, skills and equipment, performance and coaching, pay, and activity." },
   { path: `${APP_ROOT}/cleaners/import`, label: "Import cleaners", purpose: "Bring in a list, with every row reviewed for duplicates before anything is written." },
-  { path: `${APP_ROOT}/cleaners/onboarding`, label: "Onboarding checklist", purpose: "What each kind of worker needs, what an unmet item holds up, who reviews it and how long it stays valid." },
-  { path: `${APP_ROOT}/cleaners/onboarding/setup`, label: "Guided onboarding", purpose: "What a new cleaner sees from their link: agreement, supplies, how jobs work, expectations, pay methods and training, versioned, with a cleaner-view preview." },
+  { path: `${APP_ROOT}/cleaners/onboarding`, label: "Onboarding", purpose: "Progress: everyone onboarding, grouped by who acts next, and whether an open item holds up all work, one kind of job or only pay. Setup: one draft of every step's content and rule, previewed as the worker sees it, reviewed and published once." },
+  { path: `${APP_ROOT}/cleaners/onboarding/setup`, label: "Onboarding setup", purpose: "The earlier address of the setup editor. Opens Onboarding on Setup, and ?step= on that step." },
+  { path: `${APP_ROOT}/cleaners/onboarding/checklist`, label: "Live checklist", purpose: "The rules in force today, changed immediately, for rare corrections. Future hires are changed through Setup instead." },
   { path: `${APP_ROOT}/cleaners/crews`, label: "Crews", purpose: "Permanent crews with a lead, the team for each upcoming job, and a crew builder that checks each person for one job." },
   { path: `${APP_ROOT}/cleaners/subcontractors`, label: "Subcontractor companies", purpose: "Companies that supply their own cleaners: their contact, their workers, and the contact's access to their own workers." },
 ];
@@ -689,7 +709,8 @@ export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes
   { pattern: `${APP_ROOT}/agents/marketing/lead-sources`, today: "Redirects to Marketing › Results, the sources view (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/performance`, today: "Redirects to Marketing › Results (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/playbook`, today: "Redirects to Marketing › Playbook (setup), where the playbook is (December 5, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/insights`, today: "Reports: the week's measures. Reached from Home's \"This week\" since December 9, 2026; it is no longer in the sidebar.", becomes: "Reports, at /app/reports, with a redirect from here." },
+  { pattern: `${APP_ROOT}/agents/workflows`, today: "Redirects to Workflows (December 21, 2026), keeping its query.", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/insights`, today: "Redirects to Performance at /app/reports (December 18, 2026), keeping its query.", becomes: "Removed once old links have had time to move." },
   {
     pattern: `${APP_ROOT}/departments/[department]`,
     today: "A workspace per department. Nothing links to it now that Dispatch has its own screens.",

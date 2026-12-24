@@ -29,9 +29,10 @@ const ASKABLE = new Set(["legal_accepted", "first_name", "last_name"]);
  * What is sent to start Google. Both addresses keep the checked destination; creating an account sends
  * the agreement the person ticked on the form.
  */
-export function googleRequest(mode: "signin" | "signup", next: string | null) {
+export function googleRequest(mode: "signin" | "signup", next: string | null, dateOfBirth?: string) {
   const base = { strategy: STRATEGY, redirectUrl: withNext(AUTH.callback, next), redirectCallbackUrl: withNext(AUTH.sso, next) } as const;
-  return mode === "signup" ? { ...base, legalAccepted: true as const } : base;
+  if (mode !== "signup") return base;
+  return { ...base, legalAccepted: true as const, ...(dateOfBirth ? { unsafeMetadata: { dateOfBirth } } : {}) };
 }
 
 function GoogleMark() {
@@ -61,7 +62,7 @@ export function OrDivider() {
  * agreement goes with the request. Either way, a Google account that already has a Selestial account
  * signs in, and one that has none creates it.
  */
-export function GoogleButton({ mode, next, disabled, onProblem, onStart }: { mode: "signin" | "signup"; next: string | null; disabled?: boolean; onProblem: (problem: AuthProblem) => void; onStart?: () => void }) {
+export function GoogleButton({ mode, next, disabled, onProblem, onStart, dateOfBirth }: { mode: "signin" | "signup"; next: string | null; disabled?: boolean; onProblem: (problem: AuthProblem) => void; onStart?: () => void; dateOfBirth?: string }) {
   const { signIn } = useSignIn();
   const { signUp } = useSignUp();
   const [busy, setBusy] = useState(false);
@@ -71,7 +72,7 @@ export function GoogleButton({ mode, next, disabled, onProblem, onStart }: { mod
     setBusy(true);
     onStart?.();
     try {
-      const { error } = mode === "signup" ? await signUp.sso(googleRequest("signup", next)) : await signIn.sso(googleRequest("signin", next));
+      const { error } = mode === "signup" ? await signUp.sso(googleRequest("signup", next, dateOfBirth)) : await signIn.sso(googleRequest("signin", next));
       if (error) {
         onProblem(problemOf(error));
         setBusy(false);

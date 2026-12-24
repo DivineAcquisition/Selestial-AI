@@ -66,7 +66,7 @@ export function ReferInvitation() {
     <aside aria-label="Refer & earn" className="relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-brand-500/20 bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
       <div aria-hidden className="pointer-events-none absolute -top-16 -left-10 size-48 rounded-full bg-brand-500/10 blur-3xl" />
       <div className="relative flex items-start gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#eee8ff] text-[#5126c7]">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
           <Gift size={18} weight="duotone" aria-hidden />
         </span>
         <div>
@@ -79,7 +79,7 @@ export function ReferInvitation() {
         </div>
       </div>
       <div className="relative flex shrink-0 items-center gap-2">
-        <Link href="/app/referrals" className="inline-flex h-9 items-center rounded-lg bg-[#6838ef] px-3.5 text-sm font-medium text-white hover:bg-[#5126c7]">
+        <Link href="/app/referrals" className="inline-flex h-9 items-center ui-btn-primary rounded-lg bg-[#6838ef] px-3.5 text-sm font-medium text-white shadow-[var(--primary-shadow,0_0_#0000)]">
           Get my referral link
         </Link>
         <button type="button" onClick={dismiss} aria-label="Not now" className="rounded-lg p-2 text-muted-foreground hover:bg-muted/60 hover:text-strong">

@@ -21,6 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { EmptyState } from "@/components/app/agentic";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -112,9 +113,9 @@ export function CampaignsScreen() {
         }
       />
       <div className="grid gap-4">
-        <div role="tablist" aria-label="Campaign views" className="flex w-fit flex-wrap gap-0.5 rounded-xl border border-border bg-muted p-0.5">
+        <div role="tablist" aria-label="Campaign views" className={trayGroup}>
           {VIEWS.map((option) => (
-            <button key={option.id} type="button" role="tab" aria-selected={view === option.id} onClick={() => setView(option.id)} className={cn("inline-flex h-9 items-center rounded-[10px] px-3 text-sm font-semibold", view === option.id ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}>
+            <button key={option.id} type="button" role="tab" aria-selected={view === option.id} onClick={() => setView(option.id)} className={cn("inline-flex h-9 items-center rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 text-sm font-medium", view === option.id ? trayOn : "text-muted-foreground hover:text-strong")}>
               {option.label}
             </button>
           ))}
@@ -128,7 +129,7 @@ export function CampaignsScreen() {
         ) : view === "offers" ? (
           <Offers campaigns={list.campaigns} />
         ) : list.campaigns.length === 0 ? (
-          <EmptyState title={view === "archived" ? "Nothing archived" : "No campaigns yet"} detail={view === "archived" ? "Campaigns you archive stay here, readable, with their versions and results." : "Build your first campaign. Marketing fills in what your records show and you edit every stage before approving it."} action={
+          <EmptyState art="megaphone" title={view === "archived" ? "Nothing archived" : "No campaigns yet"} detail={view === "archived" ? "Campaigns you archive stay here, readable, with their versions and results." : "Build your first campaign. Marketing fills in what your records show and you edit every stage before approving it."} action={
                                         view !== "archived" && canWork ? (
                                           <Button size="sm" onClick={() => setCreating(true)}>
                                             <Plus className="size-4" aria-hidden /> Build my first campaign
@@ -170,7 +171,7 @@ export function CampaignsScreen() {
 
 function Offers({ campaigns }: { campaigns: CampaignList["campaigns"] }) {
   const withOffers = campaigns.filter((c) => c.offer);
-  if (!withOffers.length) return <EmptyState title="No offers yet" detail="An offer is part of a campaign: a dollar amount off the first clean, a recurring-plan discount, a free add-on, or a fast quote with no discount. It is checked against the discount limits in Marketing's Playbook before approval." />;
+  if (!withOffers.length) return <EmptyState art="pricing" title="No offers yet" detail="An offer is part of a campaign: a dollar amount off the first clean, a recurring-plan discount, a free add-on, or a fast quote with no discount. It is checked against the discount limits in Marketing's Playbook before approval." />;
   return (
     <ul className="grid gap-3 md:grid-cols-2">
       {withOffers.map((c) => {

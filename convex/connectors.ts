@@ -489,7 +489,7 @@ export const saveJobberConnection = internalMutation({
 
 // ── Housecall Pro key ───────────────────────────────────────────────────────────────────────────
 
-export const NEW_HOUSECALL_REFUSED = "New Housecall Pro connections aren't offered. Export your customers and jobs from Housecall Pro and upload the files in Company › Move to Selestial.";
+export const NEW_HOUSECALL_REFUSED = "New Housecall Pro connections aren't offered. Export your customers and jobs from Housecall Pro and upload the files in Move to Selestial, under Settings › Import & Migration.";
 
 export const connectHousecall = ownerMutation({
   args: { apiKey: v.string() },

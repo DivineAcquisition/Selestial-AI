@@ -31,6 +31,10 @@ const CONFIGURE_FOR: Record<Priority, OutputKind[]> = {
   dispatch: [],
   recruiter: [],
   retention: [],
+  marketing: [],
+  prospector: [],
+  care: [],
+  quality: [],
 };
 
 /** What configuration makes, by the activation template that would otherwise make it too. */
@@ -53,9 +57,13 @@ export function buildSentence(outcome: Priority, plan: BuildPlan, agentWork: str
     sales: "your first Sales setup",
     dispatch: "your first Dispatch coverage review",
     recruiter: "your first hiring role draft",
-    retention: "your first Retention review",
+    retention: "your customer follow-up plan",
     pricing: "your pricing review",
     booking: "the checks your booking form needs to go live",
+    marketing: "your first campaign brief",
+    prospector: "your draft targeting strategy",
+    care: "your Care Playbook check",
+    quality: "your draft quality standard",
   };
   if (agentWork.length || outcome === "pricing" || outcome === "booking") parts.push(lead[outcome]);
   const list = parts.length <= 1 ? (parts[0] ?? lead[outcome]) : `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
@@ -202,8 +210,12 @@ const LEAD: Record<Priority, string[]> = {
   pricing: ["configure:services", "activation:sales.service_draft"],
   booking: ["configure:booking", "activation:sales.booking_page", "configure:services"],
   dispatch: ["activation:dispatch.coverage_review", "activation:dispatch.readiness"],
-  recruiter: ["activation:recruiter.role_draft", "activation:recruiter.applicant_review"],
-  retention: ["activation:retention.review", "activation:retention.care_setup"],
+  recruiter: ["activation:recruiter.role_draft", "activation:recruiter.role_documents", "activation:recruiter.applicant_review"],
+  retention: ["activation:retention.follow_up_plan", "activation:retention.review", "activation:retention.care_setup"],
+  marketing: ["activation:marketing.campaign_draft"],
+  prospector: ["activation:prospector.strategy_draft"],
+  care: ["activation:care.playbook_check"],
+  quality: ["activation:quality.standard_draft"],
 };
 
 /**
@@ -231,11 +243,17 @@ const READY_HEADLINE: Record<string, string> = {
   "activation:sales.faq_answers": "Answers to common customer questions are ready",
   "activation:sales.inquiry_follow_through": "Follow-ups for your open inquiries are ready",
   "activation:recruiter.role_draft": "Your hiring role draft is ready",
+  "activation:recruiter.role_documents": "Your role's document is drafted",
   "activation:recruiter.applicant_review": "Your applicants are ready to review",
   "activation:dispatch.coverage_review": "Your coverage review is ready",
   "activation:dispatch.readiness": "Your dispatch setup is ready",
+  "activation:retention.follow_up_plan": "Your follow-up plan is ready",
   "activation:retention.review": "Your customer review is ready",
   "activation:retention.care_setup": "Your follow-up setup is ready",
+  "activation:marketing.campaign_draft": "Your campaign brief is ready",
+  "activation:prospector.strategy_draft": "Your targeting strategy is ready to confirm",
+  "activation:care.playbook_check": "Care's Playbook is checked",
+  "activation:quality.standard_draft": "Your quality standard draft is ready",
 };
 
 /** The headline for the lead result, in the owner's words, saying what that item actually is. */

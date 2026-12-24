@@ -1,29 +1,31 @@
 "use client";
 
 /**
- * The screens of setup: choose an outcome, confirm essentials, add relevant context, build. Each one only
+ * The screens of setup before the review: choose outcomes, confirm essentials, add relevant context. Each one only
  * edits the form; saving is the flow's (autosave.ts), so every screen saves the same way.
  */
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { useState } from "react";
 
 import { AgentAvatar, type AgentId } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { Field, messageOf, TextInput } from "@/components/app/form";
-import { PermissionRow, type Action } from "@/components/app/screens/agent-permissions";
-import { ArrowUpRight, CalendarCheckIcon as CalendarCheck, Check, ChevronDown, CircleHelp, Coins, HandHeartIcon as HandHeart, Info, LayoutGrid, Megaphone, PenLine, ShieldCheck, UserPlusIcon } from "@/components/icons";
+import { ArrowUpRight, Check, ChevronDown, CircleHelp, Info, PenLine, Plus } from "@/components/icons";
 import { SelectionCard, SelectionCards } from "@/components/ui/selection";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
 import { timeZoneLabel, timeZoneOptions } from "@/lib/app/timezones";
 
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
-import { CATEGORY_CHOICES, type Choice, type FactKey } from "../../../../convex/lib/setup/facts";
-import { connectionsFor, contextFor, pricingPath, PRIORITY_INFO, UNSURE, type Known, type Question } from "../../../../convex/lib/setup/path";
+import { activeSecondary } from "../../../../convex/lib/setup/coverage";
+import { CATEGORY_CHOICES, SCALE_CHOICES, TOOL_CHOICES, WORKFORCE_CHOICES, type Choice, type FactKey } from "../../../../convex/lib/setup/facts";
+import { contextFor, contextGroups, pricingPath, UNSURE, type Known, type Question } from "../../../../convex/lib/setup/path";
+import { OUTCOMES, outcomeOf, SELECTABLE, type OutcomeAccess, type OutcomeId } from "../../../../convex/lib/setup/outcomes";
+import type { Proposal, ProposedDetail, ProposedOutcome } from "../../../../convex/lib/setup/proposal";
 import type { Priority } from "../../../../convex/lib/setup/schema";
 import { BusinessInputs } from "./business-inputs";
+import { Connections } from "./connections";
 import { TimeZonePicker, zoneHint } from "./time-zone";
 import { WebsitePanel } from "./website-panel";
 import type { Patch } from "./autosave";
@@ -31,7 +33,7 @@ import type { Patch } from "./autosave";
 type View = FunctionReturnType<typeof api.setup.state>;
 type Value = string | string[];
 
-export type Form = { priority: Priority | null; secondary: Priority[]; answers: Record<string, Value>; facts: Record<string, Value>; name: string; timezone: string; methods: string[]; firstRequest: string };
+export type Form = { priority: Priority | null; secondary: Priority[]; /** Chosen outcomes set aside for later. */ deferred: Priority[]; answers: Record<string, Value>; facts: Record<string, Value>; name: string; timezone: string; methods: string[]; firstRequest: string };
 
 const one = (value: Value | undefined) => (typeof value === "string" ? value : "");
 const many = (value: Value | undefined) => (Array.isArray(value) ? value : []);
@@ -60,50 +62,214 @@ function Why({ children }: { children: React.ReactNode }) {
 
 // ── 1. Outcome ──────────────────────────────────────────────────────────────────────────────────────
 
-const OUTCOME_ICON: Record<Priority, typeof Megaphone> = { sales: Megaphone, dispatch: CalendarCheck, recruiter: UserPlusIcon, retention: HandHeart, pricing: Coins, booking: LayoutGrid };
+const OUTCOME_AGENT: Record<OutcomeId, AgentId> = { sales: "sales", recruiter: "recruiter", dispatch: "dispatch", retention: "retention", marketing: "marketing", prospector: "prospector", care: "customer-care", quality: "quality" };
 
-export function OutcomeStep({ form, update, outcomes }: { form: Form; update: (patch: Patch) => void; outcomes: Priority[] }) {
-  const offered = PRIORITY_INFO.filter((item) => outcomes.includes(item.id));
-  // A plan that opens one agent (Recruiter only) has one outcome: it is chosen, and the step says why rather
-  // than offering choices that would only end in "Choose a plan".
-  if (offered.length === 1) {
-    const only = offered[0];
-    return (
-      <>
-        <StepHeading id="step-heading" eyebrow="Step 1 · Your outcome" title={only.title} lead="Your plan includes Recruiter, so setup starts with hiring. Nothing about dispatch, pricing or booking is asked." />
-        <p className="rounded-xl border border-brand-500/30 bg-brand-500/10 px-4 py-3 text-sm text-strong">{only.first}</p>
-        <FirstRequest form={form} update={update} />
-      </>
-    );
-  }
+/** The outcome cards the form has chosen, primary first. An older "pricing" or "booking" choice shows as Sales. */
+export function chosenOutcomes(form: Form): OutcomeId[] {
+  return [...new Set([form.priority, ...form.secondary].filter((value): value is Priority => Boolean(value)).map(outcomeOf))];
+}
+
+/** What a card says about access: nothing when the plan includes it, otherwise the plan it needs, in words. */
+function accessLine(row: OutcomeAccess): string | null {
+  if (row.state === "included") return null;
+  if (row.state === "proposed") return row.plan ? `Included in ${row.plan.name}` : row.words;
+  if (row.state === "upgrade") return row.plan ? `Needs ${row.plan.name}` : row.words;
+  return row.words;
+}
+
+/**
+ * Screen 1: what the Owner wants help with. Several outcomes at once, one of them first. The plan's answer for each
+ * card comes from the server (setup.state scope.access); a card no plan on sale includes is kept off the main list and
+ * named below it, so nothing is offered that checkout would refuse. An outcome can be set aside for later without
+ * being unchosen: it stays on this list and nothing is prepared or bought for it.
+ */
+export function OutcomeStep({ form, update, access, proposal, onLater }: { form: Form; update: (patch: Patch) => void; access: OutcomeAccess[]; proposal: Proposal | null | undefined; onLater: () => void }) {
+  const main = access.filter((row) => SELECTABLE.includes(row.state));
+  const off = access.filter((row) => !SELECTABLE.includes(row.state));
+  const chosen = chosenOutcomes(form).filter((id) => main.some((row) => row.id === id));
+  const primary = form.priority ? outcomeOf(form.priority) : null;
+  const aside = [...new Set(form.deferred.map(outcomeOf))].filter((id) => id !== primary && chosen.includes(id));
+  const active = chosen.filter((id) => !aside.includes(id));
+  const choose = (next: OutcomeId[]) => {
+    // One outcome always stays chosen once there is one (setup can't be saved without a first outcome).
+    if (!next.length) return;
+    // The first card keeps its place as the main focus; an older pricing or booking choice stays as it was saved.
+    const keepPrimary = form.priority && next.includes(outcomeOf(form.priority)) ? form.priority : next[0];
+    update({ priority: keepPrimary, secondary: next.filter((id) => id !== outcomeOf(keepPrimary)), ...(form.deferred.length ? { deferred: form.deferred.filter((value) => next.includes(outcomeOf(value)) && outcomeOf(value) !== outcomeOf(keepPrimary)) } : {}) });
+  };
   return (
     <>
-      <StepHeading id="step-heading" eyebrow="Step 1 · Your outcome" title="What would you like Selestial to help you accomplish first?" lead="Pick one. You can add more priorities after your first result." />
+      <StepHeading id="step-heading" eyebrow="Step 1 · What you want help with" title="Let’s set up your AI office team." lead="Choose what you want help with first. We’ll use your answers to prepare work you can review." />
+      <RequestBox form={form} update={update} proposal={proposal} />
       <SelectionCards
-        type="single"
-        aria-label="What Selestial should help with first"
+        type="multiple"
+        aria-label="What you want help with"
         columns={2}
-        value={form.priority}
-        onValueChange={(id) => update({ priority: id, secondary: form.secondary.filter((value) => value !== id) })}
-        options={offered.map((item) => {
-          const Icon = OUTCOME_ICON[item.id];
-          return { value: item.id, label: item.title, description: item.hint, icon: <Icon className="size-5" /> };
+        value={chosen}
+        onValueChange={(next) => choose(next as OutcomeId[])}
+        options={main.map((row) => {
+          const line = accessLine(row);
+          return {
+            value: row.id,
+            label: OUTCOMES[row.id].title,
+            description: `${row.agentName} · ${OUTCOMES[row.id].promise}${line ? ` ${line}.` : ""}`,
+            icon: <AgentAvatar agent={OUTCOME_AGENT[row.id]} size="sm" />,
+          };
         })}
       />
-      <FirstRequest form={form} update={update} />
+      {active.length > 1 ? (
+        <fieldset className="grid gap-2">
+          <legend className="mb-1 text-base font-semibold text-strong">Which should we prepare first?</legend>
+          <p className="-mt-1 text-xs text-muted-foreground">It gets most of the next screens. The others are prepared alongside it, or say exactly what they need.</p>
+          <SelectionCards
+            type="single"
+            aria-label="Prepare first"
+            columns={2}
+            value={primary}
+            onValueChange={(id) => update({ priority: id as Priority, secondary: chosen.filter((value) => value !== id) })}
+            options={active.map((id) => ({ value: id, label: OUTCOMES[id].title }))}
+          />
+        </fieldset>
+      ) : null}
+      {aside.length ? (
+        <section className="grid gap-2 rounded-xl bg-muted/40 px-3.5 py-3 text-sm" aria-labelledby="set-aside">
+          <h2 id="set-aside" className="font-medium text-strong">
+            Set aside for later
+          </h2>
+          <ul className="grid gap-1">
+            {aside.map((id) => (
+              <li key={id} className="flex flex-wrap items-center gap-2">
+                <AgentAvatar agent={OUTCOME_AGENT[id]} size="xs" />
+                <span className="min-w-0 flex-1 basis-40 text-strong">{OUTCOMES[id].title}</span>
+                <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" aria-label={`Take it up now: ${OUTCOMES[id].title}`} onClick={() => update({ deferred: form.deferred.filter((value) => outcomeOf(value) !== id) })}>
+                  Take it up now
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">Kept in your setup. Nothing is prepared or bought for these until you take them up.</p>
+        </section>
+      ) : null}
+      {off.length ? (
+        <details className="rounded-xl bg-muted/40 px-3 py-2.5 text-sm">
+          <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-strong">
+            <CircleHelp className="size-4 text-muted-foreground" aria-hidden />
+            Not on a plan you can choose today ({off.length})
+          </summary>
+          <ul className="mt-2 grid gap-1 text-muted-foreground">
+            {off.map((row) => (
+              <li key={row.id}>
+                {OUTCOMES[row.id].title} <span className="text-xs">· {row.words}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {active.length > 1 ? (
+        <div>
+          <Button variant="ghost" size="sm" className="h-auto min-h-11 whitespace-normal py-2 text-left sm:h-auto sm:min-h-8" onClick={onLater}>
+            Start with {primary ? OUTCOMES[primary].title.toLowerCase() : "one"}, set up the rest later
+          </Button>
+        </div>
+      ) : null}
     </>
   );
 }
 
 /**
- * Optional: the first thing the owner wants accomplished, in their own words. Saved with setup and offered back,
- * editable, on Today once they're in; it never starts anything by itself.
+ * Optional: what the Owner wants done first, in their own words, kept as typed. The server reads plain details out of it
+ * (lib/setup/proposal.ts: no model, nothing paid, nothing sent) and each one waits here to be confirmed, with why it is
+ * suggested. Text never sets a price, a policy or how a worker is engaged, and never spends or sends.
  */
-function FirstRequest({ form, update }: { form: Form; update: (patch: Patch) => void }) {
+function RequestBox({ form, update, proposal }: { form: Form; update: (patch: Patch) => void; proposal: Proposal | null | undefined }) {
+  const [used, setUsed] = useState<string[]>([]);
+  const chosen = chosenOutcomes(form);
+  const text = form.firstRequest.trim();
+  // Only a reading of the words as they are now: while the newest ones are being saved, nothing older is offered.
+  const current = proposal && proposal.text === text ? proposal : null;
+  const outcomes = (current?.outcomes ?? []).filter((row) => !used.includes(row.key) && !chosen.includes(row.id));
+  const details = (current?.details ?? []).filter((row) => !used.includes(row.key));
+  const sure = outcomes.filter((row) => !row.optional);
+  const confirm = (agents: ProposedOutcome[], known: ProposedDetail[]) => {
+    let priority = form.priority;
+    const secondary = [...form.secondary];
+    for (const row of agents) {
+      if (row.priority === priority || secondary.includes(row.priority)) continue;
+      if (!priority) priority = row.priority;
+      else secondary.push(row.priority);
+    }
+    const answers: Record<string, Value> = {};
+    const facts: Record<string, Value> = {};
+    for (const row of known) {
+      Object.assign(answers, row.answers ?? {});
+      // A category is added to what's there, never replacing it.
+      for (const [key, value] of Object.entries(row.facts ?? {})) facts[key] = Array.isArray(value) ? [...new Set([...many(form.facts[key]), ...value])] : value;
+    }
+    update({ ...(priority ? { priority } : {}), ...(agents.length ? { secondary } : {}), ...(Object.keys(answers).length ? { answers } : {}), ...(Object.keys(facts).length ? { facts } : {}) });
+    setUsed([...used, ...agents.map((row) => row.key), ...known.map((row) => row.key)]);
+  };
+  const dismiss = (key: string) => setUsed([...used, key]);
   return (
-    <Field label="Anything specific you want done first?" hint="Optional. For example: three weekday cleaners ready in Baltimore within 21 days. You'll see a plan before anything starts.">
-      <TextInput value={form.firstRequest} onChange={(event) => update({ firstRequest: event.target.value })} maxLength={500} />
-    </Field>
+    <div className="grid gap-2">
+      <Field label="Tell us in your own words" hint="Optional. For example: I need more of my estimates to turn into biweekly customers. Nothing starts from this; you confirm each part.">
+        <TextInput value={form.firstRequest} onChange={(event) => update({ firstRequest: event.target.value })} maxLength={500} />
+      </Field>
+      {outcomes.length || details.length || current?.yours.length ? (
+        <section className="grid gap-3 rounded-xl border border-brand-500/30 bg-[#f7f5ff] px-3.5 py-3" aria-label="From what you wrote">
+          <p className="text-xs font-medium text-[#5126c7]" role="status">
+            From what you wrote. Confirm what’s right.
+          </p>
+          {outcomes.length ? (
+            <ul className="grid gap-2">
+              {outcomes.map((row) => (
+                <li key={row.key} className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-xl border border-border bg-white px-3 py-2.5 text-sm">
+                  <AgentAvatar agent={OUTCOME_AGENT[row.id]} size="sm" />
+                  <div className="min-w-0 flex-1 basis-52">
+                    <p className="font-medium text-strong">
+                      {row.agentName} · {row.title}
+                      {row.optional ? <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-2xs font-medium text-muted-foreground">Optional</span> : null}
+                    </p>
+                    <p className="text-muted-foreground">{row.reason.replace(/^Optional: /, "")}</p>
+                    {row.quote ? <p className="text-xs text-muted-foreground">Because you wrote “{row.quote}”.</p> : null}
+                    {row.needs ? <p className="text-xs text-strong">{row.needs}.</p> : null}
+                  </div>
+                  <span className="flex gap-1.5">
+                    <Button variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={() => confirm([row], [])}>
+                      <Plus aria-hidden />
+                      Add<span className="sr-only"> {row.agentName}</span>
+                    </Button>
+                    <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" onClick={() => dismiss(row.key)}>
+                      No thanks<span className="sr-only">, not {row.agentName}</span>
+                    </Button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {details.length ? (
+            <ul className="flex flex-wrap gap-1.5" aria-label="Details to confirm">
+              {details.map((row) => (
+                <li key={row.key}>
+                  <button type="button" onClick={() => confirm([], [row])} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-white px-3.5 text-sm text-strong hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-9">
+                    <Plus className="size-3.5 text-[#6838ef]" aria-hidden />
+                    {row.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {current?.yours.length ? <p className="text-xs text-muted-foreground">Left for you to set yourself: {current.yours.map((item) => item.charAt(0).toLowerCase() + item.slice(1)).join("; ")}.</p> : null}
+          {sure.length + details.length > 1 ? (
+            <div>
+              <Button variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={() => confirm(sure, details)}>
+                Use {sure.length === outcomes.length ? "all" : "these"} {sure.length + details.length}
+                {sure.length === outcomes.length ? "" : ", without the optional one"}
+              </Button>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+    </div>
   );
 }
 
@@ -120,7 +286,7 @@ export function EssentialsStep({ view, form, update }: { view: View; form: Form;
   const fact = (key: FactKey, value: Value) => update({ facts: { [key]: value } });
   return (
     <>
-      <StepHeading id="step-heading" eyebrow="Step 2 · Essentials" title="Confirm a few essentials" lead="Only what every part of your workspace needs. What you've already told us is shown to confirm, not asked again." />
+      <StepHeading id="step-heading" eyebrow="Step 2 · Your company" title="Confirm a few essentials" lead="Only what every part of your workspace needs. What you've already told us is shown to confirm, not asked again." />
       <WebsitePanel facts={view.facts} current={form.facts} onUse={(key, value) => fact(key, value)} onStarted={() => update({ methods: [...new Set([...form.methods, "website"])] })} />
       <div className="grid gap-4 sm:grid-cols-2">
         {editing.name ? (
@@ -155,8 +321,36 @@ export function EssentialsStep({ view, form, update }: { view: View; form: Form;
         <legend className="mb-1 text-sm font-medium text-strong">What kinds of cleaning do you do?</legend>
         <SelectionCards type="multiple" aria-label="What kinds of cleaning do you do?" columns={2} value={many(form.facts["services.categories"])} onValueChange={(next) => fact("services.categories", next)} options={asOptions(CATEGORY_CHOICES)} />
       </fieldset>
+      <HowYouWork form={form} onFact={fact} />
       <Why>These shape the drafts Selestial prepares. They don&apos;t publish, price or send anything.</Why>
     </>
+  );
+}
+
+/** Three quick, optional facts about how the company runs today, asked once and used by every agent. */
+function HowYouWork({ form, onFact }: { form: Form; onFact: (key: FactKey, value: Value) => void }) {
+  const known = [one(form.facts["scale.cleaners"]), ...many(form.facts["workforce.arrangement"]), ...many(form.facts["tools.current"])].filter(Boolean).length;
+  return (
+    <details className="group rounded-2xl border border-border bg-white">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+        How you work today <span className="text-xs font-normal text-muted-foreground">{known ? "Added" : "Optional"}</span>
+        <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+      </summary>
+      <div className="grid gap-5 border-t border-border p-4">
+        <fieldset className="grid gap-2">
+          <legend className="mb-1 text-sm font-medium text-strong">How many people clean for you?</legend>
+          <SelectionCards type="single" aria-label="How many people clean for you?" columns={2} value={one(form.facts["scale.cleaners"]) || null} onValueChange={(next) => onFact("scale.cleaners", next)} options={asOptions(SCALE_CHOICES)} />
+        </fieldset>
+        <fieldset className="grid gap-2">
+          <legend className="mb-1 text-sm font-medium text-strong">Who does the cleaning?</legend>
+          <SelectionCards type="multiple" aria-label="Who does the cleaning?" columns={2} value={many(form.facts["workforce.arrangement"])} onValueChange={(next) => onFact("workforce.arrangement", next)} options={asOptions(WORKFORCE_CHOICES)} />
+        </fieldset>
+        <fieldset className="grid gap-2">
+          <legend className="mb-1 text-sm font-medium text-strong">What do you run the business on today?</legend>
+          <SelectionCards type="multiple" aria-label="What do you run the business on today?" columns={2} value={many(form.facts["tools.current"])} onValueChange={(next) => onFact("tools.current", next)} options={asOptions(TOOL_CHOICES)} />
+        </fieldset>
+      </div>
+    </details>
   );
 }
 
@@ -182,6 +376,8 @@ function KnownValue({ label, value, detail, onChange }: { label: string; value: 
 function QuestionField({ question, form, update }: { question: Question; form: Form; update: (patch: Patch) => void }) {
   const value = question.fact ? form.facts[question.fact] : form.answers[question.id];
   const set = (next: Value) => update(question.fact ? { facts: { [question.fact]: next } } : { answers: { [question.id]: next } });
+  // "Decide later" is an answer, and it says what waits because of it.
+  const waits = question.delays ?? "It’s marked as open and listed with your results.";
   return (
     <fieldset className="grid gap-2">
       <legend className="mb-1 text-base font-semibold text-strong">
@@ -189,17 +385,54 @@ function QuestionField({ question, form, update }: { question: Question; form: F
         {question.optional ? <span className="ml-2 text-xs font-normal text-muted-foreground">Optional</span> : null}
       </legend>
       <p className="-mt-1 text-xs text-muted-foreground">{question.why}</p>
-      {question.kind === "text" ? (
+      {question.kind === "count" ? (
+        <CountField question={question} value={one(value)} onChange={set} />
+      ) : question.kind === "money" ? (
+        <MoneyField question={question} value={one(value)} unit={one(form.answers[question.unitFrom ?? ""])} onChange={set} />
+      ) : question.kind === "text" ? (
         <TextInput aria-label={question.title} value={one(value)} onChange={(event) => set(event.target.value)} placeholder={question.placeholder} maxLength={300} />
       ) : question.kind === "multi" ? (
         <div className="grid gap-2">
           <SelectionCards type="multiple" aria-label={question.title} columns={2} value={many(value).filter((item) => item !== UNSURE)} onValueChange={(next) => set(next)} options={asOptions(question.choices)} />
-          {!question.fact ? <SelectionCard title="I'm not sure" description="We'll mark it as open and come back to it." selected={value === UNSURE} onPress={() => set(UNSURE)} /> : null}
+          {!question.fact ? <SelectionCard title="Decide later" description={waits} selected={value === UNSURE} onPress={() => set(UNSURE)} /> : null}
         </div>
       ) : (
-        <SelectionCards type="single" aria-label={question.title} value={typeof value === "string" ? value : null} onValueChange={(next) => set(next)} options={[...asOptions(question.choices), ...(question.id === "pricing.path" ? [] : [{ value: UNSURE, label: "I'm not sure", description: "We'll mark it as open and come back to it." }])]} />
+        <SelectionCards type="single" aria-label={question.title} value={typeof value === "string" ? value : null} onValueChange={(next) => set(next)} options={[...asOptions(question.choices), ...(question.id === "pricing.path" || question.choices.some((choice) => choice.value === "later") ? [] : [{ value: UNSURE, label: "Decide later", description: waits }])]} />
       )}
     </fieldset>
+  );
+}
+
+/** A whole number with a stepper: large targets, typed or stepped, kept within the question's range. */
+function CountField({ question, value, onChange }: { question: Question; value: string; onChange: (next: string) => void }) {
+  const min = question.min ?? 0;
+  const max = question.max ?? 99;
+  const n = /^\d+$/.test(value) ? Number(value) : null;
+  const step = (by: number) => onChange(String(Math.min(max, Math.max(min, (n ?? (by > 0 ? min : min + 1)) + by))));
+  return (
+    <div className="flex items-center gap-2">
+      <Button variant="outline" size="lg" aria-label={`Fewer: ${question.title}`} disabled={n !== null && n <= min} onClick={() => step(-1)}>
+        −
+      </Button>
+      <TextInput aria-label={question.title} inputMode="numeric" pattern="[0-9]*" className="w-20 text-center" value={value} onChange={(event) => onChange(event.target.value.replace(/[^0-9]/g, "").slice(0, 3))} />
+      <Button variant="outline" size="lg" aria-label={`More: ${question.title}`} disabled={n !== null && n >= max} onClick={() => step(1)}>
+        +
+      </Button>
+      {n === 0 ? <span className="text-xs text-muted-foreground">No opening now: keep applicants ready.</span> : null}
+    </div>
+  );
+}
+
+/** A dollar amount or a percent, by the unit chosen with it. The server checks the range again on save. */
+function MoneyField({ question, value, unit, onChange }: { question: Question; value: string; unit: string; onChange: (next: string) => void }) {
+  if (unit !== "hourly" && unit !== "per_job" && unit !== "share") return <p className="text-xs text-muted-foreground">Choose how the role is paid first.</p>;
+  const share = unit === "share";
+  return (
+    <div className="flex items-center gap-2">
+      {share ? null : <span className="text-sm text-muted-foreground">$</span>}
+      <TextInput aria-label={question.title} inputMode="decimal" className="w-28" value={value} onChange={(event) => onChange(event.target.value.replace(/[^0-9.]/g, "").slice(0, 8))} placeholder={share ? "45" : unit === "hourly" ? "22.50" : "90"} />
+      <span className="text-sm text-muted-foreground">{share ? "% of the job price" : unit === "hourly" ? "an hour" : "per job"}</span>
+    </div>
   );
 }
 
@@ -215,7 +448,7 @@ export function HandoffButton({ href, children, onLeave, variant = "outline" }: 
 
 /**
  * For an Owner who said their records are in other software: the export guide for that platform and the upload,
- * both in Company › Move to Selestial. Optional here; setup goes on without it and the page stays there for later.
+ * both in Settings › Import & Migration. Optional here; setup goes on without it and the page stays there for later.
  */
 function Switching({ onLeave }: { onLeave: (href: string) => void }) {
   return (
@@ -230,7 +463,7 @@ function Switching({ onLeave }: { onLeave: (href: string) => void }) {
           Upload a file
         </HandoffButton>
       </div>
-      <p className="text-xs text-muted-foreground">Not now? Skip it and carry on. It&apos;s under Company › Move to Selestial whenever you&apos;re ready.</p>
+      <p className="text-xs text-muted-foreground">Not now? Skip it and carry on. It&apos;s under Settings › Import & Migration whenever you&apos;re ready.</p>
     </div>
   );
 }
@@ -306,17 +539,19 @@ function ContextQuestions({ view, form, update, records, onLeave, outcome }: { v
   const known: Known = { answers: form.answers, facts: form.facts, records };
   const rows = contextFor(outcome, known);
   // What was open on arrival stays on screen while the owner answers it; only what was already known is set aside.
-  const [openOnArrival] = useState(() => new Set(rows.filter((row) => row.answeredBy === null).map((row) => row.question.id)));
-  const asked = rows.filter((row) => row.answeredBy === null || openOnArrival.has(row.question.id));
-  const set = rows.filter((row) => !asked.includes(row));
+  const { asked, settled: set, change } = useAsked(rows);
   const path = pricingPath(form.answers);
-  const info = PRIORITY_INFO.find((item) => item.id === outcome)!;
-  const connections = connectionsFor(outcome);
+  const secondary = activeSecondary({ priority: outcome, secondary: form.secondary, deferred: form.deferred });
+  // The other chosen outcomes' questions, each once (a question two agents share is asked under the first), in short
+  // groups that say why and how much is still open. None of them holds up Continue.
+  const groups = contextGroups(outcome, secondary, known)
+    .slice(1)
+    .filter((group) => group.rows.length > 0);
   // For Dispatch and Retention the records matter most, so what they can see comes before the questions.
   const questionFields = asked.map((row) => <QuestionField key={row.question.id} question={row.question} form={form} update={update} />);
   return (
     <>
-      <StepHeading id="step-heading" eyebrow={`Step 3 · ${info.title}`} title="Add what makes your first result useful" lead="Only what changes what Selestial prepares. Everything else can wait." />
+      <StepHeading id="step-heading" eyebrow="Step 3 · How it should work" title="Add what makes your first result useful" lead="Only what changes what Selestial prepares. Everything else can wait." />
       {outcome !== "dispatch" && outcome !== "retention" ? questionFields : null}
 
       {["pricing", "sales", "booking"].includes(outcome) && path === "existing" && records.activeServices === 0 ? <FirstService prepared={view.prepared.service} /> : null}
@@ -418,46 +653,104 @@ function ContextQuestions({ view, form, update, records, onLeave, outcome }: { v
         </section>
       ) : null}
 
-      {connections.length ? (
-        <details className="group rounded-2xl border border-border bg-white">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
-            Connections that help (optional)
-            <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
-          </summary>
-          <ul className="grid gap-2 border-t border-border p-3 sm:grid-cols-2">
-            {connections.map((connection) => (
-              <li key={connection.id} className="grid gap-1 rounded-xl border border-border px-3.5 py-3 text-sm">
-                <span className="font-medium text-strong">{connection.title}</span>
-                <span className="text-muted-foreground">{connection.does}</span>
-                <span>
-                  <HandoffButton href={connection.href} onLeave={onLeave} variant="ghost">
-                    Set up
-                  </HandoffButton>
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="px-4 pb-3 text-xs text-muted-foreground">None is required. If a connection fails, you can come back and continue without it.</p>
-        </details>
-      ) : null}
+      {groups.map((group) => (
+        <OtherOutcome key={group.outcome} outcome={group.outcome} open={group.open} rows={group.rows} form={form} update={update} />
+      ))}
+
+      <Connections priority={outcome} secondary={secondary} onLeave={onLeave} />
 
       {set.length ? (
-        <details className="rounded-xl bg-muted/40 px-3 py-2.5 text-sm">
-          <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-strong">
-            <CircleHelp className="size-4 text-muted-foreground" aria-hidden />
-            Not asked: already known ({set.length})
+        <details className="rounded-xl bg-muted/40 px-3 py-2.5 text-sm" open={!asked.length || undefined}>
+          <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+            <Check className="size-4 text-success-foreground" aria-hidden />
+            Already answered ({set.length}). Change any of them here
           </summary>
-          <ul className="mt-2 grid gap-1 text-muted-foreground">
-            {set.map((row) => (
-              <li key={row.question.id}>
-                {row.question.title} <span className="text-xs">· {row.answeredBy}</span>
-              </li>
-            ))}
-          </ul>
+          <Answered rows={set} form={form} onChange={change} />
         </details>
       ) : null}
       {!asked.length && outcome !== "dispatch" && outcome !== "retention" ? <Why>Nothing else to ask: what you already gave covers it.</Why> : null}
     </>
+  );
+}
+
+type Asked = ReturnType<typeof contextFor>;
+
+/**
+ * Which questions are on screen: everything open on arrival, for as long as the screen is, so answering one never makes
+ * it vanish; and any answered one the owner opens again to change.
+ */
+function useAsked(rows: Asked) {
+  const [shown, setShown] = useState(() => new Set(rows.filter((row) => row.answeredBy === null).map((row) => row.question.id)));
+  const asked = rows.filter((row) => row.answeredBy === null || shown.has(row.question.id));
+  return { asked, settled: rows.filter((row) => !asked.includes(row)), change: (id: string) => setShown((current) => new Set([...current, id])) };
+}
+
+/** What a question was answered with, in the words of its own choices. */
+function answerWords(question: Question, form: Form): string | null {
+  const value = question.fact ? form.facts[question.fact] : form.answers[question.id];
+  if (value === undefined || value === "" || (Array.isArray(value) && !value.length)) return null;
+  const label = (item: string) => (item === UNSURE ? "To decide later" : (question.choices.find((choice) => choice.value === item)?.label ?? item));
+  return Array.isArray(value) ? value.map(label).join(", ") : label(value);
+}
+
+/** The questions already answered, each with its answer and a way to change it here. One a record settles names the record instead. */
+function Answered({ rows, form, onChange }: { rows: Asked; form: Form; onChange: (id: string) => void }) {
+  return (
+    <ul className="mt-2 grid gap-1.5 text-sm">
+      {rows.map((row) => {
+        const words = answerWords(row.question, form);
+        return (
+          <li key={row.question.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="min-w-0 flex-1 basis-52">
+              <span className="block text-muted-foreground">{row.question.title}</span>
+              <span className="block text-strong">{words ?? row.answeredBy}</span>
+            </span>
+            {words ? (
+              <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" aria-label={`Change: ${row.question.title}`} onClick={() => onChange(row.question.id)}>
+                <PenLine aria-hidden className="size-3.5" />
+                Change
+              </Button>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** One other chosen outcome's questions, collapsed, with why they're asked and how many are still open. */
+function OtherOutcome({ outcome, open, rows, form, update }: { outcome: Priority; open: number; rows: ReturnType<typeof contextFor>; form: Form; update: (patch: Patch) => void }) {
+  const info = OUTCOMES[outcomeOf(outcome)];
+  const { asked, settled, change } = useAsked(rows);
+  const later = rows.filter((row) => row.answeredBy === null && row.question.optional);
+  return (
+    <details className="group rounded-2xl border border-border bg-white">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+        <AgentAvatar agent={OUTCOME_AGENT[outcomeOf(outcome)]} size="xs" />
+        {info.title}
+        <span className="text-xs font-normal text-muted-foreground">{open ? `${open} ${open === 1 ? "decision" : "decisions"} open` : "Nothing open"}</span>
+        <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+      </summary>
+      <div className="grid gap-4 border-t border-border p-4">
+        <Why>These shape what’s prepared for “{info.title}”. Optional now: anything left open is named in your results.</Why>
+        {asked.map((row) => (
+          <QuestionField key={row.question.id} question={row.question} form={form} update={update} />
+        ))}
+        {settled.length ? <Answered rows={settled} form={form} onChange={change} /> : null}
+        {later.length ? (
+          <div>
+            <Button variant="ghost" size="sm" onClick={() => update({ answers: Object.fromEntries(later.map((row) => [row.question.id, UNSURE])) })}>
+              Decide these later
+            </Button>
+            <ul className="mt-1 grid gap-0.5 text-xs text-muted-foreground">
+              {[...new Set(later.map((row) => row.question.delays ?? `${row.question.title} stays open and is listed with your results.`))].map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+    </details>
   );
 }
 
@@ -466,6 +759,8 @@ export function contextNeeded(outcome: Priority | null, form: Form, records: Kno
   if (!outcome || !records) return true;
   const known: Known = { answers: form.answers, facts: form.facts, records };
   if (contextFor(outcome, known).some((row) => row.answeredBy === null)) return true;
+  // Another chosen outcome with something open shows the step too (its group is optional, never blocking).
+  if (contextGroups(outcome, activeSecondary({ priority: outcome, secondary: form.secondary, deferred: form.deferred }), known).some((group) => !group.primary && group.open > 0)) return true;
   if (outcome === "dispatch" && (records.upcomingJobs === 0 || records.readyCleaners === 0)) return true;
   if (outcome === "retention" && records.customers === 0) return true;
   const path = pricingPath(form.answers);
@@ -478,84 +773,5 @@ export function contextBlocked(outcome: Priority | null, form: Form, records: Kn
   if (!outcome || !records) return null;
   const known: Known = { answers: form.answers, facts: form.facts, records };
   const open = contextFor(outcome, known).filter((row) => row.answeredBy === null && !row.question.optional);
-  return open.length ? `Answer “${open[0].question.title}”, or choose “I'm not sure”.` : null;
+  return open.length ? `Answer “${open[0].question.title}”, or choose “Decide later”.` : null;
 }
-
-// ── 4. Build ────────────────────────────────────────────────────────────────────────────────────────
-
-const AGENT_FOR: Record<Priority, AgentId | null> = { sales: "sales", dispatch: "dispatch", recruiter: "recruiter", retention: "retention", pricing: "sales", booking: "sales" };
-
-function Permissions({ outcome }: { outcome: Priority }) {
-  const { companyId } = useCompany();
-  const permissions = useQuery(api.permissions.list, { companyId });
-  const agent = AGENT_FOR[outcome];
-  const actions = (permissions?.actions ?? []).filter((action) => action.agent === agent) as (Action & { agent: string })[];
-  return (
-    <section className="grid gap-2 rounded-2xl border border-border bg-white p-4" aria-labelledby="control-heading">
-      <h2 id="control-heading" className="flex items-center gap-2 text-sm font-semibold text-strong">
-        <ShieldCheck className="size-4 text-[#6838ef]" aria-hidden />
-        Your agents can prepare work now. You stay in control of what gets published, sent, or spent.
-      </h2>
-      <ul className="grid gap-1 text-sm text-muted-foreground">
-        <li>
-          <span className="font-medium text-strong">Prepared for you:</span> drafts, previews and reviews inside your workspace. Nobody outside sees them.
-        </li>
-        <li>
-          <span className="font-medium text-strong">Needs your approval:</span> publishing a service, booking form or role, prices, agreement terms, and anything that costs money.
-        </li>
-        <li>
-          <span className="font-medium text-strong">Sent only with your permission:</span> messages to customers, applicants or cleaners follow the settings below and are checked again when they go.
-        </li>
-      </ul>
-      {actions.length ? (
-        <details className="group rounded-xl border border-border">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
-            What {actions[0] ? (agent ? agent.charAt(0).toUpperCase() + agent.slice(1) : "") : ""} may do on its own
-            <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
-          </summary>
-          <div className="border-t border-border px-3 py-2">
-            <p className="text-xs text-muted-foreground">These are your current settings. Building your workspace changes none of them.</p>
-            <ul className="divide-y divide-border">
-              {actions.map((action) => (
-                <PermissionRow key={action.key} action={action} canEdit />
-              ))}
-            </ul>
-          </div>
-        </details>
-      ) : null}
-    </section>
-  );
-}
-
-type Preview = Extract<NonNullable<FunctionReturnType<typeof api.setup.buildStatus>>, { started: false }>;
-
-const KIND_WORDS: Record<string, string> = { services: "Service drafts", booking: "Booking form preview", agreements: "Agreement drafts", standards: "Job standards" };
-
-export function BuildStep({ preview, outcome }: { preview: Preview | null | undefined; outcome: Priority }) {
-  if (!preview) return <Skeleton className="h-48 rounded-2xl" />;
-  const items = [...preview.configure.map((kind) => ({ key: kind, agent: "sales" as AgentId, title: KIND_WORDS[kind] ?? kind, note: null as string | null })), ...preview.tasks.map((task) => ({ key: task.template, agent: task.agent as AgentId, title: task.title, note: task.startsBlocked ? task.blocker : null }))];
-  return (
-    <>
-      <StepHeading id="step-heading" eyebrow="Step 4 · Build" title="Build my workspace" lead={preview.sentence} />
-      <section className="grid gap-2" aria-labelledby="will-prepare">
-        <h2 id="will-prepare" className="text-xs font-semibold text-muted-foreground">
-          What will be prepared
-        </h2>
-        <ul className="grid gap-2">
-          {items.map((item) => (
-            <li key={item.key} className={cn("flex items-start gap-3 rounded-xl border border-border bg-white px-3.5 py-3 text-sm")}>
-              <AgentAvatar agent={item.agent} size="xs" />
-              <span className="min-w-0">
-                <span className="block font-medium text-strong">{item.title}</span>
-                {item.note ? <span className="block text-xs text-muted-foreground">Will wait: {item.note}</span> : null}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <Permissions outcome={outcome} />
-      <Why>It runs in the background: you can leave, and it keeps going. Pressing it again, or refreshing, never makes a second copy of anything.</Why>
-    </>
-  );
-}
-

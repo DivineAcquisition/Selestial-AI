@@ -10,6 +10,7 @@ import { Plus, Settings } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FINANCE_PATH, FINANCE_TABS, PERIODS, type FinanceTab, type PeriodId } from "@/lib/app/finance";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -139,7 +140,7 @@ function Finance() {
 function Tabs({ active, onPick }: { active: FinanceTab; onPick: (tab: FinanceTab) => void }) {
   return (
     <nav aria-label="Revenue sections" className="overflow-x-auto overscroll-x-contain [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)] [&::-webkit-scrollbar]:hidden">
-      <div className="inline-flex min-w-full gap-1 rounded-xl border border-border bg-muted/60 p-1 sm:min-w-0">
+      <div className={cn(trayGroup, "max-w-none flex-nowrap min-w-full sm:min-w-0")}>
         {FINANCE_TABS.map((tab) =>
           tab.built ? (
             <button
@@ -148,14 +149,14 @@ function Tabs({ active, onPick }: { active: FinanceTab; onPick: (tab: FinanceTab
               aria-current={active === tab.id ? "page" : undefined}
               onClick={() => onPick(tab.id)}
               className={cn(
-                "inline-flex h-9 shrink-0 items-center rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-500",
-                active === tab.id ? "bg-card text-strong shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-strong",
+                "inline-flex h-9 shrink-0 items-center rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-500",
+                active === tab.id ? trayOn : "text-muted-foreground hover:text-strong",
               )}
             >
               {tab.label}
             </button>
           ) : (
-            <span key={tab.id} title="Not built yet" className="inline-flex h-9 shrink-0 cursor-not-allowed items-center gap-1.5 rounded-lg px-3 text-sm whitespace-nowrap text-muted-foreground/60">
+            <span key={tab.id} title="Not built yet" className="inline-flex h-9 shrink-0 cursor-not-allowed items-center gap-1.5 rounded-lg px-3 text-sm whitespace-nowrap text-fg-tertiary">
               {tab.label}
               <span className="rounded border border-border px-1 text-xs font-medium">Soon</span>
             </span>

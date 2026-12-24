@@ -1,17 +1,18 @@
-/** The confirmed-booking conversion (src/lib/campaign/analytics.ts): once per booking, never without the Pixel. */
+/** Campaign measurement (src/lib/campaign/analytics.ts): a confirmed booking counts once and never without the Pixel, and clicks say how much of the video was watched. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resetPixelForTests } from "@/lib/meta/pixel";
 
-import { trackConfirmedBooking } from "./analytics";
+import { trackBookingClick, trackCalendarEngaged, trackConfirmedBooking, trackVideoWatched } from "./analytics";
 
-type Win = { fbq?: (...args: unknown[]) => void; localStorage?: Storage };
+type Win = { fbq?: (...args: unknown[]) => void; va?: (...args: unknown[]) => void; localStorage?: Storage };
 const store = new Map<string, string>();
 (globalThis as unknown as { window: unknown }).window = globalThis;
 (globalThis as unknown as Win).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } as Storage;
 
 afterEach(() => {
   delete (globalThis as unknown as Win).fbq;
+  delete (globalThis as unknown as Win).va;
   store.clear();
   resetPixelForTests();
 });
@@ -38,5 +39,31 @@ describe("a confirmed booking", () => {
   it("ignores anything that isn't an opaque reference", () => {
     (globalThis as unknown as Win).fbq = vi.fn();
     expect(trackConfirmedBooking({ ref: "pat@example.com", provider: "ghl" })).toBe(false);
+  });
+});
+
+describe("watch time", () => {
+  it("goes with each booking click and the first move into the calendar", () => {
+    const va = vi.fn();
+    (globalThis as unknown as Win).va = va;
+    (globalThis as unknown as { location: unknown }).location = { pathname: "/ai-team" };
+    trackBookingClick("header");
+    trackVideoWatched("started");
+    trackBookingClick("hero");
+    trackVideoWatched(25);
+    trackVideoWatched(50);
+    trackVideoWatched("started"); // a replay never lowers it
+    trackBookingClick("sticky");
+    trackCalendarEngaged("cal");
+    expect(va.mock.calls.map(([, event]) => event)).toEqual([
+      { name: "ai_team_cta_clicked", data: { position: "header", watched: "none" } },
+      { name: "ai_team_video_started", data: { video: "film" } },
+      { name: "ai_team_cta_clicked", data: { position: "hero", watched: "started" } },
+      { name: "ai_team_video_progress", data: { video: "film", percent: "25" } },
+      { name: "ai_team_video_progress", data: { video: "film", percent: "50" } },
+      { name: "ai_team_video_started", data: { video: "film" } },
+      { name: "ai_team_cta_clicked", data: { position: "sticky", watched: "50" } },
+      { name: "calendar_engaged", data: { provider: "cal", watched: "50" } },
+    ]);
   });
 });

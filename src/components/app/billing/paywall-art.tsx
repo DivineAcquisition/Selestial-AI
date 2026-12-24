@@ -21,7 +21,7 @@ export const ART_OF: Record<string, string> = {
 };
 
 /** A four-point star, as in the ads' sparkles. */
-function Star({ className }: { className?: string }) {
+export function Star({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden className={cn("absolute", className)}>
       <path
@@ -33,20 +33,20 @@ function Star({ className }: { className?: string }) {
 }
 
 /** A few stars, large to small, sparse: the aura does the work. */
-const STARS = [
+export const STARS = [
   "left-[58%] top-[30%] size-12 text-white drop-shadow-[0_0_18px_rgba(255,255,255,0.75)] sm:size-14",
   "left-[38%] top-[56%] size-5 text-white/90 drop-shadow-[0_0_10px_rgba(255,255,255,0.6)]",
   "left-[74%] top-[62%] size-3 text-white/80",
   "left-[24%] top-[24%] size-2.5 text-white/70",
 ];
 
-const AURA_LIGHT =
+export const AURA_LIGHT =
   "radial-gradient(45% 70% at 8% 20%,#5B2FE0 0%,rgba(91,47,224,.7) 35%,transparent 75%),radial-gradient(45% 60% at 92% 15%,#EFE9FF 0%,rgba(230,221,255,.85) 40%,transparent 80%),radial-gradient(60% 60% at 45% 95%,#241668 0%,rgba(36,22,104,.6) 50%,transparent 85%),linear-gradient(135deg,#8C66FF,#C9B6FF 55%,#E6DDFF)";
-const AURA_DARK =
+export const AURA_DARK =
   "radial-gradient(38% 55% at 56% 32%,rgba(76,52,214,.95) 0%,rgba(52,34,160,.6) 45%,transparent 78%),radial-gradient(22% 60% at 104% 22%,#D6C9FF 0%,rgba(168,140,255,.75) 40%,transparent 85%),radial-gradient(30% 40% at 100% 100%,rgba(110,72,240,.55) 0%,transparent 80%),linear-gradient(90deg,#06051A 0%,#0C0A2A 45%,#120E3A 100%)";
 
 /** The ads' aura: drawn large, blurred, inside a clipped box. */
-function Aura({
+export function Aura({
   className,
   children,
 }: {
@@ -111,7 +111,7 @@ export function PaywallArt({
         // In a dialog the panel sits flat on the dialog's own surface; on a page it is its own card.
         compact
           ? "grid"
-          : "grid gap-4 rounded-2xl bg-gradient-to-b from-[#FCFBFF] to-[#F7F5FC] p-3 text-[#100D1C] ring-1 ring-[#7B57FA]/15 md:grid-cols-[1.05fr_0.95fr] dark:from-[#0C0A1E] dark:to-[#0A0918] dark:text-white dark:ring-white/10",
+          : "grid gap-4 rounded-2xl bg-gradient-to-b from-[#FCFBFF] to-[#F7F5FC] p-3 text-[#100D1C] [clip-path:inset(0_round_1rem)] ring-1 ring-[#7B57FA]/15 md:grid-cols-[1.05fr_0.95fr] dark:from-[#0C0A1E] dark:to-[#0A0918] dark:text-white dark:ring-white/10",
       )}
     >
       {compact ? art : null}
@@ -161,3 +161,25 @@ export function PaywallArt({
     </div>
   );
 }
+
+/**
+ * A slim strip in the ads' dark aura with a few stars, for plan moments that sit inside a page: credits running low,
+ * the early-user price, an upgrade that just went through, the Recruiter plan's scope. Always dark, so white text
+ * reads the same in both themes.
+ */
+export function AuraStrip({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div {...rest} className={cn("relative isolate overflow-hidden rounded-2xl text-white ring-1 ring-white/10", className)}>
+      <div aria-hidden className="absolute -inset-[30%] -z-10 blur-[24px]" style={{ background: AURA_DARK }} />
+      {/* The stars keep to the strip's right margin (callers leave pr-12), clear of its words and button. */}
+      <Star className="top-2.5 right-3 size-4 text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]" />
+      <Star className="right-5 bottom-3 size-2 text-white/80" />
+      <Star className="top-1/2 right-8 size-1.5 text-white/60" />
+      <div className="relative">{children}</div>
+    </div>
+  );
+}
+
+/** The button that sits on an aura strip: white, so it reads on the dark aura. */
+export const AURA_BUTTON =
+  "inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-white px-3.5 text-sm font-semibold text-[#2A1C78] shadow-sm hover:bg-[#F3EFFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";

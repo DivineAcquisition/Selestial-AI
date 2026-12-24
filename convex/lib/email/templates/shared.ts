@@ -23,11 +23,16 @@ export type AgentId = keyof typeof AGENT_FACES;
  * Image addresses for an email, from the app's own address. Email needs absolute addresses and PNG
  * (Outlook doesn't show WebP). With no address, the images are left out and the text still reads.
  */
+/** The spot illustrations exported for email (public/email/art). */
+export type EmailArt = "all-clear" | "knowledge" | "pricing" | "standard" | "connect" | "messages" | "chart" | "calendar" | "applicant" | "launch" | "gift";
+
 export function emailAssets(origin: string | null | undefined) {
   const base = webAddress(origin)?.replace(/\/+$/, "") ?? null;
   return {
     mark: base ? `${base}/email/selestial-mark.png` : null,
     agent: (agent: AgentId) => (base ? `${base}/email/agents/${AGENT_FACES[agent].image}.png` : null),
+    /** A spot illustration, exported as PNG from components/brand/illustrations.tsx. */
+    art: (name: EmailArt) => (base ? `${base}/email/art/${name}.png` : null),
   };
 }
 
@@ -98,11 +103,13 @@ export const ROLE_WORDS = { owner: "the Owner", manager: "a Manager", office: "a
 export type MemberRole = keyof typeof ROLE_WORDS;
 
 /** The footer of a notification to a member: why they got it and where to change it. */
-export function memberFooter(input: { origin?: string | null; companyName: string; role: MemberRole; because?: string; essential?: boolean; unsubscribeUrl?: string | null }): Footer {
+export function memberFooter(input: { origin?: string | null; companyName: string; role: MemberRole; because?: string; /** The whole sentence, for a reason that isn't about the person's role. Not used on essential notices. Named apart from the templates' own `reason`, which some pass along. */ footerReason?: string; essential?: boolean; unsubscribeUrl?: string | null }): Footer {
   const company = oneLine(input.companyName);
   const reason = input.essential
     ? `You're getting this because you're ${ROLE_WORDS[input.role]} of ${company}. Security and account notices are always sent.`
-    : `You're getting this because you're ${ROLE_WORDS[input.role]} of ${company}${input.because ? ` and ${input.because}` : ""}.`;
+    : input.footerReason
+      ? oneLine(input.footerReason)
+      : `You're getting this because you're ${ROLE_WORDS[input.role]} of ${company}${input.because ? ` and ${input.because}` : ""}.`;
   // Security and account notices never carry an unsubscribe link, whatever is passed.
   return { reason, preferencesUrl: appLink(input.origin, "/app/settings/notifications"), unsubscribeUrl: input.essential ? null : (input.unsubscribeUrl ?? null) };
 }

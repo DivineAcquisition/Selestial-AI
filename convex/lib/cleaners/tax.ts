@@ -69,8 +69,12 @@ function fromBase64(value: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-async function key(): Promise<CryptoKey | null> {
-  const raw = process.env.TAX_ID_KEY?.trim();
+/**
+ * `TAX_ID_KEY` seals and opens. `TAX_ID_KEY_PREVIOUS`, set only while the key is being replaced, opens what the key before
+ * it sealed and never seals anything (docs/operations/12-tax-key.md).
+ */
+async function key(name: "TAX_ID_KEY" | "TAX_ID_KEY_PREVIOUS" = "TAX_ID_KEY"): Promise<CryptoKey | null> {
+  const raw = process.env[name]?.trim();
   if (!raw) return null;
   let bytes: Uint8Array<ArrayBuffer>;
   try {
@@ -95,14 +99,18 @@ export async function sealTin(value: string, boundTo: string): Promise<string | 
 }
 
 export async function unsealTin(sealed: string, boundTo: string): Promise<string | null> {
-  const k = await key();
   const [iv, data] = sealed.split(".");
-  if (!k || !iv || !data) return null;
-  try {
-    return decoder.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64(iv), additionalData: encoder.encode(`tax:${boundTo}`) }, k, fromBase64(data)));
-  } catch {
-    return null;
+  if (!iv || !data) return null;
+  for (const name of ["TAX_ID_KEY", "TAX_ID_KEY_PREVIOUS"] as const) {
+    const k = await key(name);
+    if (!k) continue;
+    try {
+      return decoder.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64(iv), additionalData: encoder.encode(`tax:${boundTo}`) }, k, fromBase64(data)));
+    } catch {
+      // Not sealed with this key, or not this worker's: the next key, or nothing.
+    }
   }
+  return null;
 }
 
 // ── The document ─────────────────────────────────────────────────────────────────────────────────

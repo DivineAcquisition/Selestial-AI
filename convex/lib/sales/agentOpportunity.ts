@@ -21,7 +21,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { notFound, userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
-import { quiet } from "./actions";
+import { quiet } from "./quiet";
 import { enqueueRun } from "./runs";
 import { OPEN_STAGES, type Fact, type LostReason, type NextAction, type NextBy, type ServiceKind, type Stage } from "./agentSchema";
 import type { Milestone, Segment } from "./schema";

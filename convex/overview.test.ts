@@ -102,7 +102,7 @@ describe("the Overview", () => {
     const covered = await as.query(api.overview.today, s.at(TUESDAY_MORNING));
     expect(covered.briefing.map((row) => [row.certainty, row.text])).toEqual([
       ["confirmed", "Today's one visit has every cleaner it needs, accepted."],
-      ["confirmed", "Nothing is waiting on your decision."],
+      ["confirmed", "No approvals are waiting for you."],
     ]);
     expect(covered.indicators.coverage).toEqual({ needing: 1, accepted: 1, awaiting: 0, partly: 0, uncovered: 0 });
     expect(covered.lastChangeAt).not.toBeNull();
@@ -169,8 +169,8 @@ describe("the Overview", () => {
     expect(measure("completed_visits")).toMatchObject({ state: "measured", value: 1, previous: 0 });
     expect(measure("completed_revenue")).toMatchObject({ state: "measured", kind: "cents", value: 16000, limitation: null });
     expect(measure("coverage_gaps")).toMatchObject({ value: 0 });
-    // The Sales agent counts bookings from its own record: none here, out of no inquiries. It is a count, never a guess.
-    expect(measure("conversion")).toMatchObject({ state: "measured", value: 0, previous: 0 });
+    // Conversion is a rate, booked out of eligible inquiries. With no inquiries there is no denominator: no value (shown as a dash), never 0%.
+    expect(measure("conversion")).toMatchObject({ state: "measured", kind: "rate", value: null, numerator: 0, denominator: 0, previous: null });
     expect(measure("cash")).toMatchObject({ state: "not_set_up", value: null });
     // Counted from Retention's own records: no plan is running and no recovery case is open here.
     expect(measure("recurring")).toMatchObject({ state: "measured", value: 0 });

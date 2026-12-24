@@ -98,6 +98,8 @@ describe("Grok research: end to end", () => {
     status = 200;
     process.env.GROK_RESEARCH = "on";
     process.env.XAI_API_KEY = "xai-test-key";
+    // Automatic agent runs need a model provider; the scripted stand-in keeps this off the network.
+    process.env.AGENT_LLM_PROVIDER = "mock";
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       const url = String(input);
       if (!url.startsWith("https://api.grok.com/v1/responses")) throw new Error(`Unexpected network call to ${url}`);
@@ -110,6 +112,7 @@ describe("Grok research: end to end", () => {
     vi.unstubAllGlobals();
     delete process.env.GROK_RESEARCH;
     delete process.env.XAI_API_KEY;
+    delete process.env.AGENT_LLM_PROVIDER;
   });
 
   async function prospectorRun() {

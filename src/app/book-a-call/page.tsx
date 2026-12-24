@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 
 export const revalidate = 300;
 
-/** Book a call: a short call with Selestial, booked straight from the iClosed calendar on the page. */
+/** Book a call: a short call with Selestial, booked straight from the Cal.com calendar on the page. */
 export default async function BookCallPage() {
   const trust = await loadPublicTrust();
   return (

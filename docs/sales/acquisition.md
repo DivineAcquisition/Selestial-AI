@@ -9,22 +9,59 @@ verified association with the Selestial account they bought.
 | System | Owns |
 | --- | --- |
 | Selestial / Convex | Prospect records (`prospects`), appointments (`prospectAppointments`), activity, notes, tasks, qualification and score, attribution, consent, provider ids, sync and automation state, the call brief, account association, onboarding intake. |
-| iClosed | Scheduling and qualification on the access host's `/ai-team` campaign. Read with the server-side API key. |
-| GoHighLevel | The acquisition pipeline and sales follow-up; the main site's calendar on www `/book-a-call` (`HKdn400WQeg3Kxa7oSfW`). |
+| Cal.com | Every new call, on the access host's `/ai-team` and www `/book-a-call`, since December 9, 2026: booking, confirmation and reminders. Its signed webhook is the only source of a booking. |
+| iClosed | Calls booked before that. Still read, never migrated. |
+| GoHighLevel | The acquisition pipeline and sales follow-up; calls booked on its calendar before December 2026 (`HKdn400WQeg3Kxa7oSfW`), still accepted. |
 | Autumn / Stripe | Subscription and payment status. The only source of "Customer — Paid". |
 
 Code: `convex/lib/prospects/*` (rules), `convex/prospects.ts` (ingestion, sweeps, billing hook),
 `convex/iclosedSync.ts`, `convex/prospectSync.ts` (GHL outbox), `convex/acquisitionWorkspace.ts` (staff),
 `convex/prospectBrief.ts`, `convex/acquisitionIntake.ts`, `src/components/staff/acquisition/*`,
 `src/components/app/intake/review.tsx`. The public pages, the iClosed webhook, the fit scoring and the pre-call page are
-main's /ai-team campaign (`docs/marketing/ai-team-campaign.md`); this pipeline plugs into them.
+main's /ai-team campaign (`docs/marketing/ai-team-campaign.md`); this pipeline plugs into them. Who sends each message:
+`docs/sales/message-ownership.md`.
 
 ## Pages and calendars (main's design)
 
-- The landing page is main's `/ai-team` (access.selestial.io), with its own VSL slot and the iClosed calendar; the main
-  site keeps its GHL calendar at www `/book-a-call`. Every booking lands on the one pre-call page, www `/demo/confirmed`.
-- **There is no scheduled calendar switch** (removed on main on December 2, 2026): access stays on iClosed, www stays
-  on GHL. Both calendars feed the same prospect records and the same GHL pipeline.
+- The landing page is main's `/ai-team` (access.selestial.io), with its own VSL slot; the main site has www
+  `/book-a-call`. Both show the Cal.com calendar. Every booking lands on the one pre-call page, www `/demo/confirmed`.
+- Every calendar, past or present, feeds the same prospect records and the same GHL pipeline.
+
+## Cal.com
+
+`/webhooks/cal` checks the signature with `CAL_WEBHOOK_SECRET`, records the booking (`demoBookings`) and, in the same
+transaction, files it (`convex/lib/prospects/cal.ts`):
+
+- **One person.** The prospect the booking's run already belongs to, else the one with the attendee's email, else a new
+  one. A merged record leads to the one that survived.
+- **One opportunity.** A reschedule is a new Cal.com id: the old appointment closes and the new one opens in one step, so
+  the stage goes to Call Rescheduled and never through Call Cancelled. Repeats, late and out-of-order deliveries end in
+  the same place. A paying customer never moves back.
+- **Waits for a person**, in Settings › Bookings: a booking with no email, or a moved one that names someone else (it stays
+  with the first person). A booking the host hasn't approved isn't a booked call yet.
+- **Not every event is a sale.** With `DEMO_CAL_EVENT_TYPE_IDS` and `DEMO_CAL_ORGANIZERS` set, other event types and hosts
+  are recorded and never filed. With neither set, every booking counts, so a lead is never dropped for a missing setting.
+- **Attribution.** The embed passes the campaign as `metadata[utm_…]`, the only form Cal.com's webhook returns, so it is
+  kept when the visitor closes the tab early. The confirmation page's own visits add to it; the earliest is the first touch.
+- **Attendance** is said once, by the host, in Setup or in Growth, and both show it. A host's own absence is never the
+  prospect's no-show, and the clock decides nothing.
+
+Until December 23, 2026 the webhook recorded the booking and stopped there: Cal.com calls had no prospect, no appointment
+in Growth and no GoHighLevel opportunity. `convex/calProspects.test.ts` is the regression test.
+
+## Reconciliation
+
+Settings › Bookings compares one window across the calendars, the Setup funnel, the pipeline, GoHighLevel and Meta, and
+gives every difference its reason (`convex/growthReconcile.ts`). Reading changes nothing. An admin may then tick
+bookings to file: at most 25 at a time, quietly (no journey starts, nothing goes to GoHighLevel).
+
+## Ad spend
+
+One reading of both spend tables (`convex/lib/growth/spend.ts`): the Growth ledger, and the older one-figure-a-month from
+Setup only for a month the ledger has no Meta entry for. A disagreement, overlapping entries, or hand-entered beside
+Meta's own is flagged, never averaged. Days are UTC; currencies are never added together; missing is "not entered", never
+zero. CAC is ad spend over new paying customers, not a fully loaded cost. Nothing reads spend from Meta yet: every entry
+is typed in.
 
 ## iClosed (verified against developer.iclosed.io on December 2, 2026)
 

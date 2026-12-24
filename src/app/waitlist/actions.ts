@@ -10,6 +10,7 @@ import { submitWaitlist, type SaveWaitlist, type WaitlistState } from "@/lib/pri
 import { checkTurnstile, recordTurnstile } from "@/lib/turnstile/server";
 
 import { api } from "../../../convex/_generated/api";
+import { isControlledTest, type BusinessResult } from "../../../convex/lib/formVerification/words";
 
 /** Saving needs the backend's address and the secret this server shares with it. The secret never leaves the server. */
 function saver(): SaveWaitlist {
@@ -44,11 +45,14 @@ async function visitorKey(): Promise<string> {
  */
 export async function joinWaitlist(_previous: WaitlistState, form: FormData): Promise<WaitlistState> {
   const gate = await checkTurnstile("waitlist", form);
+  // Selestial's own labelled test of the live form is counted apart. The address itself goes nowhere near the count.
+  const sample = isControlledTest(String(form.get("email") ?? "")) ? "test" : "live";
   if (!gate.proceed) {
-    recordTurnstile("waitlist", gate, "not_submitted");
+    recordTurnstile("waitlist", gate, "not_submitted", sample);
     return { status: "error", message: gate.message ?? "", verification: "failed" };
   }
-  const result = await submitWaitlist(form, await visitorKey(), saver());
-  recordTurnstile("waitlist", gate, result.status === "done" ? "saved" : "not_saved");
+  let became: BusinessResult = "not_saved";
+  const result = await submitWaitlist(form, await visitorKey(), saver(), (what) => (became = what));
+  recordTurnstile("waitlist", gate, became, sample);
   return result;
 }

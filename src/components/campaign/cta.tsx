@@ -1,8 +1,8 @@
 "use client";
 
 import { buttonVariants } from "@/components/ui/button-variants";
-import { BOOKING_ANCHOR, CTA } from "@/lib/campaign/ai-team";
-import { trackCampaign } from "@/lib/campaign/analytics";
+import { CALENDAR_ANCHOR, CTA } from "@/lib/campaign/ai-team";
+import { trackBookingClick } from "@/lib/campaign/analytics";
 import { cn } from "@/lib/utils";
 
 const focus = "outline-none focus-visible:ring-2 focus-visible:ring-[#6838ef]/60 focus-visible:ring-offset-2";
@@ -15,15 +15,15 @@ const STYLES = {
 } as const;
 
 /**
- * Moves the visitor to the booking section on this page: no navigation, no new history entry, no address change.
+ * Moves the visitor to the calendar on this page: no navigation, no new history entry, no address change.
  * Focus goes to the calendar's heading so keyboard and screen-reader users land where the page scrolled.
  */
 export function scrollToBooking() {
-  const target = document.getElementById(BOOKING_ANCHOR);
+  const target = document.getElementById(CALENDAR_ANCHOR);
   if (!target) return;
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   target.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
-  const heading = document.getElementById(`${BOOKING_ANCHOR}-calendar-title`);
+  const heading = document.getElementById(`${CALENDAR_ANCHOR}-title`);
   heading?.focus({ preventScroll: true });
 }
 
@@ -34,11 +34,11 @@ export function scrollToBooking() {
 export function BookingCta({ position, variant = "primary", className, onDone }: { position: string; variant?: keyof typeof STYLES; className?: string; onDone?: () => void }) {
   return (
     <a
-      href={`#${BOOKING_ANCHOR}`}
+      href={`#${CALENDAR_ANCHOR}`}
       data-cta-position={position}
       onClick={(event) => {
         event.preventDefault();
-        trackCampaign("ai_team_cta_clicked", { position });
+        trackBookingClick(position);
         scrollToBooking();
         onDone?.();
       }}

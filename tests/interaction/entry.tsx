@@ -2,6 +2,8 @@
  * The interaction harness's page: real screens and dialogs, mounted in a real browser over fixtures, with
  * "convex/react" and "next/*" replaced by the stand-ins in ./mocks (see run.mjs). `?screen=` picks one.
  */
+import { HostedDemo, hostedScreens } from "./hosted-checkout";
+import { checkoutAnswers, CreditCheckoutDemo, noCardFormAnswers } from "./credit-checkout";
 import { prepareWorkspace, WorkspaceDemo } from "./workspaces";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -11,7 +13,6 @@ import { CompanyProvider } from "@/components/app/company";
 import { RecordPaymentDialog, RefundDialog } from "@/components/app/finance/actions";
 import { PaymentsSetup } from "@/components/app/finance/setup";
 import { PricingSetup } from "@/components/app/services/setup";
-import { AllWorkflows } from "@/components/app/workflows/all-workflows";
 import { CoverageSection } from "@/components/app/settings/coverage";
 import { Field } from "@/components/app/form";
 import { MarketingSetupScreen } from "@/components/app/marketing/setup";
@@ -27,6 +28,9 @@ import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbo
 import { Button } from "@/components/ui/button";
 import { CentsField, Disclosure, PhoneInput, StoredNumberField } from "@/components/ui/fields";
 import { LeaveDemo, RecoveryDemo } from "./recovery-demo";
+import { TestingCenterView } from "@/components/staff/testing-center";
+import { prepareSidebar, SidebarDemo } from "./sidebar";
+import { prepareStudio, StudioDemo } from "./studio";
 
 /** A button that asks for a reason the way the real screens do, and shows what came back. */
 function ReasonDemo() {
@@ -135,18 +139,34 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   coverage: () => <CoverageSection />,
   "payments-setup": () => <PaymentsSetup />,
   standards: () => <QualityStandardsScreen />,
-  "all-workflows": () => <AllWorkflows />,
+  workflows: () => <StudioDemo />,
+  sidebar: () => <SidebarDemo />,
+  testing: () => <TestingCenterView />,
   reason: () => <ReasonDemo />,
   modal: () => <ModalDemo />,
   recovery: () => <RecoveryDemo />,
   leave: () => <LeaveDemo />,
+  "credit-checkout": () => <CreditCheckoutDemo />,
+  "credit-checkout-form": () => <CreditCheckoutDemo />,
 };
 
 const screen = new URLSearchParams(window.location.search).get("screen") ?? "sales";
+// The credit checkout reads its own made-up purchase (./credit-checkout.tsx).
+if (screen === "credit-checkout") Object.assign((window as Window & { __answers?: Record<string, unknown> }).__answers ?? {}, checkoutAnswers);
+if (screen === "credit-checkout-form") Object.assign((window as Window & { __answers?: Record<string, unknown> }).__answers ?? {}, noCardFormAnswers);
+if (screen in hostedScreens) Object.assign((window as Window & { __answers?: Record<string, unknown> }).__answers ?? {}, hostedScreens[screen as keyof typeof hostedScreens]);
 const role = (new URLSearchParams(window.location.search).get("role") ?? "owner") as "owner" | "manager" | "office";
-const render = SCREENS[screen];
+const render = screen in hostedScreens ? () => <HostedDemo screen={screen} /> : SCREENS[screen];
 const host = document.getElementById("root");
 if (!host || !render) throw new Error(`No screen called ${screen}`);
+if (screen === "workflows") {
+  document.body.replaceChildren(host);
+  prepareStudio();
+}
+if (screen === "sidebar") {
+  document.body.replaceChildren(host);
+  prepareSidebar();
+}
 if (screen === "workspace") {
   document.body.replaceChildren(host);
   prepareWorkspace();

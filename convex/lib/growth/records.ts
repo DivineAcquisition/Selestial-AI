@@ -264,7 +264,7 @@ export function triggerOfStage(stage: StageKey): TriggerKind | null {
  * Called by lib/prospects/records.ts transition() after a stage change: records the lifecycle event, stops sales
  * journeys that no longer apply, and starts the journeys the new stage triggers.
  */
-export async function onStageChanged(ctx: MutationCtx, prospectId: Id<"prospects">, from: StageKey, to: StageKey, at: number) {
+export async function onStageChanged(ctx: MutationCtx, prospectId: Id<"prospects">, from: StageKey, to: StageKey, at: number, opts: { journeys: boolean } = { journeys: true }) {
   if (to === "customer_paid" || to === "closed_lost") {
     await exitEnrollments(ctx, prospectId, to === "customer_paid" ? "Payment verified: sales journeys stop" : "Opportunity closed", (journey) => !CUSTOMER_TRIGGERS.has(journey.trigger.kind));
     await cancelQueued(ctx, prospectId, to === "customer_paid" ? "Payment verified: sales messages stop" : "Opportunity closed", undefined, { automatedOnly: true });
@@ -281,6 +281,7 @@ export async function onStageChanged(ctx: MutationCtx, prospectId: Id<"prospects
   }
   const kind = to === "customer_paid" ? "payment_verified" : to === "checkout_sent" ? "checkout_initiated" : to === "call_booked" ? "call_booked" : to === "call_cancelled" ? "call_cancelled" : to === "no_show_rebook" ? "call_missed" : to === "decision_pending" ? "call_attended" : to === "closed_lost" ? "closed_lost" : null;
   if (kind) await growthEvent(ctx, { key: `${kind}:${prospectId}:${at}`, kind, phase: kind === "payment_verified" || kind === "closed_lost" ? "outcome" : "execution", prospectId, ref: { table: "prospects", id: prospectId }, words: `Stage: ${to.replace(/_/g, " ")}`, at });
+  if (!opts.journeys) return;
   const trigger = triggerOfStage(to);
   if (trigger) await triggerJourneys(ctx, prospectId, trigger, `${trigger}:${at}`);
   await ctx.scheduler.runAfter(0, internal.growthJourneys.kick, {});

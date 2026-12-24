@@ -20,8 +20,9 @@ import { SANDBOX_NO_NETWORK, sandboxMayReach } from "./sandboxIntegrations";
 type Env = Record<string, string | undefined>;
 
 /**
- * Deployments that may never be the presenter demo, whatever their settings say: the shared
- * work-in-progress backend (docs/foundation/06-deployments.md). Production is refused by name, separately.
+ * Deployments that may never be the presenter demo, whatever their settings say: the shared development
+ * backend (docs/foundation/06-deployments.md), which is the sandbox (docs/environments/02-sandbox.md). The demo
+ * sends nothing and needs a deployment of its own. Production is refused by name, separately.
  */
 export const SHARED_WORK_DEPLOYMENTS: readonly string[] = ["terrific-avocet-835"];
 
@@ -60,8 +61,8 @@ export function presenterEnvironment(env: Env = process.env): PresenterEnvironme
  * providers and a capped live model. Decided like the demo, from the deployment's own name:
  *   SANDBOX=on                          says it is meant to be the sandbox;
  *   SANDBOX_DEPLOYMENT=<its own name>   names the one deployment it may be.
- * Off: neither is set. Production ignores them. Unsafe: set but inconsistent, the shared work-in-progress backend,
- * or demo settings too. An unsafe sandbox answers nobody and reaches no outside service.
+ * Off: neither is set. Production ignores them. Unsafe: set but inconsistent, or demo settings too. The shared
+ * development backend (terrific-avocet-835) is the sandbox, so every session's work is tested there. An unsafe sandbox answers nobody and reaches no outside service.
  * Everything that holds for a backend that is not production holds here too (lib/environment.ts): texts and email
  * only to TEST_RECIPIENTS, no Google writes, no live Stripe or Autumn key.
  */
@@ -78,7 +79,6 @@ export function sandboxEnvironment(env: Env = process.env): SandboxEnvironment {
   const actual = deploymentName(env);
   if (actual === null) return { state: "unsafe", reason: "This backend does not know its own deployment name (CONVEX_CLOUD_URL is not set)." };
   const name = actual.toLowerCase();
-  if (SHARED_WORK_DEPLOYMENTS.includes(name)) return { state: "unsafe", reason: `${name} is the shared work-in-progress backend. The sandbox needs its own deployment.` };
   if (LOCAL.test(actual)) return named === "local" ? { state: "sandbox", deployment: "local" } : { state: "unsafe", reason: `This is a local backend; SANDBOX_DEPLOYMENT must be "local", not "${named}".` };
   if (named !== name) return { state: "unsafe", reason: `SANDBOX_DEPLOYMENT names ${named}, but this deployment is ${name}.` };
   return { state: "sandbox", deployment: name };
@@ -195,7 +195,8 @@ export const DEMO_NO_NETWORK = "Refused: the presenter demo never reaches an out
  * Off the demo it passes every request to the fetch that was there before, unchanged.
  */
 const FIREWALL = Symbol.for("selestial.presenter.firewall");
-type Guarded = typeof fetch & { [FIREWALL]?: true };
+const UNGUARDED = Symbol.for("selestial.presenter.unguarded");
+type Guarded = typeof fetch & { [FIREWALL]?: true; [UNGUARDED]?: typeof fetch };
 
 let installed = false;
 /**
@@ -221,7 +222,21 @@ export function installFirewall(target: { fetch?: typeof fetch } = globalThis): 
     return current(input, init);
   }) as Guarded;
   guarded[FIREWALL] = true;
+  guarded[UNGUARDED] = current;
   target.fetch = guarded;
+}
+
+/**
+ * The fetch for passing a request on to the live backend (forwardIfMoved in lib/builders.ts), and for nothing
+ * else. A backend that used to be live keeps forwarding its old addresses (MOVED_TO) while it is the sandbox, and
+ * even while its settings are unsafe: that traffic is production's, and refusing it would cut production off from
+ * old unsubscribe links and provider webhooks. Only the address movedTo() accepts (a Convex site address, never
+ * this backend's own) is reached this way. The presenter demo forwards nothing: it gets the firewalled fetch.
+ */
+export function forwardingFetch(target: { fetch?: typeof fetch } = globalThis): typeof fetch {
+  const current = target.fetch as Guarded;
+  if (presenterEnvironment().state === "demo") return current;
+  return current[UNGUARDED] ?? current;
 }
 
 /**

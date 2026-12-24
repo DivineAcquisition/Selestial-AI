@@ -1,5 +1,6 @@
 "use client";
 
+import { ApplicantArt } from "@/components/brand/illustrations";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -163,9 +164,9 @@ export function ApplicantsScreen() {
   const detail = (id: Id<"applications">) => <ApplicantDetail applicationId={id} now={now} timezone={timezone} tab={tab} onTab={setTab} onClose={() => setOpen(null)} />;
 
   const layoutToggle = (
-    <div role="radiogroup" aria-label="Show applicants as" className="inline-flex rounded-lg border border-border p-0.5">
+    <div role="radiogroup" aria-label="Show applicants as" className={trayGroup}>
       {(["list", "board"] as const).map((entry) => (
-        <button key={entry} type="button" role="radio" aria-checked={layout === entry} onClick={() => setLayout(entry)} data-testid={`layout-${entry}`} className={cn("h-8 rounded-md px-3 text-sm", layout === entry ? "bg-brand-500/10 font-medium text-strong" : "text-muted-foreground hover:text-strong")}>
+        <button key={entry} type="button" role="radio" aria-checked={layout === entry} onClick={() => setLayout(entry)} data-testid={`layout-${entry}`} className={cn(trayItem(layout === entry, "default"), focusRing)}>
           {entry === "list" ? "List" : "Board"}
         </button>
       ))}
@@ -234,7 +235,10 @@ export function ApplicantsScreen() {
             </div>
           </div>
           {list.length === 0 ? (
-            <p className="px-5 py-10 text-center text-sm text-muted-foreground">{rows.length === 0 ? "No applications yet. Recruiter files them from the hiring inbox, or add one by hand." : "Nobody matches."}</p>
+            <div className="grid justify-items-center gap-2 px-5 py-10 text-center">
+              {rows.length === 0 ? <ApplicantArt className="size-20" /> : null}
+              <p className="text-sm text-muted-foreground">{rows.length === 0 ? "No applications yet. Recruiter files them from the hiring inbox, or add one by hand." : "Nobody matches."}</p>
+            </div>
           ) : (
             <ul className="divide-y divide-border">
               {list.map((row) => (

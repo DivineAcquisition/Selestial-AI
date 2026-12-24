@@ -85,7 +85,7 @@ export function remaining(endsAt: number, now: number): { days: number; hours: n
 // ── What a claim collects ───────────────────────────────────────────────────────────────────────
 
 // Other field-service platforms are one answer: the only place Selestial names them is the signed-in migration
-// flow (Company › Move to Selestial). Claims made before December 11, 2026 may hold "jobber", "housecall_pro" or
+// flow (Settings › Import & Migration). Claims made before December 11, 2026 may hold "jobber", "housecall_pro" or
 // "bookingkoala"; they are still read (LEGACY_SOFTWARE).
 export const CURRENT_SOFTWARE = [
   ["scheduling_software", "Scheduling or booking software"],

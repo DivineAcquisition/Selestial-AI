@@ -118,7 +118,7 @@ describe("the Recruiter scenario", () => {
     const toCamila = outbox.filter((row) => row.address === exampleEmail("Camila Reyes"));
     expect(toCamila.some((row) => row.body.includes("/c/interview/"))).toBe(true);
     expect(toCamila.some((row) => row.body.includes("/c/hiring-offer/"))).toBe(true);
-    for (const row of outbox) expect(row.body).not.toMatch(/https:\/\/(app\.|link\.)?selestial\.io/);
+    for (const row of outbox) expect(row.body).not.toMatch(/https:\/\/(app\.|link\.)?selestial\.io(?!\/(privacy|terms)\b)/);
 
     // Starting again makes a fresh applicant: nothing is doubled or reused.
     await as.action(api.presenter.startScenario, { scenario: "recruiter" });

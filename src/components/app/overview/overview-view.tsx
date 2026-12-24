@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { AgentAvatar } from "@/components/app/agent";
+import { AgentCard } from "@/components/app/billing/agent-card";
 import { type AgentAccess, isLocked, LockMark, useUpgrade } from "@/components/app/billing/entitlements";
 import { EmptyState } from "@/components/app/agentic/empty";
 import { ActivityFeed } from "@/components/app/overview/activity-feed";
@@ -42,7 +42,7 @@ function SectionHeading({ id, title, count, action, detail }: { id: string; titl
       <div className="min-w-0">
         <h2 id={id} className="flex items-center gap-2 font-heading type-section text-strong">
           {title}
-          {count ? <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-brand-soft px-1.5 type-meta font-semibold text-brand-pressed dark:text-brand-200">{count}</span> : null}
+          {count ? <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-soft px-1.5 type-meta font-semibold text-brand-pressed dark:text-brand-200">{count}</span> : null}
         </h2>
         {detail ? <p className="mt-0.5 text-sm text-muted-foreground">{detail}</p> : null}
       </div>
@@ -78,6 +78,7 @@ export function OverviewView({
   checklist,
   attention,
   objectives,
+  setup,
   footer,
   connected = false,
   recruiterOnly = false,
@@ -94,6 +95,8 @@ export function OverviewView({
   onSkip?: (decision: Decision, picked: PickedReason) => Promise<unknown>;
   approving?: string | null;
   approveError?: { id: string; message: string } | null;
+  /** The Owner's setup and first results (components/app/setup/checklist.tsx): under problems, above the day. */
+  setup?: React.ReactNode;
   /** Shown under the briefing: for an Owner fresh from setup, what is left (components/app/setup/checklist.tsx). */
   checklist?: React.ReactNode;
   /** Problems affecting the company's work and what Selestial is doing about them (components/app/issues). */
@@ -140,6 +143,9 @@ export function OverviewView({
       {/* Problems affecting the company's work come before everything else. */}
       {attention}
 
+      {/* For an Owner whose first agent work is waiting for them: before the day, because it is the reason they are here. */}
+      {setup}
+
       {/*
         The owner's order: what needs them, then today's work, in the leading column; the briefing and the agents'
         live work beside it. On a narrower page the side column follows, in the same order.
@@ -158,7 +164,8 @@ export function OverviewView({
             ) : decisions.length === 0 ? (
               <NoDecisions />
             ) : (
-              <div className="grid items-start gap-3 @3xl/main:grid-cols-2">
+              // Three decisions stand as one beside two, so the third is in view rather than under the taller of a pair.
+              <div className="grid items-start gap-3 @3xl/main:grid-cols-2 @3xl/main:[&>:first-child:nth-last-child(3)]:row-span-2">
                 <LiveGroup initial={false} mode="popLayout">
                 {decisions.slice(0, MAX_DECISIONS).map((decision) => (
                   <LiveRow as="div" key={decision.ref.id} arrived={decisionArrivals.has(decision.ref.id)} className="min-w-0">
@@ -237,16 +244,16 @@ export function OverviewView({
 
       {recruiterOnly ? null : (
         <section aria-labelledby="week-title">
-          <SectionHeading id="week-title" title="This week" detail="The last seven days against the seven before." action={<NavLink to="reports">Open Reports</NavLink>} />
+          <SectionHeading id="week-title" title="This week" detail="The last seven days against the seven before." action={<NavLink to="reports">Open Performance</NavLink>} />
           {week === undefined ? (
             <Skeleton className="h-28 rounded-2xl" />
           ) : measured.length ? (
             <>
               <WeekMeasures measures={week} compact />
-              <p className="mt-2 text-xs text-muted-foreground">Measures that can&apos;t be counted yet are listed in Reports.</p>
+              <p className="mt-2 text-xs text-muted-foreground">Measures that can&apos;t be counted yet are listed in Performance.</p>
             </>
           ) : (
-            <EmptyState title="Nothing can be measured for this week yet." detail="Reports says what each measure needs." />
+            <EmptyState art="chart" title="Nothing can be measured for this week yet." detail="Performance says what each measure needs." />
           )}
         </section>
       )}
@@ -262,25 +269,43 @@ export function OverviewView({
   );
 }
 
-/** Agents outside the plan: visible, greyed, locked, and one press from the upgrade explanation. */
+/** Agents outside the plan: shown as the ads show them, each one press from its upgrade explanation. */
 function LockedTeam({ locked }: { locked: { agent: { agent: TeamDepartment["agents"][number]["agent"]; name: string }; row: AgentAccess }[] }) {
   const upgrade = useUpgrade();
   return (
-    <div className="mt-3 grid gap-2 rounded-2xl border border-dashed border-[#d9d2f3] bg-[#f8f9fc] p-4">
+    <div className="mt-4 grid gap-4">
       <div>
-        <p className="text-sm font-medium text-strong">Expand your AI team</p>
-        <p className="text-xs text-muted-foreground">Add agents for sales, dispatch, customer follow-up and more with a full-platform plan.</p>
+        <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-[#5E5872] uppercase dark:text-white/70">
+          <span aria-hidden className="size-2.5 rounded-[3px] bg-gradient-to-br from-[#9C7DFF] to-[#3E2A9E]" />
+          Expand your AI team
+        </p>
+        <h3 className="mt-1 font-heading text-2xl leading-tight font-bold tracking-tight text-strong">
+          More of the work, <span className="bg-[linear-gradient(95deg,#9C7DFF,#6A43F0_45%,#3E2A9E)] bg-clip-text text-transparent dark:bg-[linear-gradient(95deg,#D6CCFF,#9A88FC_50%,#7B57FA)]">handled.</span>
+        </h3>
       </div>
-      <ul className="flex flex-wrap gap-2">
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {locked.map(({ agent, row }) => (
-          <li key={agent.agent}>
-            <button type="button" onClick={() => upgrade(row)} className="flex items-center gap-2 rounded-full border border-[#e7e3f5] bg-white py-1 pr-3 pl-1 text-left opacity-75 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-[#6838ef]">
-              <span className="grayscale">
-                <AgentAvatar agent={agent.agent} state="not_built" size="xs" />
-              </span>
-              <span className="text-xs font-medium text-strong">{agent.name}</span>
-              <LockMark access={row} />
-            </button>
+          <li key={agent.agent} className="flex">
+            <AgentCard
+              agent={agent.agent}
+              name={agent.name}
+              className="w-full"
+              badge={
+                <span className="inline-flex items-center rounded-full bg-white/85 px-2 py-1 shadow-sm backdrop-blur dark:bg-black/40">
+                  <LockMark access={row} />
+                </span>
+              }
+              footer={
+                <button
+                  type="button"
+                  onClick={() => upgrade(row)}
+                  className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#7B57FA]/20 bg-white text-sm font-semibold text-strong hover:border-[#7B57FA]/45 hover:bg-[#FAF8FF] focus-visible:outline-2 focus-visible:outline-[#6838ef] dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10"
+                >
+                  See what {agent.name} does
+                  <ArrowRight aria-hidden className="size-4" />
+                </button>
+              }
+            />
           </li>
         ))}
       </ul>

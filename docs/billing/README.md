@@ -29,6 +29,9 @@ The code is in `convex/lib/billing/` and `convex/billing.ts`. The Owner's screen
 
 The December 8, 2026 audit (what works, what is blocked, open questions, live cutover) is [08-audit-2026-12.md](08-audit-2026-12.md).
 Payments inside Selestial (billing workspace, checkout, disputes, automatic top-ups, receipts, Staff › Finance, the sandbox check) are in [11-native-billing.md](11-native-billing.md).
+Buying AI credits in place (the checkout dialog, its states, how a payment is matched to its purchase, the transaction inventory and what is unverified) is in [15-in-app-checkout.md](15-in-app-checkout.md).
+
+Paying on the provider's own page instead (off by default, one switch per kind of purchase, what is proven and what is not) is in [16-hosted-checkout.md](16-hosted-checkout.md).
 
 Messaging (texts and business email, paid from a prepaid messaging balance) is described in
 [03-messaging-billing.md](03-messaging-billing.md), with the phase 1 audit in [02-messaging-audit.md](02-messaging-audit.md).
@@ -345,7 +348,11 @@ environment (`billingAccounts.env`), so sandbox data never counts in production.
 - **Creative Studio's monthly caps** are now a provider-cost ceiling (150 images, 15 videos), with credits
   as the main limit.
 
-## Holiday offer (until January 31, 2027)
+## Holiday offer (ended December 18, 2026)
+
+**Ended early by the Owner on December 18, 2026, with the Operate trial it was built on** (see
+10-self-serve-starts.md). Every plan now starts with a card on file and a $1.00 hold, and is charged from day one.
+What follows is the record of how it ran from December 11.
 
 The Owner's decision of December 11, 2026 (`HOLIDAY_OFFER` in `convex/lib/billing/catalog.ts`). Until January 31,
 2027 at 11:59 PM Central (February 1, 06:00 UTC):
@@ -367,7 +374,7 @@ change needed. `HOLIDAY_OFFER=off` ends it sooner.
 ## Early-user offer
 
 The Owner's terms of November 22, 2026: **$199 a month for the first 12 months, for the first 25 companies
-whose first plan payment succeeds, then $299.** No trial, except during the holiday offer below. Code: `convex/lib/billing/earlyOffer.ts` (the rule),
+whose first plan payment succeeds, then $299.** No trial (the holiday offer below, the only exception, ended December 18, 2026). Code: `convex/lib/billing/earlyOffer.ts` (the rule),
 `convex/earlyOffer.ts` (sweep, month-12 move, Owner and staff views).
 
 **Why a separate plan, not a coupon.** Autumn rewards (coupons with `duration: { type: "months", length: 12 }`,

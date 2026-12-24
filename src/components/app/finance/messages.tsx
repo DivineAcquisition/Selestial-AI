@@ -53,7 +53,7 @@ export function ReadyForYou({ onReview, onOpenInvoice }: { onReview: () => void;
     <section aria-labelledby="ready-title" className="rounded-2xl border border-border bg-card">
       {/* The rule under the header only when something sits below it; an empty rail is the header alone. */}
       <header className={cn("flex items-start gap-2.5 px-4 py-3.5 sm:px-5", (ready.length > 0 || queue.recent.length > 0) && "border-b border-border")}>
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-pressed">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-pressed dark:text-brand-200">
           <Sparkles className="size-4" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
@@ -231,7 +231,7 @@ function ReviewBody({ onOpenInvoice }: { onOpenInvoice: (id: Id<"invoices">) => 
       {!queue ? (
         <Skeleton className="h-64 rounded-2xl" />
       ) : queue.waiting.length === 0 ? (
-        <EmptyState inline icon={CheckCircle2} title="Nothing waiting" detail="Selestial will prepare reminders as invoices come due. You can also prepare one from any invoice." />
+        <EmptyState caughtUp inline icon={CheckCircle2} title="Nothing waiting" detail="Selestial will prepare reminders as invoices come due. You can also prepare one from any invoice." />
       ) : (
         queue.waiting.map((draft) => <DraftCard key={draft.id} draft={draft} onOpenInvoice={onOpenInvoice} />)
       )}

@@ -444,6 +444,16 @@ export type Operation = (typeof OPERATIONS)[number];
  * answering: the prospect wrote back with interest and Prospector is answering and asking what Sales needs
  * (decision 5). No follow-ups go in this state; it ends at the handoff.
  */
+/** A campaign (docs/prospector/05-campaigns.md). */
+export const CAMPAIGN_STATES = ["draft", "active", "paused", "archived"] as const;
+export type CampaignState = (typeof CAMPAIGN_STATES)[number];
+/** The four setup screens: who to contact, which businesses, what the email asks for, when it sends. */
+export const CAMPAIGN_STEPS = ["who", "which", "ask", "when"] as const;
+export type CampaignStep = (typeof CAMPAIGN_STEPS)[number];
+/** What the email asks the recipient to do. */
+export const CAMPAIGN_ASKS = ["walkthrough", "quote", "both"] as const;
+export type CampaignAsk = (typeof CAMPAIGN_ASKS)[number];
+
 export const SEQUENCE_STATES = ["awaiting_approval", "scheduled", "active", "answering", "stopped", "completed"] as const;
 export type SequenceState = (typeof SEQUENCE_STATES)[number];
 /**

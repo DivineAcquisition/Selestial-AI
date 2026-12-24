@@ -109,7 +109,7 @@ export function ReadyLine({ label, state, detail }: { label: string; state: Read
 export function Chip({ tone = "neutral", children }: { tone?: "neutral" | "brand" | "success" | "warning" | "danger"; children: React.ReactNode }) {
   const variant = { neutral: "outline", brand: "outline", success: "success", warning: "warning", danger: "error" } as const;
   return (
-    <Badge variant={variant[tone]} className={tone === "brand" ? "border-transparent bg-brand-soft text-brand-pressed" : undefined}>
+    <Badge variant={variant[tone]} className={tone === "brand" ? "border-transparent bg-brand-soft text-brand-pressed dark:text-brand-200" : undefined}>
       {children}
     </Badge>
   );

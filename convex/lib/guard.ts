@@ -48,6 +48,8 @@ export const PUBLIC_QUERY_FILES = [
   "convex/applyPublic.ts",
   // Founding Access: the shared enrollment window and aggregate counts only, never a company or person.
   "convex/founding.ts",
+  // The Recruiter landing page's counter: how many free places there are and how many are used. Never a company or person.
+  "convex/recruiterOffer.ts",
   // A Founding Partner invitation page: only for a valid signed link, the invited person's first name, the company named on
   // the invitation, a hint of the address, the terms and the state. Never the full address, the company record or staff.
   "convex/foundingPartners.ts",

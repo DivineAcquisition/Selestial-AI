@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv } from "../tests/dispatchHarness";
-import { addMember, company, person, staffWith, start, TERMS, type T } from "../tests/harness";
+import { addMember, company, person, staffWith, start, TERMS, type T, readyForGrowthEmail } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { setWebhookFetchForTests } from "./developerWebhooks";
@@ -46,6 +46,7 @@ describe("A journey step that comes due under the emergency stop", () => {
 
   async function liveTextEnrollment(t: T) {
     await t.run((ctx) => ctx.db.insert("staff", { userId: ADMIN.subject, email: ADMIN.email, name: ADMIN.name, role: "admin", status: "active", addedAt: Date.now(), addedBy: "console", capabilities: [] }));
+    await readyForGrowthEmail(t);
     const as = t.withIdentity(person(ADMIN.subject, { email: ADMIN.email, name: ADMIN.name }));
     const { prospectId } = await as.mutation(api.growth.create, { name: "Lena Ortiz", phone: "+15125550141", source: "direct_outreach", consent: { sms: true, email: false, source: "verbal" as const, evidence: "Agreed to texts on the founder call." } });
     const journeyId = await as.mutation(api.growthJourneys.create, { name: "Nurture", trigger: { kind: "captured" } });

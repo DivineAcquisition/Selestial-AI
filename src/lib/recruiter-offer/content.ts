@@ -45,12 +45,12 @@ export const RECRUITER_INTRO_NOTE = `New to Recruiter? Eligible new subscribers 
  * Recruiter Free has no free messaging allowance in the ledger (convex/lib/messagingBilling): texts and emails are
  * paid from a separate messaging balance, never from credits. Said plainly instead of implying an allowance.
  */
-export const RECRUITER_FREE_BILLING = "No card to start. Texts and emails Selestial sends are paid from a separate messaging balance, never from your credits.";
+export const RECRUITER_FREE_BILLING = "No charge today. Card required to verify: a temporary $1 hold, released right away. Texts and emails Selestial sends are paid from a separate messaging balance, never from your credits.";
 /**
  * Recruiter Free (convex/lib/billing/catalog.ts RECRUITER_FREE), said on the page only while it is switched on
  * (RECRUITER_FREE=on, the same switch the workspace reads): never promised before it exists.
  */
-export const RECRUITER_FREE_NOTE = "150 Selestial Credits a month, no card. Upgrade when you need more.";
+export const RECRUITER_FREE_NOTE = "150 Selestial Credits a month. Upgrade when you need more.";
 /** The button on the landing page while Recruiter Free is switched on. */
 export const RECRUITER_FREE_CTA = "Get My Free AI Recruiter";
 export function recruiterFreeShown(env: Record<string, string | undefined> = process.env): boolean {
@@ -137,8 +137,6 @@ export const HERO = {
   supporting: "You approve hiring decisions. Messaging and additional usage are billed separately.",
   capabilities: ["Shareable application link", "Applicant tracking", "Automated follow-ups", "Human-approved offers"],
   capabilityNote: "Automatic messages start switched off. You choose which ones run on their own.",
-  book: "Prefer to talk it through first? Book a call",
-  video: "Recruiter in two minutes",
   /** The share card's subtitle and note (src/app/recruiter/opengraph-image.tsx). */
   eyebrow: "AI recruiting for cleaning companies",
   reassurance: "Start with recruiting. Keep your existing cleaning software.",
@@ -161,6 +159,15 @@ export type WorkflowStep = {
   prepares: string;
   ownerSees: string;
   next: string;
+};
+
+/** The longer video, for visitors who want more than the film under the headline (src/lib/demo/video.ts RECRUITER_WALKTHROUGH). */
+export const WALKTHROUGH = {
+  id: "walkthrough",
+  label: "Want more detail?",
+  headline: "Hear it from Malik.",
+  copy: "In under three minutes, Malik explains how Recruiter takes an applicant from the first message to onboarding, and what waits for your approval.",
+  note: "Recorded earlier. For today’s price and how to start, go by this page.",
 };
 
 export const WORKFLOW = {
@@ -309,7 +316,7 @@ export const FAQ = {
 };
 
 /** The cost answer while Recruiter Free is the offer. The paid answer stays on FAQ.items for when the switch is off. */
-export const FREE_COST_ANSWER = "You can start Recruiter free: 150 Selestial Credits a month, and no card. Paid Recruiter is available when you need more credits. That covers the hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.";
+export const FREE_COST_ANSWER = "You can start Recruiter free: 150 Selestial Credits a month, with no charge today. A card is required to verify your account: we place a temporary $1 hold and release it right away. Paid Recruiter is available when you need more credits. That covers the hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.";
 
 export function faqItems(free: boolean) {
   if (!free) return FAQ.items;

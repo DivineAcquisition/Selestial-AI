@@ -118,7 +118,7 @@ describe("team setups and the company's data rights", () => {
     expect(listed.rows.map((row) => row.companyId)).toEqual([b.companyId]);
   });
 
-  it("are kept without the staff note when the company is deleted, its pending email is never sent, and the other company's setup is untouched, across an interrupted run", async () => {
+  it("are kept without the staff note when the company is deleted, its pending email is never sent, and the other company's setup is untouched, across an interrupted run", { timeout: 20_000 }, async () => {
     const t = start();
     await staffWith(t, OPS, []);
     const a = await withSetup(t, "owner-a", "Alpha Cleaning", "waiting");

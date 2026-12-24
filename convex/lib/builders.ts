@@ -25,13 +25,14 @@ import { sessionForToken } from "./booking/tokens";
 import { allow } from "./rateLimit";
 import { publicId } from "./developer/keys";
 import { movedTo } from "./environment";
-import { DEMO_UNSAFE, internalEnvironment, isPresenter, presenterEnvironment, type PresenterEnvironment } from "./presenter/identity";
+import { DEMO_UNSAFE, forwardingFetch, internalEnvironment, isPresenter, presenterEnvironment, type PresenterEnvironment } from "./presenter/identity";
 import { internalGate, type InternalGate } from "./presenter/internalGate";
 import { hasCapability, type Capability as InternalCapability, type InternalRole } from "./presenter/roles";
 import { linkForStatementToken } from "./finance/statementLinks";
 import { linkAllows, notePortalAction, portalLinkForToken, portalLinkState, type PortalAction, type PortalLinkState } from "./cleaners/portal";
 import { isManager, isOwner, roleOf, type Role } from "./roles";
 import { memberMayUse, outsideAreaWords, type Area } from "./areas";
+import { mayWorkflow, POWER_WORDS, type WorkflowPower } from "./workflows/powers";
 import { publicIdFor, type LinkKind } from "./sales/links";
 import { withFactorEvidence } from "./signInFactors";
 import { manageBasisHolds, recordSupportChange, redactingDb, requireStaffSecondFactor, requireSupport, type StaffVerification, type SupportContext, type SupportUse } from "./support/access";
@@ -237,6 +238,44 @@ export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, 
       return def.handler({ ...ctx, ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
     },
   } as any) as RegisteredMutation<"public", CompanyArgs<V>, R>;
+}
+
+/**
+ * Workflow functions, by what they let someone do (lib/workflows/powers.ts): a role's own powers, or the list the
+ * Owner set for that member. Inside a support session the role is the preview role or Manager, as everywhere else.
+ */
+export function workflowBuilders(area?: Area) {
+  const refuse = (ctx: MemberAccess, power: WorkflowPower) => {
+    if (!mayWorkflow(ctx.member, ctx.role, power)) throw userError(POWER_WORDS[power].refused, "not_allowed");
+  };
+  const write =
+    (power: WorkflowPower) =>
+    <V extends AnyValidators, R>(def: MutationDef<V, R>) =>
+      companyMutation({
+        ...def,
+        area,
+        handler: async (ctx, args) => {
+          refuse(ctx, power);
+          return def.handler(ctx, args);
+        },
+      });
+  return {
+    workflowQuery: <V extends AnyValidators, R>(def: QueryDef<V, R>) =>
+      companyQuery({
+        ...def,
+        area,
+        handler: async (ctx, args) => {
+          refuse(ctx, "view");
+          return def.handler(ctx, args);
+        },
+      }),
+    draftMutation: write("draft"),
+    testMutation: write("test"),
+    publishMutation: write("publish"),
+    controlMutation: write("control"),
+    resumeMutation: write("resume"),
+    deleteMutation: write("delete"),
+  };
 }
 
 /** Operations and approvals: Owners and Managers. */
@@ -970,7 +1009,7 @@ export async function forwardIfMoved(request: Request, body?: string): Promise<R
   });
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   try {
-    const answer = await fetch(`${target}${url.pathname}${url.search}`, { method: request.method, headers, body: hasBody ? (body ?? (await request.text())) : undefined, redirect: "manual" });
+    const answer = await forwardingFetch()(`${target}${url.pathname}${url.search}`, { method: request.method, headers, body: hasBody ? (body ?? (await request.text())) : undefined, redirect: "manual" });
     const out = new Headers();
     answer.headers.forEach((value, name) => {
       if (!HOP_HEADERS.has(name.toLowerCase()) && name.toLowerCase() !== "content-encoding") out.set(name, value);
@@ -1007,8 +1046,21 @@ export function providerWebhook(def: {
     }
     // A check that needed the database refused it (an unknown or wrong per-connection secret).
     if (status === 401 || status === 403) await refusedWebhook(ctx, request);
+    else await acceptedWebhook(ctx, request);
     return new Response(null, { status: typeof status === "number" ? status : 200 });
   });
+}
+
+const webhookRoute = (request: Request) => `/${new URL(request.url).pathname.split("/").filter(Boolean).slice(0, 2).join("/")}`;
+
+/** Notes that the provider's calls arrive and are believed (Key health). Never fails the delivery it is about. */
+async function acceptedWebhook(ctx: ActionCtx, request: Request): Promise<void> {
+  const route = webhookRoute(request);
+  try {
+    if (await ctx.runQuery(internal.operations.webhookDue, { route })) await ctx.runMutation(internal.operations.webhookAccepted, { route });
+  } catch {
+    // The delivery itself was handled; only the note about it wasn't written.
+  }
 }
 
 /**
@@ -1017,7 +1069,7 @@ export function providerWebhook(def: {
  * token in the address is never stored. Never the request's contents.
  */
 async function refusedWebhook(ctx: ActionCtx, request: Request): Promise<void> {
-  const route = `/${new URL(request.url).pathname.split("/").filter(Boolean).slice(0, 2).join("/")}`;
+  const route = webhookRoute(request);
   await ctx.runMutation(internal.securityEvents.note, { signal: "access.webhook_signature_refused", detail: route, countBy: route }).catch(() => undefined);
 }
 

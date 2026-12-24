@@ -130,6 +130,8 @@ export const chatTables = {
         v.object({ kind: v.literal("recruiter_setup"), setupId: v.id("recruiterSetups") }),
         /** Marketing's own chat, on its Overview or beside one campaign: it uses Marketing's tools only. */
         v.object({ kind: v.literal("marketing"), campaignId: v.optional(v.id("marketingCampaigns")) }),
+        /** Selestial in the Workflows workspace: beside one workflow, or asked for a new one, which it then belongs to. */
+        v.object({ kind: v.literal("workflow"), workflowId: v.optional(v.id("customWorkflows")) }),
       ),
     ),
     modelKey: v.optional(v.string()),

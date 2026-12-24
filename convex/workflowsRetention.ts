@@ -11,18 +11,21 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { companyQuery, managerMutation, ownerMutation, type MemberAccess } from "./lib/builders";
+import { companyQuery, workflowBuilders, type MemberAccess } from "./lib/builders";
 import { workflowsOn } from "./lib/dispatch/coverRule";
 import { userError } from "./lib/errors";
 import { reactivationCandidates } from "./lib/retention/relationships";
 import { returnOfferSettingsValidator, type ReturnOfferSettings } from "./lib/retention/returnOfferRule";
 import { retentionSettings } from "./lib/retention/settings";
-import { isManager, isOwner } from "./lib/roles";
+import { mayWorkflow } from "./lib/workflows/powers";
 import { testedCases, type WorkflowAuthoring } from "./lib/workflows/authoring";
 import { RETURN_OFFER_CONTRACT } from "./lib/workflows/catalog";
 import { afterWords, checkedReturnOffers, followUpWordsFor, liveReturnOffers, perWeekWords, RETURN_OFFERS, returnOfferChanges, returnOfferNotes, returnOffersFingerprint, type ReturnOfferFacts } from "./lib/workflows/returnOffers";
 import { returnOfferScenarios, simulateReturnOffer } from "./lib/workflows/returnOffersSim";
+import { holdWorkflow, resumeRunning, stopWorkflow } from "./lib/workflows/running";
 import * as store from "./lib/workflows/store";
+
+const { draftMutation, testMutation, publishMutation, controlMutation, resumeMutation, deleteMutation } = workflowBuilders();
 
 const DEF: store.WorkflowDef<ReturnOfferSettings> = {
   key: RETURN_OFFERS,
@@ -38,7 +41,7 @@ const DEF: store.WorkflowDef<ReturnOfferSettings> = {
       .order("desc")
       .take(store.IN_FLIGHT_LIMIT + 1);
     const open = rows.filter((row) => row.status !== "closed");
-    return store.inFlightOf(open.length, open.filter((row) => row.returnOfferRule).length, { one: "return offer in progress", many: "return offers in progress" });
+    return store.inFlightOf(open.length, open.filter((row) => row.returnOfferRule && !row.returnOfferRule.endedAt).length, { one: "return offer in progress", many: "return offers in progress" });
   },
 };
 
@@ -79,8 +82,12 @@ export const returnOffers = companyQuery({
     return {
       ...state,
       enabled: workflowsOn(company),
-      canPublish: isOwner(ctx.role),
-      canEdit: isManager(ctx.role),
+      canPublish: mayWorkflow(ctx.member, ctx.role, "publish"),
+      canEdit: mayWorkflow(ctx.member, ctx.role, "draft"),
+      canTest: mayWorkflow(ctx.member, ctx.role, "test"),
+      canControl: mayWorkflow(ctx.member, ctx.role, "control"),
+      canResume: mayWorkflow(ctx.member, ctx.role, "resume"),
+      canDelete: mayWorkflow(ctx.member, ctx.role, "delete"),
       facts,
       quietDays: retentionSettings(company).quietDays,
       notes: returnOfferNotes(shown, facts),
@@ -89,40 +96,52 @@ export const returnOffers = companyQuery({
   },
 });
 
-export const saveDraft = managerMutation({
+export const saveDraft = draftMutation({
   args: { settings: returnOfferSettingsValidator, expectedVersion: v.union(v.number(), v.null()) },
   handler: async (ctx, args) => ({ version: await store.writeDraft(ctx, DEF, args.settings, { expectedVersion: args.expectedVersion, origin: "edit" }) }),
 });
 
-export const discardDraft = managerMutation({
+export const discardDraft = draftMutation({
   args: { expectedVersion: v.number() },
   handler: async (ctx, args) => store.discardDraft(ctx, RETURN_OFFERS, args.expectedVersion),
 });
 
-export const keepDraftOnLive = managerMutation({
+export const keepDraftOnLive = draftMutation({
   args: { expectedVersion: v.number() },
   handler: async (ctx, args) => store.keepDraftOnLive(ctx, DEF, args.expectedVersion),
 });
 
-export const restoreRevision = managerMutation({
+export const restoreRevision = draftMutation({
   args: { revision: v.number(), expectedVersion: v.union(v.number(), v.null()) },
   handler: async (ctx, args) => store.restoreRevision(ctx, DEF, args.revision, args.expectedVersion),
 });
 
 /** Pauses the published workflow: Retention prepares no new offer by itself; offers already open carry on. */
-export const pause = managerMutation({
+export const pause = controlMutation({
   args: { expectedRevision: v.number() },
   handler: async (ctx, args) => store.pauseWorkflow(ctx, DEF, args.expectedRevision),
 });
 
-/** Resumes the paused workflow: the revision already published applies again from the next daily look. */
-export const resume = ownerMutation({
+/** Puts the workflow on hold: new work follows the Playbook, and work already started waits until it is resumed (lib/workflows/running.ts). */
+export const hold = controlMutation({
   args: { expectedRevision: v.number() },
-  handler: async (ctx, args) => store.resumeWorkflow(ctx, DEF, args.expectedRevision, workflowsOn(ctx.company)),
+  handler: async (ctx, args) => holdWorkflow(ctx, DEF, args.expectedRevision),
+});
+
+/** Stops the workflow: new work follows the Playbook, and work already started under it ends now. */
+export const stop = controlMutation({
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => stopWorkflow(ctx, DEF, args.expectedRevision),
+});
+
+/** Resumes the paused workflow: the revision already published applies again from the next daily look. */
+export const resume = resumeMutation({
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => resumeRunning(ctx, DEF, args.expectedRevision, workflowsOn(ctx.company)),
 });
 
 /** Deletes the published workflow: a person writes each offer again; the revisions stay in the history. */
-export const remove = ownerMutation({
+export const remove = deleteMutation({
   args: { expectedRevision: v.number() },
   handler: async (ctx, args) => store.deleteWorkflow(ctx, DEF, args.expectedRevision, { returnOfferRule: undefined }),
 });
@@ -172,7 +191,7 @@ export const RETURN_OFFER_AUTHORING: WorkflowAuthoring<ReturnOfferSettings> = {
 };
 
 /** The Test run: every case against the draft (or, with no draft, what is live), on a virtual clock. */
-export const testRun = managerMutation({
+export const testRun = testMutation({
   args: { draftVersion: v.union(v.number(), v.null()) },
   handler: async (ctx, args) => {
     const { settings, draft } = await store.settingsToTest(ctx, DEF, args.draftVersion);
@@ -195,7 +214,7 @@ export async function publishReturnOffers(ctx: MutationCtx & MemberAccess, draft
   return { revision: ready.revision };
 }
 
-export const publish = ownerMutation({
+export const publish = publishMutation({
   args: { draftVersion: v.number(), note: v.optional(v.string()) },
   handler: async (ctx, args) => publishReturnOffers(ctx, args.draftVersion, args.note),
 });

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
-import { TemplateScreen } from "@/components/app/cleaners/template";
+import { OnboardingHome } from "@/components/app/cleaners/onboarding-home";
 
-export const metadata: Metadata = { title: "Onboarding checklist" };
+export const metadata: Metadata = { title: "Onboarding · Cleaners" };
 
 export default function Page() {
-  return <TemplateScreen />;
+  return <OnboardingHome />;
 }

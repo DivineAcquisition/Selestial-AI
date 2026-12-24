@@ -9,7 +9,7 @@
 import type { FunctionReturnType } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { person, refusal, start, type T, TERMS } from "../tests/harness";
+import { person, refusal, start, type T, TERMS, readyForGrowthEmail } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
@@ -124,11 +124,12 @@ async function exportAll(as: As, key: string) {
 
 const erase = (as: As, key: string) => as.mutation(api.growthDataRights.erase, { key, confirm: "ERASE", reason: REASON });
 
-async function liveSmsJourney(as: As) {
+async function liveSmsJourney(t: T, as: As) {
   const journeyId = await as.mutation(api.growthJourneys.create, { name: "Welcome", trigger: { kind: "captured" } });
   const detail = (await as.query(api.growthJourneys.detail, { journeyId }))!;
   await as.mutation(api.growthJourneys.saveDraft, { journeyId, name: detail.name, description: "", onPublish: "finish_on_old", steps: [{ id: "hello", kind: "message", title: "Hello", channel: "sms", body: "Hi {{first_name}}, it's Malik at Selestial.", delayMinutes: 0, stages: [], conditions: [] }] });
   await as.mutation(api.growthJourneys.publish, { journeyId });
+  await readyForGrowthEmail(t);
   await as.mutation(api.growthJourneys.setMode, { journeyId, mode: "live" });
   await as.mutation(api.growthSettings.setAutomation, { mode: "live", confirm: "SEND" });
   return journeyId;
@@ -300,7 +301,7 @@ describe("growth data rights: erasure", () => {
       expect(await checkSend(ctx, p, "email", { automated: false })).toMatchObject({ kind: "block", why: "The address is on the suppression list" });
     });
     expect(await refusal(as.mutation(api.growthInbox.send, { prospectId: again, channel: "sms", body: "Hi Jane, following up." }))).toBe("The address is on the suppression list");
-    await liveSmsJourney(as);
+    await liveSmsJourney(t, as);
     await t.run((ctx) => triggerJourneys(ctx, again, "captured", "captured:again"));
     const enrollment = (await t.run((ctx) =>
       ctx.db

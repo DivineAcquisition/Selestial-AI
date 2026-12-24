@@ -5,7 +5,9 @@ import { describe, expect, it } from "vitest";
 
 import { AGENT_PROFILES, DEPARTMENTS as BACKEND_DEPARTMENTS } from "../../../convex/lib/departments";
 import { AGENTS as BACKEND_AGENTS } from "../../../convex/lib/statuses";
-import { AGENT_IDS, AGENT_RUN_PAGES, OBJECTIVE_PAGES, AGREEMENT_PAGES, KNOWLEDGE_PAGES, BOOKING_PAGES, MARKETING_PAGES, RECRUITER_PAGES, AGENTS, CLEANER_PAGES, CLIENT_PAGES, SALES_PAGES, SALES_WORKSPACE_TAB, SETUP_PAGES, HELP_PAGES, APP_ROOT, BADGE_KINDS, CHAT_PAGES, SERVICES_PAGES, FINANCE_PAGES, DEFAULT_DEPARTMENT, DEPARTMENT_IDS, DEPARTMENTS, EXISTING_ROUTES, FOOTER_ITEMS, HOME_ITEMS, LANDING_PATH, NAV_GROUPS, NAV_ITEMS, PERSISTENT_ITEMS, SETTINGS_PAGES, INTEGRATION_PAGES, DEVELOPER_PAGES, SHARED_ITEMS, SIDEBAR_SECTIONS, type Badge } from "./navigation";
+import { AGENT_IDS, AGENT_RUN_PAGES, OBJECTIVE_PAGES,
+  WORKFLOW_PAGES,
+  MIGRATION_PAGES, AGREEMENT_PAGES, KNOWLEDGE_PAGES, BOOKING_PAGES, MARKETING_PAGES, PROSPECTOR_PAGES, RECRUITER_PAGES, AGENTS, CLEANER_PAGES, CLIENT_PAGES, SALES_PAGES, SALES_WORKSPACE_TAB, SETUP_PAGES, HELP_PAGES, APP_ROOT, BADGE_KINDS, CHAT_PAGES, SERVICES_PAGES, FINANCE_PAGES, DEFAULT_DEPARTMENT, DEPARTMENT_IDS, DEPARTMENTS, EXISTING_ROUTES, FOOTER_ITEMS, HOME_ITEMS, LANDING_PATH, NAV_GROUPS, NAV_ITEMS, PERSISTENT_ITEMS, SETTINGS_PAGES, INTEGRATION_PAGES, DEVELOPER_PAGES, SHARED_ITEMS, SIDEBAR_SECTIONS, type Badge } from "./navigation";
 import {
   activeFor,
   agentsIn,
@@ -22,6 +24,7 @@ import {
   serializeSidebarState,
   sidebarStorageKey,
   syncToPath,
+  toggleCollapsed,
   toggleAgent,
   topBadge,
 } from "./navigation-helpers";
@@ -121,7 +124,8 @@ describe("the navigation definition", () => {
     // Services joined Company on November 16, 2026, moved out of Settings at the owner's request. Company knowledge
     // joined on December 6, 2026. On December 9, 2026 Knowledge and Agreements were grouped under Library, and
     // Reports was folded into Home.
-    expect(SHARED_ITEMS.map((item) => item.label)).toEqual(["Services", "Clients", "Cleaners", "Knowledge", "Agreements", "Revenue", "Move to Selestial"]);
+    expect(SHARED_ITEMS.map((item) => item.label)).toEqual(["Services", "Clients", "Cleaners", "Knowledge", "Agreements", "Revenue", "Workflows"]);
+    // Move to Selestial left Company for Settings › Business › Import & Migration on December 21, 2026, and Workflows took its place.
     expect(SHARED_ITEMS.filter((item) => item.group === "library").map((item) => item.id)).toEqual(["knowledge", "agreements"]);
     expect(NAV_GROUPS.map((group) => group.label)).toEqual(["Library"]);
     expect(HOME_ITEMS.map((item) => item.id)).toEqual(["reports"]);
@@ -225,7 +229,7 @@ describe("what is available today", () => {
       .filter((row) => row.destination.availability.status === "live" || (row.destination.availability.status === "planned" && row.destination.availability.notice))
       .map((row) => row.destination.path);
     for (const pattern of APP_PAGES) {
-      const known = live.includes(pattern) || EXISTING_ROUTES.some((route) => route.pattern === pattern) || SETTINGS_PAGES.some((page) => page.path === pattern) || CHAT_PAGES.some((page) => page.path === pattern) || AGREEMENT_PAGES.some((page) => page.path === pattern) || KNOWLEDGE_PAGES.some((page) => page.path === pattern) || SERVICES_PAGES.some((page) => page.path === pattern) || FINANCE_PAGES.some((page) => page.path === pattern) || CLEANER_PAGES.some((page) => page.path === pattern) || BOOKING_PAGES.some((page) => page.path === pattern) || RECRUITER_PAGES.some((page) => page.path === pattern) || MARKETING_PAGES.some((page) => page.path === pattern) || CLIENT_PAGES.some((page) => page.path === pattern) || SALES_PAGES.some((page) => page.path === pattern) || SETUP_PAGES.some((page) => page.path === pattern) || HELP_PAGES.some((page) => page.path === pattern) || INTEGRATION_PAGES.some((page) => page.path === pattern) || DEVELOPER_PAGES.some((page) => page.path === pattern) || AGENT_RUN_PAGES.some((page) => page.path === pattern) || OBJECTIVE_PAGES.some((page) => page.path === pattern);
+      const known = live.includes(pattern) || EXISTING_ROUTES.some((route) => route.pattern === pattern) || SETTINGS_PAGES.some((page) => page.path === pattern) || CHAT_PAGES.some((page) => page.path === pattern) || AGREEMENT_PAGES.some((page) => page.path === pattern) || KNOWLEDGE_PAGES.some((page) => page.path === pattern) || SERVICES_PAGES.some((page) => page.path === pattern) || FINANCE_PAGES.some((page) => page.path === pattern) || CLEANER_PAGES.some((page) => page.path === pattern) || BOOKING_PAGES.some((page) => page.path === pattern) || RECRUITER_PAGES.some((page) => page.path === pattern) || MARKETING_PAGES.some((page) => page.path === pattern) || PROSPECTOR_PAGES.some((page) => page.path === pattern) || CLIENT_PAGES.some((page) => page.path === pattern) || SALES_PAGES.some((page) => page.path === pattern) || SETUP_PAGES.some((page) => page.path === pattern) || HELP_PAGES.some((page) => page.path === pattern) || INTEGRATION_PAGES.some((page) => page.path === pattern) || DEVELOPER_PAGES.some((page) => page.path === pattern) || AGENT_RUN_PAGES.some((page) => page.path === pattern) || OBJECTIVE_PAGES.some((page) => page.path === pattern) || WORKFLOW_PAGES.some((page) => page.path === pattern) || MIGRATION_PAGES.some((page) => page.path === pattern);
       expect(known, `${pattern} is a page that the navigation does not account for`).toBe(true);
     }
     for (const route of EXISTING_ROUTES) expect(APP_PAGES, route.pattern).toContain(route.pattern);
@@ -279,9 +283,9 @@ describe("what is available today", () => {
     const undecided = { ...finance, minimumRole: "undecided" as const };
     expect([mayShow(undecided, "owner"), mayShow(undecided, "manager"), mayShow(undecided, "office")]).toEqual([true, false, false]);
     // Everything else is drawn for everyone in the company; what they may do there is checked in Convex.
-    const migration = SHARED_ITEMS.find((item) => item.id === "migration")!;
-    expect([mayShow(migration, "owner"), mayShow(migration, "manager"), mayShow(migration, "office")]).toEqual([true, true, false]);
-    for (const { id, destination } of allDestinations()) if (id !== "finance" && id !== "migration") expect(mayShow(destination, "office"), id).toBe(true);
+    const workflows = SHARED_ITEMS.find((item) => item.id === "workflows")!;
+    expect([mayShow(workflows, "owner"), mayShow(workflows, "manager"), mayShow(workflows, "office")]).toEqual([true, true, false]);
+    for (const { id, destination } of allDestinations()) if (id !== "finance" && id !== "workflows") expect(mayShow(destination, "office"), id).toBe(true);
     for (const { id, destination } of allDestinations()) expect(mayShow(destination, "owner"), id).toBe(true);
     // mayShow takes a destination and a role and nothing else, so a paused agent cannot hide its records.
     expect(mayShow.length).toBe(2);
@@ -298,6 +302,17 @@ describe("navigation behavior", () => {
     // Stored state that is missing, broken or names something that no longer exists falls back safely.
     for (const raw of [null, "", "not json", "{}", '{"department":"sales","expanded":"dispatch"}']) expect(parseSidebarState(raw)).toEqual(initialSidebarState());
     expect(parseSidebarState('{"department":"growth","expanded":["sales","books","sales"]}')).toEqual({ department: "growth", expanded: ["sales"] });
+  });
+
+  it("remembers that the sidebar is collapsed, through choosing a department and opening an agent's page", () => {
+    const folded = toggleCollapsed({ department: "growth", expanded: ["sales"], chosen: true });
+    expect(folded).toEqual({ department: "growth", expanded: ["sales"], chosen: true, collapsed: true });
+    expect(parseSidebarState(serializeSidebarState(folded))).toEqual(folded);
+    expect(selectDepartment(folded, "team").collapsed).toBe(true);
+    expect(syncToPath(folded, "/app/agents/recruiter/hiring-setup")).toEqual({ department: "team", expanded: ["sales", "recruiter"], chosen: true, collapsed: true });
+    expect(toggleCollapsed(folded)).toEqual({ department: "growth", expanded: ["sales"], chosen: true });
+    // Only a clear yes collapses it.
+    expect(parseSidebarState('{"department":"growth","expanded":[],"collapsed":"yes"}')).toEqual({ department: "growth", expanded: [] });
   });
 
   it("changes only the listed agents when a department is chosen", () => {
@@ -347,7 +362,8 @@ describe("navigation behavior", () => {
       finance: { path: "/app/finance", minimumRole: "owner" },
     } as const;
     for (const [id, look] of Object.entries(was)) expect(NAV_ITEMS.find((item) => item.id === id), id).toMatchObject(look);
-    expect(linkTo("reports")).toBe("/app/insights");
+    // December 18, 2026: Reports became Performance at its own address; /app/insights redirects there.
+    expect(linkTo("reports")).toBe("/app/reports");
     // Library is a heading in the sidebar, not a page: its items keep their own addresses and trails.
     expect(breadcrumbsFor("/app/knowledge/review")).toEqual([
       { label: "Library", href: null },
@@ -359,8 +375,8 @@ describe("navigation behavior", () => {
     ]);
     expect(activeFor("/app/agreements/templates")).toMatchObject({ item: "agreements" });
     expect(activeFor("/app/knowledge")).toMatchObject({ item: "knowledge" });
-    // Nothing moved address, so no old link needs a redirect; /app/insights still says what it is.
-    expect(EXISTING_ROUTES.find((route) => route.pattern === "/app/insights")?.today).toContain("Home");
+    // The interim page is now a redirect, written down with what replaced it.
+    expect(EXISTING_ROUTES.find((route) => route.pattern === "/app/insights")?.today).toContain("Performance");
   });
 
   it("puts Chat next to Inbox, for every department, with its conversations and history highlighting it", () => {
@@ -399,11 +415,11 @@ describe("navigation behavior", () => {
     expect(activeFor("/app/clients")).toMatchObject({ item: "customers" });
     expect(activeFor("/app/clients/abc123def456/properties")).toMatchObject({ item: "customers" });
     expect(activeFor("/app/cleaners")).toMatchObject({ item: "cleaners" });
-    // A page that stands in for exactly one destination highlights that destination. Reports is reached from Home.
-    expect(activeFor("/app/insights")).toMatchObject({ item: "reports" });
-    expect(breadcrumbsFor("/app/insights")).toEqual([
+    // Performance (the reports destination) is reached from Home, and its trail starts there.
+    expect(activeFor("/app/reports")).toMatchObject({ item: "reports" });
+    expect(breadcrumbsFor("/app/reports")).toEqual([
       { label: "Home", href: "/app" },
-      { label: "Reports", href: "/app/insights" },
+      { label: "Performance", href: "/app/reports" },
     ]);
     // Dispatch's own screens highlight Dispatch and the tab; the visit panel's address does not change that.
     expect(activeFor("/app/agents/dispatch")).toMatchObject({ agent: "dispatch", tab: null, department: "operations" });
@@ -438,7 +454,7 @@ describe("navigation behavior", () => {
     expect(linkTo("dispatch.live-jobs")).toBe("/app/agents/dispatch/live-jobs");
     expect(linkTo("dispatch.action-links")).toBe("/app/agents/dispatch/action-links");
     expect(linkTo("dispatch.playbook")).toBe("/app/agents/dispatch/playbook");
-    expect(linkTo("reports")).toBe("/app/insights");
+    expect(linkTo("reports")).toBe("/app/reports");
     expect(linkTo("finance")).toBe("/app/finance");
     expect(linkTo("dispatch")).toBe("/app/agents/dispatch");
     expect(linkTo("quality")).toBe("/app/agents/quality");

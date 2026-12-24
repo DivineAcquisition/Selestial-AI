@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AREA, person, refusal, staffWith } from "../tests/harness";
+import { addMember, AREA, person, refusal, staffWith } from "../tests/harness";
 import { agentSetup, agentTestEnv, flush, PROSPECT } from "../tests/salesHarness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
@@ -180,6 +180,78 @@ describe("Workflows: follow up a sent quote, through Sales' own functions", () =
     await flush(s.t);
     expect(reminders(s)).toEqual([]);
     expect((await s.opportunity(opportunity._id)).card.nextAction).toMatchObject({ by: "owner" });
+  });
+
+  it("sends a person's own words for one waiting reminder, checked first, with no AI, and the next reminder goes back to the workflow's words", async () => {
+    // AI writing is priced and paid for, so only the person's words keep AI out of this reminder.
+    process.env.BILLING_RATE_CARD = "2026-12w";
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    await s.enable();
+    await s.publish({ ...HOMES, message: PERSONAL });
+    mockWriter.answer = (input) => (input.part === "line" ? "This should never be used." : null);
+    vi.setSystemTime(FRIDAY_4PM);
+    await quoted(s);
+    const [first] = await scheduled(s);
+    const quote = async () => (await s.as.query(api.workflowsActivity.overview, { companyId: s.companyId })).workflows.find((row) => row.name === "quote_follow_up")!;
+    // The page offers the published template to start from, without the AI line.
+    expect((await quote()).running[0]).toMatchObject({ canSkip: true, wording: { edited: false, subject: PERSONAL.subject, body: "Hi {first_name}! Your {service} quote for {price} is open until {valid_until}. You can accept it here: {link}" } });
+
+    // The words are checked like a published message: the link stays, and the price is never typed.
+    const edit = (body: string | null) => s.as.mutation(api.salesFollowUps.editWording, { companyId: s.companyId, followUpId: first._id, body });
+    expect(await refusal(edit("Hi {first_name}, are you still interested?"))).toMatch(/must include \{link\}/);
+    expect(await refusal(edit("Hi {first_name}, it's $180 here: {link}"))).toMatch(/Use \{price\}/);
+    await edit("Hi {first_name}, I held Tuesday for you. Your {service} quote is here: {link}");
+    expect((await quote()).running[0]).toMatchObject({ next: "Quote reminder 1 of 2. In a person's own words.", wording: { edited: true, editedBy: expect.any(String) } });
+    // An Office member can't change it.
+    const office = await addMember(s.t, s.as, s.companyId, "office-o", "office");
+    expect(await refusal(office.mutation(api.salesFollowUps.editWording, { companyId: s.companyId, followUpId: first._id, body: null }))).toBeTruthy();
+
+    // Monday: the person's words go, filled in from the quote; AI writes nothing and nothing is charged.
+    vi.setSystemTime(MONDAY_9AM + 1000);
+    await s.due(first._id);
+    const [sent] = s.textsTo(PROSPECT.phone).slice(-1);
+    expect(sent).toMatch(/^Hi there, I held Tuesday for you\. Your .+ quote is here: https?:\/\/\S+$/);
+    expect(mockWriter.seen).toHaveLength(0);
+    expect(await s.executions()).toEqual([]);
+
+    // The next reminder is the workflow's again; once sent, words can't be changed.
+    const [second] = await scheduled(s);
+    expect(second.personWording).toBeUndefined();
+    expect(await refusal(edit("Too late {link}"))).toMatch(/already been sent/);
+  });
+
+  it("skips one waiting reminder: the next one is planned under the same revision, and the last one can only be cancelled", async () => {
+    const s = await setup();
+    await s.enable();
+    await s.publish(HOMES);
+    vi.setSystemTime(FRIDAY_4PM);
+    await quoted(s);
+    const [first] = await scheduled(s);
+    // A revision published now doesn't change the sequence being skipped through.
+    await s.publish({ kinds: ["residential"], steps: [{ wait: 1, unit: "business_days" }] });
+
+    vi.setSystemTime(FRIDAY_4PM + 60_000);
+    const skipped = await s.as.mutation(api.salesFollowUps.skip, { companyId: s.companyId, followUpId: first._id });
+    const rows = await s.followUps();
+    expect(rows.find((row) => row._id === first._id)).toMatchObject({ status: "skipped", stopReason: "Skipped by a person." });
+    const [second] = await scheduled(s);
+    expect(second).toMatchObject({ attempt: 2, maxAttempts: 2, rule: { revision: 1 } });
+    expect(skipped.nextDueAt).toBe(second.dueAt);
+    // Monday's wake-up for the skipped one sends nothing.
+    vi.setSystemTime(MONDAY_9AM + 1000);
+    await s.due(first._id);
+    expect(reminders(s)).toEqual([]);
+
+    // The last reminder can't be skipped: there is nothing after it.
+    expect(await refusal(s.as.mutation(api.salesFollowUps.skip, { companyId: s.companyId, followUpId: second._id }))).toMatch(/last reminder/);
+    const page = (await s.as.query(api.workflowsActivity.overview, { companyId: s.companyId })).workflows.find((row) => row.name === "quote_follow_up")!;
+    expect(page.running[0]).toMatchObject({ id: second._id, canSkip: false });
+    vi.setSystemTime(second.dueAt + 1000);
+    await s.due(second._id);
+    expect(reminders(s)).toHaveLength(1);
+    const events = (await s.t.run((ctx) => ctx.db.query("events").collect())).map((row) => row.type);
+    expect(events).toContain("follow_up.skipped");
   });
 
   it("stops the pending reminder the moment the customer replies, and sends nothing on Monday", async () => {

@@ -26,7 +26,8 @@ import { keepVersion } from "./lib/playbookHistory";
 import { emailProvider } from "./lib/messaging/email";
 import { senderGaps } from "./lib/messaging/policy";
 import { isManager, isOwner } from "./lib/roles";
-import { ACTION_WORDS, openActions, quiet } from "./lib/sales/actions";
+import { ACTION_WORDS } from "./lib/sales/actions";
+import { openActions, quiet } from "./lib/sales/quiet";
 import { bookingReadiness } from "./lib/sales/agentBooking";
 import { openFollowUps, planFollowUp, PURPOSE_WORDS } from "./lib/sales/agentFollowUps";
 import { bump, currentQuote, entryProblem, handBackConversation, isOpen, load, ownedOpportunity, setNext, setStage, STAGE_WORDS, takeOverConversation, view, type Opp } from "./lib/sales/agentOpportunity";
@@ -209,6 +210,8 @@ export const overview = companyQuery({
         open: cards.length,
       },
       attention: attention.slice(0, 12),
+      // Reuse the pipeline cards already loaded above. Only the expanded row reads message details.
+      openQuotes: cards.filter((card) => card.stage === "quote_sent").slice(0, 50).map(({ opportunityId, customer, stageWords, followUpAt }) => ({ opportunityId, customer, stageWords, followUpAt })),
       recentBookings,
       recentActions,
       measures: {

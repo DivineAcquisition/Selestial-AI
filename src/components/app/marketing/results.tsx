@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { longDay } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { EmptyState } from "@/components/app/agentic";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -48,9 +49,9 @@ export function ResultsScreen() {
     <>
       <PageHeader title="Results" lead="What your launched campaigns led to, from ad to booked job, and where your customers come from. What an ad platform reports and what your own records show are kept in separate columns." />
       <div className="grid gap-4">
-        <div role="tablist" aria-label="Results views" className="flex w-fit flex-wrap gap-0.5 rounded-xl border border-border bg-muted p-0.5">
+        <div role="tablist" aria-label="Results views" className={trayGroup}>
           {VIEWS.map((option) => (
-            <button key={option.id} type="button" role="tab" aria-selected={view === option.id} onClick={() => setView(option.id)} className={cn("inline-flex h-9 items-center rounded-[10px] px-3 text-sm font-semibold", view === option.id ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}>
+            <button key={option.id} type="button" role="tab" aria-selected={view === option.id} onClick={() => setView(option.id)} className={cn("inline-flex h-9 items-center rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 text-sm font-medium", view === option.id ? trayOn : "text-muted-foreground hover:text-strong")}>
               {option.label}
             </button>
           ))}
@@ -95,7 +96,7 @@ function Campaigns({ data }: { data: ResultsView }) {
     return (
       <>
         <Targets targets={data.targets} />
-        <EmptyState title="No launched campaigns yet" detail="Results start once you launch an approved campaign yourself and record it here. Bookings and inquiries that carry its tracking code are matched from your own records; spend and clicks come from the ad platform once it is connected for reading, or from what you enter." action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>Go to Campaigns</OpenLink>} />
+        <EmptyState art="megaphone" title="No launched campaigns yet" detail="Results start once you launch an approved campaign yourself and record it here. Bookings and inquiries that carry its tracking code are matched from your own records; spend and clicks come from the ad platform once it is connected for reading, or from what you enter." action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>Go to Campaigns</OpenLink>} />
       </>
     );
   return (
@@ -212,7 +213,7 @@ function Sources({ data }: { data: ResultsView }) {
         {s.capped ? " The most recent 3,000 of each are counted." : ""}
       </p>
       {nothing ? (
-        <EmptyState title="No visits or inquiries in the last 90 days" detail="Once people open your booking page or Sales records an inquiry, where they came from shows here. Campaign links carry a tracking code so their visits are counted under the campaign." />
+        <EmptyState art="chart" title="No visits or inquiries in the last 90 days" detail="Once people open your booking page or Sales records an inquiry, where they came from shows here. Campaign links carry a tracking code so their visits are counted under the campaign." />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <SourceTable

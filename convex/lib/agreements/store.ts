@@ -179,6 +179,8 @@ export type NewAgreement = {
   author?: Author;
   supersedes?: Id<"agreements">;
   note?: string;
+  /** False when governing law must be the author's own choice, not the business address (Recruiter's workforce documents). */
+  prefillGoverningState?: boolean;
 };
 
 export async function createAgreement(ctx: Ctx, input: NewAgreement): Promise<Id<"agreements">> {
@@ -186,6 +188,11 @@ export async function createAgreement(ctx: Ctx, input: NewAgreement): Promise<Id
   if (!mayDraft(ctx.role, type.access)) throw userError(type.access === "restricted" ? "Only the Owner can draft this kind of document." : "Your role cannot draft this kind of document.", "not_allowed");
   const links = input.links ?? [];
   const known = await prefill(ctx, links, isManager(ctx.role) && input.origin !== "chat");
+  if (input.prefillGoverningState === false) {
+    delete known.terms.governingState;
+    delete known.sources.governingState;
+    known.state = undefined;
+  }
   const terms: Terms = { ...known.terms, ...(input.terms ?? {}) };
   const kit = input.kit ?? kitFor(type);
   const rendered = render(type, terms, { kit, titleOverride: input.title });

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { action, renderEmail, safeAccent, TOKENS, webAddress } from "../kit";
 import { bookingConfirmationEmail, conversationEmail } from "./company";
 import { PREVIEWS, SAMPLE_BRAND } from "./gallery";
-import { agentApprovalEmail, securityEmail, weeklyDigestEmail, welcomeEmail } from "./platform";
+import { activationEmail, agentApprovalEmail, securityEmail, weeklyDigestEmail, welcomeEmail } from "./platform";
 
 const ORIGIN = "https://app.selestial.test";
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
@@ -64,7 +64,7 @@ describe("every email in the gallery", () => {
         } else {
           expect(mail.text).toContain("Selestial");
         }
-        expect(mail.text).toMatch(/You're getting this because|If you did not expect this invitation/);
+        expect(mail.text).toMatch(/You're (getting|receiving) this because|If you did not expect this invitation/);
       });
     });
   }
@@ -73,7 +73,15 @@ describe("every email in the gallery", () => {
     for (const preview of PREVIEWS.filter((p) => p.kind === "platform")) {
       const mail = preview.render(null);
       expect(mail.html).not.toContain("<img");
-      for (const href of hrefs(mail.html)) expect(href.startsWith("https://app.selestial.io/invite/")).toBe(true);
+      // A record's own public address (Recruiter's live application) isn't an app link: it is kept as the record says.
+      for (const href of hrefs(mail.html)) {
+        expect(
+          href.startsWith("https://app.selestial.io/invite/") ||
+          href === "https://apply.example/apply/sparkle-shine/residential-cleaner" ||
+          href === "https://selestial.io/privacy" ||
+          href === "https://selestial.io/terms",
+        ).toBe(true);
+      }
     }
   });
 });
@@ -160,5 +168,43 @@ describe("a connected-inbox conversation", () => {
     for (const absent of ["<table", "<img", "via Selestial", "Notification settings", "<style", "<!doctype"]) expect(mail.html).not.toContain(absent);
     expect(mail.text).toBe("Hi Karen,\n\nThanks for getting back to me. Biweekly works.\nI've updated the quote.\n\nYour updated quote: https://link.selestial.io/p/abc\n\nDevon\nSparkle & Shine Cleaning\n(214) 555-0142\n");
     expect(mail.html).toContain("Biweekly works.<br>I&#39;ve updated the quote.");
+  });
+});
+
+describe("Selestial policy footers", () => {
+  const policies = ["https://selestial.io/privacy", "https://selestial.io/terms"];
+  it("identifies Selestial on setup and member notices and keeps both formats aligned", () => {
+    for (const preview of PREVIEWS.filter((p) => p.kind === "platform")) {
+      const mail = preview.render(ORIGIN);
+      for (const url of policies) {
+        expect(hrefs(mail.html).filter((href) => href === url)).toHaveLength(1);
+        expect(mail.text).toContain(url);
+      }
+      for (const body of [mail.html, mail.text]) expect(body).toContain("support@selestial.io");
+    }
+  });
+
+  it("keeps both activation variants and existing optional controls intact", () => {
+    for (const kind of ["first", "summary"] as const) {
+      const mail = activationEmail({
+        kind, origin: ORIGIN, role: "owner", companyName: "Blue & Gold", agent: "sales", focus: "Leads",
+        outputs: [{ text: "Quote", state: "Draft" }], waiting: [], blockers: [], failed: 0,
+        button: { label: "Review", path: "/app" }, unsubscribeUrl: ORIGIN + "/stop",
+      });
+      for (const url of [...policies, ORIGIN + "/stop", ORIGIN + "/app/settings/notifications"]) {
+        expect(hrefs(mail.html)).toContain(url);
+        expect(mail.text).toContain(url);
+      }
+    }
+  });
+
+  it("keeps Selestial's support and policies off customer and applicant emails from cleaning businesses", () => {
+    for (const preview of PREVIEWS.filter((p) => p.kind === "company")) {
+      const mail = preview.render(ORIGIN);
+      for (const value of [...policies, "support@selestial.io"]) {
+        expect(mail.text).not.toContain(value);
+        expect(mail.html).not.toContain(value);
+      }
+    }
   });
 });

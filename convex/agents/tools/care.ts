@@ -11,7 +11,8 @@ import type { StepKind } from "../../lib/clientCare/schema";
 import { carryOut, prepareStep } from "../../lib/clientCare/steps";
 import { whenWords } from "../../lib/dispatch/workflow";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
-import { idField, isRunEntity, own, refuse, sendProblem } from "./common";
+import { complaintOwnedBy } from "../../lib/workflows/ownership";
+import { idField, isRunEntity, own, refuse, sendProblem, workflowHas } from "./common";
 
 const requestInput = { type: "object" as const, properties: { requestId: idField("care request") } };
 
@@ -20,10 +21,15 @@ async function openRequestOf(ctx: ToolCtx, id: unknown): Promise<Request | null>
   return request && isOpen(request) ? request : null;
 }
 
+/** What a published complaint schedule says to the client itself: the acknowledgment and the promised updates. */
+const COMPLAINT_ACTIONS: ReadonlySet<string> = new Set(["care.acknowledge", "care.complaint_intake", "care.send_update"]);
+
 /** The checks every Care step that writes to the client shares. */
-async function clientReview(ctx: ToolCtx, request: Request | null, words: string[], summary: string): Promise<Review> {
+async function clientReview(ctx: ToolCtx, request: Request | null, words: string[], summary: string, permission?: string): Promise<Review> {
   if (!request) return refuse(summary, "There is no open care request with that id.");
   if (request.owner.kind === "member") return refuse(summary, "A person has this request.");
+  const owned = permission && COMPLAINT_ACTIONS.has(permission) ? workflowHas(ctx, complaintOwnedBy(ctx.company, request), "acknowledges this complaint and keeps the client updated") : null;
+  if (owned) return refuse(summary, owned);
   const problem = await sendProblem(ctx, { channel: request.conversation.channel, to: request.conversation.address, recipient: { kind: "customer", id: request.customerId }, category: "operational", words });
   if (problem) return refuse(summary, problem);
   return { summary, recipient: request.conversation.address, recipientOnRecord: isRunEntity(ctx.run, "careRequests", request._id) };
@@ -45,7 +51,7 @@ function messageTool(name: string, permission: string, description: string): Age
     risk: "external_send",
     action: permission,
     input: { type: "object", properties: { requestId: idField("care request"), body: { type: "string", max: 1500 } } },
-    review: async (ctx, input) => clientReview(ctx, await openRequestOf(ctx, input.requestId), [String(input.body)], `Send the client: "${String(input.body).slice(0, 300)}"`),
+    review: async (ctx, input) => clientReview(ctx, await openRequestOf(ctx, input.requestId), [String(input.body)], `Send the client: "${String(input.body).slice(0, 300)}"`, permission),
     execute: (ctx, input) => step(ctx, input.requestId, "reply", permission, "Reply written by Care", {}, String(input.body)),
   });
 }
@@ -116,7 +122,7 @@ export const CARE_TOOLS: AgentTool[] = [
     risk: "external_send",
     action: "care.complaint_intake",
     input: { type: "object", properties: { requestId: idField("care request"), summary: { type: "string", max: 1000 }, body: { type: "string", max: 1500 } } },
-    review: async (ctx, input) => clientReview(ctx, await openRequestOf(ctx, input.requestId), [String(input.body)], `Take in a complaint: ${String(input.summary).slice(0, 300)}`),
+    review: async (ctx, input) => clientReview(ctx, await openRequestOf(ctx, input.requestId), [String(input.body)], `Take in a complaint: ${String(input.summary).slice(0, 300)}`, "care.complaint_intake"),
     execute: (ctx, input) => step(ctx, input.requestId, "complaint", "care.complaint_intake", String(input.summary).slice(0, 300), { text: String(input.summary) }, String(input.body)),
   }),
 

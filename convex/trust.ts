@@ -305,6 +305,26 @@ export const setPublication = staffMutation({
   },
 });
 
+// ── Change of address ────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Puts the full mailing address (SEED, with its suite) in a record that still holds it without one, as the owner
+ * asked on 2026-12-22. Nothing else changes, any other address staff set is left alone, and running it again does
+ * nothing. `npx convex run trust:completeAddress`.
+ */
+export const completeAddress = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const before = await settingsRow(ctx);
+    if (!before || before.mailingAddress !== "7404 Executive Place, Lanham, MD 20706") return { changed: false, mailingAddress: before?.mailingAddress ?? null };
+    const mailingAddress = SEED.settings.mailingAddress;
+    await ctx.db.patch(before._id, { mailingAddress, updatedAt: Date.now(), updatedBy: "owner-request" });
+    const after = await settingsRow(ctx);
+    await logTrustChange(ctx, { table: "trustSettings", key: SETTINGS_KEY, before: content(before), after: content(after), by: { name: "Owner's request" }, note: "The owner asked on 2026-12-22 to use the Suite 400 #1014 address everywhere." });
+    return { changed: true, mailingAddress };
+  },
+});
+
 // ── Seed ──────────────────────────────────────────────────────────────────────────────────────────
 
 /**

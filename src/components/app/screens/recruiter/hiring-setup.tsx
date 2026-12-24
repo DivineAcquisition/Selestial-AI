@@ -11,6 +11,7 @@ import { useState } from "react";
 
 import { HowItWorks, PlaybookHistory, PlaybookSections, SectionIntro, StepFact, WorkflowSteps, type WorkflowStep } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
+import { RoleList } from "@/components/app/recruiter-setup/role-list";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { HiringInboxPanel, RecruitingRules } from "@/components/app/settings/recruiting";
 import { useUnsavedWarning } from "@/components/app/settings/save-bar";
@@ -50,6 +51,7 @@ export function HiringSetupScreen() {
               content: (
                 <div className="grid gap-3">
                   <SectionIntro title="Open roles">The roles Recruiter hires for. Each has its own application form and approved details.</SectionIntro>
+                  <RoleList />
                   <HiringNeedsScreen embedded />
                 </div>
               ),

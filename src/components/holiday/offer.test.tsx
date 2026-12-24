@@ -3,12 +3,16 @@
  * offer runs (the trial instead of a claim that can't start, and no "no trial").
  */
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// The founding page's claim form reaches its server action, which only a server may load.
+vi.mock("server-only", () => ({}));
+
 
 import { AiTeamPage } from "@/components/campaign/page";
 import { FoundingPage } from "@/components/founding/page";
 import { FoundingStatusProvider } from "@/components/founding/status-context";
-import { BOOKING_ANCHOR, COMPARE } from "@/lib/campaign/ai-team";
+import { CALENDAR_ANCHOR, COMPARE } from "@/lib/campaign/ai-team";
 import type { FoundingView } from "@/lib/founding/view";
 import { holidayCopy, holidayLastDay, TRIAL_SIGNUP_PATH } from "@/lib/holiday/content";
 import { OPERATE_SIGNUP_PATH } from "@/lib/marketing/content";
@@ -40,7 +44,7 @@ describe("the access page", () => {
     expect(card).toBeLessThan(withOffer.indexOf(`id="${COMPARE.id}"`));
     expect(withOffer).toContain(`href="${trialHref}" data-holiday-cta="holiday-card"`);
     expect(withOffer).toContain(escaped(copy.placesLeft(21)));
-    expect(withOffer).toContain(`href="#${BOOKING_ANCHOR}" data-cta-position="holiday"`);
+    expect(withOffer).toContain(`href="#${CALENDAR_ANCHOR}" data-cta-position="holiday"`);
     expect(withOffer).toContain('data-hero="holiday"');
   });
 

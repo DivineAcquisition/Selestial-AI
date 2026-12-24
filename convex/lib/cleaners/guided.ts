@@ -13,7 +13,8 @@ import { liveTaskByKey, openTask } from "../taskState";
 import type { Actor } from "../events";
 import { requiredModules, type PublishedOnboarding } from "./onboarding";
 import { agreementTypeFor, cleanerReadiness, WORKING_AGREEMENT_TYPES } from "./records";
-import { HOUR } from "./settings";
+import type { Readiness } from "./readiness";
+import { HOUR, type Definition } from "./settings";
 import { onboardingJourney, type Journey, type StepFacts } from "./steps";
 import { taxKeyConfigured, taxPlan, type TaxPlan } from "./tax";
 
@@ -117,7 +118,14 @@ export function completedModules(progress: Doc<"trainingProgress">[], floor: num
 }
 
 export async function journeyOf(ctx: Ctx, company: Doc<"companies">, cleaner: Doc<"cleaners">, now: number) {
-  const base = await cleanerReadiness(ctx, company, cleaner, now);
+  return journeyWith(ctx, company, cleaner, await cleanerReadiness(ctx, company, cleaner, now), now);
+}
+
+/**
+ * The same journey from readiness already worked out (the onboarding queue reads every person's facts in a few
+ * company-wide reads, then this adds only what is that person's own: their agreement and tax document).
+ */
+export async function journeyWith<B extends { readiness: Readiness; onboarding: PublishedOnboarding; definitions: Definition[] }>(ctx: Ctx, company: Doc<"companies">, cleaner: Doc<"cleaners">, base: B, now: number) {
   const { readiness, onboarding, definitions } = base;
   const agreementDef = definitions.find((def) => def.kind === "agreement" && readiness.requirements.some((view) => view.key === def.key));
   const agreement = agreementDef ? await agreementForWorker(ctx, company, cleaner, onboarding, agreementTypeFor(agreementDef, cleaner.engagement, onboarding)) : null;

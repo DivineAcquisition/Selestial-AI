@@ -69,8 +69,8 @@ Until then, a company can confirm Prospector and upload lists. Prospector runs t
 
 | Dependency | Status | What it unblocks | Where it is set |
 | --- | --- | --- | --- |
-| Rate card **2026-12p**: business researched 2 credits, email found 2, email verified 1, email written by AI 1, reply read by AI 1 | Proposed, not approved | Every paid step. Without it Prospector does only free work. | `BILLING_RATE_CARD=2026-12p` |
-| **Hunter**: written approval to use the API inside Selestial (not as a standalone finder) | Not granted yet | Discovery, email finding and verification, funded by Selestial inside each company's cap | `HUNTER_API_KEY`, `HUNTER_PLATFORM_USE=approved`, `HUNTER_CREDIT_COST_MICROS` |
+| Rate card **2026-12p**: business researched 2 credits, email found 2, email verified 1, email written by AI 1, reply read by AI 1 | **Approved and in force since December 23, 2026** | Every paid step. Without it Prospector does only free work. | `BILLING_RATE_CARD=2026-12p` |
+| **Hunter**: written approval to use the API inside Selestial (not as a standalone finder) | **On since December 23, 2026**, Malik's decision: the API access itself is taken as the permission. No separate written approval is on file, and Hunter's terms neither grant nor forbid it. Off again: remove `HUNTER_PLATFORM_USE`. | Discovery, email finding and verification, funded by Selestial inside each company's cap | `HUNTER_API_KEY`, `HUNTER_PLATFORM_USE=approved`, `HUNTER_CREDIT_COST_MICROS` |
 | **Apollo**: API Reseller agreement allowing Selestial's key to serve every company | Not granted | Discovery, research and contact finding through Selestial's Apollo account, inside each company's cap | `APOLLO_API_KEY`, `APOLLO_PLATFORM_USE=approved`, `APOLLO_CREDIT_COST_MICROS` |
 | **Apollo** OAuth app registration (optional) | Not granted | Companies connecting their own Apollo account (searches cost them no Selestial Credits) | `APOLLO_CLIENT_ID`, `APOLLO_CLIENT_SECRET`, `APOLLO_PARTNER_USE=approved` |
 | **Data Axle** licence covering in-product use for many customers, **and** checking the request and field names in `providers/dataAxle.ts` against the licensed account's documentation, then one low-volume search by hand | Not signed; mapping unverified (the technical docs answered 403) | Local business locations, including branches of businesses headquartered elsewhere | `DATA_AXLE_API_TOKEN`, `DATA_AXLE_PLATFORM_USE=approved`, `DATA_AXLE_RECORD_COST_MICROS`, `DATA_AXLE_BASE` if not the default |
@@ -158,3 +158,27 @@ When a window is full, the screen says so: Accounts asks you to search, and the 
 - **Isolation:** every Prospector table is per company and read only through company-scoped builders. Another company gets nothing, and office staff can read but not act.
 - **Separation from Growth:** Selestial's own Growth system shares no records, senders, credentials, conversations, suppressions, charges, campaigns or permissions with Prospector. This is tested.
 - **No accidental sending:** no test reaches a real provider or person. Non-production backends send only to `TEST_RECIPIENTS`, and the presenter demo sends nothing.
+
+## Campaigns go-live matrix
+
+Added 2026-12-19 with campaigns (`05-campaigns.md`). "Works now" means works in production today with no outside step;
+everything else names what unblocks it. No row is marked working because a mock or a test passed: each is read at
+runtime by `lib/prospector/readiness.ts` and shown in the app as Ready, Limited, Needs setup, Waiting on Selestial or
+Unknown.
+
+| Capability | Code | Production today | Unblocked by |
+| --- | --- | --- | --- |
+| Draft a campaign (who, which, ask, when), save and resume | Built, tested | Works now | — |
+| Import a list into a campaign | Built, tested | Works now (adding rows is free) | — |
+| See an example, the guide | Built | Works now (fixture only) | — |
+| Find businesses (paid search with a ceiling) | Built, tested on the fixture card | Priced since December 23, 2026 | Rate card 2026-12p **and** Hunter, Apollo or Data Axle approval |
+| Verify contacts | Existing | Priced, and Hunter is on, since December 23, 2026 | Rate card 2026-12p **and** Hunter approval |
+| Write the emails | Rules writer built, tested | Works now | AI writer: an approved rate for `prospector_message_draft` |
+| Approve & start outreach | Built, tested | Refused until a mailbox can send and businesses are verified | A connected Outreach mailbox; Google verification of `gmail.send` for scale |
+| Send, follow up, stop on reply | Existing, now held by campaign state | Not reachable until the rows above | As above |
+| Walkthrough booking from the email | Built, tested | Works once hours are set **and** `ACTION_LINK_SECRET` and `LINK_ORIGIN` are set (confirm on the deployment) | Owner sets hours under Prospector › Walkthrough hours |
+| Walkthrough or quote request | Built, tested | As above, without hours | — |
+| Hand to Sales, "Sourced by Prospector", walkthrough counted | Built, tested | Works when a request arrives | — |
+| Keep finding matches | Built, tested by its gate only | Refused with search | As "Find businesses" |
+| Confirmation email to the prospect | Not built | — | A transactional path that isn't cold outreach (decision 1) |
+| Test send to the Owner's inbox | Not built | — | Out of scope: would send a real email |

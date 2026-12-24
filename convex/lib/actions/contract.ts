@@ -31,6 +31,7 @@ import { check, InputError, type Field } from "../chat/fields";
 import type { IntegrationId } from "../integrations";
 import type { Role } from "../roles";
 import type { Agent } from "../statuses";
+import { mayWorkflow, POWER_WORDS, type WorkflowPower } from "../workflows/powers";
 
 export type Domain = "recruiter" | "services" | "booking" | "agreements" | "communications" | "dispatch" | "knowledge" | "workflows";
 
@@ -101,6 +102,8 @@ export type AppAction = {
   minimumRole: Role;
   /** A higher least role for some inputs (an Owner-only agreement type). Never lower than minimumRole. */
   minimumRoleFor?: (input: Record<string, unknown>) => Role;
+  /** Workflows: who may do this is the Owner's choice (lib/workflows/powers.ts), and it decides instead of the role. */
+  power?: WorkflowPower;
   /** The plan entitlement, read with the same verdict the agent's own screens use. Null: any plan. */
   entitlement: Agent | null;
   area?: Area;
@@ -113,6 +116,16 @@ export type AppAction = {
   approval: "none" | "exact_preview";
   /** The permission catalog action whose level the runtime gate reads (lib/permissionCatalog.ts). Required when an agent may run it and it changes something. */
   catalogAction?: string;
+  /** For an action many agents may run: each one's own catalog action. It decides instead of `catalogAction`. */
+  catalogActionFor?: (agent: Agent) => string;
+  /**
+   * Some inputs of this draft action also take effect at once (building a workflow and publishing it in one request,
+   * the Owner's direction of December 22, 2026: no second approval when the person asked for it). Such an input needs
+   * a person's own request, so an agent working on its own and a plan never give one; the action checks the rest.
+   */
+  takesEffect?: (input: Record<string, unknown>) => boolean;
+  /** False: never a step of a configuration plan. */
+  inPlans?: false;
   /** How a repeat is recognized: by the request (the same message or run asking again) and the input. */
   idempotency: "request_and_input";
   /** What undoing it means, in words: an undo the workspace offers, publishing the previous version, or nothing. */
@@ -138,8 +151,9 @@ export type AppAction = {
 };
 
 export function defineAction(action: AppAction): AppAction {
-  if (action.risk !== "read" && action.agents.length > 0 && !action.catalogAction) throw new Error(`Action ${action.id} changes something an agent may ask for and must name its catalog action.`);
-  if (action.risk === "read" && action.catalogAction) throw new Error(`Action ${action.id} only reads and must not name a catalog action.`);
+  if (action.risk !== "read" && action.agents.length > 0 && !action.catalogAction && !action.catalogActionFor) throw new Error(`Action ${action.id} changes something an agent may ask for and must name its catalog action.`);
+  if (action.takesEffect && action.risk !== "draft") throw new Error(`Action ${action.id}: only a draft action may name inputs that also take effect.`);
+  if (action.risk === "read" && (action.catalogAction || action.catalogActionFor)) throw new Error(`Action ${action.id} only reads and must not name a catalog action.`);
   if (action.risk === "live" && action.approval !== "exact_preview") throw new Error(`Action ${action.id} changes live behavior and must be approved from its exact preview.`);
   if (action.approval === "exact_preview" && !action.preview) throw new Error(`Action ${action.id} needs approval and must have a preview.`);
   if (action.risk === "external_send" || action.risk === "money") throw new Error(`Action ${action.id}: sends and money stay with their own agents' tools, not configuration actions.`);
@@ -182,6 +196,7 @@ export function authorize(ctx: Pick<ActionCtx, "company" | "member" | "role" | "
   // An agent working on its own (the Owner's direction of December 10, 2026) may prepare what a Manager could draft,
   // and nothing that takes effect: publishing, live settings and the Owner's own choices wait for a person.
   if (ctx.origin.kind === "background" && action.risk !== "read" && !(action.risk === "draft" && !roleAtLeast(leastRole(action, input), "owner"))) return "This changes setup, so it needs a person's request. Agents don't change setup on their own.";
+  if (input && action.takesEffect?.(input) && (ctx.origin.kind === "background" || ctx.origin.kind === "plan")) return "This would take effect at once, so it needs a person's own request in chat.";
   // A person's request in an agent's chat is not tied to that agent's lane (the Owner's direction of December 11, 2026:
   // no static workflow limits): any agent does any action for the person who asked, as that person, with their role.
   // An agent on its own, or a plan step, keeps to the actions that name it.
@@ -189,7 +204,9 @@ export function authorize(ctx: Pick<ActionCtx, "company" | "member" | "role" | "
   if (agent && !action.agents.includes(agent)) return "That isn't part of this agent's work.";
   if ((ctx.origin.kind === "company_chat" || (ctx.origin.kind === "plan" && !agent)) && !action.companyChat) return "Company Chat doesn't do this.";
   const least = leastRole(action, input);
-  if (!options.ignoreRole && ROLE_RANK[ctx.role] < ROLE_RANK[least]) return ONLY_WORDS[least];
+  if (!options.ignoreRole && action.power) {
+    if (!mayWorkflow(ctx.member, ctx.role, action.power)) return POWER_WORDS[action.power].refused;
+  } else if (!options.ignoreRole && ROLE_RANK[ctx.role] < ROLE_RANK[least]) return ONLY_WORDS[least];
   if (action.area && !memberMayUse(ctx.member, ctx.role, action.area)) return outsideAreaWords(action.area);
   if (action.fullPlan) {
     const plan = verifiedPlan(ctx.company);

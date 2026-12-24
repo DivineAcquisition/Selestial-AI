@@ -48,9 +48,14 @@ const overview = {
 describe("Business email screens", () => {
   it("Settings shows the real identity, the test state, the replies choice, usage and the domain records, and keeps Prospector off it", () => {
     data["managedEmail:overview"] = overview;
-    data["managedEmail:preview"] = { from: overview.hiring.from, replyTo: "Replies come to your Selestial Inbox", subject: "Your application", html: "<p>Hi Maria</p>", sample: true };
+    data["managedEmail:preview"] = { from: overview.hiring.from, replyTo: "Replies come to your Selestial Inbox", subject: "Your application", html: "<p>Hi Maria</p>", sample: true, missing: [{ key: "mailing_address", words: "Add your business mailing address.", required: true, href: "/app/agents/sales/booking-forms?panel=rules" }] };
     const page = html(<BusinessEmail />);
     for (const text of ["Business email", "Ready", "Alpha Cleaning · Hiring Team", "alpha-cleaning-hiring-7k2p@mail.selestial.io", "Send a test to myself", "Test sent. Waiting for your reply.", "Connect Gmail instead", "resend._domainkey", "Prospecting outreach never goes from these addresses"]) expect(page, text).toContain(text);
+    // The preview offers both kinds, and says what marketing email still needs with the way to add it (Owner only).
+    for (const text of ["Service email", "Marketing email", "Add your business mailing address.", "/app/agents/sales/booking-forms?panel=rules"]) expect(page, text).toContain(text);
+    const seenByManager = html(<BusinessEmail />, "manager");
+    expect(seenByManager).toContain("Add your business mailing address.");
+    expect(seenByManager).not.toContain("Open booking rules");
 
     data["managedEmail:overview"] = { ...overview, state: "off", hiring: null, team: null, enabled: false };
     const off = html(<BusinessEmail />);

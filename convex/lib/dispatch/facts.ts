@@ -8,7 +8,7 @@ import { CREW_PAY_DEFAULT, payFor, type CrewPay } from "./pay";
 import { crewPayOf } from "./policy";
 import { dispatchSettings } from "./settings";
 import { localParts } from "../availability";
-import { cleanerReadiness, companyFacts, readinessOf, type CompanyFacts } from "../cleaners/records";
+import { cleanerReadiness, companyFacts, readinessOf, rulesFor, type CompanyFacts } from "../cleaners/records";
 import { supplyGap } from "../cleaners/onboarding";
 import { exceptionSpan } from "../cleaners/schedule";
 import { cleanerJobberSpans, jobberVisitsAround, type JobberVisit } from "../jobber/busy";
@@ -153,7 +153,7 @@ export async function jobReadiness(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"clea
   if (!company) return { blockers: [], notTakingWork: null };
   const service = { name: job.serviceType, skills: job.requiredSkills };
   const at = Math.max(job.startsAt, Date.now());
-  const base = known ? { readiness: readinessOf(cleaner, known.facts, company, at, service), rows: known.facts.requirements.get(cleaner._id) ?? [], definitions: known.facts.definitions, onboarding: known.facts.onboarding } : await cleanerReadiness(ctx, company, cleaner, at, service);
+  const base = known ? { readiness: readinessOf(cleaner, known.facts, company, at, service), rows: known.facts.requirements.get(cleaner._id) ?? [], ...rulesFor(cleaner, known.facts.versions) } : await cleanerReadiness(ctx, company, cleaner, at, service);
   const readiness = base.readiness;
   const supplier = cleaner.status === "ready" && readiness.state === "not_active" && cleaner.subcontractorId ? await ctx.db.get(cleaner.subcontractorId) : null;
   // Supplies for this visit, by the company's rule: a completed checklist is not the same as having what

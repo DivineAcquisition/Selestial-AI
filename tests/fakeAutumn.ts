@@ -29,7 +29,7 @@ type Customer = {
   stripeId?: string;
   /** The messaging balance, in units of $0.0001: purchased and promotional grants, and what was used (refunds lower it). */
   messaging: { purchased: number; promo: number; promoExpiresAt: number | null; used: number };
-  invoices: { id: string; plan_ids: string[]; status: string; total: number; currency: string; created_at: number; hosted_invoice_url: string | null }[];
+  invoices: { id: string; plan_ids: string[]; status: string; total: number; currency: string; created_at: number; hosted_invoice_url: string | null; stripe_id?: string; metadata?: Record<string, string> }[];
 };
 
 export type Outage = "none" | "network" | "server" | "degraded";
@@ -64,12 +64,38 @@ export function fakeAutumn() {
     refuseOnce: [] as string[],
     /** Purchases sent to the payment page and not paid yet, by customer. */
     checkouts: new Map<string, Record<string, unknown>>(),
+    /** Client secrets of Checkout Sessions made for Stripe's embedded form (attach with redirect_mode "elements"). */
+    formSecrets: [] as string[],
+    /**
+     * Pages made for attach with redirect_mode "always", as Autumn's payment-flow guide describes: Stripe Checkout for a
+     * customer with no payment method, Autumn's own confirm page for one with it. Nothing takes effect until payPage().
+     */
+    pages: [] as { customerId: string; body: Record<string, unknown>; url: string; sessionId: string | null; paid: boolean }[],
+    /**
+     * How "always" behaves. "page": as the guide says. "charges": the other reading of the reference ("returns a URL even
+     * if payment succeeds"), the saved card is charged at once and a page comes back beside the paid invoice.
+     * "silent": charged at once with no page. "unknown": an API version without it, whose preview promises no page.
+     */
+    always: "page" as "page" | "charges" | "silent" | "unknown",
+    /** Subscriptions started. An upgrade changes the one there is, so a company that upgraded still has made one. */
+    subscriptionsMade: 0,
+    /** The address "always" answers with, when a test needs one that isn't the provider's. */
+    pageUrl: null as string | null,
     calls: [] as { path: string; body: Record<string, unknown>; key: string | null }[],
     /** Balance history entries; null answers 404, as for a customer without history yet. */
     ledger: null as unknown[] | null,
     topUpPrice: 0.01,
     /** Dollars added to an approved pack's price, to stand for a catalog that drifted from the approved one. */
     packPriceDrift: 0,
+    /** Tax Autumn adds to a credit-pack preview and charge, in dollars, and whether its calculation is complete. */
+    tax: null as { total: number; status: "complete" | "incomplete" } | null,
+    /** Autumn accepts a credit or messaging purchase but its invoice and balance appear only on `land()` (Stripe's webhooks lag). */
+    deferCredits: false,
+    deferred: [] as (() => void)[],
+    /** Autumn's invoice list can't be read (an older API): the invoices on the customer record are all there is. */
+    invoiceListMissing: false,
+    /** Leave the attach metadata off invoices, as Autumn did before it echoed it (the heuristic match is tested this way). */
+    untaggedInvoices: false,
     /** Billing controls set per customer (automatic top-ups). */
     billingControls: new Map<string, unknown>(),
   };
@@ -122,7 +148,8 @@ export function fakeAutumn() {
       ],
     };
   };
-  const view = (customer: Customer) => ({
+  /** Autumn's record. Its invoices only when asked for (`expand`), and without the attach metadata, which only the invoice list carries. */
+  const view = (customer: Customer, expand: readonly unknown[] = []) => ({
     id: customer.id,
     env: "sandbox",
     stripe_id: customer.stripeId ?? null,
@@ -131,7 +158,7 @@ export function fakeAutumn() {
       ...(customer.scheduled ? [{ plan_id: customer.scheduled, status: "scheduled", past_due: false, canceled_at: null, expires_at: null, started_at: customer.periodEnd, current_period_start: null, current_period_end: null }] : []),
     ],
     balances: { selestial_credits: customer.plan || customer.purchased ? balance(customer) : null, messaging_balance: messagingBalance(customer) },
-    invoices: customer.invoices,
+    ...(expand.includes("invoices") ? { invoices: customer.invoices.map((row) => ({ ...row, metadata: undefined })) } : {}),
   });
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   /** Spends credits: included first, then purchased (Autumn's documented order). */
@@ -148,26 +175,54 @@ export function fakeAutumn() {
     return pack ? Math.round((quantity / pack.credits) * pack.priceCents) / 100 + state.packPriceDrift : quantity * state.topUpPrice;
   };
 
+  let stripeInvoices = 0;
+  /** The attach metadata Autumn copies onto the invoice, and the Stripe invoice id it names. */
+  const tags = (body: Record<string, unknown>): { stripe_id?: string; metadata?: Record<string, string> } => {
+    stripeInvoices += 1;
+    const stripe_id = `in_fake${stripeInvoices}`;
+    const metadata = body.metadata as Record<string, string> | undefined;
+    // Untagged: as an older Autumn answered, with neither the attach metadata nor Stripe's invoice id to match on.
+    return state.untaggedInvoices ? {} : { stripe_id, ...(metadata ? { metadata } : {}) };
+  };
+
+  /** What a plan costs now: its price, or on an immediate upgrade the difference for the part of the period that is left. */
+  const dueNow = (customer: Customer, target: PlanId) => {
+    const left = Math.min(1, Math.max(0, (customer.periodEnd - Date.now()) / (30 * 86_400_000)));
+    return customer.plan ? Math.round((prices[target] - prices[customer.plan]) * left * 100) / 100 : prices[target];
+  };
+
   /** A purchase takes effect: the plan or funds, and its paid invoice. */
   const purchase = (customer: Customer, body: Record<string, unknown>) => {
     const plan = body.plan_id as string;
     if (plan === "credit_top_up" || plan.startsWith("credit_pack_")) {
       const quantity = Number((body.feature_quantities as { quantity: number }[])[0].quantity);
-      customer.purchased += quantity;
-      customer.invoices.push({ id: `in_credits_${customer.invoices.length + 1}`, plan_ids: [plan], status: "paid", total: creditPrice(plan, quantity), currency: "usd", created_at: Date.now(), hosted_invoice_url: "https://invoice.stripe.test/credits" });
-      return { customer_id: customer.id, payment_url: null };
+      const tagged = tags(body);
+      const settle = () => {
+        customer.purchased += quantity;
+        customer.invoices.push({ id: `in_credits_${customer.invoices.length + 1}`, plan_ids: [plan], status: "paid", total: creditPrice(plan, quantity), currency: "usd", created_at: Date.now(), hosted_invoice_url: "https://invoice.stripe.test/credits", ...tagged });
+      };
+      if (state.deferCredits) state.deferred.push(settle);
+      else settle();
+      return { customer_id: customer.id, payment_url: null, invoice: { stripe_id: tagged.stripe_id, status: "paid", total: creditPrice(plan, quantity), currency: "usd", hosted_invoice_url: "https://invoice.stripe.test/credits" } };
     }
     if (plan === "messaging_top_up") {
       const quantity = Number((body.feature_quantities as { quantity: number }[])[0].quantity);
-      customer.messaging.purchased += quantity;
-      customer.invoices.push({ id: `in_msg_${customer.invoices.length + 1}`, plan_ids: [plan], status: "paid", total: quantity / 10_000, currency: "usd", created_at: Date.now(), hosted_invoice_url: "https://invoice.stripe.test/msg" });
-      return { customer_id: customer.id, payment_url: null, invoice: { status: "paid", total: quantity / 10_000, currency: "usd", hosted_invoice_url: "https://invoice.stripe.test/msg" } };
+      const tagged = tags(body);
+      const settle = () => {
+        customer.messaging.purchased += quantity;
+        customer.invoices.push({ id: `in_msg_${customer.invoices.length + 1}`, plan_ids: [plan], status: "paid", total: quantity / 10_000, currency: "usd", created_at: Date.now(), hosted_invoice_url: "https://invoice.stripe.test/msg", ...tagged });
+      };
+      if (state.deferCredits) state.deferred.push(settle);
+      else settle();
+      return { customer_id: customer.id, payment_url: null, invoice: { stripe_id: tagged.stripe_id, status: "paid", total: quantity / 10_000, currency: "usd", hosted_invoice_url: "https://invoice.stripe.test/msg" } };
     }
     const target = plan as PlanId;
+    const due = dueNow(customer, target);
     if (body.plan_schedule === "end_of_cycle") customer.scheduled = target;
     else {
       // carry_over_usages keeps what was used this cycle; without it the new plan would start from zero.
       const carry = (body.carry_over_usages as { enabled: boolean } | undefined)?.enabled === true;
+      if (!customer.plan) state.subscriptionsMade += 1;
       if (!customer.plan) {
         // A first subscription: its billing period starts now, a month long.
         customer.startedAt = Date.now();
@@ -180,7 +235,10 @@ export function fakeAutumn() {
       // A free trial (`free_trial`): the plan now, its first invoice when the trial ends. A free plan is never invoiced.
       const trial = body.free_trial as { duration_length: number } | undefined;
       customer.trialEndsAt = trial ? Date.now() + trial.duration_length * 86_400_000 : null;
-      if (!trial && prices[target] > 0) customer.invoices.push({ id: `inv_${customer.invoices.length + 1}`, plan_ids: [target], status: "paid", total: prices[target], currency: "usd", created_at: Date.now(), hosted_invoice_url: "https://invoice.stripe.test/1" });
+      // Paid on a hosted page: the invoice carries the order, and an upgrade's is the prorated amount.
+      const hosted = body.redirect_mode === "always";
+      const paidNow = hosted ? due : prices[target];
+      if (!trial && paidNow > 0) customer.invoices.push({ ...(hosted ? tags(body) : {}), id: `inv_${customer.invoices.length + 1}`, plan_ids: [target], status: "paid", total: paidNow, currency: "usd", created_at: Date.now(), hosted_invoice_url: "https://invoice.stripe.test/1" });
     }
     return { customer_id: customer.id, payment_url: null };
   };
@@ -192,6 +250,20 @@ export function fakeAutumn() {
     state.checkouts.delete(customer.id);
     customer.cardOnFile = true;
     purchase(customer, body);
+  };
+
+  /** What preview_attach says about a page, for a request that asks for one. */
+  const offer = (customer: Customer, body: Record<string, unknown>) => (body.redirect_mode === "always" && state.always !== "unknown" ? { redirect_to_checkout: true, checkout_type: customer.cardOnFile ? "autumn_checkout" : "stripe_checkout" } : {});
+
+  /** The Owner finished the newest unpaid page (or the one at `url`): what it sells takes effect. */
+  const payPage = (companyId: string, url?: string) => {
+    const page = [...state.pages].reverse().find((row) => row.customerId === `company_${companyId}` && !row.paid && (!url || row.url === url));
+    if (!page) throw new Error("No payment page is open");
+    page.paid = true;
+    const customer = customerFor(page.customerId);
+    customer.cardOnFile = true;
+    purchase(customer, page.body);
+    return page;
   };
 
   const fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
@@ -232,7 +304,12 @@ export function fakeAutumn() {
     switch (path) {
       case "/v1/customers.get_or_create":
       case "/v1/customers.get":
-        return json(200, view(customerFor(customerId)));
+        return json(200, view(customerFor(customerId), Array.isArray(body.expand) ? body.expand : []));
+      case "/v1/invoices.list": {
+        if (state.invoiceListMissing) return json(404, { code: "not_found", message: "Not found" });
+        const limit = Number(body.limit ?? 50);
+        return json(200, { list: [...customerFor(customerId).invoices].reverse().slice(0, limit), next_cursor: null });
+      }
       case "/v1/balances.check": {
         const customer = customerFor(customerId);
         if (body.feature_id === "messaging_balance") {
@@ -273,26 +350,44 @@ export function fakeAutumn() {
           // $1 per 10,000 units, exactly.
           const quantity = Number((body.feature_quantities as { quantity: number }[])[0].quantity);
           const total = quantity / 10_000;
-          return json(200, { currency: "usd", total, subtotal: total, line_items: [{ display_name: "Messaging funds", total }], plan_activates: "on_payment", incoming: [{ plan_id: plan, effective_at: null }] });
+          return json(200, { currency: "usd", total, subtotal: total, ...offer(customer, body), line_items: [{ display_name: "Messaging funds", total }], plan_activates: "on_payment", incoming: [{ plan_id: plan, effective_at: null }] });
         }
         if (plan === "credit_top_up" || plan.startsWith("credit_pack_")) {
           const quantity = Number((body.feature_quantities as { quantity: number }[])[0].quantity);
-          const total = creditPrice(plan, quantity);
-          return json(200, { currency: "usd", total, subtotal: total, line_items: [{ display_name: "Credit top-up", total }], plan_activates: "on_payment", incoming: [{ plan_id: plan, effective_at: null }] });
+          const subtotal = creditPrice(plan, quantity);
+          const total = subtotal + (state.tax?.status === "complete" ? state.tax.total : 0);
+          return json(200, { currency: "usd", total, subtotal, ...offer(customer, body), line_items: [{ display_name: "Credit top-up", total: subtotal }], plan_activates: "on_payment", incoming: [{ plan_id: plan, effective_at: null }], ...(state.tax ? { tax: state.tax } : {}) });
         }
         const target = plan as PlanId;
-        const downgrade = customer.plan === "expand" && target === "operate";
+        const downgrade = body.plan_schedule === "end_of_cycle";
         // An immediate upgrade is prorated the way Stripe does by default: the price difference for the part of
         // the 30-day period that is left, to the cent. Never a flat difference of the two monthly prices.
-        const left = Math.min(1, Math.max(0, (customer.periodEnd - Date.now()) / (30 * 86_400_000)));
-        const due = downgrade || body.free_trial ? 0 : customer.plan ? Math.round((prices[target] - prices[customer.plan]) * left * 100) / 100 : prices[target];
-        return json(200, { currency: "usd", total: due, subtotal: due, line_items: [{ display_name: `${target} plan`, total: due }], next_cycle: { starts_at: customer.periodEnd, total: prices[target] }, plan_activates: downgrade ? "on_finalize" : "on_payment", resets_usage: false, incoming: [{ plan_id: target, effective_at: downgrade ? customer.periodEnd : null }] });
+        const due = downgrade || body.free_trial ? 0 : dueNow(customer, target);
+        return json(200, { currency: "usd", total: due, subtotal: due, ...offer(customer, body), line_items: [{ display_name: `${target} plan`, total: due }], next_cycle: { starts_at: customer.periodEnd, total: prices[target] }, plan_activates: downgrade ? "on_finalize" : "on_payment", resets_usage: false, incoming: [{ plan_id: target, effective_at: downgrade ? customer.periodEnd : null }] });
       }
       case "/v1/billing.attach": {
         const customer = customerFor(customerId);
+        if (body.redirect_mode === "always" && state.always !== "unknown") {
+          if (state.always !== "page" && customer.cardOnFile) {
+            const charged = purchase(customer, body) as Record<string, unknown>;
+            const last = customer.invoices[customer.invoices.length - 1];
+            return json(200, { ...charged, payment_url: state.always === "charges" ? "https://checkout.useautumn.com/c/receipt" : null, invoice: { status: "paid", total: last?.total ?? 0, currency: "usd", hosted_invoice_url: null, stripe_id: last?.stripe_id ?? null } });
+          }
+          const number = state.pages.length + 1;
+          const sessionId = customer.cardOnFile ? null : `cs_test_page${number}`;
+          const url = state.pageUrl ?? (sessionId ? `https://checkout.stripe.com/c/pay/${sessionId}#fidkdWxOYHwnPyd1` : `https://checkout.useautumn.com/c/co_${number}`);
+          state.pages.push({ customerId, body, url, sessionId, paid: false });
+          return json(200, { customer_id: customerId, payment_url: url, ...(sessionId ? { required_action: { code: "payment_method_required", reason: "Add a card." } } : {}) });
+        }
         // A free plan needs no card; a card-required trial does, like any paid plan.
         if (!customer.cardOnFile && prices[(body.plan_id as PlanId)] !== 0) {
           state.checkouts.set(customerId, body);
+          // redirect_mode "elements": Autumn makes the Checkout Session for Stripe's embedded form and returns its client secret.
+          if (body.redirect_mode === "elements") {
+            const secret = `cs_test_fakeform${state.formSecrets.length + 1}_secret_abc123`;
+            state.formSecrets.push(secret);
+            return json(200, { customer_id: customerId, payment_url: null, client_secret: secret });
+          }
           return json(200, { customer_id: customerId, payment_url: "https://checkout.stripe.test/session", required_action: { code: "payment_method_required", reason: "Add a card." } });
         }
         return json(200, purchase(customer, body));
@@ -367,5 +462,9 @@ export function fakeAutumn() {
     return customer;
   };
 
-  return { state, fetch, seed, customerFor, remaining, held, messagingLeft, payCheckout, renew };
+  /** Deferred credit purchases land: their paid invoices and credits appear on Autumn's record. */
+  const land = () => {
+    for (const settle of state.deferred.splice(0)) settle();
+  };
+  return { state, fetch, seed, customerFor, remaining, held, messagingLeft, payCheckout, payPage, renew, land };
 }

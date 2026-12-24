@@ -15,6 +15,7 @@ import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
 import { useNow } from "@/components/app/use-now";
 import { AlertTriangle, ArrowRight, ChatIcon, Lightbulb, PauseCircleIcon, Play, Plus, Settings2, Users } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -92,6 +93,7 @@ export function MarketingOverviewScreen() {
         lead={MARKETING_LEAD}
         actions={
           <>
+            <ViewWorkflows agent="marketing" />
             <Button variant="outline" size="sm" onClick={() => setChat(true)} disabled={!overview.access.workspace.ok}>
               <ChatIcon className="size-4" aria-hidden /> Ask Marketing
             </Button>
@@ -262,7 +264,7 @@ export function MarketingOverviewScreen() {
                 ))}
               </ul>
             ) : (
-              <EmptyState title={anyCampaign ? "Nothing new stands out" : "Build your first campaign"} detail={anyCampaign ? "No card has enough evidence in your records right now. Cards appear when your schedule, services, areas or reviews show something worth acting on." : "Your records don't show enough yet for Marketing to point at one opportunity. Start with the goal you have in mind; every stage is filled in from your services and areas where it can be, and stays yours to edit."} action={
+              <EmptyState art="megaphone" title={anyCampaign ? "Nothing new stands out" : "Build your first campaign"} detail={anyCampaign ? "No card has enough evidence in your records right now. Cards appear when your schedule, services, areas or reviews show something worth acting on." : "Your records don't show enough yet for Marketing to point at one opportunity. Start with the goal you have in mind; every stage is filled in from your services and areas where it can be, and stays yours to edit."} action={
                                                     canWork ? (
                                                       <Button size="sm" loading={busy} onClick={() => void start()}>
                                                         <Plus className="size-4" aria-hidden /> Build my first campaign
@@ -346,7 +348,7 @@ export function MarketingOverviewScreen() {
               ))}
             </div>
           ) : (
-            <EmptyState title="No work in the last 7 days" detail="When Marketing drafts a campaign or plans a month of posts, every step shows here as it happens, with what it cost." />
+            <EmptyState art="chart" title="No work in the last 7 days" detail="When Marketing drafts a campaign or plans a month of posts, every step shows here as it happens, with what it cost." />
           )}
         </OverviewPart>
 

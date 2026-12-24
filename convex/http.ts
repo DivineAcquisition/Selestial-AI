@@ -24,6 +24,8 @@
  * POST /webhooks/google/calendar  Calendar push notifications, checked against each channel's own secret token.
  * POST /webhooks/google/pubsub    Gmail and Business Profile notifications through Pub/Sub, with Google's signed OIDC token.
  * POST /webhooks/google/leads     Google Ads lead form leads, with the company's lead key.
+ * POST /webhooks/pay-release-test  the test payout provider's events (development only). Refused unless
+ *                               PAY_RELEASE_TEST_ADAPTER is "on" and signed with PAY_RELEASE_TEST_WEBHOOK_SECRET.
  * POST /notify/unsubscribe       a mail program's own Unsubscribe button on a notice (List-Unsubscribe-Post), with the signed token.
  * GET  /notify/unsubscribe       the same address opened in a browser: sent on to the app's page, which asks first.
  * POST /prospector/unsubscribe   the Unsubscribe button on a Prospector email (List-Unsubscribe-Post), with the thread's key.
@@ -48,6 +50,7 @@ import { retentionInvoiceOf } from "./lib/billing/retention";
 import { parseCalEvent, verifyCalSignature } from "./lib/demo/booking";
 import { ghlSecretHash, parseGhlEvent } from "./lib/demo/ghl";
 import { iclosedSecretOk, parseIclosedEvent } from "./lib/demo/iclosed";
+import { signatureValid } from "./lib/finance/release";
 import { apiRoute, oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute } from "./lib/builders";
 import { evidenceRequestValid } from "./lib/texting/evidence";
 import { siteOrigin } from "./lib/dispatch/links";
@@ -119,6 +122,27 @@ const unsubscribeRoute = oneClickUnsubscribe({
   },
   page: (token) => `${siteOrigin()}/n/unsubscribe#${token}`,
 });
+// Team Pay's test payout provider (convex/payRelease.ts). No live provider exists; see that file.
+// Refused unless PAY_RELEASE_TEST_ADAPTER is "on" and the body is signed with PAY_RELEASE_TEST_WEBHOOK_SECRET.
+http.route({
+  path: "/webhooks/pay-release-test",
+  method: "POST",
+  handler: providerWebhook({
+    verify: async (request, body) =>
+      process.env.PAY_RELEASE_TEST_ADAPTER === "on" && (await signatureValid(process.env.PAY_RELEASE_TEST_WEBHOOK_SECRET, body, request.headers.get("x-selestial-test-signature"))),
+    handler: async (ctx, body) => {
+      let parsed: { id?: unknown; type?: unknown; operationKey?: unknown };
+      try {
+        parsed = JSON.parse(body);
+      } catch {
+        return 400;
+      }
+      if (typeof parsed.id !== "string" || typeof parsed.type !== "string" || typeof parsed.operationKey !== "string") return 400;
+      // Applied once per event id, in order, and only to the company that owns the payout.
+      await ctx.runMutation(internal.payRelease.applyProviderEvent, { eventId: parsed.id, type: parsed.type, operationKey: parsed.operationKey });
+    },
+  }),
+});
 http.route({ path: "/notify/unsubscribe", method: "POST", handler: unsubscribeRoute });
 http.route({ path: "/notify/unsubscribe", method: "GET", handler: unsubscribeRoute });
 
@@ -131,6 +155,16 @@ const prospectorUnsubscribe = oneClickUnsubscribe({
 });
 http.route({ path: "/prospector/unsubscribe", method: "POST", handler: prospectorUnsubscribe });
 http.route({ path: "/prospector/unsubscribe", method: "GET", handler: prospectorUnsubscribe });
+
+/** A company's marketing email (convex/lib/booking/unsubscribe.ts): the mail program's button POSTs; a browser goes to the page, which asks. */
+const bookingUnsubscribe = oneClickUnsubscribe({
+  post: async (ctx, token) => {
+    await ctx.runMutation(internal.bookingPublic.oneClickUnsubscribe, { token });
+  },
+  page: (token) => `${siteOrigin()}/b/unsubscribe#${token}`,
+});
+http.route({ path: "/booking/unsubscribe", method: "POST", handler: bookingUnsubscribe });
+http.route({ path: "/booking/unsubscribe", method: "GET", handler: bookingUnsubscribe });
 
 /** A Growth email's Unsubscribe (convex/lib/growth/unsubscribe.ts): the mail program's button POSTs; a browser goes to the page. */
 const growthUnsubscribeRoute = oneClickUnsubscribe({
@@ -431,7 +465,9 @@ http.route({
       } else if (event.kind === "registration") {
         await ctx.runMutation(internal.texting.registrationEvent, { eventId: event.eventId, type: event.type, ...(event.brandId ? { brandId: event.brandId } : {}), ...(event.campaignId ? { campaignId: event.campaignId } : {}), ...(event.phoneNumber ? { phoneNumber: event.phoneNumber } : {}) });
       } else if (event.kind === "inbound") {
-        await ctx.runMutation(internal.inbound.telnyx, { eventId: event.eventId, to: event.to, from: event.from, body: event.text, receivedAt: event.receivedAt, ...(event.providerMessageId ? { providerMessageId: event.providerMessageId } : {}), ...(event.parts ? { parts: event.parts } : {}), media: event.media, ...(event.mediaItems.length ? { mediaItems: event.mediaItems } : {}), ...(event.autoresponseType ? { autoresponseType: event.autoresponseType } : {}) });
+        await ctx.runMutation(internal.inbound.telnyx, { eventId: event.eventId, to: event.to, from: event.from, body: event.text, receivedAt: event.receivedAt, ...(event.providerMessageId ? { providerMessageId: event.providerMessageId } : {}), ...(event.parts ? { parts: event.parts } : {}), media: event.media, ...(event.mediaItems.length ? { mediaItems: event.mediaItems } : {}), ...(event.autoresponseType ? { autoresponseType: event.autoresponseType } : {}), ...(event.messagingProfileId ? { messagingProfileId: event.messagingProfileId } : {}) });
+      } else if (event.kind === "sent") {
+        await ctx.runMutation(internal.demoSequence.textSent, { providerMessageId: event.providerMessageId });
       }
     },
   }),

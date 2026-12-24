@@ -13,7 +13,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
-import { actorValidator } from "../events";
+import { actorValidator } from "../eventShapes";
 import { complaintPinValidator } from "./complaintPin";
 import { planRefValidator, PLAN_CHANGES } from "../retention/schema";
 import { agentValidator, literals } from "../statuses";
@@ -114,7 +114,7 @@ export const waitingValidator = v.object({
 
 export const ownerValidator = v.union(v.object({ kind: v.literal("care") }), v.object({ kind: v.literal("member"), memberId: v.id("members"), since: v.number() }), v.object({ kind: v.literal("specialist"), agent: agentValidator, since: v.number() }));
 
-export const STEP_KINDS = ["reply", "reschedule", "skip_visit", "cancel_visit", "plan_change", "preference", "access", "invoice_link", "complaint", "hand_off", "relay", "update", "extra"] as const;
+export const STEP_KINDS = ["reply", "reschedule", "skip_visit", "cancel_visit", "plan_change", "preference", "access", "invoice_link", "complaint", "hand_off", "relay", "update", "extra", "call"] as const;
 export type StepKind = (typeof STEP_KINDS)[number];
 
 /**
@@ -134,7 +134,17 @@ export const partValidator = v.object({
 });
 export type Part = typeof partValidator.type;
 
+/**
+ * A phone call a person made on a request and logged ("call" steps): spoke with the client, left a voicemail, or
+ * no answer. Only a call where they spoke with the client is a reply; the others are kept as history.
+ */
+export const CALL_OUTCOMES = ["reached", "voicemail", "no_answer"] as const;
+export type CallOutcome = (typeof CALL_OUTCOMES)[number];
+export const CALL_OUTCOME_WORDS: Record<CallOutcome, string> = { reached: "spoke with the client", voicemail: "left a voicemail", no_answer: "no answer" };
+
 export const stepPayloadValidator = v.object({
+  /** A logged call: when it happened (which may be before it was logged) and how it went. */
+  call: v.optional(v.object({ at: v.number(), outcome: literals(CALL_OUTCOMES) })),
   jobId: v.optional(v.id("jobs")),
   startsAt: v.optional(v.number()),
   endsAt: v.optional(v.number()),

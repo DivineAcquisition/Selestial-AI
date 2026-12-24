@@ -16,6 +16,7 @@ import { AskList, OverviewPart, WEEK_MS } from "@/components/app/agentic/overvie
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
 import { useNow } from "@/components/app/use-now";
 import { PauseCircleIcon, Play } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -174,6 +175,7 @@ export function SalesOverviewScreen() {
                 {overview.paused ? "Resume Sales" : "Pause Sales"}
               </Button>
             ) : null}
+            <ViewWorkflows agent="sales" />
             <AskAbout prompt="Which open sales opportunities are waiting on me, and what is the next step on each?" />
             <NewInquiryButton onCreated={open} />
           </>
@@ -209,7 +211,7 @@ export function SalesOverviewScreen() {
         <OverviewPart id="sales-needs" title="Needs you" lead="Messages Sales is holding for your review, and opportunities whose next step is yours. Nothing here is sent until you say so." action={<Link href={`${SALES_PATH}/pipeline`} className="text-xs font-medium text-brand-300 underline-offset-4 hover:underline">Open the pipeline</Link>}>
           <ReviewQueue onOpen={open} />
           {overview.attention.length === 0 ? (
-            <EmptyState title="No opportunity is waiting on a person." />
+            <EmptyState caughtUp title="No opportunity is waiting on a person." />
           ) : (
             <ul className="grid gap-2 lg:grid-cols-2">
               {overview.attention.map((card) => (

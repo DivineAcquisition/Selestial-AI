@@ -19,8 +19,8 @@ import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { NewVisitForm } from "@/components/app/screens/forms";
-import { FunnelIcon, Plus, Search, X } from "@/components/icons";
-import { Button } from "@/components/ui/button";
+import { FunnelIcon, Plus, Search, Upload, X } from "@/components/icons";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CADENCE_LABELS, clientPath, propertyPath, RESIDENTIAL_VIEWS, VIEWS, type DirectoryView } from "@/lib/app/clients";
@@ -94,6 +94,11 @@ export function ClientsScreen() {
               { label: "Agreement only", href: "/app/agreements/new?mode=selestial" },
             ]}
           />
+          {overview?.canManage ? (
+            <Link href={`${MIGRATION_PATH}?step=files`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              <Upload aria-hidden /> Import
+            </Link>
+          ) : null}
           <AddMenu
             actions={[
               { label: "Add a client by hand", onSelect: () => setAdding(true) },
@@ -344,7 +349,7 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
         {filtered ? (
           <NoMatches who="nobody" detail="Try fewer words or clear a filter. Search covers names, contacts, emails, phones and addresses." onClear={onClear} />
         ) : view === "prospects" ? (
-          <EmptyState title="No prospects" detail="A lead from Google, or a client you add as a prospect, waits here until a visit is booked." />
+          <EmptyState art="target" title="No prospects" detail="A lead from Google, or a client you add as a prospect, waits here until a visit is booked." />
         ) : view === "archived" ? (
           <EmptyState title="Nothing archived" detail="Archived clients keep their history and can be restored." />
         ) : view === "all" ? (

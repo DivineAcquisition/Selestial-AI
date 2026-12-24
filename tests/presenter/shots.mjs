@@ -51,7 +51,7 @@ writeFileSync(
   path.join(out, "index.html"),
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"><script>window.__answers = ${JSON.stringify(answers)}; window.__calls = [];</script></head>
-<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text><div id="root"></div></div>
+<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text data-operator><div id="root"></div></div>
 <script type="module" src="/app.js"></script></body></html>`,
 );
 const TYPES = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html" };

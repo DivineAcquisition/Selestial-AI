@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { person, start, type T } from "../tests/harness";
+import { person, refusal, start, type T, readyForGrowthEmail } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { triggerJourneys } from "./lib/growth/records";
@@ -20,6 +20,7 @@ const ADMIN = { subject: "growth-admin", email: "admin@selestial.test", name: "A
 
 async function admin(t: T) {
   await t.run((ctx) => ctx.db.insert("staff", { userId: ADMIN.subject, email: ADMIN.email, name: ADMIN.name, role: "admin", status: "active", addedAt: Date.now(), addedBy: "console", capabilities: [] }));
+  await readyForGrowthEmail(t);
   return t.withIdentity(person(ADMIN.subject, { email: ADMIN.email, name: ADMIN.name }));
 }
 type As = Awaited<ReturnType<typeof admin>>;
@@ -59,6 +60,34 @@ async function messagesOf(t: T, prospectId: Id<"prospects">) {
       .collect(),
   );
 }
+
+describe("Selestial's mailing address, before new promotional email", () => {
+  it("refuses new live email until the public record agrees, and leaves what is already live alone", async () => {
+    const t = start();
+    const as = await admin(t);
+    const setAddress = (mailingAddress: string) => t.run(async (ctx) => ctx.db.patch((await ctx.db.query("trustSettings").first())!._id, { mailingAddress }));
+    const confirmed = (await t.run((ctx) => ctx.db.query("trustSettings").first()))!.mailingAddress;
+    const journey = async (name: string) => {
+      const journeyId = await as.mutation(api.growthJourneys.create, { name, trigger: { kind: "captured" } });
+      await as.mutation(api.growthJourneys.saveDraft, { journeyId, name, description: "", onPublish: "finish_on_old", steps: [{ id: "hello", kind: "message", title: "Hello", channel: "email", subject: "Hello", body: "Hi {{first_name}}, it's Malik at Selestial.", delayMinutes: 0, stages: [], conditions: [] }] });
+      await as.mutation(api.growthJourneys.publish, { journeyId });
+      return journeyId;
+    };
+    const running = await journey("Running");
+    await as.mutation(api.growthJourneys.setMode, { journeyId: running, mode: "live" });
+
+    await setAddress("7404 Executive Place, Lanham, MD 20706");
+    const fresh = await journey("Fresh");
+    expect(await refusal(as.mutation(api.growthJourneys.setMode, { journeyId: fresh, mode: "live" }))).toContain("mailing address isn't confirmed");
+    // What was live stays live, and can still be edited.
+    expect((await t.run((ctx) => ctx.db.get(running)))!.mode).toBe("live");
+    await as.mutation(api.growthJourneys.publish, { journeyId: running });
+
+    await setAddress(confirmed);
+    await as.mutation(api.growthJourneys.setMode, { journeyId: fresh, mode: "live" });
+    expect((await t.run((ctx) => ctx.db.get(fresh)))!.mode).toBe("live");
+  });
+});
 
 describe("growth send safety", () => {
   beforeEach(() => {

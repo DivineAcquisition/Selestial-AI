@@ -548,17 +548,17 @@ async function retentionPlan(ctx: Ctx, access: Access, request: RetentionRequest
       ]
         .filter(Boolean)
         .join(" "),
-      firstSteps: "Open a return case for each eligible customer and send a return offer within your discount ceiling, under your contact rules.",
+      firstSteps: "Open a return case for each eligible customer and send a return offer under your contact rules. Retention names no price or discount: those follow your approved pricing.",
       withYou: [...RETENTION_WITH_YOU],
       approvals,
       usage: { maxRuns, words: `Retention is woken at most every 12 hours, up to ${maxRuns} runs before you're asked to renew. Reading bookings uses no credits.` },
       scope: { kind: RETENTION_KIND, inactiveDays, discountCeiling: ceiling },
       scopeWords: [
         `Customers inactive ${inactiveDays}+ days with nothing scheduled; anyone with an open complaint or serious concern is left out. Eligibility is checked again before each message.`,
-        ceiling ? `Return offers stay within a ${ceiling}% discount. A booking discounted more is shown but not counted.` : "No discounts. A discounted booking is shown but not counted.",
+        ceiling ? `Retention's messages name no price or discount. A booking discounted up to ${ceiling}% counts; one discounted more is shown but not counted.` : "Retention's messages name no price or discount. A discounted booking is shown but not counted.",
         "A cancelled booking stops counting. Replies are shown as progress, never as value.",
       ],
-      steps: [{ key: "win_back", agent: "retention", words: `Reach out to customers inactive ${inactiveDays}+ days with a return offer within ${ceiling}%, and hand interested replies to Sales.`, allowedActions: [...RETENTION_ACTIONS], dependsOn: [], cadenceHours: 12, maxRuns }],
+      steps: [{ key: "win_back", agent: "retention", words: `Reach out to customers inactive ${inactiveDays}+ days with a return offer that names no price or discount, and hand interested replies to Sales.`, allowedActions: [...RETENTION_ACTIONS], dependsOn: [], cadenceHours: 12, maxRuns }],
       needs,
       canStart: !needs.some(blocking),
     },

@@ -125,7 +125,7 @@ GoHighLevel setup, **historical** (before December 6, 2026; the sub-account that
 
 ## Cal.com setup (the current calendar, as of December 9, 2026)
 
-The event type is https://cal.com/malik-sannie-sfhzzi/30min ("Selestial — Built Around Your Cleaning Business", 25 min on Google Meet).
+The event type is https://cal.com/malik-sannie-sfhzzi/30min ("Selestial — Built Around Your Cleaning Business", 30 minutes on Google Meet).
 To use a different event type, set the `NEXT_PUBLIC_CAL_BOOKING_URL` environment variable.
 
 1. **Redirect on booking** (Event Type > Advanced > Redirect on booking): `https://www.selestial.io/demo/confirmed`
@@ -140,8 +140,8 @@ To use a different event type, set the `NEXT_PUBLIC_CAL_BOOKING_URL` environment
    The redirect only says a booking id; the signed webhook is what confirms it. Without the webhook,
    the page shows "confirming", then "We couldn't confirm this booking yet".
 
-3. Optional: a booking question whose answers are exactly the five call-prep options; the page then starts
-   from the answer given.
+3. The booking questions fill in what the page asks. Their identifiers and choices, and the emails and texts
+   that follow a booking, are in `docs/sales/demo-follow-up.md`.
 
 ### Environment variables
 
@@ -161,7 +161,8 @@ All in `src/lib/demo/video.ts`:
   shows a written introduction instead. For Wistia set `{ kind: "wistia", mediaId, title }` (captions are added in Wistia); for a file put
   it in `public/videos/` and set `{ kind: "file", src, poster, captions: [{ src: ".vtt", srclang, label }] }`.
   Add `transcript: [...]` to show one.
-- `RECRUITER_VIDEO` (/recruiter): Wistia media `2er6m6dxoj`, under the page's hero.
+- `RECRUITER_FILM` (/recruiter): Wistia media `4jpybq7bn6`, under the headline, with our own thumbnail.
+- `RECRUITER_WALKTHROUGH` (/recruiter): Wistia media `2er6m6dxoj`, further down the page, after "How it works".
 
 ## Analytics
 

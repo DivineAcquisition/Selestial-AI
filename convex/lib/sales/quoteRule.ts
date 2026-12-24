@@ -24,6 +24,7 @@ import { localParts, type WeeklyWindow } from "../availability";
 import { workflowPaused, workflowsOn } from "../dispatch/coverRule";
 import { addLocalDays, atLocalMinute, startOfLocalDay } from "../time";
 import { cleanDesign, messageDesignValidator, STANDARD, type MessageDesign } from "../workflows/messageDesign";
+import { applyTest } from "../workflows/tests";
 import { quoteStepValidator, type QuotePin, type QuoteStep } from "./quoteSteps";
 import { serviceKindValidator, type ServiceKind } from "./serviceKinds";
 
@@ -36,12 +37,17 @@ export type QuoteRule = typeof quoteRuleValidator.type;
 /** When a business day starts with no operating hours listed. */
 export const DEFAULT_OPENING_MINUTE = 9 * 60;
 
-/** The rule a quote on this kind of work follows now, or null: the Playbook's quote timing applies. */
-export function quoteRuleFor(company: Pick<Doc<"companies">, "workflows" | "quoteRule" | "pausedWorkflows">, kind: ServiceKind): QuotePin | null {
+/**
+ * The rule a quote on this kind of work follows now, or null: the Playbook's quote timing applies. With `quoteKey`, a
+ * one-setting test running on this workflow assigns the quote a side (lib/workflows/tests.ts). Which quotes follow the
+ * workflow is never tested, so both sides cover the same kinds of work.
+ */
+export function quoteRuleFor(company: Pick<Doc<"companies">, "workflows" | "quoteRule" | "pausedWorkflows" | "workflowTests">, kind: ServiceKind, quoteKey?: string): QuotePin | null {
   if (!workflowsOn(company) || workflowPaused(company, "sales.quote_follow_up")) return null;
-  const rule = company.quoteRule;
-  if (!rule || !rule.kinds.includes(kind)) return null;
-  return { revision: rule.revision, steps: rule.steps, ...(rule.message ? { message: rule.message } : {}) };
+  const live = company.quoteRule;
+  if (!live || !live.kinds.includes(kind)) return null;
+  const rule = applyTest(company, "sales.quote_follow_up", live, quoteKey);
+  return { revision: rule.revision, steps: rule.steps, ...(rule.message ? { message: rule.message } : {}), ...(rule.test ? { test: rule.test } : {}) };
 }
 
 /**

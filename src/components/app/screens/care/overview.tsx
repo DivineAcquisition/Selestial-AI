@@ -14,6 +14,7 @@ import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
 import { useNow } from "@/components/app/use-now";
 import { AlertTriangle, PauseCircleIcon, Play } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -77,6 +78,7 @@ export function CareOverviewScreen() {
         lead={CARE_LEAD}
         actions={
           <>
+            <ViewWorkflows agent="customer-care" />
             <AskAbout prompt="Which client requests are waiting on me, and what was promised to each client?" />
             {role === "owner" ? (
               <Button variant="outline" size="sm" loading={busy} onClick={() => run(() => (overview.agent.paused ? resume({ companyId, agent: "customer-care" }) : pause({ companyId, agent: "customer-care" })))}>
@@ -133,7 +135,7 @@ export function CareOverviewScreen() {
             </Panel>
           ) : null}
           <div className="grid gap-3">
-            {overview.decisions.length ? overview.decisions.map((card) => <RequestCard key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <EmptyState title="Nothing needs you" detail="When a request needs a decision, an approval or a person to step in, it appears here with what Care found and what is missing." />}
+            {overview.decisions.length ? overview.decisions.map((card) => <RequestCard key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <EmptyState caughtUp title="Nothing needs you" detail="When a request needs a decision, an approval or a person to step in, it appears here with what Care found and what is missing." />}
           </div>
         </OverviewPart>
 
@@ -203,7 +205,7 @@ export function CareOverviewScreen() {
               )}
             />
           ) : (
-            <EmptyState title="Nothing in the last 7 days" detail="Care starts when a client texts the company's number, or emails the Care & Retention inbox once reading is on in Care's Playbook." />
+            <EmptyState art="messages" title="Nothing in the last 7 days" detail="Care starts when a client texts the company's number, or emails the Care & Retention inbox once reading is on in Care's Playbook." />
           )}
         </OverviewPart>
 

@@ -71,7 +71,7 @@ export type Suggestions = {
   from: string[];
 };
 
-function addressLine(address: { line1?: string; line2?: string; city?: string; region?: string; postalCode?: string } | undefined | null): string | null {
+export function addressLine(address: { line1?: string; line2?: string; city?: string; region?: string; postalCode?: string } | undefined | null): string | null {
   if (!address) return null;
   const street = [address.line1, address.line2].filter((part) => part && part.trim()).join(", ");
   const place = [address.city, [address.region, address.postalCode].filter(Boolean).join(" ")].filter((part) => part && part.trim()).join(", ");

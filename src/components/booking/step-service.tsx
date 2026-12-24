@@ -17,6 +17,7 @@ import { BottomBar, Editable, Notice, Pill, StepHeading } from "./parts";
 import { TrustRow } from "./step-start";
 import { money, moneyExact } from "./theme";
 import { Checkbox, RadioButtonGroup } from "@/components/ui/selection";
+import { useStill } from "@/components/still";
 
 type Offer = SessionView["offers"][number];
 
@@ -357,6 +358,8 @@ export function SchedulePicker({ onContinue, continueLabel, busy }: { onContinue
 
   const byDate = useMemo(() => new Map((days?.days ?? []).map((d) => [d.date, d.available])), [days]);
   const months = useMemo(() => [...new Set((days?.days ?? []).map((d) => d.date.slice(0, 7)))], [days]);
+  // Inside a still (src/components/still.tsx) the picker's title is not a page heading.
+  const Heading = useStill() ? "p" : "h2";
   if (!view) return null;
 
   const grid: (string | null)[] = [];
@@ -384,9 +387,9 @@ export function SchedulePicker({ onContinue, continueLabel, busy }: { onContinue
   return (
     <Editable id="schedule" label="the date and time picker" className="bk-card overflow-hidden">
       <div className="bg-gradient-to-r from-[rgb(var(--bk-brand-rgb)/0.1)] via-[rgb(var(--bk-brand-rgb)/0.05)] to-transparent p-5 pb-4 text-left">
-        <h2 className="flex items-center gap-2 text-xl font-semibold">
+        <Heading className="flex items-center gap-2 text-xl font-semibold">
           <CalendarBlank className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> Pick your date &amp; time
-        </h2>
+        </Heading>
         <p className="mt-1 text-sm text-[color:var(--bk-muted-text)]">{preferredOnly ? "Choose a preferred time. The team confirms it with you." : "Times shown are open right now and held for you while you finish."}</p>
       </div>
       <div className="border-b border-[color:var(--bk-hairline)] p-4 @3xl:p-6">

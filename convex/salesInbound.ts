@@ -20,13 +20,14 @@ import { receive as careReceive } from "./lib/clientCare/intake";
 import { normalAddress } from "./lib/compliance/recipients";
 import { recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
-import { quiet } from "./lib/sales/actions";
+import { quiet } from "./lib/sales/quiet";
 import { load, setNext, SYSTEM, view } from "./lib/sales/agentOpportunity";
 import { belongsToCare } from "./lib/sales/inbound";
 import { recordInbound } from "./lib/sales/intake";
 import { bareAddress, isAutomatic, opportunityForReply, replyText, textFromHtml } from "./lib/sales/replyAddress";
 import { enqueueRun } from "./lib/sales/runs";
 import { receiveSupportEmail } from "./lib/support/inbound";
+import { receiveDemoEmail } from "./lib/demo/sequence/inbound";
 import { receiveGrowthEmail } from "./lib/growth/inbound";
 import { receiveProspectorEmail } from "./lib/prospector/inbound";
 
@@ -122,6 +123,9 @@ export async function receiveReply(ctx: MutationCtx, args: ReceiveArgs): Promise
     // Help & Support's own addresses (s-<key>@ and help@) are decided there and never reach a Sales conversation.
     const support = await receiveSupportEmail(ctx, args);
     if (support) return support;
+    // Replies about a booked Selestial sales call (d-<key>@GROWTH_REPLY_DOMAIN) belong to that booking.
+    const demo = await receiveDemoEmail(ctx, args);
+    if (demo) return demo;
     // Selestial's own acquisition threads (g-<key>@GROWTH_REPLY_DOMAIN) are Growth's, never a company's Sales conversation.
     const growth = await receiveGrowthEmail(ctx, args);
     if (growth) return growth;

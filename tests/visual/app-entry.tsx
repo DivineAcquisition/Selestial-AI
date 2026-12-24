@@ -1,7 +1,8 @@
 /**
  * The operator visual harness's page (tests/visual/app.mjs): the real application frame (AppShell and Sidebar) around
  * real screens, answered from tests/visual/app-fixture.ts through the interaction harness's stand-ins for
- * "convex/react" and "next/*". `?screen=` picks the screen, `?role=` the signed-in person's role.
+ * "convex/react" and "next/*". `?screen=` picks the screen, `?role=` the signed-in person's role. `?dock=1` adds the
+ * agent chat button, `?companies=2` a second company to switch to.
  */
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
@@ -9,7 +10,18 @@ import { useEffect, useState } from "react";
 import { RunDetail } from "@/components/app/agent-runtime/runs";
 import { AgentLockGate, UpgradeProvider, useUpgrade } from "@/components/app/billing/entitlements";
 import { TeamOnPlan } from "@/components/app/billing/team-on-plan";
-import { IntentDialog } from "@/components/app/settings/billing";
+import { Comparison, CurrentPlan, IntentDialog } from "@/components/app/settings/billing";
+import { ContinueAfterUpgrade } from "@/components/app/billing/continue-after-upgrade";
+import { CreditsNotice } from "@/components/app/billing/credits-notice";
+import { EarlyOfferNote } from "@/components/app/billing/early-offer";
+import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
+import { FreeUpgrade } from "@/components/app/recruiter-start";
+import { AgentPageBand } from "@/components/app/billing/agent-card";
+import { AgentSummary } from "@/components/app/screens/agent-controls";
+import { NoDecisions } from "@/components/app/overview/decision-card";
+import { Recovery } from "@/components/app/recovery";
+import { SPOT_ART } from "@/components/brand/illustrations";
+import { EmptyState } from "@/components/app/agentic/empty";
 import { EffectiveAccess } from "@/components/staff/effective-access";
 import { ComingSoonAgentPage } from "@/components/app/coming-soon/agent-page";
 import { COMING_SOON } from "@/lib/app/coming-soon";
@@ -18,7 +30,8 @@ import { CompanyProvider, type Role } from "@/components/app/company";
 import { DetailProvider } from "@/components/app/detail-panel";
 import { HelpProvider } from "@/components/app/help/context";
 import { ChatProvider } from "@/components/app/chat/chat-context";
-import { AgentChatProvider } from "@/components/app/agent-chat/panel";
+import { AgentDock } from "@/components/app/agent-dock";
+import { AgentChatLauncher, AgentChatProvider } from "@/components/app/agent-chat/panel";
 import { NavOwnerProvider } from "@/components/app/nav-owner";
 import { TutorialHost } from "@/components/app/tutorials/host";
 import { PageHeader } from "@/components/app/layout";
@@ -64,8 +77,20 @@ import { QualityStandardsScreen } from "@/components/app/screens/quality/standar
 import { QualityInsightsScreen } from "@/components/app/screens/quality/insights";
 import { CareRequestsScreen } from "@/components/app/screens/care/requests";
 import { CareFollowUpsScreen } from "@/components/app/screens/care/follow-ups";
-import { answers, effectiveAccess, nextRunStep, planChangeScreens, planScreens } from "./app-fixture";
+import { answers, checkoutScreens, effectiveAccess, hostedScreens, moveDownScreens, operateMoves, nextRunStep, planChangeScreens, planMoments, planScreens, planMomentsData } from "./app-fixture";
+import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
+import { PaymentReturn } from "@/components/app/billing/payment-return";
 import { inboxAnswers } from "./inbox-fixture";
+import { performanceAnswers, type PerformanceVariant } from "./performance-fixture";
+import { PerformanceScreen } from "@/components/app/performance/performance-screen";
+import { ProspectorHome } from "@/components/app/prospector/home";
+import { CampaignScreen } from "@/components/app/prospector/campaign";
+import { ProspectorExample } from "@/components/app/prospector/example";
+import { ProspectorGuide } from "@/components/app/prospector/guide";
+import { WalkthroughHoursScreen } from "@/components/app/prospector/walkthrough-hours";
+import { ManagePage, VisitPage } from "@/components/prospector/visit-page";
+import prospectorAnswers from "../fixtures/prospectorScreens.json";
+import { HomeScreen } from "@/components/app/screens/home";
 
 // The live run scenario (app.mjs) adds this step through the page.
 (window as Window & { __nextRunStep?: unknown }).__nextRunStep = nextRunStep;
@@ -99,14 +124,50 @@ const careQueries = {
 const params = new URLSearchParams(window.location.search);
 const screen = params.get("screen") ?? "home";
 // The plan screens answer as a Launch company (or one with no confirmed plan) would; Staff › Effective access as an Operate one.
-const PLAN_ANSWERS: Record<string, keyof typeof planScreens> = { "locked-upgrade": "launch", "locked-waitlist": "launch", "locked-coming-soon": "launch", "locked-needs-plan": "needsPlan", "upgrade-dialog": "launch", "read-only": "launch" };
+const PLAN_ANSWERS: Record<string, keyof typeof planScreens> = { "locked-upgrade": "launch", "locked-waitlist": "launch", "locked-coming-soon": "launch", "locked-needs-plan": "needsPlan", "upgrade-dialog": "launch", "read-only": "launch", "home-launch": "launch", "waitlist-joined": "launch", "plan-moments": "launch", "limit-popup": "launch", "notices-empty": "launch", "notices-low": "launch" };
 if (PLAN_ANSWERS[screen]) (window as HarnessWindow).__answers!["billing:entitlements"] = planScreens[PLAN_ANSWERS[screen]];
 (window as HarnessWindow).__answers!["staffAccess:effectiveAccess"] = effectiveAccess;
 (window as HarnessWindow).__answers!["waitlist:mine"] = [];
+// The plan moments (./app-fixture.ts planMoments): credits, the Recruiter plan's scope, the waitlist, the welcome back.
+if (planMoments[screen]) Object.assign((window as HarnessWindow).__answers!, planMoments[screen]);
+if (screen === "plan-moments") window.sessionStorage.setItem("selestial.upgrade-from:company_visual", "/app/agents/sales");
 // Plan & Usage: the team on a Launch plan, and the two confirmations a plan change opens (./app-fixture.ts planChangeScreens).
-if (screen === "plan-team" || screen === "plan-upgrade" || screen === "plan-downgrade") Object.assign((window as HarnessWindow).__answers!, planChangeScreens[screen]);
+if (screen === "plan-team" || screen === "plan-upgrade" || screen === "plan-downgrade" || screen === "plan-topup") Object.assign((window as HarnessWindow).__answers!, planChangeScreens[screen]);
+if (screen in moveDownScreens) Object.assign((window as HarnessWindow).__answers!, moveDownScreens[screen as keyof typeof moveDownScreens]);
+if (screen.startsWith("plan-moves")) Object.assign((window as HarnessWindow).__answers!, { "earlyOffer:mine": { kind: "none" } });
+// Purchases paid on the provider's own page (./app-fixture.ts hostedScreens).
+if (screen in hostedScreens) Object.assign((window as HarnessWindow).__answers!, hostedScreens[screen as keyof typeof hostedScreens]);
+// Buy AI credits at each point a purchase can be in (./app-fixture.ts checkoutScreens).
+if (screen.startsWith("checkout-") && screen in checkoutScreens) Object.assign((window as HarnessWindow).__answers!, checkoutScreens[screen as keyof typeof checkoutScreens]);
 // The Inbox answers from its own made-up records (./inbox-fixture.ts).
 Object.assign((window as HarnessWindow).__answers!, inboxAnswers());
+// Performance answers from the Convex test backend's own answers (./performance-fixture.ts); Home's switch reads overview:landing.
+const performanceVariant = (screen === "performance" ? (params.get("variant") ?? (params.get("role") === "manager" ? "manager" : "owner")) : "owner") as PerformanceVariant;
+Object.assign((window as HarnessWindow).__answers!, performanceAnswers(performanceVariant));
+// Prospector's campaign screens answer from the test backend's own answers at each stage
+// (tests/fixtures/prospectorScreens.json, written by convex/prospectorCampaigns.test.ts with PROSPECTOR_SCREENS_OUT).
+const PROSPECTOR_STAGES: Record<string, keyof typeof prospectorAnswers> = { "prospector-first": "first", "prospector-hours": "hours", "prospector-which": "setup", "prospector-review": "review", "prospector-running": "running", "prospector-results": "results", "prospector-visit": "visit", "prospector-manage": "manage" };
+if (PROSPECTOR_STAGES[screen]) Object.assign((window as HarnessWindow).__answers!, prospectorAnswers[PROSPECTOR_STAGES[screen]] as Record<string, unknown>);
+const prospectorCampaign = (prospectorAnswers.running as { id: string }).id;
+// Prospector's overview behind the real agent gate (components/app/billing/entitlements.tsx), as an Operate company
+// that has it: the band above the page title, the readiness and knowledge cards under it, in the page's column.
+if (screen === "prospector-overview") {
+  const operate = planScreens.operate as { agents: { agent: string; state: string }[] };
+  Object.assign((window as HarnessWindow).__answers!, prospectorAnswers.results as Record<string, unknown>, {
+    "billing:entitlements": { ...operate, agents: operate.agents.map((row) => (row.agent === "prospector" ? { ...row, state: "included" } : row)) },
+    "agentReadiness:forAgent": {
+      agent: "prospector",
+      name: "Prospector",
+      status: "ready",
+      headline: "Prospector is ready. Every action on its list can run.",
+      checks: [{ key: "plan", label: "On your plan", state: "ok", words: "Operate includes Prospector.", action: null }],
+      canNow: ["Find commercial accounts", "Research each account and its people", "Send first emails you approved"],
+      blockers: [],
+    },
+    "agentOutcomes:recent": [],
+  });
+}
+
 const role = (params.get("role") ?? "owner") as Role;
 if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
 
@@ -178,7 +239,87 @@ function ReadOnlyScreen() {
   );
 }
 
+/** Opens the limit paywall as a refused add would (src/lib/app/plan-limit.ts). */
+function LimitPopupScreen() {
+  useEffect(() => {
+    const detail = { what: "active cleaners", used: 5, limit: 5, plan: "Launch", message: "You’ve reached your current allowance of five active cleaners on Launch. Operate allows up to 25." };
+    const timer = window.setTimeout(() => window.dispatchEvent(new CustomEvent("selestial:plan-limit", { detail })), 50);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return <PageHeader title="Cleaners" lead="Your team, their availability and their documents." />;
+}
+
+/** The plan moments together: the welcome after an upgrade, the plan card with its aura, and the early-user price. */
+function PlanMomentsScreen() {
+  return (
+    <div className="grid max-w-4xl gap-5">
+      <PageHeader title="Plan & usage" />
+      <ContinueAfterUpgrade />
+      <CurrentPlan data={planMomentsData as never} onIntent={() => undefined} />
+      <EarlyOfferNote offer={{ kind: "available", placesLeft: 4, places: 25, months: 12, monthlyCents: 19_900, fullCents: 34_900 } as never} />
+    </div>
+  );
+}
+
+const recruiterFree = { eligibility: "eligible", regular: true, terms: { freeCredits: 150, firstMonthCents: 39_00, monthlyCents: 49_00, credits: 500 } };
+
+const controlRow = (agent: string, responsibility: string, levels: { execute: number; execute_and_report: number; propose: number; off: number }) => ({
+  agent, responsibility, levels, paused: false, plan: { ok: true, words: "" }, setupRequired: 0, limitReached: 0, unavailable: 0, awaitingApproval: 1,
+  work: { open: 3, waiting: 1, withPerson: 0 }, next: { title: "Follow up with Priya Shah", dueAt: Date.UTC(2026, 11, 19, 15) }, lastResult: null, playbook: `/app/agents/${agent}/playbook`,
+});
+
+/** The agent-card art in the workspace: an agent's overview band, Agent Controls rows, and an all-clear empty state. */
+function AgentArtScreen() {
+  return (
+    <div className="grid max-w-4xl gap-5">
+      <AgentPageBand agent="sales" />
+      <PageHeader title="Sales" lead="Answers inquiries, prepares quotes and follows up." />
+      <ul className="grid gap-3">
+        <AgentSummary agent={controlRow("sales", "Answers inquiries, prepares quotes and follows up.", { execute: 2, execute_and_report: 3, propose: 4, off: 0 }) as never} owner busy={false} onTogglePause={() => undefined}><p className="text-sm">Actions</p></AgentSummary>
+        <AgentSummary agent={controlRow("dispatch", "Offers open visits and covers call-outs.", { execute: 1, execute_and_report: 2, propose: 5, off: 1 }) as never} owner busy={false} onTogglePause={() => undefined}><p className="text-sm">Actions</p></AgentSummary>
+        <AgentSummary agent={controlRow("recruiter", "Screens applicants and books interviews.", { execute: 0, execute_and_report: 2, propose: 6, off: 0 }) as never} owner busy={false} onTogglePause={() => undefined}><p className="text-sm">Actions</p></AgentSummary>
+      </ul>
+      <NoDecisions />
+    </div>
+  );
+}
+
 const SCREENS: Record<string, () => React.ReactNode> = {
+  "agent-art": () => <AgentArtScreen />,
+  "plan-compare": () => (
+    <div className="grid max-w-5xl gap-4">
+      <PageHeader title="Plan & usage" />
+      <Comparison catalog={planMomentsData.catalog as never} current={"essentials" as never} canBuy trialDays={null} holiday={false} free={false} />
+    </div>
+  ),
+  "spot-places": () => (
+    <div className="grid max-w-4xl gap-4 sm:grid-cols-2">
+      <EmptyState art="knowledge" title="Start your company's knowledge" detail="Add what your agents should know: your services, policies and how you work." />
+      <EmptyState art="pricing" title="No services yet" detail="Once one is published, you'll see its scope and prices here." />
+      <EmptyState art="standard" title="No standard yet" detail="Until a company standard is published, visits are reviewed against the basics." />
+      <EmptyState art="messages" title="No messages yet" detail="Texts and emails to and from this client appear here in order." />
+      <EmptyState art="chart" title="Nothing can be measured for this week yet." detail="Performance says what each measure needs." />
+      <EmptyState art="calendar" title="Nobody is free then" detail="No active cleaner has given hours for that whole window." />
+    </div>
+  ),
+  spots: () => (
+    <ul className="grid max-w-4xl grid-cols-2 gap-4 sm:grid-cols-4">
+      {Object.entries(SPOT_ART).map(([name, Art]) => (
+        <li key={name} className="grid justify-items-center gap-2 rounded-2xl border border-border bg-card p-4">
+          <Art className="size-32" />
+          <span className="text-xs text-muted-foreground">{name}</span>
+        </li>
+      ))}
+    </ul>
+  ),
+  recovery: () => <Recovery workspace error={Object.assign(new Error("Failed to fetch"), { reference: "SEL-7Q2K" })} retry={() => undefined} />,
+  "recovery-missing": () => <Recovery workspace error={{ data: { code: "not_found" } }} retry={() => undefined} />,
+  "home-launch": () => <OverviewScreen />,
+  "waitlist-joined": () => <AgentLockGate><p>Quality</p></AgentLockGate>,
+  "plan-moments": () => <PlanMomentsScreen />,
+  "limit-popup": () => <LimitPopupScreen />,
+  "notices-empty": () => <div className="-mx-4 grid gap-3 sm:-mx-6"><PlanScopeNotice pathname="/app/clients" /><CreditsNotice pathname="/app/clients" /><div className="px-4 sm:px-6"><PageHeader title="Clients" /></div></div>,
+  "notices-low": () => <div className="-mx-4 grid gap-3 sm:-mx-6"><CreditsNotice pathname="/app" /><div className="grid max-w-xl gap-3 px-4 sm:px-6"><PageHeader title="Recruiter" /><FreeUpgrade state={recruiterFree as never} owner busy={false} onStart={() => undefined} onStartRegular={() => undefined} /></div></div>,
   "locked-upgrade": () => <AgentLockGate><p>Retention</p></AgentLockGate>,
   "locked-waitlist": () => <AgentLockGate><p>Quality</p></AgentLockGate>,
   "locked-coming-soon": () => <AgentLockGate><ComingSoonAgentPage agent={COMING_SOON.prospector!} /></AgentLockGate>,
@@ -188,8 +329,41 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "plan-team": () => <div className="grid max-w-3xl gap-4"><PageHeader title="Plan & usage" /><TeamOnPlan onIntent={() => undefined} /></div>,
   "plan-upgrade": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_upgrade" as never} onClose={() => undefined} openedByClick={false} /></div>,
   "plan-downgrade": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_downgrade" as never} onClose={() => undefined} openedByClick={false} /></div>,
+  "plan-topup": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_topup" as never} onClose={() => undefined} openedByClick={false} /></div>,
+  ...Object.fromEntries(
+    ["hosted-review", "hosted-review-no-card", "hosted-card-needed", "hosted-checking-card", "hosted-page-open", "hosted-funds-review"].map((name) => [name, () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_upgrade" as never} onClose={() => undefined} openedByClick={false} /></div>]),
+  ),
+  ...Object.fromEntries(
+    ["hosted-back-open", "hosted-back-paid", "hosted-back-support", "hosted-back-done", "hosted-back-trial", "hosted-back-closed", "hosted-back-declined"].map((name) => [name, () => <div className="grid max-w-3xl gap-4"><PageHeader title="Plan & usage" /><PaymentReturn purchase="intent0upgrade" /></div>]),
+  ),
+  ...Object.fromEntries(["hosted-credits", "hosted-credits-open"].map((name) => [name, () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>])),
+  ...Object.fromEntries(["plan-move-scheduled", "plan-move-early"].map((name) => [name, () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_downgrade" as never} onClose={() => undefined} openedByClick={false} /></div>])),
+  ...Object.fromEntries(
+    [["plan-moves", null], ["plan-moves-blocked", "A plan change is already scheduled. Keep your current plan first, then choose another."]].map(([name, blocked]) => [name, () => <div className="grid gap-4"><PageHeader title="Plan & usage" /><Comparison catalog={{ ...planMomentsData.catalog, ...operateMoves.catalog } as never} current="operate" canBuy trialDays={null} holiday={false} free={false} moves={operateMoves.moves as never} moveDownBlocked={blocked} renewsAt={operateMoves.renewsAt} /></div>]),
+  ),
+  "checkout-ready": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-preparing": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-no-card": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-processing": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-bank": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-checking": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-paid": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-done": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-failed": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-form-choice": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-form": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
   "staff-access": () => <div className="grid max-w-3xl gap-4"><PageHeader title="Harbor Clean Co." lead="Staff › Finance" /><EffectiveAccess companyId={"company_visual" as never} /></div>,
-  home: () => <OverviewScreen />,
+  home: () => <HomeScreen />,
+  "prospector-first": () => <ProspectorHome />,
+  "prospector-hours": () => <WalkthroughHoursScreen />,
+  "prospector-which": () => <CampaignScreen id={prospectorCampaign as never} />,
+  "prospector-review": () => <CampaignScreen id={prospectorCampaign as never} />,
+  "prospector-running": () => <CampaignScreen id={prospectorCampaign as never} />,
+  "prospector-results": () => <ProspectorHome />,
+  "prospector-overview": () => <AgentLockGate><ProspectorHome /></AgentLockGate>,
+  "prospector-example": () => <ProspectorExample />,
+  "prospector-guide": () => <ProspectorGuide />,
+  performance: () => <PerformanceScreen />,
   approvals: () => <DecisionsScreen />,
   // The visits table and its switch as the Operations department's schedule tool draws it (screens/department.tsx).
   // Dispatch › Schedule (the cleaner lanes, DispatchScheduleScreen) needs a dispatchViews fixture and is not here yet.
@@ -234,7 +408,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "playbook-quality": () => <QualityPlaybookScreen />,
 };
 
-const company = { companyId: "company_visual" as never, name: "Harbor Clean Co.", timezone: "America/Chicago", role, userId: "user_visual" };
+// Performance is drawn from a New York company's records (tests/fixtures/performanceScreens.json); everything else is in Chicago.
+const company = { companyId: "company_visual" as never, name: "Harbor Clean Co.", timezone: screen === "performance" ? "America/New_York" : "America/Chicago", role, userId: "user_visual" };
 
 /** The shared buttons as the public sites draw them: outside the operator application, so with their gradient. */
 function SiteButtons() {
@@ -254,6 +429,9 @@ function SiteButtons() {
 
 createRoot(document.getElementById("root")!).render(
   screen === "site-buttons" ? <SiteButtons /> :
+  // The public pages a Prospector email links to: outside the operator application, as a prospect sees them.
+  screen === "prospector-visit" ? <VisitPage token="visual" /> :
+  screen === "prospector-manage" ? <ManagePage token="visual" /> :
   <MotionPreferences>
     <DensityPreferences />
     <CompanyProvider company={company}>
@@ -268,11 +446,12 @@ createRoot(document.getElementById("root")!).render(
             <AppShell
               company={company.name}
               decisionCount={3}
+              dock={params.get("dock") ? <AgentDock><AgentChatLauncher /></AgentDock> : undefined}
               sidebar={(close) => (
                 <Sidebar
                   company={company.name}
                   companyId="company_visual"
-                  businesses={[{ companyId: "company_visual", name: company.name }]}
+                  businesses={[{ companyId: "company_visual", name: company.name }, ...(params.get("companies") ? [{ companyId: "company_other", name: "Harbor Clean Commercial and Post-Construction" }] : [])]}
                   onSwitchBusiness={() => undefined}
                   role={role}
                   facts={answers["overview:sidebar"] as never}

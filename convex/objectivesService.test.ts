@@ -196,8 +196,48 @@ describe("Service standards: end to end", () => {
     expect(runs[0].allowedActions).not.toContain("care.acknowledge");
   });
 
+  it("Care: a call a person logs counts as a reply only when they spoke with the client, at the time of the call", async () => {
+    const s = await setup({ plan: "operate" });
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { businessSettings: { hours: WEEKDAYS_9_TO_5 } }));
+    const draft = { kind: "care.first_response" as const, target: 90, minutes: 30 };
+    const { objectiveId } = await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: draft, requestKey: "care-call" });
+    await s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 });
+    await settle(s.t);
+    const customerId = await customer(s);
+    const early = NOW + MINUTE;
+    const reached = await request(s, customerId, early);
+    const voicemail = await request(s, customerId, early);
+
+    // At 9:15 a person left a voicemail: kept, but it isn't a reply.
+    vi.setSystemTime(chicago("2027-03-01", 9, 15));
+    await s.as.mutation(api.clientCare.logCall, { companyId: s.companyId, requestId: voicemail, outcome: "voicemail", minutesAgo: 0 });
+    // At 9:50 a person logs the call they made at 9:20, where they spoke with the client: it counts at 9:20.
+    vi.setSystemTime(chicago("2027-03-01", 9, 50));
+    const first = await s.as.mutation(api.clientCare.logCall, { companyId: s.companyId, requestId: reached, outcome: "reached", minutesAgo: 30, note: "Answered her question about Thursday." });
+    // A second click on the same call finds the first.
+    expect(await s.as.mutation(api.clientCare.logCall, { companyId: s.companyId, requestId: reached, outcome: "reached", minutesAgo: 30 })).toBe(first);
+    // A call before the client wrote, or more than a week back, is refused.
+    await expect(s.as.mutation(api.clientCare.logCall, { companyId: s.companyId, requestId: reached, outcome: "reached", minutesAgo: 5 * 60 })).rejects.toThrow(/before the client wrote/);
+    await expect(s.as.mutation(api.clientCare.logCall, { companyId: s.companyId, requestId: reached, outcome: "reached", minutesAgo: 8 * 24 * 60 })).rejects.toThrow(/within the last week/);
+
+    // On the request: a done step logged by a person, and the call in its history at the time of the call.
+    const care = await s.as.query(api.clientCare.detail, { companyId: s.companyId, requestId: reached });
+    expect(care.steps).toEqual([expect.objectContaining({ kind: "call", status: "done", permission: "Logged by a person", summary: expect.stringMatching(/called: spoke with the client\./) })]);
+    expect(care.entries.find((e) => e.kind === "did")).toMatchObject({ at: chicago("2027-03-01", 9, 20), text: expect.stringMatching(/Answered her question about Thursday\./) });
+    const steps = await s.t.run((ctx) => ctx.db.query("careSteps").collect());
+    expect(steps.filter((step) => step.kind === "call")).toHaveLength(2);
+
+    vi.setSystemTime(chicago("2027-03-01", 10, 30));
+    await s.t.mutation(internal.objectives.evaluateNow, { objectiveId, reason: "test" });
+    const view = await s.as.query(api.objectives.detail, { companyId: s.companyId, objectiveId });
+    const byRequest = (id: Id<"careRequests">) => view.evidence.find((row) => row.source.id === id);
+    expect(byRequest(reached)).toMatchObject({ role: "counted", met: true, words: expect.stringMatching(/first reply in time by a phone call .+ logged \(20 business minutes\)/) });
+    expect(byRequest(voicemail)).toMatchObject({ role: "counted", met: false, words: expect.stringMatching(/no reply within 30 business minutes/) });
+    expect(view).toMatchObject({ actual: 50, standing: { counted: 1, eligible: 2 } });
+  });
+
   it("Quality: checks each done visit at its mark, and a review missing a photo stays an exception", async () => {
-    // Quality is on Expand.
+    // Quality is on Operate and Expand.
     const s = await setup({ plan: "expand" });
     const customerId = await customer(s);
     const propertyId = await s.as.mutation(api.properties.create, { companyId: s.companyId, customerId, kind: "home", address: { line1: "12 Elm St", city: "Austin", region: "TX", postalCode: "78701" } });

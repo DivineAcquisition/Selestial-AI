@@ -3,6 +3,7 @@ import { vi } from "vitest";
 
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import { defaultSettings } from "../convex/lib/booking/settings";
 import { mockOutbox } from "../convex/lib/messaging/provider";
 import { dispatchJob, HOUR, JOB_END, JOB_START } from "./harness";
 import { flush, setup } from "./dispatchHarness";
@@ -22,6 +23,14 @@ export function careLink(phone = CUSTOMER_PHONE): string {
 }
 
 export const textsTo = (phone = CUSTOMER_PHONE) => mockOutbox.filter((row) => row.to.endsWith(phone.replace(/\D/g, "")) && row.result === "accepted").map((row) => row.body);
+
+/** Marketing email needs the company's mailing address (convex/lib/messaging/policy.ts). */
+export async function mailingAddress(t: Awaited<ReturnType<typeof setup>>["t"], companyId: Id<"companies">) {
+  await t.run(async (ctx) => {
+    const settings = defaultSettings((await ctx.db.get(companyId))!);
+    await ctx.db.insert("bookingSettings", { ...settings, profile: { ...settings.profile, mailingAddress: "100 Congress Ave, Austin, TX 78701" } });
+  });
+}
 
 export async function retentionSetup() {
   const s = await setup(["Lena", "Rosa"]);

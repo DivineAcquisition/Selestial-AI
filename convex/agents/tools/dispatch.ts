@@ -9,7 +9,7 @@
  * each refuses when the visit is in a different state.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
-import { openCoverageRequest } from "../../lib/dispatch/coverage";
+import { jobCoverageRequests, openCoverageRequest } from "../../lib/dispatch/coverage";
 import { DISPATCH_RULES } from "../../lib/dispatch/eligibility";
 import { jobAssignments } from "../../lib/dispatch/facts";
 import { offerProblem, placeOffer } from "../../lib/dispatch/offers";
@@ -20,8 +20,9 @@ import { runTool, type ToolName } from "../../lib/dispatch/tools";
 import { candidatesFor, currentCoverAction, jobApprovals, RUN_BACKUP, whenWords } from "../../lib/dispatch/workflow";
 import { staffing } from "../../lib/dispatch/crew";
 import type { Actor } from "../../lib/events";
+import { coverOwnedBy } from "../../lib/workflows/ownership";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
-import { idField, isRunEntity, own, refuse, sendProblem } from "./common";
+import { idField, isRunEntity, own, refuse, sendProblem, workflowHas } from "./common";
 
 const DISPATCH: Actor = { kind: "agent", agent: "dispatch" };
 const MINUTE = 60_000;
@@ -50,6 +51,8 @@ async function planOffer(ctx: ToolCtx, action: string, jobId: unknown, cleanerId
   const assignments = await jobAssignments(ctx, job);
   const current = await currentCoverAction(ctx, job, assignments);
   if (current !== action) return { ok: false, why: `This visit needs a different kind of offer now (${current}). Use the matching tool.` };
+  const owned = action === RUN_BACKUP ? workflowHas(ctx, coverOwnedBy(ctx.company, await jobCoverageRequests(ctx, job)), "is finding cover for this visit, cleaner by cleaner") : null;
+  if (owned) return { ok: false, why: owned };
   const found = await candidatesFor(ctx, ctx.company, job);
   const candidate = found.candidates.find((row) => row.cleanerId === cleanerId);
   const cleaner = found.cleaners.find((row) => row._id === cleanerId);

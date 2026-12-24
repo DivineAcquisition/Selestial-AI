@@ -27,13 +27,13 @@ the custom domain's DNS. Monitoring both also tells you when only the custom dom
 
 | Answer | Meaning |
 |---|---|
-| `200 {"ok":true}` | Every operations check finished recently, and no staff alert has been waiting more than 20 minutes. |
+| `200 {"ok":true}` | Every operations check finished recently (one a deployment just added may still be waiting for its first run), and no staff alert has been waiting more than 20 minutes. |
 | `503 {"ok":false,"reasons":[…]}` | One or more of the reason codes below. |
 | No answer, a timeout, any other status | The backend or its HTTP routes are down. Treat as failing. |
 
 | Reason code | Meaning | First thing to look at |
 |---|---|---|
-| `checks_not_run` | A check has never finished on this backend. | Normal for a few minutes after the first deploy. Otherwise: Convex dashboard › Schedules › cron jobs. |
+| `checks_not_run` | No check has ever finished on this backend, or a newly added check still hasn't finished ten minutes after it was first started. | Normal for a few minutes after a backend's first deploy. Otherwise: Convex dashboard › Logs for `operations:runCheck` (a new check that throws), and Schedules › cron jobs. |
 | `checks_stale` | A check has not finished for three of its intervals plus ten minutes. | Convex dashboard › Logs for `operations:runCheck` and `operations:tick`; `/staff/operations` shows which check. |
 | `alerts_undelivered` | The oldest staff alert has waited over 20 minutes. Staff are not being told about incidents. | `/staff/operations` shows why (no email service, the service refused, no active admin or support staff). Check `RESEND_API_KEY`, the sending domain, and the staff list. |
 | `check_failed` | The health read itself failed. | Convex status and dashboard logs. |

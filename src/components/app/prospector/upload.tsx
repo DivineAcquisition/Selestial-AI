@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { parseCsv } from "@/lib/app/csv";
 
 import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { plural } from "./shared";
 
 type Row = { name: string; website?: string; email?: string; contactName?: string; title?: string; phone?: string; street?: string; city?: string; state?: string; postalCode?: string; employees?: string };
@@ -71,7 +72,8 @@ function rowsOf(table: string[][]): { rows: Row[]; problem: string | null } {
 
 type Preview = { rows: number; kept: number; duplicates: number; skipped: { row: number; reason: string }[]; preview?: { name: string; domain: string | null; email: string | null; city: string | null }[] };
 
-export function UploadList({ canManage }: { canManage: boolean }) {
+/** `campaignId`: the list is offered in that campaign for choosing. Uploading chooses nobody and emails nobody. */
+export function UploadList({ canManage, campaignId }: { canManage: boolean; campaignId?: Id<"prospectorCampaigns"> }) {
   const { companyId } = useCompany();
   const importRows = useMutation(api.prospectorImports.importRows);
   const { busy, error, run, setError } = useRun();
@@ -93,13 +95,13 @@ export function UploadList({ canManage }: { canManage: boolean }) {
       }
       const key = `${picked.name}:${picked.size}:${picked.lastModified}`;
       setFile({ name: picked.name, key, rows });
-      setPreview(await importRows({ companyId, key, fileName: picked.name, rows, dryRun: true }));
+      setPreview(await importRows({ companyId, key, fileName: picked.name, rows, dryRun: true, ...(campaignId ? { campaignId } : {}) }));
     });
 
   const commit = () =>
     run(async () => {
       if (!file) return;
-      setDone(await importRows({ companyId, key: file.key, fileName: file.name, rows: file.rows, dryRun: false }));
+      setDone(await importRows({ companyId, key: file.key, fileName: file.name, rows: file.rows, dryRun: false, ...(campaignId ? { campaignId } : {}) }));
       setPreview(null);
       setFile(null);
     });

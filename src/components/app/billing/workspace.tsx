@@ -90,7 +90,7 @@ export function BillingWorkspace({ plan, fallback }: { plan: { name: string | nu
       {refreshProblem ? (
         <p role="status" className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
           <span>We couldn&rsquo;t refresh your billing details, so they may be a few minutes old. {refreshProblem}</span>
-          <button type="button" onClick={reload} className="font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+          <button type="button" onClick={reload} className="font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
             Try again
           </button>
         </p>
@@ -384,7 +384,8 @@ function InvoiceCenter({ moreOnStripe, onPaid }: { moreOnStripe: boolean; onPaid
   const { results: shown, status, loadMore: showOlder } = usePaginatedQuery(api.billingWorkspace.invoicePage, { companyId }, { initialNumItems: PAGE });
   const loadMore = useMutation(api.billingWorkspace.loadMoreInvoices);
   const { busy, error, run } = useRun();
-  const [open, setOpen] = useState<string | null>(null);
+  // A purchase's receipt links here with ?invoice=<Stripe invoice id>; the drawer only ever shows this company's own invoices.
+  const [open, setOpen] = useState<string | null>(() => (typeof window === "undefined" ? null : (new URLSearchParams(window.location.search).get("invoice")?.match(/^in_\w{1,64}$/)?.[0] ?? null)));
   const more = status === "CanLoadMore" || status === "LoadingMore" || (status === "Exhausted" && moreOnStripe);
   return (
     <Panel title="Invoice history">

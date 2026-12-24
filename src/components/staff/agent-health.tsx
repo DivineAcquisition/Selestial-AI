@@ -26,6 +26,16 @@ const STATE_BADGE: Record<Card["state"], { variant: "success" | "warning" | "err
   no_activity: { variant: "outline", label: "No recent runs" },
 };
 
+/** The cause behind a state, when it has a name of its own. */
+const CONDITION_LABEL: Partial<Record<Card["condition"], string>> = {
+  awaiting_approval: "Awaiting approval",
+  in_progress: "In progress",
+  cancelled: "Cancelled only",
+  blocked: "Blocked",
+  interrupted: "Interrupted",
+  partially_completed: "Partly done",
+};
+
 const LIFECYCLE_TONE: Record<string, "success" | "warning" | "error" | "info" | "outline"> = {
   completed: "success",
   running: "info",
@@ -87,9 +97,16 @@ function AgentCard({ card, selected, onSelect, onOpen }: { card: Card; selected:
           <h3 className="font-heading text-base text-strong">{card.name}</h3>
           <p className="text-xs text-muted-foreground">{card.words}</p>
         </div>
-        <Badge variant={badge.variant} size="sm">
-          {badge.label}
-        </Badge>
+        <div className="flex shrink-0 flex-wrap justify-end gap-1">
+          <Badge variant={badge.variant} size="sm">
+            {CONDITION_LABEL[card.condition] ?? badge.label}
+          </Badge>
+          {card.lowSample ? (
+            <Badge variant="outline" size="sm">
+              Few runs
+            </Badge>
+          ) : null}
+        </div>
       </div>
       <dl className="grid grid-cols-3 gap-2 text-xs">
         <Figure label="Active" value={card.active} icon={Activity} />
@@ -106,6 +123,9 @@ function AgentCard({ card, selected, onSelect, onOpen }: { card: Card; selected:
         <p>
           Credits charged: <span className="text-strong tabular-nums">{card.credits}</span> over {card.chargedRuns} run{card.chargedRuns === 1 ? "" : "s"}
           {card.modelCostMicros ? <> · model cost ≈ ${(card.modelCostMicros / 1_000_000).toFixed(2)}</> : null}
+        </p>
+        <p>
+          Runs that acted: <span className="text-strong tabular-nums">{card.acted}</span> · finished without needing an action: <span className="text-strong tabular-nums">{card.checkedOnly}</span>
         </p>
         <p>Resumed runs that then finished: {rate}</p>
         {card.lastFailure ? (

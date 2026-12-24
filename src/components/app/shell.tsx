@@ -1,19 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
 
-import { Hand, Menu, ScheduleIcon } from "@/components/icons";
+import { AgentOverviewBand, AgentOverviewCards } from "@/components/app/agent-overview";
+import { Hand, Menu, PanelLeftIcon, ScheduleIcon } from "@/components/icons";
 import { PageHeader as SharedPageHeader, useLayoutVariable } from "@/components/app/layout";
+import { useSidebarCollapse } from "@/components/app/sidebar-state";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
+import { Tooltip } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/theme/preferences";
 import { linkTo } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
 /**
  * The frame every signed-in page sits in. The sidebar is drawn from the navigation definition
- * (src/components/app/sidebar.tsx): fixed on a desk, a drawer on a phone that closes once a
- * destination is chosen. Approvals and the Calendar are one click away from anywhere.
+ * (src/components/app/sidebar.tsx): fixed on a desk, where it can be collapsed to a strip of icons, and a
+ * drawer on a phone that closes once a destination is chosen. Approvals and the Calendar are one click away from anywhere.
  */
 export function AppShell({
   company,
@@ -33,7 +36,7 @@ export function AppShell({
   sidebar: (onNavigate?: () => void) => React.ReactNode;
   userSlot?: React.ReactNode;
   banner?: React.ReactNode;
-  /** The team console, floating over every page. */
+  /** The agent chat button, floating over every page. */
   dock?: React.ReactNode;
   /** "Ask Selestial" in the header. */
   assistant?: React.ReactNode;
@@ -44,6 +47,8 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const [menu, setMenu] = useState(false);
+  const folding = useSidebarCollapse();
+  const sidebarId = useId();
   const approvals = linkTo("approvals");
   // The company-wide Calendar. Dispatch › Schedule stays the staffing view, reached from Calendar and Dispatch.
   const schedule = linkTo("calendar");
@@ -52,13 +57,15 @@ export function AppShell({
   useLayoutVariable("--app-chrome-height", chrome);
   return (
     // data-app-text scopes the operator type, colour and edge tokens (globals.css, "The operator application").
-    <div data-app-text className="flex min-h-dvh bg-background">
-      <aside data-rec="sidebar" aria-label="Navigation" className="sticky top-0 hidden h-dvh w-(--app-sidebar-width) shrink-0 border-r border-line-subtle bg-card lg:block">
+    // data-operator scopes Violet Glass (violet-glass.css): the shell has it, setup and every page outside the shell do not.
+    // data-sidebar narrows --app-sidebar-width for everything placed beside the sidebar, not only the sidebar itself.
+    <div data-app-text data-operator data-sidebar={folding?.collapsed ? "collapsed" : "open"} className="glass-canvas flex min-h-dvh">
+      <aside id={sidebarId} data-rec="sidebar" aria-label="Navigation" className="sticky top-0 hidden h-dvh w-(--app-sidebar-width) glass-nav shrink-0 overflow-hidden border-r transition-[width] duration-(--duration-normal) ease-standard motion-reduce:transition-none lg:block">
         {sidebar()}
       </aside>
 
       <Sheet open={menu} onOpenChange={setMenu}>
-        <SheetPopup side="left" className="max-w-[min(19rem,calc(100vw-3rem))] bg-card" showCloseButton={false}>
+        <SheetPopup side="left" className="glass-nav-solid max-w-[min(19rem,calc(100vw-3rem))]" showCloseButton={false}>
           <SheetTitle className="sr-only">Menu</SheetTitle>
           {menu ? sidebar(() => setMenu(false)) : null}
         </SheetPopup>
@@ -67,10 +74,17 @@ export function AppShell({
       {/* With the chat panel open beside the page on a wide screen, the page makes room for it instead of sitting under it. */}
       <div className="flex min-w-0 flex-1 flex-col xl:pr-(--app-panel-width)">
         <div ref={chrome} className="sticky top-0 z-header">
-          <header className="flex h-(--app-header-height) items-center gap-2 border-b border-line-subtle bg-background/90 px-app-gutter backdrop-blur">
+          <header className="flex h-(--app-header-height) items-center gap-2 glass-bar border-b px-app-gutter">
             <button type="button" onClick={() => setMenu(true)} aria-label="Open menu" className="-ml-1 inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-strong hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500 lg:hidden">
               <Menu className="size-5" aria-hidden />
             </button>
+            {folding ? (
+              <Tooltip label={folding.collapsed ? "Expand sidebar" : "Collapse sidebar"} side="bottom">
+                <button type="button" onClick={folding.toggle} aria-label={folding.collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!folding.collapsed} aria-controls={sidebarId} className="-ml-1.5 hidden size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500 lg:inline-flex">
+                  <PanelLeftIcon className="size-[18px]" aria-hidden />
+                </button>
+              </Tooltip>
+            ) : null}
             <span title={company} className="min-w-0 truncate text-sm font-semibold text-strong lg:hidden">
               {company}
             </span>
@@ -93,7 +107,7 @@ export function AppShell({
                   <span className="hidden sm:inline">Approvals</span>
                   <span
                     className={cn(
-                      "inline-flex h-5 min-w-5 items-center justify-center rounded-md px-1.5 type-meta",
+                      "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 type-meta",
                       decisionCount ? "bg-brand-soft text-brand-pressed dark:text-brand-200" : "bg-surface-secondary text-fg-tertiary",
                     )}
                     aria-hidden
@@ -109,34 +123,73 @@ export function AppShell({
           <div data-rec="banner">{banner}</div>
         </div>
         {/*
-          The bottom keeps room for the team console, and for a bar fixed to the bottom when a page has one.
+          The bottom keeps room for the agent chat button, and for a bar fixed to the bottom when a page has one.
           The page is a size container (@container/main): a layout chooses its columns from the room left
           after the sidebar and any open panel, not from the width of the screen.
         */}
-        <main className="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 px-app-gutter pt-5 pb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] sm:pt-6">{children}</main>
+        <main className="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 has-data-[page=full]:max-w-none px-app-gutter pt-5 pb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] sm:pt-6">{children}</main>
       </div>
-      <div data-rec="dock" className="contents">{dock}</div>
+      {/* A page that fills the screen (the workflow editor) has its own bar at the foot, where the agent chat button would sit. */}
+      <div data-rec="dock" className="contents in-[:has([data-page=full])]:hidden">{dock}</div>
       {panel}
     </div>
   );
 }
 
 /*
- * The header's links (Calendar, Approvals) are quiet outlined controls, the same as an outline button: waiting
- * decisions are a lavender count beside the word rather than an orange button, so the header never shouts.
+ * The header's links (Calendar, Approvals) are quiet glass capsules (glass-control), one family with the assistant,
+ * notification and theme buttons beside them: waiting decisions are a lavender count beside the word rather than an
+ * orange button, so the header never shouts.
  */
 const HEADER_LINK =
-  "inline-flex h-9 items-center gap-1.5 rounded-lg border border-control bg-card px-2.5 type-button text-strong shadow-(--elevation-xs) transition-colors duration-(--duration-fast) ease-standard hover:bg-state-hover focus-visible:outline-2 focus-visible:outline-brand-500 dark:shadow-none";
+  "glass-control relative inline-flex h-9 items-center gap-1.5 px-3 type-button text-strong pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1 focus-visible:outline-2 focus-visible:outline-brand-500";
 
 /** A page's title, purpose and actions. The shared header (layout.tsx) with the space every page puts under it. */
 export function PageHeader({ title, lead, actions, eyebrow, crumbs }: { title: string; lead?: string; actions?: React.ReactNode; eyebrow?: React.ReactNode; crumbs?: readonly { label: string; href?: string | null }[] }) {
-  return <SharedPageHeader title={title} lead={lead} actions={actions} eyebrow={eyebrow} crumbs={crumbs} className="mb-5" />;
+  return (
+    <>
+      <ReturnBanner />
+      <AgentOverviewBand />
+      <SharedPageHeader title={title} lead={lead} actions={actions} eyebrow={eyebrow} crumbs={crumbs} className="mb-5" />
+      <AgentOverviewCards />
+    </>
+  );
+}
+
+/**
+ * "Back to …" when a guided step sent the person here to fix something (`?return=/app/…`). Only a path inside the app
+ * is honoured, never another site. Read after the page has drawn, so a statically rendered page stays static.
+ */
+export function safeReturnPath(value: string | null | undefined): string | null {
+  if (!value || value.length > 300 || !value.startsWith("/app/") || value.startsWith("//") || /[\\\s]/.test(value)) return null;
+  return value;
+}
+
+const noSubscribe = () => () => undefined;
+
+function ReturnBanner() {
+  const search = useSyncExternalStore(
+    noSubscribe,
+    () => window.location.search,
+    () => "",
+  );
+  const back = safeReturnPath(new URLSearchParams(search).get("return"));
+  if (!back) return null;
+  return (
+    <p className="mb-3 rounded-xl border border-brand-500/30 bg-brand-500/[0.06] px-3.5 py-2 text-sm text-foreground">
+      When you&apos;re done here,{" "}
+      <Link className="font-medium text-brand-300 hover:underline" href={back}>
+        go back to where you were
+      </Link>
+      . It checks again when you return.
+    </p>
+  );
 }
 
 export function Panel({ title, action, children, className, flush }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; flush?: boolean }) {
   return (
     // data-surface lets content inside drop a frame of its own (an empty state), so a box never sits in a box.
-    <section data-surface="panel" className={cn("min-w-0 rounded-2xl border border-border bg-card", className)}>
+    <section data-surface="panel" className={cn("min-w-0 rounded-2xl border border-border bg-card shadow-[var(--glass-lift,0_0_#0000)]", className)}>
       {title || action ? (
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
           {title ? <h2 className="font-heading text-base tracking-tight text-strong">{title}</h2> : <span />}

@@ -5,7 +5,7 @@
  * last updated, steps are grouped into operations a person recognizes, a handoff names both agents, a private chat's
  * words stay private, and the same records give the same ids in the same order on reload.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { company, start } from "../tests/harness";
 import { api } from "./_generated/api";
@@ -45,6 +45,13 @@ describe("activity: the rules", () => {
 });
 
 describe("activity: the feed", () => {
+  // Automatic agent runs need a model provider; the scripted stand-in keeps this off the network.
+  beforeEach(() => {
+    process.env.AGENT_LLM_PROVIDER = "mock";
+  });
+  afterEach(() => {
+    delete process.env.AGENT_LLM_PROVIDER;
+  });
   it("names both agents on a handoff, hides a private chat's words, and is stable on reload", async () => {
     const t = start();
     const { as, companyId } = await company(t, "owner-act", "Activity Cleaning");

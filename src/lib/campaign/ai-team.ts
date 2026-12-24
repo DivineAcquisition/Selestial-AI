@@ -4,7 +4,7 @@
  *
  * Product facts used below were checked on December 2, 2026 against convex/lib/departments.ts (Sales,
  * Recruiter, Dispatch, Retention and Care built), convex/lib/billing/catalog.ts (Operate is the plan on sale;
- * Marketing unreleased; Quality only in Expand or as the early-user bonus), docs/care/00-architecture.md and
+ * its agents, Marketing, Prospector and Quality included, are read from that catalog), docs/care/00-architecture.md and
  * docs/migration/00-migration.md. Nothing here states a customer result; every product picture is an example.
  * The one exception is CASE_STUDY below: a customer result the owner confirmed, shown only while it is approved.
  */
@@ -19,8 +19,13 @@ const INCLUDED_COUNT = COUNT_WORDS[INCLUDED_AGENTS.length] ?? String(INCLUDED_AG
 const BONUS = listNames(BONUS_AGENTS.map(agentDisplayName));
 
 export const AI_TEAM_PATH = "/ai-team";
-/** The booking section every primary button scrolls to. */
+/** The booking section. */
 export const BOOKING_ANCHOR = "book";
+/**
+ * The calendar card inside it, where every booking button lands: below the xl breakpoint the section's words come
+ * first, about a phone screen of them, so landing on the section would leave the calendar out of sight.
+ */
+export const CALENDAR_ANCHOR = `${BOOKING_ANCHOR}-calendar`;
 
 /**
  * Cal.com booking calendar configuration (replaced iClosed December 9, 2026).
@@ -230,6 +235,17 @@ export const MOVING = {
   ],
 } as const;
 
+/**
+ * The longer sales video, after the examples (src/components/campaign/walkthrough.tsx). The copy says only what the
+ * video itself covers: who Malik is, the work each agent takes on, and the owner's standards and approvals.
+ */
+export const WALKTHROUGH = {
+  id: "walkthrough",
+  label: "The longer walkthrough",
+  headline: "Built by someone who runs a cleaning company.",
+  copy: "Malik built Selestial after running his own cleaning company. In five and a half minutes he covers what Sales, Recruiter, Dispatch and Quality take on, and how you choose what runs on its own and what waits for you.",
+} as const;
+
 /** The section before the work: why growth runs into the owner's own time. Uses BURDEN's cards. */
 /**
  * The comparison (the positioning of December 12, 2026): what software usually promises next to the responsibility
@@ -330,7 +346,7 @@ export const FAQ = {
     },
     {
       q: "What is included, and what usage costs extra?",
-      a: `The Operate plan is $349 a month ($199 a month for your first 12 months for the first 25 companies, while places last). It includes ${INCLUDED} (early users also get ${BONUS}), the workspace, and a monthly allowance of Selestial Credits for AI work. Text messages, calls and other outside services are measured separately and priced openly. When credits run out, new AI work pauses; nothing is bought automatically. Implementation and migration help beyond the guided import are scoped separately.`,
+      a: `The Operate plan is $349 a month ($199 a month for your first 12 months for the first 25 companies, while places last). It includes ${INCLUDED}${BONUS ? ` (early users also get ${BONUS})` : ""}, the workspace, and a monthly allowance of Selestial Credits for AI work. Text messages, calls and other outside services are measured separately and priced openly. When credits run out, new AI work pauses; nothing is bought automatically. Implementation and migration help beyond the guided import are scoped separately.`,
     },
   ],
 } as const;
@@ -345,7 +361,7 @@ export const FOOTER = {
 } as const;
 
 /**
- * A customer story, shown straight after the hero's video, and ONLY while `approved` is true.
+ * A customer story, shown straight after the booking section, and ONLY while `approved` is true.
  *
  * Approved by the owner on December 8, 2026 (relayed by the coordinator), with these confirmed facts: Will Cole,
  * Mean Cleaning & Restoration, an early Selestial user; $16K in NEW monthly recurring revenue in 42 days, using

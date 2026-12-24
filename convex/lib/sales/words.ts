@@ -13,6 +13,9 @@ import type { Requirement } from "./facts";
 /** Greets by first name. A record that only has a number or an address for the person is greeted without one. */
 const first = (name: string) => (/^[+\d\s().-]+$/.test(name.trim()) || name.includes("@") || !name.trim() ? "there" : name.trim().split(/\s+/)[0]);
 
+/** "Mar 12", for a date a message names. */
+export const shortDate = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric" }).format(new Date(at));
+
 export type Voice = { company: string; tone: "warm" | "direct" | "formal"; signature: string | null; firstContact: boolean; channel: "sms" | "email" };
 
 function opener(name: string, voice: Voice): string {
@@ -23,7 +26,7 @@ function opener(name: string, voice: Voice): string {
   return voice.tone === "formal" ? `Hello ${who}.` : `Hi ${who}!`;
 }
 
-function closer(voice: Voice): string {
+export function closer(voice: Voice): string {
   const sign = voice.signature ? `\n${voice.signature}` : voice.channel === "email" ? `\n${voice.company}` : "";
   const stop = voice.firstContact && voice.channel === "sms" ? " Reply STOP to opt out." : "";
   return `${stop}${sign}`;

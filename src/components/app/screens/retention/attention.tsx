@@ -145,7 +145,7 @@ export function RetentionAttentionScreen() {
               ))}
             </ul>
           ) : (
-            <EmptyState title="The records show nothing that needs attention" detail="Retention compares plans with booked visits, payments with the service they paid for, paused service with what is still due, and agreements with their dates. That nothing is flagged does not mean every customer is satisfied." />
+            <EmptyState caughtUp title="The records show nothing that needs attention" detail="Retention compares plans with booked visits, payments with the service they paid for, paused service with what is still due, and agreements with their dates. That nothing is flagged does not mean every customer is satisfied." />
           )}
         </Panel>
         {carried.length ? (

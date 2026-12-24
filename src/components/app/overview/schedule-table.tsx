@@ -83,7 +83,7 @@ function Rows({ visits, now, timezone, onOpen }: { visits: Visit[]; now: number;
               type="button"
               onClick={() => onOpen({ kind: "job", id: visit.jobId })}
               className={cn(
-                "grid w-full grid-cols-[4.5rem_1fr] items-start gap-x-3 gap-y-1.5 px-4 py-3 text-left text-sm hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:grid-cols-[5rem_minmax(0,1.3fr)_minmax(0,1fr)_auto] sm:items-center sm:px-5",
+                "grid w-full grid-cols-[4.5rem_1fr] items-start gap-x-3 gap-y-1.5 px-4 py-3 text-left text-sm hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:grid-cols-[5rem_minmax(0,1.2fr)_minmax(0,1.1fr)_9rem] sm:items-center sm:px-5",
                 visit.state === "cancelled" && "opacity-60",
               )}
             >

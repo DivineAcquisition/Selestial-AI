@@ -35,7 +35,7 @@ const missing = (names: string[]) => ({ state: "not_set" as const, detail: `${na
 async function errorCode(response: Response): Promise<string | null> {
   try {
     const body = (await response.json()) as Record<string, unknown> | null;
-    const raw = [body?.error, (body?.error as Record<string, unknown> | undefined)?.type, (body?.error as Record<string, unknown> | undefined)?.code, body?.name, body?.code, (body?.errors as Record<string, unknown>[] | undefined)?.[0]?.code]
+    const raw = [body?.error, (body?.error as Record<string, unknown> | undefined)?.type, (body?.error as Record<string, unknown> | undefined)?.code, body?.name, body?.code, body?.type, (body?.errors as Record<string, unknown>[] | undefined)?.[0]?.code]
       .find((candidate) => typeof candidate === "string");
     return typeof raw === "string" && /^[A-Za-z0-9_.-]{1,60}$/.test(raw) ? raw : null;
   } catch {
@@ -71,6 +71,8 @@ async function oauthApp(fetcher: Fetcher, provider: string, url: string, init: R
   // Only an explicit verdict on the client counts: some providers answer 401 for a bad refresh token alone.
   if (code === "invalid_client" || code === "unauthorized_client") return fail(`${provider} refused the app's client id or secret${code ? ` (${code})` : ""}. Copy them again from ${provider}'s developer settings.`);
   if (response.status === 429 || response.status >= 500) return warn(`${provider} is busy or down (${response.status}). Try again shortly.`);
+  // A bare 401 is the same answer for a wrong app and for the made-up token this check sends, so it proves neither.
+  if (response.status === 401) return warn(`${provider} answered 401${code ? ` (${code})` : ""} without saying whether it refused the app or only this check's made-up token. A company connecting, or an existing connection refreshing, is what proves the app.`);
   return warn(`${provider} answered ${response.status}${code ? ` (${code})` : ""}; the client id and secret couldn't be confirmed this way.`);
 }
 
@@ -135,7 +137,13 @@ export const KEY_CHECKS: readonly Check[] = [
       const result = await read(f, "Stripe", "https://api.stripe.com/v1/balance", { Authorization: `Bearer ${secret}` });
       if (result.state !== "passed") return result;
       if (!publishable) return warn(`Stripe accepted the ${live ? "live" : "test"} secret key, but STRIPE_PUBLISHABLE_KEY isn't set, so the pay page can't take cards.`);
-      return mismatch ? fail(`Stripe accepted the secret key, but STRIPE_PUBLISHABLE_KEY is a ${live ? "test" : "live"} key while the secret is ${live ? "live" : "test"}. Both must be the same mode.`) : pass(`Stripe accepted the ${live ? "live" : "test"} secret key (read only), and the publishable key is the same mode.`);
+      if (mismatch) return fail(`Stripe accepted the secret key, but STRIPE_PUBLISHABLE_KEY is a ${live ? "test" : "live"} key while the secret is ${live ? "live" : "test"}. Both must be the same mode.`);
+      // Autumn charges through this same Stripe account: its sandbox goes with Stripe's test mode, its live key with live.
+      // In-app card forms stay off while they differ (lib/billing/card.ts cardReadable), so say why.
+      const autumn = val(env, "AUTUMN_SECRET_KEY");
+      const autumnLive = autumn ? /^am_sk_live_/.test(autumn) : null;
+      if (autumnLive !== null && /^am_sk_(live|test)_/.test(autumn!) && autumnLive !== live) return warn(`Stripe's keys are ${live ? "live" : "test"} keys, but AUTUMN_SECRET_KEY is Autumn's ${autumnLive ? "live" : "sandbox"} key. In-app card forms stay off until both are the same mode.`);
+      return pass(`Stripe accepted the ${live ? "live" : "test"} secret key (read only), and the publishable key is the same mode.`);
     },
   },
   {
@@ -285,7 +293,19 @@ export const KEY_CHECKS: readonly Check[] = [
       const [pixel, token] = [val(env, "META_PIXEL_ID"), val(env, "META_CONVERSIONS_API_ACCESS_TOKEN")];
       if (!pixel || !token) return missing(["META_PIXEL_ID", "META_CONVERSIONS_API_ACCESS_TOKEN"].filter((name) => !val(env, name)));
       const version = val(env, "META_GRAPH_API_VERSION") || "v27.0";
-      return read(f, "Meta", `https://graph.facebook.com/${encodeURIComponent(version)}/${encodeURIComponent(pixel)}?fields=id`, { Authorization: `Bearer ${token}` });
+      const response = await request(f, `https://graph.facebook.com/${encodeURIComponent(version)}/${encodeURIComponent(pixel)}?fields=id`, { method: "GET", headers: { Accept: "application/json", Authorization: `Bearer ${token}` } });
+      if (!response) return warn("Meta didn't answer. Try again shortly.");
+      if (response.ok) return pass("Meta accepted the token and it may read the dataset. Whether events are accepted shows on Tracking.");
+      if (response.status === 429 || response.status >= 500) return warn(`Meta is busy or down (${response.status}). Try again shortly.`);
+      // Meta answers 190 when the token itself is invalid or expired. Anything else can be a send-only token refused a read.
+      let code: unknown = null;
+      try {
+        code = ((await response.json()) as { error?: { code?: unknown } } | null)?.error?.code;
+      } catch {
+        code = null;
+      }
+      if (code === 190) return fail("Meta says the token is invalid or has expired. Make a new Conversions API token in Events Manager.");
+      return untestable(`Set. Meta didn't let this token read the dataset (${response.status}${typeof code === "number" ? `, code ${code}` : ""}), which a token made only for sending events isn't allowed to do. Sending is proven by accepted events, on Tracking; don't widen the token for this check.`);
     },
   },
 
@@ -337,6 +357,7 @@ export const KEY_CHECKS: readonly Check[] = [
   signingSecret("wh_clerk", "Clerk webhook", "webhooks", "CLERK_WEBHOOK_SECRET", /^whsec_/, "Clerk"),
   signingSecret("wh_telnyx", "Telnyx webhook public key", "webhooks", "TELNYX_PUBLIC_KEY", /^[A-Za-z0-9+/=]{40,}$/, "Telnyx"),
   signingSecret("wh_square", "Square webhook", "webhooks", "SQUARE_WEBHOOK_SIGNATURE_KEY", /^\S{16,}$/, "Square"),
+  signingSecret("wh_cal", "Cal.com webhook (Selestial's own call bookings)", "webhooks", "CAL_WEBHOOK_SECRET", /^\S{8,}$/, "Cal.com"),
   signingSecret("wh_iclosed", "iClosed webhook", "webhooks", "ICLOSED_WEBHOOK_SECRET", /^\S{16,}$/, "iClosed"),
 ];
 

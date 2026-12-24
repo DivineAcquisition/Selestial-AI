@@ -1,0 +1,28 @@
+# Held messages
+
+A message is held when it can't go now but might later: quiet hours, a texting registration still in review, a sender not
+set up, the Owner's pause, a workflow on hold, a provider outage, or messaging funds. It keeps its words and is asked the
+whole sending policy again before it goes (`convex/messaging.ts`, claim): a STOP, permission, the weekly limit, the plan,
+the agent's level and quiet hours all decide again.
+
+## They expire
+
+Since December 23, 2026 a held message whose moment has passed closes as **not sent** at its next look, with the reason
+"It waited too long to still be true" (`convex/lib/messaging/heldAge.ts`):
+
+| Held for | Closes after |
+| --- | --- |
+| The Owner's pause, or a workflow on hold (a person was told these go when it ends) | 7 days |
+| Anything else | 3 days |
+
+Before this, nothing expired: the audit of December 22, 2026 found four texts held, the oldest for 11 days. On the first
+look after this ships, any that are past their time close unsent. **None of them is released.** A text to someone who
+said STOP is refused for that reason first, whatever its age.
+
+A message can't go twice: only a queued or held row is ever claimed, claiming changes it, and a closed one is neither.
+
+## Reading the queue
+
+Staff › Operations › Testing Center › Messages waiting to go (`convex/heldMessages.ts`). Read-only. One line per reason
+and channel: how many, the oldest, how many companies, who ends it and how. Never a recipient, a word of the message or a
+company's name. There is no button to send them all, on purpose.

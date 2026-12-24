@@ -193,7 +193,7 @@ export function QualityReviewsScreen() {
             ))}
           </ul>
         ) : (
-          <div className="p-4"><EmptyState title="No visits to review" detail="When a crew reports a visit done, Quality reviews it against your standard and it appears here." /></div>
+          <div className="p-4"><EmptyState art="calendar" title="No visits to review" detail="When a crew reports a visit done, Quality reviews it against your standard and it appears here." /></div>
         )}
       </Panel>
       <ReviewDrawer id={openId} onClose={close} />

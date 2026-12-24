@@ -28,13 +28,16 @@ export function escapeHtml(value: string): string {
 
 export type EmailAction = { label: string; url: string };
 
+/** What follows the footnote on mail to people outside Selestial's staff: platformClosing() in platformIdentity.ts. */
+export type EmailClosing = { help: string; links: readonly { label: string; url: string }[]; sender: string };
+
 /** Only a web address becomes a button. Anything else is left out instead of being linked. */
 function webAddress(url: string): string | null {
   const trimmed = url.trim();
   return /^https?:\/\/\S+$/i.test(trimmed) ? trimmed : null;
 }
 
-export function emailLayout(input: { preheader: string; heading: string; bodyHtml: string; action?: EmailAction; footnote?: string }): string {
+export function emailLayout(input: { preheader: string; heading: string; bodyHtml: string; action?: EmailAction; footnote?: string; closing?: EmailClosing }): string {
   const url = input.action ? webAddress(input.action.url) : null;
   const action =
     input.action && url
@@ -53,6 +56,18 @@ export function emailLayout(input: { preheader: string; heading: string; bodyHtm
     ? `
       <tr>
         <td style="padding:20px 8px 0 8px;font-family:${FONT};font-size:13px;line-height:20px;color:${BRAND.secondary};">${escapeHtml(input.footnote)}</td>
+      </tr>`
+    : "";
+  const line = (html: string) => `<p style="margin:0 0 6px 0;">${html}</p>`;
+  const closing = input.closing
+    ? `
+      <tr>
+        <td style="padding:${input.footnote ? 10 : 20}px 8px 0 8px;font-family:${FONT};font-size:12px;line-height:18px;color:${BRAND.secondary};">${line(escapeHtml(input.closing.help))}${line(
+          input.closing.links
+            .filter((link) => webAddress(link.url))
+            .map((link) => `<a href="${escapeHtml(link.url)}" target="_blank" style="color:${BRAND.secondary};text-decoration:underline;">${escapeHtml(link.label)}</a>`)
+            .join(" &nbsp;·&nbsp; "),
+        )}${line(escapeHtml(input.closing.sender))}</td>
       </tr>`
     : "";
 
@@ -79,7 +94,7 @@ export function emailLayout(input: { preheader: string; heading: string; bodyHtm
           <h1 style="margin:0 0 16px 0;font-family:${FONT};font-size:22px;line-height:30px;font-weight:600;color:${BRAND.text};">${escapeHtml(input.heading)}</h1>
           <div style="font-family:${FONT};font-size:16px;line-height:24px;color:${BRAND.text};">${input.bodyHtml}</div>${action}
         </td>
-      </tr>${footnote}
+      </tr>${footnote}${closing}
       </table>
     </td>
   </tr>
@@ -90,10 +105,11 @@ export function emailLayout(input: { preheader: string; heading: string; bodyHtm
 }
 
 /** The same message for a mail program that shows no HTML. */
-export function emailText(input: { heading: string; lines: string[]; action?: EmailAction; footnote?: string }): string {
+export function emailText(input: { heading: string; lines: string[]; action?: EmailAction; footnote?: string; closing?: EmailClosing }): string {
   const url = input.action ? webAddress(input.action.url) : null;
   const parts = ["SELESTIAL", input.heading, ...input.lines];
   if (input.action && url) parts.push(`${input.action.label}:\n${url}`);
   if (input.footnote) parts.push(input.footnote);
+  if (input.closing) parts.push([input.closing.help, ...input.closing.links.filter((link) => webAddress(link.url)).map((link) => `${link.label}: ${link.url}`), input.closing.sender].join("\n"));
   return `${parts.map((part) => part.trim()).filter(Boolean).join("\n\n")}\n`;
 }

@@ -13,11 +13,11 @@ import type { Choice, FactKey } from "./facts";
 import type { Priority } from "./schema";
 
 export const STAGES = [
-  { id: "outcome", label: "Choose an outcome" },
-  { id: "essentials", label: "Confirm essentials" },
-  { id: "context", label: "Add context" },
-  { id: "build", label: "Build your workspace" },
-  { id: "result", label: "Review your first result" },
+  { id: "outcome", label: "What you want help with" },
+  { id: "essentials", label: "Your company" },
+  { id: "context", label: "How it should work" },
+  { id: "build", label: "Review and activate" },
+  { id: "result", label: "First results" },
 ] as const;
 export type StageId = (typeof STAGES)[number]["id"];
 
@@ -27,7 +27,7 @@ export type PriorityInfo = {
   /** One line under the choice: what it leads to. */
   hint: string;
   /** The launch agent that does this work, or null for setup the owner does with Selestial's help. */
-  agent: "sales" | "dispatch" | "recruiter" | "retention" | null;
+  agent: "sales" | "dispatch" | "recruiter" | "retention" | "marketing" | "prospector" | "customer-care" | "quality" | null;
   /** What the owner gets first, in one sentence. */
   first: string;
 };
@@ -36,9 +36,14 @@ export const PRIORITY_INFO: PriorityInfo[] = [
   { id: "sales", title: "Turn more inquiries into bookings", hint: "A quote or booking form, and answers to common customer questions.", agent: "sales", first: "Sales prepares your quote request or booking form and proposed answers to common questions." },
   { id: "dispatch", title: "Keep upcoming jobs covered", hint: "A coverage review of your real upcoming jobs and cleaners.", agent: "dispatch", first: "Dispatch reviews coverage for your upcoming jobs and names what is missing." },
   { id: "recruiter", title: "Find and onboard cleaners", hint: "A hiring role, application and screening questions.", agent: "recruiter", first: "Recruiter drafts your hiring role, application and screening questions." },
-  { id: "retention", title: "Keep customers coming back", hint: "Follow-up opportunities found in your customer history.", agent: "retention", first: "Retention reviews your customers and past visits for real follow-up opportunities." },
+  { id: "retention", title: "Keep customers coming back", hint: "Follow-up opportunities found in your customer history.", agent: "retention", first: "Retention drafts a follow-up plan and message for you to review, with real counts from your records." },
   { id: "pricing", title: "Set up services and pricing", hint: "Service drafts with your prices, or help working them out.", agent: null, first: "We prepare your service drafts, with your prices or clearly marked examples." },
   { id: "booking", title: "Launch my booking form", hint: "A booking form preview, and what it needs to go live.", agent: null, first: "We prepare a booking form preview and show exactly what it needs before it can be published." },
+  // The four outcomes added in December 2026 (lib/setup/outcomes.ts): `first` says exactly what their first task makes.
+  { id: "marketing", title: "Plan a campaign", hint: "A private campaign brief for one of your services.", agent: "marketing", first: "Marketing prepares a private campaign brief for one of your services. Nothing is launched or posted." },
+  { id: "prospector", title: "Find commercial clients", hint: "A commercial targeting strategy for you to confirm.", agent: "prospector", first: "Prospector drafts a commercial targeting strategy for you to confirm. No list is bought and nothing is sent." },
+  { id: "care", title: "Handle customer requests", hint: "Your policies checked, and the decisions only you can make.", agent: "customer-care", first: "Care checks your playbook and lists the policies only you can decide. No refund is automatic." },
+  { id: "quality", title: "Check completed cleans", hint: "A draft standard for a finished clean.", agent: "quality", first: "Quality drafts one company standard with a checklist for you to adjust. No job is marked approved." },
 ];
 
 /**
@@ -67,10 +72,17 @@ export type Question = {
   title: string;
   /** Why it is asked, in one sentence. */
   why: string;
-  kind: "single" | "multi" | "text";
+  /** "count" is a whole number in [min, max], typed or stepped; "money" a dollar or percent amount checked against `unit`. */
+  kind: "single" | "multi" | "text" | "count" | "money";
+  min?: number;
+  max?: number;
+  /** For "money": which earlier answer says what the amount means (hourly, per job, share of the job price). */
+  unitFrom?: string;
   choices: Choice[];
   /** Can be left without stopping anything. */
   optional: boolean;
+  /** What waits while this is left for later, in the owner's words. Shown beside "Decide later". */
+  delays?: string;
   /** Saved as a confirmed company fact instead of a setup answer, so every agent reads it. */
   fact?: FactKey;
   placeholder?: string;
@@ -107,6 +119,39 @@ export const QUESTIONS: Question[] = [
     ],
     optional: false,
     answeredBy: (k) => (pricingPath(k.answers) ? "You answered this earlier." : k.records.activeServices > 0 ? "You already have a published service with prices." : null),
+  },
+  {
+    id: "services.cadence",
+    for: ["sales", "retention"],
+    title: "How often would you like customers to come back?",
+    why: "Your quote form, follow-up wording and follow-up timing are drafted for this schedule. Changing it later updates the drafts you haven't edited.",
+    kind: "single",
+    choices: [
+      { value: "weekly", label: "Every week" },
+      { value: "biweekly", label: "Every two weeks" },
+      { value: "monthly", label: "Every month" },
+      { value: "one_time", label: "Mostly one-time cleans" },
+    ],
+    optional: true,
+    delays: "Drafts stay neutral about how often you clean until you choose.",
+  },
+  {
+    id: "pricing.basis",
+    for: ["sales", "pricing", "booking"],
+    title: "How do you price a clean?",
+    why: "Only so your form asks for what your prices need. No price is worked out or shown from this.",
+    kind: "single",
+    choices: [
+      { value: "flat", label: "A flat price" },
+      { value: "hourly", label: "By the hour" },
+      { value: "bed_bath", label: "By bedrooms and bathrooms" },
+      { value: "square_foot", label: "By square footage" },
+      { value: "custom", label: "A mix, or my own way" },
+      { value: "quote_only", label: "I quote every job" },
+    ],
+    optional: true,
+    delays: "Customers ask for a quote, and your form asks general questions about the space.",
+    answeredBy: (k) => (k.records.activeServices > 0 ? "Your published service already says how it's priced." : has(k.answers["pricing.state"]) ? "You answered this earlier." : null),
   },
   {
     id: "inquiries.channels",
@@ -192,17 +237,116 @@ export const QUESTIONS: Question[] = [
     answeredBy: (k) => (k.records.openRoles > 0 ? "You already have an open role." : null),
   },
   {
-    id: "workforce.arrangement",
+    id: "hiring.role",
     for: ["recruiter"],
-    title: "How will this cleaner work with you?",
-    why: "Employees and contractors get different role wording and onboarding. We never ask for pay rates or bank details here.",
-    kind: "multi",
+    title: "What role are you hiring for first?",
+    why: "One role at a time: each role gets its own application, screening questions and agreement. Add more roles in Recruiter.",
+    kind: "single",
     choices: [
-      { value: "employees", label: "Employee", hint: "On your payroll" },
-      { value: "contractors", label: "Independent contractor", hint: "Paid per job or by share" },
-      { value: "subcontractors", label: "Subcontractor company", hint: "Another company supplies the cleaner" },
+      { value: "residential_cleaner", label: "Residential cleaner" },
+      { value: "commercial_cleaner", label: "Commercial cleaner" },
+      { value: "turnover_cleaner", label: "Short-term rental turnover cleaner" },
+      { value: "team_lead", label: "Team lead" },
+    ],
+    optional: true,
+    answeredBy: (k) => (k.records.openRoles > 0 ? "You already have an open role: change it in Recruiter." : null),
+  },
+  {
+    id: "hiring.openings",
+    for: ["recruiter"],
+    title: "How many openings?",
+    why: "Zero is fine: Recruiter keeps a pipeline of applicants ready without a current opening.",
+    kind: "count",
+    min: 0,
+    max: 50,
+    choices: [],
+    optional: false,
+    answeredBy: (k) => (k.records.openRoles > 0 ? "You already have an open role: change it in Recruiter." : null),
+  },
+  {
+    id: "hiring.engagement",
+    for: ["recruiter"],
+    title: "How will people in this role work with you?",
+    why: "Chosen for this role only, even if your business uses both. It decides whether the role gets a contractor agreement or an employee offer letter. Nothing is chosen for you.",
+    kind: "single",
+    choices: [
+      { value: "employee", label: "Employee", hint: "On your payroll" },
+      { value: "contractor", label: "Independent contractor", hint: "Paid per job, by the hour or by a share of the job" },
+      { value: "subcontractor_company", label: "A subcontractor company", hint: "Another company supplies the cleaner" },
+      { value: "undecided", label: "I haven't decided", hint: "The role is drafted; its agreement waits for your choice" },
     ],
     optional: false,
+    answeredBy: (k) => (k.records.openRoles > 0 ? "You already have an open role: change it in Recruiter." : null),
+  },
+  {
+    id: "hiring.days",
+    for: ["recruiter"],
+    title: "When would they work?",
+    why: "Shown on the application, so applicants tell you whether they can.",
+    kind: "multi",
+    choices: [
+      { value: "weekdays", label: "Weekdays" },
+      { value: "weekends", label: "Weekends" },
+      { value: "evenings", label: "Evenings" },
+      { value: "overnight", label: "Overnight" },
+    ],
+    optional: true,
+    answeredBy: (k) => (k.records.openRoles > 0 ? "You already have an open role: change it in Recruiter." : null),
+  },
+  {
+    id: "hiring.payBasis",
+    for: ["recruiter"],
+    title: "How is this role paid?",
+    why: "Used in the role's agreement exactly as you set it. It's never published as an approved rate until you approve pay for the role.",
+    kind: "single",
+    choices: [
+      { value: "hourly", label: "By the hour" },
+      { value: "per_job", label: "A flat amount per job" },
+      { value: "share", label: "A share of the job price" },
+      { value: "later", label: "Decide later", hint: "The agreement waits for it" },
+    ],
+    optional: true,
+    answeredBy: (k) => (k.records.openRoles > 0 ? "You already have an open role: change it in Recruiter." : null),
+  },
+  {
+    id: "hiring.payAmount",
+    for: ["recruiter"],
+    title: "How much?",
+    why: "Dollars for hourly or per job, a percent for a share. Checked against how the role is paid.",
+    kind: "money",
+    unitFrom: "hiring.payBasis",
+    choices: [],
+    optional: true,
+    answeredBy: (k) => (k.records.openRoles > 0 ? "You already have an open role: change it in Recruiter." : null),
+  },
+  {
+    id: "hiring.payFrequency",
+    for: ["recruiter"],
+    title: "How often are they paid?",
+    why: "Stated in the agreement as written.",
+    kind: "single",
+    choices: [
+      { value: "weekly", label: "Weekly" },
+      { value: "biweekly", label: "Every two weeks" },
+      { value: "semimonthly", label: "Twice a month" },
+      { value: "monthly", label: "Monthly" },
+      { value: "later", label: "Decide later" },
+    ],
+    optional: true,
+    answeredBy: (k) => (k.records.openRoles > 0 ? "You already have an open role: change it in Recruiter." : null),
+  },
+  {
+    id: "workforce.arrangement",
+    for: ["recruiter"],
+    title: "Across your whole business, who does the cleaning?",
+    why: "Describes your business, not this role: a business with both still chooses one for each role above.",
+    kind: "multi",
+    choices: [
+      { value: "employees", label: "Employees", hint: "On your payroll" },
+      { value: "contractors", label: "Independent contractors", hint: "Paid per job or by share" },
+      { value: "subcontractors", label: "Subcontractor companies", hint: "Another company supplies the cleaner" },
+    ],
+    optional: true,
     fact: "workforce.arrangement",
   },
   {
@@ -235,7 +379,147 @@ export const QUESTIONS: Question[] = [
     optional: false,
     answeredBy: (k) => (k.records.customers > 0 ? `You already have ${k.records.customers === 1 ? "a customer" : `${k.records.customers} customers`} in Selestial.` : null),
   },
+  {
+    id: "retention.lapse",
+    for: ["retention"],
+    title: "After how long without a visit should Retention suggest reaching out?",
+    why: "Sets when a past customer counts as lapsed in your follow-up plan. Nothing is sent from setup.",
+    kind: "single",
+    choices: [
+      { value: "30", label: "30 days" },
+      { value: "60", label: "60 days" },
+      { value: "90", label: "90 days" },
+      { value: "180", label: "6 months" },
+    ],
+    optional: true,
+    delays: "The plan is drafted with 60 days, marked for you to confirm.",
+  },
+  {
+    id: "retention.channels",
+    for: ["retention"],
+    title: "How may Retention reach past customers?",
+    why: "The plan is written for these. A channel still needs its own connection and permission before anything is sent.",
+    kind: "multi",
+    choices: [
+      { value: "text", label: "Text message" },
+      { value: "email", label: "Email" },
+      { value: "person", label: "I'll contact them myself" },
+    ],
+    optional: true,
+    delays: "The plan names no channel until you choose one.",
+  },
+  {
+    id: "marketing.offer",
+    for: ["marketing"],
+    title: "Which service should a first campaign promote?",
+    why: "Marketing starts a campaign brief for one service you already offer. Nothing is launched or posted.",
+    kind: "text",
+    choices: [],
+    optional: true,
+    placeholder: "Recurring office cleaning",
+  },
+  {
+    id: "marketing.channels",
+    for: ["marketing"],
+    title: "Where would you share it?",
+    why: "Drafts are written for these channels. Ad spend always needs its own authorization.",
+    kind: "multi",
+    choices: [
+      { value: "email", label: "Email to past customers" },
+      { value: "social", label: "Social media" },
+      { value: "google_business", label: "Google Business Profile" },
+      { value: "print", label: "Flyers or mailers" },
+    ],
+    optional: true,
+  },
+  {
+    id: "prospector.segments",
+    for: ["prospector"],
+    title: "Which commercial clients do you want?",
+    why: "Prospector's targeting strategy starts here. No list is bought and nothing is sent from setup.",
+    kind: "multi",
+    choices: [
+      { value: "offices", label: "Offices" },
+      { value: "medical", label: "Medical and dental" },
+      { value: "property_managers", label: "Property managers" },
+      { value: "schools", label: "Schools and daycares" },
+      { value: "retail", label: "Retail and restaurants" },
+      { value: "gyms", label: "Gyms and studios" },
+    ],
+    optional: true,
+  },
+  {
+    id: "prospector.destination",
+    for: ["prospector"],
+    title: "What should a commercial prospect ask for first?",
+    why: "The step outreach points to. A walkthrough needs times you can offer; a quote request needs nothing more.",
+    kind: "single",
+    choices: [
+      { value: "walkthrough", label: "Book a walkthrough" },
+      { value: "quote", label: "Request a quote" },
+    ],
+    optional: true,
+  },
+  {
+    id: "care.escalate",
+    for: ["care"],
+    title: "What should Care always bring to you?",
+    why: "Care drafts answers only from your approved policies. Anything here comes to you instead, and no refund is ever made automatically.",
+    kind: "multi",
+    choices: [
+      { value: "complaints", label: "Complaints about a clean" },
+      { value: "refunds", label: "Refund or credit requests" },
+      { value: "damage", label: "Damage reports" },
+      { value: "cancellations", label: "Cancellations" },
+    ],
+    optional: true,
+  },
+  {
+    id: "quality.evidence",
+    for: ["quality"],
+    title: "What should a cleaner show when a clean is done?",
+    why: "Quality drafts your standard for a finished clean. Photos are only required if you choose them here.",
+    kind: "single",
+    choices: [
+      { value: "checklist", label: "The completed checklist" },
+      { value: "checklist_photos_optional", label: "The checklist, photos optional" },
+      { value: "checklist_photos", label: "The checklist and photos" },
+    ],
+    optional: true,
+  },
 ];
+
+/** Whole numbers and amounts are checked here, on the server, against the question's own range and unit. */
+export function checkAnswer(question: Question, value: string | string[], answers: Record<string, string | string[]>): string | null {
+  if (question.kind === "count") {
+    if (typeof value !== "string" || !/^\d{1,3}$/.test(value.trim())) return `${question.title} needs a whole number.`;
+    const n = Number(value.trim());
+    if (n < (question.min ?? 0) || n > (question.max ?? 999)) return `${question.title} needs a number from ${question.min ?? 0} to ${question.max ?? 999}.`;
+    return null;
+  }
+  if (question.kind === "money") {
+    if (typeof value !== "string") return `${question.title} needs an amount.`;
+    const raw = value.trim().replace(/[$,%\s]/g, "");
+    if (raw === "") return null;
+    if (!/^\d{1,5}(\.\d{1,2})?$/.test(raw)) return "Enter the amount as a number, like 22 or 22.50.";
+    const n = Number(raw);
+    const unit = question.unitFrom ? answers[question.unitFrom] : undefined;
+    if (unit === "share" && (n <= 0 || n > 100)) return "A share of the job price is a percent from 1 to 100.";
+    if (unit === "hourly" && (n < 7.25 || n > 200)) return "An hourly rate is from $7.25 to $200.";
+    if (unit === "per_job" && (n < 1 || n > 5000)) return "A per-job amount is from $1 to $5,000.";
+    if (unit !== "share" && unit !== "hourly" && unit !== "per_job") return "Choose how the role is paid first.";
+    return null;
+  }
+  return null;
+}
+
+/** An amount as the Owner meant it: "45%" for a share, "$22.50 an hour", "$90 per job". Null when it isn't set. */
+export function payWords(answers: Record<string, string | string[]>): string | null {
+  const basis = answers["hiring.payBasis"];
+  const amount = typeof answers["hiring.payAmount"] === "string" ? answers["hiring.payAmount"].trim().replace(/[$,%\s]/g, "") : "";
+  if (!amount || (basis !== "share" && basis !== "hourly" && basis !== "per_job")) return null;
+  return basis === "share" ? `${amount}% of the job price` : basis === "hourly" ? `$${amount} an hour` : `$${amount} per job`;
+}
 
 /** Whether a question is already answered, and by what. A confirmed fact or a record counts; a found fact does not. */
 export function answeredBy(question: Question, known: Known): string | null {
@@ -253,6 +537,23 @@ export type ContextQuestion = { question: Question; answeredBy: string | null };
 export function contextFor(primary: Priority | undefined | null, known: Known): ContextQuestion[] {
   if (!primary) return [];
   return QUESTIONS.filter((question) => question.for.includes(primary)).map((question) => ({ question, answeredBy: answeredBy(question, known) }));
+}
+
+export type QuestionGroup = { outcome: Priority; primary: boolean; rows: ContextQuestion[]; open: number };
+
+/**
+ * The union of what every chosen outcome needs, each question once (under the first outcome that needs it, the
+ * primary first), so a question two agents share is asked once. Distinct purposes stay distinct questions.
+ * `open` counts the questions nothing answers yet: the number shown on a collapsed group.
+ */
+export function contextGroups(primary: Priority | undefined | null, secondary: readonly Priority[], known: Known): QuestionGroup[] {
+  if (!primary) return [];
+  const seen = new Set<string>();
+  return [primary, ...secondary.filter((value) => value !== primary)].map((outcome, index) => {
+    const rows = QUESTIONS.filter((question) => question.for.includes(outcome) && !seen.has(question.id)).map((question) => ({ question, answeredBy: answeredBy(question, known) }));
+    for (const row of rows) seen.add(row.question.id);
+    return { outcome, primary: index === 0, rows, open: rows.filter((row) => row.answeredBy === null).length };
+  });
 }
 
 /** The questions still to ask for this outcome. */
@@ -329,13 +630,14 @@ export const CONNECTIONS: Connection[] = [
   { id: "google-ads", title: "Google Ads lead forms", does: "Read incoming customer inquiries from your ads.", href: "/app/settings/integrations", for: ["sales"] },
   { id: "quo", title: "Quo (formerly OpenPhone)", does: "Text through your own numbers instead of a new one.", href: "/app/settings/integrations/quo", for: ["dispatch", "sales", "retention", "recruiter"] },
   { id: "stripe", title: "Payments", does: "Collect customer payments and deposits.", href: "/app/finance/setup", for: ["booking", "sales"] },
+  { id: "texting", title: "Business texting", does: "Send texts from a registered number. Registering isn't approval: carriers take days to approve one.", href: "/app/texting", for: ["sales", "dispatch", "retention", "recruiter", "care"] },
   { id: "google-drive", title: "Google Drive", does: "Bring in price lists and documents you already keep.", href: "/app/settings/integrations", for: ["pricing", "booking"] },
 ];
 
-export function connectionsFor(primary: Priority | undefined | null, secondary: Priority[] = []): Connection[] {
+export function connectionsFor(primary: Priority | undefined | null, secondary: Priority[] = [], most = 3): Connection[] {
   if (!primary) return [];
   const chosen = [primary, ...secondary];
   return CONNECTIONS.filter((row) => row.for.some((value) => chosen.includes(value)))
     .sort((a, b) => Number(b.for.includes(primary)) - Number(a.for.includes(primary)))
-    .slice(0, 3);
+    .slice(0, most);
 }

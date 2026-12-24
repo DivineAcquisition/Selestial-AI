@@ -89,3 +89,15 @@ export const marketingShell = "mx-auto max-w-6xl";
 export const marketingMeasure = "max-w-2xl";
 
 export const marketingMeasureWide = "max-w-3xl";
+
+/*
+ * The homepage's own layout and type (src/components/marketing/landing.tsx). Opt-in: other marketing pages keep the
+ * recipes above. One container and gutter for every chapter, so titles and illustrations share one grid.
+ */
+export const homeGutter = "px-5 sm:px-8 lg:px-12";
+export const homeShell = "mx-auto w-full max-w-[1180px]";
+/** Broad space between chapters; a story's own parts sit closer together. */
+export const homeChapter = "scroll-mt-24 py-16 sm:py-24";
+export const homeHeroTitle = "font-heading text-[2.4rem] leading-[1.05] tracking-[-0.035em] text-strong sm:text-[3.25rem] lg:text-[3.5rem] xl:text-[4rem] xl:leading-[1.02]";
+export const homeTitle = "font-heading max-w-[22ch] text-[1.85rem] leading-[1.1] tracking-[-0.025em] text-strong sm:text-[2.25rem] lg:text-[2.6rem]";
+export const homeLead = "max-w-[60ch] text-base leading-relaxed text-[#4d4862] sm:text-[17px]";

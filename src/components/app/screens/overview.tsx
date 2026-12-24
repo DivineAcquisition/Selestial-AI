@@ -73,6 +73,9 @@ export function OverviewScreen() {
   const scope = useQuery(api.billing.planScope, { companyId });
   const entitlements = useEntitlements();
   const recruiterOnly = scope?.recruiterOnly === true;
+  // While the Owner's own setup is on Home, the guides about setting up would list as undone what they have done.
+  const setupView = useQuery(api.setup.state, role === "owner" ? { companyId } : "skip");
+  const settingUp = Boolean(setupView?.workspace && setupView.setup && setupView.setup.completedAt === null && !setupView.setup.checklistDismissed);
   const recruiting = useQuery(api.recruiter.overview, recruiterOnly ? { companyId } : "skip");
   const applicants = recruiting
     ? recruiting.newApplications + recruiting.contactNeeded + recruiting.invitationsAwaitingApproval + recruiting.incompleteApplications + recruiting.awaitingScreening + recruiting.awaitingInterview + recruiting.decisionsAwaitingOwner + recruiting.offersOut + recruiting.awaitingOnboardingHandoff + recruiting.inOnboarding
@@ -111,8 +114,7 @@ export function OverviewScreen() {
           {recruiterOnly ? <RecruiterHomeCard applicants={applicants} /> : null}
           <MigrationBanner />
           <IntakeReview />
-          <SetupContinuation />
-          {canManage(role) ? <GettingStarted placement="home.getting_started" compact /> : null}
+          {canManage(role) && !settingUp ? <GettingStarted placement="home.getting_started" compact /> : null}
         </>
       }
       attention={
@@ -121,6 +123,7 @@ export function OverviewScreen() {
           <IssueCards place="home" />
         </>
       }
+      setup={recruiterOnly ? null : <SetupContinuation />}
       objectives={<TodayObjectives />}
       footer={<ReferInvitation />}
       recruiterOnly={recruiterOnly}

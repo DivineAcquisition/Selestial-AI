@@ -1,5 +1,8 @@
 # Recruiter purchase, onboarding and activation
 
+> December 19, 2026: card-check, role-document and setup-email repairs are described in
+> [14-activation-repairs.md](14-activation-repairs.md). Where the two differ, 14 is current.
+
 **A customer buys Recruiter, answers a short guided setup, and leaves with a working application link, a
 free prepared workforce agreement, a clear picture of Gmail, and Recruiter running. Every other agent stays
 visible as a locked upgrade, and the server refuses it everywhere.**
@@ -49,7 +52,6 @@ On the Recruiter plan, records made earlier are still readable and exportable (`
 | Surface | Behaviour |
 |---|---|
 | Sidebar | Locked agents are greyed with `LockMark` and open the upgrade dialog. While loading, rows are quiet non-links, so nothing flashes open. |
-| Team dock | Locked agents are listed apart under "Expand your AI team" and never shown as working. The dock waits for entitlements before rendering. |
 | Home | The "In progress" section shows only agents the plan runs. A locked strip below it opens the upgrade. |
 | Direct addresses (`/app/agents/<agent>/…`) | `AgentLockGate` (`src/app/(product)/app/agents/layout.tsx`) shows the upgrade page. "View records from before (read only)" still shows the old records, and the server refuses changes. |
 | Company Chat | Other agents' tools are not offered, and they are refused by name if a model asks for one (`specialistBlock`). |

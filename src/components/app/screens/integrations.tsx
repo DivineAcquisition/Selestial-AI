@@ -1,5 +1,6 @@
 "use client";
 
+import { ConnectArt } from "@/components/brand/illustrations";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
@@ -35,6 +36,15 @@ type Live = {
   health?: string;
   /** For one that needs the Owner: what keeps working and what waits. */
   notice?: { title: string; body: string; pauses: string } | null;
+  /** How much is proven: signed in is not the same as working. */
+  evidence?: { evidence: string; words: string };
+};
+
+/** A connected card whose last read failed, is overdue or never happened: the words beside its dot. Absent: it works. */
+const UNPROVEN: Record<string, { dot: string; word: string } | undefined> = {
+  degraded: { dot: "bg-warning", word: "Having trouble" },
+  stale: { dot: "bg-warning", word: "Not checked lately" },
+  untested: { dot: "bg-muted-foreground/50", word: "Connected, not used yet" },
 };
 
 function liveOf(integration: Integration, overview: Overview | undefined): Live | null {
@@ -68,7 +78,9 @@ function Status({ integration, live, requested, explain = false }: { integration
   const health = useSearchHealth(status.kind === "built_in");
   const look =
     status.kind === "available"
-      ? live?.state === "connected"
+      ? live?.state === "connected" && live.evidence && UNPROVEN[live.evidence.evidence]
+        ? { ...UNPROVEN[live.evidence.evidence]!, pulse: false, title: live.evidence.words }
+        : live?.state === "connected"
         ? { dot: "bg-success", word: live.detail ? (live.detail.startsWith("Ready") ? live.detail : `Connected · ${live.detail}`) : "Connected", pulse: false, title: undefined }
         : live?.state === "in_progress"
           ? live.detail === "Needs reconnection"
@@ -112,7 +124,7 @@ function Status({ integration, live, requested, explain = false }: { integration
 }
 
 const action = "inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-50";
-const primary = cn(action, "bg-brand-500 text-white shadow-sm hover:bg-brand-600");
+const primary = cn(action, "ui-btn-primary bg-brand-500 text-white shadow-[var(--primary-shadow,0_1px_2px_rgba(33,26,53,0.12))]");
 const secondary = cn(action, "border border-border bg-card text-strong hover:bg-muted");
 
 /**
@@ -378,6 +390,17 @@ function ConnectionSummary({ overview }: { overview: Overview | undefined }) {
   const connected = cards.filter((card) => card.state === "connected").length;
   const needYou = cards.filter((card) => card.notice).length;
   const settingUp = cards.filter((card) => card.state === "in_progress" && !card.notice).length;
+  // Nothing connected or under way yet: a welcome with Selestial's connect illustration, not a row of zeros.
+  if (connected === 0 && needYou === 0 && settingUp === 0)
+    return (
+      <div className="mb-5 flex flex-wrap items-center gap-4 rounded-2xl border border-line-subtle bg-card px-5 py-4 shadow-(--elevation-xs)">
+        <ConnectArt className="size-20 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <p className="font-heading text-lg font-semibold tracking-tight text-strong">Connect your first tool</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">Your agents work from what you connect: your inbox, your phone line, your calendar and your accounting. Pick one below to start.</p>
+        </div>
+      </div>
+    );
   const figures = [
     { label: "Connected", value: connected, tone: "bg-success" },
     { label: "Need you", value: needYou, tone: needYou ? "bg-destructive" : "bg-muted-foreground/40" },

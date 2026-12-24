@@ -24,6 +24,7 @@ import { PageHeader } from "@/components/app/shell";
 import { BorderBeam } from "@/components/ui/border-beam";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -47,7 +48,7 @@ export function rewardSentence(rules: Rules): string {
 }
 
 const card = "relative overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(33,26,53,0.04)]";
-const eyebrow = "text-xs font-semibold text-[#5126c7]";
+const eyebrow = "text-xs font-semibold text-brand-300";
 
 export function ReferEarnPage({ linkOrigin, termsHref, portalHref }: { linkOrigin: string | null; termsHref: string; portalHref: string }) {
   const me = useQuery(api.partners.me, {});
@@ -104,7 +105,7 @@ function Introduction({ me, termsHref }: { me: Me; termsHref: string }) {
         <div aria-hidden className="pointer-events-none absolute -top-24 -right-20 size-72 rounded-full bg-brand-500/15 blur-3xl" />
         <div className="relative grid gap-8 lg:grid-cols-[1.15fr_1fr] lg:items-center">
           <div>
-            <p className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-brand-500/20 bg-[#eee8ff] px-2.5 py-1 text-xs font-semibold text-[#5126c7]">
+            <p className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-brand-500/20 bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
               <Gift size={14} weight="duotone" aria-hidden /> Selestial Partners
             </p>
             <h2 className="font-heading text-2xl leading-tight tracking-tight text-strong sm:text-[1.85rem]">Know another cleaning owner who could use an AI team?</h2>
@@ -125,7 +126,7 @@ function Introduction({ me, termsHref }: { me: Me; termsHref: string }) {
                 <Button size="lg" variant="gradient" onClick={() => setOpen(true)} disabled={!published || !me.emailVerified}>
                   {me.customer ? "Get my referral link" : "Apply for a referral link"} <ArrowRight size={16} aria-hidden />
                 </Button>
-                <a href={termsHref} target="_blank" rel="noopener" className="text-sm font-medium text-[#5126c7] hover:underline">
+                <a href={termsHref} target="_blank" rel="noopener" className="text-sm font-medium text-brand-300 hover:underline">
                   Program terms
                 </a>
               </div>
@@ -135,7 +136,7 @@ function Introduction({ me, termsHref }: { me: Me; termsHref: string }) {
           <ol aria-label="How a referral becomes cash" className="relative grid gap-2.5">
             {JOURNEY.map((step, i) => (
               <li key={step.title} className="flex gap-3 rounded-xl border border-border bg-card/80 p-3 backdrop-blur-sm">
-                <span className="relative flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#eee8ff] text-[#5126c7]">
+                <span className="relative flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
                   <step.icon size={18} weight="duotone" aria-hidden />
                   {i < JOURNEY.length - 1 ? <span aria-hidden className="absolute top-full left-1/2 h-3.5 w-px bg-brand-500/25" /> : null}
                 </span>
@@ -213,7 +214,7 @@ function Activation({ me, rules, termsHref, onCancel }: { me: Me; rules: Rules; 
         <input id={agreeId} type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 size-4 accent-[#6838ef]" />
         <span>
           I agree to the{" "}
-          <a href={termsHref} target="_blank" rel="noopener" className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
+          <a href={termsHref} target="_blank" rel="noopener" className="font-medium text-brand-300 underline-offset-4 hover:underline">
             Selestial Partners program terms
           </a>{" "}
           (version {me.termsVersion}), including disclosing that I may earn a commission when I share my link.
@@ -403,7 +404,7 @@ function LinkCard({ link, rules, firstName }: { link: string; rules: Rules | nul
             <div className="grid gap-2 text-sm text-muted-foreground">
               <p>Show it at an event or print it on a flyer. It opens the same link.</p>
               {qr ? (
-                <a href={qr} download="selestial-referral-qr.png" className="font-medium text-[#5126c7] hover:underline">
+                <a href={qr} download="selestial-referral-qr.png" className="font-medium text-brand-300 hover:underline">
                   Download PNG
                 </a>
               ) : null}
@@ -414,7 +415,7 @@ function LinkCard({ link, rules, firstName }: { link: string; rules: Rules | nul
         <div className="mt-5 rounded-xl border border-border bg-[#fbfbfe] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-strong">Ready-to-send message</p>
-            <div role="tablist" aria-label="Message channel" className="inline-flex rounded-lg border border-border bg-card p-0.5">
+            <div role="tablist" aria-label="Message channel" className={trayGroup}>
               {(["email", "sms"] as const).map((c) => (
                 <button
                   key={c}
@@ -425,7 +426,7 @@ function LinkCard({ link, rules, firstName }: { link: string; rules: Rules | nul
                     setChannel(c);
                     setEdited(null);
                   }}
-                  className={cn("inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium", channel === c ? "bg-[#eee8ff] text-[#3f1d9e]" : "text-muted-foreground hover:text-strong")}
+                  className={cn("inline-flex items-center gap-1.5 rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-2.5 py-1 text-xs font-medium", channel === c ? trayOn : "text-muted-foreground hover:text-strong")}
                 >
                   {c === "email" ? <EnvelopeSimple size={14} aria-hidden /> : <ChatText size={14} aria-hidden />}
                   {c === "email" ? "Email" : "Text"}
@@ -571,7 +572,7 @@ function Referrals({ overview }: { overview: Overview }) {
         </ul>
       )}
       {overview.referrals.length > 6 ? (
-        <button type="button" onClick={() => setAll((v) => !v)} className="mt-3 text-sm font-medium text-[#5126c7] hover:underline">
+        <button type="button" onClick={() => setAll((v) => !v)} className="mt-3 text-sm font-medium text-brand-300 hover:underline">
           {all ? "Show fewer" : `Show all ${overview.referrals.length}`}
         </button>
       ) : null}
@@ -602,7 +603,7 @@ function Payouts({ me, partner, overview }: { me: Me; partner: NonNullable<Me["p
         Cash payouts
       </h2>
       <div className={cn("mt-4 flex items-start gap-3 rounded-xl p-3.5", r.key === "ready" ? "bg-success/[0.08]" : r.key === "action" ? "bg-warning/[0.09]" : "bg-[#f6f3ff]")}>
-        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg bg-card", r.key === "ready" ? "text-success-foreground" : r.key === "action" ? "text-warning-foreground" : "text-[#5126c7]")}>
+        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg bg-card", r.key === "ready" ? "text-success-foreground" : r.key === "action" ? "text-warning-foreground" : "text-brand-300")}>
           <Icon size={18} weight="duotone" aria-hidden />
         </span>
         <div className="min-w-0">
@@ -672,8 +673,8 @@ function PayoutReturn() {
 }
 
 const PAYOUT_WORDS: Record<string, { label: string; tone: string }> = {
-  reserved: { label: "Scheduled", tone: "text-[#5126c7] bg-[#eee8ff]" },
-  processing: { label: "Processing", tone: "text-[#5126c7] bg-[#eee8ff]" },
+  reserved: { label: "Scheduled", tone: "text-secondary-foreground bg-secondary" },
+  processing: { label: "Processing", tone: "text-secondary-foreground bg-secondary" },
   transferred: { label: "Sent to Stripe", tone: "text-success-foreground bg-success/10" },
   paid: { label: "Paid to bank", tone: "text-success-foreground bg-success/10" },
   failed: { label: "Failed", tone: "text-warning-foreground bg-warning/10" },
@@ -731,10 +732,10 @@ function Details({ rules, termsHref, portalHref }: { rules: Rules | null; termsH
         ))}
       </div>
       <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        <a href={termsHref} target="_blank" rel="noopener" className="font-medium text-[#5126c7] hover:underline">
+        <a href={termsHref} target="_blank" rel="noopener" className="font-medium text-brand-300 hover:underline">
           Program terms
         </a>
-        <a href={portalHref} className="font-medium text-[#5126c7] hover:underline">
+        <a href={portalHref} className="font-medium text-brand-300 hover:underline">
           Open the full partner portal
         </a>
       </p>

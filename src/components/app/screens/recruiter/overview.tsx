@@ -17,6 +17,7 @@ import { RecruiterHomeCard } from "@/components/app/recruiter/home-card";
 import { TodayObjectives } from "@/components/app/objectives/today";
 import { HiringEmailCard } from "@/components/app/settings/business-email";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
 import { useNow } from "@/components/app/use-now";
 import { Loader2, PauseCircleIcon, Play, TriangleAlert } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -93,19 +94,22 @@ export function RecruiterOverviewScreen() {
       title="Recruiter"
       lead="Finds hiring conversations, explains them, prepares the next message, and tracks what happened."
       actions={
-        role === "owner" && overview ? (
-          <>
-            {roles ? (
-              <Button variant="primary" size="sm" render={<Link href="/app/agents/recruiter/setup" />}>
-                {roles.length === 0 ? "Set up with Recruiter" : "Talk to Recruiter"}
+        <>
+          <ViewWorkflows agent="recruiter" />
+          {role === "owner" && overview ? (
+            <>
+              {roles ? (
+                <Button variant="primary" size="sm" render={<Link href="/app/agents/recruiter/setup" />}>
+                  {roles.length === 0 ? "Set up with Recruiter" : "Talk to Recruiter"}
+                </Button>
+              ) : null}
+              <Button variant="outline" size="sm" loading={busy} onClick={() => void run(() => (overview.paused ? resumeAgent : pauseAgent)({ companyId, agent: "recruiter" }))}>
+                {overview.paused ? <Play aria-hidden /> : <PauseCircleIcon aria-hidden />}
+                {overview.paused ? "Resume Recruiter" : "Pause Recruiter"}
               </Button>
-            ) : null}
-          <Button variant="outline" size="sm" loading={busy} onClick={() => void run(() => (overview.paused ? resumeAgent : pauseAgent)({ companyId, agent: "recruiter" }))}>
-            {overview.paused ? <Play aria-hidden /> : <PauseCircleIcon aria-hidden />}
-            {overview.paused ? "Resume Recruiter" : "Pause Recruiter"}
-          </Button>
-          </>
-        ) : null
+            </>
+          ) : null}
+        </>
       }
     />
   );
@@ -180,7 +184,7 @@ export function RecruiterOverviewScreen() {
         <QuestionHeading id="recruiter-needs" title="Needs you" lead="Decisions and prepared messages. Nothing here is sent until you say so." />
         <section aria-labelledby="findings-new" className="grid min-w-0 gap-3">
           <SectionTitle id="findings-new" title="To decide or do" count={attention.length} hint="Things Recruiter found that need you to decide or do something." />
-          {attention.length === 0 ? <EmptyState title="Nothing needs you right now." /> : <Cards rows={attention} />}
+          {attention.length === 0 ? <EmptyState caughtUp title="Nothing needs you right now." /> : <Cards rows={attention} />}
         </section>
 
         <section aria-labelledby="findings-ready" className="grid min-w-0 gap-3">
@@ -188,7 +192,7 @@ export function RecruiterOverviewScreen() {
             <SectionTitle id="findings-ready" title="Ready to send" count={ready.length} hint="Prepared messages, not sent. Each shows who gets it and what it says; Send is your go-ahead." />
             <BulkSend ready={ready} />
           </div>
-          {ready.length === 0 ? <EmptyState title="No messages are waiting to be sent." /> : <Cards rows={ready} />}
+          {ready.length === 0 ? <EmptyState caughtUp title="No messages are waiting to be sent." /> : <Cards rows={ready} />}
         </section>
 
         <PossiblyHiring />
@@ -197,7 +201,7 @@ export function RecruiterOverviewScreen() {
         <div className="grid items-start gap-5 xl:grid-cols-2">
           <Panel title={`Scheduled follow-ups · ${scheduled.length}`}>
             {scheduled.length === 0 ? (
-              <EmptyState inline title="No reminders or interview reminders are scheduled." />
+              <EmptyState art="calendar" inline title="No reminders or interview reminders are scheduled." />
             ) : (
               <ul className="grid gap-2">
                 {scheduled.map((row) => (
@@ -233,7 +237,7 @@ export function RecruiterOverviewScreen() {
         <QuestionHeading id="recruiter-done" title="Completed" lead="What was sent or dismissed in the last 7 days. Each opens the applicant it concerned." />
         <Panel>
           {findings.outcomes.length === 0 ? (
-            <EmptyState inline title="Nothing has been sent or dismissed this week." />
+            <EmptyState art="messages" inline title="Nothing has been sent or dismissed this week." />
           ) : (
             <ShowMore as="ul" className="grid gap-2" first={4} noun="outcomes" items={findings.outcomes.slice(0, 12)} itemKey={(row) => row.findingId} render={(row) => <CompactRow row={row} showOutcome />} />
           )}

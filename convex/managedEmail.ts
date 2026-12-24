@@ -15,13 +15,17 @@ import { companyMutation, companyQuery, managerQuery, ownerMutation, type Member
 import { cleanLabel, DEFAULT_DAILY_LIMIT, emailStatus, fromNameFor, prepareManagedEmail, randomKey, settingsOf, TEAM_DEFAULT_LABEL } from "./lib/email/managed";
 import { EMAIL_TEAMS, type EmailTeam } from "./lib/email/managedSchema";
 import { healthOf, MANAGED_WAITING, queueThreadEmail, resumeManagedWaiting } from "./lib/email/managedSend";
+import { FIX_LINKS } from "./lib/booking/readiness";
+import { readProfile } from "./lib/compliance/profile";
 import { recipientRecord } from "./lib/compliance/recipients";
+import { siteOrigin } from "./lib/dispatch/links";
 import { addressOf } from "./lib/email/senders";
-import { companyLetter } from "./lib/email/templates/company";
+import { companyLetter, type CompanyBrand } from "./lib/email/templates/company";
 import { notAllowed, notFound, userError } from "./lib/errors";
 import { fileGate, fileView, type FileGate } from "./lib/files/intake";
 import { recordEvent, byMember } from "./lib/events";
-import { companyBrand } from "./lib/messaging/companyMail";
+import { companyBrand, reasonFor } from "./lib/messaging/companyMail";
+import { addressLine } from "./lib/prospector/settings";
 import { allow } from "./lib/rateLimit";
 import { isManager } from "./lib/roles";
 import { replyDomain } from "./lib/sales/replyAddress";
@@ -195,26 +199,44 @@ export const update = ownerMutation({
   },
 });
 
+/**
+ * What the footer still needs, from the company's own profile, and where to add it. Only the mailing address stops
+ * anything, and only marketing email: everything else is a suggestion. Nothing is ever filled in from elsewhere.
+ */
+function missingDetails(brand: CompanyBrand, onFile: { address: string | null; email: string | null }): { key: "mailing_address" | "support_email"; words: string; required: boolean; href: string }[] {
+  const out: ReturnType<typeof missingDetails> = [];
+  if (!brand.address) out.push({ key: "mailing_address", words: "Add your business mailing address. Marketing email, like return offers and booking reminders, can't be sent without it." + (onFile.address ? ` You already gave this one for your business: ${onFile.address}. Use it only if you're happy for customers to see it.` : ""), required: true, href: FIX_LINKS.booking_rules.href });
+  if (!brand.email) out.push({ key: "support_email", words: "Add a public email so people know where to ask for help. Email still goes without it." + (onFile.email ? ` You already gave ${onFile.email} for your business.` : ""), required: false, href: FIX_LINKS.booking_rules.href });
+  return out;
+}
+
 /** A sample letter as an applicant or customer would see it. Marked as a sample; nothing is sent. */
 export const preview = managerQuery({
-  args: { team: teamValidator },
+  args: { team: teamValidator, kind: v.optional(v.union(v.literal("service"), v.literal("marketing"))) },
   handler: async (ctx, args) => {
     const status = await emailStatus(ctx, ctx.company);
+    const marketing = args.kind === "marketing";
     const identity = status[args.team as EmailTeam];
     const brand = await companyBrand(ctx, ctx.company, ctx.company.name);
-    const hiring = args.team === "hiring";
-    const text = hiring
+    const hiring = args.team === "hiring" && !marketing;
+    const text = marketing
+      ? `Hi Sam,\n\nIt's been a while since your last standard cleaning. If you'd like us back, reply here and we'll find a time that works for you.`
+      : hiring
       ? `Hi Maria,\n\nThank you for applying for the House Cleaner position at ${brand.name}. The next step is a short application; it takes about five minutes.\n\nReply to this email if you have any questions.`
       : `Hi Sam,\n\nThis is a reminder that your cleaning is booked for Thursday at 9:00 AM. Reply to this email if you need to change anything.`;
-    const reason = hiring ? `You're getting this because you applied to ${brand.name}.` : `You're getting this because you're a customer of ${brand.name}.`;
-    const letter = companyLetter({ brand, text, reason, signature: status.signature });
+    // The reason and footer are the ones real email gets, for a made-up person. The sample link opens nothing.
+    const reason = reasonFor(marketing ? { purpose: "return_offer" } : hiring ? { purpose: "email_test", applicationId: "sample" as Id<"applications"> } : { purpose: "customer_message", customerId: "sample" as Id<"customers"> }, brand.name);
+    const letter = companyLetter({ brand, text, reason, signature: status.signature, ...(marketing ? { unsubscribeUrl: `${siteOrigin()}/b/unsubscribe` } : {}) });
     const fromName = identity?.fromName ?? fromNameFor(ctx.company.name, undefined, args.team as EmailTeam);
+    const known = (await readProfile(ctx, ctx.companyId)).identity;
+    const missing = missingDetails(brand, { address: addressLine(known.address), email: known.supportEmail ?? null });
     return {
       sample: true,
+      missing,
       from: identity ? identity.from : `"${fromName}" <your-address@${replyDomain() ?? "mail.selestial.io"}>`,
       fromName,
       replyTo: status.replies === "business" ? status.replyTo : "A private reply address for each conversation, so replies come back to Selestial",
-      subject: hiring ? `Next step for your House Cleaner application at ${brand.name}` : `Your cleaning on Thursday`,
+      subject: marketing ? `We'd love to have you back` : hiring ? `Next step for your House Cleaner application at ${brand.name}` : `Your cleaning on Thursday`,
       html: letter.html,
       text: letter.text,
     };

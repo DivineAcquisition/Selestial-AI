@@ -130,7 +130,7 @@ export function AddMenu({ label = "Add", actions, variant = "primary" }: { label
   return (
     <ActionMenu
       label={label}
-      className={cn("h-8 gap-1.5 px-3 text-sm font-medium", variant === "primary" ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground data-[popup-open]:bg-primary/90 data-[popup-open]:text-primary-foreground" : "border border-border text-strong")}
+      className={cn("h-8 gap-1.5 px-3 text-sm font-medium", variant === "primary" ? "ui-btn-primary bg-primary text-primary-foreground shadow-[var(--primary-shadow,0_0_#0000)] hover:bg-primary/90 hover:text-primary-foreground data-[popup-open]:bg-primary/90 data-[popup-open]:text-primary-foreground" : "border border-border text-strong")}
       trigger={
         <span className="inline-flex items-center gap-1.5">
           <Plus aria-hidden className="size-4" /> {label}

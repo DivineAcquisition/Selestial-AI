@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams("utm_source=meta") }));
 
-const { CalWidget, installCalStub } = await import("./cal-widget");
+const { CalWidget, embedTracking, installCalStub } = await import("./cal-widget");
 
 describe("Cal.com's stub", () => {
   it("exists with a queue before the script, as embed.js requires", () => {
@@ -46,5 +46,12 @@ describe("the calendar before it loads", () => {
     expect(html).toContain("min-height:650px");
     expect(html).toContain("status:loading");
     expect(html).not.toContain("status:failed");
+  });
+});
+
+describe("campaign parameters", () => {
+  it("go to Cal.com both plain and as metadata, the only form its signed webhook returns", () => {
+    expect(embedTracking({ utm_source: "facebook", utm_id: "12" })).toEqual({ utm_source: "facebook", utm_id: "12", "metadata[utm_source]": "facebook", "metadata[utm_id]": "12" });
+    expect(embedTracking({})).toEqual({});
   });
 });

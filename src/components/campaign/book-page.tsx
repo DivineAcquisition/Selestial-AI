@@ -7,7 +7,7 @@ import { CampaignFooter } from "./page";
 
 /**
  * The access host's /book-a-call: the iClosed calendar on its own, for links that need a booking page (the
- * Recruiter offer's "Book a call", ads that point straight at booking). After booking, iClosed sends the visitor
+ * campaign page, ads that point straight at booking). After booking, iClosed sends the visitor
  * to the one pre-call page, www.selestial.io/demo/confirmed.
  */
 export function AccessBookPage() {

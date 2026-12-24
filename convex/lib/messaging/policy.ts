@@ -19,6 +19,7 @@ import type { Agent } from "../statuses";
 import { clock } from "../time";
 import { conversationAt, emailOwnerBlocks, highlevelEmailRoute, highlevelGaps, highlevelWaits, ownerBlocks, quoGaps, smsRouteFor } from "../quo/route";
 import { recipientTimezone, SENDING_FLOOR } from "./recipientTime";
+import { agentsStopped } from "../../agents/runtime/settings";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -26,7 +27,7 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const WEEK = 7 * DAY;
 
-export const POLICY_CODES = ["company_suspended", "messaging_paused", "agent_paused", "sender_not_ready", "no_address", "not_registered", "suppressed", "no_permission", "quiet_hours", "frequency", "conversation_owned", "no_plan", "open_case", "agent_overlap"] as const;
+export const POLICY_CODES = ["company_suspended", "messaging_paused", "agent_paused", "sender_not_ready", "no_address", "not_registered", "suppressed", "no_permission", "quiet_hours", "frequency", "conversation_owned", "no_plan", "too_late", "open_case", "agent_overlap"] as const;
 export type PolicyCode = (typeof POLICY_CODES)[number];
 
 /** The general words for each code. An answer carries more exact words for the case at hand. */
@@ -42,6 +43,7 @@ export const POLICY_WORDS: Record<PolicyCode, string> = {
   no_permission: "There is no recorded permission to send this kind of message to this person.",
   quiet_hours: "It is within the company's quiet hours. It can go when they end.",
   frequency: "This person has had as many of these messages this week as the company allows.",
+  too_late: "It waited too long to still be true, so it was not sent.",
   conversation_owned: "A person has this conversation, so agents don't answer in it.",
   open_case: "This customer has an unresolved service issue, so promotional messages wait until it's resolved. It is checked again daily.",
   agent_overlap: "Another agent sent this person a promotional message recently, so this one waits.",
@@ -152,6 +154,14 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
     return no("messaging_paused", "Texting is paused by the owner. This message waits and goes when texting is resumed.", input.now + PAUSE_RECHECK_MS);
   }
 
+  // An emergency stop (the Owner's "Stop all agents", or Selestial's) refuses every agent's message at the moment it
+  // would go, whether the runtime or an older workflow wrote it, queued or retried. Refused, not held: resuming never
+  // sends a backlog of messages written before the stop. A person's own sends and answers to STOP/HELP/START still go,
+  // and so does a text that only follows someone else's action (origin "dispatch" naming no agent).
+  if (AGENT_ORIGINS.includes(input.origin) && (input.agent || input.origin !== "dispatch") && !input.reply && (await agentsStopped(ctx, input.companyId))) {
+    return no("agent_paused", "All agents are stopped for this company, so no agent's message is sent. A person can still send.");
+  }
+
   if (AGENT_ORIGINS.includes(input.origin) && input.agent && company.pausedAgents.includes(input.agent)) {
     return no("agent_paused", `${AGENT_PROFILES[input.agent].name} is paused, so it sends nothing. A person can still send.`);
   }
@@ -222,6 +232,10 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
     if (permission) return permission;
   }
 
+  // Marketing email must carry the company's postal address in its footer. Checked when it's planned and again as it goes;
+  // nobody else's address ever stands in for a missing one.
+  if (input.channel === "email" && input.category === "marketing" && !(await marketingAddress(ctx, input.companyId))) return no("sender_not_ready", MARKETING_ADDRESS_MISSING);
+
   // Sending hours, on the recipient's own clock (lib/messaging/recipientTime.ts). Selestial's floor: no texts to
   // people outside the company from 9 PM to 8 AM their time. The company's own quiet hours can narrow that further,
   // never widen it. A reply to STOP/HELP/START and something the person asked for themselves go at once. Texts to
@@ -271,6 +285,17 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
     }
   }
   return { ok: true };
+}
+
+export const MARKETING_ADDRESS_MISSING = "Marketing email must show your business mailing address. Add it in Booking › Booking rules, then send this again.";
+
+/** The mailing address the company gave for its email footers, or null. */
+export async function marketingAddress(ctx: Ctx, companyId: Id<"companies">): Promise<string | null> {
+  const row = await ctx.db
+    .query("bookingSettings")
+    .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .first();
+  return row?.profile.mailingAddress?.trim() || null;
 }
 
 async function permissionAnswer(ctx: Ctx, input: PolicyInput, address: string): Promise<PolicyAnswer | null> {

@@ -10,7 +10,12 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
-export const PRIORITIES = ["sales", "dispatch", "recruiter", "retention", "pricing", "booking"] as const;
+/**
+ * The outcomes setup can record. "pricing" and "booking" are older ids, kept so saved setups still read; new choices use
+ * the outcome cards (lib/setup/outcomes.ts), which hold them under Sales. Added in December 2026: the four agents
+ * that had no setup outcome before (Marketing, Prospector, Care, Quality).
+ */
+export const PRIORITIES = ["sales", "dispatch", "recruiter", "retention", "pricing", "booking", "marketing", "prospector", "care", "quality"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 export const priorityValidator = v.union(...PRIORITIES.map((value) => v.literal(value)));
 
@@ -51,6 +56,11 @@ export const setupTables = {
     priority: v.optional(priorityValidator),
     secondary: v.array(priorityValidator),
     /**
+     * Chosen outcomes the owner set aside for later (always a subset of `secondary`). They keep their place and their
+     * answers, are left out of the plan recommendation and of every build, and can be taken up again at any time.
+     */
+    deferred: v.optional(v.array(priorityValidator)),
+    /**
      * What the owner said they want the team to accomplish first, in their own words (optional, skippable). It is
      * offered back, editable, in Today's composer until the company has an objective; it never starts anything.
      */
@@ -62,6 +72,56 @@ export const setupTables = {
     /** Counts saves, so an older tab or device cannot overwrite a newer one. */
     revision: v.number(),
     /** When each point of the journey was first reached. Measured, never estimated. */
+    /**
+     * The private preview the Owner saw before building (lib/setup/preview.ts): which revision of the answers it showed,
+     * when it stops being offered as current, and its one conversion into real drafts (setup.build) once the plan was
+     * verified. The preview itself is recomputed from the answers; nothing here is a business record.
+     */
+    preview: v.optional(
+      v.object({
+        revision: v.number(),
+        createdAt: v.number(),
+        expiresAt: v.number(),
+        /** The plan the preview needed activated first, if any, and the purchase started from setup for it. */
+        plan: v.optional(v.string()),
+        intentId: v.optional(v.id("billingIntents")),
+        convertedAt: v.optional(v.number()),
+        activationId: v.optional(v.id("activations")),
+      }),
+    ),
+    /**
+     * The plan purchase started from setup, kept on the server so that what follows a payment never depends on a browser
+     * (lib/setup/attempt.ts). The purchase itself is billing's (billingIntents); this says what the owner had accepted
+     * when they started it, and what setup did once Autumn's record confirmed it.
+     *   open        started; nothing is built from it until Autumn shows the plan active
+     *   verified    Autumn shows the plan; one build is queued for it
+     *   built       that build ran (activationId)
+     *   resume      paid, but the answers changed since (or it was closed or expired first): the plan is active and the
+     *               owner builds from their current answers themselves
+     *   canceled    closed by the owner before anything was sent to billing
+     *   failed      billing refused it; nothing was charged
+     */
+    attempt: v.optional(
+      v.object({
+        intentId: v.id("billingIntents"),
+        memberId: v.id("members"),
+        plan: v.string(),
+        /** The answers the owner had when they accepted the plan: the revision, and a fingerprint of what a build reads. */
+        revision: v.number(),
+        inputsKey: v.string(),
+        selection: v.array(priorityValidator),
+        returnTo: v.string(),
+        state: v.union(v.literal("open"), v.literal("verified"), v.literal("built"), v.literal("resume"), v.literal("canceled"), v.literal("failed")),
+        createdAt: v.number(),
+        expiresAt: v.number(),
+        verifiedAt: v.optional(v.number()),
+        closedAt: v.optional(v.number()),
+        activationId: v.optional(v.id("activations")),
+        /** Why the owner has to build it themselves, or why the build after payment did not run, in their words. */
+        note: v.optional(v.string()),
+        tries: v.optional(v.number()),
+      }),
+    ),
     milestones: v.object({
       startedAt: v.number(),
       contextConfirmedAt: v.optional(v.number()),
@@ -82,6 +142,8 @@ export const setupTables = {
       /** The owner left setup with "Save and exit" before building, and when they came back. */
       exitedAt: v.optional(v.number()),
       resumedAt: v.optional(v.number()),
+      /** The owner finished setup: every chosen outcome had verified work, or they set it aside. Visiting Home is not this. */
+      completedAt: v.optional(v.number()),
     }),
     /** How the owner came in, for the funnel: with a website to read, or by hand. */
     entry: v.optional(v.union(v.literal("website"), v.literal("manual"), v.literal("founding"))),
@@ -99,6 +161,8 @@ export const setupTables = {
         activationId: v.optional(v.id("activations")),
         /** Why activation didn't start, in the owner's words, when it didn't. */
         activationNote: v.optional(v.string()),
+        /** A fingerprint of the answers it was last built from (lib/setup/attempt.ts), so a later change is noticed. */
+        inputsKey: v.optional(v.string()),
         updatedAt: v.number(),
       }),
     ),
@@ -114,7 +178,9 @@ export const setupTables = {
   })
     .index("by_company", ["companyId"])
     // The hourly milestone catch-up reads only setups started in the window it follows (section 34).
-    .index("by_started", ["milestones.startedAt"]),
+    .index("by_started", ["milestones.startedAt"])
+    // The sweep that asks billing again about plans bought from setup reads only the attempts still open (convex/setup.ts).
+    .index("by_attempt_state", ["attempt.state", "attempt.createdAt"]),
 
   /**
    * One reading of the owner's own website. Each page read is recorded as it is read, so the screen shows

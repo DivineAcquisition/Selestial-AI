@@ -1,9 +1,13 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { InsightsScreen } from "@/components/app/screens/misc";
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-export const metadata: Metadata = { title: "Insights" };
-
-export default function Page() {
-  return <InsightsScreen />;
+/** The interim Reports page became Performance at /app/reports (December 18, 2026). Old links land there with their query. */
+export default async function Page({ searchParams }: Props) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(await searchParams)) {
+    for (const one of Array.isArray(value) ? value : value === undefined ? [] : [value]) query.append(key, one);
+  }
+  const rest = query.toString();
+  redirect(`/app/reports${rest ? `?${rest}` : ""}`);
 }

@@ -14,6 +14,7 @@ import { AskList, OverviewPart, WEEK_MS } from "@/components/app/agentic/overvie
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
 import { useNow } from "@/components/app/use-now";
 import { CheckCircle2, PauseCircleIcon, Play, RefreshCw } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -122,6 +123,7 @@ export function RetentionOverviewScreen() {
         lead={LEAD}
         actions={
           <>
+            <ViewWorkflows agent="retention" />
             <AskAbout prompt="Which retention cases are waiting on me, and what is due next?" />
             {role !== "office" ? (
               <Button variant="outline" size="sm" loading={reading.busy} disabled={overview.paused} onClick={() => void reading.run(() => reconcile({ companyId }))} title="Read the records again now instead of waiting for the next scheduled check">
@@ -163,7 +165,7 @@ export function RetentionOverviewScreen() {
                 ))}
               </div>
             ) : (
-              <EmptyState title="Nothing is waiting on you" detail="A case appears here when a remedy needs your approval, the record does not settle what happened, or a concern is one a person has to handle." />
+              <EmptyState caughtUp title="Nothing is waiting on you" detail="A case appears here when a remedy needs your approval, the record does not settle what happened, or a concern is one a person has to handle." />
             )}
           </Panel>
           <Panel title={`Overdue commitments · ${counts.overdue}`}>
@@ -226,7 +228,7 @@ export function RetentionOverviewScreen() {
                 ))}
               </ul>
             ) : (
-              <EmptyState title="No renewal decision is coming up" detail="A signed customer agreement with an end of term or renewal date appears here ahead of its notice deadline, with a service review assembled from the term's records." />
+              <EmptyState art="calendar" title="No renewal decision is coming up" detail="A signed customer agreement with an end of term or renewal date appears here ahead of its notice deadline, with a service review assembled from the term's records." />
             )}
           </Panel>
           </div>
@@ -256,7 +258,7 @@ export function RetentionOverviewScreen() {
               )}
             />
           ) : (
-            <EmptyState title="No case closed in the last 7 days" detail="A case closes with what actually happened: the customer confirmed, the customer did not answer, the customer chose to cancel, or the outcome is unknown. Each is listed under its own name." />
+            <EmptyState art="chart" title="No case closed in the last 7 days" detail="A case closes with what actually happened: the customer confirmed, the customer did not answer, the customer chose to cancel, or the outcome is unknown. Each is listed under its own name." />
           )}
         </Panel>
         </OverviewPart>

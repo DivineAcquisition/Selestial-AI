@@ -22,6 +22,8 @@ export const MAX_TOKEN_LENGTH = 2048;
 export const ATTEMPT_TIMEOUT_MS = 3500;
 /** Cloudflare's own validity window. A pass older than this (by its challenge_ts) is treated as expired. */
 export const TOKEN_LIFETIME_MS = 300_000;
+/** How far ahead of ours Cloudflare's clock may be. A pass from further in the future isn't one we can date. */
+export const CLOCK_SKEW_MS = 60_000;
 
 /**
  * passed       Siteverify accepted the token for this form and host.
@@ -49,7 +51,7 @@ export type Reason =
 
 export type Verification = { outcome: Outcome; reason: Reason; attempts: number };
 
-type Answer = { success?: unknown; "error-codes"?: unknown; action?: unknown; hostname?: unknown; challenge_ts?: unknown };
+type Answer = { success?: unknown; "error-codes"?: unknown; action?: unknown; hostname?: unknown; challenge_ts?: unknown; metadata?: unknown };
 
 export type VerifyInput = {
   token: unknown;
@@ -108,11 +110,13 @@ export async function verifyTurnstile(input: VerifyInput): Promise<Verification>
     return { outcome: "rejected", reason: "invalid_token", attempts };
   }
   if (!input.testKeys) {
+    // Cloudflare marks an answer made with its test keys. Settings refuse those keys on production; so does this.
+    if ((answer.metadata as { result_with_testing_key?: unknown } | null | undefined)?.result_with_testing_key === true) return { outcome: "unavailable", reason: "secret_rejected", attempts };
     if (answer.action !== input.form) return { outcome: "rejected", reason: "wrong_action", attempts };
     const host = typeof answer.hostname === "string" ? answer.hostname.toLowerCase() : "";
     if (!input.hostnames.includes(host)) return { outcome: "rejected", reason: "wrong_host", attempts };
     const solved = typeof answer.challenge_ts === "string" ? Date.parse(answer.challenge_ts) : NaN;
-    if (!Number.isFinite(solved) || now() - solved > TOKEN_LIFETIME_MS) return { outcome: "expired", reason: "stale", attempts };
+    if (!Number.isFinite(solved) || now() - solved > TOKEN_LIFETIME_MS || solved - now() > CLOCK_SKEW_MS) return { outcome: "expired", reason: "stale", attempts };
   }
   return { outcome: "passed", reason: "ok", attempts };
 }

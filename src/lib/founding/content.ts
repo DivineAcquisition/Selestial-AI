@@ -109,7 +109,7 @@ export const AGENTS_SECTION = {
       examples: ["Asks for feedback after a visit", "Follows a concern through to a recorded outcome", "Renewals, plan changes and reaching quiet customers"],
     },
   ],
-  bonus: { name: "Quality", line: "Founding customers also get Quality, which reviews finished visits’ photos and checklists and flags what was missed. It stays on your plan after the founding months." },
+  bonus: { name: "Quality", line: "Your founding plan also includes Quality, which reviews finished visits’ photos and checklists and flags what was missed." },
   notIncluded: "Marketing is planned and not available yet. No plan or purchase makes it available sooner.",
 };
 
@@ -203,6 +203,7 @@ export const CLAIM = {
     closed: "Founding enrollment isn’t open right now, so this claim couldn’t start.",
     limited: "Too many attempts from this connection. Please try again in an hour.",
     failed: "That didn’t go through. Please try again in a moment.",
+    unverified: "We couldn’t verify your request. Your answers are still here. Please try again.",
     unconfigured: "Claims can’t be started from this site yet. Please try again soon.",
   },
 };

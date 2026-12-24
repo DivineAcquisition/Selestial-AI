@@ -41,7 +41,9 @@ const LATER = /\bnext (week|month|year|spring|summer|fall|winter)\b/i;
 const WANTS_A_VISIT = /\b(come (by|over|out|in)?|stop by|swing by|visit|walk-?\s?through|look at|see the (space|place|office|house|home)|start|begin|schedule|book|set up|available|availability|free|works? for (me|us))\b/i;
 const ACCEPT = /\b(yes|yep|yeah|sounds good|looks good|let'?s (do it|book|go ahead)|go ahead|book (it|me)|i('d| would) like to (book|schedule|go ahead)|i accept|we accept|that works|works for (me|us))\b/i;
 const QUESTION = /\?|^\s*(what|how|do you|does|can you|could you|are you|is there|is it|will you|when|where|which|who)\b/i;
-const OPT_OUT = /\b(stop (texting|messaging|contacting|emailing)|(don'?t|do not) (text|message|contact|email)|remove me|unsubscribe|take me off)\b/i;
+const OPT_OUT_WORDS = /\b(stop (texting|messaging|contacting|emailing)|(don'?t|do not) (text|message|contact|email)|remove (me|us)|unsubscribe|take (me|us) off|(don'?t|do not) send (me|us) any ?more|no (more|further) (quotes|e-?mails?|messages|texts))\b/i;
+/** The words read with curly apostrophes made plain, so "don’t text me" from a phone counts as "don't text me". */
+const OPT_OUT = { test: (text: string) => OPT_OUT_WORDS.test(text.replace(/[\u2018\u2019\u02bc]/g, "'")) };
 
 const SCHEDULE_WORDS: { pattern: RegExp; value: string }[] = [
   { pattern: /\b(bi-?weekly|every (two|2|other) weeks?|every other week|fortnightly|every 14 days)\b/i, value: "every_14_days" },

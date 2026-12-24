@@ -122,10 +122,14 @@ export async function receiveReply(ctx: MutationCtx, input: Arrival): Promise<Re
     createdAt: now,
   });
   const message = (await ctx.db.get(messageId))!;
-  await recordEvent(ctx, { companyId: sequence.companyId, type: "prospector.reply_received", actor: PROSPECTOR, subject: { table: "prospectorMessages", id: messageId }, data: { category: reading.category, via: input.via } });
+  await recordEvent(ctx, { companyId: sequence.companyId, type: "prospector.reply_received", actor: PROSPECTOR, subject: { table: "prospectorMessages", id: messageId }, data: { category: reading.category, via: input.via, organizationId: org._id } });
 
-  // Sales owns the business now: the reply belongs to its conversation.
-  if (org.owner === "sales" || org.stage === "handed_off") return toSales(ctx, org, message, theirs, input);
+  // Sales owns the business now: the reply belongs to its conversation. An opt-out or a complaint is honoured on the
+  // address Prospector wrote to first, whoever owns the conversation, so suppression never waits on Sales's reading.
+  if (org.owner === "sales" || org.stage === "handed_off") {
+    if (reading.category === "unsubscribe" || reading.category === "complaint") await applyOptOut(ctx, sequence, "reply");
+    return toSales(ctx, org, message, theirs, input);
+  }
   if (limited && reading.category !== "unsubscribe") return { taken: true, why: "limited", category: reading.category };
   await act(ctx, { company, org, contact, sequence, message, reading, theirs, now });
   return { taken: true, why: "reply", category: reading.category };

@@ -6,7 +6,7 @@ import { BuildingsIcon, CircleDashed, Home, PauseCircleIcon, UserX } from "@/com
 import { RELATIONSHIP_LABELS } from "@/lib/app/clients";
 import { cn } from "@/lib/utils";
 
-const TONES = ["bg-brand-500/12 text-brand-300", "bg-sky-500/12 text-sky-700 dark:text-sky-300", "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300", "bg-amber-500/14 text-amber-800 dark:text-amber-300", "bg-rose-500/12 text-rose-700 dark:text-rose-300"];
+const TONES = ["bg-brand-500/12 text-brand-300", "bg-sky-500/12 text-sky-800 dark:text-sky-300", "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300", "bg-amber-500/14 text-amber-800 dark:text-amber-300", "bg-rose-500/12 text-rose-800 dark:text-rose-300"];
 
 function toneOf(name: string) {
   let hash = 0;

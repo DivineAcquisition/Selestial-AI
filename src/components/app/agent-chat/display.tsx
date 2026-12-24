@@ -84,7 +84,7 @@ function Chart({ item }: { item: Extract<ShownItem, { kind: "chart" }> }) {
                 {point.value}
                 {unit}
               </span>
-              <span className="agent-bar w-full max-w-8 rounded-t-md bg-gradient-to-t from-brand-600 to-brand-300" style={{ height: `${Math.max(4, (point.value / max) * 100)}%`, animationDelay: `${index * 50}ms` }} />
+              <span className="agent-bar w-full max-w-8 rounded-t-md bg-gradient-to-t from-brand-500 to-brand-300" style={{ height: `${Math.max(4, (point.value / max) * 100)}%`, animationDelay: `${index * 50}ms` }} />
             </div>
           ))}
         </div>

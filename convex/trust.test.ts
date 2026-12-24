@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { refusal, start } from "../tests/harness";
 import { ADMIN, OUTSIDER, staffSetup } from "../tests/trustHarness";
 import { api, internal } from "./_generated/api";
+import { SELESTIAL_POSTAL_ADDRESS } from "./lib/email/platformIdentity";
 import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
 import { publicQueryViolations, trustChangeLogViolations } from "./lib/guard";
 import { DOCUMENT_VERSIONS } from "./lib/trust/documents";
@@ -66,6 +67,21 @@ describe("the trust registry", () => {
     }
   });
 
+  it("completes the mailing address once, logged, and leaves every other setting and any other address alone", async () => {
+    const { t, admin } = await staffSetup();
+    const [short, full] = ["7404 Executive Place, Lanham, MD 20706", "7404 Executive Place, Suite 400 #1014, Lanham, MD 20706"];
+    expect(full).toBe(SELESTIAL_POSTAL_ADDRESS);
+    await admin.mutation(api.trust.updateSettings, { mailingAddress: short, note: "The address before December 22." });
+    const before = await t.query(api.trust.publicSnapshot, {});
+    expect(await t.mutation(internal.trust.completeAddress, {})).toEqual({ changed: true, mailingAddress: full });
+    expect((await t.query(api.trust.publicSnapshot, {})).settings).toEqual({ ...before.settings, mailingAddress: full });
+    const [change] = await admin.query(api.trust.changes, { limit: 1 });
+    expect(change).toMatchObject({ table: "trustSettings", fields: [{ field: "mailingAddress", before: short, after: full }] });
+    expect(await t.mutation(internal.trust.completeAddress, {})).toEqual({ changed: false, mailingAddress: full });
+    await admin.mutation(api.trust.updateSettings, { mailingAddress: "1 Other St, Lanham, MD 20706", note: "Staff's own choice." });
+    expect(await t.mutation(internal.trust.completeAddress, {})).toEqual({ changed: false, mailingAddress: "1 Other St, Lanham, MD 20706" });
+  });
+
   it("shows the public only verified contacts, live providers and public verified claims, and never evidence", async () => {
     const { t, admin } = await staffSetup();
     // Before anything changes, the record and the website's fallback say the same.
@@ -78,7 +94,7 @@ describe("the trust registry", () => {
 
     const snapshot = await t.query(api.trust.publicSnapshot, {});
     expect(snapshot.settings).toEqual({
-      legalEntity: "Divine Agency LLC",
+      legalEntity: "Selestial LLC",
       mailingAddress: null,
       governingPlace: "Maryland, United States",
       contacts: { security: "security@selestial.io", privacy: null, support: "support@selestial.io" },

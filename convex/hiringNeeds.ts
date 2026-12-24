@@ -17,6 +17,7 @@ import { fieldsFor, formFields, SCREENABLE } from "./lib/recruiter/form";
 import { formForNeed } from "./lib/recruiter/forms";
 import { roleBlockers } from "./lib/recruiter/setup";
 import { routeApplication } from "./lib/recruiter/invitations";
+import { noticeIfReady } from "./lib/recruiter/roleSets";
 import { compensationValidator, criterionValidator, needStatusValidator, questionValidator, type Criterion, type Question } from "./lib/recruiter/schema";
 import { cents, instant, optionalText, tags, text } from "./lib/text";
 
@@ -268,6 +269,7 @@ export const setStatus = ownerMutation({
         .withIndex("by_company_need", (q) => q.eq("companyId", ctx.companyId).eq("needId", need._id))
         .take(500);
       for (const application of waiting) await routeApplication(ctx, application._id);
+      if (need.roleKey) await noticeIfReady(ctx, ctx.companyId);
     }
     return null;
   },

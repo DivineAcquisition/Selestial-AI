@@ -177,7 +177,7 @@ export function roleOfPath(pathname: string): PathRole {
   if (under(path, PARTNERS_PATH) || under(path, REFERRAL_LINK_PATH)) return "partners";
   // The access host: the campaign page and its booking page, the Recruiter offer, and Founding Access with its
   // live status (the claim itself continues on the workspace host).
-  if (under(path, FOUNDING_PATH) || under(path, "/api/founding") || under(path, ACCESS_HOME_PATH) || under(path, RECRUITER_OFFER_PATH)) return "founding";
+  if (under(path, FOUNDING_PATH) || under(path, "/api/founding") || under(path, "/api/recruiter") || under(path, ACCESS_HOME_PATH) || under(path, RECRUITER_OFFER_PATH)) return "founding";
   if (isDocsPath(path)) return "docs";
   // The Selestial staff console. Sign-in stays on the workspace host, which staff share with everyone.
   if (under(path, "/staff")) return "admin";
@@ -243,7 +243,7 @@ export function decide(request: HostRequest, map: HostMap): Decision {
     if (to === "founding") {
       // Other hosts lead to the access host only for its campaign pages, at the address it shows them under.
       // Founding Access is reached only at its own address.
-      if (under(pathname, FOUNDING_PATH) || under(pathname, "/api/founding")) return { kind: "not_found", message: "Not found." };
+      if (under(pathname, FOUNDING_PATH) || under(pathname, "/api/founding") || under(pathname, "/api/recruiter")) return { kind: "not_found", message: "Not found." };
       return { kind: "redirect", to: `${origin}${accessAddress(pathname)}${request.search ?? ""}` };
     }
     if (to === "partners") return { kind: "redirect", to: `${origin}${partnersAddress(pathname)}${request.search ?? ""}` };
@@ -334,7 +334,7 @@ export function hrefFor(href: string, map: HostMap): string {
   if (!href.startsWith("/")) return href;
   const pathname = href.split(/[?#]/)[0];
   const path = roleOfPath(pathname);
-  if (path === "shared" || under(pathname, FOUNDING_PATH) || under(pathname, "/api/founding")) return href;
+  if (path === "shared" || under(pathname, FOUNDING_PATH) || under(pathname, "/api/founding") || under(pathname, "/api/recruiter")) return href;
   if (path === "founding") return map.founding ? `${map.founding}${accessAddress(pathname)}${href.slice(pathname.length)}` : href;
   if (path === "partners") return map.partners ? `${map.partners}${partnersAddress(pathname)}${href.slice(pathname.length)}` : href;
   const origin = map[path];

@@ -30,7 +30,7 @@ async function onPlan(t: T, subject: string, name: string, plan: "essentials" | 
 type Made = Awaited<ReturnType<typeof company>>;
 const addCleaner = (made: Made, name: string) => made.as.mutation(api.cleaners.create, { companyId: made.companyId, name, engagement: "contractor" });
 
-const FULL = "You’ve reached your current allowance of five active cleaners on Launch. Operate supports up to 25, alongside four additional AI agents. You can upgrade in Plan & Usage.";
+const FULL = "You’ve reached your current allowance of five active cleaners on Launch. Operate supports up to 25, alongside five additional AI agents. You can upgrade in Plan & Usage.";
 
 describe("the team limits", () => {
   beforeEach(() => {
@@ -53,6 +53,9 @@ describe("the team limits", () => {
     const ids: Id<"cleaners">[] = [];
     for (let i = 0; i < 5; i += 1) ids.push(await addCleaner(owner, `Cleaner ${i}`));
     expect(await refusal(addCleaner(owner, "Cleaner 6"))).toBe(FULL);
+    // The refusal also carries the allowance, so the app can explain the next step (src/lib/app/plan-limit.ts).
+    const caught = await addCleaner(owner, "Cleaner 6").then(() => null, (error: { data?: unknown }) => error.data);
+    expect(caught).toMatchObject({ code: "plan", limit: { what: "active cleaners", used: 5, limit: 5, plan: "Launch" } });
     expect(await t.run(async (ctx) => (await ctx.db.query("cleaners").collect()).length)).toBe(5);
     // Through the workforce screen too.
     expect(await refusal(owner.as.mutation(api.workforce.add, { companyId: owner.companyId, person: { name: "Cleaner 7", engagement: "contractor" } }))).toBe(FULL);
@@ -96,7 +99,7 @@ describe("the team limits", () => {
     const owner = await onPlan(t, "owner-seat", "Seat Cleaning", "essentials");
     await owner.as.mutation(api.invitations.create, { companyId: owner.companyId, email: "mia@example.com", name: "Mia", role: "manager" });
     expect(await refusal(owner.as.mutation(api.invitations.create, { companyId: owner.companyId, email: "noah@example.com", name: "Noah", role: "office" }))).toBe(
-      "You’ve reached your current allowance of two office users on Launch. Operate supports up to 5, alongside four additional AI agents. You can upgrade in Plan & Usage.",
+      "You’ve reached your current allowance of two office users on Launch. Operate supports up to 5, alongside five additional AI agents. You can upgrade in Plan & Usage.",
     );
     // Once Mia's invitation has run out, her seat is free again.
     await t.run(async (ctx) => {

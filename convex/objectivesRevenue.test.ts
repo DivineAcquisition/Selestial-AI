@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addMember, dispatchCleaner, NOW, refusal, type T } from "../tests/harness";
 import { setup } from "../tests/objectivesHarness";
 import { homeSpec, publish } from "../tests/salesHarness";
+import { objectivePricingProblem } from "./agents/tools/retention";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { discountPercent, judge, type Candidate } from "./lib/objectives/retention";
@@ -208,7 +209,15 @@ describe("Revenue objectives: end to end", () => {
     expect(view.evidence.find((row) => row.source.id === bookingId)).toMatchObject({ role: "excluded", words: expect.stringMatching(/^Cancelled/) });
     const runs = await s.t.run((ctx) => ctx.db.query("agentRuns").collect());
     const run = runs.find((row) => row.agent === "retention" && row.objective?.objectiveId === objectiveId)!;
-    expect(run.goal).toMatch(/at or below a 10% discount/);
+    expect(run.goal).toMatch(/name no price, no discount and nothing free/);
+    expect(run.goal).toMatch(/discount of 10% or less/);
+    // The hard cap: a message written for this objective that names a discount, a price or something free is
+    // refused, whatever the ceiling; the same words from work that isn't for an objective are left to the usual rules.
+    const pricing = (body: string, working = run) => s.t.run((ctx) => objectivePricingProblem({ db: ctx.db, run: working }, body));
+    expect(await pricing("Come back this month for 20% off your next clean")).toMatch(/discount up to 10% is given by Sales or a person/);
+    expect(await pricing("We'd love to have you back: book a free consultation")).toMatch(/names a price, a discount or something free/);
+    expect(await pricing("It has been a while since your last clean. Would you like us to come back?")).toBeNull();
+    expect(await pricing("Come back for 20% off", { ...run, objective: undefined })).toBeNull();
     expect(run.goal).toMatch(/open complaint or a serious concern/);
   });
 

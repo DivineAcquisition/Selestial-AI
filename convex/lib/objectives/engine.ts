@@ -193,7 +193,8 @@ function goalFor(objective: Doc<"objectives">, revision: Doc<"objectiveRevisions
     lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
   } else if (revision.scope.kind === RETENTION_KIND) {
     lines.push(`Reach out only to customers with no completed visit in ${revision.scope.inactiveDays} days and nothing scheduled. Leave out anyone with an open complaint or a serious concern, and follow every contact rule (consent, opt-outs, quiet hours).`);
-    lines.push(revision.scope.discountCeiling > 0 ? `Any return offer stays at or below a ${revision.scope.discountCeiling}% discount.` : "Make return offers without a discount.");
+    lines.push("Your messages name no price, no discount and nothing free: offers follow the company's approved pricing, and a message that names one is refused.");
+    lines.push(revision.scope.discountCeiling > 0 ? `A booking Sales or a person makes counts only at a discount of ${revision.scope.discountCeiling}% or less.` : "A discounted booking doesn't count toward this objective.");
     lines.push("Hand interested replies to Sales to book. Never claim a booking came from your message.");
     lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
   } else if (revision.scope.kind === CARE_KIND) {
@@ -690,6 +691,8 @@ async function readCare(ctx: MutationCtx, objective: Doc<"objectives">, company:
     if (judged.state === "missed" && row.repliedAt === null) overdue.push(row.request);
     if (await seenEvidence(ctx, objective._id, key)) continue;
     const reopened = row.request.reopened.length ? ` Reopened ${row.request.reopened.length === 1 ? "once" : `${row.request.reopened.length} times`} since.` : "";
+    const caller = row.replied?.by === "call" && row.replied.who ? await ctx.db.get(row.replied.who) : null;
+    const how = row.replied?.by === "call" ? ` by a phone call ${caller ? `${caller.name} logged` : "a person logged"}` : "";
     const took = judged.minutes === null ? "" : ` (${minutesWords(judged.minutes)})`;
     await ctx.db.insert("objectiveEvidence", {
       companyId: objective.companyId,
@@ -697,7 +700,7 @@ async function readCare(ctx: MutationCtx, objective: Doc<"objectives">, company:
       dedupKey: key,
       source: { table: "careRequests", id: row.request._id },
       role: "counted",
-      words: judged.state === "within" ? `${words}: first reply in time${took}.${reopened}` : row.repliedAt === null ? `${words}: no reply within ${minutesWords(scope.minutes)}.` : `${words}: first reply late${took}.${reopened}`,
+      words: judged.state === "within" ? `${words}: first reply in time${how}${took}.${reopened}` : row.repliedAt === null ? `${words}: no reply within ${minutesWords(scope.minutes)}.` : `${words}: first reply late${how}${took}.${reopened}`,
       value: judged.state === "within" ? 1 : 0,
       eventAt: row.request.createdAt,
       observedAt: now,

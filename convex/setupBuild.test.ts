@@ -10,7 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember, company, refusal, start, type T } from "../tests/harness";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { NOT_ALLOWED } from "./lib/errors";
 import { recordEvent } from "./lib/events";
@@ -114,17 +114,18 @@ describe("Build my workspace", () => {
 
   it("gives every outcome a first result made from real records, and says exactly what is missing", async () => {
     const t = start();
-    const expected: Record<Priority, { lead: string; state?: string }> = {
+    // The six outcomes the planner prepares first work for. The four added in December 2026 are covered in setupOutcomes.test.ts.
+    const expected: Partial<Record<Priority, { lead: string; state?: string }>> = {
       sales: { lead: "configure:booking" },
       pricing: { lead: "configure:services" },
       booking: { lead: "configure:booking" },
       recruiter: { lead: "activation:recruiter.role_draft", state: "ready" },
       // No upcoming jobs: the dispatch setup leads, and the coverage review waits, saying what starts it.
       dispatch: { lead: "activation:dispatch.readiness", state: "ready" },
-      // No customers: the follow-up setup leads, and the review says what it needs.
-      retention: { lead: "activation:retention.care_setup" },
+      // No customers: a private follow-up plan to review still leads, and the history review says what it needs.
+      retention: { lead: "activation:retention.follow_up_plan", state: "ready" },
     };
-    const answers: Record<Priority, Record<string, string | string[]>> = {
+    const answers: Partial<Record<Priority, Record<string, string | string[]>>> = {
       sales: { "pricing.path": "assist", "inquiries.channels": ["email"] },
       pricing: { "pricing.path": "assist" },
       booking: { "pricing.path": "later" },
@@ -134,13 +135,13 @@ describe("Build my workspace", () => {
     };
     for (const [index, outcome] of (Object.keys(expected) as Priority[]).entries()) {
       const { as, companyId } = await company(t, `owner-${index}`, `Company ${index}`);
-      await essentials(as, companyId, outcome, answers[outcome], outcome === "recruiter" ? { "workforce.arrangement": ["employees"] } : {});
+      await essentials(as, companyId, outcome, answers[outcome]!, outcome === "recruiter" ? { "workforce.arrangement": ["employees"] } : {});
       await as.mutation(api.setup.build, { companyId });
       await drain(t);
       const status = (await as.query(api.setup.buildStatus, { companyId }))!;
       if (!status.started) throw new Error(`${outcome}: expected started`);
-      expect(status.lead?.key, outcome).toBe(expected[outcome].lead);
-      if (expected[outcome].state) expect(status.lead?.state, outcome).toBe(expected[outcome].state);
+      expect(status.lead?.key, outcome).toBe(expected[outcome]!.lead);
+      if (expected[outcome]!.state) expect(status.lead?.state, outcome).toBe(expected[outcome]!.state);
       if (status.lead?.state === "needs_input") expect(status.lead.action, outcome).not.toBeNull();
       // Each item appears once.
       const keys = [status.lead, ...status.rest].filter(Boolean).map((item) => item!.key);
@@ -230,6 +231,59 @@ describe("Build my workspace", () => {
     expect((await as.mutation(api.setup.build, { companyId })).activation).toBe("already");
     const tasks = await t.run(async (ctx) => of(await ctx.db.query("activationTasks").collect(), companyId).map((row) => row.template));
     expect(new Set(tasks).size).toBe(tasks.length);
+  });
+
+  it("adds a priority added while its work couldn't start, once what it waited for is in place and Build is pressed again", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await essentials(as, companyId, "sales", { "pricing.path": "later", "inquiries.channels": ["phone"] }, { "company.areas": "Austin", "workforce.arrangement": ["employees"] });
+    const first = await as.mutation(api.setup.build, { companyId });
+    await drain(t);
+    // Recruiter is added while it can't start: paused.
+    await t.run((ctx) => ctx.db.patch(companyId, { pausedAgents: ["recruiter"] }));
+    let revision = (await as.query(api.setup.state, { companyId })).setup!.revision;
+    await as.mutation(api.setup.save, { companyId, expectedRevision: revision, step: "result", secondary: ["recruiter"] });
+    expect(await as.mutation(api.setup.build, { companyId })).toMatchObject({ activationId: first.activationId });
+    await drain(t);
+    const recruiterTasks = () => t.run(async (ctx) => of(await ctx.db.query("activationTasks").collect(), companyId).filter((row) => row.agent === "recruiter"));
+    // Not silently dropped: the Owner sees Recruiter's work, and what it waits for.
+    expect(await recruiterTasks()).toEqual([expect.objectContaining({ template: "recruiter.role_draft", state: "paused" })]);
+    expect((await counts(t, companyId)).roles).toBe(0);
+
+    // What it waited for is in place; the same selection is built again.
+    await t.run((ctx) => ctx.db.patch(companyId, { pausedAgents: [] }));
+    revision = (await as.query(api.setup.state, { companyId })).setup!.revision;
+    await as.mutation(api.setup.build, { companyId });
+    await drain(t);
+    const [task] = await recruiterTasks();
+    expect(["completed", "ready_for_review"]).toContain(task!.state);
+    expect(await counts(t, companyId)).toMatchObject({ activations: 1, roles: 1, outbound: 0 });
+    // Pressing Build again adds nothing and duplicates nothing.
+    await as.mutation(api.setup.build, { companyId });
+    await drain(t);
+    expect(await counts(t, companyId)).toMatchObject({ activations: 1, roles: 1, outbound: 0 });
+    const tasks = await t.run(async (ctx) => of(await ctx.db.query("activationTasks").collect(), companyId).map((row) => row.template));
+    expect(new Set(tasks).size).toBe(tasks.length);
+  });
+
+  it("repairs a batch recorded before reconciling: a dry run first, then once, and never twice", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await essentials(as, companyId, "sales", { "pricing.path": "later", "inquiries.channels": ["phone"] }, { "company.areas": "Austin", "workforce.arrangement": ["employees"] });
+    const first = await as.mutation(api.setup.build, { companyId });
+    await drain(t);
+    // A batch left as the old code left it: Recruiter recorded as a priority, with no task for it.
+    await t.run((ctx) => ctx.db.patch(first.activationId!, { secondary: ["recruiter"] }));
+    const other = await company(t, "owner-b", "Beta Cleaning");
+    const dry = await t.mutation(internal.activation.repairMissingWork, { companyId });
+    expect(dry).toMatchObject({ dryRun: true, missing: ["recruiter.role_draft"] });
+    const recruiterTasks = (id: Id<"companies">) => t.run(async (ctx) => of(await ctx.db.query("activationTasks").collect(), id).filter((row) => row.agent === "recruiter").length);
+    expect(await recruiterTasks(companyId)).toBe(0);
+    expect(await t.mutation(internal.activation.repairMissingWork, { companyId, dryRun: false })).toMatchObject({ dryRun: false, missing: ["recruiter.role_draft"] });
+    expect(await t.mutation(internal.activation.repairMissingWork, { companyId, dryRun: false })).toMatchObject({ missing: [] });
+    expect(await recruiterTasks(companyId)).toBe(1);
+    // Tenant-scoped: another company is untouched.
+    expect(await t.mutation(internal.activation.repairMissingWork, { companyId: other.companyId })).toMatchObject({ activationId: null, missing: [] });
   });
 
   it("keeps the owner's own price exactly as entered, as a draft", async () => {

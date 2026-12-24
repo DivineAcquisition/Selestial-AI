@@ -22,6 +22,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { staffMutation, staffQuery } from "./lib/builders";
+import { erasePerson } from "./lib/demo/sequence/retention";
 import { notAllowed, notFound, userError } from "./lib/errors";
 import {
   DEFAULT_BATCH,
@@ -280,9 +281,12 @@ export const erase = staffMutation({
       .take(20);
     const running = earlier.find((row) => row.kind === "erasure" && row.state === "running") ?? null;
     const subjects = subjectsOf(found);
+    // The messages, replies, research and text permission around their booked sales calls (convex/lib/demo/sequence).
+    const calls = await erasePerson(ctx, key.kind === "email" ? { email: key.value } : { phone: key.value });
+    if (calls) await audit(ctx, ctx.staff._id, "data_erasure_calls", `Erased the messages around ${plural(calls, "booked call")} for ${keyHint(key)}.`);
     if (isEmpty(subjects) && !running) {
       const done = earlier.find((row) => row.kind === "erasure" && row.state === "completed");
-      return { status: done ? ("already_erased" as const) : ("nothing_found" as const), requestId: done?._id ?? null };
+      return { status: calls ? ("calls_erased" as const) : done ? ("already_erased" as const) : ("nothing_found" as const), requestId: done?._id ?? null };
     }
     const needles = needlesOf(key, found);
     const reason = scrubText(args.reason.trim(), needles).slice(0, 500);

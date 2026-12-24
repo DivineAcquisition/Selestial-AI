@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { actionDef, PERSON_ONLY } from "../../../convex/lib/permissionCatalog";
 import { agentReleased } from "../../../convex/lib/billing/catalog";
-import { ScenarioDemo } from "@/components/marketing/scenario-demo";
+import { DEFAULT_SCENARIO, FEATURED, MORE, ScenarioDemo } from "@/components/marketing/scenario-demo";
 import { agentPagePath } from "@/lib/marketing/agent-pages";
 import { demoReducer, initialDemoState, stepStatus, type DemoState } from "@/lib/marketing/demo-state";
 import { SCENARIOS, trailOf } from "@/lib/marketing/scenarios";
@@ -111,7 +111,7 @@ describe("the demo's controls", () => {
 });
 
 describe("the demo is isolated from the live product", () => {
-  const files = ["src/components/marketing/scenario-demo.tsx", "src/components/marketing/scenario-outputs.tsx", "src/components/marketing/agentic.tsx", "src/lib/marketing/scenarios.ts", "src/lib/marketing/demo-state.ts"];
+  const files = ["src/components/marketing/scenario-demo.tsx", "src/components/marketing/scenario-outputs.tsx", "src/components/marketing/agentic.tsx", "src/components/marketing/showcase.tsx", "src/components/marketing/owner-decision.tsx", "src/lib/marketing/scenarios.ts", "src/lib/marketing/demo-state.ts"];
 
   it("imports no backend client and makes no requests", () => {
     for (const file of files) {
@@ -127,5 +127,38 @@ describe("the demo is isolated from the live product", () => {
     for (const href of hrefs) expect(agentPages.has(href), href).toBe(true);
     expect(html).not.toMatch(/tel:|sms:|mailto:|checkout|stripe\.com/i);
     expect(html).toContain("Example with fictional records");
+  });
+});
+
+describe("the walkthrough's choices", () => {
+  const html = renderToStaticMarkup(<ScenarioDemo />);
+
+  it("opens on the Oak Street call-out, drawn complete", () => {
+    expect(SCENARIOS[DEFAULT_SCENARIO].id).toBe("cancellation");
+    expect(html).toMatch(/aria-selected="true"[^>]*data-scenario="cancellation"/);
+    expect(html).toContain("Priya accepted by text");
+    expect(html).toContain("If nobody accepts in time");
+  });
+
+  it("shows three choices and keeps every other scenario under More examples, each exactly once", () => {
+    expect(FEATURED.map((item) => item.id)).toEqual(["cancellation", "inquiry", "reschedule"]);
+    expect([...FEATURED.map((item) => item.index), ...MORE.map((item) => item.index)].sort()).toEqual(SCENARIOS.map((_, index) => index));
+    for (const item of FEATURED) expect(html).toContain(`data-scenario="${item.id}"`);
+    for (const item of MORE) expect(html).toContain(`<option value="${item.id}">${item.label}</option>`);
+    expect(html.match(/role="tab"/g)).toHaveLength(FEATURED.length);
+  });
+
+  it("switches to any example from either control, playing or not", () => {
+    const start = initialDemoState(TOTALS, DEFAULT_SCENARIO);
+    for (const item of [...FEATURED, ...MORE]) {
+      expect(run(start, { type: "select", scenario: item.index, autoplay: false })).toEqual({ scenario: item.index, cursor: TOTALS[item.index], playing: false });
+      expect(run(start, { type: "select", scenario: item.index, autoplay: true })).toEqual({ scenario: item.index, cursor: 0, playing: true });
+    }
+  });
+
+  it("keeps the checks and every step one tap away, in a native disclosure", () => {
+    expect(html).toContain("<details");
+    expect(html).toContain("See what was checked");
+    expect(html.indexOf("See what was checked")).toBeLessThan(html.indexOf("Every step"));
   });
 });

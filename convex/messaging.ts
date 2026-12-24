@@ -10,7 +10,7 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { unsubscribeUrl } from "./lib/booking/unsubscribe";
+import { marketingControls } from "./lib/booking/unsubscribe";
 import { internalAction, internalMutation, type ActionCtx, type MutationCtx } from "./_generated/server";
 import { conversationAt, ensureConversation, highlevelEmailRoute, smsRouteFor } from "./lib/quo/route";
 import { sendThroughHighLevel } from "./lib/highlevel/send";
@@ -34,7 +34,7 @@ import { checkSend } from "./lib/messaging/policy";
 import { emailProvider, noticeEmailProvider } from "./lib/messaging/email";
 import { continuesManaged, countSend, resolveManagedFrom, type ManagedFrom } from "./lib/email/managed";
 import { MANAGED_TAKEN_OVER, MANAGED_WAITING, recordManagedOutcome, threadHeaders } from "./lib/email/managedSend";
-import { companyEmail } from "./lib/messaging/companyMail";
+import { companyEmail, withMarketingFooter } from "./lib/messaging/companyMail";
 import { composeNotice } from "./lib/notify/compose";
 import { suppressAfterProblem } from "./lib/notify/delivery";
 import { accessToken, googleApp, rawMessage, replySubject, sendFromGmail, threadReplyHeaders } from "./lib/recruiter/gmail";
@@ -57,12 +57,16 @@ import { addSuppression } from "./lib/compliance/permissions";
 import { normalAddress } from "./lib/compliance/recipients";
 import { fingerprint } from "./lib/messaging/fingerprint";
 import { applyPlatformReceipt } from "./platformSms";
+import { applyDemoReceipt } from "./lib/demo/sequence/inbound";
 import { applyGrowthReceipt } from "./lib/growth/inbound";
 import { laneOf, throughputWait } from "./lib/messaging/throughput";
 import { reserveCharge } from "./messagingBilling";
 import { admit as admitToProvider, MAX_HOLD_MS, noteOutcome } from "./lib/providerBreaker";
 import { blocksExternal, DEMO_UNSAFE, isPresenterDemo } from "./lib/presenter/identity";
 import { applyGrantReceipt } from "./lib/foundingPartners/grants";
+import { atSend } from "./lib/workflows/custom/runner";
+import { heldTooLong, TOO_LATE_WORDS } from "./lib/messaging/heldAge";
+import { heldFor, ON_HOLD } from "./lib/workflows/held";
 
 const MAX_ATTEMPTS = 3;
 const SPREAD_MS = 30_000;
@@ -148,6 +152,32 @@ export const claim = internalMutation({
       const stop = await reconcileStop(ctx, message);
       if (stop) return backToUnconfirmed(ctx, message, stop);
     }
+    // A step of the company's own workflow is asked again whether its record still wants it (lib/workflows/custom/runner.ts).
+    if (message.workflowRunId) {
+      const wanted = await atSend(ctx, message);
+      if (!wanted.ok) {
+        if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${wanted.problem}`);
+        if ("retryAt" in wanted) {
+          await ctx.db.patch(message._id, { status: "held", problem: wanted.problem, refusal: wanted.code });
+          await ctx.scheduler.runAt(wanted.retryAt, internal.messaging.deliver, { messageId: message._id });
+          await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, policy: wanted.code, retryAt: wanted.retryAt } });
+          return null;
+        }
+        // The workflow says what this means for the record, so no agent is told that a message failed.
+        await ctx.db.patch(message._id, { status: "not_sent", problem: wanted.problem, refusal: wanted.code });
+        await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: wanted.code } });
+        return null;
+      }
+    }
+    // Prepared under a built-in workflow the company put on hold: it waits, with its words kept, until that is resumed.
+    const onHold = await heldFor(ctx, message);
+    if (onHold) {
+      const problem = `“${onHold}” is on hold. When it is resumed, this is checked again and goes if it still should.`;
+      if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${problem}`);
+      await ctx.db.patch(message._id, { status: "held", problem, refusal: ON_HOLD, holdReason: ON_HOLD, heldAt: message.heldAt ?? Date.now() });
+      await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, policy: ON_HOLD } });
+      return null;
+    }
     // A notice to a member of the company is Selestial's own mail: its checks are the member's, not a contact's.
     if (message.purpose === "member_notice") return claimNotice(ctx, message);
     // The policy is asked again now: a STOP, a withdrawn permission, a suspension or a pause that came
@@ -155,6 +185,14 @@ export const claim = internalMutation({
     // Messages to applicants are asked this too, and then also pass the Recruiter's own gate below.
     // A verification code is only ever queued from the person's own link, at their request (lib/cleaners/outbox.ts).
     const answer = await checkSend(ctx, { companyId: message.companyId, channel: message.channel ?? "sms", to: message.to, now: Date.now(), messageId: message._id, ...(await intentOf(ctx, message)), requestedCode: (message.purpose === "verification_code" && message.cleanerId !== undefined) || message.purpose === "texting_test" || message.purpose === "email_test" });
+    // Allowed now, or asked to wait longer: either way a held message whose moment has passed closes here instead.
+    const waitedTooLong = message.status === "held" && !message.reconcile && message.purpose !== "verification_code" && (answer.ok || answer.retryAt !== undefined) && heldTooLong(message, Date.now());
+    if (waitedTooLong) {
+      await ctx.db.patch(message._id, { status: "not_sent", problem: TOO_LATE_WORDS, refusal: "too_late", holdReason: undefined });
+      await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: "too_late" } });
+      await afterNotSent(ctx, message, TOO_LATE_WORDS);
+      return null;
+    }
     if (!answer.ok) {
       // A sign-in code is only useful now, and its code travels only in this call: it is never held for later.
       // A check with the provider is never held for later (the replay window would pass): a person decides again.
@@ -247,7 +285,7 @@ export const claim = internalMutation({
       const token = link ? await tokenFor(link) : null;
       let problem: string | null = null;
       if (!application || !applicant || !company) problem = "The application no longer exists.";
-      else problem = await sendProblem(ctx, application, applicant, message.purpose as ApplicantPurpose, recruiterSettings(company));
+      else problem = await sendProblem(ctx, application, applicant, message.purpose as ApplicantPurpose, recruiterSettings(company), message.workflowRunId !== undefined);
       // A reminder names one interview time. If that time was cancelled or moved while it waited (quiet hours, sending
       // hours), it does not go (platform review P2-035).
       // The same for a confirmation held for quiet hours (platform review).
@@ -455,22 +493,27 @@ export const claim = internalMutation({
       return null;
     }
     if (billed.kind === "reserve") body = billed.body;
-    // Marketing email always carries a working way to stop it (platform review P4-029: a Retention return offer went
-    // with none). The booking reminder writes its own; anything else gets one here, or does not go.
-    if (channel === "email" && message.purpose !== "booking_recovery" && (await isMarketing(ctx, message._id))) {
-      const url = await unsubscribeUrl(message._id);
-      if (!url) {
-        await ctx.db.patch(message._id, { status: "not_sent", problem: "Unsubscribe links aren't set up on this deployment, so the marketing email wasn't sent." });
-        await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose } });
+    // Marketing email always carries a working way to stop it (platform review P4-029) and the company's mailing address,
+    // which the sending policy above has already required. What makes it marketing is its recorded intent, never its words.
+    let optOut: Awaited<ReturnType<typeof marketingControls>> = null;
+    if (channel === "email" && (message.purpose === "booking_recovery" || sendIntent.category === "marketing")) {
+      optOut = await marketingControls(message._id);
+      if (!optOut) {
+        const problem = "Unsubscribe links aren't set up on this deployment, so the marketing email wasn't sent.";
+        // Refused while checking with the provider: still not known whether the first attempt went, so it stays unconfirmed.
+        if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${problem}`);
         if (billed.kind === "reserve") await releaseCharge(ctx, billed.chargeId, "The email could not be prepared, so it was not sent.");
+        await ctx.db.patch(message._id, { status: "not_sent", problem });
+        await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose } });
         return null;
       }
-      body = `${body}\n\nStop marketing email from ${fromName || "us"}: ${url}`;
+      // From the company's own Gmail or HighLevel there is no frame, so the footer follows the words.
+      if (via || hlEmail) body = await withMarketingFooter(ctx, message, body, optOut.pageUrl);
     }
     // Email through Selestial's shared sender goes as "{Company} via Selestial", in the company's frame.
     let email: { from: string; html: string; text: string; headers: Record<string, string>; verifiedCustomDomain?: string } | null = null;
     if (channel === "email" && !via && !hlEmail) {
-      const framed = await companyEmail(ctx, message, { fromName, text: body, ...(managed ? { from: managed.from } : {}) });
+      const framed = await companyEmail(ctx, message, { fromName, text: body, ...(managed ? { from: managed.from } : {}), ...(optOut ? { unsubscribeUrl: optOut.pageUrl } : {}) });
       if (!framed.ok) {
         // Refused while checking with the provider: still not known whether the first attempt went, so it stays unconfirmed.
         if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${framed.problem}`);
@@ -480,7 +523,7 @@ export const claim = internalMutation({
         if (billed.kind === "reserve") await releaseCharge(ctx, billed.chargeId, "The email could not be prepared, so it was not sent.");
         return null;
       }
-      email = { from: framed.from, html: framed.html, text: framed.text, headers: managed?.thread ? threadHeaders(managed.thread) : {}, ...(managed?.customDomain ? { verifiedCustomDomain: managed.customDomain } : {}) };
+      email = { from: framed.from, html: framed.html, text: framed.text, headers: { ...(managed?.thread ? threadHeaders(managed.thread) : {}), ...(optOut?.headers ?? {}) }, ...(managed?.customDomain ? { verifiedCustomDomain: managed.customDomain } : {}) };
     }
     // A check with the provider replays the first attempt under the same key. Telnyx answers a different body
     // under that key with 422, so a text that would now read differently (a link reissued, a name changed) is
@@ -515,7 +558,7 @@ export const claim = internalMutation({
       if (billed.kind === "reserve") await releaseCharge(ctx, billed.chargeId, "The photo could not be sent, so the text was not sent.");
       return null;
     }
-    return { to: message.to, from, messagingProfileId, body, attempt, channel, mediaUrls, subject: message.subject ?? "", replyTo: (managed ? managed.replyTo : message.replyTo) ?? "", fromName, via, email, threadId, notice: false, billing: billed.kind === "reserve" ? { chargeId: billed.chargeId, needsLock: billed.needsLock } : null, quo: quo ? { connectionId: quo.connectionId, senderId: quo.senderId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null, highlevel: hl ? { connectionId: hl.connectionId, contactId: hl.contactId, conversationId: hl.conversationId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : hlEmail ? { ...hlEmail, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null };
+    return { to: message.to, from, messagingProfileId, body, attempt, channel, mediaUrls, subject: message.subject ?? "", replyTo: (managed ? managed.replyTo : message.replyTo) ?? "", fromName, via, email, threadId, listHeaders: optOut?.headers ?? {}, notice: false, billing: billed.kind === "reserve" ? { chargeId: billed.chargeId, needsLock: billed.needsLock } : null, quo: quo ? { connectionId: quo.connectionId, senderId: quo.senderId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null, highlevel: hl ? { connectionId: hl.connectionId, contactId: hl.contactId, conversationId: hl.conversationId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : hlEmail ? { ...hlEmail, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null };
   },
 });
 
@@ -552,6 +595,7 @@ async function claimNotice(ctx: MutationCtx, message: Doc<"messages">) {
     replyTo: composed.replyTo ?? "",
     fromName: "",
     via: null,
+    listHeaders: {} as Record<string, string>,
     email: { from: composed.from, html: composed.email.html, text: composed.email.text, headers: composed.headers },
     threadId: null,
     notice: true,
@@ -681,7 +725,7 @@ async function sendThroughMailbox(
   ctx: ActionCtx,
   messageId: Id<"messages">,
   via: { connectionId: Id<"mailboxConnections">; address: string },
-  claimed: { to: string; body: string; subject: string; replyTo: string; fromName: string; threadId: string | null },
+  claimed: { to: string; body: string; subject: string; replyTo: string; fromName: string; threadId: string | null; listHeaders: Record<string, string> },
 ): Promise<{ ok: true; providerMessageId: string; delivered: boolean } | { ok: false; retryable: boolean; problem: string; waitForInbox?: boolean }> {
   const app = googleApp();
   const credential = await ctx.runQuery(internal.recruiterMailbox.credentialFor, { connectionId: via.connectionId });
@@ -709,7 +753,7 @@ async function sendThroughMailbox(
     }
   }
   const subject = reply?.subject ? replySubject(reply.subject) : claimed.subject;
-  const raw = rawMessage({ from: via.address, fromName: claimed.fromName, to: claimed.to, replyTo: claimed.replyTo || undefined, subject, text: claimed.body, messageId, inReplyTo: reply?.inReplyTo, references: reply?.references });
+  const raw = rawMessage({ from: via.address, fromName: claimed.fromName, to: claimed.to, replyTo: claimed.replyTo || undefined, subject, text: claimed.body, messageId, inReplyTo: reply?.inReplyTo, references: reply?.references, headers: claimed.listHeaders });
   const result = await sendFromGmail({ token, raw, threadId: reply ? claimed.threadId! : undefined });
   if (!result.ok && result.problem.startsWith("The company's mailbox no longer")) {
     await ctx.runMutation(internal.recruiterMailbox.sendRefused, { connectionId: via.connectionId });
@@ -834,6 +878,8 @@ export async function applyReceipt(ctx: MutationCtx, args: { provider: string; e
     .first();
   // One of Selestial's own acquisition messages (Growth): its own record and cost, never a company's.
   if (!message && (await applyGrowthReceipt(ctx, { provider: args.provider, providerMessageId: args.providerMessageId, outcome: args.outcome, problem: args.problem, providerCost: args.providerCost }))) return "growth" as const;
+  // An email or text about a booked Selestial sales call: its own record too.
+  if (!message && (await applyDemoReceipt(ctx, { provider: args.provider, providerMessageId: args.providerMessageId, outcome: args.outcome, problem: args.problem, providerCost: args.providerCost }))) return "demo" as const;
   // One of Selestial's own texts (a sign-in code, a notice): it has its own record and never touches a company's.
   if (!message && (await applyPlatformReceipt(ctx, { provider: args.provider, providerMessageId: args.providerMessageId, outcome: args.outcome, providerCost: args.providerCost }))) return "platform" as const;
   // A Founding Partner invitation (convex/foundingPartners.ts): its delivery is shown to staff on the grant.
@@ -1014,13 +1060,4 @@ async function interviewChanged(ctx: MutationCtx, dedupeKey: string | undefined)
   const interview = interviewId ? await ctx.db.get(interviewId) : null;
   if (!interview || interview.status !== "confirmed" || interview.startsAt !== Number(match[3])) return `The interview time was cancelled or changed after this ${match[1] === "confirm" ? "confirmation" : "reminder"} was planned.`;
   return null;
-}
-
-/** Whether this message was sent as marketing (what its send intent recorded). */
-async function isMarketing(ctx: MutationCtx, messageId: Id<"messages">): Promise<boolean> {
-  const intent = await ctx.db
-    .query("sendIntents")
-    .withIndex("by_message", (q) => q.eq("messageId", messageId))
-    .first();
-  return intent?.category === "marketing";
 }
