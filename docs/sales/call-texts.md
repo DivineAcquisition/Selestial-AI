@@ -16,7 +16,7 @@ any company's number for these texts.
 | | Toll-free | Local (10DLC) |
 | --- | --- | --- |
 | Filed as | The business itself, with its registration number | A campaign under a registered brand |
-| Fits today | Yes: file as Selestial LLC, the name on the website | Not yet: the registered brand is Divine Agency LLC, and carriers compare it with the site |
+| Fits today | Yes: Divine Agency LLC, doing business as Selestial, as on the toll-free registration approved on December 15 | Yes: the same company's brand is registered |
 | Fees | The number and each text | Also a $15 review and a monthly campaign fee, billed three months at first |
 | Time, by Telnyx's own guide | 1 to 2 weeks | Days, plus 1 to 7 for vetting |
 
@@ -27,12 +27,12 @@ The app accepts either (`convex/lib/demo/sequence/telnyxNumber.ts`).
 1. Create a messaging profile, **Selestial · call reminders**: United States only, a small daily spend limit, webhook
    `https://api.selestial.io/webhooks/telnyx` (API v2), the address **Check Telnyx** compares with in production. Put nothing else on this profile.
 2. Buy one toll-free number with SMS and put it on that profile.
-3. File its verification with the text below. The registration number (EIN) and its owner's details are typed into Telnyx by
-   the owner, never kept here.
+3. File its verification with the text below. The registration number (EIN) and contact are the ones on the approved
+   registration; they are read from Telnyx when filing and never kept here.
 
 | Field | Text |
 | --- | --- |
-| Legal name, website | Selestial LLC, `https://www.selestial.io` |
+| Legal name, trade name, website | Divine Agency LLC, doing business as Selestial, `https://www.selestial.io` |
 | Use case | Appointment reminders |
 | Volume | The lowest band |
 | Summary | Selestial sells software to cleaning companies. Someone who books a sales call on our website can choose to get texts about that one appointment: a reminder 15 minutes before with the meeting link, and a notice if the time changes or the call is canceled. No promotional messages. |

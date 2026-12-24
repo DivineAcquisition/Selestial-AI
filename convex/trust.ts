@@ -325,6 +325,24 @@ export const completeAddress = internalMutation({
   },
 });
 
+/**
+ * Names the company that operates Selestial in the live trust record, which the site's footer and the public pages read.
+ * Only a record that still says Selestial LLC is changed; run again, or on any other name, it does nothing.
+ * `npx convex run trust:nameOperator`.
+ */
+export const nameOperator = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const before = await settingsRow(ctx);
+    if (!before || before.legalEntity !== "Selestial LLC") return { changed: false, legalEntity: before?.legalEntity ?? null };
+    const legalEntity = SEED.settings.legalEntity;
+    await ctx.db.patch(before._id, { legalEntity, updatedAt: Date.now(), updatedBy: "owner-request" });
+    const after = await settingsRow(ctx);
+    await logTrustChange(ctx, { table: "trustSettings", key: SETTINGS_KEY, before: content(before), after: content(after), by: { name: "Owner's request" }, note: "The owner asked on 2026-12-24 to name Divine Agency LLC, which operates Selestial, again in place of Selestial LLC." });
+    return { changed: true, legalEntity };
+  },
+});
+
 // ── Seed ──────────────────────────────────────────────────────────────────────────────────────────
 
 /**
