@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { THEME_SCRIPT } from "@/components/theme/script";
 
 import "./globals.css";
+import "./violet-glass.css";
 
 /** "The AI operating platform for cleaning companies", without the full stop. */
 const TITLE = TAGLINE.replace(/\.$/, "");
