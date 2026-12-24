@@ -106,7 +106,10 @@ type Props = {
   height?: number;
   className?: string;
   onState?: (state: CalWidgetState) => void;
-  /** Called once, when Cal.com says the booking was made. The webhook, not this, is what confirms it. */
+  /**
+   * Called once, when Cal.com says the booking was made, in place of going on to the pre-call page (afterBooking), which
+   * every calendar does by itself. The webhook, not this, is what confirms a booking.
+   */
   onBookingSuccess?: (data: { uid?: string }) => void;
   /**
    * Called once, the first time the visitor moves into the calendar (focus enters Cal.com's frame). Nothing inside
@@ -261,7 +264,8 @@ function CalWidgetInner({
           const uid = bookedUid(event.detail?.data);
           if (booked || !alive || (!uid && action === "bookingSuccessful")) return;
           booked = true;
-          report.current.onBookingSuccess?.(uid ? { uid } : {});
+          if (report.current.onBookingSuccess) report.current.onBookingSuccess(uid ? { uid } : {});
+          else window.location.assign(afterBooking(uid, window.location.search));
         },
       });
     }

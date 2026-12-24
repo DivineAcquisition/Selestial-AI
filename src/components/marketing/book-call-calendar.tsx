@@ -3,7 +3,7 @@
 /**
  * The booking calendar on the main site's /book-a-call: Selestial's Cal.com scheduler (replaced iClosed December 9, 2026).
  * Cal.com's embed carries this page's utm_* parameters into the booking as metadata, sends the confirmation and reminders,
- * and after a booking redirects to the pre-call page. Replaced the GoHighLevel calendar embed (docs/growth/02-ghl-cutover.md),
+ * and after a booking the widget goes on to the pre-call page. Replaced the GoHighLevel calendar embed (docs/growth/02-ghl-cutover.md),
  * then iClosed.
  * If the calendar can't load (an ad blocker, no network), it says so with "Try again" and a plain link.
  */
