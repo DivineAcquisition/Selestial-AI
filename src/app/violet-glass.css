@@ -1,0 +1,161 @@
+/* Selestial workspace. Keep the opaque card token for menus, sticky cells and dialogs.
+   The header is the only surface sampling content behind it. */
+@media screen and (forced-colors: none) {
+  [data-app-text][data-sidebar] {
+    --glass-rim: #fff;
+    --glass-line: #dedbed;
+    --glass-fill: rgb(255 255 255 / 84%);
+    --glass-lift: inset 0 1px var(--glass-rim), 0 2px 4px #27135606, 0 14px 32px -20px #42239538;
+    --glass-violet: #6838ef;
+    --glass-ink: #5126c7;
+    --glass-wash: #eee8ff;
+    --glass-halo: #885bff29;
+    --glass-sky: #7bdcff26;
+    --panel-border: var(--glass-line);
+    --panel-shadow: var(--glass-lift);
+    --panel-sheen: var(--glass-rim);
+    --panel-sheen-soft: transparent;
+    background-image:
+      radial-gradient(ellipse 46rem 28rem at 79% 0, var(--glass-halo), transparent 90%),
+      radial-gradient(ellipse 29rem 32rem at 15% 10rem, var(--glass-sky), transparent 95%);
+  }
+
+  .dark [data-app-text][data-sidebar] {
+    --glass-rim: #ffffff21;
+    --glass-line: #373249;
+    --glass-fill: rgb(24 22 37 / 91%);
+    --glass-lift: inset 0 1px var(--glass-rim), 0 12px 30px -16px #0009;
+    --glass-violet: #b69aff;
+    --glass-ink: #dacbff;
+    --glass-wash: #362760;
+    --glass-halo: #8554ff38;
+    --glass-sky: #55c9ff15;
+    --panel-sheen: #ffffff0b;
+  }
+
+  [data-app-text][data-sidebar] > aside[data-rec="sidebar"] {
+    background: linear-gradient(155deg, var(--glass-halo), transparent 15rem), var(--glass-fill);
+    border-color: var(--glass-line);
+    box-shadow: inset -1px 0 var(--glass-rim);
+  }
+
+  [data-app-text][data-sidebar] > div > .sticky > header {
+    background: var(--glass-fill);
+    border-color: var(--glass-line);
+    box-shadow: inset 0 -1px var(--glass-rim), 0 6px 24px -16px #43218d38;
+    -webkit-backdrop-filter: blur(18px) saturate(135%);
+    backdrop-filter: blur(18px) saturate(135%);
+  }
+
+  [data-app-text][data-sidebar] > div > .sticky > header a.border,
+  [data-app-text][data-sidebar] nav[aria-label="Home view"] > ul {
+    border-radius: 999px;
+    border-color: var(--glass-line);
+    box-shadow: var(--glass-lift);
+  }
+
+  [data-app-text][data-sidebar] nav[aria-label="Home view"] > ul {
+    background-color: var(--glass-fill);
+  }
+
+  [data-app-text][data-sidebar] nav[aria-label="Home view"] a {
+    border-radius: 999px;
+  }
+
+  [data-app-text][data-sidebar] :is(aside[data-rec="sidebar"] nav a[aria-current="page"],
+    aside[data-rec="sidebar"] [role="tab"][aria-selected="true"]) {
+    color: var(--glass-ink);
+    background: linear-gradient(115deg, var(--glass-wash), var(--glass-fill));
+    box-shadow: inset 0 1px var(--glass-rim), inset 0 0 0 1px var(--glass-halo), 0 5px 14px -7px var(--glass-halo);
+  }
+
+  [data-app-text][data-sidebar] nav[aria-label="Home view"] a[aria-current="page"],
+  [data-app-text][data-sidebar] :is(.ui-btn-primary, .ui-btn-default):not(:disabled, [aria-disabled="true"]) {
+    color: white;
+    background: linear-gradient(170deg, #794bfa, #6838ef 48%, #5526cc);
+    box-shadow: inset 0 1px 2px #ffffff65, inset 0 -1px 1px #31128966, 0 4px 12px -3px #6838ef66;
+  }
+
+  [data-app-text][data-sidebar] :is(.ui-btn-primary, .ui-btn-default):not(:disabled, [aria-disabled="true"]):hover {
+    background: linear-gradient(170deg, #6838ef, #5126c7);
+    box-shadow: inset 0 1px 2px #ffffff55, 0 5px 18px -3px #6838ef88;
+  }
+
+  [data-app-text][data-sidebar] :is(.ui-btn-primary, .ui-btn-default):not(:disabled, [aria-disabled="true"]):is(:active, [data-pressed]) {
+    background: #5126c7;
+    box-shadow: inset 0 2px 4px #2a126688;
+  }
+
+  [data-app-text][data-sidebar] :is([data-surface="panel"].bg-card,
+    section[aria-labelledby="agent-activity-title"] > .bg-card) {
+    border-color: var(--glass-line);
+    background-image: linear-gradient(155deg, var(--panel-sheen), transparent 9rem);
+    box-shadow: var(--glass-lift);
+  }
+
+  /* Today. Reserve a dedicated column for the glass orbs, away from the live
+     connection message and the conditional review link. */
+  [data-app-text][data-sidebar] header:has(> div > #live-team-title) {
+    position: relative;
+    padding: clamp(1rem, 2.1vw, 1.65rem);
+    border-radius: 1.5rem;
+    border: 1px solid var(--glass-line);
+    background:
+      radial-gradient(ellipse 12rem 9rem at 94% 85%, var(--glass-sky), transparent),
+      radial-gradient(ellipse 19rem 13rem at 92% 10%, var(--glass-halo), transparent),
+      linear-gradient(112deg, var(--glass-fill) 30%, var(--glass-wash));
+    box-shadow: var(--glass-lift);
+  }
+
+  [data-app-text][data-sidebar] #live-team-title + [role="status"] > span {
+    box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 8%, transparent);
+  }
+
+  @container main (min-width: 16rem) {
+    [data-app-text][data-sidebar] header:has(> div > #live-team-title) {
+      padding-inline-end: 10rem;
+      --orb:
+        radial-gradient(ellipse 20% 11% at 30% 18%, white, #ffffff18 90%, transparent),
+        radial-gradient(circle at 67% 74%, #9ceaffcc, transparent 36%),
+        radial-gradient(circle at 45% 40%, #f5eaff80 12%, #c3a3ff99 43%, #7948fcde 66%, #582ed6 74%, #e3eaff);
+    }
+
+    [data-app-text][data-sidebar] header:has(> div > #live-team-title)::before,
+    [data-app-text][data-sidebar] header:has(> div > #live-team-title)::after {
+      content: "";
+      position: absolute;
+      pointer-events: none;
+      border-radius: 50%;
+      top: 50%;
+      right: 2rem;
+      width: 4.75rem;
+      aspect-ratio: 1;
+      transform: translateY(-50%);
+      background: var(--orb);
+      box-shadow: inset 1px 2px 3px white, inset -2px -3px 4px #c1b6ff, 0 8px 16px -6px #6735ed73;
+    }
+
+    [data-app-text][data-sidebar] header:has(> div > #live-team-title)::after {
+      right: 5.95rem;
+      width: 2rem;
+      transform: translateY(20%);
+      box-shadow: inset 1px 1px 2px white, 0 5px 10px -4px #6735ed88, 6rem -2.5rem 0 -0.6rem var(--glass-violet);
+    }
+  }
+
+  @container main (16rem <= width < 32rem) {
+    [data-app-text][data-sidebar] header:has(> div > #live-team-title) { padding-inline-end: 4.5rem; }
+    [data-app-text][data-sidebar] header:has(> div > #live-team-title)::before { width: 2.5rem; right: 1rem; }
+    [data-app-text][data-sidebar] header:has(> div > #live-team-title)::after { width: 1rem; right: 3rem; box-shadow: inset 1px 1px 2px white, 0 3px 8px #6838ef40; }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    :root [data-app-text][data-sidebar] {
+      --glass-fill: var(--card);
+    }
+    [data-app-text][data-sidebar] > div > .sticky > header {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+}
