@@ -356,6 +356,7 @@ import type * as lib_billing_operateOffer from "../lib/billing/operateOffer.js";
 import type * as lib_billing_pace from "../lib/billing/pace.js";
 import type * as lib_billing_paymentState from "../lib/billing/paymentState.js";
 import type * as lib_billing_planChange from "../lib/billing/planChange.js";
+import type * as lib_billing_planMoves from "../lib/billing/planMoves.js";
 import type * as lib_billing_projection from "../lib/billing/projection.js";
 import type * as lib_billing_proposedPlans from "../lib/billing/proposedPlans.js";
 import type * as lib_billing_provisional from "../lib/billing/provisional.js";
@@ -1750,6 +1751,7 @@ declare const fullApi: ApiFromModules<{
   "lib/billing/pace": typeof lib_billing_pace;
   "lib/billing/paymentState": typeof lib_billing_paymentState;
   "lib/billing/planChange": typeof lib_billing_planChange;
+  "lib/billing/planMoves": typeof lib_billing_planMoves;
   "lib/billing/projection": typeof lib_billing_projection;
   "lib/billing/proposedPlans": typeof lib_billing_proposedPlans;
   "lib/billing/provisional": typeof lib_billing_provisional;

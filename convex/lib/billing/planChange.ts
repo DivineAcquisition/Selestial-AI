@@ -7,7 +7,7 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
-import { AGENT_CATALOG, lostAgentsOnChange, lostOnChange, type PlanId } from "./catalog";
+import { AGENT_CATALOG, isFullPlan, lostAgentsOnChange, lostOnChange, type PlanId } from "./catalog";
 import { verifiedPlan } from "./access";
 import { limitStateOf, usageOf } from "../subscriptions/limits";
 import { isCorePlan, LIMITED_RESOURCES, OBJECTIVES, RESOURCE_WORDS, type LimitedResource } from "../subscriptions/plans";
@@ -21,6 +21,8 @@ const CAP = 100;
 export type PlanChangeEffects = {
   from: PlanId;
   to: PlanId;
+  /** Recruiter alone keeps the full platform's records to read and export, and nothing adds to them (lib/builders.ts fullPlan). */
+  readOnlyRecords: boolean;
   agents: { agent: string; name: string; openTasks: number; capped: boolean }[];
   features: string[];
   limits: { resource: LimitedResource; label: string; used: number; limit: number; over: number }[];
@@ -69,13 +71,14 @@ export async function planChangeEffects(ctx: QueryCtx, company: Doc<"companies">
     }
   }
 
-  return { from, to, agents, features: lostOnChange(from, to, bonuses).features, limits, objectives };
+  return { from, to, readOnlyRecords: isFullPlan(from) && !isFullPlan(to), agents, features: lostOnChange(from, to, bonuses).features, limits, objectives };
 }
 
 /** The sentences the confirmation shows, from the effects alone. */
 export function planChangeWords(effects: PlanChangeEffects): string[] {
   const to = PLAN_NAMES[effects.to];
   const lines: string[] = [];
+  if (effects.readOnlyRecords) lines.push(`${to} is for hiring only. Your clients, jobs, bookings, invoices and services stay here to view and export, but you can't add or change them until you move back up.`);
   for (const row of effects.agents) {
     const work = row.openTasks === 0 ? "It has no open work." : `Its ${row.capped ? `${row.openTasks} or more` : row.openTasks} open ${row.openTasks === 1 ? "task stays" : "tasks stay"} where ${row.openTasks === 1 ? "it is" : "they are"} for a person to finish.`;
     lines.push(`${row.name} isn't part of ${to}: it stops taking on new work. ${work} Its records stay readable and exportable.`);

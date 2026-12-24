@@ -1,8 +1,10 @@
 # Hosted checkout: paying on the provider's own page
 
 State on December 23, 2026, from `main` at `01a1d77` (also what production serves: the live Vercel deployment is that
-commit, and Convex is deployed in the same build). **Nothing here is deployed or switched on.** The flag is unset
-everywhere, and with it unset every purchase is sent exactly as before.
+commit, and Convex is deployed in the same build). **Update, December 24, 2026:** merged and deployed, and
+at the Owner's instruction `BILLING_HOSTED_CHECKOUT` is set in production for all five kinds, before the sandbox run in §9.
+The first real purchases are therefore the first evidence: watch §10's numbers. The rest of this report is as written
+before that; with the flag unset, every purchase is sent exactly as it was before this work.
 
 **What is proven and what isn't.** Everything below ran against stand-ins for Autumn and Stripe
 (`tests/fakeAutumn.ts`, `tests/fakeStripe.ts`). No Autumn sandbox key or Stripe test key exists in the environment this
@@ -242,3 +244,24 @@ schema additions: Convex refuses a schema that existing rows no longer match.
   `recruiter-start.tsx`, `setup/flow.tsx`
 
 Screenshots, over made-up answers: `screenshots/hosted/`.
+
+## 12. Moving to a smaller plan (December 24, 2026)
+
+Plan & Usage's plan cards have a button for every plan the company can move to, and the current plan has **Change plan**,
+which goes to them. A larger plan starts now, on a hosted page. A smaller one, Launch or Recruiter from Operate and Operate
+too from Expand, waits for the renewal.
+
+- **Rules** (`convex/lib/billing/planMoves.ts`): checked when it is asked for, again when it is confirmed, and once more on
+  the plan Autumn reports just before it is sent. A move down whose larger plan has ended is dropped: it can never start or
+  charge a plan. It is refused while the plan is set to end, another change is scheduled, a payment failed or a trial runs,
+  and always on an Enterprise, complimentary or free plan.
+- **Launch** follows its release switch and **Recruiter** follows `RECRUITER_CHECKOUT`.
+- **What the Owner reads:** nothing due today, the date, the new price, every agent, feature and limit that changes, that
+  Recruiter leaves client, job and invoice records view-only, and that the early-user price is given up for good.
+- **Undo:** "Keep the current plan" until the renewal.
+- The month-12 early-user price move no longer replaces a smaller plan the Owner scheduled. A company that moved down to
+  Recruiter keeps its workspace instead of being taken into Recruiter's guided setup.
+- **MOCKED**, as in §7: that Autumn holds a move to Recruiter or Launch until the renewal is documented (`plan_schedule:
+  end_of_cycle`), not observed. If its preview would charge anything today, the move is refused.
+
+Tests: `convex/billingPlanMoves.test.ts` (13) and "smaller plan" in `tests/interaction/run.mjs`.

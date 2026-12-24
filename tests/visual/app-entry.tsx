@@ -75,7 +75,7 @@ import { QualityStandardsScreen } from "@/components/app/screens/quality/standar
 import { QualityInsightsScreen } from "@/components/app/screens/quality/insights";
 import { CareRequestsScreen } from "@/components/app/screens/care/requests";
 import { CareFollowUpsScreen } from "@/components/app/screens/care/follow-ups";
-import { answers, checkoutScreens, effectiveAccess, hostedScreens, nextRunStep, planChangeScreens, planMoments, planScreens, planMomentsData } from "./app-fixture";
+import { answers, checkoutScreens, effectiveAccess, hostedScreens, moveDownScreens, operateMoves, nextRunStep, planChangeScreens, planMoments, planScreens, planMomentsData } from "./app-fixture";
 import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
 import { PaymentReturn } from "@/components/app/billing/payment-return";
 import { inboxAnswers } from "./inbox-fixture";
@@ -131,6 +131,8 @@ if (planMoments[screen]) Object.assign((window as HarnessWindow).__answers!, pla
 if (screen === "plan-moments") window.sessionStorage.setItem("selestial.upgrade-from:company_visual", "/app/agents/sales");
 // Plan & Usage: the team on a Launch plan, and the two confirmations a plan change opens (./app-fixture.ts planChangeScreens).
 if (screen === "plan-team" || screen === "plan-upgrade" || screen === "plan-downgrade" || screen === "plan-topup") Object.assign((window as HarnessWindow).__answers!, planChangeScreens[screen]);
+if (screen in moveDownScreens) Object.assign((window as HarnessWindow).__answers!, moveDownScreens[screen as keyof typeof moveDownScreens]);
+if (screen.startsWith("plan-moves")) Object.assign((window as HarnessWindow).__answers!, { "earlyOffer:mine": { kind: "none" } });
 // Purchases paid on the provider's own page (./app-fixture.ts hostedScreens).
 if (screen in hostedScreens) Object.assign((window as HarnessWindow).__answers!, hostedScreens[screen as keyof typeof hostedScreens]);
 // Buy AI credits at each point a purchase can be in (./app-fixture.ts checkoutScreens).
@@ -333,6 +335,10 @@ const SCREENS: Record<string, () => React.ReactNode> = {
     ["hosted-back-open", "hosted-back-paid", "hosted-back-support", "hosted-back-done", "hosted-back-trial", "hosted-back-closed", "hosted-back-declined"].map((name) => [name, () => <div className="grid max-w-3xl gap-4"><PageHeader title="Plan & usage" /><PaymentReturn purchase="intent0upgrade" /></div>]),
   ),
   ...Object.fromEntries(["hosted-credits", "hosted-credits-open"].map((name) => [name, () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>])),
+  ...Object.fromEntries(["plan-move-scheduled", "plan-move-early"].map((name) => [name, () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_downgrade" as never} onClose={() => undefined} openedByClick={false} /></div>])),
+  ...Object.fromEntries(
+    [["plan-moves", null], ["plan-moves-blocked", "A plan change is already scheduled. Keep your current plan first, then choose another."]].map(([name, blocked]) => [name, () => <div className="grid gap-4"><PageHeader title="Plan & usage" /><Comparison catalog={{ ...planMomentsData.catalog, ...operateMoves.catalog } as never} current="operate" canBuy trialDays={null} holiday={false} free={false} moves={operateMoves.moves as never} moveDownBlocked={blocked} renewsAt={operateMoves.renewsAt} /></div>]),
+  ),
   "checkout-ready": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
   "checkout-preparing": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
   "checkout-no-card": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,

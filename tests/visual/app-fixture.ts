@@ -711,7 +711,9 @@ export const planChangeScreens = {
       change: { fromName: "Operate", fromMonthlyCents: 34_900, toName: "Launch", toMonthlyCents: 14_900, gains: [] },
       card,
       payInvoiceId: null,
-      checkout: { hosted: null },
+      atRenewal: true,
+      renewsAt: RENEWS,
+      checkout: { hosted: null, planActive: false },
     },
     "earlyOffer:mine": { kind: "none" },
     "billing:planChangeEffects": {
@@ -762,6 +764,29 @@ export const hostedScreens = {
   "hosted-back-declined": hostedBack("failed", { stage: "failed", note: "Your card was declined for a $1.00 check, so the plan wasn't started. Nothing was charged. Update your card in Plan & Usage › Billing, then try again." }),
   "hosted-credits": creditCheckout("awaiting_confirmation", "ready", {}, { hosted: { ...autumnPage, kind: "credits" }, withSupport: false }),
   "hosted-credits-open": creditCheckout("payment_needed", "page_open", { url: PAGE }, { hosted: { ...autumnPage, kind: "credits", open: true }, withSupport: false }),
+};
+
+/** Moving down: the same review as plan-downgrade once billing shows the change scheduled, and a company at the early-user price. */
+const downgrade = planChangeScreens["plan-downgrade"];
+export const moveDownScreens = {
+  "plan-move-scheduled": { ...downgrade, "billing:intent": { ...downgrade["billing:intent"], stage: "done", checkout: { hosted: null, planActive: true } } },
+  "plan-move-early": { ...downgrade, "billing:planChangeEffects": { ...downgrade["billing:planChangeEffects"], givesUpEarlyPrice: true } },
+};
+/** The plan cards for a company on Operate: Launch and Recruiter each say when the move would happen. */
+export const operateMoves = {
+  catalog: {
+    plans: [
+      { id: "essentials", name: "Launch", monthlyCents: 14_900, summary: "For a smaller team getting established.", onSale: true, details: { credits: 1_500, limits: { office_users: 2, active_cleaners: 5, locations: 1 }, objectives: 3, objectivesBuilt: true, features: ["Client inbox triage"] } },
+      { id: "operate", name: "Operate", monthlyCents: 34_900, summary: "Delegate your daily operations.", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: true, features: ["Client inbox triage", "Creative Studio"] } },
+      { id: "recruiter", name: "Recruiter", monthlyCents: 4_900, summary: "Hiring only, from applications to onboarding.", onSale: false, details: { credits: 500, limits: null, objectives: null, objectivesBuilt: true, features: [] } },
+    ],
+    features: [
+      { feature: "client_triage", name: "Client inbox triage", built: true, expandOnly: false, here: true },
+      { feature: "creative_studio", name: "Creative Studio", built: true, expandOnly: false, here: true },
+    ],
+  },
+  moves: [{ plan: "essentials", when: "renewal" }, { plan: "recruiter", when: "renewal" }],
+  renewsAt: RENEWS,
 };
 
 /** Answers for the plan-moment screens: credits running low or used up, the Recruiter plan's scope, the waitlist. */

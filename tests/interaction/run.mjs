@@ -634,6 +634,23 @@ await check("hosted credits: a pack is chosen, no card is asked for, and Continu
   same(await cardCalls(page), 0, "card forms opened");
 });
 
+await check("smaller plan: its card starts a move at renewal, the review says nothing is charged and what changes, and only the button sends it", async (page) => {
+  await page.goto(`${base}?screen=plan-moves`);
+  await page.evaluate(() => (window.__afterCall = { "billing:startPlanChange": () => "intent_downgrade" }));
+  same(await page.getByRole("button", { name: /^Upgrade to|^Choose/ }).count(), 0, "purchase buttons on smaller plans");
+  await page.getByRole("button", { name: "Move to Launch at renewal" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:startPlanChange").map((call) => call.args.plan), ["essentials"], "the plan asked for");
+  const dialog = page.getByRole("dialog", { name: "Move to Launch" });
+  await dialog.waitFor();
+  await settles(() => dialog.evaluate((node) => { const { top } = node.getBoundingClientRect(); return top >= 0 && top < innerHeight / 2; }), true, "the review is on screen");
+  const text = await dialog.innerText();
+  for (const words of ["You keep Operate until Jan 3, 2027", "$0.00", "$149.00", "What changes on Launch"]) truthy(text.includes(words), `the review says ${words}`);
+  truthy(!/card|hold/i.test(text), "a move down says nothing about a card check");
+  same((await calls(page)).filter((call) => call.name === "billing:confirmIntent").length, 0, "sent before the button");
+  await dialog.getByRole("button", { name: "Move to Launch on Jan 3, 2027" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => call.args.expectedTotalCents), [0], "what the button sends");
+}, { viewport: { width: 320, height: 900 } });
+
 // --- Buy AI credits ------------------------------------------------------------------------------------
 
 await check("credit checkout: named, Tab stays inside, a new card becomes the default only after agreeing, Pay sends what was shown", async (page) => {
