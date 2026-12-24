@@ -9,8 +9,8 @@
  * and only then is the script added. Calls made after the script has loaded go through the same stub, which
  * Cal.com then answers at once.
  *
- * After a booking, Cal.com redirects the visitor to /demo/confirmed with the booking's uid; the webhook at
- * /webhooks/cal verifies and records the booking. UTM parameters from the page's query string are passed to
+ * After a booking, the page itself takes the visitor to /demo/confirmed with the booking's uid (afterBooking below), so
+ * it doesn't depend on a redirect being set in Cal.com; the webhook at /webhooks/cal verifies and records the booking. UTM parameters from the page's query string are passed to
  * the embed, so attribution reaches the booking.
  */
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -18,6 +18,8 @@ import { useSearchParams } from "next/navigation";
 
 import { CAL_COM } from "@/lib/campaign/ai-team";
 import { cn } from "@/lib/utils";
+
+import { ATTRIBUTION_PARAMS } from "../../../convex/lib/attribution/model";
 
 export const CAL_EMBED_SRC = "https://app.cal.com/embed/embed.js";
 export const CAL_ORIGIN = "https://app.cal.com";
@@ -104,7 +106,7 @@ type Props = {
   height?: number;
   className?: string;
   onState?: (state: CalWidgetState) => void;
-  /** Called once the booking form is successfully submitted. */
+  /** Called once, when Cal.com says the booking was made. The webhook, not this, is what confirms it. */
   onBookingSuccess?: (data: { uid?: string }) => void;
   /**
    * Called once, the first time the visitor moves into the calendar (focus enters Cal.com's frame). Nothing inside
@@ -128,6 +130,29 @@ const TRACKED = ["utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_cont
  */
 export function embedTracking(params: Record<string, string>): Record<string, string> {
   return { ...params, ...Object.fromEntries(Object.entries(params).map(([key, value]) => [`metadata[${key}]`, value])) };
+}
+
+/** The booking's id in what the embed says after a booking: `uid` (V2), or `booking.uid` in the older event. */
+export function bookedUid(data: unknown): string | undefined {
+  const given = data as { uid?: unknown; booking?: { uid?: unknown } } | null | undefined;
+  const uid = given?.uid ?? given?.booking?.uid;
+  return typeof uid === "string" && /^[A-Za-z0-9_-]{6,120}$/.test(uid) ? uid : undefined;
+}
+
+/**
+ * Where a visitor goes once they have booked: the pre-call page, which knows the booking by its uid
+ * (src/app/demo/confirmed/page.tsx) and is the one place they can agree to texts about the call. The campaign goes
+ * along; nothing they typed does. Without a uid the page says the booking was made and shows no details.
+ */
+export function afterBooking(uid: string | undefined, search: string): string {
+  if (!uid) return "/demo/confirmed#booked";
+  const from = new URLSearchParams(search);
+  const to = new URLSearchParams({ uid });
+  for (const name of ATTRIBUTION_PARAMS) {
+    const value = from.get(name);
+    if (value) to.set(name, value.slice(0, 200));
+  }
+  return `/demo/confirmed?${to.toString()}`;
 }
 
 /** The page's tracking parameters, as a stable string so the embed is not rebuilt on every render. */
@@ -227,10 +252,19 @@ function CalWidgetInner({
       layout: "month_view",
       cssVarsPerTheme: { light: { "cal-brand": "#6838ef", "cal-brand-emphasis": "#5126c7", "cal-brand-text": "#FFFFFF" } },
     });
-    api("on", {
-      action: "bookingSuccessful",
-      callback: (event: { detail?: { data?: unknown } }) => report.current.onBookingSuccess?.((event.detail?.data as { uid?: string } | undefined) ?? {}),
-    });
+    // Both names of the same moment: "V2" is the current one and carries the uid; the older one is deprecated.
+    let booked = false;
+    for (const action of ["bookingSuccessfulV2", "bookingSuccessful"]) {
+      api("on", {
+        action,
+        callback: (event: { detail?: { data?: unknown } }) => {
+          const uid = bookedUid(event.detail?.data);
+          if (booked || !alive || (!uid && action === "bookingSuccessful")) return;
+          booked = true;
+          report.current.onBookingSuccess?.(uid ? { uid } : {});
+        },
+      });
+    }
 
     // Ready once Cal.com has put its frame in the container.
     const checkReady = () => {

@@ -3,7 +3,7 @@
 /**
  * The booking section straight after the hero (and its VSL) on the access host's root: what the working session covers and what to think about
  * beforehand on the left, the Cal.com calendar on the right (stacked below the xl breakpoint so the calendar never
- * gets cramped). Booking happens here; after a booking Cal.com redirects to the pre-call page.
+ * gets cramped). Booking happens here; after a booking the page goes on to the pre-call page (cal-widget.tsx, afterBooking).
  * The campaign video now sits in the hero (src/components/campaign/vsl.tsx).
  *
  * Replaced iClosed with Cal.com December 9, 2026.
@@ -14,7 +14,7 @@ import { BOOKING, BOOKING_ANCHOR, CAL_COM, CALENDAR_ANCHOR } from "@/lib/campaig
 import { trackCampaign, trackCalendarEngaged } from "@/lib/campaign/analytics";
 import { cn } from "@/lib/utils";
 
-import { CalWidget, type CalWidgetState } from "./cal-widget";
+import { afterBooking, CalWidget, type CalWidgetState } from "./cal-widget";
 
 const tick = (
   <svg aria-hidden viewBox="0 0 16 16" className="mt-0.5 size-4 shrink-0 text-[#6838ef]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -98,6 +98,7 @@ export function CalendarPanel({ heading = BOOKING.calendar.heading, copy = BOOKI
             height={CAL_COM.height}
             onState={onState}
             onEngaged={() => trackCalendarEngaged("cal")}
+            onBookingSuccess={({ uid }) => window.location.assign(afterBooking(uid, window.location.search))}
             renderStatus={(state, retry) =>
               state === "failed" ? (
                 <div role="alert" className="grid place-items-center gap-3 px-4 py-16 text-center text-sm text-muted-foreground">
