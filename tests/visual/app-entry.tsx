@@ -2,13 +2,14 @@
  * The operator visual harness's page (tests/visual/app.mjs): the real application frame (AppShell and Sidebar) around
  * real screens, answered from tests/visual/app-fixture.ts through the interaction harness's stand-ins for
  * "convex/react" and "next/*". `?screen=` picks the screen, `?role=` the signed-in person's role. `?dock=1` adds the
- * team console and the chat button, `?companies=2` a second company to switch to.
+ * agent chat button, `?companies=2` a second company to switch to.
  */
 import { createRoot } from "react-dom/client";
 import { useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 
 import { RunDetail } from "@/components/app/agent-runtime/runs";
+import { AgentDock } from "@/components/app/agent-dock";
 import { AgentLockGate, UpgradeProvider, useUpgrade } from "@/components/app/billing/entitlements";
 import { TeamOnPlan } from "@/components/app/billing/team-on-plan";
 import { Comparison, CurrentPlan, IntentDialog } from "@/components/app/settings/billing";
@@ -18,9 +19,7 @@ import { EarlyOfferNote } from "@/components/app/billing/early-offer";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
 import { FreeUpgrade } from "@/components/app/recruiter-start";
 import AgentWorkspace from "@/components/app/agent-workspace/workspace";
-import { AgentOverviewProvider } from "@/components/app/agent-overview";
-import { AgentOperationsHeader } from "@/components/app/agent-profile";
-import { PageHeader as AgentPageHeader } from "@/components/app/shell";
+import { AgentFacts, AgentProfileHeader } from "@/components/app/agent-profile";
 import { AgentSummary } from "@/components/app/screens/agent-controls";
 import { NoDecisions } from "@/components/app/overview/decision-card";
 import { Recovery } from "@/components/app/recovery";
@@ -39,8 +38,7 @@ import { HelpProvider } from "@/components/app/help/context";
 import { CommandPaletteProvider } from "@/components/app/command-palette";
 import { AskButton, ChatPanel } from "@/components/app/chat/panel";
 import { ChatProvider } from "@/components/app/chat/chat-context";
-import { TeamDock } from "@/components/app/team-dock";
-import { AgentChatPanel, AgentChatProvider } from "@/components/app/agent-chat/panel";
+import { AgentChatLauncher, AgentChatPanel, AgentChatProvider } from "@/components/app/agent-chat/panel";
 import { NavOwnerProvider } from "@/components/app/nav-owner";
 import { TutorialHost } from "@/components/app/tutorials/host";
 import { PageHeader } from "@/components/app/layout";
@@ -282,14 +280,14 @@ const controlRow = (agent: string, responsibility: string, levels: { execute: nu
   work: { open: 3, waiting: 1, withPerson: 0 }, next: { title: "Follow up with Priya Shah", dueAt: Date.UTC(2026, 11, 19, 15) }, lastResult: null, playbook: `/app/agents/${agent}/playbook`,
 });
 
-/** The agent-card art in the workspace: an agent's overview band, Agent Controls rows, and an all-clear empty state. */
+/** The agent-card art in the workspace: an agent's profile header, Agent Controls rows, and an all-clear empty state. */
 function AgentArtScreen() {
   return (
     <div className="grid max-w-4xl gap-5">
-      {["sales", "dispatch"].map((agent) => (
-        <AgentOverviewProvider key={agent} header={(page) => <AgentOperationsHeader agent={agent} {...page} />} cards={null}>
-          <AgentPageHeader title={agent === "sales" ? "Sales" : "Dispatch"} lead={agent === "sales" ? "Answers inquiries, prepares quotes and follows up." : "Offers open visits and covers call-outs."} actions={<Button variant="outline" size="sm">Pause {agent === "sales" ? "Sales" : "Dispatch"}</Button>} />
-        </AgentOverviewProvider>
+      {(["sales", "dispatch"] as const).map((agent) => (
+        <AgentProfileHeader key={agent} agent={agent} title={agent === "sales" ? "Sales" : "Dispatch"} lead={agent === "sales" ? "Answers inquiries, prepares quotes and follows up." : "Offers open visits and covers call-outs."} actions={<Button variant="outline" size="sm">Operations</Button>}>
+          <AgentFacts agent={agent} />
+        </AgentProfileHeader>
       ))}
       <ul className="grid gap-3">
         <AgentSummary agent={controlRow("sales", "Answers inquiries, prepares quotes and follows up.", { execute: 2, execute_and_report: 3, propose: 4, off: 0 }) as never} owner busy={false} onTogglePause={() => undefined}><p className="text-sm">Actions</p></AgentSummary>
@@ -432,13 +430,6 @@ const SCREENS: Record<string, () => React.ReactNode> = {
 // Performance is drawn from a New York company's records (tests/fixtures/performanceScreens.json); everything else is in Chicago.
 const company = { companyId: "company_visual" as never, name: "Harbor Clean Co.", timezone: screen === "performance" ? "America/New_York" : "America/Chicago", role, userId: "user_visual" };
 
-/** The team dock as gate.tsx mounts it: the team and the count from the same queries. */
-function LiveTeamDock() {
-  const team = useQuery(api.overview.team, { companyId: company.companyId }) as { departments: never } | undefined;
-  const count = (useQuery(api.overview.decisions, { companyId: company.companyId, asOf: 0 }) as unknown[] | undefined)?.length;
-  return <TeamDock departments={team?.departments} decisionCount={count} />;
-}
-
 /** The shared buttons as the public sites draw them: outside the operator application, so with their gradient. */
 function SiteButtons() {
   return (
@@ -460,7 +451,7 @@ function SiteButtons() {
 (window as Window & { __afterCall?: Record<string, unknown> }).__afterCall = { "bookingExperiences:startTest": () => ({ token: null }) };
 if (screen === "agent-home") window.history.replaceState(null, "", window.location.pathname);
 
-/** The header, the sidebar, the dock and Home read one count, as gate.tsx gives it them. */
+/** The header, the sidebar and Home read one count, as gate.tsx gives it them. */
 function Decisions({ children }: { children: (count: number) => React.ReactNode }) {
   return children(useQuery(api.overview.decisionCount, { companyId: "company_visual" as never }) ?? 0);
 }
@@ -488,7 +479,7 @@ createRoot(document.getElementById("root")!).render(
               decisionCount={decisionCount}
               panel={params.get("dock") ? <><ChatPanel /><AgentChatPanel /></> : undefined}
               assistant={params.get("dock") ? <AskButton /> : undefined}
-              dock={params.get("dock") ? <LiveTeamDock /> : undefined}
+              dock={params.get("dock") ? <AgentDock><AgentChatLauncher /></AgentDock> : undefined}
               sidebar={(close) => (
                 <Sidebar
                   company={company.name}

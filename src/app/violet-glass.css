@@ -262,7 +262,7 @@
     box-shadow: var(--glass-lens-shadow);
   }
 
-  /* Header links and the team console's pill. A border stays, so forced colours still draw an edge. */
+  /* Header links. A border stays, so forced colours still draw an edge. */
   .glass-control {
     border: 1px solid var(--glass-line);
     border-radius: 999px;
@@ -342,15 +342,6 @@
     --orb-second: #b39eff;
   }
 
-  /* The team dock's frame: glass around, a solid reading surface inside. The frame is a rim, so nothing blurs. */
-  .glass-frame {
-    border: 1px solid var(--glass-line);
-    background-color: var(--glass-solid);
-    background-image: linear-gradient(162deg, var(--glass-bloom), transparent 9rem);
-    background-repeat: no-repeat;
-    box-shadow: inset 0 1px 0 var(--glass-rim), var(--overlay-shadow);
-  }
-
   /* Home's greeting: the one feature surface. */
   .glass-hero {
     border: 1px solid var(--glass-line);
@@ -395,7 +386,6 @@
     .glass-nav-solid,
     .glass-hero,
     .glass-lens,
-    .glass-frame,
     :root:has([data-operator]) .glass-portrait,
     :root:has([data-operator]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient) {
       background-image: none;

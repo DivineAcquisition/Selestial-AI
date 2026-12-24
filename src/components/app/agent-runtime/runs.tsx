@@ -134,6 +134,55 @@ export function RunList() {
   );
 }
 
+/**
+ * One agent's runs, newest first, inside its operations page (the Activity view): the full log, each opening its
+ * steps. Owners and Managers; Office is told who sees it.
+ */
+export function AgentRunList({ agent, limit = 50 }: { agent: (typeof AGENT_FILTER)[number]; limit?: number }) {
+  const { companyId, timezone, role } = useCompany();
+  const runs = useQuery(api.agentRuntime.runs, role === "office" ? "skip" : { companyId, agent, limit });
+  return (
+    <section aria-labelledby={`${agent}-runs`} className="grid gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 id={`${agent}-runs`} className="font-heading type-section text-strong">
+            Everything {agentName(agent)} did
+          </h2>
+          <p className="text-sm text-muted-foreground">Every run, step by step, with why it started and what it cost.</p>
+        </div>
+        {role !== "office" ? (
+          <Link href="/app/agents/runs" className="text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
+            All agents&apos; runs
+          </Link>
+        ) : null}
+      </div>
+      {role === "office" ? (
+        <p className="text-sm text-muted-foreground">Owners and Managers see the run log.</p>
+      ) : runs === undefined ? (
+        <Skeleton className="h-40" />
+      ) : runs.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No runs yet. When {agentName(agent)} works, each step shows here as it happens.</p>
+      ) : (
+        <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
+          {runs.map((run) => (
+            <li key={run.runId}>
+              <Link href={`/app/agents/runs/${run.runId}`} className="grid gap-1 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:px-5">
+                <span className="flex flex-wrap items-center gap-2 text-sm">
+                  <RunStatus status={run.status} />
+                  <span className="text-xs text-muted-foreground">
+                    {when(run.createdAt, timezone)} · {startedBy(run.trigger)} · {run.turns} steps · ${run.costDollars.toFixed(2)}
+                  </span>
+                </span>
+                <span className="line-clamp-2 text-sm text-foreground">{run.result ?? run.error ?? run.goal}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 type Step = NonNullable<ReturnType<typeof useRunQuery>>["steps"][number];
 function useRunQuery(companyId: Id<"companies">, runId: Id<"agentRuns">, skip: boolean) {
   return useQuery(api.agentRuntime.run, skip ? "skip" : { companyId, runId });

@@ -25,18 +25,12 @@ const SCREENS = [
   // The greeting with everything in it at once, and the frame's floating parts.
   ["home-crowded", "/app", "home", "name=Maximiliana-Konstantina&connection=down"],
   ["home-dock", "/app", "home", "dock=1&companies=2"],
-  // The team console open, in each state an operator can meet (./app-fixture.ts teamState).
-  ["dock-open", "/app", "home", "dock=1&act=dock"],
-  ...["long", "many", "paused", "all-paused", "clear"].map((state) => [`dock-${state}`, "/app", "home", `dock=1&act=dock&state=${state}`]),
-  ["dock-locked", "/app", "home", "dock=1&act=dock&plan=launch"],
-  ["dock-office", "/app", "home", "dock=1&act=dock&role=office"],
-  ["dock-loading", "/app", "home", "dock=1&state=loading"],
-  ["dock-down", "/app", "home", "dock=1&act=dock-down&connection=down"],
+  // Home with the team in each state an operator can meet (./app-fixture.ts teamState).
+  ...["long", "many", "all-paused", "clear"].map((state) => [`home-${state}`, "/app", "home", `dock=1&state=${state}`]),
   // The command palette, empty and with something typed.
   ["palette", "/app", "home", "dock=1&act=palette"],
   ["palette-typed", "/app", "home", "dock=1&act=palette-typed"],
   ["palette-free", "/app", "home", "dock=1&act=palette-free"],
-  ["dock-news", "/app", "home", "dock=1&act=news"],
   ["approvals", "/app/approvals", "approvals"],
   ["schedule-board", "/app/departments/operations", "schedule-board"],
   ["integrations", "/app/settings/integrations", "integrations"],
@@ -208,19 +202,7 @@ const MEASURE = {
 };
 
 /** What a person does before the picture is taken (`act=` on a screen). */
-const settled = (page, selector) => page.waitForFunction((at) => getComputedStyle(document.querySelector(at)).opacity === "1", selector);
 const ACTS = {
-  dock: async (page) => {
-    await page.click("[data-dock-trigger]");
-    await page.waitForSelector("[data-dock-console]");
-    await settled(page, "[data-dock-console]");
-    await page.waitForTimeout(150);
-  },
-  // The dock waits three seconds before it says the connection is down (as the notice at the top does).
-  "dock-down": async (page) => {
-    await page.clock.runFor(3500);
-    await ACTS.dock(page);
-  },
   week: async (page) => {
     await page.getByRole("tab", { name: "7 days" }).click();
     await page.waitForTimeout(150);
@@ -241,16 +223,6 @@ const ACTS = {
     await page.keyboard.type("find available cleaners tomorrow");
     await page.clock.runFor(400);
     await page.waitForSelector('[data-palette-row="free"]');
-  },
-  news: async (page) => {
-    await page.evaluate(() => {
-      const events = window.__answers["details:activity"];
-      window.__answers["details:activity"] = [{ ...events[2], id: "event_news", at: Date.now(), type: "opportunity.booked", text: "booked Dana Lee’s deep clean for Friday at 1:00 PM." }, ...events];
-      window.__notify();
-    });
-    await page.waitForSelector("[data-dock-news]");
-    await settled(page, "[data-dock-news]");
-    await page.waitForTimeout(150);
   },
 };
 

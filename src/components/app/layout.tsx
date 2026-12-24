@@ -105,7 +105,7 @@ function coveredFromBottom(element: HTMLElement): number {
 
 /**
  * A bar fixed to the bottom of the screen (a phone's booking summary, say). The page keeps room for it
- * under its last row, and the team console rises above it.
+ * under its last row, and the agent chat button rises above it.
  */
 export function useBottomBar(ref: React.RefObject<HTMLElement | null>, active = true) {
   useLayoutVariable("--app-bottom-bar", ref, active);
@@ -113,7 +113,7 @@ export function useBottomBar(ref: React.RefObject<HTMLElement | null>, active = 
 
 /**
  * A bar that sticks to the bottom of the page while there is something to do (a save bar with unsaved
- * changes, a step's footer). It sits in the page's flow, so it needs no extra room; only the team console
+ * changes, a step's footer). It sits in the page's flow, so it needs no extra room; only the agent chat button
  * rises above it so neither covers the other.
  */
 export function useDockLift(ref: React.RefObject<HTMLElement | null>, active = true) {
@@ -123,7 +123,7 @@ export function useDockLift(ref: React.RefObject<HTMLElement | null>, active = t
 /**
  * A bar of actions that sticks to the bottom of the page while it is in use: a form's save area, a
  * review's "Apply" row. It stays in the page's flow, sits on the sticky layer, keeps clear of a phone's
- * home indicator, and lifts the team console above it while `active`.
+ * home indicator, and lifts the agent chat button above it while `active`.
  */
 export function StickyBar({ active = true, className, children, ...rest }: { active?: boolean; className?: string; children: React.ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
   const bar = useRef<HTMLDivElement>(null);

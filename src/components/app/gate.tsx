@@ -29,9 +29,9 @@ import { DetailProvider } from "@/components/app/detail-panel";
 import { useRun } from "@/components/app/form";
 import { missingSetup, NotSetUp } from "@/components/app/not-set-up";
 import { NotificationBell } from "@/components/app/activation/bell";
-import { AgentChatPanel, AgentChatProvider } from "@/components/app/agent-chat/panel";
+import { AgentChatLauncher, AgentChatPanel, AgentChatProvider, useAgentChat } from "@/components/app/agent-chat/panel";
+import { AgentDock } from "@/components/app/agent-dock";
 import { AppShell } from "@/components/app/shell";
-import { TeamDock } from "@/components/app/team-dock";
 import { useRecordAuth } from "@/components/app/providers";
 import { SupportBanner, type SupportSession } from "@/components/app/support/banner";
 import { DocumentNotice } from "@/components/app/document-notice";
@@ -280,6 +280,26 @@ function Onboarding() {
   );
 }
 
+/** The agent chat button in the bottom corner. */
+function Dock() {
+  // The chat panels take the same corner; one floating thing at a time.
+  const { panelOpen } = useChat();
+  const agentChat = useAgentChat();
+  const covered = panelOpen || agentChat.open;
+  // The button leaves while chat is open, so what opened chat may be gone when it closes: the focus comes back here.
+  const chatWasOpen = useRef(agentChat.open);
+  useEffect(() => {
+    if (chatWasOpen.current && !covered && (document.activeElement === document.body || !document.activeElement)) document.querySelector<HTMLElement>("[data-agent-chat-launcher]")?.focus();
+    chatWasOpen.current = agentChat.open;
+  }, [agentChat.open, covered]);
+  if (covered) return null;
+  return (
+    <AgentDock>
+      <AgentChatLauncher />
+    </AgentDock>
+  );
+}
+
 /** The sidebar with the live record behind its badges. */
 function LiveSidebar({ businesses, onSwitch, onNavigate }: { businesses: BusinessOption[]; onSwitch: (companyId: string) => void; onNavigate?: () => void }) {
   const { companyId, name, role } = useCompany();
@@ -325,7 +345,6 @@ function TeamTwoStepRequired() {
 function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflowPowers, support, children }: WorkspaceProps) {
   const company = useQuery(api.companies.get, { companyId });
   const count = useQuery(api.overview.decisionCount, { companyId });
-  const team = useQuery(api.overview.team, { companyId });
   const setup = useQuery(api.setup.state, { companyId });
   const router = useRouter();
   const pathname = usePathname();
@@ -427,7 +446,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
                   </>
                 )
               }
-              dock={<TeamDock departments={team?.departments} decisionCount={count} quiet={presenting && recording} />}
+              dock={<Dock />}
             >
               {children}
             </AppShell>

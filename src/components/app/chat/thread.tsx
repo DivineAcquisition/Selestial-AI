@@ -797,7 +797,7 @@ export function ChatThread({ conversationId, compact, onStarted, autoFocus }: { 
 }
 
 /**
- * The composer, stuck to the bottom of the conversation. On the full Chat page the team console rises
+ * The composer, stuck to the bottom of the conversation. On the full Chat page the agent chat button rises
  * above it, so it never covers the send button. In the side panel the console is closed anyway.
  */
 function StickyComposer({ compact, children }: { compact?: boolean; children: React.ReactNode }) {

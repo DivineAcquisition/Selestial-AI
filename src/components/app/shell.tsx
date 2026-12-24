@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { PaletteButton } from "@/components/app/command-palette";
-import { AgentOverviewCards, useAgentHeader } from "@/components/app/agent-overview";
+import { AgentOverviewBand, AgentOverviewCards } from "@/components/app/agent-overview";
 import { Hand, Menu, PanelLeftIcon, ScheduleIcon } from "@/components/icons";
 import { PageHeader as SharedPageHeader, useLayoutVariable } from "@/components/app/layout";
 import { useSidebarCollapse } from "@/components/app/sidebar-state";
@@ -37,7 +37,7 @@ export function AppShell({
   sidebar: (onNavigate?: () => void) => React.ReactNode;
   userSlot?: React.ReactNode;
   banner?: React.ReactNode;
-  /** The team console, floating over every page. */
+  /** The agent chat button, floating over every page. */
   dock?: React.ReactNode;
   /** "Ask Selestial" in the header. */
   assistant?: React.ReactNode;
@@ -125,13 +125,13 @@ export function AppShell({
           <div data-rec="banner">{banner}</div>
         </div>
         {/*
-          The bottom keeps room for the team console, and for a bar fixed to the bottom when a page has one.
+          The bottom keeps room for the agent chat button, and for a bar fixed to the bottom when a page has one.
           The page is a size container (@container/main): a layout chooses its columns from the room left
           after the sidebar and any open panel, not from the width of the screen.
         */}
         <main className="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 has-data-[page=full]:max-w-none px-app-gutter pt-5 pb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] sm:pt-6">{children}</main>
       </div>
-      {/* A page that fills the screen (the workflow editor) has its own bar at the foot, where the team console would sit. */}
+      {/* A page that fills the screen (the workflow editor) has its own bar at the foot, where the agent chat button would sit. */}
       <div data-rec="dock" className="contents in-[:has([data-page=full])]:hidden">{dock}</div>
       {panel}
     </div>
@@ -148,11 +148,11 @@ const HEADER_LINK =
 
 /** A page's title, purpose and actions. The shared header (layout.tsx) with the space every page puts under it. */
 export function PageHeader({ title, lead, actions, eyebrow, crumbs }: { title: string; lead?: string; actions?: React.ReactNode; eyebrow?: React.ReactNode; crumbs?: readonly { label: string; href?: string | null }[] }) {
-  const agentHeader = useAgentHeader();
   return (
     <>
       <ReturnBanner />
-      {agentHeader ? <div className="mb-5">{agentHeader({ title, lead, actions })}</div> : <SharedPageHeader title={title} lead={lead} actions={actions} eyebrow={eyebrow} crumbs={crumbs} className="mb-5" />}
+      <AgentOverviewBand />
+      <SharedPageHeader title={title} lead={lead} actions={actions} eyebrow={eyebrow} crumbs={crumbs} className="mb-5" />
       <AgentOverviewCards />
     </>
   );

@@ -240,7 +240,7 @@ export function TextingFrame() {
         </aside>
       </div>
 
-      {/* The step's actions stay in reach at the bottom; the team console rises above them instead of covering Continue. */}
+      {/* The step's actions stay in reach at the bottom; the agent chat button rises above them instead of covering Continue. */}
       <footer ref={footer} className="sticky bottom-0 z-sticky -mx-app-gutter -mb-(--app-dock-clearance) border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="flex flex-wrap items-center gap-2 px-app-gutter py-3">
           {previous ? (

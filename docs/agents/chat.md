@@ -6,9 +6,8 @@ assistant: there, nobody picks an agent first. Agent chat is for when you know w
 
 ## Where it is
 
-- **The orb beside the team dock**, on every page. It opens a floating panel on the agent whose pages you are on,
+- **The orb in the bottom corner**, on every page. It opens a floating panel on the agent whose pages you are on,
   or the last one you talked to. A dot on the orb means an agent posted something you haven't read.
-- **"Chat" on each agent in the team dock.**
 - **`/app/agents/chat`**, full screen: every agent on the left, with what it is doing and its recent chats.
 
 Owners and Managers can chat. A member whose areas leave out an agent's work (for example Recruiting) doesn't see

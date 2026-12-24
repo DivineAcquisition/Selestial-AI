@@ -15,11 +15,14 @@ import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { byMember } from "./lib/events";
 import { capabilityOf } from "./lib/controls/capabilities";
+import { modeOf, modePlan, MODE_WORDS, type AgentMode, type ModeAction, type ModeChange, type ModeKept } from "./lib/controls/agentModes";
 import { applyPolicy, LEVEL_WORDS, policyOf, refusal, revisionOf, STALE } from "./lib/controls/policy";
 import { approversFor, effective, factsFor, OWNER_DECIDES } from "./lib/controls/readiness";
 import { approverValidator, type PermissionSnapshot, type PolicySnapshot } from "./lib/controls/schema";
 import { ACTIONS, actionDef, levelValidator, PERSON_ONLY, rank, type ActionDef, type Level } from "./lib/permissionCatalog";
+import { AGENT_PROFILES } from "./lib/departments";
 import { roleOf } from "./lib/roles";
+import type { Agent } from "./lib/statuses";
 import { cents } from "./lib/text";
 
 /** Admin area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
@@ -398,5 +401,70 @@ export const restore = ownerMutation({
     const plan = await restorePlan(ctx, ctx.company, args.revision);
     const result = await applyPolicy(ctx, ctx.company, { kind: "restore", summary: `Restored the settings from before revision ${args.revision}`, permissions: plan.next, expectedRevision: args.expectedRevision, by: ctx.member._id, actor: byMember(ctx) });
     return { changed: result.actions.length, refused: plan.refused.length, revision: result.revision };
+  },
+});
+
+// ── One agent's mode ────────────────────────────────────────────────────────────────────────────
+
+const agentModeValidator = v.union(v.literal("ask_first"), v.literal("act_and_notify"), v.literal("automatic"));
+
+/** One agent's actions as the mode functions read them, from the policy and what the code can do. */
+function modeActions(policy: PolicySnapshot, agent: string): (ModeAction & { def: ActionDef; snap: PermissionSnapshot })[] {
+  return ACTIONS.filter((def) => def.agent === agent).map((def) => {
+    const snap = snapshotFor(policy, def.key);
+    return { key: def.key, label: def.label, level: snap.level, ceiling: def.ceiling, money: def.money, implemented: capabilityOf(def.key).implemented, def, snap };
+  });
+}
+
+/** The mode's plan, checked against each action's own rules (a raise the rules refuse is kept, with the reason). */
+function agentModePlan(policy: PolicySnapshot, agent: string, mode: AgentMode, now: number) {
+  const actions = modeActions(policy, agent);
+  const plan = modePlan(mode, actions);
+  const changes: ModeChange[] = [];
+  const kept: ModeKept[] = [...plan.kept];
+  const next: PermissionSnapshot[] = [];
+  for (const change of plan.changes) {
+    const row = actions.find((a) => a.key === change.action)!;
+    const snapshot: PermissionSnapshot = { ...row.snap, level: change.to };
+    if (rank(change.to) <= rank("propose")) delete snapshot.until;
+    // Every change is checked by the rules a single change is checked by, so the plan never writes what they refuse.
+    const refused = refusal(row.def, snapshot, now);
+    if (refused) {
+      kept.push({ action: change.action, label: change.label, level: change.from, why: refused });
+      continue;
+    }
+    changes.push(change);
+    next.push(snapshot);
+  }
+  return { current: modeOf(actions), changes, kept, next };
+}
+
+/**
+ * What choosing a mode for one agent would change, before anything is written: each action's level from and to,
+ * which become automatic, and which are left as they are and why. Applying it is `applyAgentPreset` with the
+ * revision returned here; a change made meanwhile makes that refuse rather than overwrite.
+ */
+export const agentPresetPreview = ownerQuery({
+  args: { agent: v.string(), preset: agentModeValidator },
+  handler: async (ctx, args) => {
+    if (!ACTIONS.some((def) => def.agent === args.agent)) throw userError("That agent has no actions to set.");
+    const policy = await policyOf(ctx, ctx.company);
+    const plan = agentModePlan(policy, args.agent, args.preset, Date.now());
+    return { revision: revisionOf(ctx.company), current: plan.current, changes: plan.changes, kept: plan.kept, unchanged: "Approvals already waiting stay waiting. Money limits, who decides, pauses, other agents and what always needs a person are not changed." };
+  },
+});
+
+/** Applies one agent's mode as one recorded change, all or nothing, against the revision its preview showed. */
+export const applyAgentPreset = ownerMutation({
+  args: { agent: v.string(), preset: agentModeValidator, expectedRevision: v.number() },
+  handler: async (ctx, args) => {
+    if (args.expectedRevision !== revisionOf(ctx.company)) throw userError(STALE);
+    if (!ACTIONS.some((def) => def.agent === args.agent)) throw userError("That agent has no actions to set.");
+    const policy = await policyOf(ctx, ctx.company);
+    const plan = agentModePlan(policy, args.agent, args.preset, Date.now());
+    if (!plan.next.length) return { changed: 0, revision: revisionOf(ctx.company) };
+    const name = AGENT_PROFILES[args.agent as Agent]?.name ?? args.agent;
+    const result = await applyPolicy(ctx, ctx.company, { kind: "preset", summary: `${name}: ${MODE_WORDS[args.preset].label}`, permissions: plan.next, expectedRevision: args.expectedRevision, by: ctx.member._id, actor: byMember(ctx) });
+    return { changed: result.actions.length, revision: result.revision };
   },
 });

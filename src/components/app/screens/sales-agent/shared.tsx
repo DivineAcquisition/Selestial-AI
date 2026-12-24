@@ -5,13 +5,13 @@
  * Sales prepared and on what evidence, what a quote says, what a booking still needs. Nothing here
  * animates unless a run is really in progress, and nothing shows a prompt, an id or a model's reasoning.
  */
+import { OperationsBriefing } from "@/components/app/agent-operations/briefing";
 import { StatusPill, VARIANT_TONE } from "@/components/app/agentic/status";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 
-import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { AlertTriangle, ArrowUpRight, CheckCircle2, CircleDashed, Clock, Hand, Loader2, Mail, MessageSquareText, MinusCircle, NotebookPenIcon, XCircle } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -177,47 +177,20 @@ export function OpportunityCard({ card, now, onOpen, timezone, dense }: { card: 
 
 // ── The Sales status header ─────────────────────────────────────────────────────────────────────────
 
-const STATE_WORDS: Record<Overview["state"], string> = { paused: "Paused", working: "Working", needs_you: "Waiting on you", waiting: "Waiting on customers", clear: "Up to date" };
+export const STATE_WORDS: Record<Overview["state"], string> = { paused: "Paused", working: "Working", needs_you: "Waiting on you", waiting: "Waiting on customers", clear: "Up to date" };
 
 export function SalesStatusHeader({ overview, readiness, briefing, next, action }: { overview: Overview; readiness: ReadinessRow[] | undefined; briefing: string[]; next: string; action?: React.ReactNode }) {
   const busy = overview.state === "working";
+  // No avatar or status badge here: both are in the page header (agent-operations/layout.tsx).
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-border bg-card">
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_14%,transparent),transparent_70%)]" />
-      <div className="relative flex items-start gap-3 p-4 sm:gap-4 sm:p-5">
-        <AgentAvatar agent="sales" size="md" />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={overview.paused ? "warning" : overview.state === "needs_you" ? "warning" : "success"} size="sm">
-              {STATE_WORDS[overview.state]}
-            </Badge>
-            {(readiness ?? []).map((row) => (
-              <Badge key={row.key} variant={row.ok ? "outline" : "warning"} size="sm" title={row.detail}>
-                <span aria-hidden className={cn("size-1.5 rounded-full", row.ok ? "bg-success" : "bg-warning")} />
-                {row.label}
-                {row.ok ? "" : ": not ready"}
-              </Badge>
-            ))}
-          </div>
-          <p className="mt-3 flex items-center gap-2 text-sm">
-            {busy ? <Loader2 className="size-4 animate-spin text-brand-300 motion-reduce:animate-none" aria-hidden /> : <span aria-hidden className={cn("size-2 rounded-full", overview.paused ? "bg-warning" : "bg-success")} />}
-            <span className={cn(busy ? "agent-shimmer font-medium text-strong" : "text-muted-foreground")}>
-              {overview.paused ? "Paused. Nothing is read or sent until Sales is resumed." : busy ? `Working on ${plural(overview.working, "opportunity", "opportunities")} right now` : overview.counts.open === 0 ? "No open opportunities. Sales starts when an inquiry arrives." : `Watching ${plural(overview.counts.open, "open opportunity", "open opportunities")}`}
-            </span>
-          </p>
-          <div className="mt-3 grid gap-1 text-sm leading-relaxed text-strong">
-            {briefing.map((text) => (
-              <p key={text}>{text}</p>
-            ))}
-          </div>
-          <div className="mt-4 rounded-xl border border-brand-500/30 bg-brand-500/5 px-3 py-2.5">
-            <p className={eyebrow}>Next</p>
-            <p className="mt-1 text-sm font-medium text-strong">{next}</p>
-            {action ? <div className="mt-2 flex flex-wrap gap-2">{action}</div> : null}
-          </div>
-        </div>
-      </div>
-    </section>
+    <OperationsBriefing lines={briefing} next={next} action={action} chips={(readiness ?? []).map((row) => ({ key: row.key, label: row.ok ? row.label : `${row.label}: not ready`, ok: row.ok, detail: row.detail }))}>
+      <p className="flex items-center gap-2 text-sm">
+        {busy ? <Loader2 className="size-4 animate-spin text-brand-300 motion-reduce:animate-none" aria-hidden /> : <span aria-hidden className={cn("size-2 rounded-full", overview.paused ? "bg-warning" : "bg-success")} />}
+        <span className={cn(busy ? "agent-shimmer font-medium text-strong" : "text-muted-foreground")}>
+          {overview.paused ? "Paused. Nothing is read or sent until Sales is resumed." : busy ? `Working on ${plural(overview.working, "opportunity", "opportunities")} right now` : overview.counts.open === 0 ? "No open opportunities. Sales starts when an inquiry arrives." : `Watching ${plural(overview.counts.open, "open opportunity", "open opportunities")}`}
+        </span>
+      </p>
+    </OperationsBriefing>
   );
 }
 

@@ -9,9 +9,7 @@ How the operator app shows which agent is responsible, what truly happened, and 
 - Approved is not done. A decision's result follows the server's own answer (`carriedOut` in `convex/approvals.ts`):
   done, authorized and still to happen, or approved and not carried out.
 - An offer is not an acceptance. Staffing says places needed, accepted, offered and still open, separately.
-- News is something the company's own activity recorded while the person was here, said once. What was already there, what
-  happened while the connection was down, and older lines loaded later are never announced.
-- Nothing decides from the dock, a notice or search. They open the record.
+- Nothing decides from search. It opens the page or the record.
 
 ## Routes, data and coverage
 
@@ -20,9 +18,8 @@ what a person does there. Neither is the real app with a signed-in company: see 
 
 | Where | Real source | Rendered | Driven |
 |---|---|---|---|
-| Team dock, every page (`team-dock.tsx`, `agent-dock.tsx`, `agent-news.ts`) | `overview.team`, `overview.decisionCount`, `overview.decisions`, `details.activity`, `billing.entitlements` | yes | `workforce.mjs`, unit |
 | Home: decisions and what came of them (`decision-result.tsx`) | `approvals.decide`, `overview.*` | yes | `workforce.mjs`, unit |
-| Agent profile header (`agent-profile.tsx`) | `overview.team`, `overview.decisions`, `agentOutcomes.recent` (Owners and Managers) | yes | unit |
+| Agent home header (`agent-profile.tsx`) | `overview.team`, `overview.decisions`, `agentOutcomes.recent` (Owners and Managers) | yes | unit |
 | Run timeline (`agent-runtime/runs.tsx`) | `agentRuntime.run`, `runs` | yes | `app.mjs live`, unit |
 | Search and go to (`command-palette.tsx`, `lib/app/palette.ts`) | navigation access, `clients.find` | yes | `workforce.mjs`, unit |
 | Dispatch board and schedule (`dispatch/shared.tsx`) | `dispatchViews.board`, `dispatchViews.schedule` | yes | unit |
@@ -37,8 +34,8 @@ what a person does there. Neither is the real app with a signed-in company: see 
 | Piece | Use it for |
 |---|---|
 | `AgentAvatar` (`agent.tsx`) | An agent's face. `xs`/`sm` is flat, `md`/`lg` has a rim, `xl` is the glass portrait. |
-| `AgentStateChip`, `STATE` | An agent's state in words |
-| `AgentProfileHeader`, `AgentFacts` | The top of an agent's page |
+| `STATE` | An agent's state in words |
+| `AgentProfileHeader`, `AgentFacts` | The top of an agent's home. Its Overview, Activity, Performance and Controls views have their own header (`agent-operations/layout.tsx`). |
 | `RecordHeader`, `RecordFacts` | The top of a client's or a cleaner's page |
 | `DecisionResults` | What came of a decision, after its card has left |
 | `StaffingStrip`, `Staffing` | Places needed, accepted, offered, open |
@@ -54,19 +51,22 @@ Contracts the backend doesn't have. Each surface shows the nearest true thing in
 
 | Missing | What the screen does |
 |---|---|
-| A preference for notices inside the app (only email and text have categories) | The dock's news follows no preference; it is quiet by its own rules |
+| A preference for notices inside the app (only email and text have categories) | Nothing pops up; the header count and Approvals carry it |
 | An authorized search across cleaners | Search finds clients and pages, and links to the Cleaners filter |
 | A record on `agentOutcomes.recent` | "Latest result" has no link |
 | Work counted by hour of the week | No heatmap in Performance |
-| An event linking a call-out to its later outcome | The dock and Home show each event as its own; nothing joins them into one story |
+| An event linking a call-out to its later outcome | Home shows each event as its own; nothing joins them into one story |
 
 Not checked: the real Next.js app signed in to a company, a screen reader, a physical phone.
+
+A "Your team" console in the corner of every page was removed on December 24, 2026 (`e0f1094`). What needs a person is in
+Home, Approvals and the header count; the corner keeps the agent chat button alone.
 
 ## Checks
 
 ```
 node tests/visual/workforce.mjs [dir]          the journey, failures, search, touch, reduced motion, materials
-node tests/visual/app.mjs <dir> home-dock …    pictures (VISUAL_SCALE=2 for people)
+node tests/visual/app.mjs <dir> home approvals …    pictures (VISUAL_SCALE=2 for people)
 node tests/interaction/run.mjs [dir]           Playbooks, workflows, checkout, recovery
 ```
 

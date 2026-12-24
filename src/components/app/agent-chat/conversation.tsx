@@ -53,12 +53,16 @@ type WorkspaceComposer = {
   draftKey: string;
 };
 
-function Composer({ workspace, agent, name, disabled, busy, working, onSend, onStop, context, autoFocus, canDeep, initialText }: { workspace?: WorkspaceComposer; agent: Agent; name: string; disabled: string | null; busy: boolean; working: boolean; onSend: (text: string, images: string[], withPage: boolean, deep: boolean) => Promise<boolean>; canDeep: boolean; onStop: () => void; context: { path: string; label?: string } | null; autoFocus?: boolean; initialText?: string }) {
+/** Where unsent words are kept, by agent and conversation (agent-chat/panel.tsx), so they survive a change of view. */
+export type DraftStore = { drafts: Map<string, string>; draftKey: string };
+
+function Composer({ workspace, draftStore, agent, name, disabled, busy, working, onSend, onStop, context, autoFocus, canDeep, initialText }: { workspace?: WorkspaceComposer; draftStore?: DraftStore; agent: Agent; name: string; disabled: string | null; busy: boolean; working: boolean; onSend: (text: string, images: string[], withPage: boolean, deep: boolean) => Promise<boolean>; canDeep: boolean; onStop: () => void; context: { path: string; label?: string } | null; autoFocus?: boolean; initialText?: string }) {
   const { companyId } = useCompany();
   const uploadUrl = useMutation(api.agentChat.uploadUrl);
   const register = useMutation(api.agentChat.registerUpload);
   // Text another screen left for the person to read, edit and send themselves (Today's objective starters). Never sent for them.
-  const [text, setText] = useState(() => workspace?.drafts.get(workspace.draftKey) ?? initialText ?? "");
+  const store: DraftStore | undefined = workspace ?? draftStore;
+  const [text, setText] = useState(() => store?.drafts.get(store.draftKey) ?? initialText ?? "");
   const [seen, setSeen] = useState<WorkspaceComposer["seed"]>();
   if (workspace?.seed && workspace.seed !== seen) {
     setSeen(workspace.seed);
@@ -74,10 +78,10 @@ function Composer({ workspace, agent, name, disabled, busy, working, onSend, onS
     if (autoFocus || seen) area.current?.focus();
   }, [autoFocus, agent, seen]);
   useEffect(() => {
-    if (!workspace) return;
-    if (text) workspace.drafts.set(workspace.draftKey, text);
-    else workspace.drafts.delete(workspace.draftKey);
-  }, [text, workspace]);
+    if (!store) return;
+    if (text) store.drafts.set(store.draftKey, text);
+    else store.drafts.delete(store.draftKey);
+  }, [text, store]);
   useEffect(() => {
     const node = area.current;
     if (!node) return;
@@ -114,7 +118,7 @@ function Composer({ workspace, agent, name, disabled, busy, working, onSend, onS
     if (!canSend) return;
     const sent = await onSend(text, ready, withPage, canDeep && deep && !working);
     if (sent) {
-      if (workspace?.drafts.get(workspace.draftKey) === text) workspace.drafts.delete(workspace.draftKey);
+      if (store?.drafts.get(store.draftKey) === text) store.drafts.delete(store.draftKey);
       setText(current => current === text ? "" : current);
       setDeep(false);
       for (const p of pictures) if (p.preview) URL.revokeObjectURL(p.preview);
@@ -284,7 +288,7 @@ function Welcome({ agent, name, about, onPick, why }: { agent: Agent; name: stri
  * A conversation with one agent: its turns (each a run, with steps, cards and approvals) and the composer.
  * `threadId` null starts a new chat on the first message; a feed thread is read here and answered in a new chat.
  */
-export function Conversation({ workspace, agent, name, threadId, onThread, context, about, why, compact, draft }: { workspace?: WorkspaceComposer; agent: Agent; name: string; threadId: Id<"agentThreads"> | null; onThread: (id: Id<"agentThreads">) => void; context: { path: string; label?: string } | null; about: string | null; why: string | null; compact?: boolean; draft?: string }) {
+export function Conversation({ workspace, draftStore, agent, name, threadId, onThread, context, about, why, compact, draft }: { workspace?: WorkspaceComposer; draftStore?: DraftStore; agent: Agent; name: string; threadId: Id<"agentThreads"> | null; onThread: (id: Id<"agentThreads">) => void; context: { path: string; label?: string } | null; about: string | null; why: string | null; compact?: boolean; draft?: string }) {
   const quietly = useQuietly();
   const { companyId, role } = useCompany();
   const view = useQuery(api.agentChat.thread, threadId ? { companyId, threadId, agent } : "skip");
@@ -381,7 +385,7 @@ export function Conversation({ workspace, agent, name, threadId, onThread, conte
               </p>
             ) : null}
             {waiting && !feed ? <p className="mb-2 text-center text-xs text-warning-foreground">Waiting on your decision above.</p> : null}
-            <Composer workspace={workspace} agent={agent} name={name} disabled={unavailable ? "Not available right now" : null} busy={busy} working={working} onSend={onSend} onStop={() => threadId && void stop({ companyId, threadId })} context={context} autoFocus={!workspace} canDeep={role === "owner" && !feed} initialText={draft} />
+            <Composer workspace={workspace} draftStore={draftStore} agent={agent} name={name} disabled={unavailable ? "Not available right now" : null} busy={busy} working={working} onSend={onSend} onStop={() => threadId && void stop({ companyId, threadId })} context={context} autoFocus={!workspace} canDeep={role === "owner" && !feed} initialText={draft} />
             <p hidden={workspace?.resting} className="mt-1.5 text-center text-2xs text-muted-foreground">Agents act within the levels you set in Permissions. Anything that needs you waits for your approval.</p>
           </div>
         </div>

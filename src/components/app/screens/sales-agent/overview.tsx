@@ -6,19 +6,16 @@
  * counted from the records and says what it counts. Quoted value, booked value and money received are
  * three different numbers and are never added together or called revenue.
  */
-import { useMutation, useQuery } from "convex/react";
-import { AskAbout } from "@/components/app/agentic/ask";
+import { AgentOperations } from "@/components/app/agent-operations/layout";
+import { useQuery } from "convex/react";
 import Link from "next/link";
 
 import { ShowMore } from "@/components/app/agentic/more";
 import { EmptyState } from "@/components/app/agentic/empty";
 import { AskList, OverviewPart, WEEK_MS } from "@/components/app/agentic/overview-parts";
 import { useCompany } from "@/components/app/company";
-import { FormError, useRun } from "@/components/app/form";
-import { PageHeader, Panel } from "@/components/app/shell";
-import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
+import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { PauseCircleIcon, Play } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -29,7 +26,7 @@ import { api } from "../../../../../convex/_generated/api";
 import { useRecordLink } from "@/components/app/agentic/record-split";
 import { NewInquiryButton } from "./new-inquiry";
 import { ReviewQueue } from "./review";
-import { ActionCard, LOST_WORDS, OpportunityCard, plural, ReadinessPanel, SALES_PATH, SalesStatusHeader, Stat, type Overview } from "./shared";
+import { ActionCard, LOST_WORDS, OpportunityCard, plural, ReadinessPanel, SALES_PATH, SalesStatusHeader, Stat, STATE_WORDS, type Overview } from "./shared";
 
 const LEAD = "Turns inquiries into confirmed bookings.";
 
@@ -113,26 +110,22 @@ function Measures({ measures }: { measures: Overview["measures"] }) {
 }
 
 export function SalesOverviewScreen() {
-  const { companyId, timezone, role } = useCompany();
+  const { companyId, timezone } = useCompany();
   const now = useNow();
   // An opportunity opens at its own address, beside the Pipeline board.
   const open = useRecordLink("opportunity");
   const overview = useQuery(api.salesInquiries.overview, now ? { companyId, asOf: now } : "skip");
   const readiness = useQuery(api.salesInquiries.readiness, { companyId });
-  const pauseAgent = useMutation(api.companies.pauseAgent);
-  const resumeAgent = useMutation(api.companies.resumeAgent);
-  const { busy, error, run } = useRun();
 
   if (!overview) {
     return (
-      <>
-        <PageHeader title="Sales" lead={LEAD} />
+      <AgentOperations agent="sales" name={"Sales"} lead={LEAD} overview={
         <div className="grid gap-5" aria-busy="true" aria-label="Loading Sales">
           <Skeleton className="h-56 rounded-2xl" />
           <Skeleton className="h-28 rounded-2xl" />
           <Skeleton className="h-64 rounded-2xl" />
         </div>
-      </>
+      } />
     );
   }
 
@@ -163,26 +156,17 @@ export function SalesOverviewScreen() {
             : "Nothing is waiting on you. Sales is waiting on customers or on a reminder’s time.";
 
   return (
-    <>
-      <PageHeader
-        title="Sales"
-        lead={LEAD}
-        actions={
-          <>
-            {role === "owner" ? (
-              <Button variant="outline" size="sm" loading={busy} onClick={() => void run(() => (overview.paused ? resumeAgent : pauseAgent)({ companyId, agent: "sales" }))}>
-                {overview.paused ? <Play aria-hidden /> : <PauseCircleIcon aria-hidden />}
-                {overview.paused ? "Resume Sales" : "Pause Sales"}
-              </Button>
-            ) : null}
-            <ViewWorkflows agent="sales" />
-            <AskAbout prompt="Which open sales opportunities are waiting on me, and what is the next step on each?" />
-            <NewInquiryButton onCreated={open} />
-          </>
-        }
-      />
-      <FormError message={error} />
-
+    <AgentOperations
+      agent="sales"
+      name={"Sales"}
+      lead={LEAD}
+      status={{ label: STATE_WORDS[overview.state], tone: overview.paused || overview.state === "needs_you" ? "attention" : overview.state === "working" ? "working" : "done" }}
+      paused={overview.paused}
+      // Its own setup panel below says what stops it, so the shared setup line would repeat it.
+      readiness={false}
+      primary={<NewInquiryButton onCreated={open} />}
+      overview={
+      <>
       <div className="grid gap-5">
         <SalesStatusHeader
           overview={overview}
@@ -289,6 +273,8 @@ export function SalesOverviewScreen() {
 
         <Measures measures={overview.measures} />
       </div>
-    </>
+      </>
+      }
+    />
   );
 }

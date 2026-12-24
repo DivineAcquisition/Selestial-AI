@@ -3,11 +3,12 @@
 import { useQuery } from "convex/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { useChat } from "@/components/app/chat/chat-context";
 import { useCompany } from "@/components/app/company";
-import { ArrowUpRight, ChevronDown, Plus, X } from "@/components/icons";
+import { useLayoutVariable } from "@/components/app/layout";
+import { ArrowLeft, ArrowUpRight, ChevronDown, Plus, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -22,10 +23,24 @@ type AgentChat = {
   support: boolean;
   embedded: Embedded | null;
   register: (value: Embedded | null) => void;
+  /**
+   * Unsent words, by agent and conversation ("sales:<thread>" or "sales:new"). The provider is keyed by the signed-in
+   * user and company (gate.tsx), so a draft never follows a person to another company and is gone after sign-out.
+   * Never written to the address or to storage.
+   */
   drafts: Map<string, string>;
- open: boolean; target: Target; openChat: (agent?: Agent | null, threadId?: Id<"agentThreads"> | null) => void; close: () => void; setThread: (threadId: Id<"agentThreads"> | null) => void };
+  /** The conversation last open with each agent, wherever it was open (briefing or panel), so Ask returns to it. */
+  lastThread: (agent: Agent) => Id<"agentThreads"> | null;
+  rememberThread: (agent: Agent, threadId: Id<"agentThreads"> | null) => void;
+  open: boolean;
+  target: Target;
+  /** No thread given: the agent's last conversation. `null`: a new one. */
+  openChat: (agent?: Agent | null, threadId?: Id<"agentThreads"> | null) => void;
+  close: () => void;
+  setThread: (threadId: Id<"agentThreads"> | null) => void;
+};
 
-const Context = createContext<AgentChat>({ support: false, drafts: new Map(), embedded: null, register: () => undefined, open: false, target: { agent: null, threadId: null }, openChat: () => undefined, close: () => undefined, setThread: () => undefined });
+const Context = createContext<AgentChat>({ support: false, drafts: new Map(), lastThread: () => null, rememberThread: () => undefined, embedded: null, register: () => undefined, open: false, target: { agent: null, threadId: null }, openChat: () => undefined, close: () => undefined, setThread: () => undefined });
 
 export function useAgentChat(): AgentChat {
   return useContext(Context);
@@ -57,6 +72,9 @@ const LAST = "selestial.agent-chat.last";
 export function AgentChatProvider({ children, support = false }: { children: React.ReactNode; support?: boolean }) {
   const [embedded, register] = useState<Embedded | null>(null);
   const [drafts] = useState(() => new Map<string, string>());
+  const threads = useRef(new Map<Agent, Id<"agentThreads"> | null>());
+  const lastThread = useCallback((agent: Agent) => threads.current.get(agent) ?? null, []);
+  const rememberThread = useCallback((agent: Agent, threadId: Id<"agentThreads"> | null) => void threads.current.set(agent, threadId), []);
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<Target>({ agent: null, threadId: null });
   const { panelOpen, closePanel } = useChat();
@@ -72,20 +90,36 @@ export function AgentChatProvider({ children, support = false }: { children: Rea
       embedded.focus(threadId);
       return;
     }
-    setTarget((current) => ({ agent: agent ?? current.agent, threadId: threadId === undefined ? (agent && agent !== current.agent ? null : current.threadId) : threadId }));
+    setTarget((current) => {
+      const next = agent ?? current.agent;
+      // Opening an agent without naming a conversation returns to the one last open with it, never a silent new thread.
+      const thread = threadId !== undefined ? threadId : next && next !== current.agent ? (threads.current.get(next) ?? null) : current.threadId;
+      if (next) threads.current.set(next, thread);
+      return { agent: next, threadId: thread };
+    });
     setOpen(true);
     if (panelOpen) closePanel();
   }, [panelOpen, closePanel, embedded]);
   const close = useCallback(() => setOpen(false), []);
-  const setThread = useCallback((threadId: Id<"agentThreads"> | null) => setTarget((current) => ({ ...current, threadId })), []);
+  const setThread = useCallback(
+    (threadId: Id<"agentThreads"> | null) =>
+      setTarget((current) => {
+        if (current.agent) threads.current.set(current.agent, threadId);
+        return { ...current, threadId };
+      }),
+    [],
+  );
   useEffect(() => {
     if (target.agent) window.localStorage.setItem(LAST, target.agent);
   }, [target.agent]);
-  const value = useMemo(() => ({ support, embedded, register, drafts, open, target, openChat, close, setThread }), [support, embedded, drafts, open, target, openChat, close, setThread]);
+  const value = useMemo(() => ({ support, embedded, register, drafts, lastThread, rememberThread, open, target, openChat, close, setThread }), [support, embedded, drafts, lastThread, rememberThread, open, target, openChat, close, setThread]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
-/** The round button beside the team dock: the way into agent chat from any page. A dot when an agent spoke first. */
+/**
+ * The round button in the bottom corner: the way into agent chat from any page. It opens the agent whose page this is,
+ * else the last one talked to, else the first available. A dot when an agent spoke first.
+ */
 export function AgentChatLauncher() {
   const { companyId, role } = useCompany();
   const { openChat, embedded } = useAgentChat();
@@ -94,11 +128,14 @@ export function AgentChatLauncher() {
   const agents = useQuery(api.agentChat.agents, role && !embedded ? { companyId } : "skip");
   if (!role || embedded) return null;
   const here = agentForPath(pathname ?? "");
-  const remembered = typeof window === "undefined" ? null : (window.localStorage.getItem(LAST) as Agent | null);
+  const launch = () => {
+    const remembered = typeof window === "undefined" ? null : (window.localStorage.getItem(LAST) as Agent | null);
+    openChat(here ?? remembered ?? agents?.find((a) => a.available)?.agent ?? "sales");
+  };
   return (
     <button
       type="button"
-      onClick={() => openChat(here ?? remembered ?? agents?.find((a) => a.available)?.agent ?? "sales")}
+      onClick={launch}
       aria-label={unread ? `Talk to your agents, ${unread} new` : "Talk to your agents"}
       title="Talk to your agents"
       data-agent-chat-launcher
@@ -186,40 +223,70 @@ function ThreadMenu({ agent, threadId, feedId, onPick }: { agent: Agent; threadI
   );
 }
 
-/** The floating agent chat, in the corner of every page. It knows which page you're on. */
+/** The page's name for the way back, from its title ("Marketing · Selestial" → "Marketing"). */
+function returnLabel(context: { label?: string } | null): string {
+  return context?.label ? `Back to ${context.label}` : "Back to the page";
+}
+
+/**
+ * The agent chat. On a phone it takes the whole screen (dynamic viewport height, inside the safe area) with a clear
+ * way back to the page; from a small tablet up it sits beside the page, and on a wide screen the page makes room for
+ * it (--app-panel-width) so the work stays in view. One conversation, one composer: the agent's briefing registers
+ * itself (`embedded`) and the panel never opens over it.
+ */
 export function AgentChatPanel() {
   const { companyId, role } = useCompany();
-  const { open, target, close, openChat, setThread } = useAgentChat();
+  const { open, target, close, openChat, setThread, drafts } = useAgentChat();
   const { openPanel } = useChat();
   const agents = useQuery(api.agentChat.agents, open && role ? { companyId } : "skip");
   const context = usePageContext();
+  const panel = useRef<HTMLElement>(null);
+  const opener = useRef<Element | null>(null);
+  const shown = open && !!target.agent && !!role;
+  useLayoutVariable("--app-panel-width", panel, shown, (element) => (element.getBoundingClientRect().width >= window.innerWidth ? 0 : element.getBoundingClientRect().width));
   useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && close();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, close]);
-  if (!open || !target.agent || !role) return null;
+    if (!shown) return;
+    // Focus goes back to what opened the chat when it closes.
+    opener.current = document.activeElement;
+    const back = opener.current;
+    return () => {
+      if (back instanceof HTMLElement && back.isConnected) back.focus();
+    };
+  }, [shown]);
+  if (!shown || !target.agent) return null;
   const row = agents?.find((a) => a.agent === target.agent);
   return (
-    <section aria-label="Agent chat" className="live-enter fixed right-(--app-dock-offset) bottom-[calc(var(--app-dock-offset)+env(safe-area-inset-bottom))] left-(--app-dock-offset) z-floating flex h-[min(46rem,calc(100dvh-var(--app-chrome-height)-var(--app-dock-offset)*2))] flex-col overflow-hidden rounded-[1.6rem] border border-border bg-background/95 shadow-[0_30px_80px_-20px_rgba(81,38,199,0.55)] backdrop-blur-xl sm:left-auto sm:w-[30rem]">
+    <section
+      ref={panel}
+      aria-label={`Chat with ${row?.name ?? "agent"}`}
+      data-agent-chat-panel
+      className="live-enter fixed inset-x-0 top-0 z-panel flex h-dvh flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:inset-y-0 sm:right-0 sm:left-auto sm:h-auto sm:w-[28rem] sm:border-l sm:border-border sm:pt-0 sm:shadow-[-24px_0_60px_-30px_rgba(27,14,69,0.45)]"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        if ((event.target as HTMLElement).closest("[role=menu],[role=listbox]")) return;
+        close();
+      }}
+    >
+      <button type="button" onClick={close} className="flex min-h-11 items-center gap-1.5 border-b border-border px-3 text-sm font-medium text-brand-300 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:hidden">
+        <ArrowLeft className="size-4" aria-hidden /> {returnLabel(context)}
+      </button>
       <header className="flex items-center gap-3 border-b border-border px-3.5 py-2.5">
         <AgentOrb agent={target.agent} activity={row?.activity ?? "idle"} size="md" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-strong">{row?.name ?? ""}</p>
+          <h2 className="truncate text-sm font-semibold text-strong">{row?.name ?? ""}</h2>
           <ThreadMenu agent={target.agent} threadId={target.threadId} feedId={row?.feedId ?? null} onPick={setThread} />
         </div>
-        <Link href={`/app/agents/chat?agent=${target.agent}${target.threadId ? `&thread=${target.threadId}` : ""}`} onClick={close} aria-label="Open full screen" title="Open full screen" className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-strong">
+        <Link href={`/app/agents/chat?agent=${target.agent}${target.threadId ? `&thread=${target.threadId}` : ""}`} onClick={close} aria-label="Open full screen" title="Open full screen" className="inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-strong sm:size-8">
           <ArrowUpRight className="size-4" aria-hidden />
         </Link>
-        <button type="button" onClick={close} aria-label="Close agent chat" className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-strong">
+        <button type="button" onClick={close} aria-label="Close agent chat" className="hidden size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-strong sm:inline-flex">
           <X className="size-4" aria-hidden />
         </button>
       </header>
       <div className="border-b border-border px-3.5 py-2">
-        <AgentSwitcher current={target.agent} onPick={(agent) => openChat(agent, null)} onSelestial={() => openPanel()} />
+        <AgentSwitcher current={target.agent} onPick={(agent) => openChat(agent)} onSelestial={() => openPanel()} />
       </div>
-      <Conversation key={`${target.agent}:${target.threadId ?? "new"}`} agent={target.agent} name={row?.name ?? ""} threadId={target.threadId} onThread={setThread} context={context} about={row?.responsibility ?? null} why={row?.why ?? null} compact />
+      <Conversation key={`${target.agent}:${target.threadId ?? "new"}`} agent={target.agent} name={row?.name ?? ""} threadId={target.threadId} onThread={setThread} context={context} about={row?.responsibility ?? null} why={row?.why ?? null} compact draftStore={{ drafts, draftKey: `${target.agent}:${target.threadId ?? "new"}` }} />
     </section>
   );
 }

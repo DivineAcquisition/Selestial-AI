@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * The top of an agent's own pages, the same on its home (components/app/agent-workspace) and its operations page
- * (components/app/agent-overview.tsx): its portrait, its name and department, what it is responsible for in one
+ * The top of an agent's home (components/app/agent-workspace; its operations views have their own header,
+ * components/app/agent-operations/layout.tsx): its portrait, its name and department, what it is responsible for in one
  * sentence, how it stands now, and what this person may do next. Under it, three facts and no more: what is open, what
  * needs a person, and the last result. Each is the record's own (convex/overview.ts, convex/agentOutcomes.ts) and
  * opens it; one that can't be established is left out rather than shown as zero.
@@ -11,7 +11,7 @@ import { useQuery } from "convex/react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { AgentProfilePortrait, type AgentId, STATE } from "@/components/app/agent";
+import { AgentProfilePortrait, type AgentId } from "@/components/app/agent";
 import { canManage, useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { useNow } from "@/components/app/use-now";
@@ -23,19 +23,6 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../convex/_generated/api";
 import type { Agent } from "../../../convex/lib/statuses";
-import type { AgentState } from "../../../convex/overview";
-
-/** How an agent stands, in words with their icon. Colour only repeats them. */
-export function AgentStateChip({ state }: { state: AgentState }) {
-  const look = STATE[state];
-  const Icon = look.icon ?? CircleDashed;
-  return (
-    <span data-agent-state={state} className={cn("inline-flex min-h-6 items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap", state === "needs_you" ? "bg-warning/12 text-warning-foreground" : "bg-muted text-muted-foreground")}>
-      <Icon className="size-3.5" aria-hidden />
-      {look.label}
-    </span>
-  );
-}
 
 export function AgentProfileHeader({ agent, title, heading = "h1", lead, status, actions, children }: { agent: string; title: ReactNode; heading?: "h1" | "p"; lead?: ReactNode; status?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   const entry = agentById(agent);
@@ -91,7 +78,7 @@ function Fact({ label, icon: Icon, tone, value, detail, onOpen, href }: { label:
 /** Finished, or confirmed by a record someone else made. Nothing still being tried or waited on is a result. */
 const RESULT = new Set(["completed", "verified"]);
 
-/** What is open, what needs a person and the last result, for one agent. The queries are the ones Home and the dock read. */
+/** What is open, what needs a person and the last result, for one agent. The queries are the ones Home reads. */
 export function AgentFacts({ agent }: { agent: Agent }) {
   const { companyId, timezone, role } = useCompany();
   const now = useNow();
@@ -141,17 +128,5 @@ export function AgentFacts({ agent }: { agent: Agent }) {
         )
       ) : null}
     </div>
-  );
-}
-
-/** The operations page's header, drawn where that page's own title goes (components/app/agent-overview.tsx). */
-export function AgentOperationsHeader({ agent, title, lead, actions }: { agent: string; title: ReactNode; lead?: ReactNode; actions?: ReactNode }) {
-  const { companyId } = useCompany();
-  const team = useQuery(api.overview.team, { companyId });
-  const state = team?.departments.flatMap((department) => department.agents).find((row) => row.agent === agent)?.state;
-  return (
-    <AgentProfileHeader agent={agent} title={title} lead={lead} status={state ? <AgentStateChip state={state} /> : null} actions={actions}>
-      <AgentFacts agent={agent as Agent} />
-    </AgentProfileHeader>
   );
 }
