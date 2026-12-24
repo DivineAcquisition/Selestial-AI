@@ -24,7 +24,7 @@ export const staffTables = {
     name: v.string(),
     /**
      * admin manages staff and published trust information; support helps companies in support sessions;
-     * reviewer works the request queues; growth works Selestial's own prospects (Staff › Growth). What each may do is convex/lib/support/catalog.ts.
+     * reviewer works the request queues; growth works Selestial's own prospects (HQ › Sales). What each may do is convex/lib/support/catalog.ts.
      */
     role: staffRoleValidator,
     /** Capabilities granted to this person beyond their role, each recorded in staffAudit. */

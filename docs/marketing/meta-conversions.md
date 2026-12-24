@@ -50,7 +50,7 @@ November 4, 2026). The facts this design relies on are in `convex/lib/meta/capi.
 6. The page's Pixel sends `Schedule` with the same event id, once per browser (and only within 48 hours of the
    first confirmation). Meta keeps one.
 7. Meta receives the attendee's email hashed, the browser facts above, and no name, booking id or campaign.
-8. Staff › Tracking › Campaign funnel counts the appointment by its first campaign visit, with attendance and
+8. HQ › Sales › Ad tracking › Campaign funnel counts the appointment by its first campaign visit, with attendance and
    qualification recorded by staff.
 
 **Cancelled, unconfirmed and rescheduled bookings.** A booking still waiting for the webhook, or for the host's
@@ -242,7 +242,7 @@ event to a person or credited an ad.
 **Diagnostics.** These keep a sanitized message with no token, email or hash, plus Meta's HTTP status and
 trace id. The payload itself is never stored: it is rebuilt from `acquisitionJourneys` at send time.
 
-## Staff › Tracking (`/staff/tracking`, admins only)
+## HQ › Sales › Ad tracking (`/sales/tracking`, admins only)
 
 **Delivery state:**
 
@@ -314,7 +314,7 @@ historical event could reach the new dataset. Order:
    meanwhile are held under the new dataset.
 2. Vercel Production `NEXT_PUBLIC_META_PIXEL_ID=1177194188060448`, redeploy.
 3. The owner stores a new token in Convex (`META_CONVERSIONS_API_ACCESS_TOKEN`), then presses **Check
-   connection** in Staff › Tracking. Only when it says the token can read `1177194188060448`:
+   connection** in HQ › Sales › Ad tracking. Only when it says the token can read `1177194188060448`:
    `META_CONVERSIONS_API_ENABLED=1`.
 4. Verify real events in Events Manager (Testing, below) before the campaigns run.
 
@@ -410,11 +410,11 @@ production dataset, and never make live charges.
 5. Pay with Stripe's test card `4242 4242 4242 4242` and confirm `Subscribe` and `Purchase` with value 29 or 39 USD.
 6. Start the Operate trial (card collected, nothing charged) and confirm `StartTrial` with no value. A $0 invoice is not a `Purchase`.
 7. Receive one real application and confirm `FirstApplicantReceived` once. A second application adds nothing.
-8. Retry with advertising declined and confirm nothing reaches Test Events. Staff › Tracking shows "Suppressed: consent".
+8. Retry with advertising declined and confirm nothing reaches Test Events. HQ › Sales › Ad tracking shows "Suppressed: consent".
 9. Book a call on `/book-a-call` with advertising allowed: `CalendarEngaged` when you click into the calendar,
    then on `/demo/confirmed` one `Schedule` from the browser and one from the server with the same event id
    (Events Manager shows it deduplicated). Refresh the page: nothing new. Reschedule: nothing new. Cancel a
-   second test booking before delivery is on: Staff › Tracking shows "Withdrawn".
+   second test booking before delivery is on: HQ › Sales › Ad tracking shows "Withdrawn".
 
 **On production, before the campaigns run.** Test codes don't stop events being counted, so verify with real,
 wanted events: one real booking and one real sign-up made with advertising allowed, then Events Manager ›

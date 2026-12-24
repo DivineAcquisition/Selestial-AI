@@ -10,7 +10,7 @@ campaigns never enter it.
 
 Code: `convex/demoSequence.ts` (sending), `convex/demoFollowUp.ts` (staff), `convex/demoTexts.ts` (text permission),
 `convex/demoResearch.ts`, `convex/lib/demo/answers.ts`, `convex/lib/demo/sequence/*`, `convex/lib/demo/research/*`,
-`src/components/staff/demo-follow-up.tsx`, `src/components/staff/demo-call.tsx`. Staff screen: Staff › Setup funnel.
+`src/components/hq/sales/demo-follow-up.tsx`, `src/components/hq/sales/demo-call.tsx`. Staff screen: HQ › Sales › Booked calls.
 
 ## How it works
 
@@ -155,7 +155,7 @@ received email.
 1. In Cal.com, check the webhook sends Booking Created, Requested, Rescheduled, Cancelled and Rejected. Add
    **Booking Location Updated** if offered, so a link added later is picked up.
 2. Set the event and organizer lists, `DEMO_HOST_EMAIL` and `DEMO_SEQUENCE_TEST_INBOX`.
-3. Staff › Setup funnel › Emails and texts around demos › Switches and checks: choose **Dry run**. Book, move and cancel
+3. HQ › Sales › Booked calls › Emails and texts around calls › Switches and checks: choose **Dry run**. Book, move and cancel
    a call as yourself. Read each message under *Answers and messages*. Nothing is sent.
 4. Set `DEMO_FOUNDER_EMAIL_FROM` to `malik@selestial.io`. Resend showed selestial.io verified for sending on
    21 December 2026. That day the domain had two DMARC records (`_dmarc.selestial.io`), and mail services ignore

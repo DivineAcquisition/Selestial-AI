@@ -1,5 +1,5 @@
 /**
- * Staff › Growth › Contacts › Import: a reviewed CSV import (docs/growth/00-architecture.md, "Contacts").
+ * HQ › Sales › Contacts › Import: a reviewed CSV import (docs/growth/00-architecture.md, "Contacts").
  *
  *   upload    the file is read on the server, rows kept as text, a mapping suggested
  *   review    the mapping is confirmed; every row is validated and checked for exact duplicates (email, phone)

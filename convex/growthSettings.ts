@@ -1,5 +1,5 @@
 /**
- * Staff › Growth › Settings: sender identity, sending rules, AI authority, approved knowledge, the emergency stop and
+ * HQ › Sales › Settings: sender identity, sending rules, AI authority, approved knowledge, the emergency stop and
  * the GoHighLevel cutover (docs/growth/00-architecture.md). Every change is audited. Provider credentials are never
  * stored or returned here: the sender address and number come from deployment settings (lib/growth/senders.ts).
  */

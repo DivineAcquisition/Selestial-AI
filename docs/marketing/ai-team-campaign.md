@@ -120,7 +120,7 @@ Defined once in `convex/lib/demo/fit.ts` (`FIT_SCORING_VERSION = "ai-team-fit.v1
 supplied examples (100, 75, 60, 35). Stored on the booking as stable answer ids, the version, the score, the band
 (80–100 strong, 60–79 potential, under 60 focused), flags (**Hiring-focused** for recruiting, **Implementation
 review** for 31+ cleaners) and the provider. Missing answers → `complete: false` with `missing`, no score. Staff
-see it in Staff › Setup funnel › Demo bookings. Never shown to prospects; nobody is refused or redirected.
+see it in HQ › Sales › Booked calls. Never shown to prospects; nobody is refused or redirected.
 
 ### iClosed setup (outstanding, provider-side)
 

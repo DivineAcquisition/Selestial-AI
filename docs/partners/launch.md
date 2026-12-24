@@ -1,7 +1,7 @@
 # Selestial Partners: setup and launch checklist
 
 Code: `convex/partners.ts`, `convex/partnerNotices.ts`, `convex/lib/partners/`, `src/app/partners/`, `src/app/r/[code]/route.ts`,
-`src/components/partners/`, staff screen at `/staff/growth/partners`.
+`src/components/partners/`, staff screen at `/sales/partners`.
 
 ## Confirmed program rules (version 1, `convex/lib/partners/rules.ts`)
 - 25% of collected plan revenue (after discounts, without tax) on the referred company's first 3 paid plan invoices. Recruiter and Operate. No top-ups.
@@ -14,7 +14,7 @@ Code: `convex/partners.ts`, `convex/partnerNotices.ts`, `convex/lib/partners/`, 
 - No referred-customer discount.
 
 ## Before launch (blockers)
-1. **Legal review** of `/partners/terms`, `/partners/privacy`, disclosure guidance and the `selestial_ref` cookie (add it to the Cookies and Tracking page). Then set `NEXT_PUBLIC_PARTNERS_TERMS_PUBLISHED=1` and publish in Staff › Growth › Partners. Until both, no rates are shown publicly and no payout can be prepared.
+1. **Legal review** of `/partners/terms`, `/partners/privacy`, disclosure guidance and the `selestial_ref` cookie (add it to the Cookies and Tracking page). Then set `NEXT_PUBLIC_PARTNERS_TERMS_PUBLISHED=1` and publish in HQ › Sales › Partners. Until both, no rates are shown publicly and no payout can be prepared.
 2. **Stripe**: confirm Connect Express is enabled on Selestial's platform account for US recipients with the `transfers` capability, confirm current Express pricing (per active account / per payout fees) and 1099 handling in the Stripe dashboard, and keep enough USD balance to fund transfers. The Connect webhook endpoint (`/webhooks/stripe`) must receive `account.updated` from connected accounts; `transfer.reversed` (Selestial's own account) is received on the billing endpoint (`/webhooks/stripe-billing`), already subscribed in live mode.
 3. **Disputes**: `charge.dispute.closed` is subscribed on the live billing webhook endpoint (`/webhooks/stripe-billing`); add it to a test-mode endpoint too if you use one. A lost dispute reverses the disputed share (capped at the commission's base); a win restores anything reversed for that dispute. The plan invoice is read from Stripe (the charge, or its payment intent's invoice payment).
 4. **Staff grants**: give named people `growth.partners`, `growth.partnerReview`, `growth.partnerLedger`, `growth.partnerRules`, `growth.partnerPayouts` (sensitive ones require a recent second factor). Whoever answers privacy requests also needs `growth.export` and `records.destroy` ([Data rights](#data-rights)).
@@ -37,7 +37,7 @@ Code: `convex/partners.ts`, `convex/partnerNotices.ts`, `convex/lib/partners/`, 
 8. `sendPayout` creates one Stripe transfer with a fixed idempotency key; a lost answer is reconciled via `transfer_group` before any retry. Failed/returned transfers release lines back to available.
 
 ## Data rights
-A partner's request to see or erase their data is answered in Staff › Growth › Data rights (`/staff/growth/data-rights`), by the email they sign in with, together with any Growth records under the same address. The full description, including what is never exported, is in [Growth architecture › Data rights](../growth/00-architecture.md#data-rights).
+A partner's request to see or erase their data is answered in HQ › Sales › Data rights (`/sales/data-rights`), by the email they sign in with, together with any Growth records under the same address. The full description, including what is never exported, is in [Growth architecture › Data rights](../growth/00-architecture.md#data-rights).
 
 - **Export** (`growth.export` and `growth.partners`, recent second factor): one JSON file with the partner profile, links, clicks, referrals, commissions, adjustments, payouts and partner log. Left out, and said so in the file: the click token (the referral cookie), payout idempotency keys and adjustment source keys.
 - **Erasure** (`records.destroy`, `growth.export`, `growth.partners` and `growth.partnerReview`, recent second factor, `ERASE` typed and a reason). **Money first:** erasure is refused, with nothing changed, while a payout is reserved or sending, or while the partner's balance is not zero either way (earned and unpaid, including commissions still in the 30-day hold, or owed back to Selestial). Staff let the payout finish, pay the balance in a payout batch, or settle it with a ledger adjustment (a write-off for money owed back), then erase again. Erasing first would leave money owed to someone nobody can identify or pay, or a debt nobody can collect, and a reserved line would point at a payout account that no longer exists.

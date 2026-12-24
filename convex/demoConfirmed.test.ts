@@ -42,7 +42,7 @@ const booking = (uid: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-/** An admin creates the GHL webhook secret, as Staff › Setup funnel does; the value comes back once. */
+/** An admin creates the GHL webhook secret, as HQ › Sales › Booked calls does; the value comes back once. */
 async function ghlAdmin(t: T) {
   await staffWith(t, { subject: "staff-ghl", email: "staff-ghl@example.com", name: "Ops" }, []);
   return t.withIdentity(person("staff-ghl"));
@@ -135,7 +135,8 @@ describe("demo confirmation and the Recruiter introductory month", () => {
       expect(await cal(t, "BOOKING_CREATED", booking("bk_forged"), "wrong-secret")).toBe(401);
       expect(await t.run(async (ctx) => ctx.db.query("demoBookings").collect())).toHaveLength(0);
       expect(await cal(t, "BOOKING_CREATED", booking("bk_real"))).toBe(200);
-    });
+      // The first test here also loads the whole backend, which takes most of the usual five seconds by itself.
+    }, 20_000);
 
     it("says it is confirming until the webhook arrives, then shows the real appointment and never the attendee's details", async () => {
       const t = start();
@@ -448,5 +449,57 @@ describe("demo confirmation and the Recruiter introductory month", () => {
     expect((await staff.query(api.demoBookings.staffList, {})).rows[0]).toMatchObject({ attended: true, past: true });
     expect(await refusal(owner.as.mutation(api.demoBookings.markAttended, { bookingId: list.rows[0].id, attended: true }))).toBeTruthy();
     delete process.env.STAFF_BOOTSTRAP_EMAIL;
+  });
+
+  it("the Growth role runs the calls from HQ: it reads them and says who came, and never sees the calendar's secret", async () => {
+    const t = start();
+    await cal(t, "BOOKING_CREATED", booking("bk_growth01"));
+    const as = async (role: "growth" | "support", subject: string) => {
+      await t.run((ctx) => ctx.db.insert("staff", { userId: subject, email: `${subject}@example.com`, name: role, role, status: "active", addedAt: NOW, addedBy: "console" }));
+      return t.withIdentity(person(subject));
+    };
+    const rep = await as("growth", "staff-rep");
+    const [row] = (await rep.query(api.demoBookings.staffList, {})).rows;
+    vi.setSystemTime(NOW + 4 * DAY);
+    await rep.mutation(api.demoBookings.markAttended, { bookingId: row.id, attended: true });
+    expect((await rep.query(api.demoBookings.staffList, {})).rows[0]).toMatchObject({ attended: true });
+    expect(await rep.query(api.demoBookings.ghlSecretStatus, {})).toBeNull();
+    expect(await refusal(rep.mutation(api.demoBookings.rotateGhlSecret, {}))).toBeTruthy();
+    // Sales work is HQ's: staff who can't open it can't read who booked either.
+    const helper = await as("support", "staff-helper");
+    expect(await refusal(helper.query(api.demoBookings.staffList, {}))).toBe(NOT_ALLOWED);
+    expect(await refusal(helper.mutation(api.demoBookings.markAttended, { bookingId: row.id, attended: false }))).toBe(NOT_ALLOWED);
+  });
+
+  it("says whether Cal.com's bookings are getting in, from what it accepted and refused", async () => {
+    const t = start();
+    await staffWith(t, { subject: "staff-cal", email: "staff-cal@example.com", name: "Ops" }, []);
+    const connection = () => t.withIdentity(person("staff-cal")).query(api.demoBookings.calConnection, {});
+    expect(await connection()).toMatchObject({ state: "waiting", acceptedAt: null, refusedAt: null });
+
+    // The secrets differ: refused, and nothing is booked.
+    expect(await cal(t, "BOOKING_CREATED", booking("bk_wrong"), "another-secret")).toBe(401);
+    expect(await connection()).toMatchObject({ state: "refused", acceptedAt: null, refusedAt: expect.any(Number) });
+
+    // Matched: the next delivery is believed.
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(await cal(t, "BOOKING_CREATED", booking("bk_right"))).toBe(200);
+    expect(await connection()).toMatchObject({ state: "accepted" });
+
+    // Refused again a day later, by a changed secret, and said so.
+    vi.setSystemTime(Date.now() + DAY);
+    expect(await cal(t, "BOOKING_CREATED", booking("bk_later"), "another-secret")).toBe(401);
+    expect((await connection()).state).toBe("refused");
+
+    // Another route's refusals are not Cal.com's.
+    const other = start();
+    await staffWith(other, { subject: "staff-cal", email: "staff-cal@example.com", name: "Ops" }, []);
+    await other.fetch("/webhooks/ghl", { method: "POST", body: "{}" });
+    expect((await other.withIdentity(person("staff-cal")).query(api.demoBookings.calConnection, {})).state).toBe("waiting");
+
+    delete process.env.CAL_WEBHOOK_SECRET;
+    const unset = await connection();
+    expect(unset.state).toBe("no_secret");
+    expect(JSON.stringify(unset)).not.toContain(CAL);
   });
 });

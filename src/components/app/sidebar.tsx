@@ -12,6 +12,7 @@ import { useNavOwner } from "@/components/app/nav-owner";
 
 import { agentPortrait } from "@/components/app/agent";
 import { LogoMark } from "@/components/brand/logo";
+import { heading, MARK, row } from "@/components/app/nav-row";
 import { companyRows, current, GROUP_ICON, ITEM_ICON, linked, NavBadge, NotBuilt, overviewOf, type BusinessOption } from "@/components/app/sidebar-parts";
 import { SidebarRail } from "@/components/app/sidebar-rail";
 import { useSidebarStore } from "@/components/app/sidebar-state";
@@ -45,12 +46,10 @@ export type { BusinessOption };
  *   | 8px | 24px mark | 10px | name (and status beneath it) ……… | trailing: badge or 32px arrow |
  *
  * A work tab sits on a guide line drawn through the centre of the mark column, and its name starts where
- * an agent's name starts. The numbers live here once: MARK is the mark column, INSET the child inset.
+ * an agent's name starts. The row and the mark column (row, MARK) are nav-row.ts, shared with HQ; INSET is the child inset.
  * A row's height is the density's navigation row (--density-nav: 36px comfortable, 32px compact), its label the
  * navigation type (14/20 at 520).
  */
-const row = "flex min-h-(--density-nav) w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 type-nav";
-const MARK = "flex size-6 shrink-0 items-center justify-center";
 /** The guide line sits under the middle of the mark column (8px padding + 12px). */
 const GUIDE = "ml-5 border-l border-border";
 /** A work tab's name starts in the name column: 8 + 24 + 10 = 42px from the row's edge, less the 21px guide. */
@@ -439,8 +438,6 @@ function DepartmentTabs({ selected, onSelect, panelId, tabId, holdsCurrent }: { 
 }
 
 // ── The sidebar ─────────────────────────────────────────────────────────────────────────────────────
-
-const heading = "px-2 text-xs font-medium text-fg-tertiary";
 
 /**
  * Keeps the open page's link on screen. It scrolls only when that link is out of view, and only when

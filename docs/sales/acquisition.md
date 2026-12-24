@@ -16,7 +16,7 @@ verified association with the Selestial account they bought.
 
 Code: `convex/lib/prospects/*` (rules), `convex/prospects.ts` (ingestion, sweeps, billing hook),
 `convex/iclosedSync.ts`, `convex/prospectSync.ts` (GHL outbox), `convex/acquisitionWorkspace.ts` (staff),
-`convex/prospectBrief.ts`, `convex/acquisitionIntake.ts`, `src/components/staff/acquisition/*`,
+`convex/prospectBrief.ts`, `convex/acquisitionIntake.ts`, `src/components/hq/sales/*`,
 `src/components/app/intake/review.tsx`. The public pages, the iClosed webhook, the fit scoring and the pre-call page are
 main's /ai-team campaign (`docs/marketing/ai-team-campaign.md`); this pipeline plugs into them. Who sends each message:
 `docs/sales/message-ownership.md`.
@@ -148,7 +148,7 @@ name matches; Settings › "Create missing GHL fields" creates only those still 
 | Checkout follow-up | GHL on stage 9 | stops on Won |
 | Paid-customer onboarding | Selestial (Resend) | |
 
-All start **inactive** (Staff › Acquisition › Settings); each needs sender, content and permissions verified before it can
+All start **inactive** (HQ › Sales › Booking connections); each needs sender, content and permissions verified before it can
 be switched on, and any edit resets those. Selestial-sent messages check consent, opt-out, stage, the appointment still
 being the same one at the same time, and quiet hours (21:00–08:00 in the prospect's zone) at send time, and are settled as
 **dry runs** unless `ACQUISITION_MESSAGES_LIVE=1`. Even then, no Selestial sender is connected for prospects yet: a due
@@ -173,7 +173,7 @@ sends no separate Schedule event, so a booking is counted once.
 | Paid | Purchase | existing, Stripe-verified only |
 
 iClosed has no booking event for the host page and its "Qualified" status is not a booking; neither a widget load nor a
-click is ever counted as one. Reports (Staff › Acquisition › Performance): booked calls by source, booking completion
+click is ever counted as one. Reports (HQ › Sales › Overview): booked calls by source, booking completion
 (only where a contact was captured before booking), show rate (host-recorded only, unrecorded shown), call-to-paid,
 median booking → purchase, subscription revenue vs. billed messaging usage. **No acquisition cost** is shown: no
 verified ad spend is connected.
@@ -204,10 +204,10 @@ None is `NEXT_PUBLIC_*`; no credential reaches a browser, a URL we generate, or 
 ## External setup still required
 
 1. **iClosed:** create the API key (`ICLOSED_API_KEY`); the webhook and questions are set up as in
-   `docs/marketing/ai-team-campaign.md`; book one test call and check Staff › Acquisition.
+   `docs/marketing/ai-team-campaign.md`; book one test call and check HQ › Sales.
 2. **GoHighLevel:** create the pipeline and 12 stages exactly as named; create a Private Integration token with the
    scopes in `convex/lib/prospects/ghl.ts`; Settings › "Check GHL pipeline and fields", then "Create missing GHL fields"
    if wanted; build the GHL workflows listed above on stage changes, inactive until reviewed; keep the existing GHL
-   calendar webhook (Staff › Setup funnel) — it now also files bookings into the pipeline.
+   calendar webhook (HQ › Sales › Booked calls) — it now also files bookings into the pipeline.
 3. **Production:** supply the sales VSL (main's `/ai-team` VSL slot).
 4. **Meta:** add `Schedule` as a conversion if wanted; Purchase stays billing-only.

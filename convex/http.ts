@@ -7,7 +7,7 @@
  * POST /webhooks/quo/<id>       a company's own Quo account: replies, delivery updates, registration changes, signed with that connection's secret.
  * POST /webhooks/autumn         plan, purchase and balance changes from Autumn. Needs AUTUMN_WEBHOOK_SECRET.
  * POST /webhooks/cal            Selestial's own demo bookings from Cal.com. Needs CAL_WEBHOOK_SECRET.
- * POST /webhooks/ghl            Selestial's own demo bookings from its GoHighLevel calendar. Secret made in Staff › Setup funnel.
+ * POST /webhooks/ghl            Selestial's own demo bookings from its GoHighLevel calendar. Secret made in HQ › Sales › Booked calls.
  * POST /webhooks/iclosed?key=…  Selestial's own call bookings from its iClosed scheduler (/ai-team). Needs ICLOSED_WEBHOOK_SECRET.
  *                               Also a hint for the acquisition pipeline, which re-reads the call from iClosed's API.
  * GET  /oauth/google/callback   where Google sends an Owner back after they allowed access: the company's
@@ -271,7 +271,7 @@ http.route({
 /**
  * GoHighLevel, the calendar Selestial's demos are booked on (/book-a-call). A GHL workflow's Custom Webhook
  * action posts each booking, reschedule and cancellation with the header `x-selestial-secret`: the secret a
- * Selestial admin created in Staff › Setup funnel. It is checked against the stored hash (convex/demoBookings.ts
+ * Selestial admin created in HQ › Sales › Booked calls. It is checked against the stored hash (convex/demoBookings.ts
  * ghlReceived), so the check needs the database: a delivery without the right secret is answered 401 there.
  */
 http.route({

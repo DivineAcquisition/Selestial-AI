@@ -155,7 +155,7 @@ export const acquisitionTables = {
     .index("by_created", ["createdAt"]),
 
   /**
-   * Staff › Tracking "Check connection": whether the server token could read the configured dataset, asked of
+   * HQ › Sales › Ad tracking "Check connection": whether the server token could read the configured dataset, asked of
    * Meta by a Selestial admin. Only the answer is kept: never the token, never anything Meta returned besides the
    * dataset's id and name.
    */
@@ -169,7 +169,7 @@ export const acquisitionTables = {
   }).index("by_at", ["at"]),
 
   /**
-   * Selestial's own advertising spend, entered by an admin per calendar month (Staff › Tracking), so cost per
+   * Selestial's own advertising spend, entered by an admin per calendar month (HQ › Sales › Ad tracking), so cost per
    * booked call, per registration and per new paying company can be worked out. Never read from an ad account.
    */
   acquisitionSpend: defineTable({

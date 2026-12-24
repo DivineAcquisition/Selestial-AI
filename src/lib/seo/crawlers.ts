@@ -42,7 +42,7 @@ export function trainingPolicy(env: Record<string, string | undefined>): Trainin
  * "?" (a literal question mark) covers it with a query string.
  */
 export const PRIVATE_PATHS: readonly string[] = [
-  // The signed-in workspace, My Work and the staff console.
+  // The signed-in workspace, My Work, the staff console and HQ.
   "/app$",
   "/app?",
   "/app/",
@@ -52,6 +52,9 @@ export const PRIVATE_PATHS: readonly string[] = [
   "/staff$",
   "/staff?",
   "/staff/",
+  "/sales$",
+  "/sales?",
+  "/sales/",
   // Sign-in, account creation, password reset and invitations.
   "/login",
   "/signup",

@@ -1,5 +1,5 @@
 /**
- * Staff › Growth › Data rights: one person's Growth and Partner data, exported or erased at their request, found by
+ * HQ › Sales › Data rights: one person's Growth and Partner data, exported or erased at their request, found by
  * an email address or a phone number (docs/growth/00-architecture.md "Data rights", docs/partners/launch.md).
  *
  *   find         staff with Growth export: what Selestial holds for the address, earlier requests, and whether

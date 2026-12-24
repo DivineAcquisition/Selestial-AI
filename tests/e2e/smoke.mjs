@@ -77,7 +77,7 @@ const retired = await get("/agents/team-coordinator");
 check("the retired Team Coordinator page still answers", retired.status === 200 || (retired.status >= 300 && retired.status < 400), `status ${retired.status}`);
 
 // Without sign-in keys, the workspace and staff console never render: they say so or send the visitor away.
-for (const path of ["/app", "/app/settings/billing", "/staff", "/staff/operations"]) {
+for (const path of ["/app", "/app/settings/billing", "/staff", "/staff/operations", "/sales", "/sales/contacts"]) {
   const page = await get(path);
   const text = visible(page.body);
   const closed = page.status === 404 || (page.status >= 300 && page.status < 400) || /sign-in is not set up|isn.t available|not available|Not found|be right back|Sign in|Log in/i.test(text);
