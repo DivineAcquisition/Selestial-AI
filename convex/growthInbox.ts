@@ -1,5 +1,5 @@
 /**
- * Staff › Growth › Inbox: Selestial's own two-way SMS and email with prospects and customers
+ * HQ › Sales › Inbox: Selestial's own two-way SMS and email with prospects and customers
  * (docs/growth/00-architecture.md, "Inbox and delivery").
  *
  * Sending: a person (growth.send), a journey step or the AI queues a growthMessages row (lib/growth/outbound.ts);

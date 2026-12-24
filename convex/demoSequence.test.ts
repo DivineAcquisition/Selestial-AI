@@ -452,6 +452,46 @@ describe("messages around a booked sales call", () => {
       expect(await openTasks(t)).toContain("An appointment email can’t reach this person");
     }, LONG);
 
+    it("copies Malik on every email to the person, and never on one that is already to him", async () => {
+      const { t } = await on();
+      process.env.DEMO_HOST_EMAIL = "malik@example.invalid";
+      await cal(t, "BOOKING_CREATED", calBooking("bk_copy", THURSDAY_2PM));
+      await until(t, THURSDAY_2PM);
+      expect(mailTo()).toHaveLength(4);
+      expect(mailTo().map((mail) => mail.cc)).toEqual(Array(4).fill(["malik@example.invalid"]));
+    }, LONG);
+
+    it("doesn't copy Malik on an email that is already to him", async () => {
+      const { t } = await on();
+      process.env.DEMO_HOST_EMAIL = JORDAN.email;
+      await cal(t, "BOOKING_CREATED", calBooking("bk_own_copy", THURSDAY_2PM));
+      expect(mailTo()).toHaveLength(1);
+      expect(mailTo()[0].cc).toBeUndefined();
+    }, LONG);
+
+    it("doesn't write a person off for a bounce that may be Malik's copy: the next email goes to them alone", async () => {
+      const { t } = await on();
+      process.env.DEMO_HOST_EMAIL = "malik@example.invalid";
+      const who = { email: "bounce-jordan@example.invalid" };
+      await cal(t, "BOOKING_CREATED", calBooking("bk_copy_bounce", THURSDAY_2PM, { who }));
+      const copies = () => mockEmails.filter((mail) => mail.to === who.email).map((mail) => mail.cc);
+      expect(copies()).toEqual([["malik@example.invalid"]]);
+      expect((await openTasks(t)).join("\n")).toMatch(/or Malik’s copy of it, didn’t arrive/);
+      await until(t, THURSDAY_2PM);
+      // Alone, the second bounce is about them, and nothing more is sent.
+      expect(copies()).toEqual([["malik@example.invalid"], undefined]);
+      expect(await stepOf(t, "join")).toMatchObject({ state: "suppressed", reason: "Bounced" });
+    }, LONG);
+
+    it("says so when Malik's plain Reply to his copy came here and not to the person", async () => {
+      const { t } = await on();
+      await cal(t, "BOOKING_CREATED", calBooking("bk_copy_reply", THURSDAY_2PM));
+      process.env.DEMO_HOST_EMAIL = "malik@example.invalid";
+      await emailReply(t, "unsubscribe", { from: "Malik <malik@example.invalid>" });
+      expect(await openTasks(t)).toContain("Malik replied to his copy: check it reached them");
+      expect((await chains(t))[0].founderPaused).toBeUndefined();
+    }, LONG);
+
     it("doesn't introduce Malik again to someone who already had a call: staff look first", async () => {
       const { t } = await on();
       await t.run((ctx) => ctx.db.insert("demoBookings", { uid: "bk_old_call", status: "accepted", attendeeEmail: JORDAN.email, startTime: TUESDAY_10AM - 30 * DAY, endTime: TUESDAY_10AM - 30 * DAY + HOUR / 2, attended: true, events: ["old"], firstSeenAt: TUESDAY_10AM - 31 * DAY, updatedAt: TUESDAY_10AM - 30 * DAY } as never));

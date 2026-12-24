@@ -11,7 +11,8 @@ read and write are checked elsewhere.
 | `www.selestial.io` | `NEXT_PUBLIC_SITE_ORIGIN` | The public site. The only host search engines may index. `selestial.io` redirects here in Vercel. |
 | `app.selestial.io` | `APP_ORIGIN` | The signed-in workspace (`/app`), the sign-in pages (`/login`, `/signup`, `/auth/...`, `/forgot-password`, `/reset-password`) and invitations (`/invite/...`). Its root opens `/app`. |
 | `link.selestial.io` | `LINK_ORIGIN` | The link pages sent in texts (`/c`). Nothing else. |
-| `admin.selestial.io` | `ADMIN_ORIGIN` | The Selestial staff console (`/staff`): Operations, requests, trust records, companies, staff. Its root opens `/staff/operations`. |
+| `admin.selestial.io` | `ADMIN_ORIGIN` | The Selestial staff console (`/staff`): Operations, requests, trust records, companies, staff. No sales pages. Its root opens `/staff`. |
+| `hq.selestial.io` | `HQ_ORIGIN` | HQ: Selestial running its own business. Sales today (`/sales`); its own dashboard and agents later ([HQ](../hq/00-architecture.md)). Staff only. Its root opens `/sales`. |
 | `docs.selestial.io` | `DOCS_ORIGIN` | The documentation: `/using-selestial`, `/developers`, `/walkthroughs`, `/changelog`, the Markdown copies (`<page>.md`), its own `/llms.txt` (the docs index) and `/llms-full.txt`. Its root opens `/using-selestial`. Indexable. Until the setting exists the same paths are served on whichever host is asked (docs/docs-hub/00-architecture.md). |
 | `status.selestial.io` | `STATUS_ORIGIN` | Not built. Answers "Not available yet." |
 
@@ -22,6 +23,7 @@ code.
 
 1. **A page is served on one host.** On another configured host it redirects to the right one, or is
    not found. The link host and the unbuilt hosts never redirect into the workspace.
+   - **The HQ host** serves only the sections in `HQ_PREFIXES`, and uses the same sign-in as the staff host.
    - **The staff host** serves only `/staff`. Sign-in stays on the workspace host: a signed-out staff
      member is sent to `app.selestial.io/login?next=/staff/...` and comes back after signing in. A company
      workspace opened in an Admin Support Session (`/app?support=...`) opens on the workspace host, with
@@ -53,6 +55,9 @@ code.
 
 Add the settings in Vercel for the Production environment, then redeploy. `LINK_ORIGIN` must have the
 same value on the Convex deployment, where texted links are built.
+
+`HQ_ORIGIN` goes on both too, and only after `https://hq.selestial.io` answers: from then on every other host sends
+`/sales` there, so setting it before the DNS record exists would send staff to an address that doesn't open.
 
 ## Not settled
 

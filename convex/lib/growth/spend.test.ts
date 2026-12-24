@@ -2,6 +2,7 @@
 import { describe, expect, test } from "vitest";
 
 import { ownershipMatrix } from "./ownership";
+import { DEFAULT_SETTINGS } from "./policy";
 import { readSpend } from "./spend";
 
 const DEC = { from: Date.UTC(2026, 11, 1), to: Date.UTC(2027, 0, 1) };
@@ -46,5 +47,16 @@ describe("one owner for each message", () => {
   });
   test("a step nobody sends is not shown as covered", () => {
     expect(row({ ...today, ghlOn: false }, "checkout")).toMatchObject({ state: "nobody" });
+  });
+});
+
+describe("GoHighLevel", () => {
+  test("is retired unless staff turn it back on, so what it used to send has nobody until something here is live", () => {
+    expect(DEFAULT_SETTINGS.ghl).toBe("retired");
+    const facts = { ghlOn: DEFAULT_SETTINGS.ghl !== "retired", demoLive: false, demoSteps: ["prep", "no_show", "recap"], growthLive: false, liveTriggers: [] };
+    const state = (over: Partial<typeof facts>, moment: string) => ownershipMatrix({ ...facts, ...over }).find((r) => r.moment === moment)!;
+    expect(state({}, "pre_call")).toMatchObject({ state: "nobody" });
+    expect(state({}, "confirmation")).toMatchObject({ owner: "Cal.com", state: "one_owner" });
+    expect(state({ demoLive: true }, "pre_call")).toMatchObject({ owner: "Demo follow-up", state: "one_owner" });
   });
 });

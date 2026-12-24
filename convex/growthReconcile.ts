@@ -1,5 +1,5 @@
 /**
- * Staff › Growth › Settings › Bookings: whether Selestial's own booked calls agree everywhere (docs/sales/acquisition.md,
+ * HQ › Sales › Settings › Bookings: whether Selestial's own booked calls agree everywhere (docs/sales/acquisition.md,
  * "Reconciliation"). One window, one definition of a booking (a run of reschedules, counted once at its first signed
  * confirmation), followed through each system, with every difference explained by a reason and none estimated.
  *

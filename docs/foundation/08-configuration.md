@@ -181,7 +181,7 @@ Like every `NEXT_PUBLIC_` setting, these are built into the site, so changing on
 | Value | Vercel reads it for | Convex reads it for |
 |---|---|---|
 | `PUBLIC_FORM_SECRET` | Signing public form submissions in server actions (`src/app/**/actions.ts`) | Checking those signatures |
-| `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN` | Which host serves which pages (`src/lib/hosts.ts`) | Building links in emails and texts |
+| `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN`, `HQ_ORIGIN` | Which host serves which pages (`src/lib/hosts.ts`) | Building links in emails and texts |
 | `NEXT_PUBLIC_SITE_ORIGIN` / `SITE_ORIGIN` | Canonical links, sitemap | Fallback for every link it builds |
 | `NEXT_PUBLIC_META_PIXEL_ID` / `META_PIXEL_ID` | The browser Pixel | Server-side Conversions API events (same public dataset id) |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_ID` | The Drive picker in the browser | Google OAuth (public client id) |
@@ -217,7 +217,7 @@ the code has a safe default.
 | `TURNSTILE_SECRET_KEY` | Siteverify from the form actions, and the build's check that Cloudflare knows it (`scripts/turnstile-secret-check.mjs`) | Vercel | Secret | Prod (real key, **Production only**); Preview and Dev only Cloudflare's test secret |
 | `TURNSTILE_HOSTNAMES` | Host names a token may be solved on for the public site's forms (default: its host). No wildcards, no preview hosts on production | Vercel | Config | Optional |
 | `NEXT_PUBLIC_SITE_ORIGIN` | Canonical address, link previews, sitemap | Vercel | Public | Prod |
-| `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN`, `FOUNDING_ORIGIN`, `DOCS_ORIGIN`, `STATUS_ORIGIN` | Which host serves which pages (docs/foundation/02-hosts.md) | Vercel (`APP_`/`LINK_`/`ADMIN_ORIGIN` also Convex) | Public | Prod only; unset elsewhere so one host serves every page |
+| `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN`, `HQ_ORIGIN`, `FOUNDING_ORIGIN`, `DOCS_ORIGIN`, `STATUS_ORIGIN` | Which host serves which pages (docs/foundation/02-hosts.md) | Vercel (`APP_`/`LINK_`/`ADMIN_`/`HQ_ORIGIN` also Convex) | Public | Prod only; unset elsewhere so one host serves every page |
 | `GOOGLE_PLACE_API` | Address search from the site's server (`src/app/api/address/route.ts`), tried first | Vercel | Secret (server key; never shipped to browsers, and not accepted as a plain name for the browser key) | Prod; optional elsewhere |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Address search in the browser, used when the server key is missing or can't answer | Vercel | Public (referrer-restricted) | Prod; optional elsewhere |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google Drive picker sign-in | Vercel | Public | Prod |
@@ -241,7 +241,7 @@ the code has a safe default.
 | `TAX_ID_KEY` | Seals cleaners' taxpayer numbers (`docs/operations/12-tax-key.md`) | Secret | Prod, before 1099 collection is turned on |
 | `TAX_ID_KEY_PREVIOUS` | Opens numbers sealed with the key before, only while it is being replaced | Secret | Only during a replacement |
 | `PLATFORM_SMS_KEY` | Keyed hash of phone numbers for platform texts (falls back to `ACTION_LINK_SECRET`) | Secret | Optional |
-| `SITE_ORIGIN`, `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN` | Building links in email and texts | Config | Prod; test backend its own preview hosts |
+| `SITE_ORIGIN`, `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN`, `HQ_ORIGIN` | Building links in email and texts | Config | Prod; test backend its own preview hosts |
 | `ALLOWED_APP_ORIGINS` | Extra return addresses OAuth flows may send someone back to | Config | Optional |
 | `PUBLIC_API_ORIGIN` | The public address of HTTP routes, once `api.selestial.io` serves them | Config | Optional (see 06-deployments.md) |
 | `MOVED_TO` | A retired backend forwards its old addresses here | Config | Test backend only |
@@ -312,7 +312,7 @@ the code has a safe default.
 | `CAL_WEBHOOK_SECRET`, `CALENDAR_PROVIDER` | Selestial's own demo bookings (Cal.com); interview calendars | Secret / Config | Optional |
 | `DEMO_CAL_EVENT_TYPE_IDS`, `DEMO_CAL_ORGANIZERS`, `DEMO_CAL_FIELDS` | Which Cal.com events are Selestial's sales calls, and extra question identifiers (docs/sales/demo-follow-up.md) | Config | Prod only |
 | `DEMO_SEQUENCE_SENDING`, `DEMO_SEQUENCE_TEST_INBOX`, `DEMO_SEQUENCE_TEST_HANDSET` | Whether emails and texts around sales calls really send (unset: never), and the one inbox and phone for tests | Config | Prod only |
-| `DEMO_FOUNDER_EMAIL_FROM`, `DEMO_HOST_EMAIL` | Malik's verified sending address, and where Malik is told something is waiting | Config | Prod only |
+| `DEMO_FOUNDER_EMAIL_FROM`, `DEMO_HOST_EMAIL` | Malik's verified sending address, and the address copied on every booking email and told when something is waiting | Config | Prod only |
 | `DEMO_SMS_FROM`, `DEMO_SMS_PROFILE_ID` | The dedicated number and messaging profile for sales call texts. Never the sign-in code, notice, Growth or a company's number | Config | Prod only |
 | `DEMO_RESEARCH_SEARCH` | `on` allows web searches when reading up on a company before its call | Config | Prod only |
 | `ACQUISITION_MESSAGES_LIVE`, `ACQUISITION_BOOKING_GRACE_MINUTES` | Whether acquisition follow-ups really send | Config | Prod only |

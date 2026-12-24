@@ -180,7 +180,7 @@ export async function calTouches(ctx: MutationCtx, booking: Booking) {
 }
 
 /**
- * The host said what happened (Staff › Setup funnel), so the pipeline hears it too. Only the prospect's own absence is a
+ * The host said what happened (HQ › Sales › Booked calls), so the pipeline hears it too. Only the prospect's own absence is a
  * no-show: a host who missed the call, or an absence nobody explained, changes nothing here.
  */
 export async function hostOutcome(ctx: MutationCtx, booking: Booking, staffId: Id<"staff">) {

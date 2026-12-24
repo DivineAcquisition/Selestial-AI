@@ -26,10 +26,12 @@ describe("Violet Glass", () => {
     expect(css).not.toContain("!important");
   });
 
-  it("is loaded once, and only the shell carries the marker: setup shares the type marker alone", () => {
+  it("is loaded once, and only the two signed-in shells carry the marker: setup shares the type marker alone", () => {
     expect(read("globals.css").match(/@import "\.\/violet-glass\.css"/g)).toHaveLength(1);
     expect(read("layout.tsx")).not.toContain("violet-glass");
     expect(read("../components/app/shell.tsx")).toContain("data-app-text data-operator");
+    expect(read("../components/hq/shell.tsx")).toContain("data-app-text data-operator");
+    expect(read("../components/staff/shell.tsx")).not.toContain("data-operator");
     expect(read("../components/app/gate.tsx")).not.toContain("data-operator");
   });
 });

@@ -28,6 +28,8 @@ import { checkedJourney, journeyArg, type JourneyArg } from "./lib/acquisition/j
 import { chainTo, conversionRef, firstVerifiedAt, providerOf } from "./lib/demo/chain";
 import { queueBookingSchedule } from "./lib/demo/schedule";
 import { bookingDelivered, bookingOutcome, focusChanged, textOffer } from "./lib/demo/sequence/engine";
+import { allowlist } from "./lib/demo/sequence/settings";
+import { publicApiOrigin } from "./lib/environment";
 import { recordEvent } from "./lib/events";
 import { normalPhone } from "./lib/growth/policy";
 import { calTouches, fileCalBooking, hostOutcome } from "./lib/prospects/cal";
@@ -37,6 +39,9 @@ import { recruiterProgress, recruiterTerms } from "./recruiterOffer";
 import { capabilitiesOf } from "./lib/support/catalog";
 
 const HOUR = 3_600_000;
+const CAL_ROUTE = "/webhooks/cal";
+/** How often an accepted delivery is written down (convex/operations.ts webhookAccepted). */
+const ACCEPTED_NOTE_MS = 10 * 60_000;
 const UID = /^[A-Za-z0-9_-]{6,120}$/;
 
 async function rowFor(ctx: QueryCtx | MutationCtx, uid: string): Promise<Doc<"demoBookings"> | null> {
@@ -303,7 +308,7 @@ export const iclosedReceived = internalMutation({
   },
 });
 
-// ── The GHL webhook's secret (Staff › Setup funnel, admins) ─────────────────────────────────────
+// ── The GHL webhook's secret (HQ › Sales › Booked calls, admins) ─────────────────────────────────────
 
 async function ghlSecrets(ctx: QueryCtx | MutationCtx) {
   return ctx.db.query("ghlWebhookSecrets").withIndex("by_created").order("desc").take(5);
@@ -311,6 +316,7 @@ async function ghlSecrets(ctx: QueryCtx | MutationCtx) {
 
 /** Whether a secret is set, which one (its last four characters), who made it, when GHL last used it. Never the secret. */
 export const ghlSecretStatus = staffQuery({
+  capability: "growth.read",
   args: {},
   handler: async (ctx) => {
     if (ctx.staff.role !== "admin") return null;
@@ -582,8 +588,47 @@ export const handoff = serverMutation({
 
 // ── Selestial staff ──────────────────────────────────────────────────────────────────────────────
 
-/** Staff › Setup funnel: upcoming and recent demos with what the person wants to cover, for whoever runs the call. */
+/**
+ * Whether Cal.com's bookings are getting in: its secret is set here, and when a delivery was last believed or refused
+ * for its signature. A refusal means the secret in Cal.com and CAL_WEBHOOK_SECRET differ (or somebody else posted
+ * there). Times only: never the secret or anything a delivery said.
+ */
+export const calConnection = staffQuery({
+  capability: "growth.read",
+  args: {},
+  handler: async (ctx) => {
+    const accepted = await ctx.db
+      .query("providerCallbacks")
+      .withIndex("by_route", (q) => q.eq("route", CAL_ROUTE))
+      .first();
+    // One row per hour, keyed signal:route:hour (convex/lib/security/record.ts): the last key is the latest hour.
+    const refusals = `access.webhook_signature_refused:${CAL_ROUTE}:`;
+    const refused = await ctx.db
+      .query("securityEvents")
+      .withIndex("by_key", (q) => q.gte("key", refusals).lt("key", `${refusals}~`))
+      .order("desc")
+      .first();
+    const origin = publicApiOrigin();
+    const acceptedAt = accepted?.lastAcceptedAt ?? null;
+    const refusedAt = refused?.at ?? null;
+    const secretSet = Boolean(process.env.CAL_WEBHOOK_SECRET?.trim());
+    // An accepted delivery is written down at most every ten minutes, so a refusal counts as the newer word only past that.
+    const refusing = refusedAt !== null && (acceptedAt === null || refusedAt > acceptedAt + ACCEPTED_NOTE_MS);
+    const { eventTypes, organizers } = allowlist();
+    return {
+      state: !secretSet ? ("no_secret" as const) : refusing ? ("refused" as const) : acceptedAt === null ? ("waiting" as const) : ("accepted" as const),
+      acceptedAt,
+      refusedAt,
+      address: origin ? `${origin}${CAL_ROUTE}` : null,
+      /** Without both lists, the emails and texts around a call never start (convex/lib/demo/sequence/settings.ts). */
+      callsListed: eventTypes.length > 0 && organizers.length > 0,
+    };
+  },
+});
+
+/** HQ › Sales › Booked calls: upcoming and recent demos with what the person wants to cover, for whoever runs the call. */
 export const staffList = staffQuery({
+  capability: "growth.read",
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
@@ -637,6 +682,7 @@ export const staffList = staffQuery({
 
 /** The person who ran the call records whether it happened. The only source of "attended". */
 export const markAttended = staffMutation({
+  capability: "growth.edit",
   args: {
     bookingId: v.id("demoBookings"),
     attended: v.boolean(),

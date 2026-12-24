@@ -44,7 +44,7 @@ describe("the public baseline", () => {
 
   it("covers every configured host role, with synthetic private addresses only", () => {
     const targets = targetsFor(PRODUCTION_ORIGINS);
-    expect(new Set(targets.map((t) => t.role))).toEqual(new Set(["public", "apex", "founding", "docs", "partners", "app", "link", "admin", "status"]));
+    expect(new Set(targets.map((t) => t.role))).toEqual(new Set(["public", "apex", "founding", "docs", "partners", "app", "link", "admin", "hq", "status"]));
     // No real token, invitation, invoice or checkout address is ever in the baseline.
     for (const t of targets.filter((t) => t.expect === "private")) expect(t.url).not.toMatch(/token=|\/invite\/|\/c\/pay\/|checkout|session_id/);
   });

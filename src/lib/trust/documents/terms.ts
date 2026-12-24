@@ -1,4 +1,4 @@
-import { FACTS, FORMER_ADDRESS, FORMER_ENTITY, underNewOperator, withFullAddress, type DocumentText } from "./types";
+import { FACTS, FORMER_ADDRESS, FORMER_ENTITY, underNewOperator, underOperator, withFullAddress, type DocumentText } from "./types";
 
 export const TERMS: DocumentText = {
   versionId: "terms-2026-11-16",
@@ -261,3 +261,6 @@ export const TERMS_2026_12_22 = underNewOperator(TERMS, "terms-2026-12-22");
 
 /** Gives the address with its suite. */
 export const TERMS_2026_12_22_B = withFullAddress(TERMS_2026_12_22, "terms-2026-12-22b");
+
+/** Names Divine Agency LLC, which operates Selestial. */
+export const TERMS_2026_12_24 = underOperator(TERMS_2026_12_22_B, "terms-2026-12-24");

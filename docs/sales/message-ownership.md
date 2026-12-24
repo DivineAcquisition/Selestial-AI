@@ -1,5 +1,9 @@
 # Who sends what around a Selestial sales call
 
+> Since December 24, 2026 GoHighLevel is no longer Selestial's CRM, and it is retired by default (`convex/lib/growth/policy.ts`).
+> Where the table names it, nobody sends that message until the demo follow-up or a journey for it is live. HQ › Sales › Booking
+> connections shows which.
+
 Selestial's **own** sales calls. A cleaning company's HighLevel connection is a different thing and nothing here touches it.
 
 | Moment | Owner today | Could also send it | Switch |
@@ -13,7 +17,7 @@ Selestial's **own** sales calls. A cleaning company's HighLevel connection is a 
 | Checkout follow-up | GoHighLevel, stage 9 | Growth journey on "checkout_sent" | the journey's mode |
 | Welcome after payment, onboarding | Selestial (product) | Growth journey on "paid" | the journey's mode |
 
-Staff › Growth › Settings › Bookings works this out from what is switched on now (`convex/lib/growth/ownership.ts`) and
+HQ › Sales › Settings › Bookings works this out from what is switched on now (`convex/lib/growth/ownership.ts`) and
 marks a moment with two live senders. Selestial can't see inside GoHighLevel or Cal.com, so for those it says who is
 *meant* to send and never that they did.
 

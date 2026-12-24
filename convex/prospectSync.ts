@@ -18,6 +18,7 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { answerLabel, CATEGORY_WORDS } from "./lib/prospects/scoring";
 import { customFieldPayload, GHL_CUSTOM_FIELDS, ghlConfig, ghlRequest, matchFields, matchPipeline, splitName, type GhlConfig, type GhlFieldKey } from "./lib/prospects/ghl";
 import { touchLabel } from "./lib/attribution/model";
+import { growthSettings } from "./lib/growth/records";
 import { ensureSettings, noteHealth, settingsOf } from "./lib/prospects/records";
 import type { StageKey } from "./lib/prospects/pipeline";
 
@@ -32,6 +33,11 @@ export const claim = internalMutation({
     const now = Date.now();
     const due = (job.state === "queued" && job.nextAttemptAt <= now) || (job.state === "working" && job.updatedAt < now - 10 * 60_000);
     if (!due) return null;
+    // Queued before GoHighLevel was retired: closed unsent, as retiring it by hand does (convex/growthSettings.ts).
+    if ((await growthSettings(ctx)).ghl === "retired") {
+      await ctx.db.patch(job._id, { state: "completed", lastError: "GoHighLevel retired for Selestial's own acquisition", completedAt: now, updatedAt: now });
+      return null;
+    }
     await ctx.db.patch(job._id, { state: "working", attempts: job.attempts + 1, updatedAt: now });
     await ctx.db.patch(job.prospectId, { syncState: "working" });
     return { claimedAt: now };

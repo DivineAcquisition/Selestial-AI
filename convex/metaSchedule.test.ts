@@ -303,7 +303,7 @@ describe("Meta Schedule from the server", () => {
     });
   });
 
-  describe("Staff › Tracking campaign funnel", () => {
+  describe("HQ › Sales › Ad tracking campaign funnel", () => {
     it("counts appointments once per chain, attendance, qualified calls and costs from the entered spend", async () => {
       const t = start();
       await staffWith(t, { subject: "staff-admin", email: "staff-admin@example.com", name: "Admin" }, []);

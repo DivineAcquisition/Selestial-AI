@@ -54,6 +54,7 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
   legal("cookies", "/cookies"),
   legal("messaging", "/messaging"),
   { path: "/sms-opt-in", section: "trust", title: "Text message opt-in", changeFrequency: "monthly", priority: 0.3 },
+  { path: "/sms-opt-in/calls", section: "trust", title: "Texts about your booked call", changeFrequency: "monthly", priority: 0.2 },
   // Founding Access on the access host, and the Selestial Partners program page on the partners host.
   { path: FOUNDING_PATH, section: "programs", title: "Founding Access", changeFrequency: "weekly", priority: 0.6 },
   { path: "/partners", section: "programs", title: "Selestial Partners", changeFrequency: "monthly", priority: 0.5 },

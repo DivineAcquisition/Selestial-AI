@@ -75,6 +75,17 @@ const nextConfig: NextConfig = {
         }
       : [];
   },
+  // Selestial's own sales pages moved from the staff console to HQ (docs/hq/00-architecture.md). Bookmarks and links
+  // in old emails land on the same page there; src/lib/hosts.ts then sends them to HQ's own host. Temporary (307), like
+  // the host redirects, so a mistake is never remembered by a browser. A query string is passed on.
+  async redirects() {
+    return [
+      { source: "/staff/growth/:path*", destination: "/sales/:path*", permanent: false },
+      { source: "/staff/acquisition/settings", destination: "/sales/settings/booking", permanent: false },
+      { source: "/staff/acquisition", destination: "/sales", permanent: false },
+      { source: "/staff/tracking", destination: "/sales/tracking", permanent: false },
+    ];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
