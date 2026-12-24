@@ -224,7 +224,7 @@ describe("the staff side of a sales call's messages", () => {
       await as.mutation(api.demoFollowUp.save, { owners: { confirmation: "cal", changes: "cal", cancellation: "cal", reminder_day: "cal", join: "cal" } });
       expect(await refusal(as.mutation(api.demoFollowUp.save, { owners: { confirmation: "selestial", changes: "cal", cancellation: "cal", reminder_day: "cal", join: "cal" } }))).toContain("or people get two");
       await as.mutation(api.demoFollowUp.confirmReplies, { confirmed: false });
-      expect(await refusal(as.mutation(api.demoFollowUp.setMode, { mode: "live", audience: "everyone" }))).toMatch(/^Not yet: Reply to a test note and confirm it arrives here\. Nobody is emailed/);
+      expect(await refusal(as.mutation(api.demoFollowUp.setMode, { mode: "live", audience: "everyone" }))).toMatch(/^Not yet: Reply to a test note and confirm it arrives here\. Nobody is copied, or told/);
       expect(await refusal(as.mutation(api.demoFollowUp.confirmReplies, { confirmed: true }))).toContain("No reply has arrived here yet");
       process.env.DEMO_CAL_EVENT_TYPE_IDS = "";
       expect(await refusal(as.mutation(api.demoFollowUp.setMode, { mode: "live", audience: "test" }))).toContain("DEMO_CAL_EVENT_TYPE_IDS");
