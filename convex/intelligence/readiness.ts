@@ -7,7 +7,7 @@
  *
  *   plan          lib/billing/entitlements.ts agentAccessFor (verified plan, release)
  *   setup         the agent's own setup record (Recruiter: recruiterOnboardings)
- *   connections   the records a workflow needs (Recruiter: a connected hiring inbox, a published application form)
+ *   connections   what each action needs (actionReadiness.ts), and for Recruiter a hiring inbox and a published form
  *   permissions   the Owner's authority settings (lib/controls/policy.ts policyOf, lib/permissionCatalog.ts)
  *   runtime       the per-agent rollout flag (agents/runtime/settings.ts)
  *   credits       Selestial's copy of the billing record, or the free Recruiter setup allowance
@@ -28,8 +28,10 @@ import { policyOf } from "../lib/controls/policy";
 import { ACTIONS, rank } from "../lib/permissionCatalog";
 import { effectiveStatus, onboardingOf } from "../lib/recruiter/onboarding";
 import type { Agent } from "../lib/statuses";
+import { modelReady } from "../agents/runtime/takeover";
+import { actionReadiness, type ActionReadiness } from "./actionReadiness";
 
-export const CHECK_KEYS = ["plan", "setup", "connections", "permissions", "runtime", "credits", "owner_pause", "selestial_pause"] as const;
+export const CHECK_KEYS = ["plan", "setup", "connections", "permissions", "runtime", "model", "credits", "owner_pause", "selestial_pause"] as const;
 export type CheckKey = (typeof CHECK_KEYS)[number];
 
 /**
@@ -66,6 +68,8 @@ export type Readiness = {
   canNow: string[];
   /** What is stopping more, in plain words, most important first. */
   blockers: string[];
+  /** Each thing it does, and where that one stands (actionReadiness.ts). */
+  work: ActionReadiness[];
 };
 
 /** Everything `summarize` needs, read from the record by `factsFor`. Kept plain so the rules are testable alone. */
@@ -91,6 +95,10 @@ export type Facts = {
   companyStopped: boolean;
   selestialPaused: boolean;
   dailyCapReached: boolean;
+  /** Each action's own standing. Absent in older callers: the agent's own checks then speak for it. */
+  work?: ActionReadiness[];
+  /** Whether a model can answer the agents now. Absent: not looked at. */
+  modelReady?: boolean;
 };
 
 const AGENT_PAGE = (agent: Agent) => `/app/agents/${agent}`;
@@ -116,7 +124,18 @@ export function summarize(facts: Facts): Readiness {
   else push("setup", "Initial setup", "blocked", facts.setup.words, { label: "Finish setup", href: facts.setup.href });
 
   // 3. Connections.
-  if (facts.connections.length === 0) push("connections", "Connections", "not_needed", "No connection is needed to start.");
+  // What the actions need (texting, email, prices, an inbox…), said once each. It stops the agent only when nothing it
+  // does would be left.
+  const work = facts.work ?? [];
+  const waiting = work.filter((row) => row.status === "setup_required");
+  const open = work.filter((row) => row.status === "ready" || row.status === "approval_required" || row.status === "limit_reached");
+  const setupWords = [...new Set(waiting.map((row) => row.words.replace(/^Blocked: /, "")))];
+  if (waiting.length) {
+    const missing = facts.connections.filter((row) => !row.ok);
+    const fix = waiting.find((row) => row.next)?.next;
+    const labels = waiting.length === 1 ? `"${waiting[0]!.label}" waits` : `${waiting.length} of the ${work.length} things it does wait`;
+    push("connections", "Connections", missing.some((row) => row.blocks) || open.length === 0 ? "blocked" : "limited", [...missing.map((row) => row.missingWords), `${labels}: ${setupWords.slice(0, 2).join(" ")}`].join(" "), missing[0] ? { label: "Connect", href: missing[0].href } : fix ? { label: fix.label, href: fix.href } : null);
+  } else if (facts.connections.length === 0) push("connections", "Connections", "not_needed", "No connection is needed to start.");
   else {
     const missing = facts.connections.filter((row) => !row.ok);
     const blocking = missing.filter((row) => row.blocks);
@@ -136,6 +155,10 @@ export function summarize(facts: Facts): Readiness {
   if (!facts.runtime.offered) push("runtime", "Agent runtime", "not_needed", "This agent works through its built-in workflows only.");
   else if (facts.runtime.enabled) push("runtime", "Agent runtime", "ok", "It can reason through new work, within its permissions.");
   else push("runtime", "Agent runtime", "limited", "Its built-in workflows run, but its own reasoning is off, so it does not take on new kinds of work.", { label: "Turn on", href: AGENT_PAGE(facts.agent) });
+
+  // 5b. The model behind it. Selestial's side: nothing for the Owner to fix, and the built-in workflows go on.
+  if (facts.modelReady === false && facts.runtime.offered) push("model", "AI model", "limited", "Selestial's AI model isn't answering right now. Built-in workflows go on; new reasoning waits, and picks up by itself.");
+  else push("model", "AI model", facts.modelReady ? "ok" : "not_needed", facts.modelReady ? "Answering." : "Not checked here.");
 
   // 6. Credits, or the free allowance.
   const free = facts.allowance && facts.allowance.used < facts.allowance.cap ? facts.allowance : null;
@@ -191,7 +214,11 @@ export function summarize(facts: Facts): Readiness {
     }
   })();
 
-  return { agent: facts.agent, name: facts.name, status, headline, checks, canNow, blockers };
+  if (status !== "not_released" && status !== "not_included" && status !== "paused") {
+    for (const row of work) if (row.partly && !canNow.includes(row.partly)) canNow.push(row.partly);
+  }
+
+  return { agent: facts.agent, name: facts.name, status, headline, checks, canNow, blockers, work };
 }
 
 /** The Recruiter's connections: a hiring inbox to find applications, and a published form to share. */
@@ -252,6 +279,8 @@ export async function factsFor(ctx: QueryCtx, company: Doc<"companies">, agent: 
     companyStopped: await companyKilled(ctx, company._id),
     selestialPaused: globallyPaused(),
     dailyCapReached: (await companySpentToday(ctx, company._id, now)) >= COMPANY_DAILY_CAP_MICROS,
+    work: await actionReadiness(ctx, company, agent, now),
+    modelReady: await modelReady(ctx, now),
   };
 }
 

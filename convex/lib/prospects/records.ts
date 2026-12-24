@@ -13,7 +13,12 @@ import { mergeAnswers, recommendedAgents, scoreAnswers, type Answer, type Questi
 import { normalPhone } from "../growth/policy";
 import { growthSettings, journeysSending, onCaptured, onStageChanged } from "../growth/records";
 
+/** The calendars a booked call can come from (lib/prospects/schema.ts). */
+export type CalendarProvider = Doc<"prospectAppointments">["provider"];
+
 export type Actor = Doc<"prospectActivities">["actor"];
+/** `quiet`: the record changes, but no journey starts and nothing is sent to GoHighLevel (a reviewed correction of the past). */
+export type Quiet = { quiet?: boolean };
 export const SYSTEM: Actor = { kind: "system" };
 
 export async function settingsOf(ctx: QueryCtx | MutationCtx): Promise<Doc<"acquisitionSettings"> | null> {
@@ -30,7 +35,7 @@ export async function ensureSettings(ctx: MutationCtx): Promise<Doc<"acquisition
   return (await ctx.db.get(id))!;
 }
 
-export async function noteHealth(ctx: MutationCtx, provider: "iclosed" | "ghl", outcome: { ok: true } | { ok: false; error: string }, extra: { webhook?: boolean; reconcile?: boolean } = {}) {
+export async function noteHealth(ctx: MutationCtx, provider: CalendarProvider, outcome: { ok: true } | { ok: false; error: string }, extra: { webhook?: boolean; reconcile?: boolean } = {}) {
   const settings = await ensureSettings(ctx);
   const now = Date.now();
   const current = settings.health[provider];
@@ -122,7 +127,7 @@ export async function upsertProspect(ctx: MutationCtx, facts: Facts, actor: Acto
 }
 
 /** Applies a pipeline event. Returns whether the stage changed. */
-export async function transition(ctx: MutationCtx, prospectId: Id<"prospects">, event: PipelineEvent, actor: Actor = SYSTEM): Promise<boolean> {
+export async function transition(ctx: MutationCtx, prospectId: Id<"prospects">, event: PipelineEvent, actor: Actor = SYSTEM, opts: Quiet = {}): Promise<boolean> {
   const prospect = await ctx.db.get(prospectId);
   if (!prospect) return false;
   const decision = decide(prospect.stage, event);
@@ -134,8 +139,8 @@ export async function transition(ctx: MutationCtx, prospectId: Id<"prospects">, 
   await ctx.db.patch(prospectId, { stage: decision.stage, opportunityStatus: decision.status, stageChangedAt: now, updatedAt: now });
   await activity(ctx, prospectId, "stage", `Stage: ${decision.stage.replace(/_/g, " ")} (${decision.reason})`, actor);
   if (!salesSequencesAllowed(decision.stage)) await cancelMessages(ctx, prospectId, decision.stage === "customer_paid" ? "purchase stops prospect sequences" : "opportunity closed");
-  await onStageChanged(ctx, prospectId, prospect.stage, decision.stage, now);
-  await queueSync(ctx, prospectId);
+  await onStageChanged(ctx, prospectId, prospect.stage, decision.stage, now, { journeys: !opts.quiet });
+  if (!opts.quiet) await queueSync(ctx, prospectId);
   return true;
 }
 
@@ -242,7 +247,7 @@ export async function currentAppointment(ctx: QueryCtx | MutationCtx, prospectId
  * Records a provider's verified view of the prospect's appointments, then derives the scheduling events from the
  * change in the current appointment. Repeated or older reads change nothing.
  */
-export async function applyAppointments(ctx: MutationCtx, prospectId: Id<"prospects">, provider: "iclosed" | "ghl", inputs: AppointmentInput[], verifiedBy: Doc<"prospectAppointments">["verifiedBy"]): Promise<{ newlyBooked: Id<"prospectAppointments">[] }> {
+export async function applyAppointments(ctx: MutationCtx, prospectId: Id<"prospects">, provider: CalendarProvider, inputs: AppointmentInput[], verifiedBy: Doc<"prospectAppointments">["verifiedBy"], opts: Quiet = {}): Promise<{ newlyBooked: Id<"prospectAppointments">[] }> {
   const now = Date.now();
   const before = await currentAppointment(ctx, prospectId);
   const beforeStart = before?.startAt;
@@ -310,44 +315,44 @@ export async function applyAppointments(ctx: MutationCtx, prospectId: Id<"prospe
     await activity(ctx, prospectId, "appointment_booked", status === "cancelled" ? "Appointment seen (already cancelled)" : "Appointment confirmed by the calendar", actor);
     if (status !== "cancelled") newlyBooked.push(id);
   }
-  await settleScheduling(ctx, prospectId, provider, before, beforeStart, actor);
+  await settleScheduling(ctx, prospectId, provider, before, beforeStart, actor, opts);
   return { newlyBooked };
 }
 
 /** Compares the current appointment before and after, and turns the difference into pipeline events. */
-export async function settleScheduling(ctx: MutationCtx, prospectId: Id<"prospects">, provider: "iclosed" | "ghl", before: Doc<"prospectAppointments"> | null, beforeStart: number | undefined, actor: Actor) {
+export async function settleScheduling(ctx: MutationCtx, prospectId: Id<"prospects">, provider: CalendarProvider, before: Doc<"prospectAppointments"> | null, beforeStart: number | undefined, actor: Actor, opts: Quiet = {}) {
   const after = await currentAppointment(ctx, prospectId);
   const prospect = (await ctx.db.get(prospectId))!;
   const now = Date.now();
   let scheduling: Doc<"prospects">["schedulingStatus"] = prospect.schedulingStatus;
   if (after && (!before || after._id !== before._id)) {
     const replaced = before !== null && (await ctx.db.get(before._id))?.status === "cancelled";
-    await transition(ctx, prospectId, replaced ? { kind: "rescheduled", active: true } : { kind: "booked" }, actor);
+    await transition(ctx, prospectId, replaced ? { kind: "rescheduled", active: true } : { kind: "booked" }, actor, opts);
     scheduling = replaced ? "rescheduled" : "booked";
     if (before && replaced) await cancelMessages(ctx, prospectId, "appointment replaced", (m) => m.appointmentId === before._id);
   } else if (after && before && after._id === before._id && after.startAt !== beforeStart && after.status === "scheduled") {
-    await transition(ctx, prospectId, { kind: "rescheduled", active: true }, actor);
+    await transition(ctx, prospectId, { kind: "rescheduled", active: true }, actor, opts);
     scheduling = "rescheduled";
     await cancelMessages(ctx, prospectId, "appointment rescheduled", (m) => m.appointmentId === after._id && m.plannedStart !== after.startAt);
   } else if (!after && before) {
-    await transition(ctx, prospectId, { kind: "cancelled", active: true, replaced: false }, actor);
+    await transition(ctx, prospectId, { kind: "cancelled", active: true, replaced: false }, actor, opts);
     scheduling = "cancelled";
     await cancelMessages(ctx, prospectId, "appointment cancelled", (m) => m.appointmentId === before._id);
   }
   if (after && before && after._id === before._id && after.status !== before.status) {
     if (after.status === "no_show") {
-      await transition(ctx, prospectId, { kind: "no_show", active: true }, actor);
+      await transition(ctx, prospectId, { kind: "no_show", active: true }, actor, opts);
       scheduling = "no_show";
     } else if (after.status === "completed") {
-      await transition(ctx, prospectId, { kind: "completed", active: true }, actor);
+      await transition(ctx, prospectId, { kind: "completed", active: true }, actor, opts);
       scheduling = "completed";
     }
   } else if (after && (!before || after._id !== before._id) && (after.status === "completed" || after.status === "no_show")) {
-    await transition(ctx, prospectId, after.status === "completed" ? { kind: "completed", active: true } : { kind: "no_show", active: true }, actor);
+    await transition(ctx, prospectId, after.status === "completed" ? { kind: "completed", active: true } : { kind: "no_show", active: true }, actor, opts);
     scheduling = after.status;
   }
   await ctx.db.patch(prospectId, { currentAppointmentId: after?._id, schedulingStatus: scheduling, schedulingProvider: after?.provider ?? prospect.schedulingProvider ?? provider, updatedAt: now });
-  await queueSync(ctx, prospectId);
+  if (!opts.quiet) await queueSync(ctx, prospectId);
 }
 
 /** Merges answers, re-scores, and keeps the raw answers, normalized values, version and time. */

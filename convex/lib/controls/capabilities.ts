@@ -64,7 +64,7 @@ export const CAPABILITIES: Record<string, Capability> = {
   "sales.reply_and_quote": ready(["outreach", "pricing"], { ai: true }),
   "sales.follow_up": ready(["outreach"], { routine: true }),
   "sales.discount_in_band": missing("Sales never discounts: quotes come from your published prices. Your team can still lower a price inside your discount band."),
-  "sales.draft_ad_campaign": ready(["google_ads"]),
+  "sales.draft_ad_campaign": missing("Google Search campaigns are prepared in Marketing now, where you approve each one and its budget. Sales doesn't draft ads."),
   "sales.confirm_booking": ready(["outreach", "pricing"]),
   "sales.jobber_quote_follow_up": ready(["outreach"], { note: "Sent from Selestial's own texting or email, never through Jobber. Not for quotes that were already old when Jobber was connected, and stopped if the quote is accepted, the client replies or someone on your team writes first." }),
   "sales.discount_out_of_band": missing("Sales never discounts. A price your team changes outside the band still comes to an Owner for approval."),

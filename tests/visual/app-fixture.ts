@@ -687,6 +687,7 @@ export const planChangeScreens = {
       change: { fromName: "Launch", fromMonthlyCents: 14_900, toName: "Operate", toMonthlyCents: 34_900, gains: [{ agent: "retention", name: "Retention" }, { agent: "marketing", name: "Marketing" }, { agent: "customer-care", name: "Care" }] },
       card,
       payInvoiceId: null,
+      checkout: { hosted: null },
     },
     "earlyOffer:mine": { kind: "none" },
     "billing:planChangeEffects": null,
@@ -710,6 +711,7 @@ export const planChangeScreens = {
       change: { fromName: "Operate", fromMonthlyCents: 34_900, toName: "Launch", toMonthlyCents: 14_900, gains: [] },
       card,
       payInvoiceId: null,
+      checkout: { hosted: null },
     },
     "earlyOffer:mine": { kind: "none" },
     "billing:planChangeEffects": {
@@ -724,6 +726,43 @@ export const planChangeScreens = {
     },
   },
 } as const;
+
+/**
+ * Purchases paid on the provider's own page (components/app/billing/checkout/hosted.tsx) at each point they can be in:
+ * the same made-up company, amounts and test card as above. "hosted-back-*" is the banner the Owner comes back to.
+ */
+const upgradeIntent = planChangeScreens["plan-upgrade"]["billing:intent"];
+const autumnPage = { kind: "upgrade", page: "autumn_checkout", open: false, closesAt: null, closed: null, completed: false };
+function hostedPlan(stage: string, state: string, extra: Record<string, unknown> = {}, view: Record<string, unknown> = {}) {
+  return {
+    "billing:intent": { ...upgradeIntent, cardCheck: null, cardCheckRequired: true, cardCheckDisclosure: false, form: null, stage, ...extra, checkout: { state, reference: "SEL-7Q2K9XWA", planActive: false, withSupport: false, hosted: autumnPage, ...view } },
+    "earlyOffer:mine": { kind: "none" },
+    "billing:planChangeEffects": null,
+  };
+}
+const PAGE = "https://checkout.useautumn.com/c/co_example";
+function hostedBack(state: string, extra: Record<string, unknown> = {}, top: Record<string, unknown> = {}) {
+  return {
+    "billing:returning": { kind: "plan_change", planId: "operate", planName: "Operate", state: state === "fulfilled" ? "confirmed" : state === "failed" ? "failed" : "confirming", problem: null, sinceMs: 5_000, url: null, ...top, hosted: { ...autumnPage, intentId: "intent_upgrade", state, stage: "done", reference: "SEL-7Q2K9XWA", planActive: false, trialEndsAt: null, invoice: null, quantity: null, withSupport: false, authenticating: false, note: null, ...extra } },
+  };
+}
+export const hostedScreens = {
+  "hosted-review": hostedPlan("awaiting_confirmation", "ready"),
+  "hosted-review-no-card": hostedPlan("awaiting_confirmation", "ready", { card: { status: "none", details: null }, change: { ...upgradeIntent.change, fromName: null, fromMonthlyCents: null }, preview: { ...upgradeIntent.preview, dueNowCents: 34_900, lines: [{ label: "Operate", cents: 34_900 }] } }, { hosted: { ...autumnPage, kind: "first_plan", page: "stripe_checkout" } }),
+  "hosted-card-needed": hostedPlan("card_needed", "card_needed", { card: { status: "none", details: null }, url: "https://checkout.stripe.com/c/setup/cs_test_example", problem: "Add a card to start your plan. We place a $1.00 hold to check it and release it right away. You aren't charged for it." }),
+  "hosted-checking-card": hostedPlan("checking_card", "card_needed", { cardCheck: { status: "pending", strict: false, authExpiresAt: null } }),
+  "hosted-page-open": hostedPlan("payment_needed", "page_open", { url: PAGE }),
+  "hosted-funds-review": { ...hostedPlan("awaiting_confirmation", "ready", { kind: "messaging_top_up", planId: "messaging_top_up", quantity: 750_000, cardCheckRequired: false, change: null, terms: null, preview: { currency: "usd", dueNowCents: 7_500, nextCycleCents: null, nextCycleAt: null, effectiveAt: null, lines: [{ label: "Messaging funds", cents: 7_500 }], lostAgents: [], lostFeatures: [] } }, { hosted: { ...autumnPage, kind: "messaging" } }) },
+  "hosted-back-open": hostedBack("page_open", { stage: "payment_needed", open: true }, { url: PAGE }),
+  "hosted-back-paid": hostedBack("paid_pending"),
+  "hosted-back-support": hostedBack("paid_pending", { withSupport: true }),
+  "hosted-back-done": hostedBack("fulfilled", { planActive: true }),
+  "hosted-back-trial": hostedBack("fulfilled", { planActive: true, trialEndsAt: RENEWS }),
+  "hosted-back-closed": hostedBack("failed", { stage: "failed", closed: "expired", note: "The secure payment page closed before a payment was made. Nothing was charged. Start again whenever you're ready." }),
+  "hosted-back-declined": hostedBack("failed", { stage: "failed", note: "Your card was declined for a $1.00 check, so the plan wasn't started. Nothing was charged. Update your card in Plan & Usage › Billing, then try again." }),
+  "hosted-credits": creditCheckout("awaiting_confirmation", "ready", {}, { hosted: { ...autumnPage, kind: "credits" }, withSupport: false }),
+  "hosted-credits-open": creditCheckout("payment_needed", "page_open", { url: PAGE }, { hosted: { ...autumnPage, kind: "credits", open: true }, withSupport: false }),
+};
 
 /** Answers for the plan-moment screens: credits running low or used up, the Recruiter plan's scope, the waitlist. */
 export const planMoments: Record<string, Record<string, unknown>> = {

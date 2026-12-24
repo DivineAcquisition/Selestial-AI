@@ -24,7 +24,7 @@ everyone, default 20,000) are kept in Convex (`convex/rateLimits.ts`) through `P
 count in one server copy's memory limits nothing on Vercel; without the backend it falls back to its own count. Otherwise, file uploads go straight to Convex storage,
 and Clerk's `/v1/environment` read needs no secret. Every SDK in `package.json` that talks to a provider
 (`@anthropic-ai/sdk` included) is imported only under `convex/`. So apart from `GOOGLE_PLACE_API` and, when
-Turnstile is turned on, `TURNSTILE_SECRET_KEY` (read only by the waitlist and early-access server actions, for
+Turnstile is turned on, `TURNSTILE_SECRET_KEY` (read only by the public form actions and the build's secret check, for
 Cloudflare's Siteverify; `src/lib/turnstile/`), a provider key in Vercel has no reader.
 
 **A value is copied into a second runtime only when both runtimes read it.** Each such copy is listed in
@@ -210,10 +210,12 @@ the code has a safe default.
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk sign-in in the browser | Vercel | Public | Prod (`pk_live_`), Preview and Dev (`pk_test_`) |
 | `CLERK_SECRET_KEY` | Clerk session checks in `src/proxy.ts` and server components | Vercel (currently team-shared) | Secret | Prod; Preview and Dev with a development instance key |
 | `PUBLIC_FORM_SECRET` | Signs public form submissions to Convex | Vercel **and** Convex (must match) | Secret | Prod, Preview (test value), Dev |
-| `TURNSTILE_MODE`, `TURNSTILE_FORMS` | Whether Turnstile runs (`off` default, `observe`, `enforce`) and on which forms (`waitlist`, `early_access`); docs/website/03-cloudflare-rollout.md | Vercel | Config | Optional; unset = off |
+| `TURNSTILE_MODE`, `TURNSTILE_FORMS` | Whether Turnstile runs (`off` default, `observe`, `enforce`) and on which forms (`waitlist`, `early_access`, `texts`, `founding_claim`); docs/website/03-cloudflare-rollout.md §4.2. `TURNSTILE_MODE=off` turns every form off | Vercel | Config | Prod: `observe`, `waitlist` (December 23, 2026). Unset = off |
+| `TURNSTILE_FORM_MODES` | A mode of its own for a listed form: `waitlist=enforce,texts=observe` | Vercel | Config | Optional; not set |
+| `TURNSTILE_FORM_HOSTNAMES` | Host names of its own for a form: `texts=link.selestial.io`. Default: the host that serves it | Vercel | Config | Optional; not set |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (plain name `TURNSTILE_SITE_KEY` accepted) | Turnstile widget site key | Vercel | Public | Prod (real key); Preview and Dev only Cloudflare's test keys |
-| `TURNSTILE_SECRET_KEY` | Siteverify from the two form actions | Vercel | Secret | Prod (real key, **Production only**); Preview and Dev only Cloudflare's test secret |
-| `TURNSTILE_HOSTNAMES` | Host names a token may be solved on (default: the public site's host). No wildcards, no preview hosts on production | Vercel | Config | Optional |
+| `TURNSTILE_SECRET_KEY` | Siteverify from the form actions, and the build's check that Cloudflare knows it (`scripts/turnstile-secret-check.mjs`) | Vercel | Secret | Prod (real key, **Production only**); Preview and Dev only Cloudflare's test secret |
+| `TURNSTILE_HOSTNAMES` | Host names a token may be solved on for the public site's forms (default: its host). No wildcards, no preview hosts on production | Vercel | Config | Optional |
 | `NEXT_PUBLIC_SITE_ORIGIN` | Canonical address, link previews, sitemap | Vercel | Public | Prod |
 | `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN`, `FOUNDING_ORIGIN`, `DOCS_ORIGIN`, `STATUS_ORIGIN` | Which host serves which pages (docs/foundation/02-hosts.md) | Vercel (`APP_`/`LINK_`/`ADMIN_ORIGIN` also Convex) | Public | Prod only; unset elsewhere so one host serves every page |
 | `GOOGLE_PLACE_API` | Address search from the site's server (`src/app/api/address/route.ts`), tried first | Vercel | Secret (server key; never shipped to browsers, and not accepted as a plain name for the browser key) | Prod; optional elsewhere |
@@ -236,7 +238,8 @@ the code has a safe default.
 | `CLERK_WEBHOOK_SECRET` | Verifies Clerk's user webhooks | Secret | Prod, Preview |
 | `ACTION_LINK_SECRET` | Signs cleaner, invitation and other action links (32+ characters) | Secret | All; must not change on a live backend |
 | `MAILBOX_TOKEN_KEY` | Seals every company credential (32 bytes, base64) | Secret | All; different per backend, never changed on a live one |
-| `TAX_ID_KEY` | Seals cleaners' taxpayer numbers | Secret | Prod, before 1099 collection is turned on |
+| `TAX_ID_KEY` | Seals cleaners' taxpayer numbers (`docs/operations/12-tax-key.md`) | Secret | Prod, before 1099 collection is turned on |
+| `TAX_ID_KEY_PREVIOUS` | Opens numbers sealed with the key before, only while it is being replaced | Secret | Only during a replacement |
 | `PLATFORM_SMS_KEY` | Keyed hash of phone numbers for platform texts (falls back to `ACTION_LINK_SECRET`) | Secret | Optional |
 | `SITE_ORIGIN`, `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN` | Building links in email and texts | Config | Prod; test backend its own preview hosts |
 | `ALLOWED_APP_ORIGINS` | Extra return addresses OAuth flows may send someone back to | Config | Optional |

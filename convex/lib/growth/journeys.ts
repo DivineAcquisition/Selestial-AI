@@ -6,7 +6,7 @@
  * sends a message, opens a task for a person, or ends the journey. Every step is checked again when it runs
  * (convex/lib/growth/policy.ts plus the step's own stages and conditions), never only when it was planned.
  *
- * iClosed sends scheduling confirmations and appointment reminders; no template here sends either.
+ * Cal.com sends scheduling confirmations and appointment reminders; no template here sends either.
  */
 export type TriggerKind = "captured" | "booked" | "cancelled" | "no_show" | "call_completed" | "checkout_sent" | "paid" | "activation_stalled" | "retention_check" | "expansion_signal";
 export type Step = {
@@ -25,7 +25,7 @@ export type JourneyTemplate = { key: string; name: string; description: string; 
 
 export const TRIGGER_WORDS: Record<TriggerKind, string> = {
   captured: "A new prospect is captured",
-  booked: "A call is booked (iClosed confirms it)",
+  booked: "A call is booked (the calendar confirms it)",
   cancelled: "The call is cancelled without a replacement",
   no_show: "The host records a no-show",
   call_completed: "The call is recorded as held",
@@ -81,7 +81,7 @@ export const TEMPLATES: readonly JourneyTemplate[] = [
   {
     key: "booked_prep",
     name: "Booked call preparation",
-    description: "Prepares the prospect and the host. iClosed still sends its own confirmation and reminders.",
+    description: "Prepares the prospect and the host. The calendar still sends its own confirmation and reminders.",
     trigger: "booked",
     steps: [
       task("brief", "Generate the call brief and review triage", 0, ["call_booked", "call_rescheduled"]),

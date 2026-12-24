@@ -56,6 +56,10 @@ describe("AI Gateway pilot settings", () => {
     expect(gatewaySettings("retention.assessment", { ...PILOT, CONVEX_CLOUD_URL: "https://api.selestial.io" })).toMatchObject({ ok: false });
   });
 
+  it("never runs on a backend it can't name", () => {
+    for (const url of [undefined, "", "https://convex.somewhere.example", "http://127.0.0.1:3210"]) expect(gatewaySettings("retention.assessment", { ...PILOT, CONVEX_CLOUD_URL: url as string })).toMatchObject({ ok: false });
+  });
+
   it("carries only the pilot's task, even when another is listed", () => {
     const listed = { ...PILOT, CF_AI_GATEWAY_TASKS: "retention.assessment,chat_response_standard" };
     expect(gatewaySettings("chat_response_standard", listed)).toEqual({ ok: false, why: "This task is not part of the AI Gateway pilot." });

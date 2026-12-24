@@ -15,7 +15,8 @@ import { canEnable, messagesLive, SENDER_WORDS, SENDERS, WORKFLOW_DEFAULTS, WORK
 import { ghlConfig } from "./lib/prospects/ghl";
 import { iclosedConfig } from "./lib/prospects/iclosed";
 import { LOST_REASON_WORDS, LOST_REASONS, STAGE_KEYS, STAGES, stageOf } from "./lib/prospects/pipeline";
-import { activity, cancelMessages, currentAppointment, ensureSettings, markPaid, queueSync, settingsOf, settleScheduling, transition } from "./lib/prospects/records";
+import { bookingHeard, recordHostOutcome } from "./lib/prospects/cal";
+import { activity, cancelMessages, currentAppointment, ensureSettings, markPaid, queueSync, settingsOf, transition } from "./lib/prospects/records";
 import { answerLabel, CATEGORY_WORDS, QUESTION_IDS, QUESTIONS } from "./lib/prospects/scoring";
 import { literals } from "./lib/statuses";
 import { setConsent } from "./lib/growth/records";
@@ -316,9 +317,9 @@ export const recordAttendance = staffMutation({
     const before = await currentAppointment(ctx, args.prospectId);
     if (!before) throw userError("There's no current appointment to record.");
     if (before.startAt !== undefined && before.startAt > Date.now()) throw userError("The call hasn't started yet.");
-    await ctx.db.patch(before._id, { status: args.attended ? "completed" : "no_show", attendanceSource: "host", updatedAt: Date.now() });
-    await activity(ctx, args.prospectId, "attendance", args.attended ? "Host recorded the call as held" : "Host recorded a no-show", { kind: "staff", staffId: ctx.staff._id });
-    await settleScheduling(ctx, args.prospectId, before.provider, before, before.startAt, { kind: "staff", staffId: ctx.staff._id });
+    await recordHostOutcome(ctx, before, args.attended, ctx.staff._id);
+    // The Setup funnel counts the same call from its booking, so the host says it once.
+    await bookingHeard(ctx, before, args.attended, ctx.staff._id);
     return null;
   },
 });

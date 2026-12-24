@@ -12,11 +12,11 @@ reaches one is unverified live until it is run against that provider's sandbox.
 ## Counts (recomputed; each measures something different, and none is an execution success rate)
 
 - Catalog actions: 100
-- With an execution path: 91
-- Unavailable: 9 (dispatch.close_visit, dispatch.jobber_assign_visit, dispatch.jobber_reschedule_visit, dispatch.override_time_between_jobs, sales.discount_in_band, sales.discount_out_of_band, retention.recover_payment, care.apply_fee, recruiter.advance_candidate)
+- With an execution path: 90
+- Unavailable: 10 (dispatch.close_visit, dispatch.jobber_assign_visit, dispatch.jobber_reschedule_visit, dispatch.override_time_between_jobs, sales.discount_in_band, sales.draft_ad_campaign, sales.discount_out_of_band, retention.recover_payment, care.apply_fee, recruiter.advance_candidate)
 - Person-only decisions (not permissions): 5
 - Actions the agent runtime takes over from the older workflows: 39
-- By execution: direct 75, delegated 8, draft_only 4, approval_every_time 4, unavailable 9, manual_only 5
+- By execution: direct 75, delegated 8, draft_only 3, approval_every_time 4, unavailable 10, manual_only 5
 - Takeover entries no runtime tool carries out: none
 - Runtime tool actions outside the catalog: none
 - Unavailable actions a runtime tool still names: none
@@ -43,7 +43,7 @@ reaches one is unverified live until it is run against that provider's sandbox.
 | `sales.reply_and_quote` | sales | Reply, collect details and send a quote from the rules | direct | Agent runtime (older workflow when the runtime can't work) | `send_message`, `send_quote` | Ask me first | Act | Owner's level; starts at Ask me first. A recipient not on the record waits for a person. | outreach, pricing | /app/agents/sales/playbook | Simulated providers only (unverified live) |
 | `sales.follow_up` | sales | Send follow-up messages | direct | Agent runtime (older workflow when the runtime can't work) | `send_follow_up` | Ask me first | Act | Owner's level; starts at Ask me first. A recipient not on the record waits for a person. | outreach | /app/agents/sales/playbook | Simulated providers only (unverified live) |
 | `sales.discount_in_band` | sales | Discount inside the allowed band | unavailable | - | - | Ask me first | Act | Nothing to approve: no execution path. | - | /app/agents/sales/playbook | - |
-| `sales.draft_ad_campaign` | sales | Draft a Google Ads campaign (costs nothing; the Owner approves and turns it on) | draft_only | Older workflow | - | Act | Act | Owner's level; starts at Act. | google_ads | /app/agents/sales/playbook | Simulated providers only (unverified live) |
+| `sales.draft_ad_campaign` | sales | Draft a Google Ads campaign (costs nothing; the Owner approves and turns it on) | unavailable | - | - | Act | Act | Nothing to approve: no execution path. | - | /app/agents/sales/playbook | - |
 | `sales.confirm_booking` | sales | Book an accepted quote: hold the time and send the customer the booking steps | direct | Agent runtime (older workflow when the runtime can't work) | `request_booking` | Ask me first | Act | Owner's level; starts at Ask me first. A recipient not on the record waits for a person. | outreach, pricing | /app/agents/sales/playbook | Simulated providers only (unverified live) |
 | `sales.jobber_quote_follow_up` | sales | Follow up on an open Jobber quote, by Selestial text or email (never through Jobber) | direct | Older workflow | - | Off | Act | Owner's level; starts at Off. A recipient not on the record waits for a person. | outreach | /app/agents/sales/playbook | Simulated providers only (unverified live) |
 | `sales.discount_out_of_band` | sales | Discount outside the band, custom or commercial price | unavailable | - | - | Ask me first | Ask me first | Nothing to approve: no execution path. | - | /app/agents/sales/playbook | - |

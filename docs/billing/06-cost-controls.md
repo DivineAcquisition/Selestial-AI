@@ -28,7 +28,7 @@ Discrepancies with the proposal (computed by `auditProposal()` in `convex/lib/bi
 - **Note**: Operate's description still says "with four AI agents"; it includes seven.
 - **Note**: Expand is not on sale today.
 - Operate's allowance matches the proposal (5,000 credits).
-- Prospector's tasks are priced only on the proposed card 2026-12p and are not in the simulation; its paid data lookups would add provider cost the simulator does not yet model.
+- Prospector's tasks are priced only on card 2026-12p (in force since December 23, 2026) and are not in the simulation; its paid data lookups would add provider cost the simulator does not yet model.
 
 ### Credits (`convex/lib/billing/rateCards.ts`, `executions.ts`, `reserve.ts`)
 

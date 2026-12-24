@@ -563,7 +563,7 @@ export const RATE_CARDS: readonly RateCard[] = [
   {
     version: "2026-12p",
     fixture: false,
-    note: "PROPOSED, not approved. The 2026-12r rates unchanged (2026-12k plus an agent run at 1 credit, approved by the owner on December 9, 2026), with the 2026-12w follow-up draft at 1 credit (set by the owner on December 13, 2026), plus Prospector (docs/prospector/01-decisions.md, decision 3): 2 credits per business researched, 2 per email found through a paid source, 1 per email verified, 1 per email written by AI and 1 per reply read by AI. Nothing Prospector does is charged until the Owner approves these and puts the card in force by setting BILLING_RATE_CARD to 2026-12p. Until then Prospector runs only its free work: uploaded lists, the free fit checks and emails composed from its approach.",
+    note: "Approved by the owner on December 23, 2026 and in force in production since then. The 2026-12r rates unchanged (2026-12k plus an agent run at 1 credit, approved by the owner on December 9, 2026), with the 2026-12w follow-up draft at 1 credit (set by the owner on December 13, 2026), plus Prospector (docs/prospector/01-decisions.md, decision 3): 2 credits per business researched, 2 per email found through a paid source, 1 per email verified, 1 per email written by AI and 1 per reply read by AI. Uploaded lists and the free fit checks stay free. BILLING_RATE_CARD=2026-12r takes Prospector's paid steps and the follow-up draft off again.",
     rates: {
       chat_response_standard: 1,
       chat_response_advanced: 5,

@@ -14,7 +14,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AiFeatures } from "@/components/app/billing/ai-features";
 import { CardForm, CARD_SETUP_PARAM } from "@/components/app/billing/card-form";
 import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
-import { DEFAULT_CARD_USES, PaymentMethodRow } from "@/components/app/billing/checkout/parts";
+import { price } from "@/components/app/billing/checkout/format";
+import { CardCheckNote, continueLabel, HostedProgress, NextStepNote, purchaseWords, useGoOnce } from "@/components/app/billing/checkout/hosted";
+import { DEFAULT_CARD_USES, OrderSummary, PaymentMethodRow, type SummaryRow } from "@/components/app/billing/checkout/parts";
 import { OpenPurchases, useCreditCheckout } from "@/components/app/billing/checkout/provider";
 import { PayInvoice } from "@/components/app/billing/pay-invoice";
 import { BillingWorkspace } from "@/components/app/billing/workspace";
@@ -135,7 +137,8 @@ function ConnectedView({ data }: { data: Connected }) {
   useEffect(() => {
     // Back from Stripe or the billing portal: read Autumn's record again. A purchase shows its own confirmation below.
     // A purchase's own confirmation polls (PaymentReturn); this reads once, sharing the same request.
-    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("billing") === "returned") void askBilling();
+    const back = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("billing");
+    if (back === "returned" || back === "left") void askBilling();
   }, [askBilling]);
   return (
     <>
@@ -153,7 +156,8 @@ function ConnectedView({ data }: { data: Connected }) {
       ) : null}
       <OpenPurchases />
       <Tabs />
-      {intentId ? <IntentDialog key={intentId} intentId={intentId} openedByClick={intent?.clicked ?? false} onClose={() => setIntentId(null)} /> : null}
+      {/* Just back from this purchase's page: its status above already says where it is. */}
+      {intentId && !(intent?.clicked === false && intentId === purchase) ? <IntentDialog key={intentId} intentId={intentId} openedByClick={intent?.clicked ?? false} onClose={() => setIntentId(null)} /> : null}
       {tab === "plan" ? (
         <>
           <EnterpriseCard onIntent={setIntentId} />
@@ -791,13 +795,16 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   // An invoice that can be paid here (a declined card, or the bank asking) is paid here; only Stripe's checkout page,
   // where the card is first collected, still opens on its own.
   const native = !!intent?.payInvoiceId;
-  const ready = !!url && !native && (intent?.stage === "payment_needed" || intent?.stage === "done");
+  const hosted = intent?.checkout.hosted ?? null;
+  const ready = !!url && !native && !hosted && (intent?.stage === "payment_needed" || intent?.stage === "done");
   const asked = confirmedHere || (openedByClick && (intent?.kind === "portal" || intent?.kind === "payment_method"));
   useEffect(() => {
     if (!ready || !asked || went.current || !url) return;
     went.current = true;
     window.location.assign(url);
   }, [ready, asked, url]);
+  // On the provider's own page: the card page first when there is no card, then the page to confirm on, each only after a click here.
+  useGoOnce(hosted && (intent?.stage === "card_needed" || intent?.checkout.state === "page_open") ? url : null, confirmedHere);
   const confirm = useMutation(api.billing.confirmIntent);
   const noteJourney = useMutation(api.acquisition.noteJourney);
   const dismiss = useMutation(api.billing.dismissIntent);
@@ -820,6 +827,11 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   if (intent === null) return null;
   // Credits are bought in the credit checkout: the same purchase, its own dialog (components/app/billing/checkout).
   if (intent.kind === "top_up") return <TopUpCheckout intentId={intentId} onClose={onClose} />;
+  if (intent.checkout.hosted) return <HostedDialog intent={intent} offer={offer} busy={busy} error={error} onClose={close} onContinue={() => void run(async () => {
+    if (intent.kind === "plan_change") await noteJourney({ companyId, journey: journeyArgs() }).catch((caught: unknown) => report(caught, "billing.journey"));
+    setConfirmedHere(true);
+    await confirm({ companyId, intentId, expectedTotalCents: intent.preview?.dueNowCents });
+  })} />;
   const preview = intent.preview;
   const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "plan_change" ? (intent.planId === "recruiter" ? (intent.offer === "recruiter_intro" ? `Start Recruiter: ${money(RECRUITER_INTRO.firstMonthCents)} for your first month` : intent.offer === "recruiter_free" ? "Start Recruiter Free" : "Start Recruiter") : `Move to ${planName(intent.planId) ?? "the new plan"}`) : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
   const purchase = intent.kind === "messaging_top_up" || intent.kind === "plan_change";
@@ -1007,6 +1019,97 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   );
 }
 
+
+type ShownIntent = NonNullable<ReturnType<typeof useQuery<typeof api.billing.intent>>>;
+
+/**
+ * Reviewing a plan or messaging funds that are paid on the provider's own page, and then where that purchase is. The
+ * figures are Autumn's; the button says what the next page is, and nothing here charges anything.
+ */
+function HostedDialog({ intent, offer, busy, error, onClose, onContinue }: { intent: ShownIntent; offer: React.ComponentProps<typeof EarlyOfferConfirmNote>["offer"]; busy: boolean; error: string | null; onClose: () => void; onContinue: () => void }) {
+  const hosted = intent.checkout.hosted!;
+  const preview = intent.preview;
+  const plan = intent.kind === "plan_change";
+  const change = intent.change;
+  const upgrade = !!change?.fromName && change.fromName !== change.toName;
+  const name = purchaseWords({ kind: intent.kind, quantity: intent.quantity, planName: change?.toName ?? planName(intent.planId) ?? null });
+  const title = !plan ? `Add ${name}` : `${intent.stage === "awaiting_confirmation" || intent.stage === "previewing" ? "Review " : ""}${upgrade ? "upgrade to " : ""}${name}`.replace(/^u/, "U");
+  // With no card on file, the card page comes first (the $1.00 check needs one); the page to pay on follows it.
+  const cardFirst = plan && intent.cardCheckRequired && intent.card?.status !== "valid";
+  const reviewing = intent.stage === "awaiting_confirmation" && preview;
+  const rows: SummaryRow[] = [];
+  if (reviewing) {
+    const inUsd = (value: number) => price(value, preview.currency);
+    if (preview.lines.length > 1 || preview.taxCents !== undefined) for (const line of preview.lines) rows.push({ label: line.label, value: inUsd(line.cents) });
+    if (preview.taxCents !== undefined) rows.push({ label: "Tax", value: inUsd(preview.taxCents) });
+    rows.push({ label: "Due today", value: inUsd(preview.dueNowCents), tone: "total", hint: [plan && upgrade && preview.dueNowCents > 0 ? "For the rest of this billing period. It's worked out to the second, so the next page can differ by a few cents." : null, preview.taxCents === undefined && preview.dueNowCents > 0 ? "If sales tax applies, the final amount is worked out from your billing address on the next page, before you pay." : null].filter(Boolean).join(" ") || undefined });
+    if (plan && preview.nextCycleCents !== null) rows.push({ label: intent.trialDays ? `First charge, ${day(preview.nextCycleAt)}` : `Then each month, from ${day(preview.nextCycleAt)}`, value: inUsd(preview.nextCycleCents), tone: "strong", hint: intent.terms?.discountMonths ? `${inUsd(intent.terms.firstMonthlyCents)} a month for ${intent.terms.discountMonths === 1 ? "the first month" : `the first ${intent.terms.discountMonths} paid months`}, then ${inUsd(intent.terms.regularMonthlyCents)}. Renews until you cancel.` : "Renews until you cancel." });
+    if (plan) rows.push({ label: "Starts", value: preview.effectiveAt ? day(preview.effectiveAt) : intent.trialDays ? "When you confirm" : "When your payment is confirmed" });
+  }
+  return (
+    <div role="dialog" aria-label={title} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
+      <h3 className="font-heading text-lg leading-tight text-strong">{title}</h3>
+      {intent.stage === "previewing" ? <p role="status" className="mt-1 text-sm text-muted-foreground">Getting your total…</p> : null}
+      {reviewing ? (
+        <div className="mt-3 grid gap-3">
+          {intent.problem ? (
+            <p role="status" className="rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-sm text-strong">
+              {intent.problem}
+            </p>
+          ) : null}
+          <EarlyOfferConfirmNote early={intent.offer === "early"} offer={offer} />
+          {upgrade && change ? (
+            <p className="text-sm text-muted-foreground">
+              From <span className="font-medium text-strong">{change.fromName}</span>
+              {change.fromMonthlyCents !== null ? ` at ${usd(change.fromMonthlyCents)} a month` : ""} to <span className="font-medium text-strong">{change.toName}</span> at {usd(intent.terms?.firstMonthlyCents ?? change.toMonthlyCents)} a month. Your current subscription changes; you won&apos;t have two.
+            </p>
+          ) : null}
+          <OrderSummary rows={rows} />
+          {plan && (change?.gains.length || intent.terms?.includedCredits) ? (
+            <section aria-label="What you get" className="text-sm">
+              <h4 className="font-medium text-strong">What you get</h4>
+              <ul className="mt-1.5 grid gap-1 text-muted-foreground sm:grid-cols-2">
+                {change?.gains.map((row) => (
+                  <li key={row.agent}>
+                    <Check className="mr-1.5 inline size-3.5 text-success-foreground" aria-hidden />
+                    {row.name}
+                  </li>
+                ))}
+                {intent.terms?.includedCredits ? (
+                  <li>
+                    <Check className="mr-1.5 inline size-3.5 text-success-foreground" aria-hidden />
+                    {n(intent.terms.includedCredits)} AI credits a month
+                  </li>
+                ) : null}
+              </ul>
+              {upgrade ? <p className="mt-1.5 text-xs text-muted-foreground">Credits used so far this month still count toward the new allowance. Credits you bought stay yours. Texts and email are paid from your messaging balance, as now.</p> : <p className="mt-1.5 text-xs text-muted-foreground">Texts and email are paid from a separate messaging balance. Cancel any time in Plan &amp; Usage; access continues to the end of the period you paid for.</p>}
+            </section>
+          ) : null}
+          {plan && (preview.lostAgents.length || preview.lostFeatures.length) ? <p className="text-sm text-strong">The company loses: {[...preview.lostAgents, ...preview.lostFeatures].join(", ")}.</p> : null}
+          {plan && intent.cardCheckRequired ? <CardCheckNote cardFirst={cardFirst} /> : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" loading={busy} onClick={onContinue}>
+              {continueLabel(hosted.page, cardFirst)}
+            </Button>
+            <Button variant="ghost" onClick={onClose}>
+              Not now
+            </Button>
+          </div>
+          <NextStepNote page={hosted.page} cardFirst={cardFirst} purchase={plan ? "plan" : "funds"} />
+        </div>
+      ) : null}
+      {!reviewing && intent.stage !== "previewing" ? (
+        <div className="mt-3 grid gap-3">
+          <HostedProgress view={{ intentId: intent.id, what: name, plan, state: intent.checkout.state, stage: intent.stage, url: intent.url, page: hosted.page, closed: hosted.closed, reference: intent.checkout.reference, planActive: intent.checkout.planActive, withSupport: intent.checkout.withSupport, authenticating: intent.cardCheck?.status === "authenticating", note: intent.problem }} />
+          <Button className="justify-self-start" size="sm" variant="ghost" onClick={onClose}>
+            {intent.checkout.state === "fulfilled" ? "Done" : "Close"}
+          </Button>
+        </div>
+      ) : null}
+      <FormError message={error} />
+    </div>
+  );
+}
 
 /** A credit purchase reached through IntentDialog: shown in the workspace's credit checkout, or on its own outside it. */
 function TopUpCheckout({ intentId, onClose }: { intentId: Id<"billingIntents">; onClose: () => void }) {

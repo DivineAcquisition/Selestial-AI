@@ -2,6 +2,7 @@
  * The shared record (brief, section 9). Every company table carries `companyId` and is read through an
  * index that starts with it. Times are milliseconds since 1970. Money is whole cents.
  */
+import { testingTables } from "./lib/testing/schema";
 import { defineSchema, defineTable } from "convex/server";
 
 import { agentAccessTables } from "./lib/agentAccess/schema";
@@ -86,6 +87,7 @@ import { servicesTables } from "./lib/services/schema";
 import { tutorialTables } from "./lib/tutorials/schema";
 import { docsTables } from "./lib/docs/schema";
 import { searchVisibilityTables } from "./lib/searchVisibility/schema";
+import { formVerificationTables } from "./lib/formVerification/schema";
 import { noticeEventValidator, noticeFactsValidator } from "./lib/notify/catalog";
 import { notifyTables } from "./lib/notify/schema";
 import { quoTables } from "./lib/quo/schema";
@@ -411,6 +413,7 @@ export default defineSchema({
   // ── Selestial's own acquisition records and Meta delivery (convex/lib/acquisition/schema.ts) ─────────
   ...acquisitionTables,
   // ── Selestial's own prospects: the user-acquisition pipeline (convex/lib/prospects/schema.ts) ─────────
+  ...testingTables,
   ...prospectTables,
   ...growthTables,
   // ── Selestial's own emails and appointment texts around a booked sales call (convex/lib/demo/sequence/schema.ts) ──
@@ -1627,6 +1630,7 @@ export default defineSchema({
   ...tutorialTables,
   ...docsTables,
   ...searchVisibilityTables,
+  ...formVerificationTables,
   // ── Operations: incidents, their history, and when each monitoring check last ran (convex/lib/operations) ─
   ...operationsTables,
   // ── Admin Support Sessions: staff inside a company, for a reason and a time (convex/lib/support) ─────

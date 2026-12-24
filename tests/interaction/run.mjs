@@ -114,7 +114,9 @@ variants["applicant-running"] = {
     ),
   },
 };
-const own = { ...agents, "workflowsActivity:overview": overview, "marketing:setup": { ...marketing, access: { ok: true } }, "finance:refundPreview": { blocked: null, source: "stripe", bindsTo: "preview-1", lines: ["Stripe returns $180.00 to Dana Lee's Visa. It usually reaches them in 5 to 10 business days.", "The invoice is credited $180.00."] } };
+// Staff › Operations › Testing Center, over answers its Convex test wrote (convex/testingCenter.test.ts).
+const testing = JSON.parse(readFileSync(path.join(root, "tests/fixtures/testingCenter.json"), "utf8"));
+const own = { ...agents, ...testing, "workflowsActivity:overview": overview, "marketing:setup": { ...marketing, access: { ok: true } }, "finance:refundPreview": { blocked: null, source: "stripe", bindsTo: "preview-1", lines: ["Stripe returns $180.00 to Dana Lee's Visa. It usually reaches them in 5 to 10 business days.", "The invoice is credited $180.00."] } };
 writeFileSync(
   path.join(out, "index.html"),
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -545,6 +547,91 @@ await check("preview dialog: named and described, Tab stays inside, the close bu
   await dialog.getByRole("button", { name: /close/i }).click();
   await dialog.waitFor({ state: "hidden" });
   truthy(await opener.evaluate((node) => node === document.activeElement), "focus should return after the close button");
+});
+
+// --- Paid on the provider's own page --------------------------------------------------------------------
+
+/** The provider's pages, answered here so nothing leaves the machine. Returns the addresses the browser went to. */
+async function providerPages(page) {
+  const visits = [];
+  await page.route(/^https:\/\/(checkout\.useautumn\.com|checkout\.stripe\.com)\//, (route) => {
+    visits.push(route.request().url());
+    return route.fulfill({ contentType: "text/html", body: "<title>Provider page</title>" });
+  });
+  return visits;
+}
+const cardCalls = async (page) => (await calls(page)).filter((call) => call.name.startsWith("billingCardUpdate")).length;
+/** Billing's answer to Continue: the purchase now has a page. */
+const opensPage = (page, url, state = "page_open", stage = "payment_needed") => page.evaluate(([url, state, stage]) => {
+  window.__afterCall = { ...window.__afterCall, "billing:confirmIntent": (answers) => { const row = answers["billing:intent"]; answers["billing:intent"] = { ...row, stage, url, checkout: { ...row.checkout, state } }; } };
+}, [url, state, stage]);
+
+await check("hosted upgrade: the review shows the amounts and the $1.00 check apart, no card form, and Continue goes to the page once", async (page) => {
+  const visits = await providerPages(page);
+  await page.goto(`${base}?screen=hosted-review`);
+  const dialog = page.getByRole("dialog", { name: "Review upgrade to Operate" });
+  await dialog.waitFor();
+  const text = await dialog.innerText();
+  for (const words of ["$133.33", "Then each month, from Jan 3, 2027", "$349.00", "you won't have two", "isn't part of the amount due"]) truthy(text.includes(words), `the review says ${words}`);
+  same(await dialog.getByRole("button", { name: /Pay|Confirm/ }).count(), 0, "buttons that read as a charge");
+  same(await cardCalls(page), 0, "card forms opened");
+  same(await dialog.locator("iframe").count(), 0, "embedded frames");
+  await opensPage(page, "https://checkout.useautumn.com/c/co_example");
+  const sent = page.waitForURL(/checkout\.useautumn\.com/);
+  await dialog.getByRole("button", { name: "Continue to secure checkout" }).dblclick();
+  await sent;
+  same(visits.length, 1, "visits to the page");
+  // Back: the review is there again. Nothing was sent and the browser doesn't bounce to the page.
+  await page.goBack();
+  await page.getByRole("dialog").waitFor();
+  await page.waitForTimeout(300);
+  same(visits.length, 1, "visits after Back");
+});
+
+await check("hosted upgrade: a double click asks billing once, with the total that was shown", async (page) => {
+  await page.goto(`${base}?screen=hosted-review`);
+  await page.evaluate(() => (window.__holdNext = "billing:confirmIntent"));
+  await page.getByRole("button", { name: "Continue to secure checkout" }).dblclick();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => call.args.expectedTotalCents), [13333], "what Continue sends");
+});
+
+await check("hosted checkout already open: a refresh shows how to resume it and never leaves by itself", async (page) => {
+  const visits = await providerPages(page);
+  await page.goto(`${base}?screen=hosted-page-open`);
+  const link = page.getByRole("dialog").getByRole("button", { name: "Continue to secure checkout" }).or(page.getByRole("link", { name: "Continue to secure checkout" }));
+  await link.waitFor();
+  await page.reload();
+  await link.waitFor();
+  await page.waitForTimeout(300);
+  same(visits.length, 0, "visits without a click");
+  same((await calls(page)).filter((call) => call.name === "billing:confirmIntent").length, 0, "purchases sent");
+  await link.click();
+  await page.waitForURL(/checkout\.useautumn\.com/);
+  same(visits.length, 1, "visits after the click");
+});
+
+await check("hosted return: nothing claims a payment until billing does, and a phone can resume or start over", async (page) => {
+  await providerPages(page);
+  await page.goto(`${base}?screen=hosted-back-open&billing=returned&purchase=intent0upgrade`);
+  await page.getByText("We don't see a payment yet").waitFor();
+  same(await page.getByText(/You're on Operate|Payment confirmed/).count(), 0, "success words before evidence");
+  same(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scrolling");
+  await page.getByRole("button", { name: "Start over" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billingHosted:startOver").length, 1, "start over sent");
+  await page.goto(`${base}?screen=hosted-back-paid&billing=returned&purchase=intent0upgrade`);
+  await page.getByText("Payment received, updating your plan").waitFor();
+  await page.goto(`${base}?screen=hosted-back-done&billing=returned&purchase=intent0upgrade`);
+  await page.getByText("You're on Operate").waitFor();
+}, { viewport: { width: 320, height: 640 }, reducedMotion: "reduce" });
+
+await check("hosted credits: a pack is chosen, no card is asked for, and Continue sends the total", async (page) => {
+  await page.goto(`${base}?screen=hosted-credits`);
+  const dialog = page.getByRole("dialog", { name: "Buy AI credits" });
+  await dialog.waitFor();
+  same(await dialog.getByRole("region", { name: "Payment method" }).count(), 0, "payment method rows");
+  await dialog.getByRole("button", { name: "Continue to secure checkout" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => call.args.expectedTotalCents), [5000], "what Continue sends");
+  same(await cardCalls(page), 0, "card forms opened");
 });
 
 // --- Buy AI credits ------------------------------------------------------------------------------------
@@ -1980,6 +2067,8 @@ const { checkStudio } = await import("./check-studio.mjs");
 await checkStudio({ check, base, shots });
 const { checkSidebar } = await import("./check-sidebar.mjs");
 await checkSidebar({ check, base, shots });
+const { checkTestingCenter } = await import("./check-testing-center.mjs");
+await checkTestingCenter({ check, base, shots });
 await browser.close();
 server.close();
 console.log(results.join("\n"));

@@ -36,6 +36,7 @@ import { STATUS_WORDS, useAutosave, type Patch } from "./autosave";
 import { compareRows } from "./compare";
 import { ResultPanel } from "./build-panel";
 import { BuildStep, ContextStep, contextBlocked, contextNeeded, EssentialsStep, OutcomeStep, PlanStep, StepHeading, TeamPreviewPanel, type Form } from "./steps";
+import { PaymentReturn } from "@/components/app/billing/payment-return";
 import { IntentDialog } from "@/components/app/settings/billing";
 import { useConfirmationPolling } from "@/components/app/billing/use-billing-refresh";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -141,6 +142,11 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
   const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(null);
   // Back from a payment page: the return proves nothing, so setup waits for billing to confirm, then builds once.
   const [returnedFromCheckout] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("checkout") === "returned");
+  // The purchase it came back for, kept before the address is tidied: a payment page left open is resumed from here.
+  const [returnedPurchase] = useState(() => {
+    const id = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("purchase");
+    return id && /^[a-z0-9]{10,64}$/i.test(id) ? id : null;
+  });
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("checkout") !== "returned") return;
@@ -510,6 +516,7 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
               ) : (
                 <>
                   <TeamPreviewPanel preview={teamPreview} onEdit={() => void go(contextNeeded(form.priority, form, records, Boolean(view.prepared.service)) ? "context" : "essentials")} />
+                  {returnedFromCheckout && returnedPurchase && !teamPreview?.ready ? <PaymentReturn purchase={returnedPurchase} /> : null}
                   {teamPreview?.activate && !teamPreview.ready ? <PlanStep plan={teamPreview.activate} returning={returnedFromCheckout && !confirming.exhausted} /> : null}
                   {teamPreview?.activate && !teamPreview.ready ? null : <BuildStep preview={status && !status.started ? status : undefined} outcome={form.priority} />}
                 </>

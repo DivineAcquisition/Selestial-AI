@@ -28,7 +28,8 @@ const consentState = v.union(v.literal("unknown"), v.literal("granted"), v.liter
 export const SCHEDULING_STATUSES = ["none", "booked", "rescheduled", "cancelled", "no_show", "completed"] as const;
 export const APPOINTMENT_STATUSES = ["scheduled", "cancelled", "completed", "no_show"] as const;
 export const JOB_STATES = ["queued", "working", "completed", "needs_attention", "failed"] as const;
-export const providerValidator = v.union(v.literal("iclosed"), v.literal("ghl"));
+/** The calendars that take Selestial's own calls. Cal.com takes them since December 9, 2026; the others stay for the record. */
+export const providerValidator = v.union(v.literal("iclosed"), v.literal("ghl"), v.literal("cal"));
 
 export const prospectTables = {
   prospects: defineTable({
@@ -135,8 +136,8 @@ export const prospectTables = {
     attendanceSource: v.optional(v.union(v.literal("host"), v.literal("provider_outcome"))),
     /** The provider's own last-updated time: an older read never overwrites a newer one. */
     providerUpdatedAt: v.optional(v.number()),
-    /** Verified through an authenticated provider read (iClosed API) or the GHL shared-secret webhook. */
-    verifiedBy: v.union(v.literal("iclosed_api"), v.literal("ghl_webhook"), v.literal("ghl_api")),
+    /** Verified through an authenticated provider read (iClosed API), the GHL shared-secret webhook or Cal.com's signed one. */
+    verifiedBy: v.union(v.literal("iclosed_api"), v.literal("ghl_webhook"), v.literal("ghl_api"), v.literal("cal_webhook")),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -175,7 +176,7 @@ export const prospectTables = {
   /** Provider deliveries already seen (de-duplication and the integration issue list). Holds no payload. */
   acquisitionInbox: defineTable({
     key: v.string(),
-    provider: v.union(v.literal("iclosed"), v.literal("ghl")),
+    provider: providerValidator,
     kind: v.string(),
     status: v.union(v.literal("received"), v.literal("processed"), v.literal("ignored"), v.literal("failed")),
     detail: v.optional(v.string()),
@@ -212,6 +213,7 @@ export const prospectTables = {
     health: v.object({
       iclosed: v.object({ lastOkAt: v.optional(v.number()), lastErrorAt: v.optional(v.number()), lastError: v.optional(v.string()), lastWebhookAt: v.optional(v.number()), lastReconcileAt: v.optional(v.number()) }),
       ghl: v.object({ lastOkAt: v.optional(v.number()), lastErrorAt: v.optional(v.number()), lastError: v.optional(v.string()), lastWebhookAt: v.optional(v.number()) }),
+      cal: v.optional(v.object({ lastOkAt: v.optional(v.number()), lastErrorAt: v.optional(v.number()), lastError: v.optional(v.string()), lastWebhookAt: v.optional(v.number()) })),
     }),
     updatedAt: v.number(),
   }).index("by_key", ["key"]),

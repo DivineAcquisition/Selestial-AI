@@ -2,8 +2,12 @@
 /* The stage for the product film. Every screen here is a still copy of the running app (screens/, made by capture/),
    shown in its own frame so its layout, type and colours are exactly the product's. This file loads those copies,
    cuts single components out of them, and gives the film a camera and a phone. */
-const { set, to, from, hook, val, E: Ez, clamp, lerp } = TL;
-const W = 1920, H = 1080, stage = document.getElementById("stage");
+const { set, val, E: Ez, clamp, lerp } = TL;
+/** Scenes count time from their own start: inside scene(48, draw), `to(el, 1.5, …)` moves at 49.5 s. */
+let T0 = 0; const scene = (t0, draw) => { T0 = t0; draw(); T0 = 0; };
+const to = (el, t, ...rest) => TL.to(el, t + T0, ...rest), hook = (f) => { const t0 = T0; TL.hook((t) => f(t - t0)); };
+/** A film with another size, or screens in another folder, sets window.FILM = { w, h, screens } before this file. */
+const { w: W = 1920, h: H = 1080, screens: SCREENS = "screens" } = window.FILM ?? {}, stage = document.getElementById("stage");
 document.body.style.cssText = `width:${W}px;height:${H}px`;
 function add(html, parent = stage) { const t = document.createElement("template"); t.innerHTML = html.trim(); const el = t.content.firstElementChild; parent.appendChild(el); return el; }
 const $ = (s, p = document) => p.querySelector(s), $$ = (s, p = document) => [...p.querySelectorAll(s)];
@@ -20,7 +24,7 @@ function tidy(d) {
   $$("*", d).filter((e) => e.children.length === 0 && /^(· )?Provider accepted$|^Needs: deep_clean$|^\d+ needs? setup$/.test(e.textContent.trim())).forEach((e) => (e.style.display = "none"));
 }
 function frame(name, w, h) {
-  const f = document.createElement("iframe"); f.width = w; f.height = h; f.style.cssText = `width:${w}px;height:${h}px`; f.src = `screens/${name}.html`;
+  const f = document.createElement("iframe"); f.width = w; f.height = h; f.style.cssText = `width:${w}px;height:${h}px`; f.src = name.includes("/") ? `${name}.html` : `${SCREENS}/${name}.html`;
   loading.push(new Promise((ok) => { f.onload = async () => { await f.contentDocument.fonts.ready; await Promise.all([...f.contentDocument.images].map((i) => i.decode().catch(() => {}))); tidy(f.contentDocument); ok(); }; }));
   return f;
 }

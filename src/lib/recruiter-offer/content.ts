@@ -137,7 +137,6 @@ export const HERO = {
   supporting: "You approve hiring decisions. Messaging and additional usage are billed separately.",
   capabilities: ["Shareable application link", "Applicant tracking", "Automated follow-ups", "Human-approved offers"],
   capabilityNote: "Automatic messages start switched off. You choose which ones run on their own.",
-  video: "Recruiter in two minutes",
   /** The share card's subtitle and note (src/app/recruiter/opengraph-image.tsx). */
   eyebrow: "AI recruiting for cleaning companies",
   reassurance: "Start with recruiting. Keep your existing cleaning software.",
@@ -160,6 +159,15 @@ export type WorkflowStep = {
   prepares: string;
   ownerSees: string;
   next: string;
+};
+
+/** The longer video, for visitors who want more than the film under the headline (src/lib/demo/video.ts RECRUITER_WALKTHROUGH). */
+export const WALKTHROUGH = {
+  id: "walkthrough",
+  label: "Want more detail?",
+  headline: "Hear it from Malik.",
+  copy: "In under three minutes, Malik explains how Recruiter takes an applicant from the first message to onboarding, and what waits for your approval.",
+  note: "Recorded earlier. For today’s price and how to start, go by this page.",
 };
 
 export const WORKFLOW = {

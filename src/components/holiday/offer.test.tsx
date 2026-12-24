@@ -3,7 +3,11 @@
  * offer runs (the trial instead of a claim that can't start, and no "no trial").
  */
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// The founding page's claim form reaches its server action, which only a server may load.
+vi.mock("server-only", () => ({}));
+
 
 import { AiTeamPage } from "@/components/campaign/page";
 import { FoundingPage } from "@/components/founding/page";

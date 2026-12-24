@@ -146,6 +146,9 @@ const SCREENS = [
   ["plan-downgrade", "/app/settings/billing", "plan-downgrade"],
   ["plan-topup", "/app/settings/billing", "plan-topup"],
   // Buy AI credits, in place from Usage, at each point a purchase can be in.
+  ...["hosted-review", "hosted-review-no-card", "hosted-card-needed", "hosted-checking-card", "hosted-page-open", "hosted-funds-review"].map((name) => [name, "/app/settings/billing", name, "tab=plan"]),
+  ...["hosted-back-open", "hosted-back-paid", "hosted-back-support", "hosted-back-done", "hosted-back-trial", "hosted-back-closed", "hosted-back-declined"].map((name) => [name, "/app/settings/billing", name, "billing=returned&purchase=intent0upgrade"]),
+  ...["hosted-credits", "hosted-credits-open"].map((name) => [name, "/app/settings/billing", name, "tab=usage"]),
   ["checkout-ready", "/app/settings/billing", "checkout-ready", "tab=usage"],
   ["checkout-preparing", "/app/settings/billing", "checkout-preparing", "tab=usage"],
   ["checkout-no-card", "/app/settings/billing", "checkout-no-card", "tab=usage"],
@@ -258,7 +261,7 @@ for (const [name, address, screen, extra] of SCREENS) {
     for (const [size, viewport] of sizes) {
       if (theme === "dark" && (size === "1024" || size === "320") && !(screen === "performance" && PERFORMANCE_SWEEP)) continue;
       // The Inbox's records are in the company's own time zone (Chicago), as an operator there sees them.
-      const context = await browser.newContext({ viewport, deviceScaleFactor: 1, ...(screen === "inbox" || screen.startsWith("prospector") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
+      const context = await browser.newContext({ viewport, deviceScaleFactor: Number(process.env.VISUAL_SCALE) || 1, ...(screen === "inbox" || screen.startsWith("prospector") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
       await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("prospector") ? PROSPECTOR_NOW : NOW });
       const page = await context.newPage();
       const errors = [];

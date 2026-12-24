@@ -22,7 +22,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { withdrawRunProposals } from "./agents/runtime/approvals";
 import { finish } from "./agents/runtime/loop";
-import type { LLMMessage } from "./agents/runtime/provider";
+import { closeOpenCalls } from "./agents/runtime/recover";
 import { ACTIVE_RUN_STATUSES } from "./agents/runtime/schema";
 import { actionLabel, innerCall } from "./agents/runtime/stepWords";
 import { staffMutation, staffQuery } from "./lib/builders";
@@ -39,6 +39,8 @@ export const WINDOW_DAYS = 7;
 const CAP = 1000;
 /** Ended early: these are the runs whose work so far is looked up, to tell "failed" from "partially completed". */
 const LOOKUP_CAP = 300;
+/** Completed runs looked up for whether they acted, kept apart so they never use up the failed runs' lookups. */
+const COMPLETED_LOOKUP_CAP = 200;
 /** A run is resumed by staff at most this many times. */
 export const MAX_RESUMES = 2;
 /** Older than this, an interrupted run's work has likely moved on: a person starts it again instead. */
@@ -48,6 +50,7 @@ export type HealthKey = Agent | "selestial";
 export const HEALTH_KEYS: readonly HealthKey[] = [...AGENTS, "selestial"];
 const NAMES: Record<HealthKey, string> = { ...AGENT_NAMES, selestial: "Selestial AI" };
 
+/** Steps that carried something out. Reads are logged as "read", so a run that only looked counts none. */
 async function agentExecuted(ctx: QueryCtx, runId: Id<"agentRuns">): Promise<number> {
   const steps = await ctx.db
     .query("agentRunSteps")
@@ -64,7 +67,7 @@ async function chatExecuted(ctx: QueryCtx, run: Doc<"chatRuns">): Promise<number
   return steps.filter((step) => EXECUTED_CHAT_STEPS.has(step.status)).length;
 }
 
-export type Ran = { key: HealthKey; runtime: "agent" | "chat"; id: string; companyId: Id<"companies">; state: Lifecycle; at: number; durationMs: number | null; words: string | null; resumed: boolean; costMicros: number; executionId: Id<"aiExecutions"> | null };
+export type Ran = { key: HealthKey; runtime: "agent" | "chat"; id: string; companyId: Id<"companies">; state: Lifecycle; at: number; durationMs: number | null; words: string | null; resumed: boolean; /** Carried out an action. Null when it was not looked up (Selestial AI still going, or past the lookup cap). */ acted: boolean | null; costMicros: number; executionId: Id<"aiExecutions"> | null };
 
 export async function recentRuns(ctx: QueryCtx, since: number, now: number): Promise<{ runs: Ran[]; complete: boolean }> {
   const agentRows = await ctx.db
@@ -78,29 +81,72 @@ export async function recentRuns(ctx: QueryCtx, since: number, now: number): Pro
     .order("desc")
     .take(CAP + 1);
   let lookups = 0;
+  let completedLookups = 0;
+  const mayLook = (endedEarly: boolean, completed: boolean) => (endedEarly ? lookups++ < LOOKUP_CAP : completed && completedLookups++ < COMPLETED_LOOKUP_CAP);
   const runs: Ran[] = [];
   for (const run of agentRows.slice(0, CAP)) {
-    const endedEarly = run.status === "failed" || run.status === "stopped";
-    const executed = endedEarly && lookups++ < LOOKUP_CAP ? await agentExecuted(ctx, run._id) : 0;
+    const looked = mayLook(run.status === "failed" || run.status === "stopped", run.status === "done");
+    const executed = looked ? await agentExecuted(ctx, run._id) : 0;
     const state = agentRunLifecycle(run, { executed, now });
-    runs.push({ key: run.agent, runtime: "agent", id: run._id, companyId: run.companyId, state, at: run.finishedAt ?? run.heartbeatAt ?? run.createdAt, durationMs: state === "completed" && run.startedAt !== undefined && run.finishedAt !== undefined ? run.finishedAt - run.startedAt : null, words: run.error ?? null, resumed: (run.resumes ?? 0) > 0, costMicros: run.costMicros, executionId: run.executionId ?? null });
+    runs.push({ key: run.agent, runtime: "agent", id: run._id, companyId: run.companyId, state, at: run.finishedAt ?? run.heartbeatAt ?? run.createdAt, durationMs: state === "completed" && run.startedAt !== undefined && run.finishedAt !== undefined ? run.finishedAt - run.startedAt : null, words: run.error ?? null, resumed: (run.resumes ?? 0) > 0, acted: looked ? executed > 0 : null, costMicros: run.costMicros, executionId: run.executionId ?? null });
   }
   for (const run of chatRows.slice(0, CAP)) {
-    const endedEarly = run.status === "failed" || run.status === "stopped";
-    const executed = endedEarly && lookups++ < LOOKUP_CAP ? await chatExecuted(ctx, run) : 0;
+    const looked = mayLook(run.status === "failed" || run.status === "stopped", run.status === "completed");
+    const executed = looked ? await chatExecuted(ctx, run) : 0;
     const state = chatRunLifecycle(run, { executed, now });
-    runs.push({ key: "selestial", runtime: "chat", id: run._id, companyId: run.companyId, state, at: run.endedAt ?? run.heartbeatAt, durationMs: state === "completed" && run.endedAt !== undefined ? run.endedAt - run.startedAt : null, words: run.error ?? null, resumed: run.retryOf !== undefined, costMicros: 0, executionId: run.executionId ?? null });
+    runs.push({ key: "selestial", runtime: "chat", id: run._id, companyId: run.companyId, state, at: run.endedAt ?? run.heartbeatAt, durationMs: state === "completed" && run.endedAt !== undefined ? run.endedAt - run.startedAt : null, words: run.error ?? null, resumed: run.retryOf !== undefined, acted: looked ? executed > 0 : null, costMicros: 0, executionId: run.executionId ?? null });
   }
   return { runs, complete: agentRows.length <= CAP && chatRows.length <= CAP && lookups <= LOOKUP_CAP };
 }
 
-/** "Healthy" needs evidence: a card with nothing ended in the window says so instead. */
-export function operationalState(counts: { ended: number; troubled: number; interrupted: number }): { state: "no_activity" | "healthy" | "degraded" | "failing"; words: string } {
-  if (counts.ended === 0) return { state: "no_activity", words: `Nothing finished in the last ${WINDOW_DAYS} days.` };
-  const rate = counts.troubled / counts.ended;
-  if (counts.ended >= 4 && rate >= 0.5) return { state: "failing", words: `${Math.round(rate * 100)}% of runs ended badly.` };
-  if (counts.interrupted > 0 || (counts.ended >= 4 && rate >= 0.2)) return { state: "degraded", words: counts.interrupted > 0 ? "Some runs were interrupted." : `${Math.round(rate * 100)}% of runs ended badly.` };
-  return { state: "healthy", words: "Runs are finishing." };
+export type OperationalState = "no_activity" | "healthy" | "degraded" | "failing";
+/** What is behind the state, named apart: "nothing finished" and "everything failed" each have several causes. */
+export type OperationalCondition = "no_activity" | "awaiting_approval" | "in_progress" | "cancelled" | "healthy" | "degraded" | "failing" | "blocked" | "interrupted" | "partially_completed";
+/** Fewer finished runs than this and a rate says little: the card says so beside its state, never instead of it. */
+export const SMALL_SAMPLE = 4;
+
+type Counts = {
+  /** Runs that ended, without the ones a person cancelled. */
+  ended: number;
+  /** Of those, the ones a person should look at. The four counts below say how each ended. */
+  troubled: number;
+  interrupted: number;
+  failed?: number;
+  /** Stopped by the plan, credits, a limit, a rule or the model declining (needs_attention). */
+  blocked?: number;
+  partial?: number;
+  active?: number;
+  awaitingApproval?: number;
+  cancelled?: number;
+};
+
+/**
+ * "Healthy" needs evidence: a card with nothing ended in the window says so instead, and a card where every run that
+ * ended went wrong is a problem from the first one. From SMALL_SAMPLE runs up the share of bad ends decides, as before.
+ */
+export function operationalState(counts: Counts): { state: OperationalState; condition: OperationalCondition; lowSample: boolean; words: string } {
+  const { ended, troubled, interrupted } = counts;
+  const lowSample = ended > 0 && ended < SMALL_SAMPLE;
+  const few = lowSample ? ` Only ${ended} finished in the last ${WINDOW_DAYS} days, so this is an early sign, not a rate.` : "";
+  if (ended === 0) {
+    if (counts.awaitingApproval) return { state: "no_activity", condition: "awaiting_approval", lowSample, words: `Nothing finished: ${counts.awaitingApproval} waiting for a company's approval.` };
+    if (counts.active) return { state: "no_activity", condition: "in_progress", lowSample, words: "Work is under way; nothing has finished yet." };
+    if (counts.cancelled) return { state: "no_activity", condition: "cancelled", lowSample, words: `Nothing finished: ${counts.cancelled === 1 ? "the only run was" : `all ${counts.cancelled} runs were`} cancelled.` };
+    return { state: "no_activity", condition: "no_activity", lowSample, words: `Nothing finished in the last ${WINDOW_DAYS} days.` };
+  }
+  if (troubled === ended) {
+    const all = ended === 1 ? "The only run" : `All ${ended} runs`;
+    if ((counts.partial ?? 0) === ended) return { state: ended >= SMALL_SAMPLE ? "failing" : "degraded", condition: "partially_completed", lowSample, words: `${all} stopped after doing part of the work.${few}` };
+    if ((counts.blocked ?? 0) === ended) return { state: "failing", condition: "blocked", lowSample, words: `${all} ${ended === 1 ? "was" : "were"} stopped by a plan, a limit or a rule.${few}` };
+    if (interrupted === ended) return { state: "failing", condition: "interrupted", lowSample, words: `${all} ${ended === 1 ? "was" : "were"} interrupted.${few}` };
+    return { state: "failing", condition: "failing", lowSample, words: `${all} ended badly.${few}` };
+  }
+  const rate = troubled / ended;
+  const share = lowSample ? `${troubled} of ${ended} runs ended badly.` : `${Math.round(rate * 100)}% of runs ended badly.`;
+  if (!lowSample && rate >= 0.5) return { state: "failing", condition: "failing", lowSample, words: share };
+  if (interrupted > 0) return { state: "degraded", condition: "degraded", lowSample, words: `Some runs were interrupted.${few}` };
+  if (troubled > 0 && (lowSample || rate >= 0.2)) return { state: "degraded", condition: "degraded", lowSample, words: `${share}${few}` };
+  return { state: "healthy", condition: "healthy", lowSample, words: `Runs are finishing.${few}` };
 }
 
 /** One card per agent and Selestial AI, over the last seven days. */
@@ -134,7 +180,20 @@ export const overview = staffQuery({
       cards.push({
         key,
         name: NAMES[key],
-        ...operationalState({ ended: ended.length, troubled: troubled.length, interrupted: count(["interrupted"]) }),
+        ...operationalState({
+          ended: ended.length,
+          troubled: troubled.length,
+          interrupted: count(["interrupted"]),
+          failed: count(["failed"]),
+          blocked: count(["needs_attention"]),
+          partial: count(["partially_completed"]),
+          active: mine.filter((run) => ACTIVE_LIFECYCLE.has(run.state)).length,
+          awaitingApproval: count(["awaiting_approval"]),
+          cancelled: count(["cancelled"]),
+        }),
+        // What the finished runs came to: a run that only read and found nothing to do is a completed check, not an action.
+        acted: mine.filter((run) => run.acted === true).length,
+        checkedOnly: mine.filter((run) => run.state === "completed" && run.acted === false).length,
         runs: mine.length,
         active: mine.filter((run) => ACTIVE_LIFECYCLE.has(run.state)).length,
         awaitingApproval: count(["awaiting_approval"]),
@@ -329,25 +388,9 @@ export const resume = staffMutation({
     if (!verdict.allowed) throw userError(verdict.why);
     const transcript = await closeOpenCalls(ctx, run);
     const note = "[resumed] Selestial support resumed this work after it was interrupted. Check what already happened before acting again: a call already carried out answers with its earlier result.";
-    await ctx.db.patch(run._id, { status: "queued", transcript, inbox: [...(run.inbox ?? []), note].slice(-20), error: undefined, endReason: undefined, finishedAt: undefined, resumes: (run.resumes ?? 0) + 1 });
+    await ctx.db.patch(run._id, { status: "queued", transcript, inbox: [...(run.inbox ?? []), note].slice(-20), error: undefined, endReason: undefined, finishedAt: undefined, dueAt: now, resumes: (run.resumes ?? 0) + 1 });
     await ctx.scheduler.runAfter(0, internal.agents.runtime.loop.run, { runId: run._id });
     await audit(ctx, run, "resumed");
     return null;
   },
 });
-
-export async function closeOpenCalls(ctx: QueryCtx, run: Doc<"agentRuns">): Promise<string> {
-  const messages = JSON.parse(run.transcript) as LLMMessage[];
-  const last = messages[messages.length - 1];
-  if (!last || last.role !== "assistant" || last.toolCalls.length === 0) return run.transcript;
-  const results = [];
-  for (const call of last.toolCalls) {
-    const step = await ctx.db
-      .query("agentRunSteps")
-      .withIndex("by_company_key", (q) => q.eq("companyId", run.companyId).eq("idempotencyKey", `${run._id}:${call.id}`))
-      .first();
-    const content = step ? JSON.stringify({ status: "already_done", decision: step.decision ?? null, result: step.output ?? null }) : JSON.stringify({ status: "not_run", why: "The run was interrupted before this call ran, so nothing happened. Call it again if it is still needed." });
-    results.push({ id: call.id, content, isError: !step });
-  }
-  return JSON.stringify([...messages, { role: "tool", results }]);
-}

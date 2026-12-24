@@ -34,6 +34,9 @@ import { systemPrompt } from "./prompt";
 import { specsFor, toolsFor } from "./registry";
 import { redact } from "./redact";
 import { personStopReason } from "./person";
+import { giveUpOrRetry } from "./recover";
+import { noteOutcome } from "../../lib/providerBreaker";
+import { MODEL_BREAKER } from "./takeover";
 import { bumpUsage, forPerson, settingsOf, stopReason, usageToday } from "./settings";
 import { objectiveStopReason } from "../../lib/objectives/guard";
 import { END_REASONS, type EndReason } from "../../lib/executionLifecycle";
@@ -82,7 +85,9 @@ export async function finish(ctx: MutationCtx, run: Doc<"agentRuns">, status: "d
   await ctx.db.patch(run._id, { status, ...(status === "done" ? { result: words.slice(0, 4000) } : { error: words.slice(0, 2000) }), ...(status !== "done" && reason ? { endReason: reason } : {}), finishedAt: Date.now() });
   // Only a run that finished its work is charged; any other end releases the hold. Safe to call twice.
   await settleRunCharge(ctx, run.executionId ?? null, status, { setupWork: status === "done" && (await isSetupRun(ctx, run)) });
+  if (status === "failed" && reason === "provider") await noteOutcome(ctx, MODEL_BREAKER, { ok: false, retryable: true, problem: words }, Date.now());
   await postRunState(ctx, run._id, status, words);
+  if (status === "failed") await giveUpOrRetry(ctx, run, reason);
 }
 
 /** The most pictures and documents sent with one request, newest first; older ones stay in the record, not in the request. */
@@ -280,6 +285,7 @@ export const recordTurn = internalMutation({
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
     if (!run) return;
+    await noteOutcome(ctx, MODEL_BREAKER, { ok: true }, Date.now());
     await recordRuntimeUsage(ctx, run, args);
     const index = run.steps;
     await ctx.db.insert("agentRunSteps", {
@@ -466,6 +472,11 @@ export const run = internalAction({
   },
 });
 
+/** Late to start: its worker is gone. */
+const QUEUED_LATE_MS = 10 * 60_000;
+/** Too late to start: closed, so the record is free. */
+const QUEUED_STALE_MS = 24 * 60 * 60_000;
+
 /** Run on a schedule: a run whose worker went quiet (a crash, a deploy) is marked failed so its entity is free again. */
 export const sweep = internalMutation({
   args: {},
@@ -476,6 +487,22 @@ export const sweep = internalMutation({
       .withIndex("by_status_heartbeat", (q) => q.eq("status", "running").lt("heartbeatAt", cutoff))
       .take(100);
     for (const run of stale) await finish(ctx, run, "failed", "The run was interrupted.", "interrupted");
+    // A run still queued well past its time lost its worker before it began (a scheduled action runs at most once). It
+    // would hold its record for good, and every later event about it would join a run nobody is working. One due today is
+    // started again: only a queued run is ever claimed (begin), so it can't run twice. An older one is closed instead:
+    // what it was about has moved on.
+    const now = Date.now();
+    const lost = await ctx.db
+      .query("agentRuns")
+      .withIndex("by_status_due", (q) => q.eq("status", "queued").gt("dueAt", 0).lt("dueAt", now - QUEUED_LATE_MS))
+      .take(100);
+    for (const run of lost) {
+      if (now - run.dueAt! > QUEUED_STALE_MS) {
+        await finish(ctx, run, "stopped", "It never started, and what it was about has moved on.", "interrupted");
+        continue;
+      }
+      await ctx.scheduler.runAfter(0, internal.agents.runtime.loop.run, { runId: run._id });
+    }
     return stale.length;
   },
 });
