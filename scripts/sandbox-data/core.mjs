@@ -16,6 +16,11 @@ export class Refused extends Error {}
 /** The words a person would read for what a function refused. */
 export const wordsOf = (error) => (typeof error?.data === "string" ? error.data : (error?.data?.message ?? error?.message ?? String(error)));
 
+/**
+ * One run against one company. The parts that load things hang what they found on it.
+ * @param {{ io: any, batch: any, companyId: string, log?: (words: string) => void, holder?: number }} options
+ * @returns {any}
+ */
 export function session({ io, batch, companyId, log = () => {}, holder = Math.floor(Math.random() * 1e12) }) {
   const ns = batch.manifest.namespace;
   const known = new Map();

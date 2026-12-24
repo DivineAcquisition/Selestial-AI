@@ -164,8 +164,9 @@ function applicantAnswers(s, input) {
 
 /**
  * The imported bookings these lines name are held until the Owner releases them, and a held visit is not staffed.
- * Each line is worked on a working visit instead: the first by approving what Dispatch proposed, the next few by the
- * office offering it, the last two left for the Owner in Approvals, and the ones nobody serves left open.
+ * Each line is worked on a working visit instead: the first by approving what Dispatch proposed, where it proposed
+ * somebody (with live AI off and a model key set it leaves a task), the next few by the office offering it, the last
+ * two left for the Owner to cover, and the ones nobody serves left open.
  */
 export async function dispatch(s) {
   const inputs = of(s, "dispatch.coverage");
@@ -194,7 +195,7 @@ export async function dispatch(s) {
     await s.once(input.source, async () => {
       const held = s.ids.bookings.get(input.booking);
       const instead = work[index];
-      const how = !instead ? "" : open.includes(instead) ? " left open, because nobody ready serves its ZIP" : waiting.includes(instead) ? " waits for the Owner in Approvals" : " covered";
+      const how = !instead ? "" : open.includes(instead) ? " left open, because nobody ready serves its ZIP" : waiting.includes(instead) ? " left for the Owner to cover" : " covered";
       return { outcome: "held", table: "jobs", id: held.id, why: `The imported booking is held for the Owner's review.${instead ? ` The working visit ${instead.key.slice(s.ns.length + 1)} was handled instead:${how}.` : ""}` };
     });
   }

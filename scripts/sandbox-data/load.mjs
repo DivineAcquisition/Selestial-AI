@@ -69,6 +69,8 @@ function liveIo({ url, key }, identity) {
   };
 }
 
+/** Carries out one command. What it answers depends on the command.
+ * @param {string} command @param {any} s @param {string} [today] @returns {Promise<any>} */
 export async function run(command, s, today) {
   if (command === "preview") return preview(s);
   if (command === "cleanup-preview") return cleanupPreview(s);
