@@ -1,5 +1,7 @@
 # Multi-agent onboarding
 
+> Carried on in [full-platform-onboarding.md](full-platform-onboarding.md) (December 23, 2026): one plan for the whole selection, purchases followed on the server, one status for every screen, and results for every agent. Where the two differ, that one is current.
+
 The standard setup for cleaning companies on multi-agent plans: the Owner says which parts of the office need help, confirms their business once, answers only what those outcomes need, and leaves with real drafts, named blockers and links. This document records the baseline, the Owner's decisions, what each pull request delivers, and how to roll back.
 
 Delivered in phases, stacked on the Recruiter activation rebuild (#372, `claude/dreamy-edison-jat190`), which should merge first. Pull request #375 covers Phase 0 (baseline), Phase 1 (one plan-aware setup state), Phase 2 (the interview) and Phase 3 (the private preview and the plan step).

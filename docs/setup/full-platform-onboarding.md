@@ -128,12 +128,14 @@ The $1.00 hold is always described as a check that is released, never as a charg
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Full suite | `npx vitest run` | RESULT_FULL |
-| Browser journeys | `npx vitest run --config tests/journey/vitest.config.ts` | RESULT_JOURNEY |
-| Types, server | `npx tsc --noEmit -p convex` | RESULT_CONVEX |
-| Types, app | `npx tsc --noEmit` | RESULT_APP |
-| Lint | `npx eslint .` | RESULT_LINT |
-| Build, no deploy | `SELESTIAL_BUILD_TYPECHECK=skip npm run build` | RESULT_BUILD |
+| Full suite | `npx vitest run` | 6,512 passed, 0 failed, 25 skipped (the same 25 as the baseline) |
+| Browser journeys | `npx vitest run --config tests/journey/vitest.config.ts` | 17 passed, 0 failed |
+| Types, server | `npx tsc --noEmit -p convex` | No errors |
+| Types, app | `npx tsc --noEmit` | No errors |
+| Lint | `npx eslint .` | 0 errors, 15 warnings, all in the baseline too |
+| Earlier visual checks | `node tests/visual/setup-outcomes.mjs <dir>` | Passed |
+| Earlier interaction checks | `node tests/interaction/run.mjs` | 111 passed |
+| Build, no deploy | `SELESTIAL_BUILD_TYPECHECK=skip npm run build` | Built. Nothing deployed; no deploy key was set |
 
 Baseline for comparison: 6,437 passed, 25 skipped.
 
@@ -213,10 +215,12 @@ With a made-up company in a development workspace:
 
 ## Release
 
-1. Merge #383's work with this: its commit is included here, so close #383 rather than merging both.
-2. Set `SETUP_WORKSPACE` to Selestial's own test company, or `off`, before deploying.
-3. Deploy. Every schema change is an optional field or a new index, so existing rows stay valid and nothing is backfilled.
-4. In Autumn's sandbox and Stripe test mode, buy from setup with: a new card, a declined card, a card that asks for approval, and an upgrade from Launch.
+**Merging to main deploys to production** (`scripts/build.mjs`): the functions first, then the site. Steps 1 to 3 come before that.
+
+1. In Convex development, Autumn's sandbox and Stripe test mode, buy from setup with: a new card, a declined card, a card that asks for approval, and an upgrade from Launch.
+2. Set `SETUP_WORKSPACE` in production to Selestial's own test company, or `off`.
+3. Close #383 instead of merging it. Its commit is included here.
+4. Merge. For a minute or two the old site runs over the new functions, which was tested (see Roll back). Every schema change is an optional field or a new index, so existing rows stay valid and nothing is backfilled.
 5. Run `setupStatus:migrationPreview`. It only reads, and lists what each older company would be shown.
 6. Watch `setupStatus.report`: "paid with nothing to open" should be 0.
 7. Widen `SETUP_WORKSPACE` to `all`.
