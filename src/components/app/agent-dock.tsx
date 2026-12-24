@@ -8,7 +8,6 @@ import { type AgentAccess, isLocked, LockMark, useUpgrade } from "@/components/a
 import { ActivityFeed } from "@/components/app/overview/activity-feed";
 import { presenceLine, type TeamAgent, type TeamDepartment } from "@/components/app/overview/team-at-work";
 import { ChevronDown, X } from "@/components/icons";
-import { BorderBeam } from "@/components/ui/border-beam";
 import { linkTo } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
@@ -42,7 +41,6 @@ export function AgentDock({ departments, access, activity, now, timezone, onOpen
   const built = agents.filter((agent) => agent.state !== "not_built");
   const later = agents.filter((agent) => agent.state === "not_built");
   const needsYou = built.some((agent) => agent.state === "needs_you");
-  const working = built.some((agent) => agent.state === "working");
   const pick = (ref: EventRef) => {
     setOpen(false);
     onOpen(ref);
@@ -53,7 +51,7 @@ export function AgentDock({ departments, access, activity, now, timezone, onOpen
     // phone's safe area. Below a modal it is covered like the rest of the page (globals.css, overlay layers).
     <div className="pointer-events-none fixed right-(--app-dock-offset) bottom-[calc(var(--app-dock-offset)+max(var(--app-bottom-bar),var(--app-dock-lift))+env(safe-area-inset-bottom))] left-(--app-dock-offset) z-floating flex flex-col items-end gap-2 sm:left-auto">
       {open ? (
-        <section aria-label="Your team" className="live-enter pointer-events-auto flex max-h-[min(34rem,calc(100dvh-var(--app-chrome-height)-var(--app-dock-size)-var(--app-dock-offset)*3-max(var(--app-bottom-bar),var(--app-dock-lift))))] w-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_24px_60px_-20px_rgba(81,38,199,0.35)] sm:w-[23rem]">
+        <section aria-label="Your team" className="live-enter pointer-events-auto flex max-h-[min(34rem,calc(100dvh-var(--app-chrome-height)-var(--app-dock-size)-var(--app-dock-offset)*3-max(var(--app-bottom-bar),var(--app-dock-lift))))] w-full flex-col overflow-hidden rounded-2xl border border-(--raised-border) bg-card shadow-(--overlay-shadow) sm:w-[23rem]">
           <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
             <div>
               <h2 className="font-heading text-base tracking-tight text-strong">Your team</h2>
@@ -143,11 +141,10 @@ export function AgentDock({ departments, access, activity, now, timezone, onOpen
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
         className={cn(
-          "pointer-events-auto relative inline-flex h-(--app-dock-size) max-w-full items-center gap-2.5 overflow-hidden rounded-full border bg-card py-1.5 pr-3.5 pl-4 text-sm shadow-[0_12px_32px_-12px_rgba(81,38,199,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
-          needsYou ? "border-warning/60" : "border-brand-500/40",
+          "pointer-events-auto relative inline-flex h-(--app-dock-size) max-w-full items-center gap-2.5 glass-control py-1.5 pr-3.5 pl-4 text-sm shadow-(--raised-shadow) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
+          needsYou && "border-warning/60",
         )}
       >
-        {needsYou || working ? <BorderBeam size={50} duration={needsYou ? 6 : 4} colorFrom={needsYou ? "#f0b45c" : "#6838ef"} colorTo="#b39eff" borderWidth={2} /> : null}
         <span className="min-w-0 text-left leading-tight">
           <span className="block text-xs font-semibold text-strong">Your team</span>
           <span className={cn("block truncate text-2xs", needsYou ? "font-medium text-warning-foreground" : "text-muted-foreground")}>{teamLine(agents)}</span>

@@ -101,7 +101,7 @@ export function lockLabel(access: AgentAccess): string {
 /** A small lock mark with its words, for a row or a card. */
 export function LockMark({ access }: { access: AgentAccess }) {
   return (
-    <span className="inline-flex min-w-0 items-center gap-1 text-2xs leading-none font-medium text-[#5d5878]">
+    <span className="inline-flex min-w-0 items-center gap-1 text-2xs leading-none font-medium text-[#5d5878] dark:text-muted-foreground">
       <Lock aria-hidden weight="bold" className="size-3 shrink-0" />
       <span className="truncate">{lockLabel(access)}</span>
     </span>

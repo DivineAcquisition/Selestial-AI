@@ -430,7 +430,7 @@ function ProposalSummary({ preview }: { preview: Preview | undefined }) {
   const { content, proposal } = preview;
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_8px_30px_-16px_color-mix(in_oklab,var(--color-brand-500)_40%,transparent)]">
-      <div className="bg-gradient-to-br from-brand-600 via-brand-500 to-[#8b6cff] px-5 py-4 text-white">
+      <div className="bg-gradient-to-br from-[#5c2fdb] via-brand-500 to-[#7a4df7] px-5 py-4 text-white">
         <p className="text-xs font-semibold opacity-90">Live proposal</p>
         <p className="mt-1 text-sm">{content.client.name}</p>
         <p className="mt-2 font-heading text-2xl tabular-nums">{content.totals.fixedMonthlyEstimateCents !== null ? `~${money(content.totals.fixedMonthlyEstimateCents)}/mo` : content.totals.anyVariable ? "Per turnover" : "—"}</p>

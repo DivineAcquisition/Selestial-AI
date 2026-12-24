@@ -21,6 +21,7 @@ import { useNow } from "@/components/app/use-now";
 import { DEFAULT_LAYERS, EMPTY_STATE, LAYER_IDS, LAYER_LABEL, parsePreferences, parseState, preferencesKey, rangeFor, stepDate, VIEW_LABEL, VIEWS, writeState, type CalendarState, type LayerId, type View } from "@/lib/app/calendar";
 import { localDate, whenLabel } from "@/lib/app/format";
 import { linkTo } from "@/lib/app/navigation-helpers";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -447,7 +448,7 @@ export function CalendarScreen() {
           <div
             role="tablist"
             aria-label="View"
-            className="inline-flex rounded-lg border border-border bg-muted p-0.5"
+            className={trayGroup}
             onKeyDown={(event) => {
               // The tabs pattern: one stop in the Tab order, the arrows choose between views.
               const at = VIEWS.indexOf(state.view);
@@ -468,7 +469,7 @@ export function CalendarScreen() {
                 aria-controls={`${tabsId}-panel`}
                 tabIndex={state.view === view ? 0 : -1}
                 onClick={() => update({ view })}
-                className={cn("rounded-md px-2.5 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", state.view === view ? "bg-card text-strong shadow-sm" : "text-strong/70 hover:text-strong")}
+                className={cn("rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-2.5 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", state.view === view ? trayOn : "text-strong/70 hover:text-strong")}
               >
                 {VIEW_LABEL[view as View]}
               </button>

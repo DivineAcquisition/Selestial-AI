@@ -19,7 +19,7 @@ function Tile({ icon: Icon, label, value, detail, tone, onClick }: { icon: Lucid
       <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{detail}</span>
     </>
   );
-  const frame = cn("block w-full rounded-2xl border bg-card p-4 text-left", tone === "attention" ? "border-warning/50" : "border-border");
+  const frame = cn("block w-full rounded-2xl border bg-card p-4 text-left shadow-(--panel-shadow)", tone === "attention" ? "border-warning/50" : "border-(--panel-border)");
   return onClick ? (
     <button type="button" onClick={onClick} className={cn(frame, "hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500")}>
       {body}

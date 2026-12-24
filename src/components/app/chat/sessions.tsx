@@ -12,6 +12,7 @@ import { useNow } from "@/components/app/use-now";
 import { Check, ChevronDown, EllipsisVertical, FolderOpen, PenLine, Plus, Search, Trash2, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { shortWhen, STATE_LOOK, type ConversationState } from "@/lib/app/chat/session";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -300,9 +301,9 @@ export function ChatHistory() {
             </button>
           ) : null}
         </label>
-        <div role="tablist" aria-label="Which chats" className="flex rounded-xl border border-border bg-muted p-0.5">
+        <div role="tablist" aria-label="Which chats" className={trayGroup}>
           {(["active", "archived"] as const).map((value) => (
-            <button key={value} type="button" role="tab" aria-selected={shelf === value} onClick={() => setShelf(value)} className={cn("h-9 rounded-[10px] px-3 text-xs font-semibold", shelf === value ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}>
+            <button key={value} type="button" role="tab" aria-selected={shelf === value} onClick={() => setShelf(value)} className={cn("h-9 rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 text-xs font-medium", shelf === value ? trayOn : "text-muted-foreground hover:text-strong")}>
               {value === "active" ? "Chats" : "Archived"}
             </button>
           ))}

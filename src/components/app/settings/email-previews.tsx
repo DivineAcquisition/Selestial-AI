@@ -64,7 +64,7 @@ function InboxRow({ preview, subject, preheader }: { preview: Preview; subject: 
   const sender = preview.from.replace(/\s*<[^>]+>$/, "").replace(/^"|"$/g, "");
   return (
     <div className="flex items-start gap-3 rounded-xl border border-border bg-card px-4 py-3">
-      <span aria-hidden className={cn("mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold", preview.kind === "platform" ? "bg-brand-500/10 text-brand-600" : "bg-emerald-600/10 text-emerald-700")}>
+      <span aria-hidden className={cn("mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold", preview.kind === "platform" ? "bg-brand-500/10 text-brand-600" : "bg-emerald-600/10 text-success-foreground")}>
         {sender.slice(0, 1)}
       </span>
       <div className="min-w-0 flex-1">
@@ -134,7 +134,7 @@ export function EmailPreviews() {
               <h2 className="text-base font-semibold text-strong">{preview.name}</h2>
               <p className="text-sm text-muted-foreground">{preview.when}</p>
             </div>
-            <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-500/20">Sample data</span>
+            <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-warning-foreground ring-1 ring-amber-500/20">Sample data</span>
           </div>
           <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[110px_minmax(0,1fr)]">
             <dt className="text-muted-foreground">From</dt>

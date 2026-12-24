@@ -42,7 +42,7 @@ function SectionHeading({ id, title, count, action, detail }: { id: string; titl
       <div className="min-w-0">
         <h2 id={id} className="flex items-center gap-2 font-heading type-section text-strong">
           {title}
-          {count ? <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-brand-soft px-1.5 type-meta font-semibold text-brand-pressed dark:text-brand-200">{count}</span> : null}
+          {count ? <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-soft px-1.5 type-meta font-semibold text-brand-pressed dark:text-brand-200">{count}</span> : null}
         </h2>
         {detail ? <p className="mt-0.5 text-sm text-muted-foreground">{detail}</p> : null}
       </div>
@@ -164,7 +164,8 @@ export function OverviewView({
             ) : decisions.length === 0 ? (
               <NoDecisions />
             ) : (
-              <div className="grid items-start gap-3 @3xl/main:grid-cols-2">
+              // Three decisions stand as one beside two, so the third is in view rather than under the taller of a pair.
+              <div className="grid items-start gap-3 @3xl/main:grid-cols-2 @3xl/main:[&>:first-child:nth-last-child(3)]:row-span-2">
                 <LiveGroup initial={false} mode="popLayout">
                 {decisions.slice(0, MAX_DECISIONS).map((decision) => (
                   <LiveRow as="div" key={decision.ref.id} arrived={decisionArrivals.has(decision.ref.id)} className="min-w-0">

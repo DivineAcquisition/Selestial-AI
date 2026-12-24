@@ -131,7 +131,7 @@ function PreviewCard({ item, canKeep }: { item: Item; canKeep: boolean }) {
         </div>
       )}
       {item.playbook.length ? <p className="text-xs text-muted-foreground">Playbook settings that apply: {item.playbook.join(" · ")}</p> : null}
-      {item.conflicts.length ? <p className="text-xs text-amber-700">Entries disagree: {item.conflicts.join(" ")}</p> : null}
+      {item.conflicts.length ? <p className="text-xs text-warning-foreground">Entries disagree: {item.conflicts.join(" ")}</p> : null}
       {item.status !== "answering" ? (
         <div className="flex flex-wrap items-center gap-2">
           {canKeep && !item.kept ? (

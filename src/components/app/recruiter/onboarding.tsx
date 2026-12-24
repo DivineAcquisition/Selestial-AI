@@ -412,7 +412,7 @@ function ReviewStage({ state, details, heading }: { state: Live; details: Detail
               <p className="text-strong">{agreement.words}. Free: no credits were used.</p>
               {agreement.decisions.length ? <p className="text-muted-foreground">Needs your decision: {agreement.decisions.join(", ")}.</p> : null}
               {agreement.perHire.length ? <p className="text-muted-foreground">Filled in for each person you hire: {agreement.perHire.join(", ")}.</p> : null}
-              <Link className="font-medium text-[#5126c7] underline-offset-4 hover:underline" href={`/app/agreements/${agreement.agreementId}`}>
+              <Link className="font-medium text-brand-300 underline-offset-4 hover:underline" href={`/app/agreements/${agreement.agreementId}`}>
                 Review draft
               </Link>
             </div>
@@ -481,7 +481,7 @@ function Section({ title, action, children }: { title: string; action?: { label:
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-strong">{title}</h3>
         {action ? (
-          <button type="button" className="text-sm font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]" disabled={moving.busy} onClick={() => void moving.run(() => goTo({ companyId, stage: action.stage }))}>
+          <button type="button" className="text-sm font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]" disabled={moving.busy} onClick={() => void moving.run(() => goTo({ companyId, stage: action.stage }))}>
             {action.label}
           </button>
         ) : null}
@@ -531,7 +531,7 @@ function ApplicationPreview({ application }: { application: NonNullable<Details[
       </div>
       {application.sections.map((section) => (
         <div key={section.id} className="grid gap-1">
-          <p className="text-xs font-semibold text-[#5126c7]">{section.title}</p>
+          <p className="text-xs font-semibold text-brand-300">{section.title}</p>
           <ul className="grid gap-0.5 text-sm text-strong">
             {section.fields.map((field) => (
               <li key={field.key}>

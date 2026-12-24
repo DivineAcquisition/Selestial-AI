@@ -11,6 +11,7 @@ import type { Detail } from "@/components/app/agreements/types";
 import { Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { splitConfirm } from "@/lib/app/agreements";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -256,9 +257,9 @@ export function DocumentPane({ detail, editable }: { detail: Detail; editable: b
   const body = (
     <div className={cn("flex flex-col", full ? "fixed inset-0 z-modal bg-background p-3 sm:p-5" : "")}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-1 rounded-lg border border-border bg-muted/40 p-0.5" role="tablist" aria-label="Document view">
+        <div className={trayGroup} role="tablist" aria-label="Document view">
           {(["read", "edit"] as const).map((value) => (
-            <button key={value} type="button" role="tab" aria-selected={mode === value} disabled={value === "edit" && !canEdit} onClick={() => setMode(value)} className={cn("rounded-md px-3 py-1 text-sm disabled:opacity-50", mode === value ? "bg-card font-medium text-strong shadow-sm" : "text-muted-foreground")}>
+            <button key={value} type="button" role="tab" aria-selected={mode === value} disabled={value === "edit" && !canEdit} onClick={() => setMode(value)} className={cn("rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 py-1 text-sm disabled:opacity-50", mode === value ? trayOn : "text-muted-foreground")}>
               {value === "read" ? "Preview" : "Edit text"}
             </button>
           ))}

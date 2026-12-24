@@ -12,6 +12,7 @@ import { useReasonPrompt } from "@/components/app/reason-prompt";
 import { CalendarIcon, CheckCircle2, Download, FileImage, FolderClosed, Hand, Lock, Palette, RotateCcw, SendIcon, ShieldCheck, Sparkles, Upload, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -708,11 +709,11 @@ export function CreativeStudio() {
           ) : null
         }
       />
-      <div role="tablist" aria-label="Creative Studio" className="flex w-fit flex-wrap gap-0.5 rounded-xl border border-border bg-muted p-0.5">
+      <div role="tablist" aria-label="Creative Studio" className={trayGroup}>
         {TABS.map((option) => {
           const Icon = option.icon;
           return (
-            <button key={option.id} type="button" role="tab" aria-selected={tab === option.id} onClick={() => go(option.id)} className={cn("inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-sm font-semibold", tab === option.id ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}>
+            <button key={option.id} type="button" role="tab" aria-selected={tab === option.id} onClick={() => go(option.id)} className={cn("inline-flex h-9 items-center gap-1.5 rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 text-sm font-medium", tab === option.id ? trayOn : "text-muted-foreground hover:text-strong")}>
               <Icon className="size-4" aria-hidden />
               {option.label}
             </button>

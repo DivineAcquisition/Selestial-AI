@@ -89,7 +89,7 @@ export function NumberField({ value, onChange, min, max, step = 1, precision = 0
           className={cn(
             "flex flex-1 items-center rounded-lg border bg-card text-sm transition-[border-color] duration-150 has-[:focus-visible]:border-[color-mix(in_srgb,var(--sel-accent,var(--brand))_60%,var(--border))] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[color-mix(in_srgb,var(--sel-accent,var(--brand))_55%,transparent)] motion-reduce:transition-none",
             small ? "min-h-control-sm" : "min-h-control-md",
-            invalid ? "border-destructive/60" : "border-border",
+            invalid ? "border-destructive/60" : "border-[var(--field-edge,var(--border))]",
             (disabled || readOnly) && "bg-muted/50 text-muted-foreground",
           )}
         >

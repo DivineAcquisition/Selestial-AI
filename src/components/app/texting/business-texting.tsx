@@ -98,7 +98,7 @@ export function BusinessTexting() {
         ) : null}
 
         {view.next && owner && !view.blockers.some((row) => row.action?.href === view.next?.href) ? (
-          <Link href={view.next.href} className="inline-flex h-9 w-fit items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-sm font-medium text-white hover:bg-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+          <Link href={view.next.href} className="inline-flex h-9 w-fit items-center gap-1.5 ui-btn-primary rounded-lg bg-brand-500 px-3 text-sm font-medium text-white shadow-[var(--primary-shadow,0_1px_2px_rgba(33,26,53,0.12))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
             {view.next.label}
             <ArrowRight className="size-4" aria-hidden />
           </Link>
@@ -166,11 +166,11 @@ export function BusinessTexting() {
 
         <div aria-live="polite">
           {error ? (
-            <p role="alert" className="text-sm text-red-700">
+            <p role="alert" className="text-sm text-destructive-foreground">
               {error}
             </p>
           ) : said ? (
-            <p className="text-sm text-emerald-700">{said}</p>
+            <p className="text-sm text-success-foreground">{said}</p>
           ) : null}
         </div>
 

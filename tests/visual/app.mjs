@@ -89,6 +89,9 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 const SCREENS = [
   ["home", "/app", "home"],
+  // The greeting with everything in it at once, and the frame's floating parts.
+  ["home-crowded", "/app", "home", "name=Maximiliana-Konstantina&connection=down"],
+  ["home-dock", "/app", "home", "dock=1&companies=2"],
   ["approvals", "/app/approvals", "approvals"],
   ["schedule-board", "/app/departments/operations", "schedule-board"],
   ["integrations", "/app/settings/integrations", "integrations"],
@@ -215,6 +218,10 @@ const SIZES = process.env.VISUAL_SIZES === "all" ? [
   ["390", { width: 390, height: 844 }],
   ["360", { width: 360, height: 780 }],
   ["320", { width: 320, height: 640 }],
+] : process.env.VISUAL_SIZES === "review" ? [
+  // The two sizes a design review compares, for a quick look between changes.
+  ["1440", { width: 1440, height: 900 }],
+  ["390", { width: 390, height: 844 }],
 ] : [
   ["1440", { width: 1440, height: 900 }],
   ["1366", { width: 1366, height: 768 }],
