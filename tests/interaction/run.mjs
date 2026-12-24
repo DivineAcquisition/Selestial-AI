@@ -886,6 +886,32 @@ await check("workflows: an applicant's reminder is edited with Recruiter's own c
   if (shots) await page.screenshot({ path: path.join(shots, "all-workflows-applicant.png"), fullPage: true });
 });
 
+await check("workflows: unsaved words for one applicant reminder never move to the next, and blank words can't be saved", async (page) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${base}?screen=workflows&company=new&view=runs&answers=applicant-running`);
+  await page.getByRole("heading", { name: "Workflows", exact: true }).waitFor();
+  await page.getByRole("tab", { name: /Run history/ }).or(page.getByRole("button", { name: /Run history/ })).first().click();
+  const list = page.getByRole("list", { name: "Running under “Application reminders”" });
+  await list.getByRole("button", { name: "Edit reminder 1" }).click();
+  const words = list.getByRole("group", { name: "Change this reminder's words" });
+  const save = words.getByRole("button", { name: "Save these words" });
+  await words.getByLabel("Message").fill("  ");
+  same(await save.isDisabled(), true, "a blank message can't be saved");
+  await words.getByLabel("Message").fill("Only meant for reminder 1: {link}");
+  same(await save.isDisabled(), false, "words can be saved");
+  if (shots) await page.screenshot({ path: path.join(shots, "all-workflows-applicant-edit-phone.png"), fullPage: true });
+  // Reminder 1 goes while the editor is open: Recruiter prepares reminder 2 in its place.
+  await page.evaluate(() => {
+    const old = window.__answers["workflowsActivity:overview"];
+    const next = (one) => ({ ...one, reminder: { ...one.reminder, findingId: "finding-2", attempt: 2, canSkip: false, body: "Hi Maria, reminder 2: {link}" } });
+    window.__answers["workflowsActivity:overview"] = { ...old, workflows: old.workflows.map((row) => (row.name === "application_reminders" ? { ...row, running: row.running.map(next) } : row)) };
+    window.__notify();
+  });
+  await list.getByRole("button", { name: "Edit reminder 2" }).waitFor();
+  same(await words.getByLabel("Message").inputValue(), "Hi Maria, reminder 2: {link}", "the editor shows reminder 2's own words");
+  same(await calls(page), [], "nothing was saved");
+});
+
 await check("workflows: a phone gets every row without sideways scrolling", async (page) => {
   await page.goto(`${base}?screen=workflows&company=new&view=runs`);
   await page.getByRole("heading", { name: "Workflows", exact: true }).waitFor();

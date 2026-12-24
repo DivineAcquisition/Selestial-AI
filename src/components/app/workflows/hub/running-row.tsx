@@ -59,7 +59,7 @@ function ReminderWords({ subject, body, hint, onSave, onReset, onClose }: { subj
       <p className="text-xs text-muted-foreground">{hint}</p>
       <FormError message={saving.error} />
       <div className="flex flex-wrap gap-2">
-        <Button size="xs" loading={saving.busy} onClick={() => void save()}>
+        <Button size="xs" loading={saving.busy} disabled={!draft.subject.trim() || !draft.body.trim()} onClick={() => void save()}>
           Save these words
         </Button>
         {onReset ? (
@@ -191,7 +191,9 @@ export function RunningRow({ row, timezone }: { row: Running; timezone: string }
         />
       ) : null}
       {editing && row.kind === "applicant" && row.reminder ? (
+        // One editor per reminder: when this one goes or is skipped, its unsaved words must not land on the next.
         <ReminderWords
+          key={row.reminder.findingId}
           subject={row.reminder.subject}
           body={row.reminder.body}
           hint="Only this reminder changes. {link} is where their own application link goes. Nothing goes now: it is sent at its time, as your reminder setting says."
