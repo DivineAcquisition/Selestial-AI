@@ -1,5 +1,5 @@
 /**
- * Staff › Growth: Selestial's own customer acquisition and growth workspace (docs/growth/00-architecture.md).
+ * HQ › Sales: Selestial's own customer acquisition and growth workspace (docs/growth/00-architecture.md).
  *
  * Every function checks a Growth capability on the server (convex/lib/support/catalog.ts): growth.read to see,
  * growth.edit to change, growth.export to export, merge and associate accounts. Nothing here reads or writes a
@@ -116,7 +116,7 @@ export const overview = staffQuery({
       seen.add(key);
       const p = await ctx.db.get(prospectId);
       if (!p || p.mergedInto) return;
-      items.push({ kind, title: displayName(p), detail, prospectId, at, tone, href: href ?? `/staff/growth/contacts/${prospectId}` });
+      items.push({ kind, title: displayName(p), detail, prospectId, at, tone, href: href ?? `/sales/contacts/${prospectId}` });
     };
 
     const replies = await ctx.db
@@ -124,7 +124,7 @@ export const overview = staffQuery({
       .withIndex("by_needs_reply", (q) => q.eq("needsReply", true))
       .order("desc")
       .take(50);
-    for (const c of replies) await push("reply", c.prospectId, c.preview ? `“${c.preview}”` : "Replied", c.lastInboundAt ?? c.lastMessageAt, "danger", `/staff/growth/inbox?thread=${c._id}`);
+    for (const c of replies) await push("reply", c.prospectId, c.preview ? `“${c.preview}”` : "Replied", c.lastInboundAt ?? c.lastMessageAt, "danger", `/sales/inbox?thread=${c._id}`);
 
     const calls = await ctx.db
       .query("prospectAppointments")
@@ -206,7 +206,7 @@ export const overview = staffQuery({
         .withIndex("by_status_due", (q) => q.eq("status", status))
         .order("desc")
         .take(25);
-      for (const m of rows) if (m.createdAt > now - 14 * DAY) await push(`message_${status}`, m.prospectId, status === "failed" ? `A ${m.channel === "sms" ? "text" : "email"} failed: ${m.problem ?? ""}` : `Not known whether a ${m.channel === "sms" ? "text" : "email"} went`, m.createdAt, status === "failed" ? "danger" : "warning", `/staff/growth/inbox?thread=${m.conversationId}`);
+      for (const m of rows) if (m.createdAt > now - 14 * DAY) await push(`message_${status}`, m.prospectId, status === "failed" ? `A ${m.channel === "sms" ? "text" : "email"} failed: ${m.problem ?? ""}` : `Not known whether a ${m.channel === "sms" ? "text" : "email"} went`, m.createdAt, status === "failed" ? "danger" : "warning", `/sales/inbox?thread=${m.conversationId}`);
     }
     const paused = await ctx.db
       .query("growthEnrollments")
@@ -899,7 +899,7 @@ export const sendBookingLink = staffMutation({
   handler: async (ctx, args) => {
     const p = await prospectOr404(ctx, args.prospectId);
     const settings = await growthSettings(ctx);
-    if (!settings.bookingUrl) throw userError("Set the booking link in Growth settings first.");
+    if (!settings.bookingUrl) throw userError("Set the booking link in Sales settings first.");
     const first = p.name?.trim().split(/\s+/)[0];
     const body = args.channel === "sms" ? `Hi${first ? ` ${first}` : ""}, it's ${settings.senderName}. Here's the link to book a time to look at Selestial together: ${settings.bookingUrl}` : `Hi${first ? ` ${first}` : ""},\n\nHere's the link to book a time to walk through Selestial together: ${settings.bookingUrl}\n\n${settings.signature}`;
     const verdict = await checkSend(ctx, p, args.channel, { automated: false });

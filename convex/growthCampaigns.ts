@@ -1,5 +1,5 @@
 /**
- * Staff › Growth › Campaigns (docs/growth/00-architecture.md, "Campaigns and attribution").
+ * HQ › Sales › Campaigns (docs/growth/00-architecture.md, "Campaigns and attribution").
  *
  * A campaign is a record of an acquisition effort: Meta ads, Loom outreach, a Facebook group, referrals, direct
  * outreach. It holds the offer, destination, audience notes, creative references and the identifiers that tie a

@@ -19,7 +19,6 @@ import {
   Lightbulb,
   Rocket,
   ShieldCheck,
-  Target,
   TableIcon,
   Users,
   Wallet,
@@ -41,6 +40,9 @@ export type StaffNavItem = {
   /** Extra words the jump menu matches on. */
   keywords?: string;
 };
+
+/** Selestial's own sales work lives in HQ, on its own host (src/components/hq/nav.ts), never here as well. */
+export const HQ_LINK = "/sales";
 
 export type StaffNavGroup = { id: string; label: string; items: StaffNavItem[] };
 
@@ -89,18 +91,15 @@ export const STAFF_NAV: StaffNavGroup[] = [
   },
   {
     id: "revenue",
-    label: "Revenue & growth",
+    label: "Revenue",
     items: [
       { href: "/staff/unpaid", label: "Unpaid plans", hint: "Accounts locked after failed payments", icon: Wallet, count: "unpaid", keywords: "billing dunning locked payment" },
-      { href: "/staff/growth", label: "Growth", hint: "Selestial’s own prospects and customers: contacts, pipeline, inbox, journeys and revenue", icon: Target, keywords: "growth acquisition prospects contacts pipeline inbox journeys campaigns revenue mrr iclosed ghl gohighlevel calls leads sales crm" },
-      { href: "/staff/growth/data-rights", label: "Growth data rights", hint: "Export or erase one person’s Growth and Partner data", icon: ShieldCheck, keywords: "privacy gdpr ccpa erase erasure delete forget export download person prospect contact partner data rights opt out suppression" },
-      { href: "/staff/setup", label: "Setup funnel", hint: "Demo bookings and setup progress", icon: FunnelIcon, keywords: "demo onboarding activation ghl" },
+      { href: "/staff/setup", label: "Setup funnel", hint: "How far new companies get, and who is stuck", icon: FunnelIcon, keywords: "onboarding activation stuck accounts" },
       { href: "/staff/agent-requests", label: "Agent requests", hint: "Early access asks for unreleased agents", icon: Rocket, count: "agentRequests", keywords: "early access beta" },
       { href: "/staff/subscriptions", label: "Subscriptions", hint: "Plans, recurring revenue, the Expand and Enterprise waitlists, and plan releases", icon: Wallet, keywords: "subscriptions plans essentials operate expand enterprise waitlist release launch mrr churn upgrades downgrades invitation founding partner complimentary comp grant" },
       { href: "/staff/finance", label: "Finance", hint: "Recurring revenue, cash collected, refunds, disputes, tax, catalog and payments to check", icon: Wallet, keywords: "revenue mrr arr cash refunds disputes chargebacks fees net tax stripe autumn catalog reconciliation invoices timeline" },
       { href: "/staff/economics", label: "Account economics", hint: "Revenue, provider costs and margin per company", icon: BarChart3, keywords: "margin cost of service unit economics profitability provider costs allocations" },
       { href: "/staff/platform-economics", label: "Platform economics", hint: "Plan margins, AI cost by agent and model, the cost governor", icon: BarChart3, keywords: "gross margin plans offers credits rate card simulation cost governor agents models routing unit economics" },
-      { href: "/staff/tracking", label: "Tracking", hint: "Pixels, attribution and event health", icon: Activity, keywords: "meta pixel attribution events" },
     ],
   },
   {

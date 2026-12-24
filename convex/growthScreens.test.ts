@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { company, person, start } from "../tests/harness";
 import { api, internal } from "./_generated/api";
+import { signCalForTests } from "./lib/demo/booking";
 import { DEFAULT_SETTINGS } from "./lib/growth/policy";
 import { markPaid } from "./lib/prospects/records";
 
@@ -125,8 +126,46 @@ describe("Growth's screens", () => {
     const imports = await as.query(api.growthImports.list, {});
     const importDetail = await as.query(api.growthImports.get, { importId });
     const duplicates = await as.query(api.growth.duplicates, { prospectId: lena });
+    const found = await as.query(api.growth.search, { text: "lena" });
     const bookingSettings = await as.query(api.acquisitionWorkspace.settings, {});
     const bookingIssues = await as.query(api.acquisitionWorkspace.issues, {});
+
+    // The rest of HQ › Sales, read last so nothing above changes: two calls booked on Cal.com, one delivery refused for
+    // its signature, and the pages that have little to show yet.
+    process.env.CAL_WEBHOOK_SECRET = "cal-screens-secret";
+    const cal = async (uid: string, who: { name: string; email: string }, startAt: number, wants: string, secret = "cal-screens-secret") => {
+      const body = JSON.stringify({ triggerEvent: "BOOKING_CREATED", createdAt: new Date(Date.now()).toISOString(), payload: { uid, title: "Selestial — Built Around Your Cleaning Business", startTime: new Date(startAt).toISOString(), endTime: new Date(startAt + HOUR / 2).toISOString(), organizer: { name: "Malik", timeZone: "America/New_York" }, attendees: [{ ...who, timeZone: "America/Chicago" }], location: "integrations:google:meet", metadata: { videoCallUrl: "https://meet.google.com/abc-defg-hij" }, responses: { "What-would-you-most-like-help-with": { label: "What would you most like help with?", value: wants } } } });
+      const response = await t.fetch("/webhooks/cal", { method: "POST", headers: { "x-cal-signature-256": await signCalForTests(secret, body), "content-type": "application/json" }, body });
+      await settle();
+      return response.status;
+    };
+    const waitingConnection = await as.query(api.demoBookings.calConnection, {});
+    expect(await cal("bk_screens_no", { name: "Nobody", email: "nobody@example.com" }, NOW + DAY, "Hiring cleaners", "another-secret")).toBe(401);
+    const refusedConnection = await as.query(api.demoBookings.calConnection, {});
+    expect(await cal("bk_screens_1", { name: "Lena Ortiz", email: "lena@example.com" }, NOW + 2 * DAY, "Scheduling and cleaner confirmations")).toBe(200);
+    expect(await cal("bk_screens_2", { name: "Kai Morgan", email: "kai@example.com" }, NOW - DAY, "Following up with leads")).toBe(200);
+    const connection = await as.query(api.demoBookings.calConnection, {});
+    const booked = await as.query(api.demoBookings.staffList, {});
+    expect([waitingConnection.state, refusedConnection.state, connection.state]).toEqual(["waiting", "refused", "accepted"]);
+    expect(booked.rows.map((r) => [r.attendee, r.past])).toEqual(expect.arrayContaining([["Lena Ortiz", false], ["Kai Morgan", true]]));
+    const now = Date.now();
+    const rest = {
+      "demoBookings:calConnection": connection,
+      "demoBookings:staffList": booked,
+      "demoBookings:ghlSecretStatus": await as.query(api.demoBookings.ghlSecretStatus, {}),
+      "demoFollowUp:overview": await as.query(api.demoFollowUp.overview, {}),
+      "demoFollowUp:settingsHistory": await as.query(api.demoFollowUp.settingsHistory, {}),
+      "growthReconcile:overview": await as.query(api.growthReconcile.overview, { from: now - 30 * DAY, to: now }),
+      "acquisition:report": await as.query(api.acquisition.report, { days: 90 }),
+      "acquisitionFunnel:funnel": await as.query(api.acquisitionFunnel.funnel, { month: "2026-12" }),
+      "metaConversions:health": await as.query(api.metaConversions.health, {}),
+      "partners:reviewQueue": await as.query(api.partners.reviewQueue, {}),
+      "partners:staffOverview": await as.query(api.partners.staffOverview, {}),
+      "searchVisibility:overview": await as.query(api.searchVisibility.overview, {}),
+      "formVerification:overview": await as.query(api.formVerification.overview, {}),
+      "growthDataRights:requests": await as.query(api.growthDataRights.requests, {}),
+    };
+    delete process.env.CAL_WEBHOOK_SECRET;
 
     // What the screens are about to show is what happened, and nothing more.
     expect(contacts.map((c) => c.title).sort()).toEqual(["Bright Homes", "Diaz Maids", "Hart Clean", "Morgan Home Services", "Reyes Clean Team", "Sparkle & Co Cleaning"]);
@@ -154,7 +193,7 @@ describe("Growth's screens", () => {
               "growth:overview": overview,
               "growth:summary": summary,
               "growth:contacts": contacts,
-              "growth:search": [],
+              "growth:search": found,
               "growth:pipeline": sales,
               "growth:workspace": workspace,
               "growth:duplicates": duplicates,
@@ -175,12 +214,14 @@ describe("Growth's screens", () => {
               "acquisitionWorkspace:settings": bookingSettings,
               "acquisitionWorkspace:issues": bookingIssues,
               "acquisitionWorkspace:findAccounts": [],
+              ...rest,
             },
-            variants: { implementation: { "growth:pipeline": implementation }, kai: { "growth:workspace": kaiWorkspace, "growthInbox:thread": await as.query(api.growthInbox.thread, { prospectId: kai }) }, lena: { "growthInbox:thread": lenaThread } },
+            variants: { refused: { "demoBookings:calConnection": refusedConnection }, implementation: { "growth:pipeline": implementation }, kai: { "growth:workspace": kaiWorkspace, "growthInbox:thread": await as.query(api.growthInbox.thread, { prospectId: kai }) }, lena: { "growthInbox:thread": lenaThread } },
           },
           null,
           1,
         ),
       );
-  });
+    // Every screen's records are built and read in one go, so it needs more than the usual five seconds on a busy machine.
+  }, 30_000);
 });

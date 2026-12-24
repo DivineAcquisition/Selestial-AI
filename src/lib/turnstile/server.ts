@@ -48,7 +48,7 @@ export function recordTurnstile(form: TurnstileForm, gate: CheckedGate, business
   }
 }
 
-/** What Staff › Growth › Search says about this deployment's settings. Modes and host names only: no key, whole or part. */
+/** What HQ › Sales › Search says about this deployment's settings. Modes and host names only: no key, whole or part. */
 export type VerificationSettings = { environment: string; deployment: string; testKeys: boolean; problems: readonly string[]; forms: { form: TurnstileForm; mode: FormMode; hosts: readonly string[] }[] };
 
 export function verificationSettings(): VerificationSettings {

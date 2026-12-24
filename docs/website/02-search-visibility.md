@@ -1,7 +1,7 @@
 # Search and AI search visibility
 
 How Selestial's public pages are offered to search engines and AI assistants, how the private product is kept
-out of them, and what Staff › Growth › Search measures. Written December 14, 2026; crawler names and behaviour were
+out of them, and what HQ › Sales › Search measures. Written December 14, 2026; crawler names and behaviour were
 checked against each operator's own documentation that day (sources at the end).
 
 ## What is public, what is not
@@ -124,9 +124,9 @@ Every public page is rendered on the server: its text, headings, links, metadata
 response. Crawlers and people get the same HTML; nothing checks the user agent. The default social image is
 `src/app/opengraph-image.tsx`, and cards are `summary_large_image`.
 
-## Staff › Growth › Search
+## HQ › Sales › Search
 
-`/staff/growth/search` (`src/components/staff/growth/search.tsx`, `convex/searchVisibility.ts`), for staff with
+`/sales/search` (`src/components/hq/sales/search.tsx`, `convex/searchVisibility.ts`), for staff with
 `growth.read`; running an audit needs `growth.edit`; paying-company counts need `growth.finance`.
 
 - **Crawler policy**: what this deployment's robots.txt says to each crawler, and what the live file told each one

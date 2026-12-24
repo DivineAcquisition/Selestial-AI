@@ -6,7 +6,7 @@ Prospector runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, t
 
 ## Boundaries
 
-- **Strictly separate from Selestial's own Growth system.** Selestial's internal acquisition (Staff › Growth: `prospects`, `growth*`, `acquisition*`) shares nothing with Prospector: no records, senders, credentials, conversations, suppressions, charges, campaigns or permissions. Every Prospector table is per company and is read only through company-scoped builders (`companyQuery`, `managerMutation`, `ownerMutation`). `convex/prospector.test.ts` checks that one company never sees another's Prospector records.
+- **Strictly separate from Selestial's own Growth system.** Selestial's internal acquisition (HQ › Sales: `prospects`, `growth*`, `acquisition*`) shares nothing with Prospector: no records, senders, credentials, conversations, suppressions, charges, campaigns or permissions. Every Prospector table is per company and is read only through company-scoped builders (`companyQuery`, `managerMutation`, `ownerMutation`). `convex/prospector.test.ts` checks that one company never sees another's Prospector records.
 - **What Prospector does:** discovery, contact research, personalized email outreach, basic replies and qualification, and the handoff to Sales.
 - **What stays with Sales:** deeper qualification after the handoff, walkthroughs, proposals, pricing and closing. Once Sales owns an organization, Prospector writes to no one there.
 - **Outcomes:** Prospector is measured on qualified positive replies, walkthroughs booked through Sales (counted only when saved on Calendar with a time) and handoffs. Revenue from an account it found is reported as "sourced by Prospector", never as revenue Prospector made (`lib/prospector/outcomes.ts`).

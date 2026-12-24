@@ -1,7 +1,7 @@
 /**
  * @vitest-environment edge-runtime
  *
- * Staff › Growth acceptance (docs/growth/00-architecture.md). Every send here goes to the mock providers and to
+ * HQ › Sales acceptance (docs/growth/00-architecture.md). Every send here goes to the mock providers and to
  * reserved test numbers and example.com addresses: nothing reaches a real prospect.
  *
  * Covered: growth personnel are confined to Growth; manual capture and exact-identity duplicates; imports never opt
