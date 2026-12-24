@@ -95,12 +95,24 @@ const overview = {
   timezone: "America/Chicago",
   workflows: [
     { name: "callout_cover", title: "Callout cover", agent: "Dispatch", href: "/app/agents/dispatch/playbook#workflows", reaches: "Your cleaners, by text", liveRevision: 3, paused: false, draftVersion: null, inFlight: { count: 1, more: false, words: "1 visit is being covered under revision 3." }, running: [{ kind: "cover", id: "job-1", who: "Dana Lee", when: AT, revision: 3, withPerson: false, next: "Dispatch is finding cover for this visit." }] },
-    { name: "quote_follow_up", title: "Quote follow-up", agent: "Sales", href: "/app/agents/sales/playbook#workflows", reaches: "Customers with an open quote, by text", liveRevision: 2, paused: true, draftVersion: 4, inFlight: { count: 1, more: false, words: "1 quote reminder is waiting under revision 2." }, running: [{ kind: "quote_reminder", id: "fu-1", record: "opp-1", who: "Sam Ortiz with a very long household name that wraps on a phone", when: AT + 86400000, revision: 2, withPerson: false, next: "Quote reminder 1 of 2." }] },
+    { name: "quote_follow_up", title: "Quote follow-up", agent: "Sales", href: "/app/agents/sales/playbook#workflows", reaches: "Customers with an open quote, by text", liveRevision: 2, paused: true, draftVersion: 4, inFlight: { count: 1, more: false, words: "1 quote reminder is waiting under revision 2." }, running: [{ kind: "quote_reminder", id: "fu-1", record: "opp-1", who: "Sam Ortiz with a very long household name that wraps on a phone", when: AT + 86400000, revision: 2, withPerson: false, next: "Quote reminder 1 of 2.", canSkip: true, wording: { subject: "Your quote from {company}", body: "Hi {first_name}! Checking in on your {service} quote ({price}). It's open until {valid_until}: {link}", edited: false, editedBy: null } }] },
     { name: "application_reminders", title: "Application reminders", agent: "Recruiter", href: "/app/agents/recruiter/hiring-setup#workflows", reaches: "Applicants, by text", liveRevision: 0, paused: false, draftVersion: 1, inFlight: { count: 0, more: false, words: "Nothing is running." }, running: [] },
     { name: "complaint_handling", title: "Handle a client's complaint", agent: "Customer Care", href: "/app/agents/customer-care/care-setup#workflows", reaches: "Clients who complained, by text or email", liveRevision: 1, paused: false, draftVersion: null, inFlight: { count: 1, more: false, words: "1 complaint under review is running under a published revision and will finish on it." }, running: [{ kind: "complaint", id: "req-1", who: "Dana Test (fictional)", when: AT, revision: 1, withPerson: false, next: "1 of 3 check-ins sent; Quality and Retention are reviewing." }] },
     { name: "return_offers", title: "Invite former customers back", agent: "Retention", href: "/app/agents/retention/playbook#workflows", reaches: "Former customers, after you approve each message", liveRevision: 1, paused: false, draftVersion: null, inFlight: { count: 1, more: false, words: "1 return offer in progress is running under a published revision and will finish on it." }, running: [{ kind: "return_offer", id: "case-1", who: "Sam Rivers (fictional)", when: AT, revision: 1, withPerson: false, next: "Waiting for your approval in Approvals." }] },
   ],
   playbookOnly: [],
+};
+// ?answers=applicant-running: Recruiter's reminders published, with one invited applicant whose first of two reminders
+// is prepared. Synthetic records only.
+variants["applicant-running"] = {
+  "workflowsActivity:overview": {
+    ...overview,
+    workflows: overview.workflows.map((row) =>
+      row.name !== "application_reminders"
+        ? row
+        : { ...row, liveRevision: 1, draftVersion: null, inFlight: { count: 1, more: false, words: "1 applicant's reminders are running under a published revision and will finish on it." }, running: [{ kind: "applicant", id: "app-1", who: "Maria Test (fictional), House Cleaner", when: AT, revision: 1, withPerson: false, next: "0 of 2 reminders sent; the form isn't finished yet.", reminder: { findingId: "finding-1", attempt: 1, of: 2, dueAt: AT + 86400000, subject: "Reminder: your House Cleaner application", body: "Hi Maria,\n\nYour application is waiting:\n{link}", edited: false, canSkip: true } }] },
+    ),
+  },
 };
 // Staff › Operations › Testing Center, over answers its Convex test wrote (convex/testingCenter.test.ts).
 const testing = JSON.parse(readFileSync(path.join(root, "tests/fixtures/testingCenter.json"), "utf8"));
@@ -829,6 +841,49 @@ await check("workflows: each workflow says where it stands; Take over sends the 
   await page.getByRole("list", { name: "Running under “Quote follow-up”" }).getByRole("alert").waitFor();
   same((await calls(page)).length, 2, "calls after the failed cancel");
   if (shots) await page.screenshot({ path: path.join(shots, "studio-built-in.png"), fullPage: true });
+});
+
+await check("workflows: a quote reminder's words are changed and saved once with Sales' own control, and Skip sends Sales' skip once", async (page) => {
+  await page.goto(`${base}?screen=workflows&company=new&view=runs`);
+  await page.getByRole("heading", { name: "Workflows", exact: true }).waitFor();
+  await page.getByRole("tab", { name: /Run history/ }).or(page.getByRole("button", { name: /Run history/ })).first().click();
+  const quote = page.getByRole("list", { name: "Running under “Quote follow-up”" });
+  await quote.getByRole("button", { name: "Edit the message" }).click();
+  const words = quote.getByRole("group", { name: "Change this reminder's words" });
+  same(await words.getByLabel("Message").inputValue(), "Hi {first_name}! Checking in on your {service} quote ({price}). It's open until {valid_until}: {link}", "starts from the workflow's words");
+  same(await words.getByRole("button", { name: "Use the workflow's words" }).count(), 0, "no reset before an edit");
+  await words.getByLabel("Message").fill("Hi {first_name}, I held Tuesday for you: {link}");
+  await words.getByRole("button", { name: "Save these words" }).click();
+  await words.waitFor({ state: "detached" });
+  same(await calls(page), [{ name: "salesFollowUps:editWording", args: { companyId: "c", followUpId: "fu-1", subject: "Your quote from {company}", body: "Hi {first_name}, I held Tuesday for you: {link}" } }], "calls after saving");
+  // A refused edit keeps the editor open with the reason.
+  await quote.getByRole("button", { name: "Edit the message" }).click();
+  await page.evaluate(() => (window.__failNext = "salesFollowUps:editWording"));
+  await quote.getByRole("button", { name: "Save these words" }).click();
+  await quote.getByRole("group", { name: "Change this reminder's words" }).getByRole("alert").waitFor();
+  await quote.getByRole("button", { name: "Close" }).click();
+  await quote.getByRole("button", { name: "Skip this reminder" }).click();
+  await page.waitForFunction(() => (window.__calls ?? []).some((call) => call.name === "salesFollowUps:skip"));
+  same((await calls(page)).filter((call) => call.name === "salesFollowUps:skip"), [{ name: "salesFollowUps:skip", args: { companyId: "c", followUpId: "fu-1" } }], "one skip");
+});
+
+await check("workflows: an applicant's reminder is edited with Recruiter's own control and skipped by its number", async (page) => {
+  await page.goto(`${base}?screen=workflows&company=new&view=runs&answers=applicant-running`);
+  await page.getByRole("heading", { name: "Workflows", exact: true }).waitFor();
+  await page.getByRole("tab", { name: /Run history/ }).or(page.getByRole("button", { name: /Run history/ })).first().click();
+  const list = page.getByRole("list", { name: "Running under “Application reminders”" });
+  await list.getByRole("button", { name: "Edit reminder 1" }).click();
+  const words = list.getByRole("group", { name: "Change this reminder's words" });
+  await words.getByLabel("Subject").fill("Your House Cleaner application");
+  await words.getByRole("button", { name: "Save these words" }).click();
+  await words.waitFor({ state: "detached" });
+  await list.getByRole("button", { name: "Skip reminder 1" }).click();
+  await page.waitForFunction(() => (window.__calls ?? []).length >= 2);
+  same(await calls(page), [
+    { name: "recruiterFindings:saveDraft", args: { companyId: "c", findingId: "finding-1", subject: "Your House Cleaner application", body: "Hi Maria,\n\nYour application is waiting:\n{link}" } },
+    { name: "applications:skipReminder", args: { companyId: "c", applicationId: "app-1", attempt: 1 } },
+  ], "calls");
+  if (shots) await page.screenshot({ path: path.join(shots, "all-workflows-applicant.png"), fullPage: true });
 });
 
 await check("workflows: a phone gets every row without sideways scrolling", async (page) => {

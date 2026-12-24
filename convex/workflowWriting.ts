@@ -20,7 +20,7 @@ import { reserveExecution } from "./lib/billing/reserve";
 import { automate } from "./lib/recruiter/act";
 import { checkDraft, type DraftInput } from "./lib/recruiter/drafting";
 import { payWords } from "./lib/recruiter/offers";
-import { reminderDesignFor, remindersFor } from "./lib/recruiter/reminderRule";
+import { nextReminderAttempt, reminderDesignFor, remindersFor } from "./lib/recruiter/reminderRule";
 import { OPEN_FINDING } from "./lib/recruiter/schema";
 import { recruiterSettings } from "./lib/recruiter/settings";
 import { designedFollowUpEmail, partsFor } from "./lib/recruiter/words";
@@ -51,7 +51,7 @@ export const recruiterInput = internalQuery({
     const design = cleanDesign(reminderDesignFor(company, application).design);
     if (design.mode !== "personalize" && design.mode !== "instructions") return null;
     const { hours } = remindersFor(company, application);
-    const attempt = finding.prepared.attempt ?? application.followUpsSent + 1;
+    const attempt = finding.prepared.attempt ?? nextReminderAttempt(application);
     // Approved facts only. No name, address, link or anything the applicant wrote: the fields fill those in.
     const facts = [
       `Role: ${need.title}`,
@@ -179,6 +179,8 @@ export const salesInput = internalQuery({
   handler: async (ctx, args): Promise<{ input: WriteInput; approved: string } | null> => {
     const followUp = await ctx.db.get(args.followUpId);
     if (!followUp || followUp.status !== "scheduled" || followUp.purpose !== "quote") return null;
+    // A person wrote this one reminder's words: nothing for AI to write, and no credit is spent.
+    if (followUp.personWording) return null;
     const company = await ctx.db.get(followUp.companyId);
     const row = await ctx.db.get(followUp.opportunityId);
     const opportunity = row ? view(row) : null;

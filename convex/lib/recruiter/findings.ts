@@ -25,7 +25,7 @@ import { liveInterview, openSlots } from "./interviews";
 import { applicantLinkState, liveApplicantLink } from "./links";
 import { payWords } from "./offers";
 import { applicationMessages } from "./outbox";
-import { reminderDesignFor, remindersFor } from "./reminderRule";
+import { nextReminderAttempt, reminderDesignFor, remindersFor } from "./reminderRule";
 import { AWAITING_FORM, OPEN_FINDING, USABLE_CONTACT, type FindingKind, type FindingStatus, type PreparedKind } from "./schema";
 import { DAY, HOUR, recruiterSettings } from "./settings";
 import { invitationWords } from "./forms";
@@ -117,6 +117,7 @@ export async function derive(ctx: QueryCtx | MutationCtx, application: Doc<"appl
     application.needId ?? "-",
     `${application.contact.status}:${application.contact.address ?? ""}:${application.contact.bouncedAt ?? ""}`,
     application.followUpsSent,
+    application.remindersSkipped ?? 0,
     application.questionSince ?? "-",
     application.submittedAt ?? "-",
     lastReply?._id ?? "-",
@@ -262,7 +263,7 @@ export async function derive(ctx: QueryCtx | MutationCtx, application: Doc<"appl
   // 6. Invited, the form not finished.
   if (AWAITING_FORM.includes(application.stage) && application.invitedAt) {
     const { hours } = remindersFor(company, application);
-    const attempt = application.followUpsSent + 1;
+    const attempt = nextReminderAttempt(application);
     const gap = hours[attempt - 1];
     const link = await liveApplicantLink(ctx, application, "apply");
     const linkOpen = link !== null && applicantLinkState(link, now) === "active";
