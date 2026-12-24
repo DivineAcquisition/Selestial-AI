@@ -214,6 +214,18 @@ describe("a plan bought from setup", () => {
     expect(attaches()).toHaveLength(1);
   });
 
+  it("a bank that wants the card check approved doesn't stop a full plan: the payment asks the bank itself, and one build follows", async () => {
+    const t = start();
+    await launchOnSale(t);
+    const owner = await newOwner(t, { stripe, answer: "authentication_required" });
+    await answer(owner, "sales", ["retention"]);
+    await buyFromSetup(t, owner);
+    await soon(t, 90);
+    expect((await setupRow(t, owner.companyId)).attempt).toMatchObject({ state: "built" });
+    expect(attaches()).toHaveLength(1);
+    expect(await activationsOf(t, owner.companyId)).toHaveLength(1);
+  });
+
   it("billing goes quiet after the charge: nothing is sent twice, and the build follows once it answers", async () => {
     const t = start();
     await launchOnSale(t);

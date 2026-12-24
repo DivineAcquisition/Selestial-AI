@@ -148,7 +148,7 @@ Baseline for comparison: 6,437 passed, 25 skipped.
 | Billing's answer lost | Browser, Fakes | Pass: asked again with the same key, one invoice |
 | Tab closed on the payment page | Browser, Fakes | Pass: built without it |
 | Card declined | Browser, Fakes | Pass: nothing charged, answers kept |
-| Bank asks to approve the card | Fakes | Pass on the server; the screen is the existing one, **untested** here |
+| Bank wants the $1.00 check approved | Fakes | Pass: a full plan goes on, and its first payment asks the bank. That bank window is existing code, **untested** here |
 | Payment confirmed, build fails | Fakes | Pass: "Retry setup", no second purchase |
 | Answers changed between paying and building | Fakes | Pass: nothing built from the older ones |
 | Offline, failed save, two tabs editing | Browser | Pass |
