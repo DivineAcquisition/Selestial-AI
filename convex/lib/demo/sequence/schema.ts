@@ -60,6 +60,8 @@ export const sequenceTables = {
     /** The key in the founder emails' reply address, d-<key>@GROWTH_REPLY_DOMAIN. */
     replyKey: v.string(),
     /** Malik's own notes stop: the person answered, or staff paused them. Appointment emails go on. */
+    /** An email with Malik copied bounced, and the report doesn’t say whose copy: the next ones go to the person alone. */
+    copyOff: v.optional(v.boolean()),
     founderPaused: v.optional(v.object({ at: v.number(), reason: v.string(), by: v.optional(v.id("staff")) })),
     /** Everything waits, reminders included: they asked to cancel or move and nobody has done it in Cal.com yet. */
     hold: v.optional(v.object({ at: v.number(), reason: v.string() })),
@@ -139,8 +141,10 @@ export const sequenceTables = {
     idempotencyKey: v.string(),
     number: v.number(),
     /** Exactly what is sent, kept only until the send is settled so a retry is the same message. */
-    message: v.optional(v.object({ to: v.string(), from: v.string(), replyTo: v.optional(v.string()), subject: v.optional(v.string()), text: v.string(), html: v.optional(v.string()), profileId: v.optional(v.string()), headers: v.optional(v.record(v.string(), v.string())) })),
+    message: v.optional(v.object({ to: v.string(), cc: v.optional(v.array(v.string())), from: v.string(), replyTo: v.optional(v.string()), subject: v.optional(v.string()), text: v.string(), html: v.optional(v.string()), profileId: v.optional(v.string()), headers: v.optional(v.record(v.string(), v.string())) })),
     destination: v.string(),
+    /** Malik was copied, so a bounce may be his address and not theirs. */
+    copied: v.optional(v.boolean()),
     state: v.union(v.literal("sending"), v.literal("accepted"), v.literal("sent"), v.literal("delivered"), v.literal("unconfirmed"), v.literal("failed")),
     provider: v.optional(v.string()),
     providerMessageId: v.optional(v.string()),
