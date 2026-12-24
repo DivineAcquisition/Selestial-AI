@@ -82,6 +82,23 @@ describe("the trust registry", () => {
     expect(await t.mutation(internal.trust.completeAddress, {})).toEqual({ changed: false, mailingAddress: "1 Other St, Lanham, MD 20706" });
   });
 
+  it("names Divine Agency LLC in the live record once, in place of Selestial LLC only, with who asked", async () => {
+    const t = start();
+    await t.mutation(internal.trust.seed, {});
+    const name = async (legalEntity?: string) => t.run(async (ctx) => {
+      const row = (await ctx.db.query("trustSettings").first())!;
+      if (legalEntity) await ctx.db.patch(row._id, { legalEntity });
+      return (await ctx.db.get(row._id))!.legalEntity;
+    });
+    await name("Selestial LLC");
+    expect(await t.mutation(internal.trust.nameOperator, {})).toEqual({ changed: true, legalEntity: "Divine Agency LLC" });
+    expect(await name()).toBe("Divine Agency LLC");
+    expect(await t.mutation(internal.trust.nameOperator, {})).toEqual({ changed: false, legalEntity: "Divine Agency LLC" });
+    // A name staff chose since is left alone.
+    await name("Another Company LLC");
+    expect(await t.mutation(internal.trust.nameOperator, {})).toEqual({ changed: false, legalEntity: "Another Company LLC" });
+  });
+
   it("shows the public only verified contacts, live providers and public verified claims, and never evidence", async () => {
     const { t, admin } = await staffSetup();
     // Before anything changes, the record and the website's fallback say the same.
@@ -94,7 +111,7 @@ describe("the trust registry", () => {
 
     const snapshot = await t.query(api.trust.publicSnapshot, {});
     expect(snapshot.settings).toEqual({
-      legalEntity: "Selestial LLC",
+      legalEntity: "Divine Agency LLC",
       mailingAddress: null,
       governingPlace: "Maryland, United States",
       contacts: { security: "security@selestial.io", privacy: null, support: "support@selestial.io" },
