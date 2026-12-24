@@ -152,3 +152,22 @@ describe("key health for staff", () => {
     expect(await refusal(owner.as.mutation(api.keyHealth.start, {}))).toBeTruthy();
   });
 });
+
+describe("what a check can and can't prove", () => {
+  const env = (extra: Record<string, string>) => ({ CONVEX_CLOUD_URL: "https://test.convex.cloud", ...extra });
+  const answering = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+  const only = async (key: string, vars: Record<string, string>, status: number, body: unknown) => (await runKeyChecks(env(vars), answering(status, body))).find((row) => row.key === key)!;
+  const meta = { META_PIXEL_ID: "1", META_CONVERSIONS_API_ACCESS_TOKEN: "t" };
+  const square = { SQUARE_APPLICATION_ID: "sandbox-x", SQUARE_APPLICATION_SECRET: "s" };
+
+  it("a send-only Meta token refused a read is not called broken; an expired one is", async () => {
+    expect(await only("meta", meta, 400, { error: { type: "OAuthException", code: 100 } })).toMatchObject({ state: "untestable", detail: expect.stringContaining("only for sending") });
+    expect(await only("meta", meta, 400, { error: { type: "OAuthException", code: 190 } })).toMatchObject({ state: "failed" });
+    expect(await only("meta", meta, 200, { id: "1" })).toMatchObject({ state: "passed" });
+  });
+  it("a bare 401 to a made-up token proves neither the app nor a fault in it", async () => {
+    expect(await only("square", square, 401, { type: "service.not_authorized" })).toMatchObject({ state: "warning", detail: expect.stringContaining("made-up token") });
+    expect(await only("square", square, 401, { error: "invalid_client" })).toMatchObject({ state: "failed" });
+    expect(await only("square", square, 400, { error: "invalid_grant" })).toMatchObject({ state: "passed" });
+  });
+});

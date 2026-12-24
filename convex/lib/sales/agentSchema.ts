@@ -332,6 +332,12 @@ export const agentTables = {
      * follows the same revision. Absent: the Playbook's timing.
      */
     rule: v.optional(quotePinValidator),
+    /**
+     * A person's own wording for this one reminder, set on All workflows before it is due (docs/workflows/10-all-workflows.md).
+     * Checked like a published "exact" design; used instead of the workflow's wording, with no AI writing. Sending still
+     * follows the Owner's permission for follow-ups.
+     */
+    personWording: v.optional(v.object({ subject: v.string(), body: v.string(), by: v.id("members"), at: v.number() })),
     createdBy: actorValidator,
     createdAt: v.number(),
     doneAt: v.optional(v.number()),

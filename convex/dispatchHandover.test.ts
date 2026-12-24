@@ -92,6 +92,12 @@ describe("a visit Dispatch's own run left without a cleaner", { timeout: 30_000 
     await flush(s.t);
     expect((await s.t.run((ctx) => ctx.db.query("agentRuns").collect())).map((run) => run.status)).toEqual(["failed"]);
     expect(await s.offers()).toEqual(["Lena offered"]);
+    // The run goes on by itself minutes later (agents/runtime/recover.ts). It finds the offer, and adds none.
+    mockAgentLLM.script = [s.suggest("Rosa"), { text: "Somebody was already asked." }];
+    vi.advanceTimersByTime(6 * 60_000);
+    await flush(s.t);
+    expect((await s.t.run((ctx) => ctx.db.query("agentRuns").collect())).map((run) => [run.status, run.autoRetries])).toEqual([["done", 1]]);
+    expect(await s.offers()).toEqual(["Lena offered"]);
   });
 
   it("still asks first where the company says so: a suggestion in Approvals, and no text", async () => {

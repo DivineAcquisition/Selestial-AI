@@ -161,7 +161,8 @@ All in `src/lib/demo/video.ts`:
   shows a written introduction instead. For Wistia set `{ kind: "wistia", mediaId, title }` (captions are added in Wistia); for a file put
   it in `public/videos/` and set `{ kind: "file", src, poster, captions: [{ src: ".vtt", srclang, label }] }`.
   Add `transcript: [...]` to show one.
-- `RECRUITER_VIDEO` (/recruiter): Wistia media `2er6m6dxoj`, under the page's hero.
+- `RECRUITER_FILM` (/recruiter): Wistia media `4jpybq7bn6`, under the headline, with our own thumbnail.
+- `RECRUITER_WALKTHROUGH` (/recruiter): Wistia media `2er6m6dxoj`, further down the page, after "How it works".
 
 ## Analytics
 

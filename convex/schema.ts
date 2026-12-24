@@ -2,6 +2,7 @@
  * The shared record (brief, section 9). Every company table carries `companyId` and is read through an
  * index that starts with it. Times are milliseconds since 1970. Money is whole cents.
  */
+import { testingTables } from "./lib/testing/schema";
 import { defineSchema, defineTable } from "convex/server";
 
 import { agentAccessTables } from "./lib/agentAccess/schema";
@@ -74,7 +75,7 @@ import { intelligenceTables } from "./intelligence/schema";
 import { learningTables } from "./lib/learning/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
-import { retentionSettingsValidator, retentionTables } from "./lib/retention/schema";
+import { retentionTables, storedRetentionValidator } from "./lib/retention/schema";
 import { qualitySettingsValidator, qualityTables } from "./lib/quality/schema";
 import { fieldSettingsValidator, fieldTables, ISSUE_CATEGORIES, ISSUE_URGENCIES } from "./lib/field/schema";
 import { marketingTables } from "./lib/marketing/schema";
@@ -412,6 +413,7 @@ export default defineSchema({
   // ── Selestial's own acquisition records and Meta delivery (convex/lib/acquisition/schema.ts) ─────────
   ...acquisitionTables,
   // ── Selestial's own prospects: the user-acquisition pipeline (convex/lib/prospects/schema.ts) ─────────
+  ...testingTables,
   ...prospectTables,
   ...growthTables,
   // ── Selestial's own emails and appointment texts around a booked sales call (convex/lib/demo/sequence/schema.ts) ──
@@ -551,7 +553,7 @@ export default defineSchema({
     /** How the Cleaners workspace works for this company: follow-up rules and who decides personnel requests. */
     cleaners: v.optional(cleanersSettingsValidator),
     /** How Retention works for this company: feedback, the guarantee in the company's words, links and renewals (convex/lib/retention/settings.ts). */
-    retention: v.optional(retentionSettingsValidator),
+    retention: v.optional(storedRetentionValidator),
     /** How Quality works for this company: request timing and limits, link length, what it may read (convex/lib/quality/settings.ts). */
     quality: v.optional(qualitySettingsValidator),
     /** Field operations: safety guidance for cleaners, what customers are told before a visit (convex/lib/field/schema.ts). */
@@ -564,6 +566,8 @@ export default defineSchema({
     businessSettings: v.optional(businessSettingsValidator),
     /** Counts saves of the business settings, so a stale browser tab cannot overwrite a newer save. Absent means zero. */
     settingsRevision: v.optional(v.number()),
+    /** The Owner of a company made before setup existed hid "Review your company setup" on Home. Their press, and nothing else, sets it. */
+    setupReviewHiddenAt: v.optional(v.number()),
     /**
      * When the services listed under businessSettings were copied into Services (the one catalog
      * since November 16, 2026). After it, businessSettings.services is a record of what was there, not read.

@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { continueLabel, HostedProgress, NextStepNote, purchaseWords, useGoOnce } from "./hosted";
 import { credits, day, methodName, ORIGIN_LABEL, price } from "./format";
 import { CheckoutStatus, DEFAULT_CARD_USES, ManageBillingLink, OrderSummary, PaymentMethodRow, type SummaryRow } from "./parts";
 import { CheckoutSessionForm } from "./session-form";
@@ -34,7 +35,7 @@ type Intent = NonNullable<ReturnType<typeof useQuery<typeof api.billing.intent>>
 type Checkout = Intent["checkout"];
 
 /** States in which money may be moving: closing then keeps the purchase listed, it is never dismissed. */
-const MOVING = new Set<Checkout["state"]>(["submitting", "pay_form", "bank_action", "checking", "paid_pending"]);
+const MOVING = new Set<Checkout["state"]>(["submitting", "pay_form", "page_open", "bank_action", "checking", "paid_pending"]);
 
 /**
  * The dialog for one credit purchase. Picking another pack before paying replaces the purchase being reviewed with a
@@ -102,14 +103,18 @@ function Body({ intent, onSwitch, onDone }: { intent: Intent; onSwitch: (id: Id<
   // No card on file and Stripe's embedded form is available: the card is entered in Stripe's form for Autumn's own
   // Checkout Session, unless the Owner chooses to save a card first. A saved card is always charged as it is.
   const [saveFirst, setSaveFirst] = useState(false);
-  const inForm = checkout.formAvailable && checkout.methodKey === "none" && !saveFirst;
+  // Paid on the provider's own page: no card is entered or charged here.
+  const hosted = checkout.hosted;
+  const [asked, setAsked] = useState(false);
+  useGoOnce(state === "page_open" ? intent.url : null, asked);
+  const inForm = !hosted && checkout.formAvailable && checkout.methodKey === "none" && !saveFirst;
   const pay = useRun();
   const pick = useRun();
   const quantity = intent.quantity ?? 0;
   const origin = checkout.origin ? ORIGIN_LABEL[checkout.origin] : null;
   // The checkout's own funnel steps, once per purchase (the server keeps them apart for sandbox and live, without amounts).
   const noted = useRef<Set<string>>(new Set());
-  const methodNeeded = state === "ready" && checkout.methodKey === "none";
+  const methodNeeded = state === "ready" && !hosted && checkout.methodKey === "none";
   useEffect(() => {
     const steps: ("opened" | "method_needed")[] = methodNeeded ? ["opened", "method_needed"] : ["opened"];
     for (const name of steps) {
@@ -136,7 +141,7 @@ function Body({ intent, onSwitch, onDone }: { intent: Intent; onSwitch: (id: Id<
   if (preview) {
     const subtotal = preview.subtotalCents ?? preview.lines.reduce((sum, line) => sum + line.cents, 0);
     rows.push({ label: "Subtotal", value: price(subtotal, preview.currency) });
-    rows.push(preview.taxCents !== undefined ? { label: "Tax", value: price(preview.taxCents, preview.currency) } : { label: "Tax", value: "Not calculated", hint: "Billing didn’t return a tax amount. If tax applies, the invoice shows it." });
+    rows.push(preview.taxCents !== undefined ? { label: "Tax", value: price(preview.taxCents, preview.currency) } : { label: "Tax", value: "Not calculated", hint: hosted ? "If tax applies, the payment page works it out from your billing address and shows the final total before you pay." : "Billing didn’t return a tax amount. If tax applies, the invoice shows it." });
     rows.push({ label: `Total due today (${preview.currency.toUpperCase()})`, value: price(preview.dueNowCents, preview.currency), tone: "total" });
   }
 
@@ -176,7 +181,7 @@ function Body({ intent, onSwitch, onDone }: { intent: Intent; onSwitch: (id: Id<
 
       {state === "ready" || state === "card_needed" ? (
         <>
-          {inForm ? (
+          {hosted ? null : inForm ? (
             <section aria-labelledby="pay-in-form" className="grid gap-1 rounded-xl border border-border p-4 text-sm">
               <h3 id="pay-in-form" className="font-medium text-strong">
                 Payment method
@@ -197,19 +202,24 @@ function Body({ intent, onSwitch, onDone }: { intent: Intent; onSwitch: (id: Id<
               variant="primary"
               className="w-full"
               loading={pay.busy}
-              disabled={!preview || (checkout.methodKey === "none" && !inForm) || pick.busy}
+              disabled={!preview || (!hosted && checkout.methodKey === "none" && !inForm) || pick.busy}
               onClick={() =>
                 void pay.run(async () => {
                   if (!preview) return;
                   // What the Owner sees is what they agree to: a total or method that changed since is refused, nothing charged.
+                  if (hosted) {
+                    setAsked(true);
+                    await confirm({ companyId, intentId: intent.id, expectedTotalCents: preview.dueNowCents });
+                    return;
+                  }
                   await confirm({ companyId, intentId: intent.id, expectedTotalCents: preview.dueNowCents, expectedMethod: checkout.methodKey, ...(inForm ? { payInForm: true } : {}) });
                 })
               }
             >
-              {inForm ? "Continue to payment" : preview ? `Pay ${price(preview.dueNowCents, preview.currency)}` : "Pay"}
+              {hosted ? continueLabel(hosted.page) : inForm ? "Continue to payment" : preview ? `Pay ${price(preview.dueNowCents, preview.currency)}` : "Pay"}
             </Button>
-            {checkout.methodKey === "none" && !inForm ? <p className="text-center text-xs text-muted-foreground">Add a card above to pay.</p> : null}
-            <p className="text-center text-xs text-muted-foreground">One-time purchase. Your plan stays the same.</p>
+            {!hosted && checkout.methodKey === "none" && !inForm ? <p className="text-center text-xs text-muted-foreground">Add a card above to pay.</p> : null}
+            {hosted ? <NextStepNote page={hosted.page} cardFirst={false} purchase="pack" /> : <p className="text-center text-xs text-muted-foreground">One-time purchase. Your plan stays the same.</p>}
             <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
               <ShieldCheck aria-hidden className="size-3.5" />
               Payments securely processed by Stripe
@@ -226,7 +236,10 @@ function Body({ intent, onSwitch, onDone }: { intent: Intent; onSwitch: (id: Id<
         </>
       ) : null}
 
-      {state === "submitting" ? (
+      {hosted && state !== "ready" && state !== "preparing" ? (
+        <HostedProgress view={{ intentId: intent.id, what: purchaseWords({ kind: intent.kind, quantity, planName: null }), plan: false, state, stage: intent.stage, url: intent.url, page: hosted.page, closed: hosted.closed, reference: checkout.reference, planActive: false, withSupport: checkout.withSupport, authenticating: false, note: intent.problem }} />
+      ) : null}
+      {!hosted && state === "submitting" ? (
         <CheckoutStatus tone="progress" busy title="Processing payment…">
           You can close this. The purchase stays under Open purchases in Billing until billing confirms it.
         </CheckoutStatus>
@@ -242,7 +255,7 @@ function Body({ intent, onSwitch, onDone }: { intent: Intent; onSwitch: (id: Id<
       ) : state === "pay_form" ? (
         <CheckoutStatus tone="progress" busy title="Opening Stripe’s secure payment form…" />
       ) : null}
-      {state === "bank_action" ? (
+      {!hosted && state === "bank_action" ? (
         <CheckoutStatus tone="warning" title="Your bank needs confirmation">
           <p>{intent.problem ?? "Approve the payment with your bank to finish. You won’t be charged twice."}</p>
           <div className="mt-2">
@@ -256,7 +269,7 @@ function Body({ intent, onSwitch, onDone }: { intent: Intent; onSwitch: (id: Id<
           </div>
         </CheckoutStatus>
       ) : null}
-      {state === "checking" ? (
+      {!hosted && state === "checking" ? (
         <CheckoutStatus tone="warning" busy title="Checking your payment. Please don’t buy again.">
           <p>{checkout.reconciling ? "Two purchases could match one payment, so support is matching it by hand. You won’t be charged twice." : (intent.problem ?? "Billing hasn’t confirmed this payment yet. This updates by itself.")}</p>
           <p className="mt-1">
@@ -264,18 +277,20 @@ function Body({ intent, onSwitch, onDone }: { intent: Intent; onSwitch: (id: Id<
           </p>
         </CheckoutStatus>
       ) : null}
-      {state === "paid_pending" ? <CheckoutStatus tone="progress" busy title="Payment received. Updating your credits…">{credits(quantity)} credits are being added to your balance.</CheckoutStatus> : null}
+      {!hosted && state === "paid_pending" ? <CheckoutStatus tone="progress" busy title="Payment received. Updating your credits…">{credits(quantity)} credits are being added to your balance.</CheckoutStatus> : null}
       {state === "failed" ? (
         <>
-          <CheckoutStatus tone="danger" title="Payment didn’t go through">
-            {intent.problem ?? "Nothing was charged."}
-          </CheckoutStatus>
+          {hosted ? null : (
+            <CheckoutStatus tone="danger" title="Payment didn’t go through">
+              {intent.problem ?? "Nothing was charged."}
+            </CheckoutStatus>
+          )}
           <Button size="sm" variant="outline" onClick={refresh} loading={pick.busy}>
-            Try again
+            {hosted?.closed ? "Review again" : "Try again"}
           </Button>
         </>
       ) : null}
-      {state === "refunded" ? <CheckoutStatus tone="warning" title="Refunded">This purchase was refunded. The refund shows on the invoice in Billing.</CheckoutStatus> : null}
+      {!hosted && state === "refunded" ? <CheckoutStatus tone="warning" title="Refunded">This purchase was refunded. The refund shows on the invoice in Billing.</CheckoutStatus> : null}
       {MOVING.has(state) ? (
         <Button size="sm" variant="ghost" onClick={onDone}>
           {origin ? `Return to ${origin}` : "Close"}

@@ -103,7 +103,7 @@ export function BuyCreditsButton({ origin, pack, children = "Buy credits", varia
   );
 }
 
-const STATE_WORDS: Record<string, string> = { submitting: "Processing payment", pay_form: "Waiting for your card details", bank_action: "Your bank needs confirmation", checking: "Checking payment", paid_pending: "Payment received, updating" };
+const STATE_WORDS: Record<string, string> = { page_open: "Checkout not finished", submitting: "Processing payment", pay_form: "Waiting for your card details", bank_action: "Your bank needs confirmation", checking: "Checking payment", paid_pending: "Payment received, updating" };
 
 /**
  * Purchases where money may be moving, even when their dialog was closed. Shown on Billing and Usage so the Owner checks
@@ -114,6 +114,7 @@ export function OpenPurchases() {
   const rows = useQuery(api.billing.openPurchases, role === "owner" ? { companyId } : "skip");
   const host = useCreditCheckout();
   const refresh = useMutation(api.billing.refresh);
+  const startOver = useMutation(api.billingHosted.startOver);
   const { busy, error, run } = useRun();
   // An open purchase on screen: billing's record is read again once, so one paid since the last read closes here.
   const asked = useRef(false);
@@ -127,7 +128,7 @@ export function OpenPurchases() {
   return (
     <section aria-label="Open purchases" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3">
       <p className="text-sm font-semibold text-strong">Open purchases</p>
-      <p className="text-xs text-muted-foreground">Billing hasn&apos;t finished confirming these. Please don&apos;t buy them again.</p>
+      <p className="text-xs text-muted-foreground">{rows.every((row) => row.state === "page_open") ? "You haven't paid for these yet. Finish one, or start over to choose something else." : "Billing hasn't finished confirming these. Please don't buy them again."}</p>
       <ul className="mt-2 grid gap-1.5">
         {rows.map((row) => (
           <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -137,7 +138,18 @@ export function OpenPurchases() {
               <span className="text-muted-foreground"> · {STATE_WORDS[row.state] ?? "In progress"} · </span>
               <span className="font-mono text-xs text-muted-foreground">{row.reference}</span>
             </span>
-            {row.kind === "top_up" && host ? (
+            {row.resumeUrl ? (
+              <span className="flex flex-wrap gap-2">
+                <Button size="sm" variant="primary" render={<a href={row.resumeUrl} />}>
+                  Resume checkout
+                </Button>
+                {row.canStartOver ? (
+                  <Button size="sm" variant="ghost" loading={busy} onClick={() => void run(async () => void (await startOver({ companyId, intentId: row.id })))}>
+                    Start over
+                  </Button>
+                ) : null}
+              </span>
+            ) : row.kind === "top_up" && host ? (
               <Button size="sm" variant="outline" onClick={() => host.show(row.id)}>
                 Check status
               </Button>

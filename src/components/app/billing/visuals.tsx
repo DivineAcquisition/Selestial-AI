@@ -9,6 +9,7 @@ import { useEffect, useId, useRef } from "react";
 import { AgentAvatar, STATE } from "@/components/app/agent";
 import type { LucideIcon } from "@/components/icons";
 import type { AgentId as NavAgentId } from "@/lib/app/navigation";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 /**
@@ -86,7 +87,7 @@ export function SegmentedTabs<T extends string>({ label, tabs, active }: { label
   }, [active]);
   return (
     <nav ref={nav} aria-label={label} className="w-full overflow-x-auto">
-      <div className="inline-flex min-w-full gap-1 rounded-xl border border-border bg-muted/60 p-1 sm:min-w-0">
+      <div className={cn(trayGroup, "max-w-none flex-nowrap min-w-full sm:min-w-0")}>
         {tabs.map((tab) => {
           const on = tab.id === active;
           const Icon = tab.icon;
@@ -96,11 +97,11 @@ export function SegmentedTabs<T extends string>({ label, tabs, active }: { label
               href={tab.href}
               aria-current={on ? "page" : undefined}
               className={cn(
-                "relative inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm sm:px-4 whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 sm:flex-none",
+                "relative inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-2.5 text-sm sm:px-4 whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 sm:flex-none",
                 on ? "text-strong" : "text-muted-foreground hover:text-strong",
               )}
             >
-              {on ? <motion.span layoutId={`${label}-pill`} className="absolute inset-0 rounded-lg bg-card shadow-sm ring-1 ring-border" transition={{ type: "spring", bounce: 0.2, duration: 0.45 }} /> : null}
+              {on ? <motion.span layoutId={`${label}-pill`} className={cn("absolute inset-0 rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))]", trayOn)} transition={{ type: "spring", bounce: 0.2, duration: 0.45 }} /> : null}
               <Icon aria-hidden className={cn("relative hidden size-4 sm:block", on ? "text-brand-600" : "")} />
               <span className="relative font-medium">{tab.label}</span>
             </Link>

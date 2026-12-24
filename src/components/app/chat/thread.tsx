@@ -545,7 +545,7 @@ function CorrectionForm({ messageId, onDone }: { messageId: string; onDone: () =
       </label>
       <p className="text-xs text-muted-foreground">Saved to Company knowledge for review. It can&apos;t change a Playbook setting, price or pay.</p>
       {error ? (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-destructive-foreground">
           {error}
         </p>
       ) : null}
@@ -797,7 +797,7 @@ export function ChatThread({ conversationId, compact, onStarted, autoFocus }: { 
 }
 
 /**
- * The composer, stuck to the bottom of the conversation. On the full Chat page the team console rises
+ * The composer, stuck to the bottom of the conversation. On the full Chat page the agent chat button rises
  * above it, so it never covers the send button. In the side panel the console is closed anyway.
  */
 function StickyComposer({ compact, children }: { compact?: boolean; children: React.ReactNode }) {

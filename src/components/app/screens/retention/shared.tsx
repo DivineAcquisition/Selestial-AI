@@ -12,9 +12,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 
-import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { AlertTriangle, ArrowUpRight, CheckCircle2, CircleDashed, Clock, Eye, Hand, Hourglass, LightningIcon, ShieldCheck } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
 import { until, whenLabel } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
@@ -179,49 +177,9 @@ export function OpenLink({ href, children }: { href: string; children: React.Rea
   );
 }
 
-const STATE_WORDS: Record<Overview["state"], string> = { paused: "Paused", working: "Working", needs_you: "Waiting on you", waiting: "Waiting on customers", clear: "No open cases" };
+export const STATE_WORDS: Record<Overview["state"], string> = { paused: "Paused", working: "Working", needs_you: "Waiting on you", waiting: "Waiting on customers", clear: "No open cases" };
 
 /** Retention's header: its state in words, what it can and cannot do right now, and the one thing to look at next. */
-export function RetentionStatusHeader({ overview, briefing, next, action }: { overview: Overview; briefing: string[]; next: string; action?: React.ReactNode }) {
-  return (
-    <section className="relative overflow-hidden rounded-2xl border border-border bg-card">
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_12%,transparent),transparent_70%)]" />
-      <div className="relative flex items-start gap-3 p-4 sm:gap-4 sm:p-5">
-        <AgentAvatar agent="retention" size="md" />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={overview.paused || overview.state === "needs_you" ? "warning" : overview.state === "clear" ? "outline" : "success"} size="sm">
-              {STATE_WORDS[overview.state]}
-            </Badge>
-            {overview.readiness.map((row) => (
-              <Badge key={row.key} variant="outline" size="sm" title={row.detail}>
-                <span aria-hidden className={cn("size-1.5 rounded-full", row.ok ? "bg-success" : "bg-muted-foreground/50")} />
-                {row.label}
-                <span className="sr-only">: {row.detail}</span>
-              </Badge>
-            ))}
-          </div>
-          <p className={cn(eyebrow, "mt-3")}>Earn the next service by protecting the promise of the last one</p>
-          <div className="mt-1.5 grid gap-1">
-            {briefing.map((line) => (
-              <p key={line} className="text-sm leading-relaxed text-foreground">
-                {line}
-              </p>
-            ))}
-          </div>
-        </div>
-      </div>
-      <div className="relative flex flex-wrap items-center justify-between gap-3 border-t border-border bg-background/60 px-4 py-3 sm:px-5">
-        <p className="min-w-0 text-sm text-strong">
-          <span className="font-semibold">Next: </span>
-          {next}
-        </p>
-        {action}
-      </div>
-    </section>
-  );
-}
-
 export function Stat({ label, value, hint, href, tone }: { label: string; value: string; hint?: string; href?: string; tone?: "warn" }) {
   const body = (
     <>

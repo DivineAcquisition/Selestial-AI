@@ -16,6 +16,7 @@ import { companyRows, current, GROUP_ICON, ITEM_ICON, linked, NavBadge, NotBuilt
 import { SidebarRail } from "@/components/app/sidebar-rail";
 import { useSidebarStore } from "@/components/app/sidebar-state";
 import { Check, ChevronDown, ChevronRight, Sparkles } from "@/components/icons";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { agentBadge, approvalsBadge, tabBadge, type SidebarFacts } from "@/lib/app/badges";
 import { DEPARTMENTS, FOOTER_ITEMS, HOME_ITEMS, NAV_GROUPS, PERSISTENT_ITEMS, SHARED_ITEMS, type AgentId, type AgentNav, type Badge, type DepartmentId, type NavItem, type NavItemId, type Role } from "@/lib/app/navigation";
 import {
@@ -76,7 +77,7 @@ function ItemRow({ item, active, badge, onNavigate, onOpen, expanded, launcher }
   const inner = (
     <>
       <span className={MARK}>
-        <Icon className={cn("size-[18px]", active && "text-brand-300")} aria-hidden />
+        <Icon className={cn("size-[18px]", active && "text-state-selected-ink")} aria-hidden />
       </span>
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       {href === null ? <NotBuilt /> : badge ? <span className="flex max-w-[55%] min-w-0 justify-end">{<NavBadge badge={badge} />}</span> : null}
@@ -166,7 +167,7 @@ function AgentRow({ agent, open, active, facts, access, onToggle, onNavigate }: 
   if (access && isLocked(access)) {
     return (
       <li>
-        <button type="button" onClick={() => upgrade(access)} aria-label={`${agent.label}: ${lockLabel(access)}. Learn more`} className={cn(row, "w-full text-left text-[#6f6a89] hover:bg-[#eee8ff]/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500")}>
+        <button type="button" onClick={() => upgrade(access)} aria-label={`${agent.label}: ${lockLabel(access)}. Learn more`} className={cn(row, "w-full text-left text-muted-foreground hover:bg-state-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500")}>
           <span className={MARK}>
             <Image src={agentPortrait(agent.id)} alt="" width={48} height={48} aria-hidden className="size-6 rounded-full object-cover opacity-55 ring-1 ring-border grayscale" />
           </span>
@@ -189,7 +190,7 @@ function AgentRow({ agent, open, active, facts, access, onToggle, onNavigate }: 
   const tabs = disclosedTabs(agent);
   const expandable = tabs.length > 0;
   // Included but not set up yet (Recruiter before its guided setup is finished): say so, never "active".
-  const status = access?.state === "awaiting_setup" ? <span className="text-2xs leading-none font-medium text-[#5126c7]">Finish setup</span> : built ? badge ? <NavBadge badge={badge} /> : null : <span className="text-2xs leading-none font-medium text-brand-300">Coming soon</span>;
+  const status = access?.state === "awaiting_setup" ? <span className="text-2xs leading-none font-medium text-state-selected-ink">Finish setup</span> : built ? badge ? <NavBadge badge={badge} /> : null : <span className="text-2xs leading-none font-medium text-state-selected-ink">Coming soon</span>;
   const name = (
     <>
       <span className={MARK}>
@@ -206,7 +207,7 @@ function AgentRow({ agent, open, active, facts, access, onToggle, onNavigate }: 
       {/* The open overview fills the whole row, arrow column included, so the highlight reads as one line. */}
       <div className={cn("flex items-center gap-0.5 rounded-lg", onOverview && current)}>
         {overview ? (
-          <Link href={overview} onClick={onNavigate} aria-current={onOverview ? "page" : undefined} className={cn(row, "flex-1", onOverview ? "text-brand-300 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500" : linked)}>
+          <Link href={overview} onClick={onNavigate} aria-current={onOverview ? "page" : undefined} className={cn(row, "flex-1", onOverview ? "text-state-selected-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500" : linked)}>
             {name}
           </Link>
         ) : (
@@ -258,7 +259,7 @@ function GroupRow({ group, items, active, onNavigate }: { group: (typeof NAV_GRO
     <li>
       <button type="button" onClick={() => setOpen((before) => !before)} aria-expanded={open} aria-controls={panel} className={cn(row, "text-left", holds && !open ? current : linked)}>
         <span className={MARK}>
-          <Icon className={cn("size-[18px]", holds && "text-brand-300")} aria-hidden />
+          <Icon className={cn("size-[18px]", holds && "text-state-selected-ink")} aria-hidden />
         </span>
         <span className="min-w-0 flex-1 truncate">{group.label}</span>
         <ChevronRight className={cn("size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none", open && "rotate-90")} aria-hidden />
@@ -287,9 +288,9 @@ function ChatRow({ item, active, onNavigate, sessions }: { item: NavItem; active
   return (
     <li>
       <div className={cn("flex items-center gap-0.5 rounded-lg", active && current)}>
-        <Link href={href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={cn(row, "flex-1", active ? "text-brand-300 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500" : linked)}>
+        <Link href={href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={cn(row, "flex-1", active ? "text-state-selected-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500" : linked)}>
           <span className={MARK}>
-            <Sparkles className={cn("size-[18px]", active && "text-brand-300")} aria-hidden />
+            <Sparkles className={cn("size-[18px]", active && "text-state-selected-ink")} aria-hidden />
           </span>
           <span className="min-w-0 flex-1 truncate">{item.label}</span>
         </Link>
@@ -364,7 +365,7 @@ function BusinessSelector({ company, businesses, activeId, onSwitch }: { company
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-strong hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500"
                 >
                   <span className="min-w-0 flex-1 break-words">{business.name}</span>
-                  {active ? <Check className="size-4 shrink-0 text-brand-300" aria-label="Current company" /> : null}
+                  {active ? <Check className="size-4 shrink-0 text-state-selected-ink" aria-label="Current company" /> : null}
                 </button>
               </li>
             );
@@ -394,7 +395,7 @@ function DepartmentTabs({ selected, onSelect, panelId, tabId, holdsCurrent }: { 
     <div
       role="tablist"
       aria-label="Department"
-      className="flex gap-0.5 rounded-xl border border-border bg-muted p-0.5"
+      className={cn(trayGroup, "flex flex-nowrap justify-self-stretch")}
       onKeyDown={(event) => {
         const keys: Record<string, number> = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: DEPARTMENTS.length - 1 };
         if (!(event.key in keys)) return;
@@ -419,8 +420,8 @@ function DepartmentTabs({ selected, onSelect, panelId, tabId, holdsCurrent }: { 
             tabIndex={on ? 0 : -1}
             onClick={() => onSelect(department.id)}
             className={cn(
-              "relative min-h-8 min-w-0 flex-auto truncate rounded-[10px] px-2 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500",
-              on ? "bg-card text-strong shadow-(--elevation-sm) ring-1 ring-border" : "text-muted-foreground hover:text-strong",
+              "relative min-h-8 min-w-0 flex-auto truncate rounded-[var(--tray-item-radius)] px-2 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500",
+              on ? trayOn : "text-muted-foreground hover:text-strong",
             )}
           >
             {department.label}

@@ -30,6 +30,7 @@ import { queueBookingSchedule } from "./lib/demo/schedule";
 import { bookingDelivered, bookingOutcome, focusChanged, textOffer } from "./lib/demo/sequence/engine";
 import { recordEvent } from "./lib/events";
 import { normalPhone } from "./lib/growth/policy";
+import { calTouches, fileCalBooking, hostOutcome } from "./lib/prospects/cal";
 import { ghlAppointment } from "./prospects";
 import { allow, allowShared } from "./lib/rateLimit";
 import { recruiterProgress, recruiterTerms } from "./recruiterOffer";
@@ -129,7 +130,11 @@ export const webhookReceived = internalMutation({
     const late = known?.lastEventAt !== undefined && event.occurredAt !== null && event.occurredAt !== undefined && event.occurredAt < known.lastEventAt;
     const facts = late ? (Object.fromEntries(Object.entries(given).filter(([name]) => known[name as keyof typeof given] === undefined)) as Partial<typeof given>) : given;
     const prep = mergePrep(known?.prep, formPrep(event, now));
-    const arrival = { ...(prep ? { prep } : {}), ...(event.occurredAt && !late ? { lastEventAt: event.occurredAt } : {}) };
+    // The page the calendar is on hands Cal.com its campaign parameters, so a visitor who closes the tab before the
+    // confirmation page still has a source. What the confirmation page carries later adds to it.
+    const plain = (value?: string) => (value && /^[\w.-]{1,80}$/.test(value) ? value : undefined);
+    const campaign = known?.attribution || !(plain(event.utm?.utm_source) || plain(event.utm?.utm_campaign)) ? null : { source: plain(event.utm.utm_source), medium: plain(event.utm.utm_medium), campaign: plain(event.utm.utm_campaign) };
+    const arrival = { ...(campaign ? { attribution: campaign } : {}), ...(prep ? { prep } : {}), ...(event.occurredAt && !late ? { lastEventAt: event.occurredAt } : {}) };
     // A new meeting place says nothing about whether the booking is on: only its facts change, and only for a known one.
     if (event.trigger === "updated") {
       if (!row) return;
@@ -165,6 +170,8 @@ export const webhookReceived = internalMutation({
     }
     // Meta's "Schedule", once per booking chain, when the visitor's choice allows it (convex/lib/demo/schedule.ts).
     const latest = await rowFor(ctx, event.uid);
+    // Selestial's own prospect record and pipeline: the same verified delivery, applied once (lib/prospects/cal.ts).
+    if (latest) await fileCalBooking(ctx, latest, { phone: event.answers?.phone ?? null, utm: event.utm, organizerEmail: event.organizer?.email ?? null, webhook: true });
     if (latest) await queueBookingSchedule(ctx, latest);
     // Selestial's own booking emails and Malik's follow-up (convex/demoSequence.ts): a separate decision from the
     // advertising one above, made only here, from a signed delivery.
@@ -407,7 +414,9 @@ export const confirm = serverMutation({
       const patch = { ...(!row.attribution && source ? { attribution: source } : {}), ...(!row.touches && touches ? { touches } : {}), ...(nextMeta ? { meta: nextMeta } : {}) };
       if (Object.keys(patch).length) await ctx.db.patch(row._id, { ...patch, updatedAt: now });
       // The webhook may already have confirmed it: this request may be what makes it countable.
-      await queueBookingSchedule(ctx, (await ctx.db.get(row._id))!);
+      const latest = (await ctx.db.get(row._id))!;
+      if (!row.touches && touches) await calTouches(ctx, latest);
+      await queueBookingSchedule(ctx, latest);
     }
     const key = newKey();
     await ctx.db.insert("demoBookingKeys", { hash: keyHash(key), kind: "confirm", uid, createdAt: now, expiresAt: now + CONFIRM_KEY_LIFE_MS });
@@ -639,7 +648,9 @@ export const markAttended = staffMutation({
     if (!row) return null;
     const now = Date.now();
     await ctx.db.patch(row._id, { attended: args.attended, absence: args.attended ? undefined : (args.absence ?? "unknown"), attendedBy: ctx.staff._id, attendedAt: now, updatedAt: now });
-    await bookingOutcome(ctx, (await ctx.db.get(row._id))!, ctx.staff._id);
+    const recorded = (await ctx.db.get(row._id))!;
+    await bookingOutcome(ctx, recorded, ctx.staff._id);
+    await hostOutcome(ctx, recorded, ctx.staff._id);
     if (row.companyId) await recordEvent(ctx, { companyId: row.companyId, type: args.attended ? "demo.attended" : "demo.no_show", actor: { kind: "system" }, subject: { table: "companies", id: row.companyId }, data: { source: "host" } });
     return null;
   },

@@ -74,6 +74,11 @@ export const activationTables = {
      * Absent on batches made before December 2026: read as "not recorded", and re-checked the same way.
      */
     outstanding: v.optional(v.array(priorityValidator)),
+    /**
+     * Work by template that could start but had no room in this round, or in the batch at all. Added when the round settles
+     * (lib/activation/followOn.ts); what is still here once the batch is at its limit is named to the owner, never dropped.
+     */
+    later: v.optional(v.array(v.string())),
     /** Where the owner pressed Start. */
     source: literals(["setup", "workspace"] as const),
     /** A hash of the context the plan was made from: setup answers, confirmed facts and the records counted. */
@@ -92,7 +97,7 @@ export const activationTables = {
       allowance: v.string(),
     }),
     /** Notices already planned for this batch, so each goes once. */
-    noticed: v.object({ firstResultAt: v.optional(v.number()), summaryAt: v.optional(v.number()) }),
+    noticed: v.object({ firstResultAt: v.optional(v.number()), summaryAt: v.optional(v.number()), /** Runs of work summarized so far; a new run the Owner asked for is summarized once more. Absent: one. */ recaps: v.optional(v.number()) }),
     canceledBy: v.optional(v.id("members")),
     updatedAt: v.number(),
   })
@@ -135,6 +140,12 @@ export const activationTables = {
     charges: v.array(v.object({ executionId: v.id("aiExecutions"), credits: v.number(), state: v.string() })),
     /** Approvals the agents' own workflows asked for while doing this task. */
     approvals: v.array(v.id("approvals")),
+    /** A fingerprint of the answers and facts this template reads, as they were when it last finished (lib/activation/plan.ts inputsKeyOf). */
+    inputsKey: v.optional(v.string()),
+    /** A hash of exactly what this task wrote (lib/activation/work.ts): while the draft still matches it, nobody has edited it. */
+    madeHash: v.optional(v.string()),
+    /** Why a canceled task stopped, when it wasn't the owner stopping the whole batch: its outcome was set aside or removed. */
+    retired: v.optional(v.object({ reason: literals(["set_aside", "removed"] as const), at: v.number() })),
     lastError: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),

@@ -9,4 +9,5 @@ pages, forms and portals) never carry the `data-app-text` mark and don't use the
 | [01-foundations.md](01-foundations.md) | Principles, colour roles, typography, spacing and density, radius, elevation, motion |
 | [02-components-and-layout.md](02-components-and-layout.md) | Buttons, fields, menus, chips and badges, cards and panels, page headers, the shell, the Inbox |
 | [03-agentic-accessibility-qa.md](03-agentic-accessibility-qa.md) | How agent work is shown, accessibility rules and measurements, the QA checklist |
+| [04-violet-glass.md](04-violet-glass.md) | The workspace's material (December 24): where the glass is, its tokens, contrast, and how to turn it off. Where it differs from 01 and 02 (corners, trays, badges, the main action), it wins inside the shell |
 | [progress.md](progress.md) | The working record of the December 15 transformation: stages, decisions, checks |

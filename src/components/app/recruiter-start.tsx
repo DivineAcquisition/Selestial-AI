@@ -78,7 +78,12 @@ export function RecruiterStart() {
 
   // Back from checkout: the return proves nothing, so the page waits for billing to confirm it, asking
   // billing to check again a few times (it is limited on the server), and never offers to buy again meanwhile.
-  const [returnedFromCheckout] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("checkout") === "returned");
+  const [returnedFromCheckout] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const back = new URLSearchParams(window.location.search);
+    // The payment page's own Back link says so: nothing is being confirmed, and the purchase above says what to do.
+    return back.get("checkout") === "returned" && back.get("billing") !== "left";
+  });
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("checkout") !== "returned") return;
@@ -123,7 +128,7 @@ export function RecruiterStart() {
         <header className="border-b border-border bg-white px-5 py-4 sm:px-8">
           <div className={`mx-auto flex items-center justify-between ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
             <Logo />
-            <span className="text-xs font-semibold text-[#5126c7]">Recruiter setup</span>
+            <span className="text-xs font-semibold text-brand-300">Recruiter setup</span>
           </div>
         </header>
       ) : null}
@@ -216,7 +221,7 @@ function Card({ title, children, tone = "plain" }: { title: string; children: Re
   );
 }
 
-const cta = "inline-flex h-11 items-center justify-center rounded-[10px] bg-[#6838ef] px-5 text-[15px] font-medium text-white transition-colors hover:bg-[#5126c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
+const cta = "inline-flex h-11 items-center justify-center ui-btn-primary rounded-[10px] bg-[#6838ef] px-5 text-[15px] font-medium text-white shadow-[var(--primary-shadow,0_0_#0000)] transition-colors hover:bg-[#5126c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
 const secondary = "inline-flex h-11 items-center justify-center rounded-[10px] border border-border bg-white px-5 text-[15px] font-medium text-strong hover:bg-[#f8f9fc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
 
 function Ready({ state }: { state: State }) {

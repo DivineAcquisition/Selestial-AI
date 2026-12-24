@@ -234,7 +234,7 @@ export const today = companyQuery({
         link: { kind: "view", view: "decisions" },
       });
     } else {
-      briefing.push({ text: "Nothing is waiting on your decision.", certainty: "confirmed", link: null });
+      briefing.push({ text: "No approvals are waiting for you.", certainty: "confirmed", link: null });
     }
 
     const latest = await ctx.db
@@ -569,7 +569,7 @@ function summarize(agents: Awaited<ReturnType<typeof agentWork>>[]): string {
   const total = (key: "open" | "waiting" | "needsDecision") => built.reduce((sum, agent) => sum + agent.counts[key], 0);
   const parts: string[] = [];
   if (total("needsDecision") > 0) parts.push(`${plural(total("needsDecision"), "item")} ${total("needsDecision") === 1 ? "needs" : "need"} your decision`);
-  if (total("open") > 0) parts.push(`${total("open")} in progress`);
+  if (total("open") > 0) parts.push(`${total("open")} open`);
   if (total("waiting") > 0) parts.push(`${total("waiting")} waiting on a response`);
   const paused = built.filter((agent) => agent.state === "paused").map((agent) => agent.name);
   if (paused.length > 0) parts.push(`${paused.join(" and ")} paused`);

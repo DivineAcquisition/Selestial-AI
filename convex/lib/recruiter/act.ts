@@ -32,7 +32,7 @@ import { DAY, HOUR, recruiterSettings } from "./settings";
 import { AI_MODES } from "../workflows/messageDesign";
 import { workflowHeld } from "../dispatch/coverRule";
 import { applicationOwnedBy } from "../workflows/ownership";
-import { reminderDesignFor, remindersFor } from "./reminderRule";
+import { nextReminderAttempt, reminderDesignFor, remindersFor } from "./reminderRule";
 
 export const REPLY_INQUIRY = "recruiter.reply_inquiry";
 export const ANSWER_QUESTIONS = "recruiter.answer_questions";
@@ -109,8 +109,9 @@ export async function carryOut(ctx: MutationCtx, finding: Doc<"recruiterFindings
       }
       break;
     case "reminder":
-      // Words a person or AI wrote go as they are; otherwise Recruiter writes the reminder again from the record.
-      result = await sendFollowUp(ctx, application._id, prepared.attempt ?? application.followUpsSent + 1, actor, edit || prepared.writtenBy === "assistant" ? text : undefined);
+      // Words a person or AI wrote go as they are (a person's saved edit too); otherwise Recruiter writes the reminder
+      // again from the record.
+      result = await sendFollowUp(ctx, application._id, prepared.attempt ?? nextReminderAttempt(application), actor, edit || prepared.writtenBy !== "template" ? text : undefined);
       break;
     case "interview_reminder":
       result = prepared.interviewId ? await sendInterviewReminder(ctx, prepared.interviewId, actor, edit ? text : undefined) : { ok: false, detail: "The interview is gone." };
@@ -176,10 +177,17 @@ const LATEST_REMINDER = 2 * DAY;
  */
 async function mayFinishReminder(ctx: MutationCtx, company: Doc<"companies">, application: Doc<"applications">, now: number): Promise<boolean> {
   const { hours } = remindersFor(company, application);
-  const sent = application.followUpsSent;
-  if (!application.invitedAt || hours[sent] === undefined) return false;
-  const last = sent > 0 ? await messageByKey(ctx, company._id, followUpKey(application._id, sent)) : null;
-  const due = Math.max(application.invitedAt + hours[sent] * HOUR, last ? (last.sentAt ?? last.queuedAt) + (hours[sent] - hours[sent - 1]) * HOUR : 0);
+  const attempt = nextReminderAttempt(application);
+  const at = hours[attempt - 1];
+  if (!application.invitedAt || at === undefined) return false;
+  let due = application.invitedAt + at * HOUR;
+  // The last one that went, past any a person skipped.
+  for (let before = attempt - 1; before > 0; before -= 1) {
+    const last = await messageByKey(ctx, company._id, followUpKey(application._id, before));
+    if (!last) continue;
+    due = Math.max(due, (last.sentAt ?? last.queuedAt) + (at - hours[before - 1]) * HOUR);
+    break;
+  }
   if (now < due || now - due > LATEST_REMINDER) return false;
   const runs = await runsAbout(ctx, company._id, "recruiter", [`applications:${application._id}`]);
   if (workingOn(runs, now) || (await turnedDown(ctx, runs, "send_application_reminder"))) return false;

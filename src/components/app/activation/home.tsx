@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { PRIORITY_INFO } from "../../../../convex/lib/setup/path";
+import { OUTCOME_IDS, OUTCOMES, outcomeOf } from "../../../../convex/lib/setup/outcomes";
 import type { Priority } from "../../../../convex/lib/setup/schema";
 import { OperationProgress } from "@/components/app/operation-progress";
 import { PartialCompletion } from "@/components/app/partial-completion";
@@ -34,7 +34,8 @@ import { ActivationReview } from "./review";
 import { relative, StateBadge, type TaskState } from "./shared";
 import { RadioButtonGroup } from "@/components/ui/selection";
 
-const AGENT_ORDER: AgentId[] = ["sales", "recruiter", "dispatch", "retention"];
+/** Every agent that can have first work, in one order. One that isn't listed would have its work hidden. */
+const AGENT_ORDER: AgentId[] = ["sales", "recruiter", "dispatch", "retention", "marketing", "prospector", "customer-care", "quality"];
 
 export function AgentsWorking() {
   const { companyId, role } = useCompany();
@@ -50,12 +51,17 @@ export function AgentsWorking() {
   }, [linked, view?.activation]);
 
   if (view === undefined) return <Skeleton className="h-40 rounded-2xl" />;
-  // An Owner still in setup builds from setup's own panel (setup/checklist.tsx): one control, not two.
+  if (role === "owner" && setupView === undefined) return null;
+  // Setup's own section on Home (setup/checklist.tsx) is where an Owner starts and follows their first work: one place,
+  // not two. This card is still here for everyone else, and for an Owner a notice brings to one batch.
+  const covered = role === "owner" && setupView?.workspace === true && !setupView.scope.recruiterOnly && setupView.recruiter === null;
+  const finished = setupView?.setup?.completedAt != null;
   const inSetup = setupView?.setup && !setupView.setup.built;
-  if (!view.activation) return role === "owner" && !inSetup ? <StartCard focus={view.focus} /> : null;
+  if (!view.activation) return role === "owner" && !inSetup && !covered ? <StartCard focus={view.focus} /> : null;
   const a = view.activation;
+  if (covered && !linked && a.source === "setup" && !finished) return null;
   // A batch that settled more than two weeks ago steps aside unless a notice links to it.
-  if (!linked && a.finishedAt && now && now - a.finishedAt > 14 * 86_400_000) return role === "owner" ? <StartCard focus={view.focus} again /> : null;
+  if (!linked && a.finishedAt && now && now - a.finishedAt > 14 * 86_400_000) return role === "owner" && (!covered || finished) ? <StartCard focus={view.focus} again /> : null;
   const running = a.status === "running";
   const byAgent = AGENT_ORDER.map((agent) => ({ agent, tasks: a.tasks.filter((t) => t.agent === agent) })).filter((group) => group.tasks.length);
   const decisions = a.tasks.filter((t) => t.state === "ready_for_review");
@@ -372,15 +378,14 @@ function CancelButton({ activationId }: { activationId: Id<"activations"> }) {
   );
 }
 
-const FOCUS_CHOICES: Priority[] = ["sales", "recruiter", "dispatch", "retention"];
-const FOCUS_WORDS: Record<string, string> = { sales: "Get more bookings", recruiter: "Hire cleaners", dispatch: "Stop chasing cleaners", retention: "Keep more customers" };
+const FOCUS_CHOICES: Priority[] = [...OUTCOME_IDS];
 
 /** For an Owner with no batch yet (or an old one): start first agent tasks without going through setup again. */
 function StartCard({ focus, again }: { focus: Priority | null; again?: boolean }) {
   const { companyId } = useCompany();
   const start = useMutation(api.activation.start);
   const [open, setOpen] = useState(false);
-  const [chosen, setChosen] = useState<Priority | null>(focus && FOCUS_CHOICES.includes(focus) ? focus : focus);
+  const [chosen, setChosen] = useState<Priority | null>(focus ? outcomeOf(focus) : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function go() {
@@ -421,8 +426,8 @@ function StartCard({ focus, again }: { focus: Priority | null; again?: boolean }
                 onClick={() => setChosen(value)}
                 className={cn("rounded-xl border px-3 py-2.5 text-left text-sm", chosen === value ? "border-brand-500 bg-brand-500/8 font-medium text-strong" : "border-border hover:border-brand-500/40")}
               >
-                {FOCUS_WORDS[value]}
-                <span className="block text-xs font-normal text-muted-foreground">{PRIORITY_INFO.find((p) => p.id === value)?.title}</span>
+                {OUTCOMES[outcomeOf(value)].title}
+                <span className="block text-xs font-normal text-muted-foreground">{OUTCOMES[outcomeOf(value)].promise}</span>
               </button>
             ))}
           </RadioButtonGroup>

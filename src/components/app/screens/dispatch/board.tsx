@@ -14,6 +14,7 @@ import { Kanban, LayoutList, Plus, TriangleAlert } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clock, dayName, durationLabel, until, whenLabel } from "@/lib/app/format";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
@@ -162,7 +163,7 @@ export function DispatchBoardScreen() {
           <Filter label="Service" value={filters.service} onChange={set("service")} options={[{ id: "all", label: "All" }, ...services.map((service) => ({ id: service, label: service }))]} />
           <Filter label="Cleaner" value={filters.cleaner} onChange={set("cleaner")} options={[{ id: "all", label: "Anyone" }, ...cleaners.map(([id, name]) => ({ id, label: name }))]} />
           <Filter label="Urgency" value={filters.urgency} onChange={set("urgency")} options={[{ id: "all", label: "All" }, { id: "urgent", label: "Short, starts within a day" }]} />
-          <div role="tablist" aria-label="Layout" className="inline-flex rounded-lg border border-border bg-muted p-0.5">
+          <div role="tablist" aria-label="Layout" className={trayGroup}>
             {(
               [
                 { id: "board", label: "Board", icon: Kanban },
@@ -175,7 +176,7 @@ export function DispatchBoardScreen() {
                 role="tab"
                 aria-selected={layout === option.id}
                 onClick={() => setLayout(option.id)}
-                className={cn("inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", layout === option.id ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}
+                className={cn("inline-flex items-center gap-1 rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-2.5 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", layout === option.id ? trayOn : "text-muted-foreground hover:text-strong")}
               >
                 <option.icon className="size-3.5" aria-hidden />
                 {option.label}

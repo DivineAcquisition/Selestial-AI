@@ -37,7 +37,7 @@ const cell = "flex h-(--density-nav) w-10 items-center justify-center rounded-lg
 const BESIDE = 14;
 const ring = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500";
 const flyoutItem = "flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-strong outline-none data-[highlighted]:bg-muted";
-const flyoutCurrent = "bg-brand-950 font-semibold text-brand-300";
+const flyoutCurrent = "bg-state-selected font-semibold text-state-selected-ink";
 
 /** The panel that opens beside the strip. */
 function Flyout({ children }: { children: React.ReactNode }) {
@@ -95,7 +95,7 @@ function RailItem({ item, on, badge, onOpen, expanded, launcher }: { item: NavIt
         aria-controls={onOpen ? "help-support" : undefined}
         className={cn("relative", cell, on || expanded ? current : linked, ring)}
       >
-        <Icon className={cn("size-[18px]", on && "text-brand-300")} aria-hidden />
+        <Icon className={cn("size-[18px]", on && "text-state-selected-ink")} aria-hidden />
         {badge ? <BadgeCount badge={badge} /> : null}
       </Link>
     </Tooltip>
@@ -176,7 +176,7 @@ function RailAgent({ agent, active, facts, access }: { agent: AgentNav; active: 
         <Menu.Group>
           <Menu.GroupLabel className="grid gap-1 px-2.5 pt-1.5 pb-2">
             <span className="text-sm font-semibold text-strong">{agent.label}</span>
-            {status ? <span className="text-2xs leading-none font-medium text-brand-300">{status}</span> : badge ? <span className="flex min-w-0"><NavBadge badge={badge} /></span> : null}
+            {status ? <span className="text-2xs leading-none font-medium text-state-selected-ink">{status}</span> : badge ? <span className="flex min-w-0"><NavBadge badge={badge} /></span> : null}
           </Menu.GroupLabel>
           {overview ? <FlyoutLink href={overview} label={built ? "Overview" : "What’s coming"} on={here && active.tab === null} /> : null}
           {disclosedTabs(agent).map((tab) => (
@@ -195,7 +195,7 @@ function RailGroup({ row, active }: { row: Extract<CompanyRow, { kind: "group" }
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger openOnHover delay={120} closeDelay={120} aria-label={row.group.label} aria-current={holds ? "true" : undefined} className={cn("relative", cell, holds ? current : linked, ring)}>
-        <Icon className={cn("size-[18px]", holds && "text-brand-300")} aria-hidden />
+        <Icon className={cn("size-[18px]", holds && "text-state-selected-ink")} aria-hidden />
       </Menu.Trigger>
       <Flyout>
         <Menu.Group>
@@ -234,7 +234,7 @@ function RailBusiness({ company, companyId, businesses, onSwitch }: { company: s
             {businesses.map((business) => (
               <Menu.RadioItem key={business.companyId} value={business.companyId} closeOnClick className={flyoutItem}>
                 <span className="min-w-0 flex-1 break-words">{business.name}</span>
-                {business.companyId === companyId ? <Check className="size-4 shrink-0 text-brand-300" aria-hidden /> : null}
+                {business.companyId === companyId ? <Check className="size-4 shrink-0 text-state-selected-ink" aria-hidden /> : null}
               </Menu.RadioItem>
             ))}
           </Menu.RadioGroup>

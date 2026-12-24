@@ -31,10 +31,10 @@ export const GROUP_ICON: Record<NavGroupId, LucideIcon> = { library: BookOpen };
 
 export type BusinessOption = { companyId: string; name: string };
 
-// Rows read in the sidebar's ink (darker than secondary text); the open page is filled lavender with a violet bar,
-// a stronger label and a violet icon, so it is found at a glance without relying on colour alone.
+// Rows read in the sidebar's ink (darker than secondary text); the open page sits under a lavender lens
+// (glass-lens) with a stronger label and a violet icon, so it is found at a glance without relying on colour alone.
 export const linked = "text-sidebar-foreground transition-colors duration-(--duration-fast) ease-standard hover:bg-state-hover hover:text-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 [&_svg]:text-muted-foreground hover:[&_svg]:text-strong";
-export const current = "relative bg-brand-950 font-semibold text-brand-300 before:absolute before:inset-y-2 before:-left-3 before:w-[3px] before:rounded-r-full before:bg-brand-500";
+export const current = "glass-lens relative bg-state-selected font-semibold text-state-selected-ink";
 
 const BADGE: Record<Badge["kind"], { icon: LucideIcon; tone: string; word: string }> = {
   urgent: { icon: SirenIcon, tone: "bg-status-danger-soft text-status-danger", word: "Urgent" },
@@ -68,7 +68,7 @@ export function NavBadge({ badge }: { badge: Badge }) {
   const look = BADGE[badge.kind];
   const Icon = look.icon;
   return (
-    <span title={badge.label} className={cn("inline-flex max-w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-2xs leading-none font-medium", look.tone)}>
+    <span title={badge.label} className={cn("inline-flex max-w-full min-w-0 items-center gap-1 rounded-full px-2 py-1 text-2xs leading-none font-medium", look.tone)}>
       <Icon className="size-3 shrink-0" aria-hidden />
       <span className="sr-only">{look.word}: </span>
       <span className="min-w-0 truncate">{badge.label}</span>

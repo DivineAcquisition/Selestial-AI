@@ -110,6 +110,7 @@ export const KINDS = [
   "plan_payment_unconfirmed",
   // A credit pack or messaging funds whose paid invoice could belong to an identical purchase (convex/billing.ts closePaidIntents).
   "purchase_reconcile_ambiguous",
+  "purchase_not_applied",
   "plan_payment_processing_long",
   // Company deletion (convex/companyDeletion.ts)
   "company_deletion_due",
@@ -122,6 +123,8 @@ export const KINDS = [
   "telnyx_balance_low",
   // A Selestial-wide sending provider paused by its circuit breaker (lib/providerBreaker.ts).
   "provider_paused",
+  // A daily sandbox check that failed (convex/testingCenter.ts). Never on production, where none run.
+  "sandbox_check_failed",
   // Selestial's own texts (convex/platformSms.ts).
   "verification_abuse",
   "platform_sms_failing",
@@ -181,12 +184,14 @@ export const KIND_LABELS: Record<Kind, string> = {
   telnyx_key_refused: "Telnyx refuses Selestial's API key",
   telnyx_unreachable: "Telnyx not answering",
   provider_paused: "Sends paused: provider not answering",
+  sandbox_check_failed: "Sandbox check failed",
   telnyx_balance_low: "Telnyx account balance low",
   verification_abuse: "Unusual sign-in code traffic",
   platform_sms_failing: "Selestial's own texts failing",
   client_failure_repeated: "Same app failure for several people",
   plan_payment_unconfirmed: "Plan payment outcome unknown",
   purchase_reconcile_ambiguous: "Purchase can't be matched to one payment",
+  purchase_not_applied: "Payment made, plan or credits not applied",
   plan_payment_processing_long: "Plan bank payment still processing",
   file_check_held: "Upload held: its check didn't finish",
   file_check_stuck: "Upload check never ran",

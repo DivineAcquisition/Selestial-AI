@@ -2,13 +2,14 @@
  * /recruiter: the hero's order and wording, the agentic desk still in it, the price matching the billing catalog,
  * and the primary action going to the Recruiter-only checkout entry (through sign-up), never a required call.
  */
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { PLANS, RECRUITER_INTRO } from "../../../convex/lib/billing/catalog";
-import { DESK, HERO, RECRUITER_CTA, RECRUITER_FREE_CTA, RECRUITER_INTRO_PRICE, RECRUITER_PRICE } from "@/lib/recruiter-offer/content";
+import { RECRUITER_FILM, RECRUITER_WALKTHROUGH } from "@/lib/demo/video";
+import { DESK, HERO, RECRUITER_CTA, RECRUITER_FREE_CTA, RECRUITER_INTRO_PRICE, RECRUITER_PRICE, WALKTHROUGH } from "@/lib/recruiter-offer/content";
 
 import { RecruiterOfferPage } from "./page";
 
@@ -53,6 +54,25 @@ describe("recruiter hero", () => {
     expect(cta?.[1]).toBe(RECRUITER_CTA.path.replace(/&/g, "&amp;"));
     expect(cta?.[1]).toContain(encodeURIComponent("/app/recruiter-start"));
     expect(cta?.[2]).toBe("Get My AI Recruiter");
+  });
+});
+
+describe("the two videos", () => {
+  it("puts the film, with its own thumbnail, in the hero and the longer video further down, after the steps", () => {
+    expect(RECRUITER_FILM).toMatchObject({ kind: "wistia", mediaId: "4jpybq7bn6" });
+    expect(RECRUITER_WALKTHROUGH).toMatchObject({ kind: "wistia", mediaId: "2er6m6dxoj" });
+    const poster = RECRUITER_FILM.kind === "wistia" ? RECRUITER_FILM.poster : undefined;
+    expect(hero).toContain('media-id="4jpybq7bn6"');
+    expect(hero).toContain(`poster="${poster}"`);
+    expect(existsSync(`public${poster}`)).toBe(true);
+    const at = ['id="how-it-works"', `id="${WALKTHROUGH.id}"`, 'id="included"'].map((mark) => html.indexOf(mark));
+    expect(at.every((index) => index > start)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
+  it("loads the longer video only near the screen, and sends its viewers to the page for the price", () => {
+    expect(html).not.toContain("2er6m6dxoj");
+    expect(html).toContain(WALKTHROUGH.note);
   });
 });
 

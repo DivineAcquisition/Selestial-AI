@@ -16,6 +16,7 @@ import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { messageOf } from "@/lib/app/request-error";
 import { useQuietly } from "@/lib/app/report-failure";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -42,7 +43,7 @@ function InboxTabs({ tab }: { tab: Tab }) {
     window.history.replaceState(null, "", url.toString());
   };
   return (
-    <div role="tablist" aria-label="Conversations" className="inline-flex shrink-0 rounded-lg bg-(--inbox-fill) p-0.5">
+    <div role="tablist" aria-label="Conversations" className={cn(trayGroup, "shrink-0")}>
       {(["texts", "email"] as const).map((value) => (
         <button
           key={value}
@@ -51,8 +52,8 @@ function InboxTabs({ tab }: { tab: Tab }) {
           aria-selected={tab === value}
           onClick={() => choose(value)}
           className={cn(
-            "h-7 rounded-md px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-brand-500/60 motion-reduce:transition-none",
-            tab === value ? "bg-card text-strong shadow-[0_1px_2px_rgba(33,26,53,0.08)]" : "text-muted-foreground hover:text-strong",
+            "h-7 rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-brand-500/60 motion-reduce:transition-none",
+            tab === value ? trayOn : "text-muted-foreground hover:text-strong",
           )}
         >
           {value === "texts" ? "Texts" : "Email"}
@@ -245,7 +246,7 @@ function TextConversations() {
       {shortcutProblem ? (
         <p role="status" className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-[#e2d9ff] bg-[#f8f9fc] px-3 py-2 text-xs text-strong">
           <span>{shortcutProblem}</span>
-          <button type="button" onClick={() => setShortcutProblem(null)} className="font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+          <button type="button" onClick={() => setShortcutProblem(null)} className="font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
             Dismiss
           </button>
         </p>

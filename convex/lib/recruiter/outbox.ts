@@ -78,7 +78,7 @@ export async function sendProblem(ctx: QueryCtx | MutationCtx, application: Doc<
     // A company's own workflow counts its own messages (lib/workflows/custom/engine.ts), so its limit is not asked here.
     if (limitedElsewhere) return null;
     const limit = company ? remindersFor(company, application).hours.length : settings.maxFollowUps;
-    if (application.followUpsSent >= limit) return "The most reminders allowed have been sent.";
+    if (application.followUpsSent + (application.remindersSkipped ?? 0) >= limit) return application.remindersSkipped ? "Every reminder allowed has been sent or skipped." : "The most reminders allowed have been sent.";
   }
   return null;
 }

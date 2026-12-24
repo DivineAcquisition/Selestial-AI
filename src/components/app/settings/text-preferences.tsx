@@ -158,11 +158,11 @@ export function TextPreferences({ categories, quiet }: { categories: Category[];
 
       <div className="px-4 pb-3 sm:px-5" aria-live="polite">
         {error ? (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-destructive-foreground">
             {error}
           </p>
         ) : saved ? (
-          <p className="text-sm text-emerald-700">{saved}</p>
+          <p className="text-sm text-success-foreground">{saved}</p>
         ) : null}
       </div>
     </Panel>

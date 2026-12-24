@@ -2,6 +2,21 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
+## 23 December 2026, Phase 5 (last part): editing and skipping one reminder
+
+- **Done:** in the Workflows hub's running records (`hub/running-row.tsx`), a person changes the words of one waiting
+  reminder, or skips it, for quote follow-up and application reminders. See
+  [10-all-workflows.md](10-all-workflows.md#editing-one-waiting-reminder).
+  - Sales: `salesFollowUps.editWording` and `salesFollowUps.skip`; `salesFollowUps.personWording`.
+  - Recruiter: `applications.skipReminder`; `applications.remindersSkipped`; `nextReminderAttempt`. Editing uses
+    Recruiter's existing `recruiterFindings.saveDraft`.
+  - These are a person acting by hand, so they stay open whichever path owns the record
+    (`lib/workflows/ownership.ts`).
+- **Fixed:** an applicant reminder a person edited ahead of time went in the standard words. The test fails without
+  the fix.
+- **Not done:** editing or skipping steps of Dispatch's cover, Care's updates or Retention's offers; retrying a failed
+  step.
+
 ## 22 December 2026: the Workflows workspace, and workflows a company makes itself
 
 - **Owner's choices:** broad workflows across all eight agents; AI may build and publish in one request; the Owner sets

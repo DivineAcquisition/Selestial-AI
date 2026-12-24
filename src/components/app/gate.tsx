@@ -14,7 +14,7 @@ import { LockedGate, PaymentWarning } from "@/components/app/billing/locked";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
 import { CreditsNotice } from "@/components/app/billing/credits-notice";
 import { CheckoutProvider } from "@/components/app/billing/checkout/provider";
-import { UpgradeProvider, useEntitlements } from "@/components/app/billing/entitlements";
+import { UpgradeProvider } from "@/components/app/billing/entitlements";
 import { ClosingGate } from "@/components/app/closing";
 import { ChatBoundary } from "@/components/app/chat/boundary";
 import { HelpProvider } from "@/components/app/help/context";
@@ -25,13 +25,11 @@ import { SidebarChatList } from "@/components/app/chat/sessions";
 import { CompanyProvider, type Role, useCompany } from "@/components/app/company";
 import { UnhandledFailures } from "@/components/app/unhandled-failures";
 import { TutorialHost } from "@/components/app/tutorials/host";
-import { DetailProvider, useDetail } from "@/components/app/detail-panel";
+import { DetailProvider } from "@/components/app/detail-panel";
 import { useRun } from "@/components/app/form";
 import { missingSetup, NotSetUp } from "@/components/app/not-set-up";
-import type { TeamDepartment } from "@/components/app/overview/team-at-work";
 import { NotificationBell } from "@/components/app/activation/bell";
 import { AgentChatLauncher, AgentChatPanel, AgentChatProvider, useAgentChat } from "@/components/app/agent-chat/panel";
-import type { Agent } from "../../../convex/lib/statuses";
 import { AppShell } from "@/components/app/shell";
 import { useRecordAuth } from "@/components/app/providers";
 import { SupportBanner, type SupportSession } from "@/components/app/support/banner";
@@ -281,19 +279,17 @@ function Onboarding() {
   );
 }
 
-/** The team console with the live record behind it. */
-function Dock({ departments }: { departments?: TeamDepartment[] }) {
-  const { companyId, timezone } = useCompany();
-  const now = useNow();
-  const open = useDetail();
-  const activity = useQuery(api.details.activity, now ? { companyId, asOf: now, limit: 6 } : "skip");
-  // The chat panel takes the same corner; one floating thing at a time.
+/** The agent chat button in the bottom corner. */
+function Dock() {
+  // The chat panels take the same corner; one floating thing at a time.
   const { panelOpen } = useChat();
   const agentChat = useAgentChat();
-  const entitlements = useEntitlements();
-  // Nothing shows until the plan is known, so a locked agent never appears as working.
-  if (!departments || panelOpen || agentChat.open || entitlements === undefined) return null;
-  return <AgentDock departments={departments} access={entitlements.agents} activity={activity} now={now} timezone={timezone} onOpen={open} launcher={<AgentChatLauncher />} onChat={(agent) => agentChat.openChat(agent as Agent, null)} />;
+  if (panelOpen || agentChat.open) return null;
+  return (
+    <AgentDock>
+      <AgentChatLauncher />
+    </AgentDock>
+  );
 }
 
 /** The sidebar with the live record behind its badges. */
@@ -341,7 +337,6 @@ function TeamTwoStepRequired() {
 function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflowPowers, support, children }: WorkspaceProps) {
   const company = useQuery(api.companies.get, { companyId });
   const count = useQuery(api.overview.decisionCount, { companyId });
-  const team = useQuery(api.overview.team, { companyId });
   const setup = useQuery(api.setup.state, { companyId });
   const router = useRouter();
   const pathname = usePathname();
@@ -442,7 +437,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
                   </>
                 )
               }
-              dock={<Dock departments={team?.departments} />}
+              dock={<Dock />}
             >
               {children}
             </AppShell>

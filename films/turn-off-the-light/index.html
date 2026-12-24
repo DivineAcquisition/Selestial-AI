@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Selestial · Turn off the light</title>
+<style>
+@font-face { font-family: Inter; src: url(assets/InterVariable.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; }
+html, body { background: #0d0820; }
+body { font-family: Inter, sans-serif; font-optical-sizing: auto; -webkit-font-smoothing: antialiased; color: #211a35; }
+#stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #0d0820; }
+.abs { position: absolute; left: 0; top: 0; }
+.fill { position: absolute; inset: 0; }
+.c { position: absolute; left: 0; top: 0; transform-origin: 50% 50%; }
+.persp { perspective: 1900px; transform-style: preserve-3d; }
+svg { display: block; overflow: visible; }
+
+/* Type */
+.h { position: absolute; font-weight: 640; letter-spacing: -0.04em; line-height: 1.04; white-space: nowrap; }
+.h .ln { display: block; }
+.h .w { display: inline-block; overflow: hidden; padding: 0.08em 0.05em 0.2em 0; margin: -0.08em -0.05em -0.2em 0; vertical-align: top; }
+.h .w > i { display: inline-block; font-style: normal; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Surfaces */
+.card { position: absolute; background: #fff; border-radius: 30px; box-shadow: 0 0 0 1px rgba(33,26,53,.06), 0 2px 4px rgba(33,26,53,.04), 0 18px 40px -12px rgba(48,28,110,.18), 0 50px 90px -40px rgba(48,28,110,.28); }
+.pill { display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 20px; border-radius: 23px; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+.warn { background: #fff1d9; color: #a14a05; }
+.good { background: #dff7ec; color: #046c4e; }
+.info { background: #eee8ff; color: #5126c7; }
+.dot { width: 12px; height: 12px; border-radius: 6px; background: currentColor; flex: none; }
+.ava { border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 650; letter-spacing: -0.02em; flex: none; }
+.sub { color: #667085; }
+
+/* Messages */
+.msg { position: absolute; width: 800px; padding: 30px 34px; border-radius: 34px; background: rgba(255,255,255,.97); display: flex; gap: 24px; box-shadow: 0 0 0 1px rgba(255,255,255,.35), 0 40px 90px -20px rgba(5,2,20,.75); }
+.msg .ava { width: 74px; height: 74px; font-size: 28px; }
+.msg .who { font-size: 25px; font-weight: 650; letter-spacing: -0.015em; display: flex; justify-content: space-between; }
+.msg .who span { font-weight: 450; color: #667085; font-size: 22px; }
+.msg .tx { font-size: 33px; line-height: 1.28; letter-spacing: -0.02em; margin-top: 7px; }
+.bub { position: absolute; background: #fff; border-radius: 34px 34px 34px 10px; padding: 28px 34px; font-size: 31px; line-height: 1.34; letter-spacing: -0.018em; box-shadow: 0 0 0 1px rgba(33,26,53,.06), 0 24px 50px -18px rgba(48,28,110,.25); }
+.bub b { font-weight: 550; border-radius: 9px; padding: 1px 7px; margin: 0 -7px; }
+
+/* Agent chip */
+.chip { position: absolute; display: flex; align-items: center; gap: 18px; font-size: 30px; font-weight: 620; letter-spacing: -0.02em; white-space: nowrap; }
+.chip img { width: 76px; height: 76px; border-radius: 50%; box-shadow: 0 0 0 4px #fff, 0 10px 24px -6px rgba(48,28,110,.4); }
+.chip small { display: block; font-size: 21px; font-weight: 450; color: #667085; letter-spacing: -0.01em; margin-top: 2px; }
+
+/* Phone */
+.phone { position: absolute; border-radius: 74px; background: linear-gradient(135deg,#4c4368,#17102e 30%,#0c0820 70%,#3b3258); padding: 13px; box-shadow: 0 80px 120px -30px rgba(3,1,14,.8), inset 0 0 3px 1px rgba(255,255,255,.35); }
+.screen { position: relative; width: 100%; height: 100%; border-radius: 62px; overflow: hidden; }
+.isl { position: absolute; left: 50%; top: 18px; width: 118px; height: 34px; margin-left: -59px; border-radius: 17px; background: #05030d; z-index: 3; }
+.btn { display: flex; align-items: center; justify-content: center; border-radius: 20px; font-weight: 620; letter-spacing: -0.015em; }
+.grid3 { display: grid; grid-template-columns: 1fr 104px 112px 112px; align-items: center; }
+
+/* The 9:16 frame: larger type, because a phone shows it at about a third of this size */
+.tall #stage { width: 1080px; height: 1920px; }
+.tall .pill { height: 56px; border-radius: 28px; padding: 0 22px; font-size: 28px; }
+.tall .chip { font-size: 40px; gap: 20px; }
+.tall .chip img { width: 94px; height: 94px; }
+.tall .chip small { font-size: 28px; }
+.tall .msg { width: 880px; padding: 30px 32px; }
+.tall .msg .ava { width: 88px; height: 88px; font-size: 33px; }
+.tall .msg .who { font-size: 32px; }
+.tall .msg .who span { font-size: 27px; }
+.tall .msg .tx { font-size: 40px; line-height: 1.24; }
+.tall .bub { font-size: 38px; line-height: 1.32; padding: 28px 32px; }
+.tall .grid3 { grid-template-columns: 1fr 108px 124px 124px; }
+#capt { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; max-width: 830px; padding: 13px 28px 15px; border-radius: 24px; background: rgba(16,9,40,.84); color: #fff; font-size: 43px; font-weight: 600; line-height: 1.24; letter-spacing: -0.02em; text-align: center; text-wrap: balance; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="logo.js"></script>
+<script src="street.js"></script>
+<script src="film.js"></script>
+</body>
+</html>

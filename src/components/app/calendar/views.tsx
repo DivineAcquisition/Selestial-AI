@@ -272,7 +272,7 @@ export function MonthGrid({ range, items, timezone, now, onOpen, onDay }: { rang
                 const date = localDate(day, timezone);
                 return (
                   <td key={day} className={cn("h-28 border border-border/60 p-1 align-top", outside && "bg-muted/40")}>
-                    <button type="button" onClick={() => onDay(date)} aria-label={`Open ${longDay(day, timezone)}${mine.length ? `, ${mine.length} scheduled` : ""}`} className={cn("mb-0.5 inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500", today ? "bg-brand-500 text-white hover:bg-brand-600" : outside ? QUIET : "text-strong")}>
+                    <button type="button" onClick={() => onDay(date)} aria-label={`Open ${longDay(day, timezone)}${mine.length ? `, ${mine.length} scheduled` : ""}`} className={cn("mb-0.5 inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500", today ? "bg-brand-500 text-white hover:bg-[#5126c7]" : outside ? QUIET : "text-strong")}>
                       {cellLabel(day, timezone)}
                     </button>
                     <div className="grid gap-0.5">

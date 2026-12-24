@@ -170,7 +170,7 @@ describe("a Recruiter-only company moving to Operate", () => {
     expect(started.steps.map((step) => step.words)).toContain("You started it after Sales joined your plan.");
     expect((await s.t.run((ctx) => ctx.db.get(activationId)))!.status).not.toBe("canceled");
     // Retention, which the Owner did not start, is still waiting for them.
-    expect((await tasksOf(s.t))["retention.care_setup"]).toMatchObject({ state: "unavailable", attempts: 0 });
+    expect((await tasksOf(s.t))["retention.follow_up_plan"]).toMatchObject({ state: "unavailable", attempts: 0 });
   });
 
   it("puts the words back when the plan stops including the work, and refuses to start it then", async () => {

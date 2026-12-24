@@ -35,12 +35,13 @@ const FALLBACK_ORIGIN = "https://app.selestial.io";
  * The full return address for a purchase. `origin` is the app's configured origin (lib/invitations appOrigin).
  * Recruiter's page also gets the company the purchase was for (the workspace opens on it; the app only ever
  * opens a company the person belongs to) and `checkout=returned`, which keeps its guided setup waiting for billing.
+ * `outcome` is "left" for a payment page's own Back link. It only chooses words: neither value says anything about payment.
  */
-export function purchaseReturnUrl(origin: string | null, page: ReturnPage | undefined, intentId: string, companyId?: string): string {
+export function purchaseReturnUrl(origin: string | null, page: ReturnPage | undefined, intentId: string, companyId?: string, outcome: "returned" | "left" = "returned"): string {
   const base = origin && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin) ? origin : origin && /^http:\/\/localhost(:\d+)?$/i.test(origin) ? origin : FALLBACK_ORIGIN;
   const key = page ?? "billing";
   const path = RETURN_PAGES[key] ?? RETURN_PAGES.billing;
   // Recruiter's page and setup reopen the company the purchase was for, and wait for billing to confirm it.
   const recruiter = (key === "recruiter_start" || key === "setup") && companyId ? `&checkout=returned&company=${encodeURIComponent(companyId)}` : "";
-  return `${base}${path}${path.includes("?") ? "&" : "?"}billing=returned&purchase=${encodeURIComponent(intentId)}${recruiter}`;
+  return `${base}${path}${path.includes("?") ? "&" : "?"}billing=${outcome}&purchase=${encodeURIComponent(intentId)}${recruiter}`;
 }

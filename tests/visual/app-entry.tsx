@@ -1,7 +1,8 @@
 /**
  * The operator visual harness's page (tests/visual/app.mjs): the real application frame (AppShell and Sidebar) around
  * real screens, answered from tests/visual/app-fixture.ts through the interaction harness's stand-ins for
- * "convex/react" and "next/*". `?screen=` picks the screen, `?role=` the signed-in person's role.
+ * "convex/react" and "next/*". `?screen=` picks the screen, `?role=` the signed-in person's role. `?dock=1` adds the
+ * agent chat button, `?companies=2` a second company to switch to.
  */
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
@@ -29,7 +30,8 @@ import { CompanyProvider, type Role } from "@/components/app/company";
 import { DetailProvider } from "@/components/app/detail-panel";
 import { HelpProvider } from "@/components/app/help/context";
 import { ChatProvider } from "@/components/app/chat/chat-context";
-import { AgentChatProvider } from "@/components/app/agent-chat/panel";
+import { AgentDock } from "@/components/app/agent-dock";
+import { AgentChatLauncher, AgentChatProvider } from "@/components/app/agent-chat/panel";
 import { NavOwnerProvider } from "@/components/app/nav-owner";
 import { TutorialHost } from "@/components/app/tutorials/host";
 import { PageHeader } from "@/components/app/layout";
@@ -75,8 +77,9 @@ import { QualityStandardsScreen } from "@/components/app/screens/quality/standar
 import { QualityInsightsScreen } from "@/components/app/screens/quality/insights";
 import { CareRequestsScreen } from "@/components/app/screens/care/requests";
 import { CareFollowUpsScreen } from "@/components/app/screens/care/follow-ups";
-import { answers, checkoutScreens, effectiveAccess, nextRunStep, planChangeScreens, planMoments, planScreens, planMomentsData } from "./app-fixture";
+import { answers, checkoutScreens, effectiveAccess, hostedScreens, moveDownScreens, operateMoves, nextRunStep, planChangeScreens, planMoments, planScreens, planMomentsData } from "./app-fixture";
 import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
+import { PaymentReturn } from "@/components/app/billing/payment-return";
 import { inboxAnswers } from "./inbox-fixture";
 import { performanceAnswers, type PerformanceVariant } from "./performance-fixture";
 import { PerformanceScreen } from "@/components/app/performance/performance-screen";
@@ -130,6 +133,10 @@ if (planMoments[screen]) Object.assign((window as HarnessWindow).__answers!, pla
 if (screen === "plan-moments") window.sessionStorage.setItem("selestial.upgrade-from:company_visual", "/app/agents/sales");
 // Plan & Usage: the team on a Launch plan, and the two confirmations a plan change opens (./app-fixture.ts planChangeScreens).
 if (screen === "plan-team" || screen === "plan-upgrade" || screen === "plan-downgrade" || screen === "plan-topup") Object.assign((window as HarnessWindow).__answers!, planChangeScreens[screen]);
+if (screen in moveDownScreens) Object.assign((window as HarnessWindow).__answers!, moveDownScreens[screen as keyof typeof moveDownScreens]);
+if (screen.startsWith("plan-moves")) Object.assign((window as HarnessWindow).__answers!, { "earlyOffer:mine": { kind: "none" } });
+// Purchases paid on the provider's own page (./app-fixture.ts hostedScreens).
+if (screen in hostedScreens) Object.assign((window as HarnessWindow).__answers!, hostedScreens[screen as keyof typeof hostedScreens]);
 // Buy AI credits at each point a purchase can be in (./app-fixture.ts checkoutScreens).
 if (screen.startsWith("checkout-") && screen in checkoutScreens) Object.assign((window as HarnessWindow).__answers!, checkoutScreens[screen as keyof typeof checkoutScreens]);
 // The Inbox answers from its own made-up records (./inbox-fixture.ts).
@@ -323,6 +330,17 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "plan-upgrade": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_upgrade" as never} onClose={() => undefined} openedByClick={false} /></div>,
   "plan-downgrade": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_downgrade" as never} onClose={() => undefined} openedByClick={false} /></div>,
   "plan-topup": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_topup" as never} onClose={() => undefined} openedByClick={false} /></div>,
+  ...Object.fromEntries(
+    ["hosted-review", "hosted-review-no-card", "hosted-card-needed", "hosted-checking-card", "hosted-page-open", "hosted-funds-review"].map((name) => [name, () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_upgrade" as never} onClose={() => undefined} openedByClick={false} /></div>]),
+  ),
+  ...Object.fromEntries(
+    ["hosted-back-open", "hosted-back-paid", "hosted-back-support", "hosted-back-done", "hosted-back-trial", "hosted-back-closed", "hosted-back-declined"].map((name) => [name, () => <div className="grid max-w-3xl gap-4"><PageHeader title="Plan & usage" /><PaymentReturn purchase="intent0upgrade" /></div>]),
+  ),
+  ...Object.fromEntries(["hosted-credits", "hosted-credits-open"].map((name) => [name, () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>])),
+  ...Object.fromEntries(["plan-move-scheduled", "plan-move-early"].map((name) => [name, () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_downgrade" as never} onClose={() => undefined} openedByClick={false} /></div>])),
+  ...Object.fromEntries(
+    [["plan-moves", null], ["plan-moves-blocked", "A plan change is already scheduled. Keep your current plan first, then choose another."]].map(([name, blocked]) => [name, () => <div className="grid gap-4"><PageHeader title="Plan & usage" /><Comparison catalog={{ ...planMomentsData.catalog, ...operateMoves.catalog } as never} current="operate" canBuy trialDays={null} holiday={false} free={false} moves={operateMoves.moves as never} moveDownBlocked={blocked} renewsAt={operateMoves.renewsAt} /></div>]),
+  ),
   "checkout-ready": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
   "checkout-preparing": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
   "checkout-no-card": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
@@ -428,11 +446,12 @@ createRoot(document.getElementById("root")!).render(
             <AppShell
               company={company.name}
               decisionCount={3}
+              dock={params.get("dock") ? <AgentDock><AgentChatLauncher /></AgentDock> : undefined}
               sidebar={(close) => (
                 <Sidebar
                   company={company.name}
                   companyId="company_visual"
-                  businesses={[{ companyId: "company_visual", name: company.name }]}
+                  businesses={[{ companyId: "company_visual", name: company.name }, ...(params.get("companies") ? [{ companyId: "company_other", name: "Harbor Clean Commercial and Post-Construction" }] : [])]}
                   onSwitchBusiness={() => undefined}
                   role={role}
                   facts={answers["overview:sidebar"] as never}

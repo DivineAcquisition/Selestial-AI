@@ -22,7 +22,9 @@ import { sendDecline } from "./lib/recruiter/decisions";
 import { answerWords, completion, visibleFields } from "./lib/recruiter/form";
 import { applicationFields } from "./lib/recruiter/forms";
 import { startInterview } from "./lib/recruiter/interviews";
-import { routeApplication, sendInvitation } from "./lib/recruiter/invitations";
+import { followUpKey, routeApplication, sendInvitation } from "./lib/recruiter/invitations";
+import { messageByKey } from "./lib/messaging/outbox";
+import { nextReminderAttempt, remindersFor } from "./lib/recruiter/reminderRule";
 import { siteOrigin, tokenFor } from "./lib/dispatch/links";
 import { applicantLinkPath, liveApplicantLink, revokeApplicationLinks } from "./lib/recruiter/links";
 import { normalizePhone } from "./lib/recruiter/mail";
@@ -225,6 +227,33 @@ export const takeOver = managerMutation({
   },
 });
 
+/**
+ * A person skips one reminder for this application (All workflows). It is never sent; the next reminder keeps its own
+ * time from the invitation. `attempt` is the reminder the person saw, so a reminder that went meanwhile is not skipped
+ * by mistake. The last reminder can't be skipped: a person takes the application over instead.
+ */
+export const skipReminder = managerMutation({
+  args: { applicationId: v.id("applications"), attempt: v.number() },
+  handler: async (ctx, args) => {
+    const application = await owned(ctx, args.applicationId);
+    if (!isActive(application) || application.submittedAt || !application.invitedAt) throw userError("This application isn't waiting on the form, so there is no reminder to skip.");
+    if (application.withPersonSince) throw userError("You have this application, so Recruiter sends no reminders until you hand it back.");
+    const attempt = nextReminderAttempt(application);
+    if (args.attempt !== attempt) throw userError("That reminder was already sent or skipped. Look again.");
+    const company = (await ctx.db.get(application.companyId))!;
+    const { hours } = remindersFor(company, application);
+    if (attempt > hours.length) throw userError("No reminder is left to skip.");
+    if (attempt === hours.length) throw userError("This is the last reminder, so there is nothing to skip to. Take the application over instead.");
+    // A reminder already handed to the email service can't be skipped.
+    if (await messageByKey(ctx, company._id, followUpKey(application._id, attempt))) throw userError("That reminder is already on its way.");
+    await ctx.db.patch(application._id, { remindersSkipped: (application.remindersSkipped ?? 0) + 1 });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "application.reminder_skipped", actor: byMember(ctx), subject: { table: "applications", id: application._id }, data: { attempt, ...(application.reminderRule ? { ruleRevision: application.reminderRule.revision } : {}) } });
+    // The prepared reminder is replaced by the next one, due at its own time.
+    await refresh(ctx, application._id);
+    return { nextAttempt: attempt + 1, nextDueAt: application.invitedAt + hours[attempt] * 60 * 60 * 1000 };
+  },
+});
+
 export const handBack = managerMutation({
   args: { applicationId: v.id("applications") },
   handler: async (ctx, args) => {
@@ -361,7 +390,7 @@ async function sendNewLink(ctx: MutationCtx & MemberAccess, application: Doc<"ap
   const sent = await sendInvitation(ctx, application._id, byMember(ctx), { again: true });
   if (!sent.ok) throw userError(sent.detail);
   // The new link starts the reminders again, under the times that apply now.
-  await ctx.db.patch(application._id, { followUpsSent: 0, invitedAt: undefined, reminderRule: undefined });
+  await ctx.db.patch(application._id, { followUpsSent: 0, remindersSkipped: undefined, invitedAt: undefined, reminderRule: undefined });
   await settleTask(ctx, application, "decision", `${ctx.member.name} sent a new link.`, byMember(ctx));
   await settleTask(ctx, application, "delivery", `${ctx.member.name} sent the invitation again.`, byMember(ctx));
   await refresh(ctx, application._id);

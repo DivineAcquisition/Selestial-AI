@@ -18,13 +18,15 @@
  *  - When a save fails or meets a newer version, the edits are also kept as a server draft (convex/drafts.ts),
  *    per person, company and record, so a cleared browser or another device still has them for 14 days.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { messageOf } from "@/components/app/form";
 
 export type Patch = {
   priority?: string;
   secondary?: string[];
+  /** Chosen outcomes set aside for later. */
+  deferred?: string[];
   methods?: string[];
   firstRequest?: string;
   answers?: Record<string, string | string[]>;
@@ -48,7 +50,7 @@ const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y)
 /** What is still unsaved after `sent` was saved, given everything pending now. Pure. */
 export function remaining(pending: Patch, sent: Patch): Patch {
   const out: Patch = {};
-  for (const key of ["priority", "secondary", "methods", "firstRequest"] as const) if (pending[key] !== undefined && !same(pending[key], sent[key])) (out as Record<string, unknown>)[key] = pending[key];
+  for (const key of ["priority", "secondary", "deferred", "methods", "firstRequest"] as const) if (pending[key] !== undefined && !same(pending[key], sent[key])) (out as Record<string, unknown>)[key] = pending[key];
   for (const key of ["answers", "facts", "company"] as const) {
     const now = pending[key] as Record<string, unknown> | undefined;
     if (!now) continue;
@@ -61,13 +63,18 @@ export function remaining(pending: Patch, sent: Patch): Patch {
 
 export const isEmpty = (patch: Patch) => Object.keys(remaining(patch, {})).length === 0;
 
-export const STATUS_WORDS: Record<SaveStatus, string> = {
-  saved: "All changes saved",
+/** What the header says. "Saved" only when the server confirmed it; without a connection, that is said instead. */
+export const STATUS_WORDS: Record<SaveStatus | "offline", string> = {
+  saved: "Saved",
   unsaved: "Unsaved changes",
   saving: "Saving…",
-  failed: "Not saved yet",
+  offline: "Offline",
+  failed: "Not saved. Retry",
   conflict: "Changed in another tab",
 };
+
+/** The status as shown: unsaved work with no connection is "Offline", never "Saving…" forever. A conflict stays one. Pure. */
+export const shownStatus = (status: SaveStatus, online: boolean): SaveStatus | "offline" => (online || status === "saved" || status === "conflict" ? status : "offline");
 
 // Detect a revision conflict before formatting the error. The UI must keep the
 // edits even if a transport wrapper strips the ConvexError prototype.
@@ -222,6 +229,17 @@ export class SaveQueue {
   }
 }
 
+function onConnection(change: () => void) {
+  window.addEventListener("online", change);
+  window.addEventListener("offline", change);
+  return () => {
+    window.removeEventListener("online", change);
+    window.removeEventListener("offline", change);
+  };
+}
+/** Whether this browser has a connection, as it reports it. Assumed until it says otherwise. */
+export const useOnline = () => useSyncExternalStore(onConnection, () => navigator.onLine, () => true);
+
 /** The server draft for this form: what is kept (undefined while loading), and how to keep or clear it. */
 export type DraftSync = {
   saved: { base: number; patch: unknown } | null | undefined;
@@ -345,6 +363,19 @@ export function useAutosave({ storageKey, legacyKey, serverRevision, step, save,
     };
   }, [clearDraft, status, pending, hasServerDraft]);
 
+  // Back online: what couldn't be saved is sent again without being asked. A conflict still waits for the owner.
+  const online = useOnline();
+  const wasOffline = useRef(false);
+  useEffect(() => {
+    if (!online) {
+      wasOffline.current = true;
+      return;
+    }
+    if (!wasOffline.current) return;
+    wasOffline.current = false;
+    if (queue.shouldAutoSave && !queue.saving) void queue.flush();
+  }, [online, queue]);
+
   // Warn before leaving with edits not yet saved.
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
@@ -365,6 +396,7 @@ export function useAutosave({ storageKey, legacyKey, serverRevision, step, save,
   return {
     pending: snapshot.pending,
     status: snapshot.status,
+    shown: shownStatus(snapshot.status, online),
     error: snapshot.error,
     edit,
     flush,

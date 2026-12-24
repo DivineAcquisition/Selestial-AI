@@ -15,6 +15,7 @@ import { ScheduleBoard } from "@/components/app/screens/schedule";
 import { NotBuilt, PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Skeleton } from "@/components/ui/skeleton";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -125,7 +126,7 @@ export function DepartmentScreen({ id }: { id: string }) {
               Workspace
             </h2>
             {tools.length > 1 ? (
-              <div role="tablist" className="inline-flex rounded-lg border border-border bg-muted p-0.5">
+              <div role="tablist" className={trayGroup}>
                 {tools.map((option) => (
                   <button
                     key={option.id}
@@ -133,7 +134,7 @@ export function DepartmentScreen({ id }: { id: string }) {
                     role="tab"
                     aria-selected={tool === option.id}
                     onClick={() => setTool(option.id)}
-                    className={cn("rounded-md px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", tool === option.id ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}
+                    className={cn("rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", tool === option.id ? trayOn : "text-muted-foreground hover:text-strong")}
                   >
                     {option.label}
                   </button>

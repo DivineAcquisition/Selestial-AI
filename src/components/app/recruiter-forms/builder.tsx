@@ -25,6 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { RadioButtonGroup } from "@/components/ui/selection";
 import { SaveIndicator } from "@/components/app/save-indicator";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -192,9 +193,9 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
           <button type="button" onClick={redo} disabled={!future.length} aria-label="Redo" title="Redo (Ctrl+Shift+Z)" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
             <ArrowArcRight aria-hidden />
           </button>
-          <RadioButtonGroup aria-label="Preview size" className="hidden rounded-lg border border-border p-0.5 sm:flex">
+          <RadioButtonGroup aria-label="Preview size" className={cn(trayGroup, "hidden flex-nowrap sm:flex")}>
             {(["desktop", "mobile"] as const).map((d) => (
-              <button key={d} type="button" role="radio" aria-checked={device === d} aria-label={d === "desktop" ? "Desktop preview" : "Mobile preview"} onClick={() => setDevice(d)} className={cn("grid h-7 w-8 place-items-center rounded-md", device === d ? "bg-brand-500/10 text-strong" : "text-muted-foreground")}>
+              <button key={d} type="button" role="radio" aria-checked={device === d} aria-label={d === "desktop" ? "Desktop preview" : "Mobile preview"} onClick={() => setDevice(d)} className={cn("grid h-7 w-8 place-items-center rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))]", device === d ? trayOn : "text-muted-foreground")}>
                 {d === "desktop" ? <DesktopTower aria-hidden className="size-4" /> : <DeviceMobile aria-hidden className="size-4" />}
               </button>
             ))}
@@ -232,9 +233,9 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
       {!canEdit ? <Notice tone="info" title="View only">Managers and the Owner change application forms. You can look around.</Notice> : null}
       {canEdit && role !== "owner" && data.form.draftDiffers ? <Notice tone="info" title="Your changes are saved as a draft">Applicants see them once the Owner publishes.</Notice> : null}
 
-      <div role="tablist" aria-label="Builder" className="flex gap-1 rounded-lg border border-border p-0.5 @5xl/main:hidden">
+      <div role="tablist" aria-label="Builder" className={cn(trayGroup, "flex justify-self-stretch @5xl/main:hidden")}>
         {(["edit", "preview"] as const).map((p) => (
-          <button key={p} type="button" role="tab" aria-selected={pane === p} onClick={() => setPane(p)} className={cn("h-9 flex-1 rounded-md text-sm font-medium", pane === p ? "bg-brand-500/10 text-strong" : "text-muted-foreground")}>
+          <button key={p} type="button" role="tab" aria-selected={pane === p} onClick={() => setPane(p)} className={cn("h-9 flex-1 rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] text-sm font-medium", pane === p ? trayOn : "text-muted-foreground")}>
             {p === "edit" ? "Edit" : "Preview"}
           </button>
         ))}

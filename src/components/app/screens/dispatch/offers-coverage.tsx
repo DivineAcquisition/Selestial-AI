@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { dayName, clock, money, until, whenLabel } from "@/lib/app/format";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
@@ -159,7 +160,7 @@ export function OffersCoverageScreen() {
     <>
       <PageHeader title="Offers & Coverage" lead="Who has been asked, what became of each text, which places lost a cleaner, and which places nobody has been asked for yet." />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Offers and coverage" className="inline-flex flex-wrap rounded-lg border border-border bg-muted p-0.5">
+        <div role="tablist" aria-label="Offers and coverage" className={trayGroup}>
           {tabs.map((option) => (
             <button
               key={option.id}
@@ -167,7 +168,7 @@ export function OffersCoverageScreen() {
               role="tab"
               aria-selected={tab === option.id}
               onClick={() => setTab(option.id)}
-              className={cn("rounded-md px-3 py-1.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", tab === option.id ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}
+              className={cn("rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 py-1.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", tab === option.id ? trayOn : "text-muted-foreground hover:text-strong")}
             >
               {option.label}
               {option.count !== null ? <span className="ml-1.5 tabular-nums text-muted-foreground">{option.count}</span> : null}

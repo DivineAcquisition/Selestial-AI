@@ -121,6 +121,15 @@ type Props = {
 /** Passed to the booking as metadata, Meta's dynamic parameters included (utm_id, placement). */
 const TRACKED = ["utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_content", "utm_term", "placement", "ref", "source"] as const;
 
+/**
+ * What the embed is given for the page's tracking parameters. Cal.com keeps a bare utm_* for the host's own screen; only
+ * `metadata[key]` comes back in the signed webhook (payload.metadata), which is where Selestial reads the campaign when a
+ * visitor closes the tab before the confirmation page (cal.com/help/embedding/prefill-booking-form-embed).
+ */
+export function embedTracking(params: Record<string, string>): Record<string, string> {
+  return { ...params, ...Object.fromEntries(Object.entries(params).map(([key, value]) => [`metadata[${key}]`, value])) };
+}
+
 /** The page's tracking parameters, as a stable string so the embed is not rebuilt on every render. */
 function useTrackingKey(extra?: Record<string, string>): string {
   const searchParams = useSearchParams();
@@ -210,7 +219,7 @@ function CalWidgetInner({
     api("inline", {
       elementOrSelector: node,
       calLink: `${username}/${eventSlug}`,
-      config: { layout: "month_view", theme: "light", ...(JSON.parse(trackingKey) as Record<string, string>) },
+      config: { layout: "month_view", theme: "light", ...embedTracking(JSON.parse(trackingKey) as Record<string, string>) },
     });
     api("ui", {
       theme: "light",

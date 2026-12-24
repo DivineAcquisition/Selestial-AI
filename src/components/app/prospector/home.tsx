@@ -11,16 +11,16 @@
  *
  * When something is blocked, the screen says what still works, who resolves the rest and what to do next.
  */
+import { AgentOperations } from "@/components/app/agent-operations/layout";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { AgentAvatar, eyebrow } from "@/components/app/agent";
+import { eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
-import { PageHeader, Panel } from "@/components/app/shell";
-import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
+import { Panel } from "@/components/app/shell";
 import { ArrowRight, Eye, FileText, Plus, Upload } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,13 +47,18 @@ export function ProspectorHome() {
   const home = useStableQuery(api.prospectorCampaigns.home, { companyId });
   if (!home) {
     return (
-      <>
-        <PageHeader title="Prospector" lead={PROSPECTOR_LEAD} />
-        <div className="grid gap-5" aria-busy="true" aria-label="Loading Prospector">
-          <Skeleton className="h-56 rounded-2xl" />
-          <Skeleton className="h-40 rounded-2xl" />
-        </div>
-      </>
+      <AgentOperations
+        agent="prospector"
+        name="Prospector"
+        lead={PROSPECTOR_LEAD}
+        briefing={false}
+        overview={
+          <div className="grid gap-5" aria-busy="true" aria-label="Loading Prospector">
+            <Skeleton className="h-56 rounded-2xl" />
+            <Skeleton className="h-40 rounded-2xl" />
+          </div>
+        }
+      />
     );
   }
   // Set up before campaigns: everything it had stays as it was, with its campaigns (if any) above.
@@ -79,31 +84,34 @@ function FirstUse({ home }: { home: Home }) {
   const { busy, error, start } = useStart();
   const blocked = !home.readiness.can.send || !home.readiness.can.find;
   return (
-    <>
-      <PageHeader title="Prospector" lead={PROSPECTOR_LEAD} actions={<ViewWorkflows agent="prospector" />} />
+    <AgentOperations
+      agent="prospector"
+      name="Prospector"
+      lead={PROSPECTOR_LEAD}
+      briefing={false}
+      primary={
+        home.canManage ? (
+          <Button variant="primary" loading={busy} onClick={() => void start("find")} className="max-sm:h-11">
+            Start outreach <ArrowRight className="size-4" aria-hidden />
+          </Button>
+        ) : null
+      }
+      overview={
+      <>
       <FormError message={error} />
       <div className="grid gap-5">
         <section className="relative overflow-hidden rounded-2xl border border-border bg-card" aria-labelledby="prospector-start">
           <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_16%,transparent),transparent_70%)]" />
           <div className="relative grid gap-5 p-5 sm:p-7">
-            <div className="flex items-start gap-4">
-              <AgentAvatar agent="prospector" size="lg" />
-              <div className="min-w-0">
-                <h2 id="prospector-start" className="font-heading text-2xl text-strong">
-                  Prospector
-                </h2>
-                <p className="mt-1.5 max-w-xl text-base text-foreground">Find local businesses and email them about your cleaning services.</p>
-              </div>
-            </div>
+            <h2 id="prospector-start" className="max-w-xl font-heading text-lg text-strong">
+              Find local businesses and email them about your cleaning services.
+            </h2>
             {home.canManage ? (
               <div className="flex flex-wrap items-center gap-2">
-                <Button size="lg" loading={busy} onClick={() => void start("find")}>
-                  Start outreach <ArrowRight className="size-4" aria-hidden />
-                </Button>
-                <Button size="lg" variant="outline" disabled={busy} onClick={() => void start("upload")}>
+                <Button variant="outline" disabled={busy} onClick={() => void start("upload")} className="max-sm:h-11">
                   <Upload className="size-4" aria-hidden /> Import my list
                 </Button>
-                <Button size="lg" variant="ghost" render={<Link href={`${PROSPECTOR_PATH}/example`} />}>
+                <Button variant="ghost" render={<Link href={`${PROSPECTOR_PATH}/example`} />} className="max-sm:h-11">
                   <Eye className="size-4" aria-hidden /> See an example
                 </Button>
               </div>
@@ -127,7 +135,9 @@ function FirstUse({ home }: { home: Home }) {
           </Panel>
         ) : null}
       </div>
-    </>
+      </>
+      }
+    />
   );
 }
 
@@ -136,14 +146,22 @@ function WithCampaigns({ home }: { home: Home }) {
   const lead = live ?? home.campaigns.find((c) => c.status === "draft") ?? home.campaigns[0]!;
   const status = CAMPAIGN_STATUS[lead.status]!;
   return (
-    <>
-      <PageHeader title="Prospector" lead={PROSPECTOR_LEAD} actions={<ViewWorkflows agent="prospector" />} />
+    <AgentOperations
+      agent="prospector"
+      name="Prospector"
+      lead={PROSPECTOR_LEAD}
+      briefing={false}
+      primary={
+        <Button variant="primary" render={<Link href={lead.next.href} />} className="max-sm:h-11">
+          {lead.next.label} <ArrowRight className="size-4" aria-hidden />
+        </Button>
+      }
+      overview={
       <div className="grid gap-5">
         <section className="relative overflow-hidden rounded-2xl border border-border bg-card" aria-labelledby="prospector-lead">
           <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_12%,transparent),transparent_70%)]" />
           <div className="relative flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-start gap-3">
-              <AgentAvatar agent="prospector" size="md" />
               <div className="min-w-0">
                 <p className={eyebrow}>{live ? "Your campaign" : "Campaign in progress"}</p>
                 <h2 id="prospector-lead" className="mt-1 truncate font-heading text-xl text-strong">
@@ -158,9 +176,6 @@ function WithCampaigns({ home }: { home: Home }) {
                 </p>
               </div>
             </div>
-            <Button size="lg" render={<Link href={lead.next.href} />}>
-              {lead.next.label} <ArrowRight className="size-4" aria-hidden />
-            </Button>
           </div>
         </section>
         <CampaignList home={home} />
@@ -173,7 +188,8 @@ function WithCampaigns({ home }: { home: Home }) {
           </Panel>
         ) : null}
       </div>
-    </>
+      }
+    />
   );
 }
 

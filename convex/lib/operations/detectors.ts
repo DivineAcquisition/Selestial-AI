@@ -924,6 +924,36 @@ export function telnyxBalanceFloor(): number {
   return Math.round((Number.isFinite(dollars) && dollars > 0 ? dollars : 50) * 10_000);
 }
 
+/** The Testing Center's checks that have run here. None on production. */
+async function checkedScenarios(ctx: QueryCtx): Promise<string[]> {
+  const rows = await ctx.db.query("testRuns").withIndex("by_started").order("desc").take(60);
+  return [...new Set(rows.map((row) => row.scenario))];
+}
+
+/** A sandbox check whose latest run failed: one incident per check, closed by itself when it passes again. */
+async function failedCheck(ctx: QueryCtx, source: Related): Promise<Finding | null> {
+  const row = await ctx.db
+    .query("testRuns")
+    .withIndex("by_scenario", (q) => q.eq("scenario", source.id))
+    .order("desc")
+    .first();
+  if (!row || row.status !== "failed") return null;
+  return {
+    key: `sandbox_check:${row.scenario}`,
+    kind: "sandbox_check_failed",
+    area: "agents",
+    severity: "medium",
+    state: "needs_staff",
+    title: `Sandbox check failed: ${row.scenario.replace(/_/g, " ")}`,
+    impact: "Something the product promises didn't hold on the sandbox. No customer is affected by the check itself; the same code may be live.",
+    nextAction: "Open Operations › Testing Center, read the stage it stopped at, fix it, then run it again.",
+    diagnostics: (row.reason ?? "no detail").slice(0, 300),
+    source,
+    since: row.startedAt,
+    attempts: row.attempt,
+  };
+}
+
 /** A provider paused by its breaker: open while it stays paused, resolved by the first send that goes through. */
 async function pausedProvider(ctx: QueryCtx, source: Related, now: number): Promise<Finding | null> {
   const row = await ctx.db
@@ -931,6 +961,24 @@ async function pausedProvider(ctx: QueryCtx, source: Related, now: number): Prom
     .withIndex("by_provider", (q) => q.eq("provider", source.id))
     .first();
   if (!row || row.state !== "open") return null;
+  // The agents' model (agents/runtime/takeover.ts): nothing is held; the older workflows do the automatic work meanwhile.
+  if (row.provider === "agent_model") {
+    return {
+      key: "provider:agent_model:paused",
+      kind: "provider_paused",
+      area: "communications",
+      provider: row.provider,
+      severity: "high",
+      state: "waiting_provider",
+      title: "The agents' AI model isn't answering",
+      impact: "Runs fail one after another. New automatic work goes to the built-in workflows meanwhile; work a person asks an agent for fails with the reason.",
+      nextAction: "Open Key health and check the AI keys, then the model provider's status page. Agents take work again by themselves once a run gets an answer.",
+      diagnostics: `${row.failures} failures in a row; last: ${row.lastProblem ?? "no detail"}`.slice(0, 300),
+      source,
+      since: row.openedAt ?? row.updatedAt,
+      attempts: row.opens,
+    };
+  }
   const name = row.provider.charAt(0).toUpperCase() + row.provider.slice(1);
   const next = row.probeAt && row.probeAt > now ? `The next test send is in ${ago(row.probeAt - now)}.` : "A test send is due now.";
   return {
@@ -969,10 +1017,11 @@ const providerHealth: Detector = {
       .query("providerBreakers")
       .withIndex("by_state", (q) => q.eq("state", "open"))
       .take(20);
-    return [...(latest ? [ref("opsSignals", "telnyx")] : []), ...paused.map((row) => ref("providerBreakers", row.provider))];
+    return [...(latest ? [ref("opsSignals", "telnyx")] : []), ...paused.map((row) => ref("providerBreakers", row.provider)), ...(await checkedScenarios(ctx)).map((key) => ref("testRuns", key))];
   },
   evaluate: async (ctx, source, now) => {
     if (source.table === "providerBreakers") return pausedProvider(ctx, source, now);
+    if (source.table === "testRuns") return failedCheck(ctx, source);
     if (source.table !== "opsSignals" || source.id !== "telnyx") return null;
     const recent = (
       await ctx.db
@@ -1201,12 +1250,34 @@ const planPayments: Detector = {
       .query("billingIntents")
       .withIndex("by_reconcile", (q) => q.eq("reconcile", "ambiguous"))
       .take(50);
-    return [...[...unknown, ...slow].filter((row) => row.kind === "pay_invoice").map((row) => ref("billingRequests", row._id)), ...ambiguous.map((row) => ref("billingIntents", row._id))];
+    // Paid on the provider's page, or for another amount, and Autumn's record hasn't followed after every read (convex/billingHosted.ts).
+    const stuck = await ctx.db
+      .query("billingIntents")
+      .withIndex("by_reconcile", (q) => q.eq("reconcile", "stuck"))
+      .take(50);
+    return [...[...unknown, ...slow].filter((row) => row.kind === "pay_invoice").map((row) => ref("billingRequests", row._id)), ...[...ambiguous, ...stuck].map((row) => ref("billingIntents", row._id))];
   },
   async evaluate(ctx, source, now) {
     if (source.table === "billingIntents") {
       const intent = await load(ctx, "billingIntents", source);
-      if (!intent || intent.reconcile !== "ambiguous" || intent.paidAt !== undefined) return null;
+      if (!intent || intent.reconcile === undefined || (intent.reconcile === "ambiguous" && intent.paidAt !== undefined) || intent.fulfilledAt !== undefined) return null;
+      if (intent.reconcile === "stuck")
+        return {
+          key: `purchase_not_applied:${intent._id}`,
+          kind: "purchase_not_applied",
+          area: "billing",
+          companyId: intent.companyId,
+          provider: "autumn",
+          severity: "high",
+          state: "needs_staff",
+          title: "A payment was made and its plan or credits haven't arrived",
+          impact: "The Owner paid, or finished the payment page, and Autumn's record doesn't show what was bought (or shows a different amount). They keep the access they had, see “Checking your payment” and are asked not to pay again.",
+          nextAction: "In Stripe and Autumn, find the company's invoice for this purchase and what it granted. Once Autumn is right, run billingHosted:recheck for the purchase: it only reads. Never charge again, and refund in Stripe only if nothing can be granted.",
+          diagnostics: `purchase ${intent._id}, ${intent.kind}${intent.planId ? ` ${intent.planId}` : ""}${intent.quantity ? ` × ${intent.quantity}` : ""}, ${intent.paidAt ? "paid invoice found" : "no paid invoice found"}, created ${new Date(intent.createdAt).toISOString()}`,
+          source,
+          since: intent.updatedAt,
+          attempts: 0,
+        };
       return {
         key: `purchase_reconcile_ambiguous:${intent.companyId}`,
         kind: "purchase_reconcile_ambiguous",

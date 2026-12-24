@@ -26,7 +26,7 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const WEEK = 7 * DAY;
 
-export const POLICY_CODES = ["company_suspended", "messaging_paused", "agent_paused", "sender_not_ready", "no_address", "not_registered", "suppressed", "no_permission", "quiet_hours", "frequency", "conversation_owned", "no_plan"] as const;
+export const POLICY_CODES = ["company_suspended", "messaging_paused", "agent_paused", "sender_not_ready", "no_address", "not_registered", "suppressed", "no_permission", "quiet_hours", "frequency", "conversation_owned", "no_plan", "too_late"] as const;
 export type PolicyCode = (typeof POLICY_CODES)[number];
 
 /** The general words for each code. An answer carries more exact words for the case at hand. */
@@ -42,6 +42,7 @@ export const POLICY_WORDS: Record<PolicyCode, string> = {
   no_permission: "There is no recorded permission to send this kind of message to this person.",
   quiet_hours: "It is within the company's quiet hours. It can go when they end.",
   frequency: "This person has had as many of these messages this week as the company allows.",
+  too_late: "It waited too long to still be true, so it was not sent.",
   conversation_owned: "A person has this conversation, so agents don't answer in it.",
 };
 

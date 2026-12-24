@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "../../../../../convex/_generated/api";
 import { firstFeedbackMessage } from "../../../../../convex/lib/retention/messages";
 import type { FunctionReturnType } from "convex/server";
+import { FollowUpPlanCard } from "./follow-up-plan";
 import { ReturnOffersWorkflow } from "./return-offers-workflow";
 import { NotConnected } from "./shared";
 import { Checkbox, CheckboxRow } from "@/components/ui/selection";
@@ -213,6 +214,7 @@ export function RetentionPlaybookScreen() {
       <PageHeader title="Playbook" lead="How Retention looks after your customer relationships. It uses your policies as written and invents none." />
       <div className="grid gap-5">
         {leave}
+        <FollowUpPlanCard />
         <HowItWorks
           does={["Notices relationships that need attention and opens a case", "Coordinates recovery with Dispatch, Sales, Quality or Revenue", "Asks for feedback and records what happened afterward"]}
           comesToYou={["Safety, damage, theft and staff-conduct concerns", "Anything about a cleaner’s pay or standing", "Changing a price or what a customer owes, and every refund"]}

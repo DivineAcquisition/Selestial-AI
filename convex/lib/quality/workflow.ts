@@ -21,6 +21,7 @@ import { reviewKey } from "../dispatch/live";
 import { liveTaskByKey, setTaskState } from "../taskState";
 import { areasIn, cleanAreas } from "../retention/cases";
 import { addEntry, closeCase, moveCase, openCase, openCaseForJob } from "./cases";
+import { permitQuality } from "./authority";
 import { correctionsOf, syncCorrection, verifyCorrection } from "./corrections";
 import { evidenceStamp, jobFacts, type JobFacts } from "./evidence";
 import { recordSuggestions, suggestFindings, findingsOf } from "./findings";
@@ -255,6 +256,20 @@ export async function onConcern(ctx: MutationCtx, company: Doc<"companies">, con
   return { result: opened.created ? "Opened a case for the concern." : "Added the concern to the visit's open case.", checked: ["The visit's scope, checklist, photos and crew reports", "Earlier cases at the property"], found: suggestions.map((s) => s.statement).slice(0, 4), next, caseId: row._id };
 }
 
+/**
+ * Quality verifies a finished correction by itself only while the Owner lets it ("Verify a correction visit's record").
+ * On Ask me first, switched off or paused, the case waits for a person, who records the check from the case.
+ */
+async function verifyAsAllowed(ctx: MutationCtx, company: Doc<"companies">, correction: Doc<"qualityCorrections">): Promise<Doc<"qualityCorrections">> {
+  const permit = await permitQuality(ctx, company, "quality.verify_correction");
+  if (permit.mode === "act") return verifyCorrection(ctx, company, correction, QUALITY);
+  const row = await ctx.db.get(correction.caseId);
+  if (row && row.stage !== "closed" && row.stage !== "needs_decision") {
+    await moveCase(ctx, row, { stage: "needs_decision", needs: `The correction visit is done. ${permit.why} Check its record against the acceptance criteria and record the result.`, doing: "Waiting for a person to check the correction visit." }, SYSTEM);
+  }
+  return correction;
+}
+
 /** A correction's visit changed: read it back, and verify it once it is done. */
 export async function followCorrection(ctx: MutationCtx, company: Doc<"companies">, correctionJobId: Id<"jobs">): Promise<Outcome> {
   const rows = await ctx.db
@@ -269,8 +284,8 @@ export async function followCorrection(ctx: MutationCtx, company: Doc<"companies
     const fresh = (await ctx.db.get(c._id))!;
     if (fresh.correctionJobId !== correctionJobId) continue;
     if (fresh.state === "completed") {
-      const verified = await verifyCorrection(ctx, company, fresh, QUALITY);
-      found.push(verified.verification ? verified.verification.detail : "Waiting for a person to record the inspection.");
+      const verified = await verifyAsAllowed(ctx, company, fresh);
+      found.push(verified.verification ? verified.verification.detail : "Waiting for a person to check the correction visit.");
     }
   }
   return { result: found.length ? found.join(" ") : "Nothing to verify yet.", checked: ["The correction visit's checklist, photos and status"], found, next: [] };
@@ -309,7 +324,7 @@ export async function upkeep(ctx: MutationCtx, company: Doc<"companies">, now: n
     for (const c of rows) {
       if (await syncCorrection(ctx, c)) synced += 1;
       const fresh = (await ctx.db.get(c._id))!;
-      if (fresh.state === "completed") await verifyCorrection(ctx, company, fresh, QUALITY);
+      if (fresh.state === "completed") await verifyAsAllowed(ctx, company, fresh);
     }
   }
   const proposed = state.ok ? await scanPatterns(ctx, company, now) : 0;

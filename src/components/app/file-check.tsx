@@ -21,7 +21,7 @@ function RetryCheck({ companyId, storageId }: { companyId: Id<"companies">; stor
   return (
     <>
       {" · "}
-      <button type="button" disabled={busy} onClick={() => void run(() => retry({ companyId, storageId: storageId as Id<"_storage"> }))} className="font-medium text-[#5126c7] hover:underline disabled:opacity-50">
+      <button type="button" disabled={busy} onClick={() => void run(() => retry({ companyId, storageId: storageId as Id<"_storage"> }))} className="font-medium text-brand-300 hover:underline disabled:opacity-50">
         {busy ? "Asking…" : "Try the check again"}
       </button>
       {error ? ` · ${error}` : null}

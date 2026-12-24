@@ -47,7 +47,7 @@ const page = (body) => `<!doctype html><html lang="en"><head><meta charset="utf-
 @font-face { font-family: "Inter Display"; src: url("${font}") format("woff2"); font-weight: 100 900; font-variation-settings: "opsz" 32; }
 :root { --font-sans: "Inter Display"; --font-mono: ui-monospace, monospace; }
 </style></head>
-<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text class="flex min-h-screen flex-col">
+<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text data-operator class="flex min-h-screen flex-col">
 <main class="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 px-app-gutter pt-6 pb-10">${body}</main></div></body></html>`;
 
 // The browser this machine has; PLAYWRIGHT_CHROMIUM names another.

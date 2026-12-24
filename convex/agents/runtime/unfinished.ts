@@ -1,7 +1,8 @@
 /**
  * What the older checks finish. While the runtime does an action (takeover.ts), the older paths stand aside for it. A run
- * looks at a record once, though: when it ends without the work done (it failed, it stopped at a limit, the cleaner it
- * asked said no, nobody was due a reminder yet), nothing wakes the agent for that record again. So for the two kinds of
+ * looks at a record once, though: when it ends without the work done (it stopped at a limit, the cleaner it asked said no,
+ * nobody was due a reminder yet), nothing wakes the agent for that record again; only a run that failed is tried again
+ * (recover.ts), twice. So for the two kinds of
  * work that must not be dropped, covering a visit and reminding an applicant to finish, the older check picks the record
  * up once no run is on it, at the company's own permission level (lib/dispatch/workflow.ts, lib/recruiter/act.ts).
  *
@@ -30,9 +31,9 @@ export async function runsAbout(ctx: MutationCtx, companyId: Id<"companies">, ag
   return out;
 }
 
-/** The run still working on it. One queued for over an hour never started, and holds nothing up. */
+/** The run still working on it. One queued for over an hour past its time lost its worker (loop.ts sweep), and holds nothing up. */
 export function workingOn(runs: readonly Doc<"agentRuns">[], now: number): Doc<"agentRuns"> | null {
-  return runs.find((run) => ACTIVE_RUN_STATUSES.includes(run.status) && !(run.status === "queued" && now - Math.max(run.createdAt, run.heartbeatAt ?? 0) > HOUR)) ?? null;
+  return runs.find((run) => ACTIVE_RUN_STATUSES.includes(run.status) && !(run.status === "queued" && now - (run.dueAt ?? run.createdAt) > HOUR)) ?? null;
 }
 
 /** Whether a person already said no to this tool's step in one of these runs, or let it lapse. */

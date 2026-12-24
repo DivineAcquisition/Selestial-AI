@@ -35,11 +35,11 @@ export function FileHold({ file, companyId, onReplace }: { file: HeldFile; compa
         <p className="text-muted-foreground">{DETAIL[file.gate]}</p>
         {file.gate === "unfinished" ? (
           <div className="flex flex-wrap gap-3 pt-0.5">
-            <button type="button" disabled={busy} onClick={() => void run(() => retry({ companyId, storageId: file.storageId as Id<"_storage"> }))} className="font-medium text-[#5126c7] hover:underline disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={() => void run(() => retry({ companyId, storageId: file.storageId as Id<"_storage"> }))} className="font-medium text-brand-300 hover:underline disabled:opacity-50">
               {busy ? "Asking…" : "Try the check again"}
             </button>
             {onReplace ? (
-              <button type="button" onClick={onReplace} className="font-medium text-[#5126c7] hover:underline">
+              <button type="button" onClick={onReplace} className="font-medium text-brand-300 hover:underline">
                 Upload it again
               </button>
             ) : null}

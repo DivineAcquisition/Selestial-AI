@@ -36,6 +36,8 @@ export type OpenPurchase = {
   createdAt: number;
   /** Autumn charged it directly (attach answered without a payment page). Such a purchase claims its invoice first. */
   chargedDirectly: boolean;
+  /** Its payment page is no longer offered (lib/billing/hosted.ts). A late payment is still its own, but it is looked at last. */
+  closed?: boolean;
   /** Stripe's invoice id from the attach answer, when Autumn named it. */
   stripeInvoiceId: string | null;
   /** What the Owner confirmed, in cents, when known. */
@@ -81,9 +83,11 @@ export function matchInvoices(purchases: OpenPurchase[], invoices: InvoiceEviden
   const untagged = paid.filter((row) => !claimed.has(row.id) && orderOf(row) === null);
   const candidates = (purchase: OpenPurchase) =>
     untagged.filter((row) => !claimed.has(row.id) && (row.plan_ids ?? []).includes(purchase.planId ?? "") && row.created_at >= purchase.createdAt && Number(row.total) >= leastCharge(purchase)).sort((a, b) => a.created_at - b.created_at);
-  // Pass 2: purchases Autumn charged directly, then those paid on a page; each tier settles before the next looks.
-  for (const tier of [true, false]) {
-    const open = purchases.filter((row) => row.chargedDirectly === tier && !matches.has(row.id));
+  // Pass 2: purchases Autumn charged directly, then those paid on a page, then those whose page was closed; each tier
+  // settles before the next looks.
+  const tierOf = (row: OpenPurchase) => (row.closed ? 2 : row.chargedDirectly ? 0 : 1);
+  for (const tier of [0, 1, 2]) {
+    const open = purchases.filter((row) => tierOf(row) === tier && !matches.has(row.id));
     const sets = new Map(open.map((row) => [row.id, candidates(row)]));
     for (const purchase of open) {
       let mine = sets.get(purchase.id)!.filter((row) => !claimed.has(row.id));
@@ -131,14 +135,15 @@ export function allocateGrants(claims: GrantClaim[], grantedNow: number): Set<st
   return done;
 }
 
-export type CheckoutState = "preparing" | "ready" | "card_needed" | "submitting" | "pay_form" | "bank_action" | "checking" | "paid_pending" | "fulfilled" | "failed" | "refunded";
+/** "page_open": the provider's payment page is open for it and nothing is paid yet (lib/billing/hosted.ts). */
+export type CheckoutState = "preparing" | "ready" | "card_needed" | "submitting" | "pay_form" | "page_open" | "bank_action" | "checking" | "paid_pending" | "fulfilled" | "failed" | "refunded";
 
 export type StateInput = {
   kind: string;
   stage: "previewing" | "awaiting_confirmation" | "card_needed" | "checking_card" | "submitting" | "done" | "payment_needed" | "failed";
   attempts?: number;
   unconfirmed?: boolean;
-  reconcile?: "ambiguous";
+  reconcile?: "ambiguous" | "stuck";
   paidAt?: number;
   fulfilledAt?: number;
   url?: string | null;
@@ -149,6 +154,12 @@ export type StateInput = {
   refunded?: boolean;
   /** Stripe's embedded form for Autumn's Checkout Session is open for this purchase (lib/billing/checkoutForm.ts). */
   payForm?: boolean;
+  /** The provider's own payment page is offered for this purchase now. */
+  pageOpen?: boolean;
+  /** A plan paid on the provider's page: whether anything was due today, so the plan alone isn't taken as proof of payment. */
+  hostedPlan?: { due: boolean };
+  /** A move to a smaller plan at renewal: nothing is paid, so once billing accepted it there is no payment to check. */
+  atRenewal?: boolean;
 };
 
 /**
@@ -161,7 +172,15 @@ export function checkoutState(input: StateInput): CheckoutState {
   if (input.refunded) return "refunded";
   if (purchase && input.fulfilledAt !== undefined) return "fulfilled";
   if (purchase && input.paidAt !== undefined) return "paid_pending";
-  if (input.reconcile === "ambiguous") return "checking";
+  // Once a plan was paid for and seen, that purchase is over: a later change of plan says nothing about it.
+  if (input.hostedPlan && input.fulfilledAt !== undefined) return "fulfilled";
+  if (input.hostedPlan && (input.stage === "done" || input.stage === "payment_needed")) {
+    // Both halves: Autumn's paid invoice (when something was due) and the plan itself on Autumn's record.
+    if (input.planObserved && (input.paidAt !== undefined || !input.hostedPlan.due)) return "fulfilled";
+    if (input.paidAt !== undefined) return "paid_pending";
+    if (input.planObserved) return "checking";
+  }
+  if (input.reconcile !== undefined) return "checking";
   switch (input.stage) {
     case "previewing":
       return "preparing";
@@ -174,18 +193,19 @@ export function checkoutState(input: StateInput): CheckoutState {
       return (input.attempts ?? 0) > 0 ? "checking" : "submitting";
     case "payment_needed":
       if (input.payForm) return "pay_form";
+      if (input.pageOpen) return "page_open";
       return input.url || input.payInvoice ? "bank_action" : "checking";
     case "failed":
       return input.unconfirmed ? "checking" : "failed";
     case "done":
       if (purchase) return "checking";
-      if (input.kind === "plan_change") return input.planObserved ? "fulfilled" : "checking";
+      if (input.kind === "plan_change" && !input.atRenewal) return input.planObserved ? "fulfilled" : "checking";
       return "fulfilled";
   }
 }
 
 /** States where money may be moving: the purchase is listed in Billing and nothing new should be bought on top of it. */
-export const UNRESOLVED_STATES: ReadonlySet<CheckoutState> = new Set(["submitting", "pay_form", "bank_action", "checking", "paid_pending"]);
+export const UNRESOLVED_STATES: ReadonlySet<CheckoutState> = new Set(["submitting", "pay_form", "page_open", "bank_action", "checking", "paid_pending"]);
 
 /** A short, readable reference for support. Not a secret: it only names the purchase inside the company's own account. */
 export function purchaseReference(id: string): string {

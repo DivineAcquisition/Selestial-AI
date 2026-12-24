@@ -327,7 +327,7 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
 /**
  * The booking's summary and next step on a phone or tablet, fixed to the bottom of the screen. It starts
  * where the sidebar ends, keeps clear of the phone's home indicator, and tells the page how tall it is so
- * the last field can still be scrolled above it and the team console rises over it.
+ * the last field can still be scrolled above it and the agent chat button rises over it.
  */
 function MobileBookingBar({ open, onToggle, firstCents, needs, children }: { open: boolean; onToggle: () => void; firstCents: number | null; needs: number | null; children: React.ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
@@ -349,7 +349,7 @@ function MobileBookingBar({ open, onToggle, firstCents, needs, children }: { ope
         </button>
         {/* Nothing is claimed until the price check has answered. */}
         {needs === null ? null : needs > 0 ? <Chip tone="warning">{needs} still needed</Chip> : <Chip tone="success">Ready</Chip>}
-        <a href="#review" className="inline-flex min-h-9 shrink-0 items-center rounded-lg bg-brand-500 px-3 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+        <a href="#review" className="inline-flex min-h-9 shrink-0 ui-btn-primary items-center rounded-lg bg-brand-500 px-3 text-sm font-medium text-white shadow-[var(--primary-shadow,0_1px_2px_rgba(33,26,53,0.12))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
           Review
         </a>
       </div>

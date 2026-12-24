@@ -33,6 +33,9 @@ const ESCALATION_WORDS: Record<keyof Data["escalation"], string> = {
   complaints: "Complaints, anger or distress",
 };
 
+/** The calendar an old booking link still opens, or null. Calls are booked on Cal.com since December 9, 2026. */
+const oldCalendar = (url: string): string | null => (/iclosed\.io/i.test(url) ? "iClosed" : /leadconnector|msgsndr|gohighlevel/i.test(url) ? "the GoHighLevel calendar" : null);
+
 function Sender({ data }: { data: Data }) {
   const save = useMutation(api.growthSettings.saveSender);
   const { run, busy, error } = useRun();
@@ -105,7 +108,7 @@ function Rules({ data }: { data: Data }) {
         }}
       >
         <fieldset disabled={disabled} className="grid gap-4">
-          <Field label="iClosed booking link" hint="Sent by the booking-link action and the {{booking_link}} merge field. iClosed sends the confirmations and reminders.">
+          <Field label="Booking link" hint={oldCalendar(f.bookingUrl) ? `This link opens ${oldCalendar(f.bookingUrl)}, which no page uses any more. Use https://www.selestial.io/book-a-call instead.` : "Sent by the booking-link action and the {{booking_link}} merge field. Cal.com sends the confirmations and reminders."}>
             <Input value={f.bookingUrl} onChange={(e) => setF({ ...f, bookingUrl: e.target.value })} placeholder="https://" />
           </Field>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -335,9 +338,9 @@ function Ghl({ data }: { data: Data }) {
     <Panel flush title="Bookings and GoHighLevel">
       <div className="grid gap-3 p-4 text-sm sm:p-5">
         <p>
-          iClosed is the booking calendar and sends confirmations and reminders. Selestial is the system of record for Selestial&apos;s own acquisition.{" "}
+          Cal.com is the booking calendar and sends confirmations and reminders. Selestial is the system of record for Selestial&apos;s own acquisition.{" "}
           <Link href="/staff/growth/settings/booking" className="underline underline-offset-4">
-            iClosed sync and legacy workflow settings
+            Booking counts, sync and legacy workflow settings
           </Link>
         </p>
         {data.ghl.mode === "retired" ? (

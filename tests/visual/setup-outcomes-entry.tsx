@@ -7,7 +7,8 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { CompanyProvider } from "@/components/app/company";
-import { ContextStep, OutcomeStep, PlanStep, TeamPreviewPanel, type Form } from "@/components/app/setup/steps";
+import { SelectionPreview } from "@/components/app/setup/selection-preview";
+import { ContextStep, OutcomeStep, type Form } from "@/components/app/setup/steps";
 import { OutcomeStatus } from "@/components/app/setup/flow";
 
 import type { Id } from "../../convex/_generated/dataModel";
@@ -16,12 +17,13 @@ import { AGENT_IDS } from "../../convex/lib/billing/publicCatalog";
 import { NO_RECORDS } from "../../convex/lib/setup/path";
 import { outcomeAccess } from "../../convex/lib/setup/outcomes";
 import { previewFor } from "../../convex/lib/setup/preview";
+import { proposalFrom } from "../../convex/lib/setup/proposal";
 
 const companyId = "company_novara" as Id<"companies">;
 const screen = new URLSearchParams(window.location.search).get("screen") ?? "outcome-operate";
 const access = (plan: "operate" | "essentials") => outcomeAccess(AGENT_IDS.map((agent) => agentAccessFor({ plan }, agent)), []);
 
-const base: Form = { priority: null, secondary: [], answers: {}, facts: { "company.location": "Baltimore, MD", "services.categories": ["residential", "commercial"] }, name: "Novara Cleaning", timezone: "America/New_York", methods: ["manual"], firstRequest: "" };
+const base: Form = { priority: null, secondary: [], deferred: [], answers: {}, facts: { "company.location": "Baltimore, MD", "services.categories": ["residential", "commercial"] }, name: "Novara Cleaning", timezone: "America/New_York", methods: ["manual"], firstRequest: "" };
 const baltimore: Form = { ...base, priority: "recruiter", secondary: ["sales"], firstRequest: "Hire three weekday cleaners in Baltimore and quote office jobs" };
 const hiring: Form = { ...baltimore, secondary: ["sales", "marketing"], answers: { "hiring.now": "now", "hiring.role": "residential_cleaner", "hiring.openings": "3", "hiring.engagement": "contractor", "hiring.days": ["weekdays"], "hiring.payBasis": "share", "hiring.payAmount": "45", "hiring.payFrequency": "weekly" }, facts: { ...base.facts, "workforce.arrangement": ["employees", "contractors"] } };
 
@@ -37,16 +39,11 @@ const outcomes = [
 function Screen() {
   const [form, setForm] = useState<Form>(screen === "outcome-baltimore" ? baltimore : screen === "context-hiring" ? hiring : base);
   const update = (patch: Record<string, unknown>) => setForm((current) => ({ ...current, ...(patch as Partial<Form>), answers: { ...current.answers, ...((patch.answers as Form["answers"]) ?? {}) }, facts: { ...current.facts, ...((patch.facts as Form["facts"]) ?? {}) } }));
-  if (screen === "outcome-operate" || screen === "outcome-baltimore") return <OutcomeStep form={form} update={update as never} access={access("operate")} onLater={() => undefined} />;
-  if (screen === "outcome-launch") return <OutcomeStep form={{ ...form, priority: "sales" }} update={update as never} access={access("essentials")} onLater={() => undefined} />;
+  if (screen === "outcome-operate" || screen === "outcome-baltimore") return <OutcomeStep form={form} update={update as never} access={access("operate")} proposal={proposalFrom(form.firstRequest, access("operate"))} onLater={() => undefined} />;
+  if (screen === "outcome-launch") return <OutcomeStep form={{ ...form, priority: "sales" }} update={update as never} access={access("essentials")} proposal={null} onLater={() => undefined} />;
   if (screen === "preview") {
-    const content = previewFor({ company: "Novara Cleaning", priority: "recruiter", secondary: ["sales", "quality"], answers: hiring.answers, facts: hiring.facts, access: access("operate") });
-    return (
-      <>
-        <TeamPreviewPanel preview={{ ...content, activate: { id: "operate", name: "Operate", monthlyCents: 34900 }, ready: false, converted: false, current: true }} onEdit={() => undefined} />
-        <PlanStep plan={{ name: "Operate", monthlyCents: 34900 }} returning={false} />
-      </>
-    );
+    const content = previewFor({ company: "Novara Cleaning", priority: "recruiter", secondary: ["sales", "quality"], answers: hiring.answers, facts: hiring.facts, access: access("operate"), records: NO_RECORDS });
+    return <SelectionPreview preview={{ ...content, activate: null, ready: true, converted: false, current: true, revision: 1 } as never} stale={false} onEdit={() => undefined} onAside={() => undefined} />;
   }
   if (screen === "context-hiring") return <ContextStep view={view as never} form={form} update={update as never} records={NO_RECORDS} onLeave={() => undefined} />;
   return <OutcomeStatus outcomes={outcomes as never} onChange={() => undefined} onRebuild={() => undefined} busy={false} />;

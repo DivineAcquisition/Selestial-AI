@@ -130,7 +130,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       aria-label={label}
       title={label}
       className={cn(
-        "inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-strong transition-colors hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500",
+        "glass-control inline-flex size-9 shrink-0 items-center justify-center text-strong focus-visible:outline-2 focus-visible:outline-brand-500",
         className,
       )}
     >

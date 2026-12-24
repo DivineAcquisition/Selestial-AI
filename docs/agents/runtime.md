@@ -76,8 +76,8 @@ queries are not affected either, so pages show levels as before.
 
 ### What the older checks finish (`runtime/unfinished.ts`)
 
-A run looks at a record once. When it ends without the work done (it failed, it stopped at a limit, the cleaner it asked
-said no), no event wakes the agent for that record again. So two kinds of work go back to the older check once no run is
+A run looks at a record once. One that fails is tried again (`runtime/recover.ts`). When it ends without the work done (it
+stopped at a limit, the cleaner it asked said no), no event wakes the agent for that record again. So two kinds of work go back to the older check once no run is
 on the record, at the company's own level (`authorityFor(..., UNFINISHED)`):
 
 - **A visit without a cleaner** (`lib/dispatch/workflow.ts` `coverJob`): as soon as Dispatch's run on it ends, and at every

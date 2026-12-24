@@ -42,7 +42,7 @@ export function SaveBar({
   if (!canEdit) return null;
   const blocked = problems.length > 0 || stale;
   return (
-    // Sticky only while there is something to save; the team console rises above it meanwhile.
+    // Sticky only while there is something to save; the agent chat button rises above it meanwhile.
     <StickyBar active={dirty} className={cn("grid gap-2 rounded-2xl border bg-card px-4 py-3 transition-shadow sm:px-5", dirty ? "border-brand-500/40 shadow-lg shadow-black/5" : "border-border")}>
       {stale ? (
         <p role="alert" className="flex items-start gap-2 text-sm text-strong">

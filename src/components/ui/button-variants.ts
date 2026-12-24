@@ -4,14 +4,14 @@ import { cn } from "@/lib/utils";
 /**
  * Buttons sit on the shared control scale (--spacing-control-*): 32px in dense tools (sm), 40px for ordinary
  * actions (default), 44px for the one action a page is about (lg). The same heights as inputs and selects, at
- * every width, so a row of controls lines up. Fills are flat: one violet for the main action, lavender for a
- * secondary one, a quiet edge for the rest. No gradients or glossy insets on routine buttons; icons take the
- * label's colour at full strength.
+ * every width, so a row of controls lines up. One violet for the main action, lavender for a secondary one, a quiet
+ * edge for the rest. Only the main action is lit; icons take the label's colour at full strength.
  *
  * Each filled variant carries a `ui-btn-*` marker. On the public sites (the main site, the cookie banner,
  * partner and pricing pages: everywhere outside the operator application) and inside any `data-site-buttons`
- * region, globals.css gives those markers the brand's lit gradient and soft inset highlight. The operator
- * application keeps the flat fills.
+ * region, globals.css gives those markers the brand's lit gradient and soft inset highlight. In the operator
+ * application violet-glass.css paints the main action (`--primary-paint`), and its reflection and halo come from
+ * `--primary-shadow`, read by the shadow utilities here so they compose with the focus ring.
  *
  * Variants (December 15): default / primary (the one filled action), secondary (lavender), outline (a quiet edge,
  * the usual second action), ghost (no edge, toolbars), subtle (a neutral fill, for a dense row of actions), ai (an
@@ -44,11 +44,11 @@ export const buttonVariants = cva(
       },
       variant: {
         default:
-          "ui-btn-default border-transparent bg-[#6838ef] text-white hover:bg-[var(--button-hover,#5126c7)] active:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white",
+          "ui-btn-default border-transparent bg-[#6838ef] text-white shadow-[var(--primary-shadow,0_0_#0000)] hover:bg-[var(--button-hover,#5126c7)] active:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white",
         primary:
-          "ui-btn-primary border-transparent bg-[#6838ef] text-white shadow-[0_1px_2px_rgba(33,26,53,0.12)] hover:bg-[var(--button-hover,#5126c7)] active:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
+          "ui-btn-primary border-transparent bg-[#6838ef] text-white shadow-[var(--primary-shadow,0_1px_2px_rgba(33,26,53,0.12))] hover:bg-[var(--button-hover,#5126c7)] active:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
         gradient:
-          "ui-btn-gradient border-transparent bg-[#6838ef] text-white shadow-[0_6px_18px_-10px_rgba(104,56,239,0.8)] hover:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
+          "ui-btn-gradient border-transparent bg-[#6838ef] text-white shadow-[var(--primary-shadow,0_6px_18px_-10px_rgba(104,56,239,0.8))] hover:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
         destructive:
           "ui-btn-destructive border-transparent bg-[#c52b36] text-white hover:bg-[#ab232d] data-pressed:bg-[#951f28] *:data-[slot=button-loading-indicator]:text-white",
         "destructive-outline":

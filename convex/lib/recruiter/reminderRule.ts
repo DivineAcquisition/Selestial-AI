@@ -95,3 +95,11 @@ export function remindersFor(company: Pick<Doc<"companies">, "name" | "recruiter
   const settings = recruiterSettings(company);
   return { hours: settings.followUpHours.slice(0, settings.maxFollowUps), revision: null };
 }
+
+/**
+ * The number of the next reminder for an application: those sent, plus those a person skipped, plus one. Each reminder
+ * keeps its own time from the invitation, so skipping one never moves the next.
+ */
+export function nextReminderAttempt(application: Pick<Doc<"applications">, "followUpsSent" | "remindersSkipped">): number {
+  return application.followUpsSent + (application.remindersSkipped ?? 0) + 1;
+}

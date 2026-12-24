@@ -143,7 +143,7 @@ credit. When it resumes, `chargeLapsed` says so: the runtime settles the old cha
 attempt 1 (key `agent-run:<runId>:1`) and holds it before the next model call. A run is still charged once at most:
 a lapsed charge charges nothing, and a completed one never counts as lapsed.
 
-The proposed Prospector card (`2026-12p`) carries the 2026-12r rates, agent run included, so approving it keeps
+The Prospector card (`2026-12p`, in force since December 23, 2026) carries the 2026-12r rates, agent run included, so approving it keeps
 runs charged.
 
 ## Bounded simulation

@@ -18,6 +18,7 @@ import { ListSkeleton } from "@/components/staff/ui";
 
 import { api } from "../../../../convex/_generated/api";
 import { BookingHealth } from "./booking-health";
+import { BookingReconcile } from "./booking-reconcile";
 
 type Settings = NonNullable<ReturnType<typeof useQuery<typeof api.acquisitionWorkspace.settings>>>;
 type Workflow = Settings["workflows"][number];
@@ -32,7 +33,7 @@ function Connections({ data }: { data: Settings }) {
     <Panel flush title="Calendars and sync">
       <div className="grid gap-4 p-5">
         <p className="text-sm text-muted-foreground">
-          Bookings come from iClosed: the access site’s /ai-team calendar and the main site’s Book a call page. Each booking is filed on the prospect. Bookings made earlier on the GoHighLevel calendar keep their GHL ids; GHL sync continues only until GoHighLevel is retired in Growth settings.
+          Bookings come from Cal.com, on the access site’s /ai-team page and the main site’s Book a call page. Each signed booking is filed on the prospect. Bookings made earlier on iClosed or the GoHighLevel calendar keep their ids; GHL sync continues only until GoHighLevel is retired in Growth settings.
         </p>
         {data.canEdit ? (
           <div className="grid gap-2">
@@ -133,12 +134,13 @@ export function AcquisitionSettings() {
   const data = useQuery(api.acquisitionWorkspace.settings, {});
   return (
     <div className="grid gap-5">
-      <PageHeader title="Bookings and legacy sync" crumbs={[{ label: "Growth", href: "/staff/growth" }, { label: "Settings", href: "/staff/growth/settings" }, { label: "Bookings" }]} lead="iClosed reconciliation, connection health, and the GoHighLevel sync and legacy follow-ups that Growth journeys replace." />
+      <PageHeader title="Bookings and legacy sync" crumbs={[{ label: "Growth", href: "/staff/growth" }, { label: "Settings", href: "/staff/growth/settings" }, { label: "Bookings" }]} lead="Whether the booking counts agree, connection health, and the GoHighLevel sync and legacy follow-ups that Growth journeys replace." />
       {!data ? (
         <ListSkeleton rows={3} />
       ) : (
         <>
           <Connections data={data} />
+          <BookingReconcile canEdit={data.canEdit} />
           <BookingHealth />
           <Panel title="Follow-up workflows">
             <div className="border-b border-border px-5 py-3 text-sm text-muted-foreground">

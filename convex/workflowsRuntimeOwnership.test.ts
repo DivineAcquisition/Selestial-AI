@@ -148,6 +148,15 @@ describe("with the agent runtime on, Recruiter's published reminders", { timeout
     expect(second.queuedAt - first.sentAt!).toBeLessThan(80 * HOUR);
   });
 
+  it("keep the next one's own time when a person skips one", async () => {
+    const s = await invited(false);
+    await s.t.run((ctx) => ctx.db.patch(s.applicationId, { remindersSkipped: 1 }));
+    await later(s.t, 100 * HOUR);
+    expect(await planned(s.t)).toBe(0);
+    await later(s.t, 21 * HOUR);
+    expect(await planned(s.t)).toBe(1);
+  });
+
   it("wait for a person where reminders are not switched on, and keep to Recruiter's daily limit", async () => {
     const s = await invited(false);
     await s.as.mutation(api.agentRuntime.setAgent, { companyId: s.companyId, agent: "recruiter", enabled: true, dailySendCap: 0 });

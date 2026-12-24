@@ -183,16 +183,17 @@ export const ConversationRow = forwardRef<HTMLButtonElement, { row: Row; selecte
   );
 });
 
+// Solid soft fills, so a chip reads the same on white and on the selected row's lavender.
 const CHIP_TONES = {
   neutral: "bg-muted text-muted-foreground",
-  brand: "bg-brand-500/10 text-brand-300",
-  warning: "bg-warning/10 text-warning-foreground",
-  bad: "bg-destructive/10 text-destructive-foreground",
-  good: "bg-success/10 text-success-foreground",
+  brand: "bg-brand-soft text-state-selected-ink",
+  warning: "bg-status-warning-soft text-warning-foreground",
+  bad: "bg-status-danger-soft text-destructive-foreground",
+  good: "bg-status-success-soft text-success-foreground",
 } as const;
 
 export function Chip({ tone, children, className }: { tone: keyof typeof CHIP_TONES; children: React.ReactNode; className?: string }) {
-  return <span className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-px text-2xs font-medium leading-4", CHIP_TONES[tone], className)}>{children}</span>;
+  return <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-px text-2xs font-medium leading-4", CHIP_TONES[tone], className)}>{children}</span>;
 }
 
 export function Avatar({ name, seed, here, size = "md" }: { name: string; seed: string; here?: boolean; size?: "sm" | "md" | "lg" }) {

@@ -1,0 +1,137 @@
+<!doctype html>
+<!-- The YouTube thumbnail, 1280×720: node videos/intro-9pm/covers.mjs. Keep the bottom right corner empty, YouTube puts the length there. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Selestial intro thumbnail</title>
+    <link rel="stylesheet" href="film.css" />
+    <style>
+      html { --w: 1280px; --h: 720px; }
+      h1 { position: absolute; left: 104px; top: 206px; font-size: 110px; font-weight: 640; letter-spacing: -0.04em; line-height: 1.02; color: #fff; }
+      p { position: absolute; left: 105px; top: 464px; font-size: 41px; font-weight: 460; letter-spacing: -0.022em; line-height: 1; color: #b9a8ff; }
+    </style>
+  </head>
+  <body>
+    <canvas id="art"></canvas>
+    <h1>Your AI<br />office team.</h1>
+    <p>For cleaning companies</p>
+    <script src="parts.js"></script>
+    <script>
+      const SCALE = window.devicePixelRatio;
+      const [W, H] = [1280 * SCALE, 720 * SCALE];
+      const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+      const step = (a, b, x) => ((x = clamp((x - a) / (b - a))), x * x * (3 - 2 * x));
+      const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+
+      // The star's middle and height, in the 1280×720 frame.
+      const STAR = { x: 1010, y: 354, h: 490 };
+
+      const art = document.getElementById("art");
+      [art.width, art.height] = [W, H];
+      const ctx = art.getContext("2d");
+
+      /* The room: near black, with violet light behind the star. Noise keeps the long gradients from banding. */
+      const room = ctx.createImageData(W, H);
+      let seed = 7;
+      const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      for (let y = 0; y < H; y += 1)
+        for (let x = 0; x < W; x += 1) {
+          const [u, v] = [x / SCALE, y / SCALE];
+          const blob = (cx, cy, rx, ry) => Math.exp(-(((u - cx) / rx) ** 2) - ((v - cy) / ry) ** 2);
+          const a = blob(STAR.x, STAR.y - 30, 250, 270);
+          const b = blob(STAR.x + 40, STAR.y - 40, 520, 430);
+          const noise = (rand() + rand() - 1) * 1.6;
+          const i = (y * W + x) * 4;
+          room.data[i] = 6 + 38 * a + 15 * b + noise;
+          room.data[i + 1] = 4 + 19 * a + 7 * b + noise;
+          room.data[i + 2] = 15 + 92 * a + 44 * b + noise;
+          room.data[i + 3] = 255;
+        }
+      ctx.putImageData(room, 0, 0);
+
+      /* The star, cut like a stone: height is the distance to the outline, so its ridges fall where the shape says. */
+      const SS = 2;
+      const k = (STAR.h / 100) * SCALE * SS;
+      const [w, h] = [Math.ceil(66 * k), Math.ceil(108 * k)];
+      const shape = new OffscreenCanvas(w, h);
+      const s = shape.getContext("2d", { willReadFrequently: true });
+      s.setTransform(k, 0, 0, k, 4 * k, 4 * k);
+      s.fill(new Path2D(new DOMParser().parseFromString(PARTS.mark(), "text/html").querySelector("path").getAttribute("d")));
+      const mask = s.getImageData(0, 0, w, h);
+
+      // Exact distance transform (Felzenszwalb and Huttenlocher), columns then rows.
+      const far = 1e12;
+      const dist = new Float64Array(w * h);
+      for (let i = 0; i < w * h; i += 1) dist[i] = mask.data[i * 4 + 3] > 127 ? far : 0;
+      const pass = (n, at) => {
+        const [f, v, z] = [new Float64Array(n), new Int32Array(n), new Float64Array(n + 1)];
+        for (let q = 0; q < n; q += 1) f[q] = dist[at(q)];
+        let j = 0;
+        [z[0], z[1]] = [-Infinity, Infinity];
+        for (let q = 1; q < n; q += 1) {
+          let c;
+          while ((c = (f[q] + q * q - f[v[j]] - v[j] * v[j]) / (2 * q - 2 * v[j])) <= z[j]) j -= 1;
+          j += 1;
+          [v[j], z[j], z[j + 1]] = [q, c, Infinity];
+        }
+        for (let q = 0, i = 0; q < n; q += 1) {
+          while (z[i + 1] < q) i += 1;
+          dist[at(q)] = (q - v[i]) ** 2 + f[v[i]];
+        }
+      };
+      for (let x = 0; x < w; x += 1) pass(h, (q) => q * w + x);
+      for (let y = 0; y < h; y += 1) pass(w, (q) => y * w + q);
+      let height = Float32Array.from(dist, Math.sqrt);
+      // Three box blurs soften the ridges just enough to catch a line of light.
+      const blur = (src, r) => {
+        const line = (n, get, set) => {
+          let sum = 0;
+          for (let q = -r; q <= r; q += 1) sum += get(clamp(q, 0, n - 1));
+          for (let q = 0; q < n; q += 1) {
+            set(q, sum / (2 * r + 1));
+            sum += get(Math.min(n - 1, q + r + 1)) - get(Math.max(0, q - r));
+          }
+        };
+        const [a, b] = [new Float32Array(w * h), new Float32Array(w * h)];
+        for (let y = 0; y < h; y += 1) line(w, (q) => src[y * w + q], (q, x) => (a[y * w + q] = x));
+        for (let x = 0; x < w; x += 1) line(h, (q) => a[q * w + x], (q, y) => (b[q * w + x] = y));
+        return b;
+      };
+      for (let i = 0; i < 3; i += 1) height = blur(height, Math.round(0.28 * k));
+
+      /** What a facet sees: a dark violet studio, a tall white softbox upper left, a cool strip on the right. */
+      const studio = (x, y) => {
+        let c = mix([30, 12, 92], [126, 84, 250], step(0.75, -0.8, y));
+        c = mix(c, [255, 252, 255], 0.97 * step(0.62, 0.05, Math.hypot((x + 0.62) * 0.95, (y + 0.42) * 0.6)));
+        c = mix(c, [186, 164, 255], 0.75 * step(0.34, 0.02, Math.abs(x - 0.86)) * step(0.9, -0.2, y));
+        // Light from below, so the long blade stands out from the dark: violet on its left, paler on its right.
+        c = mix(c, [92, 52, 226], 0.85 * step(0.15, 0.7, y) * step(0.35, -0.75, x));
+        return mix(c, [176, 154, 255], 0.8 * step(0.1, 0.6, y) * step(0.1, 0.95, x));
+      };
+      for (let y = 1; y < h - 1; y += 1)
+        for (let x = 1; x < w - 1; x += 1) {
+          const i = y * w + x;
+          if (!mask.data[i * 4 + 3]) continue;
+          const gx = -(height[i + 1] - height[i - 1]) / 2;
+          const gy = -(height[i + w] - height[i - w]) / 2;
+          const z = 1.55;
+          const m = 1 / (gx * gx + gy * gy + z * z);
+          // The reflected ray, bent a little by where the point is, so no facet is flat.
+          const c = studio(2 * z * gx * m + (x / w - 0.5) * 0.42, 2 * z * gy * m + (y / h - 0.5) * 0.62);
+          for (let j = 0; j < 3; j += 1) mask.data[i * 4 + j] = c[j];
+        }
+      s.putImageData(mask, 0, 0);
+
+      const place = [(STAR.x * SCALE) - ((29.2 + 4) * k) / SS, (STAR.y * SCALE) - ((50 + 4) * k) / SS, w / SS, h / SS];
+      ctx.imageSmoothingQuality = "high";
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      ctx.filter = `blur(${34 * SCALE}px)`;
+      ctx.globalAlpha = 0.42;
+      ctx.drawImage(shape, ...place);
+      ctx.restore();
+      ctx.drawImage(shape, ...place);
+      window.READY = document.fonts.load("640 100px Inter").then(() => document.fonts.ready);
+    </script>
+  </body>
+</html>

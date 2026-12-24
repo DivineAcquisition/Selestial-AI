@@ -17,7 +17,7 @@ import { recordEvent } from "../events";
 import { publishedCatalog } from "../services/store";
 import { formatCents } from "../services/words";
 import { businessSettingsOf, normalizePostalCode } from "../settings/business";
-import { AI_MODES, designSummary } from "../workflows/messageDesign";
+import { AI_MODES, designSummary, type MessageDesign } from "../workflows/messageDesign";
 import { CONFIRM_BOOKING, FOLLOW_UP, prepareAction, REPLY_AND_QUOTE, routeAction, voiceOf, type NewAction, type Routed } from "./actions";
 import { quiet } from "./quiet";
 import { bookingReadiness, whenWords } from "./agentBooking";
@@ -304,14 +304,17 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
     const validUntil = shortDate(quote.expiresAt, company.timezone);
     if (input.trigger === "follow_up_due" && followUp) {
       // The wording the sequence was pinned with (Workflows), or Sales' own words. What AI wrote was checked by code.
-      const design = quoteReminderDesign(company, followUp.rule);
-      const words = designedQuoteReminder(onRecord, voice, { service: quoteService(quote), totalCents: quoteTotal(quote), validUntil }, design, input.written);
-      const wording =
-        design.mode === "standard"
+      // A person's own words for this one reminder (All workflows) come first, as an exact design: no AI writes any of it.
+      const person = followUp.personWording;
+      const design: MessageDesign = person ? { mode: "exact", subject: person.subject, body: person.body } : quoteReminderDesign(company, followUp.rule);
+      const words = designedQuoteReminder(onRecord, voice, { service: quoteService(quote), totalCents: quoteTotal(quote), validUntil }, design, person ? undefined : input.written);
+      const wording = person
+        ? [{ label: "Wording", detail: `A person's own words for this reminder, set ${shortDate(person.at, company.timezone)}. Nothing was written by AI.` }]
+        : design.mode === "standard"
           ? []
           : [{ label: "Wording", detail: `${designSummary(design)}, from the published workflow (revision ${followUp.rule!.revision})${AI_MODES.includes(design.mode) ? (words.fallback ? `. ${input.writingNote ?? "AI's words weren't available."} ${design.mode === "personalize" ? "It goes without the personal line." : "It goes in Sales' standard words."}` : ". AI wrote part of it; code checked it first.") : "."}` }];
       if (wording.length) step("send_message", "read", wording[0].detail);
-      usedWritten = Boolean(input.written) && !words.fallback;
+      usedWritten = !person && Boolean(input.written) && !words.fallback;
       await act({ kind: "follow_up", channel, subject: channel === "email" ? words.subject : `Your quote from ${company.name}`, body: words.body, quoteId: quote._id, followUpId: followUp._id, summary: `Remind ${first} about the quote (reminder ${followUp.attempt} of ${followUp.maxAttempts}).`, reason: followUp.reason, evidence: [{ label: "Quote", detail: `${formatCents(quoteTotal(quote))}, open until ${validUntil}` }, ...wording], nextStep: followUp.attempt >= followUp.maxAttempts ? "This is the last reminder. After it, the opportunity comes to you." : "One more reminder is planned if there is no answer.", permission: FOLLOW_UP });
       return done("Sent a quote reminder.");
     }

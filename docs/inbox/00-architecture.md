@@ -42,7 +42,7 @@ actions and composer.
 - **Rows** lead with one reason, in a fixed order (`rowReason`): opted out, can't send, not delivered, a draft to
   OK, a mention, waiting. Everything else a row knows is in its spoken description. Unread (dot and weight),
   selected (fill and edge mark) and waiting (the chip) are separate marks.
-- **Height**: the frame fills the page from under the header to above the team console, from the app's layout
+- **Height**: the frame fills the page from under the header to above the agent chat button, from the app's layout
   variables, once; only the list, the messages and the details scroll. On a short screen it keeps a 26rem minimum.
 - **Phone (390px)**: one pane at a time. Opening a conversation pushes it into the address (`?c=` for texts,
   `?tab=email&thread=` for email), so the phone's Back returns to the list where it was left, and a link opens the

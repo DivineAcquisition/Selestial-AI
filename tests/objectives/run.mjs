@@ -70,7 +70,7 @@ const sets = ${JSON.stringify({
 window.__answers = sets[new URLSearchParams(location.search).get("answers") ?? "started"];
 window.__objectiveId = ${JSON.stringify(fixture.objectiveId)}; window.__calls = []; window.__asked = [];
 </script></head>
-<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text class="flex min-h-screen flex-col">
+<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text data-operator class="flex min-h-screen flex-col">
 <main class="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 px-app-gutter pt-6 pb-10"><div id="root"></div></main></div>
 <script type="module" src="/app.js"></script></body></html>`,
 );

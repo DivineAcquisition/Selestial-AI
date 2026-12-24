@@ -164,9 +164,9 @@ export function ApplicantsScreen() {
   const detail = (id: Id<"applications">) => <ApplicantDetail applicationId={id} now={now} timezone={timezone} tab={tab} onTab={setTab} onClose={() => setOpen(null)} />;
 
   const layoutToggle = (
-    <div role="radiogroup" aria-label="Show applicants as" className="inline-flex rounded-lg border border-border p-0.5">
+    <div role="radiogroup" aria-label="Show applicants as" className={trayGroup}>
       {(["list", "board"] as const).map((entry) => (
-        <button key={entry} type="button" role="radio" aria-checked={layout === entry} onClick={() => setLayout(entry)} data-testid={`layout-${entry}`} className={cn("h-8 rounded-md px-3 text-sm", layout === entry ? "bg-brand-500/10 font-medium text-strong" : "text-muted-foreground hover:text-strong")}>
+        <button key={entry} type="button" role="radio" aria-checked={layout === entry} onClick={() => setLayout(entry)} data-testid={`layout-${entry}`} className={cn(trayItem(layout === entry, "default"), focusRing)}>
           {entry === "list" ? "List" : "Board"}
         </button>
       ))}
