@@ -567,7 +567,7 @@ function ReadOnlyRecords({
     <>
       <div
         role="status"
-        className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2d9ff] bg-[#eee8ff] dark:border-border dark:bg-muted px-4 py-2.5 text-sm text-strong sm:px-6"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e2d9ff] bg-[#eee8ff] dark:border-border dark:bg-muted mb-5 px-4 py-2.5 text-sm text-strong"
       >
         <span>
           <span className="font-medium">Read only.</span> {access.name}&apos;s
@@ -584,7 +584,8 @@ function ReadOnlyRecords({
       <fieldset
         disabled
         aria-label={`${access.name}, read only`}
-        className="contents"
+        // A choice that can't be made here looks it, not only behaves it.
+        className="contents [&_[role=combobox]:disabled]:cursor-not-allowed [&_[role=combobox]:disabled]:opacity-60"
         data-read-only-records
         onClickCapture={holdWidget}
         onKeyDownCapture={holdWidget}

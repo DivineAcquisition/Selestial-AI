@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ago, whenLabel } from "@/lib/app/format";
 
 import { PendingRequests, ProfileActions, ProfileHeader, SectionBody, SectionTabs, useProfile, type Profile } from "./profile";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { CLEANERS_PATH, directoryHref, profilePath, type SectionId } from "./state";
 
 const noSubscription = () => () => undefined;
@@ -66,7 +67,7 @@ function CleanerFacts({ profile }: { profile: Profile }) {
     <RecordFacts
       facts={[
         { label: "Readiness", value: r.summary, attention: r.state === "blocked", detail: r.progress.total > 0 && r.progress.met < r.progress.total ? `${r.progress.met} of ${r.progress.total} requirements met` : null, href: profilePath(profile.cleanerId, "onboarding") },
-        accepted ? { label: "Next accepted visit", value: now ? whenLabel(accepted.startsAt, now, timezone) : "", detail: accepted.conflict ? `Conflict: ${accepted.conflict}` : accepted.label.split(",")[0], attention: Boolean(accepted.conflict), onOpen: () => open({ kind: "job", id: accepted.jobId }) } : { label: "Next accepted visit", value: "None in the next three weeks", detail: offers ? `${offers} ${offers === 1 ? "offer" : "offers"} not answered` : null },
+        accepted ? { label: "Next accepted visit", value: now ? whenLabel(accepted.startsAt, now, timezone) : "", detail: accepted.conflict ? `Conflict: ${accepted.conflict}` : accepted.label.split(",")[0], attention: Boolean(accepted.conflict), onOpen: () => open({ kind: "job", id: accepted.jobId as Id<"jobs"> }) } : { label: "Next accepted visit", value: "None in the next three weeks", detail: offers ? `${offers} ${offers === 1 ? "offer" : "offers"} not answered` : null },
         { label: "Weekly hours", value: profile.availability.summary, detail: profile.availability.confirmedAt && now ? `Confirmed ${ago(profile.availability.confirmedAt, now, timezone)}` : profile.availability.confirmedAt ? null : "Never confirmed with them", href: profilePath(profile.cleanerId, "availability") },
         { label: "Needs attention", value: profile.attention.length ? `${profile.attention.length} to look at` : "Nothing needs a person", attention: profile.attention.length > 0, href: profile.attention.length ? profilePath(profile.cleanerId, "overview") : null },
       ]}

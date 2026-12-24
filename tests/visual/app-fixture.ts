@@ -4,6 +4,7 @@
  * what the Convex functions return (convex/overview.ts, convex/clients.ts, convex/lib/eventWords.ts) so the real
  * screens draw them as they would draw live answers.
  */
+import { bookingAnswers } from "./booking-fixture";
 import { profileAnswers } from "./profile-fixture";
 import { DEFAULT_SMS_QUIET, SMS_CATEGORIES, preferenceView, smsOn } from "../../convex/lib/notify/preferences";
 import { entitlementsOf } from "../../convex/lib/billing/entitlements";
@@ -932,4 +933,4 @@ export const planMomentsData = {
   teamSetup: null,
 };
 void DAY_MS;
-Object.assign(answers, profileAnswers(NOW));
+Object.assign(answers, profileAnswers(NOW), bookingAnswers(NOW));

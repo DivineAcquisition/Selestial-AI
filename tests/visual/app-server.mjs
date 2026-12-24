@@ -34,6 +34,8 @@ await build({
       { find: /^next\/image$/, replacement: path.join(mocks, "next-image.tsx") },
       { find: /^@clerk\/nextjs$/, replacement: path.join(here, "mocks/clerk.tsx") },
       { find: /^@stripe\/react-stripe-js\/checkout$/, replacement: path.join(here, "mocks/stripe-checkout.tsx") },
+      { find: /^@stripe\/stripe-js$/, replacement: path.join(here, "mocks/stripe-js.ts") },
+      { find: /^.*\/app\/b\/actions$/, replacement: path.join(here, "mocks/booking-actions.ts") },
       { find: /^@stripe\/stripe-js\/pure$/, replacement: path.join(here, "mocks/stripe-pure.ts") },
     ],
   },

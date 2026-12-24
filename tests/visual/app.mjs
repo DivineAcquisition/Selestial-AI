@@ -63,6 +63,7 @@ const SCREENS = [
   ["care-requests", "/app/agents/customer-care/requests", "care-requests"],
   ["care-follow-ups", "/app/agents/customer-care/follow-ups", "care-follow-ups"],
   ["clients", "/app/clients", "clients"],
+  ["booking-builder", "/app/agents/sales/booking-forms/experience_1", "booking-builder"],
   ["client-profile", "/app/clients/customer_hannah/overview", "client-profile", "dock=1"],
   ["cleaner-profile", "/app/cleaners/cleaner_jo/overview", "cleaner-profile"],
   ["cleaner-activity", "/app/cleaners/cleaner_jo/activity", "cleaner-profile", "section=activity"],

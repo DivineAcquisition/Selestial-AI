@@ -6,7 +6,7 @@ import { clientParts, inquiryParts, weekOf } from "./parts";
 import { SplitBar } from "./split-bar";
 
 const total = (parts: { value: number }[]) => parts.reduce((sum, part) => sum + part.value, 0);
-const day = (n: number, available: number, committed: number, open: number) => ({ day: `2026-12-${18 + n}`, availableMinutes: available, committedMinutes: committed, openMinutes: open, openVisits: open ? 1 : 0, balanceMinutes: available - committed - open });
+const day = (n: number, available: number, committed: number, open: number) => ({ day: `2026-12-${18 + n}`, availableMinutes: available, committedMinutes: committed, openMinutes: open, openVisits: open ? 1 : 0, balanceMinutes: available - committed - open, shortMinutes: Math.max(0, committed + open - available), utilization: available ? (committed + open) / available : null });
 
 describe("a whole and its parts", () => {
   it("places every eligible inquiry once", () => {
@@ -33,7 +33,7 @@ describe("the week's gauge", () => {
   it("agrees with the server's totals, and counts short days apart from the week", () => {
     const days = [day(0, 600, 300, 60), day(1, 120, 200, 60), day(2, 0, 0, 30)];
     const week = weekOf(days);
-    const server = capacityTotals(days as never);
+    const server = capacityTotals(days);
     expect(week.available).toBe(server.availableMinutes);
     expect(week.assigned).toBe(server.committedMinutes);
     expect(week.open).toBe(server.openMinutes);

@@ -29,6 +29,7 @@ import { EmptyState } from "@/components/app/agentic/empty";
 import { EffectiveAccess } from "@/components/staff/effective-access";
 import { ComingSoonAgentPage } from "@/components/app/coming-soon/agent-page";
 import { COMING_SOON } from "@/lib/app/coming-soon";
+import { ExperienceBuilder } from "@/components/app/booking/builder";
 import { ClientsScreen } from "@/components/app/clients/directory";
 import { ClientProfileScreen } from "@/components/app/clients/profile";
 import { CleanerProfileScreen } from "@/components/app/cleaners/profile-screen";
@@ -417,6 +418,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "care-requests": () => <CareRequestsScreen />,
   "care-follow-ups": () => <CareFollowUpsScreen />,
   inbox: () => <ConversationsScreen />,
+  "booking-builder": () => <ExperienceBuilder experienceId={"experience_1" as never} />,
   clients: () => <ClientsScreen />,
   "client-profile": () => <ClientProfileScreen customerId="customer_hannah" tab="overview" propertyId={null} />,
   "cleaner-profile": () => <CleanerProfileScreen cleanerId="cleaner_jo" section={params.get("section") === "activity" ? "activity" : "overview"} />,
@@ -454,6 +456,8 @@ function SiteButtons() {
 }
 
 // An agent's home reads the address (a thread, a filter): the harness's own parameters are taken off it first.
+// The preview's test booking has no server here: it starts with no session, so the draft is drawn on its own.
+(window as Window & { __afterCall?: Record<string, unknown> }).__afterCall = { "bookingExperiences:startTest": () => ({ token: null }) };
 if (screen === "agent-home") window.history.replaceState(null, "", window.location.pathname);
 
 /** The header, the sidebar, the dock and Home read one count, as gate.tsx gives it them. */
