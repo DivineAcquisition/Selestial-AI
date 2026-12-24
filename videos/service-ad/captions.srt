@@ -1,0 +1,79 @@
+1
+00:00:00,200 --> 00:00:01,809
+You don't need another app.
+
+2
+00:00:02,600 --> 00:00:04,059
+You need the work done.
+
+3
+00:00:05,350 --> 00:00:06,325
+Meet Selestial.
+
+4
+00:00:06,345 --> 00:00:09,530
+An AI office team, built for cleaning companies.
+
+5
+00:00:09,550 --> 00:00:11,862
+It does the work. You run the company.
+
+6
+00:00:12,250 --> 00:00:13,830
+Someone asks for a price?
+
+7
+00:00:13,850 --> 00:00:16,701
+Sales writes back with a quote, from your own rates.
+
+8
+00:00:17,300 --> 00:00:19,715
+They say yes, on their phone. Booked.
+
+9
+00:00:21,200 --> 00:00:22,688
+A cleaner calls out?
+
+10
+00:00:22,750 --> 00:00:26,231
+Dispatch finds who's free, trained, and covers that area.
+
+11
+00:00:26,251 --> 00:00:27,480
+And texts the offer.
+
+12
+00:00:27,500 --> 00:00:28,387
+Covered.
+
+13
+00:00:29,200 --> 00:00:34,459
+After the clean, Quality checks the visit against your standard, and asks for what's missing.
+
+14
+00:00:35,200 --> 00:00:39,148
+Need people? Recruiter answers applicants, and books the interviews.
+
+15
+00:00:40,250 --> 00:00:41,880
+And you're always in charge.
+
+16
+00:00:41,900 --> 00:00:47,058
+Anything a customer or cleaner would see waits for your okay, until you say otherwise.
+
+17
+00:00:47,200 --> 00:00:49,830
+Getting started? We plan it with you, on a call.
+
+18
+00:00:49,850 --> 00:00:52,381
+Your prices. Your rules. Your clients.
+
+19
+00:00:53,300 --> 00:00:55,137
+So, stop being the office.
+
+20
+00:00:55,400 --> 00:00:57,890
+Book a call, at selestial.io.
