@@ -58,7 +58,6 @@ import { platformTables } from "./lib/platform/schema";
 import { supportTables } from "./lib/support/schema";
 import { securityTables } from "./lib/security/schema";
 import { assistantTables } from "./lib/support/assistantSchema";
-import { liveChatTables } from "./lib/support/liveChatSchema";
 import { supportRequestTables } from "./lib/support/requestSchema";
 import { fixTables } from "./lib/support/fixSchema";
 import { connectorTables } from "./lib/connectors/schema";
@@ -1640,7 +1639,6 @@ export default defineSchema({
   ...supportTables,
   ...securityTables,
   ...supportRequestTables,
-  ...liveChatTables,
   ...assistantTables,
   ...fixTables,
 

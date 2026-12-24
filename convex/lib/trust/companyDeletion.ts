@@ -222,10 +222,6 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("supportNotes", "Staff notes about the company's support requests."),
   del("supportAttachments", "Screenshots and files on support requests, with the files themselves."),
   del("supportDrafts", "Unsent support requests."),
-  del("liveChats", "The company's live chat with Selestial."),
-  del("liveChatMessages", "What was said in the live chat."),
-  del("liveChatPresence", "Who had the live chat open, for the last minute."),
-  del("feedbackAnswers", "The Owner's answers to feedback forms sent in the live chat."),
   del("supportChecks", "When someone last asked Selestial to check a part of the account again."),
   // The support assistant: conversations are supportRequests above; these are its runs and daily counts.
   del("supportAssistantRuns", "Each support assistant answer's run: its state, tokens and cost."),

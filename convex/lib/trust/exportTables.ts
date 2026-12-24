@@ -210,10 +210,6 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "supportMessages", index: "by_company_at", omit: ["staffId"], why: "Selestial's internal staff id; each reply keeps the staff member's first name." },
   { table: "supportAttachments", index: "by_company_at", omit: ["storageId"], why: "An internal file reference; open each file from Help & Support while it is kept." },
   { table: "supportDrafts", index: "by_company_member" },
-  // Live chat with Selestial and the feedback given in it (convex/lib/support/liveChatSchema.ts).
-  { table: "liveChats", index: "by_company", omit: ["staffSeenAt", "staffAlertedAt"], why: "When Selestial's staff read the chat and were alerted: Selestial's own working record." },
-  { table: "liveChatMessages", index: "by_company_at", omit: ["staffId", "clientKey"], why: "Selestial's internal staff id (each message keeps the person's first name), and a one-time send marker." },
-  { table: "feedbackAnswers", index: "by_company_at" },
   { table: "supportChecks", index: "by_company_key" },
   { table: "supportFixes", index: "by_company_at", omit: ["clientKey"], why: "A one-time marker that stops a double press running a fix twice." },
   { table: "chatRuns", index: "by_company_started", omit: ["error"], why: "Run errors are words for the person who was chatting." },
@@ -500,7 +496,6 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
 /** Company tables kept out of the export, and why. */
 export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   customWorkflowWatches: "An internal index of which records a workflow run is listening to. The runs and their steps are in the file.",
-  liveChatPresence: "Who has the live chat with Selestial open this minute. It lapses on its own and says nothing once it has.",
   inboxPresence: "Who has an Inbox conversation open this minute. It lapses on its own within a minute and says nothing once it has.",
   partnerReferrals: "Selestial Partners: which partner referred the company. Selestial's commission record about a third party (the partner), not the company's own data.",
   partnerCommissions: "Selestial Partners: commissions Selestial paid a partner on the company's payments. Selestial's accounting with the partner, not the company's data.",

@@ -435,7 +435,7 @@ export const attachmentStates = companyQuery({
     const out = [];
     for (const id of args.ids.slice(0, ATTACHMENT_LIMITS.perMessage * 2)) {
       const row = await ctx.db.get(id);
-      if (!row || row.companyId !== ctx.companyId || row.uploadedBy.kind !== "member" || row.uploadedBy.memberId !== ctx.member._id || row.requestId !== undefined || row.chatId !== undefined) continue;
+      if (!row || row.companyId !== ctx.companyId || row.uploadedBy.kind !== "member" || row.uploadedBy.memberId !== ctx.member._id || row.requestId !== undefined) continue;
       const view = await attachmentView(row, now);
       out.push({ ...view, url: null });
     }
@@ -448,7 +448,7 @@ export const removeAttachment = companyMutation({
   whileLocked: true,
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.attachmentId);
-    if (!row || row.companyId !== ctx.companyId || row.uploadedBy.kind !== "member" || row.uploadedBy.memberId !== ctx.member._id || row.requestId !== undefined || row.chatId !== undefined) notFound();
+    if (!row || row.companyId !== ctx.companyId || row.uploadedBy.kind !== "member" || row.uploadedBy.memberId !== ctx.member._id || row.requestId !== undefined) notFound();
     if (row.storageId) await ctx.storage.delete(row.storageId);
     await ctx.db.delete(row._id);
     return null;

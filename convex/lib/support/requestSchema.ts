@@ -177,9 +177,7 @@ export const supportRequestTables = {
     companyId: v.id("companies"),
     /** Set once the message it belongs to is sent. Until then it is the uploader's alone. */
     requestId: v.optional(v.id("supportRequests")),
-    messageId: v.optional(v.union(v.id("supportMessages"), v.id("liveChatMessages"))),
-    /** Set instead of requestId when it was sent in the live chat (./liveChatSchema.ts). */
-    chatId: v.optional(v.id("liveChats")),
+    messageId: v.optional(v.id("supportMessages")),
     uploadedBy: v.union(v.object({ kind: v.literal("member"), memberId: v.id("members") }), v.object({ kind: v.literal("staff"), staffId: v.id("staff") })),
     storageId: v.optional(v.id("_storage")),
     name: v.string(),
@@ -260,9 +258,7 @@ export const supportRequestTables = {
   supportAlerts: defineTable({
     requestId: v.optional(v.id("supportRequests")),
     inboxId: v.optional(v.id("supportInbox")),
-    /** An Owner wrote in the live chat and nobody at Selestial had it open. */
-    chatId: v.optional(v.id("liveChats")),
-    reason: v.union(v.literal("chat"), v.literal("new"), v.literal("customer_replied"), v.literal("reopened"), v.literal("email_inbox")),
+    reason: v.union(v.literal("new"), v.literal("customer_replied"), v.literal("reopened"), v.literal("email_inbox")),
     /** Text the staff with a confirmed alert phone too: a blocking or urgent request. */
     urgent: v.boolean(),
     at: v.number(),
