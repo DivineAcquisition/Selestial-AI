@@ -1,5 +1,5 @@
 /**
- * Staff › Tracking, "Campaign funnel": Selestial's own acquisition numbers for one calendar month (UTC), from its
+ * HQ › Sales › Ad tracking, "Campaign funnel": Selestial's own acquisition numbers for one calendar month (UTC), from its
  * own records, by first campaign visit. Admins only. Everything here is Selestial's measurement, not Meta's
  * attribution; the two count differently and can disagree.
  *

@@ -321,8 +321,8 @@ export const alertHost = internalAction({
     const rows = await ctx.runQuery(internal.demoSequence.pendingAlerts, {});
     if (!rows.length || !to || !sender.ok || !provider || sendBlocked(to)) return 0;
     const heading = rows.length === 1 ? "A sales call needs you" : `${rows.length} things on your sales calls need you`;
-    const origin = (process.env.ADMIN_ORIGIN?.trim() || process.env.APP_ORIGIN?.trim() || "").replace(/\/$/, "");
-    const action = origin ? { label: "Open demo bookings", url: `${origin}/staff/setup` } : undefined;
+    const origin = (process.env.HQ_ORIGIN?.trim() || process.env.ADMIN_ORIGIN?.trim() || process.env.APP_ORIGIN?.trim() || "").replace(/\/$/, "");
+    const action = origin ? { label: "Open booked calls", url: `${origin}/sales/demos` } : undefined;
     const lines = rows.map((row) => row.title);
     try {
       const result = await provider.send({ to, from: sender.from, fromName: "", replyTo: "", subject: heading, text: emailText({ heading, lines, action }), html: emailLayout({ preheader: lines[0], heading, bodyHtml: lines.map((line) => `<p style="margin:0 0 10px 0;">${escapeHtml(line)}</p>`).join(""), action }), idempotencyKey: `demo-host-${sha256(rows.map((row) => row.id).join(",")).slice(0, 32)}`, attempt: 1 });

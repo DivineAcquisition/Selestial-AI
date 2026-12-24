@@ -41,9 +41,9 @@ describe("theme preference", () => {
     }
   });
 
-  it("the pre-paint script only touches the workspace", () => {
-    expect(runScript("dark", true, false, "/app")).toEqual({ dark: true, owned: true });
-    for (const pathname of ["/", "/pricing", "/login", "/work/jobs", "/staff", "/apply/x", "/application"]) {
+  it("the pre-paint script only touches the workspace and HQ", () => {
+    for (const pathname of ["/app", "/app/approvals", "/sales", "/sales/contacts"]) expect(runScript("dark", true, false, pathname), pathname).toEqual({ dark: true, owned: true });
+    for (const pathname of ["/", "/salesperson", "/pricing", "/login", "/work/jobs", "/staff", "/apply/x", "/application"]) {
       expect(runScript("dark", true, false, pathname), pathname).toEqual({ dark: false, owned: false });
     }
   });

@@ -1,5 +1,5 @@
 /**
- * Staff › Growth › Revenue (docs/growth/00-architecture.md, "Revenue"; basis in convex/lib/growth/revenue.ts).
+ * HQ › Sales › Revenue (docs/growth/00-architecture.md, "Revenue"; basis in convex/lib/growth/revenue.ts).
  *
  * Read only from billing records: billingAccounts for current recurring prices, revenueEvents for cash, the MRR
  * change ledger (growthMrrChanges, written by `mrrSweep` from billingAccounts) for movements, economicsMonthly for

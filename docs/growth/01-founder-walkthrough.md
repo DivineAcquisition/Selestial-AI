@@ -1,6 +1,6 @@
 # Founder walkthrough: from a new prospect to an activated customer
 
-For Malik. Everything is in Staff › Growth (`/staff/growth`). Before the first live message, follow
+For Malik. Everything is in HQ › Sales (`/sales`). Before the first live message, follow
 [02-ghl-cutover.md](02-ghl-cutover.md) and set up the acquisition sender (Settings › Acquisition sender).
 
 ## 1. Start the day on Overview

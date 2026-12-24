@@ -74,7 +74,7 @@ describe("where advertising may run", () => {
   });
 
   it("never covers applicant forms, tokenized links, sign-in, staff tools or the workspace", () => {
-    for (const path of ["/apply/alpha-cleaning", "/c/abc123", "/b/alpha", "/n/xyz", "/signup", "/login", "/invite/tok", "/app", "/app/recruiter-start", "/staff/tracking", "/privacy/requests", "/agents/../app"]) expect(trackingAllowedOn(path)).toBe(false);
+    for (const path of ["/apply/alpha-cleaning", "/c/abc123", "/b/alpha", "/n/xyz", "/signup", "/login", "/invite/tok", "/app", "/app/recruiter-start", "/sales/tracking", "/privacy/requests", "/agents/../app"]) expect(trackingAllowedOn(path)).toBe(false);
     for (const query of ["?token=x", "?handoff=x", "?claim=x", "?email=a%40b.c", "?__clerk_ticket=x"]) expect(trackingAllowedOn("/recruiter", query)).toBe(false);
   });
 });

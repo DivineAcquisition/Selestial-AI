@@ -3,7 +3,7 @@
 /**
  * The booking section straight after the hero (and its VSL) on the access host's root: what the working session covers and what to think about
  * beforehand on the left, the Cal.com calendar on the right (stacked below the xl breakpoint so the calendar never
- * gets cramped). Booking happens here; after a booking Cal.com redirects to the pre-call page.
+ * gets cramped). Booking happens here; after a booking the page goes on to the pre-call page (cal-widget.tsx, afterBooking).
  * The campaign video now sits in the hero (src/components/campaign/vsl.tsx).
  *
  * Replaced iClosed with Cal.com December 9, 2026.

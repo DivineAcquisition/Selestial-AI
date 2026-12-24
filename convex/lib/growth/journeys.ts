@@ -43,7 +43,7 @@ export const CONDITIONS: Record<string, string> = {
   no_upcoming_call: "No call is booked",
   has_upcoming_call: "A call is still booked",
   has_checkout: "An approved checkout link is on record",
-  has_booking_link: "A booking link is set in Growth settings",
+  has_booking_link: "A booking link is set in Sales settings",
   no_reply_since_enrolled: "They haven't replied since this started",
   not_activated: "No useful result yet in their account",
 };
@@ -51,7 +51,7 @@ export const CONDITIONS: Record<string, string> = {
 export const MERGE_FIELDS: Record<string, string> = {
   first_name: "First name",
   company: "Company",
-  booking_link: "Booking link (Growth settings)",
+  booking_link: "Booking link (Sales settings)",
   checkout_link: "Approved checkout link",
   agreed_next_step: "Agreed next step",
   focus: "Recommended first focus",

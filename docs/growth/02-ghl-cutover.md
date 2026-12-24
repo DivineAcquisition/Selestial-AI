@@ -1,11 +1,14 @@
 # Retiring GoHighLevel from Selestial's own acquisition
 
-> **Not done, and not decided.** On December 23, 2026 GoHighLevel still owns Selestial's prospect pipeline and sales
+> **Decided December 24, 2026:** the owner no longer uses GoHighLevel as Selestial's CRM. "Retired" is now the default, so
+> nothing is sent to it unless staff press "Undo". Its own workflows can only be switched off inside GoHighLevel.
+>
+> Before that: on December 23, 2026 GoHighLevel still owned Selestial's prospect pipeline and sales
 > follow-up, and Cal.com (not iClosed) books the calls. This page is the plan if that changes; see
 > `docs/sales/message-ownership.md` for who sends what now.
 
 Selestial is the system of record for its own prospects. iClosed books calls and sends confirmations and
-reminders; Growth (Staff › Growth) owns nurture, call prep, recovery, post-call and customer journeys. GoHighLevel is
+reminders; Growth (HQ › Sales) owns nurture, call prep, recovery, post-call and customer journeys. GoHighLevel is
 no longer needed internally.
 
 **Not affected:** customers' own HighLevel integrations (the Selestial HighLevel app, `convex/highlevel*.ts`,
@@ -40,11 +43,11 @@ Do this in a quiet hour, as an admin with a fresh second factor. Nothing here co
 3. **Retire the calendar.** Remove the calendar from any page or link still pointing at it (ads, email signatures,
    Loom descriptions, the Facebook group's pinned post). Leave the calendar itself in place for a couple of weeks so
    that people holding old links can still book; its bookings still reach `/webhooks/ghl`.
-4. **Seed and review journeys.** Staff › Growth › Journeys › "Add the templates". Read each one, edit the wording,
+4. **Seed and review journeys.** HQ › Sales › Journeys › "Add the templates". Read each one, edit the wording,
    publish. Leave them **off** or in **dry run**.
 5. **Dry run a week.** Set Growth to dry run (Settings › Automation) and the journeys you want to dry run. Each message is
    recorded with its checks on the contact and the journey, and never sent. Fix what reads wrong.
-6. **Retire GoHighLevel in Growth.** Staff › Growth › Settings › Bookings and GoHighLevel, type RETIRE and choose "Retire GoHighLevel for Selestial". This
+6. **Retire GoHighLevel in Growth.** HQ › Sales › Settings › Bookings and GoHighLevel, type RETIRE and choose "Retire GoHighLevel for Selestial". This
    closes open sync jobs, settles scheduled legacy messages as skipped, and stops new sync. It is audited and
    reversible ("Undo: sync to GHL again") if something was missed.
 7. **Set up the Growth sender** (docs/growth/00-architecture.md, "Sender identity"): `GROWTH_EMAIL_FROM`,

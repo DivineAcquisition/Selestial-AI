@@ -1,5 +1,5 @@
 /**
- * Search visibility, for Staff › Growth › Search (docs/website/02-search-visibility.md).
+ * Search visibility, for HQ › Sales › Search (docs/website/02-search-visibility.md).
  *
  *  - `recordReferral`: one visit from a search engine or an AI assistant, sent by the web server only
  *    (src/proxy.ts). Counted per day, source and site section. Nobody is identified, and a visit that can't be
@@ -181,7 +181,7 @@ const MAX_BODY = 2_000_000;
 const CONCURRENCY = 6;
 /** Samples the robots check reads: pages every crawler should reach, and private areas none should. */
 const PUBLIC_SAMPLES = ["/", "/pricing", "/agents/dispatch", "/using-selestial", "/llms.txt"];
-const PRIVATE_SAMPLES = ["/app/approvals", "/c/offer/x", "/login", "/staff/growth"];
+const PRIVATE_SAMPLES = ["/app/approvals", "/c/offer/x", "/login", "/staff/operations", "/sales/contacts"];
 
 type Fetched = { status: number; location: string | null; robotsHeader: string | null; contentType: string | null; body: string; cloudflareMitigated?: string | null; vercelMitigated?: string | null };
 

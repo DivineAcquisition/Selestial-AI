@@ -11,7 +11,7 @@ place. The service is offered to cleaning businesses in the United States and Ca
 
 | Layer | Who is responsible | Examples |
 |---|---|---|
-| Platform | Selestial (Selestial LLC; Divine Agency LLC before 2026-12-22) | Accounts, separation between companies, staff access, providers, the public documents, the request queues |
+| Platform | Selestial (operated by Divine Agency LLC; the public pages said Selestial LLC from 2026-12-22 to 2026-12-24) | Accounts, separation between companies, staff access, providers, the public documents, the request queues |
 | Cleaning company | The business using Selestial | Its legal identity, its texting registration, what its agents may do, the consent wording it shows, accepting the Terms |
 | Recipient | The customer, cleaner or applicant | Their permission to be contacted, STOP / HELP / START, cookie choices on the public site |
 
