@@ -97,7 +97,7 @@ const Card = memo(function Card({ id, data, selected }: NodeProps<CardNode>) {
         <span className="flex items-center gap-1 text-[11px] leading-4 text-muted-foreground">
           <span className="truncate">{data.eyebrow}</span>
           {data.locked ? <Lock aria-hidden className="size-3 shrink-0" /> : null}
-          {data.changed ? <span className="ms-auto shrink-0 rounded bg-brand-subtle px-1 font-medium text-brand-500">Changed</span> : null}
+          {data.changed ? <span className="ms-auto shrink-0 rounded bg-brand-subtle px-1 font-medium text-brand-600">Changed</span> : null}
           {data.run === "been" ? <CheckCircle2 aria-hidden className="ms-auto size-3.5 shrink-0 text-success" /> : data.run === "here" ? <CircleDot aria-hidden className="ms-auto size-3.5 shrink-0 text-brand-500" /> : null}
         </span>
         <span className="truncate text-[13px] leading-5 font-semibold text-strong">{data.title}</span>
@@ -147,7 +147,7 @@ const LineView = memo(function LineView({ id, source, sourceX, sourceY, targetX,
       <BaseEdge id={id} path={path} markerEnd={markerEnd} interactionWidth={18} style={{ stroke: selected || data?.lit ? "var(--color-brand-500)" : "color-mix(in srgb, var(--muted-foreground) 45%, transparent)", strokeWidth: selected || data?.lit ? 2 : 1.5, opacity: data?.dim ? 0.4 : 1 }} />
       <EdgeLabelRenderer>
         {data?.label ? (
-          <span className={cn("nodrag nopan pointer-events-none absolute rounded-full border bg-card px-1.5 text-[11px] leading-4 whitespace-nowrap", data.lit ? "border-brand-500 font-medium text-brand-500" : "border-border text-muted-foreground")} style={at(sourceX, sourceY + 15)}>
+          <span className={cn("nodrag nopan pointer-events-none absolute rounded-full border bg-card px-1.5 text-[11px] leading-4 whitespace-nowrap", data.lit ? "border-brand-500 font-medium text-brand-600" : "border-border text-muted-foreground")} style={at(sourceX, sourceY + 15)}>
             {data.label}
           </span>
         ) : null}

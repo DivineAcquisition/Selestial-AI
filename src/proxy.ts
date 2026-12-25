@@ -3,7 +3,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 
 import { AFTER_SIGN_IN, AUTH, isAuthPath, NEXT_PARAM, safeNext, SIGNED_OUT_ONLY, withNext } from "@/lib/auth/routes";
 import { protectPrivateLink } from "@/lib/auth/private-links";
-import { decide, hostMap } from "@/lib/hosts";
+import { decide, HQ_PREFIXES, hostMap } from "@/lib/hosts";
 import { presenterDemoServes } from "@/lib/app/presenter-demo";
 import { internalBuild } from "@/lib/app/internal-build";
 import { isProductionDeployment } from "@/lib/seo/crawlers";
@@ -11,9 +11,12 @@ import { recordReferral, referralVisit } from "@/lib/seo/referrals";
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
+/** Pages only a signed-in person sees: the workspace, My Work, the staff console and HQ. */
+const signedInPage = (pathname: string) => ["/app", "/work", "/staff", ...HQ_PREFIXES].some((base) => under(pathname, base));
+
 /**
  * The session check, on the server, before any page is sent.
- * - Everything under /app and /work (My Work) needs a signed-in person. Without one, the request goes to sign-in and
+ * - Everything under /app, /work (My Work), /staff and HQ (/sales) needs a signed-in person. Without one, the request goes to sign-in and
  *   remembers where it was headed. Convex checks every read and write again, whatever this allows.
  * - A signed-in person has no use for the sign-in, sign-up or forgot-password pages and is sent on.
  * The cleaner pages under /c are not touched here: a link authorizes one task, never a session.
@@ -22,7 +25,7 @@ const withSession = clerkMiddleware(
   async (auth, request) => {
     const { pathname, search, searchParams } = request.nextUrl;
     const { userId } = await auth();
-    if ((under(pathname, "/app") || under(pathname, "/work") || under(pathname, "/staff")) && !userId) {
+    if (signedInPage(pathname) && !userId) {
       return NextResponse.redirect(new URL(withNext(AUTH.login, `${pathname}${search}`), request.url));
     }
     if (userId && SIGNED_OUT_ONLY.includes(pathname)) {
@@ -100,7 +103,7 @@ async function route(request: NextRequest, event: NextFetchEvent) {
   if (decision.noindex || demoBuild) response.headers.set("x-robots-tag", NOINDEX);
   // Signed-in pages and sign-in pages are never kept by a shared cache or shown from history after sign-out.
   if (isPartnerPortal(pathname)) privatePage(response);
-  if (under(pathname, "/app") || under(pathname, "/work") || under(pathname, "/staff") || isAuthPath(pathname)) {
+  if (signedInPage(pathname) || isAuthPath(pathname)) {
     response.headers.set("cache-control", "private, no-store");
     response.headers.set("referrer-policy", "same-origin");
   }

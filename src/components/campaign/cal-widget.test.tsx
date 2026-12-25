@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams("utm_source=meta") }));
 
-const { CalWidget, embedTracking, installCalStub } = await import("./cal-widget");
+const { afterBooking, bookedUid, CalWidget, embedTracking, installCalStub } = await import("./cal-widget");
 
 describe("Cal.com's stub", () => {
   it("exists with a queue before the script, as embed.js requires", () => {
@@ -53,5 +53,19 @@ describe("campaign parameters", () => {
   it("go to Cal.com both plain and as metadata, the only form its signed webhook returns", () => {
     expect(embedTracking({ utm_source: "facebook", utm_id: "12" })).toEqual({ utm_source: "facebook", utm_id: "12", "metadata[utm_source]": "facebook", "metadata[utm_id]": "12" });
     expect(embedTracking({})).toEqual({});
+  });
+});
+
+describe("after a booking", () => {
+  it("reads the booking's id from Cal.com's current event and its older one, and from nothing else", () => {
+    expect(bookedUid({ uid: "bk_abc123XYZ", title: "Call" })).toBe("bk_abc123XYZ");
+    expect(bookedUid({ booking: { uid: "bk_older1" } })).toBe("bk_older1");
+    for (const odd of [undefined, null, {}, { uid: 42 }, { uid: "" }, { uid: "a b/../c" }]) expect(bookedUid(odd)).toBeUndefined();
+  });
+
+  it("goes to the pre-call page with the booking and the campaign, and nothing personal", () => {
+    expect(afterBooking("bk_abc123", "?utm_source=facebook&utm_campaign=launch&email=lena%40example.com&name=Lena")).toBe("/demo/confirmed?uid=bk_abc123&utm_source=facebook&utm_campaign=launch");
+    expect(afterBooking("bk_abc123", "")).toBe("/demo/confirmed?uid=bk_abc123");
+    expect(afterBooking(undefined, "?utm_source=facebook")).toBe("/demo/confirmed#booked");
   });
 });

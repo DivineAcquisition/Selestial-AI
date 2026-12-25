@@ -10,6 +10,8 @@ import { blocksExternal, DEMO_NOT_SENT, isPresenterDemo } from "../presenter/ide
 
 export type EmailInput = {
   to: string;
+  /** Copied (CC), for mail a Selestial person should see go out. Each address is checked like `to`. */
+  cc?: string[];
   fromName: string;
   replyTo: string;
   subject: string;
@@ -121,6 +123,7 @@ export function emailProvider(): EmailProvider | null {
       const fromAddress = process.env.RECRUITER_EMAIL_FROM?.trim().toLowerCase() || undefined;
       const result = await shared.send({
         to: input.to,
+        ...(input.cc?.length ? { cc: input.cc } : {}),
         subject: input.subject,
         text: input.text,
         html: input.html ?? plainHtml(input.text),

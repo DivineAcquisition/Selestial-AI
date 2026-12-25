@@ -56,7 +56,7 @@ describe("growth email opt-out", () => {
     const { messageId } = await emailed(t);
     const mail = mockEmails.at(-1)!;
     expect(mail.text).toContain("Here's the setup plan we talked about.");
-    expect(mail.text).toContain(`Selestial LLC · ${SELESTIAL_POSTAL_ADDRESS}`);
+    expect(mail.text).toContain(`Selestial, operated by Divine Agency LLC · ${SELESTIAL_POSTAL_ADDRESS}`);
     expect(mail.text).toMatch(/reply "unsubscribe" or open https:\/\/\S+\/g\/unsubscribe#/);
     expect(mail.html).toContain("7404 Executive Place, Suite 400 #1014, Lanham, MD 20706");
     expect(mail.html).toMatch(/<a href="https:\/\/\S+\/g\/unsubscribe#[^"]+"[^>]*>unsubscribe here<\/a>/);

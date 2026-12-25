@@ -13,7 +13,7 @@ vi.mock("convex/react", async () => {
 vi.mock("next/navigation", () => ({ usePathname: () => "/staff/operations/testing", useRouter: () => ({ push: () => {} }) }));
 
 const { TestingCenterView } = await import("./testing-center");
-const { BookingReconcile } = await import("./acquisition/booking-reconcile");
+const { BookingReconcile } = await import("@/components/hq/sales/booking-reconcile");
 
 const row = (key: string, result: string, extra = {}) => ({ key, area: "agent", owner: "sales", label: `Does ${key}`, trigger: "t", eligibility: "e", provider: "p", success: "s", failure: "f", tests: [], planned: null, result, executedAt: null, failedAt: null, next: null, ...extra });
 const overview = (extra = {}) => ({ now: 0, windowDays: 14, complete: true, environment: "non_production", build: null, modelReady: true, canStart: true, startWords: "Nothing is sent.", rows: [row("a", "automated_tests_only"), row("b", "failed"), row("c", "planned"), row("d", "verified_sandbox")], checks: [{ key: "x", label: "Check X", proves: "It holds.", covers: [], last: null }, { key: "y", label: "Check Y", proves: "It holds.", covers: [], last: { id: "r1", status: "failed", startedAt: 0, elapsedMs: 5, attempt: 0, reason: "No.", build: null, environment: "sandbox", by: "daily", stages: [] } }, { key: "z", label: "Check Z", proves: "It holds.", covers: [], last: { id: "r2", status: "passed", startedAt: 0, elapsedMs: 5, attempt: 0, reason: null, build: null, environment: "sandbox", by: "person", stages: [] } }], ...extra });

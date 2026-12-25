@@ -1,7 +1,7 @@
 /**
  * Which host shows what. One Vercel project answers on several hosts, so the app decides what each
  * host serves: the public site, the signed-in workspace, the link pages sent in texts, the Selestial
- * staff console, and hosts that are attached but not built yet.
+ * staff console, HQ (Selestial's own sales work), and hosts that are attached but not built yet.
  *
  * Host names come from settings, never from strings in this file. A host that no setting names
  * (localhost, a preview deployment, an old domain) is left alone and can reach every route. With no
@@ -12,7 +12,7 @@
  */
 import { isAuthPath } from "./auth/routes";
 
-export const HOST_ROLES = ["public", "app", "link", "admin", "founding", "docs", "partners", "status"] as const;
+export const HOST_ROLES = ["public", "app", "link", "admin", "hq", "founding", "docs", "partners", "status"] as const;
 export type HostRole = (typeof HOST_ROLES)[number];
 
 /** The setting that names each host. Each holds an origin, such as https://app.selestial.io. */
@@ -21,6 +21,12 @@ export const HOST_SETTINGS: Record<HostRole, string> = {
   app: "APP_ORIGIN",
   link: "LINK_ORIGIN",
   admin: "ADMIN_ORIGIN",
+  /**
+   * HQ, https://hq.selestial.io: Selestial running its own business (docs/hq/00-architecture.md). Sales today
+   * (/sales); its own dashboard and agents later. The admin host runs the platform and holds no sales pages. Set this
+   * only once the name answers: from then on every other host sends /sales there.
+   */
+  hq: "HQ_ORIGIN",
   /**
    * The access host, https://access.selestial.io: the Meta ads landing host, not a copy of the main site. Its root
    * shows the platform campaign page (/ai-team), /book-a-call shows the iClosed calendar (/ai-team/book), and
@@ -90,6 +96,11 @@ export function partnersAddress(pathname: string): string {
 /** Where the staff host opens: the staff dashboard. */
 export const ADMIN_LANDING = "/staff";
 
+/** The sections HQ serves. A new one (the dashboard, Selestial's own agents) is added here and to src/components/hq/nav.ts. */
+export const HQ_PREFIXES = ["/sales"] as const;
+/** Where HQ opens. */
+export const HQ_LANDING = "/sales";
+
 /** The origin configured for each role. A role with no valid setting is absent. */
 export type HostMap = Partial<Record<HostRole, string>>;
 
@@ -156,7 +167,7 @@ export function roleOfHost(host: string, map: HostMap): HostRole | null {
 }
 
 /** Which host a path belongs to. "shared" paths are served on every host. */
-export type PathRole = "public" | "app" | "link" | "admin" | "founding" | "docs" | "partners" | "shared";
+export type PathRole = "public" | "app" | "link" | "admin" | "hq" | "founding" | "docs" | "partners" | "shared";
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
@@ -181,6 +192,8 @@ export function roleOfPath(pathname: string): PathRole {
   if (isDocsPath(path)) return "docs";
   // The Selestial staff console. Sign-in stays on the workspace host, which staff share with everyone.
   if (under(path, "/staff")) return "admin";
+  // HQ: Selestial's own sales work, for its own staff. Sign-in stays on the workspace host, as for the console.
+  if (HQ_PREFIXES.some((base) => under(path, base))) return "hq";
   // My Work (/work): a cleaner signed in to their own assignments. Signed-in pages live on the workspace host.
   if (under(path, "/app") || under(path, "/work") || isAuthPath(path)) return "app";
   // Link pages need no sign-in: cleaner links (/c), booking (/b), the unsubscribe pages for notices (/n), Growth
@@ -257,7 +270,7 @@ export function decide(request: HostRequest, map: HostMap): Decision {
     // One address per page: /partners/x asked for on this host is shown at /x.
     if (path === "partners") return safe ? { kind: "redirect", to: `${map.partners}${partnersAddress(at)}${request.search ?? ""}` } : { kind: "not_found", message: "Not found." };
     // Sign-in and the workspace belong to the workspace host.
-    if (path === "app" || path === "admin" || path === "link" || path === "docs" || path === "founding") return send(path, at);
+    if (path === "app" || path === "admin" || path === "hq" || path === "link" || path === "docs" || path === "founding") return send(path, at);
     // Everything else on this host is a partner page, shown from /partners.
     return { kind: "rewrite", to: at === "/" ? PARTNERS_PATH : `${PARTNERS_PATH}${at}`, noindex };
   }
@@ -299,6 +312,14 @@ export function decide(request: HostRequest, map: HostMap): Decision {
     if (request.pathname === "/" || request.pathname === "") return safe ? { kind: "redirect", to: `${map.admin}${ADMIN_LANDING}` } : { kind: "not_found", message: "Not found." };
     // Sign-in, a company workspace opened in a support session (/app?support=...), and public pages
     // each go to their own host, keeping the path and query.
+    return send(path, request.pathname);
+  }
+
+  if (role === "hq") {
+    if (path === "hq") return { kind: "next", noindex };
+    // HQ's root opens its first section.
+    if (request.pathname === "/" || request.pathname === "") return safe ? { kind: "redirect", to: `${map.hq}${HQ_LANDING}` } : { kind: "not_found", message: "Not found." };
+    // Sign-in, the admin console, a company workspace and public pages each go to their own host.
     return send(path, request.pathname);
   }
 

@@ -5,7 +5,7 @@ type check passes and 397 test files (3,590 tests) pass.
 
 Prospector is the cleaning company's own commercial acquisition agent: it finds suitable commercial accounts,
 identifies the people who buy cleaning, writes to them, handles basic replies and hands qualified interest to Sales.
-It is a tenant agent. Selestial's own acquisition (Staff › Growth, the `prospects`, `growth*` and `acquisition*`
+It is a tenant agent. Selestial's own acquisition (HQ › Sales, the `prospects`, `growth*` and `acquisition*`
 tables, the `GROWTH_*` senders) is a different system and shares no record, sender, credential, suppression, charge
 or permission with it. The table name `prospects` is already Selestial's own; Prospector's tables use other names.
 

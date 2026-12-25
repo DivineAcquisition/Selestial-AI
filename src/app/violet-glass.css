@@ -1,7 +1,7 @@
 /*
  * ---------- Violet Glass: the signed-in operator application ----------
  *
- * Loaded once, from globals.css. The scope is the operator frame's own marker (`data-operator`, on AppShell), never
+ * Loaded once, from globals.css. The scope is the operator frame's own marker (`data-operator`, on AppShell and HQ's HqShell), never
  * a label, a heading id or the shape of the markup:
  *
  *   - Tokens sit on :root while a shell is on the page, so dialogs, sheets, menus and toasts portalled under <body>

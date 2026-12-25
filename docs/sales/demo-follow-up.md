@@ -10,7 +10,7 @@ campaigns never enter it.
 
 Code: `convex/demoSequence.ts` (sending), `convex/demoFollowUp.ts` (staff), `convex/demoTexts.ts` (text permission),
 `convex/demoResearch.ts`, `convex/lib/demo/answers.ts`, `convex/lib/demo/sequence/*`, `convex/lib/demo/research/*`,
-`src/components/staff/demo-follow-up.tsx`, `src/components/staff/demo-call.tsx`. Staff screen: Staff › Setup funnel.
+`src/components/hq/sales/demo-follow-up.tsx`, `src/components/hq/sales/demo-call.tsx`. Staff screen: HQ › Sales › Booked calls.
 
 ## How it works
 
@@ -140,8 +140,8 @@ Settings, all on the Convex deployment. Names only here; values never go in this
 | `DEMO_CAL_FIELDS` | Optional: more question identifiers (above) |
 | `DEMO_SEQUENCE_SENDING` | `on` lets live mode really send. Leave unset until step 6 |
 | `DEMO_SEQUENCE_TEST_INBOX`, `DEMO_SEQUENCE_TEST_HANDSET` | The one internal inbox and phone used for tests |
-| `DEMO_FOUNDER_EMAIL_FROM` | Malik's sending address: `malik@selestial.io`, chosen by the owner. Not set on any deployment yet |
-| `DEMO_HOST_EMAIL` | Where Malik is told something is waiting |
+| `DEMO_FOUNDER_EMAIL_FROM` | Malik's sending address: `malik@selestial.io`, chosen by the owner. Set in production on December 24, 2026 |
+| `DEMO_HOST_EMAIL` | Malik's own address: copied (CC) on every email Selestial sends about a booking, and told when something is waiting. After a bounce that may be his copy, the rest of that booking's emails go to the person alone |
 | `NOTIFY_EMAIL_FROM`, `PLATFORM_REPLY_TO`, `GROWTH_REPLY_DOMAIN` | Already used: Selestial's sender, and the domain replies come back to |
 | `DEMO_RESEARCH_SEARCH` | `on` allows research searches |
 | `DEMO_SMS_FROM`, `DEMO_SMS_PROFILE_ID` | The dedicated number and its own messaging profile |
@@ -152,10 +152,14 @@ received email.
 
 ### Emails
 
+On December 24, 2026 production got the event, host, Malik's address, the reply domain, and the test and alert inbox
+(both `malik@selestial.io`). `DEMO_SEQUENCE_SENDING` is unset, so nothing can be sent. Cal.com's deliveries had all been refused
+until that day because its webhook had no secret at all; it now has the one in `CAL_WEBHOOK_SECRET`.
+
 1. In Cal.com, check the webhook sends Booking Created, Requested, Rescheduled, Cancelled and Rejected. Add
    **Booking Location Updated** if offered, so a link added later is picked up.
 2. Set the event and organizer lists, `DEMO_HOST_EMAIL` and `DEMO_SEQUENCE_TEST_INBOX`.
-3. Staff › Setup funnel › Emails and texts around demos › Switches and checks: choose **Dry run**. Book, move and cancel
+3. HQ › Sales › Booked calls › Emails and texts around calls › Switches and checks: choose **Dry run**. Book, move and cancel
    a call as yourself. Read each message under *Answers and messages*. Nothing is sent.
 4. Set `DEMO_FOUNDER_EMAIL_FROM` to `malik@selestial.io`. Resend showed selestial.io verified for sending on
    21 December 2026. That day the domain had two DMARC records (`_dmarc.selestial.io`), and mail services ignore
@@ -187,6 +191,8 @@ One at a time. The screen refuses the move until you confirm Cal.com's copy is o
 3. Move to approved sentences only if every match was right. Turn on searches last.
 
 ### Texts
+
+The number, and the words to file for it: [call-texts.md](call-texts.md).
 
 1. Get a number used for nothing else, on its own messaging profile whose webhook is this deployment's
    `/webhooks/telnyx`.

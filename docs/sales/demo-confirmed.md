@@ -40,7 +40,7 @@ The pre-call page copy is generic, its "Book a call" link is gone, and "What hap
    redirects to `/demo/confirmed#<key>`, dropping the rest of the address.
 2. **Proof.** The id in the address proves nothing. Only the calendar's webhook confirms a booking:
    - **GoHighLevel:** a workflow's Custom Webhook action posts to `/webhooks/ghl` with the header
-     `x-selestial-secret` carrying the secret made in Staff › Setup funnel (setup below). One row per GHL contact: a new booking or
+     `x-selestial-secret` carrying the secret made in HQ › Sales › Booked calls (setup below). One row per GHL contact: a new booking or
      a reschedule updates its time; cancelling an *older* appointment changes nothing; cancelling the current one
      cancels it; booking again brings it back.
    - **Cal.com:** its **signed webhook** (`/webhooks/cal`, `CAL_WEBHOOK_SECRET`).
@@ -77,7 +77,7 @@ The pre-call page copy is generic, its "Book a call" link is gone, and "What hap
 
 | Setting | Where | Purpose |
 |---|---|---|
-| GHL webhook secret | **In the app**, not a Convex setting: Staff › Setup funnel › GoHighLevel booking webhook (admins) | The backend generates it (48 hex characters), stores only a hash (`ghlWebhookSecrets`) and shows it once to paste into GHL. "Replace secret" makes a new one; the old one keeps working for an hour ("End it now" stops it at once). With no secret every GHL delivery is refused and nobody gets the $29 month. |
+| GHL webhook secret | **In the app**, not a Convex setting: HQ › Sales › Booked calls › GoHighLevel booking webhook (admins) | The backend generates it (48 hex characters), stores only a hash (`ghlWebhookSecrets`) and shows it once to paste into GHL. "Replace secret" makes a new one; the old one keeps working for an hour ("End it now" stops it at once). With no secret every GHL delivery is refused and nobody gets the $29 month. |
 | `CAL_WEBHOOK_SECRET` | Convex | The secret of the Cal.com webhook. Without it every delivery is refused and pages stay "confirming". |
 | `PUBLIC_FORM_SECRET` | Vercel + Convex | Already used: the page's server actions. |
 | `SELESTIAL_RECRUITER_CREDITS` | Convex **and** `billing/` push | The Recruiter monthly allowance. **Not approved yet**: no value is invented; until set, the plans aren't pushed and checkout stays closed. |
@@ -98,7 +98,7 @@ GoHighLevel setup, **historical** (before December 6, 2026; the sub-account that
    calendar), plus **Appointment Status** (same calendar) for cancellations and reschedules. Action **Custom
    Webhook**:
    - Method `POST`, URL `https://stoic-gazelle-731.convex.site/webhooks/ghl`.
-   - Header `x-selestial-secret` = the secret from Staff › Setup funnel › GoHighLevel booking webhook › Create secret
+   - Header `x-selestial-secret` = the secret from HQ › Sales › Booked calls › GoHighLevel booking webhook › Create secret
      (shown once; the panel also shows the webhook URL to copy).
    - Content type JSON, body (pick each `{{…}}` from GHL's merge-field picker; names can differ by account):
      ```json
@@ -120,16 +120,18 @@ GoHighLevel setup, **historical** (before December 6, 2026; the sub-account that
    2026 10:00 AM" wording; anything else is kept off the page. GHL's standard Webhook action body
    (`contact_id`, `calendar.startTime`, `calendar.selectedTimezone`, `calendar.appointmentId`,
    `calendar.appoinmentStatus`) is read too, but it has no header field for the secret, so use Custom Webhook.
-3. Book one test appointment, then check the workflow's Execution Logs show 200 and Staff › Setup funnel ›
-   Demo bookings lists it.
+3. Book one test appointment, then check the workflow's Execution Logs show 200 and HQ › Sales ›
+   Booked calls lists it.
 
 ## Cal.com setup (the current calendar, as of December 9, 2026)
 
 The event type is https://cal.com/malik-sannie-sfhzzi/30min ("Selestial — Built Around Your Cleaning Business", 30 minutes on Google Meet).
 To use a different event type, set the `NEXT_PUBLIC_CAL_BOOKING_URL` environment variable.
 
-1. **Redirect on booking** (Event Type > Advanced > Redirect on booking): `https://www.selestial.io/demo/confirmed`
-   with **parameter forwarding** enabled. Cal.com adds `uid`, the attendee's name and email to that address;
+1. **After booking**, our own calendar pages take the visitor to `/demo/confirmed` with the booking's `uid`
+   (`src/components/campaign/cal-widget.tsx`, `afterBooking`). On December 24, 2026 the live event had no redirect set, so
+   until then nobody who booked was brought there. For people who book on cal.com itself, also set **Redirect on booking** (Event Type >
+   Advanced): `https://www.selestial.io/demo/confirmed` with **parameter forwarding** enabled. Cal.com adds `uid`, the attendee's name and email to that address;
    the server turns `uid` into a confirmation key and redirects to `/demo/confirmed#<key>` before anything
    renders, dropping the rest.
 
@@ -168,11 +170,11 @@ All in `src/lib/demo/video.ts`:
 
 Through the consented tools only (`trackDemo`), path only, no fragment: confirmation viewed, video started /
 completed, offer selected, checkout started, purchase verified (once per browser), Recruiter onboarding started /
-completed, call-prep answer saved. "Attended" comes only from the host (Staff › Setup funnel › Demo bookings).
+completed, call-prep answer saved. "Attended" comes only from the host (HQ › Sales › Booked calls).
 
 ## Staff
 
-Staff › Setup funnel › **Demo bookings**: time and time zone, attendee, what they want help with (and whether it
+HQ › Sales › **Booked calls**: time and time zone, attendee, what they want help with (and whether it
 came from the booking form), the company, Recruiter status, attribution source, and Attended / No-show.
 
 ## Before launch (not verified against the real services)

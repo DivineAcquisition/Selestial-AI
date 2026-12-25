@@ -1332,6 +1332,7 @@ import type * as salesIntake from "../salesIntake.js";
 import type * as salesTimes from "../salesTimes.js";
 import type * as salesWalkthroughs from "../salesWalkthroughs.js";
 import type * as sandboxAi from "../sandboxAi.js";
+import type * as sandboxSample from "../sandboxSample.js";
 import type * as searchVisibility from "../searchVisibility.js";
 import type * as securityEvents from "../securityEvents.js";
 import type * as servicePlans from "../servicePlans.js";
@@ -2728,6 +2729,7 @@ declare const fullApi: ApiFromModules<{
   salesTimes: typeof salesTimes;
   salesWalkthroughs: typeof salesWalkthroughs;
   sandboxAi: typeof sandboxAi;
+  sandboxSample: typeof sandboxSample;
   searchVisibility: typeof searchVisibility;
   securityEvents: typeof securityEvents;
   servicePlans: typeof servicePlans;

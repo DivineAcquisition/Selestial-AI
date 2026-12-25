@@ -3,7 +3,8 @@
 The signed-in workspace's material: a cool cloud canvas, deep plum type, a translucent navigation layer and precisely
 lit violet controls. It is `src/app/violet-glass.css`, imported once by `globals.css`.
 
-**Scope.** Every rule is held to `data-operator`, which only `AppShell` carries. Tokens sit on
+**Scope.** Every rule is held to `data-operator`, which two shells carry: the company
+workspace's `AppShell` and HQ's `HqShell` (`src/components/hq/shell.tsx`). The admin console doesn't. Tokens sit on
 `:root:has([data-app-text][data-operator])`, so dialogs, sheets, menus and toasts mounted under `<body>` get them, and
 they leave with the shell when a route goes to a public page. Setup shares `data-app-text` for its type and edges but
 has no shell, so it keeps the values in `globals.css`. `src/app/violet-glass.test.ts` checks this.

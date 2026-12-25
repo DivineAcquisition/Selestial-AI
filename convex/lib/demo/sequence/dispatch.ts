@@ -14,7 +14,7 @@ import { countSegments } from "../../messagingBilling/segments";
 import { manageLinks } from "../booking";
 import { appointmentEmail, appointmentText, basisOf, checkInNote, founderEmail, joinLink, noShowNote, prepNote, recapNote, type Appointment, type Known, type Note, type Rendered } from "./copy";
 import { consentOf, knownFrom } from "./engine";
-import { demoSmsSender, founderSender, isFounder, isText, logisticsSender, notASalesCall, notOurs, sendingAllowed, smsReadiness, testHandset, testInbox, type SequenceSettings } from "./settings";
+import { demoSmsSender, founderSender, hostEmail, isFounder, isText, logisticsSender, notASalesCall, notOurs, sendingAllowed, smsReadiness, testHandset, testInbox, type SequenceSettings } from "./settings";
 import { lastUseful, nextIn, validZone, within } from "./time";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -102,7 +102,7 @@ export function renderText(step: Step, chain: Chain, booking: Booking, settings:
 
 // ── The decision ─────────────────────────────────────────────────────────────────────────────────
 
-export type Outgoing = { channel: "email" | "sms"; to: string; from: string; replyTo?: string; subject?: string; text: string; html?: string; profileId?: string; headers?: Record<string, string> };
+export type Outgoing = { channel: "email" | "sms"; to: string; cc?: string[]; from: string; replyTo?: string; subject?: string; text: string; html?: string; profileId?: string; headers?: Record<string, string> };
 export type Decision =
   | { do: "send"; message: Outgoing; why?: string }
   | { do: "record"; message: Outgoing; why: string }
@@ -216,9 +216,12 @@ export async function decide(ctx: Ctx, step: Step, chain: Chain, booking: Bookin
     if (!sender.ok && settings.mode === "live") return close("failed", sender.words, "Set it up, then retry");
     const from = sender.ok ? sender.from : "(sender not set up)";
     const replyTo = sender.ok ? sender.replyTo : "";
+    // Malik sees every email about a booked call go out, except one that is already to him.
+    const host = hostEmail();
     message = {
       channel: "email",
       to: email,
+      ...(host && host !== email && !chain.copyOff ? { cc: [host] } : {}),
       from,
       ...(replyTo ? { replyTo } : {}),
       subject: rendered.subject,

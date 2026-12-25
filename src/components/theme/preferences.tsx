@@ -12,7 +12,7 @@ import { DARK_QUERY, THEME_KEY, THEME_OWNED } from "./script";
  * globals.css; "system" follows the device's own setting and changes with it. The choice is kept in this browser
  * only, like density and motion beside it in Settings, and puts `.dark` on <html> while the workspace is open.
  *
- * The public site, the sign-in desk and the cleaner and staff portals are outside it and keep their own look. A
+ * HQ (/sales) shares it. The public site, the sign-in desk and the cleaner and staff portals are outside it and keep their own look. A
  * class this module did not set (the visual harness, an always-dark wrapper) is left alone: `data-theme-set` marks
  * the one it owns.
  */
@@ -93,7 +93,7 @@ function release(root: HTMLElement) {
   root.removeAttribute(OWNED);
 }
 
-/** Applies the saved theme to the page while the workspace is open. Rendered once, in the /app layout. */
+/** Applies the saved theme to the page while the workspace is open. Rendered once, in the /app layout and in HQ's shell. */
 export function ThemePreferences() {
   const dark = useDarkTheme();
   useEffect(() => {

@@ -7,7 +7,7 @@
  *     Appointment" (and "Appointment Status" for changes) runs a Custom Webhook action that POSTs to
  *     /webhooks/ghl with the header `x-selestial-secret: <secret>`. Only a delivery carrying the current secret
  *     (or the one it replaced, for an hour) is read. A Selestial admin creates and rotates the secret in
- *     Staff › Setup funnel; the backend generates it, shows it once, and keeps only its hash
+ *     HQ › Sales › Booked calls; the backend generates it, shows it once, and keeps only its hash
  *     (convex/demoBookings.ts, table ghlWebhookSecrets).
  *   - The body is the one the Owner writes in that action with GHL's merge fields (the template is in
  *     docs/sales/demo-confirmed.md). GHL's standard Webhook action body (contact_id, calendar.startTime,

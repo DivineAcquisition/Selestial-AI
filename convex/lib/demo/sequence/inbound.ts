@@ -13,7 +13,7 @@ import { suppress } from "../../growth/records";
 import { bareAddress, replyText } from "../../sales/replyAddress";
 import { maskEmail, maskPhone } from "./copy";
 import { closeStep, isOpen, note, openDemoTask, stepsOf } from "./engine";
-import { demoSmsSender, isText, replyKeyIn } from "./settings";
+import { demoSmsSender, hostEmail, isText, replyKeyIn } from "./settings";
 import { HOUR, MINUTE } from "./time";
 
 type Chain = Doc<"demoChains">;
@@ -76,6 +76,11 @@ export async function receiveDemoEmail(ctx: MutationCtx, args: { providerId: str
   const kind = !theirs ? "unverified" : optOut ? "opt_out" : intentOf(body);
   await ctx.db.insert("demoReplies", { chainId: chain._id, channel: "email", kind, from, ...(args.subject ? { subject: args.subject.slice(0, 200) } : {}), body, providerKey: args.providerId, at });
   if (!theirs) {
+    // Malik is copied on these emails, and a plain Reply to his copy comes here instead of to the person.
+    if (!args.failedAuthentication && normalEmail(from) === hostEmail()) {
+      await openDemoTask(ctx, chain._id, `host-reply:${args.providerId}`, "Malik replied to his copy: check it reached them", "A plain Reply comes only here. Use Reply all, or write to them directly.");
+      return { taken: true, why: "host" };
+    }
     // Kept for a person, and read as nobody's word.
     await openDemoTask(ctx, chain._id, `unverified:${args.providerId}`, args.failedAuthentication ? "A reply on this booking failed the sender checks" : "Someone else wrote to this booking’s reply address", "Decide whether it’s them before answering.");
     return { taken: true, why: "unverified_sender" };
@@ -189,13 +194,25 @@ export async function applyDemoReceipt(ctx: MutationCtx, args: { provider: strin
   return true;
 }
 
+/**
+ * An email with Malik copied was refused. The report doesn't say whose address it was, so the person isn't written off:
+ * the next emails go to them alone, and a refusal then is about them.
+ */
+export async function copyRefused(ctx: MutationCtx, chainId: Id<"demoChains">) {
+  const chain = await ctx.db.get(chainId);
+  if (!chain) return;
+  await ctx.db.patch(chainId, { copyOff: true, updatedAt: Date.now() });
+  await openDemoTask(ctx, chainId, `copy:${chainId}`, `An email to ${maskEmail(chain.email)}, or Malik’s copy of it, didn’t arrive`, "Malik isn’t copied on the rest for this booking. Check both addresses, and retry the email if it still matters.");
+}
+
 export async function receiptFor(ctx: MutationCtx, attempt: Doc<"demoAttempts">, args: { outcome: ReceiptOutcome; problem?: string; providerCost?: number }) {
   const now = Date.now();
   const step = await ctx.db.get(attempt.stepId);
   const chain = await ctx.db.get(attempt.chainId);
   if (args.providerCost !== undefined) await ctx.db.patch(attempt._id, { providerCost: args.providerCost, updatedAt: now });
   const refused = args.outcome === "bounced" || args.outcome === "suppressed" || args.outcome === "complained";
-  if (attempt.channel === "email" && refused && chain) {
+  if (attempt.channel === "email" && refused && chain && attempt.copied && args.outcome !== "complained") await copyRefused(ctx, chain._id);
+  else if (attempt.channel === "email" && refused && chain) {
     const address = attempt.message?.to ?? chain.email;
     await suppress(ctx, address, "email", args.outcome === "complained" ? "Reported as spam" : args.outcome === "bounced" ? "Bounced" : "Suppressed by the email provider");
     if (args.outcome === "complained") await ctx.db.patch(chain._id, { founderPaused: { at: now, reason: "They reported an email as spam" }, updatedAt: now });

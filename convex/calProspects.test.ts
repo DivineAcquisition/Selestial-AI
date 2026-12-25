@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { person, staffWith, start, type T } from "../tests/harness";
+import { highLevelOn, person, staffWith, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import { signCalForTests } from "./lib/demo/booking";
 import { GHL_CUSTOM_FIELDS } from "./lib/prospects/ghl";
@@ -85,8 +85,20 @@ afterEach(() => {
 });
 
 describe("a Cal.com booking becomes one prospect", () => {
-  it("creates the prospect, its appointment, its attribution and one GoHighLevel opportunity", async () => {
+  it("sends nothing to GoHighLevel, which is no longer Selestial's CRM, not even a sync queued before that", async () => {
     const t = start();
+    expect(await send(t, delivery("BOOKING_CREATED", booking("bk_noghl1")))).toBe(200);
+    const { prospects, jobs } = await all(t);
+    expect(prospects[0]).toMatchObject({ stage: "call_booked", schedulingProvider: "cal" });
+    expect(jobs).toHaveLength(0);
+    const jobId = await t.run((ctx) => ctx.db.insert("acquisitionSyncJobs", { prospectId: prospects[0]._id, state: "queued", attempts: 0, nextAttemptAt: NOW, requestedAt: NOW, updatedAt: NOW }));
+    expect(await t.action(internal.prospectSync.run, { jobId })).toBe("not_due");
+    expect(await t.run((ctx) => ctx.db.get(jobId))).toMatchObject({ state: "completed", attempts: 0 });
+    expect(ghl).toHaveLength(0);
+  });
+
+  it("creates the prospect, its appointment, its attribution and one GoHighLevel opportunity", async () => {
+    const t = await highLevelOn(start());
     expect(await send(t, delivery("BOOKING_CREATED", booking("bk_first1")))).toBe(200);
     const { prospects, appointments } = await all(t);
     expect(prospects).toHaveLength(1);
@@ -100,7 +112,7 @@ describe("a Cal.com booking becomes one prospect", () => {
   });
 
   it("changes nothing when the same delivery comes twice, and refuses a wrong signature", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     const body = delivery("BOOKING_CREATED", booking("bk_first1"));
     await send(t, body);
     const before = await all(t);
@@ -115,7 +127,7 @@ describe("a Cal.com booking becomes one prospect", () => {
   });
 
   it("keeps one prospect and one open opportunity through a reschedule, delivered twice", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await send(t, delivery("BOOKING_CREATED", booking("bk_first1")));
     const moved = delivery("BOOKING_RESCHEDULED", booking("bk_second", { rescheduleUid: "bk_first1", startTime: new Date(NOW + 5 * DAY).toISOString(), endTime: new Date(NOW + 5 * DAY + HOUR / 2).toISOString() }));
     await send(t, moved);
@@ -131,7 +143,7 @@ describe("a Cal.com booking becomes one prospect", () => {
   });
 
   it("ends in the same place when the reschedule arrives before the booking it moved", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     const first = delivery("BOOKING_CREATED", booking("bk_first1"));
     const moved = delivery("BOOKING_RESCHEDULED", booking("bk_second", { rescheduleUid: "bk_first1", startTime: new Date(NOW + 5 * DAY).toISOString() }));
     await send(t, moved);
@@ -143,7 +155,7 @@ describe("a Cal.com booking becomes one prospect", () => {
   });
 
   it("moves the stage on a cancellation, and a late older delivery never undoes it", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     const created = NOW + 1000;
     await send(t, delivery("BOOKING_CREATED", booking("bk_first1"), created));
     await send(t, delivery("BOOKING_CANCELLED", booking("bk_first1"), created + HOUR));
@@ -155,7 +167,7 @@ describe("a Cal.com booking becomes one prospect", () => {
   });
 
   it("joins a person already known from another calendar instead of making a second record", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await t.mutation(internal.prospects.iclosedContactSeen, { contact: { contactId: "c-lena", email: "lena@example.com", name: "Lena", phone: null, timeZone: null, status: null, updatedAt: null } });
     await send(t, delivery("BOOKING_CREATED", booking("bk_first1")));
     const { prospects } = await all(t);
@@ -164,7 +176,7 @@ describe("a Cal.com booking becomes one prospect", () => {
   });
 
   it("never moves a paying customer back", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await t.mutation(internal.prospects.iclosedContactSeen, { contact: { contactId: "c-lena", email: "lena@example.com", name: "Lena", phone: null, timeZone: null, status: null, updatedAt: null } });
     await t.run(async (ctx) => {
       const p = (await ctx.db.query("prospects").first())!;
@@ -177,7 +189,7 @@ describe("a Cal.com booking becomes one prospect", () => {
 
 describe("what can't be filed by itself waits for a person", () => {
   it("a booking without an email makes no prospect and is listed for review", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await send(t, delivery("BOOKING_CREATED", booking("bk_noemail", { attendees: [{ name: "Someone" }] })));
     const { prospects, inbox } = await all(t);
     expect(prospects).toEqual([]);
@@ -187,7 +199,7 @@ describe("what can't be filed by itself waits for a person", () => {
   });
 
   it("a moved booking that now names another known person stays with the first and asks", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await send(t, delivery("BOOKING_CREATED", booking("bk_first1")));
     await t.mutation(internal.prospects.iclosedContactSeen, { contact: { contactId: "c-omar", email: "omar@example.com", name: "Omar", phone: null, timeZone: null, status: null, updatedAt: null } });
     await send(t, delivery("BOOKING_RESCHEDULED", booking("bk_second", { rescheduleUid: "bk_first1", attendees: [{ name: "Omar", email: "omar@example.com", timeZone: "America/New_York" }] })));
@@ -199,7 +211,7 @@ describe("what can't be filed by itself waits for a person", () => {
   });
 
   it("a request the host hasn't approved is not a booked call", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await send(t, delivery("BOOKING_REQUESTED", booking("bk_asked1")));
     expect((await all(t)).appointments).toEqual([]);
     await send(t, delivery("BOOKING_CREATED", booking("bk_asked1")));
@@ -209,7 +221,7 @@ describe("what can't be filed by itself waits for a person", () => {
   it("an event type that isn't a sales call never reaches the pipeline", async () => {
     vi.stubEnv("DEMO_CAL_EVENT_TYPE_IDS", "42");
     vi.stubEnv("DEMO_CAL_ORGANIZERS", "malik");
-    const t = start();
+    const t = await highLevelOn(start());
     await send(t, delivery("BOOKING_CREATED", booking("bk_support", { eventTypeId: 99 })));
     const { prospects, bookings } = await all(t);
     expect(bookings).toHaveLength(1);
@@ -219,7 +231,7 @@ describe("what can't be filed by itself waits for a person", () => {
 
 describe("the host's word on attendance", () => {
   it("recorded in Setup reaches the pipeline once; the clock alone never does", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await staffWith(t, { subject: "staff-a", email: "staff-a@example.com", name: "Ops" }, []);
     await send(t, delivery("BOOKING_CREATED", booking("bk_first1")));
     vi.setSystemTime(NOW + 4 * DAY);
@@ -232,7 +244,7 @@ describe("the host's word on attendance", () => {
   });
 
   it("a host absence, or one nobody explained, never becomes the prospect's no-show", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await staffWith(t, { subject: "staff-a", email: "staff-a@example.com", name: "Ops" }, []);
     await send(t, delivery("BOOKING_CREATED", booking("bk_first1")));
     vi.setSystemTime(NOW + 4 * DAY);
@@ -258,7 +270,7 @@ describe("reconciling what was missed", () => {
   const window = { from: NOW - 10 * DAY, to: NOW + DAY };
 
   it("the preview explains every booking and writes nothing", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     const as = await staff(t);
     await missed(t, "bk_missed1");
     await missed(t, "bk_missed2", { attendeeEmail: undefined });
@@ -271,7 +283,7 @@ describe("reconciling what was missed", () => {
   });
 
   it("files only what was chosen, quietly, once", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     const as = await staff(t);
     await missed(t, "bk_missed1");
     await missed(t, "bk_missed2");
@@ -288,7 +300,7 @@ describe("reconciling what was missed", () => {
   });
 
   it("never files someone who asked to be forgotten after booking; a booking they make later is a new one", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     const as = await staff(t);
     await missed(t, "bk_missed1");
     const { keyHash, keyOf } = await import("./lib/growth/dataRights");
@@ -301,7 +313,7 @@ describe("reconciling what was missed", () => {
   });
 
   it("is refused to a signed-in person who isn't staff", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await expect(t.withIdentity(person("someone")).query(api.growthReconcile.overview, window)).rejects.toThrow();
   });
 });
@@ -309,7 +321,7 @@ describe("reconciling what was missed", () => {
 describe("attribution and one word on attendance", () => {
   const visit = (at: number, campaign: string) => ({ at, source: "facebook", campaign });
   it("the confirmation page's earlier visit becomes the first touch, whichever arrives first", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     vi.stubEnv("PUBLIC_FORM_SECRET", "test-form-secret");
     await send(t, delivery("BOOKING_CREATED", booking("bk_first1")));
     const row = (await all(t)).bookings[0];
@@ -322,7 +334,7 @@ describe("attribution and one word on attendance", () => {
   });
 
   it("attendance recorded in Growth is the same word in the Setup funnel", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await staffWith(t, { subject: "staff-a", email: "staff-a@example.com", name: "Ops" }, []);
     await send(t, delivery("BOOKING_CREATED", booking("bk_first1")));
     vi.setSystemTime(NOW + 4 * DAY);

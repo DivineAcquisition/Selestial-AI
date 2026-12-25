@@ -7,6 +7,7 @@ const SETTINGS = {
   APP_ORIGIN: "https://app.example.test",
   LINK_ORIGIN: "https://link.example.test",
   ADMIN_ORIGIN: "https://admin.example.test",
+  HQ_ORIGIN: "https://hq.example.test",
   DOCS_ORIGIN: "https://docs.example.test",
   STATUS_ORIGIN: "https://status.example.test",
 };
@@ -89,6 +90,8 @@ describe("which host a path belongs to", () => {
     expect(roleOfPath("/legal/privacy")).toBe("public");
     for (const path of ["/staff", "/staff/requests", "/staff/operations/billing"]) expect(roleOfPath(path)).toBe("admin");
     expect(roleOfPath("/staffing")).toBe("public");
+    for (const path of ["/sales", "/sales/contacts/abc", "/sales/settings/booking"]) expect(roleOfPath(path)).toBe("hq");
+    expect(roleOfPath("/salesperson")).toBe("public");
     for (const path of ["/app", "/app/approvals", "/app/agents/dispatch/schedule", "/login", "/signup", "/forgot-password", "/reset-password", "/auth/callback", "/auth/check-email", "/invite/abc.def", "/sign-in", "/sign-in/factor-one", "/sign-up"]) expect(roleOfPath(path)).toBe("app");
     for (const path of ["/c", "/c/offer/abc", "/c/job/abc/photos", "/n/unsubscribe", "/g/unsubscribe", "/p/unsubscribe", "/apply/acme", "/apply/acme/cleaner", "/apply/acme/cleaner/embed"]) expect(roleOfPath(path)).toBe("link");
     // A marketing page that only starts with the same letter stays public.
@@ -203,6 +206,39 @@ describe("the workspace host", () => {
   it("sends the staff console to the staff host", () => {
     expect(get("app.example.test", "/staff/operations", FULL, "?x=1")).toEqual(goesTo("https://admin.example.test/staff/operations?x=1"));
     expect(get("www.example.test", "/staff")).toEqual(goesTo("https://admin.example.test/staff"));
+  });
+});
+
+describe("the HQ host", () => {
+  it("serves Selestial's own sales work, and is not indexed", () => {
+    for (const path of ["/sales", "/sales/demos", "/sales/contacts/abc", "/sales/settings/booking"]) expect(get("hq.example.test", path)).toEqual(serves(true));
+    expect(indexable("hq.example.test", FULL)).toBe(false);
+  });
+
+  it("opens Sales from its root", () => {
+    expect(get("hq.example.test", "/")).toEqual(goesTo("https://hq.example.test/sales"));
+    expect(decide({ host: "hq.example.test", pathname: "/", method: "POST" }, FULL)).toEqual({ kind: "not_found", message: "Not found." });
+  });
+
+  it("is the only host that serves it: every other one sends the page there, keeping the query", () => {
+    for (const host of ["admin.example.test", "app.example.test", "www.example.test", "docs.example.test"]) {
+      expect(get(host, "/sales/inbox", FULL, "?thread=abc"), host).toEqual(goesTo("https://hq.example.test/sales/inbox?thread=abc"));
+    }
+    expect(get("link.example.test", "/sales")).toEqual({ kind: "not_found", message: "Not found." });
+    const partners = hostMap({ ...SETTINGS, PARTNERS_ORIGIN: "https://partners.example.test", FOUNDING_ORIGIN: "https://access.example.test" });
+    for (const host of ["partners.example.test", "access.example.test"]) expect(get(host, "/sales", partners), host).toEqual(goesTo("https://hq.example.test/sales"));
+  });
+
+  it("sends the admin console, sign-in and public pages to their own hosts", () => {
+    expect(get("hq.example.test", "/staff/people")).toEqual(goesTo("https://admin.example.test/staff/people"));
+    expect(get("hq.example.test", "/login", FULL, "?next=%2Fsales%2Fpipeline")).toEqual(goesTo("https://app.example.test/login?next=%2Fsales%2Fpipeline"));
+    expect(get("hq.example.test", "/privacy")).toEqual(goesTo("https://www.example.test/privacy"));
+  });
+
+  it("until its address is set, the pages stay reachable where they are asked for", () => {
+    const before: HostMap = { ...FULL };
+    delete before.hq;
+    expect(get("admin.example.test", "/sales/contacts", before)).toEqual(serves(true));
   });
 });
 
