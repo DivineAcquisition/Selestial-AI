@@ -59,3 +59,6 @@ public/tutorial-media/
 
 # Compiler state cached by CI (.github/workflows/ci.yml)
 /.cache/
+
+# Lesson videos: footage, voice and renders are made again from videos/lessons
+videos/lessons/build/

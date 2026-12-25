@@ -21,6 +21,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clientPath, CLIENTS_PATH, TABS, type TabId } from "@/lib/app/clients";
 import { EmptyState } from "@/components/app/agentic";
+import { useDetail } from "@/components/app/detail-panel";
+import { RecordFacts } from "@/components/app/record-header";
+import { useNow } from "@/components/app/use-now";
+import { whenLabel } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -70,7 +74,10 @@ function ClientBody({ profile, tab, propertyId }: { profile: Profile; tab: TabId
   const router = useRouter();
   return (
     <>
-      <ProfileHeader profile={profile} onDialog={setDialog} />
+      <header className="glass-hero overflow-hidden" data-record-header>
+        <ProfileHeader profile={profile} onDialog={setDialog} className="border-0 bg-transparent" />
+        <ClientFacts profile={profile} />
+      </header>
       <TabNav customerId={profile.id} active={tab} canSeeBilling={profile.canSeeBilling} onPick={(next) => router.push(clientPath(profile.id, next))} />
       <TabBody profile={profile} tab={tab} propertyId={propertyId} onBook={() => setDialog("book")} />
       <Dialogs profile={profile} dialog={dialog} onClose={() => setDialog(null)} />
@@ -118,8 +125,31 @@ export function TabNav({ customerId, active, canSeeBilling, onPick }: { customer
   );
 }
 
+/** The next visit and its crew, what needs a person, what is arranged and what is being worked on. */
+function ClientFacts({ profile }: { profile: Profile }) {
+  const { companyId, timezone } = useCompany();
+  const now = useNow();
+  const open = useDetail();
+  // The Overview reads the same summary; Convex answers both from one subscription.
+  const summary = useQuery(api.clients.summary, { companyId, customerId: profile.id });
+  if (!summary) return <Skeleton className="h-16 rounded-none" />;
+  const next = summary.nextVisit;
+  const urgent = summary.attention[0];
+  const active = summary.plans.filter((plan) => plan.state === "active").length;
+  return (
+    <RecordFacts
+      facts={[
+        next ? { label: "Next visit", value: now ? whenLabel(next.startsAt, now, timezone) : "", detail: [next.service, next.staffing?.words].filter(Boolean).join(" · "), attention: next.staffing !== null && next.staffing.state !== "full", onOpen: () => open({ kind: "job", id: next.id }) } : { label: "Next visit", value: "Nothing booked" },
+        urgent ? { label: summary.attention.length > 1 ? `Needs attention · ${summary.attention.length}${summary.attention.length === 8 ? "+" : ""}` : "Needs attention", value: urgent.title, attention: true, href: clientPath(profile.id, "overview") } : { label: "Needs attention", value: "Nothing needs a person" },
+        { label: "Service plans", value: active ? `${active} active` : "None active", detail: summary.plans.length > active ? `${summary.plans.length - active} paused or being set up` : null, href: `${clientPath(profile.id, "services")}?view=plans` },
+        { label: "Being handled", value: summary.handling[0]?.title ?? "No open work", detail: summary.handling.length > 1 ? `and ${summary.handling.length - 1} more` : null },
+      ]}
+    />
+  );
+}
+
 /** Who the client is, the one most useful next action, and everything else behind "More". */
-export function ProfileHeader({ profile, onDialog, compact }: { profile: Profile; onDialog: (dialog: Dialog) => void; compact?: boolean }) {
+export function ProfileHeader({ profile, onDialog, compact, className }: { profile: Profile; onDialog: (dialog: Dialog) => void; compact?: boolean; className?: string }) {
   const { companyId } = useCompany();
   const chat = useChat();
   const restore = useMutation(api.clients.restore);
@@ -139,7 +169,7 @@ export function ProfileHeader({ profile, onDialog, compact }: { profile: Profile
         ? { label: "Add a property", run: () => router.push(`${clientPath(profile.id, "properties")}?add=1`) }
         : { label: "Book a visit", run: () => onDialog("book") };
   return (
-    <div className={cn("flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5 lg:flex-row lg:items-start lg:justify-between", compact && "border-0 bg-transparent p-0 sm:p-0")}>
+    <div className={cn("flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5 lg:flex-row lg:items-start lg:justify-between", compact && "border-0 bg-transparent p-0 sm:p-0", className)}>
       <div className="flex min-w-0 items-start gap-4">
         <ClientMark name={profile.name} type={profile.type} size="lg" />
         <div className="grid min-w-0 gap-1.5">

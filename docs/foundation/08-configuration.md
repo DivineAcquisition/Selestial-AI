@@ -312,7 +312,7 @@ the code has a safe default.
 | `CAL_WEBHOOK_SECRET`, `CALENDAR_PROVIDER` | Selestial's own demo bookings (Cal.com); interview calendars | Secret / Config | Optional |
 | `DEMO_CAL_EVENT_TYPE_IDS`, `DEMO_CAL_ORGANIZERS`, `DEMO_CAL_FIELDS` | Which Cal.com events are Selestial's sales calls, and extra question identifiers (docs/sales/demo-follow-up.md) | Config | Prod only |
 | `DEMO_SEQUENCE_SENDING`, `DEMO_SEQUENCE_TEST_INBOX`, `DEMO_SEQUENCE_TEST_HANDSET` | Whether emails and texts around sales calls really send (unset: never), and the one inbox and phone for tests | Config | Prod only |
-| `DEMO_FOUNDER_EMAIL_FROM`, `DEMO_HOST_EMAIL` | Malik's verified sending address, and where Malik is told something is waiting | Config | Prod only |
+| `DEMO_FOUNDER_EMAIL_FROM`, `DEMO_HOST_EMAIL` | Malik's verified sending address, and the address copied on every booking email and told when something is waiting | Config | Prod only |
 | `DEMO_SMS_FROM`, `DEMO_SMS_PROFILE_ID` | The dedicated number and messaging profile for sales call texts. Never the sign-in code, notice, Growth or a company's number | Config | Prod only |
 | `DEMO_RESEARCH_SEARCH` | `on` allows web searches when reading up on a company before its call | Config | Prod only |
 | `ACQUISITION_MESSAGES_LIVE`, `ACQUISITION_BOOKING_GRACE_MINUTES` | Whether acquisition follow-ups really send | Config | Prod only |

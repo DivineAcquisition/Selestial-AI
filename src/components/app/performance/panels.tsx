@@ -12,6 +12,7 @@ import { ArrowRight, CheckCircle2 } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
+import { weekOf } from "./parts";
 import { count, dayLabel, hoursOf, share, stampWords, usd } from "./format";
 import type { AttentionData, CapacityData } from "./types";
 
@@ -143,6 +144,34 @@ export function RankedBars({ rows, total, caption, onOpen, empty }: { rows: Rank
   );
 }
 
+/**
+ * The week as one gauge: assigned and still-open work against the hours available, with the point where hours run out
+ * marked when the work goes past it.
+ */
+function WeekGauge({ days }: { days: CapacityData["days"] }) {
+  const week = weekOf(days);
+  const top = Math.max(week.available, week.required, 1);
+  const at = (minutes: number) => `${(minutes / top) * 100}%`;
+  return (
+    <div className="mb-4 border-b border-line-subtle pb-4" data-week-gauge>
+      <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <span className="type-support text-muted-foreground">
+          <span className="font-heading text-xl font-semibold tabular-nums text-strong">{hoursOf(week.required)}</span> of work, {hoursOf(week.available)} available
+        </span>
+        <span className={cn("type-support font-semibold tabular-nums", week.days ? "text-status-warning" : "text-strong")}>{week.words}</span>
+      </p>
+      <span aria-hidden className="relative mt-2 block h-3.5 overflow-hidden rounded-full bg-surface-secondary forced-colors:border">
+        <span className="absolute inset-y-0 left-0 rounded-l-full bg-[#6838ef] dark:bg-[#9a7cf8]" style={{ width: at(week.assigned) }} />
+        <span className="absolute inset-y-0 bg-[repeating-linear-gradient(135deg,#c95a14_0_2px,transparent_2px_4px)] dark:bg-[repeating-linear-gradient(135deg,#e8762c_0_2px,transparent_2px_4px)]" style={{ left: `calc(${at(week.assigned)} + 2px)`, width: `max(0px, calc(${at(week.open)} - 2px))` }} />
+        {week.available > 0 && week.available < top ? <span className="absolute inset-y-0 w-0.5 bg-strong" style={{ left: at(week.available) }} /> : null}
+      </span>
+      <p className="mt-1.5 type-meta tabular-nums text-muted-foreground">
+        {hoursOf(week.assigned)} assigned · {hoursOf(week.open)} not yet assigned
+      </p>
+    </div>
+  );
+}
+
 /** The team's next seven days: each day's assigned and still-open hours against the hours available. */
 export function CapacityWeek({ data, onRecords }: { data: CapacityData | undefined; onRecords: () => void }) {
   return (
@@ -161,6 +190,7 @@ export function CapacityWeek({ data, onRecords }: { data: CapacityData | undefin
         </div>
       ) : (
         <>
+          <WeekGauge days={data.days} />
           <ul className="grid gap-2" aria-label="Capacity by day">
             {data.days.map((d) => {
               const top = Math.max(d.availableMinutes, d.committedMinutes + d.openMinutes, 1);
@@ -178,7 +208,7 @@ export function CapacityWeek({ data, onRecords }: { data: CapacityData | undefin
                       <span>
                         {hoursOf(d.committedMinutes)} assigned · {hoursOf(d.openMinutes)} open of {hoursOf(d.availableMinutes)}
                       </span>
-                      {short ? <span className="font-semibold text-status-warning">Short {hoursOf(-d.balanceMinutes)}</span> : <span>{share(d.committedMinutes, d.availableMinutes, 0)} committed</span>}
+                      {short ? <span className="font-semibold text-status-warning">Short {hoursOf(-d.balanceMinutes)}</span> : <span>{d.availableMinutes > 0 ? `${share(d.committedMinutes, d.availableMinutes, 0)} committed` : "No hours on file"}</span>}
                     </span>
                   </span>
                 </li>

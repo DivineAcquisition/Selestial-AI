@@ -194,7 +194,7 @@ export const revenue = companyQuery({
         remedy,
         extras: { pricedVisits: sc.pricedVisits, completedVisits: sc.completedVisits, unpricedVisits: sc.unpricedVisits, correctionVisits: sc.correctionVisits, heldImports: sc.heldImports },
       }),
-      completed_visits: result("completed_visits", val(sc.completedVisits), sp ? val(sp.completedVisits) : null, { detail: `${plural(sc.pricedVisits, "priced")}, ${sc.unpricedVisits} unpriced, ${plural(sc.correctionVisits, "correction")}`, incomplete, previousCut }),
+      completed_visits: result("completed_visits", val(sc.completedVisits), sp ? val(sp.completedVisits) : null, { detail: `${sc.pricedVisits} priced, ${sc.unpricedVisits} unpriced, ${plural(sc.correctionVisits, "correction")}`, incomplete, previousCut }),
       average_visit_value: result("average_visit_value", average === null ? { value: null, numerator: 0, denominator: 0 } : { value: Math.round(average), numerator: sc.revenueCents, denominator: sc.pricedVisits }, prevAverage === null ? null : { value: Math.round(prevAverage), numerator: sp!.revenueCents, denominator: sp!.pricedVisits }, {
         detail: average === null ? "No priced visits in the period" : `${usd(sc.revenueCents)} over ${plural(sc.pricedVisits, "priced visit")}`,
         incomplete,

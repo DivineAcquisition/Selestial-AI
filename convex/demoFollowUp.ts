@@ -43,7 +43,7 @@ async function readiness(ctx: QueryCtx | MutationCtx, settings: SequenceSettings
     { id: "founder", ok: founder.ok, words: founder.ok ? "Malik’s address is set, on a verified domain, and replies come back here" : founder.words },
     { id: "replies", ok: settings.repliesVerifiedAt !== undefined, words: settings.repliesVerifiedAt !== undefined ? "Someone saw a real reply to Malik arrive here" : "Reply to a test note and confirm it arrives here" },
     { id: "test_inbox", ok: testInbox() !== null, words: testInbox() ? `Test inbox: ${maskEmail(testInbox()!)}${testHandset() ? `, test mobile ${maskPhone(testHandset()!)}` : ""}` : "Set one internal test inbox (DEMO_SEQUENCE_TEST_INBOX)" },
-    { id: "host_alerts", ok: hostEmail() !== null, words: hostEmail() ? "Malik is emailed when something waits" : "Nobody is emailed when something waits (DEMO_HOST_EMAIL)" },
+    { id: "host_alerts", ok: hostEmail() !== null, words: hostEmail() ? "Malik is copied on every email and told when something waits" : "Nobody is copied, or told when something waits (DEMO_HOST_EMAIL)" },
     { id: "sending", ok: sendingAllowed(), words: sendingAllowed() ? "This deployment may send" : "This deployment may not send (DEMO_SEQUENCE_SENDING)" },
   ];
   return items;

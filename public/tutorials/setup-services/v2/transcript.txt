@@ -1,0 +1,29 @@
+How do I make sure Selestial quotes a clean the way I price it? Test it on a home you already know the price of. Here's how.
+
+Open Services. These are the drafts from setup. None of them can be booked yet. We'll start with the Standard clean, for homes. Choose Finish.
+
+First, a warning. These amounts are examples. Selestial doesn't know your market, so it won't publish them until you say they're right. We'll come back to this. Close it, and look at the service itself.
+
+Start with what the price buys. What's included, room by room, and just as important, what isn't. Further down, how long it takes. Two hours of cleaner time for a small home, and more for each extra room. That's what your schedule will hold.
+
+Now, how you charge. We price homes by bedrooms and bathrooms, so we'll stay with that. The base price covers one bedroom and one bathroom. Each extra room adds its own amount.
+
+Your business may work differently. If every clean costs the same, choose Fixed price. If size is what matters, choose Size bands. And if you price offices after a walkthrough, open More ways to price, and choose Custom quote. Customers ask for a price, instead of booking one.
+
+Here's the test. Think of a home you've already priced. Ours has three bedrooms and two bathrooms, and we charge one ninety-five. The preview already shows a three bedroom, two bathroom home. It says one eighty-five. That's ten dollars short. How it adds up shows you why. The rooms are right. It's the base price that's low.
+
+So change the base price, from one twenty, to one thirty. And now it matches: one ninety-five. That's our price, for a home we know.
+
+Now change one thing. Open Try an example job, and add the inside of the oven. The total goes up to two thirty. Look at the lines. The clean is still one ninety-five. The oven is thirty-five, once. If a charge appears here that you'd never ask for, this is where you catch it.
+
+That's the whole check. Base price, plus two more bedrooms, plus one more bathroom. Then the extra, by itself. Every line should be one you'd be happy to explain on the phone.
+
+If your prices aren't ready, leave the service as a draft. The booking form from your setup asks customers to request a quote, so nobody sees an example price.
+
+When the price is right, choose Review and publish. These are the amounts only you can confirm, extras and discounts included. Read each one. Then turn on These prices are right for my market. Say why you're making the change, and choose Publish.
+
+Read this before you choose Publish. New quotes and new visits will use this price. But customers can't book it online yet. Publishing a service never publishes a booking form. That's a separate decision, with its own approval. Here's how to check. At the top, live version one, used for new quotes and visits.
+
+So remember the order. A draft is only yours. Publish the service, and your quotes use the price. Publish a booking form that offers it, and then customers can book.
+
+Your turn. Pick a home you've already priced, and enter it in Try an example job. Match the total. Then add one extra, and check that only one line changed. Next, we'll bring in your clients.

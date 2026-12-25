@@ -6,11 +6,12 @@
  *
  *   owner    the reference company as its Owner
  *   setup    the same, before any cleaner has said when they work (capacity not set up)
+ *   busy     invented counts of agent work, which the reference company has none of
  *   manager  the same company as a manager: Finance figures restricted, goals read-only
  */
 import screens from "../fixtures/performanceScreens.json";
 
-export type PerformanceVariant = "owner" | "setup" | "manager";
+export type PerformanceVariant = "owner" | "setup" | "manager" | "busy";
 
 export function performanceAnswers(variant: PerformanceVariant): Record<string, unknown> {
   const manager = variant === "manager";
@@ -27,7 +28,7 @@ export function performanceAnswers(variant: PerformanceVariant): Record<string, 
     "performance:team": screens.team,
     "performance:marketing": manager ? screens.manager.marketing : screens.marketing,
     "performance:quality": screens.quality,
-    "performance:agents": manager ? screens.manager.agents : screens.agents,
+    "performance:agents": manager ? screens.manager.agents : variant === "busy" ? { ...screens.agents, agents: [{ agent: "dispatch", completed: 64 }, { agent: "sales", completed: 41 }, { agent: "retention", completed: 12 }, { agent: "customer-care", completed: 1 }], workflows: [{ workflow: "callout_replacement", opened: 9, open: 1, verified: 6, associated: 1, notAchieved: 1, unverifiable: 0 }, { workflow: "quote_follow_up", opened: 22, open: 8, verified: 5, associated: 4, notAchieved: 5, unverifiable: 0 }, { workflow: "win_back", opened: 0, open: 0, verified: 0, associated: 0, notAchieved: 0, unverifiable: 0 }] } : screens.agents,
     "performance:records": screens.records.inquiry_conversion,
   };
 }

@@ -76,6 +76,7 @@ export function AgentChatProvider({ children, support = false }: { children: Rea
   const lastThread = useCallback((agent: Agent) => threads.current.get(agent) ?? null, []);
   const rememberThread = useCallback((agent: Agent, threadId: Id<"agentThreads"> | null) => void threads.current.set(agent, threadId), []);
   const [open, setOpen] = useState(false);
+  const opener = useRef<Element | null>(null);
   const [target, setTarget] = useState<Target>({ agent: null, threadId: null });
   const { panelOpen, closePanel } = useChat();
   // One conversation in front at a time: opening Selestial AI's panel puts the agent chat away, and the reverse.
@@ -97,9 +98,20 @@ export function AgentChatProvider({ children, support = false }: { children: Rea
       if (next) threads.current.set(next, thread);
       return { agent: next, threadId: thread };
     });
+    if (!open) opener.current = document.activeElement;
     setOpen(true);
     if (panelOpen) closePanel();
-  }, [panelOpen, closePanel, embedded]);
+  }, [open, panelOpen, closePanel, embedded]);
+  // Focus goes back to what opened the chat when it closes, or to the chat button if that has left the page. Noted when
+  // it opens, before the message box takes the focus.
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    const closed = wasOpen.current && !open;
+    wasOpen.current = open;
+    if (!closed || panelOpen || (document.activeElement && document.activeElement !== document.body)) return;
+    const back = opener.current instanceof HTMLElement && opener.current !== document.body && opener.current.isConnected ? opener.current : document.querySelector<HTMLElement>("[data-agent-chat-launcher]");
+    back?.focus();
+  }, [open, panelOpen]);
   const close = useCallback(() => setOpen(false), []);
   const setThread = useCallback(
     (threadId: Id<"agentThreads"> | null) =>
@@ -138,6 +150,7 @@ export function AgentChatLauncher() {
       onClick={launch}
       aria-label={unread ? `Talk to your agents, ${unread} new` : "Talk to your agents"}
       title="Talk to your agents"
+      data-agent-chat-launcher
       className="pointer-events-auto relative inline-flex size-(--app-dock-size) shrink-0 items-center justify-center ui-btn-primary rounded-full bg-[#6838ef] text-white shadow-[var(--primary-shadow,0_0_#0000)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
     >
       <Spark className="relative size-5" />
@@ -240,18 +253,8 @@ export function AgentChatPanel() {
   const agents = useQuery(api.agentChat.agents, open && role ? { companyId } : "skip");
   const context = usePageContext();
   const panel = useRef<HTMLElement>(null);
-  const opener = useRef<Element | null>(null);
   const shown = open && !!target.agent && !!role;
   useLayoutVariable("--app-panel-width", panel, shown, (element) => (element.getBoundingClientRect().width >= window.innerWidth ? 0 : element.getBoundingClientRect().width));
-  useEffect(() => {
-    if (!shown) return;
-    // Focus goes back to what opened the chat when it closes.
-    opener.current = document.activeElement;
-    const back = opener.current;
-    return () => {
-      if (back instanceof HTMLElement && back.isConnected) back.focus();
-    };
-  }, [shown]);
   if (!shown || !target.agent) return null;
   const row = agents?.find((a) => a.agent === target.agent);
   return (

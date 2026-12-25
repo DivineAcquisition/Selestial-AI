@@ -15,7 +15,7 @@ import { createRequire } from "node:module";
 
 import { ConvexHttpClient } from "convex/browser";
 
-import { assertDevelopment, BASE, CODE, expect, makePerson, passBotCheck, removePerson, reporter } from "./auth-lib.mjs";
+import { assertDevelopment, BASE, CODE, expect, makePerson, passBotCheck, removePerson, reporter, skipWelcomeVideo } from "./auth-lib.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const shots = process.argv[2] ?? null;
@@ -52,6 +52,7 @@ try {
   await assertDevelopment();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true });
   await passBotCheck(ctx);
+  await skipWelcomeVideo(ctx);
   page = await ctx.newPage();
   page.on("pageerror", (error) => errors.push(`${new URL(page.url()).pathname}: ${String(error.message).split("\n")[0]}`));
   const company = `Redesign Check ${run}`;

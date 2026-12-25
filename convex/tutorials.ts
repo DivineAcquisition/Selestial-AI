@@ -20,6 +20,7 @@ import { allow } from "./lib/rateLimit";
 import { optionalText } from "./lib/text";
 import { LIBRARY_REVIEW_DAYS, reviewDue, SETUP_SERIES, TUTORIALS, tutorialById, WRITTEN_CRITERIA, WRITTEN_MAX_AGE_DAYS, type Media, type State, type Tutorial } from "./lib/tutorials/catalog";
 import { checkGuideWords, contentRow, contentRows, dayOf, effectiveTutorial, liveWords, wordsOf } from "./lib/tutorials/content";
+import { LESSONS_FOR_REVIEW } from "./lib/tutorials/lessons";
 import { activeConfig } from "./lib/texting/case";
 import { businessSettingsOf } from "./lib/settings/business";
 import { guideWordsValidator, mediaValidator, placementValidator, stateValidator, tutorialEventValidator, TUTORIAL_EVENTS } from "./lib/tutorials/schema";
@@ -205,6 +206,8 @@ export const staffList = staffQuery({
         state: now.state,
         media: now.media,
         mediaOverridden: Boolean(row?.media),
+        /** A new video waiting for review. Staff only: `published` never reads it. */
+        lesson: LESSONS_FOR_REVIEW[tutorial.id] ?? null,
         contentVersion: tutorial.contentVersion,
         docsCheckedOn: tutorial.docsCheckedOn,
         interfaceVerifiedOn: tutorial.interfaceVerifiedOn,

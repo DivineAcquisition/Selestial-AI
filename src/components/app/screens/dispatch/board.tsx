@@ -18,7 +18,7 @@ import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
-import { arrivalLabel, DELIVERY, Filter, GROUPS, GroupBadge, RangePicker, Staffing, useRange, type JobRow } from "./shared";
+import { arrivalLabel, DELIVERY, Filter, GROUPS, GroupBadge, RangePicker, Staffing, StaffingStrip, useRange, type JobRow } from "./shared";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -52,6 +52,7 @@ function Card({ row, now, timezone, onOpen, compact, selected = false }: { row: 
   const deadline = row.hardDeadlineAt;
   const undelivered = row.offers.filter((offer) => offer.text === null || ["failed", "not_sent", "unconfirmed"].includes(offer.text.status));
   const urgent = isUrgent(row, now);
+  const uncovered = row.status === "scheduled" && row.openPlaces > row.offersOut;
   return (
     <button
       type="button"
@@ -60,6 +61,8 @@ function Card({ row, now, timezone, onOpen, compact, selected = false }: { row: 
       className={cn(
         "grid w-full gap-2 rounded-xl border bg-card px-3.5 py-3 text-left text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500",
         selected ? "border-brand-500 bg-brand-500/5" : urgent ? "border-destructive/40" : "border-border",
+        // A visit nobody has been asked to cover is found by its edge before a word is read; its words say so too.
+        uncovered && "border-l-4 border-l-destructive",
         row.status === "cancelled" && "opacity-60",
       )}
     >
@@ -201,6 +204,8 @@ export function DispatchBoardScreen() {
           ) : null}
         </div>
       ) : null}
+
+      <StaffingStrip rows={jobs} partial={paged.status !== "Exhausted"} />
 
       <RecordSplit
         openId={openId}

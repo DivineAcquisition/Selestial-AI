@@ -8,7 +8,7 @@
  * person and removes them at the end. password-policy is a JSON endpoint for the sign-up form, not a page.
  */
 import { createRequire } from "node:module";
-import { BASE, CODE, makePerson, passBotCheck, removePerson } from "./auth-lib.mjs";
+import { BASE, CODE, makePerson, passBotCheck, removePerson, skipWelcomeVideo } from "./auth-lib.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const out = process.argv[2];
 const PAGES = ["", "business", "people", "security", "notifications", "messaging", "company-messages", "agents", "ai", "recruiting", "services", "dispatch", "agreements", "billing", "connections", "integrations", "activity", "compliance", "support-access", "developers", "jobber"];
@@ -19,6 +19,7 @@ const owner = await makePerson(run, "sa", `Tidy-sa-Harbor-${run}-91`, "Sol Owner
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await passBotCheck(ctx);
+  await skipWelcomeVideo(ctx);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(`${new URL(page.url()).pathname}: ${String(e.message).split("\n")[0]}`));
