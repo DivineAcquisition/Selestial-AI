@@ -8,7 +8,8 @@ import { EarlyAccessLink } from "@/components/marketing/chrome";
 import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath, type AgentPage, type AgentPageId } from "@/lib/marketing/agent-pages";
 import { availabilityOf, DEPARTMENT_VIEWS } from "@/lib/marketing/catalog";
 import { AGENT_CARDS, FOOTER, PRIMARY_CTA } from "@/lib/marketing/content";
-import { marketingDisplayTitle, marketingLead, marketingPageGutter, marketingSectionTitle } from "@/lib/marketing/ui";
+import { marketingDisplayTitle, marketingHeroTitle, marketingLead, marketingPageGutter, marketingSectionTitle } from "@/lib/marketing/ui";
+import { TeamHouse } from "@/components/marketing/town-art";
 import { sectionLabel } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 
@@ -194,10 +195,15 @@ export function AgentsIndex() {
   return (
     <section className={cn(marketingPageGutter, "pt-10 pb-20 sm:pt-16 sm:pb-28")}>
       <div className={shell}>
-        <p className={cn(sectionLabel, "mb-3")}>The agents</p>
-        <h1 className={marketingDisplayTitle}>Agents organized the way your business already is.</h1>
-        <p className={cn(marketingLead, "mt-4")}>Each agent owns one part of the business, works within the permissions you set, and hands work to the agent that owns the next step. Open any of them to watch it work.</p>
-        <p className="mt-3 text-sm text-muted-foreground">{FOOTER.availability}</p>
+        <div className="grid items-center gap-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+          <div>
+            <p className={cn(sectionLabel, "mb-3")}>The agents</p>
+            <h1 className={marketingHeroTitle}>Agents organized the way your business already is.</h1>
+            <p className={cn(marketingLead, "mt-4")}>Each agent owns one part of the business, works within the permissions you set, and hands work to the agent that owns the next step. Open any of them to watch it work.</p>
+            <p className="mt-3 text-sm text-muted-foreground">{FOOTER.availability}</p>
+          </div>
+          <TeamHouse className="mx-auto w-full max-w-[540px]" />
+        </div>
         {DEPARTMENT_VIEWS.map((department) => (
           <div key={department.id} className="mt-14">
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">

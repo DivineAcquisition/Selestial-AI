@@ -25,6 +25,7 @@ import { EarlyAccessLink, outlineCta } from "@/components/marketing/chrome";
 import { ControlWays, PermissionExamples } from "@/components/marketing/control";
 import { Disclosure, HashReveal } from "@/components/marketing/disclosure";
 import { EveningSky } from "@/components/marketing/evening-sky";
+import { ArrivalArt, DoorstepArt, PhoneArt } from "@/components/marketing/town-art";
 import { HeroJob, Stars } from "@/components/marketing/home-screen";
 import { RunTrace } from "@/components/app/run-trace";
 import { Questions, SetupSection } from "@/components/marketing/sections";
@@ -191,6 +192,7 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
         id={DEMO.id}
         title={DEMO.headline}
         className="glass-band"
+        aside={<PhoneArt className="mx-auto mt-2 w-full max-w-[300px] shrink-0 lg:mx-0 lg:w-[340px] lg:max-w-none" />}
         lead={
           <>
             <p>{DEMO.lead}</p>
@@ -203,7 +205,7 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
       </Chapter>
 
       {/* 2b. What do my customers and cleaners see? The same work, on their phones. */}
-      <Chapter id={SEEN.id} title={SEEN.headline} lead={<p>{SEEN.lead}</p>}>
+      <Chapter id={SEEN.id} title={SEEN.headline} lead={<p>{SEEN.lead}</p>} aside={<ArrivalArt className="mx-auto mt-2 w-full max-w-[330px] shrink-0 lg:mx-0 lg:w-[410px] lg:max-w-none" />}>
         <TheirScreens />
       </Chapter>
 
@@ -344,9 +346,12 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
 
       <section id={FAQ.id} aria-labelledby="faq-title" className={cn(homeGutter, homeChapter)}>
         <div className={cn(homeShell, "grid gap-8 lg:grid-cols-12 lg:gap-12")}>
-          <h2 id="faq-title" className={cn(homeTitle, "lg:col-span-5")}>
-            {FAQ.headline}
-          </h2>
+          <div className="lg:col-span-5">
+            <h2 id="faq-title" className={homeTitle}>
+              {FAQ.headline}
+            </h2>
+            <DoorstepArt className="mt-10 w-full max-w-[400px] max-lg:hidden" />
+          </div>
           {/* The shared FAQ list keeps its look on /pricing; here each question is a full 44px tap target. */}
           <div className="lg:col-span-7 [&_summary]:min-h-11">
             <Questions items={FAQ.items} />

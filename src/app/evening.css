@@ -87,6 +87,100 @@
     opacity: 0.25;
   }
 }
+/* The town through the rest of the site (src/components/marketing/town-art.tsx). Slow, small and never on the words. */
+@media (prefers-reduced-motion: no-preference) {
+  .town-van {
+    animation: town-drive 34s linear infinite;
+  }
+  .town-wheel {
+    animation: town-roll 0.9s linear infinite;
+  }
+  .town-buzz {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: town-buzz 5s ease-in-out infinite;
+  }
+  .town-ring {
+    animation: town-ring 5s ease-out infinite;
+  }
+  .town-wave {
+    transform-box: fill-box;
+    transform-origin: 0% 100%;
+    animation: town-wave 6s ease-in-out infinite;
+  }
+  .town-letter {
+    animation: town-letter 6s cubic-bezier(0.34, 1.4, 0.64, 1) infinite;
+  }
+  .town-talk {
+    animation: town-ring 6s ease-in-out infinite;
+  }
+}
+@keyframes town-drive {
+  from {
+    transform: translateX(-720px);
+  }
+  to {
+    transform: translateX(920px);
+  }
+}
+@keyframes town-roll {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes town-buzz {
+  0%,
+  14%,
+  100% {
+    transform: rotate(0);
+  }
+  2%,
+  6%,
+  10% {
+    transform: rotate(-1.6deg);
+  }
+  4%,
+  8%,
+  12% {
+    transform: rotate(1.6deg);
+  }
+}
+@keyframes town-ring {
+  0%,
+  20% {
+    opacity: 1;
+  }
+  45%,
+  90% {
+    opacity: 0.25;
+  }
+}
+@keyframes town-wave {
+  0%,
+  24%,
+  100% {
+    transform: rotate(0);
+  }
+  6%,
+  18% {
+    transform: rotate(-16deg);
+  }
+  12% {
+    transform: rotate(8deg);
+  }
+}
+@keyframes town-letter {
+  0%,
+  40%,
+  100% {
+    transform: translateY(0);
+  }
+  12%,
+  28% {
+    transform: translateY(-7px);
+  }
+}
+
 @keyframes evening-shine {
   to {
     transform: translateX(100%);

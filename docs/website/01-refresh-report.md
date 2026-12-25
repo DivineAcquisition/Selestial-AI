@@ -11,6 +11,10 @@ table. Near white in the brand's violets, at the Owner's request. Drawn for the 
 motion and without JavaScript. Words and times are `HERO` and `HERO_JOB` in `content.ts`, and match the walkthrough and
 the phone screens below. The first item under "Page order" and the hero notes under "Premium pass" describe earlier heroes.
 
+The same town runs through the site (`town-art.tsx`): the street and a passing van in the footer of every public page, a
+cutaway house with a room per agent on `/agents` (read from the billing catalog), a phone, an arriving cleaner, a key
+rack and a doorstep on the homepage, and a kitchen table on `/book-a-call`. Decorative, and still under reduced motion.
+
 ## Page order (home)
 
 1. Hero: "Run your cleaning business without carrying every role yourself." Primary CTA "Find the right
