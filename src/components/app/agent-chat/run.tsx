@@ -200,6 +200,7 @@ export function nowDoing(run: RunView): string {
   run.steps.forEach((step, index) => {
     if (step.kind === "model") lastTurn = index;
   });
+  if (run.live) return "Writing the answer";
   if (lastTurn < 0) return "Getting started";
   const asked = run.steps[lastTurn].asked ?? [];
   const back = run.steps.slice(lastTurn + 1).filter((step) => step.kind === "tool").length;
@@ -274,6 +275,13 @@ export function RunBlock({ run, hideResults, compactWork }: { run: RunView; hide
         <InlineApproval key={approval.id} approval={approval} />
       ))}
       {answer ? <Markdown source={answer} className="text-[15px] leading-relaxed" /> : null}
+      {/* The answer as it is being written. Screen readers hear the status line above, not every word. */}
+      {active && !answer && run.live ? (
+        <div aria-hidden="true" className="text-[15px] leading-relaxed">
+          <Markdown source={run.live} className="text-[15px] leading-relaxed" />
+          <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 rounded-sm bg-brand-400/70 motion-safe:animate-pulse" />
+        </div>
+      ) : null}
       {run.status === "waiting_approval" && !answer ? <p className="text-sm text-muted-foreground">Waiting for your approval above. I&apos;ll carry on once you decide.</p> : null}
       {(run.status === "failed" || run.status === "stopped") && run.error ? (
         <p className="flex items-start gap-2 rounded-xl border border-border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">

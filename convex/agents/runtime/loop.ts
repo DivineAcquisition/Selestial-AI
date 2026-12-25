@@ -220,6 +220,8 @@ export const begin = internalMutation({
     const business = await agentContext(ctx, run.companyId, run.agent, now);
     return {
       reserve,
+      // Someone is watching this run in a chat: the model's words are shown as they are written.
+      live: run.requestedBy !== undefined,
       model: run.route?.model ?? null,
       agent: run.agent,
       companyId: run.companyId,
@@ -285,6 +287,8 @@ export const recordTurn = internalMutation({
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
     if (!run) return;
+    // The turn's words are now a step; what was shown while they were written is not kept.
+    if (run.live) await ctx.db.patch(run._id, { live: undefined });
     await noteOutcome(ctx, MODEL_BREAKER, { ok: true }, Date.now());
     await recordRuntimeUsage(ctx, run, args);
     const index = run.steps;
@@ -359,12 +363,23 @@ export const recordFailure = internalMutation({
 });
 
 /** Saves the conversation and either goes on, waits for approvals, or ends. */
+/** The words the model has written so far in this turn, while the run is still running. Late or repeated writes change nothing. */
+export const writeLive = internalMutation({
+  args: { runId: v.id("agentRuns"), text: v.string() },
+  handler: async (ctx, args): Promise<null> => {
+    const run = await ctx.db.get(args.runId);
+    if (!run || run.status !== "running") return null;
+    await ctx.db.patch(run._id, { live: { text: redact(args.text.slice(-LIVE_CHARS)), at: Date.now() } });
+    return null;
+  },
+});
+
 export const settleTurn = internalMutation({
   args: { runId: v.id("agentRuns"), transcript: v.string(), end: v.optional(v.object({ status: v.union(v.literal("done"), v.literal("failed"), v.literal("stopped")), words: v.string(), reason: v.optional(literals(END_REASONS)) })) },
   handler: async (ctx, args): Promise<"continue" | "waiting" | "ended"> => {
     const run = await ctx.db.get(args.runId);
     if (!run || run.status !== "running") return "ended";
-    await ctx.db.patch(run._id, { transcript: args.transcript });
+    await ctx.db.patch(run._id, { transcript: args.transcript, ...(run.live ? { live: undefined } : {}) });
     if (args.end) {
       // A message that arrived while the model wrote its answer is answered too, before the run ends.
       if (args.end.status === "done" && run.inbox?.length) return "continue";
@@ -422,9 +437,12 @@ export const run = internalAction({
       if (!gate.ok) return;
       if (gate.inbox.length) messages.push({ role: "user", text: `Since your last step:\n${gate.inbox.join("\n\n")}` });
       let reply;
+      const live = started.live ? liveWriter(ctx, args.runId) : null;
       try {
-        reply = await provider.chat({ system, messages: await withImages(ctx, messages, pictures), tools, maxTokens: MAX_TOKENS });
+        reply = await provider.chat({ system, messages: await withImages(ctx, messages, pictures), tools, maxTokens: MAX_TOKENS, ...(live ? { onText: live.add } : {}) });
+        await live?.settled();
       } catch (error) {
+        await live?.settled();
         const words = error instanceof ProviderError ? error.message : "The model could not be reached.";
         await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "failed", words, reason: "provider" } });
         return;
@@ -471,6 +489,41 @@ export const run = internalAction({
     }
   },
 });
+
+/** How much of the turn's words a chat is shown while they are written: the newest part. */
+const LIVE_CHARS = 8000;
+/** At most this often, the words written so far are saved for the chat. */
+const LIVE_EVERY_MS = 300;
+
+/**
+ * Collects the model's words as they arrive and saves them on the run at a steady pace, one write at a time, so a chat
+ * shows the answer being written instead of nothing until the whole turn is done. `settled` waits for the last write.
+ */
+export function liveWriter(ctx: Pick<ActionCtx, "runMutation">, runId: Id<"agentRuns">) {
+  let text = "";
+  let saved = "";
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let writing: Promise<unknown> = Promise.resolve();
+  const flush = () => {
+    timer = null;
+    if (text === saved) return;
+    saved = text;
+    const words = text;
+    // A lost write only delays what the chat shows; it never stops the run.
+    writing = writing.then(() => ctx.runMutation(internal.agents.runtime.loop.writeLive, { runId, text: words })).catch(() => undefined);
+  };
+  return {
+    add(delta: string) {
+      text += delta;
+      if (!timer) timer = setTimeout(flush, LIVE_EVERY_MS);
+    },
+    async settled() {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      await writing;
+    },
+  };
+}
 
 /** Late to start: its worker is gone. */
 const QUEUED_LATE_MS = 10 * 60_000;

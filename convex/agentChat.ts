@@ -220,6 +220,8 @@ async function runView(ctx: QueryCtx, companyId: Id<"companies">, runId: Id<"age
     trigger: run.trigger.kind,
     result: run.result ?? null,
     error: run.error ?? null,
+    // The words the model is writing now, while it writes them (agents/runtime/loop.ts writeLive).
+    live: run.status === "running" ? (run.live?.text ?? null) : null,
     startedAt: run.startedAt ?? run.createdAt,
     finishedAt: run.finishedAt ?? null,
     steps,

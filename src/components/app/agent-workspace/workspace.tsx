@@ -204,7 +204,8 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
         ask,
         resting: !id && !records,
         hideResults: kind === "results" ? latestRun?.id : undefined,
-        hideWork: kind === "execution" && !closed ? latestRun?.id : undefined,
+        // The conversation keeps the step list unless the preview beside it is actually showing those steps.
+        hideWork: kind === "execution" && !closed && (records || !!reference || !!estimate || items.length > 0 || preparing) ? latestRun?.id : undefined,
         offline: !online,
         seed,
         drafts,
