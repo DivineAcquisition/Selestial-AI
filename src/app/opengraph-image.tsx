@@ -23,7 +23,7 @@ export default async function Image() {
         <img src={src} width={293} height={96} alt="" />
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <div style={{ display: "flex", fontSize: 64, fontWeight: 700, lineHeight: 1.05, letterSpacing: -2, color: "#0f0b1e", maxWidth: 1000 }}>{TAGLINE}</div>
-          <div style={{ display: "flex", fontSize: 30, lineHeight: 1.3, color: "#5f5b6b", maxWidth: 1000 }}>{HERO.headline.join(" ")}</div>
+          <div style={{ display: "flex", fontSize: 30, lineHeight: 1.3, color: "#5f5b6b", maxWidth: 1000 }}>{HERO.supporting}</div>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
           {ALL_AGENTS.map((id) => (

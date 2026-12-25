@@ -82,8 +82,8 @@ describe("calls to action", () => {
   });
 
   it("name the audience and tell a booked call apart from the interactive demo", () => {
-    expect(HERO.headline).toEqual(["Your cleaner calls out at 6 PM.", "You finish dinner."]);
-    expect(HERO.supporting).toBe("Selestial is an AI office team for cleaning companies. It replies to new leads, follows up on quotes and texts available cleaners when someone calls out.");
+    expect(HERO.headline).toEqual(["Grow your cleaning company.", "Your AI team runs the office."]);
+    expect(HERO.supporting).toBe("Selestial replies to new leads, follows up on quotes and texts available cleaners when someone calls out.");
     expect(HERO.control).toBe("You set the prices and decide what needs your approval.");
     expect(HERO.primaryCta).toBe("Book a call");
     expect(HERO.primaryNote).toBe("Bring a real job or quote.");

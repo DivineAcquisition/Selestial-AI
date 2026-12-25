@@ -5,7 +5,7 @@ leverage through AI agents that carry work forward within the standards they set
 
 ## The hero since December 25, 2026
 
-One evening on one street, in place of the claim-and-card layout: "Your cleaner calls out at 6 PM. You finish dinner."
+"Grow your cleaning company. Your AI team runs the office." over one evening on one street, which shows the claim.
 Jo's text goes up to Dispatch, Dispatch asks Priya, she accepts, and the owner's email arrives while dinner is on the
 table. Near white in the brand's violets, at the Owner's request. Drawn for the page (`evening-street.tsx`), played once by `src/app/evening.css`, complete and still under reduced
 motion and without JavaScript. Words and times are `HERO` and `HERO_JOB` in `content.ts`, and match the walkthrough and

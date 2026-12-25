@@ -11,7 +11,7 @@ import { ALL_AGENTS, BONUS_AGENTS, INCLUDED_AGENTS, PLAN_FACTS, agentDisplayName
 export const TAGLINE = "AI office team for cleaning companies.";
 
 export const SITE_DESCRIPTION =
-  "Selestial is an AI office team for cleaning companies. It replies to new leads, follows up on quotes and texts available cleaners when someone calls out. You set the prices and decide what needs your approval.";
+  "Selestial replies to new leads, follows up on quotes and texts available cleaners when someone calls out. You set the prices and decide what needs your approval.";
 
 /** Where "Book a call" lives. Every primary call to action goes here. */
 export const BOOK_CALL_PATH = "/book-a-call";
@@ -67,9 +67,9 @@ const numberWord = (count: number) => ["zero", "one", "two", "three", "four", "f
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const HERO = {
-  /** Two beats on two lines: what happens, and what it costs the owner's evening. */
-  headline: ["Your cleaner calls out at 6 PM.", "You finish dinner."],
-  supporting: "Selestial is an AI office team for cleaning companies. It replies to new leads, follows up on quotes and texts available cleaners when someone calls out.",
+  /** Two beats on two lines: what the owner wants, and what Selestial is. */
+  headline: ["Grow your cleaning company.", "Your AI team runs the office."],
+  supporting: "Selestial replies to new leads, follows up on quotes and texts available cleaners when someone calls out.",
   control: "You set the prices and decide what needs your approval.",
   primaryCta: PRIMARY_CTA.short,
   primaryNote: "Bring a real job or quote.",
