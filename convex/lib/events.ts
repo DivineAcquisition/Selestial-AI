@@ -36,6 +36,12 @@ const OBJECTIVE_EVENTS: Record<string, string> = {
   "job.completion_reported": "quality.review_coverage",
   "quality_review.created": "quality.review_coverage",
   "quality_review.updated": "quality.review_coverage",
+  // Net recurring revenue moves with every plan change, so the result updates now rather than at the sweep.
+  "recurring_plan.created": "sales.net_recurring",
+  "recurring_plan.changed": "sales.net_recurring",
+  "recurring_plan.paused": "sales.net_recurring",
+  "recurring_plan.resumed": "sales.net_recurring",
+  "recurring_plan.ended": "sales.net_recurring",
 };
 export async function recordEvent(
   ctx: MutationCtx,

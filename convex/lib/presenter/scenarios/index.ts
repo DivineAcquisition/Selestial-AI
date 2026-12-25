@@ -8,12 +8,14 @@ import type { ScenarioId } from "../schema";
 import { careScenario } from "./care";
 import { dispatchScenario } from "./dispatch";
 import { marketingScenario } from "./marketing";
+import { prospectorScenario } from "./prospector";
 import { qualityScenario } from "./quality";
 import { recruiterScenario } from "./recruiter";
 import { retentionScenario } from "./retention";
 import { salesScenario } from "./sales";
+import { teamScenario } from "./team";
 
-export const SCENARIO_LIST: readonly Scenario[] = [salesScenario, recruiterScenario, dispatchScenario, careScenario, qualityScenario, retentionScenario, marketingScenario].filter((row): row is Scenario => row !== null);
+export const SCENARIO_LIST: readonly Scenario[] = [salesScenario, recruiterScenario, dispatchScenario, careScenario, qualityScenario, retentionScenario, marketingScenario, prospectorScenario, teamScenario].filter((row): row is Scenario => row !== null);
 
 export function scenarioById(id: ScenarioId): Scenario {
   const found = SCENARIO_LIST.find((row) => row.id === id);

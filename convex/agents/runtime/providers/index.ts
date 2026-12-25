@@ -2,6 +2,7 @@
 import { anthropicWithStandIn } from "../../../lib/ai/claude";
 import { agentProviderName, anthropicKey, isOpenRouterKey, nativeClaudeId, openRouterKey } from "../../../lib/ai/claudeRoute";
 import { knownModel, REGISTRY } from "../../../lib/ai/registry";
+import { preparedResponsesOnly } from "../../../lib/presenter/identity";
 import type { LLMProvider } from "../provider";
 import { anthropicProvider } from "./anthropic";
 import { mockProvider } from "./mock";
@@ -25,7 +26,8 @@ function anthropicEntryFor(model: string) {
 }
 
 export function agentProvider(env: Record<string, string | undefined> = process.env): ProviderChoice {
-  const name = agentProviderName(env);
+  // The presenter demo and a sandbox without live AI use the stand-in model, as every other agent path there does.
+  const name = preparedResponsesOnly() ? "mock" : agentProviderName(env);
   if (name === "off") return { ok: false, why: "The agent runtime's model is switched off on this deployment." };
   if (name === "mock") return { ok: true, provider: mockProvider() };
   const entry = REGISTRY.chat.primary;

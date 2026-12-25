@@ -21,6 +21,8 @@ import { RETENTION_TOOLS } from "../tools/retention";
 import { SALES_TOOLS } from "../tools/sales";
 import { SHARED_TOOLS } from "../tools/shared";
 import { WORKSPACE_TOOLS } from "../tools/workspace";
+import { SUBMIT_SECTION } from "../../lib/objectives/research";
+import { READ_RESEARCH, researchTool } from "../../lib/research/tools";
 import { jsonSchema } from "../../lib/chat/fields";
 import type { LLMTool } from "./provider";
 import type { AgentTool } from "./tool";
@@ -62,8 +64,9 @@ export const AGENT_TOOLS: Record<Agent, AgentTool[]> = {
   "customer-care": [...CARE_TOOLS, ...configurationToolsFor("customer-care"), appActionTool("customer-care")],
   retention: [...RETENTION_TOOLS, appActionTool("retention")],
   quality: [...QUALITY_TOOLS, appActionTool("quality")],
-  marketing: [...MARKETING_TOOLS, appActionTool("marketing")],
-  prospector: [...PROSPECTOR_TOOLS, appActionTool("prospector")],
+  // Public research with Grok (lib/research/tools.ts): Prospector and Marketing first, under their own research permission.
+  marketing: [...MARKETING_TOOLS, researchTool("marketing"), appActionTool("marketing")],
+  prospector: [...PROSPECTOR_TOOLS, researchTool("prospector"), appActionTool("prospector")],
 };
 
 /** Tools a test adds for one agent. Nothing outside a test calls this, and no Convex function exposes it. */
@@ -75,7 +78,8 @@ export function setTestTools(agent: Agent, tools: AgentTool[] | null): void {
 }
 
 function ownTools(agent: Agent): AgentTool[] {
-  return [...(testTools.get(agent) ?? []), ...AGENT_TOOLS[agent], ...SHARED_TOOLS, ...WORKSPACE_TOOLS, ...MEMORY_TOOLS];
+  // submit_assessment_section: any agent working on an assessment objective hands in its section (lib/objectives/research.ts).
+  return [...(testTools.get(agent) ?? []), ...AGENT_TOOLS[agent], ...SHARED_TOOLS, ...WORKSPACE_TOOLS, ...MEMORY_TOOLS, SUBMIT_SECTION, READ_RESEARCH];
 }
 
 /**

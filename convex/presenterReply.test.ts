@@ -61,6 +61,7 @@ describe("the scene library", () => {
     await resetAs(t);
     const session = await t.withIdentity(presenter).query(api.presenter.session, {});
     expect(session.scenarios.every((row) => row.scene.minutes > 0)).toBe(true);
-    expect(session.stories.find((row) => !row.available)).toBeDefined();
+    // A story is offered exactly when it chains scenes that exist; one with none says "Not available".
+    expect(session.stories.every((row) => row.available === row.chain.length > 0)).toBe(true);
   });
 });

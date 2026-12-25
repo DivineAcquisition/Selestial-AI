@@ -72,14 +72,18 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/controls.test.ts",
     "convex/intelligence/improvement.test.ts",
     "convex/intelligence/intelligence.test.ts",
+    "convex/objectivesCompose.test.ts",
     "convex/workflowsRuntimeOwnership.test.ts"
   ],
   "sales.discount_in_band": [
     "convex/authority.test.ts",
     "convex/controls.test.ts",
+    "convex/objectivesCompose.test.ts",
     "convex/objectivesRevenue.test.ts"
   ],
-  "sales.draft_ad_campaign": [],
+  "sales.draft_ad_campaign": [
+    "convex/lib/controls/resolve.test.ts"
+  ],
   "sales.confirm_booking": [],
   "sales.jobber_quote_follow_up": [
     "convex/jobberActions.test.ts",
@@ -99,6 +103,7 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/workflowRunsAgents.test.ts"
   ],
   "retention.offer_recurring_plan": [
+    "convex/objectivesCompose.test.ts",
     "convex/objectivesTeam.test.ts",
     "convex/retentionAgent.test.ts"
   ],
@@ -218,14 +223,14 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/marketingBoundaries.test.ts"
   ],
   "marketing.read_results": [
-    "convex/marketingBoundaries.test.ts"
+    "convex/marketingBoundaries.test.ts",
+    "convex/objectivesCompose.test.ts"
   ],
   "marketing.review_results": [
     "convex/marketingBoundaries.test.ts",
     "convex/marketingLearning.test.ts"
   ],
   "marketing.gather_research": [
-    "convex/lib/controls/enforced.test.ts",
     "convex/marketingBoundaries.test.ts"
   ],
   "marketing.hand_off": [
@@ -236,18 +241,28 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/marketingExecution.test.ts"
   ],
   "marketing.publish_post": [
+    "convex/lib/controls/resolve.test.ts",
     "convex/marketingBoundaries.test.ts",
-    "convex/marketingExecution.test.ts"
+    "convex/marketingExecution.test.ts",
+    "convex/objectivesAcquire.test.ts",
+    "convex/objectivesCompose.test.ts",
+    "convex/objectivesOrder.test.ts"
   ],
   "marketing.create_paused_campaign": [
+    "convex/lib/controls/resolve.test.ts",
     "convex/marketingBoundaries.test.ts",
-    "convex/marketingExecution.test.ts"
+    "convex/marketingExecution.test.ts",
+    "convex/objectivesAcquire.test.ts",
+    "convex/objectivesCompose.test.ts",
+    "convex/objectivesOrder.test.ts"
   ],
   "marketing.pause_paid_campaign": [
+    "convex/lib/controls/resolve.test.ts",
     "convex/marketingBoundaries.test.ts",
     "convex/marketingExecution.test.ts"
   ],
   "marketing.activate_paid_campaign": [
+    "convex/lib/controls/resolve.test.ts",
     "convex/marketingBoundaries.test.ts",
     "convex/marketingExecution.test.ts"
   ],
@@ -259,11 +274,16 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/marketingBoundaries.test.ts",
     "convex/marketingExecution.test.ts"
   ],
-  "prospector.research_accounts": [],
+  "prospector.research_accounts": [
+    "convex/lib/controls/resolve.test.ts",
+    "convex/objectivesCompose.test.ts"
+  ],
   "prospector.find_contacts": [],
   "prospector.send_outreach": [
+    "convex/lib/controls/resolve.test.ts",
     "convex/prospector.test.ts",
     "convex/prospectorCampaigns.test.ts",
+    "convex/providerReadiness.test.ts",
     "convex/reviewProspectorSending.test.ts"
   ],
   "prospector.send_follow_up": [
@@ -277,7 +297,9 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   ],
   "recruiter.app_action": [],
   "sales.app_action": [],
-  "dispatch.app_action": [],
+  "dispatch.app_action": [
+    "convex/standingGrants.test.ts"
+  ],
   "customer-care.app_action": [],
   "retention.app_action": [],
   "quality.app_action": [],
