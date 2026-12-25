@@ -13,7 +13,8 @@ the phone screens below. The first item under "Page order" and the hero notes un
 
 The same town runs through the site (`town-art.tsx`): the street and a passing van in the footer of every public page, a
 cutaway house with a room per agent on `/agents` (read from the billing catalog), a phone, an arriving cleaner, a key
-rack and a doorstep on the homepage, and a kitchen table on `/book-a-call`. Decorative, and still under reduced motion.
+rack, a doorstep and the closing washing line on the homepage, a kitchen table on `/book-a-call`, and a stretch of the
+street beside the sign-in form. The homepage and sign-in have no dark sections. Decorative, and still under reduced motion.
 
 ## Page order (home)
 

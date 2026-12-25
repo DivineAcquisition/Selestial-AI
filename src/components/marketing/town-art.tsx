@@ -113,11 +113,11 @@ function Home({ x, w, h, roof, lit }: { x: number; w: number; h: number; roof: s
   );
 }
 
-/** The footer: the whole street, with the van on its way through. */
-export function FooterTown({ className }: { className?: string }) {
+/** The street, with the van on its way through: whole in the footer, a stretch of it beside the sign-in form. */
+export function FooterTown({ className, stretch = false }: { className?: string; stretch?: boolean }) {
   return (
     <div aria-hidden className={cn("pointer-events-none relative overflow-hidden", className)}>
-      <Scene viewBox="0 0 1440 210" className="relative left-1/2 h-auto w-[1440px] max-w-none -translate-x-1/2 min-[1440px]:w-full">
+      <Scene viewBox={stretch ? "250 10 580 200" : "0 0 1440 210"} className={stretch ? "h-auto w-full" : "relative left-1/2 h-auto w-[1440px] max-w-none -translate-x-1/2 min-[1440px]:w-full"}>
         <path d="M0 122c200-46 380-10 560-34s320 16 480-10 270 0 400 18v114H0Z" fill="#e9e1fe" opacity=".75" />
         <Tree x={36} y={170} s={0.9} />
         <Home x={78} w={128} h={72} roof={C.roof} />
@@ -148,6 +148,80 @@ export function FooterTown({ className }: { className?: string }) {
         </g>
       </Scene>
     </div>
+  );
+}
+
+/** Jobs an owner could hand off, each beside the agent that takes it (TEAM.tasks says how). */
+const PEGGED = [
+  { agent: "retention", lines: ["Win back", "a regular"] },
+  { agent: "sales", lines: ["Follow up", "on a quote"] },
+  { agent: "dispatch", lines: ["Cover a", "call-out"] },
+  { agent: "recruiter", lines: ["Screen", "applicants"] },
+  { agent: "customer-care", lines: ["Move a", "Friday clean"] },
+] as const;
+
+/** The line sags between its poles; anything pegged to it hangs from here. */
+const lineAt = (x: number) => {
+  const t = (x - 40) / 1120;
+  return 34 + 4 * 46 * t * (1 - t);
+};
+
+/** The line's own slope there, so whatever hangs from two pegs sits square to it. */
+const tiltAt = (x: number) => `rotate(${((Math.atan((184 / 1120) * (1 - (2 * (x - 40)) / 1120)) * 180) / Math.PI).toFixed(2)} ${x} ${lineAt(x).toFixed(2)})`;
+
+function Peg({ x, y }: { x: number; y: number }) {
+  return <rect x={x - 3.5} y={y - 9} width="7" height="20" rx="2.5" fill={C.brand} />;
+}
+
+/** The closing question: a washing line with the week's jobs on it, waiting to be taken down. A phone shows the middle. */
+export function WashingLineArt({ className, narrow = false }: { className?: string; narrow?: boolean }) {
+  const id = useId().replace(/:/g, "");
+  return (
+    <Scene viewBox={narrow ? "296 40 608 210" : "0 0 1200 262"} className={className} visible={!narrow}>
+      <g stroke={C.mid} strokeLinecap="round">
+        <path d="M40 22v236M1160 22v236" strokeWidth="9" />
+        <path d="M16 34h48M1136 34h48" strokeWidth="7" />
+      </g>
+      <path d="M40 34Q600 126 1160 34" fill="none" stroke={C.roof} strokeWidth="3" />
+      {/* The day's cloths, between the jobs. */}
+      {[285, 495, 705, 915].map((x, index) => {
+        const y = lineAt(x);
+        return (
+          <g key={x} transform={tiltAt(x)}>
+            <g className="town-sway" style={{ animationDelay: `${index * -1.3}s` }}>
+              <path d={`M${x - 24} ${y}h48l2 62c-8 6-16-4-26 1s-18 5-26-1Z`} fill={index % 2 ? C.soft : C.mid} />
+              <path d={`M${x - 24} ${y + 46}h49l1 7h-51Z`} fill="#fff" opacity=".7" />
+              <Peg x={x - 17} y={y} />
+              <Peg x={x + 17} y={y} />
+            </g>
+          </g>
+        );
+      })}
+      {PEGGED.map((job, index) => {
+        const x = 180 + index * 210;
+        const y = lineAt(x);
+        return (
+          <g key={job.agent} transform={tiltAt(x)}>
+            <g className="town-sway" style={{ animationDelay: `${index * -0.9}s` }}>
+              <rect x={x - 72} y={y + 5} width="144" height="132" rx="12" fill={C.brand} opacity=".1" />
+              <rect x={x - 72} y={y} width="144" height="132" rx="12" fill={C.wall} stroke={C.edge} strokeWidth="2" />
+              <clipPath id={`${id}-${index}`}>
+                <circle cx={x} cy={y + 41} r="23" />
+              </clipPath>
+              <image href={agentPortrait(job.agent)} x={x - 23} y={y + 18} width="46" height="46" clipPath={`url(#${id}-${index})`} />
+              <text x={x} y={y + 89} textAnchor="middle" fontSize="18" fontWeight="600" letterSpacing="-.3" fill={C.plum}>
+                <tspan x={x}>{job.lines[0]}</tspan>
+                <tspan x={x} dy="22">
+                  {job.lines[1]}
+                </tspan>
+              </text>
+              <Peg x={x - 46} y={y} />
+              <Peg x={x + 46} y={y} />
+            </g>
+          </g>
+        );
+      })}
+    </Scene>
   );
 }
 

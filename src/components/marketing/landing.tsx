@@ -18,14 +18,14 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { AURA_DARK, Star } from "@/components/app/billing/paywall-art";
+import { Star } from "@/components/app/billing/paywall-art";
 import { IntegrationMark } from "@/components/app/integration-mark";
 import { ArrowRight } from "@/components/icons";
 import { EarlyAccessLink, outlineCta } from "@/components/marketing/chrome";
 import { ControlWays, PermissionExamples } from "@/components/marketing/control";
 import { Disclosure, HashReveal } from "@/components/marketing/disclosure";
 import { EveningSky } from "@/components/marketing/evening-sky";
-import { ArrivalArt, DoorstepArt, PhoneArt } from "@/components/marketing/town-art";
+import { ArrivalArt, DoorstepArt, PhoneArt, WashingLineArt } from "@/components/marketing/town-art";
 import { HeroJob, Stars } from "@/components/marketing/home-screen";
 import { RunTrace } from "@/components/app/run-trace";
 import { Questions, SetupSection } from "@/components/marketing/sections";
@@ -359,25 +359,22 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
         </div>
       </section>
 
-      {/* The page's one dark section, ending the story: Deep Plum aura, stars kept clear of the words and the button. */}
-      <section id={FINAL_CTA.id} aria-labelledby="final-title" className={cn(homeGutter, "relative isolate scroll-mt-24 overflow-hidden bg-[#06051A] py-20 sm:py-28")}>
-        <div aria-hidden className="pointer-events-none absolute -inset-[15%] -z-10 blur-[40px]" style={{ background: AURA_DARK }} />
-        <Star className="top-[16%] left-[6%] size-6 text-white/90 drop-shadow-[0_0_14px_rgba(255,255,255,0.8)] max-sm:hidden" />
-        <Star className="top-[22%] right-[7%] size-8 text-white drop-shadow-[0_0_18px_rgba(255,255,255,0.8)] max-sm:top-[8%]" />
-        <Star className="bottom-[14%] left-[10%] size-2.5 text-white/70" />
-        <Star className="right-[12%] bottom-[10%] size-3 text-white/75" />
-        <div className={cn(homeShell, "max-w-3xl text-center")}>
-          <h2 id="final-title" className={cn(homeTitle, "mx-auto text-white")}>
+      {/* The invitation, under a washing line of jobs to hand off. The footer's street picks up where it ends. */}
+      <section id={FINAL_CTA.id} aria-labelledby="final-title" className={cn(homeGutter, "scroll-mt-24 overflow-hidden border-t border-border bg-[linear-gradient(180deg,#f3eefe_0%,#fbfaff_70%,#ffffff_100%)] pt-12 pb-20 sm:pt-16 sm:pb-24")}>
+        <WashingLineArt className="mx-auto w-full max-w-[1100px] max-md:hidden" />
+        <WashingLineArt narrow className="-mx-5 w-[calc(100%+2.5rem)] max-w-none sm:-mx-8 sm:w-[calc(100%+4rem)] md:hidden" />
+        <div className={cn(homeShell, "mt-10 max-w-3xl text-center")}>
+          <h2 id="final-title" className={cn(homeTitle, "mx-auto")}>
             {FINAL_CTA.headline}
           </h2>
           {FINAL_CTA.paragraphs.map((paragraph) => (
-            <p key={paragraph} className="mx-auto mt-5 max-w-[52ch] text-base leading-relaxed text-[#d6d0e8] sm:text-[17px]">
+            <p key={paragraph} className="mx-auto mt-5 max-w-[52ch] text-base leading-relaxed text-[#4d4862] sm:text-[17px]">
               {paragraph}
             </p>
           ))}
           <div className="mt-9 flex flex-col items-center gap-3">
             <EarlyAccessLink position="final">{FINAL_CTA.cta}</EarlyAccessLink>
-            <p className="text-sm text-[#b9b0d4]">{FINAL_CTA.note}</p>
+            <p className="text-sm text-muted-foreground">{FINAL_CTA.note}</p>
           </div>
         </div>
       </section>
