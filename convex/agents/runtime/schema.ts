@@ -45,6 +45,11 @@ export const agentRuntimeTables = {
     companyId: v.id("companies"),
     agent: agentValidator,
     trigger: triggerValidator,
+    /**
+     * What the model is writing in the turn under way, for a chat to show as it is written (loop.ts writeLive). Redacted
+     * like a step's words, cleared when the turn is recorded or the run ends. Never a record of what was said.
+     */
+    live: v.optional(v.object({ text: v.string(), at: v.number() })),
     /** The record this run works on ("applications:<id>"). One active run per agent and entity. */
     entityKey: v.string(),
     /** Names the event that started it, so the same event never starts two runs. */
