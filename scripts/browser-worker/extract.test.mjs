@@ -5,8 +5,10 @@
  *  - a page with misleading instructions: read as data, no form sent, no request off the allowed origin;
  *  - a tampered or expired claim never opens a browser; the session is destroyed every time.
  */
+import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 
+import { chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { jobFor, record, signClaim } from "../../convex/lib/browser/job";
@@ -40,8 +42,12 @@ let server;
 let base;
 
 beforeAll(async () => {
-  // This container's browser build (the pinned Playwright's own isn't installed here).
-  if (!process.env.BROWSER_EXECUTABLE && (await import("node:fs")).existsSync("/opt/pw-browsers/chromium")) process.env.BROWSER_EXECUTABLE = "/opt/pw-browsers/chromium";
+  // Where Playwright's own browser isn't installed, one that is: the cloud container's build, or the Chrome that GitHub's
+  // runners come with (CI's test shards don't download Playwright's; only the interaction job does).
+  if (!process.env.BROWSER_EXECUTABLE && !existsSync(chromium.executablePath())) {
+    const installed = ["/opt/pw-browsers/chromium", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((path) => existsSync(path));
+    if (installed) process.env.BROWSER_EXECUTABLE = installed;
+  }
   server = createServer((req, res) => {
     seen.push(`${req.method} ${req.url}`);
     if (req.url === "/redirect") {
