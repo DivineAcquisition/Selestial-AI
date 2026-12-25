@@ -1,0 +1,29 @@
+/* What the outreach film adds to ../intro/style.css and ../vsl/style.css. */
+.me { position: absolute; left: 0; top: 0; width: 520px; height: 520px; z-index: 40; }
+.me .ringv { position: absolute; inset: 0; border-radius: 50%; background: rgba(190,168,255,.30); }
+.me .disc { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background: radial-gradient(75% 75% at 50% 22%, #efe9ff 0, #b9a3ff 45%, #6f47ee 100%); box-shadow: 0 0 0 12px #fff, 0 60px 110px -30px rgba(12,2,60,.7), 0 18px 40px -14px rgba(12,2,60,.45); }
+.me .disc img { position: absolute; left: -66px; top: -34px; width: 608px; }
+.pill { display: inline-flex; align-items: center; gap: 16px; height: 74px; padding: 0 32px 0 22px; border-radius: 37px; font-size: 31px; font-weight: 600; letter-spacing: -.025em; color: #fff; background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.28); white-space: nowrap; position: relative; overflow: hidden; }
+.pill svg { width: 34px; height: 34px; }
+.plate { position: absolute; background: #fff; border-radius: 26px; padding: 19px 34px 20px; text-align: center; white-space: nowrap; box-shadow: 0 34px 60px -18px rgba(12,2,60,.6); }
+.plate b { display: block; font-size: 31px; font-weight: 680; letter-spacing: -.035em; color: #120f24; }
+.plate span { display: block; margin-top: 3px; font-size: 23px; letter-spacing: -.015em; color: #6a6580; }
+.wave { position: absolute; display: flex; align-items: center; gap: 9px; height: 90px; }
+.wave i { width: 9px; height: 90px; border-radius: 5px; background: linear-gradient(#fff, #c9b8ff); transform-origin: 50% 50%; }
+/* the lock screen */
+.lock { position: absolute; inset: 0; color: #fff; text-align: center; font-weight: 600; }
+.lock .day, .lock .night { position: absolute; inset: 0; }
+.lock .day { background: radial-gradient(120% 60% at 20% 0, #ffd9b8 0, transparent 60%), radial-gradient(120% 70% at 90% 30%, #b9a3ff 0, transparent 65%), linear-gradient(#a98cff, #6a40ea 70%, #4a25bd); }
+.lock .night { background: radial-gradient(110% 50% at 80% 6%, #4a2bb0 0, transparent 65%), linear-gradient(#140a38, #1d0f52 55%, #0d0628); }
+.lock .d { position: absolute; left: 0; right: 0; top: 92px; font-size: 21px; letter-spacing: -.02em; opacity: .92; }
+.lock .c { position: absolute; left: 0; right: 0; top: 112px; font-size: 92px; font-weight: 640; letter-spacing: -.05em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.lk { position: absolute; left: 14px; width: 362px; border-radius: 24px; background: rgba(255,255,255,.94); color: #17122b; text-align: left; padding: 15px 17px 17px 72px; box-shadow: 0 18px 34px -14px rgba(10,2,50,.5); }
+.lk .ic { position: absolute; left: 15px; top: 17px; width: 44px; height: 44px; border-radius: 13px; font-size: 25px; }
+.lk b { font-size: 17.5px; font-weight: 660; letter-spacing: -.02em; } .lk em { position: absolute; right: 17px; top: 16px; font-style: normal; font-weight: 450; font-size: 14.5px; color: #8b87a0; }
+.lk p { margin-top: 3px; font-size: 17.5px; font-weight: 440; line-height: 1.33; letter-spacing: -.015em; color: #34304a; }
+/* the jobs you might bring */
+.job { position: absolute; display: flex; align-items: center; gap: 20px; height: 112px; padding: 0 34px 0 22px; border-radius: 30px; background: #fff; box-shadow: 0 0 0 1.5px rgba(38,20,102,.06), 0 40px 74px -22px rgba(12,2,60,.62); z-index: 45; }
+.job .swap { position: relative; width: 68px; height: 68px; flex: none; } .job .swap > * { position: absolute; inset: 0; width: 68px; height: 68px; }
+.job .ic { border-radius: 20px; font-size: 37px; } .job img { border-radius: 50%; }
+.job b { display: block; font-size: 28px; font-weight: 650; letter-spacing: -.032em; color: #16122a; white-space: nowrap; }
+.job small { display: block; margin-top: 4px; font-size: 21.5px; font-weight: 430; letter-spacing: -.015em; color: #77738b; white-space: nowrap; }
