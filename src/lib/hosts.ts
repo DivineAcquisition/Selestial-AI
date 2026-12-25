@@ -194,6 +194,9 @@ export function roleOfPath(pathname: string): PathRole {
   if (under(path, "/staff")) return "admin";
   // HQ: Selestial's own sales work, for its own staff. Sign-in stays on the workspace host, as for the console.
   if (HQ_PREFIXES.some((base) => under(path, base))) return "hq";
+  // Selestial's MCP server (src/app/api/mcp/route.ts): on the workspace host alone, the address its tokens are issued for
+  // (convex/mcpAccess.ts mcpAudience). An assistant POSTs here, and a POST to any other host is refused, never replayed.
+  if (path === "/api/mcp") return "app";
   // My Work (/work): a cleaner signed in to their own assignments. Signed-in pages live on the workspace host.
   // The page the live chat runs in, inside the workspace (src/lib/live-chat/frame.ts).
   if (under(path, "/app") || under(path, "/work") || path === "/chat-frame" || isAuthPath(path)) return "app";
