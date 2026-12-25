@@ -1,8 +1,9 @@
 # Selestial design system
 
 The signed-in workspace's look, written down once. It is implemented in `src/app/globals.css` (tokens, the operator
-scope, the type utilities) and the shared components in `src/components/ui/`. Public pages (the main site, booking
-pages, forms and portals) never carry the `data-app-text` mark and don't use the new role names, so they are unchanged.
+scope, the type utilities) and the shared components in `src/components/ui/`. Public pages never carry the
+`data-app-text` mark. Selestial's own (the main site, docs, partners, sign-in) take Violet Glass through
+`data-site-glass`; booking pages, forms and portals in a customer's brand don't, so they are unchanged.
 
 | File | What it covers |
 |---|---|

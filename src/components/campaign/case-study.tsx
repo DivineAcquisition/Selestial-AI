@@ -18,7 +18,7 @@ export function CaseStudySection({ study = CASE_STUDY }: { study?: CaseStudy }) 
   const hasStory = story.paragraphs.length > 0 || story.href !== null;
   return (
     <section id="case-study" aria-labelledby="case-study-title" className={cn(gutter, "scroll-mt-24 pb-16 sm:pb-24")}>
-      <div className="mx-auto max-w-[1240px] rounded-3xl border border-[#e7e1fb] bg-white p-5 shadow-[0_30px_80px_-55px_rgba(81,38,199,0.55)] sm:p-8 lg:p-10">
+      <div className="mx-auto max-w-[1240px] glass-card rounded-2xl p-5 sm:p-8 lg:p-10">
         <div className="grid items-center gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,300px)] lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-14">
           <div className="min-w-0">
             <p className="inline-flex items-center gap-2 rounded-full border border-[#e2d9ff] bg-[#eee8ff] px-3 py-1 text-xs font-semibold text-[#5126c7]">

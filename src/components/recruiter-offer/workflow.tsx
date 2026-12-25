@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { AgentMark } from "@/components/marketing/agent-mark";
 import { trackRecruiter } from "@/lib/recruiter-offer/analytics";
 import { WORKFLOW, type WorkflowStep } from "@/lib/recruiter-offer/content";
+import { trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 const ROWS: { key: keyof Pick<WorkflowStep, "receives" | "prepares" | "next">; label: string }[] = [
@@ -29,8 +30,8 @@ export function WorkflowPreview() {
   };
   const step = steps[active];
   return (
-    <div className="overflow-hidden rounded-3xl border border-border bg-white shadow-[0_30px_80px_-50px_rgba(33,26,53,0.5)]">
-      <div role="tablist" aria-label="Recruiting steps" className="flex flex-wrap gap-1.5 border-b border-border bg-[#f8f9fc] p-2 sm:p-3">
+    <div className="overflow-hidden glass-card rounded-2xl">
+      <div role="tablist" aria-label="Recruiting steps" className="flex flex-wrap gap-1.5 border-b border-border bg-(--tray-fill) p-2 sm:p-3">
         {steps.map((s, i) => (
           <button
             key={s.id}
@@ -51,8 +52,8 @@ export function WorkflowPreview() {
               else if (e.key === "End") { e.preventDefault(); select(steps.length - 1, true); }
             }}
             className={cn(
-              "inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#6838ef]/60 motion-reduce:transition-none",
-              i === active ? "bg-white text-[#5126c7] shadow-[0_1px_2px_rgba(33,26,53,0.08),0_0_0_1px_#e2d9ff]" : "text-muted-foreground hover:bg-white/70 hover:text-strong",
+              "inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#6838ef]/60 motion-reduce:transition-none",
+              i === active ? cn(trayOn, "text-[#5126c7]") : "text-muted-foreground hover:bg-white/70 hover:text-strong",
             )}
           >
             <span className={cn("grid size-5 place-items-center rounded-full text-[11px] tabular-nums", i === active ? "bg-[#6838ef] text-white" : "bg-[#eee8ff] text-[#5126c7]")}>{i + 1}</span>

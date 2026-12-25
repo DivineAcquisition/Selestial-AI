@@ -13,7 +13,7 @@ export type FieldSpec =
   | (FieldBase & { kind: "textarea"; max?: number; rows?: number })
   | (FieldBase & { kind: "select"; options: { value: string; label: string }[] });
 
-const control = "block w-full rounded-xl border border-[#d5dae5] bg-white px-3.5 text-[15px] text-[#211a35] placeholder:text-[#98a1b3] hover:border-[#b9c0cf] focus-visible:border-[#6838ef] focus-visible:shadow-[0_0_0_3px_rgba(104,56,239,0.22)] focus-visible:outline-none aria-[invalid=true]:border-red-600";
+const control = "w-full rounded-lg border border-field bg-card px-3.5 text-[15px] text-[#211a35] placeholder:text-[#98a1b3] hover:border-field-hover focus-visible:border-[#6838ef] focus-visible:shadow-[0_0_0_3px_rgba(104,56,239,0.22)] focus-visible:outline-none aria-[invalid=true]:border-red-600";
 
 /**
  * A public request form. It reports success only when the record says the request was saved, gives
@@ -57,7 +57,7 @@ export function RequestForm({ action, fields, submitLabel, consentNote }: { acti
           <div key={field.name} className="grid gap-1.5">
             <label htmlFor={id} className="text-sm font-medium text-[#211a35]">
               {field.label}
-              {field.required ? null : <span className="font-normal text-[#667085]"> {field.optionalLabel ?? "(optional)"}</span>}
+              {field.required ? null : <span className="font-normal text-muted-foreground"> {field.optionalLabel ?? "(optional)"}</span>}
             </label>
             {field.kind === "textarea" ? (
               <textarea {...common} rows={field.rows ?? 5} maxLength={field.max} className={cn(control, "py-2.5")} />
@@ -67,7 +67,7 @@ export function RequestForm({ action, fields, submitLabel, consentNote }: { acti
               <input {...common} type={field.kind} autoComplete={field.autoComplete} maxLength={field.max} inputMode={field.kind === "email" ? "email" : undefined} className={cn(control, "h-11")} />
             )}
             {field.hint ? (
-              <p id={`${id}-hint`} className="text-xs leading-relaxed text-[#667085]">
+              <p id={`${id}-hint`} className="text-xs leading-relaxed text-muted-foreground">
                 {field.hint}
               </p>
             ) : null}
@@ -93,9 +93,9 @@ export function RequestForm({ action, fields, submitLabel, consentNote }: { acti
           {state.message}
         </p>
       ) : null}
-      {consentNote ? <p className="text-xs leading-relaxed text-[#667085]">{consentNote}</p> : null}
+      {consentNote ? <p className="text-xs leading-relaxed text-muted-foreground">{consentNote}</p> : null}
       <div>
-        <button type="submit" disabled={pending} aria-busy={pending} className="icon-gradient inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#5126c7]/40 px-5 text-[15px] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed">
+        <button type="submit" disabled={pending} aria-busy={pending} className="icon-gradient inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-[#5126c7]/40 px-5 text-[15px] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed">
           {pending ? <Loader className="size-4 animate-spin" aria-hidden /> : null}
           {pending ? "Sending" : submitLabel}
         </button>

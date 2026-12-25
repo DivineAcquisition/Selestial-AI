@@ -20,6 +20,7 @@ import { agentPagePath } from "@/lib/marketing/agent-pages";
 import { availabilityOf, agentDisplayName, type AgentId } from "@/lib/marketing/catalog";
 import { AGENT_SUMMARY, TEAM } from "@/lib/marketing/content";
 import { isLive } from "@/lib/marketing/integrations-page";
+import { trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 /** Names of the live integrations an agent works with, in the order the copy lists them. */
@@ -58,7 +59,7 @@ export function TeamSelector() {
 
   return (
     <div className="grid gap-6">
-      <div role="tablist" aria-label={TEAM.groupsLabel} className="grid gap-1.5 rounded-2xl bg-[#F4F1FB] p-1.5 sm:grid-cols-3">
+      <div role="tablist" aria-label={TEAM.groupsLabel} data-tray="lead" className="grid gap-1 rounded-2xl border border-[var(--tray-edge,var(--border))] bg-[var(--tray-fill,var(--muted))] p-1 shadow-[var(--tray-well,none)] sm:grid-cols-3">
         {GROUPS.map((item, index) => {
           const selected = index === group;
           return (
@@ -77,7 +78,7 @@ export function TeamSelector() {
               onKeyDown={(event) => onKey(event, index)}
               className={cn(
                 "flex min-h-12 items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-left text-[15px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#6838ef] motion-reduce:transition-none",
-                selected ? "bg-white text-strong shadow-[0_6px_18px_-12px_rgba(33,26,53,0.45)]" : "text-[#4d4862] hover:text-strong",
+                selected ? trayOn : "text-muted-foreground hover:bg-card/60 hover:text-strong",
               )}
             >
               {item.label}
@@ -108,13 +109,13 @@ export function TeamSelector() {
                     onClick={() => setPicked(id)}
                     className={cn(
                       "flex min-h-14 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] motion-reduce:transition-none",
-                      on ? "border-[#6838ef]/45 bg-[#F7F4FF]" : "border-[#E7E3F0] bg-white hover:border-[#6838ef]/30",
+                      on ? "glass-lens border-brand-500/25" : "border-border bg-card hover:border-brand-500/30",
                     )}
                   >
                     <Image src={agentPortrait(id)} alt="" width={72} height={72} className="size-9 shrink-0 rounded-full object-cover" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-[15px] font-semibold text-strong">{agentDisplayName(id)}</span>
-                      <span className="block truncate text-[13px] text-[#5E5872]">{availabilityOf(id).label}</span>
+                      <span className="block truncate text-[13px] text-muted-foreground">{availabilityOf(id).label}</span>
                     </span>
                     {on ? <ArrowRight className="size-4 shrink-0 text-[#5126c7] max-lg:rotate-90" aria-hidden /> : null}
                   </button>
@@ -142,15 +143,15 @@ export function TeamSelector() {
                 <dt className="text-xs font-semibold tracking-[0.08em] text-[#5126c7] uppercase">{TEAM.taskLabel}</dt>
                 <dd className="mt-1 text-[17px] leading-relaxed text-strong">{task.task}</dd>
               </div>
-              <div className="border-t border-[#EEEAF7] pt-3">
+              <div className="border-t border-line-subtle pt-3">
                 <dt className="text-xs font-semibold text-[#4d4862]">{TEAM.yoursLabel}</dt>
                 <dd className="mt-1 text-sm leading-relaxed text-strong">{task.yours}</dd>
               </div>
-              <div className="border-t border-[#EEEAF7] pt-3">
+              <div className="border-t border-line-subtle pt-3">
                 <dt className="text-xs font-semibold text-[#4d4862]">{TEAM.needsLabel}</dt>
                 <dd className="mt-1 text-sm leading-relaxed text-strong">
                   {summary.setup}
-                  {connections.length ? <span className="text-[#5E5872]"> Connects with {connections.join(", ")}.</span> : null}
+                  {connections.length ? <span className="text-muted-foreground"> Connects with {connections.join(", ")}.</span> : null}
                 </dd>
               </div>
             </dl>

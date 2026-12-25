@@ -50,11 +50,11 @@ export function HashReveal() {
 
 export function Disclosure({ id, summary, hint, children, className }: { id?: string; summary: string; hint?: string; children: ReactNode; className?: string }) {
   return (
-    <details id={id} className={cn("group/disclosure scroll-mt-24 border-t border-[#E7E3F0]", className)}>
+    <details id={id} className={cn("group/disclosure scroll-mt-24 border-t border-border", className)}>
       <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 rounded-sm py-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6838ef] [&::-webkit-details-marker]:hidden">
         <span className="min-w-0">
           <span className="block text-base font-semibold text-strong">{summary}</span>
-          {hint ? <span className="mt-0.5 block text-sm text-[#5E5872]">{hint}</span> : null}
+          {hint ? <span className="mt-0.5 block text-sm text-muted-foreground">{hint}</span> : null}
         </span>
         <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border border-[#6838ef]/30 text-lg leading-none text-[#5126c7] transition-transform group-open/disclosure:rotate-45 motion-reduce:transition-none">
           +

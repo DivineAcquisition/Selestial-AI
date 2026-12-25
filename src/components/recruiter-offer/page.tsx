@@ -30,6 +30,7 @@ import {
   WALKTHROUGH,
   WORKFLOW,
 } from "@/lib/recruiter-offer/content";
+import { FooterTown, footerSky } from "@/components/marketing/town-art";
 import { cn } from "@/lib/utils";
 
 import type { PublicFreePlaces } from "../../../convex/recruiterOffer";
@@ -123,7 +124,7 @@ function Hero({ ctaHref, free }: { ctaHref: string; free: boolean }) {
           <div data-hero="capabilities" className="mt-7">
             <ul aria-label="What Recruiter does" className="flex flex-wrap justify-center gap-2">
               {HERO.capabilities.map((item) => (
-                <li key={item} className="flex items-center gap-2 rounded-xl border border-[#ece6fd] bg-white px-3 py-2 text-[13px] leading-tight font-medium whitespace-nowrap text-strong shadow-[0_10px_30px_-26px_rgba(81,38,199,0.7)]">
+                <li key={item} className="flex items-center gap-2 glass-card rounded-xl px-3 py-2 text-[13px] leading-tight font-medium whitespace-nowrap text-strong">
                   <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-[#eee8ff] text-[#6838ef]">
                     <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M4 8.5l2.5 2.5L12 5.5" />
@@ -150,7 +151,7 @@ function Problem() {
     <Section id="problem" title={PROBLEM.headline}>
       <div className="grid gap-4 md:grid-cols-3">
         {PROBLEM.items.map((item, i) => (
-          <div key={item.title} className="rounded-2xl border border-border bg-white p-6">
+          <div key={item.title} className="glass-card rounded-2xl p-6">
             <p className="font-heading text-sm text-[#5126c7] tabular-nums">0{i + 1}</p>
             <h3 className="mt-3 font-heading text-[19px] tracking-tight text-strong">{item.title}</h3>
             <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{item.body}</p>
@@ -237,7 +238,7 @@ function GettingStarted() {
     <Section id="getting-started" label="Getting started" title={GETTING_STARTED.headline} className="border-t border-border bg-[#f8f9fc]">
       <ol className="grid gap-4 md:grid-cols-3">
         {GETTING_STARTED.steps.map((step, i) => (
-          <li key={step.title} className="relative rounded-2xl border border-border bg-white p-6">
+          <li key={step.title} className="relative glass-card rounded-2xl p-6">
             <span className="font-heading text-[13px] text-muted-foreground tabular-nums">Step {i + 1}</span>
             <h3 className="mt-2 font-heading text-[19px] tracking-tight text-strong">{step.title}</h3>
             <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{step.body}</p>
@@ -322,7 +323,7 @@ function Pricing({ ctaHref, free }: { ctaHref: string; free: boolean }) {
         </div>
 
         <div className="flex flex-col gap-4">
-          <div className="rounded-2xl border border-border bg-white p-6">
+          <div className="glass-card rounded-2xl p-6">
             <h3 className="font-heading text-[17px] tracking-tight text-strong">AI usage and messaging</h3>
             <p className="mt-2 text-[14.5px] leading-relaxed text-muted-foreground">{free ? PRICING.freeAiUsage : PRICING.aiUsage}</p>
             <dl className="mt-4 grid gap-2 text-[14px]">
@@ -345,7 +346,7 @@ function Pricing({ ctaHref, free }: { ctaHref: string; free: boolean }) {
             </dl>
             <p className="mt-3 text-xs text-muted-foreground">Messaging is paid from a prepaid balance at the published US rates (rate card {card.version}).</p>
           </div>
-          <div className="rounded-2xl border border-border bg-white p-6">
+          <div className="glass-card rounded-2xl p-6">
             <h3 className="font-heading text-[17px] tracking-tight text-strong">{PRICING.upsell.title}</h3>
             <p className="mt-2 text-[14.5px] leading-relaxed text-muted-foreground">{PRICING.upsell.body}</p>
           </div>
@@ -365,47 +366,50 @@ function Faq({ free }: { free: boolean }) {
 
 function Footer({ ctaHref, signInHref, links, free }: { ctaHref: string; signInHref: string; links: { href: string; label: string }[]; free: boolean }) {
   return (
-    <footer id="recruiter-footer" className={cn(gutter, "border-t border-border pt-20 pb-28 sm:pb-14")}>
-      <div className={cn(shell, "rounded-3xl bg-[linear-gradient(135deg,#5126c7_0%,#6838ef_60%,#7d58f5_100%)] p-8 text-white sm:p-12")}>
-        <h2 className="font-heading text-[30px] leading-tight tracking-[-0.02em] text-balance sm:text-[40px]">{FINAL.headline}</h2>
-        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/85 sm:text-[17px]">{FINAL.body}</p>
-        <div className="mt-8">
-          <RecruiterCta href={ctaHref} position="final" variant="inverse" label={free ? RECRUITER_FREE_CTA : undefined} />
-          <ModeNote className="mt-3 max-w-xl" inverse />
+    <footer id="recruiter-footer" className={cn("border-t border-border", footerSky)}>
+      <div className={cn(gutter, "pt-20 pb-8")}>
+        <div className={cn(shell, "rounded-3xl bg-[linear-gradient(135deg,#5126c7_0%,#6838ef_60%,#7d58f5_100%)] p-8 text-white sm:p-12")}>
+          <h2 className="font-heading text-[30px] leading-tight tracking-[-0.02em] text-balance sm:text-[40px]">{FINAL.headline}</h2>
+          <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/85 sm:text-[17px]">{FINAL.body}</p>
+          <div className="mt-8">
+            <RecruiterCta href={ctaHref} position="final" variant="inverse" label={free ? RECRUITER_FREE_CTA : undefined} />
+            <ModeNote className="mt-3 max-w-xl" inverse />
+          </div>
         </div>
-      </div>
-      <div className={cn(shell, "mt-12 flex flex-col gap-6 text-sm sm:flex-row sm:items-start sm:justify-between")}>
-        <div>
-          <Logo />
-          <p className="mt-3 text-xs text-muted-foreground">{FOOTER.note}</p>
-        </div>
-        <nav aria-label="Footer">
-          <ul className="flex flex-wrap gap-x-5 gap-y-2 text-muted-foreground">
-            {links.map((link) => (
-              <li key={link.href}>
-                <Link href={link.href} className="hover:text-strong">
-                  {link.label}
-                </Link>
+        <div className={cn(shell, "mt-12 flex flex-col gap-6 text-sm sm:flex-row sm:items-start sm:justify-between")}>
+          <div>
+            <Logo />
+            <p className="mt-3 text-xs text-muted-foreground">{FOOTER.note}</p>
+          </div>
+          <nav aria-label="Footer">
+            <ul className="flex flex-wrap gap-x-5 gap-y-2 text-muted-foreground">
+              {links.map((link) => (
+                <li key={link.href}>
+                  <Link href={link.href} className="hover:text-strong">
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+              <li>
+                <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-strong">
+                  Contact
+                </a>
               </li>
-            ))}
-            <li>
-              <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-strong">
-                Contact
-              </a>
-            </li>
-            <li>
-              <a href={signInHref} className="hover:text-strong">
-                Sign in
-              </a>
-            </li>
-            <li>
-              <CookiePreferencesLink className="hover:text-strong" />
-            </li>
-          </ul>
-        </nav>
+              <li>
+                <a href={signInHref} className="hover:text-strong">
+                  Sign in
+                </a>
+              </li>
+              <li>
+                <CookiePreferencesLink className="hover:text-strong" />
+              </li>
+            </ul>
+          </nav>
+        </div>
+        <p className={cn(shell, "mt-8 text-xs text-muted-foreground")}>© {new Date().getUTCFullYear()} Selestial</p>
+        <MetaDisclaimer className={cn(shell, "mt-3")} />
       </div>
-      <p className={cn(shell, "mt-8 text-xs text-muted-foreground")}>© {new Date().getUTCFullYear()} Selestial</p>
-      <MetaDisclaimer className={cn(shell, "mt-3")} />
+      <FooterTown />
     </footer>
   );
 }
@@ -423,7 +427,7 @@ export function RecruiterOfferPage({ places = null }: { /** The free places when
   const links = FOOTER.links.map((link) => ({ ...link, href: hrefFor(link.href, hosts) }));
   return (
     <FreePlacesProvider initial={free ? places : null}>
-    <div className="site-headlines contents">
+    <div data-site-glass className="glass-canvas site-headlines min-h-dvh">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-3.5 focus:py-2 focus:text-sm focus:text-primary-foreground">
         Skip to content
       </a>

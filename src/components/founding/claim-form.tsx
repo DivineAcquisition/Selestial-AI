@@ -98,12 +98,12 @@ export function ClaimForm({ turnstile = null }: { turnstile?: TurnstileWidget | 
   if (!view.canClaim) {
     const notice = view.state === "closed_full" ? STATUS.closedFull : view.state === "closed_deadline" || view.state === "closed" ? STATUS.closedDeadline : view.state === "unavailable" ? STATUS.unavailable : STATUS.notOpen;
     return (
-      <div className="rounded-2xl border border-border bg-card p-6 sm:p-8">
+      <div className="glass-card rounded-2xl p-6 sm:p-8">
         <p className="font-heading text-xl tracking-tight text-strong">{notice.title}</p>
         <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-muted-foreground">{notice.body}</p>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
           <ClaimCta position="claim-closed" />
-          <Link href={href("/login?next=%2Fapp")} className="inline-flex h-12 items-center justify-center rounded-[10px] border border-border bg-background px-5 text-[15px] font-medium text-strong hover:bg-muted">
+          <Link href={href("/login?next=%2Fapp")} className="inline-flex h-12 items-center justify-center glass-button rounded-lg px-5 text-[15px] font-medium text-strong">
             {CLAIM.signIn.replace(" to claim for your company", "")}
           </Link>
         </div>
@@ -137,7 +137,7 @@ export function ClaimForm({ turnstile = null }: { turnstile?: TurnstileWidget | 
         });
       }}
       aria-busy={pending || checking || undefined}
-      className="rounded-2xl border border-border bg-card p-5 shadow-[0_24px_60px_-36px_rgba(81,38,199,0.5)] sm:p-8">
+      className="glass-card rounded-2xl p-5 sm:p-8">
       <TurnstileNoScript widget={turnstile} />
       <ol className="mb-7 grid grid-cols-4 gap-2" aria-label="Claim steps">
         {CLAIM.stepsLabel.map((label, index) => (
@@ -177,7 +177,7 @@ export function ClaimForm({ turnstile = null }: { turnstile?: TurnstileWidget | 
       ) : null}
       <div className="mt-6 rounded-xl bg-[#f5f2ff] px-4 py-3 text-sm leading-relaxed text-strong ring-1 ring-[#6838ef]/15">{OFFER.payment}</div>
       <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <Button type="submit" variant="gradient" size="xl" loading={pending || checking} className="h-12! w-full rounded-[10px]! px-6! text-[15px]! before:rounded-[9px]! sm:w-auto">
+        <Button type="submit" variant="gradient" size="xl" loading={pending || checking} className="h-12! w-full rounded-lg! px-6! text-[15px]! sm:w-auto">
           {pending || checking ? CLAIM.sending : CLAIM.submit}
         </Button>
         <p className="text-sm text-muted-foreground">

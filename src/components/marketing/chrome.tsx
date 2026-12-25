@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Logo } from "@/components/brand/logo";
+import { FooterTown, footerSky } from "@/components/marketing/town-art";
 import { SiteNav } from "@/components/marketing/site-nav";
 import { CookiePreferencesLink } from "@/components/consent/banner";
 import { Button, type ButtonSize } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath } from "@/lib/marketing/agen
 import { plainHref } from "@/lib/marketing/nav";
 import { cn } from "@/lib/utils";
 
-const ctaShape = "h-12! rounded-[8px]! before:rounded-[7px]!";
+const ctaShape = "h-12! rounded-lg!";
 
 /** The primary call to action: sign-up for the free trial. `href` sends a button elsewhere (an agent not released yet asks for a call). */
 export function EarlyAccessLink({ position, size = "xl", href = TRIAL_SIGNUP_PATH, className, children }: { position: string; size?: ButtonSize; href?: string; className?: string; children: ReactNode }) {
@@ -23,18 +24,18 @@ export function EarlyAccessLink({ position, size = "xl", href = TRIAL_SIGNUP_PAT
 }
 
 /** "Prefer to talk first? Book a call", under a primary call to action. */
-export function BookCallLine({ position, tone = "light", className }: { position: string; tone?: "light" | "dark"; className?: string }) {
+export function BookCallLine({ position, className }: { position: string; className?: string }) {
   return (
-    <p className={cn("text-[13px]", tone === "dark" ? "text-[#b9b0d4]" : "text-[#5E5872]", className)}>
+    <p className={cn("text-[13px] text-muted-foreground", className)}>
       {SECONDARY_CTA.lead}{" "}
-      <Link href={BOOK_CALL_PATH} data-cta-position={position} className={cn("font-semibold underline underline-offset-4", tone === "dark" ? "text-white" : "text-[#5126c7]")}>
+      <Link href={BOOK_CALL_PATH} data-cta-position={position} className="font-semibold text-[#5126c7] underline underline-offset-4">
         {SECONDARY_CTA.label}
       </Link>
     </p>
   );
 }
 
-export const outlineCta = cn(ctaShape, "border-border bg-card hover:bg-muted");
+export const outlineCta = ctaShape;
 
 /** The public site's header: the floating nav with menus (src/components/marketing/site-nav.tsx). */
 export function SiteHeader({ onHome = true }: { onHome?: boolean }) {
@@ -130,39 +131,42 @@ function FooterLink({ href, label }: { href: string; label: string }) {
  */
 export function SiteFooter({ entity }: { entity?: { name: string; address: string | null } | null }) {
   return (
-    <footer className={cn("border-t border-border py-14", marketingPageGutter)}>
-      <div className={cn(marketingShell, "grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:grid-cols-[1.5fr_repeat(5,minmax(0,1fr))]")}>
-        <div className="col-span-2 sm:col-span-3 lg:col-span-1">
-          <Logo />
-          <p className="mt-3 text-sm text-strong">{FOOTER.tagline}</p>
-          <p className="mt-6 max-w-xs text-xs leading-relaxed text-muted-foreground">{FOOTER.availability}</p>
-          <p className="mt-2 max-w-xs text-xs leading-relaxed text-muted-foreground">{FOOTER.note}</p>
-          <EarlyAccessLink position="footer" size="lg" className="mt-5">
-            {PRIMARY_CTA.short}
-          </EarlyAccessLink>
+    <footer className={cn("border-t border-border", footerSky)}>
+      <div className={cn("pt-14 pb-6", marketingPageGutter)}>
+        <div className={cn(marketingShell, "grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:grid-cols-[1.5fr_repeat(5,minmax(0,1fr))]")}>
+          <div className="col-span-2 sm:col-span-3 lg:col-span-1">
+            <Logo />
+            <p className="mt-3 text-sm text-strong">{FOOTER.tagline}</p>
+            <p className="mt-6 max-w-xs text-xs leading-relaxed text-muted-foreground">{FOOTER.availability}</p>
+            <p className="mt-2 max-w-xs text-xs leading-relaxed text-muted-foreground">{FOOTER.note}</p>
+            <EarlyAccessLink position="footer" size="lg" className="mt-5">
+              {PRIMARY_CTA.short}
+            </EarlyAccessLink>
+          </div>
+          {FOOTER_COLUMNS.map((column) => (
+            <nav key={column.id} aria-labelledby={`footer-${column.id}`}>
+              <h2 id={`footer-${column.id}`} className="text-xs font-semibold tracking-[0.14em] text-strong uppercase">
+                {column.title}
+              </h2>
+              <ul className="mt-3 grid gap-2">
+                {column.links.map((link) => (
+                  <li key={link.label}>
+                    <FooterLink href={link.href} label={link.label} />
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
         </div>
-        {FOOTER_COLUMNS.map((column) => (
-          <nav key={column.id} aria-labelledby={`footer-${column.id}`}>
-            <h2 id={`footer-${column.id}`} className="text-xs font-semibold tracking-[0.14em] text-strong uppercase">
-              {column.title}
-            </h2>
-            <ul className="mt-3 grid gap-2">
-              {column.links.map((link) => (
-                <li key={link.label}>
-                  <FooterLink href={link.href} label={link.label} />
-                </li>
-              ))}
-            </ul>
-          </nav>
-        ))}
+        <div className={cn(marketingShell, "mt-12 flex flex-col gap-1 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:justify-between")}>
+          <p>
+            © {new Date().getFullYear()} {entity?.name ?? FOOTER.name}
+            {entity?.name ? <span> · {FOOTER.name} is operated by {entity.name}</span> : null}
+          </p>
+          {entity?.address ? <p>{entity.address}</p> : null}
+        </div>
       </div>
-      <div className={cn(marketingShell, "mt-12 flex flex-col gap-1 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:justify-between")}>
-        <p>
-          © {new Date().getFullYear()} {entity?.name ?? FOOTER.name}
-          {entity?.name ? <span> · {FOOTER.name} is operated by {entity.name}</span> : null}
-        </p>
-        {entity?.address ? <p>{entity.address}</p> : null}
-      </div>
+      <FooterTown />
     </footer>
   );
 }

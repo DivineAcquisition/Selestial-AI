@@ -22,8 +22,8 @@ export function OwnerDecision({ className }: { className?: string }) {
   const option = D.options.find((item) => item.id === chosen) ?? null;
 
   return (
-    <div className={cn("overflow-hidden rounded-2xl bg-white text-left shadow-[0_24px_50px_-34px_rgba(36,22,104,0.5)] ring-1 ring-[#100D1C]/[0.07]", className)} data-owner-decision>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEEAF7] px-4 py-3 sm:px-5">
+    <div className={cn("overflow-hidden rounded-2xl glass-card text-left", className)} data-owner-decision>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle px-4 py-3 sm:px-5">
         <span className="inline-flex items-center gap-2 text-xs font-medium text-[#4d4862]">
           <Face agent={D.agent} size="sm" />
           {agentName(D.agent)}
@@ -40,7 +40,7 @@ export function OwnerDecision({ className }: { className?: string }) {
               {D.label}
             </Chip>
           )}
-          <span className="rounded-md border border-[#E4E0EE] px-1.5 py-0.5 text-[10px] font-semibold tracking-[0.1em] text-[#6b6580] uppercase">{D.example}</span>
+          <span className="rounded-md border border-border px-1.5 py-0.5 text-[10px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">{D.example}</span>
         </span>
       </div>
 
@@ -48,7 +48,7 @@ export function OwnerDecision({ className }: { className?: string }) {
         <p className="text-[17px] leading-snug font-semibold text-[#100D1C]">
           {D.request} <span className="text-amber-900">{D.limit}</span>
         </p>
-        <p className="mt-1 text-sm text-[#5E5872]">{D.why}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{D.why}</p>
 
         <p id={`${base}-prompt`} className="mt-4 text-sm font-medium text-[#100D1C]">
           {D.prompt}
@@ -65,7 +65,7 @@ export function OwnerDecision({ className }: { className?: string }) {
                 data-decision={item.id}
                 className={cn(
                   "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] motion-reduce:transition-none",
-                  selected ? "border-[#5126c7] bg-[#5126c7] text-white" : chosen ? "border-[#E4E0EE] bg-white text-[#5E5872] hover:text-[#100D1C]" : "border-[#6838ef]/40 bg-white text-[#100D1C] hover:bg-[#F7F4FF]",
+                  selected ? "border-[#5126c7] bg-[#5126c7] text-white" : chosen ? "border-border bg-white text-muted-foreground hover:text-[#100D1C]" : "border-[#6838ef]/40 bg-white text-[#100D1C] hover:bg-[#F7F4FF]",
                 )}
               >
                 {selected ? <CheckCircle2 className="size-4" aria-hidden /> : null}
@@ -76,7 +76,7 @@ export function OwnerDecision({ className }: { className?: string }) {
         </div>
 
         {/* The preview keeps its space whether or not a choice is made, so nothing below moves. */}
-        <div className="mt-4 grid min-h-[9.5rem] rounded-xl border border-dashed border-[#E4E0EE] bg-[#FBFAFE] p-3.5" aria-live="polite">
+        <div className="mt-4 grid min-h-[9.5rem] rounded-xl border border-dashed border-border bg-[#FBFAFE] p-3.5" aria-live="polite">
           {option ? (
             <div key={option.id} className="grid content-start gap-2 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200">
               <p className="text-xs font-semibold text-[#4d4862]">{D.previewLabel}</p>
@@ -91,7 +91,7 @@ export function OwnerDecision({ className }: { className?: string }) {
               <span className="sr-only">{D.live(option.label)}</span>
             </div>
           ) : (
-            <p className="self-center text-center text-sm text-[#5E5872]">Pick a reply to see what Sales would send.</p>
+            <p className="self-center text-center text-sm text-muted-foreground">Pick a reply to see what Sales would send.</p>
           )}
         </div>
       </div>

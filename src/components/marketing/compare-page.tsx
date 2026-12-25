@@ -98,7 +98,7 @@ function Hero({ eyebrow, title, lead, visual }: { eyebrow: string; title: string
 /** The hub's hero picture: Selestial at the top, the three products it's compared with below, each a link. */
 function HubLockup() {
   return (
-    <div className="rounded-2xl border border-border bg-card p-5 shadow-[0_24px_48px_-32px_rgba(81,38,199,0.45)] sm:p-6">
+    <div className="glass-card rounded-2xl p-5 sm:p-6">
       <div className="flex items-center gap-3">
         <ProductTile id="selestial" size="lg" />
         <div className="min-w-0">
@@ -136,7 +136,7 @@ function HubLockup() {
 /** A comparison page's hero picture: the two products side by side. */
 function DetailLockup({ c }: { c: Competitor }) {
   return (
-    <div className="relative grid grid-cols-2 gap-3 rounded-2xl border border-border bg-card p-4 shadow-[0_24px_48px_-32px_rgba(81,38,199,0.45)] sm:p-6">
+    <div className="relative grid grid-cols-2 gap-3 glass-card rounded-2xl p-4 sm:p-6">
       {(["selestial", c.id] as const).map((id) => (
         <div key={id} className={cn("flex min-w-0 flex-col items-center gap-2 rounded-xl p-4 text-center", id === "selestial" ? "bg-brand-500/5" : "bg-muted/40")}>
           <ProductTile id={id} size="lg" />
@@ -234,7 +234,7 @@ function GlanceValue({ cell }: { cell: GlanceCell }) {
 export function CompareAtAGlance({ highlight }: { highlight?: CompareId }) {
   return (
     <div className="grid gap-3">
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
+      <div className="overflow-x-auto glass-card rounded-xl">
         <table className="w-full min-w-[760px] table-fixed text-left text-sm">
           <caption className="sr-only">{APP_NAME}, Jobber, Housecall Pro and BookingKoala at a glance</caption>
           <colgroup>
@@ -311,7 +311,7 @@ export function CompareHubView() {
               const c = COMPETITORS[id];
               return (
                 <li key={id} className="min-w-0">
-                  <Link href={comparePath(id)} className="group flex h-full flex-col gap-3 rounded-xl border border-border bg-card p-5 transition-colors hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
+                  <Link href={comparePath(id)} className="group flex h-full flex-col gap-3 glass-card rounded-xl p-5 transition-colors hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
                     <span className="flex items-center gap-2">
                       <ProductTile id="selestial" size="sm" />
                       <span className="text-[11px] font-semibold text-muted-foreground" aria-hidden>
@@ -340,7 +340,7 @@ export function CompareHubView() {
 
 function Table({ c }: { c: Competitor }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-card">
+    <div className="overflow-x-auto glass-card rounded-xl">
       <table className="w-full min-w-[640px] text-left text-sm">
         <caption className="sr-only">Selestial and {c.name} compared</caption>
         <thead className="border-b border-border text-xs text-muted-foreground">
@@ -422,7 +422,7 @@ export function CompareDetailView({ c }: { c: Competitor }) {
             <h2 className={marketingSectionTitle}>When {c.name} may suit you better</h2>
             <ul className="mt-6 grid gap-3">
               {c.fitsBetter.map((line) => (
-                <li key={line} className="rounded-xl border border-border bg-card p-4 text-sm leading-relaxed text-strong">
+                <li key={line} className="glass-card rounded-xl p-4 text-sm leading-relaxed text-strong">
                   {line}
                 </li>
               ))}
@@ -437,7 +437,7 @@ export function CompareDetailView({ c }: { c: Competitor }) {
                 "You want to decide what agents may do on their own and what always comes back to you.",
                 SELESTIAL.workspace,
               ].map((line) => (
-                <li key={line} className="rounded-xl border border-border bg-card p-4 text-sm leading-relaxed text-strong">
+                <li key={line} className="glass-card rounded-xl p-4 text-sm leading-relaxed text-strong">
                   {line}
                 </li>
               ))}
@@ -454,22 +454,22 @@ export function CompareDetailView({ c }: { c: Competitor }) {
             There&apos;s no live connection to {c.name}. You export your records from {c.name} as CSV files and upload them to Selestial&apos;s guided migration, which only reads them: nothing changes in {c.name}. {move.noPasswords}
           </p>
           <dl className="grid gap-3 text-sm sm:grid-cols-3">
-            <div className="rounded-xl border border-border bg-card p-4">
+            <div className="glass-card rounded-xl p-4">
               <dt className="text-xs font-medium text-muted-foreground">Export steps checked against {c.name}&apos;s help{move.reviewed ? ` (${reviewedWords(move.reviewed)})` : ""}</dt>
               <dd className="mt-1 text-strong">{move.documented.length ? move.documented.join(", ") : "None yet: general CSV steps"}</dd>
             </div>
-            <div className="rounded-xl border border-border bg-card p-4">
+            <div className="glass-card rounded-xl p-4">
               <dt className="text-xs font-medium text-muted-foreground">Steps not yet confirmed</dt>
               <dd className="mt-1 text-strong">{move.unconfirmed.length ? move.unconfirmed.join(", ") : "None"}</dd>
             </div>
-            <div className="rounded-xl border border-border bg-card p-4">
+            <div className="glass-card rounded-xl p-4">
               <dt className="text-xs font-medium text-muted-foreground">No export documented</dt>
               <dd className="mt-1 text-strong">{move.noExport.length ? `${move.noExport.join(", ")}: use Selestial's template` : "None"}</dd>
             </div>
           </dl>
           <ul className="grid gap-3 sm:grid-cols-2">
             {move.imports.map((item) => (
-              <li key={item.label} className="rounded-xl border border-border bg-card p-4">
+              <li key={item.label} className="glass-card rounded-xl p-4">
                 <p className="text-sm font-medium text-strong">{item.label}</p>
                 <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{item.does}</p>
               </li>
@@ -490,7 +490,7 @@ export function CompareDetailView({ c }: { c: Competitor }) {
           <h2 className={marketingSectionTitle}>Questions</h2>
           <dl className="grid gap-4">
             {faq.map((item) => (
-              <div key={item.q} className="rounded-xl border border-border bg-card p-5">
+              <div key={item.q} className="glass-card rounded-xl p-5">
                 <dt className="font-heading text-base text-strong">{item.q}</dt>
                 <dd className={cn(marketingBody, "mt-2")}>{item.a}</dd>
               </div>

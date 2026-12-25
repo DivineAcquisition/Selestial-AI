@@ -45,7 +45,7 @@ export function CallbackScreen() {
   return (
     <AuthShell eyebrow="Signing in" title="Opening your workspace" lead="This takes a moment." steps={steps} events={events}>
       <div className="grid gap-4">
-        <div className="flex items-center gap-3 rounded-xl border border-[#e4e7ef] bg-[#f8f9fc] px-3.5 py-3 text-sm text-[#667085]" role="status" aria-live="polite">
+        <div className="flex items-center gap-3 rounded-xl border border-border bg-[#f8f9fc] px-3.5 py-3 text-sm text-muted-foreground" role="status" aria-live="polite">
           <span className="auth-dot relative size-2 shrink-0 rounded-full bg-[#6838ef] text-[#6838ef]" aria-hidden />
           {isLoaded && isSignedIn ? "Session confirmed. Opening." : "Confirming your session."}
         </div>

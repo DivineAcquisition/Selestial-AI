@@ -23,7 +23,7 @@ export function WalkthroughSection() {
   if (AI_TEAM_WALKTHROUGH.kind === "none") return null;
   return (
     <section id={WALKTHROUGH.id} aria-labelledby={`${WALKTHROUGH.id}-title`} className="scroll-mt-24 px-4 pb-16 sm:px-6 sm:pb-24 lg:px-8">
-      <div className="mx-auto max-w-[1240px] rounded-3xl border border-[#e7e1fb] bg-white p-5 shadow-[0_30px_80px_-55px_rgba(81,38,199,0.55)] sm:p-8 lg:p-10">
+      <div className="mx-auto max-w-[1240px] glass-card rounded-2xl p-5 sm:p-8 lg:p-10">
         <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-12">
           <div className="min-w-0">
             <p className="inline-flex items-center gap-2 rounded-full border border-[#e2d9ff] bg-[#eee8ff] px-3 py-1 text-xs font-semibold text-[#5126c7]">

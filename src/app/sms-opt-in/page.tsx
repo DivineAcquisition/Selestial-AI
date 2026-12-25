@@ -32,7 +32,7 @@ export default async function SmsOptInPage() {
             Enter your mobile number and agree below. We then text a confirmation code to that number, and you enter it to finish. We never text a number that has not been confirmed.
           </p>
 
-          <form action="/sign-in" method="get" className="mt-8 grid gap-5 rounded-2xl border border-border bg-white p-6 shadow-sm" aria-label="Text message opt-in form">
+          <form action="/sign-in" method="get" className="mt-8 grid gap-5 glass-card rounded-2xl p-6" aria-label="Text message opt-in form">
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium text-zinc-900">Mobile phone number</span>
               <input
@@ -68,7 +68,7 @@ export default async function SmsOptInPage() {
               .
             </p>
 
-            <button type="submit" className="h-11 rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white transition-colors hover:bg-zinc-800">
+            <button type="submit" className="h-11 rounded-lg icon-gradient px-4 text-sm font-semibold">
               Send me a confirmation code
             </button>
           </form>

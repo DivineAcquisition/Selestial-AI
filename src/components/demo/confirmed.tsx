@@ -40,6 +40,7 @@ import type { TrackingTool } from "@/lib/consent/tools";
 import { trackDemo, trackOnce } from "@/lib/demo/analytics";
 import { pixelLoaded } from "@/lib/meta/pixel";
 import { DEMO_WELCOME_VIDEO } from "@/lib/demo/video";
+import { FooterTown, footerSky } from "@/components/marketing/town-art";
 import { cn } from "@/lib/utils";
 
 import { DEMO_FOCUS, DEMO_FOCUS_WORDS, type DemoFocus } from "../../../convex/lib/demo/booking";
@@ -86,11 +87,11 @@ function useConfirmationKey(): string | null | undefined {
 export function DemoConfirmed({ links, tools }: { links: DemoLinks; tools: TrackingTool[] }) {
   const [clean, setClean] = useState(false);
   return (
-    <div className="flex min-h-dvh flex-col bg-[#f8f9fc] text-strong">
+    <div data-site-glass className="glass-canvas flex min-h-dvh flex-col text-strong">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[#6838ef] focus:px-3.5 focus:py-2 focus:text-sm focus:text-white">
         Skip to content
       </a>
-      <header className="border-b border-border bg-white">
+      <header className="glass-bar border-b">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5 sm:px-6">
           <a href={links.home} className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6838ef]" aria-label="Selestial home">
             <Logo />
@@ -105,7 +106,7 @@ export function DemoConfirmed({ links, tools }: { links: DemoLinks; tools: Track
           <Body links={links} onClean={() => setClean(true)} />
         </DemoProviders>
       </main>
-      <footer className="border-t border-border bg-white">
+      <footer className={cn("border-t border-border", footerSky)}>
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-sm text-muted-foreground sm:px-6">
           <span>© {new Date().getFullYear()} Selestial</span>
           <nav aria-label="Legal and support" className="flex flex-wrap gap-x-5 gap-y-2">
@@ -120,6 +121,7 @@ export function DemoConfirmed({ links, tools }: { links: DemoLinks; tools: Track
             </a>
           </nav>
         </div>
+        <FooterTown />
       </footer>
       <ConsentControls tools={tools} />
       {clean ? (
@@ -203,7 +205,7 @@ function Open({ confirming = false }: { confirming?: boolean }) {
 function Notice({ title, body, links, rebook, support }: { title: string; body: string; links: DemoLinks; rebook?: boolean; support?: boolean }) {
   return (
     <Shell>
-      <section aria-labelledby="notice-title" className="max-w-2xl rounded-3xl border border-border bg-white p-6 sm:p-8">
+      <section aria-labelledby="notice-title" className="max-w-2xl glass-card rounded-2xl p-6 sm:p-8">
         <h1 id="notice-title" className="font-heading text-2xl tracking-tight sm:text-3xl">
           {title}
         </h1>
@@ -225,8 +227,8 @@ function Notice({ title, body, links, rebook, support }: { title: string; body: 
   );
 }
 
-const primaryLink = "inline-flex h-11 items-center justify-center rounded-[10px] bg-[#6838ef] px-5 text-[15px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition-colors hover:bg-[#5126c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
-const secondaryLink = "inline-flex h-11 items-center justify-center rounded-[10px] border border-border bg-white px-5 text-[15px] font-medium text-strong transition-colors hover:bg-[#f8f9fc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
+const primaryLink = "inline-flex h-11 items-center justify-center icon-gradient rounded-lg px-5 text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
+const secondaryLink = "inline-flex h-11 items-center justify-center glass-button rounded-lg px-5 text-[15px] font-medium text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
 
 function Confirmed({ view, links, confirmationKey }: { view: Verified; links: DemoLinks; confirmationKey: string }) {
   const viewed = useRef(false);
@@ -360,7 +362,7 @@ function Texts({ offer, links, confirmationKey }: { offer: NonNullable<Verified[
           <div className="grid gap-2 sm:flex sm:items-end sm:gap-3">
             <label className="grid gap-1.5 text-sm font-medium">
               The mobile number you booked with
-              <input type="tel" autoComplete="tel" inputMode="tel" required value={phone} onChange={(event) => setPhone(event.target.value)} className="h-11 w-full rounded-[10px] border border-border bg-white px-3.5 text-base font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] sm:w-64" />
+              <input type="tel" autoComplete="tel" inputMode="tel" required value={phone} onChange={(event) => setPhone(event.target.value)} className="h-11 w-full rounded-lg border border-field bg-white px-3.5 text-base font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] sm:w-64" />
             </label>
             <button type="submit" disabled={state === "saving"} className={cn(primaryLink, "disabled:opacity-60")}>
               Text me about this call
@@ -458,7 +460,7 @@ function Appointment({ view, links }: { view: Verified; links: DemoLinks }) {
           {calendar ? (
             <details className="group relative sm:col-span-1">
               <summary className={cn(secondaryLink, "w-full cursor-pointer list-none px-3 text-sm [&::-webkit-details-marker]:hidden")}>Add to calendar</summary>
-              <div className="absolute left-0 z-10 mt-2 grid w-56 gap-1 rounded-xl border border-border bg-white p-1.5 text-sm shadow-lg">
+              <div className="absolute left-0 z-10 mt-2 grid w-56 gap-1 glass-card rounded-xl p-1.5 text-sm shadow-lg">
                 <a href={calendar.google} target="_blank" rel="noopener noreferrer" className="rounded-lg px-3 py-2 hover:bg-[#f8f9fc]">
                   Google Calendar
                 </a>
@@ -510,7 +512,7 @@ function Welcome() {
         onStart={() => trackDemo("demo_video_started")}
         onComplete={() => trackDemo("demo_video_completed")}
         fallback={
-          <div className="grid gap-4 rounded-3xl border border-border bg-white p-6 sm:grid-cols-[auto_1fr] sm:p-8">
+          <div className="grid gap-4 glass-card rounded-2xl p-6 sm:grid-cols-[auto_1fr] sm:p-8">
             <LogoMark className="hidden size-14 sm:block" />
             <div className="grid gap-3 text-[15px] leading-relaxed text-muted-foreground">
               <p>
@@ -635,7 +637,7 @@ function Offer({ view, links, confirmationKey }: { view: Verified; links: DemoLi
               Start Recruiter for {usd(offer.terms.firstMonthCents)}
             </Button>
           ) : offer.state === "processing" ? (
-            <div role="status" className="mt-5 rounded-xl border border-border bg-white p-4 text-sm">
+            <div role="status" className="mt-5 glass-card rounded-xl p-4 text-sm">
               <p className="font-medium text-strong">Your payment is being confirmed.</p>
               <p className="mt-1 text-muted-foreground">There’s no need to buy again. This updates as soon as billing confirms it.</p>
               <a href={links.recruiterStart} className="mt-2 inline-block font-medium text-[#5126c7] underline-offset-4 hover:underline">
@@ -643,7 +645,7 @@ function Offer({ view, links, confirmationKey }: { view: Verified; links: DemoLi
               </a>
             </div>
           ) : (
-            <p role="status" className="mt-5 rounded-xl border border-border bg-white p-4 text-sm text-muted-foreground">
+            <p role="status" className="mt-5 glass-card rounded-xl p-4 text-sm text-muted-foreground">
               {offer.state === "closed" ? "Online checkout for Recruiter isn’t open yet. We’ll talk about Recruiter on the call." : "The introductory month isn’t available for your company. We can talk about Recruiter on the call."}
             </p>
           )}
@@ -737,7 +739,7 @@ function Expectations() {
       </div>
       <ol className="grid gap-4 sm:grid-cols-3">
         {STEPS.map((step, index) => (
-          <li key={step.title} className="flex flex-col overflow-hidden rounded-3xl border border-[#ebe6fb] bg-white shadow-[0_18px_50px_-38px_rgba(81,38,199,0.5)]">
+          <li key={step.title} className="flex flex-col overflow-hidden glass-card rounded-2xl">
             <div className="relative grid h-40 place-items-center bg-[linear-gradient(160deg,#f3efff_0%,#f8f9fc_70%)] px-6">
               <span className="absolute top-3 left-3 grid size-7 place-items-center rounded-full bg-white font-heading text-xs text-[#5126c7] tabular-nums shadow-sm ring-1 ring-[#e2d9ff]">{index + 1}</span>
               <StepVisual kind={step.visual} />

@@ -2,7 +2,7 @@
  * The public homepage. One story, told by following one kind of job: a customer asks for a price, a visit gets
  * booked, a cleaner calls out, a replacement accepts, and the owner gets a clear record and keeps the exceptions.
  *
- *   1. Hero: what can I hand off? (the Oak Street call-out, result first)
+ *   1. Hero: what can I hand off? (the Oak Street call-out, one evening on one street)
  *   2. Walkthrough: how does it happen? (the one interactive stage, opening on the same visit)
  *      Then what customers, cleaners and applicants see: the same work on their phones, as stills of real screens.
  *   3. Owner control: what still needs me? (one choice the visitor makes)
@@ -18,13 +18,15 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { AURA_DARK, Star } from "@/components/app/billing/paywall-art";
+import { Star } from "@/components/app/billing/paywall-art";
 import { IntegrationMark } from "@/components/app/integration-mark";
-import { ArrowRight, CheckCircle2 } from "@/components/icons";
+import { ArrowRight } from "@/components/icons";
 import { BookCallLine, EarlyAccessLink, outlineCta } from "@/components/marketing/chrome";
 import { ControlWays, PermissionExamples } from "@/components/marketing/control";
 import { Disclosure, HashReveal } from "@/components/marketing/disclosure";
-import { HeroJob } from "@/components/marketing/home-screen";
+import { EveningSky } from "@/components/marketing/evening-sky";
+import { ArrivalArt, DoorstepArt, PhoneArt, WashingLineArt } from "@/components/marketing/town-art";
+import { HeroJob, Stars } from "@/components/marketing/home-screen";
 import { RunTrace } from "@/components/app/run-trace";
 import { Questions, SetupSection } from "@/components/marketing/sections";
 import { ExampleCard, SetupCard, WeeklySummary } from "@/components/marketing/showcase";
@@ -94,8 +96,8 @@ function Wordmark({ company }: { company: Customer }) {
 /** Cleaning companies that run on Selestial, each with its own logo. Customers only: software is shown with setup. */
 function UsedBy() {
   return (
-    <div className="flex flex-col gap-3 border-t border-[#EEEAF7] pt-6 sm:flex-row sm:items-center sm:gap-8">
-      <p className="text-sm font-medium text-[#5E5872]">{HERO.usedBy.label}</p>
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-8">
+      <p className="text-sm font-medium text-muted-foreground">{HERO.usedBy.label}</p>
       <ul className="flex flex-wrap items-center gap-x-8 gap-y-3">
         {HERO.usedBy.companies.map((company) => (
           <li key={company.name} className="inline-flex items-center gap-2.5">
@@ -118,13 +120,13 @@ function WorksWith() {
       <p className="text-sm font-medium text-[#4d4862]">{HERO.worksWith.label}</p>
       <ul className="mt-3 flex flex-wrap gap-2">
         {items.map((item) => (
-          <li key={item.id} className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[#E4E0EE] bg-white py-1 pr-3 pl-1 text-[13px] font-medium text-strong">
+          <li key={item.id} className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-white py-1 pr-3 pl-1 text-[13px] font-medium text-strong">
             <IntegrationMark id={item.id} size="sm" className="rounded-full" />
             {item.name.replace(/ \(formerly OpenPhone\)/, "")}
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-xs text-[#6b6580]">{INTEGRATIONS.note}</p>
+      <p className="mt-2 text-xs text-muted-foreground">{INTEGRATIONS.note}</p>
     </div>
   );
 }
@@ -154,48 +156,50 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
       <HashReveal />
 
       {/* 1. What can I hand off? */}
-      <section aria-labelledby="home-title" className={cn(homeGutter, "pt-10 pb-14 sm:pt-14 sm:pb-20")}>
-        <div className={cn(homeShell, "grid items-center gap-10 lg:grid-cols-12 lg:gap-12")}>
-          <div className="lg:col-span-6 xl:col-span-5">
-            <h1 id="home-title" className={homeHeroTitle}>
-              {HERO.headline}
-            </h1>
-            <p className="mt-6 max-w-[34rem] text-[17px] leading-relaxed text-[#4d4862] sm:text-[19px]">{HERO.supporting}</p>
-            <p className="mt-4 flex max-w-[34rem] items-start gap-2.5 text-[17px] leading-relaxed font-medium text-strong sm:text-[19px]">
-              <CheckCircle2 aria-hidden className="mt-1 size-5 shrink-0 text-[#5126c7]" />
-              {HERO.control}
+      <EveningSky labelledBy="home-title" className="evening relative isolate -mt-[68px] overflow-hidden pt-[68px] sm:-mt-[72px] sm:pt-[72px]">
+        <Stars />
+        <div className={cn(homeGutter, "relative z-10 pt-12 sm:pt-16 xl:pt-14")}>
+          <div className={homeShell}>
+            <p className="evening-pill relative mb-5 inline-flex max-w-full items-center gap-2 overflow-hidden rounded-full border border-[#d9ccff] bg-white/80 py-1.5 pr-3.5 pl-2.5 text-[12px] leading-tight font-semibold text-[#5126c7] shadow-[0_8px_22px_-14px_rgba(81,38,199,0.6)] sm:text-[13px]">
+              <Star className="static size-3.5 shrink-0 text-[#6838ef]" />
+              {HERO.pill}
             </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-start">
-              <div className="flex flex-col gap-1.5">
-                <EarlyAccessLink position="hero">{HERO.primaryCta}</EarlyAccessLink>
-                <p className="text-center text-[13px] text-[#5E5872] sm:text-left">{HERO.primaryNote}</p>
-                <BookCallLine position="hero-call" className="text-center sm:text-left" />
-              </div>
+            <h1 id="home-title" className={homeHeroTitle}>
+              {HERO.headline[0]} <span className="block text-[#6838ef]">{HERO.headline[1]}</span>
+            </h1>
+            <p className="mt-5 max-w-[37rem] text-[17px] leading-relaxed text-[#4d4862] sm:text-[18px]">
+              {HERO.supporting} <span className="font-medium text-strong">{HERO.control}</span>
+            </p>
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <EarlyAccessLink position="hero">{HERO.primaryCta}</EarlyAccessLink>
               <Button variant="outline" size="xl" className={outlineCta} render={<a href={`#${DEMO.id}`} data-cta-position="hero-demo" />}>
                 {HERO.secondaryCta}
               </Button>
             </div>
-          </div>
-          <div className="relative isolate lg:col-span-6 xl:col-span-7">
-            {/* A faint, local backdrop to lift the record off the page. Text never sits on it. */}
-            <div aria-hidden className="pointer-events-none absolute -inset-x-4 -inset-y-6 -z-10 rounded-[36px] bg-[radial-gradient(70%_70%_at_60%_40%,#EEE8FF,transparent_75%)] sm:-inset-x-8" />
-            <HeroJob className="mx-auto max-w-[36rem]" />
+            <div className="mt-3 flex flex-col gap-x-4 gap-y-1 text-center sm:flex-row sm:flex-wrap sm:text-left">
+              <p className="text-[13px] text-muted-foreground">{HERO.primaryNote}</p>
+              <BookCallLine position="hero-call" />
+            </div>
           </div>
         </div>
-        <div className={cn(homeShell, "mt-12 sm:mt-16")}>
+        <HeroJob className="mx-auto mt-12 max-w-[1600px] xl:-mt-12 min-[1400px]:-mt-24" />
+      </EveningSky>
+      <div className={cn(homeGutter, "py-8 sm:py-10")}>
+        <div className={homeShell}>
           <UsedBy />
         </div>
-      </section>
+      </div>
 
       {/* 2. How does it happen? */}
       <Chapter
         id={DEMO.id}
         title={DEMO.headline}
-        className="bg-[#F7F6FB]"
+        className="glass-band"
+        aside={<PhoneArt className="mx-auto mt-2 w-full max-w-[300px] shrink-0 lg:mx-0 lg:w-[340px] lg:max-w-none" />}
         lead={
           <>
             <p>{DEMO.lead}</p>
-            <p className="mt-1 text-sm text-[#5E5872]">{DEMO.note}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{DEMO.note}</p>
           </>
         }
       >
@@ -204,7 +208,7 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
       </Chapter>
 
       {/* 2b. What do my customers and cleaners see? The same work, on their phones. */}
-      <Chapter id={SEEN.id} title={SEEN.headline} lead={<p>{SEEN.lead}</p>}>
+      <Chapter id={SEEN.id} title={SEEN.headline} lead={<p>{SEEN.lead}</p>} aside={<ArrivalArt className="mx-auto mt-2 w-full max-w-[330px] shrink-0 lg:mx-0 lg:w-[410px] lg:max-w-none" />}>
         <TheirScreens />
       </Chapter>
 
@@ -263,7 +267,7 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
       </Chapter>
 
       {/* 5. Can I see what happened, and keep my tools? */}
-      <div className="bg-[#F7F6FB]">
+      <div className="glass-band">
         <section id={WEEKLY.id} aria-labelledby="results-title" className={cn(homeGutter, homeChapter)}>
           <div className={cn(homeShell, "grid items-center gap-10 lg:grid-cols-12 lg:gap-12")}>
             <div className="lg:col-span-5">
@@ -271,7 +275,7 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
                 {WEEKLY.headline}
               </h2>
               <p className={cn(homeLead, "mt-4")}>{WEEKLY.lead}</p>
-              <p className="mt-4 max-w-[60ch] text-sm leading-relaxed text-[#5E5872]">{WEEKLY.note}</p>
+              <p className="mt-4 max-w-[60ch] text-sm leading-relaxed text-muted-foreground">{WEEKLY.note}</p>
             </div>
             <div className="lg:col-span-7">
               <WeeklySummary />
@@ -317,7 +321,7 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
       </Chapter>
 
       {/* Why did it do that? The Oak Street visit's run, as Dispatch recorded it. */}
-      <section id={WHY.id} aria-labelledby="why-title" className={cn(homeGutter, homeChapter, "bg-[#F7F6FB]")}>
+      <section id={WHY.id} aria-labelledby="why-title" className={cn(homeGutter, homeChapter, "glass-band")}>
         <div className={cn(homeShell, "grid items-start gap-10 lg:grid-cols-12 lg:gap-12")}>
           <div className="lg:col-span-5">
             <h2 id="why-title" className={homeTitle}>
@@ -345,9 +349,12 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
 
       <section id={FAQ.id} aria-labelledby="faq-title" className={cn(homeGutter, homeChapter)}>
         <div className={cn(homeShell, "grid gap-8 lg:grid-cols-12 lg:gap-12")}>
-          <h2 id="faq-title" className={cn(homeTitle, "lg:col-span-5")}>
-            {FAQ.headline}
-          </h2>
+          <div className="lg:col-span-5">
+            <h2 id="faq-title" className={homeTitle}>
+              {FAQ.headline}
+            </h2>
+            <DoorstepArt className="mt-10 w-full max-w-[400px] max-lg:hidden" />
+          </div>
           {/* The shared FAQ list keeps its look on /pricing; here each question is a full 44px tap target. */}
           <div className="lg:col-span-7 [&_summary]:min-h-11">
             <Questions items={FAQ.items} />
@@ -355,26 +362,23 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
         </div>
       </section>
 
-      {/* The page's one dark section, ending the story: Deep Plum aura, stars kept clear of the words and the button. */}
-      <section id={FINAL_CTA.id} aria-labelledby="final-title" className={cn(homeGutter, "relative isolate scroll-mt-24 overflow-hidden bg-[#06051A] py-20 sm:py-28")}>
-        <div aria-hidden className="pointer-events-none absolute -inset-[15%] -z-10 blur-[40px]" style={{ background: AURA_DARK }} />
-        <Star className="top-[16%] left-[6%] size-6 text-white/90 drop-shadow-[0_0_14px_rgba(255,255,255,0.8)] max-sm:hidden" />
-        <Star className="top-[22%] right-[7%] size-8 text-white drop-shadow-[0_0_18px_rgba(255,255,255,0.8)] max-sm:top-[8%]" />
-        <Star className="bottom-[14%] left-[10%] size-2.5 text-white/70" />
-        <Star className="right-[12%] bottom-[10%] size-3 text-white/75" />
-        <div className={cn(homeShell, "max-w-3xl text-center")}>
-          <h2 id="final-title" className={cn(homeTitle, "mx-auto text-white")}>
+      {/* The invitation, under a washing line of jobs to hand off. The footer's street picks up where it ends. */}
+      <section id={FINAL_CTA.id} aria-labelledby="final-title" className={cn(homeGutter, "scroll-mt-24 overflow-hidden border-t border-border bg-[linear-gradient(180deg,#f3eefe_0%,#fbfaff_70%,#ffffff_100%)] pt-12 pb-20 sm:pt-16 sm:pb-24")}>
+        <WashingLineArt className="mx-auto w-full max-w-[1100px] max-md:hidden" />
+        <WashingLineArt narrow className="-mx-5 w-[calc(100%+2.5rem)] max-w-none sm:-mx-8 sm:w-[calc(100%+4rem)] md:hidden" />
+        <div className={cn(homeShell, "mt-10 max-w-3xl text-center")}>
+          <h2 id="final-title" className={cn(homeTitle, "mx-auto")}>
             {FINAL_CTA.headline}
           </h2>
           {FINAL_CTA.paragraphs.map((paragraph) => (
-            <p key={paragraph} className="mx-auto mt-5 max-w-[52ch] text-base leading-relaxed text-[#d6d0e8] sm:text-[17px]">
+            <p key={paragraph} className="mx-auto mt-5 max-w-[52ch] text-base leading-relaxed text-[#4d4862] sm:text-[17px]">
               {paragraph}
             </p>
           ))}
           <div className="mt-9 flex flex-col items-center gap-3">
             <EarlyAccessLink position="final">{FINAL_CTA.cta}</EarlyAccessLink>
-            <p className="text-sm text-[#b9b0d4]">{FINAL_CTA.note}</p>
-            <BookCallLine position="final-call" tone="dark" />
+            <p className="text-sm text-muted-foreground">{FINAL_CTA.note}</p>
+            <BookCallLine position="final-call" />
           </div>
         </div>
       </section>

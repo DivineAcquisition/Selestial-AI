@@ -3,6 +3,19 @@
 Companion to `00-refresh-audit.md`. Central message: Selestial gives cleaning company owners operational
 leverage through AI agents that carry work forward within the standards they set.
 
+## The hero since December 25, 2026
+
+"Grow your cleaning company. Your AI team runs the office." over one evening on one street, which shows the claim.
+Jo's text goes up to Dispatch, Dispatch asks Priya, she accepts, and the owner's email arrives while dinner is on the
+table. Near white in the brand's violets, at the Owner's request. Drawn for the page (`evening-street.tsx`), played once by `src/app/evening.css`, complete and still under reduced
+motion and without JavaScript. Words and times are `HERO` and `HERO_JOB` in `content.ts`, and match the walkthrough and
+the phone screens below. The first item under "Page order" and the hero notes under "Premium pass" describe earlier heroes.
+
+The same town runs through the site (`town-art.tsx`): the street and a passing van in every public footer, docs, partners and campaign pages included, a
+cutaway house with a room per agent on `/agents` (read from the billing catalog), a phone, an arriving cleaner, a key
+rack, a doorstep and the closing washing line on the homepage, a kitchen table on `/book-a-call`, and a stretch of the
+street beside the sign-in form. "Page not found" is an empty plot at number 404. The homepage, sign-in and that page have no dark sections. Decorative, and still under reduced motion.
+
 ## Page order (home)
 
 1. Hero: "Run your cleaning business without carrying every role yourself." Primary CTA "Find the right

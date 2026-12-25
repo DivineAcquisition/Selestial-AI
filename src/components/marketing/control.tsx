@@ -29,7 +29,7 @@ export function PermissionExamples() {
         const Icon = result.icon;
         const ceiling = CONTROL.ceilingOf(example.key) as keyof typeof LEVEL_WORDS;
         return (
-          <li key={example.key} className="flex flex-col rounded-2xl border border-border bg-card p-4 sm:p-5">
+          <li key={example.key} className="flex flex-col glass-card rounded-2xl p-4 sm:p-5">
             <div className="flex items-center justify-between gap-3">
               <span className="flex items-center gap-2 text-xs text-muted-foreground">
                 <AgentMark id={example.agent} size="sm" />
@@ -60,7 +60,7 @@ export function ControlWays() {
         {CONTROL.ways.map((way) => {
           const Icon = WAY_ICON[way.id];
           return (
-            <li key={way.id} className="rounded-2xl border border-border bg-card p-4">
+            <li key={way.id} className="glass-card rounded-2xl p-4">
               <span className="grid size-8 place-items-center rounded-lg border border-border bg-background text-[#5126c7]" aria-hidden>
                 <Icon className="size-4" />
               </span>
@@ -70,7 +70,7 @@ export function ControlWays() {
           );
         })}
       </ul>
-      <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <div className="glass-card rounded-2xl p-4 sm:p-5">
         <p className="flex items-center gap-2 text-sm font-semibold text-strong">
           <ShieldCheck className="size-4 text-[#5126c7]" aria-hidden />
           {CONTROL.personOnlyTitle}

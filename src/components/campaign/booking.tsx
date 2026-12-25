@@ -41,7 +41,7 @@ export function BookingSection() {
               </li>
             ))}
           </ul>
-          <div className="mt-6 max-w-xl rounded-2xl border border-[#e7e1fb] bg-white p-4 sm:p-5">
+          <div className="mt-6 max-w-xl glass-card rounded-2xl p-4 sm:p-5">
             <p className="font-heading text-[15px] tracking-tight text-strong">{session.questionsTitle}</p>
             <ol className="mt-3 grid gap-2.5">
               {session.questions.map((question, index) => (
@@ -61,7 +61,7 @@ export function BookingSection() {
   );
 }
 
-const panel = "rounded-3xl border border-[#e7e1fb] bg-white/90 shadow-[0_30px_80px_-50px_rgba(81,38,199,0.45)] backdrop-blur";
+const panel = "glass-card rounded-2xl backdrop-blur";
 
 /** The Cal.com calendar: the access host's booking calendar (replaced iClosed December 9, 2026). */
 export function CalendarPanel({ heading = BOOKING.calendar.heading, copy = BOOKING.calendar.copy, expectations = BOOKING.calendar.expectations }: { heading?: string; copy?: string; expectations?: readonly string[] } = {}) {
@@ -102,7 +102,7 @@ export function CalendarPanel({ heading = BOOKING.calendar.heading, copy = BOOKI
               state === "failed" ? (
                 <div role="alert" className="grid place-items-center gap-3 px-4 py-16 text-center text-sm text-muted-foreground">
                   <p>{BOOKING.calendar.failed}</p>
-                  <button type="button" onClick={retry} className="inline-flex h-10 items-center rounded-xl border border-border bg-white px-4 font-medium text-strong hover:bg-[#f8f9fc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
+                  <button type="button" onClick={retry} className="inline-flex h-10 items-center glass-button rounded-lg px-4 font-medium text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
                     {BOOKING.calendar.retry}
                   </button>
                 </div>

@@ -7,6 +7,7 @@ import { Logo, LogoMark } from "@/components/brand/logo";
 import { BorderBeam } from "@/components/ui/border-beam";
 import { Check, Hand, X } from "@/components/icons";
 import { Star } from "@/components/app/billing/paywall-art";
+import { FooterTown } from "@/components/marketing/town-art";
 import { cn } from "@/lib/utils";
 
 /** Where one step of the work stands. "needs_you" is a step waiting on the person at the keyboard. */
@@ -25,22 +26,14 @@ export function useEvents() {
 
 const WORD: Record<TraceState, string> = { todo: "Not reached", active: "Working", done: "Done", needs_you: "Waiting on you", failed: "Stopped here" };
 
-function Mark({ state, index, dark }: { state: TraceState; index: number; dark?: boolean }) {
-  const look = dark
-    ? {
-        done: "border-emerald-300/50 bg-emerald-400/15 text-emerald-200",
-        active: "border-[#b39eff]/70 bg-[#6838ef]/40 text-white",
-        needs_you: "border-amber-300/60 bg-amber-400/15 text-amber-200",
-        failed: "border-red-300/60 bg-red-400/15 text-red-200",
-        todo: "border-dashed border-white/20 text-white/45",
-      }[state]
-    : {
-        done: "border-emerald-600/40 bg-emerald-50 text-emerald-700",
-        active: "border-[#6838ef]/50 bg-[#eee8ff] text-[#5126c7]",
-        needs_you: "border-amber-600/40 bg-amber-50 text-amber-700",
-        failed: "border-red-600/40 bg-red-50 text-red-700",
-        todo: "border-dashed border-[#d5dae5] text-[#667085]",
-      }[state];
+function Mark({ state, index }: { state: TraceState; index: number }) {
+  const look = {
+      done: "border-emerald-600/40 bg-emerald-50 text-emerald-700",
+      active: "border-[#6838ef]/50 bg-[#eee8ff] text-[#5126c7]",
+      needs_you: "border-amber-600/40 bg-amber-50 text-amber-700",
+      failed: "border-red-600/40 bg-red-50 text-red-700",
+      todo: "border-dashed border-[#d5dae5] text-muted-foreground",
+    }[state];
   return (
     <span className={cn("relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold tabular-nums", look)}>
       <span className="sr-only">{WORD[state]}: </span>
@@ -78,17 +71,17 @@ function AgentLine({ steps }: { steps: TraceStep[] }) {
     needs_you: { word: "Waiting on you", look: "border-amber-200 bg-amber-50 text-amber-800" },
     failed: { word: "Stopped here", look: "border-red-200 bg-red-50 text-red-800" },
     done: { word: "Done", look: "border-emerald-200 bg-emerald-50 text-emerald-800" },
-    todo: { word: "Ready", look: "border-[#e4e7ef] bg-[#f8f9fc] text-[#667085]" },
-    ready: { word: "Ready", look: "border-[#e4e7ef] bg-[#f8f9fc] text-[#667085]" },
+    todo: { word: "Ready", look: "border-border bg-[#f8f9fc] text-muted-foreground" },
+    ready: { word: "Ready", look: "border-border bg-[#f8f9fc] text-muted-foreground" },
   }[state];
   const sentence = allDone ? "Everything on this screen is finished." : step ? `${step.label}${step.state === "active" ? "…" : ""}` : "Ready when you are.";
   return (
-    <div className="mb-5 flex items-center gap-3 border-b border-[#e4e7ef] pb-4" role="status" aria-live="polite">
+    <div className="mb-5 flex items-center gap-3 border-b border-border pb-4" role="status" aria-live="polite">
       <span className={cn("relative flex size-9 shrink-0 items-center justify-center rounded-[10px]", state === "active" && "agent-avatar-working")}>
         <LogoMark className="size-9" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-semibold tracking-[0.14em] text-[#667085] uppercase">Selestial</p>
+        <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Selestial</p>
         <p key={sentence} className={cn("auth-rise text-sm leading-snug font-medium", state === "active" ? "agent-line-working" : "text-[#211a35]")}>
           {sentence}
         </p>
@@ -105,76 +98,75 @@ function clock(at: number): string {
   return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 }
 
-/** The dark panel beside the form: the steps of this screen's real work, and a console of what has happened so far. */
+/** The panel beside the form: the steps of this screen's real work, and a console of what has happened so far. */
 function AgentPanel({ steps, events }: { steps: TraceStep[]; events: TraceEvent[] }) {
   const { step, allDone } = current(steps);
   const done = steps.filter((row) => row.state === "done").length;
   return (
-    <aside className="auth-panel hidden w-[44%] max-w-[560px] shrink-0 flex-col justify-between p-10 lg:flex xl:p-12" aria-label="Progress">
-      <Star className="top-[7%] right-[12%] size-7 text-white drop-shadow-[0_0_14px_rgba(255,255,255,0.85)]" />
-      <Star className="top-[14%] right-[26%] size-2.5 text-white/75" />
-      <Star className="right-[9%] bottom-[30%] size-3 text-white/70" />
-      <Star className="bottom-[12%] left-[46%] size-2 text-white/60" />
-      <div className="grid gap-5">
-        <div className="auth-glass rounded-2xl p-5">
+    <aside className="auth-panel hidden w-[44%] max-w-[560px] shrink-0 flex-col justify-between lg:flex" aria-label="Progress">
+      <Star className="top-[7%] right-[12%] size-7 text-[#8e6df6]" />
+      <Star className="top-[14%] right-[26%] size-3 text-[#b39eff]" />
+      <div className="relative grid gap-5 p-10 pb-0 xl:p-12 xl:pb-0">
+        <div className="glass-card rounded-2xl p-5">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[11px] font-semibold tracking-[0.16em] text-white/55 uppercase">The plan</p>
-            <p className="font-mono text-[11px] text-white/55 tabular-nums">
+            <p className="text-[11px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">The plan</p>
+            <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
               {done} of {steps.length} done
             </p>
           </div>
-          <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/10" aria-hidden>
-            <div className="h-full rounded-full bg-gradient-to-r from-[#b39eff] to-white transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${steps.length === 0 ? 0 : (done / steps.length) * 100}%` }} />
+          <div className="mt-3 h-1 overflow-hidden rounded-full bg-[#ece6ff]" aria-hidden>
+            <div className="h-full rounded-full bg-gradient-to-r from-[#8e6df6] to-[#5126c7] transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${steps.length === 0 ? 0 : (done / steps.length) * 100}%` }} />
           </div>
           <ol className="mt-5 grid">
             {steps.map((row, index) => (
               <li key={row.key} className="relative flex gap-3 pb-5 last:pb-0">
-                {index < steps.length - 1 ? <span className={cn("absolute top-6 left-[11px] h-[calc(100%-1.5rem)] w-px", row.state === "done" ? "bg-emerald-300/40" : "bg-white/15")} aria-hidden /> : null}
-                <Mark state={row.state} index={index} dark />
+                {index < steps.length - 1 ? <span className={cn("absolute top-6 left-[11px] h-[calc(100%-1.5rem)] w-px", row.state === "done" ? "bg-emerald-600/40" : "bg-[#ddd2fb]")} aria-hidden /> : null}
+                <Mark state={row.state} index={index} />
                 <div className="min-w-0 pt-0.5">
-                  <p className={cn("text-sm font-medium", row.state === "active" ? "auth-working" : row.state === "todo" ? "text-white/55" : "text-white")}>{row.label}</p>
-                  <p className="mt-0.5 text-xs leading-relaxed text-white/60">{row.detail}</p>
+                  <p className={cn("text-sm font-medium", row.state === "active" ? "agent-line-working" : row.state === "todo" ? "text-muted-foreground" : "text-strong")}>{row.label}</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{row.detail}</p>
                 </div>
               </li>
             ))}
           </ol>
         </div>
-        <div className="auth-glass rounded-2xl p-5">
+        <div className="glass-card rounded-2xl p-5">
           <div className="flex items-center gap-2">
             <span className="flex gap-1" aria-hidden>
-              <span className="size-2 rounded-full bg-white/20" />
-              <span className="size-2 rounded-full bg-white/20" />
-              <span className="size-2 rounded-full bg-white/20" />
+              <span className="size-2 rounded-full bg-[#ddd2fb]" />
+              <span className="size-2 rounded-full bg-[#ddd2fb]" />
+              <span className="size-2 rounded-full bg-[#ddd2fb]" />
             </span>
-            <p className="text-[11px] font-semibold tracking-[0.16em] text-white/55 uppercase">Activity</p>
+            <p className="text-[11px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">Activity</p>
           </div>
           <ol className="mt-3 grid gap-1.5 font-mono text-xs" aria-live="off">
             {events.map((event) => (
               <li key={`${event.at}-${event.text}`} className="auth-rise flex gap-3">
-                <span className="shrink-0 text-white/40 tabular-nums">{clock(event.at)}</span>
-                <span className="text-white/80">{event.text}</span>
+                <span className="shrink-0 text-muted-foreground tabular-nums">{clock(event.at)}</span>
+                <span className="text-strong">{event.text}</span>
               </li>
             ))}
             {/* The last line is what is happening now, with a cursor: working, waiting on the person, or stopped. */}
             <li className="flex gap-3">
-              <span className="shrink-0 text-[#b39eff]" aria-hidden>
+              <span className="shrink-0 text-[#6838ef]" aria-hidden>
                 ›
               </span>
-              <span className={cn(step?.state === "failed" ? "text-red-200" : step?.state === "active" ? "text-white" : "text-white/60")}>
+              <span className={cn(step?.state === "failed" ? "text-red-700" : step?.state === "active" ? "text-strong" : "text-muted-foreground")}>
                 {allDone ? "done" : step?.state === "active" ? `${step.label.toLowerCase()}…` : step?.state === "failed" ? "stopped. try again when ready" : step?.state === "needs_you" ? "waiting on you" : "ready"}
-                {step?.state === "failed" || allDone ? null : <span className="auth-caret ml-1 text-[#b39eff]" aria-hidden />}
+                {step?.state === "failed" || allDone ? null : <span className="auth-caret ml-1 text-[#6838ef]" aria-hidden />}
               </span>
             </li>
           </ol>
         </div>
       </div>
-      <div className="mt-10">
-        <p className="font-heading text-[1.7rem] leading-tight font-bold tracking-tight text-white">
+      <div className="relative mt-10 px-10 xl:px-12">
+        <p className="font-heading text-[1.7rem] leading-tight font-bold tracking-tight text-strong">
           Your business shouldn’t wait{" "}
-          <span className="bg-[linear-gradient(95deg,#D6CCFF,#9A88FC_50%,#C3B6FE)] bg-clip-text text-transparent">on you for everything.</span>
+          <span className="text-[#6838ef]">on you for everything.</span>
         </p>
-        <p className="mt-3 max-w-sm text-sm leading-relaxed text-white/65">You set the standards. Your team starts on review: nothing reaches a customer or a cleaner until you approve it.</p>
+        <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground">You set the standards. Your team starts on review: nothing reaches a customer or a cleaner until you approve it.</p>
       </div>
+      <FooterTown stretch className="mt-8" />
     </aside>
   );
 }
@@ -203,7 +195,7 @@ function CompactTrace({ steps }: { steps: TraceStep[] }) {
 export function AuthShell({ eyebrow, title, lead, steps, events, children, below }: { eyebrow: string; title: string; lead?: React.ReactNode; steps: TraceStep[]; events: TraceEvent[]; children: React.ReactNode; below?: React.ReactNode }) {
   const working = steps.some((step) => step.state === "active");
   return (
-    <div className="auth-page flex min-h-dvh text-[#211a35]">
+    <div data-site-glass className="glass-canvas flex min-h-dvh text-[#211a35]">
       <div className="flex min-w-0 flex-1 flex-col px-5 py-6 sm:px-10 sm:py-8">
         <header className="flex items-center justify-between">
           <Link href="/" aria-label="Selestial home" className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6838ef]">
@@ -220,12 +212,12 @@ export function AuthShell({ eyebrow, title, lead, steps, events, children, below
               {eyebrow}
             </p>
             <h1 className="mt-2 font-heading text-[1.65rem] leading-tight tracking-tight text-[#211a35]">{title}</h1>
-            {lead ? <p className="mt-2 text-sm leading-relaxed text-[#667085]">{lead}</p> : null}
+            {lead ? <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{lead}</p> : null}
             <div className="mt-6">{children}</div>
           </div>
-          {below ? <div className="mt-5 text-center text-sm text-[#667085]">{below}</div> : null}
+          {below ? <div className="mt-5 text-center text-sm text-muted-foreground">{below}</div> : null}
         </main>
-        <footer className="text-xs text-[#667085]">© {new Date().getFullYear()} Selestial</footer>
+        <footer className="text-xs text-muted-foreground">© {new Date().getFullYear()} Selestial</footer>
       </div>
       <AgentPanel steps={steps} events={events} />
     </div>

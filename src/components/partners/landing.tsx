@@ -14,6 +14,7 @@ import { AgentMark } from "@/components/marketing/agent-mark";
 import { BorderBeam } from "@/components/ui/border-beam";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { commissionSentence, FAQ, money, percent, PLAN_FACTS, RULES, termsPublished } from "@/lib/partners/content";
+import { FooterTown, footerSky } from "@/components/marketing/town-art";
 import { cn } from "@/lib/utils";
 
 const STEPS = [
@@ -58,11 +59,11 @@ export function PartnersLanding({ joinHref, signInHref, termsHref, privacyHref, 
   const published = termsPublished();
   const homeHref = joinHref.replace(/join$/, "");
   return (
-    <div className="min-h-screen bg-[#f8f9fc] text-[#211a35]">
+    <div data-site-glass className="glass-canvas min-h-screen text-[#211a35]">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:shadow">
         Skip to content
       </a>
-      <header className="sticky top-0 z-40 border-b border-transparent bg-[#f8f9fc]/80 backdrop-blur-md supports-[backdrop-filter]:bg-[#f8f9fc]/70">
+      <header className="sticky top-0 z-40 glass-bar border-b">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5">
           <Link href={homeHref} className="flex items-center gap-2.5" aria-label="Selestial Partners home">
             <Logo />
@@ -107,10 +108,10 @@ export function PartnersLanding({ joinHref, signInHref, termsHref, privacyHref, 
                 {commissionSentence(published)} Free to join, and you don&rsquo;t need a Selestial subscription.
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-3">
-                <a href={joinHref} className={cn(buttonVariants({ variant: "gradient", size: "xl" }), "group rounded-xl before:rounded-[calc(var(--radius-xl)-1px)]")}>
+                <a href={joinHref} className={cn(buttonVariants({ variant: "gradient", size: "xl" }), "group")}>
                   Become a partner <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" aria-hidden />
                 </a>
-                <a href={termsHref} className="rounded-xl border border-[#e4ddfb] bg-white px-4 py-3 text-sm font-medium text-[#3f1d9e] hover:border-[#cfc2ff]">
+                <a href={termsHref} className="glass-button inline-flex h-12 items-center rounded-lg px-4 text-sm font-medium text-[#3f1d9e]">
                   Read the program terms
                 </a>
               </div>
@@ -130,7 +131,7 @@ export function PartnersLanding({ joinHref, signInHref, termsHref, privacyHref, 
         </section>
 
         {/* Terms strip */}
-        <section id="earnings" aria-label="Program terms at a glance" className="scroll-mt-20 border-y border-[#ece8f7] bg-white">
+        <section id="earnings" aria-label="Program terms at a glance" className="scroll-mt-20 border-y border-border bg-white">
           <dl className="mx-auto grid max-w-6xl grid-cols-2 divide-[#ece8f7] px-5 md:grid-cols-4 md:divide-x">
             {(published
               ? [
@@ -164,7 +165,7 @@ export function PartnersLanding({ joinHref, signInHref, termsHref, privacyHref, 
           <ol className="relative mt-12 grid gap-4 md:grid-cols-4">
             <span aria-hidden className="absolute top-7 right-[12%] left-[12%] hidden h-px bg-gradient-to-r from-[#cfc2ff] via-[#6838ef]/50 to-[#cfc2ff] md:block" />
             {STEPS.map((step, i) => (
-              <li key={step.title} className="relative h-full rounded-2xl border border-[#ece8f7] bg-white p-5 shadow-[0_1px_2px_rgba(33,26,53,0.04)]">
+              <li key={step.title} className="relative h-full glass-card rounded-2xl p-5">
                   <span className="relative z-10 flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#8e6df6] to-[#5126c7] text-white shadow-[0_12px_24px_-12px_rgba(104,56,239,0.9)]">
                     <step.icon size={24} weight="duotone" aria-hidden />
                   </span>
@@ -218,7 +219,7 @@ export function PartnersLanding({ joinHref, signInHref, termsHref, privacyHref, 
             </div>
             <ul className="grid gap-3 sm:grid-cols-2">
               {AUDIENCE.map((a, i) => (
-                <li key={a.label} className={cn(i === 0 && "sm:col-span-2", "flex h-full items-start gap-3 rounded-2xl border border-[#ece8f7] bg-white p-4 transition hover:border-[#cfc2ff] hover:shadow-[0_12px_30px_-20px_rgba(104,56,239,0.6)]")}>
+                <li key={a.label} className={cn(i === 0 && "sm:col-span-2", "flex h-full items-start gap-3 glass-card rounded-2xl p-4 transition hover:border-[#cfc2ff] hover:shadow-[0_12px_30px_-20px_rgba(104,56,239,0.6)]")}>
                     <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eee8ff] text-[#5126c7]">
                       <a.icon size={20} weight="duotone" aria-hidden />
                     </span>
@@ -233,7 +234,7 @@ export function PartnersLanding({ joinHref, signInHref, termsHref, privacyHref, 
         </section>
 
         {/* Earnings rules */}
-        <section className="border-y border-[#ece8f7] bg-white">
+        <section className="border-y border-border bg-white">
           <div className="mx-auto max-w-6xl px-5 py-20">
             <div>
               <p className={eyebrow}>The rules, plainly</p>
@@ -266,7 +267,7 @@ export function PartnersLanding({ joinHref, signInHref, termsHref, privacyHref, 
             </div>
             <ul className="grid gap-3 sm:grid-cols-2">
               {RESOURCES.map((r) => (
-                <li key={r.title} className="h-full rounded-2xl border border-[#ece8f7] bg-white p-5">
+                <li key={r.title} className="h-full glass-card rounded-2xl p-5">
                     <r.icon size={26} weight="duotone" className="text-[#6838ef]" aria-hidden />
                     <h3 className="mt-3 font-semibold">{r.title}</h3>
                     <p className="mt-1 text-sm leading-relaxed text-[#5b5472]">{r.body}</p>
@@ -279,7 +280,7 @@ export function PartnersLanding({ joinHref, signInHref, termsHref, privacyHref, 
         {/* FAQ */}
         <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-5 pb-20">
           <h2 className={cn(display, "text-center text-3xl")}>Questions</h2>
-          <div className="mt-8 divide-y divide-[#ece8f7] rounded-2xl border border-[#ece8f7] bg-white">
+          <div className="mt-8 divide-y divide-[#ece8f7] glass-card rounded-2xl">
             {FAQ.map((item) => (
               <details key={item.q} className="group p-5">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium marker:hidden">
@@ -310,7 +311,7 @@ export function PartnersLanding({ joinHref, signInHref, termsHref, privacyHref, 
         </section>
       </main>
 
-      <footer className="border-t border-[#ece8f7] bg-white">
+      <footer className={cn("border-t border-border", footerSky)}>
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-6 text-sm text-[#5b5472]">
           <span className="flex items-center gap-2">
             <LogoGlyph className="h-6" /> Selestial Partners
@@ -327,6 +328,7 @@ export function PartnersLanding({ joinHref, signInHref, termsHref, privacyHref, 
             </a>
           </nav>
         </div>
+        <FooterTown />
       </footer>
     </div>
   );
@@ -334,7 +336,7 @@ export function PartnersLanding({ joinHref, signInHref, termsHref, privacyHref, 
 
 function RuleCard({ icon: Icon, title, children }: { icon: typeof CurrencyDollar; title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border border-[#ece8f7] bg-[#fbfaff] p-5">
+    <div className="rounded-2xl border border-border bg-[#fbfaff] p-5">
       <span className="flex size-10 items-center justify-center rounded-xl bg-[#eee8ff] text-[#5126c7]">
         <Icon size={20} weight="duotone" aria-hidden />
       </span>
@@ -352,9 +354,9 @@ function PortalPreview({ published }: { published: boolean }) {
   return (
     <figure className="relative">
       <div aria-hidden className="absolute -inset-4 rounded-[2rem] bg-gradient-to-br from-[#8e6df6]/25 via-transparent to-[#5126c7]/20 blur-2xl" />
-      <div className="relative overflow-hidden rounded-2xl border border-[#e4ddfb] bg-white shadow-[0_40px_80px_-40px_rgba(33,26,53,0.45)]">
+      <div className="relative overflow-hidden glass-card rounded-2xl">
         <BorderBeam size={160} duration={9} colorFrom="#6838ef" colorTo="#b39eff" />
-        <div className="flex items-center gap-1.5 border-b border-[#ece8f7] bg-[#fbfaff] px-4 py-2.5">
+        <div className="flex items-center gap-1.5 border-b border-border bg-[#fbfaff] px-4 py-2.5">
           <span className="size-2.5 rounded-full bg-[#e4ddfb]" />
           <span className="size-2.5 rounded-full bg-[#e4ddfb]" />
           <span className="size-2.5 rounded-full bg-[#e4ddfb]" />
@@ -377,14 +379,14 @@ function PortalPreview({ published }: { published: boolean }) {
               { label: "Processing", icon: Lightning },
               { label: "Paid", icon: Bank },
             ].map((b) => (
-              <div key={b.label} className="rounded-xl border border-[#ece8f7] p-2.5">
+              <div key={b.label} className="rounded-xl border border-border p-2.5">
                 <b.icon size={14} weight="duotone" className="text-[#6838ef]" aria-hidden />
                 <p className="mt-1 text-[11px] text-[#5b5472]">{b.label}</p>
                 <span aria-hidden className="mt-1.5 block h-2 w-3/4 rounded-full bg-[#eee8ff]" />
               </div>
             ))}
           </div>
-          <div className="rounded-xl border border-[#ece8f7] p-3.5">
+          <div className="rounded-xl border border-border p-3.5">
             <div className="flex items-center justify-between text-xs">
               <span className="flex items-center gap-2 font-semibold text-[#211a35]">
                 <UserCirclePlus size={16} weight="duotone" className="text-[#6838ef]" aria-hidden /> A referred business
@@ -395,7 +397,7 @@ function PortalPreview({ published }: { published: boolean }) {
               {STAGES.map((s, i) => (
                 <li key={s}>
                   <span className={cn("block h-1.5 rounded-full", i < 2 ? "bg-[#6838ef]" : i === 2 ? "bg-[linear-gradient(90deg,#6838ef,#b39eff)] motion-safe:animate-pulse" : "bg-[#ece8f7]")} />
-                  <span className={cn("mt-1 block truncate text-[10px]", i <= 2 ? "font-medium text-[#211a35]" : "text-[#8a83a0]")}>{s}</span>
+                  <span className={cn("mt-1 block truncate text-[10px]", i <= 2 ? "font-medium text-[#211a35]" : "text-muted-foreground")}>{s}</span>
                 </li>
               ))}
             </ol>

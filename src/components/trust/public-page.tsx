@@ -21,7 +21,7 @@ export function footerEntity(trust: PublicTrust) {
 export function PublicPage({ trust, onHome = false, offer, holiday, children }: { trust: PublicTrust; onHome?: boolean; /** The product the page offers: sends Meta's ViewContent, like the access host's pages. */ offer?: "platform" | "recruiter"; /** The holiday offer while it runs (src/lib/founding/view.ts holidayFrom): its strip takes the announcement's place. */ holiday?: { trialDays: number; endsAt: number } | null; children: React.ReactNode }) {
   const tools = trackingTools();
   return (
-    <>
+    <div data-site-glass className="glass-canvas min-h-dvh">
       <SkipToContent />
       {holiday ? <HolidayStrip holiday={holiday} signupHref={TRIAL_SIGNUP_PATH} /> : <AnnouncementBar />}
       <SiteHeader onHome={onHome} />
@@ -31,6 +31,6 @@ export function PublicPage({ trust, onHome = false, offer, holiday, children }: 
       <Suspense fallback={null}>
         <Trackers tools={tools} offer={offer} />
       </Suspense>
-    </>
+    </div>
   );
 }

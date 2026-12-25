@@ -17,6 +17,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { recordDocSignal } from "@/app/docs-actions";
 import { Logo } from "@/components/brand/logo";
 import { ChevronDown, Menu, PanelLeftIcon, Search, X } from "@/components/icons";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
+import { FooterTown, footerSky } from "@/components/marketing/town-art";
 import { cn } from "@/lib/utils";
 
 import { searchPages, type SearchEntry } from "../../../convex/lib/docs/search";
@@ -67,11 +69,11 @@ export function DocsShell({ nav, index, children }: { nav: DocsNav; index: Searc
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div data-site-glass className="glass-canvas min-h-screen">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:inline-flex focus:h-9 focus:items-center focus:rounded-lg focus:bg-primary focus:px-3.5 focus:text-[13px] focus:font-medium focus:text-primary-foreground">
         Skip to content
       </a>
-      <header className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/85">
+      <header className="sticky top-0 z-40 glass-bar border-b">
         <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-3 px-3 sm:px-5">
           <button type="button" onClick={() => setDrawerOpen(true)} className={cn("inline-flex size-9 items-center justify-center rounded-lg text-strong hover:bg-muted lg:hidden", focusRing)} aria-label="Open navigation">
             <Menu className="size-5" aria-hidden />
@@ -100,7 +102,7 @@ export function DocsShell({ nav, index, children }: { nav: DocsNav; index: Searc
                 Changelog
               </HeaderLink>
             </nav>
-            <a href="/app" className={cn("hidden h-9 items-center rounded-lg bg-brand-500 px-3 text-sm font-medium text-white hover:bg-brand-300 sm:inline-flex", focusRing)}>
+            <a href="/app" className={cn("hidden h-9 items-center icon-gradient rounded-lg px-3 text-sm font-medium sm:inline-flex", focusRing)}>
               Open Selestial
             </a>
           </div>
@@ -131,7 +133,7 @@ export function DocsShell({ nav, index, children }: { nav: DocsNav; index: Searc
         </main>
       </div>
 
-      <footer className="border-t border-border bg-card">
+      <footer className={cn("border-t border-border", footerSky)}>
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-6 gap-y-2 px-5 py-6 text-sm text-muted-foreground">
           <span>© Selestial</span>
           <Link href="/using-selestial" className={cn("hover:text-strong", focusRing)}>
@@ -156,6 +158,7 @@ export function DocsShell({ nav, index, children }: { nav: DocsNav; index: Searc
             Help & Support
           </a>
         </div>
+        <FooterTown />
       </footer>
 
       {drawerOpen ? <Drawer nav={nav[audience]} pathname={pathname} audience={audience} onClose={() => setDrawerOpen(false)} /> : null}
@@ -174,13 +177,13 @@ function HeaderLink({ href, active, children }: { href: string; active: boolean;
 
 function AudienceSwitch({ audience, className }: { audience: DocAudience; className?: string }) {
   return (
-    <nav aria-label="Documentation for" className={cn("items-center gap-1 rounded-lg bg-muted p-1", className)}>
+    <nav aria-label="Documentation for" data-tray="lead" className={cn(trayGroup, "flex-nowrap items-center", className)}>
       {(["product", "developers"] as const).map((key) => (
         <Link
           key={key}
           href={AUDIENCE_INFO[key].path}
           aria-current={audience === key ? "true" : undefined}
-          className={cn("inline-flex h-7 flex-1 items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors", audience === key ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong", focusRing)}
+          className={cn("inline-flex h-7 flex-1 items-center justify-center rounded-full px-3 text-sm font-medium whitespace-nowrap transition-colors", audience === key ? trayOn : "text-muted-foreground hover:text-strong", focusRing)}
         >
           {AUDIENCE_INFO[key].label}
         </Link>
@@ -192,7 +195,7 @@ function AudienceSwitch({ audience, className }: { audience: DocAudience; classN
 function Sidebar({ nav, pathname, audience }: { nav: NavCollection[]; pathname: string; audience: DocAudience }) {
   return (
     <nav aria-label={`${AUDIENCE_INFO[audience].label} guides`} className="grid gap-4 pt-2">
-      <Link href={AUDIENCE_INFO[audience].path} aria-current={pathname === AUDIENCE_INFO[audience].path ? "page" : undefined} className={cn("rounded-lg px-2 py-1.5 text-sm font-medium", pathname === AUDIENCE_INFO[audience].path ? "bg-brand-950 text-brand-300" : "text-strong hover:bg-muted", focusRing)}>
+      <Link href={AUDIENCE_INFO[audience].path} aria-current={pathname === AUDIENCE_INFO[audience].path ? "page" : undefined} className={cn("rounded-lg px-2 py-1.5 text-sm font-medium", pathname === AUDIENCE_INFO[audience].path ? "glass-lens text-brand-300" : "text-strong hover:bg-muted", focusRing)}>
         {audience === "developers" ? "Selestial API" : "Overview"}
       </Link>
       {nav.map((collection) => (
@@ -245,7 +248,7 @@ function SidebarGroup({ collection, pathname }: { collection: NavCollection; pat
 
 function SideLink({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
   return (
-    <Link href={href} aria-current={active ? "page" : undefined} className={cn("block rounded-lg px-2 py-1.5 text-sm leading-snug", active ? "bg-brand-950 font-medium text-brand-300" : "text-muted-foreground hover:bg-muted hover:text-strong", focusRing)}>
+    <Link href={href} aria-current={active ? "page" : undefined} className={cn("block rounded-lg px-2 py-1.5 text-sm leading-snug", active ? "glass-lens font-semibold text-brand-300" : "text-muted-foreground hover:bg-muted hover:text-strong", focusRing)}>
       {children}
     </Link>
   );
@@ -364,7 +367,7 @@ function SearchDialog({ index, audience, onClose }: { index: SearchEntry[]; audi
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center p-3 pt-[10vh] sm:p-6 sm:pt-[12vh]">
       <div className="absolute inset-0 bg-[#211a35]/40" onClick={onClose} aria-hidden />
-      <div ref={ref} role="dialog" aria-modal="true" aria-label="Search the documentation" className="relative flex max-h-[75vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+      <div ref={ref} role="dialog" aria-modal="true" aria-label="Search the documentation" className="relative flex max-h-[75vh] w-full max-w-xl flex-col overflow-hidden glass-card rounded-2xl shadow-2xl">
         <div className="flex items-center gap-2 border-b border-border px-3">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <input aria-label={audience === "developers" ? "Search developer docs" : "Search guides, agents, settings"}

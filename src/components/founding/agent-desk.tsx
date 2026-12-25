@@ -119,7 +119,7 @@ function DeskMap({ active, working, still }: { active: Actor | null; working: bo
 
       {/* The hub: Selestial, coordinating. */}
       <div className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${HUB.x}%`, top: `${HUB.y}%` }}>
-        <div className="relative grid size-16 place-items-center rounded-2xl border border-[#e7e1fb] bg-white shadow-[0_14px_40px_-12px_rgba(104,56,239,0.55)] sm:size-[72px]">
+        <div className="relative grid size-16 place-items-center glass-card rounded-2xl sm:size-[72px]">
           {!still ? <span aria-hidden className="absolute inset-0 animate-ping rounded-2xl border border-[#6838ef]/25 [animation-duration:2.8s]" /> : null}
           <LogoGlyph className="h-9" />
         </div>
@@ -189,7 +189,7 @@ export function AgentDesk() {
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className="relative w-full overflow-hidden rounded-[22px] border border-[#e7e1fb] bg-white/90 p-4 shadow-[0_40px_100px_-40px_rgba(81,38,199,0.45),0_0_0_1px_rgba(104,56,239,0.04)] backdrop-blur-xl sm:p-5"
+      className="relative w-full overflow-hidden glass-card rounded-2xl p-4 backdrop-blur-xl sm:p-5"
     >
       <div aria-hidden className="pointer-events-none absolute -top-24 left-1/2 h-48 w-[80%] -translate-x-1/2 rounded-full bg-[#b39eff]/25 blur-3xl" />
 
@@ -226,7 +226,7 @@ export function AgentDesk() {
                 transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
                 className={cn(
                   "flex min-w-0 items-start gap-3 rounded-xl border px-3 py-2.5",
-                  step.agent === "owner" && !done ? "border-amber-200 bg-amber-50/70" : index === stepIndex && !done ? "border-[#d9ceff] bg-[#f7f4ff]" : "border-[#efeafd] bg-white",
+                  step.agent === "owner" && !done ? "border-amber-200 bg-amber-50/70" : index === stepIndex && !done ? "border-[#d9ceff] bg-[#f7f4ff]" : "border-line-subtle bg-white",
                 )}
               >
                 <Avatar actor={step.agent} size={28} />
@@ -243,9 +243,9 @@ export function AgentDesk() {
         </AnimatePresence>
       </ol>
 
-      <div className="relative mt-3 flex items-center justify-between gap-3 border-t border-[#efeafd] pt-3 text-xs">
+      <div className="relative mt-3 flex items-center justify-between gap-3 border-t border-line-subtle pt-3 text-xs">
         <p className={cn("transition-colors", waiting ? "font-medium text-amber-800" : "text-[#5b5478]")}>{waiting ? DESK.waiting : DESK.clear}</p>
-        <p className="text-[#8a83a6] tabular-nums">
+        <p className="text-muted-foreground tabular-nums">
           {doneCount} of {DESK.steps.length} handled
         </p>
       </div>

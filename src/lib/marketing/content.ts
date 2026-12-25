@@ -12,7 +12,7 @@ import { ALL_AGENTS, BONUS_AGENTS, INCLUDED_AGENTS, PLAN_FACTS, agentDisplayName
 export const TAGLINE = "AI office team for cleaning companies.";
 
 export const SITE_DESCRIPTION =
-  "Selestial is an AI office team for cleaning companies. It replies to new leads, follows up on quotes and texts available cleaners when someone calls out. You set the prices and decide what needs your approval.";
+  "Selestial replies to new leads, follows up on quotes and texts available cleaners when someone calls out. You set the prices and decide what needs your approval.";
 
 /** Where "Book a call" lives: the second way in, for owners who want to talk first. */
 export const BOOK_CALL_PATH = "/book-a-call";
@@ -76,7 +76,10 @@ const numberWord = (count: number) => ["zero", "one", "two", "three", "four", "f
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const HERO = {
-  headline: "An AI office team for your cleaning business.",
+  /** The pill above the headline. "First" is the Owner's claim (December 25, 2026); change it here if it stops being true. */
+  pill: "The first agentic AI platform for cleaning companies",
+  /** Two beats on two lines: what the owner wants, and what Selestial is. */
+  headline: ["Grow your cleaning company.", "Your AI team runs the office."],
   supporting: "Selestial replies to new leads, follows up on quotes and texts available cleaners when someone calls out.",
   control: "You set the prices and decide what needs your approval.",
   primaryCta: PRIMARY_CTA.short,
@@ -126,22 +129,20 @@ export const ANNOUNCEMENT = {
 } as const;
 
 /**
- * The hero picture: one job changing hands, result first. The same Oak Street visit opens the walkthrough
+ * The hero picture: one job changing hands over one evening, in order. The same Oak Street visit opens the walkthrough
  * (scenarios.ts "cancellation"); names, times and the address match it. Every name is made up.
  */
 export const HERO_JOB = {
   label: EXAMPLE_RECORDS,
-  status: "Covered",
   title: "Thursday’s 9 AM clean is covered.",
   visit: "Oak Street · Thursday, 9 AM",
   service: "Standard clean",
-  steps: [
-    { id: "callout", who: "Jo", role: "Cleaner", text: "Jo called out", detail: "By text, the evening before." },
-    { id: "offer", agent: "dispatch", text: "Dispatch offered the visit to Priya", detail: "First in your offer order. Sent on its own because you set cover offers to Act and notify me." },
-    { id: "accept", who: "Priya", role: "Cleaner", text: "Priya accepted by text", detail: "One tap on her offer link." },
-    { id: "customer", text: "Customer’s time unchanged", detail: "Still Thursday at 9 AM. You got a note." },
-  ],
-  fallback: "If nobody had accepted, Dispatch would bring the visit to you with who was asked.",
+  /** In the order they happen, on Wednesday evening. Priya accepts at 6:12 PM on every screen of the page (screens.ts). */
+  callout: { from: "Text from Jo, cleaner", when: "6:05 PM", text: "So sorry — I can’t make Thursday’s 9 AM at Oak Street." },
+  dispatch: { agent: "dispatch", name: "Dispatch", text: "Checks who’s free, cleared for the job and next in your offer order." },
+  offer: { to: "Text to Priya, cleaner", when: "6:06 PM", text: "Cover needed. Standard clean, Thursday at 9:00 AM.", accepted: "Priya accepted" },
+  result: { to: "Email to you", when: "6:12 PM", text: "Priya has it. The customer’s time didn’t change." },
+  fallback: "Dispatch sends cover offers on its own only when you set them to Act and notify me. If nobody accepts, it brings the visit to you with who was asked.",
 } as const;
 
 /** The scripted scenarios live in scenarios.ts; this is the section around them. */

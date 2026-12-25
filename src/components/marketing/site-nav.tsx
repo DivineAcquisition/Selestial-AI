@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The public site's header. A floating bar that turns to frosted glass once the page scrolls; menus that
+ * The public site's header. A floating bar of frosted glass; menus that
  * open on hover with a mouse and on click or Enter everywhere, each item with an icon, a line of
  * description and, for agents, its face and whether it works today; a full-screen menu on phones. On the
  * home page it marks the section being read. Escape and a click outside close any menu, focus returns to
@@ -95,7 +95,7 @@ function ItemLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void 
 function MenuPanel({ menu, onNavigate }: { menu: NavMenu; onNavigate: () => void }) {
   const columns = menu.columns.length;
   return (
-    <div className={cn("overflow-hidden rounded-2xl border border-border bg-card/95 p-2 shadow-[0_30px_70px_-30px_rgba(33,26,53,0.45),0_0_0_1px_rgba(104,56,239,0.04)] backdrop-blur-xl", columns > 2 ? "w-[820px]" : columns > 1 ? "w-[640px]" : "w-[420px]")}>
+    <div className={cn("overflow-hidden rounded-2xl border border-(--raised-border) bg-card p-2 shadow-(--elevation-xl)", columns > 2 ? "w-[820px]" : columns > 1 ? "w-[640px]" : "w-[420px]")}>
       <div className={cn("grid gap-1", columns > 2 ? "grid-cols-3" : columns > 1 && "grid-cols-2")}>
         {menu.columns.map((column, index) => (
           <div key={column.title ?? index} className="grid content-start gap-0.5">
@@ -148,10 +148,9 @@ function Dropdown({ menu, open, current, onOpen, onClose }: { menu: NavMenu; ope
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => (open ? onClose() : onOpen())}
-        className={cn("flex h-9 items-center gap-1 rounded-full px-3.5 text-sm font-medium transition-colors", focusRing, open ? "bg-muted text-strong" : current ? "text-strong" : "text-muted-foreground hover:text-strong")}
+        className={cn("flex h-9 items-center gap-1 rounded-full px-3.5 text-sm font-medium transition-colors", focusRing, open || current ? "glass-lens text-state-selected-ink" : "text-muted-foreground hover:text-strong")}
       >
         {menu.label}
-        {current ? <span aria-hidden className="size-1 rounded-full bg-brand-500" /> : null}
         <ChevronDown className={cn("size-3.5 transition-transform duration-200", open && "rotate-180")} aria-hidden />
       </button>
       <AnimatePresence>
@@ -199,14 +198,14 @@ function MobileMenu({ onClose }: { onClose: () => void }) {
             </div>
           </div>
         ))}
-        <a href={SITE_NAV.pricing.href} onClick={onClose} className="flex items-start gap-3 rounded-xl border border-border bg-card p-3">
+        <a href={SITE_NAV.pricing.href} onClick={onClose} className="flex items-start gap-3 glass-card rounded-xl p-3">
           <ItemBody item={{ href: SITE_NAV.pricing.href, label: SITE_NAV.pricing.label, description: SITE_NAV.pricing.description, icon: "pricing" }} />
         </a>
         <div className="grid gap-2">
-          <Link href={SITE_NAV.cta.href} onClick={onClose} data-cta-position="nav-mobile" className="icon-gradient flex h-12 items-center justify-center rounded-xl text-[15px] font-semibold">
+          <Link href={SITE_NAV.cta.href} onClick={onClose} data-cta-position="nav-mobile" className="icon-gradient flex h-12 items-center justify-center rounded-lg text-[15px] font-semibold">
             {SITE_NAV.cta.label}
           </Link>
-          <a href={SITE_NAV.signIn.href} className="flex h-12 items-center justify-center rounded-xl border border-border bg-card text-[15px] font-medium text-strong">
+          <a href={SITE_NAV.signIn.href} className="flex h-12 items-center justify-center glass-button rounded-lg text-[15px] font-medium text-strong">
             {SITE_NAV.signIn.label}
           </a>
         </div>
@@ -218,20 +217,8 @@ function MobileMenu({ onClose }: { onClose: () => void }) {
 export function SiteNav({ onHome = false }: { onHome?: boolean }) {
   const [open, setOpen] = useState<NavMenu["id"] | null>(null);
   const [mobile, setMobile] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
   const active = useActiveSection(onHome);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
-    // A page opened part-way down gets the glass at once.
-    const first = window.requestAnimationFrame(onScroll);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.cancelAnimationFrame(first);
-      window.removeEventListener("scroll", onScroll);
-    };
-  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -264,10 +251,7 @@ export function SiteNav({ onHome = false }: { onHome?: boolean }) {
       <header className="sticky top-0 z-50 px-3 pt-3 sm:px-5 sm:pt-4">
         <div
           ref={bar}
-          className={cn(
-            "mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-3 rounded-2xl pr-2 pl-4 transition-[background-color,border-color,box-shadow] duration-300 sm:pl-5",
-            scrolled || mobile ? "border border-border bg-background/80 shadow-[0_18px_50px_-30px_rgba(33,26,53,0.45)] backdrop-blur-xl" : "border border-transparent",
-          )}
+          className="glass-float mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-3 rounded-2xl pr-2 pl-4 sm:pl-5"
         >
           <Link href="/" aria-label="Selestial home" className={cn("flex shrink-0 items-center rounded-md", focusRing)}>
             <Logo />
@@ -277,9 +261,8 @@ export function SiteNav({ onHome = false }: { onHome?: boolean }) {
             {SITE_NAV.menus.map((menu) => (
               <Dropdown key={menu.id} menu={menu} open={open === menu.id} current={active !== null && menu.sections.includes(active)} onOpen={() => setOpen(menu.id)} onClose={() => setOpen((now) => (now === menu.id ? null : now))} />
             ))}
-            <a href={SITE_NAV.pricing.href} aria-current={pricingCurrent ? "location" : undefined} className={cn("flex h-9 items-center gap-1 rounded-full px-3.5 text-sm font-medium transition-colors", focusRing, pricingCurrent ? "text-strong" : "text-muted-foreground hover:text-strong")}>
+            <a href={SITE_NAV.pricing.href} aria-current={pricingCurrent ? "location" : undefined} className={cn("flex h-9 items-center gap-1 rounded-full px-3.5 text-sm font-medium transition-colors", focusRing, pricingCurrent ? "glass-lens text-state-selected-ink" : "text-muted-foreground hover:text-strong")}>
               {SITE_NAV.pricing.label}
-              {pricingCurrent ? <span aria-hidden className="size-1 rounded-full bg-brand-500" /> : null}
             </a>
           </nav>
 
@@ -287,7 +270,7 @@ export function SiteNav({ onHome = false }: { onHome?: boolean }) {
             <a href={SITE_NAV.signIn.href} className={cn("hidden h-10 items-center rounded-xl px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:text-strong sm:inline-flex", focusRing)}>
               {SITE_NAV.signIn.label}
             </a>
-            <Link href={SITE_NAV.cta.href} data-cta-position="nav" className={cn("icon-gradient hidden h-10 items-center rounded-xl px-4 text-sm font-semibold sm:inline-flex", focusRing)}>
+            <Link href={SITE_NAV.cta.href} data-cta-position="nav" className={cn("icon-gradient hidden h-10 items-center rounded-lg px-4 text-sm font-semibold sm:inline-flex", focusRing)}>
               {SITE_NAV.cta.label}
             </Link>
             <button

@@ -11,13 +11,13 @@ export function signInConfigured(): boolean {
 
 function NotConfigured() {
   return (
-    <main className="auth-page flex min-h-dvh items-center justify-center px-5 py-12 text-[#211a35]">
+    <main data-site-glass className="glass-canvas flex min-h-dvh items-center justify-center px-5 py-12 text-[#211a35]">
       <div className="auth-card w-full max-w-md p-6 sm:p-8">
         <Link href="/" aria-label="Selestial home" className="inline-flex">
           <Logo />
         </Link>
         <h1 className="mt-6 font-heading text-xl tracking-tight">Sign-in is not set up yet</h1>
-        <p className="mt-2 text-sm leading-relaxed text-[#667085]">This deployment is not connected to its sign-in service or its live record yet, so nobody can sign in here. Nothing is wrong with your account.</p>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">This deployment is not connected to its sign-in service or its live record yet, so nobody can sign in here. Nothing is wrong with your account.</p>
         <Link href="/" className="mt-6 inline-block text-sm font-medium text-[#5126c7] underline-offset-4 hover:underline">
           Back to selestial.io
         </Link>
@@ -28,7 +28,7 @@ function NotConfigured() {
 
 function Waiting() {
   return (
-    <div className="auth-page flex min-h-dvh items-center justify-center" aria-busy="true" aria-label="Loading">
+    <div data-site-glass className="glass-canvas flex min-h-dvh items-center justify-center" aria-busy="true" aria-label="Loading">
       <div className="auth-card h-80 w-full max-w-[440px] animate-pulse" />
     </div>
   );

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { AgentMark } from "@/components/marketing/agent-mark";
 import { trackRecruiter } from "@/lib/recruiter-offer/analytics";
 import { PERMISSIONS } from "@/lib/recruiter-offer/content";
+import { trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 const RANK = { off: 0, propose: 1, execute_and_report: 2, execute: 3 } as const;
@@ -24,7 +25,7 @@ export function PermissionsPanel() {
   const locked = "locked" in action ? action.locked : null;
 
   return (
-    <div className="rounded-3xl border border-border bg-white p-5 shadow-[0_30px_80px_-55px_rgba(33,26,53,0.5)] sm:p-6">
+    <div className="glass-card rounded-2xl p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <AgentMark id="recruiter" size="md" />
@@ -63,7 +64,7 @@ export function PermissionsPanel() {
 
       <fieldset className="mt-5">
         <legend className="text-xs font-medium text-muted-foreground">{PERMISSIONS.levelLabel}</legend>
-        <div className="mt-2 grid grid-cols-2 gap-1 rounded-xl border border-border bg-[#f1f3f8] p-1 sm:grid-cols-4">
+        <div className="mt-2 grid grid-cols-2 gap-1 rounded-xl border border-border bg-(--tray-fill) p-1 sm:grid-cols-4">
           {PERMISSIONS.levels.map((item) => {
             const disabled = RANK[item.id] > ceiling;
             const on = item.id === effective;
@@ -73,7 +74,7 @@ export function PermissionsPanel() {
                 className={cn(
                   "rounded-lg px-2 py-2 text-center text-xs font-medium transition-colors has-focus-visible:outline-2 has-focus-visible:outline-[#6838ef]",
                   disabled ? "cursor-not-allowed text-muted-foreground/50" : "cursor-pointer",
-                  on ? "bg-white text-[#5126c7] shadow-[0_1px_2px_rgba(33,26,53,0.08),0_0_0_1px_#e2d9ff]" : !disabled && "text-muted-foreground hover:text-strong",
+                  on ? cn(trayOn, "text-[#5126c7]") : !disabled && "text-muted-foreground hover:text-strong",
                 )}
               >
                 <input type="radio" name="recruiter-permission-level" className="sr-only" checked={on} disabled={disabled} onChange={() => setLevelId(item.id)} />

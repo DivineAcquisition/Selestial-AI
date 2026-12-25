@@ -11,6 +11,7 @@ import { ALL_AGENTS, availabilityOf, BONUS_AGENTS, DEPARTMENT_VIEWS, INCLUDED_AG
 import * as content from "./content";
 import { AGENT_SUMMARY, ANNOUNCEMENT, CONTROL, COORDINATION, DEMO, FAQ, FOOTER, HERO, HERO_JOB, LEVEL_WORDS, PRICING, SETUP, TEAM, WEEKLY } from "./content";
 import { SCENARIOS } from "./scenarios";
+import { COVER_TEXTS } from "./screens";
 
 const dollars = (cents: number) => `$${cents / 100}`;
 const onSale = PLANS_ON_SALE[0];
@@ -66,7 +67,7 @@ describe("agent availability and plan inclusions", () => {
   });
 
   it("uses only released agents in the hero picture, the weekly summary and the coordination example", () => {
-    const used = [...HERO_JOB.steps.flatMap((step) => ("agent" in step ? [step.agent] : [])), ...WEEKLY.groups.flatMap((group) => group.rows.map((row) => row.agent)), ...COORDINATION.steps.map((step) => step.agent)];
+    const used = [HERO_JOB.dispatch.agent, ...WEEKLY.groups.flatMap((group) => group.rows.map((row) => row.agent)), ...COORDINATION.steps.map((step) => step.agent)];
     for (const agent of used) expect(agentReleased(agent), agent).toBe(true);
   });
 
@@ -202,9 +203,13 @@ describe("one job, followed through the page", () => {
     expect(cancellation.output.visit).toBe(`${HERO_JOB.service} · Thursday, 9 AM`);
     expect(cancellation.output.address).toContain("Oak Street");
     expect(cancellation.output.candidates[0].name).toMatch(/^Priya/);
-    expect(HERO_JOB.steps.map((step) => step.text)).toEqual(["Jo called out", "Dispatch offered the visit to Priya", "Priya accepted by text", "Customer’s time unchanged"]);
-    // The step that runs only under an owner's setting says so.
-    expect(HERO_JOB.steps.find((step) => step.id === "offer")!.detail).toMatch(/Act and notify me/);
+    // Jo's text is the walkthrough's own, and Priya's yes is at the time every other screen shows.
+    expect(HERO_JOB.callout.text).toBe(cancellation.incoming.text);
+    expect(HERO_JOB.result.when).toBe(COVER_TEXTS.ownerWhen);
+    expect([HERO_JOB.callout.when, HERO_JOB.offer.when, HERO_JOB.result.when]).toEqual(["6:05 PM", "6:06 PM", "6:12 PM"]);
+    // The step that runs only under an owner's setting says so, and so does what happens when nobody accepts.
+    expect(HERO_JOB.fallback).toMatch(/only when you set them to Act and notify me/);
+    expect(HERO_JOB.fallback).toMatch(/nobody accepts/);
   });
 
   it("offers visible choices that exist, and keeps every other scenario reachable", () => {

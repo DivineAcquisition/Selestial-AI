@@ -84,7 +84,7 @@ export function DocView({ page, pages }: { page: DocPage; pages: DocPage[] }) {
               </ul>
             </nav>
           ) : null}
-          <div className="rounded-xl border border-border bg-card p-3">
+          <div className="glass-card rounded-xl p-3">
             <p className="flex items-center gap-1.5 text-sm font-medium text-strong">
               <LifeBuoy className="size-4 text-brand-500" aria-hidden />
               Need more help?
@@ -146,7 +146,7 @@ export function AudienceHome({ audience, pages }: { audience: DocAudience; pages
           <ul className="mt-3 grid gap-3 sm:grid-cols-2">
             {featured.map((page) => (
               <li key={page.id}>
-                <Link href={pagePath(page)} className={cn("group flex h-full flex-col rounded-xl border border-border bg-card p-4 transition-colors hover:border-brand-500/40", focusRing)}>
+                <Link href={pagePath(page)} className={cn("group flex h-full flex-col glass-card rounded-xl p-4 transition-colors hover:border-brand-500/40", focusRing)}>
                   <span className="flex items-center gap-2 font-medium text-strong">
                     {page.visual?.kind === "video" ? <PlayCircle className="size-4 text-brand-500" aria-label="Has a recorded walkthrough" /> : <BookOpen className="size-4 text-brand-500" aria-hidden />}
                     {page.title}

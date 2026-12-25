@@ -97,7 +97,7 @@ export function WaitlistForm({ plan, source, attribution, turnstile = null }: { 
   const busy = pending || checking;
   if (state.status === "done") {
     return (
-      <div role="status" className="rounded-[20px] border border-[#6838ef]/25 bg-card p-6 text-center shadow-[0_24px_60px_-40px_rgba(104,56,239,0.6)] sm:p-8">
+      <div role="status" className="glass-card rounded-2xl p-6 text-center sm:p-8">
         <span className="mx-auto grid size-12 place-items-center rounded-full bg-[#eee8ff] text-[#5126c7]">
           <Check aria-hidden className="size-6" />
         </span>
@@ -126,7 +126,7 @@ export function WaitlistForm({ plan, source, attribution, turnstile = null }: { 
   const planName = WAITLIST_WORDS.plans[plan];
 
   return (
-    <form ref={form} action={action} onSubmit={submit} aria-busy={busy || undefined} className="rounded-[20px] border border-border bg-card p-5 shadow-[0_24px_60px_-40px_rgba(33,26,53,0.5)] sm:p-7" noValidate={false}>
+    <form ref={form} action={action} onSubmit={submit} aria-busy={busy || undefined} className="glass-card rounded-2xl p-5 sm:p-7" noValidate={false}>
       <TurnstileNoScript widget={turnstile} />
       <input type="hidden" name="plan" value={plan} />
       <input type="hidden" name="source" value={source} />

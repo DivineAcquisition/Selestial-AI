@@ -50,7 +50,7 @@ function BlockView({ block }: { block: Block }) {
       </ul>
     );
   return (
-    <div className="overflow-x-auto rounded-xl border border-[#e4e7ef]">
+    <div className="overflow-x-auto rounded-xl border border-border">
       <table className="w-full min-w-[520px] text-left text-sm">
         <thead className="bg-[#f8f9fc] text-[#211a35]">
           <tr>
@@ -63,7 +63,7 @@ function BlockView({ block }: { block: Block }) {
         </thead>
         <tbody>
           {block.table.rows.map((row, index) => (
-            <tr key={index} className="border-t border-[#e4e7ef] align-top">
+            <tr key={index} className="border-t border-border align-top">
               {row.map((cell, cellIndex) => (
                 <td key={cellIndex} className={cn("px-3.5 py-2.5 text-[#3d3654]", cellIndex === 0 && "font-medium text-[#211a35]")}>
                   <Inline text={cell} />
@@ -89,11 +89,11 @@ export function DocumentView({ text, version, history, available, contact, extra
         <aside className="lg:sticky lg:top-24 lg:self-start">
           {available ? (
             <nav aria-label="On this page" className="hidden lg:block">
-              <p className="text-xs font-semibold tracking-[0.14em] text-[#667085] uppercase">On this page</p>
+              <p className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">On this page</p>
               <ol className="mt-3 grid gap-1.5 text-sm">
                 {text.sections.map((section) => (
                   <li key={section.id}>
-                    <a href={`#${section.id}`} className="text-[#667085] hover:text-[#211a35]">
+                    <a href={`#${section.id}`} className="text-muted-foreground hover:text-[#211a35]">
                       {section.heading}
                     </a>
                   </li>
@@ -105,7 +105,7 @@ export function DocumentView({ text, version, history, available, contact, extra
         <div className="min-w-0 max-w-3xl">
           <p className="text-xs font-semibold tracking-[0.16em] text-[#5126c7] uppercase">Legal &amp; privacy</p>
           <h1 className="mt-3 font-heading text-4xl tracking-tight text-[#211a35] sm:text-5xl">{version.title}</h1>
-          <p className="mt-4 text-sm text-[#667085]">
+          <p className="mt-4 text-sm text-muted-foreground">
             {available ? <>In effect from {formatDay(version.effectiveOn)} · Version {version.id}</> : <>Being finalized</>}
           </p>
           {available ? (
@@ -126,7 +126,7 @@ export function DocumentView({ text, version, history, available, contact, extra
               </div>
             </>
           ) : (
-            <div className="mt-8 rounded-2xl border border-[#e4e7ef] bg-white p-6">
+            <div className="mt-8 glass-card rounded-2xl p-6">
               <p className="leading-relaxed text-[#3d3654]">This document is being finalized and is not in effect yet.</p>
               {contact ? (
                 <p className="mt-3 leading-relaxed text-[#3d3654]">
@@ -138,11 +138,11 @@ export function DocumentView({ text, version, history, available, contact, extra
               ) : null}
             </div>
           )}
-          <section aria-labelledby="history" className="mt-16 border-t border-[#e4e7ef] pt-8">
+          <section aria-labelledby="history" className="mt-16 border-t border-border pt-8">
             <h2 id="history" className="text-sm font-semibold text-[#211a35]">
               Version history
             </h2>
-            <ol className="mt-3 grid gap-2 text-sm text-[#667085]">
+            <ol className="mt-3 grid gap-2 text-sm text-muted-foreground">
               {[...history].reverse().map((row) => (
                 <li key={row.id} className="flex flex-wrap gap-x-3">
                   <span className="font-medium text-[#211a35]">{formatDay(row.effectiveOn)}</span>

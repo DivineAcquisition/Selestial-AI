@@ -9,7 +9,7 @@ export function SetupSection() {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
       <ol className="grid gap-2">
         {SETUP.steps.map((step, index) => (
-          <li key={step.stage} className="flex gap-4 rounded-2xl border border-border bg-card p-4">
+          <li key={step.stage} className="flex gap-4 glass-card rounded-2xl p-4">
             <span className="grid size-8 shrink-0 place-items-center rounded-full border border-[#6838ef]/30 bg-card text-sm font-semibold text-[#5126c7] tabular-nums" aria-hidden>
               {index + 1}
             </span>
@@ -21,7 +21,7 @@ export function SetupSection() {
         ))}
       </ol>
       <div className="grid content-start gap-4">
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+        <div className="glass-card rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between gap-3">
             <p className={panelLabel}>{SETUP.preview.title}</p>
             <Badge variant="outline" size="sm">
@@ -57,7 +57,7 @@ export function Questions({ items }: { items: readonly { q: string; a: string }[
   return (
     <div className="grid gap-2">
       {items.map((faq) => (
-        <details key={faq.q} className="group rounded-xl border border-border bg-card px-5 py-4 open:bg-card">
+        <details key={faq.q} className="group glass-card rounded-xl px-5 py-4 open:bg-card">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded text-[15px] font-medium text-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6838ef] [&::-webkit-details-marker]:hidden">
             {faq.q}
             <span aria-hidden className="text-lg leading-none text-muted-foreground transition-transform group-open:rotate-45 motion-reduce:transition-none">

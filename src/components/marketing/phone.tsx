@@ -27,7 +27,7 @@ export function Phone({ children, caption, scale = 1, height = 600, className, s
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-10 bg-gradient-to-t from-background/90 to-transparent" aria-hidden />
         </div>
       </div>
-      <figcaption className="max-w-[300px] text-center text-[13px] leading-snug text-[#5E5872]">{caption}</figcaption>
+      <figcaption className="max-w-[300px] text-center text-[13px] leading-snug text-muted-foreground">{caption}</figcaption>
     </figure>
   );
 }
@@ -37,13 +37,13 @@ export function BrowserWindow({ children, caption, address, height = 560, classN
   return (
     <figure className={cn("flex w-full flex-col items-center gap-3", className)}>
       <div className="w-full overflow-hidden rounded-2xl bg-white shadow-[0_40px_80px_-40px_rgba(36,22,104,0.5)] ring-1 ring-[#100D1C]/10">
-        <div className="flex items-center gap-3 border-b border-[#EEEAF7] bg-[#F7F6FA] px-4 py-2.5" aria-hidden>
+        <div className="flex items-center gap-3 border-b border-line-subtle bg-[#F7F6FA] px-4 py-2.5" aria-hidden>
           <span className="flex gap-1.5">
             <span className="size-2.5 rounded-full bg-[#D9D5E4]" />
             <span className="size-2.5 rounded-full bg-[#D9D5E4]" />
             <span className="size-2.5 rounded-full bg-[#D9D5E4]" />
           </span>
-          <span className="min-w-0 flex-1 truncate rounded-md bg-white px-3 py-1 text-center text-xs text-[#6b6580] ring-1 ring-[#EEEAF7]">{address}</span>
+          <span className="min-w-0 flex-1 truncate rounded-md bg-white px-3 py-1 text-center text-xs text-muted-foreground ring-1 ring-[#EEEAF7]">{address}</span>
         </div>
         <div className="relative overflow-hidden [transform:translateZ(0)]" style={{ height }}>
           <div inert className="h-full overflow-hidden select-none">
@@ -52,7 +52,7 @@ export function BrowserWindow({ children, caption, address, height = 560, classN
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-12 bg-gradient-to-t from-white to-transparent" aria-hidden />
         </div>
       </div>
-      <figcaption className="max-w-[60ch] text-center text-[13px] leading-snug text-[#5E5872]">{caption}</figcaption>
+      <figcaption className="max-w-[60ch] text-center text-[13px] leading-snug text-muted-foreground">{caption}</figcaption>
     </figure>
   );
 }

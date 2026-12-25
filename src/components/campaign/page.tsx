@@ -6,6 +6,7 @@ import { HolidayOffer } from "@/components/holiday/offer";
 import { CALENDAR_ANCHOR, COMPARE, CONTROL, FAQ, FINAL, FOOTER, HERO, LIMIT, MOVING, SETUP } from "@/lib/campaign/ai-team";
 import { HOLIDAY_ANCHOR, holidayCopy, TRIAL_SIGNUP_PATH } from "@/lib/holiday/content";
 import { hostMap, hrefFor } from "@/lib/hosts";
+import { FooterTown, footerSky } from "@/components/marketing/town-art";
 import { cn } from "@/lib/utils";
 
 import { BookingSection } from "./booking";
@@ -124,34 +125,37 @@ export function CampaignFooter({ final = true }: { final?: boolean }) {
   const hosts = hostMap(process.env);
   const links = LEGAL.map((link) => ({ ...link, href: hrefFor(link.href, hosts) }));
   return (
-    <footer className={cn(gutter, "border-t border-border pb-28 md:pb-12", final ? "pt-16" : "pt-10")}>
-      {final ? <FinalCta /> : null}
-      <div className={cn(shell, final ? "mt-10" : "", "flex flex-col gap-5 text-sm sm:flex-row sm:items-start sm:justify-between")}>
-        <div>
-          <Logo />
-          <p className="mt-3 max-w-md text-xs leading-relaxed text-muted-foreground">{FOOTER.note}</p>
-        </div>
-        <nav aria-label="Legal">
-          <ul className="flex flex-wrap gap-x-5 gap-y-2 text-muted-foreground">
-            {links.map((link) => (
-              <li key={link.label}>
-                <a href={link.href} className="hover:text-strong">
-                  {link.label}
+    <footer className={cn("border-t border-border", footerSky)}>
+      <div className={cn(gutter, "pb-8", final ? "pt-16" : "pt-10")}>
+        {final ? <FinalCta /> : null}
+        <div className={cn(shell, final ? "mt-10" : "", "flex flex-col gap-5 text-sm sm:flex-row sm:items-start sm:justify-between")}>
+          <div>
+            <Logo />
+            <p className="mt-3 max-w-md text-xs leading-relaxed text-muted-foreground">{FOOTER.note}</p>
+          </div>
+          <nav aria-label="Legal">
+            <ul className="flex flex-wrap gap-x-5 gap-y-2 text-muted-foreground">
+              {links.map((link) => (
+                <li key={link.label}>
+                  <a href={link.href} className="hover:text-strong">
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+              <li>
+                <a href="mailto:support@selestial.io" className="hover:text-strong">
+                  Contact
                 </a>
               </li>
-            ))}
-            <li>
-              <a href="mailto:support@selestial.io" className="hover:text-strong">
-                Contact
-              </a>
-            </li>
-            <li>
-              <CookiePreferencesLink className="hover:text-strong" />
-            </li>
-          </ul>
-        </nav>
+              <li>
+                <CookiePreferencesLink className="hover:text-strong" />
+              </li>
+            </ul>
+          </nav>
+        </div>
+        <MetaDisclaimer className={cn(shell, "mt-8 border-t border-border pt-6")} />
       </div>
-      <MetaDisclaimer className={cn(shell, "mt-8 border-t border-border pt-6")} />
+      <FooterTown />
     </footer>
   );
 }
@@ -176,7 +180,7 @@ function FinalCta() {
  */
 function Comparison() {
   return (
-    <div className="overflow-hidden rounded-3xl border border-border bg-white shadow-[0_30px_80px_-60px_rgba(81,38,199,0.55)]">
+    <div className="overflow-hidden glass-card rounded-2xl">
       <table className="w-full border-collapse text-left">
         <caption className="sr-only">{COMPARE.headline}</caption>
         <thead className="hidden sm:table-header-group">
@@ -266,7 +270,7 @@ function HolidaySection({ holiday }: { holiday: NonNullable<HolidayView> }) {
  */
 export function AiTeamPage({ holiday = null }: { holiday?: HolidayView }) {
   return (
-    <div className="site-headlines min-h-dvh bg-[#f8f9fc] text-strong">
+    <div data-site-glass className="glass-canvas site-headlines min-h-dvh text-strong">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-[#6838ef] focus:px-3.5 focus:py-2 focus:text-sm focus:text-white">
         Skip to content
       </a>

@@ -376,7 +376,7 @@ export function PlatformExplorer() {
         })}
       </div>
 
-      <div className="hidden self-start rounded-2xl border border-border bg-card p-5 lg:sticky lg:top-24 lg:block" aria-live="polite">
+      <div className="hidden self-start glass-card rounded-2xl p-5 lg:sticky lg:top-24 lg:block" aria-live="polite">
         <div className="flex items-center justify-between gap-3">
           <p className={panelLabel}>{item.title}</p>
           <Badge variant="outline" size="sm">

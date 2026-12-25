@@ -25,7 +25,7 @@ export function AutonomyDial() {
   const effective = rank(level) > rank(chosen.ceiling) ? chosen.ceiling : level;
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <div className="glass-card rounded-2xl p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
         <h3 className={panelLabel}>{DIAL.title}</h3>
         <Badge variant="outline" size="sm">

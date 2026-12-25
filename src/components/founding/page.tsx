@@ -9,6 +9,7 @@ import { HolidayOffer } from "@/components/holiday/offer";
 import { holidayCopy, TRIAL_SIGNUP_PATH, type HolidayCopy } from "@/lib/holiday/content";
 import { ACCESS_BOOK_PATH, hostMap, hrefFor } from "@/lib/hosts";
 import type { TurnstileWidget } from "@/lib/turnstile/config";
+import { FooterTown, footerSky } from "@/components/marketing/town-art";
 import { cn } from "@/lib/utils";
 
 import { AgentDesk } from "./agent-desk";
@@ -55,7 +56,7 @@ type Holiday = { trialDays: number; endsAt: number; placesLeft: number } | null;
 
 function Hero({ copy }: { copy: HolidayCopy | null }) {
   return (
-    <section id="founding-hero" className={cn(gutter, "relative isolate -mt-[72px] overflow-hidden bg-gradient-to-b from-white via-white to-background pt-32 pb-24 sm:-mt-[76px] sm:pt-36 sm:pb-32")}>
+    <section id="founding-hero" className={cn(gutter, "relative isolate -mt-[72px] overflow-hidden pt-32 pb-24 sm:-mt-[76px] sm:pt-36 sm:pb-32")}>
       {/* The field: white, with soft lavender light and a faint grid. Still, decorative. */}
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_55%_at_82%_8%,rgba(142,109,246,0.18),transparent_70%),radial-gradient(45%_45%_at_5%_80%,rgba(104,56,239,0.10),transparent_70%)] [mask-image:linear-gradient(to_bottom,black_65%,transparent)]" />
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 opacity-60 [background-image:linear-gradient(rgba(104,56,239,0.07)_1px,transparent_1px),linear-gradient(90deg,rgba(104,56,239,0.07)_1px,transparent_1px)] [background-size:44px_44px] [mask-image:radial-gradient(70%_65%_at_60%_35%,black,transparent)]" />
@@ -72,7 +73,7 @@ function Hero({ copy }: { copy: HolidayCopy | null }) {
           <p className="mt-6 text-[16px] leading-relaxed text-muted-foreground sm:text-lg">{HERO.supporting}</p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
             <ClaimCta position="hero" />
-            <a href={`#${WALKTHROUGH.id}`} className="inline-flex h-12 items-center justify-center gap-2 rounded-[10px] border border-border bg-white px-5 text-[15px] font-medium text-strong transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
+            <a href={`#${WALKTHROUGH.id}`} className="inline-flex h-12 items-center justify-center gap-2 glass-button rounded-lg px-5 text-[15px] font-medium text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
               {HERO.secondary}
               <svg aria-hidden viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M8 3v10M4 9l4 4 4-4" />
@@ -131,7 +132,7 @@ function Agents() {
     <Section id="agents" label={AGENTS_SECTION.eyebrow} title={AGENTS_SECTION.headline} intro={AGENTS_SECTION.lead} className="border-t border-border bg-[#fbfaff]">
       <ul className="grid gap-4 sm:grid-cols-2">
         {AGENTS_SECTION.cards.map((card) => (
-          <li key={card.id} className="rounded-2xl border border-border bg-card p-6">
+          <li key={card.id} className="glass-card rounded-2xl p-6">
             <div className="flex items-center gap-3">
               <AgentMark id={card.id} size="lg" />
               <h3 className="font-heading text-xl tracking-tight text-strong">{card.name}</h3>
@@ -198,7 +199,7 @@ function Setup() {
     <Section id="setup" label={SETUP.eyebrow} title={SETUP.headline} intro={SETUP.supporting} className="border-t border-border bg-[#fbfaff]">
       <ol className="grid gap-4 md:grid-cols-3">
         {SETUP.steps.map((step) => (
-          <li key={step.n} className="rounded-2xl border border-border bg-card p-6">
+          <li key={step.n} className="glass-card rounded-2xl p-6">
             <p className="font-heading text-sm text-[#5126c7]">Step {step.n}</p>
             <h3 className="mt-2 font-heading text-lg leading-snug tracking-tight text-strong">{step.title}</h3>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{step.body}</p>
@@ -227,7 +228,7 @@ function Setup() {
 function Offer({ copy }: { copy: HolidayCopy | null }) {
   return (
     <Section id={OFFER.id} label={OFFER.eyebrow} title={OFFER.headline} className="border-t border-border">
-      <div className="mx-auto max-w-4xl overflow-hidden rounded-3xl border border-[#6838ef]/25 bg-card shadow-[0_40px_90px_-50px_rgba(81,38,199,0.55)]">
+      <div className="mx-auto max-w-4xl overflow-hidden glass-card rounded-2xl">
         <div className="grid gap-8 bg-[linear-gradient(135deg,#f4f0ff_0%,#ffffff_60%)] p-6 sm:p-10 md:grid-cols-[1fr_auto] md:items-end">
           <div>
             <p className="text-sm font-medium text-[#5126c7]">{OFFER.name}</p>
@@ -333,46 +334,49 @@ function Faq({ copy }: { copy: HolidayCopy | null }) {
 function Final({ copy }: { copy: HolidayCopy | null }) {
   const hosts = hostMap(process.env);
   return (
-    <footer id="founding-footer" className={cn(gutter, "border-t border-border pt-20 pb-28 sm:pb-14")}>
-      <div className={cn(shell, "rounded-3xl bg-[linear-gradient(135deg,#5126c7_0%,#6838ef_55%,#8a6bff_100%)] p-8 text-white sm:p-12")}>
-        <h2 className="font-heading text-[30px] leading-tight tracking-[-0.02em] text-balance sm:text-[40px]">{FINAL.headline}</h2>
-        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/85 sm:text-[17px]">{copy ? copy.final : FINAL.body}</p>
-        <div className="mt-8">
-          <ClaimCta position="final" inverse />
+    <footer id="founding-footer" className={cn("border-t border-border", footerSky)}>
+      <div className={cn(gutter, "pt-20 pb-8")}>
+        <div className={cn(shell, "rounded-3xl bg-[linear-gradient(135deg,#5126c7_0%,#6838ef_55%,#8a6bff_100%)] p-8 text-white sm:p-12")}>
+          <h2 className="font-heading text-[30px] leading-tight tracking-[-0.02em] text-balance sm:text-[40px]">{FINAL.headline}</h2>
+          <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/85 sm:text-[17px]">{copy ? copy.final : FINAL.body}</p>
+          <div className="mt-8">
+            <ClaimCta position="final" inverse />
+          </div>
         </div>
-      </div>
-      <div className={cn(shell, "mt-12 flex flex-col gap-6 text-sm sm:flex-row sm:items-start sm:justify-between")}>
-        <div>
-          <Logo />
-          <p className="mt-3 text-muted-foreground">
-            <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-strong">
-              {FINAL.support}
-            </a>
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">{FINAL.note}</p>
-        </div>
-        <nav aria-label="Legal">
-          <ul className="flex flex-wrap gap-x-5 gap-y-2 text-muted-foreground">
-            {FINAL.links.map((link) => (
-              <li key={link.href}>
-                {link.href.startsWith("#") ? (
-                  <a href={link.href} className="hover:text-strong">
-                    {link.label}
-                  </a>
-                ) : (
-                  <Link href={hrefFor(link.href, hosts)} className="hover:text-strong">
-                    {link.label}
-                  </Link>
-                )}
+        <div className={cn(shell, "mt-12 flex flex-col gap-6 text-sm sm:flex-row sm:items-start sm:justify-between")}>
+          <div>
+            <Logo />
+            <p className="mt-3 text-muted-foreground">
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-strong">
+                {FINAL.support}
+              </a>
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">{FINAL.note}</p>
+          </div>
+          <nav aria-label="Legal">
+            <ul className="flex flex-wrap gap-x-5 gap-y-2 text-muted-foreground">
+              {FINAL.links.map((link) => (
+                <li key={link.href}>
+                  {link.href.startsWith("#") ? (
+                    <a href={link.href} className="hover:text-strong">
+                      {link.label}
+                    </a>
+                  ) : (
+                    <Link href={hrefFor(link.href, hosts)} className="hover:text-strong">
+                      {link.label}
+                    </Link>
+                  )}
+                </li>
+              ))}
+              <li>
+                <CookiePreferencesLink className="hover:text-strong" />
               </li>
-            ))}
-            <li>
-              <CookiePreferencesLink className="hover:text-strong" />
-            </li>
-          </ul>
-        </nav>
+            </ul>
+          </nav>
+        </div>
+        <p className={cn(shell, "mt-8 text-xs text-muted-foreground")}>© {new Date().getUTCFullYear()} Selestial</p>
       </div>
-      <p className={cn(shell, "mt-8 text-xs text-muted-foreground")}>© {new Date().getUTCFullYear()} Selestial</p>
+      <FooterTown />
     </footer>
   );
 }
@@ -385,7 +389,7 @@ function Final({ copy }: { copy: HolidayCopy | null }) {
 export function FoundingPage({ holiday = null, turnstile = null }: { holiday?: Holiday; turnstile?: TurnstileWidget | null }) {
   const copy = holiday ? holidayCopy(holiday.trialDays, holiday.endsAt) : null;
   return (
-    <div className="site-headlines contents">
+    <div data-site-glass className="glass-canvas site-headlines min-h-dvh">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-3.5 focus:py-2 focus:text-sm focus:text-primary-foreground">
         Skip to content
       </a>

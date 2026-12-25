@@ -156,14 +156,14 @@ export function IntegrationsPageView() {
             <h1 className="font-heading text-[2.4rem] leading-[1.06] tracking-tight text-strong sm:text-5xl md:text-[3.5rem] md:leading-[1.04]">{P.headline}</h1>
             <p className={cn(marketingLead, "mt-5")}>{P.lead}</p>
             <dl className="mt-7 flex flex-wrap gap-3">
-              <div className="flex items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-2.5">
+              <div className="flex items-center gap-2.5 glass-card rounded-xl px-4 py-2.5">
                 <span className="size-2 rounded-full bg-success motion-safe:animate-pulse" aria-hidden />
                 <dt className="sr-only">{P.liveTitle}</dt>
                 <dd className="text-sm text-strong">
                   <span className="font-heading text-lg tabular-nums">{liveCount}</span> live today
                 </dd>
               </div>
-              <div className="flex items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-2.5">
+              <div className="flex items-center gap-2.5 glass-card rounded-xl px-4 py-2.5">
                 <Sparkles className="size-3.5 text-brand-600" aria-hidden />
                 <dt className="sr-only">{P.plannedTitle}</dt>
                 <dd className="text-sm text-strong">
@@ -173,7 +173,7 @@ export function IntegrationsPageView() {
             </dl>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <EarlyAccessLink position="integrations-hero">{PRIMARY_CTA.label}</EarlyAccessLink>
-              <a href="#live" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card px-5 text-[15px] font-medium text-strong hover:bg-muted">
+              <a href="#live" className="inline-flex h-12 items-center justify-center gap-2 glass-button rounded-lg px-5 text-[15px] font-medium text-strong">
                 See what&apos;s live
                 <ArrowRight className="size-4" aria-hidden />
               </a>
@@ -200,7 +200,7 @@ export function IntegrationsPageView() {
           {P.principles.map((principle) => {
             const Icon = PRINCIPLE_ICON[principle.id];
             return (
-              <div key={principle.id} className="rounded-2xl border border-border bg-card p-6">
+              <div key={principle.id} className="glass-card rounded-2xl p-6">
                 <span className="flex size-9 items-center justify-center rounded-lg border border-brand-500/30 bg-brand-500/10 text-brand-600" aria-hidden>
                   <Icon className="size-4" />
                 </span>
@@ -225,7 +225,7 @@ export function IntegrationsPageView() {
       </section>
 
       <section className={cn(marketingPageGutter, "pb-16 sm:pb-24")}>
-        <div className={cn(marketingShell, "relative overflow-hidden rounded-3xl border border-border bg-card p-8 sm:p-12")}>
+        <div className={cn(marketingShell, "relative overflow-hidden glass-card rounded-2xl p-8 sm:p-12")}>
           <div aria-hidden className="pointer-events-none absolute -top-24 -right-24 size-72 rounded-full bg-brand-500/15 blur-3xl" />
           <div className="relative grid items-center gap-6 lg:grid-cols-[1fr_auto]">
             <div className="min-w-0">
@@ -233,7 +233,7 @@ export function IntegrationsPageView() {
               <p className={cn(marketingLead, "mt-3")}>{P.askBody}</p>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row">
-              <a href="mailto:support@selestial.io?subject=An%20integration%20we%20use" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-border bg-background px-5 text-[15px] font-medium text-strong hover:bg-muted">
+              <a href="mailto:support@selestial.io?subject=An%20integration%20we%20use" className="inline-flex h-12 items-center justify-center gap-2 glass-button rounded-lg px-5 text-[15px] font-medium text-strong">
                 <Mail className="size-4" aria-hidden />
                 {P.askCta}
               </a>

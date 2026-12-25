@@ -29,6 +29,7 @@ import { BrowserWindow, Phone } from "@/components/marketing/phone";
 import { Face } from "@/components/marketing/showcase";
 import { QuotePreview } from "@/components/sales/quote-preview";
 import { Check, Mail } from "@/components/icons";
+import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 import { BOOKING, BOOKING_COMPANY, CONFIRMED, COVER_TEXTS, DAY_STEPS, EXAMPLE_COMPANY, HIRING, OFFER, QUOTE_TEXTS, SEEN, visitDetail, type BookingStep, type SeenTab } from "@/lib/marketing/screens";
 import { defaultDefinition } from "../../../convex/lib/booking/definition";
@@ -74,9 +75,9 @@ function Thread({ title, children }: { title: string; children: ReactNode }) {
 function LinkCard({ company, title, address }: { company: string; title: string; address: string }) {
   return (
     <span className="mt-1.5 block overflow-hidden rounded-xl bg-white text-[#100D1C] ring-1 ring-black/5">
-      <span className="block px-3 pt-2 text-[11px] font-semibold tracking-wide text-[#6b6580] uppercase">{company}</span>
+      <span className="block px-3 pt-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{company}</span>
       <span className="block px-3 pb-2 text-[13px] font-semibold">{title}</span>
-      <span className="block border-t border-black/5 px-3 py-1.5 text-[11px] text-[#6b6580]">{address}</span>
+      <span className="block border-t border-black/5 px-3 py-1.5 text-[11px] text-muted-foreground">{address}</span>
     </span>
   );
 }
@@ -169,7 +170,7 @@ function QuoteScreen() {
     <div className="grid gap-4 bg-muted/50 px-3 pt-3 pb-8">
       <p className="px-1 text-sm font-semibold text-strong">{EXAMPLE_COMPANY}</p>
       <QuotePreview quote={exampleQuote(QUOTE_DAY)} company={EXAMPLE_COMPANY} timezone="America/Chicago" className="rounded-3xl" />
-      <div className="grid gap-2 rounded-3xl border border-border bg-card p-4">
+      <div className="grid gap-2 glass-card rounded-2xl p-4">
         <p className="text-sm font-semibold text-strong">{QUOTE_TEXTS.timesTitle}</p>
         {QUOTE_TEXTS.times.map((time, index) => (
           <span key={time} className={cn("flex min-h-11 items-center justify-between rounded-xl border px-3.5 text-sm font-medium", index === 0 ? "border-brand-500/60 bg-brand-500/5 text-strong" : "border-border text-strong")}>
@@ -504,7 +505,7 @@ function HiringScreen({ step }: { step: (typeof HIRING.steps)[number] }) {
         </div>
       </div>
       <div className="flex flex-col gap-3 px-4 pt-4">
-        <div className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-4 shadow-sm">
+        <div className="flex flex-col gap-3 glass-card rounded-2xl p-4">
           <div>
             <p className="text-xl font-semibold tracking-tight">{step.title}</p>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{step.body}</p>
@@ -634,7 +635,7 @@ export function TheirScreens() {
   };
   return (
     <div className="grid gap-8">
-      <div role="tablist" aria-label={SEEN.tabsLabel} className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label={SEEN.tabsLabel} data-tray="lead" className={trayGroup}>
         {SEEN.tabs.map((tab, index) => {
           const on = index === selected;
           return (
@@ -652,7 +653,7 @@ export function TheirScreens() {
               data-seen={tab.id}
               onClick={() => setSelected(index)}
               onKeyDown={(event) => move(event, index)}
-              className={cn("min-h-11 rounded-full border px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] motion-reduce:transition-none", on ? "border-[#6838ef]/40 bg-[#F1ECFF] text-[#3B1D9C]" : "border-border bg-white text-[#4d4862] hover:bg-[#F7F6FA]")}
+              className={cn("min-h-11 rounded-full px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] motion-reduce:transition-none", on ? trayOn : "text-muted-foreground hover:bg-card/60 hover:text-strong")}
             >
               {tab.label}
             </button>
@@ -661,12 +662,12 @@ export function TheirScreens() {
       </div>
       <div id={`${base}-panel`} role="tabpanel" aria-labelledby={`${base}-tab-${current.id}`} className="grid gap-8">
         <div className="grid gap-2">
-          <p className="w-fit rounded-md border border-[#E4E0EE] px-1.5 py-0.5 text-[10px] font-semibold tracking-[0.1em] text-[#6b6580] uppercase">{SEEN.label}</p>
+          <p className="w-fit rounded-md border border-border px-1.5 py-0.5 text-[10px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">{SEEN.label}</p>
           <h3 className="font-heading text-2xl leading-tight tracking-tight text-[#100D1C] sm:text-[1.7rem]">{current.title}</h3>
           <p className="max-w-[62ch] text-base leading-relaxed text-[#4d4862]">{current.body}</p>
         </div>
         <Screens key={current.id} tab={current.id} />
-        <p className="text-center text-xs text-[#6b6580]">{SEEN.still}</p>
+        <p className="text-center text-xs text-muted-foreground">{SEEN.still}</p>
       </div>
     </div>
   );

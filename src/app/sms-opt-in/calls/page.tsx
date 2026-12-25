@@ -40,7 +40,7 @@ export default async function CallTextsPage() {
             When you <Link href={BOOK_CALL_PATH} className="underline underline-offset-2">book a call with {FACTS.product}</Link>, the page that confirms it asks whether you want texts about that one appointment. Booking a call, or giving a phone number, never signs you up. The box starts empty, and your call goes ahead either way.
           </p>
 
-          <figure className="mt-8 grid gap-4 rounded-2xl border border-border bg-white p-6 shadow-sm">
+          <figure className="mt-8 grid gap-4 glass-card rounded-2xl p-6">
             <figcaption className="text-sm font-medium text-zinc-900">What you see after booking</figcaption>
             <p className="text-lg font-semibold tracking-tight text-zinc-900">Want a text before the call?</p>
             <label className="flex items-start gap-3 text-sm leading-6 text-zinc-700">

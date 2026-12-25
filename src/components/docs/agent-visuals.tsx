@@ -34,7 +34,7 @@ export function AgentWorkflow({ agent }: { agent: Agent }) {
   const facts = agentFacts(agent);
   const groups = groupedActions(facts);
   return (
-    <figure className="not-prose my-6 overflow-hidden rounded-2xl border border-border bg-card">
+    <figure className="not-prose my-6 overflow-hidden glass-card rounded-2xl">
       <figcaption className="flex items-center gap-3 border-b border-border bg-brand-950/60 px-4 py-2.5">
         <Image src={`/agents/${agent}.webp`} alt="" width={56} height={56} className="size-7 rounded-full object-cover ring-1 ring-border" />
         <span className="text-sm font-semibold text-strong">How {facts.name} works</span>
@@ -111,7 +111,7 @@ export function PermissionTable({ agent }: { agent: Agent }) {
 /** The four permission levels. */
 export function LevelsVisual() {
   return (
-    <figure className="not-prose my-6 overflow-hidden rounded-2xl border border-border bg-card">
+    <figure className="not-prose my-6 overflow-hidden glass-card rounded-2xl">
       <figcaption className="border-b border-border bg-brand-950/60 px-4 py-2.5 text-sm font-semibold text-strong">The four permission levels</figcaption>
       <ol className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-4">
         {LEVELS.map((level, i) => (

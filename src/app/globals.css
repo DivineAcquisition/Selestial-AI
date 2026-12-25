@@ -4,6 +4,8 @@
 @import "tw-shimmer";
 @import "../components/agent-elements/agent-ui.css";
 @import "./violet-glass.css";
+@import "./violet-glass-site.css";
+@import "./evening.css";
 @plugin "@tailwindcss/typography";
 
 /*
@@ -542,14 +544,14 @@
    Tailwind utility, which silently swallowed things like the brand top border
    on a KPI card; inside the layer, a utility on the element still wins. */
 /*
- * The public sites' buttons. Outside the operator application (no [data-app-text] on the page: the main site,
- * the cookie banner, partner, pricing and other public pages) and inside any [data-site-buttons] region, the
- * filled button variants keep the brand's lit gradient and a soft highlight along the top edge. The operator
- * application paints its main action from violet-glass.css instead. In the components layer, so a caller's own
+ * Buttons on pages without Violet Glass (no [data-app-text] and no [data-site-glass]: booking, applying, the texted
+ * links) and inside any [data-site-buttons] region: the filled variants keep the brand's lit gradient and a soft
+ * highlight along the top edge. The operator application and Selestial's own public pages paint their main action
+ * from violet-glass.css instead. In the components layer, so a caller's own
  * utilities still win; the highlight sits on the button's ::before, so the variant's own shadow stays.
  */
 @layer components {
-  :is(:root:not(:has([data-app-text])), [data-site-buttons]) {
+  :is(:root:not(:has([data-app-text], [data-site-glass])), [data-site-buttons]) {
     & :is(.ui-btn-primary, .ui-btn-gradient) {
       background-image: linear-gradient(to bottom, #8e6df6, #6838ef 55%, #5126c7);
       &::before { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }
@@ -2938,8 +2940,8 @@ html[data-calm="true"] .work-hero-halo-on {
 }
 
 /* ---------- Sign-in screens ----------
-   A calm page with one focused form, and beside it a dark panel that shows the work as it happens.
-   The panel's colours are literal: it is Deep Plum in both themes, like a console. */
+   A calm page with one focused form, and beside it a panel that shows the work as it happens.
+   The panel is near white with the brand's violets, in both themes. */
 /* The ads' page: near-white with a lavender haze, strongest at the top right. */
 .auth-page {
   background-color: #fcfbff;
@@ -2961,40 +2963,10 @@ html[data-calm="true"] .work-hero-halo-on {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  color: #e9e4ff;
-  /* The ads' dark aura (src/components/app/billing/paywall-art.tsx AURA_DARK). */
+  border-left: 1px solid #ddd2fb;
   background:
-    radial-gradient(38% 55% at 56% 32%, rgba(76, 52, 214, 0.95) 0%, rgba(52, 34, 160, 0.6) 45%, transparent 78%),
-    radial-gradient(22% 60% at 104% 22%, #d6c9ff 0%, rgba(168, 140, 255, 0.75) 40%, transparent 85%),
-    radial-gradient(30% 40% at 100% 100%, rgba(110, 72, 240, 0.55) 0%, transparent 80%),
-    linear-gradient(90deg, #06051a 0%, #0c0a2a 45%, #120e3a 100%);
-}
-
-/* A soft blur over the aura so its edges melt, as in the ads. */
-.auth-panel::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  backdrop-filter: blur(24px);
-}
-
-.auth-glass {
-  border: 1px solid rgba(233, 228, 255, 0.14);
-  background: rgba(255, 255, 255, 0.045);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  backdrop-filter: blur(6px);
-}
-
-/* The step that is running: its label shimmers, the way a working agent's line does. */
-.auth-working {
-  background: linear-gradient(90deg, #b39eff 0%, #ffffff 45%, #b39eff 90%);
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
-  animation: auth-shimmer 2.2s linear infinite;
+    radial-gradient(30rem 20rem at 90% 0%, rgba(142, 109, 246, 0.2), transparent 72%),
+    linear-gradient(180deg, #fbfaff 0%, #f3eefe 55%, #e9e1fe 100%);
 }
 
 @keyframes auth-shimmer {
@@ -3043,10 +3015,6 @@ html[data-calm="true"] .work-hero-halo-on {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .auth-working {
-    animation: none;
-    -webkit-text-fill-color: #ffffff;
-  }
   .auth-dot::after,
   .auth-rise {
     animation: none;

@@ -56,7 +56,7 @@ export function CoordinationMap() {
 
   const step = STEPS[Math.min(active, STEPS.length - 1)];
   return (
-    <div ref={root} className="rounded-2xl border border-border bg-card p-4 sm:p-6">
+    <div ref={root} className="glass-card rounded-2xl p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 max-w-xl">
           <div className="flex flex-wrap items-center gap-2">

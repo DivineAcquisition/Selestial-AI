@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { TrialLink } from "./trial-link";
 
 export const trialButton =
-  "inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-[linear-gradient(135deg,#5126c7_0%,#6838ef_60%,#7d58f5_100%)] px-6 text-[15px] font-semibold text-white shadow-[0_14px_34px_-14px_rgba(81,38,199,0.8)] transition-opacity hover:opacity-95 outline-none focus-visible:ring-2 focus-visible:ring-[#6838ef]/60 focus-visible:ring-offset-2";
+  "inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap icon-gradient rounded-lg px-6 text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#6838ef]/60 focus-visible:ring-offset-2";
 
 function Check() {
   return (
@@ -98,7 +98,7 @@ export function HolidayOffer({
   const copy = holidayCopy(holiday.trialDays, holiday.endsAt);
   const Heading = headingLevel;
   return (
-    <section id={id} aria-labelledby={`${id}-title`} data-holiday-offer className={cn("scroll-mt-24 overflow-hidden rounded-3xl border border-[#6838ef]/25 bg-card text-left shadow-[0_40px_90px_-50px_rgba(81,38,199,0.55)]", className)}>
+    <section id={id} aria-labelledby={`${id}-title`} data-holiday-offer className={cn("scroll-mt-24 overflow-hidden glass-card rounded-2xl text-left", className)}>
       <div className="grid gap-8 bg-[linear-gradient(135deg,#f4f0ff_0%,#ffffff_62%)] p-6 sm:p-10 lg:grid-cols-[1.25fr_0.75fr] lg:items-end">
         <div>
           <p className="inline-flex items-center gap-2 rounded-full border border-[#e2d9ff] bg-white px-3 py-1 text-[11px] font-semibold tracking-[0.14em] text-[#5126c7] uppercase">
@@ -110,7 +110,7 @@ export function HolidayOffer({
           </Heading>
           <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-muted-foreground sm:text-base">{copy.body}</p>
         </div>
-        <div className="rounded-2xl border border-[#e7e1fb] bg-white p-5 sm:p-6">
+        <div className="glass-card rounded-2xl p-5 sm:p-6">
           <p className="flex items-baseline gap-1.5">
             <span className="font-heading text-5xl tracking-[-0.03em] text-strong">{copy.price}</span>
             <span className="text-base text-muted-foreground">{copy.period}</span>

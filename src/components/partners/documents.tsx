@@ -8,7 +8,7 @@ import { money, partnerHref, percent, RULES, termsPublished } from "@/lib/partne
 
 function Doc({ title, children, draft }: { title: string; children: React.ReactNode; draft?: boolean }) {
   return (
-    <div className="min-h-screen bg-[#f8f9fc] text-[#211a35]">
+    <div data-site-glass className="glass-canvas min-h-screen text-[#211a35]">
       <div className="mx-auto max-w-3xl px-5 py-12">
         <a href={partnerHref("/")} className="inline-flex items-center gap-2.5" aria-label="Back to Selestial Partners">
           <Logo />
