@@ -31,7 +31,7 @@ type StepData = { title: string; summary: string; category: string; kind: keyof 
 type StepNode = FlowNode<StepData, "step">;
 type JoinEdge = FlowEdge<Record<string, never>>;
 
-const HANDLE = "!size-3 !border-2 !border-card !bg-brand-500";
+const HANDLE = "!size-3 !rounded-full !border-2 !border-card !bg-brand-500";
 
 function Step({ data, selected }: NodeProps<StepNode>) {
   const Icon = KIND_ICON[data.kind];

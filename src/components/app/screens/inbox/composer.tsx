@@ -214,7 +214,7 @@ export const Composer = forwardRef<
   return (
     <form
       data-mode={mode}
-      className={cn("shrink-0 border-t border-[var(--panel-border)] px-3 pt-2 pb-3 transition-colors duration-150 motion-reduce:transition-none sm:px-4", isNote && "bg-amber-500/[0.06]")}
+      className={cn("shrink-0 border-t border-[var(--panel-border)] px-3 pt-2 pb-3 transition-colors duration-150 motion-reduce:transition-none sm:px-4", isNote ? "bg-amber-500/[0.06]" : "bg-[linear-gradient(to_top,var(--glass-bloom),transparent_85%)]")}
       onSubmit={(event) => {
         event.preventDefault();
         submit();

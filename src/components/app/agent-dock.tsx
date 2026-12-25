@@ -1,12 +1,29 @@
+"use client";
+
+import { AgentChatLauncher, useAgentChat } from "@/components/app/agent-chat/panel";
+import { useChat } from "@/components/app/chat/chat-context";
+
 /**
  * The bottom corner of every page, where the agent chat button floats. It sits above any bar fixed to the
  * bottom and any save bar stuck there, and inside the phone's safe area. Below a modal it is covered like the
  * rest of the page (globals.css, overlay layers).
  */
-export function AgentDock({ children }: { children: React.ReactNode }) {
+function AgentDock({ children }: { children: React.ReactNode }) {
   return (
     <div className="pointer-events-none fixed right-(--app-dock-offset) bottom-[calc(var(--app-dock-offset)+max(var(--app-bottom-bar),var(--app-dock-lift))+env(safe-area-inset-bottom))] z-floating flex">
       {children}
     </div>
+  );
+}
+
+/** The agent chat button in its corner. The chat panels take the same corner, so it steps aside while one is open. */
+export function AgentChatDock() {
+  const { panelOpen } = useChat();
+  const agentChat = useAgentChat();
+  if (panelOpen || agentChat.open) return null;
+  return (
+    <AgentDock>
+      <AgentChatLauncher />
+    </AgentDock>
   );
 }

@@ -70,6 +70,10 @@
   --glass-bloom: rgb(136 91 255 / 0.16);
   --glass-sky: rgb(123 214 255 / 0.1);
   --glass-cast: rgb(66 35 149 / 0.14);
+  --orb-light: rgb(255 255 255 / 0.95);
+  --orb-edge: rgb(255 255 255 / 0.75);
+  --orb-base: #ffffff;
+  --orb-contact: rgb(39 19 86 / 0.22);
   --glass-lift: 0 1px 2px rgb(39 19 86 / 0.04), 0 14px 32px -22px rgb(66 35 149 / 0.26);
   --glass-lens: linear-gradient(180deg, #f6f2ff, #ebe3ff);
   --glass-lens-shadow: inset 0 1px 0 #ffffff, inset 0 0 0 1px rgb(104 56 239 / 0.13), 0 4px 10px -6px rgb(81 38 199 / 0.35);
@@ -149,6 +153,10 @@
   --glass-bloom: rgb(133 84 255 / 0.2);
   --glass-sky: rgb(85 201 255 / 0.06);
   --glass-cast: rgb(0 0 0 / 0.5);
+  --orb-light: rgb(255 255 255 / 0.7);
+  --orb-edge: rgb(255 255 255 / 0.3);
+  --orb-base: #cfc6ec;
+  --orb-contact: rgb(0 0 0 / 0.6);
   --glass-lift: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 14px 32px -20px rgb(0 0 0 / 0.7);
   --glass-lens: linear-gradient(180deg, #3f2e70, #332459);
   --glass-lens-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), inset 0 0 0 1px rgb(178 150 255 / 0.16), 0 5px 12px -7px rgb(0 0 0 / 0.7);
@@ -185,6 +193,21 @@
     --glass-blur: 0px;
   }
 }
+
+/*
+ * Whose work it is, as one hue per agent: the saturated stop of that agent's own band (components/app/billing/
+ * agent-card.tsx; violet-glass.test.ts keeps the two in step). It colours a portrait's rim and reflection and nothing
+ * that says how things are going: status is always its own words, icon and semantic colour. An agent without a hue
+ * here gets the neutral rim.
+ */
+[data-accent="sales"] { --agent-hue: #6a43f0; }
+[data-accent="dispatch"] { --agent-hue: #e7ae45; }
+[data-accent="recruiter"] { --agent-hue: #45c595; }
+[data-accent="retention"] { --agent-hue: #e9679a; }
+[data-accent="customer-care"] { --agent-hue: #3e97ec; }
+[data-accent="marketing"] { --agent-hue: #ee7b55; }
+[data-accent="quality"] { --agent-hue: #23a9a4; }
+[data-accent="prospector"] { --agent-hue: #4a5ce8; }
 
 @layer components {
   /* The page's light: one violet bloom at the upper right and a faint cool reflection at the left, both gone within the
@@ -255,6 +278,70 @@
     background-color: color-mix(in srgb, var(--brand) 5%, var(--glass-solid));
   }
 
+  /*
+   * An agent's portrait as a lens (components/app/agent.tsx AgentAvatar). The light always falls from the upper left,
+   * at 30% 18%, and leaves the agent's hue in the lower right. Three amounts of glass, by size: a clean face with a
+   * fine rim (20-28px), a bevel with one catchlight (36-44px), and a profile's lens with a crescent and a smaller
+   * bubble (64-88px). The light stays on the rim: never across a face. Nothing here moves.
+   */
+  :root:has([data-operator]) .glass-portrait {
+    border-radius: 999px;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--agent-hue, #8b84a3) 50%, var(--glass-line));
+  }
+  :root:has([data-operator]) .glass-portrait:is([data-lens="bevel"], [data-lens="profile"]) {
+    padding: 2px;
+    background-image: linear-gradient(152deg, var(--orb-base) 6%, color-mix(in srgb, var(--agent-hue, #8b84a3) 30%, var(--orb-base)) 44%, var(--agent-hue, #8b84a3) 100%);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--agent-hue, #8b84a3) 34%, transparent),
+      0 1px 2px var(--orb-contact),
+      0 7px 12px -7px color-mix(in srgb, var(--agent-hue, #8b84a3) 60%, var(--orb-contact));
+  }
+  :root:has([data-operator]) .glass-portrait[data-lens="profile"] {
+    padding: 4px;
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--agent-hue, #8b84a3) 40%, transparent),
+      0 2px 4px var(--orb-contact),
+      0 16px 24px -14px color-mix(in srgb, var(--agent-hue, #8b84a3) 70%, var(--orb-contact));
+  }
+  :root:has([data-operator]) .glass-portrait:is([data-lens="bevel"], [data-lens="profile"])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background-image:
+      radial-gradient(ellipse 24% 13% at 30% 9%, var(--orb-light), transparent 100%),
+      radial-gradient(circle at 84% 88%, color-mix(in srgb, var(--agent-hue, #8b84a3) 62%, transparent), transparent 34%);
+    box-shadow: inset 0 0 0 1px var(--orb-edge);
+  }
+  :root:has([data-operator]) .glass-portrait[data-lens="profile"]::after {
+    background-image:
+      radial-gradient(ellipse 22% 8% at 32% 7%, var(--orb-light), transparent 100%),
+      radial-gradient(circle at 42% 40%, transparent 63%, color-mix(in srgb, var(--agent-hue, #8b84a3) 55%, white) 70%, transparent 74%),
+      radial-gradient(circle at 86% 90%, color-mix(in srgb, var(--agent-hue, #8b84a3) 70%, transparent), transparent 32%);
+  }
+
+  /* A sphere of glass on its own: a profile portrait's companion, and Home's pair. Same light, same hue rule. */
+  .glass-sphere {
+    position: absolute;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--agent-hue, #7b57fa) 34%, var(--orb-base));
+    background-image:
+      radial-gradient(ellipse 27% 17% at 31% 17%, var(--orb-light), transparent 100%),
+      radial-gradient(circle at 76% 82%, color-mix(in srgb, var(--orb-second, #7bd6ff) 72%, transparent), transparent 38%),
+      radial-gradient(circle at 35% 26%, color-mix(in srgb, var(--agent-hue, #7b57fa) 16%, var(--orb-base)), color-mix(in srgb, var(--agent-hue, #7b57fa) 62%, var(--orb-base)) 54%, var(--agent-hue, #7b57fa) 100%);
+    box-shadow:
+      inset 0 0 0 1px var(--orb-edge),
+      inset -3px -4px 10px -4px color-mix(in srgb, var(--agent-hue, #7b57fa) 70%, #1a1230),
+      0 14px 22px -14px color-mix(in srgb, var(--agent-hue, #7b57fa) 60%, var(--orb-contact));
+  }
+
+  /* The second of a pair is the cool reflection of the first. */
+  .glass-sphere[data-sphere="second"] {
+    --agent-hue: #55b9f0;
+    --orb-second: #b39eff;
+  }
+
   /* Home's greeting: the one feature surface. */
   .glass-hero {
     border: 1px solid var(--glass-line);
@@ -299,8 +386,13 @@
     .glass-nav-solid,
     .glass-hero,
     .glass-lens,
+    :root:has([data-operator]) .glass-portrait,
     :root:has([data-operator]) :is(.ui-btn-primary, .ui-btn-default, .ui-btn-gradient) {
       background-image: none;
+    }
+    :root:has([data-operator]) .glass-portrait::after,
+    .glass-sphere {
+      display: none;
     }
     .glass-lens,
     :root:has([data-operator]) .ui-tray-on {

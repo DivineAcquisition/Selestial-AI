@@ -6,10 +6,15 @@ import { useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { useDetail } from "@/components/app/detail-panel";
+import { RecordFacts, RecordHeader } from "@/components/app/record-header";
+import { useNow } from "@/components/app/use-now";
 import { ArrowLeft } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ago, whenLabel } from "@/lib/app/format";
 
-import { PendingRequests, ProfileActions, ProfileHeader, SectionBody, SectionTabs, useProfile } from "./profile";
+import { PendingRequests, ProfileActions, ProfileHeader, SectionBody, SectionTabs, useProfile, type Profile } from "./profile";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { CLEANERS_PATH, directoryHref, profilePath, type SectionId } from "./state";
 
 const noSubscription = () => () => undefined;
@@ -39,12 +44,7 @@ export function CleanerProfileScreen({ cleanerId, section }: { cleanerId: string
         </div>
       ) : (
         <>
-          <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:p-6 lg:flex-row lg:items-start lg:justify-between">
-            <ProfileHeader profile={profile} />
-            <div className="lg:max-w-md">
-              <ProfileActions profile={profile} />
-            </div>
-          </div>
+          <RecordHeader identity={<ProfileHeader profile={profile} />} actions={<ProfileActions profile={profile} />} facts={<CleanerFacts profile={profile} />} />
           <WhoHandles status={profile.status} hired={profile.hiredFrom !== null} />
           <PendingRequests cleanerId={profile.cleanerId} />
           <SectionTabs cleanerId={cleanerId} active={section} />
@@ -52,6 +52,26 @@ export function CleanerProfileScreen({ cleanerId, section }: { cleanerId: string
         </>
       )}
     </div>
+  );
+}
+
+/** Whether they can work, what they have next, when they say they work, and what needs a person. */
+function CleanerFacts({ profile }: { profile: Profile }) {
+  const { timezone } = useCompany();
+  const now = useNow();
+  const open = useDetail();
+  const r = profile.readiness;
+  const accepted = profile.upcoming.find((row) => row.status === "accepted");
+  const offers = profile.upcoming.filter((row) => row.status !== "accepted").length;
+  return (
+    <RecordFacts
+      facts={[
+        { label: "Readiness", value: r.summary, attention: r.state === "blocked", detail: r.progress.total > 0 && r.progress.met < r.progress.total ? `${r.progress.met} of ${r.progress.total} requirements met` : null, href: profilePath(profile.cleanerId, "onboarding") },
+        accepted ? { label: "Next accepted visit", value: now ? whenLabel(accepted.startsAt, now, timezone) : "", detail: accepted.conflict ? `Conflict: ${accepted.conflict}` : accepted.label.split(",")[0], attention: Boolean(accepted.conflict), onOpen: () => open({ kind: "job", id: accepted.jobId as Id<"jobs"> }) } : { label: "Next accepted visit", value: "None in the next three weeks", detail: offers ? `${offers} ${offers === 1 ? "offer" : "offers"} not answered` : null },
+        { label: "Weekly hours", value: profile.availability.summary, detail: profile.availability.confirmedAt && now ? `Confirmed ${ago(profile.availability.confirmedAt, now, timezone)}` : profile.availability.confirmedAt ? null : "Never confirmed with them", href: profilePath(profile.cleanerId, "availability") },
+        { label: "Needs attention", value: profile.attention.length ? `${profile.attention.length} to look at` : "Nothing needs a person", attention: profile.attention.length > 0, href: profile.attention.length ? profilePath(profile.cleanerId, "overview") : null },
+      ]}
+    />
   );
 }
 
@@ -72,7 +92,7 @@ function WhoHandles({ status, hired }: { status: string; hired: boolean }) {
   const link = "text-xs font-medium text-muted-foreground underline-offset-2 hover:text-strong hover:underline";
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-muted/60 px-3 py-2.5">
-      <p className="min-w-0 flex-1 text-xs text-strong">{next}</p>
+      <p className="min-w-0 basis-full text-xs text-strong @2xl/main:flex-1 @2xl/main:basis-0">{next}</p>
       {hired ? (
         <Link href="/app/agents/recruiter/applicants?view=onboarding" className={link}>
           View onboarding in Recruiter

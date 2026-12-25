@@ -1,6 +1,7 @@
 "use client";
 
 import type { FunctionReturnType } from "convex/server";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { TextInput } from "@/components/app/form";
@@ -51,14 +52,77 @@ export function deliveryOf(messages: { status: string; problem: string | null }[
   return { ...words, problem: last.problem, failed: last.status === "failed" || last.status === "not_sent" || last.status === "unconfirmed" };
 }
 
-/** "1 of 3": accepted against required, always both numbers. */
-export function Staffing({ row }: { row: Pick<JobRow, "requiredCrew" | "acceptedCrew" | "openPlaces" | "status"> }) {
+type Staffed = Pick<JobRow, "requiredCrew" | "acceptedCrew" | "openPlaces" | "offersOut" | "status">;
+
+/** Each place a visit needs, once: filled, asked for, or not asked for yet. An offer never counts as an acceptance. */
+export function placesOf(row: Staffed): { accepted: number; asked: number; unasked: number } {
+  const asked = Math.min(row.offersOut, row.openPlaces);
+  return { accepted: row.requiredCrew - row.openPlaces, asked, unasked: row.openPlaces - asked };
+}
+
+/** What the open places are waiting for, in words. Several cleaners can be asked for one place. */
+export function openWords(row: Staffed): string | null {
+  if (row.status === "cancelled" || row.openPlaces === 0) return null;
+  const open = `${row.openPlaces} ${row.openPlaces === 1 ? "place" : "places"} open`;
+  return row.offersOut === 0 ? `${open}, nobody asked` : `${open}, ${row.offersOut} asked and not answered`;
+}
+
+/**
+ * "1 of 3 accepted", with a mark for every place: filled when a cleaner accepted, a dashed ring while an offer is
+ * unanswered, an empty ring when nobody has been asked. The words say the same, so the marks are left out for a reader.
+ */
+export function Staffing({ row, words = true }: { row: Staffed; words?: boolean }) {
   const full = row.openPlaces === 0;
+  const places = placesOf(row);
+  const cancelled = row.status === "cancelled";
+  const marks = [...Array<string>(places.accepted).fill("accepted"), ...Array<string>(places.asked).fill("asked"), ...Array<string>(places.unasked).fill("unasked")];
+  const open = words ? openWords(row) : null;
   return (
-    <span className={cn("inline-flex items-center gap-1 text-xs font-semibold tabular-nums", row.status === "cancelled" ? "text-muted-foreground" : full ? "text-success-foreground" : "text-warning-foreground")} title="Accepted cleaners of the number this visit needs">
-      {row.acceptedCrew} of {row.requiredCrew}
-      <span className="font-normal text-muted-foreground">accepted</span>
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs" data-staffing={cancelled ? "cancelled" : full ? "full" : places.asked ? "asked" : "short"}>
+      <span className={cn("inline-flex items-center gap-1.5 font-semibold tabular-nums", cancelled ? "text-muted-foreground" : full ? "text-success-foreground" : "text-warning-foreground")}>
+        {!cancelled && marks.length <= 8 ? (
+          <span aria-hidden className="inline-flex items-center gap-1">
+            {marks.map((mark, index) => (
+              <span key={index} className={cn("size-2.5 rounded-full", mark === "accepted" ? "bg-success forced-colors:bg-[CanvasText]" : mark === "asked" ? "border-[1.5px] border-dashed border-warning" : "border-[1.5px] border-destructive")} />
+            ))}
+          </span>
+        ) : null}
+        {row.acceptedCrew} of {row.requiredCrew} accepted
+      </span>
+      {open ? <span className={cn("font-medium", places.unasked > 0 ? "text-destructive-foreground" : "text-muted-foreground")}>{open}</span> : null}
     </span>
+  );
+}
+
+export type StaffingTotals = { visits: number; required: number; accepted: number; offers: number; open: number; short: number };
+
+/** Places across the visits still to happen or happening. A cancelled or finished visit needs nobody. */
+export function staffingTotals(rows: readonly JobRow[]): StaffingTotals {
+  const live = rows.filter((row) => row.status !== "cancelled" && row.group !== "closed");
+  const sum = (pick: (row: JobRow) => number) => live.reduce((all, row) => all + pick(row), 0);
+  return { visits: live.length, required: sum((row) => row.requiredCrew), accepted: sum((row) => row.acceptedCrew), offers: sum((row) => row.offersOut), open: sum((row) => row.openPlaces), short: live.filter((row) => row.openPlaces > 0).length };
+}
+
+/** The range at a glance: the places needed, the ones accepted, the offers still unanswered and what is left open. */
+export function StaffingStrip({ rows, partial }: { rows: readonly JobRow[]; partial?: boolean }) {
+  const t = staffingTotals(rows);
+  if (t.visits === 0) return null;
+  const facts = [
+    { label: "Places needed", value: t.required, detail: `${t.visits} ${t.visits === 1 ? "visit" : "visits"} not finished${partial ? ", of those loaded" : ""}` },
+    { label: "Accepted", value: t.accepted, detail: "Cleaners who said yes" },
+    { label: "Offers unanswered", value: t.offers, detail: "Asked, not accepted" },
+    { label: "Still open", value: t.open, detail: t.short ? `Across ${t.short} ${t.short === 1 ? "visit" : "visits"}` : "Every place is accepted", short: t.open > 0 },
+  ];
+  return (
+    <dl className="mb-4 grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-card shadow-(--elevation-xs) @3xl/main:grid-cols-4" data-staffing-strip>
+      {facts.map((fact) => (
+        <div key={fact.label} className="-mt-px -ml-px border-t border-l border-line-subtle px-4 py-3">
+          <dt className="type-meta text-muted-foreground">{fact.label}</dt>
+          <dd className={cn("font-heading text-2xl font-semibold tabular-nums", fact.short ? "text-destructive-foreground" : "text-strong")}>{fact.value}</dd>
+          <dd className="type-meta text-muted-foreground">{fact.detail}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -98,8 +162,11 @@ export type Range = { mode: RangeMode; from: number; to: number; label: string; 
 
 /** Days on the company's clock. `now` only decides what "today" is, so the range is steady within a day. */
 export function useRange(now: number, timezone: string, initial: RangeMode = "today"): Range {
-  const [mode, setMode] = useState<RangeMode>(initial);
-  const [picked, setPicked] = useState<string | null>(null);
+  // `?day=2026-12-21` opens that day: a link from Performance's capacity records names the day it means.
+  const linked = useSearchParams()?.get("day") ?? null;
+  const asked = linked && /^\d{4}-\d{2}-\d{2}$/.test(linked) && zonedInstant(linked, "00:00", timezone) !== null ? linked : null;
+  const [mode, setMode] = useState<RangeMode>(asked ? "day" : initial);
+  const [picked, setPicked] = useState<string | null>(asked);
   const today = localDayStart(now, timezone);
   const pickedStart = picked ? zonedInstant(picked, "00:00", timezone) : null;
   const from = mode === "tomorrow" ? addLocalDays(today, 1, timezone) : mode === "day" && pickedStart !== null ? pickedStart : today;

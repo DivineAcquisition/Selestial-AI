@@ -128,6 +128,17 @@ export function DecisionCard({
         </dl>
       ) : null}
 
+      {/* The decision itself first: what a yes does. Then why, then what waiting costs. */}
+      {proposal ? (
+        <div className={cn("mt-3 rounded-xl bg-brand-subtle px-3", compact ? "py-2" : "py-2.5")} data-authorizes>
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-brand-pressed dark:text-brand-200">
+            <ShieldCheck className="size-3.5" aria-hidden />
+            Approving authorizes
+          </p>
+          <p className="mt-1 text-sm leading-relaxed text-strong">{decision.authorizes ?? `${decision.agentName} to carry out the proposal above. Nothing else.`}</p>
+        </div>
+      ) : null}
+
       <div className={compact ? "mt-2.5" : "mt-3"}>
         <p className="text-xs font-semibold text-muted-foreground">{proposal ? `${decision.agentName}’s reasoning` : "Why this is with you"}</p>
         {compact ? (
@@ -151,19 +162,10 @@ export function DecisionCard({
       ) : null}
 
       {proposal ? (
-        <dl className="mt-3 grid gap-2 text-sm">
-          <div className={cn("rounded-lg bg-brand-subtle px-3", compact ? "py-2" : "py-2.5")}>
-            <dt className="flex items-center gap-1.5 text-xs font-semibold text-brand-pressed dark:text-brand-200">
-              <ShieldCheck className="size-3.5" aria-hidden />
-              Approving authorizes
-            </dt>
-            <dd className="mt-1 leading-relaxed text-strong">{decision.authorizes ?? `${decision.agentName} to carry out the proposal above. Nothing else.`}</dd>
-          </div>
-          <div className="px-3">
-            <dt className="inline text-xs font-semibold text-muted-foreground">If you wait: </dt>
-            <dd className="inline text-xs leading-relaxed text-muted-foreground">{decision.ifWaiting ?? "the proposal expires at the deadline. It is never treated as approved."}</dd>
-          </div>
-        </dl>
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+          <span className="font-semibold">If you wait: </span>
+          {decision.ifWaiting ?? "the proposal expires at the deadline. It is never treated as approved."}
+        </p>
       ) : null}
 
       {error ? (
