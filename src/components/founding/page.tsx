@@ -9,6 +9,7 @@ import { HolidayOffer } from "@/components/holiday/offer";
 import { holidayCopy, TRIAL_SIGNUP_PATH, type HolidayCopy } from "@/lib/holiday/content";
 import { ACCESS_BOOK_PATH, hostMap, hrefFor } from "@/lib/hosts";
 import type { TurnstileWidget } from "@/lib/turnstile/config";
+import { FooterTown, footerSky } from "@/components/marketing/town-art";
 import { cn } from "@/lib/utils";
 
 import { AgentDesk } from "./agent-desk";
@@ -333,46 +334,49 @@ function Faq({ copy }: { copy: HolidayCopy | null }) {
 function Final({ copy }: { copy: HolidayCopy | null }) {
   const hosts = hostMap(process.env);
   return (
-    <footer id="founding-footer" className={cn(gutter, "border-t border-border pt-20 pb-28 sm:pb-14")}>
-      <div className={cn(shell, "rounded-3xl bg-[linear-gradient(135deg,#5126c7_0%,#6838ef_55%,#8a6bff_100%)] p-8 text-white sm:p-12")}>
-        <h2 className="font-heading text-[30px] leading-tight tracking-[-0.02em] text-balance sm:text-[40px]">{FINAL.headline}</h2>
-        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/85 sm:text-[17px]">{copy ? copy.final : FINAL.body}</p>
-        <div className="mt-8">
-          <ClaimCta position="final" inverse />
+    <footer id="founding-footer" className={cn("border-t border-border", footerSky)}>
+      <div className={cn(gutter, "pt-20 pb-8")}>
+        <div className={cn(shell, "rounded-3xl bg-[linear-gradient(135deg,#5126c7_0%,#6838ef_55%,#8a6bff_100%)] p-8 text-white sm:p-12")}>
+          <h2 className="font-heading text-[30px] leading-tight tracking-[-0.02em] text-balance sm:text-[40px]">{FINAL.headline}</h2>
+          <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/85 sm:text-[17px]">{copy ? copy.final : FINAL.body}</p>
+          <div className="mt-8">
+            <ClaimCta position="final" inverse />
+          </div>
         </div>
-      </div>
-      <div className={cn(shell, "mt-12 flex flex-col gap-6 text-sm sm:flex-row sm:items-start sm:justify-between")}>
-        <div>
-          <Logo />
-          <p className="mt-3 text-muted-foreground">
-            <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-strong">
-              {FINAL.support}
-            </a>
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">{FINAL.note}</p>
-        </div>
-        <nav aria-label="Legal">
-          <ul className="flex flex-wrap gap-x-5 gap-y-2 text-muted-foreground">
-            {FINAL.links.map((link) => (
-              <li key={link.href}>
-                {link.href.startsWith("#") ? (
-                  <a href={link.href} className="hover:text-strong">
-                    {link.label}
-                  </a>
-                ) : (
-                  <Link href={hrefFor(link.href, hosts)} className="hover:text-strong">
-                    {link.label}
-                  </Link>
-                )}
+        <div className={cn(shell, "mt-12 flex flex-col gap-6 text-sm sm:flex-row sm:items-start sm:justify-between")}>
+          <div>
+            <Logo />
+            <p className="mt-3 text-muted-foreground">
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-strong">
+                {FINAL.support}
+              </a>
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">{FINAL.note}</p>
+          </div>
+          <nav aria-label="Legal">
+            <ul className="flex flex-wrap gap-x-5 gap-y-2 text-muted-foreground">
+              {FINAL.links.map((link) => (
+                <li key={link.href}>
+                  {link.href.startsWith("#") ? (
+                    <a href={link.href} className="hover:text-strong">
+                      {link.label}
+                    </a>
+                  ) : (
+                    <Link href={hrefFor(link.href, hosts)} className="hover:text-strong">
+                      {link.label}
+                    </Link>
+                  )}
+                </li>
+              ))}
+              <li>
+                <CookiePreferencesLink className="hover:text-strong" />
               </li>
-            ))}
-            <li>
-              <CookiePreferencesLink className="hover:text-strong" />
-            </li>
-          </ul>
-        </nav>
+            </ul>
+          </nav>
+        </div>
+        <p className={cn(shell, "mt-8 text-xs text-muted-foreground")}>© {new Date().getUTCFullYear()} Selestial</p>
       </div>
-      <p className={cn(shell, "mt-8 text-xs text-muted-foreground")}>© {new Date().getUTCFullYear()} Selestial</p>
+      <FooterTown />
     </footer>
   );
 }

@@ -113,6 +113,9 @@ function Home({ x, w, h, roof, lit }: { x: number; w: number; h: number; roof: s
   );
 }
 
+/** What the street stands under: a footer that goes from white to lavender. */
+export const footerSky = "bg-[linear-gradient(180deg,#ffffff_0%,#f8f5ff_60%,#efe8ff_100%)]";
+
 /** The street, with the van on its way through: whole in the footer, a stretch of it beside the sign-in form. */
 export function FooterTown({ className, stretch = false }: { className?: string; stretch?: boolean }) {
   return (

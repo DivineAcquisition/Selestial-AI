@@ -30,6 +30,7 @@ import {
   WALKTHROUGH,
   WORKFLOW,
 } from "@/lib/recruiter-offer/content";
+import { FooterTown, footerSky } from "@/components/marketing/town-art";
 import { cn } from "@/lib/utils";
 
 import type { PublicFreePlaces } from "../../../convex/recruiterOffer";
@@ -365,47 +366,50 @@ function Faq({ free }: { free: boolean }) {
 
 function Footer({ ctaHref, signInHref, links, free }: { ctaHref: string; signInHref: string; links: { href: string; label: string }[]; free: boolean }) {
   return (
-    <footer id="recruiter-footer" className={cn(gutter, "border-t border-border pt-20 pb-28 sm:pb-14")}>
-      <div className={cn(shell, "rounded-3xl bg-[linear-gradient(135deg,#5126c7_0%,#6838ef_60%,#7d58f5_100%)] p-8 text-white sm:p-12")}>
-        <h2 className="font-heading text-[30px] leading-tight tracking-[-0.02em] text-balance sm:text-[40px]">{FINAL.headline}</h2>
-        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/85 sm:text-[17px]">{FINAL.body}</p>
-        <div className="mt-8">
-          <RecruiterCta href={ctaHref} position="final" variant="inverse" label={free ? RECRUITER_FREE_CTA : undefined} />
-          <ModeNote className="mt-3 max-w-xl" inverse />
+    <footer id="recruiter-footer" className={cn("border-t border-border", footerSky)}>
+      <div className={cn(gutter, "pt-20 pb-8")}>
+        <div className={cn(shell, "rounded-3xl bg-[linear-gradient(135deg,#5126c7_0%,#6838ef_60%,#7d58f5_100%)] p-8 text-white sm:p-12")}>
+          <h2 className="font-heading text-[30px] leading-tight tracking-[-0.02em] text-balance sm:text-[40px]">{FINAL.headline}</h2>
+          <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/85 sm:text-[17px]">{FINAL.body}</p>
+          <div className="mt-8">
+            <RecruiterCta href={ctaHref} position="final" variant="inverse" label={free ? RECRUITER_FREE_CTA : undefined} />
+            <ModeNote className="mt-3 max-w-xl" inverse />
+          </div>
         </div>
-      </div>
-      <div className={cn(shell, "mt-12 flex flex-col gap-6 text-sm sm:flex-row sm:items-start sm:justify-between")}>
-        <div>
-          <Logo />
-          <p className="mt-3 text-xs text-muted-foreground">{FOOTER.note}</p>
-        </div>
-        <nav aria-label="Footer">
-          <ul className="flex flex-wrap gap-x-5 gap-y-2 text-muted-foreground">
-            {links.map((link) => (
-              <li key={link.href}>
-                <Link href={link.href} className="hover:text-strong">
-                  {link.label}
-                </Link>
+        <div className={cn(shell, "mt-12 flex flex-col gap-6 text-sm sm:flex-row sm:items-start sm:justify-between")}>
+          <div>
+            <Logo />
+            <p className="mt-3 text-xs text-muted-foreground">{FOOTER.note}</p>
+          </div>
+          <nav aria-label="Footer">
+            <ul className="flex flex-wrap gap-x-5 gap-y-2 text-muted-foreground">
+              {links.map((link) => (
+                <li key={link.href}>
+                  <Link href={link.href} className="hover:text-strong">
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+              <li>
+                <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-strong">
+                  Contact
+                </a>
               </li>
-            ))}
-            <li>
-              <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-strong">
-                Contact
-              </a>
-            </li>
-            <li>
-              <a href={signInHref} className="hover:text-strong">
-                Sign in
-              </a>
-            </li>
-            <li>
-              <CookiePreferencesLink className="hover:text-strong" />
-            </li>
-          </ul>
-        </nav>
+              <li>
+                <a href={signInHref} className="hover:text-strong">
+                  Sign in
+                </a>
+              </li>
+              <li>
+                <CookiePreferencesLink className="hover:text-strong" />
+              </li>
+            </ul>
+          </nav>
+        </div>
+        <p className={cn(shell, "mt-8 text-xs text-muted-foreground")}>© {new Date().getUTCFullYear()} Selestial</p>
+        <MetaDisclaimer className={cn(shell, "mt-3")} />
       </div>
-      <p className={cn(shell, "mt-8 text-xs text-muted-foreground")}>© {new Date().getUTCFullYear()} Selestial</p>
-      <MetaDisclaimer className={cn(shell, "mt-3")} />
+      <FooterTown />
     </footer>
   );
 }

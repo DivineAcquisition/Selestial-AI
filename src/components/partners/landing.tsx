@@ -14,6 +14,7 @@ import { AgentMark } from "@/components/marketing/agent-mark";
 import { BorderBeam } from "@/components/ui/border-beam";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { commissionSentence, FAQ, money, percent, PLAN_FACTS, RULES, termsPublished } from "@/lib/partners/content";
+import { FooterTown, footerSky } from "@/components/marketing/town-art";
 import { cn } from "@/lib/utils";
 
 const STEPS = [
@@ -310,7 +311,7 @@ export function PartnersLanding({ joinHref, signInHref, termsHref, privacyHref, 
         </section>
       </main>
 
-      <footer className="border-t border-border bg-white">
+      <footer className={cn("border-t border-border", footerSky)}>
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-6 text-sm text-[#5b5472]">
           <span className="flex items-center gap-2">
             <LogoGlyph className="h-6" /> Selestial Partners
@@ -327,6 +328,7 @@ export function PartnersLanding({ joinHref, signInHref, termsHref, privacyHref, 
             </a>
           </nav>
         </div>
+        <FooterTown />
       </footer>
     </div>
   );

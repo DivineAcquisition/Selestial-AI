@@ -11,7 +11,7 @@ table. Near white in the brand's violets, at the Owner's request. Drawn for the 
 motion and without JavaScript. Words and times are `HERO` and `HERO_JOB` in `content.ts`, and match the walkthrough and
 the phone screens below. The first item under "Page order" and the hero notes under "Premium pass" describe earlier heroes.
 
-The same town runs through the site (`town-art.tsx`): the street and a passing van in the footer of every public page, a
+The same town runs through the site (`town-art.tsx`): the street and a passing van in every public footer, docs, partners and campaign pages included, a
 cutaway house with a room per agent on `/agents` (read from the billing catalog), a phone, an arriving cleaner, a key
 rack, a doorstep and the closing washing line on the homepage, a kitchen table on `/book-a-call`, and a stretch of the
 street beside the sign-in form. "Page not found" is an empty plot at number 404. The homepage, sign-in and that page have no dark sections. Decorative, and still under reduced motion.

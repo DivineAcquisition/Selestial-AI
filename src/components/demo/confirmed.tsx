@@ -40,6 +40,7 @@ import type { TrackingTool } from "@/lib/consent/tools";
 import { trackDemo, trackOnce } from "@/lib/demo/analytics";
 import { pixelLoaded } from "@/lib/meta/pixel";
 import { DEMO_WELCOME_VIDEO } from "@/lib/demo/video";
+import { FooterTown, footerSky } from "@/components/marketing/town-art";
 import { cn } from "@/lib/utils";
 
 import { DEMO_FOCUS, DEMO_FOCUS_WORDS, type DemoFocus } from "../../../convex/lib/demo/booking";
@@ -105,7 +106,7 @@ export function DemoConfirmed({ links, tools }: { links: DemoLinks; tools: Track
           <Body links={links} onClean={() => setClean(true)} />
         </DemoProviders>
       </main>
-      <footer className="border-t border-border bg-white">
+      <footer className={cn("border-t border-border", footerSky)}>
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-sm text-muted-foreground sm:px-6">
           <span>© {new Date().getFullYear()} Selestial</span>
           <nav aria-label="Legal and support" className="flex flex-wrap gap-x-5 gap-y-2">
@@ -120,6 +121,7 @@ export function DemoConfirmed({ links, tools }: { links: DemoLinks; tools: Track
             </a>
           </nav>
         </div>
+        <FooterTown />
       </footer>
       <ConsentControls tools={tools} />
       {clean ? (

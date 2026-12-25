@@ -18,6 +18,7 @@ import { recordDocSignal } from "@/app/docs-actions";
 import { Logo } from "@/components/brand/logo";
 import { ChevronDown, Menu, PanelLeftIcon, Search, X } from "@/components/icons";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
+import { FooterTown, footerSky } from "@/components/marketing/town-art";
 import { cn } from "@/lib/utils";
 
 import { searchPages, type SearchEntry } from "../../../convex/lib/docs/search";
@@ -132,7 +133,7 @@ export function DocsShell({ nav, index, children }: { nav: DocsNav; index: Searc
         </main>
       </div>
 
-      <footer className="border-t border-border bg-card">
+      <footer className={cn("border-t border-border", footerSky)}>
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-6 gap-y-2 px-5 py-6 text-sm text-muted-foreground">
           <span>© Selestial</span>
           <Link href="/using-selestial" className={cn("hover:text-strong", focusRing)}>
@@ -157,6 +158,7 @@ export function DocsShell({ nav, index, children }: { nav: DocsNav; index: Searc
             Help & Support
           </a>
         </div>
+        <FooterTown />
       </footer>
 
       {drawerOpen ? <Drawer nav={nav[audience]} pathname={pathname} audience={audience} onClose={() => setDrawerOpen(false)} /> : null}
