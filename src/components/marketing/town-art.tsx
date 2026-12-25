@@ -151,6 +151,63 @@ export function FooterTown({ className, stretch = false }: { className?: string;
   );
 }
 
+/** Page not found: the van has pulled up at number 404, and there is no house on the plot. */
+export function MissingHouseArt({ className }: { className?: string }) {
+  return (
+    <div aria-hidden className={cn("pointer-events-none relative overflow-hidden", className)}>
+      <Scene viewBox="0 0 1440 330" className="relative left-1/2 h-auto w-[1040px] max-w-none -translate-x-1/2 sm:w-[1440px] min-[1440px]:w-full">
+        <path d="M0 208c200-46 380-10 560-34s320 16 480-10 270 0 400 18v148H0Z" fill="#e9e1fe" opacity=".75" />
+        <g transform="translate(0 110)">
+          <Tree x={34} y={170} s={0.95} />
+          <Home x={78} w={128} h={76} roof={C.mid} />
+          <Tree x={246} y={170} s={0.75} tone="#dcd1fe" />
+          <Home x={288} w={148} h={84} roof={C.roof} lit />
+          <Home x={1006} w={148} h={78} roof={C.brand} lit />
+          <Tree x={1200} y={170} s={0.8} tone="#dcd1fe" />
+          <Home x={1244} w={112} h={90} roof={C.mid} />
+          <Tree x={1404} y={170} s={1} />
+        </g>
+        {/* Where the house should be. */}
+        <g fill="none" stroke={C.mid} strokeWidth="3.5" strokeDasharray="11 10" strokeLinecap="round" strokeLinejoin="round" className="town-ring">
+          <path d="M600 276V156M840 276V156M580 156 720 66l140 90ZM622 184h50v40h-50ZM768 184h50v40h-50Z" />
+        </g>
+        {/* Its number is still at the kerb. */}
+        <path d="M896 278v-66" stroke={C.mid} strokeWidth="7" strokeLinecap="round" />
+        <rect x="858" y="176" width="76" height="42" rx="9" fill={C.brand} />
+        <text x="896" y="205" textAnchor="middle" fontSize="24" fontWeight="700" letterSpacing="1" fill="#fff">
+          404
+        </text>
+        <path d="M0 278h1440v52H0Z" fill="#ddd1fd" />
+        <path d="M0 278h1440" stroke="#fff" strokeWidth="3" />
+        <path d="M0 310h1440" stroke="#fff" strokeWidth="2.5" strokeDasharray="26 22" opacity=".9" />
+        {/* The cleaner, checking the map where the front door should be. */}
+        <g transform="translate(417.6 35.6) scale(1.35)">
+          <circle cx="224" cy="104" r="11" fill={C.soft} />
+          <path d="M213 101c0-15 22-15 22 0 4 0 5 3 3 5h-26c-2-2-2-5 1-5Z" fill={C.brand} />
+          <path d="M206 150c0-36 36-36 36 0v6h-36Z" fill={C.roof} />
+          <path d="M210 154h12l-1 27h-9ZM226 154h12l-2 27h-9Z" fill={C.plum} />
+          <path d="M210 132 222 145M238 132 248 145" stroke={C.roof} strokeWidth="8" strokeLinecap="round" />
+          <path d="m214 134 13 5 13-5 13 5v24l-13-5-13 5-13-5Z" fill="#fff" stroke={C.mid} strokeWidth="2" strokeLinejoin="round" />
+          <path d="M227 139v24M240 134v24" stroke={C.soft} strokeWidth="2" />
+          <path d="m219 152 6-5 8 5 6-6" fill="none" stroke={C.brand} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="246" cy="148" r="3" fill={C.brand} />
+          <g className="town-letter">
+            <path d="M216 52h16c6 0 10 4 10 10v11c0 6-4 10-10 10h-3l-5 7-5-7h-3c-6 0-10-4-10-10V62c0-6 4-10 10-10Z" fill="#fff" stroke={C.soft} strokeWidth="2" />
+            <text x="224" y="74.5" textAnchor="middle" fontSize="19" fontWeight="700" fill={C.brand}>
+              ?
+            </text>
+          </g>
+        </g>
+        <g transform="translate(446 226)">
+          <Van />
+        </g>
+        <Spark x={560} y={36} s={22} fill={C.roof} />
+        <Spark x={880} y={62} s={15} fill={C.mid} />
+      </Scene>
+    </div>
+  );
+}
+
 /** Jobs an owner could hand off, each beside the agent that takes it (TEAM.tasks says how). */
 const PEGGED = [
   { agent: "retention", lines: ["Win back", "a regular"] },
