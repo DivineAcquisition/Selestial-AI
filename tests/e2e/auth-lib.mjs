@@ -59,6 +59,19 @@ export async function removePerson(id) {
 }
 
 /**
+ * Keeps the getting-started video from opening by itself over the first screens (the tutorial host's welcome), as if
+ * this browser had already closed it: these runs are about what is underneath.
+ */
+export async function skipWelcomeVideo(context) {
+  await context.addInitScript(() => {
+    const read = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      return String(key).startsWith("selestial:welcome-tutorial:") ? "1" : read.call(this, key);
+    };
+  });
+}
+
+/**
  * The sign-in service checks that a browser is not a bot before it lets an account be made. A scripted
  * browser cannot pass that check, so the service issues a short-lived testing token for development
  * instances. Adding it to the browser's requests to the service is its supported way to test.

@@ -49,7 +49,7 @@ export function ServicesHome() {
   if (catalog.services.length === 0) {
     return (
       <div className="grid grid-cols-1 gap-5">
-        <TutorialCard placement="services.home" platform={null} title="See how to add a service" />
+        <TutorialCard placement="services.home" platform={null} title="See how to build a service and check its price" />
         <FirstTime catalog={catalog} start={start ?? null} prep={prep ?? null} />
       </div>
     );
@@ -62,7 +62,7 @@ export function ServicesHome() {
   const waiting = catalog.counts.waiting;
   return (
     <div className="grid grid-cols-1 gap-5">
-      <TutorialCard placement="services.home" platform={null} title="See how to add a service" />
+      <TutorialCard placement="services.home" platform={null} title="See how to build a service and check its price" />
       {catalog.canDraft ? <PreparedLead catalog={catalog} prep={prep ?? null} start={start ?? null} /> : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="tablist" aria-label="Show" className="inline-flex rounded-xl border border-border bg-card p-1">

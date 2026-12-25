@@ -16,7 +16,7 @@ const { chromium } = createRequire(path.join(process.cwd(), "package.json"))("pl
 export const SHOTS = process.env.JOURNEY_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-export type Journey = { t: T; bridge: Bridge; browser: Browser; stripe: ReturnType<typeof fakeStripe>; problems: string[]; open: (person: string, options?: BrowserContextOptions & { payment?: Payment }) => Promise<{ page: Page; context: BrowserContext }>; close: () => Promise<void> };
+export type Journey = { t: T; bridge: Bridge; browser: Browser; stripe: ReturnType<typeof fakeStripe>; problems: string[]; open: (person: string, options?: BrowserContextOptions & { payment?: Payment; welcome?: boolean }) => Promise<{ page: Page; context: BrowserContext }>; close: () => Promise<void> };
 type Payment = "pay" | "cancel" | "close";
 
 /** A deployment as it is live today: Launch and Operate on sale, plans required, cards checked with Stripe. */
@@ -34,9 +34,17 @@ export async function begin(): Promise<Journey> {
   const executablePath = process.env.JOURNEY_CHROMIUM ?? (existsSync(chromium.executablePath()) ? undefined : "/opt/pw-browsers/chromium");
   const browser = await chromium.launch(executablePath ? { executablePath } : {});
   const problems: string[] = [];
-  const open: Journey["open"] = async (person, { payment = "pay", ...options } = {}) => {
+  const open: Journey["open"] = async (person, { payment = "pay", welcome = false, ...options } = {}) => {
     const context = await browser.newContext({ baseURL: bridge.url, viewport: { width: 1280, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1, ...options });
     context.setDefaultTimeout(8_000);
+    // The getting-started video opens by itself once for a new Owner. A journey about something else has already closed it.
+    if (!welcome)
+      await context.addInitScript(() => {
+        const read = Storage.prototype.getItem;
+        Storage.prototype.getItem = function (key: string) {
+          return key.startsWith("selestial:welcome-tutorial:") ? "1" : read.call(this, key);
+        };
+      });
     await context.addCookies([{ name: "journey", value: person, url: bridge.url }]);
     context.on("page", (page) => {
       page.on("pageerror", (error) => problems.push(`page error at ${page.url()}: ${error.message}`));

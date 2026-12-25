@@ -1,17 +1,16 @@
 # Getting-started lessons: review notes
 
 For Selestial staff. The customer-facing index and transcripts are in `lessons/`; how the videos are made is in
-`videos/lessons/README.md`. Lessons 1 and 2 of 10, recorded December 24, 2026. **Drafts: nothing is published.**
+`videos/lessons/README.md`. Lessons 1 and 2 of 10, recorded December 24, 2026. On December 25 the
+Owner asked for them to go in the app and for the earlier videos of these two guides to be removed.
 
-## Where to watch them
+## Where they are
 
-- `/staff/tutorials`, on "Set up your company" and "Build your services and pricing": **New video to review**, then
-  **Watch the draft**. Only staff see this. Owners still get version 1 of both videos, with the same words.
-- Files: `public/tutorials/setup-company/v2/` and `public/tutorials/setup-services/v2/`. They are not linked for
-  owners, but once this branch is deployed anyone who has a file's address can open it.
-- To put one live: move its title, steps, transcript and media from `convex/lib/tutorials/lessons.ts` into the guide's
-  own entry in `catalog.ts`, and remove it from the list. Don't use "Replace media version" for this: it would show the new video
-  beside the old transcript and steps.
+- In the catalog (`convex/lib/tutorials/catalog.ts`) as the video, steps and transcript of guides 1 and 2, published.
+  Files: `public/tutorials/setup-company/v2/` and `public/tutorials/setup-services/v2/`.
+- Lessons 3 to 10 will wait for review in `convex/lib/tutorials/lessons.ts`, which shows them at `/staff/tutorials` only.
+- After the release: if staff ever set a media version by hand for either guide, `/staff/tutorials` shows "(set here)". Choose
+  **Use the release's media** there, or owners keep seeing that older address.
 
 ## How they were recorded
 
@@ -42,6 +41,9 @@ For Selestial staff. The customer-facing index and transcripts are in `lessons/`
 For lessons 7 to 10: the Standard clean is now $195 for the example home. "First visit" adds 25% ($243.75), and every two
 weeks takes 10% off. Any quote, booking or plan shown later has to agree with these.
 
+Checked against main on December 25: the setup and Services screens are unchanged. The header has a new search button, and Search
+in the sidebar works now; neither is part of a lesson.
+
 ## For you to decide
 
 1. **Voice.** These use Kokoro, the voice of the films in `videos/`. The Owner chose ElevenLabs' Eric for tutorials
@@ -53,7 +55,8 @@ weeks takes 10% off. Any quote, booking or plan shown later has to agree with th
 
 ## Product points noticed while recording
 
-- In one of the recording runs, the page failed with "This page couldn't load" while setup moved from preparing work to results. It
-  worked after a reload and did not happen again. No error was captured, so the cause is unknown.
+- Twice on the local copy, a page failed with "This page couldn't load": once in setup, between preparing work and the results,
+  and once on Home on December 25, on the first load after the local backend started. Reloading fixed it both times and 14 more
+  loads were clean. No error was captured. The local backend was close to its one-second limit then, so it may be local only.
 - The service preview says "Firm price: the customer can book this online" while the service is still a draft. The publish
   dialog says they can't book it online yet. An owner may read these as a contradiction.

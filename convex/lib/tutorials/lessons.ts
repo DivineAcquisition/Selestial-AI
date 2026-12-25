@@ -23,27 +23,5 @@ export type Lesson = {
   media: Media & { transcript: string };
 };
 
-const media = (id: string, version: number, durationSeconds: number): Lesson["media"] => {
-  const at = `/tutorials/${id}/v${version}`;
-  return { version, video: `${at}/tutorial.mp4`, poster: `${at}/poster.jpg`, captions: `${at}/captions.vtt`, transcript: `${at}/transcript.txt`, durationSeconds };
-};
-
-/** By the id of the guide each one would replace the video of. */
-export const LESSONS_FOR_REVIEW: Record<string, Lesson> = {
-  "setup-company": {
-    number: 1,
-    title: "Set up your company and find your first result",
-    task: "Reopen the first item Selestial saved, and name the next decision it needs.",
-    start: { label: "Home", href: "/app" },
-    checkedOn: "2026-12-24",
-    media: media("setup-company", 2, 222.2),
-  },
-  "setup-services": {
-    number: 2,
-    title: "Build a service and check what a customer will pay",
-    task: "Match one price you already charge, then find any charge that doesn't belong.",
-    start: { label: "Services", href: "/app/services" },
-    checkedOn: "2026-12-24",
-    media: media("setup-services", 2, 210.1),
-  },
-};
+/** By the id of the guide each one would replace the video of. Lessons 1 and 2 are live: they are in catalog.ts. */
+export const LESSONS_FOR_REVIEW: Record<string, Lesson> = {};
