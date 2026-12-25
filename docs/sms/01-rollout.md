@@ -81,8 +81,8 @@ Rates: the approved `msg-2026-11` card and `reg-2026-11` registration prices are
 3. **Backend settings** (Convex › stoic-gazelle-731 › Environment Variables): `PLATFORM_SMS_KEY`; optionally
    `TELNYX_BALANCE_ALERT_DOLLARS`, `SMS_COMPANY_PER_MINUTE`, `SMS_NUMBER_PER_MINUTE`, `PLATFORM_SMS_CODES_PER_HOUR`.
 4. **Selestial's sender (10DLC), in Telnyx.** Selestial registered its own texts as a 10DLC campaign, not toll-free:
-   - Brand: "Selestial" / Divine Agency LLC, `4b20019c-3b64-e5a4-b27f-664884a36ad6` (TCR `BBM8XQV`), verified. The public pages name Selestial LLC
-     since 2026-12-22: this brand registration still has to be changed to match.
+   - Brand: "Selestial" / Divine Agency LLC, `4b20019c-3b64-e5a4-b27f-664884a36ad6` (TCR `BBM8XQV`), verified. The public pages name Divine
+     Agency LLC as Selestial's operator, as this registration does (for two days in December 2026 they said Selestial LLC).
    - Campaign: `4b3001a2-130e-a7d8-c9b4-3bd0d305414d` (TCR `C4HKG0A`), MIXED: account notifications, 2FA,
      customer care. Opt-in: the public form at `https://selestial.io/sms-opt-in`; privacy and SMS terms at
      `/privacy` and `/messaging` (versions `privacy-2026-12-10`, `messaging-2026-12-10`, which must be published in

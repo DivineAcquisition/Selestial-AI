@@ -24,6 +24,16 @@ import { exitsOf, stepById, type Definition, type Layout } from "../../../../../
 import { iconOf, STEP_DRAG, type RunPath, type Spot, type StepIcon, type StepMark } from "./drag";
 
 const STEP_ICON = { trigger: Zap, message: MessageSquareText, wait: Clock, branch: Split, person: User, agent: Sparkles, end: CheckCircle2 } as const;
+/** The chip's shape and fill say what kind of step it is before its words are read: what starts it is solid, a choice is a cut corner, a person is outlined. */
+const STEP_CHIP: Record<StepIcon, string> = {
+  trigger: "rounded-full bg-brand-500 text-white",
+  message: "rounded-lg bg-brand-subtle text-brand-500",
+  agent: "rounded-full bg-brand-subtle text-brand-500",
+  branch: "rounded-sm rounded-tr-2xl rounded-bl-2xl bg-info/12 text-info-foreground",
+  person: "rounded-full border-2 border-strong/70 text-strong",
+  wait: "rounded-lg bg-muted text-strong",
+  end: "rounded-lg bg-muted text-muted-foreground",
+};
 
 type Way = { key: string; label: string; open: boolean; across: number };
 type CardData = {
@@ -47,7 +57,7 @@ type LineData = { label: string; exit: string; canEdit: boolean; lit: boolean; d
 type LineEdge = FlowEdge<LineData, "line">;
 
 const Actions = createContext<{ add: (spot: Spot, anchor: HTMLElement) => void; fold: (id: string) => void }>({ add: () => undefined, fold: () => undefined });
-const HANDLE = "!size-2.5 !border-2 !border-card !bg-brand-400 transition-transform hover:!scale-150";
+const HANDLE = "!size-2.5 !rounded-full !border-2 !border-card !bg-brand-400 transition-transform hover:!scale-150";
 
 function AddButton({ spot, label, className }: { spot: Spot; label: string; className?: string }) {
   const { add } = useContext(Actions);
@@ -80,14 +90,14 @@ const Card = memo(function Card({ id, data, selected }: NodeProps<CardNode>) {
       )}
     >
       {data.start ? null : <Handle type="target" position={Position.Top} isConnectable={data.canEdit} className={HANDLE} />}
-      <span aria-hidden className={cn("mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg", data.icon === "end" ? "bg-muted text-muted-foreground" : "bg-brand-subtle text-brand-500")}>
+      <span aria-hidden data-step-kind={data.icon} className={cn("mt-0.5 grid size-8 shrink-0 place-items-center", STEP_CHIP[data.icon])}>
         <Icon className="size-4" />
       </span>
       <span className="grid min-w-0 flex-1 content-start gap-px">
         <span className="flex items-center gap-1 text-[11px] leading-4 text-muted-foreground">
           <span className="truncate">{data.eyebrow}</span>
           {data.locked ? <Lock aria-hidden className="size-3 shrink-0" /> : null}
-          {data.changed ? <span className="ms-auto shrink-0 rounded bg-brand-subtle px-1 font-medium text-brand-500">Changed</span> : null}
+          {data.changed ? <span className="ms-auto shrink-0 rounded bg-brand-subtle px-1 font-medium text-brand-600">Changed</span> : null}
           {data.run === "been" ? <CheckCircle2 aria-hidden className="ms-auto size-3.5 shrink-0 text-success" /> : data.run === "here" ? <CircleDot aria-hidden className="ms-auto size-3.5 shrink-0 text-brand-500" /> : null}
         </span>
         <span className="truncate text-[13px] leading-5 font-semibold text-strong">{data.title}</span>
@@ -137,7 +147,7 @@ const LineView = memo(function LineView({ id, source, sourceX, sourceY, targetX,
       <BaseEdge id={id} path={path} markerEnd={markerEnd} interactionWidth={18} style={{ stroke: selected || data?.lit ? "var(--color-brand-500)" : "color-mix(in srgb, var(--muted-foreground) 45%, transparent)", strokeWidth: selected || data?.lit ? 2 : 1.5, opacity: data?.dim ? 0.4 : 1 }} />
       <EdgeLabelRenderer>
         {data?.label ? (
-          <span className={cn("nodrag nopan pointer-events-none absolute rounded-full border bg-card px-1.5 text-[11px] leading-4 whitespace-nowrap", data.lit ? "border-brand-500 font-medium text-brand-500" : "border-border text-muted-foreground")} style={at(sourceX, sourceY + 15)}>
+          <span className={cn("nodrag nopan pointer-events-none absolute rounded-full border bg-card px-1.5 text-[11px] leading-4 whitespace-nowrap", data.lit ? "border-brand-500 font-medium text-brand-600" : "border-border text-muted-foreground")} style={at(sourceX, sourceY + 15)}>
             {data.label}
           </span>
         ) : null}

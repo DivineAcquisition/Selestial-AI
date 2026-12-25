@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { Incomplete, RangePicker, useRange, type JobRow } from "./shared";
+import { Incomplete, RangePicker, StaffingStrip, useRange, type JobRow } from "./shared";
 
 type Data = FunctionReturnType<typeof api.dispatchViews.schedule>;
 type Cleaner = Data["cleaners"][number];
@@ -71,6 +71,19 @@ function conflictsFor(cleaner: Cleaner, day: { from: number; to: number }, buffe
   return out;
 }
 
+/** The row each block takes in its lane: the first one in which nothing before it is still running. */
+export function rowsFor<Row extends { startsAt: number; endsAt: number }>(blocks: readonly Row[]): { rowOf: Map<Row, number>; rows: number } {
+  const ends: number[] = [];
+  const rowOf = new Map<Row, number>();
+  for (const block of [...blocks].sort((a, b) => a.startsAt - b.startsAt)) {
+    let index = ends.findIndex((end) => end <= block.startsAt);
+    if (index === -1) index = ends.length;
+    ends[index] = block.endsAt;
+    rowOf.set(block, index);
+  }
+  return { rowOf, rows: Math.max(1, ends.length) };
+}
+
 export function Block({ left, width, row, className, title, onClick, children }: { left: number; width: number; row?: number; className: string; title: string; onClick?: () => void; children?: React.ReactNode }) {
   // Visits at the same time in one lane sit under each other, never on top of each other.
   const style = { left: `${left}%`, width: `${Math.max(width, 1.5)}%`, ...(row === undefined ? {} : { top: `${0.375 + row * 3.25}rem`, height: "2.75rem", bottom: "auto" }) };
@@ -84,8 +97,9 @@ export function Block({ left, width, row, className, title, onClick, children }:
 
 export function Lane({ name, note, lines, rows = 1, children }: { name: string; note?: React.ReactNode; lines: number[]; rows?: number; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[9rem_1fr] border-t border-border first:border-t-0 sm:grid-cols-[11rem_1fr]">
-      <div className="min-w-0 border-r border-border px-3 py-2">
+    <div className="grid grid-cols-[8rem_1fr] border-t border-border first:border-t-0 sm:grid-cols-[11rem_1fr]">
+      {/* The name stays in view while the day is scrolled sideways, so a block always has an owner. */}
+      <div className="sticky left-0 z-raised min-w-0 border-r border-border bg-card px-3 py-2">
         <p className="truncate text-sm font-medium text-strong">{name}</p>
         {note ? <div className="text-2xs leading-snug text-muted-foreground">{note}</div> : null}
       </div>
@@ -118,21 +132,13 @@ function DayLanes({ data, from, to, timezone, onOpen }: { data: Data; from: numb
   const label = (row: JobRow) => `${row.customer ?? "Unknown customer"} · ${row.serviceType} · ${clock(row.startsAt, timezone)} to ${clock(row.endsAt, timezone)}`;
 
   const lines = hours.slice(1, -1).map(pos);
-  // Each short visit takes the first row in which nothing before it is still running.
-  const rowEnds: number[] = [];
-  const rowOf = new Map<Id<"jobs">, number>();
-  for (const row of [...short].sort((a, b) => a.startsAt - b.startsAt)) {
-    let index = rowEnds.findIndex((end) => end <= row.startsAt);
-    if (index === -1) index = rowEnds.length;
-    rowEnds[index] = row.endsAt;
-    rowOf.set(row.jobId, index);
-  }
+  const shortRows = rowsFor(short);
 
   return (
     <div className="overflow-x-auto">
       <div className="min-w-[46rem]">
-        <div className="grid grid-cols-[9rem_1fr] border-b border-border bg-muted sm:grid-cols-[11rem_1fr]">
-          <div className="border-r border-border px-3 py-1.5 text-2xs font-semibold text-muted-foreground">{timezone}</div>
+        <div className="grid grid-cols-[8rem_1fr] border-b border-border bg-muted sm:grid-cols-[11rem_1fr]">
+          <div className="sticky left-0 z-raised truncate border-r border-border bg-muted px-3 py-1.5 text-2xs font-semibold text-muted-foreground">{timezone}</div>
           <div className="relative h-7">
             {hours.slice(0, -1).map((hour) => (
               <span key={hour} className="absolute top-1.5 pl-1 text-2xs tabular-nums text-muted-foreground" style={{ left: `${pos(hour)}%` }}>
@@ -142,9 +148,9 @@ function DayLanes({ data, from, to, timezone, onOpen }: { data: Data; from: numb
           </div>
         </div>
 
-        <Lane lines={lines} rows={Math.max(1, rowEnds.length)} name="Not fully staffed" note={short.length === 0 ? "Nothing short today" : `${short.length} ${short.length === 1 ? "visit" : "visits"} short a cleaner`}>
+        <Lane lines={lines} rows={shortRows.rows} name="Not fully staffed" note={short.length === 0 ? "Nothing short today" : `${short.length} ${short.length === 1 ? "visit" : "visits"} short a cleaner`}>
           {short.map((row) => (
-            <Block key={row.jobId} {...place(row.startsAt, row.endsAt)} row={rowOf.get(row.jobId) ?? 0} onClick={() => onOpen(row.jobId)} title={`${label(row)} · ${row.acceptedCrew} of ${row.requiredCrew} accepted`} className="border-dashed border-destructive/50 bg-destructive/8 text-destructive-foreground hover:bg-destructive/12">
+            <Block key={row.jobId} {...place(row.startsAt, row.endsAt)} row={shortRows.rowOf.get(row) ?? 0} onClick={() => onOpen(row.jobId)} title={`${label(row)} · ${row.acceptedCrew} of ${row.requiredCrew} accepted`} className="border-dashed border-destructive/50 bg-destructive/8 text-destructive-foreground hover:bg-destructive/12">
               <span className="block truncate font-semibold">{row.customer ?? "Unknown"}</span>
               <span className="block truncate">
                 {row.acceptedCrew} of {row.requiredCrew} · {row.offersOut > 0 ? `${row.offersOut} asked` : "nobody asked"}
@@ -158,8 +164,11 @@ function DayLanes({ data, from, to, timezone, onOpen }: { data: Data; from: numb
           const windows = cleaner.windows.filter((row) => row.weekday === weekday);
           const mine = cleaner.commitments.filter((row) => row.startsAt < to && row.endsAt > from);
           const off = cleaner.timeOff.filter((row) => row.startsAt < to && row.endsAt > from);
+          // Two commitments at once are a conflict to read, so they sit one under the other.
+          const own = rowsFor(mine);
           return (
             <Lane
+              rows={own.rows}
               key={cleaner.cleanerId}
               lines={lines}
               name={cleaner.name}
@@ -185,6 +194,7 @@ function DayLanes({ data, from, to, timezone, onOpen }: { data: Data; from: numb
                   <Block
                     key={row.assignmentId}
                     {...place(row.startsAt, row.endsAt)}
+                    row={own.rows > 1 ? own.rowOf.get(row) : undefined}
                     onClick={() => onOpen(row.jobId)}
                     title={`${job ? label(job) : "Visit"} · ${held ? "offered, not accepted: this time is held for them until they answer" : "accepted"}${problems.length ? ` · ${problems.join("; ")}` : ""}`}
                     className={cn(held ? "border-dashed border-warning/70 bg-warning/10 text-warning-foreground" : "border-brand-500/40 bg-brand-500/15 text-strong", problems.length > 0 && "ring-2 ring-destructive/60", "hover:brightness-110")}
@@ -219,7 +229,7 @@ function WeekGrid({ data, days, timezone, onOpen }: { data: Data; days: number[]
       <table className="w-full min-w-[56rem] table-fixed border-collapse text-sm">
         <thead>
           <tr className="bg-muted text-left text-2xs font-semibold text-muted-foreground">
-            <th className="w-40 border-b border-r border-border px-3 py-1.5">{timezone}</th>
+            <th className="sticky left-0 z-raised w-32 border-b border-r border-border bg-muted px-3 py-1.5 sm:w-40">{timezone}</th>
             {columns.map((day) => (
               <th key={day} className="border-b border-border px-2 py-1.5">
                 {dayName(day, timezone)}
@@ -229,7 +239,7 @@ function WeekGrid({ data, days, timezone, onOpen }: { data: Data; days: number[]
         </thead>
         <tbody>
           <tr className="align-top">
-            <th scope="row" className="border-r border-border px-3 py-2 text-left text-sm font-medium text-strong">
+            <th scope="row" className="sticky left-0 z-raised border-r border-border bg-card px-3 py-2 text-left text-sm font-medium text-strong">
               Not fully staffed
             </th>
             {columns.map((day, index) => (
@@ -248,7 +258,7 @@ function WeekGrid({ data, days, timezone, onOpen }: { data: Data; days: number[]
           </tr>
           {data.cleaners.map((cleaner) => (
             <tr key={cleaner.cleanerId} className="border-t border-border align-top">
-              <th scope="row" className="border-r border-border px-3 py-2 text-left text-sm font-medium text-strong">
+              <th scope="row" className="sticky left-0 z-raised border-r border-border bg-card px-3 py-2 text-left text-sm font-medium text-strong">
                 {cleaner.name}
               </th>
               {columns.map((day, index) => {
@@ -342,6 +352,8 @@ export function DispatchScheduleScreen() {
           <Incomplete what={data.truncated ? "visits" : "cleaners"} shown={data.truncated ? data.jobs.length : undefined} total={data.truncated ? data.total : undefined} />
         </div>
       ) : null}
+
+      {data ? <StaffingStrip rows={data.jobs} partial={data.truncated} /> : null}
 
       <Panel flush>
         {data === undefined ? (

@@ -48,7 +48,7 @@ company is refused. Nothing reaches a phone.
 upload video. While on, the studio is hidden and, by the person's settings:
 
 - **Presets**: Full workspace, Focus, Agent, Conversation, Mobile preview, Clean capture, Tutorial, Presentation.
-- **Hide**: demo strip, sidebar (the page widens), notification bell, team console, Ask button, account menu.
+- **Hide**: demo strip, sidebar (the page widens), notification bell, agent chat button, Ask button, account menu.
 - **Frame guide**: 1920×1080, 1080×1920, 1080×1350, 1080×1080, 2560×1440, 3840×2160; it dims outside the shape and
   reports the captured pixel size.
 - **Interface size** 90–150%, **cursor emphasis**, **click marks**, **reduced motion**, **phone-sized preview**

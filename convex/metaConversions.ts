@@ -394,7 +394,7 @@ export const sweep = internalMutation({
   },
 });
 
-// ── Selestial staff: tracking health (/staff/tracking) ─────────────────────────────────────────────
+// ── Selestial staff: tracking health (/sales/tracking) ─────────────────────────────────────────────
 
 const RETRYABLE_FAILURE = /Gave up after|Meta could not be reached|busy|held/i;
 
@@ -474,7 +474,7 @@ export const runCheck = internalAction({
 });
 
 /**
- * Staff › Tracking "Check connection" (admins): sends Meta one test event (never a conversion) with the server
+ * HQ › Sales › Ad tracking "Check connection" (admins): sends Meta one test event (never a conversion) with the server
  * token, to prove it can deliver to the configured dataset. The answer appears in the health panel (lastCheck); never the token.
  */
 export const checkConnection = staffMutation({

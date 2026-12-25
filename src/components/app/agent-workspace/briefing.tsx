@@ -157,7 +157,7 @@ function Recent({ entries, operations }: { entries: Entry[]; operations: string 
  */
 export function Briefing({ data, composer, ask, create, operations }: BriefProps & { data?: Brief }) {
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-10 pt-8 pb-6 sm:pt-14">
+    <div className="mx-auto grid w-full max-w-3xl gap-8 pt-6 pb-6 sm:pt-9">
       <div className="grid gap-5">
         {/* The workspace header above already names the agent with its portrait and state; the brief opens on the work. */}
         {data ? (

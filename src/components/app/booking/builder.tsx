@@ -205,14 +205,20 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
   return (
     <div className="grid gap-3">
       {/* Top bar */}
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3 py-2.5">
-        <div className="flex min-w-0 items-center gap-2">
+      <header data-builder-toolbar className="glass-bar flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3 py-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
           <Link href={ROOT} aria-label="All booking experiences" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
             <ArrowLeft aria-hidden />
           </Link>
           <NameField key={data.experience.name} experienceId={experienceId} name={data.experience.name} disabled={!canEdit} />
           <Badge variant={status.variant}>{status.label}</Badge>
-          {data.experience.publishedVersion ? <span className="hidden text-xs text-muted-foreground md:inline">v{data.experience.publishedVersion} live{data.experience.draftDiffers ? " · draft has changes" : ""}</span> : null}
+          {data.experience.publishedVersion ? (
+            // What customers see and what is being edited are two things: say both, at every width.
+            <span className="text-xs text-muted-foreground">
+              Customers see v{data.experience.publishedVersion}
+              {data.experience.draftDiffers ? <span className="font-medium text-strong"> · draft not published</span> : " · draft matches"}
+            </span>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <SaveStatus save={save} savedBy={data.experience.draftSavedBy} savedAt={data.experience.draftSavedAt} />
@@ -383,8 +389,8 @@ function RailGroup({ title, children }: { title: string; children: React.ReactNo
 function RailItem({ active, onClick, icon, label, hint }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string; hint?: string }) {
   return (
     <li>
-      <button type="button" onClick={onClick} aria-current={active ? "true" : undefined} className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors", active ? "bg-brand-500/10 font-medium text-strong" : "text-muted-foreground hover:bg-muted hover:text-strong")}>
-        <span className="shrink-0 text-muted-foreground">{icon}</span>
+      <button type="button" onClick={onClick} aria-current={active ? "true" : undefined} className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors", active ? "bg-(--state-selected,var(--brand-subtle)) font-medium text-(--state-selected-ink,var(--strong))" : "text-muted-foreground hover:bg-muted hover:text-strong")}>
+        <span className={cn("shrink-0", active ? "text-current" : "text-muted-foreground")}>{icon}</span>
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {hint ? <span className="shrink-0 text-2xs text-muted-foreground">{hint}</span> : null}
       </button>
@@ -410,7 +416,7 @@ function NameField({ experienceId, name, disabled }: { experienceId: Id<"booking
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => value.trim() && value !== name && void rename({ companyId, experienceId, name: value }).catch(() => setValue(name))}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-      className="min-w-0 max-w-[260px] rounded-md bg-transparent px-1.5 py-1 font-heading text-base font-medium tracking-tight text-strong outline-none hover:bg-muted focus:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500/40"
+      className="min-w-0 max-sm:w-0 max-sm:grow max-w-[260px] rounded-md bg-transparent px-1.5 py-1 font-heading text-base font-medium tracking-tight text-strong outline-none hover:bg-muted focus:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500/40"
     />
   );
 }

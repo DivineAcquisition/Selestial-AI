@@ -38,6 +38,7 @@ export const PRODUCTION_ORIGINS = {
   app: "https://app.selestial.io",
   link: "https://link.selestial.io",
   admin: "https://admin.selestial.io",
+  hq: "https://hq.selestial.io",
   status: "https://status.selestial.io",
 };
 
@@ -100,6 +101,10 @@ export function targetsFor(o) {
   if (o.admin) {
     add("admin", `${o.admin}/`, "private");
     add("admin", `${o.admin}/robots.txt`, "closed");
+  }
+  if (o.hq) {
+    add("hq", `${o.hq}/`, "private");
+    add("hq", `${o.hq}/robots.txt`, "closed");
   }
   if (o.status) add("status", `${o.status}/`, "private");
   return t;
@@ -272,7 +277,7 @@ export function allowsNothing(text) {
 }
 
 const PUBLIC_SAMPLES = ["/", "/pricing", "/agents/dispatch", "/using-selestial", "/founding"];
-const PRIVATE_SAMPLES = ["/app/approvals", "/c/offer/x", "/login", "/staff/growth", "/b/x/y", "/apply/x/y", "/api/founding/status"];
+const PRIVATE_SAMPLES = ["/app/approvals", "/c/offer/x", "/login", "/staff/operations", "/sales/contacts", "/b/x/y", "/apply/x/y", "/api/founding/status"];
 
 /** What one host's robots.txt tells each named crawler (and "*"), read as RFC 9309 reads it. */
 export function robotsPolicy(text) {

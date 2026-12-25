@@ -1,23 +1,19 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
-import { AskAbout } from "@/components/app/agentic/ask";
+import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { AgentAvatar } from "@/components/app/agent";
+import { AgentOperations } from "@/components/app/agent-operations/layout";
+import { OperationsBriefing } from "@/components/app/agent-operations/briefing";
 import { useCompany } from "@/components/app/company";
 import { AskList, OverviewPart, WEEK_MS } from "@/components/app/agentic/overview-parts";
 import { useRecordLink } from "@/components/app/agentic/record-split";
 import { useDetail } from "@/components/app/detail-panel";
-import { FormError, useRun } from "@/components/app/form";
 import { ActivityFeed } from "@/components/app/overview/activity-feed";
 import { DecisionsScreen } from "@/components/app/screens/decisions";
-import { PageHeader, Panel } from "@/components/app/shell";
-import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
+import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { PauseCircleIcon, Play } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { addLocalDays, clock, dayName, localDayStart, until, whenLabel } from "@/lib/app/format";
@@ -57,13 +53,15 @@ function TaskList({ list, empty, now, timezone, onOpen }: { list: Task[]; empty:
   );
 }
 
+const LEAD = "Staffs jobs, manages scheduling and coverage, and monitors service progress.";
+
 /**
  * Dispatch's landing page: where today and tomorrow stand, what needs a person, what Dispatch is doing,
  * and what it did. Every number opens the visits behind it. Nothing here says "all clear" unless the
  * record supports it: what is not set up or not known is said as that.
  */
 export function DispatchOverviewScreen() {
-  const { companyId, timezone, role } = useCompany();
+  const { companyId, timezone } = useCompany();
   const now = useNow();
   const open = useDetail();
   // A visit opens at its own address, beside the Dispatch Board. Tasks keep the shared sheet.
@@ -75,18 +73,10 @@ export function DispatchOverviewScreen() {
   const board = useQuery(api.dispatchViews.board, range);
   const readiness = useQuery(api.compliance.readiness, { companyId });
   const activity = useQuery(api.details.activity, now ? { companyId, asOf: now, limit: 60 } : "skip");
-  const pauseAgent = useMutation(api.companies.pauseAgent);
-  const resumeAgent = useMutation(api.companies.resumeAgent);
-  const { busy, error, run } = useRun();
   const [shown, setShown] = useState<string | null>(null);
 
   if (overview === undefined || board === undefined) {
-    return (
-      <>
-        <PageHeader title="Dispatch" lead="Staffs jobs, manages scheduling and coverage, and monitors service progress." />
-        <Skeleton className="h-64 rounded-2xl" />
-      </>
-    );
+    return <AgentOperations agent="dispatch" name="Dispatch" lead={LEAD} overview={<Skeleton className="h-64 rounded-2xl" />} />;
   }
 
   const rows = new Map(board.jobs.map((row) => [row.jobId, row]));
@@ -137,63 +127,33 @@ export function DispatchOverviewScreen() {
   const did = activity?.filter((event) => event.actor.agent === "dispatch" && now - event.at <= WEEK_MS).slice(0, 12);
 
   return (
-    <>
-      <PageHeader
-        title="Dispatch"
-        lead="Staffs jobs, manages scheduling and coverage, and monitors service progress."
-        actions={
-          <>
-            <ViewWorkflows agent="dispatch" />
-            <AskAbout prompt="Are any visits today or tomorrow unstaffed or not yet accepted, and who is free to cover them?" />
-            {role === "owner" ? (
-              <Button variant="outline" size="sm" loading={busy} onClick={() => void run(() => (overview.paused ? resumeAgent : pauseAgent)({ companyId, agent: "dispatch" }))}>
-                {overview.paused ? <Play aria-hidden /> : <PauseCircleIcon aria-hidden />}
-                {overview.paused ? "Resume Dispatch" : "Pause Dispatch"}
-              </Button>
-            ) : null}
-          </>
-        }
-      />
-      <FormError message={error} />
-
+    <AgentOperations
+      agent="dispatch"
+      name="Dispatch"
+      lead={LEAD}
+      status={overview.paused ? { label: "Paused", tone: "attention" } : { label: "On", tone: "done" }}
+      paused={overview.paused}
+      overview={
+      <>
       <div className="grid gap-5">
-        <Panel>
-          <div className="flex items-start gap-3">
-            <AgentAvatar agent="dispatch" size="md" />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={overview.paused ? "warning" : "success"} size="sm">
-                  {overview.paused ? "Paused" : "On"}
-                </Badge>
-                <Badge variant={sms === undefined ? "outline" : sms.state === "ready" ? "success" : sms.state === "blocked" ? "error" : "warning"} size="sm">
-                  {sms === undefined ? "Texting: checking" : sms.label}
-                </Badge>
-                <span className="text-xs text-muted-foreground">
-                  Today is {dayName(today, timezone)} on the company’s clock ({timezone})
-                </span>
-              </div>
-              <div className="mt-3 grid gap-1 text-sm leading-relaxed text-strong">
-                {briefing.map((text) => (
-                  <p key={text}>{text}</p>
-                ))}
-                {sms && sms.state !== "ready" ? (
-                  <p className="text-warning-foreground">
-                    Texting is not ready, so offers and reminders do not reach cleaners by text: {sms.blockers.map((blocker) => blocker.words).join(" ")} Offers still exist and can be answered by a person recording what the cleaner said.
-                  </p>
-                ) : null}
-              </div>
-              <div className="mt-4 rounded-xl border border-brand-500/30 bg-brand-500/5 px-3 py-2.5">
-                <p className="text-xs font-semibold text-brand-300">Next</p>
-                <p className="mt-1 text-sm font-medium text-strong">{next.text}</p>
-                {next.jobId ? (
-                  <Button className="mt-2" variant="outline" size="xs" onClick={() => openVisit(next.jobId!)}>
-                    Open the visit
-                  </Button>
-                ) : null}
-              </div>
-            </div>
-          </div>
-        </Panel>
+        <OperationsBriefing
+          lines={[...briefing, `Today is ${dayName(today, timezone)} on the company’s clock (${timezone}).`]}
+          chips={[{ key: "sms", label: sms === undefined ? "Texting: checking" : sms.label, ok: sms === undefined ? null : sms.state === "ready" }]}
+          next={next.text}
+          action={
+            next.jobId ? (
+              <Button variant="outline" size="sm" onClick={() => openVisit(next.jobId!)} className="max-sm:h-11">
+                Open the visit
+              </Button>
+            ) : null
+          }
+        >
+          {sms && sms.state !== "ready" ? (
+            <p className="text-sm text-warning-foreground">
+              Texting is not ready, so offers and reminders do not reach cleaners by text: {sms.blockers.map((blocker) => blocker.words).join(" ")} Offers still exist and can be answered by a person recording what the cleaner said.
+            </p>
+          ) : null}
+        </OperationsBriefing>
 
         {overview.truncated ? <Incomplete what="visits" shown={200} total={overview.total} /> : null}
 
@@ -281,6 +241,8 @@ export function DispatchOverviewScreen() {
           ]}
         />
       </div>
-    </>
+      </>
+      }
+    />
   );
 }

@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { start, type T } from "../tests/harness";
+import { highLevelOn, start, type T } from "../tests/harness";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { STAGES } from "./lib/prospects/pipeline";
@@ -129,7 +129,7 @@ describe("acquisition pipeline", () => {
   });
 
   it("refuses a delivery without our token and never trusts the body", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     expect(await hook(t, booked(), "wrong-token-wrong-token-wrong-token-0000")).toBe(401);
     // A body naming someone iClosed has no call for creates nothing.
     calls = [];
@@ -138,7 +138,7 @@ describe("acquisition pipeline", () => {
   });
 
   it("verifies a booking with the API, scores it, and syncs one GHL opportunity", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     expect(await hook(t, booked())).toBe(200);
     const { p, appts } = await theProspect(t);
     expect(p).toMatchObject({ stage: "call_booked", opportunityStatus: "open", schedulingStatus: "booked", iclosedContactId: "c-lena", ghlContactId: "ghlc1", ghlOpportunityId: "opp1", syncState: "completed" });
@@ -157,7 +157,7 @@ describe("acquisition pipeline", () => {
   });
 
   it("treats a repeated delivery as one and never creates a second opportunity", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     const same = booked();
     await hook(t, same);
     const reads = iclosedReads;
@@ -170,7 +170,7 @@ describe("acquisition pipeline", () => {
   });
 
   it("follows a reschedule, a cancellation and a rebooking", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await hook(t, booked());
     // Rescheduled in place: the same call moves.
     calls = [call("101", { dateTimeUTC: new Date(NOW + 72 * HOUR).toISOString(), updatedAt: new Date(NOW).toISOString(), rescheduleReason: "conflict" })];
@@ -195,7 +195,7 @@ describe("acquisition pipeline", () => {
   });
 
   it("ignores an older read that arrives after a newer one", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await t.mutation(internal.prospects.iclosedSynced, { calls: [{ ...parsed("101"), cancelled: true, cancelReason: "busy", updatedAt: NOW }] });
     await t.mutation(internal.prospects.iclosedSynced, { calls: [{ ...parsed("101"), updatedAt: NOW - HOUR }] });
     await settle(t);
@@ -205,7 +205,7 @@ describe("acquisition pipeline", () => {
   });
 
   it("recovers a missed booking through reconciliation", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await t.action(internal.iclosedSync.reconcile, {});
     await settle(t);
     expect((await theProspect(t)).p.stage).toBe("call_booked");
@@ -214,7 +214,7 @@ describe("acquisition pipeline", () => {
   });
 
   it("takes a no-show only from the host's recorded outcome, never from the clock", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await hook(t, booked());
     vi.setSystemTime(NOW + 100 * HOUR);
     await t.mutation(internal.prospects.bookingIncompleteSweep, {});
@@ -228,7 +228,7 @@ describe("acquisition pipeline", () => {
   });
 
   it("protects a paying customer from a late cancellation", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await hook(t, booked());
     const { p } = await theProspect(t);
     const companyId = await t.run(async (ctx) => ctx.db.insert("companies", { name: "Lena Cleaning", timezone: "America/Chicago", pausedAgents: [], createdBy: "u", createdAt: 0 } as never));
@@ -251,7 +251,7 @@ describe("acquisition pipeline", () => {
   });
 
   it("marks a failed GHL sync, then recovers it on a later run", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     ghlDown = true;
     await hook(t, booked());
     const failed = await theProspect(t);
@@ -270,7 +270,7 @@ describe("acquisition pipeline", () => {
 
   it("reports missing GHL configuration as needing attention without retrying", async () => {
     delete process.env.GHL_PRIVATE_INTEGRATION_TOKEN;
-    const t = start();
+    const t = await highLevelOn(start());
     await hook(t, booked());
     const { p } = await theProspect(t);
     expect(p.syncState).toBe("needs_attention");
@@ -279,7 +279,7 @@ describe("acquisition pipeline", () => {
   });
 
   it("files GHL calendar bookings after the switch on the same prospect", async () => {
-    const t = start();
+    const t = await highLevelOn(start());
     await hook(t, booked());
     await t.run(async (ctx) => {
       const { ghlAppointment } = await import("./prospects");

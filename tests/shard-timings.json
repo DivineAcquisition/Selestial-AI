@@ -513,7 +513,7 @@
   "src/components/staff/reliability.test.tsx": 22,
   "src/components/staff/support-desk.test.tsx": 9,
   "src/components/staff/support-metrics.test.tsx": 16,
-  "src/components/staff/tracking.test.tsx": 37,
+  "src/components/hq/sales/tracking.test.tsx": 37,
   "src/components/ui/fields/fields.test.ts": 22,
   "src/components/ui/selection/select.test.tsx": 22,
   "src/components/ui/selection/selection.test.ts": 11,

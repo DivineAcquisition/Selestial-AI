@@ -136,6 +136,8 @@ export async function run({ browser, base, shots, failures }) {
     await page.getByRole("menuitemradio", { name: /All open/ }).click();
     await page.waitForTimeout(150);
     if (!page.url().includes("view=all")) fail(`choosing All open didn't put view=all in the address: ${page.url()}`);
+    // The menu takes a moment to leave, longer on a busy machine: wait for it to go, and say so if it doesn't.
+    await page.getByRole("menuitemradio").first().waitFor({ state: "detached", timeout: 3000 }).catch(() => undefined);
     if ((await page.getByRole("menuitemradio").count()) !== 0) fail("the queue menu stayed open after a choice");
     await page.locator("body").click({ position: { x: 5, y: 5 } });
     await page.keyboard.press("j");

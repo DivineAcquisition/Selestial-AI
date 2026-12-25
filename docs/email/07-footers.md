@@ -9,7 +9,7 @@ certification, and this page doesn't claim one.
 
 | Sender | Source | Footer |
 |---|---|---|
-| Selestial | `lib/email/platformIdentity.ts` | Reason, `support@selestial.io`, Privacy Notice, Terms, "Selestial LLC · Software for cleaning companies" |
+| Selestial | `lib/email/platformIdentity.ts` | Reason, `support@selestial.io`, Privacy Notice, Terms, "Selestial, operated by Divine Agency LLC · Software for cleaning companies" |
 | A company | Its own public profile (`bookingSettings.profile`), read by `companyBrand` in `lib/messaging/companyMail.ts` | Reason, its public email, its privacy page, its name and mailing address. Missing details are left out; nothing is borrowed from Selestial or another company |
 
 `lib/email/kit.ts` builds the HTML and the text footer from the same lines. `lib/email/layout.ts` is the older frame and
@@ -80,16 +80,18 @@ None of these change with a deploy. Each needs a person signed in to that servic
 
 ## 5. The legal name
 
-Email footers say "Selestial LLC" since 2026-12-22, when the owner asked for it in place of Divine Agency LLC. The switch is
+Divine Agency LLC operates Selestial, and since 2026-12-24 everything says so again, at the owner's request. From 2026-12-22 to
+then it said Selestial LLC. Email footers say "Selestial, operated by Divine Agency LLC". The switch is
 `FUTURE_LEGAL_NAME` in `lib/email/platformIdentity.ts`: with either flag false, footers say "Selestial". Nothing reads revenue. The Terms,
-Privacy Notice, EULA and Messaging Practices have `*-2026-12-22` versions naming it; earlier versions keep the old name.
+Privacy Notice, EULA and Messaging Practices have `*-2026-12-24` versions naming it; earlier versions keep the name they had.
 
 The mailing address is 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706 everywhere since 2026-12-22: the site footer, the
 Terms, Privacy Notice and EULA (`*-2026-12-22b`), and Growth email. New Growth email can't be turned on if the trust record and
 `SELESTIAL_POSTAL_ADDRESS` ever differ.
 
 The live trust record is data, so a deploy doesn't change it. `npx convex run trust:completeAddress` puts the suite in a record
-still without it; any later change is made in Staff › Trust.
+still without it; `npx convex run trust:nameOperator` replaces
+Selestial LLC with Divine Agency LLC in it. Any later change is made in Staff › Trust.
 
 ## 6. What an Owner sees
 

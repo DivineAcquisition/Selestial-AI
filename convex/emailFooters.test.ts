@@ -104,10 +104,10 @@ describe("Selestial's own email", () => {
   });
 
   it("uses the legal name only while formation and policies are both confirmed", () => {
-    expect(platformSenderName()).toBe("Selestial LLC");
-    expect(platformSenderName({ name: "Selestial LLC", formationConfirmed: true, policiesMatch: false })).toBe("Selestial");
-    expect(platformSenderName({ name: "Selestial LLC", formationConfirmed: false, policiesMatch: true })).toBe("Selestial");
-    expect(platformSenderName({ name: "Selestial LLC", formationConfirmed: true, policiesMatch: true })).toBe("Selestial LLC");
+    expect(platformSenderName()).toBe("Selestial, operated by Divine Agency LLC");
+    expect(platformSenderName({ name: "Divine Agency LLC", formationConfirmed: true, policiesMatch: false })).toBe("Selestial");
+    expect(platformSenderName({ name: "Divine Agency LLC", formationConfirmed: false, policiesMatch: true })).toBe("Selestial");
+    expect(platformSenderName({ name: "Divine Agency LLC", formationConfirmed: true, policiesMatch: true })).toBe("Divine Agency LLC");
   });
 });
 

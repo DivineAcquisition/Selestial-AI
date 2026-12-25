@@ -4,6 +4,7 @@ import { useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 
 import { BulkBar } from "@/components/app/approvals/bulk-bar";
+import { DecisionResults } from "@/components/app/approvals/decision-result";
 import { ReviewAllDialog } from "@/components/app/approvals/review-all-dialog";
 import { StandingRules } from "@/components/app/approvals/standing-rules";
 import { canManage, useCompany } from "@/components/app/company";
@@ -44,7 +45,7 @@ export function DecisionsScreen({ department }: { department?: string }) {
   const now = useNow();
   const open = useDetail();
   const all = useQuery(api.overview.decisions, now ? { companyId, asOf: now } : "skip");
-  const { approve, skip, approving, error } = useApprove();
+  const { approve, skip, approving, error, results, dismiss } = useApprove();
   const [pickedDepartment, setPickedDepartment] = useState<string | null>(null);
   const [urgency, setUrgency] = useState<Urgency>("all");
   const shownDepartment = department ?? pickedDepartment;
@@ -137,7 +138,7 @@ export function DecisionsScreen({ department }: { department?: string }) {
             decision={decision}
             now={now}
             timezone={timezone}
-            busy={approving === decision.ref.id}
+            busy={approving.has(decision.ref.id)}
             error={error?.id === decision.ref.id ? error.message : null}
             onApprove={(item) => void approve(item)}
             onSkip={skip}
@@ -156,7 +157,14 @@ export function DecisionsScreen({ department }: { department?: string }) {
         </LiveGroup>
       </div>
     );
-  if (department) return list;
+  const outcome = <DecisionResults results={results} shown={new Set(shownIds)} onDismiss={dismiss} />;
+  if (department)
+    return (
+      <>
+        {outcome}
+        {list}
+      </>
+    );
   return (
     <>
       <PageHeader title="Approvals" lead="Decisions from every department, soonest first. Each says what the problem is, what the agent proposes, exactly what approving authorizes, and what happens if you wait." />
@@ -191,6 +199,7 @@ export function DecisionsScreen({ department }: { department?: string }) {
         }}
       />
       <BulkBar selected={selected} onClear={() => setSelectedIds(new Set())} />
+      <div className="max-w-3xl">{outcome}</div>
       {list}
       {decisions && decisions.length > 0 ? (
         <p className="mt-4 hidden text-xs text-muted-foreground sm:block">

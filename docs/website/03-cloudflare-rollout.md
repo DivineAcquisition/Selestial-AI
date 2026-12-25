@@ -212,7 +212,7 @@ Every setting is read at build time for the static waitlist pages, so each chang
 
 ### 4.4 Watching it
 
-**Staff › Growth › Search › Form checks (Turnstile)** (Growth staff): each form's mode, hosts and deployment, the last
+**HQ › Sales › Search › Form checks (Turnstile)** (Growth staff): each form's mode, hosts and deployment, the last
 check that passed, how many submissions passed, failed, expired, had no token or met Cloudflare trouble, what became of
 them, and how many of those saved while observing enforce would have refused. It covers 14 days, from daily counts in
 `formVerificationDays` (`convex/formVerification.ts`): fixed words, a host, a commit and a time, and nothing about anyone.

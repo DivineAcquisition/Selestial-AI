@@ -398,8 +398,8 @@ export function TeamLanes({ data, range, items, timezone, onOpen, cleanerIds }: 
   return (
     <div className="overflow-x-auto">
       <div className="min-w-[46rem]">
-        <div className="grid grid-cols-[9rem_1fr] border-b border-border bg-muted sm:grid-cols-[11rem_1fr]">
-          <div className={cn("border-r border-border px-3 py-1.5 text-2xs font-semibold", QUIET)}>{timezone}</div>
+        <div className="grid grid-cols-[8rem_1fr] border-b border-border bg-muted sm:grid-cols-[11rem_1fr]">
+          <div className={cn("sticky left-0 z-raised truncate bg-muted border-r border-border px-3 py-1.5 text-2xs font-semibold", QUIET)}>{timezone}</div>
           <div className="relative h-7">
             {hours.slice(0, -1).map((hour) => (
               <span key={hour} className={cn("absolute top-1.5 pl-1 text-2xs tabular-nums", QUIET)} style={{ left: `${pos(hour)}%` }}>

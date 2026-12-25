@@ -20,15 +20,15 @@ export const PLATFORM_POLICIES = [
 ] as const;
 
 /**
- * The legal name in footers. ON since 2026-12-22, when the owner asked for Selestial LLC in place of the former operator. Both facts are set by a person, in code review, and never worked
- * out from revenue or anything else:
+ * The legal name in footers. Since 2026-12-24, at the owner's request, footers say who operates Selestial. Both facts are
+ * set by a person, in code review, and never worked out from revenue or anything else:
  *   formationConfirmed  the Owner confirmed the company is formed.
  *   policiesMatch       the public Privacy Notice, Terms and trust record already name it.
  * It changes only the name in footers. The verified operator in public legal documents is edited where those live
  * (src/lib/trust/documents/types.ts and the trust record).
  */
 export type FutureLegalName = { name: string; formationConfirmed: boolean; policiesMatch: boolean };
-export const FUTURE_LEGAL_NAME: FutureLegalName = { name: "Selestial LLC", formationConfirmed: true, policiesMatch: true };
+export const FUTURE_LEGAL_NAME: FutureLegalName = { name: "Selestial, operated by Divine Agency LLC", formationConfirmed: true, policiesMatch: true };
 
 export function platformSenderName(future: FutureLegalName = FUTURE_LEGAL_NAME): string {
   return future.formationConfirmed === true && future.policiesMatch === true ? future.name : PLATFORM.brand;

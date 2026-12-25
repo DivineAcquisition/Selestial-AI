@@ -16,7 +16,13 @@ import { centsFrom, clock, longDay, money, zonedInstant } from "@/lib/app/format
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import { ActionHistory, AgentSummary, ControlHistory, Overview, Presets, RoutingEditor, TestRules, type Workspace } from "./agent-controls";
+import { ActionHistory, ControlHistory, Overview, Presets, RoutingEditor, TestRules, type Workspace } from "./agent-controls";
+import { modeSentence, toModeActions } from "../agent-operations/modes";
+import { settingsAgentHref } from "../agent-operations/views";
+import { AGENT_NAME, agentPortrait } from "@/components/app/agent";
+import { StatusPill } from "@/components/app/agentic/status";
+import Image from "next/image";
+import { levelCounts, modeOf } from "../../../../convex/lib/controls/agentModes";
 
 /** The four permission levels, in the owner's words. The ids are the permission engine's and do not change. */
 export const LEVELS = [
@@ -357,8 +363,6 @@ export function AgentPermissions() {
   const { companyId, role } = useCompany();
   const workspace = useQuery(api.controls.workspace, { companyId });
   const permissions = useQuery(api.permissions.list, { companyId });
-  const pauseAgent = useMutation(api.companies.pauseAgent);
-  const resumeAgent = useMutation(api.companies.resumeAgent);
   const pauseAll = useMutation(api.companies.pauseAll);
   const resumeAll = useMutation(api.companies.setPausedAgents);
   const { busy, error, run } = useRun();
@@ -375,7 +379,7 @@ export function AgentPermissions() {
             <h2 id="controls-overview" className="font-heading text-lg tracking-tight text-strong">
               Right now
             </h2>
-            <p className="text-sm text-muted-foreground">Whether each agent can work right now. Each agent&apos;s own rules are under Configure on its card below.</p>
+            <p className="text-sm text-muted-foreground">Whether each agent can work right now. Manage opens one agent&apos;s own permissions.</p>
           </div>
           {owner ? (
             <Button variant="outline" size="sm" loading={busy} onClick={() => void run(() => (allPaused ? resumeAll({ companyId, agents: [], expectedRevision: workspace.revision }) : pauseAll({ companyId })))}>
@@ -392,7 +396,7 @@ export function AgentPermissions() {
 
       <section aria-labelledby="your-agents" className="grid gap-3">
         <h2 id="your-agents" className="font-heading text-lg tracking-tight text-strong">
-          Agents, actions and boundaries
+          Your agents
         </h2>
         <details className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm">
           <summary className="cursor-pointer font-medium text-strong">What pausing does</summary>
@@ -404,32 +408,33 @@ export function AgentPermissions() {
             <li>Resuming doesn&rsquo;t send a pile of old messages: what was stopped stays stopped, and each piece of new work is checked again against the current settings.</li>
           </ul>
         </details>
-        <ul className="grid gap-3">
-          {workspace.agents.map((agent) => (
-            <AgentSummary
-              key={agent.agent}
-              agent={agent}
-              owner={owner}
-              busy={busy}
-              onTogglePause={() => void run(() => (agent.paused ? resumeAgent({ companyId, agent: agent.agent }) : pauseAgent({ companyId, agent: agent.agent })))}
-            >
-              <ul className="divide-y divide-border">
-                {(permissions.actions as Action[])
-                  .filter((action) => action.agent === agent.agent)
-                  .sort((a, b) => Number(a.implemented === false) - Number(b.implemented === false))
-                  .map((action) => (
-                    <PermissionRow
-                      key={`${action.key}:${action.level}:${action.perActionCents}:${action.perDayCents}:${action.until}:${permissions.revision}`}
-                      action={action}
-                      canEdit={owner}
-                      rule={workspace.rules[action.key]}
-                      revision={permissions.revision}
-                      onHistory={manages ? () => setHistory(action.key) : undefined}
-                    />
-                  ))}
-              </ul>
-            </AgentSummary>
-          ))}
+        {/* One row per agent: its state, what it may do without asking, and Manage, which opens that agent's own
+            editor (agent-operations/controls.tsx). No agent's full list of actions is drawn here. */}
+        <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
+          {workspace.agents.map((agent) => {
+            const modeActions = toModeActions((permissions.actions as Action[]).filter((action) => action.agent === agent.agent));
+            const mode = modeSentence(modeOf(modeActions), AGENT_NAME[agent.agent]);
+            const counts = levelCounts(modeActions);
+            return (
+              <li key={agent.agent} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
+                <Image src={agentPortrait(agent.agent)} alt="" width={64} height={64} className="size-10 shrink-0 rounded-full bg-white object-cover dark:bg-[#17142a]" />
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-strong">{AGENT_NAME[agent.agent]}</span>
+                    <StatusPill tone={agent.paused ? "attention" : !agent.plan.ok ? "neutral" : agent.setupRequired ? "attention" : "done"} label={agent.paused ? "Paused" : !agent.plan.ok ? "Not on your plan" : agent.setupRequired ? `${agent.setupRequired} need setup` : "Running"} />
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    <span className="font-medium text-strong">{mode.label}</span>
+                    {counts.total ? ` · ${counts.automatic} automatic, ${counts.notifying} act and notify, ${counts.asking} ask first, ${counts.off} off` : ""}
+                    {agent.awaitingApproval ? ` · ${agent.awaitingApproval} awaiting approval` : ""}
+                  </p>
+                </div>
+                <Button variant="outline" size="sm" render={<Link href={settingsAgentHref(agent.agent)} aria-label={`Manage ${AGENT_NAME[agent.agent]}`} />} className="max-sm:h-11">
+                  Manage
+                </Button>
+              </li>
+            );
+          })}
         </ul>
       </section>
 

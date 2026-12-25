@@ -206,9 +206,10 @@ function WaitlistCard({ entry }: { entry: Entry }) {
               </Button>
             ) : null}
             {entry.prospectId ? (
-              <Link className="text-sm font-medium text-brand-600 hover:underline" href={`/staff/growth/contacts?prospect=${entry.prospectId}`}>
-                Open in Growth
-              </Link>
+              // A plain link: HQ answers on its own host, so this is a page load.
+              <a className="text-sm font-medium text-brand-600 hover:underline" href={`/sales/contacts/${entry.prospectId}`}>
+                Open in HQ
+              </a>
             ) : null}
           </div>
           <FormError message={error} />

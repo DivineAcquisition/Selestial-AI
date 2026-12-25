@@ -2,12 +2,14 @@
  * The operator visual harness's page (tests/visual/app.mjs): the real application frame (AppShell and Sidebar) around
  * real screens, answered from tests/visual/app-fixture.ts through the interaction harness's stand-ins for
  * "convex/react" and "next/*". `?screen=` picks the screen, `?role=` the signed-in person's role. `?dock=1` adds the
- * team console and the chat button, `?companies=2` a second company to switch to.
+ * agent chat button, `?companies=2` a second company to switch to.
  */
 import { createRoot } from "react-dom/client";
+import { useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 
 import { RunDetail } from "@/components/app/agent-runtime/runs";
+import { AgentChatDock } from "@/components/app/agent-dock";
 import { AgentLockGate, UpgradeProvider, useUpgrade } from "@/components/app/billing/entitlements";
 import { TeamOnPlan } from "@/components/app/billing/team-on-plan";
 import { Comparison, CurrentPlan, IntentDialog } from "@/components/app/settings/billing";
@@ -16,7 +18,8 @@ import { CreditsNotice } from "@/components/app/billing/credits-notice";
 import { EarlyOfferNote } from "@/components/app/billing/early-offer";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
 import { FreeUpgrade } from "@/components/app/recruiter-start";
-import { AgentPageBand } from "@/components/app/billing/agent-card";
+import AgentWorkspace from "@/components/app/agent-workspace/workspace";
+import { AgentFacts, AgentProfileHeader } from "@/components/app/agent-profile";
 import { AgentSummary } from "@/components/app/screens/agent-controls";
 import { NoDecisions } from "@/components/app/overview/decision-card";
 import { Recovery } from "@/components/app/recovery";
@@ -25,13 +28,17 @@ import { EmptyState } from "@/components/app/agentic/empty";
 import { EffectiveAccess } from "@/components/staff/effective-access";
 import { ComingSoonAgentPage } from "@/components/app/coming-soon/agent-page";
 import { COMING_SOON } from "@/lib/app/coming-soon";
+import { ExperienceBuilder } from "@/components/app/booking/builder";
 import { ClientsScreen } from "@/components/app/clients/directory";
+import { ClientProfileScreen } from "@/components/app/clients/profile";
+import { CleanerProfileScreen } from "@/components/app/cleaners/profile-screen";
 import { CompanyProvider, type Role } from "@/components/app/company";
 import { DetailProvider } from "@/components/app/detail-panel";
 import { HelpProvider } from "@/components/app/help/context";
+import { CommandPaletteProvider } from "@/components/app/command-palette";
+import { AskButton, ChatPanel } from "@/components/app/chat/panel";
 import { ChatProvider } from "@/components/app/chat/chat-context";
-import { AgentDock } from "@/components/app/agent-dock";
-import { AgentChatLauncher, AgentChatProvider } from "@/components/app/agent-chat/panel";
+import { AgentChatPanel, AgentChatProvider } from "@/components/app/agent-chat/panel";
 import { NavOwnerProvider } from "@/components/app/nav-owner";
 import { TutorialHost } from "@/components/app/tutorials/host";
 import { PageHeader } from "@/components/app/layout";
@@ -42,6 +49,7 @@ import { IntegrationsScreen } from "@/components/app/screens/integrations";
 import { ScheduleBoard } from "@/components/app/screens/schedule";
 import { ChatScreen } from "@/components/app/chat/chat-screen";
 import { PipelineScreen } from "@/components/app/sales/pipeline-screen";
+import { DispatchScheduleScreen } from "@/components/app/screens/dispatch/schedule";
 import { DispatchBoardScreen } from "@/components/app/screens/dispatch/board";
 import { ApplicantsScreen } from "@/components/app/screens/recruiter/applicants";
 import { QuotesProposalsScreen } from "@/components/app/sales/quotes-screen";
@@ -67,6 +75,7 @@ import { PlaybookScreen as DispatchPlaybookScreen } from "@/components/app/scree
 import { QualityPlaybookScreen } from "@/components/app/screens/quality/playbook";
 import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbook";
 
+import { api } from "../../convex/_generated/api";
 import playbookAnswers from "../fixtures/playbookScreens.json";
 import qualityAnswers from "../fixtures/qualityScreens.json";
 import careAnswers from "../fixtures/careScreens.json";
@@ -77,7 +86,7 @@ import { QualityStandardsScreen } from "@/components/app/screens/quality/standar
 import { QualityInsightsScreen } from "@/components/app/screens/quality/insights";
 import { CareRequestsScreen } from "@/components/app/screens/care/requests";
 import { CareFollowUpsScreen } from "@/components/app/screens/care/follow-ups";
-import { answers, checkoutScreens, effectiveAccess, hostedScreens, moveDownScreens, operateMoves, nextRunStep, planChangeScreens, planMoments, planScreens, planMomentsData } from "./app-fixture";
+import { answers, checkoutScreens, effectiveAccess, hostedScreens, moveDownScreens, operateMoves, nextRunStep, teamState, planChangeScreens, planMoments, planScreens, planMomentsData } from "./app-fixture";
 import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
 import { PaymentReturn } from "@/components/app/billing/payment-return";
 import { inboxAnswers } from "./inbox-fixture";
@@ -126,6 +135,9 @@ const screen = params.get("screen") ?? "home";
 // The plan screens answer as a Launch company (or one with no confirmed plan) would; Staff › Effective access as an Operate one.
 const PLAN_ANSWERS: Record<string, keyof typeof planScreens> = { "locked-upgrade": "launch", "locked-waitlist": "launch", "locked-coming-soon": "launch", "locked-needs-plan": "needsPlan", "upgrade-dialog": "launch", "read-only": "launch", "home-launch": "launch", "waitlist-joined": "launch", "plan-moments": "launch", "limit-popup": "launch", "notices-empty": "launch", "notices-low": "launch" };
 if (PLAN_ANSWERS[screen]) (window as HarnessWindow).__answers!["billing:entitlements"] = planScreens[PLAN_ANSWERS[screen]];
+// `?state=` puts the whole team in one state (./app-fixture.ts teamState); `?plan=launch` locks what that plan leaves out.
+if (params.get("state")) teamState(params.get("state")!, (window as HarnessWindow).__answers!);
+if (params.get("plan")) (window as HarnessWindow).__answers!["billing:entitlements"] = planScreens[params.get("plan") as keyof typeof planScreens];
 (window as HarnessWindow).__answers!["staffAccess:effectiveAccess"] = effectiveAccess;
 (window as HarnessWindow).__answers!["waitlist:mine"] = [];
 // The plan moments (./app-fixture.ts planMoments): credits, the Recruiter plan's scope, the waitlist, the welcome back.
@@ -268,12 +280,15 @@ const controlRow = (agent: string, responsibility: string, levels: { execute: nu
   work: { open: 3, waiting: 1, withPerson: 0 }, next: { title: "Follow up with Priya Shah", dueAt: Date.UTC(2026, 11, 19, 15) }, lastResult: null, playbook: `/app/agents/${agent}/playbook`,
 });
 
-/** The agent-card art in the workspace: an agent's overview band, Agent Controls rows, and an all-clear empty state. */
+/** The agent-card art in the workspace: an agent's profile header, Agent Controls rows, and an all-clear empty state. */
 function AgentArtScreen() {
   return (
     <div className="grid max-w-4xl gap-5">
-      <AgentPageBand agent="sales" />
-      <PageHeader title="Sales" lead="Answers inquiries, prepares quotes and follows up." />
+      {(["sales", "dispatch"] as const).map((agent) => (
+        <AgentProfileHeader key={agent} agent={agent} title={agent === "sales" ? "Sales" : "Dispatch"} lead={agent === "sales" ? "Answers inquiries, prepares quotes and follows up." : "Offers open visits and covers call-outs."} actions={<Button variant="outline" size="sm">Operations</Button>}>
+          <AgentFacts agent={agent} />
+        </AgentProfileHeader>
+      ))}
       <ul className="grid gap-3">
         <AgentSummary agent={controlRow("sales", "Answers inquiries, prepares quotes and follows up.", { execute: 2, execute_and_report: 3, propose: 4, off: 0 }) as never} owner busy={false} onTogglePause={() => undefined}><p className="text-sm">Actions</p></AgentSummary>
         <AgentSummary agent={controlRow("dispatch", "Offers open visits and covers call-outs.", { execute: 1, execute_and_report: 2, propose: 5, off: 1 }) as never} owner busy={false} onTogglePause={() => undefined}><p className="text-sm">Actions</p></AgentSummary>
@@ -285,6 +300,7 @@ function AgentArtScreen() {
 }
 
 const SCREENS: Record<string, () => React.ReactNode> = {
+  "agent-home": () => <AgentWorkspace agent="dispatch">{null}</AgentWorkspace>,
   "agent-art": () => <AgentArtScreen />,
   "plan-compare": () => (
     <div className="grid max-w-5xl gap-4">
@@ -366,7 +382,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   performance: () => <PerformanceScreen />,
   approvals: () => <DecisionsScreen />,
   // The visits table and its switch as the Operations department's schedule tool draws it (screens/department.tsx).
-  // Dispatch › Schedule (the cleaner lanes, DispatchScheduleScreen) needs a dispatchViews fixture and is not here yet.
+  "schedule-lanes": () => <DispatchScheduleScreen />,
   "schedule-board": () => <ScheduleBoard initial="tomorrow" />,
   integrations: () => <IntegrationsScreen />,
   chat: () => <ChatScreen conversationId={null} />,
@@ -400,7 +416,10 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "care-requests": () => <CareRequestsScreen />,
   "care-follow-ups": () => <CareFollowUpsScreen />,
   inbox: () => <ConversationsScreen />,
+  "booking-builder": () => <ExperienceBuilder experienceId={"experience_1" as never} />,
   clients: () => <ClientsScreen />,
+  "client-profile": () => <ClientProfileScreen customerId="customer_hannah" tab="overview" propertyId={null} />,
+  "cleaner-profile": () => <CleanerProfileScreen cleanerId="cleaner_jo" section={params.get("section") === "activity" ? "activity" : "overview"} />,
   controls: () => <Controls />,
   run: () => <RunDetail runId={"run_1" as never} />,
   "playbook-sales": () => <SalesPlaybookScreen />,
@@ -427,6 +446,16 @@ function SiteButtons() {
   );
 }
 
+// An agent's home reads the address (a thread, a filter): the harness's own parameters are taken off it first.
+// The preview's test booking has no server here: it starts with no session, so the draft is drawn on its own.
+(window as Window & { __afterCall?: Record<string, unknown> }).__afterCall = { "bookingExperiences:startTest": () => ({ token: null }) };
+if (screen === "agent-home") window.history.replaceState(null, "", window.location.pathname);
+
+/** The header, the sidebar and Home read one count, as gate.tsx gives it them. */
+function Decisions({ children }: { children: (count: number) => React.ReactNode }) {
+  return children(useQuery(api.overview.decisionCount, { companyId: "company_visual" as never }) ?? 0);
+}
+
 createRoot(document.getElementById("root")!).render(
   screen === "site-buttons" ? <SiteButtons /> :
   // The public pages a Prospector email links to: outside the operator application, as a prospect sees them.
@@ -443,10 +472,14 @@ createRoot(document.getElementById("root")!).render(
         <DetailProvider>
         <AgentChatProvider>
           <SidebarStateProvider userId="user_visual" companyId="company_visual">
-            <AppShell
+            <CommandPaletteProvider>
+            <Decisions>
+            {(decisionCount) => <AppShell
               company={company.name}
-              decisionCount={3}
-              dock={params.get("dock") ? <AgentDock departments={(answers["overview:team"] as { departments: never }).departments} activity={answers["details:activity"] as never} now={Date.now()} timezone={company.timezone} onOpen={() => undefined} launcher={<AgentChatLauncher />} /> : undefined}
+              decisionCount={decisionCount}
+              panel={params.get("dock") ? <><ChatPanel /><AgentChatPanel /></> : undefined}
+              assistant={params.get("dock") ? <AskButton /> : undefined}
+              dock={params.get("dock") ? <AgentChatDock /> : undefined}
               sidebar={(close) => (
                 <Sidebar
                   company={company.name}
@@ -454,14 +487,16 @@ createRoot(document.getElementById("root")!).render(
                   businesses={[{ companyId: "company_visual", name: company.name }, ...(params.get("companies") ? [{ companyId: "company_other", name: "Harbor Clean Commercial and Post-Construction" }] : [])]}
                   onSwitchBusiness={() => undefined}
                   role={role}
-                  facts={answers["overview:sidebar"] as never}
+                  facts={{ ...(answers["overview:sidebar"] as object), decisions: decisionCount } as never}
                   agentAccess={((window as HarnessWindow).__answers!["billing:entitlements"] as { agents: never }).agents}
                   onNavigate={close}
                 />
               )}
             >
               {SCREENS[screen]?.() ?? <p>No screen “{screen}”.</p>}
-            </AppShell>
+            </AppShell>}
+            </Decisions>
+            </CommandPaletteProvider>
           </SidebarStateProvider>
         </AgentChatProvider>
         </DetailProvider>

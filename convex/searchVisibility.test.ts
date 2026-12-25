@@ -1,7 +1,7 @@
 /**
  * @vitest-environment edge-runtime
  *
- * Staff › Growth › Search: referral counts need the server's secret and hold no personal data; the overview is for
+ * HQ › Sales › Search: referral counts need the server's secret and hold no personal data; the overview is for
  * Growth staff only, with paying-company counts only for Growth finance; an audit reads the public site the way a
  * crawler would and records what it answered.
  */
@@ -35,6 +35,7 @@ const ROBOTS = [
   "Disallow: /c/",
   "Disallow: /login",
   "Disallow: /staff/",
+  "Disallow: /sales/",
   "",
   "User-Agent: GPTBot",
   "User-Agent: ClaudeBot",

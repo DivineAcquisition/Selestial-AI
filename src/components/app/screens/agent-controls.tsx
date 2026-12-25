@@ -10,10 +10,7 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useId, useState } from "react";
 
-import Image from "next/image";
-
-import { AGENT_NAME, agentPortrait } from "@/components/app/agent";
-import { AgentBand } from "@/components/app/billing/agent-card";
+import { AGENT_NAME, AgentAvatar } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
@@ -24,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ago, clock, longDay, money, whenLabel } from "@/lib/app/format";
+import { agentById, departmentLabel } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -78,17 +76,14 @@ export function AgentSummary({ agent, owner, busy, onTogglePause, children }: { 
   const panel = useId();
   const now = useNow();
   const l = agent.levels;
+  const entry = agentById(agent.agent);
   return (
-    <li className="overflow-hidden rounded-2xl bg-card ring-1 ring-[#7B57FA]/12 dark:ring-white/10">
-      {/* The agent's band and portrait tile, as on its card (components/app/billing/agent-card.tsx). */}
-      <AgentBand agent={agent.agent} className="h-10" />
-      <div className="flex flex-wrap items-start gap-3 px-4 pt-3 pb-4 sm:px-5 sm:pb-5">
-        <span className="relative z-10 -mt-7 shrink-0 rounded-2xl bg-white p-1 shadow-[0_10px_24px_-12px_rgba(16,13,28,0.45)] dark:bg-[#17142a]">
-          <Image src={agentPortrait(agent.agent)} alt="" width={96} height={96} className="size-12 rounded-full object-cover" />
-        </span>
-        <div className="min-w-0 flex-1">
+    <li data-agent-controls={agent.agent} className="overflow-hidden rounded-2xl border border-(--panel-border) bg-card shadow-(--panel-shadow)">
+      <div className="flex flex-wrap items-start gap-3 px-4 py-4 sm:px-5 sm:pb-5">
+        <AgentAvatar agent={agent.agent} state={agent.paused ? "paused" : undefined} size="lg" />
+        <div className="min-w-0 flex-[1_1_15rem]">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold text-strong">{AGENT_NAME[agent.agent]}</h3>
+            <h3 className="text-base font-semibold text-strong">{AGENT_NAME[agent.agent]}</h3>
             {agent.paused ? (
               <Badge variant="outline" size="sm">
                 Paused
@@ -110,7 +105,8 @@ export function AgentSummary({ agent, owner, busy, onTogglePause, children }: { 
               </Badge>
             ) : null}
           </div>
-          <p className="mt-0.5 text-sm text-muted-foreground">{agent.responsibility}</p>
+          {entry ? <p className="text-xs font-medium text-muted-foreground">{departmentLabel(entry.department)}</p> : null}
+          <p className="mt-1 text-sm text-foreground">{agent.responsibility}</p>
           {!agent.plan.ok && agent.plan.words ? <p className="mt-1 text-xs text-muted-foreground">{agent.plan.words}</p> : null}
           <dl className="mt-2 grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
             <div>
@@ -452,9 +448,11 @@ export function TestRules() {
 
 const KIND_WORDS: Record<string, string> = { permission: "Level", routing: "Who decides", preset: "Preset", restore: "Restore", pause: "Pause", resume: "Resume", expired: "Temporary level ended" };
 
-export function ControlHistory({ owner }: { owner: boolean }) {
+export function ControlHistory({ owner, agent }: { owner: boolean; agent?: string }) {
   const { companyId, timezone } = useCompany();
-  const changes = useQuery(api.permissions.changes, { companyId, limit: 20 });
+  const all = useQuery(api.permissions.changes, { companyId, limit: agent ? 60 : 20 });
+  // One agent's Controls lists only the changes that touched it (its actions or its pause).
+  const changes = all && agent ? { ...all, rows: all.rows.filter((row) => row.agents.includes(agent as never)).slice(0, 20) } : all;
   const [restoring, setRestoring] = useState<number | null>(null);
   const preview = useQuery(api.permissions.restorePreview, owner && restoring !== null ? { companyId, revision: restoring } : "skip");
   const restore = useMutation(api.permissions.restore);

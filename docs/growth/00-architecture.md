@@ -1,6 +1,9 @@
 # Growth: Selestial's own acquisition and growth workspace
 
-Built December 2026. Staff › Growth (`/staff/growth`) is where Selestial works its **own** prospects and customers:
+> On December 24, 2026 these screens moved from the admin console to HQ, https://hq.selestial.io, where the section is
+> called **Sales** ([HQ](../hq/00-architecture.md)). The records, functions and the `growth` role kept their names.
+
+Built December 2026. HQ › Sales (`/sales`) is where Selestial works its **own** prospects and customers:
 from the first touch (Meta ad, Loom, Facebook group, referral, direct outreach) through the booked call, the
 subscription, setup and migration, activation, retention and expansion. It is a staff workspace, not a company
 workspace: no prospect lives in a tenant, nothing here reads or writes a company's customers or messages, and no
@@ -10,30 +13,32 @@ Philosophy: acquire around operational problems, convert through demonstrated va
 expand through interconnected agents. Triage recommends where to start; Selestial sells the full platform and never
 diverts a prospect to a Recruiter-only offer.
 
-Code: `convex/growth*.ts`, `convex/lib/growth/*`, `src/components/staff/growth/*`,
-`src/app/(product)/staff/growth/*`. Tests: `convex/growth.test.ts`. GoHighLevel retirement:
+Code: `convex/growth*.ts`, `convex/lib/growth/*`, `src/components/hq/sales/*`,
+`src/app/(product)/sales/*`. Tests: `convex/growth.test.ts`. GoHighLevel retirement:
 [02-ghl-cutover.md](02-ghl-cutover.md). The founder's walkthrough: [01-founder-walkthrough.md](01-founder-walkthrough.md).
 
 ## Routes
 
 | Route | What it is |
 | --- | --- |
-| `/staff/growth` | Overview: the attention queue (replies, calls, follow-ups, checkout, setup and value, automation, no next step), each item opening its record, and a compact summary that labels what is incomplete. |
-| `/staff/growth/contacts` | Saved views (open, triage, no next step, needs reply, mine, customers, paused, all), search, source filter, CSV export, new contact. |
-| `/staff/growth/contacts/import` | Reviewed CSV import: upload, map, check, preview, commit. |
-| `/staff/growth/contacts/[id]` | The contact workspace: context, conversation and activity, actions (next action, AI recommendation, log a call, next step, booking link, call brief, checkout, stage), setup plan, automation. |
-| `/staff/growth/contacts/[id]/scope` | The Setup & Migration Plan, versioned and reviewed. |
-| `/staff/growth/pipeline` | Sales and Implementation boards (`?view=`). |
-| `/staff/growth/inbox` | Two-way SMS and email threads (`?thread=`, `?filter=`). |
-| `/staff/growth/journeys`, `/staff/growth/journeys/[id]` | Journeys: the 10 templates, the visual step editor, versions, dry runs, enrollments and failures. |
-| `/staff/growth/campaigns` | Campaigns and the funnel by source; honest connection status. |
-| `/staff/growth/revenue` | Revenue from billing records (needs `growth.finance`). |
-| `/staff/growth/settings` | Automation mode, acquisition sender status, bookings and GoHighLevel, sending rules and AI authority, approved knowledge, audit log. |
-| `/staff/growth/settings/booking` | Booking health: iClosed connection, sync problems, unverified webhooks, account matches. |
-| `/staff/growth/data-rights` | Data rights: find one person by email or phone, download their Growth and Partner data as JSON, or erase it ([Data rights](#data-rights)). |
+| `/sales` | Overview: the attention queue (replies, calls, follow-ups, checkout, setup and value, automation, no next step), each item opening its record, and a compact summary that labels what is incomplete. |
+| `/sales/contacts` | Saved views (open, triage, no next step, needs reply, mine, customers, paused, all), search, source filter, CSV export, new contact. |
+| `/sales/contacts/import` | Reviewed CSV import: upload, map, check, preview, commit. |
+| `/sales/contacts/[id]` | The contact workspace: context, conversation and activity, actions (next action, AI recommendation, log a call, next step, booking link, call brief, checkout, stage), setup plan, automation. |
+| `/sales/contacts/[id]/scope` | The Setup & Migration Plan, versioned and reviewed. |
+| `/sales/pipeline` | Sales and Implementation boards (`?view=`). |
+| `/sales/inbox` | Two-way SMS and email threads (`?thread=`, `?filter=`). |
+| `/sales/journeys`, `/sales/journeys/[id]` | Journeys: the 10 templates, the visual step editor, versions, dry runs, enrollments and failures. |
+| `/sales/campaigns` | Campaigns and the funnel by source; honest connection status. |
+| `/sales/revenue` | Revenue from billing records (needs `growth.finance`). |
+| `/sales/settings` | Automation mode, acquisition sender status, bookings and GoHighLevel, sending rules and AI authority, approved knowledge, audit log. |
+| `/sales/settings/booking` | Booking health: iClosed connection, sync problems, unverified webhooks, account matches. |
+| `/sales/demos` | Booked calls: whether Cal.com's bookings are getting in, who booked, who came, and the emails and texts around each call ([demo-follow-up](../sales/demo-follow-up.md)). |
+| `/sales/tracking` | Ad tracking, for admins ([meta-conversions](../marketing/meta-conversions.md)). |
+| `/sales/data-rights` | Data rights: find one person by email or phone, download their Growth and Partner data as JSON, or erase it ([Data rights](#data-rights)). |
 
-Old links redirect permanently: `/staff/acquisition` → `/staff/growth`, `/staff/acquisition/settings` →
-`/staff/growth/settings/booking`.
+Old links redirect here (`next.config.ts`): `/staff/growth/…` → `/sales/…`, `/staff/acquisition` → `/sales`,
+`/staff/acquisition/settings` → `/sales/settings/booking`, `/staff/tracking` → `/sales/tracking`.
 
 ## Audit: reuse, extend, replace, missing
 
@@ -69,8 +74,8 @@ the server already refuses.
 | `growth.export` + `records.destroy` | Erase one person's Growth and Partner data ([Data rights](#data-rights)). `records.destroy` is granted per person and never to the `growth` role | grant | never |
 
 Growth personnel are **confined**: `convex/lib/builders.ts` refuses a `growth` role any staff function whose
-capability isn't `growth.*` (so no company workspace, requests queue, economics or console), and the staff shell
-shows them only Growth. Sensitive capabilities need a second factor confirmed in the last 10 minutes, like every
+capability isn't `growth.*` (so no company workspace, requests queue, economics or console). They work in HQ, whose
+sidebar shows only what they can open; the admin console sends them there. Sensitive capabilities need a second factor confirmed in the last 10 minutes, like every
 other sensitive staff power. A company's members get "Not found".
 
 **Audited** (`growthAudit`, shown in Settings › Audit log): merges, exports, sender and rule changes, journey
@@ -261,7 +266,7 @@ presents it as complete. Freshness (computed at) is shown.
 
 ## Data rights
 
-Staff › Growth › Data rights (`/staff/growth/data-rights`, `convex/growthDataRights.ts`,
+HQ › Sales › Data rights (`/sales/data-rights`, `convex/growthDataRights.ts`,
 `convex/lib/growth/dataRights.ts`) answers one person's request to see or erase what Selestial holds about them in
 Growth and Selestial Partners. The tenant data-rights tools (`lib/trust/*`) cover a company's own records; this
 covers Selestial's own. Decided by the Owner: staff can erase or export a person's Growth and Partner data by email or

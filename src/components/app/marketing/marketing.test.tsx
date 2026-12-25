@@ -127,32 +127,80 @@ describe("Marketing screens", () => {
     mutate.mockClear();
   });
 
-  it("starts honestly when there is nothing yet: a first campaign to build, and what is missing, with no made-up numbers", () => {
+  const chatRow = { agent: "marketing", name: "Marketing", responsibility: "", available: true, why: null, fix: null, feedId: null, feedPreview: null, unread: false, activity: "idle" };
+  const draft = (n: number, name: string) => ({ id: `draft${n}` as Id<"marketingCampaigns">, name, channelWords: "Meta ads to your booking page", version: { number: 1, state: "draft", origin: "person" }, updatedAt: Date.UTC(2026, 11, n), state: "draft", stateWords: "Draft", platform: null });
+
+  it("starts honestly when there is nothing yet: one header, a campaign to build, what is missing, and no made-up numbers", () => {
     data["marketing:overview"] = emptyOverview;
+    data["agentChat:agents"] = [chatRow];
     const html = render("owner", <MarketingOverviewScreen />);
     snapshot("overview-empty", html);
     const words = text(html);
-    expect(words).toContain("Build my first campaign");
+    expect(html.match(/<h1/g)).toHaveLength(1);
+    expect(words).toContain("Marketing");
+    expect(words).toContain("Plan campaigns, create posts and track results.");
+    expect(words).toContain("Build a campaign");
+    expect(words).toContain("Ask Marketing");
+    expect(words.match(/More/g)?.length ?? 0).toBeLessThanOrEqual(1);
+    for (const view of ["Overview", "Activity", "Performance", "Controls"]) expect(words).toContain(view);
+    expect(words.match(/No posts planned this month/g)).toHaveLength(1);
+    expect(words).toContain("No campaigns yet");
     expect(words).toContain("No published services yet");
     expect(words).not.toMatch(/\$\d/);
+    // The old order put permission and knowledge cards and a second avatar above the title.
+    expect(words.indexOf("Marketing")).toBeLessThan(words.indexOf("Needs you"));
+    expect(words).not.toContain("What Marketing knows");
     expect(mutate).not.toHaveBeenCalled();
   });
 
-  it("lays the overview out in Recruiter's four parts, with a campaign waiting for approval under Needs you", () => {
-    const waiting = { id: campaignId, name: "Spring deep cleans", channelWords: "Meta ads to your booking page", version: { number: 1, state: "in_review", origin: "agent" }, updatedAt: Date.UTC(2026, 11, 1), state: "in_review", stateWords: "Waiting for approval", platform: null };
-    data["marketing:overview"] = { ...emptyOverview, setup: { done: true, claims: 1 }, counts: { ...emptyOverview.counts, in_review: 1 }, campaigns: [waiting] } as never;
+  it("with two drafts and nothing awaiting approval, opens on the drafts: their names, dates and a way back into each", () => {
+    data["marketing:overview"] = { ...emptyOverview, setup: { done: true, claims: 1 }, counts: { ...emptyOverview.counts, draft: 2 }, campaigns: [draft(3, "Spring deep cleans"), draft(2, "Move-out specials")] } as never;
     const page = render("owner", <MarketingOverviewScreen />);
-    snapshot("overview-in-four-parts", page);
+    snapshot("overview-two-drafts", page);
     const words = text(page);
-    const at = ["Needs you", "Working on", "Completed", "Ask Marketing"].map((part) => words.lastIndexOf(part));
-    expect(at.every((index) => index > -1), at.join(",")).toBe(true);
-    expect([...at].sort((a, b) => a - b)).toEqual(at);
-    const needs = words.slice(at[0], at[1]);
-    expect(needs).toContain("Campaigns waiting for approval · 1");
+    const needs = words.slice(words.indexOf("Needs you"));
+    expect(needs.startsWith("Needs you 2 campaign drafts")).toBe(true);
+    expect(needs).toContain("View drafts");
     expect(needs).toContain("Spring deep cleans");
-    expect(words.slice(at[1], at[2])).toContain("No other campaign is in progress.");
-    expect(words.slice(at[2], at[3])).toContain("No work in the last 7 days");
-    expect(words).toContain("Show every campaign");
+    expect(needs).toContain("Move-out specials");
+    expect(page).toContain('href="/app/agents/marketing/campaigns/draft3"');
+    for (const label of ["Drafts", "Awaiting approval", "Ready to launch", "Launched"]) expect(words).toContain(label);
+    expect(words).not.toContain("waiting for your approval");
+  });
+
+  it("lifts a campaign waiting for approval above the drafts, and says where approved work can go beside launching", () => {
+    const waiting = { ...draft(4, "Holiday gift cards"), state: "in_review", stateWords: "Waiting for approval" };
+    const ready = { ...draft(5, "Recurring plan push"), state: "approved", stateWords: "Approved" };
+    data["marketing:overview"] = { ...emptyOverview, setup: { done: true, claims: 1 }, counts: { ...emptyOverview.counts, draft: 2, in_review: 1, approved: 1 }, campaigns: [waiting, ready, draft(3, "Spring deep cleans"), draft(2, "Move-out specials")] } as never;
+    const words = text(render("owner", <MarketingOverviewScreen />));
+    const review = words.indexOf("1 campaign waiting for your approval");
+    const launch = words.indexOf("1 campaign ready for you to launch");
+    const drafts = words.indexOf("2 campaign drafts");
+    expect(review).toBeGreaterThan(-1);
+    expect(review).toBeLessThan(launch);
+    expect(launch).toBeLessThan(drafts);
+    expect(words.slice(launch, drafts)).toMatch(/ad-spend authorization from the Owner/);
+  });
+
+  it("says a missing publishing connection beside the posts, while planning stays available", () => {
+    data["marketing:overview"] = { ...emptyOverview, setup: { done: true, claims: 1 } };
+    data["marketingExecution:overview"] = { targets: { facebook: { ok: false, why: "No Facebook Page is connected for publishing.", label: "Facebook" }, instagram: { ok: false, why: "", label: "Instagram" }, google_business: { ok: false, why: "", label: "Google Business Profile" } }, steps: [], running: [], spending: false, authorizations: 0 };
+    const words = text(render("owner", <MarketingOverviewScreen />));
+    const posts = words.slice(words.indexOf("Posts this month"), words.indexOf("Worth marketing now"));
+    expect(posts).toContain("Publishing isn't connected");
+    expect(posts).toContain("Planning and drafting still work");
+    expect(posts).toContain("Plan this month's posts");
+  });
+
+  it("keeps Marketing's run traces in Activity and the results in Performance", () => {
+    data["marketing:overview"] = { ...emptyOverview, runs: [{ id: "run1", kind: "content_plan", state: "done", campaignId: null, steps: [{ label: "Read your services", state: "done", at: 1 }], error: null, queuedAt: 1, finishedAt: 2 }] } as never;
+    search = new URLSearchParams("view=activity");
+    expect(text(render("owner", <MarketingOverviewScreen />))).toContain("Planning a month of posts");
+    search = new URLSearchParams("view=performance");
+    const performance = text(render("owner", <MarketingOverviewScreen />));
+    expect(performance).toContain("Campaign results");
+    expect(performance).toContain("Lead sources");
+    expect(performance).not.toContain("Needs you");
   });
 
   it("lists campaigns with Selestial's status and the platform's report apart, and offers no launch button", () => {

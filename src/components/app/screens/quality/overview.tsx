@@ -5,19 +5,16 @@
  * decisions to make, recent outcomes, and anything wrong with its connections or its own work. Every count
  * is a count of records; the work list is Quality's real runs, with what each checked and found.
  */
-import { useMutation, useQuery } from "convex/react";
+import { AgentOperations } from "@/components/app/agent-operations/layout";
+import { OperationsBriefing, toneOfBadge } from "@/components/app/agent-operations/briefing";
 
-import { AskAbout } from "@/components/app/agentic/ask";
 import { ShowMore } from "@/components/app/agentic/more";
 import { AskList, OverviewPart, WEEK_MS } from "@/components/app/agentic/overview-parts";
 import { useDetail } from "@/components/app/detail-panel";
-import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
-import { FormError, useRun } from "@/components/app/form";
-import { PageHeader, Panel } from "@/components/app/shell";
-import { ViewWorkflows } from "@/components/app/workflows/view-workflows";
+import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { AlertTriangle, PauseCircleIcon, Play } from "@/components/icons";
+import { AlertTriangle } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -65,7 +62,7 @@ function header(overview: Overview): { state: string; tone: "warning" | "success
 }
 
 export function QualityOverviewScreen() {
-  const { companyId, timezone, role } = useCompany();
+  const { companyId, timezone } = useCompany();
   const now = useNow();
   // A case opens at its own address, beside the Cases list.
   const open = useRecordLink("qualityCase");
@@ -73,20 +70,16 @@ export function QualityOverviewScreen() {
   const detail = useDetail();
   const openVisit = (jobId: string) => detail({ kind: "job", id: jobId as never });
   const overview = useStableQuery(api.quality.overview, now ? { companyId, asOf: now } : "skip");
-  const permissions = useQuery(api.permissions.list, { companyId });
-  const setPaused = useMutation(api.companies.setPausedAgents);
-  const { busy, error, run } = useRun();
 
   if (!overview) {
     return (
-      <>
-        <PageHeader title="Quality" lead={LEAD} />
+      <AgentOperations agent="quality" name={"Quality"} lead={LEAD} overview={
         <div className="grid gap-5" aria-busy="true" aria-label="Loading Quality">
           <Skeleton className="h-44 rounded-2xl" />
           <Skeleton className="h-24 rounded-2xl" />
           <Skeleton className="h-64 rounded-2xl" />
         </div>
-      </>
+      } />
     );
   }
   const c = overview.counts;
@@ -94,55 +87,19 @@ export function QualityOverviewScreen() {
   const active = overview.work.recent.filter((r) => r.status === "running" || r.status === "queued" || r.status === "blocked");
   const finished = overview.work.recent.filter((r) => !active.includes(r) && now - r.at <= WEEK_MS);
   const closedWeek = overview.outcomes.filter((card) => card.closed && now - card.closed.at <= WEEK_MS);
-  const pausedAgents = permissions?.pausedAgents ?? [];
   return (
-    <>
-      <PageHeader
-        title="Quality"
-        lead={LEAD}
-        actions={
-          <>
-            <ViewWorkflows agent="quality" />
-            <AskAbout prompt="Which Quality cases need a person, and what was found on each?" />
-            {role === "owner" ? (
-              <Button variant="outline" size="sm" loading={busy} onClick={() => run(() => setPaused({ companyId, agents: overview.agent.paused ? pausedAgents.filter((a: string) => a !== "quality") : [...pausedAgents, "quality"] }))}>
-                {overview.agent.paused ? <Play className="size-4" aria-hidden /> : <PauseCircleIcon className="size-4" aria-hidden />}
-                {overview.agent.paused ? "Resume Quality" : "Pause Quality"}
-              </Button>
-            ) : null}
-          </>
-        }
-      />
-      <FormError message={error} />
+    <AgentOperations
+      agent="quality"
+      name={"Quality"}
+      lead={LEAD}
+      status={{ label: h.state, tone: toneOfBadge(h.tone) }}
+      paused={overview.agent.paused}
+      // Its own setup panel below says what stops it, so the shared setup line would repeat it.
+      readiness={false}
+      overview={
+      <>
       <div className="grid gap-5">
-        <section className="relative overflow-hidden rounded-2xl border border-border bg-card">
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_12%,transparent),transparent_70%)]" />
-          <div className="relative flex items-start gap-3 p-4 sm:gap-4 sm:p-5">
-            <AgentAvatar agent="quality" size="md" />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={h.tone} size="sm">{h.state}</Badge>
-                {overview.readiness.sources.map((s) => (
-                  <Badge key={s.id} variant="outline" size="sm">
-                    <span aria-hidden className={cn("size-1.5 rounded-full", s.state === "connected" ? "bg-success" : s.state === "needs_attention" ? "bg-warning" : "bg-muted-foreground/50")} />
-                    {s.name}
-                    <span className="sr-only">: {s.state.replace(/_/g, " ")}</span>
-                  </Badge>
-                ))}
-              </div>
-              <p className={cn(eyebrow, "mt-3")}>Make the service promise measurable</p>
-              <div className="mt-1.5 grid gap-1">
-                {h.lines.map((line) => (
-                  <p key={line} className="text-sm leading-relaxed text-foreground">{line}</p>
-                ))}
-              </div>
-            </div>
-          </div>
-          <div className="relative border-t border-border bg-background/60 px-4 py-3 text-sm text-strong sm:px-5">
-            <span className="font-semibold">Next: </span>
-            {h.next}
-          </div>
-        </section>
+        <OperationsBriefing lines={h.lines} next={h.next} chips={overview.readiness.sources.map((s) => ({ key: s.id, label: s.name, ok: s.state === "connected" ? true : s.state === "needs_attention" ? false : null, detail: s.state.replace(/_/g, " ") }))} />
 
         {overview.problems.length ? (
           <Panel flush title="Connections and work that need attention">
@@ -241,7 +198,9 @@ export function QualityOverviewScreen() {
           ]}
         />
       </div>
-    </>
+      </>
+      }
+    />
   );
 }
 

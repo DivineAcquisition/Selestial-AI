@@ -31,10 +31,7 @@ export const GROUP_ICON: Record<NavGroupId, LucideIcon> = { library: BookOpen };
 
 export type BusinessOption = { companyId: string; name: string };
 
-// Rows read in the sidebar's ink (darker than secondary text); the open page sits under a lavender lens
-// (glass-lens) with a stronger label and a violet icon, so it is found at a glance without relying on colour alone.
-export const linked = "text-sidebar-foreground transition-colors duration-(--duration-fast) ease-standard hover:bg-state-hover hover:text-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 [&_svg]:text-muted-foreground hover:[&_svg]:text-strong";
-export const current = "glass-lens relative bg-state-selected font-semibold text-state-selected-ink";
+export { current, linked } from "@/components/app/nav-row";
 
 const BADGE: Record<Badge["kind"], { icon: LucideIcon; tone: string; word: string }> = {
   urgent: { icon: SirenIcon, tone: "bg-status-danger-soft text-status-danger", word: "Urgent" },

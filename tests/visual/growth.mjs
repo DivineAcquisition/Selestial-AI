@@ -1,15 +1,15 @@
 /**
- * Growth's visual check: phone and desktop screenshots of the real Staff › Growth screens, drawn from what the test
- * backend answered (convex/growthScreens.test.ts: mock providers, example.com and 555 test recipients; nothing
- * reaches a real prospect or provider).
+ * HQ › Sales, drawn for real: phone and desktop screenshots, light and dark, of every screen inside HQ's own shell,
+ * from what the test backend answered (convex/growthScreens.test.ts: mock providers, example.com and 555 test
+ * recipients; nothing reaches a real prospect or provider).
  *
  *   GROWTH_SCREENS_OUT=tests/fixtures/growthScreens.json npx vitest run convex/growthScreens.test.ts
- *   node tests/visual/growth.mjs docs/screenshots/growth
+ *   node tests/visual/growth.mjs docs/screenshots/growth [screen name, ...]
  *
  * The screens are bundled with Vite over the interaction harness's stand-ins for "convex/react" and "next/*"
- * (tests/interaction/mocks), with the app's own stylesheet, inside the Growth frame but outside the signed-in staff
- * shell (no sidebar). The browser's clock is the fixture's. It fails on a page error, a query the fixture has no
- * answer for, or a screen wider than the phone.
+ * (tests/interaction/mocks) and one for sign-in (./mocks/clerk.tsx), with the app's own stylesheet. The browser's
+ * clock is the fixture's. It fails on a page error, a query the fixture has no answer for, a screen wider than the
+ * phone, or a page the sidebar doesn't mark as open.
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -39,11 +39,13 @@ await build({
   define: { "process.env.NODE_ENV": JSON.stringify("development"), "process.env": "{}" },
   resolve: {
     alias: [
+      { find: /^@\/app\/\(product\)\/sales\/search\/actions$/, replacement: path.join(here, "mocks/search-actions.ts") },
       { find: /^@\//, replacement: `${path.join(root, "src")}/` },
       { find: /^convex\/react$/, replacement: path.join(mocks, "convex-react.tsx") },
       { find: /^next\/navigation$/, replacement: path.join(mocks, "next-navigation.ts") },
       { find: /^next\/link$/, replacement: path.join(mocks, "next-link.tsx") },
       { find: /^next\/image$/, replacement: path.join(mocks, "next-image.tsx") },
+      { find: /^@clerk\/nextjs$/, replacement: path.join(here, "mocks/clerk.tsx") },
     ],
   },
   build: { outDir: out, emptyOutDir: false, minify: false, sourcemap: false, rollupOptions: { input: path.join(here, "growth-entry.tsx"), output: { entryFileNames: "app.js", format: "es" } } },
@@ -59,8 +61,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 window.__ids = ${JSON.stringify(fixture.ids)};
 window.__answers = Object.assign(${JSON.stringify(fixture.answers)}, ${JSON.stringify(fixture.variants)}[new URLSearchParams(location.search).get("answers")]);
 window.__calls = [];</script></head>
-<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text data-operator class="flex min-h-screen flex-col">
-<main class="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 px-app-gutter pt-6 pb-10"><div id="root"></div></main></div>
+<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div id="root"></div>
 <script type="module" src="/app.js"></script></body></html>`;
 
 const TYPES = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2" };
@@ -89,32 +90,42 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 const ana = fixture.answers["growthInbox:threads"].find((row) => row.prospectId === fixture.ids.ana);
 const SCREENS = [
-  ["01-overview", "/staff/growth", "overview"],
-  ["02-contacts", "/staff/growth/contacts", "contacts"],
-  ["03-contact", `/staff/growth/contacts/${fixture.ids.lena}`, "contact", "lena"],
-  ["04-contact-checkout", `/staff/growth/contacts/${fixture.ids.kai}`, "contact-kai", "kai"],
-  ["05-scope", `/staff/growth/contacts/${fixture.ids.kai}/scope`, "scope"],
-  ["06-pipeline-sales", "/staff/growth/pipeline", "pipeline"],
-  ["07-pipeline-implementation", "/staff/growth/pipeline?view=implementation", "pipeline", "implementation"],
-  ["08-inbox", `/staff/growth/inbox?thread=${ana.id}`, "inbox"],
-  ["09-journeys", "/staff/growth/journeys", "journeys"],
-  ["10-journey", `/staff/growth/journeys/${fixture.ids.journey}`, "journey"],
-  ["11-import-review", `/staff/growth/contacts/import?id=${fixture.ids.importId}`, "import"],
-  ["12-campaigns", "/staff/growth/campaigns", "campaigns"],
-  ["13-revenue", "/staff/growth/revenue", "revenue"],
-  ["14-settings", "/staff/growth/settings", "settings"],
-  ["15-bookings", "/staff/growth/settings/booking", "booking"],
+  ["01-overview", "/sales", "overview"],
+  ["02-contacts", "/sales/contacts", "contacts"],
+  ["03-contact", `/sales/contacts/${fixture.ids.lena}`, "contact", "lena"],
+  ["04-contact-checkout", `/sales/contacts/${fixture.ids.kai}`, "contact-kai", "kai"],
+  ["05-scope", `/sales/contacts/${fixture.ids.kai}/scope`, "scope"],
+  ["06-pipeline-sales", "/sales/pipeline", "pipeline"],
+  ["07-pipeline-implementation", "/sales/pipeline?view=implementation", "pipeline", "implementation"],
+  ["08-inbox", `/sales/inbox?thread=${ana.id}`, "inbox"],
+  ["09-journeys", "/sales/journeys", "journeys"],
+  ["10-journey", `/sales/journeys/${fixture.ids.journey}`, "journey"],
+  ["11-import-review", `/sales/contacts/import?id=${fixture.ids.importId}`, "import"],
+  ["12-campaigns", "/sales/campaigns", "campaigns"],
+  ["13-revenue", "/sales/revenue", "revenue"],
+  ["14-settings", "/sales/settings", "settings"],
+  ["15-bookings", "/sales/settings/booking", "booking"],
+  ["16-booked-calls", "/sales/demos", "demos"],
+  ["17-booked-calls-refused", "/sales/demos", "demos", "refused"],
+  ["18-tracking", "/sales/tracking", "tracking"],
+  ["19-partners", "/sales/partners", "partners"],
+  ["20-search", "/sales/search", "search"],
+  ["21-data-rights", "/sales/data-rights", "data-rights"],
 ];
+const only = process.argv.slice(3);
+const wanted = only.length ? SCREENS.filter(([name]) => only.some((part) => name.includes(part))) : SCREENS;
 const SIZES = [
-  ["desktop", { width: 1440, height: 1000 }, 2],
-  ["phone", { width: 390, height: 844 }, 2],
+  ["desktop", { width: 1440, height: 1000 }, 2, "light"],
+  ["desktop-dark", { width: 1440, height: 1000 }, 2, "dark"],
+  ["phone", { width: 390, height: 844 }, 2, "light"],
 ];
 
 const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {});
 const failures = [];
-for (const [name, address, screen, answers] of SCREENS) {
-  for (const [size, viewport, deviceScaleFactor] of SIZES) {
+async function shoot([name, address, screen, answers]) {
+  for (const [size, viewport, deviceScaleFactor, theme] of SIZES) {
     const context = await browser.newContext({ viewport, deviceScaleFactor });
+    await context.addInitScript((choice) => localStorage.setItem("selestial.theme.v1", choice), theme);
     await context.clock.install({ time: fixture.now });
     const page = await context.newPage();
     const errors = [];
@@ -133,12 +144,87 @@ for (const [name, address, screen, answers] of SCREENS) {
     if (unanswered.length) errors.push(`No fixture answer for: ${unanswered.join(", ")}`);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (wide > 1) errors.push(`${wide}px wider than the screen`);
+    const dark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
+    if (dark !== (theme === "dark")) errors.push(`The ${theme} theme wasn't applied`);
+    if (size !== "phone" && (await page.locator('nav[aria-label="HQ"] [aria-current="page"]').count()) !== 1) errors.push("The sidebar marks no open page");
     await page.screenshot({ path: path.join(shots, `${name}-${size}.png`), fullPage: true });
     if (errors.length) failures.push(`${name} (${size}):\n  ${errors.join("\n  ")}`);
     else console.log(`ok   ${name} (${size})`);
     await context.close();
   }
 }
+/** What the shell does, beyond how it looks: the jump menu, the emergency stop, the phone's drawer, and the Growth role. */
+async function checkShell() {
+  const open = async (address, viewport = { width: 1440, height: 1000 }) => {
+    const context = await browser.newContext({ viewport });
+    await context.clock.install({ time: fixture.now });
+    const page = await context.newPage();
+    await page.goto(`${base}${address}`, { waitUntil: "networkidle" });
+    return page;
+  };
+  const check = async (name, run) => {
+    try {
+      await run();
+      console.log(`ok   ${name}`);
+    } catch (error) {
+      failures.push(`${name}:\n  ${String(error).split("\n")[0]}`);
+    }
+  };
+  const must = (value, words) => {
+    if (!value) throw new Error(words);
+  };
+  await check("⌘K finds a contact and opens it", async () => {
+    const page = await open("/sales?screen=overview");
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Search pages and contacts" }).fill("lena");
+    await page.getByRole("option", { name: /Sparkle & Co Cleaning/ }).click();
+    must(new URL(page.url()).pathname === `/sales/contacts/${fixture.ids.lena}`, `Opened ${page.url()}`);
+    await page.context().close();
+  });
+  await check("⌘K finds a page by what it is about", async () => {
+    const page = await open("/sales?screen=overview");
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox").fill("webhook secret");
+    await page.keyboard.press("Enter");
+    must(new URL(page.url()).pathname === "/sales/settings/booking", `Opened ${page.url()}`);
+    await page.context().close();
+  });
+  await check("stopping every message asks why first, and sends it", async () => {
+    const page = await open("/sales?screen=overview");
+    await page.getByRole("button", { name: "Stop all sending" }).first().click();
+    must((await page.evaluate(() => window.__calls.length)) === 0, "It stopped without asking");
+    await page.getByLabel("Why (shown to everyone)").fill("Wrong link in a text");
+    await page.getByRole("button", { name: "Stop now" }).click();
+    const calls = await page.evaluate(() => window.__calls);
+    must(calls.length === 1 && calls[0].name === "growthSettings:stopAll" && calls[0].args.reason === "Wrong link in a text", JSON.stringify(calls));
+    await page.context().close();
+  });
+  await check("a phone reaches every page through the drawer", async () => {
+    const page = await open("/sales?screen=overview", { width: 390, height: 844 });
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    const drawer = page.getByRole("dialog", { name: "HQ navigation" });
+    await drawer.getByRole("link", { name: "Booked calls" }).waitFor();
+    const links = await drawer.getByRole("link").evaluateAll((all) => all.map((link) => link.getAttribute("href")));
+    for (const href of ["/sales", "/sales/demos", "/sales/inbox", "/sales/revenue", "/sales/settings/booking", "/staff"]) must(links.includes(href), `${href} is missing from the drawer`);
+    await page.context().close();
+  });
+  await check("the Growth role sees its own pages, and no way into the admin console", async () => {
+    const page = await open("/sales?screen=overview&role=growth");
+    const nav = page.getByRole("complementary", { name: "HQ navigation" });
+    for (const shown of ["Booked calls", "Contacts", "Inbox"]) must(await nav.getByRole("link", { name: shown, exact: true }).count(), `${shown} is missing`);
+    for (const hidden of ["Ad tracking", "Revenue", "Partners", "Admin console"]) must(!(await nav.getByRole("link", { name: hidden, exact: true }).count()), `${hidden} is shown`);
+    await page.goto(`${base}/sales/tracking?screen=tracking&role=growth`, { waitUntil: "networkidle" });
+    await page.getByRole("heading", { name: "Only an admin can open this" }).waitFor({ timeout: 5000 });
+    await page.context().close();
+  });
+}
+
+// Three at a time: each screen has a browser context of its own.
+const queue = [...wanted];
+await Promise.all(Array.from({ length: 3 }, async () => {
+  for (let next = queue.shift(); next; next = queue.shift()) await shoot(next);
+}));
+if (!only.length) await checkShell();
 await browser.close();
 server.close();
 if (failures.length) {

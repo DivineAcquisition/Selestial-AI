@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { usePaginatedQuery, useQuery } from "convex/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useOnline } from "@/lib/app/use-online";
 import { whenLabel } from "@/lib/app/format";
 import { workspaceHref } from "@/lib/app/sales-workspace";
-import { agentById, linkTo } from "@/lib/app/navigation-helpers";
+import { linkTo } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -20,11 +20,13 @@ import { Conversation } from "../agent-chat/conversation";
 import { Shown } from "../agent-chat/display";
 import { AgentOrb, ACTIVITY_WORDS } from "../agent-chat/orb";
 import { useAgentChat } from "../agent-chat/panel";
+import { BriefingReturn } from "../agent-operations/layout";
+import { controlsHref } from "../agent-operations/views";
 import { ChatBoundary } from "../chat/boundary";
 import { useCompany } from "../company";
+import { AgentFacts, AgentProfileHeader } from "../agent-profile";
 import { Modal } from "../modal";
 import { useNow } from "../use-now";
-import { FormError, useRun } from "../form";
 import { ViewWorkflows } from "../workflows/view-workflows";
 import { domains } from "./domains";
 import { RecruiterBrief } from "./briefing";
@@ -97,15 +99,8 @@ export default function AgentWorkspace({ agent, children }: { agent: Released; c
     () => false,
   );
   if (params.get("view") === "operations" || (!records && !id && (anchor || [...params.keys()].some((key) => key !== "thread"))))
-    return (
-      <>
-        <Button size="sm" variant="ghost" render={<Link href={root} />}>
-          <ArrowLeft aria-hidden />
-          Back to briefing
-        </Button>
-        {children}
-      </>
-    );
+    // The operations page draws its own "Back to briefing" in its header (agent-operations/layout.tsx).
+    return <BriefingReturn.Provider value={root}>{children}</BriefingReturn.Provider>;
   return (
     <ChatBoundary key={id || (records ? "records" : "brief")}>
       <Desk records={records} agent={agent} id={id} root={root} />
@@ -116,21 +111,16 @@ export default function AgentWorkspace({ agent, children }: { agent: Released; c
 function Desk({ agent, id, root, records }: { records: boolean; agent: Released; id: Thread | null; root: string }) {
   const { companyId, role } = useCompany();
   const online = useOnline();
-  const { register, close, drafts } = useAgentChat();
-  const nav = agentById(agent)!;
+  const { register, close, drafts, rememberThread } = useAgentChat();
   const operations = root + "?view=operations";
-  const playbook = nav.tabs.find((tab) => tab.label === "Playbook");
   const agents = useQuery(api.agentChat.agents, { companyId, agent });
   const info = agents?.find((row) => row.agent === agent);
   const readiness = useQuery(api.agentReadiness.forAgent, role !== "office" && info ? { companyId, agent } : "skip");
   const view = useQuery(api.agentChat.thread, id && info ? { companyId, threadId: id, agent } : "skip");
-  const [modal, setModal] = useState<"history" | "controls" | "application" | null>(null);
+  const [modal, setModal] = useState<"history" | "application" | null>(null);
   const [seed, setSeed] = useState<{ text: string }>();
   const [closed, setClosed] = useState(false);
   const [wide, setWide] = useState(false);
-  const pause = useMutation(api.companies.pauseAgent);
-  const resume = useMutation(api.companies.resumeAgent);
-  const { busy, error, run } = useRun();
   const toggle = useRef<HTMLButtonElement>(null);
   const desk = useRef<HTMLDivElement>(null);
   const [share, setShare] = useSplit();
@@ -146,6 +136,11 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
     [agent, id, root],
   );
   const present = Boolean(info);
+  // The conversation open here is the one "Ask <agent>" reopens from the operations views, so switching views never
+  // starts a new thread or loses the draft.
+  useEffect(() => {
+    if (present) rememberThread(agent, id);
+  }, [rememberThread, agent, id, present]);
   useEffect(() => {
     if (!present) return;
     close();
@@ -224,48 +219,62 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
     toggle.current?.focus();
   };
   const props = { agent, activity: info.activity, composer, ask, create: () => setModal("application"), operations };
+  // The agent's home opens on its profile; a conversation or a record keeps a one-line header so the work has the room.
+  const resting = !id && !records;
+  const state = (
+    <span role="status">
+      <LiveStatus value={status}>
+        <span
+          className={cn(
+            "rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap",
+            status === "Chat available"
+              ? "bg-success/10 text-success-foreground"
+              : info.activity === "working" && online && !paused
+                ? "bg-brand-500/10 text-brand-300"
+                : info.activity === "waiting" && online && !paused
+                  ? "bg-warning/10 text-warning-foreground"
+                  : "bg-muted text-muted-foreground",
+          )}
+        >
+          {status}
+        </span>
+      </LiveStatus>
+    </span>
+  );
+  const controls = (
+    <>
+      <ViewWorkflows agent={agent} variant="ghost" />
+      <Button size="sm" variant="ghost" aria-label="Operations" title="Operations" render={<Link href={operations} />}>
+        <ListChecks aria-hidden />
+        <span className="hidden sm:inline">Operations</span>
+      </Button>
+      <Button size="sm" variant="ghost" aria-label="History" title="History" onClick={() => setModal("history")}>
+        <HistoryIcon aria-hidden />
+        <span className="hidden sm:inline">History</span>
+        {info.unread && <span className="text-xs text-brand-300">New</span>}
+      </Button>
+      <Button size="icon-sm" variant="ghost" aria-label="Agent controls" title="Agent controls" render={<Link href={controlsHref(root)} />}>
+        <Settings2 aria-hidden />
+      </Button>
+    </>
+  );
   return (
     <div className="@container/desk min-w-0">
-      <header className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-        <Link className="flex items-center gap-2 font-semibold tracking-tight text-strong" href={root} aria-label={info.name + " briefing"}>
-          {(id || records) && <ArrowLeft aria-hidden className="size-4" />}
-          <AgentOrb agent={agent} activity={info.activity} size="sm" />
-          {info.name}
-        </Link>
-        <span role="status">
-          <LiveStatus value={status}>
-            <span
-              className={cn(
-                "rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap",
-                status === "Chat available"
-                  ? "bg-success/10 text-success-foreground"
-                  : info.activity === "working" && online && !paused
-                    ? "bg-brand-500/10 text-brand-300"
-                    : info.activity === "waiting" && online && !paused
-                      ? "bg-warning/10 text-warning-foreground"
-                      : "bg-muted text-muted-foreground",
-              )}
-            >
-              {status}
-            </span>
-          </LiveStatus>
-        </span>
-        <div className="ml-auto flex items-center gap-1">
-          <ViewWorkflows agent={agent} variant="ghost" />
-          <Button size="sm" variant="ghost" aria-label="Operations" title="Operations" render={<Link href={operations} />}>
-            <ListChecks aria-hidden />
-            <span className="hidden sm:inline">Operations</span>
-          </Button>
-          <Button size="sm" variant="ghost" aria-label="History" title="History" onClick={() => setModal("history")}>
-            <HistoryIcon aria-hidden />
-            <span className="hidden sm:inline">History</span>
-            {info.unread && <span className="text-xs text-brand-300">New</span>}
-          </Button>
-          <Button size="icon-sm" variant="ghost" aria-label="Agent controls" title="Agent controls" onClick={() => setModal("controls")}>
-            <Settings2 aria-hidden />
-          </Button>
-        </div>
-      </header>
+      {resting ? (
+        <AgentProfileHeader agent={agent} title={info.name} heading="p" lead={info.responsibility} status={state} actions={controls}>
+          <AgentFacts agent={agent} />
+        </AgentProfileHeader>
+      ) : (
+        <header className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+          <Link className="flex items-center gap-2 font-semibold tracking-tight text-strong" href={root} aria-label={info.name + " briefing"}>
+            {(id || records) && <ArrowLeft aria-hidden className="size-4" />}
+            <AgentOrb agent={agent} activity={info.activity} size="sm" />
+            {info.name}
+          </Link>
+          {state}
+          <div className="ml-auto flex items-center gap-1">{controls}</div>
+        </header>
+      )}
       {!online && (
         <p role="status" className="p-2 text-sm">
           Offline. Your draft is here. Reconnect to send.
@@ -274,12 +283,12 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
       {info.why || (readiness && readiness.status !== "ready") ? (
         <p role="status" className="mt-2 rounded-lg bg-warning/10 p-3 text-sm">
           {info.why || readiness?.headline}{" "}
-          <Link className="underline" href={operations}>
+          <Link className="underline" href={controlsHref(root)}>
             Review controls
           </Link>
         </p>
       ) : null}
-      {!id && !records ? (
+      {resting ? (
         Domain ? (
           <Domain {...props} preview={false} />
         ) : (
@@ -356,36 +365,13 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
       <Modal
         open={modal !== null}
         onClose={() => setModal(null)}
-        title={modal === "history" ? "Conversation history" : modal === "application" ? "Create application" : "Agent controls"}
+        title={modal === "history" ? "Conversation history" : "Create application"}
       >
         {modal === "history" && <History agent={agent} feedId={info.feedId} root={root} close={() => setModal(null)} />}
         {modal === "application" && (
           <Suspense fallback={<Skeleton className="h-20" />}>
             <ChooseApplication onStart={ask} />
           </Suspense>
-        )}
-        {modal === "controls" && (
-          <div className="grid gap-2">
-            {playbook && (
-              <Button variant="outline" render={<Link href={playbook.path} />}>
-                Playbook
-              </Button>
-            )}
-            {agent === "recruiter" && role !== "office" && (
-              <Button variant="outline" render={<Link href={root + "/setup"} />}>
-                Guided setup
-              </Button>
-            )}
-            <Button variant="outline" render={<Link href={operations} />}>
-              Activity, performance and setup
-            </Button>
-            {role === "owner" && readiness && (
-              <Button loading={busy} variant="outline" onClick={() => void run(() => (paused ? resume : pause)({ companyId, agent }))}>
-                {paused ? "Resume" : "Pause"} {info.name}
-              </Button>
-            )}
-            <FormError message={error} />
-          </div>
         )}
       </Modal>
     </div>

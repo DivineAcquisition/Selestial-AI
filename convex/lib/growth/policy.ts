@@ -149,7 +149,8 @@ export const DEFAULT_SETTINGS = {
   automation: "dry_run" as const,
   aiReplies: true,
   escalation: { pricing: true, contract: true, unsupported: true, migration: true, dates: true, complaints: true },
-  ghl: "sync" as const,
+  // GoHighLevel stopped being Selestial's own CRM on December 24, 2026: nothing is sent to it unless staff turn the sync back on.
+  ghl: "retired" as const,
 };
 
 export function normalEmail(value: string | null | undefined): string | null {

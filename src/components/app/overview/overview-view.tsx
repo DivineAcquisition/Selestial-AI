@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/app/agentic/empty";
 import { ActivityFeed } from "@/components/app/overview/activity-feed";
 import { Briefing } from "@/components/app/overview/briefing";
 import { AgentActivity, HomeHeader } from "@/components/app/overview/live-team";
+import { DecisionResults, type DecisionResult } from "@/components/app/approvals/decision-result";
 import { DecisionCard, NoDecisions } from "@/components/app/overview/decision-card";
 import { IndicatorRow, type Indicators } from "@/components/app/overview/indicators";
 import { ScheduleTable, type ScheduleView, ViewSwitch } from "@/components/app/overview/schedule-table";
@@ -75,6 +76,8 @@ export function OverviewView({
   onSkip,
   approving,
   approveError,
+  results = [],
+  onDismissResult,
   checklist,
   attention,
   objectives,
@@ -93,8 +96,11 @@ export function OverviewView({
   onLink: (link: RecordLink) => void;
   onApprove: (decision: Decision) => void;
   onSkip?: (decision: Decision, picked: PickedReason) => Promise<unknown>;
-  approving?: string | null;
+  approving?: ReadonlySet<string>;
   approveError?: { id: string; message: string } | null;
+  /** What came of the decisions just made here (approvals/decision-result.tsx). */
+  results?: DecisionResult[];
+  onDismissResult?: (id: string) => void;
   /** The Owner's setup and first results (components/app/setup/checklist.tsx): under problems, above the day. */
   setup?: React.ReactNode;
   /** Shown under the briefing: for an Owner fresh from setup, what is left (components/app/setup/checklist.tsx). */
@@ -159,6 +165,7 @@ export function OverviewView({
               count={decisions?.length}
               action={decisions && decisions.length > MAX_DECISIONS ? <NavLink to="approvals">See all {decisions.length}</NavLink> : decisions?.length ? <NavLink to="approvals">Approvals</NavLink> : null}
             />
+            <DecisionResults results={results} shown={new Set((decisions ?? []).slice(0, MAX_DECISIONS).map((decision) => decision.ref.id as string))} onDismiss={(id) => onDismissResult?.(id)} />
             {decisions === undefined ? (
               <Skeleton className="h-32 rounded-2xl" />
             ) : decisions.length === 0 ? (
@@ -174,7 +181,7 @@ export function OverviewView({
                     decision={decision}
                     now={now}
                     timezone={timezone}
-                    busy={approving === decision.ref.id}
+                    busy={approving?.has(decision.ref.id)}
                     error={approveError?.id === decision.ref.id ? approveError.message : null}
                     onApprove={onApprove}
                     onSkip={onSkip}
