@@ -1,0 +1,217 @@
+WEBVTT
+
+00:00.700 --> 00:04.084
+Can I move my schedule over, without losing customers,
+
+00:04.084 --> 00:05.582
+or booking them twice?
+
+00:05.782 --> 00:08.087
+Yes, if you check each step on the way in.
+
+00:08.087 --> 00:10.183
+Let's bring in a small one together.
+
+00:11.213 --> 00:14.241
+If you're just starting, or only have a few clients,
+
+00:14.241 --> 00:16.919
+you don't need a file. In Clients, choose Add,
+
+00:16.919 --> 00:18.553
+then Add a client by hand.
+
+00:18.753 --> 00:21.994
+Their name. A way to reach them. And the address you clean.
+
+00:26.721 --> 00:29.669
+That's Priya, with one property, and nothing booked yet.
+
+00:29.669 --> 00:32.105
+Remember this client. They'll turn up again.
+
+00:32.985 --> 00:36.680
+For everyone else, open Settings, then Import and Migration.
+
+00:36.880 --> 00:41.206
+Choose the software you use today, and you'll see how to export from it.
+
+00:41.206 --> 00:45.471
+We keep ours in a spreadsheet, so we'll choose Other software or CSV.
+
+00:46.351 --> 00:48.870
+We've exported three files. Our customers,
+
+00:48.870 --> 00:51.450
+our upcoming visits, and our past visits.
+
+00:51.650 --> 00:54.233
+Selestial says what it thinks each one holds,
+
+00:54.233 --> 00:57.452
+and why. Check all three, and change any it got wrong.
+
+00:57.652 --> 01:01.447
+The last two matter most. Upcoming bookings go on your schedule.
+
+01:01.447 --> 01:03.167
+Service history never does.
+
+01:06.641 --> 01:08.893
+Now check how your columns were read.
+
+01:08.893 --> 01:12.181
+Beside each field are the first values from your file.
+
+01:12.181 --> 01:15.345
+If you see names beside Customer name, it's right.
+
+01:15.545 --> 01:18.150
+If your file has a customer ID, keep it.
+
+01:18.150 --> 01:20.950
+It tells apart two rows with the same name,
+
+01:20.950 --> 01:23.675
+and recognizes them if you import again.
+
+01:23.875 --> 01:27.076
+Confirm each file. Then say how your dates are written,
+
+01:27.076 --> 01:31.382
+and confirm your time zone. A visit on the fifth of January shouldn't land
+
+01:31.382 --> 01:32.666
+on the first of May.
+
+01:33.546 --> 01:35.958
+Here's the step that prevents surprises.
+
+01:35.958 --> 01:38.249
+Six records are ready. Two need you.
+
+01:38.449 --> 01:40.904
+This dental office is in the file twice,
+
+01:40.904 --> 01:44.343
+at two addresses. That's one client with two properties,
+
+01:44.343 --> 01:45.752
+so choose Group them.
+
+01:46.632 --> 01:50.024
+And here's Priya again, marked as a possible duplicate.
+
+01:50.224 --> 01:52.657
+Same email, same phone, same address.
+
+01:52.657 --> 01:55.024
+This is the client we added by hand.
+
+01:55.024 --> 01:57.708
+So choose Same customer, keep it as is.
+
+01:57.908 --> 01:59.880
+Nothing is merged until you choose.
+
+01:59.880 --> 02:02.133
+If two people only share a phone number,
+
+02:02.133 --> 02:03.323
+keep them separate.
+
+02:04.353 --> 02:06.378
+Before you import, know three words.
+
+02:06.578 --> 02:09.473
+Past visits come in as history. You can read them,
+
+02:09.473 --> 02:11.041
+and nothing else happens.
+
+02:11.241 --> 02:14.395
+Upcoming visits come in on hold. They're on your schedule,
+
+02:14.395 --> 02:16.798
+but Dispatch doesn't offer them to anyone.
+
+02:16.998 --> 02:20.217
+And when you release them, Dispatch starts finding cleaners.
+
+02:21.247 --> 02:23.708
+Continue to import, and read this part.
+
+02:23.708 --> 02:26.421
+Nobody is messaged, and nothing is charged,
+
+02:26.421 --> 02:28.434
+because a record was imported.
+
+02:28.634 --> 02:30.070
+Now start the import.
+
+02:32.014 --> 02:34.139
+Seven records created. One matched,
+
+02:34.139 --> 02:35.594
+and that one is Priya.
+
+02:37.117 --> 02:39.490
+First, the count. Four customer rows:
+
+02:39.490 --> 02:44.037
+three created, one matched. Every row in your files is accounted for.
+
+02:44.237 --> 02:46.525
+Further down is the Activation review.
+
+02:46.525 --> 02:48.512
+This is where held visits wait.
+
+02:48.712 --> 02:52.120
+Turn on is what releases them. It tells you what's missing,
+
+02:52.120 --> 02:55.822
+too. No cleaner is active yet. So we'll leave it off, for now.
+
+02:56.702 --> 02:59.294
+Now trace one customer, all the way through.
+
+02:59.294 --> 03:01.005
+Go back up, and open Priya.
+
+03:01.205 --> 03:04.151
+One Priya. One address. And one next visit:
+
+03:04.151 --> 03:06.464
+Tuesday, January fifth, at nine.
+
+03:06.664 --> 03:08.855
+Under Services, that visit is booked,
+
+03:08.855 --> 03:12.347
+with no cleaner yet. And below it, the clean from December,
+
+03:12.347 --> 03:14.539
+from your old system, to read only.
+
+03:15.419 --> 03:17.657
+Check the dental office the same way.
+
+03:17.657 --> 03:19.651
+One client, and both addresses.
+
+03:20.689 --> 03:23.172
+Your turn. Pick one customer you know well.
+
+03:23.372 --> 03:25.481
+Check they're there once, at the right address,
+
+03:25.481 --> 03:26.767
+with the right next visit.
+
+03:26.967 --> 03:30.213
+If one of those is wrong, fix it before you release anything.
+
+03:30.413 --> 03:32.965
+Next, let's get a cleaner ready for that visit.
