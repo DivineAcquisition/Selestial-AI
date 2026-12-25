@@ -41,6 +41,10 @@ export const requestValidator = v.union(
     deadline: deadlineValidator,
     allowDiscounts: v.optional(v.boolean()),
     team: v.optional(v.boolean()),
+    area: v.optional(v.string()),
+    zips: v.optional(v.array(v.string())),
+    focus: v.optional(v.array(v.union(v.literal("open_quotes"), v.literal("former_customers")))),
+    adCeilingCents: v.optional(v.number()),
     request: v.optional(v.string()),
   }),
   v.object({
@@ -82,6 +86,14 @@ export const requestValidator = v.union(
     deadline: deadlineValidator,
     request: v.optional(v.string()),
   }),
+  v.object({
+    kind: v.literal("research.assessment"),
+    topic: v.string(),
+    location: v.string(),
+    questions: v.optional(v.array(v.string())),
+    deadline: deadlineValidator,
+    request: v.optional(v.string()),
+  })
 );
 
 export const changeValidator = v.object({
@@ -92,6 +104,8 @@ export const changeValidator = v.object({
   leadHours: v.optional(v.number()),
   /** Sales: whether discounts inside the company's rules are allowed. "Keep the goal but drop discounts". */
   allowDiscounts: v.optional(v.boolean()),
+  /** Sales team plans: the most Marketing may plan in ads, in whole cents. Planning only: spend needs its own authorization. */
+  adCeilingCents: v.optional(v.number()),
   /** Retention: the largest discount a return offer may carry, in percent. */
   discountCeiling: v.optional(v.number()),
   /** Care: business minutes to a first reply. */

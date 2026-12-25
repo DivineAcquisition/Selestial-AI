@@ -11,6 +11,7 @@ import { activeSuppressions, blockingSuppression, currentPermission } from "../c
 import { normalAddress, recipientRecord, recipientsAt } from "../compliance/recipients";
 import { CATEGORIES, CHANNELS, type Category, type Channel, type Origin, type Recipient, type ReplyKind } from "../compliance/schema";
 import { localParts } from "../availability";
+import { concernWords, openConcernsFor } from "../retention/concerns";
 import { planEnded } from "../billing/access";
 import { AGENT_PROFILES } from "../departments";
 import { covers } from "../texting/plan";
@@ -26,7 +27,7 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const WEEK = 7 * DAY;
 
-export const POLICY_CODES = ["company_suspended", "messaging_paused", "agent_paused", "sender_not_ready", "no_address", "not_registered", "suppressed", "no_permission", "quiet_hours", "frequency", "conversation_owned", "no_plan", "too_late"] as const;
+export const POLICY_CODES = ["company_suspended", "messaging_paused", "agent_paused", "sender_not_ready", "no_address", "not_registered", "suppressed", "no_permission", "quiet_hours", "frequency", "conversation_owned", "no_plan", "too_late", "open_case", "agent_overlap"] as const;
 export type PolicyCode = (typeof POLICY_CODES)[number];
 
 /** The general words for each code. An answer carries more exact words for the case at hand. */
@@ -44,6 +45,8 @@ export const POLICY_WORDS: Record<PolicyCode, string> = {
   frequency: "This person has had as many of these messages this week as the company allows.",
   too_late: "It waited too long to still be true, so it was not sent.",
   conversation_owned: "A person has this conversation, so agents don't answer in it.",
+  open_case: "This customer has an unresolved service issue, so promotional messages wait until it's resolved. It is checked again daily.",
+  agent_overlap: "Another agent sent this person a promotional message recently, so this one waits.",
 };
 
 export type PolicyInput = {
@@ -262,6 +265,18 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
     }
   }
 
+  // One customer, one conversation at a time across agents (agent autonomy, workstream 7). An agent's promotion waits
+  // while the customer has an unresolved complaint or recovery case, and while another agent's promotion is recent.
+  if (input.category === "marketing" && input.agent) {
+    if (input.recipient?.kind === "customer") {
+      const customerId = ctx.db.normalizeId("customers", input.recipient.id);
+      const concerns = customerId ? await openConcernsFor(ctx, input.companyId, customerId) : null;
+      if (concerns && concerns.count > 0) return no("open_case", `${concernWords(concerns)} It is checked again daily.`, input.now + DAY);
+    }
+    const other = await recentPromotionByAnother(ctx, input.companyId, input.channel, address, input.agent, input.now, input.messageId);
+    if (other) return no("agent_overlap", `${AGENT_PROFILES[other.agent].name} sent this person a promotional message ${Math.max(1, Math.round((input.now - other.at) / (60 * MINUTE)))} hours ago. This one can go after ${clock(other.at + OVERLAP_MS, company.timezone)}.`, other.at + OVERLAP_MS);
+  }
+
   if (input.category === "marketing" || input.category === "recruiting") {
     const limit = input.category === "marketing" ? profile.messaging.frequency.marketingPerWeek : profile.messaging.frequency.recruitingPerWeek;
     const sent = await countThisWeek(ctx, input.companyId, input.channel, address, input.category, input.now, input.messageId);
@@ -297,6 +312,24 @@ async function permissionAnswer(ctx: Ctx, input: PolicyInput, address: string): 
     if (input.channel === "sms" && input.category === "marketing" && !row.disclosureId && !row.disclosureText) {
       return no("no_permission", "Marketing texts need the exact wording the person agreed to, and none is recorded.");
     }
+  }
+  return null;
+}
+
+/** How long one agent's promotion holds another agent's to the same person. */
+export const OVERLAP_MS = 48 * 60 * MINUTE;
+
+/** The most recent promotional message another agent sent this address inside the overlap window, if any. */
+async function recentPromotionByAnother(ctx: Ctx, companyId: Id<"companies">, channel: Channel, address: string, agent: Agent, now: number, except?: Id<"messages">): Promise<{ agent: Agent; at: number } | null> {
+  const rows = await ctx.db
+    .query("sendIntents")
+    .withIndex("by_company_address_category_at", (q) => q.eq("companyId", companyId).eq("channel", channel).eq("address", address).eq("category", "marketing").gt("at", now - OVERLAP_MS))
+    .order("desc")
+    .take(20);
+  for (const row of rows) {
+    if (row.messageId === except || !row.agent || row.agent === agent) continue;
+    const message = await ctx.db.get(row.messageId);
+    if (message && COUNTED.includes(message.status)) return { agent: row.agent, at: row.at };
   }
   return null;
 }

@@ -15,6 +15,7 @@ import { useDetail } from "@/components/app/detail-panel";
 import { messageOf } from "@/components/app/form";
 import { AgentsWorking } from "@/components/app/activation/home";
 import { OverviewView } from "@/components/app/overview/overview-view";
+import { RightNow } from "@/components/app/overview/right-now";
 import { SituationCards } from "@/components/app/overview/situation-cards";
 import { ReferInvitation } from "@/components/app/referrals/invitation";
 import { RecruiterHomeCard } from "@/components/app/recruiter/home-card";
@@ -111,6 +112,7 @@ export function OverviewScreen() {
       connected={isWebSocketConnected}
       agentsWorking={
         <Suspense fallback={null}>
+          {canManage(role) ? <RightNow /> : null}
           <AgentsWorking />
         </Suspense>
       }

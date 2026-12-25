@@ -9,11 +9,16 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { presenterEnvironment } from "../presenter/identity";
+
+/** On the presenter demo, replies come back on a fictional domain no mail reaches; the demo's scenarios deliver them. */
+export const DEMO_REPLY_DOMAIN = "reply.juniper-demo.example";
 
 const LOCAL = /^r-([0-9a-f]{32})$/;
 
 /** The receiving domain, or null when replies by email are not set up on this deployment. */
 export function replyDomain(): string | null {
+  if (presenterEnvironment().state === "demo") return DEMO_REPLY_DOMAIN;
   const value = process.env.SALES_REPLY_DOMAIN?.trim().toLowerCase();
   return value && /^([a-z0-9-]+\.)+[a-z]{2,}$/.test(value) ? value : null;
 }

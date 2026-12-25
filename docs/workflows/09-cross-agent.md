@@ -16,7 +16,7 @@ The second covers two moments:
 
 A feedback request that is out is not a concern.
 
-`openConcernsFor` in `convex/lib/retention/cases.ts` reads both. It is checked at three points:
+`openConcernsFor` in `convex/lib/retention/concerns.ts` reads both. It is checked at three points:
 
 | When | Where | What happens with a concern open |
 | --- | --- | --- |

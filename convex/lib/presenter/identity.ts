@@ -264,8 +264,15 @@ if (!inNextServer()) installFirewall();
  * always moves the same way and no model provider is ever called. Elsewhere the switch is read as it was.
  */
 export function modelChoice(name: string): string | undefined {
-  if (blocksExternal()) return "mock";
-  // The sandbox uses prepared responses too until live AI is switched on there (docs/environments/04-live-ai.md).
-  if (sandboxEnvironment().state === "sandbox" && !liveAiSwitch()) return "mock";
-  return process.env[name];
+  return preparedResponsesOnly() ? "mock" : process.env[name];
+}
+
+/**
+ * Whether this backend answers only with prepared responses: the presenter demo (and an unsafe one), and the sandbox
+ * until live AI is switched on there (docs/environments/04-live-ai.md). The agent runtime follows it too
+ * (agents/runtime/providers/index.ts), so an objective's agent run on the demo never needs a model key.
+ */
+export function preparedResponsesOnly(): boolean {
+  if (blocksExternal()) return true;
+  return sandboxEnvironment().state === "sandbox" && !liveAiSwitch();
 }

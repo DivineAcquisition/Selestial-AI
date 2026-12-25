@@ -76,18 +76,32 @@ const STATUSES = ["active", "paused", "ended", "pending"] as const;
 /** Plans read at most, per status; a company with more is read in part and the objective says so. */
 export const READ_CAP = 2000;
 
-/** Every plan's monthly value today. `partial` when the company has more plans than one read covers. */
-export async function recurringValues(ctx: Ctx, company: Doc<"companies">, now: number): Promise<{ values: PlanValue[]; total: number; partial: boolean }> {
+/**
+ * Every plan's monthly value today. `partial` when the company has more plans than one read covers. With `zips`, only
+ * plans whose property is in those ZIP codes count (an objective for one area, the Owner's confirmed list).
+ */
+export async function recurringValues(ctx: Ctx, company: Doc<"companies">, now: number, zips?: readonly string[]): Promise<{ values: PlanValue[]; total: number; partial: boolean }> {
   const date = todayIn(company.timezone, now);
   const values: PlanValue[] = [];
   let partial = false;
+  const area = zips?.length ? new Set(zips) : null;
+  const inArea = new Map<string, boolean>();
+  const counts = async (plan: Doc<"recurringPlans">): Promise<boolean> => {
+    if (!area) return true;
+    const key = plan.propertyId as string;
+    if (!inArea.has(key)) {
+      const property = await ctx.db.get(plan.propertyId);
+      inArea.set(key, Boolean(property && property.companyId === company._id && area.has(property.address.postalCode.trim().slice(0, 5))));
+    }
+    return inArea.get(key)!;
+  };
   for (const status of STATUSES) {
     const plans = await ctx.db
       .query("recurringPlans")
       .withIndex("by_company_status", (q) => q.eq("companyId", company._id).eq("status", status))
       .take(READ_CAP + 1);
     if (plans.length > READ_CAP) partial = true;
-    for (const plan of plans.slice(0, READ_CAP)) values.push(await planValue(ctx, plan, date));
+    for (const plan of plans.slice(0, READ_CAP)) if (await counts(plan)) values.push(await planValue(ctx, plan, date));
   }
   return { values, total: values.reduce((sum, row) => sum + row.cents, 0), partial };
 }
