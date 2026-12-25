@@ -9,7 +9,7 @@
  * approves anything itself. Approving creative in a campaign never authorizes spend.
  */
 import type { Id } from "../../_generated/dataModel";
-import { authorityFor } from "../authority";
+import { authorityFor, pausedWords } from "../authority";
 import type { Actor } from "../events";
 import { rank } from "../permissionCatalog";
 import { pricing } from "../billing/access";
@@ -35,6 +35,7 @@ const oneOf = <T extends string>(values: readonly T[], value: unknown): T | unde
 
 async function agentMay(ctx: ToolCtx, action: string): Promise<Outcome | null> {
   const authority = await authorityFor(ctx, ctx.company._id, action);
+  if (authority.kind === "paused" && authority.by) return refused(`${pausedWords("Marketing", authority.by)} ${authority.by === "run" ? "Ask Marketing in its own chat, or edit" : "You can still edit"} campaigns yourself.`);
   if (authority.kind === "paused") return refused("Marketing is paused, so it cannot do this now. You can still edit campaigns yourself.");
   if (authority.kind === "unavailable") return refused(authority.why);
   if (authority.kind !== "level" || authority.level === "off") return refused("Marketing is not allowed to do this (the permission is off in Agent permissions).");

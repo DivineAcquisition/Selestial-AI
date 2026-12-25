@@ -17,7 +17,7 @@ import { memberMayUse, outsideAreaWords, type Area } from "../areas";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { checkedNeed, openNeed } from "../../hiringNeeds";
-import { authorityFor } from "../authority";
+import { authorityFor, pausedWords } from "../authority";
 import { agentVerdict } from "../billing/access";
 import { AGENT_PROFILES } from "../departments";
 import { runTool as dispatchTool, type ToolInput as DispatchInput, type ToolName as DispatchToolName } from "../dispatch/tools";
@@ -526,6 +526,7 @@ const TOOLS: ChatTool[] = [
       const crew = await accepted(ctx, job);
       const action = await currentCoverAction(ctx, job, crew.assignments);
       const authority = await authorityFor(ctx, ctx.company._id, action);
+      if (authority.kind === "paused" && authority.by) return refused(`${pausedWords("Dispatch", authority.by)} ${authority.by === "run" ? "Ask Dispatch in its own chat, or offer" : "You can offer"} the visit yourself on the Dispatch Board.`);
       if (authority.kind !== "level" || authority.level === "off") return refused(`Dispatch is not allowed to do this right now (${authority.kind === "paused" ? "Dispatch is paused" : "the permission is off"}).`);
       const effect = authority.level === "propose" ? "Dispatch puts an approval in the Approvals queue. Nothing is sent to the cleaner until an Owner or Manager approves it there." : `Dispatch texts the offer to ${cleaner.name} now, because its permission for this is ${authority.level.replace(/_/g, " ")}.`;
       return {
@@ -587,6 +588,7 @@ const TOOLS: ChatTool[] = [
       const prepared = await recruiterTool(ctx, ctx.company, "prepare_invitation", { applicationId: application._id });
       if (prepared.outcome === "refused") return refused(String(prepared.result.why));
       const authority = await authorityFor(ctx, ctx.company._id, "recruiter.send_invitation");
+      if (authority.kind === "paused" && authority.by) return refused(`${pausedWords("Recruiter", authority.by)} ${authority.by === "run" ? "Ask Recruiter in its own chat, or send" : "You can send"} the link yourself from the applicant's page.`);
       if (authority.kind !== "level" || authority.level === "off") return refused("Recruiter is not allowed to invite applicants right now.");
       const blocked = prepared.result.blockedBy as string | null;
       return {

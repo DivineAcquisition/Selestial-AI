@@ -11,7 +11,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
-import { authorityFor } from "../authority";
+import { authorityFor, pausedLabel } from "../authority";
 import type { Actor } from "../events";
 import { assignmentMessages, queueMessage } from "../messaging/outbox";
 import { openTask, liveTaskByKey, setTaskState } from "../taskState";
@@ -26,7 +26,7 @@ import { money } from "./pay";
 import { dispatchPolicy } from "./policy";
 import { dispatchSettings } from "./settings";
 import { confirmedSms } from "./sms";
-import { candidatesFor, coverJob, coverKey, currentCoverAction, ensureCoverTask, jobApprovals, RUN_BACKUP, whenWords } from "./workflow";
+import { candidatesFor, coverJob, coverKey, currentCoverAction, ensureCoverTask, jobApprovals, RUN_BACKUP, whenWords, issueKey } from "./workflow";
 
 export const TOOL_NAMES = [
   "inspect_job",
@@ -73,7 +73,7 @@ async function assignmentOf(ctx: MutationCtx, company: Doc<"companies">, input: 
 /** "dispatch.x at execute", or why not. A paused or switched-off action is never "allowed". */
 async function allowed(ctx: MutationCtx, company: Doc<"companies">, action: string) {
   const authority = await authorityFor(ctx, company._id, action);
-  if (authority.kind === "paused") return { ok: false as const, label: `${action}: Dispatch is paused`, level: null };
+  if (authority.kind === "paused") return { ok: false as const, label: `${action}: ${pausedLabel("Dispatch", authority.by)}`, level: null };
   if (authority.kind !== "level" || authority.level === "off") return { ok: false as const, label: `${action}: not allowed`, level: null };
   return { ok: true as const, label: `${action} at ${authority.level}`, level: authority.level };
 }
@@ -274,7 +274,7 @@ export async function runTool(ctx: MutationCtx, company: Doc<"companies">, tool:
       if (!job) return refused("none", "No such job in this company.");
       if (!issue || issue.length < 3) return refused("none", "Say what the issue is.");
       // Escalating is always allowed, paused or not: telling the owner is never an autonomous action on the outside world.
-      const key = `dispatch.issue:${job._id}`;
+      const key = issueKey(job._id);
       let task = await liveTaskByKey(ctx, company._id, key);
       if (!task) {
         const taskId = await openTask(ctx, { companyId: company._id, agent: "dispatch", title: `Issue on the visit on ${whenWords(job.startsAt, company.timezone)}`, nextAction: "Decide what to do", dueAt: Math.max(job.startsAt, Date.now() + 60 * MINUTE), completionCondition: "A person decided what to do about the issue", about: { table: "jobs", id: job._id }, key, actor: DISPATCH });

@@ -65,13 +65,31 @@ returns to "only once switched on"; the test setup sets it). The daily sweeps re
 
 The runtime takes over only the catalog actions its own tools carry out (`RUNTIME_ACTIONS`, kept equal to the tools
 by `agents/noLimits.test.ts`). For those, `authorityFor` reports the agent as **paused** to every mutation that is not
-the runtime's own, so the older automatic paths take no action and nothing is handled twice. Every other action (a
+the runtime's own (`by: "run"`; an emergency stop says `by: "stop"`), so the older automatic paths take no action and
+nothing is handled twice. `pausedWords` gives the reason to show: only an agent someone paused is called paused. Every other action (a
 cleaner's visit reminder, an onboarding reminder, a feedback request, a detector) stays with its workflow.
 
 And only while the runtime can work (`whoWorks`): the agent isn't switched off, `mayRun` passes (plan, billing,
 credits) and today's spend is under the company's $20. Otherwise the workflow does the work as before, and no event
 run is opened. The kill switches stop both. The runtime's calls carry their run on the context and are not affected;
 queries are not affected either, so pages show levels as before.
+
+### What the older checks finish (`runtime/unfinished.ts`)
+
+A run looks at a record once. One that fails is tried again (`runtime/recover.ts`). When it ends without the work done (it
+stopped at a limit, the cleaner it asked said no), no event wakes the agent for that record again. So two kinds of work go back to the older check once no run is
+on the record, at the company's own level (`authorityFor(..., UNFINISHED)`):
+
+- **A visit without a cleaner** (`lib/dispatch/workflow.ts` `coverJob`): as soon as Dispatch's run on it ends, and at every
+  fifteen-minute check. Not while the run waits for an approval, or a problem Dispatch raised with the visit is open. A
+  person's answer to the run's own suggestion counts as it does for the check's (`afterRunOffer`): a cleaner they turned
+  down is not asked, and a visit they took over, or let lapse, is theirs until they hand it back.
+- **A reminder to an applicant with an unfinished form** (`lib/recruiter/act.ts` `mayFinishReminder`): where the Owner
+  switched reminders on, when it is due. One more than two days overdue stays prepared for a person, and the next counts
+  from when the last really went.
+
+Both keep to the agent's daily send cap and count toward it. The runtime's other actions are not picked up: Recruiter's
+application links and replies, and the other agents' actions, end with the run.
 
 ## Tools per agent (`convex/agents/tools/`)
 

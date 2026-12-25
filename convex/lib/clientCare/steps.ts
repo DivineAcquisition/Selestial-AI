@@ -13,7 +13,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
-import { authorityFor } from "../authority";
+import { authorityFor, pausedWords } from "../authority";
 import { reportAction } from "../controls/report";
 import { commitMove, planMove } from "../dispatch/reschedule";
 import { recordEvent, type Actor } from "../events";
@@ -140,7 +140,7 @@ export async function routeStep(ctx: MutationCtx, company: Doc<"companies">, req
   if (authority.kind === "person_only") return toPerson("This always needs a person.");
   if (authority.kind === "unknown") return toPerson("This isn't an action Care can take.");
   if (authority.kind === "unavailable") return toPerson(authority.why);
-  if (authority.kind === "paused") return { status: "blocked", detail: "Care is paused." };
+  if (authority.kind === "paused") return { status: "blocked", detail: authority.by ? pausedWords("Care", authority.by) : "Care is paused." };
   if (authority.level === "off") return toPerson(`Care is set to Off for "${label}", so a person handles it.`);
   if (authority.level === "propose") return askFirst(ctx, company, request, step, authority.expired === true);
   return carryOut(ctx, company, step._id, CARE, `${step.permission}: ${authority.level === "execute" ? "Act automatically" : "Act and notify me"}`, authority.level);

@@ -118,7 +118,7 @@ describe("agent runtime: triggers and owner controls", () => {
         });
       expect(await read(false)).toMatchObject({ kind: "level" });
       await s.as.mutation(api.agentRuntime.setAgent, { companyId: s.companyId, agent: "recruiter", enabled: true });
-      expect(await read(false)).toEqual({ kind: "paused" });
+      expect(await read(false)).toEqual({ kind: "paused", by: "run" });
       expect(await read(true)).toMatchObject({ kind: "level" });
       // Other agents are untouched.
       expect(await s.t.run((ctx) => authorityFor(ctx as unknown as MutationCtx, s.companyId, "sales.follow_up"))).toMatchObject({ kind: "level" });

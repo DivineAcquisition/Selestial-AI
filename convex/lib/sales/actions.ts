@@ -289,8 +289,15 @@ export async function routeAction(ctx: MutationCtx, company: Doc<"companies">, o
   }
   const authority = await actionAuthority(ctx, company, action);
   if (authority.kind === "paused") {
-    await ctx.db.patch(action._id, { result: "Sales is paused, so this was prepared and not sent. It can go when Sales is resumed, or you can send it yourself.", updatedAt: now });
-    await setNext(ctx, opportunity, { what: `Sales is paused. A ${ACTION_WORDS[action.kind].toLowerCase()} for ${name} is prepared and waiting.`, by: "owner", dueAt: now + DAY });
+    const kind = ACTION_WORDS[action.kind].toLowerCase();
+    const { result, what } =
+      authority.by === "run"
+        ? { result: "Sales does this in its own work now, so this was prepared and not sent. You can send it yourself.", what: `Check that Sales answered ${name}. A ${kind} is also prepared if you'd rather send it yourself.` }
+        : authority.by === "stop"
+          ? { result: "All agents are stopped, so this was prepared and not sent. It can go when they are resumed, or you can send it yourself.", what: `All agents are stopped. A ${kind} for ${name} is prepared and waiting.` }
+          : { result: "Sales is paused, so this was prepared and not sent. It can go when Sales is resumed, or you can send it yourself.", what: `Sales is paused. A ${kind} for ${name} is prepared and waiting.` };
+    await ctx.db.patch(action._id, { result, updatedAt: now });
+    await setNext(ctx, opportunity, { what, by: "owner", dueAt: now + DAY });
     return "held";
   }
   if (authority.kind !== "level" || authority.level === "off") {

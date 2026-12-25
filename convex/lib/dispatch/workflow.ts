@@ -11,8 +11,9 @@
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { countSends, runsAbout, sendsLeft, workingOn } from "../../agents/runtime/unfinished";
 import { requestApproval } from "../approvalQueue";
-import { authorityFor } from "../authority";
+import { authorityFor, UNFINISHED } from "../authority";
 import { agentMayAct, planEnded } from "../billing/access";
 import { recordEvent, type Actor } from "../events";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
@@ -152,6 +153,22 @@ export async function currentCoverAction(ctx: QueryCtx | MutationCtx, job: Doc<"
   const company = await ctx.db.get(job.companyId);
   const requests = await jobCoverageRequests(ctx, job);
   return coverAction(assignments, (company ? coverNow(company, job, requests) : requests.filter(isOpenRequest)).length > 0);
+}
+
+/** Dispatch's escalation of a visit's problem to a person (lib/dispatch/tools.ts escalate_dispatch_issue). */
+export const issueKey = (jobId: Id<"jobs">) => `dispatch.issue:${jobId}`;
+
+/**
+ * Why this check still leaves the visit to Dispatch's own work, in words, or null when it is this check's to finish
+ * (agents/runtime/unfinished.ts): no run is on it, and Dispatch asked no person to decide about it. A run is about the
+ * visit, or about an assignment on it.
+ */
+async function leftToRun(ctx: MutationCtx, job: Doc<"jobs">, assignments: Doc<"assignments">[], now: number): Promise<string | null> {
+  const runs = await runsAbout(ctx, job.companyId, "dispatch", [`jobs:${job._id}`, ...assignments.map((row) => `assignments:${row._id}`)]);
+  const run = workingOn(runs, now);
+  if (run) return run.status === "waiting_approval" ? "Dispatch has a suggestion for this visit. It waits for your decision in Approvals." : "Dispatch is working on this visit now.";
+  if (await liveTaskByKey(ctx, job.companyId, issueKey(job._id))) return "Dispatch asked you to decide about a problem with this visit. It asks no other cleaner until that is settled.";
+  return null;
 }
 
 const isOpenRequest = (row: Doc<"coverageRequests">) => row.status === "open" || row.status === "unresolved";
@@ -426,9 +443,23 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
 
   const action = coverAction(assignments, backup);
   // Cover under a published revision is this sequence's to run (lib/workflows/ownership.ts).
-  const authority = await authorityFor(ctx, company._id, action, now, backup ? coverOwnedBy(company, openRequests) : null);
+  let authority = await authorityFor(ctx, company._id, action, now, backup ? coverOwnedBy(company, openRequests) : null);
+  // Dispatch does this in its own runs. Once none is on this visit and it still has no cleaner, it is finished here.
+  const unfinished = authority.kind === "paused" && authority.by === "run";
+  if (unfinished) {
+    const nextAction = await leftToRun(ctx, job, assignments, now);
+    if (nextAction !== null) {
+      await setTaskState(ctx, task, "open", { nextAction, dueAt: taskDeadline(job, settings, now) }, DISPATCH, same);
+      return "paused";
+    }
+    authority = await authorityFor(ctx, company._id, action, now, UNFINISHED);
+  }
   if (authority.kind === "paused") {
-    await setTaskState(ctx, task, "open", { nextAction: "Dispatch is paused. Resume Dispatch, or offer this visit to a cleaner yourself.", dueAt: taskDeadline(job, settings, now) }, DISPATCH, same);
+    const nextAction =
+      authority.by === "stop"
+        ? "All agents are stopped. Resume them in Settings, or offer this visit to a cleaner yourself."
+        : "Dispatch is paused. Resume Dispatch, or offer this visit to a cleaner yourself.";
+    await setTaskState(ctx, task, "open", { nextAction, dueAt: taskDeadline(job, settings, now) }, DISPATCH, same);
     return "paused";
   }
   if (authority.kind === "unavailable") {
@@ -440,7 +471,15 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
     return "off";
   }
 
-  const history = await jobHistory(ctx, job, assignments, skippedCleaners(approvals));
+  // The Owner's daily limit on Dispatch's messages holds for the visits finished here too.
+  const sends = unfinished && authority.level !== "propose" ? await sendsLeft(ctx, company._id, "dispatch", now) : Infinity;
+  if (sends === 0) {
+    await setTaskState(ctx, task, "open", { nextAction: "Dispatch reached today's limit on messages. It asks a cleaner tomorrow, or offer this visit to one yourself.", dueAt: taskDeadline(job, settings, now) }, DISPATCH, same);
+    return "paused";
+  }
+
+  // As candidatesFor: a cleaner a person agreed not to send to this visit is passed over like one a person skipped.
+  const history = await jobHistory(ctx, job, assignments, [...skippedCleaners(approvals), ...(job.avoidCleanerIds ?? [])]);
   const { cleaners, facts } = await readyCleanerFacts(ctx, job, history);
   // Under the owner's callout rule, someone who has cleaned this home comes first (lib/dispatch/coverRule.ts).
   const jobView = { ...(await jobFacts(ctx, company, job)), ...(backup && rules[0] ? { preferSameHome: true } : {}) };
@@ -461,6 +500,7 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
     }
   }
   if (left !== null) wanted = Math.min(wanted, left);
+  wanted = Math.min(wanted, sends);
   const taken = new Set<string>([
     ...assignments.filter((row) => row.status === "offered" || row.status === "accepted").map((row) => row.cleanerId as string),
     ...pending.map((row) => (row.proposal?.kind === "offer_assignment" ? (row.proposal.cleanerId as string) : "")),
@@ -523,6 +563,8 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
     }
     offered += 1;
   }
+
+  if (unfinished) await countSends(ctx, company._id, "dispatch", now, offered);
 
   const inFlight = offers.length + offered + proposals.length;
   // A place nobody can be asked for is a gap even while another place has an offer out.
@@ -671,6 +713,37 @@ export async function afterDecision(ctx: MutationCtx, approval: Doc<"approvals">
   await recordEvent(ctx, { companyId: approval.companyId, type: "approval.carried_out", actor: DISPATCH, subject: { table: "approvals", id: approval._id }, data: { action: approval.action, assignmentId } });
   await coverJob(ctx, job._id);
   return { ok: true, detail };
+}
+
+/** Dispatch's runtime tools that offer a visit to a cleaner (agents/tools/dispatch.ts). */
+const RUN_OFFERS = ["offer_visit", "offer_replacement", "offer_backup_cover", "offer_after_reassignment"];
+
+/**
+ * A person turned down, took over or let lapse an offer Dispatch suggested in its own run. It means what it means for a
+ * suggestion made here (afterDecision, afterExpiry): a cleaner who was turned down is not asked for this visit, and a
+ * visit a person took over, or nobody decided on, is theirs until they hand it back.
+ */
+export async function afterRunOffer(ctx: MutationCtx, companyId: Id<"companies">, tool: string, input: string, outcome: "changed" | "skipped" | "expired", by: Actor): Promise<void> {
+  if (!RUN_OFFERS.includes(tool)) return;
+  const named = JSON.parse(input) as { jobId?: string; cleanerId?: string };
+  const jobId = ctx.db.normalizeId("jobs", named.jobId ?? "");
+  const cleanerId = ctx.db.normalizeId("cleaners", named.cleanerId ?? "");
+  const job = jobId ? await ctx.db.get(jobId) : null;
+  const cleaner = cleanerId ? await ctx.db.get(cleanerId) : null;
+  if (!job || !cleaner || job.companyId !== companyId || cleaner.companyId !== companyId || job.status !== "scheduled") return;
+  if (outcome === "skipped") {
+    await ctx.db.patch(job._id, { avoidCleanerIds: [...new Set([...(job.avoidCleanerIds ?? []), cleaner._id])] });
+    return;
+  }
+  if ((await jobAssignments(ctx, job)).some((row) => row.status === "accepted" || row.status === "offered")) return;
+  await holdForPerson(
+    ctx,
+    job,
+    outcome === "changed"
+      ? `You changed Dispatch's proposal to offer this visit to ${cleaner.name}. Offer the visit yourself, or hand it back to Dispatch.`
+      : `Nobody decided on offering this visit to ${cleaner.name} before the deadline. Offer the visit yourself, or hand it back to Dispatch.`,
+    by,
+  );
 }
 
 /** A proposal nobody decided in time is never treated as approved. The visit waits for a person. */

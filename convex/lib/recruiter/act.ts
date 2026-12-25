@@ -12,25 +12,27 @@
  * whether Recruiter is paused, and the kind's own extra conditions. It never covers a hiring decision.
  */
 import { internal } from "../../_generated/api";
+import { countSends, runsAbout, sendsLeft, turnedDown, workingOn } from "../../agents/runtime/unfinished";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { authorityFor } from "../authority";
+import { authorityFor, UNFINISHED } from "../authority";
 import { reportAction } from "../controls/report";
 import type { CarriedOut } from "../dispatch/workflow";
 import { recordEvent, type Actor } from "../events";
+import { messageByKey } from "../messaging/outbox";
 import { RECRUITER } from "./applications";
 import { replyDrafter } from "./drafting";
 import { answered, openFinding, refresh, staleness, type Prepared } from "./findings";
 import { sendInterviewReminder, startInterview } from "./interviews";
-import { autoEligible, sendFollowUp, sendInvitation } from "./invitations";
+import { autoEligible, followUpKey, sendFollowUp, sendInvitation } from "./invitations";
 import { applicantLinkState, issueApplicantLink, liveApplicantLink } from "./links";
 import { applicationMessages, queueApplicantMessage, type ApplicantPurpose } from "./outbox";
 import type { PreparedKind } from "./schema";
-import { DAY, recruiterSettings } from "./settings";
+import { DAY, HOUR, recruiterSettings } from "./settings";
 import { AI_MODES } from "../workflows/messageDesign";
 import { workflowHeld } from "../dispatch/coverRule";
 import { applicationOwnedBy } from "../workflows/ownership";
-import { nextReminderAttempt, reminderDesignFor } from "./reminderRule";
+import { nextReminderAttempt, reminderDesignFor, remindersFor } from "./reminderRule";
 
 export const REPLY_INQUIRY = "recruiter.reply_inquiry";
 export const ANSWER_QUESTIONS = "recruiter.answer_questions";
@@ -164,8 +166,39 @@ async function reply(ctx: MutationCtx, application: Doc<"applications">, text: E
   return message.status === "not_sent" ? { ok: false, detail: message.problem ?? "The reply could not be sent." } : { ok: true, detail: "The reply was handed to the email service." };
 }
 
-/** Whether this finding may go without a person: the Owner turned its kind on, and its own conditions hold. */
-export async function mayAutomate(ctx: MutationCtx, finding: Doc<"recruiterFindings">): Promise<{ ok: boolean; level?: "execute" | "execute_and_report" }> {
+/** A reminder this long overdue is not sent by itself: it stays prepared, for a person to send or not. */
+const LATEST_REMINDER = 2 * DAY;
+
+/**
+ * Whether the reminder check may send a reminder Recruiter does in its own runs (agents/runtime/unfinished.ts): no run is
+ * on the applicant, nobody turned the reminder down, and it is due now. One long overdue isn't sent, so applicants from
+ * weeks ago hear nothing out of the blue. The next one counts from when the last really went (it may have been held for
+ * sending hours), so two never go together.
+ */
+async function mayFinishReminder(ctx: MutationCtx, company: Doc<"companies">, application: Doc<"applications">, now: number): Promise<boolean> {
+  const { hours } = remindersFor(company, application);
+  const attempt = nextReminderAttempt(application);
+  const at = hours[attempt - 1];
+  if (!application.invitedAt || at === undefined) return false;
+  let due = application.invitedAt + at * HOUR;
+  // The last one that went, past any a person skipped.
+  for (let before = attempt - 1; before > 0; before -= 1) {
+    const last = await messageByKey(ctx, company._id, followUpKey(application._id, before));
+    if (!last) continue;
+    due = Math.max(due, (last.sentAt ?? last.queuedAt) + (at - hours[before - 1]) * HOUR);
+    break;
+  }
+  if (now < due || now - due > LATEST_REMINDER) return false;
+  const runs = await runsAbout(ctx, company._id, "recruiter", [`applications:${application._id}`]);
+  if (workingOn(runs, now) || (await turnedDown(ctx, runs, "send_application_reminder"))) return false;
+  return (await sendsLeft(ctx, company._id, "recruiter", now)) > 0;
+}
+
+/**
+ * Whether this finding may go without a person: the Owner turned its kind on, and its own conditions hold.
+ * `unfinished`: it is a reminder Recruiter's own run left undone, so it counts toward Recruiter's daily limit.
+ */
+export async function mayAutomate(ctx: MutationCtx, finding: Doc<"recruiterFindings">): Promise<{ ok: boolean; level?: "execute" | "execute_and_report"; unfinished?: boolean }> {
   const prepared = finding.prepared;
   if (finding.status !== "ready" || !prepared?.to || !prepared.body) return { ok: false };
   // Nothing goes while AI is still writing it: the words that go are the ones a person would have seen.
@@ -179,7 +212,10 @@ export async function mayAutomate(ctx: MutationCtx, finding: Doc<"recruiterFindi
   // A reminder under a published revision is this path's to send, on that revision's schedule (lib/workflows/ownership.ts).
   const under = prepared.kind === "reminder" ? applicationOwnedBy(company, application) : null;
   if (under && workflowHeld(company, "recruiter.application_reminders")) return { ok: false };
-  const authority = await authorityFor(ctx, finding.companyId, key, Date.now(), under);
+  const now = Date.now();
+  let authority = await authorityFor(ctx, finding.companyId, key, now, under);
+  const unfinished = prepared.kind === "reminder" && authority.kind === "paused" && authority.by === "run" && (await mayFinishReminder(ctx, company, application, now));
+  if (unfinished) authority = await authorityFor(ctx, finding.companyId, key, now, UNFINISHED);
   if (authority.kind !== "level" || authority.level === "off" || authority.level === "propose") return { ok: false };
   if (prepared.kind === "application_link") {
     // As before: application links go by themselves only with automatic invitations on, and only when nothing about the application needs a look.
@@ -188,7 +224,7 @@ export async function mayAutomate(ctx: MutationCtx, finding: Doc<"recruiterFindi
   }
   // An answer to a question goes by itself only when it was written from approved information (a template, or a grounded draft).
   if (prepared.kind === "question_reply" && prepared.writtenBy !== "assistant") return { ok: false };
-  return { ok: true, level: authority.level };
+  return { ok: true, level: authority.level, unfinished };
 }
 
 /** Carries out the application's ready finding if the Owner's automation allows it. Safe to call again at any time. */
@@ -198,6 +234,7 @@ export async function automate(ctx: MutationCtx, applicationId: Id<"applications
   const allowed = await mayAutomate(ctx, finding);
   if (!allowed.ok) return null;
   const result = await carryOut(ctx, finding, RECRUITER);
+  if (result.ok && allowed.unfinished) await countSends(ctx, finding.companyId, "recruiter", Date.now(), 1);
   if (result.ok && finding.prepared) {
     await reportAction(ctx, { companyId: finding.companyId, agent: "recruiter", action: AUTOMATION[finding.prepared.kind]!, level: allowed.level!, subject: { table: "applications", id: applicationId }, ref: `${finding._id}`, stage: "queued", kind: finding.prepared.kind, data: { applicationId } });
   }

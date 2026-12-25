@@ -12,7 +12,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { authorityFor } from "../authority";
+import { authorityFor, pausedLabel } from "../authority";
 import { RECRUITER, isActive } from "./applications";
 import { CONTACT_WORDS, contactNextStep } from "./contact";
 import { completion } from "./form";
@@ -58,7 +58,7 @@ const read = (result: Record<string, unknown>, applicationId?: Id<"applications"
 
 async function allowed(ctx: MutationCtx, company: Doc<"companies">, action: string) {
   const authority = await authorityFor(ctx, company._id, action);
-  if (authority.kind === "paused") return { ok: false as const, label: `${action}: Recruiter is paused`, level: null };
+  if (authority.kind === "paused") return { ok: false as const, label: `${action}: ${pausedLabel("Recruiter", authority.by)}`, level: null };
   if (authority.kind !== "level" || authority.level === "off") return { ok: false as const, label: `${action}: not allowed`, level: null };
   return { ok: true as const, label: `${action} at ${authority.level}`, level: authority.level };
 }

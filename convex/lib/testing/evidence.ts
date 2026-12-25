@@ -14,9 +14,11 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   "dispatch.send_replacement_offer": [
     "convex/dispatch.test.ts",
     "convex/dispatchFlow.test.ts",
+    "convex/dispatchHandover.test.ts",
     "convex/linkAudit.test.ts"
   ],
   "dispatch.run_backup_coverage": [
+    "convex/dispatchHandover.test.ts",
     "convex/linkAudit.test.ts",
     "convex/notifications.test.ts",
     "convex/workflows.test.ts",
