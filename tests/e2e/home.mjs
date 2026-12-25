@@ -54,9 +54,9 @@ async function open(path = "/", options = {}) {
   const { context, page } = await open("/", { javaScriptEnabled: false });
   const text = await page.locator("main").innerText();
   check("no JS: one main landmark, even with product screens drawn inside it", (await page.locator("main").count()) === 1);
-  check("no JS: the headline is the page's only h1", (await page.locator("h1").count()) === 1 && (await page.locator("h1").innerText()).includes("An AI office team for your cleaning business."));
+  check("no JS: the headline is the page's only h1", (await page.locator("h1").count()) === 1 && (await page.locator("h1").innerText()).replace(/\s+/g, " ").includes("Your cleaner calls out at 6 PM. You finish dinner."));
   check("no JS: the hero says what gets done and who decides", text.includes("follows up on quotes and texts available cleaners") && text.includes("decide what needs your approval"));
-  check("no JS: the hero's result comes before its steps", text.indexOf("Thursday’s 9 AM clean is covered.") > -1 && text.indexOf("Thursday’s 9 AM clean is covered.") < text.indexOf("Jo called out"));
+  check("no JS: the hero tells the evening in order, ending covered", text.indexOf("So sorry") > -1 && text.indexOf("So sorry") < text.indexOf("Priya accepted") && text.indexOf("Priya accepted") < text.indexOf("Thursday’s 9 AM clean is covered."));
   check("no JS: the walkthrough opens on the call-out", text.includes("Jo can’t make Thursday’s 9 AM clean"));
   check("no JS: the owner decision waits for the visitor", text.includes("Pick a reply to see what Sales would send.") && !text.includes("we can take 10% off"));
   check("no JS: the closing question is there", text.includes("What’s the first thing you’d hand off?"));

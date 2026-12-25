@@ -67,7 +67,7 @@ describe("the screens continue the homepage's one job", () => {
     expect(OFFER.rows.find((row) => row.label === "Area")!.value).not.toContain("Oak Street");
     expect(COVER_TEXTS.offerText).not.toContain("Oak Street");
     expect(visitDetail("submitted").address.line1).toBe(cancellation.output.kind === "assignment" ? cancellation.output.address : "");
-    expect(HERO_JOB.steps.map((item) => item.text)).toContain("Priya accepted by text");
+    expect(HERO_JOB.offer.accepted).toBe("Priya accepted");
     expect(COVER_TEXTS.ownerTitle).toBe(HERO_JOB.title.replace(/\.$/, ""));
     expect(WHY.steps.at(-1)!.detail).toBe("Priya accepted. The visit is covered.");
   });

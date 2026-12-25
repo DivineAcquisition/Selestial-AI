@@ -2,7 +2,7 @@
  * The public homepage. One story, told by following one kind of job: a customer asks for a price, a visit gets
  * booked, a cleaner calls out, a replacement accepts, and the owner gets a clear record and keeps the exceptions.
  *
- *   1. Hero: what can I hand off? (the Oak Street call-out, result first)
+ *   1. Hero: what can I hand off? (the Oak Street call-out, one evening on one street)
  *   2. Walkthrough: how does it happen? (the one interactive stage, opening on the same visit)
  *      Then what customers, cleaners and applicants see: the same work on their phones, as stills of real screens.
  *   3. Owner control: what still needs me? (one choice the visitor makes)
@@ -20,11 +20,12 @@ import type { ReactNode } from "react";
 
 import { AURA_DARK, Star } from "@/components/app/billing/paywall-art";
 import { IntegrationMark } from "@/components/app/integration-mark";
-import { ArrowRight, CheckCircle2 } from "@/components/icons";
+import { ArrowRight } from "@/components/icons";
 import { EarlyAccessLink, outlineCta } from "@/components/marketing/chrome";
 import { ControlWays, PermissionExamples } from "@/components/marketing/control";
 import { Disclosure, HashReveal } from "@/components/marketing/disclosure";
-import { HeroJob } from "@/components/marketing/home-screen";
+import { EveningSky } from "@/components/marketing/evening-sky";
+import { HeroJob, Stars } from "@/components/marketing/home-screen";
 import { RunTrace } from "@/components/app/run-trace";
 import { Questions, SetupSection } from "@/components/marketing/sections";
 import { ExampleCard, SetupCard, WeeklySummary } from "@/components/marketing/showcase";
@@ -94,7 +95,7 @@ function Wordmark({ company }: { company: Customer }) {
 /** Cleaning companies that run on Selestial, each with its own logo. Customers only: software is shown with setup. */
 function UsedBy() {
   return (
-    <div className="flex flex-col gap-3 border-t border-line-subtle pt-6 sm:flex-row sm:items-center sm:gap-8">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-8">
       <p className="text-sm font-medium text-muted-foreground">{HERO.usedBy.label}</p>
       <ul className="flex flex-wrap items-center gap-x-8 gap-y-3">
         {HERO.usedBy.companies.map((company) => (
@@ -154,37 +155,32 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
       <HashReveal />
 
       {/* 1. What can I hand off? */}
-      <section aria-labelledby="home-title" className={cn(homeGutter, "pt-10 pb-14 sm:pt-14 sm:pb-20")}>
-        <div className={cn(homeShell, "grid items-center gap-10 lg:grid-cols-12 lg:gap-12")}>
-          <div className="lg:col-span-6 xl:col-span-5">
+      <EveningSky labelledBy="home-title" className="evening relative isolate -mt-[68px] overflow-hidden pt-[68px] sm:-mt-[72px] sm:pt-[72px]">
+        <Stars />
+        <div className={cn(homeGutter, "relative z-10 pt-12 sm:pt-16 xl:pt-14")}>
+          <div className={homeShell}>
             <h1 id="home-title" className={homeHeroTitle}>
-              {HERO.headline}
+              {HERO.headline[0]} <span className="block text-[#6838ef]">{HERO.headline[1]}</span>
             </h1>
-            <p className="mt-6 max-w-[34rem] text-[17px] leading-relaxed text-[#4d4862] sm:text-[19px]">{HERO.supporting}</p>
-            <p className="mt-4 flex max-w-[34rem] items-start gap-2.5 text-[17px] leading-relaxed font-medium text-strong sm:text-[19px]">
-              <CheckCircle2 aria-hidden className="mt-1 size-5 shrink-0 text-[#5126c7]" />
-              {HERO.control}
+            <p className="mt-5 max-w-[37rem] text-[17px] leading-relaxed text-[#4d4862] sm:text-[18px]">
+              {HERO.supporting} <span className="font-medium text-strong">{HERO.control}</span>
             </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-start">
-              <div className="flex flex-col gap-1.5">
-                <EarlyAccessLink position="hero">{HERO.primaryCta}</EarlyAccessLink>
-                <p className="text-center text-[13px] text-muted-foreground sm:text-left">{HERO.primaryNote}</p>
-              </div>
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <EarlyAccessLink position="hero">{HERO.primaryCta}</EarlyAccessLink>
               <Button variant="outline" size="xl" className={outlineCta} render={<a href={`#${DEMO.id}`} data-cta-position="hero-demo" />}>
                 {HERO.secondaryCta}
               </Button>
+              <p className="text-center text-[13px] text-muted-foreground sm:ml-1 sm:text-left">{HERO.primaryNote}</p>
             </div>
           </div>
-          <div className="relative isolate lg:col-span-6 xl:col-span-7">
-            {/* A faint, local backdrop to lift the record off the page. Text never sits on it. */}
-            <div aria-hidden className="pointer-events-none absolute -inset-x-4 -inset-y-6 -z-10 rounded-[36px] bg-[radial-gradient(70%_70%_at_60%_40%,#EEE8FF,transparent_75%)] sm:-inset-x-8" />
-            <HeroJob className="mx-auto max-w-[36rem]" />
-          </div>
         </div>
-        <div className={cn(homeShell, "mt-12 sm:mt-16")}>
+        <HeroJob className="mx-auto mt-12 max-w-[1600px] xl:-mt-20 min-[1400px]:-mt-28" />
+      </EveningSky>
+      <div className={cn(homeGutter, "py-8 sm:py-10")}>
+        <div className={homeShell}>
           <UsedBy />
         </div>
-      </section>
+      </div>
 
       {/* 2. How does it happen? */}
       <Chapter

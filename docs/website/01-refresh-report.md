@@ -3,6 +3,14 @@
 Companion to `00-refresh-audit.md`. Central message: Selestial gives cleaning company owners operational
 leverage through AI agents that carry work forward within the standards they set.
 
+## The hero since December 25, 2026
+
+One evening on one street, in place of the claim-and-card layout: "Your cleaner calls out at 6 PM. You finish dinner."
+Jo's text goes up to Dispatch, Dispatch asks Priya, she accepts, and the owner's email arrives while dinner is on the
+table. Near white in the brand's violets, at the Owner's request. Drawn for the page (`evening-street.tsx`), played once by `src/app/evening.css`, complete and still under reduced
+motion and without JavaScript. Words and times are `HERO` and `HERO_JOB` in `content.ts`, and match the walkthrough and
+the phone screens below. The first item under "Page order" and the hero notes under "Premium pass" describe earlier heroes.
+
 ## Page order (home)
 
 1. Hero: "Run your cleaning business without carrying every role yourself." Primary CTA "Find the right

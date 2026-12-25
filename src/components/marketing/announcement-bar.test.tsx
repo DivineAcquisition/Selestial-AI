@@ -35,12 +35,17 @@ describe("the announcement bar", () => {
 describe("the hero picture", () => {
   const html = renderToStaticMarkup(<HeroJob />);
 
-  it("states the result before the steps that led to it, on the server and without motion", () => {
-    expect(html.indexOf(HERO_JOB.title)).toBeGreaterThan(-1);
-    for (const step of HERO_JOB.steps) expect(html.indexOf(step.text), step.id).toBeGreaterThan(html.indexOf(HERO_JOB.title));
-    expect(html).toContain(HERO_JOB.visit);
+  it("tells the evening in order on the server, ending on the result, and says it is an example", () => {
+    const told = [HERO_JOB.callout.text, HERO_JOB.dispatch.text, HERO_JOB.offer.text, HERO_JOB.offer.accepted, `>${HERO_JOB.title}<`, HERO_JOB.result.text].map((words) => html.indexOf(words));
+    expect(told).not.toContain(-1);
+    expect(told).toEqual([...told].sort((a, b) => a - b));
     expect(html).toContain("Example with fictional records");
-    expect(html).not.toMatch(/animate-|transition/);
+  });
+
+  it("shows the finished scene when motion is reduced: every animation is inside the no-preference query", () => {
+    const css = readFileSync(join(process.cwd(), "src/app/evening.css"), "utf8");
+    const still = css.slice(0, css.indexOf("@media (prefers-reduced-motion: no-preference)"));
+    expect(still).not.toMatch(/animation|opacity: 0;/);
   });
 
   it("makes no choice for the visitor and has nothing to press", () => {
