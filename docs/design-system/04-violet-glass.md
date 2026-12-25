@@ -24,7 +24,7 @@ staff console, and every page in a cleaning company's own brand (booking, applyi
 | Sidebar, phone drawer | `glass-nav`, `glass-nav-solid` | Fill, inner highlight and a soft cast shadow. No blur: nothing scrolls behind them. |
 | Open page in the navigation | `glass-lens` | Lavender lens, strong ink, semibold label. |
 | Header links, assistant, bell, theme | `glass-control` | One family of capsules. |
-| Home's greeting | `glass-hero` | The one feature surface (24px corner), with Selestial's own house illustration (`HomeArt`) in a column of its own. |
+| Home's greeting | `glass-hero` | The one feature surface (24px corner), with Selestial's own house illustration (`HomeArt`) in a column of its own. On a morning after agents worked, it holds the night's arc instead ([06-threads.md](06-threads.md)). |
 | Main action | `ui-btn-primary` / `-default` / `-gradient` | `--primary-paint` over the variant's flat violet; reflection, edge and halo in `--primary-shadow`. |
 | View switches | `trayGroup`, `trayItem`, `trayOn` | A recessed tray with the choice raised. Home's Today / Performance (`data-tray="lead"`) inks the choice violet. |
 

@@ -27,7 +27,7 @@ describe("onboarding, as an Owner sees it", () => {
 
     // 1. What they want help with.
     await page.waitForURL("**/app/setup*");
-    await page.getByRole("heading", { name: "Let’s set up your AI office team." }).waitFor();
+    await page.getByRole("heading", { name: "Who’s on your team?" }).waitFor();
     // The first lesson opens by itself, once, and waits to be played. Its button leads back to setup.
     const lesson = page.getByRole("dialog", { name: "Set up your company and find your first result" });
     await lesson.waitFor();

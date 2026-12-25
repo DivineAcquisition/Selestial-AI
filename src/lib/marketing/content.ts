@@ -685,6 +685,39 @@ export const FOOTER = {
 } as const;
 
 /** The agents as the "How the agents actually work" ads show them (src/components/app/billing/agent-card.tsx). */
+/** The eight agents' own lines (components/art/marketing.tsx): what each does, in three or four words. */
+export const SIGNATURES = {
+  label: "The eight agents",
+  does: {
+    marketing: "Gets you seen",
+    prospector: "Finds the offices",
+    sales: "Gets the yes",
+    retention: "Brings them back",
+    dispatch: "Gets someone there",
+    quality: "Checks the work",
+    "customer-care": "Keeps them happy",
+    recruiter: "Finds your people",
+  },
+  moments: ["It starts with", "Then", "And so", "Until"],
+} as const;
+
+/**
+ * One client text with three requests. `marketing.test.tsx` reads it with the product's own reader, so the page never
+ * shows a message split in a way Care does not split it. Care replies to the client; the others do their part of it.
+ */
+export const ONE_TEXT = {
+  id: "one-text",
+  headline: "One text. Three\u00a0jobs. No\u00a0juggling.",
+  lead: "Clients put everything in one message. Care reads it, and each part goes to the agent that does it.",
+  from: "Text from a client",
+  parts: [
+    { agent: "dispatch", asks: "reschedule", before: "Hi! Can we ", words: "move Friday to Monday", after: "?", does: "Finds the Monday times your crew can actually cover." },
+    { agent: "customer-care", asks: "access", before: "Also, ", words: "the gate code is now 4821", after: ".", does: "Updates the way in on the property, and keeps the client posted." },
+    { agent: "sales", asks: "new_service", before: "And could you ", words: "quote my office too", after: "?", does: "Opens it as a new lead and works up the price." },
+  ],
+  note: "Care comes with Operate. You choose which changes it makes on its own and which it asks you about first. The message is an example.",
+} as const;
+
 export const AGENT_CARDS = {
   id: "how-agents-work",
   eyebrow: "Product breakdown",

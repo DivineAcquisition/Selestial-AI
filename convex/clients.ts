@@ -19,6 +19,7 @@ import { owned } from "./lib/access";
 import { companyMutation, companyQuery, managerMutation, managerQuery, type MemberAccess } from "./lib/builders";
 import { contactsOf, plansOf, possibleDuplicates, propertiesOf, refreshClient, relationshipOf, RELATIONSHIP_WORDS, viewsOf } from "./lib/clients/directory";
 import { CLIENT_VIEWS, clientViewValidator, communicationValidator, CONTACT_ROLES, propertyKindValidator, relationshipValidator, type ClientView } from "./lib/clients/schema";
+import { breaksIn } from "./lib/clients/year";
 import { ATTENTION_WORDS, clientTasks, companyAttention, pendingApprovalFor, taskCard, visitSummary, type AttentionKind } from "./lib/clients/signals";
 import { userError } from "./lib/errors";
 import { describeEvents } from "./lib/eventWords";
@@ -324,6 +325,53 @@ export const summary = companyQuery({
     events.sort((a, b) => b.at - a.at);
     const activity = await describeEvents(ctx, ctx.company, events.slice(0, 15), now);
     return { upcoming, nextVisit: upcoming[0] ?? null, plans: planCards, handling, attention: attention.slice(0, 8), activity: activity.map((e) => ({ id: e.id, at: e.at, actor: e.actor.label, text: e.text, described: e.described, type: e.type })) };
+  },
+});
+
+/** More completed visits than this in a year (a site cleaned every day has 260) are not read. */
+const YEAR_VISITS = 400;
+
+/**
+ * The client's last twelve months for the ring on their page: every completed visit, and any break against their own
+ * rhythm (lib/clients/year.ts). A break names Retention only when Retention's return offer to this client was carried
+ * out during it; a client who came back on their own is never counted as the agent's work.
+ */
+export const year = companyQuery({
+  args: { customerId: v.id("customers"), asOf: v.number() },
+  handler: async (ctx, args) => {
+    const customer = await owned(ctx, args.customerId);
+    const from = args.asOf - 365 * DAY;
+    const jobs = await ctx.db
+      .query("jobs")
+      .withIndex("by_company_customer_start", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id).gte("startsAt", from).lte("startsAt", args.asOf))
+      .filter((f) => f.eq(f.field("status"), "completed"))
+      .take(YEAR_VISITS + 1);
+    const next = await ctx.db
+      .query("jobs")
+      .withIndex("by_company_customer_start", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id).gt("startsAt", args.asOf))
+      .filter((f) => f.eq(f.field("status"), "scheduled"))
+      .first();
+    const visits = jobs.slice(0, YEAR_VISITS).map((job) => job.startsAt);
+    const breaks = [];
+    const found = breaksIn(visits, args.asOf, next?.startsAt ?? null);
+    const offers: number[] = [];
+    if (found.length) {
+      const cases = await ctx.db
+        .query("retentionCases")
+        .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
+        .order("desc")
+        .take(30);
+      for (const row of cases) {
+        if (row.kind !== "reactivation") continue;
+        const actions = await ctx.db
+          .query("retentionActions")
+          .withIndex("by_company_case", (q) => q.eq("companyId", ctx.companyId).eq("caseId", row._id))
+          .take(20);
+        for (const action of actions) if (action.kind === "return_offer" && action.status === "done") offers.push(row.createdAt);
+      }
+    }
+    for (const row of found) breaks.push({ ...row, invitedBack: offers.some((at) => at > row.from && at < (row.to ?? args.asOf)) });
+    return { from, to: args.asOf, visits, capped: jobs.length > YEAR_VISITS, breaks, nextAt: next?.startsAt ?? null };
   },
 });
 

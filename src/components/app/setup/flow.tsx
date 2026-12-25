@@ -34,7 +34,7 @@ import { localDraftKey } from "@/lib/app/local-drafts";
 import { LANDING_PATH } from "@/lib/app/navigation";
 import { useQuietly, useReportFailure } from "@/lib/app/report-failure";
 import { timeZoneLabel, timeZoneOptions } from "@/lib/app/timezones";
-import { FooterTown } from "@/components/marketing/town-art";
+import { Signature, THREAD_ORDER } from "@/components/art/threads";
 import { cn } from "@/lib/utils";
 
 import type { FunctionReturnType } from "convex/server";
@@ -96,7 +96,12 @@ function OwnersOnly() {
           Open workspace
         </Button>
       </div>
-      <FooterTown className="absolute inset-x-0 bottom-0 dark:hidden" />
+      {/* The eight agents' lines as one, along the foot of the page: the team is there, and the Owner is setting it up. */}
+      <div aria-hidden className="absolute inset-x-0 bottom-10 flex justify-center">
+        {THREAD_ORDER.map((agent) => (
+          <Signature key={agent} agent={agent} className="w-[max(11rem,12.5vw)] shrink-0" />
+        ))}
+      </div>
     </main>
   );
 }
@@ -577,7 +582,7 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
         </div>
       ) : null}
 
-      <div className="mx-auto grid w-full max-w-6xl flex-1 content-start gap-6 px-4 py-6 pb-36 sm:px-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+      <div className={cn("mx-auto grid w-full max-w-6xl flex-1 content-start gap-6 px-4 py-6 pb-36 sm:px-6", stepId !== "outcome" && "lg:grid-cols-[minmax(0,1fr)_21rem]")}>
         <main className="grid min-w-0 content-start gap-4" aria-labelledby="step-heading">
           {/* On the review stage it is where the plan is, so it changes where the Owner pressed; elsewhere it leads. */}
           {stepId !== "build" ? purchaseStatus : null}
@@ -661,11 +666,10 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
           {stepId !== "result" ? <TeamSummary status={overview}>{team(false)}</TeamSummary> : null}
         </main>
 
-        <aside className="hidden lg:block" aria-label="Your AI team, live">
+        {/* The first screen draws the team itself, over the page's full width (art/team-threads.tsx). */}
+        <aside className={stepId === "outcome" ? "hidden" : "hidden lg:block"} aria-label="Your AI team, live">
           <div className="sticky top-6 grid gap-4">
             <div className="max-h-[calc(100dvh-8rem)] overflow-y-auto glass-card rounded-2xl p-4">{team(stepId !== "result")}</div>
-            {/* The town the site and sign-in are set in, where the list leaves room for it. Its art is drawn for light. */}
-            {stepId !== "result" ? <FooterTown stretch className="rounded-2xl border border-[var(--glass-line)] bg-card dark:hidden [@media(max-height:46rem)]:hidden" /> : null}
           </div>
         </aside>
       </div>

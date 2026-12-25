@@ -8,7 +8,7 @@ import { begin, shot, sound, type Journey } from "./journey";
 
 const LONG = "The Brightwater & Chesapeake Residential and Commercial Cleaning Cooperative of Greater Baltimore, LLC";
 const WIDTHS = [320, 390, 768, 1280, 1440];
-const STEPS = { outcome: "Let’s set up your AI office team.", essentials: "Confirm a few essentials", context: "Add what makes your first result useful", build: "Review your workspace" };
+const STEPS = { outcome: "Who’s on your team?", essentials: "Confirm a few essentials", context: "Add what makes your first result useful", build: "Review your workspace" };
 
 describe("setup on every screen", () => {
   let j: Journey;

@@ -562,6 +562,17 @@ export const answers: Record<string, unknown> = {
     dayStarts: [NOW - 15 * HOUR + 6 * HOUR],
   },
   "details:activity": activity,
+  // Last night, as Home's header draws it on a morning after the agents worked (components/art/night.tsx).
+  "overview:night": {
+    from: NOW - 15 * HOUR,
+    to: NOW - 2 * HOUR,
+    events: [
+      ["sales", "Sales", 14 * 60 + 20, "answered two new leads"],
+      ["dispatch", "Dispatch", 11 * 60 + 48, "covered Friday’s visit at Lakeview Dental Group"],
+      ["marketing", "Marketing", 10 * 60, "finished next week’s campaign draft"],
+      ["recruiter", "Recruiter", 2 * 60 + 40, "booked an interview with Grace Kim"],
+    ].map(([agent, label, minutes, text], n) => ({ id: id("event", 90 + n), at: NOW - (minutes as number) * MIN, type: "visual", actor: { kind: "agent", label, agent }, text, described: true, ref: { kind: "task", id: id("task", agent as string) } })),
+  },
   "overview:week": {
     measures: [
       { key: "visits", label: "Visits completed", why: "", state: "measured", kind: "count", value: 38, previous: 34, limitation: null },

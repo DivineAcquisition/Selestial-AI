@@ -223,4 +223,27 @@ describe("Clients", () => {
     expect(await names(as, companyId, "all")).toEqual(["Old Client"]);
     expect((await as.query(api.clients.overview, { companyId })).needsPrepare).toBe(false);
   });
+
+  it("draws a client's year from completed visits, and credits Retention only when its offer went out in the break", async () => {
+    const { t, as, companyId } = await setup();
+    const DAY = 24 * 3_600_000;
+    const dana = await client(as, companyId, { name: "Dana Whitfield", property: { line1: "12 Elm St", kind: "home" } });
+    const add = (daysAgo: number, status: "completed" | "cancelled" | "scheduled" = "completed") =>
+      t.run(async (ctx) => {
+        const property = (await ctx.db.query("properties").collect()).find((row) => row.customerId === dana)!;
+        const startsAt = NOW - daysAgo * DAY;
+        await ctx.db.insert("jobs", { companyId, customerId: dana, propertyId: property._id, serviceType: "Standard clean", scope: "All", requiredSkills: [], startsAt, endsAt: startsAt + 2 * 3_600_000, status, createdAt: startsAt } as never);
+      });
+    for (const daysAgo of [400, 200, 186, 172, 158, 60, 46, 32]) await add(daysAgo);
+    await add(100, "cancelled");
+    const read = () => as.query(api.clients.year, { companyId, customerId: dana, asOf: NOW });
+    const year = await read();
+    // A year only, completed only: the visit 400 days ago and the cancelled one are not in it.
+    expect(year.visits.map((at) => (NOW - at) / DAY)).toEqual([200, 186, 172, 158, 60, 46, 32]);
+    expect(year.breaks).toEqual([{ from: NOW - 158 * DAY, to: NOW - 60 * DAY, invitedBack: false }]);
+    expect(year.nextAt).toBeNull();
+
+    const other = await company(t, "owner-b", "Beta Cleaning");
+    expect(await refusal(other.as.query(api.clients.year, { companyId: other.companyId, customerId: dana, asOf: NOW }))).toBe("Not found.");
+  });
 });

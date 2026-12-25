@@ -1,5 +1,6 @@
 "use client";
 
+import { NightArc, type nightEvents } from "@/components/art/night";
 import { AgentAvatar, STATE } from "@/components/app/agent";
 import { ChevronRight } from "@/components/icons";
 import { useHighlights } from "@/components/motion/changes";
@@ -101,7 +102,28 @@ function Spheres({ className }: { className?: string }) {
  * person and their team in a column of its own, so the words wrap beside it and never under it. It is decoration
  * (aria-hidden, never in a pointer's way), shrinks before the words wrap, and steps aside below 17rem of page.
  */
-export function HomeHeader({ firstName, now, timezone, connected, decisions }: Pick<Props, "firstName" | "now" | "timezone" | "connected" | "decisions">) {
+export function HomeHeader({ firstName, now, timezone, connected, decisions, night = [], onOpen }: Pick<Props, "firstName" | "now" | "timezone" | "connected" | "decisions" | "onOpen"> & { night?: ReturnType<typeof nightEvents> }) {
+  // The morning after a night the agents worked: the same greeting, inside what they did (art/night.tsx).
+  if (night.length)
+    return (
+      <header className="glass-hero overflow-hidden px-4 pt-3.5 pb-3.5 @2xl/main:px-6 @4xl/main:pt-12 @4xl/main:pb-0">
+        <NightArc events={night} timezone={timezone} onOpen={onOpen}>
+          <h1 id="live-team-title" className="min-w-0 font-heading type-display break-words text-strong @max-lg/main:text-[1.625rem] @max-lg/main:leading-8">
+            {greeting(now, timezone)}
+            {firstName ? ", " + firstName : ""}.
+          </h1>
+          <p role="status" className="mt-1 flex items-start gap-2 text-sm text-muted-foreground">
+            <span aria-hidden className={cn("mt-1.5 size-2 shrink-0 rounded-full", connected ? "bg-success" : "bg-warning")} />
+            {connected ? "Your team worked while you were off" : "Reconnecting · Updates may be delayed"}
+          </p>
+          {!!decisions && (
+            <a href="#decisions" className="mt-3 inline-flex min-h-control-sm w-fit items-center gap-1.5 rounded-full border border-warning/25 bg-warning/12 px-3.5 text-sm font-semibold text-warning-foreground hover:bg-warning/20 focus-visible:outline-2 focus-visible:outline-brand-500 max-sm:min-h-11">
+              {decisions} {decisions === 1 ? "thing needs" : "things need"} you <span aria-hidden>↓</span>
+            </a>
+          )}
+        </NightArc>
+      </header>
+    );
   return (
     <header className="glass-hero grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-3.5 @2xl/main:gap-x-8 @2xl/main:py-4 @2xl/main:pr-8 @2xl/main:pl-6">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2.5">

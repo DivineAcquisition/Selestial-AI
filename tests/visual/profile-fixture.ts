@@ -8,7 +8,11 @@ export function profileAnswers(now: number): Record<string, unknown> {
   const next = visit("job_next", now + 2 * DAY, { state: "partial", words: "1 of 2 cleaners accepted", handling: "Dispatch is finding a cleaner." });
   const event = (id: string, minutes: number, actor: string, text: string) => ({ id, at: now - minutes * MIN, actor, text, described: true, type: "visual" });
   const upcoming = (id: string, at: number, label: string, status: string, conflict: string | null) => ({ assignmentId: `assignment_${id}`, jobId: `job_${id}`, startsAt: at, endsAt: at + 3 * HOUR, label, status, conflict });
+  // Every other week, a nine-week break in the late summer, and back after Retention's offer.
+  const visits = Array.from({ length: 26 }, (_, n) => now - (358 - n * 14) * DAY).filter((at) => at < now - 150 * DAY || at > now - 88 * DAY);
+  const broke = visits.findIndex((at, n) => n > 0 && at - visits[n - 1] > 20 * DAY);
   return {
+    "clients:year": { from: now - 365 * DAY, to: now, visits, capped: false, breaks: [{ from: visits[broke - 1], to: visits[broke], invitedBack: true }], nextAt: now + 2 * DAY },
     "clients:profile": {
       id: "customer_hannah", name: "Hannah Morales", type: "person", kind: "residential", status: "active", relationship: "active", relationshipWords: "Active client", relationshipNote: null, relationshipAt: now - 200 * DAY,
       categories: [{ view: "residential", label: "Residential" }], email: "hannah@example.test", phone: "(312) 555-0142", preferences: "Unscented products. Shoes off inside.", communication: { preferredChannel: "sms", bestTime: "mornings" }, privateNotes: "Gate code is on the access card.", source: "booking",

@@ -7,6 +7,7 @@
 import { useMutation } from "convex/react";
 import { useState } from "react";
 
+import { TeamThreads } from "@/components/art/team-threads";
 import { AgentAvatar, type AgentId } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { Field, messageOf, TextInput } from "@/components/app/form";
@@ -99,24 +100,26 @@ export function OutcomeStep({ form, update, access, proposal, onLater }: { form:
   };
   return (
     <>
-      <StepHeading id="step-heading" eyebrow="Step 1 · What you want help with" title="Let’s set up your AI office team." lead="Choose what you want help with first. We’ll use your answers to prepare work you can review." />
+      <StepHeading id="step-heading" eyebrow="Step 1 · What you want help with" title="Who’s on your team?" lead="Choose what you want help with first, and that agent’s line joins your company. We’ll use your answers to prepare work you can review." />
       <RequestBox form={form} update={update} proposal={proposal} />
-      <SelectionCards
-        type="multiple"
-        aria-label="What you want help with"
-        columns={2}
-        value={chosen}
-        onValueChange={(next) => choose(next as OutcomeId[])}
-        options={main.map((row) => {
-          const line = accessLine(row);
-          return {
-            value: row.id,
-            label: OUTCOMES[row.id].title,
-            description: `${row.agentName} · ${OUTCOMES[row.id].promise}${line ? ` ${line}.` : ""}`,
-            icon: <AgentAvatar agent={OUTCOME_AGENT[row.id]} size="sm" />,
-          };
-        })}
-      />
+      <TeamThreads agents={main.map((row) => ({ agent: OUTCOME_AGENT[row.id], on: chosen.includes(row.id) }))} company={form.name.trim() || undefined}>
+        <SelectionCards
+          type="multiple"
+          aria-label="What you want help with"
+          columns={1}
+          value={chosen}
+          onValueChange={(next) => choose(next as OutcomeId[])}
+          options={main.map((row) => {
+            const line = accessLine(row);
+            return {
+              value: row.id,
+              label: OUTCOMES[row.id].title,
+              description: `${row.agentName} · ${OUTCOMES[row.id].promise}${line ? ` ${line}.` : ""}`,
+              icon: <AgentAvatar agent={OUTCOME_AGENT[row.id]} size="sm" />,
+            };
+          })}
+        />
+      </TeamThreads>
       {active.length > 1 ? (
         <fieldset className="grid gap-2">
           <legend className="mb-1 text-base font-semibold text-strong">Which should we prepare first?</legend>

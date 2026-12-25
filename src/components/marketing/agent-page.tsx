@@ -2,14 +2,13 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { AgentScene, Mock } from "@/components/agents/scene";
-import { AgentCard } from "@/components/app/billing/agent-card";
+import { AgentJourney, AgentLoop, EightSignatures } from "@/components/art/marketing";
 import { ArrowRight, CheckCircle2, Hand, Sparkles } from "@/components/icons";
 import { BookCallLine, EarlyAccessLink } from "@/components/marketing/chrome";
 import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath, type AgentPage, type AgentPageId } from "@/lib/marketing/agent-pages";
 import { availabilityOf, DEPARTMENT_VIEWS } from "@/lib/marketing/catalog";
 import { AGENT_CARDS, BOOK_CALL_PATH, FOOTER, PRIMARY_CTA } from "@/lib/marketing/content";
 import { marketingDisplayTitle, marketingHeroTitle, marketingLead, marketingPageGutter, marketingSectionTitle } from "@/lib/marketing/ui";
-import { TeamHouse } from "@/components/marketing/town-art";
 import { sectionLabel } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 
@@ -46,8 +45,8 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
     <>
       <section className={cn(marketingPageGutter, "relative overflow-hidden pt-10 pb-14 sm:pt-16 sm:pb-20")}>
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[560px] bg-[radial-gradient(55%_60%_at_100%_0%,rgba(156,125,255,0.28),transparent_70%),radial-gradient(35%_40%_at_0%_100%,rgba(201,184,255,0.2),transparent_75%)]" />
-        <div className={cn(shell, "grid items-center gap-10 lg:grid-cols-[1.15fr_0.85fr]")}>
-          <div className="min-w-0">
+        <div className={cn(shell, "grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_38%] lg:gap-0")}>
+          <div className="min-w-0 lg:pr-12 lg:pb-10">
             <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
               <Link href="/agents" className="hover:text-strong">
                 Agents
@@ -74,11 +73,14 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
             </div>
             <p className="mt-4 text-sm text-muted-foreground">{agent.plan}</p>
           </div>
-          {/* The agent's card, as the "How the agents actually work" ads show it. */}
-          <div className="relative mx-auto w-full max-w-sm">
-            <div aria-hidden className="absolute -inset-8 -z-10 rounded-[40px] bg-[radial-gradient(60%_60%_at_50%_40%,rgba(156,125,255,0.35),transparent_70%)] blur-2xl" />
-            <AgentCard agent={agent.id} name={agent.name} size="lg" headingLevel="h2" className="bg-white lg:-rotate-2" footer={<p className="text-xs text-muted-foreground">{AGENT_CARDS.levels}</p>} />
+          <div className="relative lg:self-end">
+            <AgentLoop agent={agent.id} />
           </div>
+        </div>
+        {/* Its line comes in from the left, through one piece of its work, and up round its portrait. */}
+        <div className={cn(shell, "mt-8 lg:mt-0")}>
+          <AgentJourney agent={agent} />
+          <p className="mt-6 text-xs text-muted-foreground lg:pl-5">An example, with made-up details. {AGENT_CARDS.levels}</p>
         </div>
       </section>
 
@@ -197,15 +199,13 @@ export function AgentsIndex() {
   return (
     <section className={cn(marketingPageGutter, "pt-10 pb-20 sm:pt-16 sm:pb-28")}>
       <div className={shell}>
-        <div className="grid items-center gap-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-          <div>
-            <p className={cn(sectionLabel, "mb-3")}>The agents</p>
-            <h1 className={marketingHeroTitle}>Agents organized the way your business already is.</h1>
-            <p className={cn(marketingLead, "mt-4")}>Each agent owns one part of the business, works within the permissions you set, and hands work to the agent that owns the next step. Open any of them to watch it work.</p>
-            <p className="mt-3 text-sm text-muted-foreground">{FOOTER.availability}</p>
-          </div>
-          <TeamHouse className="mx-auto w-full max-w-[540px]" />
+        <div className="mx-auto max-w-4xl text-center">
+          <p className={cn(sectionLabel, "mb-3")}>The agents</p>
+          <h1 className={marketingHeroTitle}>Agents organized the way your business already is.</h1>
+          <p className={cn(marketingLead, "mx-auto mt-4")}>Each agent owns one part of the business, works within the permissions you set, and hands work to the agent that owns the next step. Open any of them to watch it work.</p>
+          <p className="mt-3 text-sm text-muted-foreground">{FOOTER.availability}</p>
         </div>
+        <EightSignatures className="mt-12 mb-20" />
         {DEPARTMENT_VIEWS.map((department) => (
           <div key={department.id} className="mt-14">
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">

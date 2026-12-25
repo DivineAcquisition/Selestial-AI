@@ -1,0 +1,24 @@
+/*
+ * The agents' lines (src/components/art). The finished picture is the default; a line that draws itself does it once,
+ * only when motion is allowed, and ends on that same picture.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .thread-draw {
+    animation: thread-draw 0.9s cubic-bezier(0.22, 0.8, 0.3, 1) backwards;
+  }
+}
+@keyframes thread-draw {
+  /* The dash belongs to the drawing only: a finished line is a plain line. */
+  from {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+}
+html[data-motion="reduced"] .thread-draw,
+html[data-calm="true"] .thread-draw {
+  animation: none;
+}
