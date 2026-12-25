@@ -29,8 +29,8 @@ import { DetailProvider } from "@/components/app/detail-panel";
 import { useRun } from "@/components/app/form";
 import { missingSetup, NotSetUp } from "@/components/app/not-set-up";
 import { NotificationBell } from "@/components/app/activation/bell";
-import { AgentChatLauncher, AgentChatPanel, AgentChatProvider, useAgentChat } from "@/components/app/agent-chat/panel";
-import { AgentDock } from "@/components/app/agent-dock";
+import { AgentChatPanel, AgentChatProvider } from "@/components/app/agent-chat/panel";
+import { AgentChatDock } from "@/components/app/agent-dock";
 import { AppShell } from "@/components/app/shell";
 import { useRecordAuth } from "@/components/app/providers";
 import { SupportBanner, type SupportSession } from "@/components/app/support/banner";
@@ -280,19 +280,6 @@ function Onboarding() {
   );
 }
 
-/** The agent chat button in the bottom corner. */
-function Dock() {
-  // The chat panels take the same corner; one floating thing at a time.
-  const { panelOpen } = useChat();
-  const agentChat = useAgentChat();
-  if (panelOpen || agentChat.open) return null;
-  return (
-    <AgentDock>
-      <AgentChatLauncher />
-    </AgentDock>
-  );
-}
-
 /** The sidebar with the live record behind its badges. */
 function LiveSidebar({ businesses, onSwitch, onNavigate }: { businesses: BusinessOption[]; onSwitch: (companyId: string) => void; onNavigate?: () => void }) {
   const { companyId, name, role } = useCompany();
@@ -439,7 +426,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
                   </>
                 )
               }
-              dock={<Dock />}
+              dock={<AgentChatDock />}
             >
               {children}
             </AppShell>
