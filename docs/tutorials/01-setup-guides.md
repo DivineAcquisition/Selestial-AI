@@ -10,6 +10,9 @@ confirmed by the Owner) and verified in the app. They stay drafts: their files g
 each one at /staff/tutorials after review (see Still needed). This branch's own recordings of guides 1 and 2 were
 dropped in favour of main's. How to reproduce everything: `tutorials/SETUP-SERIES.md`.
 
+**Guides 1 and 2 have new videos (December 25).** Longer lessons in the films' style replaced both, with new titles, steps and
+transcripts (contentVersion 2); the first versions were deleted. See `lessons-review.md`, `lessons/` and `videos/lessons/README.md`.
+
 **Guide 6 re-checked against the new onboarding (November 29).** A fresh owner was taken through the new setup
 in the local demo (outcome Find and onboard cleaners, essentials, context, Build my workspace) and then to Home.
 - No longer true: a new owner never sees Home's "Start my first agent tasks" / "Review and start" / "Start my

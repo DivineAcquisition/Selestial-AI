@@ -13,6 +13,7 @@ import { api } from "./_generated/api";
 import { NOT_FOUND } from "./lib/errors";
 import { LIBRARY, matches, PLACEMENTS, relatedLinkProblem, reviewDue, SETUP_SERIES, TUTORIALS, tutorialById } from "./lib/tutorials/catalog";
 import { checkGuideWords, wordsOf } from "./lib/tutorials/content";
+import { LESSONS_FOR_REVIEW } from "./lib/tutorials/lessons";
 import { SETUP_TUTORIALS } from "./lib/tutorials/setup";
 
 const LIBRARY_IDS = LIBRARY.map((guide) => guide.id);
@@ -76,7 +77,8 @@ describe("Tutorial publication", () => {
     const shown = await as.query(api.tutorials.published, { companyId });
     expect(shown.map((row) => row.id)).toEqual(["setup-company", "setup-services", "spreadsheet-prepare-clients", ...LIBRARY_IDS]);
     expect(shown.find((row) => row.id === "spreadsheet-prepare-clients")?.media).toBeNull();
-    expect(shown.find((row) => row.id === "setup-company")?.media?.video).toMatch(/^\//);
+    // The current recordings: the first versions of both are gone from the site.
+    expect(shown.filter((row) => row.id.startsWith("setup-")).map((row) => row.media?.video)).toEqual(["/tutorials/setup-company/v2/tutorial.mp4", "/tutorials/setup-services/v2/tutorial.mp4"]);
 
     // With media and no reviewed transcript, a video is not published.
     await admin.mutation(api.tutorials.setState, { tutorialId: "spreadsheet-prepare-clients", state: "draft" });
@@ -195,6 +197,18 @@ describe("Setup guides", () => {
     expect(shown.some((row) => ["setup-clients", "setup-cleaners", "setup-communication"].includes(row.id))).toBe(false);
     // A transcript address must be https or on Selestial's own site.
     await expect(admin.mutation(api.tutorials.setMedia, { tutorialId: "setup-company", media: { ...MEDIA, transcript: "ftp://media.example/t.txt" } })).rejects.toThrow(/https/);
+  });
+});
+
+describe("Lessons waiting for review", () => {
+  it("belong to a guide that exists, never reuse its live version, and start inside the app", () => {
+    for (const [id, lesson] of Object.entries(LESSONS_FOR_REVIEW)) {
+      const guide = tutorialById(id);
+      expect(guide, id).toBeTruthy();
+      expect(lesson.media.version, id).toBeGreaterThan(guide!.media?.version ?? 0);
+      expect(lesson.media.durationSeconds, id).toBeLessThanOrEqual(600);
+      expect(lesson.start.href, id).toMatch(/^\/app/);
+    }
   });
 });
 

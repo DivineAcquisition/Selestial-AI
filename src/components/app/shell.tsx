@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 
+import { PaletteButton } from "@/components/app/command-palette";
 import { AgentOverviewBand, AgentOverviewCards } from "@/components/app/agent-overview";
 import { Hand, Menu, PanelLeftIcon, ScheduleIcon } from "@/components/icons";
 import { PageHeader as SharedPageHeader, useLayoutVariable } from "@/components/app/layout";
@@ -89,6 +90,7 @@ export function AppShell({
               {company}
             </span>
             <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <PaletteButton className={cn(HEADER_LINK, "w-9 justify-center px-0")} />
               <span data-rec="assistant" className="contents">{assistant}</span>
               <span data-rec="notices" className="contents">{notices}</span>
               {schedule ? (

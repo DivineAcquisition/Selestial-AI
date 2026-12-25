@@ -185,7 +185,7 @@
      "value": 36
     },
     "denominator": null,
-    "detail": "184 priceds, 1 unpriced, 1 correction",
+    "detail": "184 priced, 1 unpriced, 1 correction",
     "id": "completed_visits",
     "note": null,
     "numerator": null,
@@ -2942,7 +2942,7 @@
       "value": 36
      },
      "denominator": null,
-     "detail": "184 priceds, 1 unpriced, 1 correction",
+     "detail": "184 priced, 1 unpriced, 1 correction",
      "id": "completed_visits",
      "note": null,
      "numerator": null,

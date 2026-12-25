@@ -1,7 +1,6 @@
 "use client";
 
 import { AgentAvatar, STATE } from "@/components/app/agent";
-import { HomeArt } from "@/components/brand/illustrations";
 import { ChevronRight } from "@/components/icons";
 import { useHighlights } from "@/components/motion/changes";
 import { LiveStatus } from "@/components/motion/live";
@@ -84,13 +83,23 @@ function TaskList({ agents, now, timezone, onOpen }: Pick<Props, "agents" | "now
   );
 }
 
+/** Two spheres of glass, lit like the agents' portraits (violet-glass.css .glass-sphere): a large one, and one beside it. */
+function Spheres({ className }: { className?: string }) {
+  return (
+    <div aria-hidden className={cn("pointer-events-none relative shrink-0 select-none print:hidden forced-colors:hidden", className)}>
+      <span className="glass-sphere top-0 left-0 aspect-square h-full" />
+      <span data-sphere="second" className="glass-sphere right-0 bottom-0 aspect-square h-3/5" />
+    </div>
+  );
+}
+
 /**
  * Home's header: who it is for, whether updates are live, and (while the decisions are not beside the activity)
  * a jump to them. Compact on purpose: the work starts right under it.
  *
- * Its surface is the workspace's one feature panel (glass-hero), with Selestial's own house illustration in a
- * column of its own, so the words wrap beside it and never under it. It is decoration (aria-hidden, never in a
- * pointer's way), and steps aside below 17rem of page, before a name or the decision link would lose room.
+ * Its surface is the workspace's one feature panel (glass-hero), with the pair of glass spheres that stands for a
+ * person and their team in a column of its own, so the words wrap beside it and never under it. It is decoration
+ * (aria-hidden, never in a pointer's way), shrinks before the words wrap, and steps aside below 17rem of page.
  */
 export function HomeHeader({ firstName, now, timezone, connected, decisions }: Pick<Props, "firstName" | "now" | "timezone" | "connected" | "decisions">) {
   return (
@@ -113,7 +122,7 @@ export function HomeHeader({ firstName, now, timezone, connected, decisions }: P
         </a>
       )}
       </div>
-      <HomeArt className="pointer-events-none hidden size-16 select-none @[17rem]/main:block @2xl/main:-my-2 @2xl/main:size-28 print:hidden forced-colors:hidden" />
+      <Spheres className="hidden h-12 w-16 @[17rem]/main:block @2xl/main:-my-1 @2xl/main:h-24 @2xl/main:w-36" />
     </header>
   );
 }

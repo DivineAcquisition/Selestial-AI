@@ -1,4 +1,4 @@
-import { FACTS, FORMER_ADDRESS, FORMER_ENTITY, underNewOperator, withFullAddress, type DocumentText } from "./types";
+import { FACTS, FORMER_ADDRESS, FORMER_ENTITY, underNewOperator, underOperator, withFullAddress, type DocumentText } from "./types";
 
 /**
  * The End-User License Agreement: the license to use the software, set out on its own for reviewers
@@ -171,3 +171,6 @@ export const EULA_2026_12_22 = underNewOperator(EULA, "eula-2026-12-22");
 
 /** Gives the address with its suite. */
 export const EULA_2026_12_22_B = withFullAddress(EULA_2026_12_22, "eula-2026-12-22b");
+
+/** Names Divine Agency LLC, which operates Selestial. */
+export const EULA_2026_12_24 = underOperator(EULA_2026_12_22_B, "eula-2026-12-24");

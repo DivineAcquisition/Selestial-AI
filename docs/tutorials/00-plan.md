@@ -79,16 +79,11 @@ Help articles read November 20, 2026. "Interface" means followed in a real demo 
 
 ## First owner video (November 26, 2026)
 
-`setup-company`, "Set up your company", ships published. The first time an Owner opens setup or the
-workspace, the tutorial dialog opens with the video paused. Closing it is remembered on that device.
-It is also listed under Moving your records (`/app/help`). The files are served from
-`public/tutorials/setup-company/v1/`. Staff can withdraw it at /staff/tutorials. The player keeps
-its controls under the picture, so captions are not covered.
-
-`setup-services`, "Build your services and pricing", is the second published guide. It is offered on
-Services and under Moving your records. Its files are in `public/tutorials/setup-services/v1/`.
-The ElevenLabs quota was spent, so this narration is a temporary US English voice, not Eric. Re-narrate
-it with `tutorials/scripts/narrate.mjs` when that account has room again; the pictures stay the same.
+`setup-company` and `setup-services` shipped published with their first videos. Both were replaced on December 25, 2026 by
+version 2 (`lessons-review.md`), and the first versions were deleted. The first time an Owner opens setup or the workspace,
+the tutorial dialog opens with the first lesson paused; closing it is remembered on that device. Both are listed in Help,
+on Home under Getting started, and on the public guides; the second is also on Services. Staff can withdraw either at
+/staff/tutorials. The player keeps its controls under the picture, so captions are not covered.
 
 ## Still needed
 

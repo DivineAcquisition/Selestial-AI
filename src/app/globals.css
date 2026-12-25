@@ -2207,7 +2207,7 @@ html[data-motion="reduced"] {
     background-position: 100% 0;
   }
   100% {
-    background-position: -100% 0;
+    background-position: 0% 0;
   }
 }
 
@@ -2232,11 +2232,11 @@ html[data-motion="reduced"] {
     currentColor 60%,
     currentColor 100%
   );
-  background-size: 200% 100%;
+  background-size: 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: live-shimmer 2.8s linear infinite;
+  animation: live-shimmer 2.8s linear 2;
 }
 
 /* The public page's app tour: the tab in view fills from the left as its turn runs. */
@@ -3611,7 +3611,8 @@ html[data-calm="true"] [class*="animate-[handoff"] {
 
 /*
  * Agent chat (src/components/app/agent-chat): the agent's orb. A ring around the portrait says what the agent is
- * doing: still and soft when idle, a turning light while it works, a slow amber breath while it waits on you.
+ * doing: still and soft when idle, a full light once it works, amber once it waits on you. The ring moves only as the
+ * state changes, then holds: the words beside it say it is still going.
  */
 .agent-orb {
   position: relative;
@@ -3643,18 +3644,18 @@ html[data-calm="true"] [class*="animate-[handoff"] {
 
 .agent-orb[data-activity="working"]::before {
   opacity: 1;
-  animation: agent-orb-turn 1.6s linear infinite;
+  animation: agent-orb-turn 1.6s linear 2;
 }
 
 .agent-orb[data-activity="working"]::after {
   opacity: 1;
-  animation: app-breathe 2.4s ease-in-out infinite;
+  animation: app-breathe 2.4s ease-in-out 1;
 }
 
 .agent-orb[data-activity="waiting"]::before {
   background: conic-gradient(from 0deg, #f0b45c, #b39eff, #f0b45c);
   opacity: 0.9;
-  animation: app-breathe 2.8s ease-in-out infinite;
+  animation: app-breathe 2.8s ease-in-out 1;
 }
 
 @property --orb-angle {

@@ -22,6 +22,7 @@ import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
+import { isSetupPage } from "../../../../convex/lib/setup/routes";
 import type { Area } from "../../../../convex/lib/support/requestCatalog";
 import { AUDIENCE_WORDS, PLATFORM_WORDS, tutorialById, type Placement, type Tutorial } from "../../../../convex/lib/tutorials/catalog";
 import { TutorialPlayer, type PlayerEvent } from "./player";
@@ -197,9 +198,8 @@ export function TutorialHost({ children, welcome = false }: { children: React.Re
 
 const WELCOME_ID = "setup-company";
 /**
- * Media version 1 of "Set up your company" was recorded from the earlier, longer setup screens. It is not
- * opened by itself over the new setup; once a recording of the current setup (storyboard version 2) is
- * published as media version 2, the welcome opens it again. It stays available from Help meanwhile.
+ * The first version of this video was recorded from the earlier, longer setup screens. Only a recording of the
+ * current setup (media version 2 or later) opens by itself.
  */
 const WELCOME_MIN_MEDIA_VERSION = 2;
 
@@ -210,6 +210,8 @@ const WELCOME_MIN_MEDIA_VERSION = 2;
 function WelcomeOnce() {
   const { companyId, role } = useCompany();
   const { published, open } = useTutorials();
+  // Over the setup screens, the button under the video goes back to setup instead of leaving it for the next task.
+  const inSetup = isSetupPage(usePathname() ?? "");
   useEffect(() => {
     if (role !== "owner" || !published) return;
     const tutorial = published.find((row) => row.id === WELCOME_ID && row.media);
@@ -226,10 +228,10 @@ function WelcomeOnce() {
       } catch {
         // Shown for this visit only.
       }
-      open(tutorial.id, "welcome");
+      open(tutorial.id, "welcome", inSetup ? { continueLabel: "Start setup" } : {});
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [role, published, companyId, open]);
+  }, [role, published, companyId, open, inSetup]);
   return null;
 }
 

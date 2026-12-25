@@ -212,7 +212,7 @@ Three states describe each destination:
 | Approvals | `/app/approvals` | **Live.** The decision queue. |
 | Calendar | `/app/calendar` | **Live.** The company's whole schedule, read from the records that hold it: visits and crews, interviews, walkthroughs, time off, due dates, connected-calendar busy time. Dispatch › Schedule stays the staffing view over the same jobs. See `docs/calendar/00-architecture.md`. |
 | Inbox | `/app/inbox` | **Planned.** A page exists and says conversations are not built. |
-| Search | `/app/search` | **Planned.** |
+| Search | (opens over the page) | **Live** since December 24, 2026: a dialog, not a page. The header button, the sidebar row and Cmd/Ctrl+K open the same one. It goes to pages this person may open, finds clients, and starts a chat; it never sends or approves. |
 | Chat | `/app/chat` | **Live.** Beside Inbox, for every department (under Company until December 9, 2026). The name opens the conversation workspace; a separate arrow lists New chat, Search chats, pinned and recent chats, and All chats. One conversation is `/app/chat/[id]`; the searchable, paged history is `/app/chats`. Each chat is private to the person who started it. See `docs/chat/00-architecture.md`. |
 | Services | `/app/services` | **Live.** Under Company. Services, Pricing Studio, Research & Insights, Changes; the guided builder; templates, import and setup reached from them. Moved out of Settings on November 16, 2026; `/app/settings/services` redirects. See `docs/services/00-architecture.md`. |
 | Customers & Properties | `/app/customers` | **Live.** A list and an add form; no page per customer yet. |

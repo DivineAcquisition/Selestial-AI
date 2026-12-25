@@ -19,7 +19,7 @@ import { bookingHeard, recordHostOutcome } from "./lib/prospects/cal";
 import { activity, cancelMessages, currentAppointment, ensureSettings, markPaid, queueSync, settingsOf, transition } from "./lib/prospects/records";
 import { answerLabel, CATEGORY_WORDS, QUESTION_IDS, QUESTIONS } from "./lib/prospects/scoring";
 import { literals } from "./lib/statuses";
-import { setConsent } from "./lib/growth/records";
+import { growthSettings, setConsent } from "./lib/growth/records";
 import { capabilitiesOf } from "./lib/support/catalog";
 
 const DAY = 86_400_000;
@@ -97,8 +97,10 @@ export const issues = staffQuery({
   args: {},
   handler: async (ctx) => {
     const settings = await settingsOf(ctx);
+    // A sync parked before GoHighLevel was retired needs nobody: it will never be sent.
+    const highLevel = (await growthSettings(ctx)).ghl !== "retired";
     const jobs = [];
-    for (const state of ["needs_attention", "failed"] as const) {
+    for (const state of highLevel ? (["needs_attention", "failed"] as const) : []) {
       const rows = await ctx.db
         .query("acquisitionSyncJobs")
         .withIndex("by_state_next", (q) => q.eq("state", state))
@@ -115,9 +117,11 @@ export const issues = staffQuery({
       suggested.push({ prospect: card(p, null), companyId: p.suggestedCompanyId!, companyName: company?.name ?? "Unknown company" });
     }
     return {
+      /** Whether GoHighLevel is still Selestial's own CRM. The screens leave it out once it is retired. */
+      highLevel,
       configured: { iclosedKey: iclosedConfig() !== null, iclosedWebhookSecret: Boolean(process.env.ICLOSED_WEBHOOK_SECRET?.trim()), ghl: ghlConfig() !== null },
       health: settings?.health ?? { iclosed: {}, ghl: {} },
-      ghlMissing: settings?.ghlMissing ?? null,
+      ghlMissing: highLevel ? (settings?.ghlMissing ?? null) : null,
       ghlCheckedAt: settings?.ghlCheckedAt ?? null,
       jobs,
       inbox: inbox.map((row) => ({ id: row._id, provider: row.provider, kind: row.kind, detail: row.detail ?? null, at: row.receivedAt })),
@@ -582,6 +586,7 @@ export const settings = staffQuery({
     const site = process.env.CONVEX_SITE_URL?.trim().replace(/\/+$/, "") ?? null;
     return {
       canEdit: capabilitiesOf(ctx.staff).has("growth.publish"),
+      highLevel: (await growthSettings(ctx)).ghl !== "retired",
       webhook: site ? `${site}/webhooks/iclosed?key=…` : null,
       messagesLive: messagesLive(),
       workflows,

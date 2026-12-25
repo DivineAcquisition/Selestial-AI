@@ -10,7 +10,7 @@
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 
-import { activeSessions, assertDevelopment, BASE, CODE, expect, makePerson, passBotCheck, removePerson, reporter } from "./auth-lib.mjs";
+import { activeSessions, assertDevelopment, BASE, CODE, expect, makePerson, passBotCheck, removePerson, reporter, skipWelcomeVideo } from "./auth-lib.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const shots = process.argv[2] ?? null;
@@ -33,6 +33,7 @@ async function context(options = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true, ...options });
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE });
   await passBotCheck(ctx);
+  await skipWelcomeVideo(ctx);
   ctx.on("page", (page) => pages.push(page));
   return ctx;
 }

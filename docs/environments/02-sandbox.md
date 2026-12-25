@@ -60,3 +60,8 @@ credentials on the sandbox backend. Even then:
 - Model hosts are not controlled by this list: they follow the live-AI switch (`04-live-ai.md`).
 
 "On" in Health means reachable, not tested. Do not call an integration working until you have used it end to end.
+
+## A business to work with
+
+A new sandbox company is empty, so onboarding can be tested as a real owner meets it. To work in one that is busy,
+load the sample business into it by hand: `07-sample-business.md`. Nothing loads it on its own.

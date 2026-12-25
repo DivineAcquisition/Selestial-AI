@@ -140,8 +140,8 @@ Settings, all on the Convex deployment. Names only here; values never go in this
 | `DEMO_CAL_FIELDS` | Optional: more question identifiers (above) |
 | `DEMO_SEQUENCE_SENDING` | `on` lets live mode really send. Leave unset until step 6 |
 | `DEMO_SEQUENCE_TEST_INBOX`, `DEMO_SEQUENCE_TEST_HANDSET` | The one internal inbox and phone used for tests |
-| `DEMO_FOUNDER_EMAIL_FROM` | Malik's sending address: `malik@selestial.io`, chosen by the owner. Not set on any deployment yet |
-| `DEMO_HOST_EMAIL` | Where Malik is told something is waiting |
+| `DEMO_FOUNDER_EMAIL_FROM` | Malik's sending address: `malik@selestial.io`, chosen by the owner. Set in production on December 24, 2026 |
+| `DEMO_HOST_EMAIL` | Malik's own address: copied (CC) on every email Selestial sends about a booking, and told when something is waiting. After a bounce that may be his copy, the rest of that booking's emails go to the person alone |
 | `NOTIFY_EMAIL_FROM`, `PLATFORM_REPLY_TO`, `GROWTH_REPLY_DOMAIN` | Already used: Selestial's sender, and the domain replies come back to |
 | `DEMO_RESEARCH_SEARCH` | `on` allows research searches |
 | `DEMO_SMS_FROM`, `DEMO_SMS_PROFILE_ID` | The dedicated number and its own messaging profile |
@@ -151,6 +151,10 @@ Callback addresses, all existing: Cal.com `/webhooks/cal`, Telnyx `/webhooks/tel
 received email.
 
 ### Emails
+
+On December 24, 2026 production got the event, host, Malik's address, the reply domain, and the test and alert inbox
+(both `malik@selestial.io`). `DEMO_SEQUENCE_SENDING` is unset, so nothing can be sent. Cal.com's deliveries had all been refused
+until that day because its webhook had no secret at all; it now has the one in `CAL_WEBHOOK_SECRET`.
 
 1. In Cal.com, check the webhook sends Booking Created, Requested, Rescheduled, Cancelled and Rejected. Add
    **Booking Location Updated** if offered, so a link added later is picked up.
@@ -187,6 +191,8 @@ One at a time. The screen refuses the move until you confirm Cal.com's copy is o
 3. Move to approved sentences only if every match was right. Turn on searches last.
 
 ### Texts
+
+The number, and the words to file for it: [call-texts.md](call-texts.md).
 
 1. Get a number used for nothing else, on its own messaging profile whose webhook is this deployment's
    `/webhooks/telnyx`.

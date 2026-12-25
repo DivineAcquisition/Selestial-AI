@@ -9,8 +9,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ConnectionNotice } from "@/components/app/connection-notice";
-import { AgentDock } from "@/components/app/agent-dock";
-import { LiveChatLauncher, LiveChatPanel, LiveChatProvider, useLiveChat } from "@/components/app/live-chat/live-chat";
+import { LiveChatPanel, LiveChatProvider } from "@/components/app/live-chat/live-chat";
 import { LockedGate, PaymentWarning } from "@/components/app/billing/locked";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
 import { CreditsNotice } from "@/components/app/billing/credits-notice";
@@ -20,9 +19,10 @@ import { ClosingGate } from "@/components/app/closing";
 import { ChatBoundary } from "@/components/app/chat/boundary";
 import { HelpProvider } from "@/components/app/help/context";
 import { HelpPanel } from "@/components/app/help/panel";
-import { ChatProvider, useChat } from "@/components/app/chat/chat-context";
+import { ChatProvider } from "@/components/app/chat/chat-context";
 import { AskButton, ChatPanel } from "@/components/app/chat/panel";
 import { SidebarChatList } from "@/components/app/chat/sessions";
+import { CommandPaletteProvider } from "@/components/app/command-palette";
 import { CompanyProvider, type Role, useCompany } from "@/components/app/company";
 import { UnhandledFailures } from "@/components/app/unhandled-failures";
 import { TutorialHost } from "@/components/app/tutorials/host";
@@ -30,7 +30,8 @@ import { DetailProvider } from "@/components/app/detail-panel";
 import { useRun } from "@/components/app/form";
 import { missingSetup, NotSetUp } from "@/components/app/not-set-up";
 import { NotificationBell } from "@/components/app/activation/bell";
-import { AgentChatLauncher, AgentChatPanel, AgentChatProvider, useAgentChat } from "@/components/app/agent-chat/panel";
+import { AgentChatPanel, AgentChatProvider } from "@/components/app/agent-chat/panel";
+import { AgentChatDock } from "@/components/app/agent-dock";
 import { AppShell } from "@/components/app/shell";
 import { useRecordAuth } from "@/components/app/providers";
 import { SupportBanner, type SupportSession } from "@/components/app/support/banner";
@@ -280,21 +281,6 @@ function Onboarding() {
   );
 }
 
-/** The bottom corner: live chat with Selestial (the Owner, where it is on) and the agent chat button. */
-function Dock() {
-  // The chat panels take the same corner; one floating thing at a time.
-  const { panelOpen } = useChat();
-  const agentChat = useAgentChat();
-  const liveChat = useLiveChat();
-  if (panelOpen || agentChat.open || liveChat?.open) return null;
-  return (
-    <AgentDock>
-      <LiveChatLauncher />
-      <AgentChatLauncher />
-    </AgentDock>
-  );
-}
-
 /** The sidebar with the live record behind its badges. */
 function LiveSidebar({ businesses, onSwitch, onNavigate }: { businesses: BusinessOption[]; onSwitch: (companyId: string) => void; onNavigate?: () => void }) {
   const { companyId, name, role } = useCompany();
@@ -421,6 +407,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
         <AgentChatProvider key={userId + ":" + companyId} support={!!support}>
         <LiveChatProvider enabled={role === "owner" && !support}>
           <SidebarStateProvider userId={userId} companyId={companyId}>
+            <CommandPaletteProvider>
             <AppShell
               company={company.name}
               decisionCount={count}
@@ -442,10 +429,11 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
                   </>
                 )
               }
-              dock={<Dock />}
+              dock={<AgentChatDock />}
             >
               {children}
             </AppShell>
+            </CommandPaletteProvider>
           </SidebarStateProvider>
         </LiveChatProvider>
         </AgentChatProvider>

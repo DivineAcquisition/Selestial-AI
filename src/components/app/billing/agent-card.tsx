@@ -78,7 +78,7 @@ export const AGENT_CARD: Record<string, AgentCardWords> = {
   },
 };
 
-/** The agent's band: its gradient with a soft highlight, as on the cards. Also used alone, as a page's top band. */
+/** The agent's band: its gradient with a soft highlight, as on the cards. */
 export function AgentBand({ agent, className, children }: { agent: string; className?: string; children?: React.ReactNode }) {
   return (
     <div className={cn("relative isolate overflow-hidden", className)}>
@@ -154,31 +154,5 @@ export function AgentCard({
         ) : null}
       </div>
     </article>
-  );
-}
-
-/**
- * The top of an agent's own page in the workspace: its band, its portrait in the white tile, and its department, focus
- * and tag, as on its card. The page's own title follows, so the name isn't repeated here.
- */
-export function AgentPageBand({ agent }: { agent: string }) {
-  const words = AGENT_CARD[agent];
-  return (
-    <div data-agent-band={agent} className="overflow-hidden rounded-2xl bg-card ring-1 ring-[#7B57FA]/12 dark:ring-white/10">
-      <AgentBand agent={agent} className="h-14" />
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-2 px-4 pb-3 sm:px-5">
-        <span className="relative z-10 -mt-9 rounded-2xl bg-white p-1 shadow-[0_10px_24px_-12px_rgba(16,13,28,0.45)] dark:bg-[#17142a]">
-          <Image src={agentPortrait(agent)} alt="" width={112} height={112} className="size-14 rounded-full object-cover" />
-        </span>
-        {words ? (
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 pb-0.5">
-            <p className="text-sm text-muted-foreground">
-              {words.department} · {words.focus}
-            </p>
-            <span className="rounded-lg border border-[#7B57FA]/20 bg-[#F3EFFF] px-2.5 py-0.5 text-xs font-semibold text-[#4B2BC9] dark:border-white/10 dark:bg-white/10 dark:text-[#C3B6FE]">{words.tag}</span>
-          </div>
-        ) : null}
-      </div>
-    </div>
   );
 }

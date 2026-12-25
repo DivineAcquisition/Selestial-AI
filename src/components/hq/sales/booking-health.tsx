@@ -25,7 +25,7 @@ export function BookingHealth() {
   const config = [
     { ok: data.configured.iclosedKey, words: "ICLOSED_API_KEY (server-side, Convex)" },
     { ok: data.configured.iclosedWebhookSecret, words: "ICLOSED_WEBHOOK_SECRET (the key in iClosed's webhook address)" },
-    { ok: data.configured.ghl, words: "GHL_PRIVATE_INTEGRATION_TOKEN and GHL_LOCATION_ID" },
+    ...(data.highLevel ? [{ ok: data.configured.ghl, words: "GHL_PRIVATE_INTEGRATION_TOKEN and GHL_LOCATION_ID" }] : []),
   ];
   const health = (name: string, h: { lastOkAt?: number; lastErrorAt?: number; lastError?: string; lastWebhookAt?: number }) => {
     const failing = h.lastErrorAt !== undefined && (h.lastOkAt === undefined || h.lastErrorAt > h.lastOkAt);
@@ -46,7 +46,7 @@ export function BookingHealth() {
         <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
           {health("Cal.com", data.health.cal ?? {})}
           {health("iClosed", data.health.iclosed)}
-          {health("GoHighLevel", data.health.ghl)}
+          {data.highLevel ? health("GoHighLevel", data.health.ghl) : null}
         </div>
         <ul className="grid gap-1.5 border-t border-border px-4 py-4 text-sm sm:px-5">
           {config.map((item) => (
@@ -67,38 +67,40 @@ export function BookingHealth() {
           </div>
         ) : null}
       </Panel>
-      <Panel
-        title="Sync problems"
-        action={
-          data.jobs.length ? (
-            <Button size="xs" variant="outline" disabled={busy} onClick={() => void run(() => retryAll({}))}>
-              Retry all
-            </Button>
-          ) : null
-        }
-      >
-        {error ? (
-          <div className="px-4 pt-4 sm:px-5">
-            <FormError message={error} />
-          </div>
-        ) : null}
-        {data.jobs.length === 0 ? (
-          <p className="p-5 text-sm text-muted-foreground">No GoHighLevel sync needs attention.</p>
-        ) : (
-          <ul className="divide-y divide-border">
-            {data.jobs.map((job) => (
-              <li key={job.id} className="grid gap-1 px-4 py-3 text-sm sm:px-5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant={job.state === "failed" ? "error" : "warning"}>{job.state === "failed" ? "Failed" : "Needs attention"}</Badge>
-                  <span className="font-medium text-strong">{job.prospect?.company ?? job.prospect?.name ?? job.prospect?.email ?? "Prospect"}</span>
-                  <span className="text-xs text-muted-foreground">{job.attempts} tries · {formatWhen(job.updatedAt)}</span>
-                </div>
-                <p className="text-muted-foreground">{job.error}</p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+      {data.highLevel ? (
+        <Panel
+          title="Sync problems"
+          action={
+            data.jobs.length ? (
+              <Button size="xs" variant="outline" disabled={busy} onClick={() => void run(() => retryAll({}))}>
+                Retry all
+              </Button>
+            ) : null
+          }
+        >
+          {error ? (
+            <div className="px-4 pt-4 sm:px-5">
+              <FormError message={error} />
+            </div>
+          ) : null}
+          {data.jobs.length === 0 ? (
+            <p className="p-5 text-sm text-muted-foreground">No GoHighLevel sync needs attention.</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {data.jobs.map((job) => (
+                <li key={job.id} className="grid gap-1 px-4 py-3 text-sm sm:px-5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={job.state === "failed" ? "error" : "warning"}>{job.state === "failed" ? "Failed" : "Needs attention"}</Badge>
+                    <span className="font-medium text-strong">{job.prospect?.company ?? job.prospect?.name ?? job.prospect?.email ?? "Prospect"}</span>
+                    <span className="text-xs text-muted-foreground">{job.attempts} tries · {formatWhen(job.updatedAt)}</span>
+                  </div>
+                  <p className="text-muted-foreground">{job.error}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      ) : null}
       <Panel title="Bookings waiting for a person">
         {data.inbox.length === 0 ? (
           <p className="p-5 text-sm text-muted-foreground">None. iClosed deliveries that couldn’t be verified are retried every 15 minutes; a Cal.com booking listed here needs someone to look.</p>

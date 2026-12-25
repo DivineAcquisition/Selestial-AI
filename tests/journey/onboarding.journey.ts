@@ -18,7 +18,7 @@ describe("onboarding, as an Owner sees it", () => {
   });
 
   it("from company creation, in the Owner's own words, through a real plan purchase, to a draft they can open", async () => {
-    const { page } = await j.open("rosa", { timezoneId: "America/New_York" });
+    const { page } = await j.open("rosa", { timezoneId: "America/New_York", welcome: true });
     await page.goto("/app");
     await page.getByLabel("Company name").fill("Harbor Home Cleaning");
     await page.getByRole("checkbox", { name: /I accept the Terms/ }).check();
@@ -28,6 +28,12 @@ describe("onboarding, as an Owner sees it", () => {
     // 1. What they want help with.
     await page.waitForURL("**/app/setup*");
     await page.getByRole("heading", { name: "Let’s set up your AI office team." }).waitFor();
+    // The first lesson opens by itself, once, and waits to be played. Its button leads back to setup.
+    const lesson = page.getByRole("dialog", { name: "Set up your company and find your first result" });
+    await lesson.waitFor();
+    expect(await lesson.locator("video").evaluate((video: HTMLVideoElement) => video.paused)).toBe(true);
+    await lesson.getByRole("button", { name: "Start setup" }).click();
+    await lesson.waitFor({ state: "hidden" });
     const company = await companyOf(j, "Harbor Home Cleaning");
     card(j, company, false);
     await page.getByLabel("Tell us in your own words").fill(WORDS);

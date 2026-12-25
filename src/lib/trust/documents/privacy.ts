@@ -1,4 +1,4 @@
-import { FACTS, FORMER_ADDRESS, FORMER_ENTITY, underNewOperator, withFullAddress, type DocumentText } from "./types";
+import { FACTS, FORMER_ADDRESS, FORMER_ENTITY, underNewOperator, underOperator, withFullAddress, type DocumentText } from "./types";
 
 const OLD_RETENTION_LINE = `A company's records: while the company uses ${FACTS.product}. When a company leaves, we delete its records within 90 days.`;
 const NEW_RETENTION_LINE = `A company's records: while the company has an account with ${FACTS.product}, including after its plan ends, so it can come back or export them. When the company's Owner asks us to delete the company, or its plan is cancelled for non-payment, we delete its records within 90 days, except the records this section says we keep.`;
@@ -325,3 +325,6 @@ export const PRIVACY_2026_12_22 = underNewOperator(PRIVACY_2026_12_10, "privacy-
 
 /** Gives the address with its suite. */
 export const PRIVACY_2026_12_22_B = withFullAddress(PRIVACY_2026_12_22, "privacy-2026-12-22b");
+
+/** Names Divine Agency LLC, which operates Selestial. */
+export const PRIVACY_2026_12_24 = underOperator(PRIVACY_2026_12_22_B, "privacy-2026-12-24");

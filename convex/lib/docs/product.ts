@@ -62,7 +62,7 @@ const AGENT_PAGES: DocPage[] = [
     ],
     openIn: { label: "Open Sales", href: "/app/agents/sales" },
     next: { label: "Review and decide approvals", href: "doc:docs-approvals" },
-    related: [{ label: "Build your services and pricing", href: "doc:setup-services" }, AGENT_PERMISSIONS],
+    related: [{ label: "Build a service and check what a customer will pay", href: "doc:setup-services" }, AGENT_PERMISSIONS],
     feature: "agent-sales",
     routes: ["/app/agents/sales", "/app/agents/sales/pipeline", "/app/agents/sales/booking-forms", "/app/agents/sales/playbook"],
     keywords: ["leads", "quotes", "booking", "inquiries", "pipeline", "follow up"],

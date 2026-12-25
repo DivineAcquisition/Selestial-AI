@@ -1,4 +1,4 @@
-import { FACTS, FORMER_ENTITY, underNewOperator, type DocumentText } from "./types";
+import { FACTS, FORMER_ENTITY, underNewOperator, underOperator, type DocumentText } from "./types";
 
 export const MESSAGING: DocumentText = {
   versionId: "messaging-2026-11-16",
@@ -202,3 +202,6 @@ export const MESSAGING_2026_12_10: DocumentText = {
 
 /** Names Selestial LLC as the operator. */
 export const MESSAGING_2026_12_22 = underNewOperator(MESSAGING_2026_12_10, "messaging-2026-12-22");
+
+/** Names Divine Agency LLC, which operates Selestial. */
+export const MESSAGING_2026_12_24 = underOperator(MESSAGING_2026_12_22, "messaging-2026-12-24");

@@ -16,7 +16,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx } fro
 import { decide, type Outgoing } from "./lib/demo/sequence/dispatch";
 import { maskEmail, maskLinks, maskPhone } from "./lib/demo/sequence/copy";
 import { bookingOf, closeStep, closeTasks, isOpen, openDemoTask, planCheckIn, stepsOf, syncChain } from "./lib/demo/sequence/engine";
-import { applyDemoReceipt, fallBack, receiptFor } from "./lib/demo/sequence/inbound";
+import { applyDemoReceipt, copyRefused, fallBack, receiptFor } from "./lib/demo/sequence/inbound";
 import { hostEmail, sendingAllowed, sequenceSettings } from "./lib/demo/sequence/settings";
 import { DAY, lastUseful, MINUTE } from "./lib/demo/sequence/time";
 import { eraseChain } from "./lib/demo/sequence/retention";
@@ -74,18 +74,20 @@ export const claim = internalMutation({
       return null;
     }
     // A retry is the same message under the same key, so whatever the provider did with the first, it isn't sent twice.
-    const key = `demo-${sha256(`${step.effectKey}:${decision.message.channel}`).slice(0, 40)}`;
     const earlier = await ctx.db
       .query("demoAttempts")
       .withIndex("by_step", (q) => q.eq("stepId", step._id))
       .order("desc")
       .first();
+    // After a bounce with Malik copied, a retry goes to the person alone. That is a different message, so it has its own key.
+    const alone = chain.copyOff && earlier?.copied && !earlier.message ? ":alone" : "";
+    const key = `demo-${sha256(`${step.effectKey}:${decision.message.channel}${alone}`).slice(0, 40)}`;
     const again = earlier && earlier.idempotencyKey === key && earlier.message && earlier.message.to === decision.message.to ? earlier.message : null;
     const message: Outgoing = again ? { channel: decision.message.channel, ...again } : decision.message;
     if (earlier?.message) await ctx.db.patch(earlier._id, { message: undefined });
     const { channel, ...kept } = message;
     const number = step.attempts + 1;
-    const attemptId = await ctx.db.insert("demoAttempts", { stepId: step._id, chainId: chain._id, channel, idempotencyKey: key, number, message: kept, destination: masked(message), state: "sending", at: now, updatedAt: now });
+    const attemptId = await ctx.db.insert("demoAttempts", { stepId: step._id, chainId: chain._id, channel, idempotencyKey: key, number, message: kept, destination: masked(message), ...(message.cc?.length ? { copied: true } : {}), state: "sending", at: now, updatedAt: now });
     await ctx.db.patch(step._id, { state: "sending", ...written, body: maskLinks(message.text), sendingAt: now, attempts: number, reason: decision.why?.slice(0, 200), next: undefined, updatedAt: now });
     // The note is on its way, so approving another version of it is no longer anyone's job.
     if (step.kind === "prep") await closeTasks(ctx, chain._id, "draft:");
@@ -112,7 +114,8 @@ export const settle = internalMutation({
     if (!step) return;
     const now = Date.now();
     const problem = args.problem?.slice(0, 200);
-    if (args.refused && attempt.message) await suppress(ctx, attempt.message.to, attempt.channel, attempt.channel === "sms" ? "Blocked by the carrier (opted out)" : "Bounced");
+    if (args.refused && attempt.copied) await copyRefused(ctx, attempt.chainId);
+    else if (args.refused && attempt.message) await suppress(ctx, attempt.message.to, attempt.channel, attempt.channel === "sms" ? "Blocked by the carrier (opted out)" : "Bounced");
 
     if (args.outcome === "sent" || args.outcome === "delivered") {
       const delivered = args.outcome === "delivered";
@@ -172,7 +175,7 @@ async function transmit(claimed: Claimed): Promise<SendOutcome> {
     }
     const provider = emailProvider();
     if (!provider) return { outcome: "failed", problem: "Email isn’t connected on this deployment" };
-    const result = await provider.send({ to: message.to, from: message.from, fromName: "", replyTo: message.replyTo ?? "", subject: message.subject ?? "", text: message.text, html: message.html, idempotencyKey: key, attempt: number, ...(message.headers && Object.keys(message.headers).length ? { headers: message.headers } : {}) });
+    const result = await provider.send({ to: message.to, ...(message.cc?.length ? { cc: message.cc } : {}), from: message.from, fromName: "", replyTo: message.replyTo ?? "", subject: message.subject ?? "", text: message.text, html: message.html, idempotencyKey: key, attempt: number, ...(message.headers && Object.keys(message.headers).length ? { headers: message.headers } : {}) });
     if (result.ok) return { outcome: result.delivered ? "delivered" : "sent", provider: provider.name, providerMessageId: result.providerMessageId };
     const bounced = "bounced" in result && result.bounced;
     return { outcome: !bounced && result.retryable ? "retry" : "failed", provider: provider.name, problem: result.problem, ...(bounced ? { refused: true } : {}) };

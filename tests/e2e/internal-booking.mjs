@@ -28,6 +28,7 @@ import {
   passBotCheck,
   removePerson,
   reporter,
+  skipWelcomeVideo,
 } from "./auth-lib.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -137,6 +138,7 @@ try {
     ignoreHTTPSErrors: true,
   });
   await passBotCheck(ctx);
+  await skipWelcomeVideo(ctx);
   ctx.on("page", (page) => pages.push(page));
   const page = await ctx.newPage();
   const company = `Booking Check ${run}`;
@@ -421,6 +423,7 @@ try {
         storageState: await ctx.storageState(),
       });
       await passBotCheck(phone);
+      await skipWelcomeVideo(phone);
       const mobile = await phone.newPage();
       pages.push(mobile);
       await openInternalBooking(mobile);

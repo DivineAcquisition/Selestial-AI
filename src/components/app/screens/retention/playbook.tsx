@@ -184,13 +184,13 @@ export function RetentionPlaybookScreen() {
         <Panel key={section.title} title={section.title}>
           <p className="mb-3 text-sm text-muted-foreground">{section.lead}</p>
           {permissions ? (
-            <div className="grid gap-3">
+            <ul className="divide-y divide-border">
               {permissions.actions
                 .filter((action) => section.keys.includes(action.key))
                 .map((action) => (
                   <PermissionRow key={action.key} action={action} canEdit={role === "owner"} />
                 ))}
-            </div>
+            </ul>
           ) : (
             <Skeleton className="h-20 rounded-xl" />
           )}

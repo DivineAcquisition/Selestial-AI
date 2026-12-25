@@ -18,7 +18,9 @@ import { api } from "../../../../convex/_generated/api";
 import type { Filter } from "../../../../convex/lib/metrics/contract";
 import type { Comparison, Preset } from "../../../../convex/lib/metrics/periods";
 import { count, DASH, hoursOf, share, usd } from "./format";
+import { clientParts, inquiryParts, outcomeParts } from "./parts";
 import { CapacityWeek, PanelFrame, RankedBars, RecordsButton, type Ranked } from "./panels";
+import { PartsBar, SplitBar } from "./split-bar";
 import { HeadlineTile, metricOf, TileSurface } from "./tiles";
 import type { CapacityData, CashData, RetentionData, RevenueData, SalesData, Sections } from "./types";
 
@@ -131,13 +133,10 @@ export function SalesView({ sections, against, onOpen, onSegment }: { sections: 
       <TileRow ids={["inquiry_conversion"]} sections={sections} against={against} onOpen={onOpen} />
       {c ? (
         <PanelFrame id="pf-cohort" title="The inquiry cohort" clock={`Received ${sales.period.label}, followed to now`} action={<RecordsButton label="View inquiries" onClick={() => onOpen("inquiry_conversion")} />}>
-          <Facts
-            rows={[
-              { label: "Eligible inquiries", value: count(c.eligible), detail: `${count(Object.values(c.excluded).reduce((s, n) => s + n, 0))} excluded: spam, duplicates and records entered by hand` },
-              { label: "Reached a confirmed booking", value: count(c.booked), detail: `${count(c.stillBooked)} still booked, ${count(c.cancelled)} since cancelled` },
-              { label: "Still open", value: count(c.open), detail: "Not booked and not closed yet" },
-            ]}
-          />
+          <SplitBar whole={c.eligible === 1 ? "eligible inquiry" : "eligible inquiries"} parts={inquiryParts(c)} />
+          <p className="mt-3 type-meta text-muted-foreground">
+            {count(c.booked)} reached a confirmed booking. {count(Object.values(c.excluded).reduce((s, n) => s + n, 0))} more left out: spam, duplicates and records entered by hand.
+          </p>
         </PanelFrame>
       ) : null}
       <div className="grid gap-5 @4xl/main:grid-cols-2">
@@ -178,14 +177,13 @@ export function RetentionView({ sections, against, onOpen }: { sections: Section
       <TileRow ids={["client_retention", "cancellation_churn", "open_recovery_cases"]} sections={sections} against={against} onOpen={onOpen} />
       {d ? (
         <PanelFrame id="pf-ret-detail" title="Recurring clients" clock={`${r.period.label} · clients active on the first day`} action={<RecordsButton label="View clients" onClick={() => onOpen("client_retention")} />}>
+          <SplitBar whole="active on the first day" parts={clientParts(d, d.ended === 0 ? undefined : d.lostMonthlyKnown ? `${usd(d.lostMonthlyCents)} a month of service, from ${count(d.lostMonthlyKnown)} with a known value` : "Monthly value not known for these plans")} />
           <Facts
+            className="mt-5"
             rows={[
-              { label: "Active on the first day", value: count(d.cohort) },
-              { label: "Still active at the end", value: count(d.retained), detail: `${count(d.paused)} paused, counted apart` },
-              { label: "Ended", value: count(d.ended), detail: d.lostMonthlyKnown ? `${usd(d.lostMonthlyCents)} a month of service, from ${count(d.lostMonthlyKnown)} with a known value` : "Monthly value not known for these plans" },
               { label: "New recurring clients", value: count(d.newClients), detail: "Started in the period; not in the cohort" },
               { label: "Active at the end", value: count(d.activeAtEnd), detail: `${count(d.activePlansAtEnd)} active plans` },
-              { label: "Unresolved", value: count(d.unknown), detail: "Status at the start couldn't be read" },
+              { label: "Unresolved", value: count(d.unresolvedAtOpening), detail: "Status at the start couldn't be read" },
             ]}
           />
           <p className="mt-3 type-meta text-muted-foreground">{d.assumption}</p>
@@ -356,19 +354,27 @@ export function AgentsView({ args, owner }: { args: ScopeArgs; owner: boolean })
   if (a === undefined) return <Skeleton className="h-64 rounded-2xl" />;
   if (a.restricted) return <Restricted what="Agent outcomes" />;
   const known = (id: string): id is AgentId => id in AGENT_NAME;
+  const ranked = [...a.agents].sort((one, two) => two.completed - one.completed);
   return (
     <div className="grid gap-5">
       <PanelFrame id="pf-agent-work" title="Work completed by agents" clock={`${a.period.label}${a.complete ? "" : " · incomplete"}`}>
         {a.agents.length ? (
-          <ul className="grid gap-2 @md/main:grid-cols-2 @4xl/main:grid-cols-3">
-            {a.agents.map((row) => (
-              <li key={row.agent} className="flex items-center gap-3 rounded-xl border border-line-subtle p-3">
-                {known(row.agent) ? <AgentAvatar agent={row.agent} size="sm" /> : null}
-                <span className="min-w-0 flex-1 type-support text-strong">{known(row.agent) ? AGENT_NAME[row.agent] : human(row.agent)}</span>
-                <span className="font-heading text-lg font-semibold tabular-nums text-strong">{count(row.completed)}</span>
+          <ol className="grid gap-3">
+            {ranked.map((row) => (
+              <li key={row.agent} className="flex items-center gap-3">
+                {known(row.agent) ? <AgentAvatar agent={row.agent} size="md" /> : null}
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="truncate type-support text-strong">{known(row.agent) ? AGENT_NAME[row.agent] : human(row.agent)}</span>
+                    <span className="font-heading text-lg font-semibold tabular-nums text-strong">{count(row.completed)}</span>
+                  </span>
+                  <span aria-hidden className="mt-1 block h-2 rounded-full bg-surface-secondary">
+                    {row.completed > 0 ? <span className="block h-2 min-w-1 rounded-full bg-brand-500" style={{ width: `${(row.completed / ranked[0]!.completed) * 100}%` }} /> : null}
+                  </span>
+                </span>
               </li>
             ))}
-          </ul>
+          </ol>
         ) : (
           <p className="type-support text-muted-foreground">No agent work was completed in the period.</p>
         )}
@@ -391,7 +397,10 @@ export function AgentsView({ args, owner }: { args: ScopeArgs; owner: boolean })
               <tbody>
                 {a.workflows.map((w) => (
                   <tr key={w.workflow} className="border-t border-line-subtle">
-                    <th scope="row" className="py-2 pr-3 text-left font-medium text-strong">{human(w.workflow)}</th>
+                    <th scope="row" className="py-2 pr-3 text-left font-medium text-strong">
+                      {human(w.workflow)}
+                      <PartsBar parts={outcomeParts(w)} className="mt-1.5 h-2 max-w-60 min-w-24" />
+                    </th>
                     <td className="py-2 pr-3 text-right tabular-nums">{count(w.opened)}</td>
                     <td className="py-2 pr-3 text-right tabular-nums">{count(w.verified)}</td>
                     <td className="py-2 pr-3 text-right tabular-nums">{count(w.associated)}</td>
