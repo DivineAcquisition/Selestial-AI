@@ -180,3 +180,23 @@ export const COOKIES_2026_11_29: DocumentText = {
     return [section];
   }),
 };
+
+const LIVE_CHAT_ROW = ["Live chat", "Crisp", "Essential", "crisp-client cookie and storage, on the app pages, up to 6 months", "Keeps your conversation with our team."];
+
+/**
+ * Version of December 25, 2026: lists live chat (docs/support/01-live-chat.md), in the words the Owner approved that
+ * day. Every other word is the 2026-11-29 text.
+ */
+export const COOKIES_2026_12_25: DocumentText = {
+  ...COOKIES_2026_11_29,
+  versionId: "cookies-2026-12-25",
+  sections: COOKIES_2026_11_29.sections.map((section) =>
+    section.id === "cookie-list"
+      ? {
+          ...section,
+          // With the other essential ones: after sign-in and the cookie choice.
+          blocks: section.blocks.map((block) => ("table" in block && block.table ? { ...block, table: { ...block.table, rows: [...block.table.rows.slice(0, 2), LIVE_CHAT_ROW, ...block.table.rows.slice(2)] } } : block)),
+        }
+      : section,
+  ),
+};
