@@ -11,7 +11,7 @@
 import { AGENT_CATALOG, AGENT_IDS, agentReleased, EARLY_OFFER, PLAN_IDS, PLAN_WORDS, PUBLIC_MONTHLY_CENTS, planOnSale, type AgentId, type PlanId } from "./publicCatalog";
 
 // The browser-safe part of the catalog lives in publicCatalog.ts (no internal price); server code imports it from here.
-export { AGENT_CATALOG, AGENT_IDS, EARLY_BONUS_AGENTS, EARLY_OFFER, HOLIDAY_OFFER, PLAN_IDS, PLAN_WORDS, PLANS_ON_SALE, PUBLIC_MONTHLY_CENTS, RETIRED_AGENT_IDS, RETIRED_AGENT_NAMES, STORED_AGENT_IDS, agentReleased, planOnSale, releaseAgentForTests, resetAgentReleasesForTests } from "./publicCatalog";
+export { AGENT_CATALOG, AGENT_IDS, EARLY_BONUS_AGENTS, EARLY_OFFER, FREE_TRIAL, HOLIDAY_OFFER, PLAN_IDS, PLAN_WORDS, PLANS_ON_SALE, PUBLIC_MONTHLY_CENTS, RETIRED_AGENT_IDS, RETIRED_AGENT_NAMES, STORED_AGENT_IDS, agentReleased, planOnSale, releaseAgentForTests, resetAgentReleasesForTests } from "./publicCatalog";
 export type { AgentId, PlanId, PublicPricedPlan, StoredAgentId } from "./publicCatalog";
 
 /** The Autumn ids. Stable: never renamed, so a subscription made today still means the same plan. */
@@ -41,7 +41,7 @@ export const AUTUMN = {
    * Recruiter Free: $0, the Recruiter agent and a small monthly credit allowance (RECRUITER_FREE), same group and
    * items as "recruiter". The self-serve start for a company that signs up on its own. The app reads it as
    * Recruiter for every entitlement; only the price and the allowance differ. Credit packs are not sold on it:
-   * at the cap the Owner upgrades to Recruiter ($49) or starts the Operate trial.
+   * at the cap the Owner upgrades to Recruiter ($49) or starts a trial of Launch or Operate.
    */
   recruiterFreePlan: "recruiter_free",
   /**
@@ -104,13 +104,6 @@ export function isComplimentaryAutumnPlan(autumnPlanId: string | null | undefine
 export function isNoChargeAutumnPlan(autumnPlanId: string | null | undefined): boolean {
   return isFreeAutumnPlan(autumnPlanId) || isComplimentaryAutumnPlan(autumnPlanId);
 }
-
-/**
- * The card-required Operate trial (the Owner's decision of December 10, 2026): 14 days, a card collected first, billed
- * at the end unless cancelled. Sent with the purchase itself (Autumn's attach `free_trial`), so the catalog doesn't
- * change. Once per company, for a company that never paid for a full plan.
- */
-export const OPERATE_TRIAL = { days: 14, plan: "operate" as PlanId, version: "2026-12-10.1" } as const;
 
 /**
  * Plans that open the whole platform (records, booking, scheduling, invoicing, Company Chat). Essentials is one: it has

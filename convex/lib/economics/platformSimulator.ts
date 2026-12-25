@@ -254,7 +254,8 @@ export function renderPlatformReport(): string {
   out.push("");
   const acquisition: [string, MonthInput][] = [
     ["recruiter_free", { offerId: "recruiter_free", scenario: "normal", utilization: 1 }],
-    ["operate_trial", { offerId: "operate_trial", scenario: "first_month", days: 14 }],
+    ["operate_trial", { offerId: "operate_trial", scenario: "first_month", days: offer("operate_trial").trialDays }],
+    ["launch_trial", { offerId: "launch_trial", scenario: "first_month", days: offer("launch_trial").trialDays }],
     ["holiday_trial", { offerId: "holiday_trial", scenario: "first_month", days: 7 }],
     ["founding_partner", { offerId: "founding_partner" }],
   ];
@@ -362,12 +363,12 @@ export function renderPlatformReport(): string {
 
   out.push("## 10. Free trials at volume");
   out.push("");
-  const trial = month({ offerId: "operate_trial", scenario: "first_month", days: 14, basis: today });
+  const trial = month({ offerId: "operate_trial", scenario: "first_month", days: offer("operate_trial").trialDays, basis: today });
   const trialCost = trial.aiCents + trial.infraCents;
   const operateProfit = month({ offerId: "operate", basis: today }).grossProfitCents;
   out.push(table(["Trial starts a month", "Monthly subsidy (today)", "Paid conversions to recover it in one month"], [10, 50, 100, 500, 1_000, 5_000].map((count) => [n(count), centsText(trialCost * count), operateProfit > 0 ? n(Math.ceil((trialCost * count) / operateProfit)) : "never"])));
   out.push("");
-  out.push(`One 14-day Operate trial costs about ${centsText(trialCost)} (SIMULATED). One paying Operate company's baseline month leaves ${centsText(operateProfit)} gross profit today.`);
+  out.push(`One ${offer("operate_trial").trialDays}-day Operate trial costs about ${centsText(trialCost)} (SIMULATED). One paying Operate company's baseline month leaves ${centsText(operateProfit)} gross profit today.`);
   out.push("");
 
   out.push("## 11. Levers modeled");

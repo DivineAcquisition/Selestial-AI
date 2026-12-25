@@ -7,33 +7,33 @@ import { pricingView, signupPath } from "@/lib/pricing/view";
 import type { PublicFoundingStatus } from "../../../convex/founding";
 import type { PublicPlan, PublicPricing } from "../../../convex/subscriptions";
 
-const NOW = Date.UTC(2026, 11, 20, 12);
 const plan = (id: PublicPlan["id"], fields: Partial<PublicPlan>): PublicPlan => ({ id, shown: true, cta: "checkout", monthlyCents: null, monthlyCredits: null, ...fields });
 
 /** The backend's answer before Essentials launches: Operate sold, Expand and Enterprise on waitlists. */
 const beforeLaunch: PublicPricing = {
   plans: [plan("essentials", { shown: false, cta: "none", monthlyCredits: 1500 }), plan("operate", { monthlyCents: 34900, monthlyCredits: 5000 }), plan("expand", { cta: "waitlist", monthlyCredits: 10000 }), plan("enterprise", { cta: "waitlist" })],
   billingConnected: true,
-  operateTrialDays: 14,
+  operateTrialDays: 7,
+  launchTrialDays: 7,
 };
 const launched: PublicPricing = { ...beforeLaunch, plans: [plan("essentials", { monthlyCents: 14900, monthlyCredits: 1500 }), ...beforeLaunch.plans.slice(1)] };
 
 const status = (fields: Partial<PublicFoundingStatus>): PublicFoundingStatus => ({ offer: { id: "founding", version: "1", capacity: 25, foundingMonthlyCents: 19900, foundingMonths: 12, renewalMonthlyCents: 34900 }, campaign: null, checkoutOn: true, joined: 3, placesUsed: 4, holiday: null, ...fields }) as PublicFoundingStatus;
 
-const html = (pricing: PublicPricing | null, founding: PublicFoundingStatus | null = null, compact = false) => renderToStaticMarkup(<PricingExperience view={pricingView(pricing, founding, NOW)} compact={compact} />);
+const html = (pricing: PublicPricing | null, founding: PublicFoundingStatus | null = null, compact = false) => renderToStaticMarkup(<PricingExperience view={pricingView(pricing, founding)} compact={compact} />);
 
 describe("the pricing page", () => {
   it("shows only plans the backend opens: before Essentials launches, Operate and the Expand waitlist", () => {
-    const view = pricingView(beforeLaunch, null, NOW);
+    const view = pricingView(beforeLaunch, null);
     expect(view.cards.map((card) => card.id)).toEqual(["operate", "expand"]);
     // The comparison compares the plans on the page and no other.
     expect(view.comparison.plans.map((plan) => plan.id)).toEqual(["operate", "expand"]);
-    expect(pricingView(null, null, NOW).comparison.plans.map((plan) => plan.id)).toEqual(["operate", "expand"]);
+    expect(pricingView(null, null).comparison.plans.map((plan) => plan.id)).toEqual(["operate", "expand"]);
     expect(view.cards.find((card) => card.id === "expand")).toMatchObject({ price: null, cta: { label: "Join the Expand Waitlist", href: "/waitlist/expand", kind: "waitlist" }, badge: "Coming Soon" });
   });
 
   it("shows the three cards once Essentials is public, with their prices and calls to action", () => {
-    const view = pricingView(launched, null, NOW);
+    const view = pricingView(launched, null);
     expect(view.cards.map((card) => [card.id, card.price?.text ?? null, card.cta.label, card.cta.href])).toEqual([
       ["essentials", "$149", "Get Started with Launch", signupPath("essentials")],
       ["operate", "$349", "Get Started with Operate", signupPath("operate")],
@@ -58,7 +58,7 @@ describe("the pricing page", () => {
       expect(page).toContain('href="/waitlist/enterprise"');
       expect(page).toContain('href="/book-a-call"');
     }
-    const view = pricingView(launched, null, NOW);
+    const view = pricingView(launched, null);
     expect(JSON.stringify(view)).not.toMatch(/49900/);
   });
 
@@ -70,19 +70,22 @@ describe("the pricing page", () => {
     expect(page).not.toMatch(/\d+ (of \d+ )?(places|spots|seats) left|countdown|ends in \d|hurry|only \d+ left/i);
   });
 
-  it("follows the backend's offers: the holiday trial before the early price, the regular trial once places are gone, nothing expired", () => {
-    const holiday = { trialDays: 7, endsAt: Date.UTC(2027, 1, 1, 6) };
-    expect(html(launched, status({ holiday }))).toContain("Starts with a 7-day free trial.");
-    expect(html(launched, status({ holiday: { trialDays: 7, endsAt: NOW - 1 } }))).not.toContain("free trial.");
+  it("follows the backend's offers: the 7-day trial on Launch and Operate, before the early price while places last, and none when off", () => {
+    const early = html(launched, status({}));
+    expect(early).toContain("Starts with a 7-day free trial.");
+    expect(early.split("7-day free trial for new companies. Card required.")).toHaveLength(2); // Launch's card
     const full = html(launched, status({ placesUsed: 25 }));
-    expect(full).not.toContain("Early-user pricing available");
-    expect(full).toContain("14-day free trial for new companies. Card required.");
+    expect(full).not.toContain("Early-user pricing");
+    expect(full.split("7-day free trial for new companies. Card required.")).toHaveLength(3); // Launch and Operate
+    // Expand never carries one, and switched off on the backend nothing promises one.
+    expect(pricingView(launched, status({})).cards.find((card) => card.id === "expand")!.offer).toBeNull();
+    expect(html({ ...launched, operateTrialDays: null, launchTrialDays: null }, status({}))).not.toContain("free trial");
     // Early-user offer switched off on the backend: no early price at all.
     expect(html(launched, status({ checkoutOn: false }))).not.toContain("$199");
   });
 
   it("works without the backend: the code defaults, Operate at its public price, no offer", () => {
-    const view = pricingView(null, null, NOW);
+    const view = pricingView(null, null);
     expect(view.cards.map((card) => card.id)).toEqual(["operate", "expand"]);
     expect(view.cards[0]).toMatchObject({ price: { text: "$349" }, offer: { kind: "none" } });
   });

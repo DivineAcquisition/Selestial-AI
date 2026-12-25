@@ -53,7 +53,7 @@ The build deploys the live backend only when `VERCEL_ENV=production` **and** `CO
 (`scripts/build.mjs`). CI sets neither and holds no provider secret. Never add `CONVEX_DEPLOY_KEY` to the
 repository's Actions secrets.
 
-The smoke run proves: public pages answer; the public offer is one plan at $299 with no trial and no plan
+The smoke run proves: public pages answer; the public offer is one plan at $299 with no trial but the 7-day one and no plan
 that cannot be bought; `/app` and `/staff` fail closed without sign-in; link pages with a made-up token leak
 nothing; no provider secret is in the browser bundle. It proves nothing that needs sign-in or a provider.
 

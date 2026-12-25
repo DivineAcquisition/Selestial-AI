@@ -19,7 +19,7 @@ import { accountFor, billingState } from "./lib/billing/access";
 import type { AutumnEnv } from "./lib/billing/autumn";
 import { HOLIDAY_OFFER } from "./lib/billing/catalog";
 import { earlyOfferOn, eligibility, foundingCampaign, offerFor, ownerOffer, placesUsed } from "./lib/billing/earlyOffer";
-import { holidayOfferOn, operateTrialOn } from "./lib/billing/trial";
+import { holidayOfferOn } from "./lib/billing/trial";
 import { ownerMutation, ownerQuery, publicQuery, serverMutation, signedInQuery, staffMutation, staffQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -112,7 +112,7 @@ export const status = publicQuery({
       .take(200);
     let used = reserved.length;
     for (const state of ["claimed", "ended"] as const) used += (await ctx.db.query("earlyOffers").withIndex("by_env_state", (q) => q.eq("env", billing.env).eq("state", state)).take(500)).length;
-    const holiday = holidayOfferOn(Date.now()) && operateTrialOn() && earlyOfferOn() ? { trialDays: HOLIDAY_OFFER.trialDays, endsAt: HOLIDAY_OFFER.endsAt } : null;
+    const holiday = holidayOfferOn(Date.now()) && earlyOfferOn() ? { trialDays: HOLIDAY_OFFER.trialDays, endsAt: HOLIDAY_OFFER.endsAt } : null;
     return { offer, campaign, checkoutOn: earlyOfferOn(), joined: await verifiedFoundingCompanies(ctx, billing.env), placesUsed: used, holiday };
   },
 });
@@ -252,6 +252,8 @@ export const saveProfile = ownerMutation({
 export type FoundingStep =
   | { kind: "claimed"; endsAt: number; setupStarted: boolean }
   | { kind: "processing" }
+  /** In the free trial the founding price was bought with: the place is held, and the first payment is at `startsAt`. */
+  | { kind: "trial"; startsAt: number }
   | { kind: "ready_to_pay"; placesLeft: number }
   | { kind: "attention"; problem: string }
   | { kind: "not_eligible"; reason: "has_plan" | "held_before" | "paid_before" | "full" | "enrollment_closed" | "not_open" | "billing_off" };
@@ -280,6 +282,7 @@ export const mine = ownerQuery({
       .withIndex("by_company", (q) => q.eq("companyId", ctx.companyId))
       .first();
     if (offer.kind === "active") return { answers, step: { kind: "claimed", endsAt: offer.endsAt, setupStarted: setup !== null } as FoundingStep };
+    if (offer.kind === "trial") return { answers, step: { kind: "trial", startsAt: offer.startsAt } as FoundingStep };
     if (offer.kind === "reserved") return { answers, step: { kind: "processing" } as FoundingStep };
     // A founding purchase that failed: its problem, in the words billing already wrote for the Owner.
     const latest = await ctx.db

@@ -7,7 +7,7 @@ import { pricingView } from "../pricing/view";
 import { agentPageGraph, docGraph, faqPage, ids, jsonLd, offers, organization, software, website } from "./structured-data";
 
 const ORIGIN = "https://www.example.test";
-const view = pricingView(null, null, Date.parse("2026-12-14T00:00:00Z"));
+const view = pricingView(null, null);
 
 function walk(value: unknown, visit: (key: string, value: unknown) => void) {
   if (Array.isArray(value)) value.forEach((item) => walk(item, visit));

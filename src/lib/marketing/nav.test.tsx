@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { EarlyAccessLink, FOOTER_COLUMNS } from "@/components/marketing/chrome";
+import { BookCallLine, EarlyAccessLink, FOOTER_COLUMNS } from "@/components/marketing/chrome";
 import { isDocsPath } from "@/lib/hosts";
 import { SITE_NAV } from "./nav";
-import { BOOK_CALL_PATH, FINAL_CTA, HERO, HOME_SECTIONS, PRIMARY_CTA } from "./content";
+import { BOOK_CALL_PATH, FINAL_CTA, HERO, HOME_SECTIONS, PRIMARY_CTA, SIGNUP_PATH, TRIAL_SIGNUP_PATH } from "./content";
 
 const APP = join(process.cwd(), "src", "app");
 const HOME_IDS = new Set<string>([...Object.values(HOME_SECTIONS), "problem", "philosophy"]);
@@ -29,6 +29,7 @@ function routeExists(path: string, dir = APP): boolean {
 
 function resolves(href: string): boolean {
   if (href === "cookies") return true; // the Cookie preferences dialog
+  if (href === TRIAL_SIGNUP_PATH) return routeExists(SIGNUP_PATH);
   if (href.startsWith("mailto:")) return /^mailto:[^@\s]+@selestial\.io$/.test(href);
   if (href.startsWith("/#")) return HOME_IDS.has(href.slice(2));
   if (isDocsPath(href)) return routeExists(href);
@@ -62,8 +63,9 @@ describe("navigation and footer links", () => {
     expect(docs).toEqual(expect.arrayContaining(["/using-selestial", "/walkthroughs", "/developers", "/changelog", "/using-selestial/get-help"]));
   });
 
-  it("put the nav and mobile calls to action on the booked-call route", () => {
-    expect(SITE_NAV.cta.href).toBe(BOOK_CALL_PATH);
+  it("put the nav and mobile calls to action on the free trial, with a call one menu away", () => {
+    expect(SITE_NAV.cta.href).toBe(TRIAL_SIGNUP_PATH);
+    expect([...navLinks, ...footerLinks]).toContain(BOOK_CALL_PATH);
     expect(SITE_NAV.cta.label).toBe(PRIMARY_CTA.short);
     const nav = readFileSync(join(process.cwd(), "src/components/marketing/site-nav.tsx"), "utf8");
     expect(nav).toContain('data-cta-position="nav"');
@@ -72,21 +74,22 @@ describe("navigation and footer links", () => {
 });
 
 describe("calls to action", () => {
-  it("go to the booked-call route with their position marked, in the preserved button shape", () => {
+  it("go to the free trial's sign-up with their position marked, in the preserved button shape", () => {
     const html = renderToStaticMarkup(<EarlyAccessLink position="hero">{HERO.primaryCta}</EarlyAccessLink>);
-    expect(html).toContain(`href="${BOOK_CALL_PATH}"`);
+    expect(html).toContain(`href="${TRIAL_SIGNUP_PATH}"`);
     expect(html).toContain('data-cta-position="hero"');
     expect(html).toContain("h-12!");
     expect(html).toContain("rounded-[8px]!");
-    expect(html).toContain(">Book a call<");
+    expect(html).toContain(">Start free trial<");
+    expect(renderToStaticMarkup(<BookCallLine position="hero-call" />)).toContain(`href="${BOOK_CALL_PATH}"`);
   });
 
-  it("name the audience and tell a booked call apart from the interactive demo", () => {
+  it("name the audience and tell the free trial apart from the interactive demo", () => {
     expect(HERO.headline).toBe("An AI office team for your cleaning business.");
     expect(HERO.supporting).toBe("Selestial replies to new leads, follows up on quotes and texts available cleaners when someone calls out.");
     expect(HERO.control).toBe("You set the prices and decide what needs your approval.");
-    expect(HERO.primaryCta).toBe("Book a call");
-    expect(HERO.primaryNote).toBe("Bring a real job or quote.");
+    expect(HERO.primaryCta).toBe("Start free trial");
+    expect(HERO.primaryNote).toBe("7 days free on Launch or Operate. Card required.");
     expect(HERO.secondaryCta).toBe("Try the demo");
     expect(FINAL_CTA.cta).toBe(PRIMARY_CTA.short);
     expect(FINAL_CTA.headline).toBe("What’s the first thing you’d hand off?");

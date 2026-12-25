@@ -22,7 +22,7 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export const FOUNDING_OFFER = {
   id: "founding-access",
-  version: "2026-11-25.1",
+  version: "2026-12-25.1",
   name: "Selestial Founding Access",
   /** Length of the shared enrollment window, from the moment staff activate it. */
   enrollmentDays: 90,
@@ -38,7 +38,8 @@ export const FOUNDING_OFFER = {
     foundingMonthlyCents: EARLY_OFFER.monthlyCents,
     foundingMonths: EARLY_OFFER.months,
     renewalMonthlyCents: PLANS[EARLY_OFFER.plan].monthlyCents,
-    trial: false,
+    /** The 7-day free trial comes first for a new company (the Owner's decision of December 25, 2026; billing/trial.ts). */
+    trial: true,
   },
   /** Agents beyond the plan that a claimed place keeps, also after the founding months. */
   bonusAgents: EARLY_BONUS_AGENTS,

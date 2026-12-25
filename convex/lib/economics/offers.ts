@@ -3,7 +3,7 @@
  * (docs/economics/08-pricing-recommendations.md). Read from the live catalog so the two can't drift; nothing here sells, grants or
  * changes anything. A row with no revenue is an acquisition cost, never a margin.
  */
-import { APPROVED_INCLUDED_CREDITS, CREDIT_PACKS, EARLY_OFFER, FOUNDING_PARTNER, HOLIDAY_OFFER, OPERATE_TRIAL, PLANS, PLANS_ON_SALE, RECRUITER_FREE, RECRUITER_INTRO, type PlanId } from "../billing/catalog";
+import { APPROVED_INCLUDED_CREDITS, CREDIT_PACKS, EARLY_OFFER, FOUNDING_PARTNER, FREE_TRIAL, HOLIDAY_OFFER, PLANS, PLANS_ON_SALE, RECRUITER_FREE, RECRUITER_INTRO, type PlanId } from "../billing/catalog";
 import { RULES_V1 } from "../partners/rules";
 
 export type OfferKind = "paid" | "discount" | "acquisition" | "pack" | "enterprise";
@@ -37,7 +37,8 @@ export const OFFERS: readonly Offer[] = [
   { id: "launch", name: "Launch", kind: "paid", plan: "essentials", revenueCents: PLANS.essentials.monthlyCents, credits: APPROVED_INCLUDED_CREDITS.essentials, months: null, onSale: onSale("essentials"), referralEligible: true, source: "catalog PLANS.essentials (shown as Launch)" },
   { id: "operate", name: "Operate", kind: "paid", plan: "operate", revenueCents: PLANS.operate.monthlyCents, credits: APPROVED_INCLUDED_CREDITS.operate, months: null, onSale: onSale("operate"), referralEligible: true, source: "catalog PLANS.operate" },
   { id: "operate_early", name: "Operate, early-user price", kind: "discount", plan: "operate", revenueCents: EARLY_OFFER.monthlyCents, credits: APPROVED_INCLUDED_CREDITS.operate, months: EARLY_OFFER.months, onSale: true, referralEligible: true, source: `catalog EARLY_OFFER (${EARLY_OFFER.places} places)` },
-  { id: "operate_trial", name: "Operate trial", kind: "acquisition", plan: "operate", revenueCents: 0, credits: APPROVED_INCLUDED_CREDITS.operate, months: null, trialDays: OPERATE_TRIAL.days, onSale: false, referralEligible: false, source: `catalog OPERATE_TRIAL ${OPERATE_TRIAL.version}` },
+  { id: "operate_trial", name: "Operate trial", kind: "acquisition", plan: "operate", revenueCents: 0, credits: APPROVED_INCLUDED_CREDITS.operate, months: null, trialDays: FREE_TRIAL.days, onSale: true, referralEligible: false, source: `catalog FREE_TRIAL ${FREE_TRIAL.version}` },
+  { id: "launch_trial", name: "Launch trial", kind: "acquisition", plan: "essentials", revenueCents: 0, credits: APPROVED_INCLUDED_CREDITS.essentials, months: null, trialDays: FREE_TRIAL.days, onSale: onSale("essentials"), referralEligible: false, source: `catalog FREE_TRIAL ${FREE_TRIAL.version}` },
   { id: "holiday_trial", name: "Holiday trial", kind: "acquisition", plan: "operate", revenueCents: 0, credits: APPROVED_INCLUDED_CREDITS.operate, months: null, trialDays: HOLIDAY_OFFER.trialDays, onSale: false, referralEligible: false, source: `catalog HOLIDAY_OFFER ${HOLIDAY_OFFER.version}` },
   { id: "founding_partner", name: "Founding Partner", kind: "acquisition", plan: FOUNDING_PARTNER.plan, revenueCents: 0, credits: APPROVED_INCLUDED_CREDITS.operate, months: FOUNDING_PARTNER.months, onSale: true, referralEligible: false, source: `catalog FOUNDING_PARTNER ${FOUNDING_PARTNER.version}: Operate at no charge for ${FOUNDING_PARTNER.minMonths}–${FOUNDING_PARTNER.maxMonths} months (default ${FOUNDING_PARTNER.months})` },
   { id: "expand", name: "Expand", kind: "paid", plan: "expand", revenueCents: PLANS.expand.monthlyCents, credits: APPROVED_INCLUDED_CREDITS.expand, months: null, onSale: onSale("expand"), referralEligible: true, source: "catalog PLANS.expand (internal; credits provisional)" },

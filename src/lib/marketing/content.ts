@@ -5,6 +5,7 @@
  * records. What an agent or plan includes is decided in catalog.ts from the product's own definitions;
  * this file only describes it. docs/website/00-refresh-audit.md lists the claims held back.
  */
+import { FREE_TRIAL } from "../../../convex/lib/billing/publicCatalog";
 import { ACTIONS, PERSON_ONLY } from "../../../convex/lib/permissionCatalog";
 import { ALL_AGENTS, BONUS_AGENTS, INCLUDED_AGENTS, PLAN_FACTS, agentDisplayName, listNames, type AgentId as CatalogAgentId } from "./catalog";
 
@@ -13,7 +14,7 @@ export const TAGLINE = "AI office team for cleaning companies.";
 export const SITE_DESCRIPTION =
   "Selestial is an AI office team for cleaning companies. It replies to new leads, follows up on quotes and texts available cleaners when someone calls out. You set the prices and decide what needs your approval.";
 
-/** Where "Book a call" lives. Every primary call to action goes here. */
+/** Where "Book a call" lives: the second way in, for owners who want to talk first. */
 export const BOOK_CALL_PATH = "/book-a-call";
 /** The operations assessment's old address. It redirects to the booking page, keeping its query. */
 export const ASSESSMENT_PATH = "/assessment";
@@ -26,12 +27,20 @@ export const SIGNUP_PATH = "/signup";
  */
 export const OPERATE_SIGNUP_PATH = `/signup?next=${encodeURIComponent("/app/settings/billing?plan=operate")}`;
 
+/**
+ * "Start free trial", the primary call to action (the Owner's decision of December 25, 2026): account creation, then
+ * Plan & Usage, where Launch and Operate each show their trial, price and first charge date to confirm.
+ */
+export const TRIAL_SIGNUP_PATH = `/signup?next=${encodeURIComponent("/app/settings/billing")}`;
+
 /** Any agent. Kept under both names other pages import. */
 export type AgentId = CatalogAgentId;
 export type PlanAgentId = CatalogAgentId;
 
 /** The primary call to action, everywhere it appears. The note says where it leads before the click. */
-export const PRIMARY_CTA = { label: "Find the right setup", note: "Book a call with our team.", short: "Book a call" } as const;
+export const PRIMARY_CTA = { label: "Start free trial", note: `${FREE_TRIAL.days} days free on Launch or Operate. Card required.`, short: "Start free trial" } as const;
+/** The second way in, beside or under the primary one. */
+export const SECONDARY_CTA = { label: "Book a call", lead: "Prefer to talk first?" } as const;
 
 export const NAV = {
   cta: PRIMARY_CTA.short,
@@ -71,7 +80,7 @@ export const HERO = {
   supporting: "Selestial replies to new leads, follows up on quotes and texts available cleaners when someone calls out.",
   control: "You set the prices and decide what needs your approval.",
   primaryCta: PRIMARY_CTA.short,
-  primaryNote: "Bring a real job or quote.",
+  primaryNote: PRIMARY_CTA.note,
   secondaryCta: "Try the demo",
   /**
    * The early-user bonus agent, from the billing catalog. Shown beside the plan it comes with, not in the hero. Null when
@@ -585,9 +594,9 @@ export const FAQ = {
 export const FINAL_CTA = {
   id: HOME_SECTIONS.final,
   headline: "What’s the first thing you’d hand off?",
-  paragraphs: ["Bring a quote you’re still chasing or a job you’re trying to cover. We’ll walk through it with you."],
+  paragraphs: ["Start with a quote you’re still chasing or a job you’re trying to cover."],
   cta: PRIMARY_CTA.short,
-  note: "A short video call. Pick a time that suits you.",
+  note: PRIMARY_CTA.note,
 } as const;
 
 export const BOOK_CALL_PAGE = {

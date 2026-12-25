@@ -926,6 +926,9 @@ export const planReview = companyQuery({
     const options = coverage.options.map((option) => {
       const operate = option.plan === "operate" ? offer : null;
       const first = operate?.firstMonthlyCents ?? option.monthlyCents;
+      // Launch's trial is the same rule and days as Operate's (lib/billing/trial.ts).
+      const trial = offer?.eligibility.trial;
+      const trialDays = operate ? operate.trialDays : option.plan === "essentials" && trial?.eligible ? trial.days : null;
       return {
         ...option,
         recommended: coverage.recommended?.plan === option.plan,
@@ -933,9 +936,9 @@ export const planReview = companyQuery({
         firstMonthlyCents: first,
         /** Months at that price before the regular one, when it is an introductory price. */
         discountMonths: operate?.discountMonths ?? null,
-        trialDays: operate?.trialDays ?? null,
+        trialDays,
         /** Null for an upgrade: billing works out the proration and shows it before anything is confirmed. */
-        dueTodayCents: upgrading ? null : operate?.trialDays ? 0 : first,
+        dueTodayCents: upgrading ? null : trialDays ? 0 : first,
       };
     });
     return {

@@ -35,7 +35,8 @@ Uncharged AI is work that runs and costs money but has no rate on the in-force c
 | Offer | Period | AI cost (today) | AI cost (every lever) | Infra | Total subsidy (today) |
 | --- | --- | --- | --- | --- | --- |
 | Recruiter, free | 1 month | $3.96 | $1.67 | $0.21 | $4.17 |
-| Operate trial | 14 days | $60.13 | $25.63 | $0.10 | $60.23 |
+| Operate trial | 7 days | $30.06 | $12.81 | $0.05 | $30.11 |
+| Launch trial | 7 days | $10.89 | $4.68 | $0.05 | $10.94 |
 | Holiday trial | 7 days | $30.06 | $12.81 | $0.05 | $30.11 |
 | Founding Partner | 6 months | $642.12 | $255.00 | $1.26 | $643.38 |
 
@@ -261,14 +262,14 @@ Every total here is incomplete: Clerk and Autumn could not be read and are not c
 
 | Trial starts a month | Monthly subsidy (today) | Paid conversions to recover it in one month |
 | --- | --- | --- |
-| 10 | $602.30 | 3 |
-| 50 | $3,011.50 | 14 |
-| 100 | $6,023.00 | 27 |
-| 500 | $30,115.00 | 131 |
-| 1,000 | $60,230.00 | 261 |
-| 5,000 | $301,150.00 | 1,302 |
+| 10 | $301.10 | 2 |
+| 50 | $1,505.50 | 7 |
+| 100 | $3,011.00 | 14 |
+| 500 | $15,055.00 | 66 |
+| 1,000 | $30,110.00 | 131 |
+| 5,000 | $150,550.00 | 651 |
 
-One 14-day Operate trial costs about $60.23 (SIMULATED). One paying Operate company's baseline month leaves $231.35 gross profit today.
+One 7-day Operate trial costs about $30.11 (SIMULATED). One paying Operate company's baseline month leaves $231.35 gross profit today.
 
 ## 11. Levers modeled
 
