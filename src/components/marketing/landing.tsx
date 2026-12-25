@@ -159,6 +159,10 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
         <Stars />
         <div className={cn(homeGutter, "relative z-10 pt-12 sm:pt-16 xl:pt-14")}>
           <div className={homeShell}>
+            <p className="evening-pill relative mb-5 inline-flex max-w-full items-center gap-2 overflow-hidden rounded-full border border-[#d9ccff] bg-white/80 py-1.5 pr-3.5 pl-2.5 text-[12px] leading-tight font-semibold text-[#5126c7] shadow-[0_8px_22px_-14px_rgba(81,38,199,0.6)] sm:text-[13px]">
+              <Star className="static size-3.5 shrink-0 text-[#6838ef]" />
+              {HERO.pill}
+            </p>
             <h1 id="home-title" className={homeHeroTitle}>
               {HERO.headline[0]} <span className="block text-[#6838ef]">{HERO.headline[1]}</span>
             </h1>

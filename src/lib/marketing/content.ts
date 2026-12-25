@@ -67,6 +67,8 @@ const numberWord = (count: number) => ["zero", "one", "two", "three", "four", "f
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const HERO = {
+  /** The pill above the headline. "First" is the Owner's claim (December 25, 2026); change it here if it stops being true. */
+  pill: "The first agentic AI platform for cleaning companies",
   /** Two beats on two lines: what the owner wants, and what Selestial is. */
   headline: ["Grow your cleaning company.", "Your AI team runs the office."],
   supporting: "Selestial replies to new leads, follows up on quotes and texts available cleaners when someone calls out.",

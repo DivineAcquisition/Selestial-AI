@@ -32,6 +32,15 @@
   .evening-dot {
     animation: evening-twinkle 5s ease-in-out infinite;
   }
+  /* One pass of light across the pill as the page opens. */
+  .evening-pill::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 38%, rgb(142 109 246 / 0.28) 50%, transparent 62%);
+    transform: translateX(-100%);
+    animation: evening-shine 1.4s ease-out 0.5s;
+  }
   .evening-smoke {
     animation: evening-smoke 6s ease-in-out infinite;
   }
@@ -76,6 +85,11 @@
 @keyframes evening-twinkle {
   50% {
     opacity: 0.25;
+  }
+}
+@keyframes evening-shine {
+  to {
+    transform: translateX(100%);
   }
 }
 @keyframes evening-smoke {
