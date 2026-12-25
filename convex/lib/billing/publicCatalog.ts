@@ -62,7 +62,16 @@ export const PLAN_WORDS: Record<PlanId, { name: string; positioning: string; sum
 };
 
 /**
- * The holiday offer (the Owner's decision of December 11, 2026). Until January 31, 2027 at 11:59 PM Central:
+ * The free trial (the Owner's decision of December 25, 2026, which brought a trial back after December 18 retired it):
+ * 7 days, on Launch ("essentials") and Operate only. A card is needed first, with the $1.00 check; the plan's first
+ * payment is taken when the trial ends unless it is cancelled before then. One trial per company, for a company that
+ * never paid for a full plan (lib/billing/trial.ts). FREE_TRIAL=off in Convex stops offering it.
+ */
+export const FREE_TRIAL = { days: 7, plans: ["essentials", "operate"] as readonly PlanId[], version: "2026-12-25.1" } as const;
+
+/**
+ * The holiday offer, retired December 18, 2026 (lib/billing/trial.ts holidayOfferOn). What it was
+ * (the Owner's decision of December 11, 2026). Until January 31, 2027 at 11:59 PM Central:
  *   - the card-required Operate trial is 7 days instead of 14, with the same $1.00 card check;
  *   - a company that can have the early-user price gets it after the trial ($199 a month for 12 months, then $349,
  *     while places last), so the trial and that price go together; any other company gets Operate after the trial;

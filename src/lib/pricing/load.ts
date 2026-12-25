@@ -28,10 +28,10 @@ async function read<T>(work: (client: ConvexHttpClient) => Promise<T>): Promise<
 }
 
 /**
- * The pricing page's data, read from the backend with the web server's own clock: which plans are shown and how, the
+ * The pricing page's data, read from the backend: which plans are shown and how, the
  * public prices, and the offers in force. Unreachable means the code defaults and no offer: nothing is made up.
  */
 export async function loadPricingView(): Promise<PricingView> {
   const [pricing, status] = await Promise.all([read<PublicPricing>((client) => client.query(api.subscriptions.pricing, {})), read<PublicFoundingStatus>((client) => client.query(api.founding.status, {}))]);
-  return pricingView(pricing, status, Date.now());
+  return pricingView(pricing, status);
 }

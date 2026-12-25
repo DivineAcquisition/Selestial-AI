@@ -8,7 +8,7 @@ import { isDocsPath } from "@/lib/hosts";
 
 import { DEPARTMENT_VIEWS } from "./catalog";
 import { AGENT_PAGES, agentPagePath, type AgentPageId } from "./agent-pages";
-import { BOOK_CALL_PATH, HOME_SECTIONS, NAV } from "./content";
+import { BOOK_CALL_PATH, HOME_SECTIONS, NAV, TRIAL_SIGNUP_PATH } from "./content";
 import { INTEGRATIONS_PATH } from "./integrations-page";
 
 /** Links the client router must not handle: in-page sections, mail, and docs pages served from the docs host. */
@@ -103,5 +103,5 @@ export const SITE_NAV: { menus: NavMenu[]; pricing: { href: string; label: strin
     description: "Plans for every stage, the Expand waitlist and Enterprise.",
   },
   signIn: { href: "/sign-in", label: "Sign in" },
-  cta: { href: BOOK_CALL_PATH, label: NAV.cta },
+  cta: { href: TRIAL_SIGNUP_PATH, label: NAV.cta },
 };

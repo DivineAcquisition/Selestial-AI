@@ -3,7 +3,7 @@
  *   - the commercial catalog (convex/lib/subscriptions/plans.ts): words, highlights, agents, limits and the comparison;
  *   - the backend's public read (convex/subscriptions.ts pricing): which plans are shown, how, and the prices a
  *     prospective customer may see;
- *   - the offers in force (convex/founding.ts status): the holiday trial and whether the early-user price is open.
+ *   - the offers in force (convex/founding.ts status): the free trial and whether the early-user price is open.
  *
  * The result is plain data for the page's components. It never holds a price the backend didn't send, so Expand's
  * internal price and an Enterprise price can't reach the page, its HTML or its scripts. Without the backend (unreachable,
@@ -25,7 +25,7 @@ export const signupPath = (plan: "essentials" | "operate") => `/signup?next=${en
 export type Money = { cents: number; text: string };
 const money = (cents: number): Money => ({ cents, text: `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}` });
 
-/** Operate's offer as it stands now, from the backend. Never a counter or a deadline countdown. */
+/** A plan's offer (Operate's, or Launch's free trial) as it stands now, from the backend. Never a counter or a deadline countdown. */
 export type OperateOffer =
   | { kind: "early"; price: Money; regular: Money; months: number; places: number; trialDays: number | null }
   | { kind: "trial"; trialDays: number; regular: Money }
@@ -55,17 +55,16 @@ export type PricingView = {
 };
 
 /** The offers a new company can start now, from the backend's public status. */
-export function operateOfferFrom(status: PublicFoundingStatus | null, regularCents: number | null, trialDays: number | null, now: number): OperateOffer | null {
+export function operateOfferFrom(status: PublicFoundingStatus | null, regularCents: number | null, trialDays: number | null): OperateOffer | null {
   if (regularCents === null) return null;
   const regular = money(regularCents);
   const earlyOpen = status !== null && status.checkoutOn && status.placesUsed !== null && status.placesUsed < EARLY_OFFER.places;
-  const holiday = status?.holiday && now < status.holiday.endsAt ? status.holiday : null;
-  if (earlyOpen) return { kind: "early", price: money(EARLY_OFFER.monthlyCents), regular, months: EARLY_OFFER.months, places: EARLY_OFFER.places, trialDays: holiday ? holiday.trialDays : null };
+  if (earlyOpen) return { kind: "early", price: money(EARLY_OFFER.monthlyCents), regular, months: EARLY_OFFER.months, places: EARLY_OFFER.places, trialDays };
   if (trialDays) return { kind: "trial", trialDays, regular };
   return { kind: "none" };
 }
 
-export function pricingView(pricing: PublicPricing | null, status: PublicFoundingStatus | null, now: number): PricingView {
+export function pricingView(pricing: PublicPricing | null, status: PublicFoundingStatus | null): PricingView {
   const states: Record<string, ReleaseState> = {};
   const plan = (id: CorePlanId | "enterprise") => pricing?.plans.find((row) => row.id === id) ?? null;
   for (const id of [...CORE_PLANS, "enterprise"] as const) {
@@ -91,7 +90,7 @@ export function pricingView(pricing: PublicPricing | null, status: PublicFoundin
       description: copy.description,
       badge: copy.badge,
       price: cents === null ? null : money(cents),
-      offer: id === "operate" && !waitlist ? operateOfferFrom(status, cents, pricing?.operateTrialDays ?? null, now) : null,
+      offer: id === "operate" && !waitlist ? operateOfferFrom(status, cents, pricing?.operateTrialDays ?? null) : id === "essentials" && !waitlist && cents !== null && pricing?.launchTrialDays ? { kind: "trial", trialDays: pricing.launchTrialDays, regular: money(cents) } : null,
       agents: planAgents(id).map((agent) => ({ id: agent.id, name: agent.name, comingSoon: coming.has(agent.id) })),
       highlights: cardHighlights(id),
       // Only Expand and Enterprise have waitlists. A plan held back any other way leads to a call with the team.

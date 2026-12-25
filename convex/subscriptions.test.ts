@@ -85,6 +85,7 @@ describe("plan availability", () => {
   });
 
   it("sells Essentials only to Selestial's test companies in internal testing, then to everyone once released", async () => {
+    delete process.env.FREE_TRIAL; // on, as in production
     const t = start();
     const owner = await company(t, "owner-n", "November Cleaning");
     const tester = await company(t, "owner-t", "Test Cleaning");
@@ -101,10 +102,11 @@ describe("plan availability", () => {
     await settle(t);
     const intent = await intentOf(t, intentId);
     expect(intent).toMatchObject({ stage: "awaiting_confirmation", planId: "essentials" });
-    // No trial and no early-user price on Essentials.
-    expect(intent.trialDays).toBeUndefined();
+    // The 7-day trial, and no early-user price, on Essentials.
+    expect(intent.trialDays).toBe(7);
     expect(intent.offer).toBeUndefined();
     const pricing = await t.query(api.subscriptions.pricing, {});
+    expect(pricing).toMatchObject({ operateTrialDays: 7, launchTrialDays: 7 });
     expect(pricing.plans.find((plan) => plan.id === "essentials")).toMatchObject({ shown: true, cta: "checkout", monthlyCents: 14900, monthlyCredits: 1500 });
   });
 

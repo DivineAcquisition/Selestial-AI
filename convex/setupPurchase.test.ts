@@ -94,6 +94,25 @@ describe("a plan bought from setup", () => {
     expect(await outbound(t, owner.companyId)).toEqual([]);
   });
 
+  it("with the free trial on: both plans say nothing is due today, and setup builds during the trial with nothing invoiced", async () => {
+    delete process.env.FREE_TRIAL;
+    const t = start();
+    await launchOnSale(t);
+    const owner = await newOwner(t, { stripe });
+    await answer(owner, "recruiter", ["sales", "dispatch"]);
+    const review = (await owner.as.query(api.setup.planReview, { companyId: owner.companyId }))!;
+    expect(review.options.map((row) => [row.plan, row.trialDays, row.dueTodayCents])).toEqual([["essentials", 7, 0], ["operate", 7, 0]]);
+
+    await answer(owner, "sales", ["retention"], { answers: { "services.cadence": "biweekly", "pricing.path": "later" }, step: "build" });
+    await buyFromSetup(t, owner);
+    await soon(t, 120);
+    expect(attaches()).toHaveLength(1);
+    expect(attaches()[0].body).toMatchObject({ plan_id: "operate", free_trial: { duration_length: 7, card_required: true } });
+    expect(billing.customerFor(`company_${owner.companyId}`).invoices).toEqual([]);
+    expect(await setupRow(t, owner.companyId)).toMatchObject({ attempt: { state: "built", plan: "operate" } });
+    expect((await overview(owner)).access).toMatchObject({ state: "trial", planName: "Operate" });
+  });
+
   it("builds once however often billing repeats itself: duplicate syncs, webhooks, sweeps and a second tab", async () => {
     const t = start();
     await launchOnSale(t);

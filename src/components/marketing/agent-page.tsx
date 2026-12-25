@@ -4,10 +4,10 @@ import Link from "next/link";
 import { AgentScene, Mock } from "@/components/agents/scene";
 import { AgentCard } from "@/components/app/billing/agent-card";
 import { ArrowRight, CheckCircle2, Hand, Sparkles } from "@/components/icons";
-import { EarlyAccessLink } from "@/components/marketing/chrome";
+import { BookCallLine, EarlyAccessLink } from "@/components/marketing/chrome";
 import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath, type AgentPage, type AgentPageId } from "@/lib/marketing/agent-pages";
 import { availabilityOf, DEPARTMENT_VIEWS } from "@/lib/marketing/catalog";
-import { AGENT_CARDS, FOOTER, PRIMARY_CTA } from "@/lib/marketing/content";
+import { AGENT_CARDS, BOOK_CALL_PATH, FOOTER, PRIMARY_CTA } from "@/lib/marketing/content";
 import { marketingDisplayTitle, marketingLead, marketingPageGutter, marketingSectionTitle } from "@/lib/marketing/ui";
 import { sectionLabel } from "@/lib/ui";
 import { cn } from "@/lib/utils";
@@ -63,8 +63,8 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
             <p className={cn(marketingLead, "mt-4")}>{agent.pitch}</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-start">
               <div className="flex flex-col gap-1.5">
-                <EarlyAccessLink position={`agent-${agent.id}`}>{live ? PRIMARY_CTA.label : `Ask about ${agent.name}`}</EarlyAccessLink>
-                <p className="text-center text-xs text-muted-foreground sm:text-left">{PRIMARY_CTA.note}</p>
+                <EarlyAccessLink position={`agent-${agent.id}`} href={live ? undefined : BOOK_CALL_PATH}>{live ? PRIMARY_CTA.label : `Ask about ${agent.name}`}</EarlyAccessLink>
+                <p className="text-center text-xs text-muted-foreground sm:text-left">{live ? PRIMARY_CTA.note : "Book a call with our team."}</p>
               </div>
               <a href="#watch" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card px-5 text-[15px] font-medium text-strong hover:bg-muted">
                 Watch it work
@@ -157,8 +157,10 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
           <AgentStrip except={agent.id} />
           <div className="mt-14 grid justify-items-center gap-4 rounded-3xl border border-border bg-card px-6 py-12 text-center shadow-sm">
             <h2 className={cn(marketingSectionTitle, "max-w-2xl")}>Find out what your cleaning business can delegate.</h2>
-            <p className={cn(marketingLead, "mx-auto")}>Tell us how your company operates, and we&apos;ll show you where {agent.name} and the rest of the team could help.</p>
+            <p className={cn(marketingLead, "mx-auto")}>Try {agent.name} and the rest of the team your plan includes with your own jobs and customers.</p>
             <EarlyAccessLink position={`agent-${agent.id}-footer`}>{PRIMARY_CTA.label}</EarlyAccessLink>
+            <p className="text-xs text-muted-foreground">{PRIMARY_CTA.note}</p>
+            <BookCallLine position={`agent-${agent.id}-call`} />
           </div>
         </div>
       </section>

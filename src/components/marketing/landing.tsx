@@ -21,7 +21,7 @@ import type { ReactNode } from "react";
 import { AURA_DARK, Star } from "@/components/app/billing/paywall-art";
 import { IntegrationMark } from "@/components/app/integration-mark";
 import { ArrowRight, CheckCircle2 } from "@/components/icons";
-import { EarlyAccessLink, outlineCta } from "@/components/marketing/chrome";
+import { BookCallLine, EarlyAccessLink, outlineCta } from "@/components/marketing/chrome";
 import { ControlWays, PermissionExamples } from "@/components/marketing/control";
 import { Disclosure, HashReveal } from "@/components/marketing/disclosure";
 import { HeroJob } from "@/components/marketing/home-screen";
@@ -169,6 +169,7 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
               <div className="flex flex-col gap-1.5">
                 <EarlyAccessLink position="hero">{HERO.primaryCta}</EarlyAccessLink>
                 <p className="text-center text-[13px] text-[#5E5872] sm:text-left">{HERO.primaryNote}</p>
+                <BookCallLine position="hero-call" className="text-center sm:text-left" />
               </div>
               <Button variant="outline" size="xl" className={outlineCta} render={<a href={`#${DEMO.id}`} data-cta-position="hero-demo" />}>
                 {HERO.secondaryCta}
@@ -373,6 +374,7 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
           <div className="mt-9 flex flex-col items-center gap-3">
             <EarlyAccessLink position="final">{FINAL_CTA.cta}</EarlyAccessLink>
             <p className="text-sm text-[#b9b0d4]">{FINAL_CTA.note}</p>
+            <BookCallLine position="final-call" tone="dark" />
           </div>
         </div>
       </section>

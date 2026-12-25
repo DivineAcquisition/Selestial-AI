@@ -10,6 +10,7 @@
  * Not stated anywhere here, because none is approved: a credit allowance figure, a support response time,
  * "lifetime", "locked", "unlimited", "free migration" or "priority support".
  */
+import { FREE_TRIAL } from "../../../convex/lib/billing/publicCatalog";
 import { FOUNDING_OFFER } from "../../../convex/lib/founding/offer";
 
 const whole = (cents: number) => `$${Math.round(cents / 100)}`;
@@ -33,7 +34,7 @@ export const HERO = {
     "Bring sales follow-up, recruiting, dispatch, and customer retention into one workspace built for cleaning companies. Join our founding customers and get help setting up Selestial around how your business operates.",
   secondary: "See how it works",
   priceLine: `${FOUNDING_PRICE}/month for your first ${FOUNDING_MONTHS} months`,
-  priceThen: `then ${RENEWAL_PRICE}/month. Paid monthly, no trial. Cancel anytime.`,
+  priceThen: `then ${RENEWAL_PRICE}/month. Paid monthly after a ${FREE_TRIAL.days}-day free trial for new companies. Card required. Cancel anytime.`,
   visualCaption: "Illustration of a day in Selestial: each agent’s lane, what it is doing and what waits for you. Demonstration data.",
 };
 
