@@ -140,7 +140,7 @@ function PlanCardView({ card }: { card: PlanCard }) {
               <span className="font-heading text-5xl tracking-tight">{card.price.text}</span>
               <span className="text-sm text-muted-foreground">/month</span>
             </p>
-            <p className="mt-1.5 text-[12px] text-muted-foreground">Billed monthly. Cancel any time.</p>
+            <p className="mt-1.5 text-[12px] text-muted-foreground">{card.offer?.kind === "trial" ? `${card.offer.trialDays}-day free trial for new companies. Card required.` : "Billed monthly. Cancel any time."}</p>
           </div>
         ) : (
           <div>

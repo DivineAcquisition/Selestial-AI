@@ -109,7 +109,7 @@ function PlanUsageInner() {
       ) : (
         <ConnectedView data={data} />
       )}
-      {(!data.connected && tabOf(params) !== "impact") || (data.connected && tabOf(params) === "plan") ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected} trialDays={data.connected ? data.operateTrialDays : null} holiday={data.connected && data.holidayOffer !== null} free={data.connected && data.account?.free === true} terms={data.connected ? data.operateOffer : null} moves={data.connected ? data.moves : undefined} moveDownBlocked={data.connected ? data.moveDownBlocked : null} renewsAt={data.connected ? (data.account?.subscription.periodEnd ?? null) : null} /> : null}
+      {(!data.connected && tabOf(params) !== "impact") || (data.connected && tabOf(params) === "plan") ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected} trialDays={data.connected ? data.operateTrialDays : null} launchTrialDays={data.connected ? data.launchTrialDays : null} holiday={data.connected && data.holidayOffer !== null} free={data.connected && data.account?.free === true} terms={data.connected ? data.operateOffer : null} moves={data.connected ? data.moves : undefined} moveDownBlocked={data.connected ? data.moveDownBlocked : null} renewsAt={data.connected ? (data.account?.subscription.periodEnd ?? null) : null} /> : null}
       {data.connected && tabOf(params) === "plan" && data.plan !== "expand" ? <ExpandWaitlistCard /> : null}
       {!data.connected && tabOf(params) !== "impact" ? (
         <Guard>
@@ -585,7 +585,7 @@ export function earlyPriceFor<T extends { kind: string }>(planId: string, buying
   return offer.kind === "available" || offer.kind === "reserved" ? (offer as Extract<T, { kind: "available" | "reserved" }>) : null;
 }
 
-export function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms = null, moves = [], moveDownBlocked = null, renewsAt = null }: { catalog: Data["catalog"]; current: Data["plan"]; canBuy: boolean; trialDays: number | null; holiday: boolean; free: boolean; terms?: OperateTerms; moves?: Connected["moves"]; moveDownBlocked?: string | null; renewsAt?: number | null }) {
+export function Comparison({ catalog, current, canBuy, trialDays, launchTrialDays = null, holiday, free, terms = null, moves = [], moveDownBlocked = null, renewsAt = null }: { catalog: Data["catalog"]; current: Data["plan"]; canBuy: boolean; /** The free trial Operate's next purchase carries, and Launch's (convex/lib/billing/trial.ts). */ trialDays: number | null; launchTrialDays?: number | null; holiday: boolean; free: boolean; terms?: OperateTerms; moves?: Connected["moves"]; moveDownBlocked?: string | null; renewsAt?: number | null }) {
   // Recruiter on its own, or Launch, can buy a larger plan: an upgrade of the same subscription, not a second one.
   const upgrading = current === "recruiter" || current === "essentials";
   const { companyId } = useCompany();
@@ -633,6 +633,7 @@ export function Comparison({ catalog, current, canBuy, trialDays, holiday, free,
           // The early-user price belongs to one plan (EARLY_OFFER.plan, Operate) and is shown only where the server
           // says it will be honored. Every other plan, Launch included, shows its own price with no discount.
           const early = earlyPriceFor(plan.id, buying, offer);
+          const trial = plan.id === "operate" ? trialDays : plan.id === "essentials" ? launchTrialDays : null;
           return (
             <section
               key={plan.id}
@@ -708,17 +709,17 @@ export function Comparison({ catalog, current, canBuy, trialDays, holiday, free,
                       const id = plan.id;
                       if (id !== "recruiter") void run(async () => setIntentId(await change({ companyId, plan: id })));
                     }}>
-                      {plan.id === "operate" && trialDays ? `Start your ${trialDays}-day free trial` : current ? `Upgrade to ${plan.name}` : `Choose ${plan.name}`}
+                      {trial ? `Start your ${trial}-day free trial` : current ? `Upgrade to ${plan.name}` : `Choose ${plan.name}`}
                     </Button>
                     <p className="text-center text-xs text-muted-foreground">
-                      {plan.id === "operate" && trialDays
-                        ? `Card required. Nothing is charged today: we place a $1.00 hold to check the card and release it right away. ${plan.name} is ${money(early ? early.monthlyCents : plan.monthlyCents)} a month from day ${trialDays + 1}${early ? ` for your first ${early.months} months, then ${money(early.fullCents)}` : ""}, unless you cancel before then in Plan & Usage.${holiday ? " Holiday offer: Selestial's team sets up your company with you." : ""}`
+                      {trial
+                        ? `Card required. Nothing is charged today: we place a $1.00 hold to check the card and release it right away. ${plan.name} is ${money(early ? early.monthlyCents : plan.monthlyCents)} a month from day ${trial + 1}${early ? ` for your first ${early.months} months, then ${money(early.fullCents)}` : ""}, unless you cancel before then in Plan & Usage.${holiday ? " Holiday offer: Selestial's team sets up your company with you." : ""}`
                         : current && !free
                           ? "You’ll see what is due today, prorated, and the new monthly price before you pay."
                           : plan.id === "operate" && terms && !current
                             ? operateChargeWords(terms)
                             : "You’ll see the exact charge before you pay."}
-                      {plan.id === "operate" && trialDays ? "" : " Card required: a $1.00 hold checks it first and is released right away."}
+                      {trial ? "" : " Card required: a $1.00 hold checks it first and is released right away."}
                     </p>
                   </div>
                 ) : movingDown ? (

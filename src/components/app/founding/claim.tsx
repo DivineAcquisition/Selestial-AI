@@ -169,6 +169,12 @@ export function FoundingClaim() {
                 </div>
                 <p className="text-sm">Setup is ready to begin. Questions? Email {SUPPORT_EMAIL}.</p>
               </Card>
+            ) : step?.kind === "trial" ? (
+              <Card tone="wait" title="Your free trial is running">
+                <p>
+                  Your founding place is held. The first {FOUNDING_PRICE} payment is taken on {day(step.startsAt)}, and your first {FOUNDING_MONTHS} months start then. Cancel before that day in Plan &amp; Usage and you aren&apos;t charged.
+                </p>
+              </Card>
             ) : step?.kind === "processing" ? (
               <Card tone="wait" title="Payment still processing">
                 <p>Your founding place is held while the payment completes. This page updates as soon as billing confirms it; you can leave and come back.</p>

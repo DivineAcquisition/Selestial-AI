@@ -15,8 +15,8 @@ import type { Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 
 import { billingState } from "./lib/billing/access";
-import { APPROVED_INCLUDED_CREDITS, HOLIDAY_OFFER, OPERATE_TRIAL, PLANS } from "./lib/billing/catalog";
-import { holidayOfferOn, operateTrialOn } from "./lib/billing/trial";
+import { APPROVED_INCLUDED_CREDITS, PLANS } from "./lib/billing/catalog";
+import { publicTrialDays } from "./lib/billing/trial";
 import { ownerQuery, publicQuery, staffMutation, staffQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { capabilitiesOf } from "./lib/support/catalog";
@@ -40,8 +40,9 @@ export type PublicPlan = {
 export type PublicPricing = {
   plans: PublicPlan[];
   billingConnected: boolean;
-  /** The card-required Operate trial a new company can start now, in days (14, or 7 during the holiday offer), or null when off. */
+  /** The card-required free trial a new company can start now, in days, per plan; null when off (lib/billing/trial.ts). */
   operateTrialDays: number | null;
+  launchTrialDays: number | null;
 };
 
 /** What the public pricing page may show. Read by the web server (src/lib/pricing/load.ts) every few minutes. */
@@ -61,8 +62,7 @@ export const pricing = publicQuery({
         monthlyCredits: id === "enterprise" ? null : APPROVED_INCLUDED_CREDITS[id],
       };
     });
-    const now = Date.now();
-    return { plans, billingConnected: billingState().connected, operateTrialDays: operateTrialOn() ? (holidayOfferOn(now) ? HOLIDAY_OFFER.trialDays : OPERATE_TRIAL.days) : null };
+    return { plans, billingConnected: billingState().connected, operateTrialDays: publicTrialDays("operate"), launchTrialDays: publicTrialDays("essentials") };
   },
 });
 

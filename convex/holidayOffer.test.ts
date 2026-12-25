@@ -2,7 +2,7 @@
  * @vitest-environment edge-runtime
  *
  * The holiday offer (lib/billing/catalog.ts HOLIDAY_OFFER) ended on December 18, 2026, with the Operate trial it was
- * built on (the Owner's decision: no free trial on any plan, lib/billing/trial.ts). Inside its old window, with its old
+ * built on. With today's 7-day trial switched off (lib/billing/trial.ts), nothing of it is left. Inside its old window, with its old
  * switches on, an Operate purchase is the early-user price charged today: no trial, no promotion, no team setup. A team
  * setup opened before then can still be finished by staff. Autumn is a stand-in (tests/fakeAutumn.ts).
  */
@@ -13,7 +13,7 @@ import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { HOLIDAY_OFFER } from "./lib/billing/catalog";
-import { holidayOfferOn, operateTrialOn } from "./lib/billing/trial";
+import { holidayOfferOn } from "./lib/billing/trial";
 
 /** December 20, 2026: inside the old holiday window. */
 const HOLIDAY = Date.UTC(2026, 11, 20, 18, 0);
@@ -34,18 +34,17 @@ describe("the holiday offer, ended", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(HOLIDAY);
-    process.env.OPERATE_TRIAL = "on";
+    process.env.FREE_TRIAL = "off"; // the later 7-day trial is its own offer (convex/operateOffer.test.ts)
     process.env.HOLIDAY_OFFER = "on";
   });
   afterEach(() => {
     vi.useRealTimers();
-    for (const name of ["OPERATE_TRIAL", "HOLIDAY_OFFER"]) delete process.env[name];
+    for (const name of ["FREE_TRIAL", "HOLIDAY_OFFER"]) delete process.env[name];
   });
 
   it("is off on every date, whatever the old switches say", () => {
-    expect(holidayOfferOn(HOLIDAY, { HOLIDAY_OFFER: "on", OPERATE_TRIAL: "on" })).toBe(false);
+    expect(holidayOfferOn(HOLIDAY, { HOLIDAY_OFFER: "on" })).toBe(false);
     expect(holidayOfferOn(HOLIDAY_OFFER.endsAt - 1, {})).toBe(false);
-    expect(operateTrialOn({ OPERATE_TRIAL: "on" })).toBe(false);
   });
 
   it("sells Operate in the old window at the early-user price charged today: no trial, no promotion, no team setup", async () => {

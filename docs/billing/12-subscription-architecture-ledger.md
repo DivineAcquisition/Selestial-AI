@@ -27,7 +27,7 @@ The brief, then the addendum (wins over the brief), then the December 13 answers
 | Exemption | Companies on Operate (incl. `operate_early`) or Expand before Essentials launches; stored server-side with timestamp and source; lasts while on Operate or higher, ends on a move down (B3, answer 2) | `convex/lib/subscriptions/limits.ts` (`grantLaunchExemptions`, `onPlanStored`); table `planLimitExemptions` |
 | Over the limits at the start | Shown at checkout; the Owner picks who stays active, same rule as a downgrade; nothing deleted; Operate offered beside it (answer 3) | Phase 2 |
 | Objectives | 3/10/30 shown "Coming soon", stored with `built: false`, not enforced (B5) | `OBJECTIVES` |
-| Trials | None on Essentials (C); existing Operate trial and holiday offer unchanged | `OPERATE_TRIAL`, `HOLIDAY_OFFER` |
+| Trials | 7 days on Launch and Operate since December 25, 2026 (10-self-serve-starts.md); the holiday offer is retired | `FREE_TRIAL` |
 | Badge | "Recommended" on Operate until conversion data supports "Most Popular" (C) | `OPERATE_BADGE` |
 | Waitlist wording | "Join the Expand Waitlist" everywhere (C) | `TIER_COPY.expand.cta` |
 | Test-company funding exemption | Stays with the intelligence session (answer 4) | — |

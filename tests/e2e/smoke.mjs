@@ -51,7 +51,8 @@ for (const [where, page] of [["home", home], ["pricing", pricing]]) {
   check(`${where}: never shows Expand's price`, !page.includes("$499") && !page.includes("499"));
   check(`${where}: Expand only through its waitlist`, !/\bExpand\b/.test(page.replace(/\bExpand (into|your|the)\b/gi, "")) || (page.includes("Join the Expand Waitlist") && !/(Start|Buy|Get|Choose|Subscribe to|Upgrade to) Expand\b/i.test(page)));
   check(`${where}: Essentials is not offered before it is released`, !/\bEssentials\b/.test(page));
-  check(`${where}: no trial is promised`, !/free trial|7-day trial|seven-day trial|14-day trial/i.test(page));
+  // The Owner's decision of December 25, 2026: 7 days, on Launch and Operate, and no other length anywhere.
+  check(`${where}: no trial but the 7-day one is promised`, !/\b(?!7\b)\d+[- ]days? (free|trial)|fourteen-day trial/i.test(page));
   // The early-user offer, if shown, is stated in full: who, how much, for how long, and the price after.
   check(`${where}: the early-user offer is stated in full`, !page.includes("$199") || (/\$199\s*\/month for your first 12 months, then \$349/.test(page) && /first 25 companies/i.test(page)));
   check(`${where}: the four working agents are named`, ["Sales", "Recruiter", "Dispatch", "Retention"].every((name) => page.includes(name)));

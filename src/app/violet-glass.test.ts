@@ -46,7 +46,8 @@ describe("Violet Glass", () => {
   });
 
   it("marks Selestial's public frames, and no page in a customer's own brand", () => {
-    for (const frame of ["trust/public-page", "docs/shell", "auth/shell", "auth/page", "founding/page", "recruiter-offer/page", "campaign/page", "campaign/book-page", "partners/landing", "partners/documents", "partners/portal", "demo/confirmed"]) expect(read(`../components/${frame}.tsx`), frame).toContain("data-site-glass");
+    for (const frame of ["trust/public-page", "auth/shell", "auth/page", "founding/page", "recruiter-offer/page", "campaign/page", "campaign/book-page", "partners/landing", "partners/documents", "partners/portal", "demo/confirmed"]) expect(read(`../components/${frame}.tsx`), frame).toContain("data-site-glass");
+    expect(read("../components/docs/shell.tsx")).toContain("data-site-glass");
     const branded = ["b", "c", "apply", "p", "n", "g", "../components/booking", "../components/cleaner", "../components/applicant", "../components/public", "../components/pay", "../components/texting"];
     for (const folder of branded) {
       for (const file of readdirSync(path.resolve(__dirname, folder), { recursive: true, encoding: "utf8" })) {

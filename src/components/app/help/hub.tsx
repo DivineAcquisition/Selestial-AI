@@ -10,6 +10,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Area } from "../../../../convex/lib/support/requestCatalog";
 import { GetAnswers } from "./answers";
+import { useLiveChat } from "@/components/app/live-chat/live-chat";
 import { AssistantAnswers } from "./assistant";
 import { OpenIssues } from "./fixes";
 import { AccountHealth, HealthSummary, seesHealth } from "./health";
@@ -36,8 +37,26 @@ export const ENTRIES: readonly Entry[] = [
 
 /** The four ways in. Guides are open to everyone; requests need a Selestial plan (a locked or cancelled one counts). */
 export function HelpHome({ overview, onPick, guides = true, health }: { overview: HelpOverview | undefined; onPick: (entry: Entry["id"]) => void; guides?: boolean; health?: { companyId: Id<"companies">; onOpen: () => void } }) {
+  const chat = useLiveChat();
   return (
     <div className="grid gap-3">
+      {chat ? (
+        <button type="button" onClick={chat.openChat} className="flex w-full items-center gap-3 rounded-2xl border border-brand-500/45 bg-card p-3 text-left hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-300" aria-hidden>
+            <MessagesSquare className="size-4.5" />
+          </span>
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="text-sm font-semibold text-strong">Chat with our team</span>
+            <span className="text-xs text-muted-foreground">Write to a person at Selestial. Replies come back in the chat.</span>
+          </span>
+          {chat.unread ? (
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-2xs font-semibold text-white" aria-label={`${chat.unread} new`}>
+              {chat.unread}
+            </span>
+          ) : null}
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        </button>
+      ) : null}
       {health ? <HealthSummary companyId={health.companyId} onOpen={health.onOpen} /> : null}
       {health ? (
         <HelpBoundary compact>

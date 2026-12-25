@@ -21,7 +21,7 @@ import type { ReactNode } from "react";
 import { Star } from "@/components/app/billing/paywall-art";
 import { IntegrationMark } from "@/components/app/integration-mark";
 import { ArrowRight } from "@/components/icons";
-import { EarlyAccessLink, outlineCta } from "@/components/marketing/chrome";
+import { BookCallLine, EarlyAccessLink, outlineCta } from "@/components/marketing/chrome";
 import { ControlWays, PermissionExamples } from "@/components/marketing/control";
 import { Disclosure, HashReveal } from "@/components/marketing/disclosure";
 import { EveningSky } from "@/components/marketing/evening-sky";
@@ -175,11 +175,14 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
               <Button variant="outline" size="xl" className={outlineCta} render={<a href={`#${DEMO.id}`} data-cta-position="hero-demo" />}>
                 {HERO.secondaryCta}
               </Button>
-              <p className="text-center text-[13px] text-muted-foreground sm:ml-1 sm:text-left">{HERO.primaryNote}</p>
+            </div>
+            <div className="mt-3 flex flex-col gap-x-4 gap-y-1 text-center sm:flex-row sm:flex-wrap sm:text-left">
+              <p className="text-[13px] text-muted-foreground">{HERO.primaryNote}</p>
+              <BookCallLine position="hero-call" />
             </div>
           </div>
         </div>
-        <HeroJob className="mx-auto mt-12 max-w-[1600px] xl:-mt-20 min-[1400px]:-mt-28" />
+        <HeroJob className="mx-auto mt-12 max-w-[1600px] xl:-mt-12 min-[1400px]:-mt-24" />
       </EveningSky>
       <div className={cn(homeGutter, "py-8 sm:py-10")}>
         <div className={homeShell}>
@@ -375,6 +378,7 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
           <div className="mt-9 flex flex-col items-center gap-3">
             <EarlyAccessLink position="final">{FINAL_CTA.cta}</EarlyAccessLink>
             <p className="text-sm text-muted-foreground">{FINAL_CTA.note}</p>
+            <BookCallLine position="final-call" />
           </div>
         </div>
       </section>

@@ -15,7 +15,7 @@ added. Sources: `convex/lib/billing/catalog.ts` (`EARLY_OFFER`, `EARLY_BONUS_AGE
 | Founding price | $199/month (Autumn plan `operate_early`) | Approved in code |
 | Duration | First 12 monthly billing periods, counted from the first paid period | Approved in code |
 | Renewal | Moves automatically to Operate at $299/month; one email and in-app notice ~30 days before | Approved in code |
-| Trial | None | Approved in code |
+| Trial | 7 days free first, for a new company (December 25, 2026); the founding months count from the first payment | Approved in code |
 | Capacity | First 25 companies whose **first plan payment succeeds** | Approved in code |
 | Bonus | Quality agent, kept after the 12 months while a plan is active | Approved in code |
 | Cancel and return | Cancel stops renewal at period end; a returning company pays $299 | Approved in code |
@@ -24,7 +24,7 @@ added. Sources: `convex/lib/billing/catalog.ts` (`EARLY_OFFER`, `EARLY_BONUS_AGE
 | Enrollment window | 90 days, shared, set once by staff | Built; **start date pending** |
 | Setup / support | Setup conversation, guided CSV import, review help, draft services/booking page, email support. **No response time, no "priority support", no "free migration"** | **Commitment level pending** |
 
-Offer record: `convex/lib/founding/offer.ts` (`FOUNDING_OFFER`: id `founding-access`, version `2026-11-25.1`,
+Offer record: `convex/lib/founding/offer.ts` (`FOUNDING_OFFER`: id `founding-access`, version `2026-12-25.1`,
 display timezone `America/Chicago`, capacity, billing references). Raise `version` whenever a customer-facing
 term changes; each reservation and claim keeps the version it was made under (`earlyOffers.offerVersion`,
 `foundingClaims.offerVersion`).

@@ -6,7 +6,7 @@ import { FooterTown } from "@/components/marketing/town-art";
 import { SiteNav } from "@/components/marketing/site-nav";
 import { CookiePreferencesLink } from "@/components/consent/banner";
 import { Button, type ButtonSize } from "@/components/ui/button";
-import { BOOK_CALL_PATH, FOOTER, HOME_SECTIONS, NAV, PRIMARY_CTA } from "@/lib/marketing/content";
+import { BOOK_CALL_PATH, FOOTER, HOME_SECTIONS, NAV, PRIMARY_CTA, SECONDARY_CTA, TRIAL_SIGNUP_PATH } from "@/lib/marketing/content";
 import { marketingPageGutter, marketingShell } from "@/lib/marketing/ui";
 import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath } from "@/lib/marketing/agent-pages";
 import { plainHref } from "@/lib/marketing/nav";
@@ -14,12 +14,24 @@ import { cn } from "@/lib/utils";
 
 const ctaShape = "h-12! rounded-lg!";
 
-/** The primary call to action. Every one of these goes to the Book a call page; the conversion fires on its confirmation page. */
-export function EarlyAccessLink({ position, size = "xl", className, children }: { position: string; size?: ButtonSize; className?: string; children: ReactNode }) {
+/** The primary call to action: sign-up for the free trial. `href` sends a button elsewhere (an agent not released yet asks for a call). */
+export function EarlyAccessLink({ position, size = "xl", href = TRIAL_SIGNUP_PATH, className, children }: { position: string; size?: ButtonSize; href?: string; className?: string; children: ReactNode }) {
   return (
-    <Button variant="gradient" size={size} className={cn(ctaShape, className)} render={<Link href={BOOK_CALL_PATH} data-cta-position={position} />}>
+    <Button variant="gradient" size={size} className={cn(ctaShape, className)} render={<Link href={href} data-cta-position={position} />}>
       {children}
     </Button>
+  );
+}
+
+/** "Prefer to talk first? Book a call", under a primary call to action. */
+export function BookCallLine({ position, className }: { position: string; className?: string }) {
+  return (
+    <p className={cn("text-[13px] text-muted-foreground", className)}>
+      {SECONDARY_CTA.lead}{" "}
+      <Link href={BOOK_CALL_PATH} data-cta-position={position} className="font-semibold text-[#5126c7] underline underline-offset-4">
+        {SECONDARY_CTA.label}
+      </Link>
+    </p>
   );
 }
 

@@ -12,6 +12,7 @@ dropped in favour of main's. How to reproduce everything: `tutorials/SETUP-SERIE
 
 **Guides 1 and 2 have new videos (December 25).** Longer lessons in the films' style replaced both, with new titles, steps and
 transcripts (contentVersion 2); the first versions were deleted. See `lessons-review.md`, `lessons/` and `videos/lessons/README.md`.
+Guides 3 and 4 followed the same day: new lessons, new words, and published. Guides 5 and 6 are still drafts.
 
 **Guide 6 re-checked against the new onboarding (November 29).** A fresh owner was taken through the new setup
 in the local demo (outcome Find and onboard cleaners, essentials, context, Build my workspace) and then to Home.

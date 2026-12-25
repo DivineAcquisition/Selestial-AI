@@ -9,19 +9,20 @@
  * trial (convex/billing.ts startPlanChange never combined the two). General eligibility (could this company have a
  * trial? the early price?) is kept apart from the offer actually selected.
  *
- * The rules are unchanged:
+ * The rules:
  *   - the early-user price ($199 for 12 paid months, then $349) for a first Operate payment while a place is open
  *     (lib/billing/earlyOffer.ts);
- *   - the card-required trial (14 days; 7 during the holiday offer) for a company that never paid for a full plan
- *     and never had one (lib/billing/trial.ts);
- *   - the two are combined only during the holiday offer: 7 days free, then the early-user price.
+ *   - the card-required 7-day trial for a company that never paid for a full plan and never had one
+ *     (lib/billing/trial.ts), the same trial Launch has;
+ *   - the two go together (the Owner's decision of December 25, 2026): 7 days free, then the early-user price. The place
+ *     is held through the trial and claimed by the first payment.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { AutumnEnv } from "./autumn";
-import { AUTUMN, EARLY_OFFER, HOLIDAY_OFFER, PLANS } from "./catalog";
+import { AUTUMN, EARLY_OFFER, PLANS } from "./catalog";
 import { eligibility, type Eligibility } from "./earlyOffer";
-import { operateTrial, type TrialVerdict } from "./trial";
+import { freeTrial, type TrialVerdict } from "./trial";
 
 export type OperateOffer = {
   /** The Autumn plan the purchase attaches. */
@@ -30,7 +31,7 @@ export type OperateOffer = {
   offer: "early" | null;
   /** Free days before the first charge, or null when the first charge is today. */
   trialDays: number | null;
-  /** The promotion it is bought under (the holiday offer), or null. */
+  /** The promotion it is bought under. Always null since the holiday offer was retired; older purchases carry one. */
   promo: string | null;
   /** The price of each of the first paid months. */
   firstMonthlyCents: number;
@@ -38,7 +39,7 @@ export type OperateOffer = {
   discountMonths: number | null;
   /** The regular price, charged after any discount ends. */
   regularMonthlyCents: number;
-  /** Whether Selestial's team sets the company up (the holiday offer). */
+  /** Whether Selestial's team sets the company up (the retired holiday offer), so false. */
   teamSetup: boolean;
   /** What the company could have, before one offer is selected: kept apart from what is selected. */
   eligibility: { early: Eligibility | null; trial: TrialVerdict };
@@ -61,20 +62,18 @@ export async function operateOffer(ctx: QueryCtx | MutationCtx, input: { company
   // The early-user price is for a first Operate payment: no plan yet, or Recruiter alone (the Owner's decision of December 1, 2026).
   const firstOperate = !account?.plan || account.plan === "recruiter";
   const early = firstOperate ? await eligibility(ctx, input.companyId, input.env, account, now) : null;
-  const trial = await operateTrial(ctx, { companyId: input.companyId, env: input.env, account, now });
+  const trial = await freeTrial(ctx, { companyId: input.companyId, env: input.env, account });
   const takesEarly = early?.eligible === true;
-  // Not combined with the early-user price, except during the holiday offer.
-  const takesTrial = trial.eligible && (!takesEarly || trial.holiday) ? trial : null;
   const regular = PLANS.operate.monthlyCents;
   return {
     autumnPlanId: takesEarly ? AUTUMN.earlyPlan : AUTUMN.plans.operate,
     offer: takesEarly ? "early" : null,
-    trialDays: takesTrial ? takesTrial.days : null,
-    promo: takesTrial?.holiday ? HOLIDAY_OFFER.id : null,
+    trialDays: trial.eligible ? trial.days : null,
+    promo: null,
     firstMonthlyCents: takesEarly ? EARLY_OFFER.monthlyCents : regular,
     discountMonths: takesEarly ? EARLY_OFFER.months : null,
     regularMonthlyCents: regular,
-    teamSetup: takesTrial?.holiday === true,
+    teamSetup: false,
     eligibility: { early, trial },
   };
 }

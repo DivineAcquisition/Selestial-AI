@@ -262,7 +262,7 @@ export const LIBRARY_GUIDES: Tutorial[] = [
       audience: ["owner", "manager"],
       related: [
         { label: "Configure services and pricing", href: "tutorial:help-services-pricing" },
-        { label: "Bring in your clients (video)", href: "tutorial:setup-clients" },
+        { label: "Bring in clients and upcoming cleans (video)", href: "tutorial:setup-clients" },
         { label: "Your import", href: "/app/migration" },
       ],
       reviewedOn: REVIEWED,

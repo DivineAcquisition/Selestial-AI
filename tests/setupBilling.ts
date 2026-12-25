@@ -19,6 +19,9 @@ beforeEach(() => {
   // Agents take events by default in production (agents/runtime/takeover.ts). Tests start with the older workflows
   // doing that work, as each workflow's own tests expect; a test about the default turns it back on.
   process.env.AGENT_EVENTS_DEFAULT = "off";
+  // The free trial (convex/lib/billing/trial.ts) is on by default in production. Off in tests, so a first purchase is
+  // paid the day it is made; tests about the trial (convex/operateOffer.test.ts and others) delete this.
+  process.env.FREE_TRIAL = "off";
   setAutumnTransportForTests(billing.fetch);
 });
 
@@ -28,5 +31,6 @@ afterEach(() => {
   delete process.env.BILLING_RATE_CARD;
   delete process.env.BILLING_TOP_UP_PACKS;
   delete process.env.EARLY_OFFER;
+  delete process.env.FREE_TRIAL;
   delete process.env.AGENT_EVENTS_DEFAULT;
 });

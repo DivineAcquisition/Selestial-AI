@@ -1,4 +1,4 @@
-# Self-serve starts: Recruiter Free, the card check, and the retired Operate trial
+# Self-serve starts: Recruiter Free, the card check, and the free trial
 
 The Owner's decisions of December 10, 2026, for companies that sign up on their own (paid ads, the landing pages)
 rather than through a demo. Paid plans and their prices are unchanged.
@@ -64,11 +64,28 @@ plan starts.
 - A $1.00 hold proves the card is real and open with at least $1.00 available. For a paid plan the first payment,
   taken right after, is the real proof of funds.
 
+## The free trial of Launch and Operate (since December 25, 2026)
+
+The Owner's decision of December 25, 2026: **7 days, on Launch and Operate only.** It supersedes December 18's "no trial
+on any plan". `FREE_TRIAL` in `convex/lib/billing/publicCatalog.ts`, the rule in `convex/lib/billing/trial.ts`.
+
+- **Who:** once per company, across both plans, for a company that never paid for Launch, Operate or Expand and isn't
+  paying for Recruiter (that upgrade stays prorated). Recruiter Free can start one.
+- **How it is charged:** a card first, with the $1.00 hold below; `free_trial` goes with the attach, so Autumn's catalog
+  doesn't change. The first payment is taken on day 8 unless the plan is cancelled before then.
+- **Operate's early-user price** follows the trial: the place is held through it and claimed by the first payment, and
+  the 12 months count from there. Founding Access sells the same purchase (offer version `2026-12-25.1`).
+- **Checked twice:** at the preview and again at confirmation. A second trial confirmed at the same moment on the other
+  plan is refused before anything is sent to Autumn (`runIntent`).
+- **Switch:** on by default. `FREE_TRIAL=off` in Convex stops it for plan cards, purchases and the pricing page. The
+  site's "Start free trial" buttons are fixed copy (`PRIMARY_CTA`, `src/lib/marketing/content.ts`): change them too.
+- Not yet exercised against live Autumn for Launch.
+
 ## The Operate trial (retired December 18, 2026)
 
 From December 10 to December 18, 2026 a first Operate purchase could carry a card-required 14-day trial (7 days during
-the holiday offer), with a $1.00 check once the trial was running. Retired by the Owner: `operateTrialOn` and
-`holidayOfferOn` (`convex/lib/billing/trial.ts`) now always answer off, whatever `OPERATE_TRIAL` or `HOLIDAY_OFFER`
+the holiday offer), with a $1.00 check once the trial was running. Retired by the Owner: the old `operateTrialOn` and
+`holidayOfferOn` (`convex/lib/billing/trial.ts`) were fixed off, whatever `OPERATE_TRIAL` or `HOLIDAY_OFFER`
 say, so no plan card, purchase or public page offers a trial. A trial Autumn had already started keeps running to its
 end. `billingIntents.trialDays` and the `trial_ended` check status stay for those older rows.
 

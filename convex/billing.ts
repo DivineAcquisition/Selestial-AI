@@ -24,6 +24,7 @@ import { FREE_FULL_WORDS, freePlaceFor, onFreePlanSynced, releaseFreePlace, rese
 import { returnAllowance } from "./lib/billing/allowance";
 import { HOLD_MS, noteExecution } from "./lib/billing/executions";
 import { changedOfferWords, offerKey, operateOffer, sameOffer } from "./lib/billing/operateOffer";
+import { freeTrial } from "./lib/billing/trial";
 import { CARD_WAIT_MS, checkCardThatPaid, CHECK_UNAVAILABLE_WORDS, cardCheckRequired, coveredStart, latestCardCheck, resumeCardWaits } from "./billingCardCheck";
 import { openTeamSetup } from "./teamSetup";
 import { remaining as remainingRenewals } from "./lib/billing/retention";
@@ -709,8 +710,11 @@ export async function startPlanChangeFor(ctx: MutationCtx & { companyId: Id<"com
     // The one Operate offer calculation (lib/billing/operateOffer.ts): the early-user price, the trial and the holiday
     // offer, exactly as the plan card showed them. Nothing is reserved yet: that happens when the Owner confirms.
     const offer = args.plan === "operate" ? await operateOffer(ctx, { companyId: ctx.companyId, env: state.env, account, now: Date.now() }) : null;
+    // Launch has the same free trial, and no other offer (lib/billing/trial.ts).
+    const launchTrial = args.plan === "essentials" && !down ? await freeTrial(ctx, { companyId: ctx.companyId, env: state.env, account }) : null;
+    const trialDays = offer?.trialDays ?? (launchTrial?.eligible ? launchTrial.days : null);
     if (down) return startIntent(ctx, { kind: "plan_change", planId: args.plan, stage: "previewing", returnTo: "billing", origin: "plan", atRenewal: true });
-    return startIntent(ctx, { kind: "plan_change", planId: args.plan, stage: "previewing", ...(offer?.offer ? { offer: offer.offer } : {}), ...(offer?.trialDays ? { trialDays: offer.trialDays } : {}), ...(offer?.promo ? { promo: offer.promo } : {}), ...(args.from === "setup" ? { returnTo: "setup" as const, origin: "plan" as const } : {}) });
+    return startIntent(ctx, { kind: "plan_change", planId: args.plan, stage: "previewing", ...(offer?.offer ? { offer: offer.offer } : {}), ...(trialDays ? { trialDays } : {}), ...(offer?.promo ? { promo: offer.promo } : {}), ...(args.from === "setup" ? { returnTo: "setup" as const, origin: "plan" as const } : {}) });
 }
 
 /** The company's Owner accepts the Enterprise offer staff made: the same confirmed request as any plan, at the contract's price. */
@@ -837,6 +841,18 @@ export const confirmIntent = ownerMutation({
       if (!sameOffer(offerKey(intent), offerKey(current))) {
         await ctx.db.patch(intent._id, { offer: current.offer ?? undefined, trialDays: current.trialDays ?? undefined, promo: current.promo ?? undefined, stage: "previewing", preview: undefined, problem: changedOfferWords(offerKey(intent), current), updatedAt: Date.now() });
         await recordEvent(ctx, { companyId: ctx.companyId, type: "billing.offer_changed_before_confirm", actor: byMember(ctx), subject: { table: "billingIntents", id: intent._id }, data: { offer: current.offer ?? "none", trialDays: current.trialDays ?? 0 } });
+        await ctx.scheduler.runAfter(0, internal.billing.runIntent, { intentId: intent._id });
+        return null;
+      }
+    }
+    if (intent.kind === "plan_change" && !intent.atRenewal && intent.planId === "essentials") {
+      // Launch's trial is worked out again too: one used or switched off since the preview is shown again as a charge today.
+      const trial = await freeTrial(ctx, { companyId: ctx.companyId, env: intent.env, account: payingAccount });
+      const days = trial.eligible ? trial.days : undefined;
+      if (days !== intent.trialDays) {
+        const what = days ? `the free trial is now ${days} days` : "the free trial is no longer included, so the first payment is today";
+        await ctx.db.patch(intent._id, { trialDays: days, stage: "previewing", preview: undefined, problem: `Your purchase changed before it was confirmed: ${what}. Nothing was charged. Check the new terms before you confirm.`, updatedAt: Date.now() });
+        await recordEvent(ctx, { companyId: ctx.companyId, type: "billing.offer_changed_before_confirm", actor: byMember(ctx), subject: { table: "billingIntents", id: intent._id }, data: { offer: "none", trialDays: days ?? 0 } });
         await ctx.scheduler.runAfter(0, internal.billing.runIntent, { intentId: intent._id });
         return null;
       }
@@ -1182,6 +1198,8 @@ export const runIntent = internalAction({
     const downgrade = plan !== null && toPlan !== null && plan !== toPlan && !isUpgrade(plan, toPlan);
     // Read from billing just now: a move down whose larger plan has ended or changed would start a plan today, so it isn't sent.
     if (intent.atRenewal && !downgrade) return answered("failed", { problem: "Your plan changed since you asked for this, so nothing was scheduled and nothing was charged. Check your plan and choose again." });
+    // Two trials confirmed side by side (Launch and Operate): the second is never sent once the other plan has started.
+    if (intent.kind === "plan_change" && intent.trialDays && toPlan && plan !== toPlan && isFullPlan(plan)) return answered("failed", { problem: `This company already started ${PLANS[plan!].name}, so a second free trial wasn't started. Nothing was charged. Choose the plan again to see its price.` });
     const topUp = intent.kind === "top_up" || intent.kind === "messaging_top_up";
     // On a hosted page (lib/billing/hosted.ts) the request is the same order, asking for the page instead of a direct charge.
     const leftUrl = purchaseReturnUrl(appOrigin(), returnPage, intent._id, intent.companyId, "left");
@@ -1885,6 +1903,8 @@ export const planAndUsage = ownerQuery({
       recent: executions.slice(0, 25).map((row) => ({ id: row._id, at: row.createdAt, agent: agentName(row.agent), task: TASKS[row.task].label, units: row.completedUnits ?? row.units, credits: row.charged ?? (ACTIVE_STATES.has(row.state) ? row.credits : 0), state: row.state, settlement: row.settlement, block: row.block ? BLOCK_WORDS[row.block] : null, rateCard: row.rateCardVersion, source: row.source ?? null })),
       /** The free trial the next Operate purchase actually includes, or null (lib/billing/operateOffer.ts). */
       operateTrialDays: offer.trialDays,
+      /** The free trial the next Launch purchase includes, or null: the same rule as Operate's. */
+      launchTrialDays: offer.eligibility.trial.eligible ? offer.eligibility.trial.days : null,
       /** The holiday offer, when the next Operate purchase is bought under it: its trial, then the early-user price if a place is open. */
       holidayOffer: offer.promo === HOLIDAY_OFFER.id ? { endsAt: HOLIDAY_OFFER.endsAt, teamSetup: true } : null,
       /** Exactly what the next Operate purchase would be: the plan card shows this, and the purchase sends it. */

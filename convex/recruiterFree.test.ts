@@ -45,11 +45,10 @@ describe("self-serve starts", () => {
     vi.setSystemTime(NOW);
     process.env.RECRUITER_CHECKOUT = "on";
     process.env.RECRUITER_FREE = "on";
-    process.env.OPERATE_TRIAL = "on";
   });
   afterEach(() => {
     vi.useRealTimers();
-    for (const name of ["RECRUITER_CHECKOUT", "RECRUITER_FREE", "OPERATE_TRIAL", "AGENT_PLAN_REQUIRED"]) delete process.env[name];
+    for (const name of ["RECRUITER_CHECKOUT", "RECRUITER_FREE", "FREE_TRIAL", "AGENT_PLAN_REQUIRED"]) delete process.env[name];
   });
 
   it("plans Recruiter Free as a priceless Recruiter plan in Autumn, read as Recruiter by the app", () => {
@@ -188,10 +187,11 @@ describe("self-serve starts", () => {
     });
   });
 
-  describe("the retired Operate trial", () => {
-    it("sends no trial with any Operate purchase, even with the old switch on: the plan is charged from day one", async () => {
+  describe("the free trial", () => {
+    it("switched off, sends no trial with an Operate purchase: the plan is charged from day one", async () => {
       const t = start();
       delete process.env.EARLY_OFFER;
+      process.env.FREE_TRIAL = "off";
       const owner = await stranger(t, "owner-trial", true);
       expect(await owner.as.query(api.billing.planAndUsage, { companyId: owner.companyId })).toMatchObject({ operateTrialDays: null });
       const intentId = await owner.as.mutation(api.billing.startPlanChange, { companyId: owner.companyId, plan: "operate" });
