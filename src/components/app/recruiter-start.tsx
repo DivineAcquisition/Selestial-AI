@@ -123,9 +123,9 @@ export function RecruiterStart() {
   // The guided setup has Recruiter's workspace beside the form on a wide screen.
   const wide = Boolean(guided && owner && guided.status !== "complete");
   return (
-    <div className={fullScreen ? "min-h-screen bg-[#f8f9fc]" : undefined}>
+    <div className={fullScreen ? "glass-canvas [--glass-left:0px] min-h-screen" : undefined}>
       {fullScreen ? (
-        <header className="border-b border-border bg-white px-5 py-4 sm:px-8">
+        <header className="glass-bar border-b px-5 py-4 sm:px-8">
           <div className={`mx-auto flex items-center justify-between ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
             <Logo />
             <span className="text-xs font-semibold text-brand-300">Recruiter setup</span>
@@ -214,15 +214,15 @@ export function FreeUpgrade({ state, owner, busy, onStart, onStartRegular }: { s
 
 function Card({ title, children, tone = "plain" }: { title: string; children: React.ReactNode; tone?: "plain" | "accent" }) {
   return (
-    <section role="status" aria-live="polite" className={tone === "accent" ? "rounded-2xl border border-[#e2d9ff] bg-white p-6 shadow-[0_24px_60px_-44px_rgba(81,38,199,0.55)]" : "rounded-2xl border border-border bg-white p-6"}>
+    <section role="status" aria-live="polite" className={tone === "accent" ? "glass-card rounded-2xl border-brand-500/35 p-6" : "glass-card rounded-2xl p-6"}>
       <h2 className="font-heading text-xl tracking-tight text-strong">{title}</h2>
       <div className="mt-2 grid gap-3 text-[15px] leading-relaxed text-muted-foreground">{children}</div>
     </section>
   );
 }
 
-const cta = "inline-flex h-11 items-center justify-center ui-btn-primary rounded-[10px] bg-[#6838ef] px-5 text-[15px] font-medium text-white shadow-[var(--primary-shadow,0_0_#0000)] transition-colors hover:bg-[#5126c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
-const secondary = "inline-flex h-11 items-center justify-center rounded-[10px] border border-border bg-white px-5 text-[15px] font-medium text-strong hover:bg-[#f8f9fc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
+const cta = "inline-flex h-11 items-center justify-center ui-btn-primary rounded-lg bg-brand-500 px-5 text-[15px] font-medium text-white shadow-[var(--primary-shadow,0_0_#0000)] transition-colors hover:bg-[#5126c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
+const secondary = "inline-flex h-11 items-center justify-center rounded-lg border border-control bg-card px-5 text-[15px] font-medium text-strong hover:bg-state-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
 
 function Ready({ state }: { state: State }) {
   const progress = state.progress;

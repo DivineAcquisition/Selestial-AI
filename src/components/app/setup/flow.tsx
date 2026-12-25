@@ -14,6 +14,8 @@
  * Closing the tab after paying loses nothing, and no reload, second tab or return from checkout can build twice.
  */
 import { useMutation, useQuery } from "convex/react";
+import { HomeArt } from "@/components/brand/illustrations";
+import { Logo } from "@/components/brand/logo";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -32,6 +34,7 @@ import { localDraftKey } from "@/lib/app/local-drafts";
 import { LANDING_PATH } from "@/lib/app/navigation";
 import { useQuietly, useReportFailure } from "@/lib/app/report-failure";
 import { timeZoneLabel, timeZoneOptions } from "@/lib/app/timezones";
+import { FooterTown } from "@/components/marketing/town-art";
 import { cn } from "@/lib/utils";
 
 import type { FunctionReturnType } from "convex/server";
@@ -68,9 +71,11 @@ export function SetupScreen() {
   const beginning = useRun();
   if (view === undefined) {
     return (
-      <div className="mx-auto grid min-h-dvh max-w-5xl content-start gap-4 p-6" aria-busy="true" aria-label="Loading your setup">
-        <Skeleton className="h-10 w-64" />
-        <Skeleton className="h-72 rounded-2xl" />
+      <div className="glass-canvas [--glass-left:0px] min-h-dvh" aria-busy="true" aria-label="Loading your setup">
+        <div className="mx-auto grid max-w-5xl content-start gap-4 p-6">
+          <Skeleton className="h-10 w-64" />
+          <Skeleton className="h-72 rounded-2xl" />
+        </div>
       </div>
     );
   }
@@ -82,14 +87,16 @@ export function SetupScreen() {
 function OwnersOnly() {
   const router = useRouter();
   return (
-    <main className="mx-auto grid min-h-dvh max-w-lg content-center gap-4 p-6 text-center">
+    <main className="glass-canvas [--glass-left:0px] relative grid min-h-dvh content-center justify-items-center gap-4 overflow-hidden p-6 pb-56 text-center">
+      <HomeArt className="w-28" />
       <h1 className="font-display text-2xl font-semibold text-strong">Setup is the Owner&apos;s</h1>
-      <p className="text-sm text-muted-foreground">Your company&apos;s Owner sets this up. You can start working in the workspace now.</p>
+      <p className="max-w-lg text-sm text-muted-foreground">Your company&apos;s Owner sets this up. You can start working in the workspace now.</p>
       <div className="flex justify-center">
         <Button variant="outline" onClick={() => router.push(LANDING_PATH)}>
           Open workspace
         </Button>
       </div>
+      <FooterTown className="absolute inset-x-0 bottom-0 dark:hidden" />
     </main>
   );
 }
@@ -475,18 +482,18 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
   const chosenAgents = (overview?.outcomes ?? []).filter((row) => row.chosen && row.stage !== "deferred");
 
   return (
-    // The same lavender page as sign-in and sign-up (globals.css .auth-page), so the first screens after sign-up match.
-    <div className="auth-page flex min-h-dvh flex-col">
-      <header className="border-b border-border bg-white/80 backdrop-blur">
+    // The workspace's own canvas and glass (violet-glass.css), full screen: no sidebar until the owner opens it.
+    <div className="glass-canvas [--glass-left:0px] flex min-h-dvh flex-col">
+      <header className="glass-bar border-b">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
-          <p className="font-display text-base font-semibold text-strong">Selestial</p>
+          <Logo />
           <ol className="ml-2 hidden items-center gap-1 lg:flex" aria-label="Setup stages">
             {STAGES.map((item, at) => {
               const current = item.id === stepId;
               const done = index > at;
               return (
-                <li key={item.id} aria-current={current ? "step" : undefined} className={cn("flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", current ? "bg-[#eee8ff] text-[#5126c7]" : done ? "text-strong" : "text-muted-foreground")}>
-                  <span className={cn("grid size-4 place-items-center rounded-full text-2xs", done ? "bg-[#6838ef] text-white" : current ? "bg-[#5126c7] text-white" : "bg-muted text-muted-foreground")} aria-hidden>
+                <li key={item.id} aria-current={current ? "step" : undefined} className={cn("flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", current ? "glass-lens text-state-selected-ink" : done ? "text-strong" : "text-muted-foreground")}>
+                  <span className={cn("grid size-4 place-items-center rounded-full text-2xs", done || current ? "bg-brand-500 text-white" : "bg-muted text-muted-foreground")} aria-hidden>
                     {done ? <Check className="size-3" /> : at + 1}
                   </span>
                   {item.label}
@@ -505,8 +512,8 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
           <p className="mb-1 text-xs text-muted-foreground lg:hidden">
             {STAGES[index]?.label} · step {index + 1} of {STAGES.length}
           </p>
-          <div className="h-1.5 overflow-hidden rounded-full bg-[#eee8ff]" role="progressbar" aria-valuemin={1} aria-valuemax={STAGES.length} aria-valuenow={index + 1} aria-label={`Setup: step ${index + 1} of ${STAGES.length}, ${STAGES[index]?.label}`}>
-            <div className="h-full rounded-full bg-[#6838ef] transition-[width] motion-reduce:transition-none" style={{ width: `${((index + 1) / STAGES.length) * 100}%` }} />
+          <div className="h-1.5 overflow-hidden rounded-full bg-[var(--tray-fill,var(--muted))]" role="progressbar" aria-valuemin={1} aria-valuemax={STAGES.length} aria-valuenow={index + 1} aria-label={`Setup: step ${index + 1} of ${STAGES.length}, ${STAGES[index]?.label}`}>
+            <div className="h-full rounded-full bg-linear-to-r from-[#8e6df6] to-[#5b2fe0] transition-[width] motion-reduce:transition-none" style={{ width: `${((index + 1) / STAGES.length) * 100}%` }} />
           </div>
         </div>
       </header>
@@ -546,9 +553,9 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
           </div>
           {conflictRows.length ? (
             <details className="mx-auto max-w-6xl px-4 pb-3 text-sm sm:px-6">
-              <summary className="cursor-pointer font-medium text-[#5126c7]">Compare both versions ({conflictRows.length} {conflictRows.length === 1 ? "change" : "changes"})</summary>
-              <table className="mt-2 w-full max-w-3xl table-fixed border-collapse overflow-hidden rounded-lg bg-white text-left text-xs">
-                <thead className="bg-[#eee8ff] text-strong">
+              <summary className="cursor-pointer font-medium text-brand-700">Compare both versions ({conflictRows.length} {conflictRows.length === 1 ? "change" : "changes"})</summary>
+              <table className="mt-2 w-full max-w-3xl table-fixed border-collapse overflow-hidden rounded-lg bg-card text-left text-xs">
+                <thead className="bg-state-selected text-strong">
                   <tr>
                     <th scope="col" className="px-3 py-2 font-medium">Field</th>
                     <th scope="col" className="px-3 py-2 font-medium">Your edits here</th>
@@ -574,7 +581,7 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
         <main className="grid min-w-0 content-start gap-4" aria-labelledby="step-heading">
           {/* On the review stage it is where the plan is, so it changes where the Owner pressed; elsewhere it leads. */}
           {stepId !== "build" ? purchaseStatus : null}
-          <div className="grid gap-5 rounded-2xl border border-border bg-white p-4 shadow-[0_1px_2px_rgba(33,26,53,0.04)] sm:p-7">
+          <div className="grid gap-5 glass-card rounded-2xl p-4 sm:p-7">
             {stepId === "outcome" ? <OutcomeStep form={form} update={update} access={view.scope.access} proposal={proposal} onLater={() => { update({ deferred: form.secondary }); void go("essentials"); }} /> : null}
             {stepId === "essentials" ? <EssentialsStep view={view} form={form} update={update} /> : null}
             {stepId === "context" ? <ContextStep view={view} form={form} update={update} records={records} onLeave={(href) => void leaveTo(href)} /> : null}
@@ -610,7 +617,7 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
                     {preview?.ready && !built ? (
                       <p className="text-sm text-muted-foreground">
                         Or{" "}
-                        <button type="button" className="min-h-11 rounded font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-0" disabled={busy} onClick={() => void startBuild()}>
+                        <button type="button" className="min-h-11 rounded font-medium text-brand-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-0" disabled={busy} onClick={() => void startBuild()}>
                           build what your plan includes now
                         </button>
                         . The rest stays in your setup.
@@ -655,11 +662,15 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
         </main>
 
         <aside className="hidden lg:block" aria-label="Your AI team, live">
-          <div className="sticky top-6 max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-2xl border border-border bg-white p-4">{team(stepId !== "result")}</div>
+          <div className="sticky top-6 grid gap-4">
+            <div className="max-h-[calc(100dvh-8rem)] overflow-y-auto glass-card rounded-2xl p-4">{team(stepId !== "result")}</div>
+            {/* The town the site and sign-in are set in, where the list leaves room for it. Its art is drawn for light. */}
+            {stepId !== "result" ? <FooterTown stretch className="rounded-2xl border border-[var(--glass-line)] bg-card dark:hidden [@media(max-height:46rem)]:hidden" /> : null}
+          </div>
         </aside>
       </div>
 
-      <footer className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+      <footer className="glass-bar fixed inset-x-0 bottom-0 z-10 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-3 sm:px-6">
           {previous ? (
             <Button variant="ghost" className="min-h-11" onClick={() => void go(previous)} disabled={busy || autosave.status === "saving"}>
@@ -733,11 +744,11 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
 function TeamSummary({ status, children }: { status: Overview | undefined; children: React.ReactNode }) {
   const rows = (status?.outcomes ?? []).filter((row) => row.chosen && row.stage !== "deferred");
   return (
-    <details className="group rounded-2xl border border-border bg-white lg:hidden">
+    <details className="group glass-card rounded-2xl lg:hidden">
       <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2.5 rounded-2xl px-4 py-2 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
         <span className="flex -space-x-2" aria-hidden>
           {rows.slice(0, 5).map((row) => (
-            <span key={row.id} className="rounded-full ring-2 ring-white">
+            <span key={row.id} className="rounded-full ring-2 ring-card">
               <AgentAvatar agent={avatarOf(row)} size="xs" />
             </span>
           ))}
@@ -789,7 +800,7 @@ export function OutcomeStatus({ outcomes, onChange, onRebuild, busy }: { outcome
   const others = outcomes.filter((row) => !row.primary);
   const addable = others.some((row) => row.state === "not_added");
   return (
-    <section className="grid gap-3 rounded-2xl border border-border bg-white p-4" aria-labelledby="outcome-status">
+    <section className="grid gap-3 glass-card rounded-2xl p-4" aria-labelledby="outcome-status">
       <h2 id="outcome-status" className="text-base font-semibold text-strong">
         Everything you asked for
       </h2>
@@ -799,14 +810,14 @@ export function OutcomeStatus({ outcomes, onChange, onRebuild, busy }: { outcome
             <div className="min-w-0">
               <p className="font-medium text-strong">
                 {OUTCOMES[row.outcome].title}
-                {row.primary ? <span className="ml-2 rounded-full bg-[#eee8ff] px-2 py-0.5 text-2xs font-semibold text-[#5126c7]">First</span> : null}
+                {row.primary ? <span className="ml-2 rounded-full bg-state-selected px-2 py-0.5 text-2xs font-semibold text-brand-700">First</span> : null}
               </p>
               <p className="text-muted-foreground">
                 <span className={cn("font-medium", row.state === "ready" ? "text-success" : row.state === "waiting" || row.state === "needs_plan" || row.state === "failed" ? "text-strong" : "text-muted-foreground")}>{RESOLUTION_WORDS[row.state]}.</span> {row.state === "ready" || row.state === "working" ? null : row.words}
               </p>
             </div>
             {row.action ? (
-              <a href={row.action.href} className="inline-flex min-h-11 items-center gap-1 justify-self-start rounded-lg px-2 text-sm font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 sm:justify-self-end">
+              <a href={row.action.href} className="inline-flex min-h-11 items-center gap-1 justify-self-start rounded-lg px-2 text-sm font-medium text-brand-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 sm:justify-self-end">
                 {row.action.label}
               </a>
             ) : null}
@@ -839,8 +850,8 @@ function Summary({ form }: { form: Form }) {
   const first = form.priority ? OUTCOMES[outcomeOf(form.priority)] : null;
   return (
     <div className="grid gap-4">
-      <div className="rounded-xl bg-[#eee8ff] px-3 py-2.5 text-sm">
-        <p className="text-xs font-medium text-[#5126c7]">First outcome</p>
+      <div className="rounded-xl bg-state-selected px-3 py-2.5 text-sm">
+        <p className="text-xs font-medium text-brand-700">First outcome</p>
         <p className="text-strong">{first ? first.title : "Not chosen yet"}</p>
         {first ? <p className="mt-0.5 text-xs text-muted-foreground">{first.promise}</p> : null}
         {form.secondary.length ? <p className="mt-1.5 text-xs text-strong">Also: {[...new Set(form.secondary.map((value) => OUTCOMES[outcomeOf(value)].title + (form.deferred.includes(value) ? " (later)" : "")))].join(", ")}</p> : null}

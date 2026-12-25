@@ -29,7 +29,7 @@ export function AgentSetupStrip() {
   if (!row || !OPEN.has(row.stage)) return null;
   const here = row.next && row.next.href.split(/[?#]/)[0] === pathname;
   return (
-    <aside className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[#6838ef]/25 bg-[#f7f5ff] px-3.5 py-2.5 text-sm" aria-label={`${row.agentName}'s first work from setup`} data-agent-strip={row.stage}>
+    <aside className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-brand-500/25 bg-brand-subtle px-3.5 py-2.5 text-sm" aria-label={`${row.agentName}'s first work from setup`} data-agent-strip={row.stage}>
       <StagePill outcome={row} />
       <p className="min-w-0 flex-1 basis-56 text-strong">{row.words}</p>
       {row.next && !here ? (
@@ -38,7 +38,7 @@ export function AgentSetupStrip() {
         </Button>
       ) : null}
       {row.retry && row.stage !== "ready_for_review" ? <RetryButton retry={row.retry} stage={row.stage} /> : null}
-      <Link href="/app/setup?step=result" className="inline-flex min-h-11 items-center rounded text-xs font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-0">
+      <Link href="/app/setup?step=result" className="inline-flex min-h-11 items-center rounded text-xs font-medium text-brand-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-0">
         All setup results
       </Link>
     </aside>

@@ -109,7 +109,7 @@ export function BusinessInputs({ compact = false, sections = ["services", "costs
 
 function Section({ id, title, lead, aside, children }: { id: string; title: string; lead: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-heading`} className="grid scroll-mt-20 gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section id={id} aria-labelledby={`${id}-heading`} className="grid scroll-mt-20 gap-3 glass-card rounded-2xl p-4 sm:p-5">
       <header className="grid gap-1">
         <div className="flex items-center gap-2">
           <h2 id={`${id}-heading`} className="text-base font-semibold text-strong">

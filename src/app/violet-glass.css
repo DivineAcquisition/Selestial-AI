@@ -5,13 +5,13 @@
  * the main action below; what only they need is in violet-glass-site.css. Pages in a customer's own brand (booking,
  * applying, the texted links) carry neither marker.
  *
- * Loaded once, from globals.css. The scope is the operator frame's own marker (`data-operator`, on AppShell and HQ's HqShell), never
+ * Loaded once, from globals.css. The scope is the operator frame's own marker (`data-operator`, on AppShell, HQ's HqShell and
+ * full-screen setup in gate.tsx), never
  * a label, a heading id or the shape of the markup:
  *
  *   - Tokens sit on :root while a shell is on the page, so dialogs, sheets, menus and toasts portalled under <body>
  *     get them too, and they leave with the shell when a route goes back to a public page.
- *   - Setup shares `data-app-text` for its type and edges but has no shell, so it, booking and
- *     the cleaner and customer pages keep globals.css's own values.
+ *   - Booking and the cleaner and customer pages carry no marker, so they keep globals.css's own values.
  *
  * Materials are opt-in classes a component names (glass-bar, glass-nav, glass-lens, glass-control, glass-hero) in the
  * components layer, so a utility on the element still wins. Buttons, trays, badges, scrims and panels read the

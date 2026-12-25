@@ -22,7 +22,7 @@ export function ImportedRecords({ customerId }: { customerId: Id<"customers"> })
   const rows = useQuery(api.migrationImports.forClient, canManage(role) ? { companyId, customerId } : "skip");
   if (!rows?.length) return null;
   return (
-    <details className="rounded-2xl border border-border bg-card [&_summary::-webkit-details-marker]:hidden">
+    <details className="glass-card rounded-2xl [&_summary::-webkit-details-marker]:hidden">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-strong">
         Brought from your old system ({rows.length})
         <ChevronDown className="ml-auto size-4 text-muted-foreground" aria-hidden />

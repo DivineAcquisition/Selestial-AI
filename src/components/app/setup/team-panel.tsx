@@ -26,14 +26,14 @@ export function TeamRow({ outcome, planned, open, onToggle, onOpen }: { outcome:
   // Before there is anything to report, what this agent will prepare says more than the plan it needs.
   const words = planned && !outcome.evidence.length && (outcome.stage === "planned" || outcome.stage === "needs_plan") ? planned : outcome.words;
   return (
-    <li className={cn("rounded-xl border bg-white", outcome.stage === "ready_for_review" ? "border-[#6838ef]/35" : outcome.stage === "failed" ? "border-destructive/30" : "border-border")}>
+    <li className={cn("rounded-xl border bg-card", outcome.stage === "ready_for_review" ? "border-brand-500/35" : outcome.stage === "failed" ? "border-destructive/30" : "border-border")}>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle} className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-brand-500">
         <AgentAvatar agent={avatarOf(outcome)} size="sm" />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="text-sm font-medium text-strong">{outcome.agentName}</span>
             <StagePill outcome={outcome} />
-            {outcome.primary ? <span className="text-2xs font-semibold text-[#5126c7]">First</span> : null}
+            {outcome.primary ? <span className="text-2xs font-semibold text-brand-700">First</span> : null}
           </span>
           <span className="mt-0.5 block text-xs text-muted-foreground">{words}</span>
         </span>
@@ -63,7 +63,7 @@ export function TeamRow({ outcome, planned, open, onToggle, onOpen }: { outcome:
               <span>
                 <span className="font-medium text-strong">{READINESS[outcome.readiness.state]}.</span> {outcome.readiness.words}{" "}
                 {outcome.readiness.next ? (
-                  <Link href={outcome.readiness.next.href} className="font-medium text-[#5126c7] underline-offset-2 hover:underline">
+                  <Link href={outcome.readiness.next.href} className="font-medium text-brand-700 underline-offset-2 hover:underline">
                     {outcome.readiness.next.label}
                   </Link>
                 ) : null}
@@ -90,7 +90,7 @@ export function TeamPanel({ status, planned = {}, onOpen, heading = "Your AI tea
   return (
     <section aria-label={heading} className="grid gap-3">
       <div className="flex items-center gap-2">
-        <Sparkles className="size-4 text-[#6838ef]" aria-hidden />
+        <Sparkles className="size-4 text-brand-600" aria-hidden />
         <h2 className="text-sm font-semibold text-strong">{heading}</h2>
         {status && rows.length ? <span className="ml-auto text-xs text-muted-foreground tabular-nums">{teamCount(rows)}</span> : null}
       </div>

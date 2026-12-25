@@ -90,7 +90,7 @@ function Outputs({ item, onOpen }: { item: BuildItem; onOpen: (href: string) => 
   return (
     <ul className="grid gap-1.5">
       {item.outputs.slice(0, 4).map((output) => (
-        <li key={output.href + output.label} className="flex flex-wrap items-center gap-2 rounded-lg bg-[#f7f5ff] px-3 py-2 text-sm">
+        <li key={output.href + output.label} className="flex flex-wrap items-center gap-2 rounded-lg bg-brand-subtle px-3 py-2 text-sm">
           <span className="min-w-0 flex-1">
             <span className="block font-medium text-strong">{output.label}</span>
             <span className="block text-xs text-muted-foreground">{output.state}</span>
@@ -118,7 +118,7 @@ export function ResultPanel({ status, onEdit, onFinishLater, beforeLeave }: { st
       </p>
 
       {lead ? (
-        <article className="grid gap-3 rounded-2xl border border-[#6838ef]/30 bg-white p-4 shadow-[0_1px_2px_rgba(33,26,53,0.06),0_8px_24px_-12px_rgba(104,56,239,0.25)] sm:p-5" aria-labelledby="lead-result">
+        <article className="grid gap-3 glass-card rounded-2xl border-brand-500/35 p-4 sm:p-5" aria-labelledby="lead-result">
           <header className="flex flex-wrap items-start gap-3">
             {lead.agent ? <AgentAvatar agent={lead.agent as AgentId} size="sm" /> : null}
             <div className="min-w-0 flex-1">
@@ -163,7 +163,7 @@ export function ResultPanel({ status, onEdit, onFinishLater, beforeLeave }: { st
           </h3>
           <ul className="grid gap-2">
             {rest.map((item) => (
-              <li key={item.key} className={cn("grid gap-2 rounded-xl border bg-white p-3", item.state === "failed" ? "border-destructive/30" : "border-border")}>
+              <li key={item.key} className={cn("grid gap-2 rounded-xl border bg-card p-3", item.state === "failed" ? "border-destructive/30" : "border-border")}>
                 <div className="flex flex-wrap items-center gap-2">
                   {item.agent ? <AgentAvatar agent={item.agent as AgentId} size="xs" /> : null}
                   <p className="min-w-0 flex-1 text-sm font-medium text-strong">{item.title}</p>
@@ -229,7 +229,7 @@ function ClosingPlan({ status }: { status: Status }) {
     { title: "Stopped, can be tried again above", items: plan.failed },
   ];
   return (
-    <section className="grid gap-3 rounded-2xl border border-border bg-white p-4 sm:p-5" aria-labelledby="closing-plan">
+    <section className="grid gap-3 glass-card rounded-2xl p-4 sm:p-5" aria-labelledby="closing-plan">
       <h3 id="closing-plan" className="font-display text-base font-semibold text-strong">
         Your plan from here
       </h3>

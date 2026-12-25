@@ -45,7 +45,7 @@ export function SetupContinuation() {
   if (hidden || status === undefined) {
     return (
       <p className="text-xs text-muted-foreground">
-        <button type="button" className="min-h-11 rounded font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-0" onClick={() => quietly(reopen({ companyId }), "setup.checklist.reopen")}>
+        <button type="button" className="min-h-11 rounded font-medium text-brand-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-0" onClick={() => quietly(reopen({ companyId }), "setup.checklist.reopen")}>
           {view.setup ? "Show setup progress" : "Review your company setup"}
         </button>
       </p>
@@ -66,12 +66,12 @@ export function SetupHomeView({ status, purchaseWords, onHide, onOpened }: { sta
   const quiet = groups.inProgress.filter((row) => row.running > 0 || row.stage === "queued");
   const accessNeeds = status.access.action !== null;
   return (
-    <section className="grid gap-4 rounded-2xl border border-[#6838ef]/25 bg-white p-4 sm:p-5" aria-labelledby="setup-continue" data-setup-home={status.owner.state}>
+    <section className="grid gap-4 glass-card rounded-2xl border-brand-500/35 p-4 sm:p-5" aria-labelledby="setup-continue" data-setup-home={status.owner.state}>
       <p className="sr-only" role="status" aria-live="polite">
         {said}
       </p>
       <div className="flex items-start gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#eee8ff] text-[#6838ef]" aria-hidden>
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-state-selected text-brand-600" aria-hidden>
           <Sparkles className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
@@ -110,7 +110,7 @@ export function SetupHomeView({ status, purchaseWords, onHide, onOpened }: { sta
             ))}
           </ul>
           {queue.length > SHOWN ? (
-            <Link href="/app/setup?step=result" className="inline-flex min-h-11 items-center justify-self-start rounded text-sm font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-0">
+            <Link href="/app/setup?step=result" className="inline-flex min-h-11 items-center justify-self-start rounded text-sm font-medium text-brand-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-0">
               See all {queue.length}
             </Link>
           ) : null}

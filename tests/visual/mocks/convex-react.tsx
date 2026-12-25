@@ -3,6 +3,8 @@
  * application frame also reads: a connection that is up (`?connection=down` for one that dropped), and paginated
  * answers that support "load more".
  */
+import { getFunctionName } from "convex/server";
+
 export * from "../../interaction/mocks/convex-react";
 
 export function useConvexConnectionState() {
@@ -17,4 +19,10 @@ export function ConvexProviderWithAuth({ children }: { children: React.ReactNode
 }
 export class ConvexReactClient {
   constructor() {}
+}
+
+/** Several queries under names of the caller's choosing, each answered from the fixture like useQuery. */
+export function useQueries(queries: Record<string, { query: Parameters<typeof getFunctionName>[0] }>) {
+  const answers = (window as Window & { __answers?: Record<string, unknown> }).__answers ?? {};
+  return Object.fromEntries(Object.entries(queries).map(([key, { query }]) => [key, answers[getFunctionName(query)]]));
 }

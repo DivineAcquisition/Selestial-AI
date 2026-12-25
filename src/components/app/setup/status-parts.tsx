@@ -60,7 +60,7 @@ export function EvidenceRow({ item, by, onOpen }: { item: Evidence; /** Whose it
   const href = item.state === "decision" && item.fix ? item.fix.href : item.href;
   const label = item.state === "decision" ? (item.fix?.label ?? "Decide") : item.state === "info" ? "See it" : "Open";
   return (
-    <li className="grid gap-1 rounded-lg bg-[#f7f5ff] px-3 py-2 text-sm">
+    <li className="grid gap-1 rounded-lg bg-brand-subtle px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0 flex-1 basis-40">
           <span className="block font-medium break-words text-strong">{item.label}</span>
@@ -78,7 +78,7 @@ export function EvidenceRow({ item, by, onOpen }: { item: Evidence; /** Whose it
       </div>
       {item.notes.length ? (
         <details className="text-xs text-muted-foreground">
-          <summary className="cursor-pointer rounded font-medium text-[#5126c7] focus-visible:outline-2 focus-visible:outline-brand-500">What to know ({item.notes.length})</summary>
+          <summary className="cursor-pointer rounded font-medium text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500">What to know ({item.notes.length})</summary>
           <ul className="mt-1 grid list-disc gap-0.5 pl-4">
             {item.notes.map((note) => (
               <li key={note}>{note}</li>

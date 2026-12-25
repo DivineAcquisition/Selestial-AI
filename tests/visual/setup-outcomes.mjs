@@ -82,27 +82,34 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 const ONLY = process.env.SCREENS ? process.env.SCREENS.split(",") : null;
-const SCREENS = ["outcome-operate", "outcome-launch", "outcome-baltimore", "context-hiring", "preview", "result"].filter((name) => !ONLY || ONLY.includes(name));
+const SCREENS = ["outcome-operate", "outcome-launch", "outcome-baltimore", "context-hiring", "preview", "result", "frame-outcome", "frame-essentials", "frame-build", "frame-existing", "frame-member", "frame-recruiter", "frame-founding"].filter((name) => !ONLY || ONLY.includes(name));
 const SIZES = [["320", { width: 320, height: 720 }], ["390", { width: 390, height: 844 }], ["768", { width: 768, height: 1024 }], ["1440", { width: 1440, height: 900 }]];
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const problems = [];
-for (const screen of SCREENS) {
-  for (const [size, viewport] of SIZES) {
-    const context = await browser.newContext({ viewport, deviceScaleFactor: 2, timezoneId: "America/New_York" });
-    const page = await context.newPage();
-    page.on("pageerror", (error) => problems.push(`${screen}@${size}: ${error.message}`));
-    await page.goto(`${base}/app/setup?screen=${screen}`, { waitUntil: "networkidle" });
-    await page.waitForTimeout(400);
-    const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    if (wide > 1) problems.push(`${screen}@${size}: ${wide}px wider than the viewport`);
-    await page.screenshot({ path: path.join(shots, `${screen}-${size}.png`), fullPage: true });
-    await context.close();
-  }
+const THEMES = ["light", "dark"];
+const queue = SCREENS.flatMap((screen) => SIZES.flatMap(([size, viewport]) => THEMES.map((theme) => ({ screen, size, viewport, theme }))));
+const total = queue.length;
+async function shoot({ screen, size, viewport, theme }) {
+  const name = `${screen}${theme === "dark" ? "-dark" : ""}-${size}`;
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 2, timezoneId: "America/New_York" });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => problems.push(`${name}: ${error.message}`));
+  await page.goto(`${base}/app/setup?screen=${screen}&theme=${theme}`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (wide > 1) problems.push(`${name}: ${wide}px wider than the viewport`);
+  await page.screenshot({ path: path.join(shots, `${name}.png`), fullPage: !screen.startsWith("frame-") });
+  await context.close();
 }
+await Promise.all(
+  [0, 1, 2].map(async () => {
+    while (queue.length) await shoot(queue.shift());
+  }),
+);
 await browser.close();
 server.close();
 if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);
 }
-console.log(`Wrote ${SCREENS.length * SIZES.length} screenshots to ${shots}`);
+console.log(`Wrote ${total} screenshots to ${shots}`);

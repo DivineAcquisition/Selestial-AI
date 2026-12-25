@@ -6,13 +6,13 @@ lit violet controls. It is `src/app/violet-glass.css`, imported once by `globals
 **Scope.** Every rule is held to `data-operator`, which two shells carry: the company
 workspace's `AppShell` and HQ's `HqShell` (`src/components/hq/shell.tsx`). The admin console doesn't. Tokens sit on
 `:root:has([data-app-text][data-operator])`, so dialogs, sheets, menus and toasts mounted under `<body>` get them, and
-they leave with the shell when a route goes to a public page. Setup shares `data-app-text` for its type and edges but
-has no shell, so it keeps the values in `globals.css`. `src/app/violet-glass.test.ts` checks this.
+they leave with the shell when a route goes to a public page. Full-screen setup (company,
+Recruiter and Founding, `gate.tsx`) carries the marker too, on `glass-canvas` with no sidebar, in both themes. `src/app/violet-glass.test.ts` checks this.
 
 **Selestial's own public pages (December 24).** The main site, docs, partners, campaign pages, the booked-call page and
 sign-in carry `data-site-glass` on their frame. They share the light tokens, trays and main action above; what only they
 need is `src/app/violet-glass-site.css`: `glass-float` (the header bar), `glass-card`, `glass-button` (a second action that
-isn't a `Button`) and `glass-band` (an alternating chapter). They are always light. Not marked, on purpose: setup, the
+isn't a `Button`) and `glass-band` (an alternating chapter). They are always light. Not marked, on purpose: the
 staff console, and every page in a cleaning company's own brand (booking, applying, the texted links).
 
 ## Where the glass is

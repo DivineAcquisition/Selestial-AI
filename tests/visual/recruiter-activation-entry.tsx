@@ -81,7 +81,7 @@ w.__afterCall = { "billingCardUpdate:start": () => "setup_1" };
 function Page() {
   return (
     <CompanyProvider company={{ companyId, name: "Harbor Cleaning", timezone: "America/New_York", role: "owner", userId: "user_1" }}>
-      <div className="min-h-screen bg-[#f8f9fc] px-4 py-8 sm:px-8 dark:bg-[#07061a]">
+      <div data-app-text data-operator className="glass-canvas min-h-screen px-4 py-8 [--glass-left:0px] sm:px-8">
         <div className="mx-auto max-w-6xl">
           {screen.startsWith("free-start") ? <RecruiterStart /> : null}
           {screen === "confirm" || screen === "bank-approval" ? (
