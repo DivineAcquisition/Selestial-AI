@@ -68,11 +68,11 @@ export function workflowsStopped(env: Record<string, string | undefined> = typeo
 
 /**
  * The company's own switch, leaving the platform stop aside: what the staff console shows and changes. What Selestial
- * staff set for the company always wins; a company nobody has set follows WORKFLOWS_DEFAULT ("on" releases Workflows to
- * everyone, anything else keeps them off).
+ * staff set for the company always wins; a company nobody has set has Workflows on, unless the deployment setting
+ * WORKFLOWS_DEFAULT is "off".
  */
 export function companySwitchOn(company: Pick<Doc<"companies">, "workflows">): boolean {
-  return company.workflows ? company.workflows.enabled === true : process.env.WORKFLOWS_DEFAULT === "on";
+  return company.workflows ? company.workflows.enabled === true : process.env.WORKFLOWS_DEFAULT?.trim().toLowerCase() !== "off";
 }
 
 /**

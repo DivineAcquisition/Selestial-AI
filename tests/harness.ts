@@ -1,4 +1,5 @@
 /** Shared by the Convex tests. Kept outside convex/ so it is never bundled into a deployment. */
+import { onTestFinished } from "vitest";
 import { DEFAULT_SETTINGS } from "../convex/lib/growth/policy";
 import { convexTest } from "convex-test";
 import type { FunctionReference } from "convex/server";
@@ -303,4 +304,12 @@ export async function readyForGrowthEmail(t: T): Promise<void> {
 export async function highLevelOn(t: T): Promise<T> {
   await t.run((ctx) => ctx.db.insert("growthSettings", { key: "main", ...DEFAULT_SETTINGS, ghl: "sync", updatedAt: Date.now() }));
   return t;
+}
+
+/** Workflows are on for every company nobody has set. A test about a company that has them off starts with this. */
+export function workflowsOffByDefault() {
+  process.env.WORKFLOWS_DEFAULT = "off";
+  onTestFinished(() => {
+    delete process.env.WORKFLOWS_DEFAULT;
+  });
 }

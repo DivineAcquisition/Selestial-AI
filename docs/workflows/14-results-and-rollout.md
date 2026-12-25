@@ -57,7 +57,7 @@ From widest to narrowest:
 | Control | Who | Where | Effect |
 | --- | --- | --- | --- |
 | Platform stop | Selestial engineers | Deployment setting `WORKFLOWS_STOPPED=on` (also `1` or `true`) | Every company's published workflows, built-in and the ones it made itself, stop at their next step, as if each company were switched off. Companies' switches, drafts and revisions are untouched. Unset it to lift the stop |
-| Company switch | Staff admins, with a reason | Staff console → company → Selestial Workflows (`api.workflows.setEnabled`), stored in `companies.workflows` | The same, for one company. Off by default, unless `WORKFLOWS_DEFAULT=on` ([16](16-workspace-build.md#release-and-rollback)). The Owner can only publish while it is on |
+| Company switch | Staff admins, with a reason | Staff console → company → Selestial Workflows (`api.workflows.setEnabled`), stored in `companies.workflows` | The same, for one company. On by default, unless `WORKFLOWS_DEFAULT=off` ([16](16-workspace-build.md#release-and-rollback)). The Owner can only publish while it is on |
 | Pause | Whoever the Owner lets, an Owner or Manager to begin with, or the agent from chat | The workflow's screen (`pause` / `resume`), stored in `companies.pausedWorkflows` | New work follows the Playbook. Work already started finishes on its revision |
 | Hold | The same | The same | New work follows the Playbook. Work already started waits until it is resumed |
 | Stop | The same | The same | New work follows the Playbook. Work already started ends |

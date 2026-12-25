@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, AREA, person, refusal, staffWith } from "../tests/harness";
+import { addMember, AREA, person, refusal, staffWith, workflowsOffByDefault } from "../tests/harness";
 import { agentSetup, agentTestEnv, flush, PROSPECT } from "../tests/salesHarness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
@@ -102,6 +102,7 @@ describe("Workflows: follow up a sent quote, through Sales' own functions", () =
   });
 
   it("needs the staff switch to publish, and changes nothing for Sales until it is published", async () => {
+    workflowsOffByDefault();
     const s = await setup();
     const view = await s.view();
     // What is live is read from Sales' Playbook: its quote timing, for every kind of work.
