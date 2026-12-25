@@ -40,7 +40,7 @@ asked; use a support session or the email on the account.
 ## Turning it on
 
 1. Create the Crisp workspace. In Crisp › Settings, copy the **Website ID**.
-2. Update the Privacy Notice and the Cookies page (below) and add Crisp to the providers in Staff › Trust.
+2. Add Crisp to the providers in Staff › Trust (below). The Privacy Notice and Cookies page already name it.
 3. Vercel › `selestial-ai` › Environment Variables › Production: `NEXT_PUBLIC_CRISP_WEBSITE_ID`. Redeploy.
    Convex must already hold `ACTION_LINK_SECRET` (it signs every link).
 4. Sign in as an Owner, write a message, answer it from Crisp, and check the reply and the unread number arrive.
@@ -48,22 +48,16 @@ asked; use a support session or the email on the account.
 
 To turn it off, remove the variable and redeploy.
 
-## Wording to approve before step 3
+## What the public documents say
 
-The Privacy Notice in force doesn't mention live chat. A document version is never edited, so this is a new version of
-each, published only with the Owner's approval (`convex/lib/trust/documents.ts`).
+The Owner approved the wording on December 25, 2026, with no outside legal review: `privacy-2026-12-25` (what we keep, and
+that Crisp IM SAS provides the chat) and `cookies-2026-12-25` (the `crisp-client` cookie, listed as Essential). Both are
+in force when this is deployed, and account holders are told once in the app. If live chat is dropped, publish new
+versions without it.
 
-- **Privacy, "What we collect":** "When you use live chat in the app, we keep your name, email address, company name and
-  what you write or attach, so we can answer you."
-- **Privacy, "Who we share it with":** "Crisp IM SAS, which provides our live chat, receives those details and your
-  browser and IP address. It is not given your customers', cleaners' or applicants' records."
-- **Cookies, the list:** "Live chat · Crisp · Essential · `crisp-client` cookie and storage, on the app pages, up to 6
-  months · Keeps your conversation with our team." Only Owners using the signed-in app get it.
-
-Whether "Essential" is the right category is a legal question; it has not been reviewed.
-
-The same notice still says no AI model provider is connected (docs/learning/00-architecture.md lists the code paths that
-use one). If one is, correct that in the same version.
+Staff › Trust › providers is a record, not code, so an admin adds: **Crisp IM SAS** · Live chat with account Owners ·
+the Owner's name, email address, company name, messages and files sent in the chat, browser and IP address · in use.
+The Privacy Notice sends readers to that list.
 
 ## Checks
 

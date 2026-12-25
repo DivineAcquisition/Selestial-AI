@@ -328,3 +328,30 @@ export const PRIVACY_2026_12_22_B = withFullAddress(PRIVACY_2026_12_22, "privacy
 
 /** Names Divine Agency LLC, which operates Selestial. */
 export const PRIVACY_2026_12_24 = underOperator(PRIVACY_2026_12_22_B, "privacy-2026-12-24");
+
+/**
+ * Version of December 25, 2026: live chat with Selestial (docs/support/01-live-chat.md), in the words the Owner
+ * approved that day: what is kept, and that Crisp provides it. Every other word is the 2026-12-24 text.
+ */
+export const PRIVACY_2026_12_25: DocumentText = {
+  ...PRIVACY_2026_12_24,
+  versionId: "privacy-2026-12-25",
+  sections: PRIVACY_2026_12_24.sections.map((section) => {
+    if (section.id === "what-we-collect")
+      return {
+        ...section,
+        // After what an account holder gives us, before what a cleaning company does.
+        blocks: section.blocks.flatMap((block, index) => (index === 1 ? [block, { p: "When you use live chat in the app, we keep your name, email address, company name and what you write or attach, so we can answer you." }] : [block])),
+      };
+    if (section.id === "sharing")
+      return {
+        ...section,
+        blocks: section.blocks.map((block) =>
+          "list" in block && block.list
+            ? { ...block, list: block.list.flatMap((item, index) => (index === 0 ? [item, "Crisp IM SAS, which provides our live chat, receives those details and your browser and IP address. It is not given your customers', cleaners' or applicants' records."] : [item])) }
+            : block,
+        ),
+      };
+    return section;
+  }),
+};
