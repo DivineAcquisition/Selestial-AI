@@ -9,9 +9,9 @@ KEY = sys.argv[1] if len(sys.argv) > 1 else "general"; OUT = f"audio/{KEY}"; os.
 WHO = json.loads(re.sub(r"^.*?window\.PROSPECTS = |;\s*$", "", open("prospects.js").read(), flags=re.S))[KEY]
 END = 84; N = sound.start(END)
 # where each line sits in the shared take
-BODY = {"a1": (.0, 1.32), "a2": (1.53, 3.1), "a3": (3.65, 4.9), "a4": (5.05, 6.3), "a5": (6.47, 7.05), "a6": (7.33, 8.42), "a7": (8.8, 10.44), "a8": (10.48, 11.9), "b1": (12.2, 14.2), "b2": (14.25, 19.32), "b3": (19.45, 20.75), "b4": (20.77, 21.6),
-        "c1": (21.78, 23.02), "c2": (23.15, 25.44), "c3": (25.55, 26.55), "c4": (26.6, 27.52), "d1": (27.77, 29.05), "d2": (29.13, 30.12), "d3": (30.27, 32.36), "d4": (32.55, 34.68), "d5": (34.84, 37.25), "d6": (37.42, 39.48),
-        "d7": (39.61, 41.08), "d8": (41.24, 42.62), "e1": (42.88, 44.04), "e2": (44.05, 47.25), "f1": (47.37, 48.93), "f2": (48.94, 50.76), "f3": (50.8, 54.0)}
+BODY = {"a1": (.0, 1.31), "a2": (1.55, 2.93), "a3": (3.25, 4.55), "a4": (4.75, 5.97), "a5": (6.22, 6.65), "a6": (7.07, 8.01), "a7": (8.27, 9.59), "a8": (9.74, 10.82), "b1": (11.12, 12.92), "b2": (13.17, 17.81), "b3": (18.12, 19.24), "b4": (19.43, 20.05),
+        "c1": (20.25, 21.39), "c2": (21.58, 23.64), "c3": (23.81, 24.71), "c4": (24.79, 25.57), "d1": (25.85, 27.07), "d2": (27.27, 28.11), "d3": (28.37, 30.36), "d4": (30.65, 32.49), "d5": (32.82, 35.09), "d6": (35.42, 37.41),
+        "d7": (37.62, 38.93), "d8": (39.2, 40.35), "e1": (40.56, 41.63), "e2": (41.8, 44.73), "f1": (44.9, 46.43), "f2": (46.51, 48.24), "f3": (48.47, 51.62)}
 VO = {"o1": .3, "o2": 3.15, "o3": 7.1, "a1": 10.05, "a2": 11.4, "a3": 13.3, "a4": 14.7, "a5": 16.1, "a6": 17.0, "a7": 18.6, "a8": 20.35, "b1": 22.1, "b2": 24.2, "b3": 29.6, "b4": 31.0, "c1": 32.7, "c2": 34.05, "c3": 36.6, "c4": 37.7,
       "d1": 40.2, "d2": 41.5, "d3": 42.8, "d4": 45.1, "d5": 47.45, "d6": 50.1, "d7": 52.5, "d8": 54.1, "e1": 56.4, "e2": 57.8, "f1": 62.3, "f2": 64.0, "f3": 66.1, "z1": 70.3, "z2": 71.1, "z3": 74.7, "z4": 78.7}
 def take(name):
@@ -27,7 +27,7 @@ for k, t in VO.items():
     src, a, b = lines[k]; x = src[int(a * SR):int(b * SR)] * gains[id(src)]; x = x * env(len(x), .012, .04); i = int(t * SR); vo[i:i + len(x)] += x
 vo = filt(vo, 80, "high"); vo = vo + .16 * filt(vo, 3400, "high", 1) - .10 * filt(vo, [220, 420], "band", 1); lev = np.sqrt(np.maximum(filt(vo ** 2, 14, o=1), 1e-9)); vo *= np.minimum(1, (.13 / np.maximum(lev, 1e-4)) ** .5)
 e = np.sqrt(np.maximum(filt(vo ** 2, 9, o=1), 0))[::SR // 60]; e = np.clip(e / np.percentile(e[e > .02], 92), 0, 1) ** .8
-CUE = {"pitched": VO["o2"] + .95, "not": VO["o3"], "b2": VO["b2"], "covered": VO["b4"] + .1, "z2": VO["z2"], "z3": VO["z3"], "done": VO["z3"] + dur["z3"] - .5}
+CUE = {"pitched": VO["o2"] + .95, "not": VO["o3"], "b2": VO["b2"], "covered": VO["b4"] + .1, "z2": VO["z2"], "z3": VO["z3"], "done": VO["z3"] + dur["z3"] - .16}
 open(f"{OUT}/level.js", "w").write("window.LEVEL = [" + ",".join(f"{v:.2f}".lstrip("0") or "0" for v in e) + "];\nwindow.CUE = " + json.dumps({k: round(v, 2) for k, v in CUE.items()}) + ";\n")
 
 # ---- harmony, one chord a bar: (voicing, bass)
@@ -46,7 +46,7 @@ for t, (c, r) in SONG.items():
         if q and i % 2: continue
         put(A, pluck(m, .8, 1.0 if up else .7), t + i * .25, (.17 if h or q else .20) * (1 if i % 4 == 0 else .72), .55 * np.sin(i * 2.1))
 for t in np.arange(10, 21.5, .5): put(HH, filt(clap(), 1800, "high"), t, .10 if t % 1 else .16, .2)  # a clock, not a beat
-beats = [t for t in np.arange(4, 82, .5) if not (DRAB(t) or SAY(t) or QUIET(t) or 6.5 <= t < 10 or any(a <= t < a + .5 for a in (31.5, 55.5, 61.5)))]
+beats = [t for t in np.arange(4, 82, .5) if not (DRAB(t) or SAY(t) or QUIET(t) or 6.5 <= t < 10 or any(a <= t < a + .5 for a in (31.5, 55.5, 61.5)) or 72.5 <= t < 74.5)]  # no drums under the company name
 for t in beats:
     soft = t < 10; put(K, kick(), t, .5 if soft else .80); put(HH, hat(.045), t + .25, .14 if soft else .21, .15)
     if not soft and int(round(t * 2)) % 2: put(HH, clap(), t, .28)
@@ -74,7 +74,7 @@ for i in range(5): put(FX, popfx(330 + 22 * i, 1.15, .08), 14.85 + i * .2, .20, 
 [put(FX, click(), 13.3 + 4.7 * k, .05) for k in np.linspace(0, 1, 34)]; put(FX, whoosh(.7, 250, 1700, .4), 18.25, .24); put(FX, boom(), 21.15, .30)
 # 3: the same four, done
 put(FX, rise(1.3), 20.7, .26); put(FX, whoosh(1.0, 260, 5200, .42), 21.8, .6); put(FX, shimmer(), 22.3, .8)
-for i, g in enumerate((.25, 2.05, 3.0, 4.15)): t = CUE["b2"] + g + .42; put(FX, ding((74, 78, 81, 86)[i], d=1.0), t, .30, .4); put(FX, popfx(560 + 70 * i), t, .20, .4)
+for i, g in enumerate((.2, 1.75, 2.75, 3.7)): t = CUE["b2"] + g + .42; put(FX, ding((74, 78, 81, 86)[i], d=1.0), t, .30, .4); put(FX, popfx(560 + 70 * i), t, .20, .4)
 put(FX, whoosh(.9, 260, 4600, .42), 29.1, .5); put(FX, ding(83, 88, d=.9), 30.12, .34); put(FX, popfx(210, 1.2, .16), 30.72, .4); put(FX, ding(78, 81, 86, 90, gap=.085, d=1.2), CUE["covered"], .34); put(FX, shimmer(1.7), CUE["covered"], .55)
 # 4: the difference
 put(FX, whoosh(1.0, 260, 4600, .42), 31.8, .6); put(FX, boom(), 32.2, .4); put(FX, boom(), 36.6, .42); put(FX, ding(78, 81, 86, gap=.09, d=1.3), 38.35, .26)
@@ -97,7 +97,7 @@ for t in (80.2, 82.2): put(FX, whoosh(.9, 1800, 9000, .45), t, .08)
 # ---- space and glue
 hall, room = ir(2.6, 5200), ir(.7, 6000); duck = pump(beats)
 music = (P * .62 + wet(P, hall) * .30) * duck + B * (.35 + .65 * duck) * .62 + K * .60 + HH * .62 + wet(HH, room) * .10 + A * .95 + delay(A, .375) * .6 + wet(A, hall) * .34 + V + delay(V, .375) * .5 + wet(V, hall) * .6
-speech = talking(vo); music *= (1 - .58 * np.clip(speech * 1.25, 0, 1))[:, None]; fx = (FX * .55 + wet(FX, hall) * .16) * (1 - .35 * np.clip(speech * 1.2, 0, 1))[:, None]
+speech = talking(vo); music *= (1 - .64 * np.clip(speech * 1.3, 0, 1))[:, None]; fx = (FX * .55 + wet(FX, hall) * .16) * (1 - .62 * np.clip(speech * 1.3, 0, 1))[:, None]
 v2 = np.stack([vo, vo], 1); mix = music * .40 + fx * .74 + v2 * 1.85 + wet(v2, room) * .05
 mix = filt(mix, 28, "high") * curve([(0, 0), (.04, 1), (82.6, 1), (END, 0)])[:, None]; master(mix, f"{OUT}/mix.wav")
 on = speech > .5; db = lambda x: round(20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-9), 1); print(KEY, "| while he speaks: voice", db(v2[on] * 1.85), " music", db(music[on] * .40), " effects", db(fx[on] * .74), "|", CUE)

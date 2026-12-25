@@ -21,11 +21,11 @@ Each version is one entry in `prospects.js`. `general` has no name in it. `harbo
 
 ## Making one for a new prospect
 
-1. **Record the opening and closing** in Magnific: voice “DA founder (pitch)” (My Voices, `source: mine`), model `eleven_v4`,
-   stability 0.5. About 80 credits. Say “Celestial” for “Selestial”. Use this voice only for Malik's own messages.
+1. **Record the opening and closing** in Magnific: voice “DA founder (natural)” (My Voices, `source: mine`), model `eleven_v4`,
+   stability 0.55, similarity 0.9. About 100 credits. Say “Celestial” for “Selestial”. Use this voice only for Malik's own messages.
 
-   > [warm, friendly, conversational] Hey **Jordan**, it's Malik, founder of Celestial. You've probably been pitched plenty of
-   > software for **Harbor Pine Cleaning**. [pause 1s] This isn't that. [pause 2s] [warm, conversational] So **Jordan**, bring me
+   > [relaxed, natural, low steady voice, brisk conversational pace, talking to one person] Hey **Jordan**, it's Malik, founder of Celestial. You've probably been pitched plenty of
+   > software for **Harbor Pine Cleaning**. [pause 1s] This isn't that. [pause 2s] [relaxed, natural, low steady voice, talking to one person] So **Jordan**, bring me
    > one thing you're tired of doing yourself at **Harbor Pine**. Give me thirty minutes, and I'll show you what it looks like
    > when it's just done. [pause 1s] The link is right with this video.
 

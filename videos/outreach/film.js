@@ -146,7 +146,7 @@ const list = (cls, title, sub, chip, rows, total) => add(`<div class="todo ${cls
   // the same four jobs, done
   head(22.1, 29.15, { ...H1, lines: ["Same call-out, with Selestial."] });
   const B = list("viol", `<img src="${av("dispatch")}">`, US, `<em class="live"><i></i>Selestial</em>`, [["calendar-blank", "Finds who’s free and trained", "Skills, area and hours checked"], ["chat-circle-dots", "Sends the offer", "Texted to Devon"], ["hand-palm", "Gets the yes", "Devon accepted"], ["table", "Updates the schedule", "The client’s time hasn’t changed"]], 0); put(B, 1420, 596);
-  const go = [CUE.b2 ?? 24.2, 0, 0, 0].map((v, i, a) => a[0] + [.25, 2.05, 3.0, 4.15][i]), ro = $$(".it", B), hb = $("header b", B); if (US.length > 24) hb.style.fontSize = Math.max(18, 27 * 24 / US.length) + "px";
+  const go = [CUE.b2 ?? 24.2, 0, 0, 0].map((v, i, a) => a[0] + [.2, 1.75, 2.75, 3.7][i]), ro = $$(".it", B), hb = $("header b", B); if (US.length > 24) hb.style.fontSize = Math.max(18, 27 * 24 / US.length) + "px";
   set(B, { persp: 2200, o: 0, x: 0, y: 700, rx: 24, s: .94 }); to(B, 22.35, .12, { o: 1 }, "linear"); to(B, 22.35, 1, { y: 0, rx: 0 }, "expo"); to(B, 29.4, .5, { s: .86 }, "in"); to(B, 29.55, .35, { o: 0 }, "linear");
   ro.forEach((r, i) => { set(r, { o: .42 }); to(r, go[i] - .05, .3, { o: 1 }, "linear"); const w = $(".who", r); w.innerHTML = tick; w.className = "who ok"; pop(w, go[i] + .4, .5, .2); sweep(r, go[i] + .35, "70,197,150", .2); });
 
