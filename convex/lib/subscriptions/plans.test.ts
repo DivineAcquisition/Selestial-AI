@@ -31,10 +31,11 @@ describe("the commercial catalog reads the billing catalog", () => {
     for (const plan of CORE_PLANS) expect(copy).toContain(APPROVED_INCLUDED_CREDITS[plan].toLocaleString("en-US"));
   });
 
-  it("labels objectives coming soon and never claims they are enforced", () => {
-    expect(OBJECTIVES.built).toBe(false);
+  it("shows objectives as included on every core plan, never as coming soon", () => {
+    expect(OBJECTIVES.built).toBe(true);
     expect(OBJECTIVES.limits).toEqual({ essentials: 3, operate: 10, expand: 30 });
-    for (const plan of CORE_PLANS) expect(cardHighlights(plan).find((row) => row.text.endsWith("active objectives"))?.status ?? "coming_soon").toBe("coming_soon");
+    for (const plan of ["essentials", "operate"] as const) expect(cardHighlights(plan).find((row) => row.text.endsWith("active objectives"))?.status).toBe("available");
+    expect(JSON.stringify(comparisonGroups().find((group) => group.id === "objectives"))).not.toMatch(/coming soon/i);
   });
 
   it("marks Expand's planned capabilities apart from what works today", () => {

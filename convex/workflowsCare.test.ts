@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { careSetup, HOUR } from "../tests/careHarness";
 import { dispatchTestEnv } from "../tests/dispatchHarness";
-import { person, staffWith } from "../tests/harness";
+import { person, staffWith, workflowsOffByDefault } from "../tests/harness";
 import { api } from "./_generated/api";
 import type { ComplaintSettings } from "./lib/clientCare/complaintRule";
 import { complaintScenarios, simulateComplaint } from "./lib/workflows/complaintSim";
@@ -51,6 +51,7 @@ describe("Handle a client's complaint", () => {
   afterEach(() => undo());
 
   it("reads Care's Playbook as live, and publishes only once Workflows are switched on", async () => {
+    workflowsOffByDefault();
     const s = await setup();
     const view = await s.view();
     expect(view.live).toMatchObject({ revision: 0, settings: { waits: [24, 24, 24, 24], seriousHours: 4 } });
