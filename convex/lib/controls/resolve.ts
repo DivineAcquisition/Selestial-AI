@@ -112,7 +112,15 @@ export const SERVICE_PATHS: Record<string, readonly string[]> = {
   "recruiter.publish_application": ["convex/lib/actions/recruiterSetup.ts"],
 };
 
-export type Path = { kind: "own_tool"; tool: string } | { kind: "borrowed_tool"; tool: string; from: Agent } | { kind: "service"; file: string };
+export type Path = { kind: "own_tool"; tool: string } | { kind: "borrowed_tool"; tool: string; from: Agent } | { kind: "service"; file: string } | { kind: "person"; file: string; entry: string };
+
+/**
+ * Actions only ever done by a person pressing them, with the entry point that does it: an agent's level has nothing to
+ * hold back (lib/controls/enforced.test.ts BY_A_PERSON says the same).
+ */
+export const PERSON_PATHS: Record<string, { file: string; entry: string }> = {
+  "quality.prepare_correction": { file: "convex/quality.ts", entry: "proposeCorrectionAction" },
+};
 
 /** The code that performs an action: runtime tools naming it, and the services that check it. */
 export function pathsOf(action: string): Path[] {
@@ -125,6 +133,8 @@ export function pathsOf(action: string): Path[] {
     }
   }
   for (const file of SERVICE_PATHS[action] ?? []) out.push({ kind: "service", file });
+  const person = PERSON_PATHS[action];
+  if (person) out.push({ kind: "person", ...person });
   return out;
 }
 
@@ -159,6 +169,8 @@ export type Resolution = {
 /** One action's resolution from facts already read. Pure apart from the allowance read inside `effective`. */
 export async function resolveWith(ctx: QueryCtx, def: ActionDef, row: Doc<"permissions"> | undefined, facts: Facts): Promise<Resolution> {
   const paths = pathsOf(def.key);
+  // A person's own button is a path, but not one an agent can take: readiness counts the agents' paths only.
+  const agentPaths = paths.filter((path) => path.kind !== "person");
   const eff = await effective(ctx, def, snapshotOf(def, row), facts);
   const base = { action: def.key, agent: def.agent, label: def.label, paths, checks: eff.checks.map((c) => ({ need: c.need, ok: c.ok, words: c.words })), next: eff.next };
   switch (eff.status) {
@@ -175,12 +187,13 @@ export async function resolveWith(ctx: QueryCtx, def: ActionDef, row: Doc<"permi
     case "limit_reached":
       return { ...base, state: "approval", blocker: "limit", words: eff.reason };
     case "approval_required":
-      if (!paths.length) break;
+      if (!agentPaths.length) break;
       return { ...base, state: "approval", blocker: "pending_decision", words: eff.reason };
     case "ready":
-      if (!paths.length) break;
+      if (!agentPaths.length) break;
       return { ...base, state: "ready", blocker: null, words: eff.reason };
   }
+  if (paths.some((path) => path.kind === "person")) return { ...base, state: "blocked", blocker: "person_only", words: "A manager does this from its own screen; no agent does it on its own.", next: null };
   return { ...base, state: "blocked", blocker: "missing_tool", words: "This is switched on, but no agent tool or workflow carries it out yet, so a person does it.", next: null };
 }
 

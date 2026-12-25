@@ -18,11 +18,15 @@ import { AGENT_TOOLS } from "../../agents/runtime/registry";
 import { ACTIONS } from "../permissionCatalog";
 import { AGENTS } from "../statuses";
 import { capabilityOf } from "./capabilities";
-import { capabilityMatrix, pathsOf, resolveAction, SERVICE_PATHS } from "./resolve";
+import { capabilityMatrix, pathsOf, PERSON_PATHS, resolveAction, SERVICE_PATHS } from "./resolve";
 
 describe("capability paths (static)", () => {
   it("every service path still names its action", () => {
     for (const [action, files] of Object.entries(SERVICE_PATHS)) for (const file of files) expect(readFileSync(file, "utf8"), `${file} → ${action}`).toContain(`"${action}"`);
+  });
+
+  it("every person-only path still exports its entry point", () => {
+    for (const [action, { file, entry }] of Object.entries(PERSON_PATHS)) expect(readFileSync(file, "utf8"), `${file} → ${action}`).toMatch(new RegExp(`export const ${entry}\\b`));
   });
 
   it("every action Agent Controls offers is performed by some code path", () => {
