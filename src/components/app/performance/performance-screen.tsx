@@ -35,6 +35,7 @@ import { count, stampWords, usd } from "./format";
 import { GoalsDialog, tileGoal } from "./goals";
 import { HomeSwitch } from "./home-switch";
 import { MainChart } from "./main-chart";
+import { MoneyFlow } from "./money-flow";
 import { CapacityWeek, NeedsAttention, PanelFrame, RankedBars, RecordsButton, type Ranked } from "./panels";
 import { useScope } from "./scope";
 import { HeadlineTiles, metricOf, type TileGoal } from "./tiles";
@@ -176,6 +177,7 @@ function Dashboard() {
       <div role="tabpanel" id={`pf-panel-${tab}`} aria-labelledby={`pf-tab-${tab}`} className="grid gap-5">
         {tab === "overview" ? (
           <>
+            {args ? <MoneyFlow companyId={companyId} args={args} /> : null}
             <HeadlineTiles ids={headlines} sections={sections} selected={selected} onSelect={(id) => update({ metric: id })} against={against} goals={goalByMetric} />
             <div className={cn("grid gap-5", view?.panels.attention !== false && "@5xl/main:grid-cols-[minmax(0,62fr)_minmax(0,38fr)]")}>
               <div className="grid min-w-0 gap-3">

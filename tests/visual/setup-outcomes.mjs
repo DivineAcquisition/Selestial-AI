@@ -82,7 +82,7 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 const ONLY = process.env.SCREENS ? process.env.SCREENS.split(",") : null;
-const SCREENS = ["outcome-operate", "outcome-launch", "outcome-baltimore", "context-hiring", "preview", "result", "frame-outcome", "frame-essentials", "frame-build", "frame-existing", "frame-member", "frame-recruiter", "frame-founding"].filter((name) => !ONLY || ONLY.includes(name));
+const SCREENS = ["outcome-operate", "outcome-launch", "outcome-baltimore", "context-hiring", "preview", "result", "frame-outcome", "frame-website", "frame-website-reading", "frame-website-ready", "frame-website-none", "frame-website-failed", "frame-place", "frame-kinds", "frame-context", "frame-working", "frame-team", "frame-build", "frame-existing", "frame-member", "frame-recruiter", "frame-founding"].filter((name) => !ONLY || ONLY.includes(name));
 const SIZES = [["320", { width: 320, height: 720 }], ["390", { width: 390, height: 844 }], ["768", { width: 768, height: 1024 }], ["1440", { width: 1440, height: 900 }]];
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const problems = [];

@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * Company setup: choose outcomes → confirm essentials → add what shapes the work → review and activate → first results.
- * One decision per screen, and beside every screen the chosen agents with what each will prepare, then what each really
- * did (team-panel.tsx, over the server's one read model). Everything else (full hours, ZIP codes, every agreement,
- * every integration, every permission) can wait.
+ * Company setup: choose agents → the company (website, place, what it cleans) → each agent's questions → see what they'll
+ * make → the team. One question to a screen, with a drawing that shows where it stands and no side panel: what each agent
+ * really did is on the last screen (results.tsx, over the server's one read model). Everything else (full hours, ZIP
+ * codes, every agreement, every integration, every permission) can wait.
  *
  * Saving is the same on every screen (autosave.ts): edits save on their own after a pause and before every
  * move, "Saved" means the server has them, and another tab's newer save is never overwritten silently.
@@ -19,27 +19,25 @@ import { Logo } from "@/components/brand/logo";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { AgentAvatar } from "@/components/app/agent";
 import { PaymentReturn } from "@/components/app/billing/payment-return";
 import { useConfirmationPolling } from "@/components/app/billing/use-billing-refresh";
 import { useCompany } from "@/components/app/company";
 import { messageOf, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { IntentDialog } from "@/components/app/settings/billing";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Rocket } from "@/components/icons";
+import { ArrowLeft, ArrowRight, ChevronDown, Rocket } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { dropFirstRequest, readFirstRequest } from "@/lib/app/first-request";
 import { localDraftKey } from "@/lib/app/local-drafts";
 import { LANDING_PATH } from "@/lib/app/navigation";
 import { useQuietly, useReportFailure } from "@/lib/app/report-failure";
-import { timeZoneLabel, timeZoneOptions } from "@/lib/app/timezones";
+import { timeZoneOptions } from "@/lib/app/timezones";
 import { Signature, THREAD_ORDER } from "@/components/art/threads";
 import { cn } from "@/lib/utils";
 
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
-import { CATEGORY_CHOICES } from "../../../../convex/lib/setup/facts";
 import { OUTCOMES, outcomeOf } from "../../../../convex/lib/setup/outcomes";
 import { STAGES, type StageId } from "../../../../convex/lib/setup/path";
 import { safeSetupPath } from "../../../../convex/lib/setup/routes";
@@ -53,11 +51,11 @@ import { ExistingCompany } from "./existing";
 import { FinishSetup, UpdateNotice } from "./finish";
 import { PlanReview, type PlanOption } from "./plan-review";
 import { PENDING, PurchaseStatus } from "./purchase";
-import { TeamResults } from "./results";
+import { groupsOf, ResultScreen, TeamResults } from "./results";
+import { useWebsite } from "./website";
 import { SelectionPreview } from "./selection-preview";
-import { avatarOf, type Outcome, type Overview } from "./status-parts";
-import { ContextStep, contextBlocked, contextNeeded, EssentialsStep, OutcomeStep, StepHeading, type Form } from "./steps";
-import { TeamPanel } from "./team-panel";
+import type { Outcome } from "./status-parts";
+import { COMPANY_PARTS, ContextStep, contextNeeded, EssentialsStep, OutcomeStep, StepHeading, useContextScreens, type CompanyPart, type Form } from "./steps";
 
 type View = FunctionReturnType<typeof api.setup.state>;
 type Setup = NonNullable<View["setup"]>;
@@ -144,7 +142,9 @@ const stepInUrl = (): StageId | null => {
   const asked = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("step");
   return asked && (ORDER as string[]).includes(asked) ? (asked as StageId) : null;
 };
-const urlFor = (step: StageId) => `${window.location.pathname}?step=${step}`;
+/** Inside a stage, the screen: a part of "Your company", or a question. */
+const partInUrl = () => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("part"));
+const urlFor = (step: StageId, part?: string | null) => `${window.location.pathname}?step=${step}${part ? `&part=${encodeURIComponent(part)}` : ""}`;
 
 function Flow({ view, setup }: { view: View; setup: Setup }) {
   const report = useReportFailure();
@@ -173,14 +173,15 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
     const wanted = stepInUrl() ?? setup.step;
     return wanted === "result" && !setup.built ? "build" : wanted;
   });
+  const [part, setPart] = useState<CompanyPart>(() => COMPANY_PARTS.find((row) => row === partInUrl()) ?? "website");
   // Back from a payment page. The return itself proves nothing: it only means billing is worth asking now.
   const [returned] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("checkout") === "returned");
   // The purchase it came back for: a payment page left open is resumed from here, and one just paid isn't called unpaid.
   const [returnedPurchase] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("purchase")));
   // The address always names the stage on screen, so a reload, a bookmark and Back all agree with it.
   useEffect(() => {
-    if (stepInUrl() !== stepId || new URLSearchParams(window.location.search).has("checkout")) window.history.replaceState(null, "", urlFor(stepId));
-  }, [stepId]);
+    if (stepInUrl() !== stepId || new URLSearchParams(window.location.search).has("checkout")) window.history.replaceState(null, "", urlFor(stepId, stepId === "essentials" ? part : null));
+  }, [stepId, part]);
 
   const save = useCallback(
     (input: Patch & { expectedRevision: number; step: string; skip?: string; confirmContext?: boolean }) =>
@@ -266,7 +267,17 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
     };
   }, []);
 
-  // Moving between stages puts focus on the new heading, for keyboard and screen reader users.
+  const records = questions?.records ?? null;
+  const index = ORDER.indexOf(stepId);
+  const hasService = Boolean(view.prepared.service);
+  const needsContext = contextNeeded(form.priority, form, records, hasService);
+  const website = useWebsite(view.facts, form.facts);
+  const questionsNow = useContextScreens(form, records, hasService);
+  const needsPlan = review?.needsPlan === true;
+  /** The screen itself: what focus follows, and what the browser's Back returns to. */
+  const screenKey = stepId === "essentials" ? `essentials:${part}` : stepId === "context" ? `context:${questionsNow.screen?.id ?? ""}` : stepId;
+
+  // Moving between screens puts focus on the new heading, for keyboard and screen reader users.
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
@@ -274,8 +285,8 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
       return;
     }
     window.scrollTo({ top: 0 });
-    document.getElementById("step-heading")?.focus();
-  }, [stepId]);
+    document.getElementById("step-heading")?.focus({ preventScroll: true });
+  }, [screenKey]);
 
   // The preview is recorded once per revision of the answers when the Owner reaches it (setup.openPreview).
   const built = setup.built !== null;
@@ -308,11 +319,6 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
     if (cameBackTo) document.getElementById("plan-step")?.scrollIntoView({ block: "center" });
   }, [cameBackTo]);
 
-  const records = questions?.records ?? null;
-  const index = ORDER.indexOf(stepId);
-  const hasService = Boolean(view.prepared.service);
-  const needsContext = contextNeeded(form.priority, form, records, hasService);
-  const needsPlan = review?.needsPlan === true;
   const option = review?.options.find((row) => row.recommended) ?? null;
   const settled = autosave.status === "saved";
 
@@ -322,11 +328,20 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
     if (ok) setStepId(to);
     return ok;
   }
-  async function go(to: StageId, extra: { skip?: string; confirmContext?: boolean } = {}): Promise<boolean> {
+  async function go(to: StageId, extra: { skip?: string; confirmContext?: boolean; part?: CompanyPart; from?: "start" | "end" } = {}): Promise<boolean> {
     if (to === stepId) return true;
-    if (!(await move(to, extra))) return false;
-    if (stepInUrl() !== to) window.history.pushState(null, "", urlFor(to));
+    const { part: first = extra.from === "end" ? "kinds" : "website", from = "start", ...saved } = extra;
+    if (!(await move(to, saved))) return false;
+    if (to === "essentials") setPart(first);
+    if (to === "context") questionsNow.enter(from);
+    window.history.pushState(null, "", urlFor(to, to === "essentials" ? first : null));
     return true;
+  }
+  /** The next or previous screen of the same stage. Saved by the ordinary autosave, so it never waits. */
+  function toPart(next: CompanyPart) {
+    setError(null);
+    setPart(next);
+    window.history.pushState(null, "", urlFor("essentials", next));
   }
   // The browser's Back and Forward are moves like any other: saved first, and refused only where a save is refused.
   const onPop = useRef<() => void>(() => undefined);
@@ -334,9 +349,11 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
     onPop.current = () => {
       const asked = stepInUrl();
       const to = asked === "result" && !built ? "build" : asked;
+      const wanted = COMPANY_PARTS.find((row) => row === partInUrl());
+      if (to === "essentials" && wanted) setPart(wanted);
       if (!to || to === stepId) return;
       void move(to).then((ok) => {
-        if (!ok) window.history.pushState(null, "", urlFor(stepId));
+        if (!ok) window.history.pushState(null, "", urlFor(stepId, stepId === "essentials" ? part : null));
       });
     };
   });
@@ -428,39 +445,51 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
         ? null
         : "Choose at least one."
       : stepId === "essentials"
-        ? !form.name.trim()
-          ? "Your company needs a name."
-          : !form.timezone || !zones.has(form.timezone)
-            ? "Choose a time zone from the list."
-            : !one(form.facts["company.location"]).trim()
-              ? "Add where you're based."
-              : many(form.facts["services.categories"]).length === 0
-                ? "Choose at least one kind of cleaning."
-                : null
+        ? part === "website"
+          ? website.answered || website.loading
+            ? null
+            : "Add your website, or choose “I don’t have a website”."
+          : part === "place"
+            ? !form.name.trim()
+              ? "Your company needs a name."
+              : !one(form.facts["company.location"]).trim()
+                ? "Add where you’re based."
+                : !form.timezone || !zones.has(form.timezone)
+                  ? "Choose a time zone from the list."
+                  : null
+            : many(form.facts["services.categories"]).length === 0
+              ? "Choose at least one."
+              : null
         : stepId === "context"
-          ? contextBlocked(form.priority, form, records)
+          ? questionsNow.blocked
           : null;
 
+  const confirmsSite = stepId === "essentials" && part === "website" && !website.reading && website.found.length > 0;
   const next = (): Promise<boolean> | void => {
     if (stepId === "outcome") return go("essentials");
-    if (stepId === "essentials") return needsContext ? go("context") : go("build", { skip: "context" });
-    if (stepId === "context") return go("build");
+    if (stepId === "essentials") {
+      if (part === "website") {
+        // "That's right" confirms exactly what is on screen, as if the Owner had typed it.
+        if (confirmsSite) update({ facts: website.values, methods: [...new Set([...form.methods, "website"])] });
+        return toPart("place");
+      }
+      if (part === "place") return toPart("kinds");
+      return needsContext ? go("context") : go("build", { skip: "context" });
+    }
+    if (stepId === "context") {
+      if (questionsNow.next()) return;
+      return go("build");
+    }
   };
-  const previous = stepId === "result" ? "build" : index > 0 ? ORDER[index - 1] : null;
+  const canGoBack = stepId !== "outcome";
+  const previous = (): Promise<boolean> | void => {
+    if (stepId === "result") return go("build");
+    if (stepId === "build") return needsContext || questionsNow.screens.length ? go("context", { from: "end" }) : go("essentials", { from: "end" });
+    if (stepId === "context") return questionsNow.back() ? undefined : go("essentials", { from: "end" });
+    if (stepId === "essentials") return part === "kinds" ? toPart("place") : part === "place" ? toPart("website") : go("outcome");
+  };
+  const nextLabel = confirmsSite ? "That’s right" : stepId === "context" && questionsNow.screen && questionsNow.empty && !questionsNow.blocked ? "Skip" : "Continue";
 
-  const planned = Object.fromEntries((preview?.selections ?? []).map((row) => [row.outcome, row.makes]));
-  const summary = <Summary form={form} />;
-  const team = (announce: boolean) => (
-    <TeamPanel status={overview} planned={planned} onOpen={(href, key) => void leaveTo(href, key)} announce={announce}>
-      <details className="rounded-xl bg-muted/40 text-sm">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-3 font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
-          What Selestial knows so far
-          <ChevronDown className="ml-auto size-4 text-muted-foreground" aria-hidden />
-        </summary>
-        <div className="px-3 pb-3">{summary}</div>
-      </details>
-    </TeamPanel>
-  );
   const purchaseStatus =
     purchase && purchase.intentId !== dismissed && purchase !== (stepId === "build" ? theirs : null) ? (
       <PurchaseStatus
@@ -484,42 +513,23 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
     ) : null;
   const outdated = overview?.outdated === true;
   const missing = (overview?.outcomes ?? []).some((row) => row.chosen && row.stage === "planned");
+  const needsNow = groupsOf(overview?.outcomes ?? []).needsYou.length;
   const chosenAgents = (overview?.outcomes ?? []).filter((row) => row.chosen && row.stage !== "deferred");
 
   return (
     // The workspace's own canvas and glass (violet-glass.css), full screen: no sidebar until the owner opens it.
     <div className="glass-canvas [--glass-left:0px] flex min-h-dvh flex-col">
-      <header className="glass-bar border-b">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
-          <Logo />
-          <ol className="ml-2 hidden items-center gap-1 lg:flex" aria-label="Setup stages">
-            {STAGES.map((item, at) => {
-              const current = item.id === stepId;
-              const done = index > at;
-              return (
-                <li key={item.id} aria-current={current ? "step" : undefined} className={cn("flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", current ? "glass-lens text-state-selected-ink" : done ? "text-strong" : "text-muted-foreground")}>
-                  <span className={cn("grid size-4 place-items-center rounded-full text-2xs", done || current ? "bg-brand-500 text-white" : "bg-muted text-muted-foreground")} aria-hidden>
-                    {done ? <Check className="size-3" /> : at + 1}
-                  </span>
-                  {item.label}
-                </li>
-              );
-            })}
-          </ol>
-          <p className={cn("ml-auto text-xs", autosave.shown === "failed" || autosave.shown === "conflict" || autosave.shown === "offline" ? "font-medium text-destructive-foreground" : "text-muted-foreground")} role="status" aria-live="polite" data-save={autosave.shown}>
+      <header className="mx-auto grid w-full max-w-6xl grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-4 sm:px-6 sm:pt-6">
+        <Logo className="max-sm:[&_svg:last-child]:hidden" />
+        <SetupLine index={index} />
+        <div className="flex items-center justify-end gap-1">
+          <p className={cn("text-xs max-sm:sr-only", autosave.shown === "failed" || autosave.shown === "conflict" || autosave.shown === "offline" ? "font-medium text-destructive-foreground" : "text-muted-foreground")} role="status" aria-live="polite" data-save={autosave.shown}>
             {STATUS_WORDS[autosave.shown]}
           </p>
-          <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" onClick={() => setLeaving(true)}>
-            Save and exit
+          <Button variant="ghost" size="sm" className="min-h-11 text-muted-foreground" aria-label="Save and exit" onClick={() => setLeaving(true)}>
+            <span className="sm:hidden">Exit</span>
+            <span className="max-sm:hidden">Save and exit</span>
           </Button>
-        </div>
-        <div className="mx-auto max-w-6xl px-4 pb-3 sm:px-6">
-          <p className="mb-1 text-xs text-muted-foreground lg:hidden">
-            {STAGES[index]?.label} · step {index + 1} of {STAGES.length}
-          </p>
-          <div className="h-1.5 overflow-hidden rounded-full bg-[var(--tray-fill,var(--muted))]" role="progressbar" aria-valuemin={1} aria-valuemax={STAGES.length} aria-valuenow={index + 1} aria-label={`Setup: step ${index + 1} of ${STAGES.length}, ${STAGES[index]?.label}`}>
-            <div className="h-full rounded-full bg-linear-to-r from-[#8e6df6] to-[#5b2fe0] transition-[width] motion-reduce:transition-none" style={{ width: `${((index + 1) / STAGES.length) * 100}%` }} />
-          </div>
         </div>
       </header>
 
@@ -582,22 +592,16 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
         </div>
       ) : null}
 
-      <div className={cn("mx-auto grid w-full max-w-6xl flex-1 content-start gap-6 px-4 py-6 pb-36 sm:px-6", stepId !== "outcome" && "lg:grid-cols-[minmax(0,1fr)_21rem]")}>
-        <main className="grid min-w-0 content-start gap-4" aria-labelledby="step-heading">
-          {/* On the review stage it is where the plan is, so it changes where the Owner pressed; elsewhere it leads. */}
-          {stepId !== "build" ? purchaseStatus : null}
-          <div className="grid gap-5 glass-card rounded-2xl p-4 sm:p-7">
+      <main className="mx-auto grid w-full max-w-5xl flex-1 content-start gap-8 px-4 pt-8 pb-40 sm:px-6 sm:pt-14" aria-labelledby="step-heading">
+        {/* On the review stage it is where the plan is, so it changes where the Owner pressed; elsewhere it leads. */}
+        {stepId !== "build" ? purchaseStatus : null}
+        <div key={screenKey} className="setup-screen grid gap-8">
             {stepId === "outcome" ? <OutcomeStep form={form} update={update} access={view.scope.access} proposal={proposal} onLater={() => { update({ deferred: form.secondary }); void go("essentials"); }} /> : null}
-            {stepId === "essentials" ? <EssentialsStep view={view} form={form} update={update} /> : null}
-            {stepId === "context" ? <ContextStep view={view} form={form} update={update} records={records} onLeave={(href) => void leaveTo(href)} /> : null}
+            {stepId === "essentials" ? <EssentialsStep part={part} view={view} form={form} update={update} website={website} /> : null}
+            {stepId === "context" ? <ContextStep view={view} form={form} update={update} records={records} onLeave={(href) => void leaveTo(href)} screens={questionsNow} /> : null}
             {stepId === "build" && form.priority ? (
               <>
-                <StepHeading
-                  id="step-heading"
-                  eyebrow={`Step 4 · ${STAGES[3].label}`}
-                  title={built ? "Review your changes" : "Review your workspace"}
-                  lead={built ? "This is what your team makes from your answers now. Updating refreshes only the drafts you haven’t edited." : needsPlan ? "Here’s what your team can prepare from what you told us. Check it, then choose the plan that covers it." : "Here’s what your team will prepare from what you told us. Check it, then build."}
-                />
+                <StepHeading id="step-heading" eyebrow={`Step 4 · ${STAGES[3].label}`} title="Here’s what they’ll make." lead={built ? "Updating refreshes only the drafts you haven’t edited." : "Private drafts. Nothing goes out until you say so."} />
                 <SelectionPreview preview={preview} stale={!settled || (preview != null && preview.revision !== setup.revision)} onEdit={(to) => void go(to as StageId)} onAside={(row) => setAside(row.outcome, row.state !== "deferred")} />
                 {purchaseStatus}
                 {theirs ? (
@@ -630,20 +634,25 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
                     ) : null}
                   </PlanReview>
                 )}
-                {!needsPlan && !built ? <Connections priority={form.priority} secondary={form.secondary} onLeave={(href) => void leaveTo(href)} /> : null}
-                <Autonomy outcomes={chosenAgents.map((row) => ({ id: row.id, agent: row.agent, agentName: row.agentName }))} />
+                <More title="What they may do on their own">
+                  <Autonomy outcomes={chosenAgents.map((row) => ({ id: row.id, agent: row.agent, agentName: row.agentName }))} />
+                </More>
               </>
             ) : null}
             {stepId === "result" && form.priority ? (
               view.workspace ? (
                 <>
-                  <StepHeading id="step-heading" eyebrow={`Step 5 · ${STAGES[4].label}`} title={overview ? overview.headline : "Reading your results"} lead={!overview ? undefined : overview.counts.running ? "Results appear here as they’re ready. You can leave: the work keeps going." : "Open each one and change what you like. Nothing is published or sent until you do it."} />
                   {overview ? (
                     <>
+                      <ResultScreen status={overview} onOpen={(href, key) => void leaveTo(href, key)} />
                       {outdated || missing ? <UpdateNotice outdated={outdated} busy={busy} disabled={!settled} onUpdate={() => void startBuild()} onReview={() => void go("build")} /> : null}
-                      <TeamResults status={overview} onOpen={(href, key) => void leaveTo(href, key)} onTakeUp={(row) => void takeUp(row)} busy={busy} />
-                      <Connections priority={form.priority} secondary={form.secondary} onLeave={(href) => void leaveTo(href)} />
-                      <Autonomy outcomes={chosenAgents.map((row) => ({ id: row.id, agent: row.agent, agentName: row.agentName }))} />
+                      <More title="Everything they made" note={needsNow ? `${needsNow} ${needsNow === 1 ? "needs" : "need"} you` : undefined}>
+                        <TeamResults status={overview} onOpen={(href, key) => void leaveTo(href, key)} onTakeUp={(row) => void takeUp(row)} busy={busy} />
+                      </More>
+                      <More title="Tools and permissions">
+                        <Connections priority={form.priority} secondary={form.secondary} onLeave={(href) => void leaveTo(href)} />
+                        <Autonomy outcomes={chosenAgents.map((row) => ({ id: row.id, agent: row.agent, agentName: row.agentName }))} />
+                      </More>
                       <FinishSetup status={overview} onChange={() => void go("outcome")} onFinished={() => router.push(LANDING_PATH)} beforeFinish={() => autosave.flush()} />
                     </>
                   ) : (
@@ -660,40 +669,34 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
                 {error}
               </div>
             ) : null}
-          </div>
-
-          {/* On a phone the team is one line under the work, open when wanted; the results list already is the team. */}
-          {stepId !== "result" ? <TeamSummary status={overview}>{team(false)}</TeamSummary> : null}
-        </main>
-
-        {/* The first screen draws the team itself, over the page's full width (art/team-threads.tsx). */}
-        <aside className={stepId === "outcome" ? "hidden" : "hidden lg:block"} aria-label="Your AI team, live">
-          <div className="sticky top-6 grid gap-4">
-            <div className="max-h-[calc(100dvh-8rem)] overflow-y-auto glass-card rounded-2xl p-4">{team(stepId !== "result")}</div>
-          </div>
-        </aside>
-      </div>
+        </div>
+      </main>
 
       <footer className="glass-bar fixed inset-x-0 bottom-0 z-10 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-3 sm:px-6">
-          {previous ? (
-            <Button variant="ghost" className="min-h-11" onClick={() => void go(previous)} disabled={busy || autosave.status === "saving"}>
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-2 px-4 py-3 sm:px-6">
+          <p className="order-first basis-full text-center text-sm text-muted-foreground empty:hidden" aria-live="polite">
+            {blocked ?? ""}
+          </p>
+          {canGoBack ? (
+            <Button variant="ghost" size="lg" className="min-h-12" onClick={() => void previous()} disabled={busy || autosave.status === "saving"}>
               <ArrowLeft aria-hidden />
               Back
             </Button>
           ) : null}
-          <p className="order-first basis-full text-xs text-muted-foreground empty:hidden sm:order-none sm:min-w-0 sm:flex-1 sm:basis-0 sm:text-right" aria-live="polite">
-            {blocked ?? ""}
-          </p>
-          <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
+          {stepId === "context" && questionsNow.canFinish ? (
+            <Button variant="ghost" size="lg" className="min-h-12 max-sm:ml-auto" onClick={() => void go("build")} disabled={busy}>
+              Do the rest later
+            </Button>
+          ) : null}
+          <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-2 max-sm:flex-1 max-sm:[&>button]:w-full">
             {stepId === "result" ? (
               <Button variant="primary" size="lg" className="min-h-11" onClick={() => void leaveWith(() => enter({ companyId }))} loading={busy}>
                 Open my workspace
                 <ArrowRight aria-hidden />
               </Button>
             ) : stepId !== "build" ? (
-              <Button variant="primary" size="lg" className="min-h-11" onClick={() => void next()} disabled={Boolean(blocked) || busy} loading={autosave.status === "saving" && busy}>
-                Continue
+              <Button variant="primary" size="lg" className="min-h-12 sm:min-w-44" onClick={() => void next()} disabled={Boolean(blocked) || busy} loading={autosave.status === "saving" && busy}>
+                {nextLabel}
                 <ArrowRight aria-hidden />
               </Button>
             ) : theirs || pending ? (
@@ -744,26 +747,30 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
   );
 }
 
-/** The team in one line, for a phone: who is on it and where things stand. Opens to the full panel. */
-function TeamSummary({ status, children }: { status: Overview | undefined; children: React.ReactNode }) {
-  const rows = (status?.outcomes ?? []).filter((row) => row.chosen && row.stage !== "deferred");
+/** Where setup is, as one line with a stop for each stage. The stage's name is said, not shown: the question is the page. */
+function SetupLine({ index }: { index: number }) {
   return (
-    <details className="group glass-card rounded-2xl lg:hidden">
-      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2.5 rounded-2xl px-4 py-2 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
-        <span className="flex -space-x-2" aria-hidden>
-          {rows.slice(0, 5).map((row) => (
-            <span key={row.id} className="rounded-full ring-2 ring-card">
-              <AgentAvatar agent={avatarOf(row)} size="xs" />
-            </span>
-          ))}
+    <div role="progressbar" aria-valuemin={1} aria-valuemax={STAGES.length} aria-valuenow={index + 1} aria-label={`Setup: step ${index + 1} of ${STAGES.length}, ${STAGES[index]?.label ?? ""}`} className="flex w-36 items-center sm:w-64">
+      {STAGES.map((stage, at) => (
+        <span key={stage.id} className={cn("flex items-center", at > 0 && "flex-1")} aria-hidden>
+          {at > 0 ? <span className={cn("h-1 flex-1 transition-colors duration-300 motion-reduce:transition-none", at <= index ? "bg-brand-500" : "bg-border")} /> : null}
+          <span className={cn("rounded-full border-[3px] transition-all duration-300 motion-reduce:transition-none", at < index ? "size-3 border-brand-500 bg-brand-500" : at === index ? "size-4 border-brand-500 bg-card" : "size-3 border-border bg-card")} />
         </span>
-        <span className="min-w-0 flex-1">
-          Your AI team
-          <span className="block text-xs font-normal text-muted-foreground">{status === undefined ? "Loading…" : rows.length ? (status.owner.built ? status.summary : `${rows.length === 1 ? "1 agent" : `${rows.length} agents`}. See what each will prepare`) : "No one chosen yet"}</span>
-        </span>
-        <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+      ))}
+    </div>
+  );
+}
+
+/** Something that can wait, one press away. */
+function More({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+  return (
+    <details className="group mx-auto w-full max-w-3xl rounded-2xl border border-border bg-card">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-[15px] font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500 sm:px-5">
+        {title}
+        {note ? <span className="rounded-full bg-warning/12 px-2.5 py-0.5 text-xs font-semibold text-warning-foreground">{note}</span> : null}
+        <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
       </summary>
-      <div className="border-t border-border p-3">{children}</div>
+      <div className="grid gap-4 border-t border-border p-4 sm:p-5">{children}</div>
     </details>
   );
 }
@@ -841,34 +848,3 @@ export function OutcomeStatus({ outcomes, onChange, onRebuild, busy }: { outcome
     </section>
   );
 }
-
-/** What is known, in the owner's words as they type it. Nothing here is a guess: an empty line says "Not given yet". */
-function Summary({ form }: { form: Form }) {
-  const rows: [string, string][] = [
-    ["Company", form.name.trim()],
-    ["Based in", one(form.facts["company.location"])],
-    ["Time zone", form.timezone ? timeZoneLabel(form.timezone) : ""],
-    ["Cleans for", many(form.facts["services.categories"]).map((value) => CATEGORY_CHOICES.find((choice) => choice.value === value)?.label ?? value).join(", ")],
-    ["Website", one(form.facts["company.website"])],
-  ];
-  const first = form.priority ? OUTCOMES[outcomeOf(form.priority)] : null;
-  return (
-    <div className="grid gap-4">
-      <div className="rounded-xl bg-state-selected px-3 py-2.5 text-sm">
-        <p className="text-xs font-medium text-brand-700">First outcome</p>
-        <p className="text-strong">{first ? first.title : "Not chosen yet"}</p>
-        {first ? <p className="mt-0.5 text-xs text-muted-foreground">{first.promise}</p> : null}
-        {form.secondary.length ? <p className="mt-1.5 text-xs text-strong">Also: {[...new Set(form.secondary.map((value) => OUTCOMES[outcomeOf(value)].title + (form.deferred.includes(value) ? " (later)" : "")))].join(", ")}</p> : null}
-      </div>
-      <dl className="grid gap-2 text-sm">
-        {rows.map(([label, value]) => (
-          <div key={label} className="grid grid-cols-[6rem_minmax(0,1fr)] gap-2">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className={cn("min-w-0 break-words", value ? "text-strong" : "text-muted-foreground italic")}>{value || "Not given yet"}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-}
-

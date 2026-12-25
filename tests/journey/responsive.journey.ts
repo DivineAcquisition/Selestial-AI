@@ -8,7 +8,8 @@ import { begin, shot, sound, type Journey } from "./journey";
 
 const LONG = "The Brightwater & Chesapeake Residential and Commercial Cleaning Cooperative of Greater Baltimore, LLC";
 const WIDTHS = [320, 390, 768, 1280, 1440];
-const STEPS = { outcome: "Who’s on your team?", essentials: "Confirm a few essentials", context: "Add what makes your first result useful", build: "Review your workspace" };
+/** Every screen by its address. A question's heading is the question, so "context" is only looked at. */
+const STEPS: Record<string, string | null> = { outcome: "Who’s on your team?", "essentials&part=website": "What’s your website?", "essentials&part=place": "Is this right?", "essentials&part=kinds": "What do you clean?", context: null, build: "Here’s what they’ll make." };
 
 describe("setup on every screen", () => {
   let j: Journey;
@@ -25,7 +26,7 @@ describe("setup on every screen", () => {
     const { page } = await j.open("owner-a");
     for (const [step, heading] of Object.entries(STEPS)) {
       await page.goto(`/app/setup?step=${step}`);
-      await page.getByRole("heading", { level: 1, name: heading }).waitFor({ timeout: 15_000 });
+      await page.getByRole("heading", { level: 1, ...(heading ? { name: heading } : {}) }).waitFor({ timeout: 15_000 });
       await page.waitForTimeout(700);
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: width < 700 ? 780 : 900 });
@@ -36,7 +37,7 @@ describe("setup on every screen", () => {
         const box = (await next.boundingBox())!;
         expect(box.y + box.height, `${step} at ${width}: the action bar is on screen`).toBeLessThanOrEqual(width < 700 ? 780 : 900);
         if (width < 700) expect(box.height, `${step} at ${width}`).toBeGreaterThanOrEqual(44);
-        if (width !== 1440) await shot(page, `60-${step}-${width}`);
+        if (width !== 1440) await shot(page, `60-${step.replace("&part=", "-")}-${width}`);
       }
     }
     expect(j.problems).toEqual([]);
@@ -49,7 +50,7 @@ describe("setup on every screen", () => {
     await expect.poll(async () => (await overview(owner)).counts.running, { timeout: 60_000, interval: 1000 }).toBe(0);
     const { page } = await j.open("owner-a", { reducedMotion: "reduce" });
     await page.goto("/app/setup?step=result");
-    await page.getByRole("button", { name: "Open draft" }).waitFor({ timeout: 15_000 });
+    await page.getByRole("button", { name: "See it" }).waitFor({ timeout: 15_000 });
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: width < 700 ? 780 : 900 });
       await page.waitForTimeout(150);
@@ -98,7 +99,7 @@ describe("setup on every screen", () => {
     await expect.poll(() => page.getByRole("checkbox", { name: /Answer leads/ }).getAttribute("aria-checked")).toBe("true");
     await reach(/Continue/);
     await page.keyboard.press("Enter");
-    await page.getByRole("heading", { name: "Confirm a few essentials" }).waitFor();
+    await page.getByRole("heading", { name: "What’s your website?" }).waitFor();
     expect(await page.evaluate(() => document.activeElement?.id)).toBe("step-heading");
     await sound(page, "essentials at 200%");
     await shot(page, "63-zoomed", false);
@@ -108,7 +109,7 @@ describe("setup on every screen", () => {
     await page.getByRole("dialog").waitFor();
     await page.keyboard.press("Escape");
     await expect.poll(() => page.getByRole("dialog").count()).toBe(0);
-    await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLElement).innerText)).toContain("Save and exit");
+    await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Save and exit");
     expect(j.problems).toEqual([]);
   });
 });

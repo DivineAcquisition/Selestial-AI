@@ -30,32 +30,32 @@ describe("all eight agents", () => {
     expect(await page.locator("main").innerText()).not.toMatch(/Needs (Launch|Operate)/);
     await shot(page, "20-all-eight-chosen");
     await page.reload();
-    await page.getByRole("complementary", { name: "Your AI team, live" }).getByText("8 agents").waitFor();
+    await page.getByText("8 agents on your team").waitFor();
     for (const id of OUTCOME_IDS) expect(await page.getByRole("checkbox", { name: new RegExp(OUTCOMES[id].title) }).getAttribute("aria-checked"), id).toBe("true");
 
     // The rest of the answers, through the same saves the screens make; the open page picks them up.
     await answer(owner, "sales", OUTCOME_IDS.filter((id) => id !== "sales") as Priority[], { answers: ANSWERS, step: "build" });
     await page.goto("/app/setup?step=build");
-    await page.getByRole("heading", { name: "Review your workspace" }).waitFor();
-    await expect.poll(() => page.getByRole("region", { name: "Your preview" }).locator("button[aria-expanded]").count(), { timeout: 10_000 }).toBe(8);
-    await page.getByRole("region", { name: "Your preview" }).getByText("Preview from your details").waitFor();
+    await page.getByRole("heading", { name: "Here’s what they’ll make." }).waitFor();
+    await expect.poll(() => page.getByRole("region", { name: "Your preview" }).getByRole("button").count(), { timeout: 10_000 }).toBe(8);
     expect(await page.getByText("The plan for what you chose").count()).toBe(0);
     await sound(page, "review of eight");
     await shot(page, "21-all-eight-review");
     // Pressed twice, quickly, as an impatient person would.
     await page.getByRole("contentinfo").getByRole("button", { name: "Build my workspace" }).dblclick();
-    await page.getByRole("heading", { level: 1, name: /Harbor Home Cleaning|preparing work/ }).waitFor({ timeout: 20_000 });
+    await page.getByRole("heading", { level: 1, name: /Your team is setting up|You’ve got a team/ }).waitFor({ timeout: 20_000 });
     await expect.poll(async () => { const now = await overview(owner); return [now.counts.running, now.counts.agents.ready]; }, { timeout: 60_000, interval: 1000 }).toEqual([0, 8]);
 
     const status = await overview(owner);
-    await expect.poll(() => page.getByRole("heading", { level: 1 }).innerText()).toBe(status.headline);
+    await expect.poll(() => page.getByRole("heading", { level: 1 }).innerText()).toBe("You’ve got a team.");
     await sound(page, "eight results");
     await shot(page, "22-all-eight-results");
 
     // Every connection it offers says its real state, and none that can't be made has a button to make it.
+    await page.getByText("Tools and permissions").click();
     await page.getByText("Connect your tools").click();
     await page.getByText("See and change each agent’s choice").click();
-    await page.getByRole("complementary", { name: "Your AI team, live" }).getByRole("button", { name: /^Care/ }).click();
+    await page.getByText("Everything they made").click();
     for (const row of await page.locator("[data-connection]").all()) {
       const said = await row.innerText();
       expect(said).toMatch(/Connected|Not connected|Not finished|Reconnect needed|Not available yet/);

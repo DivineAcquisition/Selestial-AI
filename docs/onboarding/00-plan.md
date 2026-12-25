@@ -51,7 +51,7 @@ Inspected on `main` at `2cbf867`.
 
 | Area | Decision |
 |---|---|
-| Website | Selestial's own bounded reader: up to ten pages of the owner's own site, safety limits, no logins. |
+| Website | Selestial's own reader: the whole site through its sitemaps and links, up to 200 pages, safety limits, no logins (since December 25: [simple onboarding](../setup/simple-onboarding.md)). |
 | Credits | The first completed read during setup is free; a failed or stopped read does not count. Reading another site is not offered in setup yet. |
 | Retention | Prepare, never send, until Retention is built (Phase 3). |
 | Leaving setup | Any step. |
@@ -207,7 +207,7 @@ Built on what already exists rather than beside it.
   - Reads only a public site name: no IP addresses, internal names, ports or credentials. Each host is
     resolved through a public DNS-over-HTTPS service, and any private or reserved answer stops the read.
     Redirects are followed only within the same site, at most three.
-  - Up to ten pages, chosen by what they are likely about (services, pricing, areas, contact, policies);
+  - The whole site, up to 200 pages, the ones about services, pricing, areas, contact and policies first (`lib/setup/crawl.ts`);
     login, cart and file links are skipped. Each page is capped in size and time.
   - Each page is recorded as it is read, so the screen shows real progress, and the read can be stopped.
   - Rules take plain statements (structured business data, contact links, "serving X, Y and Z", a

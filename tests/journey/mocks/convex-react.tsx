@@ -105,6 +105,33 @@ export function useQuery(ref: Ref, args?: unknown) {
   return entry?.value;
 }
 
+/** Several queries under names of the caller's choosing, asked with everything else. An error is returned, not thrown, as Convex does. */
+export function useQueries(queries: Record<string, { query: Ref; args: unknown }>) {
+  const wanted = Object.entries(queries).map(([name, { query, args }]) => ({ name, key: `${getFunctionName(query)}:${JSON.stringify(encode(args))}`, fn: getFunctionName(query) }));
+  const keys = wanted.map((row) => row.key).join("\n");
+  const open = useMemo(() => {
+    for (const row of wanted) if (!entries.has(row.key)) entries.set(row.key, { name: row.fn, args: JSON.parse(row.key.slice(row.fn.length + 1)), users: 0, json: null, value: undefined, error: null, listeners: new Set() });
+    return wanted.map((row) => ({ ...row, entry: entries.get(row.key)! }));
+    // The keys say which queries these are; the array itself is new on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keys]);
+  useEffect(() => {
+    for (const row of open) watch(row.key, row.entry, 1);
+    void ask();
+    return () => open.forEach((row) => watch(row.key, row.entry, -1));
+  }, [open]);
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      for (const row of open) row.entry.listeners.add(listener);
+      return () => open.forEach((row) => row.entry.listeners.delete(listener));
+    },
+    [open],
+  );
+  const seen = () => open.map((row) => row.entry.error?.message ?? row.entry.json ?? "").join("\n");
+  useSyncExternalStore(subscribe, seen, seen);
+  return Object.fromEntries(open.map((row) => [row.name, row.entry.error ?? row.entry.value]));
+}
+
 const stable = new Map<string, (args?: unknown) => Promise<unknown>>();
 const caller = (kind: "mutation" | "action", ref: Ref) => {
   const name = getFunctionName(ref);

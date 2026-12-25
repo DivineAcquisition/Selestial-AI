@@ -11,8 +11,16 @@ const HOLD_MS = 900;
  * A decision moves only when a person holds the button. A stray click or tap approves nothing.
  * Works with a pointer, and with Space or Enter held down.
  */
-export function HoldButton({ label, holdingLabel, onConfirm, disabled, busy, className }: { label: string; holdingLabel: string; onConfirm: () => void; disabled?: boolean; busy?: boolean; className?: string }) {
-  const [progress, setProgress] = useState(0);
+export function HoldButton({ label, holdingLabel, onConfirm, disabled, busy, className, onProgress }: { label: string; holdingLabel: string; onConfirm: () => void; disabled?: boolean; busy?: boolean; className?: string; /** How far the hold is, 0 to 1, for a drawing that closes with it. */ onProgress?: (value: number) => void }) {
+  const [progress, setShown] = useState(0);
+  const told = useRef(onProgress);
+  useEffect(() => {
+    told.current = onProgress;
+  }, [onProgress]);
+  const setProgress = useCallback((value: number) => {
+    setShown(value);
+    told.current?.(value);
+  }, []);
   const frame = useRef<number | null>(null);
   const started = useRef<number | null>(null);
   const confirm = useRef(onConfirm);
@@ -25,7 +33,7 @@ export function HoldButton({ label, holdingLabel, onConfirm, disabled, busy, cla
     frame.current = null;
     started.current = null;
     setProgress(0);
-  }, []);
+  }, [setProgress]);
 
   const start = useCallback(() => {
     if (disabled || busy || started.current !== null) return;
@@ -43,7 +51,7 @@ export function HoldButton({ label, holdingLabel, onConfirm, disabled, busy, cla
       frame.current = requestAnimationFrame(tick);
     };
     frame.current = requestAnimationFrame(tick);
-  }, [busy, disabled]);
+  }, [busy, disabled, setProgress]);
 
   useEffect(() => () => stop(), [stop]);
 

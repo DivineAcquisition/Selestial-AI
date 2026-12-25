@@ -571,4 +571,36 @@ describe("Performance: volumes above the old read limits", () => {
     expect(oct.metrics.completed_revenue).toMatchObject({ state: "incomplete", change: { kind: "none" } });
     expect(oct.metrics.completed_revenue.note).toMatch(/not a total/);
   }, 300_000);
+
+  it("follows one period's quotes to a yes and to paid, each request once, and only for who may see cash", async () => {
+    const t = start();
+    const { as, companyId, ownerMemberId } = await newYorkCompany(t, "owner-q", "Quote Flow Co");
+    const where = await place(t, companyId, "Erin Hale");
+    const parts = await bookingParts(t, as, companyId);
+    expect(await as.query(api.performance.quoteFlow, { companyId, ...reference })).toBeNull();
+    await t.run(async (ctx) => {
+      const priced = (cents: number) => ({ serviceKey: parts.key, versionId: parts.versionId, serviceQuoteId: parts.serviceQuoteId, totalCents: cents, outcome: "firm" });
+      const drafts: Record<string, Id<"salesDrafts">> = {};
+      for (const request of ["a", "b", "c", "d", "e", "f"]) drafts[request] = await ctx.db.insert("salesDrafts", { companyId, mode: "booking", segment: "residential", bookingKind: "one_time", body: {}, revision: 0, status: "confirmed", createdAt: 0, updatedAt: 0 });
+      const quote = async (request: string, cents: number, status: string, over: Record<string, unknown> = {}) =>
+        ctx.db.insert("salesQuotes", { companyId, draftId: drafts[request], customerId: where.customerId, kind: "one_time", visit: priced(cents), snapshot: {}, status, expiresAt: NOW + DAY, sentAt: at("2026-11-10"), createdAt: at("2026-11-10"), ...over } as never);
+      // Revised once: only the newer price counts. Then said yes and paid.
+      await quote("a", 90_00, "superseded");
+      const paid = await quote("a", 100_00, "accepted", { createdAt: at("2026-11-11") });
+      // A deep first visit before a recurring plan: the first visit is what was agreed to be paid.
+      const agreed = await quote("b", 80_00, "accepted", { first: priced(200_00) });
+      await quote("c", 300_00, "sent");
+      await quote("d", 50_00, "sent", { expiresAt: NOW - DAY });
+      await quote("e", 70_00, "saved", { sentAt: undefined });
+      await quote("f", 999_00, "sent", { createdAt: at("2026-10-15"), sentAt: at("2026-10-15") });
+      const invoiceId = await ctx.db.insert("invoices", { companyId, customerId: where.customerId, status: "paid", lines: [], taxRateBps: 0, totals: { subtotalCents: 100_00, discountCents: 0, taxCents: 0, totalCents: 100_00, paidCents: 100_00, refundedCents: 0, creditedCents: 0, balanceCents: 0, processingCents: 0 }, revision: 1, createdAt: 0, updatedAt: 0 } as never);
+      for (const [quoteId, invoice] of [[paid, invoiceId], [agreed, undefined]] as const) await ctx.db.insert("bookings", { companyId, draftId: drafts.a, serviceKey: parts.key, versionId: parts.versionId, quoteInput: {}, serviceQuoteId: parts.serviceQuoteId, priceCents: 100_00, slot: { startsAt: NOW, endsAt: NOW + HOUR, arrivalWindowMinutes: 0, crew: 1, proposed: false }, requirements: { payment: { policy: "none", dueNowCents: 0, state: "not_required" }, agreement: { state: "not_required" }, schedule: { state: "confirmed" } }, handoff: { state: "done", attempts: 0 }, quoteId, customerId: where.customerId, propertyId: where.propertyId, kind: "one_time", status: "confirmed", idempotencyKey: String(quoteId), ...(invoice ? { invoiceId: invoice } : {}), createdAt: 0, updatedAt: 0 } as never);
+    });
+    const flow = (await as.query(api.performance.quoteFlow, { companyId, ...reference }))!;
+    expect(flow).toMatchObject({ quoted: { cents: 650_00, count: 4 }, booked: { cents: 300_00, count: 2 }, paid: { cents: 100_00, count: 1 }, waiting: { cents: 300_00, count: 1 }, complete: true });
+    expect(ownerMemberId).toBeDefined();
+    // Money is Finance's: a member who can't see cash gets nothing, not a zero.
+    const office = await addMember(t, as, companyId, "office-q", "office");
+    expect(await office.query(api.performance.quoteFlow, { companyId, ...reference })).toBeNull();
+  });
 });

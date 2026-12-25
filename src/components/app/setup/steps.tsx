@@ -8,13 +8,17 @@ import { useMutation } from "convex/react";
 import { useState } from "react";
 
 import { TeamThreads } from "@/components/art/team-threads";
-import { AgentAvatar, type AgentId } from "@/components/app/agent";
+import { Signature, THREAD } from "@/components/art/threads";
+import { KindDrawing } from "@/components/art/kinds";
+import { AGENT_NAME, AgentAvatar, type AgentId } from "@/components/app/agent";
+import { Modal } from "@/components/app/modal";
 import { useCompany } from "@/components/app/company";
 import { Field, messageOf, TextInput } from "@/components/app/form";
-import { ArrowUpRight, Check, ChevronDown, CircleHelp, Info, PenLine, Plus } from "@/components/icons";
+import { ArrowUpRight, Check, ChevronDown, CircleHelp, Globe, PenLine, Plus } from "@/components/icons";
 import { SelectionCard, SelectionCards } from "@/components/ui/selection";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { timeZoneLabel, timeZoneOptions } from "@/lib/app/timezones";
 
 import type { FunctionReturnType } from "convex/server";
@@ -26,9 +30,8 @@ import { OUTCOMES, outcomeOf, SELECTABLE, type OutcomeAccess, type OutcomeId } f
 import type { Proposal, ProposedDetail, ProposedOutcome } from "../../../../convex/lib/setup/proposal";
 import type { Priority } from "../../../../convex/lib/setup/schema";
 import { BusinessInputs } from "./business-inputs";
-import { Connections } from "./connections";
 import { TimeZonePicker, zoneHint } from "./time-zone";
-import { WebsitePanel } from "./website-panel";
+import { shortly, WebsiteScreen, type Website } from "./website";
 import type { Patch } from "./autosave";
 
 type View = FunctionReturnType<typeof api.setup.state>;
@@ -40,24 +43,16 @@ const one = (value: Value | undefined) => (typeof value === "string" ? value : "
 const many = (value: Value | undefined) => (Array.isArray(value) ? value : []);
 const asOptions = (choices: Choice[]) => choices.map((choice) => ({ value: choice.value, label: choice.label, description: choice.hint }));
 
+/** One question, large, in the middle of the screen. The stage is said to a screen reader; the line of dots shows it. */
 export function StepHeading({ eyebrow, title, lead, id }: { eyebrow: string; title: string; lead?: string; id: string }) {
   return (
-    <header className="grid gap-1.5">
-      <p className="text-xs font-semibold text-brand-600">{eyebrow}</p>
-      <h1 id={id} tabIndex={-1} className="font-display text-2xl font-semibold text-balance text-strong outline-none sm:text-3xl">
+    <header className="mx-auto grid max-w-2xl gap-3 text-center">
+      <h1 id={id} tabIndex={-1} className="font-display text-[1.9rem] leading-[1.1] font-semibold tracking-[-0.03em] text-balance text-strong outline-none sm:text-[2.75rem]">
+        <span className="sr-only">{eyebrow}. </span>
         {title}
       </h1>
-      {lead ? <p className="text-sm text-muted-foreground">{lead}</p> : null}
+      {lead ? <p className="text-base text-pretty text-muted-foreground sm:text-lg">{lead}</p> : null}
     </header>
-  );
-}
-
-function Why({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="flex gap-2 rounded-xl bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground">
-      <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-      <span>{children}</span>
-    </p>
   );
 }
 
@@ -100,8 +95,7 @@ export function OutcomeStep({ form, update, access, proposal, onLater }: { form:
   };
   return (
     <>
-      <StepHeading id="step-heading" eyebrow="Step 1 · What you want help with" title="Who’s on your team?" lead="Choose what you want help with first, and that agent’s line joins your company. We’ll use your answers to prepare work you can review." />
-      <RequestBox form={form} update={update} proposal={proposal} />
+      <StepHeading id="step-heading" eyebrow="Step 1 · What you want help with" title="Who’s on your team?" lead="Pick what you want help with." />
       <TeamThreads agents={main.map((row) => ({ agent: OUTCOME_AGENT[row.id], on: chosen.includes(row.id) }))} company={form.name.trim() || undefined}>
         <SelectionCards
           type="multiple"
@@ -114,16 +108,25 @@ export function OutcomeStep({ form, update, access, proposal, onLater }: { form:
             return {
               value: row.id,
               label: OUTCOMES[row.id].title,
-              description: `${row.agentName} · ${OUTCOMES[row.id].promise}${line ? ` ${line}.` : ""}`,
+              description: `${row.agentName}${line ? ` · ${line}` : ""}`,
               icon: <AgentAvatar agent={OUTCOME_AGENT[row.id]} size="sm" />,
             };
           })}
         />
       </TeamThreads>
+      <details className="group rounded-2xl border border-border bg-card" open={Boolean(form.firstRequest.trim()) || undefined}>
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+          <PenLine className="size-4 text-brand-600" aria-hidden />
+          Or tell us in your own words
+          <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+        </summary>
+        <div className="border-t border-border p-4">
+          <RequestBox form={form} update={update} proposal={proposal} />
+        </div>
+      </details>
       {active.length > 1 ? (
         <fieldset className="grid gap-2">
-          <legend className="mb-1 text-base font-semibold text-strong">Which should we prepare first?</legend>
-          <p className="-mt-1 text-xs text-muted-foreground">It gets most of the next screens. The others are prepared alongside it, or say exactly what they need.</p>
+          <legend className="mb-2 text-base font-semibold text-strong">Which first?</legend>
           <SelectionCards
             type="single"
             aria-label="Prepare first"
@@ -214,7 +217,7 @@ function RequestBox({ form, update, proposal }: { form: Form; update: (patch: Pa
   const dismiss = (key: string) => setUsed([...used, key]);
   return (
     <div className="grid gap-2">
-      <Field label="Tell us in your own words" hint="Optional. For example: I need more of my estimates to turn into biweekly customers. Nothing starts from this; you confirm each part.">
+      <Field label="Tell us in your own words" hint="For example: turn more of my estimates into biweekly customers.">
         <TextInput value={form.firstRequest} onChange={(event) => update({ firstRequest: event.target.value })} maxLength={500} />
       </Field>
       {outcomes.length || details.length || current?.yours.length ? (
@@ -278,36 +281,63 @@ function RequestBox({ form, update, proposal }: { form: Form; update: (patch: Pa
 
 // ── 2. Essentials ───────────────────────────────────────────────────────────────────────────────────
 
-export function EssentialsStep({ view, form, update }: { view: View; form: Form; update: (patch: Patch) => void }) {
-  // What the company already gave (its name and time zone at creation, a confirmed location) is shown as a
-  // confirmed row with "Change", not asked again. Only what is missing opens as a field.
-  const location = view.facts["company.location"];
-  const knownLocation = location?.state === "confirmed" ? one(location.value).trim() : "";
-  const zoneKnown = Boolean(view.company.timezone) && timeZoneOptions(view.company.timezone).some((row) => row.id === view.company.timezone);
-  const [editing, setEditing] = useState<{ name: boolean; timezone: boolean; location: boolean }>({ name: false, timezone: !zoneKnown, location: !knownLocation });
-  const open = (key: keyof typeof editing) => setEditing({ ...editing, [key]: true });
+/** The parts of "Your company", one to a screen: the website, where they are, what they clean. */
+export const COMPANY_PARTS = ["website", "place", "kinds"] as const;
+export type CompanyPart = (typeof COMPANY_PARTS)[number];
+
+export function EssentialsStep({ part, view, form, update, website }: { part: CompanyPart; view: View; form: Form; update: (patch: Patch) => void; website: Website }) {
   const fact = (key: FactKey, value: Value) => update({ facts: { [key]: value } });
+  if (part === "website")
+    return (
+      <>
+        <StepHeading id="step-heading" eyebrow="Step 2 · Your company" title="What’s your website?" lead={website.found.length ? undefined : "We’ll read it, so you don’t have to type it all."} />
+        <WebsiteScreen website={website} />
+      </>
+    );
+  const site = (key: "company.location" | "services.categories") => website.found.find((row) => row.key === key)?.value ?? null;
+  if (part === "kinds") return <KindsScreen form={form} onFact={fact} fromSite={site("services.categories")} />;
+  return <PlaceScreen view={view} form={form} update={update} onFact={fact} fromSite={site("company.location")} />;
+}
+
+/** Something the website said that arrived after its own screen was passed: offered here, used only when pressed. */
+function FromSite({ words, onUse }: { words: string; onUse: () => void }) {
+  return (
+    <button type="button" onClick={onUse} className="mx-auto inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-brand-500/40 bg-state-selected px-4 text-sm font-medium text-strong hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500">
+      <Globe className="size-4 shrink-0 text-brand-600" aria-hidden />
+      <span className="truncate">Use {words}, from your website</span>
+    </button>
+  );
+}
+
+/** What the company already gave is shown to confirm, not asked again. Only what is missing opens as a field. */
+function PlaceScreen({ view, form, update, onFact, fromSite }: { view: View; form: Form; update: (patch: Patch) => void; onFact: (key: FactKey, value: Value) => void; fromSite: Value | null }) {
+  const knownLocation = one(form.facts["company.location"]).trim();
+  const zoneKnown = Boolean(view.company.timezone) && timeZoneOptions(view.company.timezone).some((row) => row.id === view.company.timezone);
+  const [editing, setEditing] = useState<{ name: boolean; timezone: boolean; location: boolean }>({ name: !form.name.trim(), timezone: !zoneKnown, location: !knownLocation });
+  // Decided once, on arrival: typing the answer must not turn the question into another one.
+  const [asking] = useState(!knownLocation);
+  const open = (key: keyof typeof editing) => setEditing({ ...editing, [key]: true });
   return (
     <>
-      <StepHeading id="step-heading" eyebrow="Step 2 · Your company" title="Confirm a few essentials" lead="Only what every part of your workspace needs. What you've already told us is shown to confirm, not asked again." />
-      <WebsitePanel facts={view.facts} current={form.facts} onUse={(key, value) => fact(key, value)} onStarted={() => update({ methods: [...new Set([...form.methods, "website"])] })} />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <StepHeading id="step-heading" eyebrow="Step 2 · Your company" title={asking ? "Where are you based?" : "Is this right?"} />
+      {typeof fromSite === "string" && !knownLocation ? <FromSite words={fromSite} onUse={() => onFact("company.location", fromSite)} /> : null}
+      <div className="mx-auto grid w-full max-w-lg gap-3">
+        {editing.location ? (
+          <Field label="City and state" required>
+            <TextInput value={one(form.facts["company.location"])} onChange={(event) => onFact("company.location", event.target.value)} placeholder="Austin, TX" maxLength={120} autoComplete="address-level2" autoFocus />
+          </Field>
+        ) : (
+          <KnownValue label="Where you're based" value={knownLocation} onChange={() => open("location")} />
+        )}
         {editing.name ? (
           <Field label="Company name">
-            <TextInput value={form.name} onChange={(event) => update({ company: { name: event.target.value } })} maxLength={160} autoComplete="organization" required autoFocus />
+            <TextInput value={form.name} onChange={(event) => update({ company: { name: event.target.value } })} maxLength={160} autoComplete="organization" required />
           </Field>
         ) : (
           <KnownValue label="Company name" value={form.name} onChange={() => open("name")} />
         )}
-        {editing.location ? (
-          <Field label="Where you're based" hint="City and state is enough. Recruiter uses it for role locations." required>
-            <TextInput value={one(form.facts["company.location"])} onChange={(event) => fact("company.location", event.target.value)} placeholder="Austin, TX" maxLength={120} autoComplete="address-level2" autoFocus={Boolean(knownLocation)} />
-          </Field>
-        ) : (
-          <KnownValue label="Where you're based" value={one(form.facts["company.location"])} onChange={() => open("location")} />
-        )}
         {editing.timezone ? (
-          <div className="grid content-start gap-1.5 sm:col-span-2">
+          <div className="grid content-start gap-1.5">
             <label htmlFor="setup-timezone" className="text-sm font-medium text-strong">
               Time zone
             </label>
@@ -317,15 +347,49 @@ export function EssentialsStep({ view, form, update }: { view: View; form: Form;
             </p>
           </div>
         ) : (
-          <KnownValue label="Time zone" value={timeZoneLabel(form.timezone)} detail={zoneHint(form.timezone)} onChange={() => open("timezone")} />
+          <KnownValue label="Time zone" value={timeZoneLabel(form.timezone)} onChange={() => open("timezone")} />
         )}
       </div>
-      <fieldset className="grid gap-2">
-        <legend className="mb-1 text-sm font-medium text-strong">What kinds of cleaning do you do?</legend>
-        <SelectionCards type="multiple" aria-label="What kinds of cleaning do you do?" columns={2} value={many(form.facts["services.categories"])} onValueChange={(next) => fact("services.categories", next)} options={asOptions(CATEGORY_CHOICES)} />
-      </fieldset>
-      <HowYouWork form={form} onFact={fact} />
-      <Why>These shape the drafts Selestial prepares. They don&apos;t publish, price or send anything.</Why>
+    </>
+  );
+}
+
+function KindsScreen({ form, onFact, fromSite }: { form: Form; onFact: (key: FactKey, value: Value) => void; fromSite: Value | null }) {
+  const chosen = many(form.facts["services.categories"]);
+  return (
+    <>
+      <StepHeading id="step-heading" eyebrow="Step 2 · Your company" title="What do you clean?" />
+      {Array.isArray(fromSite) && fromSite.length && !chosen.length ? <FromSite words={shortly("services.categories", fromSite)} onUse={() => onFact("services.categories", fromSite)} /> : null}
+      <ul className="mx-auto grid w-full max-w-4xl grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3" aria-label="What do you clean?">
+        {CATEGORY_CHOICES.map((choice) => {
+          const on = chosen.includes(choice.value);
+          return (
+            <li key={choice.value}>
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={on}
+                onClick={() => onFact("services.categories", on ? chosen.filter((value) => value !== choice.value) : [...chosen, choice.value])}
+                className={cn(
+                  "relative grid w-full justify-items-center gap-3 rounded-3xl border-2 px-3 pt-6 pb-4 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none sm:pt-8 sm:pb-6",
+                  on ? "border-brand-500 bg-state-selected text-brand-600 dark:text-brand-300" : "border-border bg-card text-muted-foreground/70 hover:border-brand-500/50",
+                )}
+              >
+                {on ? (
+                  <span className="absolute top-2.5 right-2.5 grid size-6 place-items-center rounded-full bg-brand-500 text-white" aria-hidden>
+                    <Check className="size-3.5" />
+                  </span>
+                ) : null}
+                <KindDrawing kind={choice.value} className="w-24 max-w-full sm:w-36" />
+                <span className="text-center text-[15px] leading-tight font-semibold text-strong sm:text-lg">{choice.label}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mx-auto w-full max-w-4xl">
+        <HowYouWork form={form} onFact={onFact} />
+      </div>
     </>
   );
 }
@@ -334,7 +398,7 @@ export function EssentialsStep({ view, form, update }: { view: View; form: Form;
 function HowYouWork({ form, onFact }: { form: Form; onFact: (key: FactKey, value: Value) => void }) {
   const known = [one(form.facts["scale.cleaners"]), ...many(form.facts["workforce.arrangement"]), ...many(form.facts["tools.current"])].filter(Boolean).length;
   return (
-    <details className="group glass-card rounded-2xl">
+    <details className="group rounded-2xl border border-border bg-card">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
         How you work today <span className="text-xs font-normal text-muted-foreground">{known ? "Added" : "Optional"}</span>
         <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
@@ -357,20 +421,19 @@ function HowYouWork({ form, onFact }: { form: Form; onFact: (key: FactKey, value
   );
 }
 
-/** A value the company already gave, shown to confirm, with a way to change it. */
-function KnownValue({ label, value, detail, onChange }: { label: string; value: string; detail?: string; onChange: () => void }) {
+/** A value the company already gave, shown to confirm: the whole row opens it. */
+function KnownValue({ label, value, onChange }: { label: string; value: string; onChange: () => void }) {
   return (
-    <div className="grid content-start gap-1">
-      <p className="text-sm font-medium text-strong">{label}</p>
-      <p className="flex flex-wrap items-center gap-2 text-sm text-strong">
-        {value}
-        <Button variant="ghost" size="xs" onClick={onChange} aria-label={`Change ${label.toLowerCase()}`}>
-          <PenLine aria-hidden className="size-3.5" />
-          Change
-        </Button>
-      </p>
-      {detail ? <p className="text-xs text-muted-foreground">{detail}</p> : null}
-    </div>
+    <button type="button" onClick={onChange} aria-label={`Change ${label.toLowerCase()}`} className="flex min-h-16 w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-500 text-white" aria-hidden>
+        <Check className="size-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] text-muted-foreground">{label}</span>
+        <span className="block text-base font-semibold break-words text-strong">{value}</span>
+      </span>
+      <PenLine aria-hidden className="size-4 text-muted-foreground" />
+    </button>
   );
 }
 
@@ -383,11 +446,8 @@ function QuestionField({ question, form, update }: { question: Question; form: F
   const waits = question.delays ?? "It’s marked as open and listed with your results.";
   return (
     <fieldset className="grid gap-2">
-      <legend className="mb-1 text-base font-semibold text-strong">
-        {question.title}
-        {question.optional ? <span className="ml-2 text-xs font-normal text-muted-foreground">Optional</span> : null}
-      </legend>
-      <p className="-mt-1 text-xs text-muted-foreground">{question.why}</p>
+      {/* The screen's heading asks it. */}
+      <legend className="sr-only">{question.title}</legend>
       {question.kind === "count" ? (
         <CountField question={question} value={one(value)} onChange={set} />
       ) : question.kind === "money" ? (
@@ -532,161 +592,195 @@ function Count({ label, value }: { label: string; value: number }) {
   );
 }
 
-export function ContextStep({ view, form, update, records, onLeave }: { view: View; form: Form; update: (patch: Patch) => void; records: Known["records"] | null; onLeave: (href: string) => void }) {
-  if (!form.priority) return null;
-  if (!records) return <Skeleton className="h-64 rounded-2xl" />;
-  return <ContextQuestions view={view} form={form} update={update} records={records} onLeave={onLeave} outcome={form.priority} />;
+/** One screen of "How it should work": a question, or what the first agent needs from the company's records. */
+export type ContextScreen = { id: string; outcome: Priority; question: Question | null; /** Where it is among this agent's own, for how much of its line is drawn. */ at: number; of: number };
+
+/**
+ * The questions, one to a screen: the first agent's, then each other chosen agent's, in order. What was open on arrival
+ * stays while the Owner is here, so answering one never makes it vanish and Back always finds it; a question another
+ * answer opens (how much, once they say how it's paid) joins right after it. An answered one can be asked again.
+ */
+export function useContextScreens(form: Form, records: Known["records"] | null, hasService: boolean) {
+  const [shown, setShown] = useState<Set<string>>(new Set());
+  const [current, setCurrent] = useState<string | null>(null);
+  const known: Known | null = records ? { answers: form.answers, facts: form.facts, records } : null;
+  const outcome = form.priority;
+  const groups = known && outcome ? contextGroups(outcome, activeSecondary({ priority: outcome, secondary: form.secondary, deferred: form.deferred }), known) : [];
+  const screens: ContextScreen[] = groups.flatMap((group) => {
+    const rows = group.rows.filter((row) => row.answeredBy === null || shown.has(row.question.id)).map((row) => ({ id: row.question.id, question: row.question as Question | null }));
+    const needs = group.primary && known && recordsNeeded(group.outcome, form, known.records, hasService);
+    const all = needs ? [...rows, { id: `records:${group.outcome}`, question: null }] : rows;
+    return all.map((row, at) => ({ ...row, outcome: group.outcome, at, of: all.length }));
+  });
+  const answered = groups.flatMap((group) => group.rows.filter((row) => row.answeredBy !== null && !shown.has(row.question.id)));
+  const index = Math.max(0, screens.findIndex((screen) => screen.id === current));
+  const screen = screens[index] ?? null;
+  const show = (id: string | null) => {
+    // Everything open now stays open for this visit, whatever the next answer settles.
+    setShown((before) => new Set([...before, ...screens.map((row) => row.id)]));
+    setCurrent(id);
+  };
+  const value = screen?.question ? (screen.question.fact ? form.facts[screen.question.fact] : form.answers[screen.question.id]) : undefined;
+  const empty = value === undefined || value === "" || (Array.isArray(value) && value.length === 0);
+  const required = screen !== null && screen.question !== null && screen.outcome === outcome && !screen.question.optional;
+  return {
+    screens,
+    screen,
+    index,
+    answered,
+    empty,
+    /** Said beside a Continue that can't go on. Only the first agent's own questions ever hold it up. */
+    blocked: required && empty ? "Choose one, or decide later." : null,
+    /** Everything after this one is another agent's, and optional: the rest can wait. */
+    canFinish: screen !== null && screen.outcome !== outcome,
+    next: () => {
+      const following = screens[index + 1];
+      if (!following) return false;
+      show(following.id);
+      return true;
+    },
+    back: () => {
+      const before = screens[index - 1];
+      if (!before) return false;
+      show(before.id);
+      return true;
+    },
+    ask: (id: string) => {
+      setShown((before) => new Set([...before, ...screens.map((row) => row.id), id]));
+      setCurrent(id);
+    },
+    /** Entering the step: from its start, or from its end when coming back to it. */
+    enter: (from: "start" | "end") => show(from === "end" ? (screens.at(-1)?.id ?? null) : (screens[0]?.id ?? null)),
+  };
+}
+export type ContextScreens = ReturnType<typeof useContextScreens>;
+
+/** Whether the first agent has something to show or take besides its questions: a first price, or the jobs and cleaners it works from. */
+function recordsNeeded(outcome: Priority, form: Form, records: Known["records"], hasService: boolean): boolean {
+  const path = pricingPath(form.answers);
+  if (["pricing", "sales", "booking"].includes(outcome)) return (path === "existing" && records.activeServices === 0 && !hasService) || path === "assist" || outcome === "booking";
+  if (outcome === "dispatch") return records.upcomingJobs === 0 || records.readyCleaners === 0;
+  if (outcome === "retention") return records.customers === 0;
+  if (outcome === "recruiter") return records.hiringInbox !== "connected" && (many(form.answers["hiring.sources"]).includes("email") || records.hiringInbox === "broken");
+  return false;
 }
 
-function ContextQuestions({ view, form, update, records, onLeave, outcome }: { view: View; form: Form; update: (patch: Patch) => void; records: Known["records"]; onLeave: (href: string) => void; outcome: Priority }) {
-  const known: Known = { answers: form.answers, facts: form.facts, records };
-  const rows = contextFor(outcome, known);
-  // What was open on arrival stays on screen while the owner answers it; only what was already known is set aside.
-  const { asked, settled: set, change } = useAsked(rows);
-  const path = pricingPath(form.answers);
-  const secondary = activeSecondary({ priority: outcome, secondary: form.secondary, deferred: form.deferred });
-  // The other chosen outcomes' questions, each once (a question two agents share is asked under the first), in short
-  // groups that say why and how much is still open. None of them holds up Continue.
-  const groups = contextGroups(outcome, secondary, known)
-    .slice(1)
-    .filter((group) => group.rows.length > 0);
-  // For Dispatch and Retention the records matter most, so what they can see comes before the questions.
-  const questionFields = asked.map((row) => <QuestionField key={row.question.id} question={row.question} form={form} update={update} />);
+const RECORDS_TITLE: Partial<Record<Priority, string>> = { dispatch: "What’s on your schedule?", retention: "Who are your customers?", recruiter: "Where do applications arrive?", booking: "When can people book?" };
+
+export function ContextStep({ view, form, update, records, onLeave, screens }: { view: View; form: Form; update: (patch: Patch) => void; records: Known["records"] | null; onLeave: (href: string) => void; screens: ContextScreens }) {
+  const [reviewing, setReviewing] = useState(false);
+  if (!form.priority) return null;
+  if (!records) return <Skeleton className="h-64 rounded-2xl" />;
+  const { screen } = screens;
+  const eyebrow = "Step 3 · How it should work";
+  const earlier = (
+    <>
+      {screens.answered.length ? (
+        <div className="text-center">
+          <Button variant="link" size="sm" className="min-h-11" onClick={() => setReviewing(true)}>
+            Change an earlier answer
+          </Button>
+        </div>
+      ) : null}
+      <Modal open={reviewing} onClose={() => setReviewing(false)} title="Already answered">
+        <Answered
+          rows={screens.answered}
+          form={form}
+          onChange={(id) => {
+            setReviewing(false);
+            screens.ask(id);
+          }}
+        />
+      </Modal>
+    </>
+  );
+  if (!screen)
+    return (
+      <>
+        <StepHeading id="step-heading" eyebrow={eyebrow} title="Nothing left to ask" lead="What you already gave covers it." />
+        {earlier}
+      </>
+    );
+  const agent = OUTCOME_AGENT[outcomeOf(screen.outcome)];
+  const name = AGENT_NAME[agent];
+  // Drawn up to and including this one once it is answered; the whole line means the agent has what it needs.
+  const drawn = (screen.at + (screen.question && !screens.empty ? 1 : 0.35)) / screen.of;
   return (
     <>
-      <StepHeading id="step-heading" eyebrow="Step 3 · How it should work" title="Add what makes your first result useful" lead="Only what changes what Selestial prepares. Everything else can wait." />
-      {outcome !== "dispatch" && outcome !== "retention" ? questionFields : null}
-
-      {["pricing", "sales", "booking"].includes(outcome) && path === "existing" && records.activeServices === 0 ? <FirstService prepared={view.prepared.service} /> : null}
-      {["pricing", "sales", "booking"].includes(outcome) && path === "assist" ? <BusinessInputs compact sections={["costs"]} /> : null}
-      {["pricing", "sales", "booking"].includes(outcome) && path === "later" ? <Why>Customers can ask for a quote until you set prices. Any example prices Selestial prepares are marked as examples and are never published by themselves.</Why> : null}
-
-      {outcome === "booking" ? (
-        <details className="group glass-card rounded-2xl">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
-            Booking hours and ZIP codes <span className="text-xs font-normal text-muted-foreground">Optional now, needed before publishing</span>
-            <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
-          </summary>
-          <div className="border-t border-border p-3">
-            <BusinessInputs compact sections={["availability"]} />
-          </div>
-        </details>
-      ) : null}
-
-      {outcome === "dispatch" ? (
-        <section className="grid gap-3 glass-card rounded-2xl p-4" aria-labelledby="dispatch-records">
-          <h2 id="dispatch-records" className="text-base font-semibold text-strong">
-            What Dispatch can see
-          </h2>
-          <div className="grid grid-cols-2 gap-2">
-            <Count label="Upcoming jobs, next 2 weeks" value={records.upcomingJobs} />
-            <Count label="Cleaners ready for work" value={records.readyCleaners} />
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {records.upcomingJobs === 0
-              ? "Add one upcoming job, and Dispatch reviews its coverage. Without one, your dispatch setup is still prepared and the review starts the moment a job is added."
-              : records.readyCleaners === 0
-                ? "Add your cleaners so Dispatch can propose who could cover each job. It never invents cleaners or availability."
-                : "Dispatch has what it needs for a first coverage review. It proposes cleaners; it sends no offers without your permission."}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <HandoffButton href="/app/schedule" onLeave={onLeave} variant={records.upcomingJobs === 0 ? "primary" : "outline"}>
-              Add one upcoming job
-            </HandoffButton>
-            <HandoffButton href="/app/cleaners/import" onLeave={onLeave}>
-              Import cleaners
-            </HandoffButton>
-            {form.answers["jobs.where"] === "software" ? null : (
-              <HandoffButton href="/app/migration" onLeave={onLeave} variant="ghost">
-                Bring in your schedule
-              </HandoffButton>
-            )}
-          </div>
-          {form.answers["jobs.where"] === "software" ? <Switching onLeave={onLeave} /> : null}
-        </section>
-      ) : null}
-
-      {outcome === "retention" ? (
-        <section className="grid gap-3 glass-card rounded-2xl p-4" aria-labelledby="retention-records">
-          <h2 id="retention-records" className="text-base font-semibold text-strong">
-            What Retention can see
-          </h2>
-          <div className="grid grid-cols-2 gap-2">
-            <Count label="Customers" value={records.customers} />
-            <Count label="Completed visits, 90 days" value={records.completedJobs} />
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {records.customers === 0 ? "Retention needs your customer list and past visits to find real follow-up opportunities. It never guesses who is at risk." : "Retention reviews these records for follow-ups that are actually due. Nothing is sent to a customer from setup."}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {form.answers["customers.where"] === "software" ? null : (
-              <HandoffButton href="/app/migration" onLeave={onLeave} variant={records.customers === 0 ? "primary" : "outline"}>
-                Import customers and past visits
-              </HandoffButton>
-            )}
-            <HandoffButton href="/app/clients" onLeave={onLeave} variant="ghost">
-              Add a customer
-            </HandoffButton>
-          </div>
-          {form.answers["customers.where"] === "software" ? <Switching onLeave={onLeave} /> : null}
-        </section>
-      ) : null}
-
-      {outcome === "dispatch" || outcome === "retention" ? questionFields : null}
-
-      {outcome === "recruiter" && (many(form.answers["hiring.sources"]).includes("email") || records.hiringInbox !== "none") ? (
-        <section className="grid gap-2 glass-card rounded-2xl p-4" aria-labelledby="hiring-inbox">
-          <h2 id="hiring-inbox" className="text-base font-semibold text-strong">
-            Your hiring inbox {records.hiringInbox === "connected" ? <Check className="inline size-4 text-success" aria-label="connected" /> : null}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {records.hiringInbox === "connected"
-              ? "Connected. Recruiter reads it only for applications, and invites nobody until a role is open and you allow it."
-              : records.hiringInbox === "broken"
-                ? "Your hiring inbox stopped working. Reconnect it, or continue: your role draft doesn't need it."
-                : "Optional. Recruiter can read it only for job applications, after you authorize it. Nothing is read until then, and your role draft doesn't need it."}
-          </p>
-          {records.hiringInbox !== "connected" ? (
-            <div>
-              <HandoffButton href="/app/agents/recruiter/applicants" onLeave={onLeave}>
-                {records.hiringInbox === "broken" ? "Reconnect your hiring inbox" : "Connect your hiring inbox"}
-              </HandoffButton>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
-
-      {groups.map((group) => (
-        <OtherOutcome key={group.outcome} outcome={group.outcome} open={group.open} rows={group.rows} form={form} update={update} />
-      ))}
-
-      <Connections priority={outcome} secondary={secondary} onLeave={onLeave} />
-
-      {set.length ? (
-        <details className="rounded-xl bg-muted/40 px-3 py-2.5 text-sm" open={!asked.length || undefined}>
-          <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
-            <Check className="size-4 text-success-foreground" aria-hidden />
-            Already answered ({set.length}). Change any of them here
-          </summary>
-          <Answered rows={set} form={form} onChange={change} />
-        </details>
-      ) : null}
-      {!asked.length && outcome !== "dispatch" && outcome !== "retention" ? <Why>Nothing else to ask: what you already gave covers it.</Why> : null}
+      <div className="relative mx-auto w-full max-w-[17rem] sm:max-w-[21rem]">
+        <Signature agent={agent} drawn={Math.min(1, drawn)} className="w-full" />
+        <span className="absolute bottom-0 left-1/2 inline-flex -translate-x-1/2 rounded-full bg-card" style={{ boxShadow: `0 0 0 3px ${THREAD[agent]}` }}>
+          <AgentAvatar agent={agent} size="md" />
+        </span>
+      </div>
+      <StepHeading id="step-heading" eyebrow={eyebrow} title={screen.question?.title ?? RECORDS_TITLE[screen.outcome] ?? "Your first service"} lead={screen.question?.why} />
+      <div className="mx-auto w-full max-w-2xl" key={screen.id}>
+        {screen.question ? <QuestionField question={screen.question} form={form} update={update} /> : <Records outcome={screen.outcome} view={view} form={form} records={records} onLeave={onLeave} />}
+      </div>
+      <div className="grid gap-1">
+        <p className="text-center text-sm text-muted-foreground">
+          {name} · {screen.at + 1} of {screen.of}
+        </p>
+        {earlier}
+      </div>
     </>
   );
 }
 
-type Asked = ReturnType<typeof contextFor>;
-
-/**
- * Which questions are on screen: everything open on arrival, for as long as the screen is, so answering one never makes
- * it vanish; and any answered one the owner opens again to change.
- */
-function useAsked(rows: Asked) {
-  const [shown, setShown] = useState(() => new Set(rows.filter((row) => row.answeredBy === null).map((row) => row.question.id)));
-  const asked = rows.filter((row) => row.answeredBy === null || shown.has(row.question.id));
-  return { asked, settled: rows.filter((row) => !asked.includes(row)), change: (id: string) => setShown((current) => new Set([...current, id])) };
+/** What the first agent works from besides answers: one thing to add, and never a reason to stop. */
+function Records({ outcome, view, form, records, onLeave }: { outcome: Priority; view: View; form: Form; records: Known["records"]; onLeave: (href: string) => void }) {
+  const path = pricingPath(form.answers);
+  if (["pricing", "sales"].includes(outcome) || (outcome === "booking" && path !== "later")) return path === "assist" ? <BusinessInputs compact sections={["costs"]} /> : path === "existing" && records.activeServices === 0 ? <FirstService prepared={view.prepared.service} /> : <BusinessInputs compact sections={["availability"]} />;
+  if (outcome === "booking") return <BusinessInputs compact sections={["availability"]} />;
+  if (outcome === "dispatch")
+    return (
+      <div className="grid gap-4">
+        <div className="grid grid-cols-2 gap-3">
+          <Count label="Upcoming jobs" value={records.upcomingJobs} />
+          <Count label="Cleaners ready" value={records.readyCleaners} />
+        </div>
+        <p className="text-center text-sm text-muted-foreground">{records.upcomingJobs === 0 ? "Add one job and Dispatch checks who can cover it. You can also do this later." : "Add your cleaners so Dispatch can suggest who covers each job."}</p>
+        <div className="flex flex-wrap justify-center gap-2">
+          <HandoffButton href="/app/schedule" onLeave={onLeave} variant={records.upcomingJobs === 0 ? "primary" : "outline"}>
+            Add one upcoming job
+          </HandoffButton>
+          <HandoffButton href="/app/cleaners/import" onLeave={onLeave}>
+            Import cleaners
+          </HandoffButton>
+        </div>
+        {form.answers["jobs.where"] === "software" ? <Switching onLeave={onLeave} /> : null}
+      </div>
+    );
+  if (outcome === "retention")
+    return (
+      <div className="grid gap-4">
+        <div className="grid grid-cols-2 gap-3">
+          <Count label="Customers" value={records.customers} />
+          <Count label="Visits, last 90 days" value={records.completedJobs} />
+        </div>
+        <p className="text-center text-sm text-muted-foreground">Retention looks through your customers and past visits for real follow-ups. You can also do this later.</p>
+        <div className="flex flex-wrap justify-center gap-2">
+          <HandoffButton href="/app/migration" onLeave={onLeave} variant="primary">
+            Import customers
+          </HandoffButton>
+          <HandoffButton href="/app/clients" onLeave={onLeave}>
+            Add a customer
+          </HandoffButton>
+        </div>
+        {form.answers["customers.where"] === "software" ? <Switching onLeave={onLeave} /> : null}
+      </div>
+    );
+  return (
+    <div className="grid justify-items-center gap-4 text-center">
+      <p className="text-sm text-muted-foreground">{records.hiringInbox === "broken" ? "Your hiring inbox stopped working. Reconnect it, or carry on: your job post doesn’t need it." : "Recruiter can read one inbox for job applications only, once you allow it. You can also do this later."}</p>
+      <HandoffButton href="/app/agents/recruiter/applicants" onLeave={onLeave} variant="primary">
+        {records.hiringInbox === "broken" ? "Reconnect your hiring inbox" : "Connect your hiring inbox"}
+      </HandoffButton>
+    </div>
+  );
 }
+
+type Asked = ReturnType<typeof contextFor>;
 
 /** What a question was answered with, in the words of its own choices. */
 function answerWords(question: Question, form: Form): string | null {
@@ -721,42 +815,6 @@ function Answered({ rows, form, onChange }: { rows: Asked; form: Form; onChange:
   );
 }
 
-/** One other chosen outcome's questions, collapsed, with why they're asked and how many are still open. */
-function OtherOutcome({ outcome, open, rows, form, update }: { outcome: Priority; open: number; rows: ReturnType<typeof contextFor>; form: Form; update: (patch: Patch) => void }) {
-  const info = OUTCOMES[outcomeOf(outcome)];
-  const { asked, settled, change } = useAsked(rows);
-  const later = rows.filter((row) => row.answeredBy === null && row.question.optional);
-  return (
-    <details className="group glass-card rounded-2xl">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
-        <AgentAvatar agent={OUTCOME_AGENT[outcomeOf(outcome)]} size="xs" />
-        {info.title}
-        <span className="text-xs font-normal text-muted-foreground">{open ? `${open} ${open === 1 ? "decision" : "decisions"} open` : "Nothing open"}</span>
-        <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
-      </summary>
-      <div className="grid gap-4 border-t border-border p-4">
-        <Why>These shape what’s prepared for “{info.title}”. Optional now: anything left open is named in your results.</Why>
-        {asked.map((row) => (
-          <QuestionField key={row.question.id} question={row.question} form={form} update={update} />
-        ))}
-        {settled.length ? <Answered rows={settled} form={form} onChange={change} /> : null}
-        {later.length ? (
-          <div>
-            <Button variant="ghost" size="sm" onClick={() => update({ answers: Object.fromEntries(later.map((row) => [row.question.id, UNSURE])) })}>
-              Decide these later
-            </Button>
-            <ul className="mt-1 grid gap-0.5 text-xs text-muted-foreground">
-              {[...new Set(later.map((row) => row.question.delays ?? `${row.question.title} stays open and is listed with your results.`))].map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </div>
-    </details>
-  );
-}
-
 /** Whether "Add context" has anything to show. When it doesn't, the flow passes through it. */
 export function contextNeeded(outcome: Priority | null, form: Form, records: Known["records"] | null, hasService: boolean): boolean {
   if (!outcome || !records) return true;
@@ -769,12 +827,4 @@ export function contextNeeded(outcome: Priority | null, form: Form, records: Kno
   const path = pricingPath(form.answers);
   if (["pricing", "sales", "booking"].includes(outcome) && ((path === "existing" && records.activeServices === 0 && !hasService) || path === "assist")) return true;
   return false;
-}
-
-/** Required questions still open, for the Continue button's reason. */
-export function contextBlocked(outcome: Priority | null, form: Form, records: Known["records"] | null): string | null {
-  if (!outcome || !records) return null;
-  const known: Known = { answers: form.answers, facts: form.facts, records };
-  const open = contextFor(outcome, known).filter((row) => row.answeredBy === null && !row.question.optional);
-  return open.length ? `Answer “${open[0].question.title}”, or choose “Decide later”.` : null;
 }

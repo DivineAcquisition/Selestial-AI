@@ -7,6 +7,7 @@
  */
 import Link from "next/link";
 
+import { SettingUp, TeamBloom, type SetupAgent } from "@/components/art/setup-team";
 import { AgentAvatar } from "@/components/app/agent";
 import { ArrowRight } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,62 @@ export function groupsOf(outcomes: readonly Outcome[]) {
     settled: rows.filter((row) => row.stage === "done" || row.stage === "checked"),
     deferred: rows.filter((row) => row.stage === "deferred"),
   };
+}
+
+/** Each chosen agent as the pictures draw it: what it made, that it is working, or that it is waiting for the Owner. */
+function picture(outcomes: readonly Outcome[]): SetupAgent[] {
+  return outcomes
+    .filter((row) => row.chosen && row.stage !== "deferred")
+    .sort((a, b) => Number(b.primary) - Number(a.primary))
+    .map((row) => {
+      const running = row.stage === "processing" || row.stage === "queued" || row.stage === "planned";
+      const made = row.evidence.find((item) => item.state === "draft" || item.state === "reviewed" || item.state === "published");
+      return {
+        id: row.id,
+        agent: avatarOf(row),
+        name: row.agentName,
+        state: running ? "running" : made || row.stage === "done" || row.stage === "checked" ? "done" : "needs_you",
+        words: running ? `${row.agentName} is on it` : made ? made.label : row.stage === "done" || row.stage === "checked" ? `${row.agentName} is ready` : `${row.agentName} needs you`,
+      };
+    });
+}
+
+/**
+ * The end of setup, in one look. While agents work, the company's mark fills as each really finishes; then the team, and
+ * one button: the first thing there is to open. Everything else is a press away under it.
+ */
+export function ResultScreen({ status, onOpen }: { status: Overview; onOpen: (href: string, key: string) => void }) {
+  const groups = groupsOf(status.outcomes);
+  const agents = picture(status.outcomes);
+  const working = groups.inProgress.length > 0;
+  const lead = groups.open[0] ?? null;
+  const first = lead?.evidence.find((item) => item.state === "draft") ?? lead?.evidence.find((item) => item.state === "decision") ?? lead?.evidence[0] ?? null;
+  const done = agents.filter((row) => row.state !== "running").length;
+  const title = working ? "Your team is setting up." : lead ? "You’ve got a team." : status.headline;
+  const line = working ? `${done} of ${agents.length} done. You can close this: we’ll let you know.` : lead && first ? `${lead.agentName} has something ready for you: ${first.label}.` : (status.summary ?? "");
+  return (
+    <div className="grid justify-items-center gap-7">
+      {working ? (
+        <div className="w-full">
+          <SettingUp agents={agents} />
+        </div>
+      ) : lead ? (
+        <TeamBloom agents={agents.map((row) => row.agent)} />
+      ) : null}
+      <header className="grid max-w-2xl gap-3 text-center">
+        <h1 id="step-heading" tabIndex={-1} className="font-display text-[1.9rem] leading-[1.1] font-semibold tracking-[-0.03em] text-balance text-strong outline-none sm:text-[2.75rem]">
+          {title}
+        </h1>
+        <p className="text-base text-pretty text-muted-foreground sm:text-lg">{line}</p>
+      </header>
+      {first ? (
+        <Button variant="primary" size="lg" className="min-h-12 w-full max-w-xs" onClick={() => onOpen(first.state === "decision" && first.fix ? first.fix.href : first.href, first.kind)}>
+          {first.state === "decision" ? (first.fix?.label ?? "Decide") : "See it"}
+          <ArrowRight aria-hidden />
+        </Button>
+      ) : null}
+    </div>
+  );
 }
 
 function Group({ id, title, count, children }: { id: string; title: string; count: number; children: React.ReactNode }) {
