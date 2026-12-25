@@ -39,6 +39,8 @@ For Selestial staff. The customer-facing index and transcripts are in `lessons/`
 - **Lesson 4, done off camera:** Maya Torres was added with **Add manually**, which sends nothing. The working agreement was waived with
   a reason ("Signing on Maya's first day, in person."), two items were accepted, and Maya was made active. The film shows the agreement as
   Waived and says it is not a signature. "Called the number. Maya answered." is part of the story: no call was made.
+- One line on Maya's checklist is hidden: a note that tax collection isn't set up on the recording copy. Owners don't see it on a
+  deployment where it is set up.
 - No imported visit was released and no offer was sent. Both lessons stop before that, and say so.
 
 ## Checked in the app

@@ -31,5 +31,5 @@ couldn't load" in the middle of a take. Keep a copy of the backend's data after 
 - Start with the owner's question. End with one task in their own account.
 - Say the label exactly as the screen shows it. If the label changes, record again.
 - Waiting for the app takes no film time (the picture cuts), but nothing is sped up or faked.
-- `hide` names the floating shortcuts left out of the picture. Anything else that is hidden belongs in the review notes.
+- `hide` names what is left out of the picture: floating shortcuts (`css:` a selector) and setup-only notes (`line:` words in it). Anything else that is hidden belongs in the review notes.
 - A price, count or status that is spoken must be on the screen or worked out from it.

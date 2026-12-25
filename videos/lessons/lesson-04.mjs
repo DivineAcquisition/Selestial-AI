@@ -5,7 +5,7 @@ const dlg = (p) => p.getByRole("dialog");
 const heading = (words) => (p) => p.getByText(words, { exact: true });
 const need = (label) => (p) => p.locator("li, div").filter({ hasText: new RegExp("^" + label) }).filter({ has: p.getByRole("button", { name: "Waive" }) }).last();
 const link = (name) => (p) => p.getByRole("link", { name, exact: true }).last();
-const stat = (label) => (p) => p.locator("main").getByText(label, { exact: true }).first().locator("xpath=ancestor::*[self::a or self::button or self::div][2]");
+const stat = (label) => (p) => p.locator("main").getByText(label, { exact: true }).first().locator("xpath=ancestor::*[translate(., '0123456789', '') != .][1]"); // the tile: the label and its number
 
 /** Opens a client's next visit, and goes to who could do it. */
 async function visit(c, name, fade = 0.4) {
@@ -23,7 +23,8 @@ export default {
   title: "Get a cleaner ready for their first assignment",
   task: "Open one visit that has no cleaner, and say exactly what's in the way and where you'd fix it.",
   start: { path: "/app/cleaners", label: "Cleaners" },
-  hide: ['css:[class*="--app-dock-offset"]'],
+  // The second is a note about how this recording copy is set up, not something an owner sees.
+  hide: ['css:[class*="--app-dock-offset"]', "line:TAX_ID_KEY"],
   // Starts where lesson 3 stops. Off camera, Maya Torres is added by hand (no invitation is sent), everything needed
   // before work is settled except their phone, and they are made active: the state the owner's question is about.
   async before({ page, goto, ready, sleep }) {

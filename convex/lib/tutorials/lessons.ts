@@ -44,6 +44,6 @@ export const LESSONS_FOR_REVIEW: Record<string, Lesson> = {
     task: "Open one visit that has no cleaner, and say exactly what's in the way and where you'd fix it.",
     start: { label: "Cleaners", href: "/app/cleaners" },
     checkedOn: "2026-12-25",
-    media: media("setup-cleaners", 1, 195.2),
+    media: media("setup-cleaners", 1, 195.3),
   },
 };
