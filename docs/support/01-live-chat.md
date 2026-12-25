@@ -66,4 +66,7 @@ The Privacy Notice sends readers to that list.
 - `node tests/visual/live-chat.mjs <dir>`: the button, panel and `/chat-frame` in a real browser, with a stand-in for
   Crisp's script.
 
-**Not checked:** Crisp's real service. No Website ID existed when this was built, so step 4 is the first real test.
+**Checked against Crisp itself (December 25, 2026):** the `/chat-frame` page, with Selestial's own Website ID and a made-up
+person, loaded, opened, closed and reopened, took the name and email, and sent Crisp nothing from the page around it. No
+message was sent, so sending, replying, the unread number and the conversation coming back on another device are first
+tested in step 4.
