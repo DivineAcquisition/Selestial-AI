@@ -78,7 +78,7 @@ export function ResultScreen({ status, onOpen }: { status: Overview; onOpen: (hr
         <h1 id="step-heading" tabIndex={-1} className="font-display text-[1.9rem] leading-[1.1] font-semibold tracking-[-0.03em] text-balance text-strong outline-none sm:text-[2.75rem]">
           {title}
         </h1>
-        <p className="text-base text-pretty text-muted-foreground sm:text-lg">{line}</p>
+        <p className="text-base text-balance text-muted-foreground sm:text-lg">{line}</p>
       </header>
       {first ? (
         <Button variant="primary" size="lg" className="min-h-12 w-full max-w-xs" onClick={() => onOpen(first.state === "decision" && first.fix ? first.fix.href : first.href, first.kind)}>

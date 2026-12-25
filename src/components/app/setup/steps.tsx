@@ -51,7 +51,7 @@ export function StepHeading({ eyebrow, title, lead, id }: { eyebrow: string; tit
         <span className="sr-only">{eyebrow}. </span>
         {title}
       </h1>
-      {lead ? <p className="text-base text-pretty text-muted-foreground sm:text-lg">{lead}</p> : null}
+      {lead ? <p className="text-base text-balance text-muted-foreground sm:text-lg">{lead}</p> : null}
     </header>
   );
 }

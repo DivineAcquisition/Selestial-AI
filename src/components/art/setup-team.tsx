@@ -102,7 +102,7 @@ export function TeamBloom({ agents, className }: { agents: readonly AgentId[]; c
       {agents.map((agent) => {
         const { x, y } = end(THREAD_ORDER.indexOf(agent));
         return (
-          <span key={agent} aria-hidden className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-card" style={{ left: `${x / 10}%`, top: `${(y / 470) * 100}%`, boxShadow: `0 0 0 3px ${THREAD[agent]}` }}>
+          <span key={agent} aria-hidden className="absolute inline-flex -translate-x-1/2 -translate-y-1/2 rounded-full bg-card" style={{ left: `${x / 10}%`, top: `${(y / 470) * 100}%`, boxShadow: `0 0 0 3px ${THREAD[agent]}` }}>
             <AgentAvatar agent={agent} size="md" />
           </span>
         );

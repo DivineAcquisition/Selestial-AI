@@ -767,7 +767,7 @@ function More({ title, note, children }: { title: string; note?: string; childre
     <details className="group mx-auto w-full max-w-3xl rounded-2xl border border-border bg-card">
       <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-[15px] font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500 sm:px-5">
         {title}
-        {note ? <span className="rounded-full bg-warning/12 px-2.5 py-0.5 text-xs font-semibold text-warning-foreground">{note}</span> : null}
+        {note ? <span className="shrink-0 rounded-full bg-warning/12 px-2.5 py-0.5 text-xs whitespace-nowrap font-semibold text-warning-foreground">{note}</span> : null}
         <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
       </summary>
       <div className="grid gap-4 border-t border-border p-4 sm:p-5">{children}</div>
