@@ -6,16 +6,16 @@ For Selestial staff. The customer-facing index and transcripts are in `lessons/`
 | Lessons | Recorded | State |
 |---|---|---|
 | 1 and 2 | December 24, 2026 | Live. On December 25 the Owner asked for them to replace the earlier videos of guides 1 and 2 |
-| 3 and 4 | December 25, 2026 | **Drafts, waiting for review.** For guides 3 and 4, which owners don't see yet |
+| 3 and 4 | December 25, 2026 | Live. The Owner asked for this the same day. Guides 3 and 4 were drafts until then |
 
 ## Where they are
 
 - **Lessons 1 and 2:** in the catalog (`convex/lib/tutorials/catalog.ts`) as the video, steps and transcript of guides 1 and 2,
   published. Files: `public/tutorials/setup-company/v2/` and `public/tutorials/setup-services/v2/`.
-- **Lessons 3 and 4:** in `convex/lib/tutorials/lessons.ts`. Staff can watch them at `/staff/tutorials`, on "Bring in your clients
-  and upcoming work" and "Get your cleaners ready". Files: `public/tutorials/setup-clients/v1/` and
-  `public/tutorials/setup-cleaners/v1/`. Once deployed, anyone with a file's address can open it. To put one live, move its title,
-  steps, transcript and media into the guide's own entry (`setup.ts`), publish the guide, and take it off the list.
+- **Lessons 3 and 4:** in `convex/lib/tutorials/setup.ts`, published, as guides 3 and 4. Files: `public/tutorials/setup-clients/v1/`
+  and `public/tutorials/setup-cleaners/v1/`. Owners see them on Clients, Move to Selestial, Cleaners, Home, Help and the public guides.
+- Lessons 5 to 10 will wait for review in `convex/lib/tutorials/lessons.ts`, which shows them at `/staff/tutorials` only.
+- If staff ever set the *state* of a guide by hand, that choice wins over the release: check `/staff/tutorials` shows 3 and 4 as Published.
 - If staff ever set a media version by hand for either guide, `/staff/tutorials` shows "(set here)". Choose
   **Use the release's media** there, or owners keep seeing that older address.
 

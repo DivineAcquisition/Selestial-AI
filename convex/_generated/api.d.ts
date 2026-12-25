@@ -1169,6 +1169,7 @@ import type * as lib_tutorials_content from "../lib/tutorials/content.js";
 import type * as lib_tutorials_lessons from "../lib/tutorials/lessons.js";
 import type * as lib_tutorials_library from "../lib/tutorials/library.js";
 import type * as lib_tutorials_setup from "../lib/tutorials/setup.js";
+import type * as lib_tutorials_siteMedia from "../lib/tutorials/siteMedia.js";
 import type * as lib_uploads from "../lib/uploads.js";
 import type * as lib_usStates from "../lib/usStates.js";
 import type * as lib_value_report from "../lib/value/report.js";
@@ -2567,6 +2568,7 @@ declare const fullApi: ApiFromModules<{
   "lib/tutorials/lessons": typeof lib_tutorials_lessons;
   "lib/tutorials/library": typeof lib_tutorials_library;
   "lib/tutorials/setup": typeof lib_tutorials_setup;
+  "lib/tutorials/siteMedia": typeof lib_tutorials_siteMedia;
   "lib/uploads": typeof lib_uploads;
   "lib/usStates": typeof lib_usStates;
   "lib/value/report": typeof lib_value_report;

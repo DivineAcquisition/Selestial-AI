@@ -16,6 +16,7 @@
 import type { Area } from "../support/requestCatalog";
 import { LIBRARY_GUIDES } from "./library";
 import { SETUP_TUTORIALS } from "./setup";
+import { siteMedia } from "./siteMedia";
 
 export const PLATFORMS = ["jobber", "housecall_pro", "bookingkoala", "gohighlevel", "spreadsheet", "selestial"] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -240,12 +241,6 @@ const CHECKED = "2026-11-20";
 /** Re-read against the help article on this date (the steps were unchanged). */
 const RECHECKED = "2026-11-22";
 const GHL_EXPORT: Source = { title: "HighLevel: How to Export Contacts to a CSV in HighLevel", url: "https://help.gohighlevel.com/support/solutions/articles/48001238482-contacts-export-as-csv-upgrade", updated: "2025-12-24" };
-
-/** A video served from this site: public/tutorials/<id>/v<version>/, made by videos/lessons/export.mjs. */
-const siteMedia = (id: string, version: number, durationSeconds: number): Media => {
-  const at = `/tutorials/${id}/v${version}`;
-  return { version, video: `${at}/tutorial.mp4`, poster: `${at}/poster.jpg`, captions: `${at}/captions.vtt`, transcript: `${at}/transcript.txt`, durationSeconds };
-};
 
 const BASE_TUTORIALS: Tutorial[] = [
   // ── Selestial itself ───────────────────────────────────────────────────────────────────────────
