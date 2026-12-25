@@ -6,7 +6,6 @@ const WM = 354.47, lockup = (id, mk, wd, parent = stage) => add(`<div class="abs
 
 /* ---------- the violet panel every scene lives in ---------- */
 const paper = add(`<canvas style="left:0;top:0;width:${W}px;height:${H + 8}px"></canvas>`);
-const s1 = add(`<div class="layer"></div>`);
 const panel = add(`<div id="panel"><canvas width="160" height="90"></canvas><div id="dust"></div><canvas id="grain" style="width:${W}px;height:${H + 8}px"></canvas><div id="edge"></div><div id="room" class="abs" style="left:0;top:0;width:${W}px;height:${H}px"></div></div>`);
 const room = $("#room"), over = add(`<div class="layer"></div>`);
 {
@@ -79,7 +78,6 @@ const level = (t) => { const x = t * 60, i = Math.floor(x), a = LEVEL[i] ?? 0; r
 /* ---------- screens, loaded before anything is timed ---------- */
 const win = appWindow(["home-morning", "inbox-draft", "inbox-sent"], 1440, 900, room, { fx: 720, fy: 450, z: .7, ay: 1500, rx: 48 });
 const cal = appWindow(["calendar-booked", "team-before", "team-open"], 1440, 900, room, { fx: 846, fy: 64, z: 1.4, ax: 960, ay: 1250, rx: 24 }, { cx: 258, cy: 64, cw: 1176, ch: 836 });
-const app5 = appWindow(["applicants"], 1440, 1400, room, { fx: 267, fy: 203, z: 1.5, ax: 110, ay: 1250, rx: 20, ry: 10 }, { cx: 267, cy: 203, cw: 1162, ch: 1180 });
 const SKY = "linear-gradient(100deg,#d2c5fb 0,#d9cefb 45%,#e9e3fb 100%)";
 const ph1 = phone([["quote-address-tall", 2560, SKY], ["quote-filled-tall", 2560, SKY], ["quote-booked", 792, SKY]], room), ph2 = phone([["offer-backup", 792, "#f9f9fe"], ["offer-accepted", 792, "#f9f9fe"]], room);
 const agents = ["Sales", "Dispatch", "Recruiter", "Care", "Quality", "Retention", "Marketing", "Prospector"], wall = add(`<div class="layer"></div>`, room);
