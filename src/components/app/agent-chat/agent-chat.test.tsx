@@ -25,6 +25,7 @@ const RUN: Run = {
   trigger: "manual",
   result: null,
   error: null,
+  live: null,
   startedAt: 1_000,
   finishedAt: null,
   steps: [
@@ -78,6 +79,15 @@ describe("agent chat", () => {
     expect(nowDoing({ ...RUN, steps: RUN.steps.slice(0, 1) })).toBe("Finding quiet customers");
     expect(nowDoing({ ...RUN, steps: RUN.steps.slice(0, 2) })).toBe("Thinking");
     expect(nowDoing({ ...RUN, steps: RUN.steps.slice(0, 3) })).toBe("Sending a check-in");
+  });
+
+  it("shows the answer as it is being written, and only the finished answer once done", () => {
+    const writing = render(<RunBlock run={{ ...RUN, status: "running", steps: RUN.steps.slice(0, 2), live: "Dana and Lee haven't booked in a month." }} />);
+    expect(writing).toContain("Dana and Lee haven");
+    expect(writing).toContain("Writing the answer");
+    const done = render(<RunBlock run={{ ...RUN, status: "done", steps: RUN.steps.slice(0, 2), live: null, result: "Two customers are due a check-in." }} />);
+    expect(done).toContain("Two customers are due a check-in.");
+    expect(done).not.toContain("Writing the answer");
   });
 
   it("asks for approval in the card, not as homework", () => {

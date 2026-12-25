@@ -73,19 +73,24 @@ export function anthropicProvider(options: Options): LLMProvider {
     rates: options.rates,
     async chat(request: LLMRequest): Promise<LLMReply> {
       try {
-        const message = await client.messages.create(
-          {
-            model: options.model,
-            max_tokens: request.maxTokens,
-            // The frozen part first, so the prompt cache can reuse it across the steps of a run.
-            system: [{ type: "text", text: request.system, cache_control: { type: "ephemeral" } }],
-            tools: request.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.input_schema as Anthropic.Tool.InputSchema })),
-            messages: toAnthropicMessages(request.messages),
-          },
-          { signal: request.signal },
-        );
+        const params = {
+          model: options.model,
+          max_tokens: request.maxTokens,
+          // The frozen part first, so the prompt cache can reuse it across the steps of a run.
+          system: [{ type: "text" as const, text: request.system, cache_control: { type: "ephemeral" as const } }],
+          tools: request.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.input_schema as Anthropic.Tool.InputSchema })),
+          messages: toAnthropicMessages(request.messages),
+        };
+        // Someone watching gets the words as they are written; the finished message is the same either way.
+        const onText = request.onText;
+        const message = onText
+          ? await (() => {
+              const stream = client.messages.stream(params, { signal: request.signal });
+              stream.on("text", (delta) => onText(delta));
+              return stream.finalMessage();
+            })()
+          : await client.messages.create(params, { signal: request.signal });
         const text = message.content.map((block) => (block.type === "text" ? block.text : "")).join("");
-        if (text && request.onText) request.onText(text);
         const toolCalls = message.content.flatMap((block) => (block.type === "tool_use" ? [{ id: block.id, name: block.name, input: block.input }] : []));
         const stop = message.stop_reason === "refusal" ? "refusal" : message.stop_reason === "max_tokens" ? "max_tokens" : toolCalls.length > 0 ? "tool_use" : "end";
         const usage = message.usage;
