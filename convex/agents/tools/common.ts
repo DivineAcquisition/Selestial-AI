@@ -12,6 +12,32 @@ import type { Review, ToolCtx } from "../runtime/tool";
 
 type CompanyTable = { [K in TableNames]: Doc<K> extends { companyId: Id<"companies"> } ? K : never }[TableNames];
 
+/** "jobs:<id>", as a run's goal names a record, or the id alone. */
+const NAMED = /^[A-Za-z]+:([\w;-]+)$/;
+const isIdField = (key: string) => key === "id" || key.endsWith("Id");
+
+/**
+ * A tool's input with each record id on its own. A goal names its record with its table ("jobs:<id>") and models copy
+ * that whole into a tool, whose id would then match nothing. Only id fields change, and those of a tool passed as JSON
+ * (look_up's "arguments"). The tool still checks that the id is for its table and the record is this company's.
+ */
+export function bareIds(input: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...input };
+  for (const [key, value] of Object.entries(input)) {
+    if (typeof value !== "string") continue;
+    if (isIdField(key)) out[key] = NAMED.exec(value.trim())?.[1] ?? value;
+    else if (key === "arguments") {
+      try {
+        const inner: unknown = JSON.parse(value);
+        if (inner && typeof inner === "object" && !Array.isArray(inner)) out[key] = JSON.stringify(bareIds(inner as Record<string, unknown>));
+      } catch {
+        // Not JSON: the tool says so itself.
+      }
+    }
+  }
+  return out;
+}
+
 /** The record, if the id is valid for the table and the record is this company's. */
 export async function own<T extends CompanyTable>(ctx: ToolCtx, table: T, id: unknown): Promise<Doc<T> | null> {
   if (typeof id !== "string") return null;

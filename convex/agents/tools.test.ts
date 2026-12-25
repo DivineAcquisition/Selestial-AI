@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, readyMessaging, start, type T } from "../../tests/harness";
+import { company, dispatchJob, dispatchPlace, readyMessaging, start, type T } from "../../tests/harness";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { releaseAgentForTests, resetAgentReleasesForTests } from "../lib/billing/catalog";
@@ -73,10 +73,10 @@ describe("agent tools", () => {
 
     async function setup() {
       const t = start();
-      const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
+      const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
       await t.run((ctx) => ctx.db.patch(companyId, { plan: "expand" }));
       await readyMessaging(t, companyId);
-      return { t, companyId };
+      return { t, as, companyId };
     }
 
     const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -115,6 +115,19 @@ describe("agent tools", () => {
         for (const other of AGENTS.filter((a) => a !== agent)) for (const tool of AGENT_TOOLS[other]) if (!AGENT_TOOLS[agent].some((t) => t.name === tool.name)) expect(seen).not.toContain(tool.name);
       });
     }
+
+    it("dispatch: reads the visit its goal names, copied with or without its table, and says so when there is none", async () => {
+      const { t, as, companyId } = await setup();
+      const jobId = await dispatchJob(as, companyId, await dispatchPlace(as, companyId), { startsAt: Date.now() + 3 * 86_400_000, endsAt: Date.now() + 3 * 86_400_000 + 3 * 3_600_000 });
+      const named = `jobs:${jobId}`;
+      const { steps } = await runOnce(t, companyId, "dispatch", [
+        { toolCalls: [{ name: "inspect_visit", input: { jobId: named } }, { name: "read_offer_responses", input: { jobId } }, { name: "look_up", input: { tool: "inspect_visit_staffing", arguments: JSON.stringify({ jobId: named }) } }, { name: "inspect_visit", input: { jobId: `customers:${companyId}` } }] },
+        { text: "Read it." },
+      ]);
+      const tools = steps.filter((s) => s.kind === "tool");
+      expect(tools.map((s) => [s.tool, s.decision, JSON.parse(s.output!).ok])).toEqual([["inspect_visit", "read", true], ["read_offer_responses", "read", true], ["look_up", "read", true], ["inspect_visit", "read", false]]);
+      expect(tools[0].input).toBe(JSON.stringify({ jobId }));
+    });
 
     it("marketing: drafts a post into the content queue on its own, and flags an unconfirmed claim", async () => {
       const { t, companyId } = await setup();

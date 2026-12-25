@@ -58,12 +58,15 @@ const DISPATCH: Actor = { kind: "agent", agent: "dispatch" };
 const refused = (authorization: string, why: string, extra: Partial<ToolResult> = {}): ToolResult => ({ outcome: "refused", authorization, result: { why }, ...extra });
 
 async function jobOf(ctx: MutationCtx, company: Doc<"companies">, input: ToolInput): Promise<Doc<"jobs"> | null> {
-  const job = input.jobId ? await ctx.db.get(input.jobId) : null;
+  // A model gives the id as text: one that is no visit's finds nothing, instead of failing the tool.
+  const id = input.jobId ? ctx.db.normalizeId("jobs", input.jobId) : null;
+  const job = id ? await ctx.db.get(id) : null;
   return job && job.companyId === company._id ? job : null;
 }
 
 async function assignmentOf(ctx: MutationCtx, company: Doc<"companies">, input: ToolInput): Promise<Doc<"assignments"> | null> {
-  const assignment = input.assignmentId ? await ctx.db.get(input.assignmentId) : null;
+  const id = input.assignmentId ? ctx.db.normalizeId("assignments", input.assignmentId) : null;
+  const assignment = id ? await ctx.db.get(id) : null;
   return assignment && assignment.companyId === company._id ? assignment : null;
 }
 
