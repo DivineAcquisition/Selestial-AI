@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, NOW, start, type T } from "../tests/harness";
+import { addMember, company, NOW, start, type T, workflowsOffByDefault } from "../tests/harness";
 import { studio } from "../tests/workflowHarness";
 import { api } from "./_generated/api";
 import { mockAgentLLM, resetMockAgentLLM } from "./agents/runtime/providers/mock";
@@ -119,6 +119,7 @@ describe("Building workflows by asking", () => {
   });
 
   it("stays a draft, with the reason, when the switch is off or a check fails", async () => {
+    workflowsOffByDefault();
     const off = await setup(false);
     const out = await off.say("Build it and publish it", [{ name: "build_workflow", input: { ...COMMERCIAL, publish: true } }]);
     expect(out.data).toMatchObject({ published: false, why: expect.any(String), test: { passed: true } });

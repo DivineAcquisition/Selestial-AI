@@ -108,11 +108,11 @@ describe("Releasing workflows to every company", () => {
   });
   const set = (enabled: boolean) => ({ workflows: { enabled, changedAt: 1, changedBy: "x" as Id<"staff"> } });
 
-  it("is off until the setting says on, and a company Selestial set keeps what was set", () => {
+  it("is on unless the setting says off, and a company Selestial set keeps what was set", () => {
     delete process.env.WORKFLOWS_DEFAULT;
-    expect([workflowsOn({}), workflowsOn(set(true)), workflowsOn(set(false))]).toEqual([false, true, false]);
+    expect([workflowsOn({}), workflowsOn(set(true)), workflowsOn(set(false))]).toEqual([true, true, false]);
     process.env.WORKFLOWS_DEFAULT = "off";
-    expect(workflowsOn({})).toBe(false);
+    expect([workflowsOn({}), workflowsOn(set(true)), workflowsOn(set(false))]).toEqual([false, true, false]);
     process.env.WORKFLOWS_DEFAULT = "on";
     expect([workflowsOn({}), workflowsOn(set(true)), workflowsOn(set(false))]).toEqual([true, true, false]);
   });

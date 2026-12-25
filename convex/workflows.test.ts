@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, NOW, person, readyMessaging, refusal, staffWith, start, type T } from "../tests/harness";
+import { addMember, company, NOW, person, readyMessaging, refusal, staffWith, start, type T, workflowsOffByDefault } from "../tests/harness";
 import { api } from "./_generated/api";
 import type { CalloutSettings } from "./lib/workflows/callout";
 
@@ -40,6 +40,7 @@ describe("Workflows: drafts, the Test run and publishing", () => {
   afterEach(() => vi.useRealTimers());
 
   it("starts off: the owner can draft and test, but publishing waits for Selestial staff to switch workflows on", async () => {
+    workflowsOffByDefault();
     const s = await setup();
     let view = await s.view();
     expect(view).toMatchObject({ key: "dispatch.callout_cover", enabled: false, canPublish: true, canEdit: true, draft: null, lastRun: null, revisions: [] });

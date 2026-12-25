@@ -9,7 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, NOW, person, staffWith, start, type T } from "../tests/harness";
+import { addMember, company, NOW, person, staffWith, start, type T, workflowsOffByDefault } from "../tests/harness";
 import { agentSetup, agentTestEnv, flush, PROSPECT } from "../tests/salesHarness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
@@ -139,6 +139,7 @@ describe("Workflows from chat", () => {
   });
 
   it("drafts application reminders from the owner's words and says what the rest of the request needs", async () => {
+    workflowsOffByDefault();
     const s = await setup();
     // "Email the application link right away. Remind applicants once after 24 hours only if they haven't finished. Let me decide who advances."
     const drafted = await s.call(s.as, "draft_application_reminders", { revision: 0, hours: [24] });
@@ -162,6 +163,7 @@ describe("Workflows from chat", () => {
   });
 
   it("shows All workflows to Owners and Managers, only for the agents the plan includes", async () => {
+    workflowsOffByDefault();
     const full = await setup();
     const office = await addMember(full.t, full.as, full.companyId, "office-a", "office");
     expect((await full.manager.query(api.workflowsActivity.overview, { companyId: full.companyId })).workflows.map((row) => row.name)).toEqual(["callout_cover", "quote_follow_up", "application_reminders", "complaint_handling", "return_offers"]);
@@ -301,6 +303,7 @@ describe("Workflows from an agent's chat, and why a follow-up didn't go", () => 
   });
 
   it("runs the builder for the owner: publish, pause, hold, stop, resume and delete, each carried out only from its approved preview", async () => {
+    workflowsOffByDefault();
     const s = await setup();
     const view = () => s.as.query(api.workflowsSales.quoteFollowUp, { companyId: s.companyId });
     const company = () => s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!);

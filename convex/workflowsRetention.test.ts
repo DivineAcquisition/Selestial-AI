@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { careSetup } from "../tests/careHarness";
 import { dispatchTestEnv, flush } from "../tests/dispatchHarness";
-import { addMember, person, staffWith } from "../tests/harness";
+import { addMember, person, staffWith, workflowsOffByDefault } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { ReturnOfferSettings } from "./lib/retention/returnOfferRule";
@@ -71,6 +71,7 @@ describe("Invite former customers back", () => {
   afterEach(() => undo());
 
   it("starts with nothing live, checks the settings, and publishes only once Workflows are switched on", async () => {
+    workflowsOffByDefault();
     const s = await setup();
     const view = await s.view();
     expect(view.live).toMatchObject({ revision: 0, settings: { afterDays: 60, perWeek: 5, followUpDays: null } });
@@ -87,6 +88,14 @@ describe("Invite former customers back", () => {
     await s.enable();
     expect(await s.publish(RULE)).toBe(1);
     expect((await s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!)).returnOfferRule).toEqual({ revision: 1, afterDays: 30, perWeek: 5, followUpDays: 3 });
+  });
+
+  it("publishes without anyone at Selestial switching it on, and staff can still switch one company off", async () => {
+    const s = await setup();
+    expect((await s.view()).enabled).toBe(true);
+    expect(await s.publish(RULE)).toBe(1);
+    await s.t.withIdentity(person("staff-ada")).mutation(api.workflows.setEnabled, { companyId: s.companyId, enabled: false, note: "Asked us to (test)." });
+    expect((await s.view()).enabled).toBe(false);
   });
 
   it("prepares the offer for approval even when Retention may act by itself, sends it once approved, and one follow-up", async () => {

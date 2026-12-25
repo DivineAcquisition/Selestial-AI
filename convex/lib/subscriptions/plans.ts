@@ -147,10 +147,10 @@ export const PLAN_LIMITS: Record<PlanId, Record<LimitedResource, number> | null>
 
 /**
  * Concurrent business objectives (the Owner's decision of December 12, 2026): enforced when an objective starts or resumes
- * (lib/subscriptions/limits.ts objectiveRoom), on the same terms as the team limits. Still shown on cards and in the
- * comparison as coming soon (`built`) until Objectives is offered to every company.
+ * (lib/subscriptions/limits.ts objectiveRoom), on the same terms as the team limits. On for every company since
+ * December 13, 2026 (docs/objectives/ledger.md, D11), so cards and the comparison show it as included (`built`).
  */
-export const OBJECTIVES = { built: false, limits: { essentials: 3, operate: 10, expand: 30 } satisfies Record<CorePlanId, number> } as const;
+export const OBJECTIVES = { built: true, limits: { essentials: 3, operate: 10, expand: 30 } satisfies Record<CorePlanId, number> } as const;
 
 // ── What customers are told ──────────────────────────────────────────────────────────────────────
 
@@ -275,7 +275,7 @@ const n = (value: number) => value.toLocaleString("en-US");
  * One highlight on a plan card. `status` says whether the capability exists in the product today, so a planned one is
  * never shown as working:
  *   available    exists today (on Expand: works as soon as the plan opens)
- *   coming_soon  part of the plan once it is released: an unreleased agent, or objectives
+ *   coming_soon  part of the plan once it is released: an unreleased agent
  *   planned      not built yet
  */
 export type Highlight = { text: string; status: "available" | "coming_soon" | "planned" };
@@ -475,8 +475,8 @@ export function comparisonGroups(states: Partial<Record<CorePlanId, ReleaseState
         {
           id: "objectives",
           label: "Active business objectives",
-          hint: "Goals you hand to your AI team, such as filling next week’s schedule. Coming soon.",
-          cells: { essentials: { kind: "value", text: String(OBJECTIVES.limits.essentials), note: "Coming soon" }, operate: { kind: "value", text: String(OBJECTIVES.limits.operate), note: "Coming soon" }, expand: { kind: "value", text: String(OBJECTIVES.limits.expand), note: "Coming soon" } },
+          hint: "Goals you hand to your AI team, such as filling next week’s schedule.",
+          cells: { essentials: { kind: "value", text: String(OBJECTIVES.limits.essentials) }, operate: { kind: "value", text: String(OBJECTIVES.limits.operate) }, expand: { kind: "value", text: String(OBJECTIVES.limits.expand) } },
           source: { kind: "objectives" },
         },
         { id: "credits", label: "Monthly AI credits", hint: "Credits pay for AI work. Records, schedules and cleaner links never use credits.", cells: { essentials: { kind: "value", text: n(APPROVED_INCLUDED_CREDITS.essentials) }, operate: { kind: "value", text: n(APPROVED_INCLUDED_CREDITS.operate) }, expand: { kind: "value", text: n(APPROVED_INCLUDED_CREDITS.expand) } }, source: { kind: "credits" } },

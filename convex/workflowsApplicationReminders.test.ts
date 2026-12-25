@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { person, refusal, staffWith } from "../tests/harness";
+import { person, refusal, staffWith, workflowsOffByDefault } from "../tests/harness";
 import { ANSWERS, DAY, emailsTo, flush, HOUR, indeedApplication, invited, later, MONDAY_10AM, recruiterTestEnv, setup as recruiterSetup, type Setup } from "../tests/recruiterHarness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -101,6 +101,7 @@ describe("Workflows: remind applicants to finish, through Recruiter's own functi
   });
 
   it("needs the staff switch to publish, and changes nothing for Recruiter until it is published", async () => {
+    workflowsOffByDefault();
     const s = await setup();
     const view = await s.view();
     // What is live is read from Recruiter's Playbook: its reminder times.
