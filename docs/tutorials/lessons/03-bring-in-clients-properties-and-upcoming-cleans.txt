@@ -1,0 +1,25 @@
+Can I move my schedule over, without losing customers, or booking them twice? Yes, if you check each step on the way in. Let's bring in a small one together.
+
+If you're just starting, or only have a few clients, you don't need a file. In Clients, choose Add, then Add a client by hand. Their name. A way to reach them. And the address you clean. That's Priya, with one property, and nothing booked yet. Remember this client. They'll turn up again.
+
+For everyone else, open Settings, then Import and Migration. Choose the software you use today, and you'll see how to export from it. We keep ours in a spreadsheet, so we'll choose Other software or CSV.
+
+We've exported three files. Our customers, our upcoming visits, and our past visits. Selestial says what it thinks each one holds, and why. Check all three, and change any it got wrong. The last two matter most. Upcoming bookings go on your schedule. Service history never does.
+
+Now check how your columns were read. Beside each field are the first values from your file. If you see names beside Customer name, it's right. If your file has a customer ID, keep it. It tells apart two rows with the same name, and recognizes them if you import again. Confirm each file. Then say how your dates are written, and confirm your time zone. A visit on the fifth of January shouldn't land on the first of May.
+
+Here's the step that prevents surprises. Six records are ready. Two need you. This dental office is in the file twice, at two addresses. That's one client with two properties, so choose Group them.
+
+And here's Priya again, marked as a possible duplicate. Same email, same phone, same address. This is the client we added by hand. So choose Same customer, keep it as is. Nothing is merged until you choose. If two people only share a phone number, keep them separate.
+
+Before you import, know three words. Past visits come in as history. You can read them, and nothing else happens. Upcoming visits come in on hold. They're on your schedule, but Dispatch doesn't offer them to anyone. And when you release them, Dispatch starts finding cleaners.
+
+Continue to import, and read this part. Nobody is messaged, and nothing is charged, because a record was imported. Now start the import. Seven records created. One matched, and that one is Priya.
+
+First, the count. Four customer rows: three created, one matched. Every row in your files is accounted for. Further down is the Activation review. This is where held visits wait. Turn on is what releases them. It tells you what's missing, too. No cleaner is active yet. So we'll leave it off, for now.
+
+Now trace one customer, all the way through. Go back up, and open Priya. One Priya. One address. And one next visit: Tuesday, January fifth, at nine. Under Services, that visit is booked, with no cleaner yet. And below it, the clean from December, from your old system, to read only.
+
+Check the dental office the same way. One client, and both addresses.
+
+Your turn. Pick one customer you know well. Check they're there once, at the right address, with the right next visit. If one of those is wrong, fix it before you release anything. Next, let's get a cleaner ready for that visit.

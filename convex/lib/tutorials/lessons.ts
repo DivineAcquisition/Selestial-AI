@@ -23,5 +23,5 @@ export type Lesson = {
   media: Media & { transcript: string };
 };
 
-/** By the id of the guide each one would replace the video of. Lessons 1 and 2 are live: they are in catalog.ts. */
+/** By the id of the guide each one is for. Lessons 1 to 4 are live: they are in catalog.ts and setup.ts. */
 export const LESSONS_FOR_REVIEW: Record<string, Lesson> = {};
