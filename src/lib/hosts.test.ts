@@ -100,6 +100,9 @@ describe("which host a path belongs to", () => {
     // Address search from the server is used by the workspace and the link pages alike.
     expect(roleOfPath("/api/address")).toBe("shared");
     expect(roleOfPath("/api/address/other")).toBe("public");
+    // The MCP server answers on the workspace host, the address its tokens are issued for.
+    expect(roleOfPath("/api/mcp")).toBe("app");
+    expect(roleOfPath("/api/mcp/other")).toBe("public");
   });
 
   it("does not mistake a longer word for a section", () => {
@@ -387,6 +390,9 @@ describe("requests that are not page loads", () => {
   it("still work on the right host", () => {
     expect(decide({ host: "www.example.test", pathname: "/", method: "POST" }, FULL)).toEqual(serves(false));
     expect(decide({ host: "app.example.test", pathname: "/app/settings", method: "POST" }, FULL)).toEqual(serves(true));
+    // An assistant's calls reach the MCP server on the workspace host, and are refused on every other one.
+    expect(decide({ host: "app.example.test", pathname: "/api/mcp", method: "POST" }, FULL)).toEqual(serves(true));
+    for (const host of ["www.example.test", "link.example.test", "admin.example.test"]) expect(decide({ host, pathname: "/api/mcp", method: "POST" }, FULL)).toEqual({ kind: "not_found", message: "Not found." });
   });
 });
 
