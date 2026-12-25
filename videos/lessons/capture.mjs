@@ -31,9 +31,11 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 // Floating shortcuts that follow every screen and would sit on top of what is being taught. Each lesson names its own in `hide`; nothing else is hidden.
 await page.addInitScript(() => addEventListener("DOMContentLoaded", () => {
   const style = document.createElement("style");
-  style.textContent = "[data-lesson-hide]{visibility:hidden!important} *{scroll-behavior:auto!important} ::-webkit-scrollbar{display:none}";
+  style.textContent = "[data-lesson-hide],[data-lesson-hide] *{visibility:hidden!important} *{scroll-behavior:auto!important} ::-webkit-scrollbar{display:none}";
   document.head.append(style);
 }));
+// The first lesson opens by itself for a new Owner. Here it has already been closed.
+await page.addInitScript(() => { const read = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith("selestial:welcome-tutorial:") ? "1" : read.call(this, k); }; });
 
 let count = 0, ops = [], last = null, mouse = [720, 620];
 const loc = (target) => (typeof target === "string" ? page.locator(target).first() : typeof target === "function" ? target(page).first() : target);
@@ -45,11 +47,13 @@ const box = async (target) => {
 };
 const cap = {
   page, sleep, loc, box,
+  /** Fills the rest of a form off the clock. The next picture shows it filled: a cut, not a trick of speed. */
+  async fill(list) { for (const [target, value] of list) await loc(target).fill(value); await sleep(250); await cap.shot(0.3, 0.35); },
   /** Waits for the app, off the clock. */
   async ready(target, ms = 350) { if (target) await loc(target).waitFor({ state: "visible", timeout: 45000 }); await sleep(ms); },
   /** A picture of the screen as it is now, held for `hold` seconds of film. */
   async shot(hold = 0, fade = 0.12) {
-    await page.evaluate((words) => { for (const el of document.querySelectorAll("body *")) if (el.childElementCount < 6 && getComputedStyle(el).position === "fixed" && words.some((w) => (el.getAttribute("aria-label") || el.innerText || "").startsWith(w))) el.setAttribute("data-lesson-hide", ""); }, lesson.hide ?? []);
+    await page.evaluate((all) => { const words = all.filter((w) => !w.startsWith("css:")); for (const w of all) if (w.startsWith("css:")) for (const el of document.querySelectorAll(w.slice(4))) el.setAttribute("data-lesson-hide", ""); for (const el of document.querySelectorAll("body *")) if (el.childElementCount < 6 && getComputedStyle(el).position === "fixed" && words.some((w) => (el.getAttribute("aria-label") || el.innerText || "").startsWith(w))) el.setAttribute("data-lesson-hide", ""); }, lesson.hide ?? []);
     const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 93, optimizeForSpeed: true });
     const buf = Buffer.from(data, "base64");
     if (last && last.equals(buf)) { if (hold) ops.push({ op: "wait", s: hold }); return; }

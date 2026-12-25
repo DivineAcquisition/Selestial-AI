@@ -33,3 +33,4 @@
 .gate { display: flex; align-items: center; margin-top: 72px; } .gate .tile { width: 440px; padding: 34px 36px 38px; min-height: 236px; } .gate .tk { color: #17122b; font-size: 34px; font-weight: 680; letter-spacing: -.028em; } .gate .ts { margin-top: 12px; line-height: 1.36; } .gate .arr { width: 78px; text-align: center; font-size: 48px; color: #6838ef; }
 #stars { position: absolute; inset: 0; opacity: 0; } #stars i { position: absolute; background: #fff; } .dot { border-radius: 50%; } .star { clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%); }
 .mark { position: absolute; left: 0; right: 0; top: 74px; text-align: center; } .mark img { height: 50px; }
+.two{display:flex;gap:18px;justify-content:center;margin-top:34px}.two .chip{margin:0;background:#eee8ff;color:#5126c7;font-size:26px;padding:10px 20px}

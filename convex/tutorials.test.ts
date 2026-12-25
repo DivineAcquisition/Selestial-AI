@@ -201,6 +201,13 @@ describe("Setup guides", () => {
 });
 
 describe("Lessons waiting for review", () => {
+  beforeEach(() => {
+    process.env.STAFF_BOOTSTRAP_EMAIL = ADMIN.email;
+  });
+  afterEach(() => {
+    delete process.env.STAFF_BOOTSTRAP_EMAIL;
+  });
+
   it("belong to a guide that exists, never reuse its live version, and start inside the app", () => {
     for (const [id, lesson] of Object.entries(LESSONS_FOR_REVIEW)) {
       const guide = tutorialById(id);
@@ -209,6 +216,17 @@ describe("Lessons waiting for review", () => {
       expect(lesson.media.durationSeconds, id).toBeLessThanOrEqual(600);
       expect(lesson.start.href, id).toMatch(/^\/app/);
     }
+  });
+
+  it("are shown to staff only, and never to an owner", async () => {
+    const t = start();
+    const { admin } = await staffSetup(t);
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const staff = await admin.query(api.tutorials.staffList, {});
+    for (const [id, lesson] of Object.entries(LESSONS_FOR_REVIEW)) expect(staff.find((row) => row.id === id)?.lesson).toMatchObject({ number: lesson.number });
+    expect(staff.find((row) => row.id === "setup-company")?.lesson).toBeNull();
+    const shown = JSON.stringify(await as.query(api.tutorials.published, { companyId }));
+    for (const lesson of Object.values(LESSONS_FOR_REVIEW)) expect(shown).not.toContain(lesson.media.video);
   });
 });
 
