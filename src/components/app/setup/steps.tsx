@@ -7,6 +7,7 @@
 import { useMutation } from "convex/react";
 import { useState } from "react";
 
+import { TeamThreads } from "@/components/art/team-threads";
 import { AgentAvatar, type AgentId } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { Field, messageOf, TextInput } from "@/components/app/form";
@@ -42,7 +43,7 @@ const asOptions = (choices: Choice[]) => choices.map((choice) => ({ value: choic
 export function StepHeading({ eyebrow, title, lead, id }: { eyebrow: string; title: string; lead?: string; id: string }) {
   return (
     <header className="grid gap-1.5">
-      <p className="text-xs font-semibold text-[#6838ef]">{eyebrow}</p>
+      <p className="text-xs font-semibold text-brand-600">{eyebrow}</p>
       <h1 id={id} tabIndex={-1} className="font-display text-2xl font-semibold text-balance text-strong outline-none sm:text-3xl">
         {title}
       </h1>
@@ -99,24 +100,26 @@ export function OutcomeStep({ form, update, access, proposal, onLater }: { form:
   };
   return (
     <>
-      <StepHeading id="step-heading" eyebrow="Step 1 · What you want help with" title="Let’s set up your AI office team." lead="Choose what you want help with first. We’ll use your answers to prepare work you can review." />
+      <StepHeading id="step-heading" eyebrow="Step 1 · What you want help with" title="Who’s on your team?" lead="Choose what you want help with first, and that agent’s line joins your company. We’ll use your answers to prepare work you can review." />
       <RequestBox form={form} update={update} proposal={proposal} />
-      <SelectionCards
-        type="multiple"
-        aria-label="What you want help with"
-        columns={2}
-        value={chosen}
-        onValueChange={(next) => choose(next as OutcomeId[])}
-        options={main.map((row) => {
-          const line = accessLine(row);
-          return {
-            value: row.id,
-            label: OUTCOMES[row.id].title,
-            description: `${row.agentName} · ${OUTCOMES[row.id].promise}${line ? ` ${line}.` : ""}`,
-            icon: <AgentAvatar agent={OUTCOME_AGENT[row.id]} size="sm" />,
-          };
-        })}
-      />
+      <TeamThreads agents={main.map((row) => ({ agent: OUTCOME_AGENT[row.id], on: chosen.includes(row.id) }))} company={form.name.trim() || undefined}>
+        <SelectionCards
+          type="multiple"
+          aria-label="What you want help with"
+          columns={1}
+          value={chosen}
+          onValueChange={(next) => choose(next as OutcomeId[])}
+          options={main.map((row) => {
+            const line = accessLine(row);
+            return {
+              value: row.id,
+              label: OUTCOMES[row.id].title,
+              description: `${row.agentName} · ${OUTCOMES[row.id].promise}${line ? ` ${line}.` : ""}`,
+              icon: <AgentAvatar agent={OUTCOME_AGENT[row.id]} size="sm" />,
+            };
+          })}
+        />
+      </TeamThreads>
       {active.length > 1 ? (
         <fieldset className="grid gap-2">
           <legend className="mb-1 text-base font-semibold text-strong">Which should we prepare first?</legend>
@@ -215,14 +218,14 @@ function RequestBox({ form, update, proposal }: { form: Form; update: (patch: Pa
         <TextInput value={form.firstRequest} onChange={(event) => update({ firstRequest: event.target.value })} maxLength={500} />
       </Field>
       {outcomes.length || details.length || current?.yours.length ? (
-        <section className="grid gap-3 rounded-xl border border-brand-500/30 bg-[#f7f5ff] px-3.5 py-3" aria-label="From what you wrote">
-          <p className="text-xs font-medium text-[#5126c7]" role="status">
+        <section className="grid gap-3 rounded-xl border border-brand-500/30 bg-brand-subtle px-3.5 py-3" aria-label="From what you wrote">
+          <p className="text-xs font-medium text-brand-700" role="status">
             From what you wrote. Confirm what’s right.
           </p>
           {outcomes.length ? (
             <ul className="grid gap-2">
               {outcomes.map((row) => (
-                <li key={row.key} className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-xl border border-border bg-white px-3 py-2.5 text-sm">
+                <li key={row.key} className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-xl border border-border bg-card px-3 py-2.5 text-sm">
                   <AgentAvatar agent={OUTCOME_AGENT[row.id]} size="sm" />
                   <div className="min-w-0 flex-1 basis-52">
                     <p className="font-medium text-strong">
@@ -250,8 +253,8 @@ function RequestBox({ form, update, proposal }: { form: Form; update: (patch: Pa
             <ul className="flex flex-wrap gap-1.5" aria-label="Details to confirm">
               {details.map((row) => (
                 <li key={row.key}>
-                  <button type="button" onClick={() => confirm([], [row])} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-white px-3.5 text-sm text-strong hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-9">
-                    <Plus className="size-3.5 text-[#6838ef]" aria-hidden />
+                  <button type="button" onClick={() => confirm([], [row])} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-card px-3.5 text-sm text-strong hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-9">
+                    <Plus className="size-3.5 text-brand-600" aria-hidden />
                     {row.label}
                   </button>
                 </li>
@@ -331,7 +334,7 @@ export function EssentialsStep({ view, form, update }: { view: View; form: Form;
 function HowYouWork({ form, onFact }: { form: Form; onFact: (key: FactKey, value: Value) => void }) {
   const known = [one(form.facts["scale.cleaners"]), ...many(form.facts["workforce.arrangement"]), ...many(form.facts["tools.current"])].filter(Boolean).length;
   return (
-    <details className="group rounded-2xl border border-border bg-white">
+    <details className="group glass-card rounded-2xl">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
         How you work today <span className="text-xs font-normal text-muted-foreground">{known ? "Added" : "Optional"}</span>
         <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
@@ -477,7 +480,7 @@ function FirstService({ prepared }: { prepared: View["prepared"]["service"] }) {
   const [error, setError] = useState<string | null>(null);
   const cents = Math.round(Number(price.replace(/[$,\s]/g, "")) * 100);
   return (
-    <section className="grid gap-3 rounded-2xl border border-border bg-white p-4" aria-labelledby="first-service">
+    <section className="grid gap-3 glass-card rounded-2xl p-4" aria-labelledby="first-service">
       <div>
         <h2 id="first-service" className="text-base font-semibold text-strong">
           Your first service and its price
@@ -522,7 +525,7 @@ function FirstService({ prepared }: { prepared: View["prepared"]["service"] }) {
 
 function Count({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-xl bg-[#f7f5ff] px-3 py-2">
+    <div className="rounded-xl bg-brand-subtle px-3 py-2">
       <p className="text-lg font-semibold text-strong tabular-nums">{value}</p>
       <p className="text-xs text-muted-foreground">{label}</p>
     </div>
@@ -559,7 +562,7 @@ function ContextQuestions({ view, form, update, records, onLeave, outcome }: { v
       {["pricing", "sales", "booking"].includes(outcome) && path === "later" ? <Why>Customers can ask for a quote until you set prices. Any example prices Selestial prepares are marked as examples and are never published by themselves.</Why> : null}
 
       {outcome === "booking" ? (
-        <details className="group rounded-2xl border border-border bg-white">
+        <details className="group glass-card rounded-2xl">
           <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
             Booking hours and ZIP codes <span className="text-xs font-normal text-muted-foreground">Optional now, needed before publishing</span>
             <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
@@ -571,7 +574,7 @@ function ContextQuestions({ view, form, update, records, onLeave, outcome }: { v
       ) : null}
 
       {outcome === "dispatch" ? (
-        <section className="grid gap-3 rounded-2xl border border-border bg-white p-4" aria-labelledby="dispatch-records">
+        <section className="grid gap-3 glass-card rounded-2xl p-4" aria-labelledby="dispatch-records">
           <h2 id="dispatch-records" className="text-base font-semibold text-strong">
             What Dispatch can see
           </h2>
@@ -604,7 +607,7 @@ function ContextQuestions({ view, form, update, records, onLeave, outcome }: { v
       ) : null}
 
       {outcome === "retention" ? (
-        <section className="grid gap-3 rounded-2xl border border-border bg-white p-4" aria-labelledby="retention-records">
+        <section className="grid gap-3 glass-card rounded-2xl p-4" aria-labelledby="retention-records">
           <h2 id="retention-records" className="text-base font-semibold text-strong">
             What Retention can see
           </h2>
@@ -632,7 +635,7 @@ function ContextQuestions({ view, form, update, records, onLeave, outcome }: { v
       {outcome === "dispatch" || outcome === "retention" ? questionFields : null}
 
       {outcome === "recruiter" && (many(form.answers["hiring.sources"]).includes("email") || records.hiringInbox !== "none") ? (
-        <section className="grid gap-2 rounded-2xl border border-border bg-white p-4" aria-labelledby="hiring-inbox">
+        <section className="grid gap-2 glass-card rounded-2xl p-4" aria-labelledby="hiring-inbox">
           <h2 id="hiring-inbox" className="text-base font-semibold text-strong">
             Your hiring inbox {records.hiringInbox === "connected" ? <Check className="inline size-4 text-success" aria-label="connected" /> : null}
           </h2>
@@ -724,7 +727,7 @@ function OtherOutcome({ outcome, open, rows, form, update }: { outcome: Priority
   const { asked, settled, change } = useAsked(rows);
   const later = rows.filter((row) => row.answeredBy === null && row.question.optional);
   return (
-    <details className="group rounded-2xl border border-border bg-white">
+    <details className="group glass-card rounded-2xl">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
         <AgentAvatar agent={OUTCOME_AGENT[outcomeOf(outcome)]} size="xs" />
         {info.title}

@@ -44,7 +44,7 @@ export function Connections({ priority, secondary, onLeave, open = false }: { pr
   if (!rows.length) return null;
   const cards = live?.live as Record<string, { state: State; detail: string | null; notice: { words?: string } | string | null; lastSuccessAt: number | null }> | undefined;
   return (
-    <details className="group rounded-2xl border border-border bg-white" open={open || undefined}>
+    <details className="group glass-card rounded-2xl" open={open || undefined}>
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
         Connect your tools <span className="text-xs font-normal text-muted-foreground">Optional. Drafts are prepared without them.</span>
         <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />

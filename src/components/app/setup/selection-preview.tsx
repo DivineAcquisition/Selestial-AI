@@ -30,14 +30,14 @@ const COVERAGE: Record<Row["state"], (row: Row) => string> = {
 function PreviewCard({ row, open, onToggle, onEdit, onAside }: { row: Row; open: boolean; onToggle: () => void; onEdit: (step: Row["editStep"]) => void; onAside: (row: Row) => void }) {
   const id = `preview-${row.outcome}`;
   return (
-    <li className={cn("rounded-2xl border", open ? "border-[#6838ef]/35 bg-[#fbfaff]" : "border-border bg-white")}>
+    <li className={cn("rounded-2xl border", open ? "border-brand-500/35 bg-brand-subtle" : "border-border bg-card")}>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle} className="flex w-full items-start gap-3 rounded-2xl px-4 py-3.5 text-left focus-visible:outline-2 focus-visible:outline-brand-500">
         <AgentAvatar agent={OUTCOMES[row.outcome].agent as AgentId} size="sm" />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="font-medium text-strong">{row.title}</span>
-            {row.primary ? <span className="text-2xs font-semibold text-[#5126c7]">First</span> : null}
-            <span className={cn("rounded-full px-2 py-0.5 text-2xs font-medium", row.state === "prepared" ? "bg-[#eee8ff] text-[#5126c7]" : "bg-muted text-muted-foreground")}>{COVERAGE[row.state](row)}</span>
+            {row.primary ? <span className="text-2xs font-semibold text-brand-700">First</span> : null}
+            <span className={cn("rounded-full px-2 py-0.5 text-2xs font-medium", row.state === "prepared" ? "bg-state-selected text-brand-700" : "bg-muted text-muted-foreground")}>{COVERAGE[row.state](row)}</span>
           </span>
           <span className="mt-0.5 block text-sm text-muted-foreground">{row.makes}</span>
         </span>
@@ -47,10 +47,10 @@ function PreviewCard({ row, open, onToggle, onEdit, onAside }: { row: Row; open:
         <div id={id} className="grid gap-3 px-4 pb-4">
           {row.sections.length ? (
             <>
-              <p className="text-xs font-semibold text-[#5126c7]">Preview from your details</p>
+              <p className="text-xs font-semibold text-brand-700">Preview from your details</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 {row.sections.map((section) => (
-                  <div key={section.heading} className={cn("rounded-xl border border-border bg-white px-3.5 py-3", section.heading === "Draft message" && "sm:col-span-2")}>
+                  <div key={section.heading} className={cn("rounded-xl border border-border bg-card px-3.5 py-3", section.heading === "Draft message" && "sm:col-span-2")}>
                     <h4 className="text-xs font-semibold text-muted-foreground">{section.heading}</h4>
                     <ul className="mt-1.5 grid gap-1 text-sm break-words text-strong">
                       {section.lines.map((line) => (
@@ -63,9 +63,9 @@ function PreviewCard({ row, open, onToggle, onEdit, onAside }: { row: Row; open:
             </>
           ) : null}
           {row.decisions.length ? (
-            <div className="rounded-xl bg-amber-50 px-3.5 py-3 text-sm">
+            <div className="rounded-xl bg-warning/10 px-3.5 py-3 text-sm">
               <p className="font-medium text-strong">{row.decisions.length === 1 ? "1 decision still open" : `${row.decisions.length} decisions still open`}</p>
-              <ul className="mt-1 grid list-disc gap-0.5 pl-4 text-[#5c5470]">
+              <ul className="mt-1 grid list-disc gap-0.5 pl-4 text-muted-foreground">
                 {row.decisions.map((item) => (
                   <li key={item}>{item}</li>
                 ))}

@@ -1,3 +1,4 @@
+import { nightEvents } from "@/components/art/night";
 import Link from "next/link";
 
 import { AgentCard } from "@/components/app/billing/agent-card";
@@ -32,6 +33,8 @@ export type OverviewData = {
   team?: TeamDepartment[];
   activity?: Described[];
   week?: Measure[];
+  /** What the agents did overnight, in the morning only (convex/overview.ts night). */
+  night?: Described[];
 };
 
 /** Two rows of two in the leading column; the rest are one link away on Approvals. */
@@ -144,7 +147,7 @@ export function OverviewView({
   const measured = (week ?? []).filter((measure) => measure.state === "measured");
   return (
     <div className="grid gap-6">
-      <HomeHeader firstName={data.firstName} now={now} timezone={timezone} connected={connected} decisions={decisions?.length} />
+      <HomeHeader firstName={data.firstName} now={now} timezone={timezone} connected={connected} decisions={decisions?.length} night={nightEvents(data.night, included)} onOpen={onOpen} />
 
       {/* Problems affecting the company's work come before everything else. */}
       {attention}

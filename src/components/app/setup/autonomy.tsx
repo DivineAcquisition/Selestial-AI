@@ -28,17 +28,17 @@ export function Autonomy({ outcomes }: { outcomes: { id: OutcomeId; agent: strin
   const permissions = useQuery(api.permissions.list, { companyId });
   const rows = outcomes.flatMap((row) => REGISTRY[row.id].permissions.map((key) => ({ ...row, action: permissions?.actions.find((item) => item.key === key) as Action | undefined })));
   return (
-    <section className="grid gap-3 rounded-2xl border border-border bg-white p-4" aria-labelledby="control-heading">
+    <section className="grid gap-3 glass-card rounded-2xl p-4" aria-labelledby="control-heading">
       <div>
         <h2 id="control-heading" className="flex items-center gap-2 text-sm font-semibold text-strong">
-          <ShieldCheck className="size-4 text-[#6838ef]" aria-hidden />
+          <ShieldCheck className="size-4 text-brand-600" aria-hidden />
           You decide what your agents may do
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">Setup only prepares private drafts. It publishes, sends and spends nothing, and changes none of the settings below.</p>
       </div>
       <dl className="grid gap-2 text-sm sm:grid-cols-3">
         {CHOICES.map((choice) => (
-          <div key={choice.name} className="rounded-xl bg-[#f7f5ff] px-3 py-2.5">
+          <div key={choice.name} className="rounded-xl bg-brand-subtle px-3 py-2.5">
             <dt className="font-medium text-strong">{choice.name}</dt>
             <dd className="mt-0.5 text-xs text-muted-foreground">{choice.example}</dd>
           </div>

@@ -83,6 +83,8 @@ export function OverviewScreen() {
   const team = useQuery(api.overview.team, { companyId });
   const activity = useQuery(api.details.activity, now ? { companyId, asOf: now, limit: 12 } : "skip");
   const week = useQuery(api.overview.week, at);
+  // To the half hour: last night does not change by the minute.
+  const night = useQuery(api.overview.night, now ? { companyId, asOf: Math.floor(now / 1_800_000) * 1_800_000 } : "skip");
   const scope = useQuery(api.billing.planScope, { companyId });
   const entitlements = useEntitlements();
   const recruiterOnly = scope?.recruiterOnly === true;
@@ -112,7 +114,7 @@ export function OverviewScreen() {
           <AgentsWorking />
         </Suspense>
       }
-      data={{ firstName: user?.firstName ?? null, now, timezone, today, decisions, schedule, team: team?.departments, activity, week: week?.measures }}
+      data={{ firstName: user?.firstName ?? null, now, timezone, today, decisions, schedule, team: team?.departments, activity, week: week?.measures, night: night?.events }}
       view={view}
       onView={setView}
       onOpen={open}

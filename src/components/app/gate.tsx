@@ -386,8 +386,8 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
     return (
       <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers }}>
         <UnhandledFailures />
-        {/* The setup flow is part of the operator app: the same type and edge tokens (globals.css). */}
-        <div data-app-text className="contents">
+        {/* Setup is part of the operator app: the same type, edges and Violet Glass, full screen without the sidebar. */}
+        <div data-app-text data-operator className="contents">
           {banner ? <div className="sticky top-0 z-header">{banner}</div> : null}
           <TutorialHost welcome>{children}</TutorialHost>
         </div>

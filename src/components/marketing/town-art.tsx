@@ -6,7 +6,6 @@
 import { useId, type ReactNode } from "react";
 
 import { agentPortrait } from "@/components/app/agent";
-import { DEPARTMENT_VIEWS } from "@/lib/marketing/catalog";
 import { cn } from "@/lib/utils";
 
 const C = {
@@ -468,71 +467,6 @@ export function TableTalkArt({ className }: { className?: string }) {
       <path d="M20 274h380" stroke={C.soft} strokeWidth="6" strokeLinecap="round" />
       <Spark x={376} y={38} s={20} fill={C.roof} />
       <Spark x={28} y={52} s={14} fill={C.mid} />
-    </Scene>
-  );
-}
-
-/**
- * The agents page: a house with its front off, one floor per department and one room per agent. Read from the billing
- * catalog's own departments, so an agent added there moves in here.
- */
-export function TeamHouse({ className }: { className?: string }) {
-  const id = useId().replace(/:/g, "");
-  const left = 40;
-  const width = 480;
-  const floor = 112;
-  const top = 118;
-  const base = top + DEPARTMENT_VIEWS.length * floor;
-  return (
-    <Scene viewBox={`0 0 560 ${base + 26}`} className={className} visible>
-      <rect x="404" y="34" width="30" height="66" fill={C.mid} />
-      <path d="M419 24c-9-12 9-18 0-31" fill="none" stroke={C.soft} strokeWidth="6" strokeLinecap="round" className="evening-smoke" />
-      <path d={`M${left - 28} ${top}L280 10l268 ${top - 10}Z`} fill={C.brand} />
-      <circle cx="280" cy="74" r="20" fill="#fff" />
-      <Spark x={267} y={61} s={26} fill={C.brand} />
-      <rect x={left} y={top} width={width} height={base - top} fill={C.wall} stroke={C.soft} strokeWidth="3" />
-      {DEPARTMENT_VIEWS.map((department, row) => {
-        const y = top + row * floor;
-        // The ground floor keeps a place for the front door.
-        const last = row === DEPARTMENT_VIEWS.length - 1;
-        const room = (last ? width - 150 : width) / department.agents.length;
-        return (
-          <g key={department.id}>
-            <rect x={left} y={y} width={width} height={floor} fill={row % 2 ? "#f8f5ff" : C.mist} />
-            {department.agents.map((agent, index) => {
-              const cx = left + room * index + room / 2;
-              const clip = `${id}-${agent.id}`;
-              return (
-                <g key={agent.id}>
-                  {index > 0 ? <path d={`M${left + room * index} ${y}v${floor}`} stroke={C.soft} strokeWidth="3" /> : null}
-                  <path d={`M${cx} ${y}v10`} stroke={C.mid} strokeWidth="2" />
-                  <path d={`M${cx - 11} ${y + 18}c2-11 20-11 22 0Z`} fill={C.roof} />
-                  <clipPath id={clip}>
-                    <circle cx={cx} cy={y + 53} r="27" />
-                  </clipPath>
-                  <circle cx={cx} cy={y + 53} r="31" fill="#fff" />
-                  <image href={agentPortrait(agent.id)} x={cx - 27} y={y + 26} width="54" height="54" clipPath={`url(#${clip})`} />
-                  <text x={cx} y={y + 101} textAnchor="middle" fontSize="13.5" fontWeight="600" fill={C.plum}>
-                    {agent.name}
-                  </text>
-                </g>
-              );
-            })}
-            {last ? (
-              <g>
-                <path d={`M${left + width - 150} ${y}v${floor}`} stroke={C.soft} strokeWidth="3" />
-                <rect x={left + width - 104} y={y + 28} width="54" height={floor - 28} rx="3" fill={C.brand} />
-                <rect x={left + width - 94} y={y + 38} width="34" height="26" rx="2" fill={C.pale} />
-                <circle cx={left + width - 59} cy={y + 76} r="3" fill="#fff" />
-              </g>
-            ) : null}
-            <path d={`M${left} ${y}h${width}`} stroke={C.soft} strokeWidth="5" />
-          </g>
-        );
-      })}
-      <Tree x={16} y={base + 2} s={1.05} />
-      <Tree x={546} y={base + 2} s={0.85} tone="#dcd1fe" />
-      <path d={`M-20 ${base + 3}h600`} stroke={C.soft} strokeWidth="7" strokeLinecap="round" />
     </Scene>
   );
 }

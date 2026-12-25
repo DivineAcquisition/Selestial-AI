@@ -37,7 +37,7 @@ export function ClassicContinuation() {
   if (setup.checklistDismissed) {
     return (
       <p className="text-xs text-muted-foreground">
-        <button type="button" className="font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500" onClick={() => quietly(reopen({ companyId }), "setup.checklist.reopen")}>
+        <button type="button" className="font-medium text-brand-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500" onClick={() => quietly(reopen({ companyId }), "setup.checklist.reopen")}>
           Show setup progress
         </button>
       </p>
@@ -63,13 +63,13 @@ export function ClassicContinuation() {
     .map((row) => ({ words: `${OUTCOMES[row.outcome].title}: ${row.action!.label}`, href: row.action!.href }));
   const others = [...outcomeItems, ...(list?.items ?? [])].filter((item, index, all) => item.href !== next?.href && all.findIndex((other) => other.words === item.words) === index).slice(0, 4);
   return (
-    <section className="grid gap-3 rounded-2xl border border-[#6838ef]/25 bg-white p-4 sm:p-5" aria-labelledby="setup-continue">
+    <section className="grid gap-3 glass-card rounded-2xl border-brand-500/35 p-4 sm:p-5" aria-labelledby="setup-continue">
       <div className="flex items-start gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#eee8ff] text-[#6838ef]" aria-hidden>
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-state-selected text-brand-600" aria-hidden>
           <Sparkles className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium text-[#5126c7]">{outcome ? outcome.title : "Your setup"}</p>
+          <p className="text-xs font-medium text-brand-700">{outcome ? outcome.title : "Your setup"}</p>
           <h2 id="setup-continue" className="font-display text-lg font-semibold text-strong">
             {started ? started.headline : setup.priority ? "Your workspace isn't built yet" : "Finish setting up"}
           </h2>
@@ -83,7 +83,7 @@ export function ClassicContinuation() {
       </div>
 
       {lead ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#f7f5ff] px-3 py-2.5 text-sm">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-brand-subtle px-3 py-2.5 text-sm">
           {lead.agent ? <AgentAvatar agent={lead.agent as AgentId} size="xs" /> : null}
           <span className="min-w-0 flex-1 font-medium text-strong">{lead.outputs[0]?.label ?? lead.title}</span>
           <StateBadge state={lead.state} />
@@ -91,7 +91,7 @@ export function ClassicContinuation() {
       ) : null}
       {started && started.counts.preparing ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <LoaderCircle className="size-4 animate-spin text-[#6838ef] motion-reduce:animate-none" aria-hidden />
+          <LoaderCircle className="size-4 animate-spin text-brand-600 motion-reduce:animate-none" aria-hidden />
           {started.counts.preparing === 1 ? "1 item is" : `${started.counts.preparing} items are`} still being prepared. You&apos;ll be notified when it&apos;s ready.
         </p>
       ) : null}

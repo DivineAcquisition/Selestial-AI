@@ -18,7 +18,7 @@ import type { Overview } from "./status-parts";
 /** The answers moved on after the last build. What was edited or published stays; the rest can be brought up to date. */
 export function UpdateNotice({ outdated, busy, disabled, onUpdate, onReview }: { outdated: boolean; busy: boolean; disabled: boolean; onUpdate: () => void; onReview: () => void }) {
   return (
-    <section className="flex flex-wrap items-center gap-3 rounded-xl border border-[#6838ef]/30 bg-[#f7f5ff] px-4 py-3 text-sm" aria-label="Your answers changed">
+    <section className="flex flex-wrap items-center gap-3 rounded-xl border border-brand-500/30 bg-brand-subtle px-4 py-3 text-sm" aria-label="Your answers changed">
       <p className="min-w-0 flex-1 basis-60 text-strong">
         {outdated ? "Your answers changed after these were made. Updating refreshes only the drafts you haven’t edited; anything you changed or published stays as it is." : "Something you chose hasn’t been started yet. Add it without touching what’s already here."}
       </p>

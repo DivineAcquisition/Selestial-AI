@@ -20,8 +20,8 @@ describe("Setup: what you want help with", () => {
   it("leads with the new heading, and offers all eight outcomes on Operate", () => {
     const page = renderToStaticMarkup(<OutcomeStep form={empty as never} update={() => undefined} access={accessOn("operate")} proposal={null} onLater={() => undefined} />);
     if (process.env.VISUAL_OUT) writeFileSync(`${process.env.VISUAL_OUT}/setup-outcome.html`, page);
-    expect(page).toContain("Let’s set up your AI office team.");
-    expect(page).toContain("Choose what you want help with first. We’ll use your answers to prepare work you can review.");
+    expect(page).toContain("Who’s on your team?");
+    expect(page).toContain("Choose what you want help with first, and that agent’s line joins your company. We’ll use your answers to prepare work you can review.");
     for (const title of ["Answer leads and prepare quotes", "Hire cleaners", "Keep jobs covered", "Bring customers back", "Plan a campaign", "Find commercial clients", "Handle customer requests", "Check completed cleans"]) expect(page, title).toContain(title);
     expect(page).not.toContain("Not on a plan you can choose today");
   });

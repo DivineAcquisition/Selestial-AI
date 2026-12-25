@@ -53,9 +53,9 @@ export function ReturnToSetup() {
   const kind = setupDestination(pathname);
   const step = view.setup.handoff?.step ?? view.setup.step;
   return (
-    <div className="border-b border-brand-500/20 bg-[#eee8ff]" role="region" aria-label="Setup in progress">
+    <div className="border-b border-brand-500/20 bg-state-selected" role="region" aria-label="Setup in progress">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-2 text-sm sm:px-6">
-        <p className="min-w-0 flex-1 text-[#211a35]">
+        <p className="min-w-0 flex-1 text-strong">
           <span className="font-medium">Your setup is saved.</span> {kind ? `You’re ${WORDS[kind]}. ` : ""}Come back whenever you&apos;re ready{result && FAILED.has(result) ? ": the connection didn't finish, and you can continue setup without it." : "."}
         </p>
         <Button
@@ -75,9 +75,9 @@ export function ReturnToSetup() {
 /** On a page Recruiter's guided setup links to (billing, help, Gmail, a draft): the way back, with nothing lost. */
 export function ReturnToRecruiterSetup() {
   return (
-    <div className="border-b border-brand-500/20 bg-[#eee8ff]" role="region" aria-label="Recruiter setup in progress">
+    <div className="border-b border-brand-500/20 bg-state-selected" role="region" aria-label="Recruiter setup in progress">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-2 text-sm sm:px-6">
-        <p className="min-w-0 flex-1 text-[#211a35]">
+        <p className="min-w-0 flex-1 text-strong">
           <span className="font-medium">Your Recruiter setup is saved.</span> Come back to finish whenever you&apos;re ready.
         </p>
         <Button variant="primary" size="sm" render={<Link href="/app/recruiter-start" />}>

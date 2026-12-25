@@ -32,7 +32,7 @@ const NOT_ELIGIBLE: Record<Extract<FoundingStep, { kind: "not_eligible" }>["reas
 };
 
 function Card({ tone = "plain", title, children }: { tone?: "plain" | "good" | "wait" | "warn"; title: string; children: React.ReactNode }) {
-  const ring = tone === "good" ? "border-success/40 bg-success/5" : tone === "wait" ? "border-[#6838ef]/30 bg-[#f3efff]0/5" : tone === "warn" ? "border-warning/50 bg-warning/10" : "border-border bg-card";
+  const ring = tone === "good" ? "border-success/40 bg-success/5" : tone === "wait" ? "border-brand-500/30 bg-brand-subtle" : tone === "warn" ? "border-warning/50 bg-warning/10" : "border-border bg-card";
   return (
     <section role="status" className={`rounded-2xl border p-6 ${ring}`}>
       <h2 className="font-heading text-xl tracking-tight text-strong">{title}</h2>
@@ -48,7 +48,7 @@ function Answers({ companyId }: { companyId: Id<"companies"> }) {
   const select = "h-11 w-full rounded-lg border border-field bg-background px-3 text-[15px] text-strong";
   return (
     <form
-      className="grid gap-4 rounded-2xl border border-border bg-card p-6"
+      className="grid gap-4 glass-card rounded-2xl p-6"
       onSubmit={(event) => {
         event.preventDefault();
         void run(() => save({ companyId, ...values }));
@@ -125,10 +125,10 @@ export function FoundingClaim() {
   const setupRequired = setup?.required === true;
 
   return (
-    <div className={setupRequired ? "min-h-screen bg-[#fbfaff]" : undefined}>
+    <div className={setupRequired ? "glass-canvas [--glass-left:0px] min-h-screen" : undefined}>
       {/* During setup this page is full screen, so it carries its own header; in the workspace the shell has one. */}
       {setupRequired ? (
-        <header className="border-b border-border bg-background px-5 py-4 sm:px-8">
+        <header className="glass-bar border-b px-5 py-4 sm:px-8">
           <div className="mx-auto flex max-w-3xl items-center justify-between">
             <Logo />
             <span className="text-xs font-semibold text-brand-300">Founding Access</span>

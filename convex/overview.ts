@@ -13,6 +13,7 @@ import { companyQuery, type MemberAccess } from "./lib/builders";
 import { agentVerdict } from "./lib/billing/access";
 import { AGENT_PROFILES, departmentOf, DEPARTMENTS } from "./lib/departments";
 import { staffing } from "./lib/dispatch/crew";
+import { describeEvents, type Described } from "./lib/eventWords";
 import { coverRun, type RunStep } from "./lib/dispatch/run";
 import { dispatchSettings } from "./lib/dispatch/settings";
 import { coverKey, jobApprovals } from "./lib/dispatch/workflow";
@@ -20,7 +21,7 @@ import { maySee, qualityTaskHidden } from "./lib/quality/cases";
 import { liveTaskByKey } from "./lib/taskState";
 import { isManager } from "./lib/roles";
 import { AGENTS, type Agent } from "./lib/statuses";
-import { addLocalDays, clock, startOfLocalDay, when } from "./lib/time";
+import { addLocalDays, atLocalMinute, clock, startOfLocalDay, when } from "./lib/time";
 import { localParts } from "./lib/availability";
 import { memberMayUse } from "./lib/areas";
 import { holds } from "./lib/finance/authority";
@@ -762,6 +763,50 @@ export const agents = companyQuery({
       });
     }
     return { timezone: ctx.company.timezone, canPause: ctx.role === "owner", agents: out };
+  },
+});
+
+/** The night Home's morning header looks back on: from 6 PM the evening before, and never past 7 AM. */
+const NIGHT_FROM = 18 * 60;
+const NIGHT_TO = 7 * 60;
+/** Home shows it from 4 AM until noon, when the night is still news. */
+const MORNING = { from: 4 * 60, to: 12 * 60 };
+/** One line for each agent, and room for four of them on the arc. */
+const NIGHT_LINES = 4;
+const NIGHT_READ = 200;
+
+/**
+ * What the agents did while the office was closed, for Home's header in the morning: each agent's latest event of the
+ * night, oldest first. Only events the record has words for; an event a person, the system or an integration made is
+ * not an agent's work. Null outside the morning, and null when no agent did anything, so a quiet night is never
+ * dressed up as a busy one.
+ */
+export const night = companyQuery({
+  args: { asOf: v.number() },
+  handler: async (ctx, args): Promise<{ from: number; to: number; events: Described[] } | null> => {
+    const tz = ctx.company.timezone;
+    const { minute } = localParts(args.asOf, tz);
+    if (minute < MORNING.from || minute >= MORNING.to) return null;
+    const today = startOfLocalDay(args.asOf, tz);
+    const from = atLocalMinute(addLocalDays(today, -1, tz), NIGHT_FROM, tz);
+    const to = atLocalMinute(today, NIGHT_TO, tz);
+    const rows = await ctx.db
+      .query("events")
+      .withIndex("by_company_at", (q) => q.eq("companyId", ctx.companyId).gte("at", from).lt("at", Math.min(to, args.asOf)))
+      .order("desc")
+      .take(NIGHT_READ);
+    const events: Described[] = [];
+    // Described a few at a time, so a busy night reads the records behind four lines and not two hundred.
+    const seen = new Set<string>();
+    for (const row of rows) {
+      if (events.length === NIGHT_LINES) break;
+      if (row.actor.kind !== "agent" || seen.has(row.actor.agent)) continue;
+      const [event] = await describeEvents(ctx, ctx.company, [row], args.asOf);
+      if (!event?.described) continue;
+      seen.add(row.actor.agent);
+      events.push(event);
+    }
+    return events.length ? { from, to, events: events.reverse() } : null;
   },
 });
 

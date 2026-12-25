@@ -53,7 +53,7 @@ describe("a company that never went through setup", () => {
     await sound(page, "the review");
     await shot(page, "31-existing-review");
     await page.getByRole("button", { name: "Review my setup" }).click();
-    await page.getByRole("heading", { name: "Let’s set up your AI office team." }).waitFor();
+    await page.getByRole("heading", { name: "Who’s on your team?" }).waitFor();
     expect(await everything()).toEqual(before);
     // They were working before: setup is a visit, not a gate.
     await page.goto("/app/clients");

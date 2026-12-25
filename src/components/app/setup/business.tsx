@@ -72,7 +72,7 @@ function OutputCard({ card, canEdit }: { card: Card; canEdit: boolean }) {
   const status = STATUS[card.status];
   const next = nextAction(card);
   return (
-    <article className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5" aria-labelledby={`card-${card.kind}`}>
+    <article className="grid gap-3 glass-card rounded-2xl p-4 sm:p-5" aria-labelledby={`card-${card.kind}`}>
       <header className="flex flex-wrap items-start gap-2">
         <div className="min-w-0 flex-1">
           <h2 id={`card-${card.kind}`} className="text-base font-semibold text-strong">

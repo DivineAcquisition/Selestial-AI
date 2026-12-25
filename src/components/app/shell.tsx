@@ -58,7 +58,7 @@ export function AppShell({
   useLayoutVariable("--app-chrome-height", chrome);
   return (
     // data-app-text scopes the operator type, colour and edge tokens (globals.css, "The operator application").
-    // data-operator scopes Violet Glass (violet-glass.css): the shell has it, setup and every page outside the shell do not.
+    // data-operator scopes Violet Glass (violet-glass.css): the shell has it, and so does full-screen setup (gate.tsx).
     // data-sidebar narrows --app-sidebar-width for everything placed beside the sidebar, not only the sidebar itself.
     <div data-app-text data-operator data-sidebar={folding?.collapsed ? "collapsed" : "open"} className="glass-canvas flex min-h-dvh">
       <aside id={sidebarId} data-rec="sidebar" aria-label="Navigation" className="sticky top-0 hidden h-dvh w-(--app-sidebar-width) glass-nav shrink-0 overflow-hidden border-r transition-[width] duration-(--duration-normal) ease-standard motion-reduce:transition-none lg:block">

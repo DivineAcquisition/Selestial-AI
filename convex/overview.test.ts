@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addMember, company, dispatchCleaner, dispatchJob, dispatchPlace, HOUR, JOB_START, NOW, refusal, start } from "../tests/harness";
 import { api } from "./_generated/api";
 import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
+import { atLocalMinute, startOfLocalDay } from "./lib/time";
 
 // NOW is Monday morning in Chicago; the seeded visit is Tuesday at 10:00 AM, so it is "tomorrow".
 const TUESDAY_MORNING = JOB_START - 2 * HOUR;
@@ -210,5 +211,35 @@ describe("the Overview", () => {
     const feed = await other.as.query(api.details.activity, { companyId: B, asOf: NOW });
     expect(feed.map((row) => row.text).sort()).toEqual(["accepted the Terms of Service", "created the company"]);
     expect((await as.query(api.details.activity, { ...s.at(), limit: 3 })).length).toBe(3);
+  });
+
+  it("tells the morning what the agents did overnight, one line each, and stays quiet otherwise", async () => {
+    const s = await setup();
+    const { t, as, companyId } = s;
+    // The setup's own events happened during the night too; only the ones recorded below are wanted here.
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("events").collect()) await ctx.db.delete(row._id);
+    });
+    const sevenAm = atLocalMinute(startOfLocalDay(NOW, "America/Chicago"), 7 * 60, "America/Chicago");
+    const morning = { companyId, asOf: sevenAm + HOUR };
+    expect(await as.query(api.overview.night, morning)).toBeNull();
+    const record = (agent: "dispatch" | "sales", hoursBefore: number, type = "task.needs_decision") =>
+      t.run(async (ctx) => {
+        const task = (await ctx.db.query("tasks").collect()).find((row) => row.companyId === companyId)!;
+        await ctx.db.insert("events", { companyId, type, actor: { kind: "agent", agent }, at: sevenAm - hoursBefore * HOUR, subject: { table: "tasks", id: task._id }, subjectId: task._id });
+      });
+    await record("sales", 14); // 5 PM: before the night began.
+    await record("dispatch", 9);
+    await record("dispatch", 3);
+    await record("sales", 5);
+    await record("sales", 1, "task.no_words_for_this"); // The latest, but the record has no words for it.
+    const night = (await as.query(api.overview.night, morning))!;
+    expect(night.events.map((row) => [row.actor.agent, (sevenAm - row.at) / HOUR])).toEqual([["sales", 5], ["dispatch", 3]]);
+    // By noon the night is old news, and an event nobody has words for is never shown.
+    expect(await as.query(api.overview.night, { companyId, asOf: sevenAm + 5 * HOUR })).toBeNull();
+    // Another company's night is its own.
+    const other = await company(t, "owner-b", "Beta Cleaning");
+    expect(await other.as.query(api.overview.night, { companyId: other.companyId, asOf: sevenAm + HOUR })).toBeNull();
+    expect(await refusal(other.as.query(api.overview.night, morning))).toBe(NOT_FOUND);
   });
 });

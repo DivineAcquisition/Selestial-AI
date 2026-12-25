@@ -4,7 +4,7 @@
  *
  *   1. Hero: what can I hand off? (the Oak Street call-out, one evening on one street)
  *   2. Walkthrough: how does it happen? (the one interactive stage, opening on the same visit)
- *      Then what customers, cleaners and applicants see: the same work on their phones, as stills of real screens.
+ *      Then one client text going to the three agents that do its parts, and what customers, cleaners and applicants see: the same work on their phones, as stills of real screens.
  *   3. Owner control: what still needs me? (one choice the visitor makes)
  *   4. The team: what else can I delegate?
  *   5. Results and setup: can I see what happened, and keep my tools?
@@ -18,6 +18,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { OneText } from "@/components/art/marketing";
 import { Star } from "@/components/app/billing/paywall-art";
 import { IntegrationMark } from "@/components/app/integration-mark";
 import { ArrowRight } from "@/components/icons";
@@ -34,7 +35,7 @@ import { PricingExperience } from "@/components/pricing/pricing";
 import { Button } from "@/components/ui/button";
 import { INTEGRATIONS as CATALOG } from "@/lib/app/integrations";
 import { BONUS_AGENTS, agentDisplayName, planLine } from "@/lib/marketing/catalog";
-import { CONTROL, COORDINATION, DEMO, FAQ, FINAL_CTA, HERO, INTEGRATIONS, PLATFORM, PRICING, SETUP, TEAM, WEEKLY } from "@/lib/marketing/content";
+import { CONTROL, COORDINATION, DEMO, FAQ, FINAL_CTA, HERO, INTEGRATIONS, ONE_TEXT, PLATFORM, PRICING, SETUP, TEAM, WEEKLY } from "@/lib/marketing/content";
 import { homeChapter, homeGutter, homeHeroTitle, homeLead, homeShell, homeTitle } from "@/lib/marketing/ui";
 import { SEEN, WHY } from "@/lib/marketing/screens";
 import type { PricingView } from "@/lib/pricing/view";
@@ -205,6 +206,11 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
       >
         <LegacyAnchor id="problem" />
         <ScenarioDemo />
+      </Chapter>
+
+      {/* 2a. How does the team share one message? */}
+      <Chapter id={ONE_TEXT.id} title={ONE_TEXT.headline} lead={<p>{ONE_TEXT.lead}</p>}>
+        <OneText />
       </Chapter>
 
       {/* 2b. What do my customers and cleaners see? The same work, on their phones. */}

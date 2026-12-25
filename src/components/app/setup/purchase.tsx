@@ -31,9 +31,9 @@ export function PurchaseStatus({ purchase, checking, exhausted, problem, busy, o
   const failed = purchase.state === "failed";
   const Icon = failed ? CircleAlertIcon : purchase.state === "resume" ? CheckCircle2 : waiting && !exhausted ? LoaderCircle : CircleAlertIcon;
   return (
-    <section ref={box} className={cn("scroll-my-28 grid gap-3 rounded-2xl border px-4 py-3.5 text-sm", failed ? "border-destructive/30 bg-destructive/5" : "border-[#6838ef]/30 bg-[#f7f5ff]")} aria-label={`Your ${purchase.planName} plan`} data-purchase={purchase.state}>
+    <section ref={box} className={cn("scroll-my-28 grid gap-3 rounded-2xl border px-4 py-3.5 text-sm", failed ? "border-destructive/30 bg-destructive/5" : "border-brand-500/30 bg-brand-subtle")} aria-label={`Your ${purchase.planName} plan`} data-purchase={purchase.state}>
       <div className="flex items-start gap-2.5">
-        <Icon className={cn("mt-0.5 size-4 shrink-0", failed ? "text-destructive-foreground" : "text-[#5126c7]", waiting && !exhausted && "animate-spin motion-reduce:animate-none")} aria-hidden />
+        <Icon className={cn("mt-0.5 size-4 shrink-0", failed ? "text-destructive-foreground" : "text-brand-700", waiting && !exhausted && "animate-spin motion-reduce:animate-none")} aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="font-medium text-strong" role="status" aria-live="polite">
             {purchase.words}

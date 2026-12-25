@@ -108,8 +108,8 @@ export function WebsitePanel({ facts, current, onUse, onStarted }: { facts: Fact
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-brand-500/40 bg-[#eee8ff]/50 px-4 py-3 text-left text-sm hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-[#6838ef]" aria-hidden>
+      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-brand-500/40 bg-state-selected/50 px-4 py-3 text-left text-sm hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-card text-brand-600" aria-hidden>
           <Globe className="size-4" />
         </span>
         <span className="min-w-0">
@@ -121,9 +121,9 @@ export function WebsitePanel({ facts, current, onUse, onStarted }: { facts: Fact
   }
 
   return (
-    <section className="grid gap-3 rounded-2xl border border-brand-500/25 bg-[#eee8ff]/40 p-4" aria-labelledby="website-heading">
+    <section className="grid gap-3 rounded-2xl border border-brand-500/25 bg-state-selected/40 p-4" aria-labelledby="website-heading">
       <h2 id="website-heading" className="flex items-center gap-2 text-sm font-semibold text-strong">
-        <Globe className="size-4 text-[#6838ef]" aria-hidden />
+        <Globe className="size-4 text-brand-600" aria-hidden />
         Fill in from your website
       </h2>
       <form
@@ -145,9 +145,9 @@ export function WebsitePanel({ facts, current, onUse, onStarted }: { facts: Fact
         <div className="grid gap-1 text-sm" aria-live="polite">
           {running ? (
             <p className="flex flex-wrap items-center gap-2 text-strong">
-              <LoaderCircle className="size-4 animate-spin text-[#6838ef] motion-reduce:animate-none" aria-hidden />
+              <LoaderCircle className="size-4 animate-spin text-brand-600 motion-reduce:animate-none" aria-hidden />
               Reading {read.host}: {read.pages.filter((page) => page.ok).length} {read.pages.filter((page) => page.ok).length === 1 ? "page" : "pages"} so far.
-              <button type="button" className="text-xs font-medium text-[#5126c7] underline-offset-4 hover:underline" onClick={() => void stop({ companyId, readId: read.readId }).catch((caught: unknown) => setError(messageOf(caught)))}>
+              <button type="button" className="text-xs font-medium text-brand-700 underline-offset-4 hover:underline" onClick={() => void stop({ companyId, readId: read.readId }).catch((caught: unknown) => setError(messageOf(caught)))}>
                 Stop
               </button>
             </p>
@@ -179,7 +179,7 @@ export function WebsitePanel({ facts, current, onUse, onStarted }: { facts: Fact
             {suggestions.map((row) => {
               const on = used(row.key, row.value);
               return (
-                <li key={row.key} className="grid gap-1 rounded-xl border border-border bg-white px-3 py-2.5 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <li key={row.key} className="grid gap-1 rounded-xl border border-border bg-card px-3 py-2.5 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                   <div className="min-w-0">
                     <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       {row.label}
@@ -209,7 +209,7 @@ export function WebsitePanel({ facts, current, onUse, onStarted }: { facts: Fact
       ) : null}
 
       {read?.status === "ready" && (notFound.length || read.services.some((service) => service.advertised)) ? (
-        <div className="grid gap-1 rounded-xl bg-white/70 px-3 py-2.5 text-xs text-muted-foreground">
+        <div className="grid gap-1 rounded-xl bg-card px-3 py-2.5 text-xs text-muted-foreground">
           <p className="font-medium text-strong">Still uncertain</p>
           {notFound.length ? <p>Not found on your site: {notFound.map((row) => row.label.toLowerCase()).join(", ")}. Add them yourself if you want them used.</p> : null}
           {read.services

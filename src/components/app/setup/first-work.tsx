@@ -105,7 +105,7 @@ export function FirstWork() {
 
 function Count({ icon: Icon, value, words }: { icon: typeof Send; value: number; words: string }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3">
+    <div className="flex items-center gap-3 glass-card rounded-2xl px-4 py-3">
       <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
       <p className="min-w-0 text-sm text-muted-foreground">
         <span className="block text-xl font-semibold text-strong tabular-nums">{value}</span>

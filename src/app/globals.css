@@ -6,6 +6,7 @@
 @import "./violet-glass.css";
 @import "./violet-glass-site.css";
 @import "./evening.css";
+@import "./threads.css";
 @plugin "@tailwindcss/typography";
 
 /*
@@ -2020,7 +2021,7 @@ html[data-motion="reduced"] {
  *
  * The dark theme is tuned separately below. Brand colours are unchanged in both.
  *
- * These values are what setup draws with. Inside the signed-in shell (data-operator) Violet Glass (violet-glass.css)
+ * Inside the signed-in shell and full-screen setup (data-operator) Violet Glass (violet-glass.css)
  * lays its rounder corners, plum-grey edges, dark surfaces and materials over them; the type and light-theme text
  * colours here still apply there.
  */
@@ -2942,14 +2943,6 @@ html[data-calm="true"] .work-hero-halo-on {
 /* ---------- Sign-in screens ----------
    A calm page with one focused form, and beside it a panel that shows the work as it happens.
    The panel is near white with the brand's violets, in both themes. */
-/* The ads' page: near-white with a lavender haze, strongest at the top right. */
-.auth-page {
-  background-color: #fcfbff;
-  background-image:
-    radial-gradient(60rem 36rem at 105% -10%, rgba(156, 125, 255, 0.3), transparent 62%),
-    radial-gradient(40rem 28rem at -10% 110%, rgba(201, 184, 255, 0.28), transparent 62%);
-}
-
 .auth-card {
   background: #ffffff;
   border: 1px solid #e4e7ef;

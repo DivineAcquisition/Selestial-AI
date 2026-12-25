@@ -83,7 +83,7 @@ describe("setup keeps its word", () => {
     expect(await page.evaluate(() => document.activeElement?.id)).toBe("step-heading");
     await page.getByLabel(/Where you're based/).fill("Baltimore, MD");
     await page.goBack();
-    await page.getByRole("heading", { name: "Let’s set up your AI office team." }).waitFor();
+    await page.getByRole("heading", { name: "Who’s on your team?" }).waitFor();
     await page.goForward();
     await page.getByRole("heading", { name: "Confirm a few essentials" }).waitFor();
     // Given once, it is shown to confirm instead of being asked again.

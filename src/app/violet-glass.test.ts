@@ -1,7 +1,7 @@
 /**
- * Violet Glass stays on Selestial's own pages: the signed-in shells (data-operator) and the public site, docs, partners,
+ * Violet Glass stays on Selestial's own pages: the signed-in shells and setup (data-operator) and the public site, docs, partners,
  * campaigns and sign-in (data-site-glass). Its tokens reach portals by sitting on :root, so the one thing that keeps them
- * off setup and off the pages in a customer's own brand is the scope marker on every rule. These checks hold it.
+ * off the pages in a customer's own brand is the scope marker on every rule. These checks hold it.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -27,13 +27,13 @@ describe("Violet Glass", () => {
     expect(css).not.toContain("!important");
   });
 
-  it("is loaded once, and only the two signed-in shells carry the marker: setup shares the type marker alone", () => {
+  it("is loaded once, and only the signed-in shells and full-screen setup carry the marker", () => {
     expect(read("globals.css").match(/@import "\.\/violet-glass\.css"/g)).toHaveLength(1);
     expect(read("layout.tsx")).not.toContain("violet-glass");
     expect(read("../components/app/shell.tsx")).toContain("data-app-text data-operator");
     expect(read("../components/hq/shell.tsx")).toContain("data-app-text data-operator");
     expect(read("../components/staff/shell.tsx")).not.toContain("data-operator");
-    expect(read("../components/app/gate.tsx")).not.toContain("data-operator");
+    expect(read("../components/app/gate.tsx").match(/data-app-text data-operator/g)).toHaveLength(1);
   });
 
   it("keeps the public pages' own rules to their marker, and loads them once", () => {
