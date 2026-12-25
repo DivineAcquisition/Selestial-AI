@@ -49,7 +49,7 @@ describe("Reading the owner's website", () => {
     vi.useRealTimers();
   });
 
-  it("reads up to ten pages of the owner's site, saves what it found as found, and never confirms anything", async () => {
+  it("reads the pages of the owner's site, saves what it found as found, and never confirms anything", async () => {
     vi.useFakeTimers();
     const t = start();
     const { as, companyId } = await company(t, "owner-a", "Maple & Pine");
@@ -79,7 +79,7 @@ describe("Reading the owner's website", () => {
     // Correcting the website: a different address is read only once the owner confirms the replacement.
     expect(await as.mutation(api.setupWebsite.start, { companyId, url: "another-site.com" })).toEqual({ readId: null, already: false, confirm: { current: "mapleandpine.com" } });
     expect((await as.query(api.setupWebsite.status, { companyId }))!.host).toBe("mapleandpine.com");
-    serve({ "https://another-site.com/": { html: "<html><head><title>Home</title></head><body><h1>Other</h1></body></html>" } });
+    serve({ "https://another-site.com/": { html: "<html><head><title>Home</title></head><body><h1>Office cleaning</h1></body></html>" } });
     const replaced = await as.mutation(api.setupWebsite.start, { companyId, url: "another-site.com", replace: true });
     expect(replaced.readId).not.toBe(readId);
     await settle(t);
@@ -89,7 +89,7 @@ describe("Reading the owner's website", () => {
     expect(after["company.areas"]).toMatchObject({ value: "Austin, Round Rock, Cedar Park", state: "confirmed" });
     expect(after["company.website"]).toMatchObject({ value: "another-site.com", state: "confirmed" });
     // Replacing is limited: three completed reads in all.
-    serve({ "https://third-site.com/": { html: "<html><head><title>Home</title></head><body>x</body></html>" } });
+    serve({ "https://third-site.com/": { html: "<html><head><title>Home</title></head><body><h1>Window cleaning</h1></body></html>" } });
     await as.mutation(api.setupWebsite.start, { companyId, url: "third-site.com", replace: true });
     await settle(t);
     expect(await refusal(as.mutation(api.setupWebsite.start, { companyId, url: "fourth-site.com", replace: true }))).toContain("limit");
@@ -140,5 +140,86 @@ describe("Reading the owner's website", () => {
     await settle(t);
     expect((await as.query(api.setupWebsite.status, { companyId }))!.reader).toBe("rules_and_model");
     expect((await as.query(api.setup.state, { companyId })).facts["company.location"]).toMatchObject({ value: "Austin, TX", state: "found" });
+  });
+
+  it("reads every page: from the sitemap, from links deep inside, and with www. when the bare address doesn't answer", async () => {
+    vi.useFakeTimers();
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Maple & Pine");
+    const html = (title: string, body: string) => ({ html: `<html><head><title>${title}</title></head><body><p>Menu</p>${body}</body></html>` });
+    const long = "We bring our own supplies and check every room before we leave. ".repeat(6);
+    const site: Site = {
+      "https://www.mapleandpine.com/": html("Maple & Pine", `<h1>Hello</h1><a href="/services">Services</a>`),
+      "https://www.mapleandpine.com/services": html("Services", `<h2>Deep Cleaning</h2><a href="/services/kitchens">Kitchens</a>`),
+      "https://www.mapleandpine.com/services/kitchens": html("Kitchens", `<a href="/services/kitchens/ovens">Ovens</a>`),
+      "https://www.mapleandpine.com/services/kitchens/ovens": html("Ovens", "<p>Ovens too.</p>"),
+      "https://www.mapleandpine.com/faq": html("FAQ", `<h2>Do you bring supplies?</h2><p>${long}</p>`),
+      "https://www.mapleandpine.com/robots.txt": { type: "text/plain", html: "User-agent: *\nDisallow: /staff/\nSitemap: https://www.mapleandpine.com/all.xml" },
+      "https://www.mapleandpine.com/all.xml": { type: "application/xml", html: "<sitemapindex><sitemap><loc>https://www.mapleandpine.com/pages.xml</loc></sitemap><sitemap><loc>https://other-company.com/pages.xml</loc></sitemap></sitemapindex>" },
+      "https://www.mapleandpine.com/pages.xml": { type: "application/xml", html: `<urlset><url><loc><![CDATA[https://mapleandpine.com/faq]]></loc></url><url><loc>https://www.mapleandpine.com/staff/rota</loc></url><url><loc>https://www.mapleandpine.com/old-services</loc></url>${Array.from({ length: 30 }, (_, n) => `<url><loc>https://www.mapleandpine.com/service-areas/town-${String.fromCharCode(97 + (n % 26))}${n > 25 ? "x" : ""}</loc></url>`).join("")}</urlset>` },
+      "https://www.mapleandpine.com/old-services": { status: 301, location: "/services" },
+    };
+    for (let n = 0; n < 30; n += 1) site[`https://www.mapleandpine.com/service-areas/town-${String.fromCharCode(97 + (n % 26))}${n > 25 ? "x" : ""}`] = html(`Town ${n}`, "<p>We clean here.</p>");
+    const asked = serve(site);
+    setWebsiteModelForTests(async () => null);
+    await as.mutation(api.setupWebsite.start, { companyId, url: "mapleandpine.com" });
+    await settle(t);
+    const read = (await as.query(api.setupWebsite.status, { companyId }))!;
+    // The front page, services, kitchens, ovens (three links deep), the FAQ and thirty towns; the old address is the services page again.
+    expect(read).toMatchObject({ status: "ready", read: 35, known: 35, unread: [], left: { limit: 0, robots: 1 } });
+    expect(asked.some((url) => url.includes("/staff/") || url.startsWith("https://other-company.com"))).toBe(false);
+    expect(asked.filter((url) => url === "https://www.mapleandpine.com/faq")).toHaveLength(1);
+    const facts = (await as.query(api.setup.state, { companyId })).facts;
+    expect(facts["services.offered"]).toMatchObject({ value: ["res-deep"], state: "found" });
+
+    // Its useful pages become drafts to approve, once, without the menu every page repeats. Nothing is approved by itself.
+    await t.run(async (ctx) => {
+      const { teachFromWebsite } = await import("./setupWebsite");
+      expect(await teachFromWebsite(ctx, companyId)).toBeGreaterThan(0);
+      expect(await teachFromWebsite(ctx, companyId)).toBe(0);
+      const entries = (await ctx.db.query("knowledgeEntries").collect()).filter((row) => row.companyId === companyId);
+      expect(entries.every((row) => row.status === "in_review" && row.origin === "web" && row.liveVersion === undefined)).toBe(true);
+      const faq = entries.find((row) => row.title === "FAQ")!;
+      const version = (await ctx.db.query("knowledgeVersions").collect()).find((row) => row.entryId === faq._id)!;
+      expect(version.body).toContain("We bring our own supplies");
+      expect(version.body).not.toContain("Menu");
+      expect(await ctx.db.query("websitePages").collect()).toEqual([]);
+    });
+    expect((await as.query(api.setupWebsite.status, { companyId }))!.taught).toBeGreaterThan(0);
+  });
+
+  it("takes 'I don't have a website' as an answer, and an address given later takes it back", async () => {
+    vi.useFakeTimers();
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Maple & Pine");
+    serve({ "https://mapleandpine.com/": { html: HOME } });
+    setWebsiteModelForTests(async () => null);
+    await as.mutation(api.setupWebsite.start, { companyId, url: "mapleandpine.com" });
+    await as.mutation(api.setupWebsite.none, { companyId });
+    await settle(t);
+    let facts = (await as.query(api.setup.state, { companyId })).facts;
+    expect(facts["company.has_website"]).toMatchObject({ value: "no", state: "confirmed" });
+    expect(Object.keys(facts)).toEqual(["company.has_website"]);
+    expect((await as.query(api.setupWebsite.status, { companyId }))!.status).toBe("stopped");
+    await as.mutation(api.setupWebsite.start, { companyId, url: "mapleandpine.com" });
+    await settle(t);
+    facts = (await as.query(api.setup.state, { companyId })).facts;
+    expect(facts["company.has_website"]).toBeUndefined();
+    expect(facts["contact.phone"] ?? facts["company.areas"]).toBeDefined();
+  });
+
+  it("says so when a site turns it away or has no words to read", async () => {
+    vi.useFakeTimers();
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Maple & Pine");
+    setWebsiteModelForTests(async () => null);
+    serve({ "https://mapleandpine.com/": { status: 403, html: "no" } });
+    await as.mutation(api.setupWebsite.start, { companyId, url: "mapleandpine.com" });
+    await settle(t);
+    expect((await as.query(api.setupWebsite.status, { companyId }))!.problem).toContain("turned Selestial away");
+    serve({ "https://mapleandpine.com/": { html: `<html><head><title>App</title></head><body><div id="root"></div></body></html>` } });
+    await as.mutation(api.setupWebsite.start, { companyId, url: "mapleandpine.com" });
+    await settle(t);
+    expect((await as.query(api.setupWebsite.status, { companyId }))!).toMatchObject({ status: "failed", problem: expect.stringContaining("inside the browser") });
   });
 });

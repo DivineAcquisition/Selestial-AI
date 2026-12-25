@@ -208,7 +208,16 @@ export const setupTables = {
   websiteReads: defineTable({
     companyId: v.id("companies"),
     host: v.string(),
+    /** Where the read begins and the part of a shared host that is theirs, when it isn't the site's front page (lib/setup/website.ts startOf). */
+    start: v.optional(v.string()),
+    within: v.optional(v.string()),
     status: v.union(v.literal("queued"), v.literal("reading"), v.literal("ready"), v.literal("failed"), v.literal("stopped")),
+    /** Pages of the site known so far, read or not, so the screen can say "31 of 48". */
+    known: v.optional(v.number()),
+    /** Why pages were left unread, when some were: the limit, the time, or the site's own robots.txt. */
+    left: v.optional(v.object({ limit: v.number(), robots: v.number() })),
+    /** When its useful pages were handed to Company Knowledge as drafts, and how many. */
+    taught: v.optional(v.object({ at: v.number(), pages: v.number() })),
     pages: v.array(v.object({ url: v.string(), title: v.string(), ok: v.boolean(), note: v.optional(v.string()), at: v.number() })),
     /** What the pages name as services. An advertised price is kept as the page's own words, never as a price. */
     services: v.array(v.object({ name: v.string(), category: v.union(v.string(), v.null()), advertised: v.union(v.string(), v.null()), sourceRef: v.string() })),
@@ -221,6 +230,17 @@ export const setupTables = {
     startedAt: v.number(),
     finishedAt: v.optional(v.number()),
   }).index("by_company_started", ["companyId", "startedAt"]),
+
+  /** The words of a website's most useful pages, kept from the read until they become drafts in Company Knowledge. */
+  websitePages: defineTable({
+    companyId: v.id("companies"),
+    readId: v.id("websiteReads"),
+    url: v.string(),
+    title: v.string(),
+    kind: v.string(),
+    text: v.string(),
+    at: v.number(),
+  }).index("by_company_read", ["companyId", "readId"]),
 
   /** One import of clients, kept under the key the screen sent, so sending it twice imports once. */
   clientImportRuns: defineTable({

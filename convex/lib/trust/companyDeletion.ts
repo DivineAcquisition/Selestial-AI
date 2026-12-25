@@ -526,6 +526,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("companySetups", "Setup progress."),
   del("setupWork", "Setup work."),
   del("websiteReads", "Reads of the company's website."),
+  del("websitePages", "The words of the company's website, until they became drafts."),
   del("clientImportRuns", "Client imports."),
   del("importedRecords", "Imported record references."),
   del("companyFacts", "Facts about the company."),

@@ -187,6 +187,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "companySetups", index: "by_company" },
   { table: "companyFacts", index: "by_company_key" },
   { table: "websiteReads", index: "by_company_started" },
+  { table: "websitePages", index: "by_company_read" },
   { table: "clientImportRuns", index: "by_company_key" },
   { table: "importedRecords", index: "by_company_source_external" },
   // Migration: records brought from another system, and the tutorials used to bring them (convex/lib/migration, lib/tutorials).

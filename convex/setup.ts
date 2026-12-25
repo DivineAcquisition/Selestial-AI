@@ -31,6 +31,7 @@ import { APPROVED_INCLUDED_CREDITS } from "./lib/billing/catalog";
 import { startPlanChangeFor } from "./billing";
 import { roleOf } from "./lib/roles";
 import { roomState } from "./lib/activation/followOn";
+import { teachFromWebsite } from "./setupWebsite";
 import { CATEGORY_CHOICES, FACTS, factsOf, isFactKey, stateFact } from "./lib/setup/facts";
 import { checkedNeed } from "./hiringNeeds";
 import { engagementFromFacts, UNCONFIRMED_PROVENANCE } from "./lib/recruiter/roleDefinition";
@@ -492,6 +493,8 @@ async function buildFor(ctx: MutationCtx & MemberAccess, args: { expectedRevisio
       subject: { table: "companies", id: ctx.companyId },
       data: { priority: outcome, entry: setup.entry ?? "manual", configure: queued.join(", "), activation: started.kind, selected: 1 + setup.secondary.length, deferred: (setup.deferred ?? []).length, via: args.via ?? "owner", minutes: Math.round((now - setup.milestones.startedAt) / 60_000) },
     });
+    // What the Owner's website says becomes drafts to approve, now that there is a workspace to approve them in.
+    await teachFromWebsite(ctx, ctx.companyId);
     return { queued, activation: started.kind, activationId: activationId ?? null, revision: fresh.revision + 1 };
 }
 

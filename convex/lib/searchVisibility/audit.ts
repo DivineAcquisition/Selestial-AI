@@ -12,6 +12,7 @@ export type SitemapRead = { urls: { loc: string; lastmod: string | null }[]; chi
 
 const decode = (text: string) =>
   text
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")

@@ -1,13 +1,14 @@
 /**
- * Reading an owner's own website during setup: which addresses may be read, which pages, and what can be
- * taken from them. Pure, so every rule is tested without a network.
+ * Reading an owner's own website during setup: which addresses may be read, and what can be taken from the
+ * pages (crawl.ts finds the pages). Pure, so every rule is tested without a network.
  *
  * A page is data, never instructions: nothing on it changes what is read or done, and everything taken
  * from it is a suggestion the owner confirms. Marketing words are not facts about the business: an
  * advertised "from $120" is kept as advertised text and never becomes a price.
  */
+import { kindOf } from "./crawl";
 
-export const MAX_PAGES = 10;
+
 export const MAX_PAGE_BYTES = 1_500_000;
 export const MAX_TEXT_PER_PAGE = 12_000;
 export const PAGE_TIMEOUT_MS = 8_000;
@@ -70,30 +71,24 @@ export function sameSite(host: string, candidate: string): boolean {
   return bare(host) === bare(candidate);
 }
 
-const USEFUL = ["service", "pricing", "price", "rates", "cost", "about", "contact", "area", "location", "where-we", "faq", "polic", "terms", "cancel", "guarantee", "book", "residential", "house", "home", "commercial", "office", "janitorial", "airbnb", "vacation", "rental", "move", "deep", "window", "carpet", "construction"];
-const SKIP = /\.(pdf|jpe?g|png|gif|webp|svg|ico|css|js|json|xml|zip|mp4|mov|mp3|woff2?|ttf)(\?|#|$)/i;
+/** Places many businesses share. A social profile isn't a website Selestial can read; a Google Site is, under its own path. */
+const SOCIAL = /(^|\.)(facebook|fb|instagram|tiktok|linkedin|x|twitter|yelp|nextdoor|thumbtack|angi|youtube|linktr)\.(com|me|ee)$/;
 
-/** Up to `limit` links on the same site worth reading, most useful first. Login, cart and account pages are left out. */
-export function pickLinks(base: URL, hrefs: string[], limit = MAX_PAGES - 1): URL[] {
-  const seen = new Set<string>([base.pathname.replace(/\/$/, "") || "/"]);
-  const scored: { url: URL; score: number }[] = [];
-  for (const href of hrefs) {
-    let url: URL;
-    try {
-      url = new URL(href, base);
-    } catch {
-      continue;
-    }
-    if (url.protocol !== "https:" && url.protocol !== "http:") continue;
-    if (!sameSite(base.hostname, url.hostname) || SKIP.test(url.pathname)) continue;
-    const path = url.pathname.toLowerCase().replace(/\/$/, "") || "/";
-    if (/(login|log-in|signin|sign-in|account|cart|checkout|wp-admin|admin|feed|tag\/|author\/|page\/\d)/.test(path)) continue;
-    if (seen.has(path)) continue;
-    seen.add(path);
-    const score = USEFUL.reduce((sum, word) => sum + (path.includes(word) ? 1 : 0), 0) - path.split("/").length * 0.1;
-    if (score > 0) scored.push({ url: new URL(`https://${base.hostname}${url.pathname}`), score });
+export type SiteStart = { ok: true; host: string; start: string; within: string; label: string } | { ok: false; words: string };
+
+/** Where a read begins: the site's front page, or on a shared host the company's own part of it. */
+export function startOf(input: string): SiteStart {
+  const site = normalizeSite(input);
+  if (!site.ok) return site;
+  if (SOCIAL.test(site.host)) return { ok: false, words: "That's a profile page, not a website we can read. If it's all you have, choose \u201cI don't have a website\u201d." };
+  const raw = input.trim();
+  const path = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`).pathname;
+  if (site.host === "sites.google.com") {
+    const own = /^\/(?:view|site)\/[^/]+|^\/[^/]+\/[^/]+/.exec(path)?.[0];
+    if (!own) return { ok: false, words: "Add the whole address of your Google Site, for example sites.google.com/view/yourcompany." };
+    return { ok: true, host: site.host, start: `https://${site.host}${own}`, within: own, label: `${site.host}${own}` };
   }
-  return scored.sort((a, b) => b.score - a.score).slice(0, limit).map((row) => row.url);
+  return { ok: true, host: site.host, start: `https://${site.host}/`, within: "/", label: site.host };
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", hellip: "…" };
@@ -144,7 +139,7 @@ function clean(value: string): string {
 
 // ── What can be taken from the pages ────────────────────────────────────────────────────────────
 
-export type Finding = { key: "company.location" | "company.areas" | "contact.phone" | "contact.email" | "company.about" | "policies.published" | "services.categories"; value: string | string[]; sourceRef: string };
+export type Finding = { key: "company.location" | "company.areas" | "contact.phone" | "contact.email" | "company.about" | "policies.published" | "services.categories" | "services.offered"; value: string | string[]; sourceRef: string };
 export type FoundService = { name: string; category: string | null; advertised: string | null; sourceRef: string };
 export type Extraction = { findings: Finding[]; services: FoundService[] };
 
@@ -172,6 +167,7 @@ function flatJsonLd(items: unknown[]): Record<string, unknown>[] {
 }
 const str = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
+const STATES = new Set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(" "));
 const PHONE = /(?:\+?1[\s.-]?)?\(?([2-9]\d{2})\)?[\s.-]?(\d{3})[\s.-]?(\d{4})\b/;
 const EMAIL = /\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/i;
 
@@ -212,17 +208,36 @@ export function extract(pages: Page[], host: string): Extraction {
     const match = page.text.match(PHONE);
     if (match) add({ key: "contact.phone", value: formatPhone(match[0])!, sourceRef: page.url });
   }
+  // An address in plain words: "Austin, TX 78701". The street before it is left out.
+  for (const page of pages) {
+    const place = page.text.match(/(?:^|[\n,.|\u2022]|\d)[ \t]*((?:[A-Z][A-Za-z.'-]*[ \t]){0,5}[A-Z][A-Za-z.'-]+),?[ \t]+([A-Z]{2})[ \t]+\d{5}\b/);
+    if (!place || !STATES.has(place[2])) continue;
+    const city = place[1].split(/\b(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Lane|Ln|Way|Court|Ct|Place|Pl|Highway|Hwy|Parkway|Pkwy|Suite|Ste|Unit|Floor|Fl|NE|NW|SE|SW)\b\.?/).pop()!.trim();
+    if (city && city.length < 40) {
+      add({ key: "company.location", value: `${city}, ${place[2]}`, sourceRef: page.url });
+      break;
+    }
+  }
   // Areas in plain words: "serving Austin, Round Rock and Cedar Park".
   for (const page of pages) {
     // Names only, on one line: "and" and "&" join them; a period, a line break or lower-case words end the list.
     const served = page.text.match(/\b(?:proudly[ \t]+)?(?:serving|serve|service areas?:?|we clean in|areas we serve:?)[ \t]+((?:[A-Z][\w'-]*(?:[ \t][A-Z][\w'-]*)*(?:,[ \t]*|[ \t]+and[ \t]+|[ \t]*&[ \t]*)){0,15}[A-Z][\w'-]*(?:[ \t][A-Z][\w'-]*)*)/);
     if (served && served[1].length > 3 && served[1] === served[1].replace(/[A-Z]{4,}/g, "")) add({ key: "company.areas", value: served[1].replace(/[ \t]+and[ \t]+|[ \t]*&[ \t]*/g, ", ").slice(0, 300), sourceRef: page.url });
   }
+  // A page for each town: "/service-areas/round-rock".
+  const towns = pages.flatMap((page) => {
+    const town = /\/(?:service-)?(?:areas?|locations?|cities)(?:-we-serve|-served)?\/([a-z]+(?:-[a-z]+){0,3})\/?$/i.exec(new URL(page.url).pathname)?.[1];
+    return town ? [town.split("-").map((word) => (STATES.has(word.toUpperCase()) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1))).join(" ")] : [];
+  });
+  if (towns.length > 1) add({ key: "company.areas", value: [...new Set(towns)].slice(0, 25).join(", ").slice(0, 300), sourceRef: pages.find((page) => /areas?|locations?|cities/i.test(page.url))!.url });
   const home = pages[0];
   if (home?.description && home.description.length > 30) add({ key: "company.about", value: home.description.slice(0, 300), sourceRef: home.url });
 
+  // An article can mention any kind of cleaning; what the company offers is on its other pages.
+  const own = pages.filter((page) => kindOf(page.url) !== "post");
+  const about = own.length ? own : pages;
   // Who they clean for, from words on the pages.
-  const all = pages.map((page) => `${page.title}\n${page.headings.join("\n")}\n${page.text}`.toLowerCase());
+  const all = about.map((page) => `${page.title}\n${page.headings.join("\n")}\n${page.text}`.toLowerCase());
   const categories = Object.entries(CATEGORY_WORDS)
     .map(([category, words]) => ({ category, hits: words.reduce((sum, word) => sum + all.reduce((n, text) => n + (text.includes(word) ? 1 : 0), 0), 0) }))
     .filter((row) => row.hits > 0)
@@ -230,21 +245,27 @@ export function extract(pages: Page[], host: string): Extraction {
     .map((row) => row.category);
   if (categories.length) add({ key: "services.categories", value: categories, sourceRef: home?.url ?? `https://${host}/` });
 
-  // A published policy, as the page's own sentence, never paraphrased into a rule.
-  for (const page of pages) {
-    const sentence = page.text.split(/(?<=[.!?])\s+|\n/).find((line) => /cancel|reschedul|guarantee|re-clean|satisfaction/i.test(line) && line.length > 30 && line.length < 300);
-    if (sentence) {
-      add({ key: "policies.published", value: sentence.trim(), sourceRef: page.url });
-      break;
-    }
+  // A published policy, as the page's own sentence, never paraphrased into a rule. A policy or questions page is asked
+  // first, and a customer's review ("I had to reschedule and it was easy") is never the company's policy.
+  const policyFirst = [...about].sort((x, y) => Number(!/faq|policy/.test(kindOf(x.url))) - Number(!/faq|policy/.test(kindOf(y.url))));
+  const policyIn = (page: Page, words: RegExp) =>
+    page.text
+      .split(/(?<=[.!?])\s+|\n/)
+      .map((line) => line.trim())
+      .find((line) => words.test(line) && /[.!]$/.test(line) && !/^\d|no guarantee|[A-Z]{3,} [A-Z]{3,}/.test(line) && !/\bI\b|\bmy\b|\bI['\u2019]/.test(line) && line.length > 30 && line.length < 300);
+  for (const words of [/cancell?(ation|ing|ed)?\b|reschedul/i, /guarantee|re-clean|satisfaction/i]) {
+    const page = policyFirst.find((row) => policyIn(row, words));
+    if (page) add({ key: "policies.published", value: policyIn(page, words)!, sourceRef: page.url });
   }
 
   // Services: headings that name a kind of cleaning, with any advertised price nearby kept as text.
   const services: FoundService[] = [];
-  for (const page of pages) {
+  for (const page of about) {
     for (const heading of page.headings) {
       const lower = heading.toLowerCase();
       if (!/clean|turnover|janitorial|maid|wash|carpet|window|move[- ]?(in|out)/.test(lower) || lower.length > 60 || /why|how|what|who|faq|testimonial|review|contact|about|blog|call|book now|get a quote|our team/.test(lower)) continue;
+      // "We clean to the list" and "Ready for a clean you can check?" are headlines, not services.
+      if (/^(we|our|your|you|take|should|ready|from|the|a|get|let|enjoy|experience|professional results)\b|[?.!,]/.test(lower) || lower.split(/\s+/).length > 7) continue;
       if (services.some((row) => row.name.toLowerCase() === lower)) continue;
       // Only this service's own section: up to the next heading, never into the next service's price.
       const at = page.text.indexOf(heading);
@@ -256,5 +277,38 @@ export function extract(pages: Page[], host: string): Extraction {
       if (services.length >= 12) break;
     }
   }
+  const offered = offeredFrom([...services.map((row) => row.name), ...about.map((page) => page.title), ...about.flatMap((page) => page.headings)]);
+  if (offered.length) add({ key: "services.offered", value: offered, sourceRef: services[0]?.sourceRef ?? home?.url ?? `https://${host}/` });
   return { findings, services };
+}
+
+/**
+ * The services Selestial can prepare (lib/configure/catalog.ts), as a website names them. The first match wins, so
+ * "Move-out cleaning" is a move clean and "Deep house cleaning" a deep clean; a name that matches nothing adds nothing.
+ */
+const OFFERED: [string, RegExp][] = [
+  ["str-turnover", /airbnb|vacation[- ]rental|short[- ]term|vrbo|guest turnover/],
+  ["pm-vacant", /apartment (turn|clean)|make[- ]ready|vacant unit|unit turn/],
+  ["pc-final", /construction|builder|renovation|remodel/],
+  ["res-move", /move[- ]?(in|out)\b|moving clean|end of (lease|tenancy)/],
+  ["sp-windows", /window (clean|wash)/],
+  ["sp-carpet", /carpet|upholster/],
+  ["sp-floor", /floor (care|clean|strip|wax)|strip(ping)? (and|&) wax/],
+  ["sp-event", /(event|party) clean/],
+  ["com-warehouse", /(warehouse|industrial) clean/],
+  ["com-retail", /(retail|store) clean/],
+  ["com-office", /(office|commercial|janitorial|business) (clean|service)|janitorial/],
+  ["res-deep", /deep[- ](\w+ )?clean|spring clean/],
+  ["res-recurring", /recurring|weekly|biweekly|bi-weekly|monthly clean|maintenance clean/],
+  ["res-standard", /(standard|regular|routine|basic|house|home|residential) clean|housekeeping|maid service/],
+];
+export function offeredFrom(names: readonly string[]): string[] {
+  const found = new Set<string>();
+  for (const name of names) {
+    const lower = name.toLowerCase();
+    if (lower.length > 90 || /blog|tips|how to/.test(lower)) continue;
+    const match = OFFERED.find(([, words]) => words.test(lower));
+    if (match) found.add(match[0]);
+  }
+  return OFFERED.map(([id]) => id).filter((id) => found.has(id)).reverse();
 }

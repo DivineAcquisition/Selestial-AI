@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { checkModelOutput } from "./websiteModel";
-import { extract, isPrivateAddress, normalizeSite, pickLinks, readPage, sameSite } from "./website";
+import { extract, isPrivateAddress, normalizeSite, offeredFrom, readPage, sameSite, startOf } from "./website";
+import { Frontier, kindOf, repeatedLines, sitemapsFor, withoutLines } from "./crawl";
+import { parseRobotsTxt } from "../searchVisibility/robots";
 
 describe("reading an owner's website: the rules", () => {
   it("reads only a public website address", () => {
@@ -17,15 +19,51 @@ describe("reading an owner's website: the rules", () => {
     for (const ip of ["93.184.216.34", "172.32.0.1", "8.8.8.8", "2606:4700::6810:85e5"]) expect(isPrivateAddress(ip), ip).toBe(false);
   });
 
-  it("picks useful pages on the same site, never other sites, files or account pages", () => {
+  it("finds every page of the same site once, useful ones first, never other sites, files or account pages", () => {
     const base = new URL("https://mapleandpine.com/");
-    const picked = pickLinks(base, ["/services", "/about-us", "https://www.mapleandpine.com/pricing", "https://evil.example.org/services", "/login", "/cart", "/brochure.pdf", "mailto:a@b.com", "/services", "/blog/tips", "/contact#form"]).map((url) => url.pathname);
-    expect(picked).toEqual(expect.arrayContaining(["/services", "/about-us", "/pricing", "/contact"]));
-    expect(picked).not.toContain("/login");
-    expect(picked).not.toContain("/brochure.pdf");
-    expect(picked.filter((path) => path === "/services")).toHaveLength(1);
+    const pages = new Frontier(base);
+    pages.saw(base);
+    pages.add(["/blog/tips", "/services", "/about-us", "https://www.mapleandpine.com/pricing/", "/pricing?ref=menu#top", "https://evil.example.org/services", "/login", "/cart", "/brochure.pdf", "mailto:a@b.com", "/services/", "/thank-you", "/?page_id=12", "/", "tel:5125550142"]);
+    const order = pages.take(20).map((url) => `${url.pathname}${url.search}`);
+    expect(order).toEqual(["/?page_id=12", "/services", "/pricing/", "/about-us", "/thank-you", "/blog/tips"]);
+    // A link found deeper in is followed too, and one already known is not read twice.
+    pages.add(["deep-clean", "/pricing"], new URL("https://mapleandpine.com/services/"));
+    expect(pages.take(5).map((url) => url.pathname)).toEqual(["/services/deep-clean"]);
     expect(sameSite("mapleandpine.com", "www.mapleandpine.com")).toBe(true);
     expect(sameSite("mapleandpine.com", "mapleandpine.com.evil.org")).toBe(false);
+  });
+
+  it("leaves alone what the site asks robots not to read, and stays inside a shared host's own part", () => {
+    const pages = new Frontier(new URL("https://mapleandpine.com/"), parseRobotsTxt("User-agent: *\nDisallow: /private/"));
+    pages.add(["/private/notes", "/services"]);
+    expect(pages.take(5).map((url) => url.pathname)).toEqual(["/services"]);
+    expect(pages.refusedCount).toBe(1);
+    const site = startOf("https://sites.google.com/view/maple-cleaning/home");
+    expect(site).toMatchObject({ ok: true, start: "https://sites.google.com/view/maple-cleaning", within: "/view/maple-cleaning" });
+    const shared = new Frontier(new URL("https://sites.google.com/view/maple-cleaning"), [], "/view/maple-cleaning");
+    shared.add(["/view/maple-cleaning/services", "/view/someone-else"]);
+    expect(shared.take(5).map((url) => url.pathname)).toEqual(["/view/maple-cleaning/services"]);
+    // A profile page is not a website, and the words say what to do instead.
+    for (const social of ["facebook.com/maplepine", "https://www.instagram.com/maplepine", "yelp.com/biz/maple"]) expect(startOf(social)).toMatchObject({ ok: false, words: expect.stringContaining("I don't have a website") });
+  });
+
+  it("knows where sitemaps are, what a page is about, and a menu repeated on every page", () => {
+    expect(sitemapsFor(new URL("https://mapleandpine.com/"), "User-agent: *\nSitemap: https://mapleandpine.com/pages.xml")[0]).toBe("https://mapleandpine.com/pages.xml");
+    expect(["/", "/service-areas/round-rock", "/house-cleaning", "/faq", "/cancellation-policy", "/privacy-policy", "/blog/deep-cleaning-tips", "/pricing"].map((path) => kindOf(`https://a.com${path}`))).toEqual(["home", "area", "service", "faq", "policy", "legal", "post", "pricing"]);
+    const texts = ["Home\nOne", "Home\nTwo", "Home\nThree", "Home\nFour"];
+    expect(texts.map((text) => withoutLines(text, repeatedLines(texts)))).toEqual(["One", "Two", "Three", "Four"]);
+  });
+
+  it("reads an address and towns written in plain words, and the services Selestial can prepare", () => {
+    const page = (path: string, body: string) => readPage(`https://mapleandpine.com${path}`, `<html><body>${body}</body></html>`);
+    const { findings } = extract([page("/", "<h1>Maple</h1><h2>Move-Out Cleaning</h2><h2>Deep House Cleaning</h2><p>1204 East Main Street, Round Rock, TX 78664</p>"), page("/service-areas/cedar-park", "<p>x</p>"), page("/service-areas/round-rock", "<p>x</p>"), page("/blog/airbnb", "<h2>Airbnb Cleaning Secrets</h2>")], "mapleandpine.com");
+    const of = (key: string) => findings.find((row) => row.key === key)?.value;
+    expect(of("company.location")).toBe("Round Rock, TX");
+    expect(of("company.areas")).toBe("Cedar Park, Round Rock");
+    // An article about Airbnb cleaning doesn't make it a service.
+    expect(of("services.offered")).toEqual(["res-deep", "res-move"]);
+    expect(of("services.categories")).toEqual(["residential"]);
+    expect(offeredFrom(["Office & Janitorial Services", "Post-Construction Cleaning", "Our Team"])).toEqual(["com-office", "pc-final"]);
   });
 
   it("takes plain statements from pages and never treats an advertised price as a price", () => {
