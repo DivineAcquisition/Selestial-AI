@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { DOCUMENT_KINDS, DOCUMENT_VERSIONS, inForce, versionById } from "../../../../convex/lib/trust/documents";
+import { ACTIONS, initialLevel } from "../../../../convex/lib/permissionCatalog";
 import { DOCUMENT_TEXTS, textFor } from "./index";
 
 const LINK = /\[([^\]]+)\]\(([^)]+)\)/g;
@@ -96,6 +97,23 @@ describe("the public documents", () => {
     expect(without("privacy-2026-12-25", [{ p: chat[0] }, chat[1]])).toBe(JSON.stringify(DOCUMENT_TEXTS["privacy-2026-12-24"].sections));
     expect(without("cookies-2026-12-25", [row])).toBe(JSON.stringify(DOCUMENT_TEXTS["cookies-2026-11-29"].sections));
     for (const id of ["privacy-2026-12-25", "cookies-2026-12-25"]) expect(inForce(versionById(id)!, []), id).toBe(true);
+  });
+
+  it("says in the Security Overview what agents may start out doing, as the permission catalog has it, and changes nothing else", () => {
+    const now = textFor("security");
+    const before = DOCUMENT_TEXTS["security-2026-11-16"];
+    expect(now.versionId).toBe("security-2026-12-26");
+    expect(inForce(versionById("security-2026-12-26")!, [])).toBe(true);
+    // The four actions the text lists are the only outward ones that start above asking a person.
+    expect(ACTIONS.filter((def) => def.outsider && !["off", "propose"].includes(initialLevel(def))).map((def) => def.key)).toEqual(["care.answer_question", "care.acknowledge", "care.send_invoice_link", "care.complaint_intake"]);
+    // Declining on a published requirement is off to begin with: an applicant is asked about first, until the Owner allows it.
+    expect(initialLevel(ACTIONS.find((def) => def.key === "recruiter.decline_fixed_requirement")!)).toBe("propose");
+    const agents = JSON.stringify(now.sections.find((section) => section.id === "agents"));
+    expect(agents).toContain("answer a client's question from their own records, acknowledge a request, acknowledge a complaint, and send the payment link");
+    expect(agents).toContain("decline an applicant whose answers do not meet a fixed requirement published with the job");
+    expect(agents).not.toContain("would see start on Propose in every new workspace");
+    expect(now.sections.filter((section) => section.id !== "agents")).toEqual(before.sections.filter((section) => section.id !== "agents"));
+    expect(JSON.stringify(before.sections)).toContain("would see start on Propose in every new workspace");
   });
 
   it("puts the owner-approved EULA in force, until staff withdraw it, and leaves other versions to staff", () => {
