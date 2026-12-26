@@ -9,7 +9,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ConnectionNotice } from "@/components/app/connection-notice";
-import { LiveChatPanel, LiveChatProvider } from "@/components/app/live-chat/live-chat";
 import { LockedGate, PaymentWarning } from "@/components/app/billing/locked";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
 import { CreditsNotice } from "@/components/app/billing/credits-notice";
@@ -393,7 +392,6 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
         <HelpProvider enabled={!support}>
         <DetailProvider>
         <AgentChatProvider key={userId + ":" + companyId} support={!!support}>
-        <LiveChatProvider enabled={role === "owner" && !support}>
           <SidebarStateProvider userId={userId} companyId={companyId}>
             <CommandPaletteProvider>
             <AppShell
@@ -411,7 +409,6 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
                     <ChatPanel />
                     <AgentChatPanel />
                     <HelpPanel />
-                    <LiveChatPanel />
                     {presenting ? <PresenterConsole /> : null}
                     {sandboxMember ? <SandboxConsole /> : null}
                   </>
@@ -423,7 +420,6 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
             </AppShell>
             </CommandPaletteProvider>
           </SidebarStateProvider>
-        </LiveChatProvider>
         </AgentChatProvider>
         </DetailProvider>
         </HelpProvider>
