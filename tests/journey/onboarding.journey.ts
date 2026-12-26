@@ -28,12 +28,10 @@ describe("onboarding, as an Owner sees it", () => {
     // 1. What they want help with.
     await page.waitForURL("**/app/setup*");
     await page.getByRole("heading", { name: "Who’s on your team?" }).waitFor();
-    // The first lesson opens by itself, once, and waits to be played. Its button leads back to setup.
+    // The first lesson never opens over setup. It waits for the workspace.
     const lesson = page.getByRole("dialog", { name: "Set up your company and find your first result" });
-    await lesson.waitFor();
-    expect(await lesson.locator("video").evaluate((video: HTMLVideoElement) => video.paused)).toBe(true);
-    await lesson.getByRole("button", { name: "Start setup" }).click();
-    await lesson.waitFor({ state: "hidden" });
+    await page.waitForTimeout(1_000);
+    expect(await lesson.count()).toBe(0);
     const company = await companyOf(j, "Harbor Home Cleaning");
     card(j, company, false);
     await page.getByText("Or tell us in your own words").click();
@@ -140,6 +138,15 @@ describe("onboarding, as an Owner sees it", () => {
     // Home: the same counts, and one next step.
     await page.getByRole("button", { name: "Open my workspace" }).click();
     await page.waitForURL("**/app");
+    // Landing in the workspace opens the first lesson, once, and it waits to be played.
+    await lesson.waitFor();
+    expect(await lesson.locator("video").evaluate((video: HTMLVideoElement) => video.paused)).toBe(true);
+    await lesson.getByRole("button", { name: "Close tutorial" }).click();
+    await lesson.waitFor({ state: "hidden" });
+    await page.reload();
+    await page.getByRole("region", { name: status.headline }).waitFor({ timeout: 15_000 });
+    await page.waitForTimeout(1_000);
+    expect(await lesson.count()).toBe(0);
     await page.getByRole("region", { name: status.headline }).waitFor({ timeout: 15_000 });
     await page.waitForTimeout(1500);
     await sound(page, "Home");

@@ -101,6 +101,48 @@ export const setupStatus = companyQuery({
   },
 });
 
+const WELCOME_ID = "setup-company";
+
+/** Every company this person belongs to, this one included. An invited person who never signed in has no id. */
+async function ownMemberships(ctx: QueryCtx, member: Doc<"members">): Promise<Doc<"members">[]> {
+  if (!member.userId) return [member];
+  return ctx.db
+    .query("members")
+    .withIndex("by_user", (q) => q.eq("userId", member.userId))
+    .take(50);
+}
+
+/**
+ * Whether the getting-started video should open by itself. Once per person, for good: not again on another device, in a
+ * private window, in their next company or when the video is re-recorded. Before December 26, 2026 only the browser
+ * remembered it, so an opening recorded then counts too.
+ */
+export const welcome = companyQuery({
+  args: {},
+  handler: async (ctx): Promise<boolean> => {
+    if (ctx.support || ctx.role !== "owner") return false;
+    for (const row of await ownMemberships(ctx, ctx.member)) {
+      if (row.welcomeVideoAt !== undefined) return false;
+      if (row.role !== "owner") continue;
+      const opened = await ctx.db
+        .query("tutorialEvents")
+        .withIndex("by_company_tutorial", (q) => q.eq("companyId", row.companyId).eq("tutorialId", WELCOME_ID).eq("kind", "opened"))
+        .first();
+      if (opened) return false;
+    }
+    return true;
+  },
+});
+
+/** The getting-started video opened by itself for this person. The first time is kept. */
+export const welcomeShown = companyMutation({
+  args: {},
+  handler: async (ctx) => {
+    if (!ctx.support && ctx.member.welcomeVideoAt === undefined) await ctx.db.patch(ctx.member._id, { welcomeVideoAt: Date.now() });
+    return null;
+  },
+});
+
 /** Where the signed-in person is in each tutorial's written steps, so they can pick up where they left off. */
 export const progress = companyQuery({
   args: {},

@@ -377,7 +377,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
         {/* Setup is part of the operator app: the same type, edges and Violet Glass, full screen without the sidebar. */}
         <div data-app-text data-operator className="contents">
           {banner ? <div className="sticky top-0 z-header">{banner}</div> : null}
-          <TutorialHost welcome>{children}</TutorialHost>
+          <TutorialHost>{children}</TutorialHost>
         </div>
       </CompanyProvider>
     );

@@ -678,6 +678,8 @@ export default defineSchema({
     areas: v.optional(v.array(areaValidator)),
     /** What this member may do with workflows (convex/lib/workflows/powers.ts). Absent: what their role always could. */
     workflowPowers: v.optional(v.array(workflowPowerValidator)),
+    /** When the getting-started video opened by itself for them (convex/tutorials.ts welcome). It opens once per person. */
+    welcomeVideoAt: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("by_company_user", ["companyId", "userId"])

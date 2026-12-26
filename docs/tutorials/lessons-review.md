@@ -8,19 +8,21 @@ For Selestial staff. The customer-facing index and transcripts are in `lessons/`
 | 1 and 2 | December 24, 2026 | Live. On December 25 the Owner asked for them to replace the earlier videos of guides 1 and 2 |
 | 1, again | December 26, 2026 | Live. Setup was redesigned on December 25; the Owner asked for this one to replace version 2, which was deleted |
 | 3 and 4 | December 25, 2026 | Live. The Owner asked for this the same day. Guides 3 and 4 were drafts until then |
-| 5 and 6 | December 26, 2026 | **Waiting for review.** Staff see them at `/staff/tutorials`; owners don't |
+| 5 and 6 | December 26, 2026 | Live. The Owner asked for this the same day. Guides 5 and 6 were drafts until then |
 
 ## Where they are
 
 - **Lessons 1 and 2:** in the catalog (`convex/lib/tutorials/catalog.ts`) as the video, steps and transcript of guides 1 and 2,
   published. Files: `public/tutorials/setup-company/v3/` and `public/tutorials/setup-services/v2/`.
-- The welcome is remembered for each video version, so every Owner sees lesson 1 open once more, paused, after a new version.
+- **Lesson 1 opens by itself once for each person,** paused, the first time an Owner lands on Home. Never over setup or another page. The
+  server remembers it (`members.welcomeVideoAt`). Until December 26 only the browser did, for each company and video version, so it came back
+  on another device, in a private window, for a second company and after every re-recording.
 - **Lessons 3 and 4:** in `convex/lib/tutorials/setup.ts`, published, as guides 3 and 4. Files: `public/tutorials/setup-clients/v1/`
   and `public/tutorials/setup-cleaners/v1/`. Owners see them on Clients, Move to Selestial, Cleaners, Home, Help and the public guides.
-- **Lessons 5 and 6** wait for review in `convex/lib/tutorials/lessons.ts`, which shows them at `/staff/tutorials` only. Files:
-  `public/tutorials/setup-communication/v1/` and `public/tutorials/setup-agents/v1/`. Guides 5 and 6 themselves are still drafts, so
-  putting a lesson live also means publishing its guide, with the lesson's steps in `convex/lib/tutorials/setup.ts`.
-- If staff ever set the *state* of a guide by hand, that choice wins over the release: check `/staff/tutorials` shows 3 and 4 as Published.
+- **Lessons 5 and 6:** in `convex/lib/tutorials/setup.ts`, published, as guides 5 and 6. Files: `public/tutorials/setup-communication/v1/`
+  and `public/tutorials/setup-agents/v1/`. Owners see them on Email & texting, Connected apps, texting setup, Agent permissions, Home and Help.
+- Lessons 7 to 10 will wait for review in `convex/lib/tutorials/lessons.ts`, which shows them at `/staff/tutorials` only.
+- If staff ever set the *state* of a guide by hand, that choice wins over the release: check `/staff/tutorials` shows 3 to 6 as Published.
 - If staff ever set a media version by hand for either guide, `/staff/tutorials` shows "(set here)". Choose
   **Use the release's media** there, or owners keep seeing that older address.
 

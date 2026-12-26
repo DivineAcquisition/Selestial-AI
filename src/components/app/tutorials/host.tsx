@@ -19,10 +19,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog";
 import { useQuietly } from "@/lib/app/report-failure";
+import { LANDING_PATH } from "@/lib/app/navigation";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import { isSetupPage } from "../../../../convex/lib/setup/routes";
 import type { Area } from "../../../../convex/lib/support/requestCatalog";
 import { AUDIENCE_WORDS, PLATFORM_WORDS, tutorialById, type Placement, type Tutorial } from "../../../../convex/lib/tutorials/catalog";
 import { TutorialPlayer, type PlayerEvent } from "./player";
@@ -197,41 +197,40 @@ export function TutorialHost({ children, welcome = false }: { children: React.Re
 }
 
 const WELCOME_ID = "setup-company";
-/**
- * The first version of this video was recorded from the earlier, longer setup screens. Only a recording of the
- * current setup (media version 2 or later) opens by itself.
- */
-const WELCOME_MIN_MEDIA_VERSION = 2;
 
 /**
- * The first time an Owner opens the workspace, the company-setup video opens in the tutorial dialog.
- * It does not play until they press play. Closing it is remembered on this device, per company.
+ * The first time an Owner lands in the workspace, on Home, the getting-started video opens in the tutorial dialog. It
+ * does not play until they press play. Never over setup or any other page, and once per person: the server remembers it
+ * (convex/tutorials.ts welcome), so another device, a private window or a re-recorded video doesn't bring it back.
  */
 function WelcomeOnce() {
   const { companyId, role } = useCompany();
   const { published, open } = useTutorials();
-  // Over the setup screens, the button under the video goes back to setup instead of leaving it for the next task.
-  const inSetup = isSetupPage(usePathname() ?? "");
+  const quietly = useQuietly();
+  const onHome = usePathname() === LANDING_PATH;
+  const due = useQuery(api.tutorials.welcome, role === "owner" && onHome ? { companyId } : "skip");
+  const shown = useMutation(api.tutorials.welcomeShown);
+  const ready = due === true && onHome && Boolean(published?.some((row) => row.id === WELCOME_ID && row.media));
   useEffect(() => {
-    if (role !== "owner" || !published) return;
-    const tutorial = published.find((row) => row.id === WELCOME_ID && row.media);
-    if (!tutorial?.media || tutorial.media.version < WELCOME_MIN_MEDIA_VERSION) return;
-    const key = `selestial:welcome-tutorial:${companyId}:${tutorial.id}:v${tutorial.media.version}`;
+    if (!ready) return;
+    // This device's own note, in case the server couldn't be told.
+    const key = `selestial:welcome-tutorial:${companyId}`;
     try {
       if (window.localStorage.getItem(key) === "1") return;
     } catch {
-      // Private mode still shows it; it simply comes back next visit.
+      // Private mode: the server's record is enough.
     }
     const timer = window.setTimeout(() => {
       try {
         window.localStorage.setItem(key, "1");
       } catch {
-        // Shown for this visit only.
+        // The server remembers it.
       }
-      open(tutorial.id, "welcome", inSetup ? { continueLabel: "Start setup" } : {});
+      quietly(shown({ companyId }), "tutorials.welcome");
+      open(WELCOME_ID, "welcome");
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [role, published, companyId, open, inSetup]);
+  }, [ready, companyId, open, shown, quietly]);
   return null;
 }
 
