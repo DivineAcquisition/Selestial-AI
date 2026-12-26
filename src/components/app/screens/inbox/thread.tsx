@@ -4,6 +4,8 @@ import { useMutation } from "convex/react";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { AGENT_NAME, AgentAvatar, type AgentId } from "@/components/app/agent";
+import { agentWash } from "@/components/app/agent-panel";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { ArrowDown, ArrowLeft, BotIcon, BriefcaseBusiness, CalendarIcon, CheckCircle2, Clock, ExternalLink, FileImage, FileText, LinkIcon, Lock, PanelLeftIcon, ReceiptIcon, RotateCcw, SparklesIcon, Trash, TriangleAlert, X, type LucideIcon } from "@/components/icons";
@@ -19,7 +21,42 @@ import { ActionMenu } from "@/components/app/clients/menu";
 
 // ── Header ──────────────────────────────────────────────────────────────────────────────────────
 
-export function ThreadHeader({ thread, now, onBack, onDetails, detailsOpen }: { thread: Thread; now: number; onBack: () => void; onDetails: () => void; detailsOpen: boolean }) {
+const AGENT_OF_KIND: Record<string, AgentId> = { applicant: "recruiter", cleaner: "dispatch", customer: "customer-care" };
+const agentNamed = (name: string) => (Object.keys(AGENT_NAME) as AgentId[]).find((id) => AGENT_NAME[id] === name) ?? null;
+
+/** Whose colours a conversation wears: the agent with a reply waiting here, else the last one to write, else the one who looks after this kind of person. */
+export function agentHere(thread: Pick<Thread, "drafts" | "items" | "people">): AgentId {
+  const wrote = thread.items.findLast((item) => item.kind === "text" && item.byKind === "agent");
+  return agentNamed(thread.drafts[0]?.agent ?? "") ?? (wrote?.kind === "text" ? agentNamed(wrote.by ?? "") : null) ?? AGENT_OF_KIND[thread.people[0]?.kind ?? ""] ?? "customer-care";
+}
+
+/** Who answers this person: the agents or you, one press either way. The reason, and handing it to a teammate, are in the details. */
+function WhoAnswers({ thread, me, agent }: { thread: Thread; me: Id<"members"> | string; agent: AgentId }) {
+  const { companyId } = useCompany();
+  const takeOver = useMutation(api.smsConversations.takeOver);
+  const back = useMutation(api.smsConversations.returnToAgents);
+  const { busy, error, run } = useRun();
+  const conversationId = thread.conversationId;
+  const agents = thread.owner.kind === "agents" && !thread.agentsPaused;
+  const mine = thread.owner.kind === "member" && thread.owner.memberId === me;
+  const part = "inline-flex min-h-9 items-center gap-2 rounded-full pe-3.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-current disabled:opacity-60";
+  return (
+    <div className="grid shrink-0 justify-items-end gap-1">
+      <div role="group" aria-label="Who answers" className="inline-flex items-center rounded-full bg-white/55 p-1 text-[#1d1533]">
+        <button type="button" aria-pressed={agents} disabled={busy || agents} onClick={() => void run(() => back({ companyId, conversationId }))} className={cn(part, "ps-1 disabled:opacity-100", agents && "bg-white shadow-sm")}>
+          <AgentAvatar agent={agent} size="sm" />
+          Agents
+        </button>
+        <button type="button" aria-pressed={mine} disabled={busy || mine} onClick={() => void run(() => takeOver({ companyId, conversationId }))} className={cn(part, "ps-3.5 disabled:opacity-100", mine && "bg-white shadow-sm")}>
+          Me
+        </button>
+      </div>
+      <FormError message={error} />
+    </div>
+  );
+}
+
+export function ThreadHeader({ thread, me, now, onBack, onDetails, detailsOpen }: { thread: Thread; /** The signed-in member. */ me: string; now: number; onBack: () => void; onDetails: () => void; detailsOpen: boolean }) {
   const { companyId } = useCompany();
   const done = useMutation(api.inbox.markDone);
   const snooze = useMutation(api.inbox.snooze);
@@ -29,17 +66,21 @@ export function ThreadHeader({ thread, now, onBack, onDetails, detailsOpen }: { 
   const closed = thread.doneAt !== null || thread.snoozedUntil !== null;
   const kinds = [...new Set(thread.people.map((p) => KIND_WORDS[p.kind] ?? p.kind))];
   const known = thread.people.length > 0;
+  const agent = agentHere(thread);
   return (
-    <header className="shrink-0 border-b border-[var(--panel-border)] px-3 py-2 sm:px-4">
-      <div className="flex items-center gap-2.5">
-        <Button variant="ghost" size="icon-sm" className="-ms-1 @3xl/main:hidden" onClick={onBack} aria-label="Back to conversations">
+    // In the agent's own colours, which stay light in both themes, so every word on them takes their ink.
+    <header data-thread-agent={agent} className="shrink-0 px-3 py-3 sm:px-5" style={agentWash(agent)}>
+      <div className="flex items-center gap-2 @lg/thread:gap-3">
+        <Button variant="ghost" size="icon-sm" className="-ms-2 text-current hover:bg-white/40 @3xl/main:hidden" onClick={onBack} aria-label="Back to conversations">
           <ArrowLeft />
         </Button>
-        <Avatar name={known ? thread.name : ""} seed={thread.address} />
+        <span className="shrink-0 rounded-full bg-card">
+          <Avatar name={known ? thread.name : ""} seed={thread.address} />
+        </span>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base leading-5 font-semibold text-strong">{known ? thread.name : phone(thread.address)}</h2>
-          <p className="truncate text-xs text-muted-foreground" title={`${known ? `${phone(thread.address)} · ${kinds.join(", ")}` : "Not on any record"} · ${thread.channel === "rcs" ? "RCS" : "SMS"} via ${PROVIDER_WORDS[thread.provider]} · Answered by ${thread.ownerWords}`}>
-            <span className="text-strong">Answered by {thread.ownerWords}</span>
+          <h2 className="truncate font-heading text-lg leading-6 font-semibold tracking-tight @lg/thread:text-xl">{known ? thread.name : phone(thread.address)}</h2>
+          <p className="mt-0.5 truncate text-xs" title={`${known ? `${phone(thread.address)} · ${kinds.join(", ")}` : "Not on any record"} · ${thread.channel === "rcs" ? "RCS" : "SMS"} via ${PROVIDER_WORDS[thread.provider]} · Answered by ${thread.ownerWords}`}>
+            <span className="font-semibold">Answered by {thread.ownerWords}</span>
             <span aria-hidden> · </span>
             {thread.channel === "rcs" ? "RCS" : "SMS"} via {PROVIDER_WORDS[thread.provider]}
             <span aria-hidden> · </span>
@@ -48,11 +89,14 @@ export function ThreadHeader({ thread, now, onBack, onDetails, detailsOpen }: { 
           </p>
         </div>
         {thread.here.length > 0 ? (
-          <span className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-success/10 px-2 py-0.5 text-2xs font-medium text-success-foreground @2xl/thread:inline-flex" title={thread.here.map((h) => h.name).join(", ")}>
+          <span className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white/60 px-2 py-0.5 text-2xs font-medium @2xl/thread:inline-flex" title={thread.here.map((h) => h.name).join(", ")}>
             <span aria-hidden className="size-1.5 rounded-full bg-success" />
             {thread.here.length === 1 ? `${thread.here[0]!.name} is here` : `${thread.here.length} teammates here`}
           </span>
         ) : null}
+        <div className="hidden @2xl/thread:block">
+          <WhoAnswers thread={thread} me={me} agent={agent} />
+        </div>
         <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Conversation actions">
           {closed ? (
             <Button size="sm" variant="outline" loading={busy} onClick={() => void run(() => reopen({ companyId, conversationId }))}>
@@ -73,18 +117,22 @@ export function ThreadHeader({ thread, now, onBack, onDetails, detailsOpen }: { 
                     <span className="hidden @lg/thread:inline">Snooze</span>
                   </span>
                 }
-                className="h-8 border border-[var(--control-border)] px-2.5"
+                className="h-8 border border-[var(--control-border)] bg-card px-2.5 text-strong"
                 actions={snoozeChoices(now).map((c) => ({ label: c.label, onSelect: () => void run(() => snooze({ companyId, conversationId, until: c.until })) }))}
               />
             </>
           )}
-          <Button variant="ghost" size="icon-sm" className="@[68rem]/main:hidden" onClick={onDetails} aria-label="Details" aria-expanded={detailsOpen}>
+          <Button variant="ghost" size="icon-sm" className="text-current hover:bg-white/40 @[68rem]/main:hidden" onClick={onDetails} aria-label="Details" aria-expanded={detailsOpen}>
             <PanelLeftIcon className="rotate-180" />
           </Button>
         </div>
       </div>
-      {thread.doneAt !== null ? <p className="mt-1.5 text-xs text-muted-foreground">Marked done. A new text from them opens it again.</p> : null}
-      {thread.snoozedUntil !== null ? <p className="mt-1.5 text-xs text-muted-foreground">Snoozed until {fullTime(thread.snoozedUntil)}. A new text from them brings it back sooner.</p> : null}
+      <div className="mt-2.5 flex items-center justify-between gap-3 text-sm font-semibold @2xl/thread:hidden">
+        Who answers?
+        <WhoAnswers thread={thread} me={me} agent={agent} />
+      </div>
+      {thread.doneAt !== null ? <p className="mt-1.5 text-xs">Marked done. A new text from them opens it again.</p> : null}
+      {thread.snoozedUntil !== null ? <p className="mt-1.5 text-xs">Snoozed until {fullTime(thread.snoozedUntil)}. A new text from them brings it back sooner.</p> : null}
       <FormError message={error} />
     </header>
   );
@@ -446,18 +494,20 @@ function DraftCard({ draft, thread, editing, onSettled, onEdit }: { draft: Draft
   const decide = useMutation(api.inbox.decideDraft);
   const { busy, error, run } = useRun();
   const [done, setDone] = useState<string | null>(null);
+  const agent = agentNamed(draft.agent) ?? "customer-care";
   const cost = thread.pricePerSegment !== null ? draft.segments * thread.pricePerSegment : null;
   return (
-    <li data-draft={draft.approvalId} className="mt-4 w-full max-w-[min(92%,34rem)] justify-self-end rounded-2xl border border-[var(--panel-border)] bg-card p-3 shadow-[0_1px_3px_rgba(33,26,53,0.06)]" aria-label={`Draft from the ${draft.agent} agent`}>
-      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-2xs">
-        <span className="inline-flex items-center gap-1 font-medium text-brand-300">
-          <SparklesIcon aria-hidden className="size-3" />
-          {draft.agent} agent drafted a reply
+    <li data-draft={draft.approvalId} className="mt-4 w-full max-w-[36rem] justify-self-end rounded-3xl p-[2.5px] shadow-[0_24px_50px_-34px_rgb(43_24_102/.6)]" style={agentWash(agent)} aria-label={`Draft from the ${draft.agent} agent`}>
+      <div className="rounded-[1.35rem] bg-card p-4 text-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-2xs">
+        <span className="inline-flex items-center gap-2.5 text-sm font-semibold text-strong">
+          <AgentAvatar agent={agent} size="sm" />
+          {draft.agent} wrote this.{thread.canDecide && !done ? " Send it?" : ""}
         </span>
         <span className={cn("rounded-full px-2 py-px font-medium", done ? "bg-muted text-muted-foreground" : "bg-warning/10 text-warning-foreground")}>{done ? "Decided" : editing ? "Editing below" : "Waiting for OK"}</span>
       </div>
-      {draft.summary ? <p className="mb-1.5 text-xs text-muted-foreground">{draft.summary}</p> : null}
-      <p className="rounded-xl bg-[#eee8ff] px-3 py-2 type-body whitespace-pre-wrap text-[#211a35] [overflow-wrap:anywhere] dark:bg-brand-500/[0.18] dark:text-strong">{draft.body}</p>
+      {draft.summary ? <p className="mt-2 text-xs text-muted-foreground">{draft.summary}</p> : null}
+      <p className="mt-2.5 text-[1.0625rem] leading-relaxed whitespace-pre-wrap text-strong [overflow-wrap:anywhere]">{draft.body}</p>
       <p className="mt-1.5 text-2xs text-muted-foreground tabular-nums">
         {draft.segments} segment{draft.segments === 1 ? "" : "s"}
         {cost !== null ? ` · about ${formatUnits(cost)} to send` : ""} · not sent
@@ -469,10 +519,10 @@ function DraftCard({ draft, thread, editing, onSettled, onEdit }: { draft: Draft
       ) : thread.canDecide ? (
         <>
           {editing ? <p className="mt-2 text-xs text-muted-foreground">You’re editing this draft below. Send your version there, or stop editing to decide this one.</p> : null}
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-3.5 flex flex-wrap gap-2">
             <Button
-              size="xs"
               variant="primary"
+              className="min-h-11"
               loading={busy}
               disabled={editing}
               onClick={() =>
@@ -483,14 +533,14 @@ function DraftCard({ draft, thread, editing, onSettled, onEdit }: { draft: Draft
                 })
               }
             >
-              Approve and send
+              Send it
             </Button>
-            <Button size="xs" variant="outline" disabled={busy || editing} onClick={onEdit}>
-              Edit first
+            <Button variant="outline" className="min-h-11" disabled={busy || editing} onClick={onEdit}>
+              Change it
             </Button>
             <Button
-              size="xs"
               variant="ghost"
+              className="min-h-11"
               disabled={busy || editing}
               onClick={() =>
                 void run(async () => {
@@ -508,6 +558,7 @@ function DraftCard({ draft, thread, editing, onSettled, onEdit }: { draft: Draft
         <p className="mt-2 text-xs text-muted-foreground">Waiting for an Owner or Manager to OK it.</p>
       )}
       <FormError message={error} />
+      </div>
     </li>
   );
 }

@@ -509,6 +509,8 @@ export const answers: Record<string, unknown> = {
   "sales:drafts": [],
   "proposals:list": proposals,
   "applications:list": applicantRows,
+  // Dana, who is waiting on the owner: what Recruiter's panel at the top of Applicants reads about them.
+  "applications:get": { screening: { recommendation: "advance", summary: { experience: "Three years cleaning homes, two with a local company", availability: "Weekday mornings", concerns: [], suggestedNextStep: "Invite to an interview" }, results: [], missing: [], contradictions: [] }, facts: [], applicant: { location: "Skokie" } },
   "notifications:mine": myNotifications,
   "settings:activity": activityRows,
   "dispatchViews:boardPage": boardJobs,

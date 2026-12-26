@@ -214,11 +214,11 @@ export async function run({ browser, base, shots, failures }) {
     if (!(await page.locator("[data-card-kind='visit']").first().isVisible())) fail("the visit card isn't shown");
     const visitText = await page.locator("[data-card-kind='visit']").first().innerText();
     if (!/Fri, Dec 18 · 9:00 AM – 11:00 AM/.test(visitText) || !/Scheduled/.test(visitText)) fail(`visit card reads: ${visitText}`);
-    await card.getByRole("button", { name: "Edit first" }).click();
+    await card.getByRole("button", { name: "Change it" }).click();
     await page.waitForTimeout(100);
     const box = page.locator("#compose-conv_hannah");
-    if (!/Ana arrives Friday/.test(await box.inputValue())) fail("Edit first didn't put the draft in the reply");
-    if (!(await card.getByRole("button", { name: "Approve and send" }).isDisabled())) fail("the draft could be approved while it was being edited");
+    if (!/Ana arrives Friday/.test(await box.inputValue())) fail("Change it didn't put the draft in the reply");
+    if (!(await card.getByRole("button", { name: "Send it" }).isDisabled())) fail("the draft could be approved while it was being edited");
     await box.fill("Hi Hannah! Ana arrives Friday between 9 and 11 AM.");
     await page.screenshot({ path: path.join(shots, "inbox-friday-editing.png") });
     // Pressed twice, and Ctrl+Enter after: one edited reply, and the original draft is not sent too.
@@ -235,7 +235,7 @@ export async function run({ browser, base, shots, failures }) {
   }
   {
     const { context, page, errors } = await open("/app/inbox?c=conv_hannah");
-    await page.locator("[data-draft='approval_care']").getByRole("button", { name: "Edit first" }).click();
+    await page.locator("[data-draft='approval_care']").getByRole("button", { name: "Change it" }).click();
     // A teammate approves the draft on Approvals while this person is editing it.
     await page.evaluate((k) => { const a = window.__answers; a[k] = { ...a[k], drafts: [] }; window.__notify(); }, THREAD("conv_hannah"));
     await page.waitForTimeout(150);
@@ -249,7 +249,7 @@ export async function run({ browser, base, shots, failures }) {
   {
     // Approve and Skip from the card; someone who can't decide sees it read-only.
     const { context, page, errors } = await open("/app/inbox?c=conv_hannah");
-    await page.locator("[data-draft='approval_care']").getByRole("button", { name: "Approve and send" }).click();
+    await page.locator("[data-draft='approval_care']").getByRole("button", { name: "Send it" }).click();
     await page.waitForTimeout(150);
     const decided = await calls(page, "inbox:decideDraft");
     if (decided.length !== 1 || decided[0].args.decision !== "approved") fail(`approve: ${JSON.stringify(decided)}`);

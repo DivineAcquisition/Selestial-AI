@@ -12,7 +12,8 @@ import { Select } from "@/components/ui/selection";
 import { focusRing, trayGroup, trayItem } from "@/components/ui/selection/tokens";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { Mail, MessageSquareText, Paperclip, Plus, X } from "@/components/icons";
+import { AgentBust, AgentPanel, agentWash } from "@/components/app/agent-panel";
+import { ArrowRight, BriefcaseBusiness, Clock, FunnelIcon, Mail, MapPin, MessageSquareText, Paperclip, Plus, X } from "@/components/icons";
 import { ActionMenu } from "@/components/app/clients/menu";
 import { ClientMark } from "@/components/app/clients/bits";
 import { Badge } from "@/components/ui/badge";
@@ -71,6 +72,8 @@ export function ApplicantsScreen() {
   // Links from Home, Recruiter's overview and chat can open the list already searched or filtered.
   const [search, setSearch] = useState(() => (params.get("q") ?? "").slice(0, 100));
   const [showClosed, setShowClosed] = useState(false);
+  // Open from the start when a link arrives already narrowed, so what is hiding people is in view.
+  const [filtering, setFiltering] = useState(initialStep !== null || params.get("who") !== null);
   const [roleFilter, setRoleFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
   const [whoFilter, setWhoFilter] = useState(() => (WHO.some((entry) => entry.value === params.get("who")) ? params.get("who")! : ""));
@@ -98,11 +101,10 @@ export function ApplicantsScreen() {
   const setImporting = (next: string | null) => router.replace(address({ importing: next }), { scroll: false });
   const setLayout = (next: "board" | "list") => router.replace(address({ layout: next }), { scroll: false });
   const setView = (next: View) => router.replace(next === "all" ? "/app/agents/recruiter/applicants" : `/app/agents/recruiter/applicants?view=${next}`, { scroll: false });
-  const lead = "Everyone Recruiter is working with, from the first email to onboarding.";
   const [adding, setAdding] = useState(false);
   const header = (
     <>
-      <PageHeader title="Applicants" lead={lead} actions={<AddMenu onAdd={() => setAdding(true)} onImport={() => setImporting("new")} />} />
+      <PageHeader title="Applicants" actions={<AddMenu onAdd={() => setAdding(true)} onImport={() => setImporting("new")} />} />
       {adding ? <AddApplicant onClose={() => setAdding(false)} /> : null}
     </>
   );
@@ -110,7 +112,7 @@ export function ApplicantsScreen() {
   if (!rows) {
     return (
       <>
-        <PageHeader title="Applicants" lead={lead} />
+        <PageHeader title="Applicants" />
         <Skeleton className="h-96 rounded-2xl" />
       </>
     );
@@ -118,6 +120,7 @@ export function ApplicantsScreen() {
   const closed = (row: ApplicationRow) => Boolean(row.closure) || row.stage === "closed" || row.stage === "withdrawn";
   const live = rows.filter((row) => !closed(row));
   const counts = STEPS.map((_, index) => live.filter((row) => stepOf(row.stage) === index).length);
+  const active = [step !== null, roleFilter, sourceFilter, whoFilter].filter(Boolean).length;
   const needle = search.trim().toLowerCase();
   const roles = [...new Set(rows.map((row) => row.role ?? row.roleSeen).filter((value): value is string => Boolean(value)))].sort();
   const sources = [...new Set(rows.map((row) => row.source))];
@@ -209,11 +212,32 @@ export function ApplicantsScreen() {
   return (
     <>
       {header}
-      {toolbar(layoutToggle)}
+      {openId || importParam ? null : <Spotlight rows={live} canDecide={manager} onOpen={setOpen} onAll={() => (setWhoFilter("you"), setStep(null), setShowClosed(false), setFiltering(true))} />}
+      {toolbar(
+        <>
+          <Button variant="outline" size="sm" className="h-9" aria-expanded={filtering} aria-controls="applicant-filters" onClick={() => setFiltering(!filtering)}>
+            <FunnelIcon aria-hidden />
+            Filters{active ? ` · ${active}` : ""}
+          </Button>
+          {layoutToggle}
+        </>,
+      )}
       {importing}
-      <div className="mb-5">
-        <PipelineFlow rows={live} counts={counts} selected={step} onSelect={(index) => setStep(step === index ? null : index)} />
-      </div>
+      {filtering ? (
+        <div id="applicant-filters" className="mb-5 grid gap-3">
+          <PipelineFlow rows={live} counts={counts} selected={step} onSelect={(index) => setStep(step === index ? null : index)} />
+          <div className="flex flex-wrap items-center gap-2 [&>*]:w-44 [&>button:last-child]:w-auto">
+            <Select density="compact" value={roleFilter} onValueChange={(next) => setRoleFilter(next ?? "")} options={roles.map((value) => ({ value, label: value }))} emptyLabel="Any role" placeholder="Any role" aria-label="Filter by role" />
+            <Select density="compact" value={sourceFilter} onValueChange={(next) => setSourceFilter(next ?? "")} options={sources.map((value) => ({ value, label: SOURCE_WORDS[value] }))} emptyLabel="Any source" placeholder="Any source" aria-label="Filter by source" />
+            <Select density="compact" value={whoFilter} onValueChange={(next) => setWhoFilter(next ?? "")} options={WHO} emptyLabel="Any next step" placeholder="Any next step" aria-label="Filter by who acts next" />
+            {active ? (
+              <Button variant="ghost" size="sm" onClick={() => (setStep(null), setRoleFilter(""), setSourceFilter(""), setWhoFilter(""))}>
+                Clear
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-5", openId && tab !== "documents" ? "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" : "")}>
         <Panel
           className={openId && tab === "documents" ? "hidden" : undefined}
@@ -227,13 +251,6 @@ export function ApplicantsScreen() {
             </div>
           }
         >
-          <div className="grid grid-cols-2 gap-2 border-b border-border px-4 py-2.5 sm:px-5 @2xl/main:grid-cols-[repeat(3,minmax(0,13rem))]">
-            <Select density="compact" value={roleFilter} onValueChange={(next) => setRoleFilter(next ?? "")} options={roles.map((value) => ({ value, label: value }))} emptyLabel="Any role" placeholder="Any role" aria-label="Filter by role" />
-            <Select density="compact" value={sourceFilter} onValueChange={(next) => setSourceFilter(next ?? "")} options={sources.map((value) => ({ value, label: SOURCE_WORDS[value] }))} emptyLabel="Any source" placeholder="Any source" aria-label="Filter by source" />
-            <div className="col-span-2 @2xl/main:col-span-1">
-            <Select density="compact" value={whoFilter} onValueChange={(next) => setWhoFilter(next ?? "")} options={WHO} emptyLabel="Any next step" placeholder="Any next step" aria-label="Filter by who acts next" />
-            </div>
-          </div>
           {list.length === 0 ? (
             <div className="grid justify-items-center gap-2 px-5 py-10 text-center">
               {rows.length === 0 ? <ApplicantArt className="size-20" /> : null}
@@ -260,6 +277,11 @@ export function ApplicantsScreen() {
                           {row.nextAction.dueAt ? <span className="text-muted-foreground"> · {until(row.nextAction.dueAt, now).text}</span> : null}
                         </span>
                       ) : null}
+                      {closed(row) ? null : (
+                        <span className="mt-1.5 block w-full max-w-md">
+                          <StageBar stage={row.stage} />
+                        </span>
+                      )}
                       {row.contact.bounced ? <span className="text-xs font-medium text-destructive-foreground">An email to this address bounced.</span> : null}
                     </span>
                     <span className="col-start-2 justify-self-start sm:col-start-3 sm:row-start-1 sm:justify-self-end">
@@ -274,6 +296,113 @@ export function ApplicantsScreen() {
         {openId ? detail(openId) : null}
       </div>
     </>
+  );
+}
+
+/** How far along someone is, as the eight steps with the ones behind them filled. The stage beside it says it in a word. */
+export function StageBar({ stage }: { stage: ApplicationRow["stage"] }) {
+  const at = stepOf(stage);
+  return (
+    <span aria-hidden className="flex gap-1">
+      {STEPS.map((step, index) => (
+        <span key={step.id} className={cn("h-1.5 flex-1 rounded-full", index <= at ? "bg-[#2fae8d]" : "bg-border")} />
+      ))}
+    </span>
+  );
+}
+
+const firstName = (name: string | null) => (name ?? "").trim().split(/\s+/)[0] || null;
+
+/** Who needs the owner, soonest first. */
+export function waitingOnYou(rows: ApplicationRow[]) {
+  return rows.filter((row) => !row.detailsRemoved && whoActs(row) === "you").sort((a, b) => (a.nextAction?.dueAt ?? Infinity) - (b.nextAction?.dueAt ?? Infinity) || a.appliedAt - b.appliedAt);
+}
+
+/**
+ * The person who needs the owner most, in Recruiter's panel: what they said about themselves, what is next, and the one
+ * thing to press. With nobody waiting the panel stays and says so; before anyone has applied, it is where to start.
+ */
+function Spotlight({ rows, canDecide, onOpen, onAll }: { rows: ApplicationRow[]; canDecide: boolean; onOpen: (id: Id<"applications">) => void; onAll: () => void }) {
+  const { companyId } = useCompany();
+  const waiting = waitingOnYou(rows);
+  const row = waiting[0] ?? null;
+  const detail = useQuery(api.applications.get, row ? { companyId, applicationId: row.applicationId } : "skip");
+  const decide = useMutation(api.applications.decide);
+  const { busy, error, run } = useRun();
+  if (!row) {
+    const busyWith = rows.length;
+    return (
+      <AgentPanel agent="recruiter" title={busyWith ? "Nobody’s waiting on you." : "Nobody’s applied yet."} className="mb-5">
+        {busyWith ? `I’m working with ${busyWith === 1 ? "one person" : `${busyWith.toLocaleString("en-US")} people`}. You’ll see anyone who needs your answer here first.` : "Share your application link, or send your hiring email to me, and I’ll take it from there."}
+      </AgentPanel>
+    );
+  }
+  const name = firstName(row.name) ?? "Someone";
+  const ready = detail?.screening?.recommendation === "advance" && (row.stage === "screening" || row.stage === "decision_pending");
+  const summary = detail?.screening?.summary;
+  const facts = [
+    { key: "experience", icon: BriefcaseBusiness, value: summary?.experience || detail?.facts.find((fact) => fact.field === "experience")?.value },
+    { key: "availability", icon: Clock, value: summary?.availability || detail?.facts.find((fact) => fact.field === "availability")?.value },
+    { key: "location", icon: MapPin, value: detail?.applicant?.location || detail?.facts.find((fact) => fact.field === "location")?.value },
+  ].filter((fact) => fact.value);
+  return (
+    <section aria-label="Waiting on you" className="@container/spot relative isolate mb-5 overflow-hidden rounded-3xl p-3 @2xl/main:p-4" style={agentWash("recruiter")} data-agent-panel="recruiter">
+      <div className="grid gap-3 @3xl/spot:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] @3xl/spot:items-stretch">
+        <div className="relative min-h-36 overflow-hidden px-3 pt-3 @3xl/spot:min-h-72 @3xl/spot:px-4 @3xl/spot:pt-4">
+          <p role="status" className="max-w-[13ch] font-heading text-[1.75rem] leading-[1.08] font-semibold tracking-[-0.035em] text-balance @3xl/spot:text-[2.25rem]">
+            {ready ? `${name} fits what you asked for.` : `${name}’s waiting on you.`}
+          </p>
+          {waiting.length > 1 ? (
+            <button type="button" onClick={onAll} className="mt-2 inline-flex min-h-11 items-center gap-1 rounded text-sm font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-current">
+              And {waiting.length - 1} more
+              <ArrowRight aria-hidden className="size-4" />
+            </button>
+          ) : null}
+          <AgentBust agent="recruiter" className="absolute -right-1 -bottom-3 -z-10 h-36 @3xl/spot:right-0 @3xl/spot:-bottom-4 @3xl/spot:h-52" />
+        </div>
+        <div className="grid content-start gap-4 rounded-2xl bg-card p-4 text-foreground shadow-[0_24px_50px_-34px_rgb(6_53_39/.7)] @2xl/main:p-6">
+          <div className="flex items-center gap-3.5">
+            <ClientMark name={row.name ?? "?"} type="person" size="lg" />
+            <div className="min-w-0">
+              <h2 className="truncate font-heading text-2xl leading-tight font-semibold tracking-tight text-strong">{row.name ?? "Name not known"}</h2>
+              <p className="truncate text-sm text-muted-foreground">
+                {row.role ?? row.roleSeen ?? "No role yet"} · {STAGE_WORDS[row.stage]}
+              </p>
+            </div>
+          </div>
+          {detail === undefined ? (
+            <Skeleton className="h-20 rounded-xl" />
+          ) : facts.length ? (
+            <ul className="grid gap-2.5">
+              {facts.map((fact) => (
+                <li key={fact.key} className="flex items-start gap-3 text-[0.9375rem] leading-snug text-strong">
+                  <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-xl bg-[#d8f6e8] text-[#0c6b52] dark:bg-[#123a2e] dark:text-[#9fe9cd]">
+                    <fact.icon className="size-4" />
+                  </span>
+                  <span className="line-clamp-2 min-w-0 self-center">{fact.value}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {row.nextAction ? (
+            <p className="text-sm text-muted-foreground">
+              <span className="font-semibold text-strong">Next:</span> {row.nextAction.what}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2.5">
+            {ready && canDecide ? (
+              <Button variant="primary" className="min-h-11 max-sm:w-full" loading={busy} onClick={() => void run(() => decide({ companyId, applicationId: row.applicationId, decision: "interview" }))}>
+                Invite {name} to interview
+              </Button>
+            ) : null}
+            <Button variant={ready && canDecide ? "outline" : "primary"} className="min-h-11 max-sm:w-full" onClick={() => onOpen(row.applicationId)}>
+              {ready && canDecide ? "See everything" : `Open ${name}`}
+            </Button>
+          </div>
+          <FormError message={error} />
+        </div>
+      </div>
+    </section>
   );
 }
 
