@@ -2,7 +2,8 @@
 
 A screen that belongs to one agent opens with that agent: their portrait, cut out of its circle, on a panel of their own
 colours, saying the one thing the page is about. Code: `src/components/app/agent-panel.tsx`. Portraits:
-`public/agents/bust/*.webp`, 640 tall.
+`public/agents/bust/*.svg`, sharp at any size. Every portrait is drawn in `scripts/agents/portraits.mjs`; change it there
+and run `node scripts/agents/build.mjs`, which writes the cut-outs, the round ones, and the share-card and email copies.
 
 **The rules**
 

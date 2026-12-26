@@ -187,6 +187,7 @@ function Choices({ offer }: { offer: Offer }) {
 
 function OfferCard({ offer, index }: { offer: Offer; index: number }) {
   const { view, actions, def } = useBooking();
+  const Name = useStill() ? "p" : "h3";
   const selected = view?.selection?.serviceKey === offer.serviceKey;
   const [busy, setBusy] = useState(false);
   const choose = async () => {
@@ -208,7 +209,7 @@ function OfferCard({ offer, index }: { offer: Offer; index: number }) {
         </div>
         <div className="text-left">
           <Editable id={`service:${offer.serviceKey}`} label="this service's card">
-            <h3 data-editable-text className="text-xl font-bold @3xl:text-2xl">{offer.name}</h3>
+            <Name data-editable-text className="text-xl font-bold @3xl:text-2xl">{offer.name}</Name>
             <p data-editable-text className="text-xs text-[color:var(--bk-muted-text)] @3xl:text-sm">{offer.blurb}</p>
           </Editable>
         </div>

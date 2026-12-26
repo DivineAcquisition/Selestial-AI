@@ -84,9 +84,9 @@ function LinkCard({ company, title, address }: { company: string; title: string;
 
 /* ---------- The screens ---------- */
 
-function OfferScreen() {
+export function OfferScreen({ company = EXAMPLE_COMPANY }: { company?: string }) {
   return (
-    <Page company={EXAMPLE_COMPANY} title={OFFER.title}>
+    <Page company={company} title={OFFER.title}>
       <p className="text-sm text-muted-foreground">{OFFER.greeting}</p>
       <Card>
         {OFFER.rows.map((row) => (
@@ -354,11 +354,16 @@ function ScrolledTo({ selector, above = 12, children }: { selector: string | nul
 /** The arrival time she picked, in the picker. */
 const PICKED_TIME = `#bk-schedule button[aria-pressed="true"][aria-label^="Starts at"]`;
 
-export function BookingScreen({ step }: { step: BookingStep }) {
+/** The price on the service step. */
+const HER_PRICE = ".bk .text-3xl.font-extrabold";
+
+/** The booking form at one of Maya’s steps, in the example company’s colors or in ones the visitor picked. */
+export function BookingScreen({ step, company = EXAMPLE_COMPANY, color, atPrice = false }: { step: BookingStep; company?: string; color?: string; /** Scrolled to her price, for a small phone. */ atPrice?: boolean }) {
+  const look = color ? { ...BOOKING_COMPANY, name: company, brandColor: color, accentColor: color } : { ...BOOKING_COMPANY, name: company };
   return (
     <ConvexProvider client={stillConvex}>
-      <ScrolledTo selector={step === "time" ? PICKED_TIME : null} above={112}>
-        <BookingSurface def={BOOKING_DEFINITION} company={BOOKING_COMPANY} heroUrl={null} token={step === "time" ? "example" : null} view={bookingView(step)} actions={bookingActions} startAt={screenOf(step)} preview className="min-h-full" />
+      <ScrolledTo selector={step === "time" ? PICKED_TIME : atPrice ? HER_PRICE : null} above={atPrice ? 168 : 112}>
+        <BookingSurface def={BOOKING_DEFINITION} company={look} heroUrl={null} token={step === "time" ? "example" : null} view={bookingView(step)} actions={bookingActions} startAt={screenOf(step)} preview className="min-h-full" />
       </ScrolledTo>
     </ConvexProvider>
   );
@@ -414,9 +419,9 @@ function ConfirmedScreen() {
   );
 }
 
-function visitData(stage: "checklist" | "submitted"): VisitData {
+function visitData(stage: "checklist" | "submitted", company: string): VisitData {
   return {
-    company: EXAMPLE_COMPANY,
+    company,
     cleanerFirstName: "Priya",
     state: stage === "submitted" ? "submitted" : "active",
     detail: visitDetail(stage) as unknown as VisitData["detail"],
@@ -424,10 +429,10 @@ function visitData(stage: "checklist" | "submitted"): VisitData {
   };
 }
 
-function VisitScreen({ stage }: { stage: "checklist" | "submitted" }) {
+export function VisitScreen({ stage, company = EXAMPLE_COMPANY }: { stage: "checklist" | "submitted"; company?: string }) {
   return (
     <VisitActionsProvider actions={visitActions}>
-      <VisitView data={visitData(stage)} view="job" timezone="America/Chicago" />
+      <VisitView data={visitData(stage, company)} view="job" timezone="America/Chicago" />
     </VisitActionsProvider>
   );
 }

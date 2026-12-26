@@ -218,7 +218,7 @@ describe("the section", () => {
     expect(booked).toContain(BOOKING.when.windowLabel);
     expect(booked).toContain(BOOKING.place.line1);
     expect(booked).toContain(BOOKING.reference);
-    for (const step of BOOKING.steps) expect(at(step.id)).not.toMatch(/<(main|h1|h2)[\s>]/);
+    for (const step of BOOKING.steps) expect(at(step.id)).not.toMatch(/<(main|footer|h1|h2)[\s>]/);
   });
 
   it("the shared frames draw their landmarks and headings everywhere else", async () => {

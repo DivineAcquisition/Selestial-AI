@@ -151,8 +151,9 @@ export function BottomBar({ onBack, onContinue, continueLabel, disabled, priceCe
 // ── Footer ───────────────────────────────────────────────────────────────────────────────────────
 
 export function BookingFooter({ company, note, clearBar }: { company: CompanyFace; note: string; clearBar?: boolean }) {
+  const Footer = useStill() ? "div" : "footer";
   return (
-    <footer className={cn("mt-auto border-t border-[color:var(--bk-hairline)] bg-white px-4 pb-8 pt-8", clearBar && "pb-36 @3xl:pb-8")}>
+    <Footer className={cn("mt-auto border-t border-[color:var(--bk-hairline)] bg-white px-4 pb-8 pt-8", clearBar && "pb-36 @3xl:pb-8")}>
       <div className="mx-auto flex max-w-4xl flex-col items-center gap-3 text-center">
         <p className="text-sm font-semibold">{company.name}</p>
         <p className="text-xs leading-5 text-zinc-700">
@@ -166,7 +167,7 @@ export function BookingFooter({ company, note, clearBar }: { company: CompanyFac
         {note ? <p className="max-w-xl text-[11px] leading-5 text-zinc-500">{note}</p> : null}
         <p className="text-[11px] text-zinc-500">Booking by Selestial</p>
       </div>
-    </footer>
+    </Footer>
   );
 }
 
