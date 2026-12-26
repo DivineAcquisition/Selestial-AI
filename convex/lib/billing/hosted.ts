@@ -80,6 +80,21 @@ export function hostedKindOf(intent: Purchase, current: { plan: PlanId | null; a
   return intent.planId === "recruiter" ? "recruiter_start" : "first_plan";
 }
 
+/**
+ * Whether a purchase could start without a page of its own: a free trial whose card goes through the $1.00 check first.
+ * The card page is then the only page. A second one would only repeat a $0.00 total, and on December 26, 2026 Autumn's
+ * was a full Stripe Checkout that asked for the card again although it was already on file. Used only when Autumn's
+ * preview also says nothing is due today; anything due today is still confirmed on the provider's page.
+ */
+export function trialStartsHere(intent: { kind: string; trialDays?: number }, cardChecked: boolean): boolean {
+  return intent.kind === "plan_change" && (intent.trialDays ?? 0) > 0 && cardChecked;
+}
+
+/** Autumn started it with no page to visit and no money taken. Anything else is read as a page (`readAnswer`). */
+export function startedWithoutPage(data: AttachData): boolean {
+  return !data.payment_url && !(data.invoice?.status === "paid" && data.invoice.total > 0);
+}
+
 // ── How long a page is offered ───────────────────────────────────────────────────────────────────────────────────
 
 const MINUTE = 60_000;

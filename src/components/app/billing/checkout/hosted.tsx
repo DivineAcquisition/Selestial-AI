@@ -26,8 +26,9 @@ import { CheckoutStatus } from "./parts";
 
 export type HostedPageKind = "stripe_checkout" | "stripe_invoice" | "autumn_checkout" | null;
 
-/** The button before the page. It names Stripe only when Stripe's page is the next thing the Owner sees. */
-export function continueLabel(page: HostedPageKind, cardFirst = false): string {
+/** The button before the page, or the one that starts a free trial on the card on file. It names Stripe only when Stripe's page is the next thing the Owner sees. */
+export function continueLabel(page: HostedPageKind, cardFirst = false, startsHere = false): string {
+  if (startsHere && !cardFirst && page === null) return "Start free trial";
   return cardFirst || page === "stripe_checkout" || page === "stripe_invoice" ? "Continue to Stripe" : "Continue to secure checkout";
 }
 
@@ -54,10 +55,14 @@ export function CardCheckNote({ cardFirst }: { cardFirst: boolean }) {
 }
 
 /** What happens next, said before the button. */
-export function NextStepNote({ page, cardFirst, purchase }: { page: HostedPageKind; cardFirst: boolean; purchase: "plan" | "pack" | "funds" }) {
+export function NextStepNote({ page, cardFirst, startsHere = false, purchase }: { page: HostedPageKind; cardFirst: boolean; startsHere?: boolean; purchase: "plan" | "pack" | "funds" }) {
   return (
     <p className="text-xs text-muted-foreground">
-      {cardFirst
+      {startsHere
+        ? cardFirst
+          ? "Next: add your card on Stripe's secure page. Once it passes the check, your free trial starts and you come back here. Nothing is due today."
+          : "Your free trial starts once your card on file passes the check. Nothing is due today."
+        : cardFirst
         ? "Next: add your card on Stripe's secure page. Once it passes the check, you'll come back here and confirm the plan on a secure page. Nothing is charged before you confirm there."
         : page === "stripe_checkout"
           ? "Next: enter your payment details on Stripe's secure page. Nothing is charged before you pay there."
@@ -76,6 +81,8 @@ export type HostedView = {
   stage: string;
   url: string | null;
   page: HostedPageKind;
+  /** A free trial that starts on the checked card, with no page to confirm on. */
+  startsHere?: boolean;
   closed: "expired" | "timed_out" | "started_over" | null;
   reference: string;
   planActive: boolean;
@@ -110,7 +117,7 @@ export function HostedProgress({ view }: { view: HostedView }) {
   if (view.stage === "checking_card")
     return (
       <CheckoutStatus tone="progress" busy title="Checking your card…">
-        A temporary $1.00 authorization. It isn&apos;t a payment, and we ask for its release right away. Next, you&apos;ll confirm {view.what} on a secure page.
+        A temporary $1.00 authorization. It isn&apos;t a payment, and we ask for its release right away. {view.startsHere ? `Your ${view.what} trial starts once it passes.` : `Next, you'll confirm ${view.what} on a secure page.`}
       </CheckoutStatus>
     );
   if (view.stage === "card_needed")
@@ -132,6 +139,13 @@ export function HostedProgress({ view }: { view: HostedView }) {
           </Button>
         </div>
         <FormError message={over.error ?? card.problem} />
+      </CheckoutStatus>
+    );
+
+  if (view.startsHere && !view.withSupport && !view.note && (view.state === "submitting" || (view.state === "checking" && view.stage === "done")))
+    return (
+      <CheckoutStatus tone="progress" busy title={`Starting your ${view.what} trial…`}>
+        Nothing is due today. This updates by itself.
       </CheckoutStatus>
     );
 

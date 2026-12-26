@@ -77,6 +77,8 @@ export function fakeAutumn() {
      * "silent": charged at once with no page. "unknown": an API version without it, whose preview promises no page.
      */
     always: "page" as "page" | "charges" | "silent" | "unknown",
+    /** Stripe Checkout is answered even for "if_required" with a card on file, as "always" was in production on December 26, 2026. */
+    ignoresSavedCard: false,
     /** Subscriptions started. An upgrade changes the one there is, so a company that upgraded still has made one. */
     subscriptionsMade: 0,
     /** The address "always" answers with, when a test needs one that isn't the provider's. */
@@ -367,14 +369,14 @@ export function fakeAutumn() {
       }
       case "/v1/billing.attach": {
         const customer = customerFor(customerId);
-        if (body.redirect_mode === "always" && state.always !== "unknown") {
+        if ((body.redirect_mode === "always" && state.always !== "unknown") || state.ignoresSavedCard) {
           if (state.always !== "page" && customer.cardOnFile) {
             const charged = purchase(customer, body) as Record<string, unknown>;
             const last = customer.invoices[customer.invoices.length - 1];
             return json(200, { ...charged, payment_url: state.always === "charges" ? "https://checkout.useautumn.com/c/receipt" : null, invoice: { status: "paid", total: last?.total ?? 0, currency: "usd", hosted_invoice_url: null, stripe_id: last?.stripe_id ?? null } });
           }
           const number = state.pages.length + 1;
-          const sessionId = customer.cardOnFile ? null : `cs_test_page${number}`;
+          const sessionId = customer.cardOnFile && !state.ignoresSavedCard ? null : `cs_test_page${number}`;
           const url = state.pageUrl ?? (sessionId ? `https://checkout.stripe.com/c/pay/${sessionId}#fidkdWxOYHwnPyd1` : `https://checkout.useautumn.com/c/co_${number}`);
           state.pages.push({ customerId, body, url, sessionId, paid: false });
           return json(200, { customer_id: customerId, payment_url: url, ...(sessionId ? { required_action: { code: "payment_method_required", reason: "Add a card." } } : {}) });
