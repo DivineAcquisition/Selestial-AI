@@ -28,7 +28,7 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { continueLabel, HostedProgress, NextStepNote, purchaseWords, useGoOnce } from "./hosted";
 import { credits, day, methodName, ORIGIN_LABEL, price } from "./format";
-import { CheckoutStatus, DEFAULT_CARD_USES, ManageBillingLink, OrderSummary, PaymentMethodRow, type SummaryRow } from "./parts";
+import { CheckoutStatus, DEFAULT_CARD_USES, ManageBillingLink, OrderSummary, PaymentMethodRow, PaymentTerms, type SummaryRow } from "./parts";
 import { CheckoutSessionForm } from "./session-form";
 
 type Intent = NonNullable<ReturnType<typeof useQuery<typeof api.billing.intent>>>;
@@ -196,6 +196,7 @@ function Body({ intent, onSwitch, onDone }: { intent: Intent; onSwitch: (id: Id<
           )}
           {hostedCard.waiting ? <p role="status" className="text-sm text-muted-foreground">Opening Stripe&rsquo;s secure card page…</p> : null}
           {hostedCard.problem ? <p role="alert" className="text-sm text-destructive-foreground">{hostedCard.problem}</p> : null}
+          <PaymentTerms plan={false} />
           <div className="grid gap-2">
             <Button
               size="lg"

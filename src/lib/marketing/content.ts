@@ -570,7 +570,7 @@ export const PRICING = {
     { q: "Do top-ups unlock agents?", a: "No. A top-up adds credits only. Agents and features come with the plan, and only once they are released." },
     { q: "How do monthly credits reset?", a: "Included credits reset at the start of each billing period and do not roll over. Purchased credits are used after the included ones, do not reset, and can be used while you have an active plan." },
     { q: "How is texting and calling charged?", a: "Text messages, calls and other outside services are measured separately from credits and priced openly. When AI writes a message that is then sent, the AI work and the message are shown as separate items. Texts sent through your own Quo or HighLevel account are paid for there." },
-    { q: "How do starting and cancelling work?", a: "Choosing the plan shows the exact charge before you pay and takes effect once payment is confirmed. Cancelling stops the renewal, and the plan stays active until the end of the period you paid for." },
+    { q: "How do starting and cancelling work?", a: "Choosing the plan shows the exact charge before you pay and takes effect once payment is confirmed. Cancelling stops the renewal, and the plan stays active until the end of the period you paid for. Payments aren’t refunded, except for our mistakes or where the law requires it." },
   ],
 } as const;
 

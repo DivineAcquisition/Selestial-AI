@@ -16,7 +16,7 @@ import { CardForm, CARD_SETUP_PARAM } from "@/components/app/billing/card-form";
 import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
 import { methodName, price } from "@/components/app/billing/checkout/format";
 import { CardCheckNote, continueLabel, HostedProgress, NextStepNote, purchaseWords, useGoOnce } from "@/components/app/billing/checkout/hosted";
-import { CheckoutStatus, DEFAULT_CARD_USES, OrderSummary, PaymentMethodRow, type SummaryRow } from "@/components/app/billing/checkout/parts";
+import { CheckoutStatus, DEFAULT_CARD_USES, OrderSummary, PaymentMethodRow, PaymentTerms, willCharge, type SummaryRow } from "@/components/app/billing/checkout/parts";
 import { OpenPurchases, useCreditCheckout } from "@/components/app/billing/checkout/provider";
 import { PayInvoice } from "@/components/app/billing/pay-invoice";
 import { BillingWorkspace } from "@/components/app/billing/workspace";
@@ -987,6 +987,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true, inline =
           {preview.lostAgents.length || preview.lostFeatures.length ? <p className="text-strong">At that date the company loses: {[...preview.lostAgents, ...preview.lostFeatures].join(", ")}. Records, completed work, signed agreements and portal data are kept. Work already started before then finishes; new work for these stops.</p> : null}
           {intent.kind === "plan_change" && (intent.planId === "essentials" || intent.planId === "operate" || intent.planId === "expand") ? <PlanChangeEffects plan={intent.planId} /> : null}
           {intent.kind === "plan_change" && intent.planId === "expand" ? <p className="text-xs text-muted-foreground">Credits used so far this month still count after the upgrade: the new allowance is Expand&apos;s, less what was already used.</p> : null}
+          {purchase && willCharge(preview) ? <PaymentTerms plan={intent.kind === "plan_change"} /> : null}
           <div className="mt-2 flex gap-2">
             <Button size="sm" variant="primary" loading={busy} onClick={() => void run(async () => {
               // Campaign attribution and the advertising choice, refreshed as the plan checkout opens (convex/acquisition.ts). Never blocks paying.
@@ -1191,11 +1192,12 @@ function HostedDialog({ intent, inline, offer, busy, error, onClose, onContinue 
                   </li>
                 ) : null}
               </ul>
-              {upgrade ? <p className="mt-1.5 text-xs text-muted-foreground">Credits used so far this month still count toward the new allowance. Credits you bought stay yours. Texts and email are paid from your messaging balance, as now.</p> : <p className="mt-1.5 text-xs text-muted-foreground">Texts and email are paid from a separate messaging balance. Cancel any time in Plan &amp; Usage; access continues to the end of the period you paid for.</p>}
+              {upgrade ? <p className="mt-1.5 text-xs text-muted-foreground">Credits used so far this month still count toward the new allowance. Credits you bought stay yours. Texts and email are paid from your messaging balance, as now.</p> : <p className="mt-1.5 text-xs text-muted-foreground">Texts and email are paid from a separate messaging balance.{willCharge(preview) ? "" : " Cancel any time in Plan & Usage."}</p>}
             </section>
           ) : null}
           {plan && (preview.lostAgents.length || preview.lostFeatures.length) ? <p className="text-sm text-strong">The company loses: {[...preview.lostAgents, ...preview.lostFeatures].join(", ")}.</p> : null}
           {plan && intent.cardCheckRequired ? <CardCheckNote cardFirst={cardFirst} /> : null}
+          {willCharge(preview) ? <PaymentTerms plan={plan} /> : null}
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="primary" loading={busy} onClick={onContinue}>
               {continueLabel(hosted.page, cardFirst)}

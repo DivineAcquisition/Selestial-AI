@@ -11,6 +11,7 @@ import { CardForm } from "@/components/app/billing/card-form";
 import { useHostedCardPage } from "@/components/app/billing/hosted-card";
 import { AlertTriangle, CheckCircle2, ExternalLink, Loader } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { NO_REFUNDS, PLAN_PAYMENT_TERMS } from "@/lib/pricing/payment-terms";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
@@ -35,6 +36,14 @@ export function OrderSummary({ rows, label = "Order summary" }: { rows: SummaryR
       </dl>
     </section>
   );
+}
+
+/** Whether a purchase charges anything, today or later (a trial's first charge, a renewal). A free plan doesn't. */
+export const willCharge = (preview: { dueNowCents: number; nextCycleCents: number | null }) => preview.dueNowCents > 0 || (preview.nextCycleCents ?? 0) > 0;
+
+/** The refund terms (src/lib/pricing/payment-terms.ts), said right before the button that pays or goes on to payment. */
+export function PaymentTerms({ plan }: { plan: boolean }) {
+  return <p className="text-sm text-muted-foreground">{plan ? PLAN_PAYMENT_TERMS : NO_REFUNDS}</p>;
 }
 
 export type MethodOnFile = { status: "valid" | "expired" | "none" | "unknown"; details: { brand: string; last4: string; expMonth: number; expYear: number } | null } | null;
