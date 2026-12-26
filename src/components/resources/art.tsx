@@ -252,3 +252,34 @@ export function TwoWeeks({ days, dates, className }: { /** Days since the quote 
     </svg>
   );
 }
+
+/** The agreement on a desk. Its lines darken as the blanks are filled, and the seal goes on when the last one is. */
+export function SignedPaper({ progress, className }: { /** 0 to 1. */ progress: number; className?: string }) {
+  const lines = [150, 172, 138, 166, 146, 108];
+  const lit = Math.round(progress * lines.length);
+  const sealed = progress >= 1;
+  const ease = "motion-safe:transition-all motion-safe:duration-500";
+  return (
+    <svg viewBox="0 0 320 290" aria-hidden className={cn("h-auto w-full", className)}>
+      <ellipse cx="160" cy="276" rx="140" ry="10" fill="#370f35" opacity=".18" />
+      <rect x="70" y="26" width="208" height="244" rx="16" fill="#c98fc2" transform="rotate(5 174 148)" />
+      <rect x="52" y="18" width="208" height="250" rx="16" fill="#fff" />
+      <path d="M72 62 100 38a7 7 0 0 1 9 0l28 24a3 3 0 0 1-2 5H74a3 3 0 0 1-2-5Z" fill="#7d2676" />
+      <rect x="80" y="66" width="49" height="26" rx="3" fill="#ff9fd6" />
+      <path d="M98 92V80a6.500 6.500 0 0 1 13 0v12Z" fill="#370f35" />
+      <rect x="152" y="48" width="84" height="13" rx="6.500" fill="#370f35" />
+      <rect x="152" y="70" width="56" height="10" rx="5" fill="#e2c4de" />
+      {lines.map((width, index) => (
+        <rect key={index} x="72" y={112 + index * 18} width={width} height="9" rx="4.500" fill={index < lit ? "#7d2676" : "#f0dcec"} className={ease} />
+      ))}
+      <path d="M74 246c10-18 16-16 16-4s10 2 16-8 10 2 8 8 14 4 24-4 12 0 30-2" fill="none" stroke="#5126c7" strokeWidth="5.500" strokeLinecap="round" opacity={sealed ? 1 : 0.2} className={ease} />
+      <g className={ease} transform={sealed ? "translate(236 226)" : "translate(236 226) scale(.86)"} opacity={sealed ? 1 : 0.35}>
+        <path d="m-16 18-10 44 20-10 10 18 8-44Z" fill="#c2413a" />
+        <path d="m16 18 14 42-20-8-8 18-6-42Z" fill="#e5484d" />
+        <circle r="38" fill="#ffc861" />
+        <circle r="28" fill="#ffe3a3" />
+        <path d="m-12 1 8 9 17-19" fill="none" stroke="#8a4b00" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+    </svg>
+  );
+}

@@ -11,14 +11,16 @@ const LOOK = {
   sales: { from: "#c0abff", to: "#dcc0ff", ink: "#23104f", width: 462 },
   quality: { from: "#93e0ff", to: "#8cc4ff", ink: "#06263f", width: 489 },
   recruiter: { from: "#9ff3c6", to: "#66d3bd", ink: "#063527", width: 487 },
+  retention: { from: "#ffb0dd", to: "#cbb4ff", ink: "#370f35", width: 462 },
   dispatch: { from: "#ffd86b", to: "#ffb066", ink: "#2b1900", width: 482 },
 } as const;
 
-/** Each file named in full, so the build ships these four and nothing else. */
+/** Each file named in full, so the build ships these five and nothing else. */
 const PORTRAIT = {
   sales: () => readFile(join(process.cwd(), "public/agents/share/sales.png")),
   quality: () => readFile(join(process.cwd(), "public/agents/share/quality.png")),
   recruiter: () => readFile(join(process.cwd(), "public/agents/share/recruiter.png")),
+  retention: () => readFile(join(process.cwd(), "public/agents/share/retention.png")),
   dispatch: () => readFile(join(process.cwd(), "public/agents/share/dispatch.png")),
 };
 const embed = (file: Buffer) => `data:image/png;base64,${file.toString("base64")}`;
