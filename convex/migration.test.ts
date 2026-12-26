@@ -634,6 +634,123 @@ describe("Assisted migration", () => {
   });
 });
 
+// ── A business with several addresses, in a file without customer IDs ─────────────────────────────────
+
+describe("Several addresses of one business, without customer IDs", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const SITES = `Name,Company,Email,Phone,Street,Unit,City,State,ZIP,Property type
+Lakeview Family Dental,Lakeview Family Dental,frontdesk@lakeview.example,512-555-0123,600 Congress Ave,Suite 210,Austin,TX,78701,Commercial
+Lakeview Family Dental,Lakeview Family Dental,frontdesk@lakeview.example,512-555-0123,1502 South Lamar Blvd,Suite 4,Austin,TX,78704,Commercial
+`;
+  const VISIT = `Booking ID,Client name,Street,Unit,ZIP,Service,Date,Start Time,Duration
+V1,Lakeview Family Dental,1502 South Lamar Blvd,Suite 4,78704,Standard clean,2027-03-20,6:00 PM,2
+`;
+
+  async function files(accepted: boolean, ...csvs: [string, string][]) {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await publish(as, companyId, homeSpec());
+    await as.mutation(api.migration.open, { companyId });
+    await as.mutation(api.migration.save, { companyId, revision: 1, source: "other", wants: ["customers", "bookings"] });
+    for (const [name, csv] of csvs) await upload(t, as, companyId, name, csv);
+    const group = (await as.query(api.migration.view, { companyId }))!.migration.groups[0];
+    await as.mutation(api.migration.decideGroup, { companyId, key: group.key, accepted });
+    await settle(t);
+    await bringIn(t, as, companyId);
+    return { t, as, companyId };
+  }
+  async function bringIn(t: T, as: As, companyId: Id<"companies">) {
+    await confirmColumns(t, as, companyId);
+    const revision = (await as.query(api.migration.view, { companyId }))!.migration.revision;
+    await as.mutation(api.migration.save, { companyId, revision, timezoneConfirmed: true });
+    await as.mutation(api.migration.startImport, { companyId });
+    await settle(t);
+  }
+  const records = (t: T) => t.run(async (ctx) => ({ customers: await ctx.db.query("customers").collect(), properties: await ctx.db.query("properties").collect(), jobs: await ctx.db.query("jobs").collect(), links: await ctx.db.query("migrationLinks").collect() }));
+  const customersIn = async (as: As, companyId: Id<"companies">) => (await as.query(api.migration.report, { companyId }))!.kinds.find((k) => k.kind === "customers")!;
+
+  it("keeps every address of a grouped business, and puts a visit at the right one", async () => {
+    const { t, as, companyId } = await files(true, ["customers.csv", SITES], ["visits.csv", VISIT]);
+    const all = await records(t);
+    expect(all.customers.map((c) => c.name)).toEqual(["Lakeview Family Dental"]);
+    expect(all.properties.map((p) => [p.customerId, p.address.line1, p.address.line2]).sort()).toEqual([
+      [all.customers[0]._id, "1502 South Lamar Blvd", "Suite 4"],
+      [all.customers[0]._id, "600 Congress Ave", "Suite 210"],
+    ]);
+    expect(await customersIn(as, companyId)).toMatchObject({ source: 2, created: 2, linked: 0, failed: 0, balanced: true });
+    expect(all.jobs.map((j) => all.properties.find((p) => p._id === j.propertyId)?.address.line1)).toEqual(["1502 South Lamar Blvd"]);
+  });
+
+  it("makes two clients when the owner keeps them separate", async () => {
+    const { t, as, companyId } = await files(false, ["customers.csv", SITES]);
+    const all = await records(t);
+    expect(all.customers).toHaveLength(2);
+    expect(new Set(all.properties.map((p) => p.customerId)).size).toBe(2);
+    expect(await customersIn(as, companyId)).toMatchObject({ source: 2, created: 2, linked: 0, balanced: true });
+  });
+
+  it("tells long names apart by address too", async () => {
+    const name = "The Lakeview and Barton Springs Family and Cosmetic Dental Partners Group of Central Texas";
+    const { t } = await files(true, ["customers.csv", SITES.replaceAll("Lakeview Family Dental", name)]);
+    expect((await records(t)).properties).toHaveLength(2);
+  });
+
+  it("makes no second copy when the same file is imported again", async () => {
+    const { t, as, companyId } = await files(true, ["customers.csv", SITES]);
+    await again(t, as, companyId);
+    const all = await records(t);
+    expect(all.customers).toHaveLength(1);
+    expect(all.properties).toHaveLength(2);
+  });
+
+  it("brings in the address an earlier import left out, and not one the owner added by hand since", async () => {
+    // As it was before the fix: one link for the business, by name alone, and only its first address.
+    const before = async () => {
+      const made = await files(true, ["customers.csv", SITES]);
+      await made.t.run(async (ctx) => {
+        const links = await ctx.db.query("migrationLinks").collect();
+        for (const link of links) {
+          if (link.table === "properties") {
+            await ctx.db.delete(link.recordId as Id<"properties">);
+            await ctx.db.delete(link._id);
+          } else await ctx.db.patch(link._id, { externalId: "name:lakeview family dental|frontdesk@lakeview.example|5125550123" });
+        }
+      });
+      expect((await records(made.t)).properties).toHaveLength(1);
+      return made;
+    };
+    const left = await before();
+    await again(left.t, left.as, left.companyId);
+    let all = await records(left.t);
+    expect(all.customers).toHaveLength(1);
+    expect(all.properties.map((p) => p.address.line1).sort()).toEqual(["1502 South Lamar Blvd", "600 Congress Ave"]);
+
+    const fixed = await before();
+    const customerId = (await records(fixed.t)).customers[0]._id;
+    await fixed.as.mutation(api.properties.create, { companyId: fixed.companyId, customerId, address: { line1: "1502 South Lamar Blvd", line2: "Suite 4", city: "Austin", region: "TX", postalCode: "78704" }, kind: "commercial" });
+    await again(fixed.t, fixed.as, fixed.companyId);
+    all = await records(fixed.t);
+    expect(all.customers).toHaveLength(1);
+    expect(all.properties).toHaveLength(2);
+  });
+
+  /** The same rows once more, from a newer export: the business is already a client, so the owner says it is the same one. */
+  async function again(t: T, as: As, companyId: Id<"companies">) {
+    await as.mutation(api.migration.reopen, { companyId });
+    await settle(t);
+    await upload(t, as, companyId, "customers-again.csv", SITES.replace(/\n/, ",Notes\n").replace(/Commercial/g, "Commercial,Key at front desk"));
+    const waiting = (await rowsOf(as, companyId, "customers")).filter((row) => !row.result && row.state === "duplicate");
+    if (waiting.length) await as.mutation(api.migration.decide, { companyId, rowIds: waiting.map((row) => row.id), choice: "keep_existing" });
+    await settle(t);
+    await bringIn(t, as, companyId);
+  }
+});
+
 // ── Phase 6: undo, activation review, completion email ───────────────────────────────────────────────
 
 describe("Undo, activation review and the completion email", () => {

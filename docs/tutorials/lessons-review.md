@@ -84,11 +84,10 @@ Services, import and Cleaners screens have not changed since the recording.
 
 ## Product points noticed while recording
 
-- **A business's second address can be lost on import.** If a customer file has no ID column, two rows of one business at different
-  addresses share the same key (name, email and phone). After **Group them**, the first address is imported and the second is
-  reported as "matched" while its address is dropped. The report still says everything is accounted for. With an ID column it
-  works, and lesson 3 uses one and tells owners to keep it. Cause: `stableKey` in `convex/lib/migration/write.ts`, which
-  leaves the address out for customer rows. Not fixed here.
+- **A business's second address was lost on import: fixed December 26.** In a customer file with no ID column, two rows of one business
+  at different addresses shared one key, so the second was taken for a repeat. It was dropped after **Group them** and after **Keep
+  separate**, and the report still said everything was accounted for. Each row of such a business is now known by its address
+  too (`stableKey` in `convex/lib/migration/write.ts`). Importing the file again brings in an address that was left out before.
 - **A held visit doesn't say so.** On the client page and in the visit itself it reads "Booked", with an **Offer to** button. Only the
   import's last step says it is on hold.
 - "This page couldn't load" (seen three times on the local copy) is explained: the local backend stops any query at one second, and

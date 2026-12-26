@@ -45,7 +45,7 @@ export const SETUP_TUTORIALS: Tutorial[] = [
     format: "Clients, properties and visits in Clients and on the schedule.",
     limitations: [
       "The company in the video, Juniper Cleaning Co., is fictional, and so are its customers.",
-      "Keep the customer ID column if your file has one. Without it, a second address of the same business may not come over: check that business after the import.",
+      "Keep the customer ID column if your file has one. It recognizes the same customer when you import a newer file.",
       "Only the Owner can turn on imported visits.",
       "Column recognition for other platforms' exports has not yet been tested with real exports.",
     ],

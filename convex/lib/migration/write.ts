@@ -61,7 +61,12 @@ export function stableKey(row: Doc<"migrationRows">): string {
     return `${id.slice(0, 80)}|${p.day ?? p.startsOn ?? ""}|${p.time ?? ""}`.slice(0, 120);
   }
   if (id) return id.slice(0, 120);
-  if (row.kind === "customers") return `name:${nameKey(customerNameOf(values))}|${(firstEmail(values.email) ?? "").toLowerCase()}|${(values.phone ?? "").replace(/\D/g, "")}`.slice(0, 120);
+  if (row.kind === "customers") {
+    const who = `name:${nameKey(customerNameOf(values))}|${(firstEmail(values.email) ?? "").toLowerCase()}|${(values.phone ?? "").replace(/\D/g, "")}`;
+    // One business at several addresses shares its name, email and phone on purpose: each row is known by its address
+    // too, first, so a long name can't cut it off. Without it every site after the first was taken for one already here.
+    return (row.groupKey ? `site:${addressKey(values)}|${who}` : who).slice(0, 120);
+  }
   if (row.kind === "properties") return `address:${addressKey(values)}`.slice(0, 120);
   if (row.kind === "cleaners") return `person:${nameKey(customerNameOf(values))}|${(firstEmail(values.email) ?? "").toLowerCase()}|${(values.phone ?? "").replace(/\D/g, "")}`.slice(0, 120);
   const p = row.parsed ?? {};
@@ -75,6 +80,13 @@ function linksAt(ctx: WriteCtx, migration: Doc<"migrations">, row: Doc<"migratio
 async function linked(ctx: WriteCtx, migration: Doc<"migrations">, row: Doc<"migrationRows">) {
   const exact = await linksAt(ctx, migration, row, stableKey(row)).first();
   if (exact) return exact;
+  // A business's site imported before its key had an address is kept under the business alone: it is this site only if
+  // it was at the same address. The others were left out then, and are brought in now.
+  if (row.kind === "customers" && row.groupKey && !effective(row).externalId?.trim()) {
+    const earlier = await linksAt(ctx, migration, row, stableKey({ ...row, groupKey: undefined })).first();
+    const source = earlier && (await ctx.db.get(earlier.rowId));
+    return source && addressKey(effective(source)) === addressKey(effective(row)) ? earlier : null;
+  }
   // A visit imported before its key had a day and time is kept under the bare id: it is this visit only if it was
   // on the same day at the same time; another visit of the same job is a different visit.
   const id = effective(row).externalId?.trim();
@@ -221,6 +233,8 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
     const account = await customerOfParent(ctx, row);
     if (!addressComplete(values)) failRow("The address is incomplete, so it can't be added as a property.");
     const address = addressOf(values);
+    const known = (await ctx.db.query("properties").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", account._id)).take(100)).find((p) => addressKey({ line1: p.address.line1, line2: p.address.line2 ?? "", postalCode: p.address.postalCode }) === addressKey(values));
+    if (known) return { outcome: "linked", table: "properties", id: known._id, reason: `Already an address of ${account.name}` };
     const id = await ctx.db.insert("properties", { companyId: ctx.companyId, customerId: account._id, address, kind: kinds(category).property, ...(values.notes ? { crewNotes: values.notes.slice(0, 2000) } : {}), status: "active", revision: 1, createdAt: Date.now(), updatedAt: Date.now() });
     await refreshClient(ctx, account._id);
     return { outcome: "created", table: "properties", id, reason: `Added to ${account.name}` };
