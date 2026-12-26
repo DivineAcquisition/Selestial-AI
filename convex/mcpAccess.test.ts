@@ -63,6 +63,8 @@ describe("the company, checked on every call", () => {
     ["locked for an unpaid plan", { billingLockedAt: 1 }, /active Selestial plan/],
     ["stopped for an unpaid plan", { billingStoppedAt: 1 }, /active Selestial plan/],
     ["without a plan", { plan: undefined }, /active Selestial plan/],
+    ["on Launch", { plan: "essentials" }, /Operate plan/],
+    ["on Recruiter", { plan: "recruiter" }, /Operate plan/],
     ["not opened by Selestial", { assistants: { open: false } }, /hasn't opened/],
     ["never opened", { assistants: undefined }, /hasn't opened/],
   ] as [string, Partial<Doc<"companies">>, RegExp][])("refuses a company that is %s", async (_, fields, why) => {
@@ -79,7 +81,10 @@ describe("the person, checked on every call", () => {
   it("follows their role and membership as they are now", async () => {
     const s = await open(start(), "mcp-role", "Role Cleaning");
     const { _id } = await member(s);
+    // A Manager's works only while the Owner lets Managers connect.
     await s.t.run((ctx) => ctx.db.patch(_id, { role: "manager" }));
+    await allRefused(s, 403, /Only the Owner's assistants/);
+    await s.set({ assistants: { open: true, managers: true } });
     expect((await s.progress()).ok).toBe(true);
     await s.t.run((ctx) => ctx.db.patch(_id, { role: "office" }));
     await allRefused(s, 403, /no longer has access/);
@@ -90,6 +95,7 @@ describe("the person, checked on every call", () => {
   it("keeps a Manager limited to some areas out of the others", async () => {
     const s = await open(start(), "mcp-area", "Area Cleaning");
     const { _id } = await member(s);
+    await s.set({ assistants: { open: true, managers: true } });
     await s.t.run((ctx) => ctx.db.patch(_id, { role: "manager", areas: ["finance"] }));
     for (const call of [s.progress, s.capacity, () => s.draft("area")]) expect(await call()).toMatchObject({ ok: false, status: 403, why: expect.stringMatching(/part of the business/) });
     await s.t.run((ctx) => ctx.db.patch(_id, { areas: ["operations"] }));
@@ -216,19 +222,45 @@ describe("the log", () => {
 });
 
 describe("Settings › Assistants", () => {
-  it("is the Owner's alone, and access always acts as the person who made it", async () => {
+  it("is for Managers only when the Owner says so, each with their own, and never for the office", async () => {
     const s = await open(start(), "mcp-owner", "Owner Cleaning");
-    for (const role of ["manager", "office"] as const) {
-      const other = await addMember(s.t, s.as, s.companyId, `mcp-${role}`, role);
-      await expect(other.query(api.mcpAccess.overview, { companyId: s.companyId })).rejects.toThrow();
-      await expect(other.mutation(api.mcpAccess.createToken, { companyId: s.companyId, name: "Mine", scopes: ["objectives:read"], days: 7 })).rejects.toThrow();
-      await expect(other.mutation(api.mcpAccess.revokeToken, { companyId: s.companyId, tokenId: s.tokenId })).rejects.toThrow();
-      await expect(other.mutation(api.mcpAccess.setStopped, { companyId: s.companyId, stopped: true })).rejects.toThrow();
-    }
-    const manager = await s.t.run(async (ctx) => (await ctx.db.query("members").collect()).find((row) => row.role === "manager")!);
-    await expect(s.as.mutation(api.mcpAccess.createToken, { companyId: s.companyId, name: "As them", scopes: ["objectives:read"], days: 7, memberId: manager._id } as never)).rejects.toThrow();
-    const row = await s.t.run(async (ctx) => (await ctx.db.get(s.tokenId as Id<"mcpTokens">))!);
-    expect(row.memberId).toBe(row.createdBy);
+    const manager = await addMember(s.t, s.as, s.companyId, "mcp-manager", "manager");
+    const office = await addMember(s.t, s.as, s.companyId, "mcp-office", "office");
+    const create = (as: typeof manager, over: Record<string, unknown> = {}) => as.mutation(api.mcpAccess.createToken, { companyId: s.companyId, name: "Mine", scopes: ["objectives:read"], days: 7, ...over } as never);
+    await expect(office.query(api.mcpAccess.overview, { companyId: s.companyId })).rejects.toThrow();
+    await expect(create(office)).rejects.toThrow();
+    // Not yet allowed: a Manager sees why, and nothing of the Owner's.
+    expect(await manager.query(api.mcpAccess.overview, { companyId: s.companyId })).toMatchObject({ blocked: "managers", access: [], managersAllowed: false });
+    expect(await refusal(create(manager))).toMatch(/Only the Owner can connect/);
+    await expect(manager.mutation(api.mcpAccess.setManagers, { companyId: s.companyId, allowed: true })).rejects.toThrow();
+    await expect(manager.mutation(api.mcpAccess.setStopped, { companyId: s.companyId, stopped: true })).rejects.toThrow();
+
+    await s.as.mutation(api.mcpAccess.setManagers, { companyId: s.companyId, allowed: true });
+    const { token, tokenId } = (await create(manager)) as { token: string; tokenId: Id<"mcpTokens"> };
+    const check = () => s.t.mutation(api.mcpAccess.check, { token, audience, secret });
+    expect((await check()).ok).toBe(true);
+    // Their own only; the Owner sees both, and only the Owner can revoke someone else's.
+    expect((await manager.query(api.mcpAccess.overview, { companyId: s.companyId })).access.map((row) => row.name)).toEqual(["Mine"]);
+    expect((await s.as.query(api.mcpAccess.overview, { companyId: s.companyId })).access.map((row) => [row.name, row.yours])).toEqual([["Mine", false], ["Owner Cleaning's assistant", true]]);
+    await expect(manager.mutation(api.mcpAccess.revokeToken, { companyId: s.companyId, tokenId: s.tokenId })).rejects.toThrow();
+    // Changing their mind stops Managers' at the next call and leaves the Owner's.
+    await s.as.mutation(api.mcpAccess.setManagers, { companyId: s.companyId, allowed: false });
+    expect(await check()).toMatchObject({ ok: false, status: 403 });
+    expect((await s.check()).ok).toBe(true);
+    await s.as.mutation(api.mcpAccess.revokeToken, { companyId: s.companyId, tokenId });
+    // Nobody can make access that acts as somebody else.
+    const other = await s.t.run(async (ctx) => (await ctx.db.query("members").collect()).find((row) => row.role === "manager")!);
+    await expect(create(s.as, { memberId: other._id })).rejects.toThrow();
+  });
+
+  it("keeps the dollars on objectives the Owner's when a Manager's assistant asks", async () => {
+    const s = await open(start(), "mcp-money", "Money Cleaning");
+    const manager = await addMember(s.t, s.as, s.companyId, "mcp-money-manager", "manager");
+    await s.as.mutation(api.mcpAccess.setManagers, { companyId: s.companyId, allowed: true });
+    await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: { kind: "sales.net_recurring", mode: "add", amountCents: 123_400, deadline: { kind: "days", days: 60 } }, requestKey: "money" });
+    const { token } = await manager.mutation(api.mcpAccess.createToken, { companyId: s.companyId, name: "Mine", scopes: ["objectives:read"], days: 7 });
+    expect(JSON.stringify(await s.progress())).toMatch(/123400|1,234/);
+    expect(JSON.stringify(await s.t.mutation(api.mcpAccess.objectiveProgress, { token, audience, secret }))).not.toMatch(/123400|1,234/);
   });
 
   it("shows access in words, with no part of the token, and says it's unused until a call is allowed", async () => {
@@ -279,6 +311,139 @@ describe("Settings › Assistants", () => {
     await s.set({ billingLockedAt: 1 });
     await s.as.mutation(api.mcpAccess.setStopped, { companyId: s.companyId, stopped: true });
     await s.as.mutation(api.mcpAccess.revokeToken, { companyId: s.companyId, tokenId: s.tokenId });
+  });
+});
+
+const CLAUDE = "https://claude.ai/oauth/mcp-oauth-client-metadata";
+const CLAUDE_CODE = "https://claude.ai/oauth/claude-code-client-metadata";
+
+describe("connecting by signing in", () => {
+  beforeEach(() => {
+    process.env.MCP_SIGN_IN = "on";
+  });
+  afterEach(() => {
+    delete process.env.MCP_SIGN_IN;
+  });
+  /** As the web server calls it once it has verified the sign-in: the person and the assistant, no token. */
+  const as = (s: Open, userId: string, clientId = CLAUDE) => {
+    const auth = { person: { userId, clientId }, audience, secret };
+    return { check: () => s.t.mutation(api.mcpAccess.check, auth), progress: () => s.t.mutation(api.mcpAccess.objectiveProgress, auth), draft: () => s.t.mutation(api.mcpAccess.draftObjective, { ...auth, request: { kind: "dispatch.coverage", target: 95 }, requestKey: "k" }) };
+  };
+  const connect = (s: Open, over: Record<string, unknown> = {}) => s.as.mutation(api.mcpAccess.connect, { companyId: s.companyId, clientId: CLAUDE, scopes: ["objectives:read"], ...over } as never);
+
+  it("a sign-in alone opens nothing: only the company and access the person chose", async () => {
+    const s = await open(start(), "sign-a", "Sign Cleaning");
+    const claude = as(s, "sign-a");
+    expect(await claude.check()).toMatchObject({ ok: false, status: 401 });
+    await connect(s);
+    expect((await claude.check()).ok).toBe(true);
+    expect((await claude.progress()).ok).toBe(true);
+    // Not given drafting; not another person; not another assistant of theirs.
+    expect(await claude.draft()).toMatchObject({ ok: false, status: 403 });
+    expect(await as(s, "someone-else").check()).toMatchObject({ ok: false, status: 401 });
+    expect(await as(s, "sign-a", CLAUDE_CODE).check()).toMatchObject({ ok: false, status: 401 });
+    const view = await s.as.query(api.mcpAccess.overview, { companyId: s.companyId });
+    expect(view).toMatchObject({ signIn: true, access: expect.arrayContaining([expect.objectContaining({ kind: "connection", name: "Claude", state: "active", expiresAt: null })]) });
+  });
+
+  it("connects only the assistants Selestial has checked, and only while sign-in is on", async () => {
+    const s = await open(start(), "sign-b", "Known Cleaning");
+    for (const clientId of ["https://claude.ai.evil.example/oauth/mcp-oauth-client-metadata", "https://claude.ai/oauth/other", "constructor", ""]) {
+      expect(await refusal(connect(s, { clientId }))).toMatch(/can't be connected/);
+      expect((await s.as.query(api.mcpAccess.connectChoices, { clientId })).assistant).toBeNull();
+      expect(await as(s, "sign-b", clientId).check()).toMatchObject({ ok: false, status: 401 });
+    }
+    delete process.env.MCP_SIGN_IN;
+    expect(await refusal(connect(s))).toMatch(/can't be connected/);
+    expect((await s.as.query(api.mcpAccess.connectChoices, { clientId: CLAUDE })).assistant).toBeNull();
+  });
+
+  it("offers a person their own companies, and why one can't be chosen", async () => {
+    const t = start();
+    const a = await open(t, "sign-c", "Alpha Cleaning");
+    const b = await open(t, "sign-d", "Bravo Cleaning");
+    const c = await open(t, "sign-e", "Charlie Cleaning");
+    const both = await addMember(t, b.as, b.companyId, "sign-c-second", "manager");
+    void both;
+    // The same person manages Bravo, whose Owner hasn't let Managers connect, and works the office at Charlie.
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.query("members").withIndex("by_company_user", (q) => q.eq("companyId", b.companyId).eq("userId", "sign-c-second")).unique())!;
+      await ctx.db.patch(row._id, { userId: "sign-c" });
+      const { _id, _creationTime, ...rest } = row;
+      void _id;
+      void _creationTime;
+      await ctx.db.insert("members", { ...rest, companyId: c.companyId, userId: "sign-c", role: "office" });
+    });
+    const choices = await a.as.query(api.mcpAccess.connectChoices, { clientId: CLAUDE });
+    expect(choices).toMatchObject({ assistant: { name: "Claude" }, companies: [{ name: "Alpha Cleaning", why: null }, { name: "Bravo Cleaning", why: expect.stringMatching(/Only the Owner/) }] });
+    expect(choices.companies).toHaveLength(2);
+    expect(await refusal(a.as.mutation(api.mcpAccess.connect, { companyId: b.companyId, clientId: CLAUDE, scopes: ["objectives:read"] }))).toMatch(/Only the Owner/);
+    await expect(a.as.mutation(api.mcpAccess.connect, { companyId: c.companyId, clientId: CLAUDE, scopes: ["objectives:read"] })).rejects.toThrow();
+  });
+
+  it("reaches one company at a time: connecting for another ends the first", async () => {
+    const t = start();
+    const a = await open(t, "sign-f", "Alpha Cleaning");
+    const b = await open(t, "sign-g", "Bravo Cleaning");
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.query("members").withIndex("by_company_user", (q) => q.eq("companyId", b.companyId).eq("userId", "sign-g")).unique())!;
+      const { _id, _creationTime, ...rest } = row;
+      void _id;
+      void _creationTime;
+      await ctx.db.insert("members", { ...rest, companyId: a.companyId, userId: "sign-g", role: "manager" });
+    });
+    await a.set({ assistants: { open: true, managers: true } });
+    await b.draft("bravo's");
+    const claude = as(b, "sign-g");
+    await b.as.mutation(api.mcpAccess.connect, { companyId: b.companyId, clientId: CLAUDE, scopes: ["objectives:read"] });
+    expect(await claude.progress()).toMatchObject({ ok: true, objectives: [expect.anything()] });
+    await b.as.mutation(api.mcpAccess.connect, { companyId: a.companyId, clientId: CLAUDE, scopes: ["objectives:read"] });
+    expect(await claude.progress()).toMatchObject({ ok: true, objectives: [] });
+  });
+
+  it("stops at once when disconnected, whatever the sign-in token still says, and follows every other rule", async () => {
+    const s = await open(start(), "sign-h", "Stop Cleaning");
+    const claude = as(s, "sign-h");
+    await connect(s);
+    expect((await claude.check()).ok).toBe(true);
+    await s.set({ plan: "essentials" });
+    expect(await claude.check()).toMatchObject({ ok: false, status: 403 });
+    await s.set({ plan: "operate" });
+    const row = await s.t.run(async (ctx) => (await ctx.db.query("mcpConnections").first())!);
+    // Whoever holds that seat now, it isn't the person who signed in.
+    await s.t.run((ctx) => ctx.db.patch(row.memberId, { userId: "someone-new" }));
+    expect(await claude.check()).toMatchObject({ ok: false, status: 403 });
+    await s.t.run((ctx) => ctx.db.patch(row.memberId, { userId: "sign-h" }));
+    await s.as.mutation(api.mcpAccess.disconnect, { companyId: s.companyId, connectionId: row._id });
+    expect(await claude.check()).toMatchObject({ ok: false, status: 401 });
+  });
+
+  it("lapses unfinished after an hour, and unused after 90 days", async () => {
+    const s = await open(start(), "sign-i", "Lapse Cleaning");
+    const claude = as(s, "sign-i");
+    const state = async () => (await s.as.query(api.mcpAccess.overview, { companyId: s.companyId })).access.find((row) => row.kind === "connection")!.state;
+    await connect(s);
+    expect(await state()).toBe("waiting");
+    vi.setSystemTime(Date.now() + 61 * 60_000);
+    expect(await state()).toBe("expired");
+    expect(await claude.check()).toMatchObject({ ok: false, status: 401 });
+    await connect(s);
+    await claude.progress();
+    await claude.check();
+    vi.setSystemTime(Date.now() + 89 * DAY);
+    expect((await claude.progress()).ok).toBe(true);
+    vi.setSystemTime(Date.now() + 91 * DAY);
+    expect(await claude.check()).toMatchObject({ ok: false, status: 401 });
+  });
+
+  it("takes a token or a person, never both, and only through the web server", async () => {
+    const s = await open(start(), "sign-j", "Both Cleaning");
+    await connect(s);
+    const person = { userId: "sign-j", clientId: CLAUDE };
+    expect(await s.t.mutation(api.mcpAccess.check, { token: s.token, person, audience, secret })).toMatchObject({ ok: false, status: 401 });
+    expect(await s.t.mutation(api.mcpAccess.check, { audience, secret })).toMatchObject({ ok: false, status: 401 });
+    await expect(s.t.mutation(api.mcpAccess.check, { person, audience, secret: "guess" })).rejects.toThrow();
+    expect(await s.t.mutation(api.mcpAccess.check, { person, audience: "https://elsewhere.example/api/mcp", secret })).toMatchObject({ ok: false, status: 401 });
   });
 });
 

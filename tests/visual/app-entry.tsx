@@ -415,11 +415,12 @@ const SCREENS: Record<string, () => React.ReactNode> = {
     </SettingsLayout>
   ),
   "settings-assistants": () => {
-    // `?variant=`: an invited company with nothing connected (new), one not invited (closed), or one the Owner stopped.
+    // `?variant=`: an invited company with nothing connected (new), one not invited (closed), one the Owner stopped, or one where
+    // assistants can also connect by signing in and Managers may (signin).
     const variant = new URLSearchParams(window.location.search).get("variant");
     const answers = (window as Window & { __answers?: Record<string, unknown> }).__answers;
     const full = answers?.["mcpAccess:overview"] as Record<string, unknown> | undefined;
-    if (answers && full && variant && !full.variant) answers["mcpAccess:overview"] = { ...full, variant, ...(variant === "stopped" ? {} : { access: [], activity: [] }), blocked: variant === "closed" ? "not_open" : variant === "stopped" ? "stopped" : null };
+    if (answers && full && variant && !full.variant) answers["mcpAccess:overview"] = { ...full, variant, ...(variant === "stopped" ? {} : variant === "signin" ? { signIn: true, managersAllowed: true } : { access: [], activity: [] }), blocked: variant === "closed" ? "not_open" : variant === "stopped" ? "stopped" : null };
     return (
       <SettingsLayout>
         <SectionPage id="assistants">

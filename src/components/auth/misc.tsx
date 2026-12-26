@@ -8,7 +8,7 @@ import { Notice, QuietButton } from "@/components/auth/fields";
 import { SETUP_PROBLEM, useNext } from "@/components/auth/flow";
 import { LooseEnd, TeamGathers } from "@/components/art/arrive";
 import { AuthLink, AuthShell } from "@/components/auth/shell";
-import { AFTER_SIGN_IN, AUTH, withNext } from "@/lib/auth/routes";
+import { AFTER_SIGN_IN, AUTH, CONNECT_ASSISTANT, withNext } from "@/lib/auth/routes";
 
 /**
  * Where every sign-in ends up. It waits until the session is confirmed, then sends the person to the
@@ -28,7 +28,9 @@ export function CallbackScreen() {
       router.replace(clerk.session?.currentTask ? SETUP_PROBLEM : withNext(AUTH.login, next));
       return;
     }
-    router.replace(next ?? AFTER_SIGN_IN);
+    // An assistant's request goes on through the sign-in service, so it leaves this page for good.
+    if (next?.startsWith(CONNECT_ASSISTANT)) window.location.replace(next);
+    else router.replace(next ?? AFTER_SIGN_IN);
   }, [clerk, isLoaded, isSignedIn, next, router]);
 
   useEffect(() => {
@@ -37,7 +39,7 @@ export function CallbackScreen() {
   }, []);
 
   return (
-    <AuthShell eyebrow="Signing in" title={next?.startsWith(AUTH.invite) ? "Back to your invitation." : "Opening your workspace."} art={<TeamGathers given={2} running open={isLoaded && isSignedIn} />} status={isLoaded && isSignedIn ? "Session confirmed. Opening." : "Confirming your session."}>
+    <AuthShell eyebrow="Signing in" title={next?.startsWith(AUTH.invite) ? "Back to your invitation." : next?.startsWith(CONNECT_ASSISTANT) ? "Back to your assistant." : "Opening your workspace."} art={<TeamGathers given={2} running open={isLoaded && isSignedIn} />} status={isLoaded && isSignedIn ? "Session confirmed. Opening." : "Confirming your session."}>
       {slow ? (
         <Notice tone="info">
           This is taking longer than usual. <AuthLink href={withNext(AUTH.login, next)}>Go to sign in</AuthLink>
