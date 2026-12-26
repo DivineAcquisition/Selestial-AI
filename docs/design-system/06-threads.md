@@ -29,3 +29,10 @@ and each picture made of those lines shows something that really happens.
 | A visit's detail | `LiveRun` | Dispatch's steps while it works. It moves only while something is really being waited for. |
 | A new chat | `Listening` | Which agents the words sound like, as they are typed. A picture only: Chat decides what happens. |
 | Performance | `MoneyBand` | One period's quotes: quoted, said yes, paid (`performance.quoteFlow`). |
+| Homepage, "Where could you use a hand?" | `TeamRows` | Three kinds of work, each drawn by the agents who do it. |
+| Homepage, security | `PromiseDrawing` | One line through a key, a house, a trail of steps and a quiet bell. Each sentence is the published, verified claim; a claim that isn't published isn't drawn. |
+| Homepage, questions | `QuestionLine` | A line that turns into a question mark. |
+| Homepage, last section | `HandOff` | Each job on the washing line, and its agent's line running down to the button. |
+| Top of the site footer | `AgentLines` | The eight lines, side by side. The street stays last. |
+| Plan cards | `OfficeIcon`, agents ringed in their line's colour | What the plan includes, from the catalog (`lib/pricing/included.ts`). |
+| Signing in | `TeamGathers`, `YourLine`, `NewKey`, `JoinIn`, `LooseEnd` | The team gathering at the mark; how far along a person is; a new password; an invitation; a link that ends nowhere. |

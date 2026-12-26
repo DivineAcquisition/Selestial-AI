@@ -211,7 +211,7 @@ export function MissingHouseArt({ className }: { className?: string }) {
 }
 
 /** Jobs an owner could hand off, each beside the agent that takes it (TEAM.tasks says how). */
-const PEGGED = [
+export const PEGGED = [
   { agent: "retention", lines: ["Win back", "a regular"] },
   { agent: "sales", lines: ["Follow up", "on a quote"] },
   { agent: "dispatch", lines: ["Cover a", "call-out"] },
@@ -219,8 +219,11 @@ const PEGGED = [
   { agent: "customer-care", lines: ["Move a", "Friday clean"] },
 ] as const;
 
+/** Where each job hangs along the line. */
+export const peggedAt = (index: number) => 180 + index * 210;
+
 /** The line sags between its poles; anything pegged to it hangs from here. */
-const lineAt = (x: number) => {
+export const lineAt = (x: number) => {
   const t = (x - 40) / 1120;
   return 34 + 4 * 46 * t * (1 - t);
 };
@@ -257,7 +260,7 @@ export function WashingLineArt({ className, narrow = false }: { className?: stri
         );
       })}
       {PEGGED.map((job, index) => {
-        const x = 180 + index * 210;
+        const x = peggedAt(index);
         const y = lineAt(x);
         return (
           <g key={job.agent} transform={tiltAt(x)}>
@@ -354,82 +357,6 @@ export function ArrivalArt({ className }: { className?: string }) {
       <path d="M4 182h432" stroke={C.soft} strokeWidth="6" strokeLinecap="round" />
       <Spark x={222} y={42} s={18} fill={C.mid} />
       <Spark x={250} y={22} s={11} fill={C.roof} />
-    </Scene>
-  );
-}
-
-/** Trust: a key rack. Each hook has its own label, and one key is out, signed for. */
-export function KeysArt({ className }: { className?: string }) {
-  const hooks = [70, 132, 194, 256, 318];
-  return (
-    <Scene viewBox="0 0 390 220" className={className} visible>
-      <ellipse cx="196" cy="116" rx="184" ry="92" fill={C.pale} opacity=".5" />
-      <rect x="28" y="34" width="332" height="46" rx="10" fill={C.wall} stroke={C.soft} strokeWidth="2.5" />
-      <path d="M44 48h52M44 58h34" stroke={C.pale} strokeWidth="5" strokeLinecap="round" />
-      {hooks.map((x, index) => {
-        const out = index === 3;
-        const tone = index % 2 ? C.mid : C.soft;
-        return (
-          <g key={x}>
-            <circle cx={x} cy="66" r="5" fill={C.roof} />
-            <path d={`M${x} 68v11c0 6 8 6 8 0`} fill="none" stroke={C.roof} strokeWidth="3" strokeLinecap="round" />
-            {out ? (
-              <rect x={x - 21} y="94" width="42" height="24" rx="6" fill="none" stroke={C.mid} strokeWidth="2" strokeDasharray="4 5" />
-            ) : (
-              <g transform={`translate(${x + 3} 82)`}>
-                <circle cy="13" r="11" fill="none" stroke={tone} strokeWidth="6" />
-                <path d="M0 25v38M0 50h10M0 60h8" stroke={tone} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-              </g>
-            )}
-          </g>
-        );
-      })}
-      <g transform="translate(262 158) rotate(-62)">
-        <circle r="14" fill="none" stroke={C.brand} strokeWidth="8" />
-        <path d="M0 15v50M0 48h13M0 61h10" stroke={C.brand} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
-      </g>
-      <circle cx="236" cy="188" r="15" fill={C.deep} />
-      <path d="m229 188 5 5 9-10" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-      <Spark x={356} y={112} s={18} fill={C.roof} />
-    </Scene>
-  );
-}
-
-/** Questions: a front door with the light on, supplies on the step and post in the box. */
-export function DoorstepArt({ className }: { className?: string }) {
-  return (
-    <Scene viewBox="0 0 420 330" className={className} visible>
-      <ellipse cx="208" cy="188" rx="200" ry="128" fill={C.pale} opacity=".5" />
-      <path d="M118 78 208 26l90 52Z" fill={C.brand} />
-      <rect x="132" y="78" width="152" height="210" fill={C.wall} stroke={C.edge} strokeWidth="2" />
-      <rect x="152" y="96" width="112" height="192" rx="4" fill={C.soft} />
-      <rect x="160" y="104" width="96" height="184" rx="3" fill={C.roof} />
-      <rect x="172" y="118" width="72" height="58" rx="3" fill={C.pale} />
-      <path d="M208 118v58M172 147h72" stroke={C.roof} strokeWidth="4" />
-      <rect x="172" y="192" width="72" height="78" rx="3" fill="none" stroke={C.mid} strokeWidth="3" />
-      <circle cx="244" cy="206" r="5" fill="#fff" />
-      {/* The porch lamp. */}
-      <path d="M302 118v-14h18" fill="none" stroke={C.mid} strokeWidth="4" strokeLinecap="round" />
-      <path d="M310 106h20l5 22h-30Z" fill={C.brand} />
-      <ellipse cx="320" cy="142" rx="30" ry="24" fill={C.mid} opacity=".22" />
-      {/* The letterbox. */}
-      <rect x="62" y="212" width="8" height="78" fill={C.mid} />
-      <path d="M36 212v-20c0-24 60-24 60 0v20Z" fill={C.wall} stroke={C.soft} strokeWidth="2.5" />
-      <g className="town-letter">
-        <rect x="46" y="172" width="40" height="27" rx="3" fill="#fff" stroke={C.mid} strokeWidth="2" />
-        <path d="m47 174 19 14 19-14" fill="none" stroke={C.mid} strokeWidth="2" />
-      </g>
-      <path d="M36 194h60v18H36Z" fill={C.roof} />
-      <path d="M96 200h10v-16h8" fill="none" stroke={C.brand} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-      {/* On the step. */}
-      <path d="M112 288h192l14 18H98Z" fill={C.soft} />
-      <path d="M168 288h80l5 9h-90Z" fill={C.brand} opacity=".5" />
-      <Bucket x={316} y={300} s={1.15} />
-      <Spray x={362} y={300} s={1.1} />
-      <path d="M330 262 366 160" stroke={C.mid} strokeWidth="5" strokeLinecap="round" />
-      <path d="M8 308h404" stroke={C.soft} strokeWidth="6" strokeLinecap="round" />
-      <Spark x={344} y={48} s={22} fill={C.roof} />
-      <Spark x={68} y={88} s={15} fill={C.mid} />
     </Scene>
   );
 }

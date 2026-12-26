@@ -1,91 +1,67 @@
 /**
- * The pricing experience (the Owner's brief, sections 04–06): the hero, the three plan cards, Enterprise, the Recruiter
+ * The pricing experience (the Owner's brief, sections 04–06): the hero, a card for each plan on sale, Expand, Enterprise, the Recruiter
  * band and the plan comparison. Server components only: everything here reads without JavaScript, and the page's data
  * (src/lib/pricing/view.ts) holds no price the backend didn't send, so Expand's internal price can't reach a browser.
  */
 import Link from "next/link";
 
-import { ArrowRight, Building2, Check, MapPin, ShieldCheck, Sparkles, Users } from "@/components/icons";
+import { OfficeIcon } from "@/components/art/office";
+import { THREAD } from "@/components/art/threads";
+import { ArrowRight, Building2, Check, MapPin, ShieldCheck, Users } from "@/components/icons";
 import { AgentMark } from "@/components/marketing/agent-mark";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { AGENT_JOB, type IncludedLine } from "@/lib/pricing/included";
 import { COMPARE_ID } from "@/lib/pricing/paths";
 import type { PlanCard, PricingView } from "@/lib/pricing/view";
 import { marketingLead, marketingSectionTitle } from "@/lib/marketing/ui";
 import { sectionLabel } from "@/lib/ui";
 import { cn } from "@/lib/utils";
-import type { Cell, Highlight } from "../../../convex/lib/subscriptions/plans";
+import { numberWord, type Cell } from "../../../convex/lib/subscriptions/plans";
+
+const capitalized = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
 /** "Coming soon" and "Planned": small, plain, never a disabled look. */
-function StatusPill({ status, tone = "light" }: { status: "coming_soon" | "planned"; tone?: "light" | "dark" }) {
+function StatusPill({ status }: { status: "coming_soon" | "planned" }) {
   return (
-    <span className={cn("inline-flex shrink-0 items-center rounded-full px-2 py-px text-[10px] font-semibold tracking-wide uppercase", tone === "dark" ? "bg-white/10 text-[#d9ceff] ring-1 ring-white/15" : "bg-[#eee8ff] text-[#5126c7] ring-1 ring-[#6838ef]/20")}>
+    <span className="inline-flex shrink-0 items-center rounded-full px-2 py-px text-[10px] font-semibold tracking-wide uppercase bg-[#eee8ff] text-[#5126c7] ring-1 ring-[#6838ef]/20">
       {status === "coming_soon" ? "Coming soon" : "Planned"}
     </span>
   );
 }
 
 /** The plan's agents as overlapping faces; an agent that is coming soon is shown softened, with its name said in words. */
-function AgentStack({ agents, tone }: { agents: PlanCard["agents"]; tone: "light" | "dark" }) {
-  const live = agents.filter((agent) => !agent.comingSoon);
-  const soon = agents.filter((agent) => agent.comingSoon);
+function AgentStack({ agents }: { agents: PlanCard["agents"] }) {
   return (
-    <div>
-      <div className="flex items-center" aria-hidden>
-        {agents.map((agent, index) => (
-          <span
-            key={agent.id}
-            className={cn("relative flex rounded-full p-[2px] ring-2", tone === "dark" ? "bg-[#211a35] ring-[#3a2f5c]" : "bg-card ring-[#e4dcff]", index > 0 && "-ml-2.5", agent.comingSoon && "opacity-55 grayscale")}
-            style={{ zIndex: 20 - index }}
-          >
-            <AgentMark id={agent.id} size="md" />
-          </span>
-        ))}
-      </div>
-      <p className={cn("mt-2.5 text-[13px] leading-snug", tone === "dark" ? "text-[#cfc8e3]" : "text-muted-foreground")}>
-        {live.map((agent) => agent.name).join(", ")}
-        {soon.length ? <span>{` · ${soon.map((agent) => agent.name).join(", ")} coming soon`}</span> : null}
-      </p>
+    <div className="flex items-center" aria-hidden>
+      {agents.map((agent, index) => (
+        <span key={agent.id} className={cn("relative flex rounded-full bg-card p-[2px] ring-2 ring-[#e4dcff]", index > 0 && "-ml-2.5", agent.comingSoon && "opacity-55 grayscale")} style={{ zIndex: 20 - index }}>
+          <AgentMark id={agent.id} size="md" />
+        </span>
+      ))}
     </div>
   );
 }
 
-function HighlightList({ items, tone }: { items: Highlight[]; tone: "light" | "dark" }) {
-  return (
-    <ul className="grid gap-2.5">
-      {items.map((item) => (
-        <li key={item.text} className={cn("flex items-start gap-2.5 text-[14px] leading-snug", tone === "dark" ? "text-white" : "text-strong")}>
-          <span aria-hidden className={cn("mt-px inline-flex size-[18px] shrink-0 items-center justify-center rounded-full", tone === "dark" ? "bg-white/10 text-[#cdbfff]" : "bg-[#eee8ff] text-[#5126c7]")}>
-            <Check className="size-3" />
-          </span>
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            {item.text}
-            {item.status === "available" ? null : <StatusPill status={item.status} tone={tone} />}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** Operate's price: the early-user price inside the card when a new company can have it, never a counter or countdown. */
-function OperatePrice({ card }: { card: PlanCard }) {
+/** The price: the early-user price inside the card when a new company can have it, never a counter or countdown. */
+function Price({ card }: { card: PlanCard }) {
   const offer = card.offer;
+  const amount = (text: string | undefined) => <span className="font-display text-6xl leading-none font-semibold tracking-[-0.05em] text-strong sm:text-[4.25rem]">{text}</span>;
   if (offer?.kind === "early") {
     return (
       <div>
-        <p className="flex flex-wrap items-baseline gap-x-2.5 text-strong">
+        <p className="flex flex-wrap items-baseline gap-x-2.5">
           <span className="text-xl text-muted-foreground line-through decoration-[#6838ef]/70 decoration-2">
             <span className="sr-only">Regular price </span>
             {offer.regular.text}
           </span>
-          <span className="font-heading text-5xl tracking-tight">{offer.price.text}</span>
-          <span className="text-sm text-muted-foreground">/month</span>
+          {amount(offer.price.text)}
+          <span className="text-base text-muted-foreground">/month</span>
         </p>
         {/* The approved terms in full (src/lib/marketing/content.ts PRICING; tests/e2e/smoke.mjs): who, how much, how long, the price after. */}
-        <p className="mt-1.5 text-[13px] font-medium text-strong">
+        <p className="mt-2.5 text-[15px] font-semibold text-strong">
           for your first {offer.months} months, then {offer.regular.text}/month.
         </p>
-        <p className="mt-0.5 text-[12px] text-muted-foreground">
+        <p className="mt-0.5 text-sm text-muted-foreground">
           {offer.trialDays ? `Starts with a ${offer.trialDays}-day free trial. ` : ""}Early-user pricing for the first {offer.places} companies. While places last.
         </p>
       </div>
@@ -93,85 +69,111 @@ function OperatePrice({ card }: { card: PlanCard }) {
   }
   return (
     <div>
-      <p className="flex items-baseline gap-1.5 text-strong">
-        <span className="font-heading text-5xl tracking-tight">{card.price?.text}</span>
-        <span className="text-sm text-muted-foreground">/month</span>
+      <p className="flex items-baseline gap-2">
+        {amount(card.price?.text)}
+        <span className="text-base text-muted-foreground">/month</span>
       </p>
-      {offer?.kind === "trial" ? <p className="mt-1.5 text-[12px] text-muted-foreground">{offer.trialDays}-day free trial for new companies. Card required.</p> : <p className="mt-1.5 text-[12px] text-muted-foreground">Billed monthly. Cancel any time.</p>}
+      <p className="mt-2.5 text-sm text-muted-foreground">{offer?.kind === "trial" ? `${offer.trialDays}-day free trial for new companies. Card required.` : "Billed monthly. Cancel any time."}</p>
     </div>
   );
 }
 
-function PlanCardView({ card }: { card: PlanCard }) {
-  const dark = card.emphasis === "premium";
+const JOB_ORDER = Object.keys(AGENT_JOB);
+const cardLabel = "text-sm font-semibold text-[#5126c7]";
+
+/** The jobs that leave the owner's plate, each beside the agent that takes it. */
+function Jobs({ label, agents }: { label: string; agents: PlanCard["agents"] }) {
+  return (
+    <div>
+      <h4 className={cardLabel}>{label}</h4>
+      <ul className="mt-2.5 grid gap-1">
+        {agents.map((agent) => (
+          <li key={agent.id} className="flex min-h-11 items-center gap-3">
+            <span className="flex shrink-0 rounded-full bg-card p-[2px]" style={{ boxShadow: `0 0 0 2px ${THREAD[agent.id]}` }}>
+              <AgentMark id={agent.id} size="sm" />
+            </span>
+            <span className="text-[15px] leading-snug font-medium text-strong">
+              <span className="sr-only">{agent.name}: </span>
+              {AGENT_JOB[agent.id]}
+              {agent.comingSoon ? <span className="ml-2 inline-flex align-middle"><StatusPill status="coming_soon" /></span> : null}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Lines({ label, lines, columns }: { label: string; lines: IncludedLine[]; columns: boolean }) {
+  if (lines.length === 0) return null;
+  return (
+    <div>
+      <h4 className={cardLabel}>{label}</h4>
+      <ul className={cn("mt-3 grid gap-x-8 gap-y-3.5", columns && "sm:grid-cols-2")}>
+        {lines.map((line) => (
+          <li key={line.title} className="flex items-start gap-3">
+            <OfficeIcon name={line.icon} className="mt-0.5 size-6 shrink-0 text-[#6838ef]" />
+            <p className="min-w-0 text-[15px] leading-snug">
+              <span className="font-semibold text-strong">{line.title}</span>
+              <span className="mt-0.5 block text-sm text-muted-foreground">{line.body}</span>
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * One plan, with everything that comes with it: the jobs its agents take, the office software they run on, how much room
+ * there is, and what only this plan adds. The words come from the catalog (src/lib/pricing/included.ts).
+ */
+function PlanCardView({ card, before }: { card: PlanCard; /** The smaller plan beside it, whose agents this one also has. */ before: PlanCard | null }) {
   const featured = card.emphasis === "featured";
+  // The same order on every card, so the eye finds the same job in the same place.
+  const agents = JOB_ORDER.flatMap((id) => card.agents.filter((agent) => agent.id === id));
+  const shared = before ? agents.filter((agent) => before.agents.some((other) => other.id === agent.id)) : [];
+  const added = before ? agents.filter((agent) => !shared.includes(agent)) : agents;
+  const trial = card.offer && "trialDays" in card.offer ? card.offer.trialDays : null;
   return (
     <article
       aria-labelledby={`plan-${card.id}`}
       data-plan={card.id}
-      className={cn(
-        "relative flex flex-col overflow-hidden rounded-[24px] p-6 sm:p-7",
-        dark && "bg-[#211a35] text-white shadow-[0_30px_80px_-40px_rgba(33,26,53,0.9)]",
-        featured && "border-2 border-[#6838ef] bg-card shadow-[0_34px_90px_-42px_rgba(104,56,239,0.75)] lg:-mt-4 lg:pb-10",
-        !dark && !featured && "border border-border bg-card shadow-[0_20px_50px_-40px_rgba(33,26,53,0.45)]",
-      )}
+      className={cn("rounded-[28px] bg-card p-5 sm:p-8", featured ? "border-[3px] border-[#6838ef] shadow-[0_40px_80px_-46px_rgba(81,38,199,0.7)] max-lg:order-first" : "border border-[#ddd6f3] shadow-[0_20px_50px_-44px_rgba(81,38,199,0.6)]")}
     >
-      {dark ? <div aria-hidden className="pointer-events-none absolute -top-24 -right-20 size-72 rounded-full bg-[radial-gradient(closest-side,rgba(104,56,239,0.55),transparent)] blur-2xl" /> : null}
-      {featured ? <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#eee8ff] to-transparent" /> : null}
-      <div className="relative flex items-center justify-between gap-3">
-        <h3 id={`plan-${card.id}`} className={cn("font-heading text-2xl tracking-tight", dark ? "text-white" : "text-strong")}>
+      <div className="flex items-center justify-between gap-3">
+        <h3 id={`plan-${card.id}`} className="font-display text-[1.75rem] font-semibold tracking-[-0.03em] text-strong">
           {card.name}
         </h3>
-        {card.badge ? (
-          <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-[0.08em] uppercase", dark ? "bg-white/10 text-[#e3daff] ring-1 ring-white/20" : "bg-[#6838ef] text-white")}>
-            {featured ? <Sparkles aria-hidden className="size-3" /> : null}
-            {card.badge}
-          </span>
-        ) : null}
+        {card.badge ? <span className="rounded-full bg-[#eee8ff] px-3 py-1 text-[13px] font-semibold text-[#5126c7]">{card.badge}</span> : null}
       </div>
-      <p className={cn("relative mt-1 text-[15px] font-medium", dark ? "text-[#d9ceff]" : "text-[#5126c7]")}>{card.tagline}</p>
-
-      <div className="relative mt-5 min-h-[92px]">
-        {card.id === "operate" ? (
-          <OperatePrice card={card} />
-        ) : card.price ? (
-          <div>
-            <p className="flex items-baseline gap-1.5 text-strong">
-              <span className="font-heading text-5xl tracking-tight">{card.price.text}</span>
-              <span className="text-sm text-muted-foreground">/month</span>
-            </p>
-            <p className="mt-1.5 text-[12px] text-muted-foreground">{card.offer?.kind === "trial" ? `${card.offer.trialDays}-day free trial for new companies. Card required.` : "Billed monthly. Cancel any time."}</p>
+      <p className="text-base text-muted-foreground">{card.tagline}</p>
+      <div className="mt-5">
+        <Price card={card} />
+      </div>
+      <Link href={card.cta.href} data-cta-position={`pricing-${card.id}`} className={cn(buttonVariants({ variant: featured ? "gradient" : "outline", size: "lg" }), "mt-6 min-h-13 w-full justify-center text-base")}>
+        {trial ? `Try ${card.name} free for ${trial} days` : card.cta.label}
+        <ArrowRight aria-hidden className="size-4" />
+      </Link>
+      <dl className="mt-5 grid grid-cols-2 gap-y-4 rounded-2xl bg-[#f5f1ff] px-2 py-4 text-center min-[420px]:grid-cols-4">
+        {card.included.room.map((item) => (
+          <div key={item.label} className="flex flex-col-reverse justify-end px-1">
+            <dt className="text-[13px] leading-tight text-muted-foreground">{item.label}</dt>
+            <dd className="font-display text-2xl leading-tight font-semibold tracking-[-0.03em] text-strong tabular-nums">{item.amount}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="mt-7 grid gap-7">
+        {before ? (
+          <div className="grid gap-x-8 gap-y-7 sm:grid-cols-2">
+            <Jobs label={`Everything in ${before.name}`} agents={shared} />
+            <Jobs label={`And ${numberWord(added.length)} more agents`} agents={added} />
           </div>
         ) : (
-          <div>
-            <p className="font-heading text-[28px] leading-tight tracking-tight text-white">Opening by invitation</p>
-            <p className="mt-1.5 text-[13px] text-[#cfc8e3]">Join the waitlist to hear first when Expand opens for businesses at your scale.</p>
-          </div>
+          <Jobs label={`${capitalized(numberWord(card.agents.length))} agents take these off you`} agents={added} />
         )}
-      </div>
-
-      <p className={cn("relative mt-4 text-[14px] leading-relaxed", dark ? "text-[#cfc8e3]" : "text-muted-foreground")}>{card.description}</p>
-
-      <div className="relative mt-5">
-        <AgentStack agents={card.agents} tone={dark ? "dark" : "light"} />
-      </div>
-
-      <div className="relative mt-6">
-        <Link
-          href={card.cta.href}
-          data-cta-position={`pricing-${card.id}`}
-          className={cn(
-            "w-full justify-center",
-            dark ? cn(buttonVariants({ variant: "outline", size: "lg" }), "border-white/25 bg-white text-[#211a35] hover:bg-[#eee8ff]") : featured ? buttonVariants({ variant: "gradient", size: "lg" }) : buttonVariants({ variant: "outline", size: "lg" }),
-          )}
-        >
-          {card.cta.label}
-          <ArrowRight aria-hidden className="size-4" />
-        </Link>
-      </div>
-
-      <div className={cn("relative mt-6 border-t pt-5", dark ? "border-white/10" : "border-border")}>
-        <HighlightList items={card.highlights} tone={dark ? "dark" : "light"} />
+        <Lines label="And you get the whole office" lines={card.included.office} columns={featured} />
+        <Lines label={before ? `Only in ${card.name}` : "And a hand getting started"} lines={card.included.extras} columns={featured} />
       </div>
     </article>
   );
@@ -187,12 +189,48 @@ export function PricingHero({ hero }: { hero: PricingView["hero"] }) {
   );
 }
 
+/** The plans a new company can buy, side by side, cheapest first; on a phone the recommended one leads. */
 export function PlanCards({ cards }: { cards: PlanCard[] }) {
+  const sold = cards.filter((card) => card.cta.kind === "checkout");
   return (
-    <div className={cn("grid items-start gap-6 lg:pt-4", cards.length === 3 ? "lg:grid-cols-3" : cards.length === 2 ? "mx-auto max-w-4xl md:grid-cols-2" : "mx-auto max-w-md")}>
-      {cards.map((card) => (
-        <PlanCardView key={card.id} card={card} />
-      ))}
+    <div className="grid gap-5">
+      <div className={cn("grid items-start gap-6", sold.length > 1 ? "lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]" : "mx-auto w-full max-w-3xl")}>
+        {sold.map((card, index) => (
+          <PlanCardView key={card.id} card={card} before={index > 0 ? sold[index - 1] : null} />
+        ))}
+      </div>
+      <p className="text-center text-sm text-muted-foreground">Texts and calls are billed separately, for what you use.</p>
+    </div>
+  );
+}
+
+/** A plan nobody can buy yet: a quiet row under the ones they can, never a card that competes with them. */
+function ExpandRow({ card, as: Heading }: { card: PlanCard; as: "h2" | "h3" }) {
+  return (
+    <div className="flex flex-col gap-4 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between lg:gap-10">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <Heading className="font-heading text-lg tracking-tight text-strong">{card.name}</Heading>
+          {card.badge ? <span className="rounded-full bg-[#eee8ff] px-2.5 py-0.5 text-xs font-semibold text-[#5126c7]">{card.badge}</span> : null}
+          <AgentStack agents={card.agents} />
+        </div>
+        <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+          <span className="font-medium text-strong">{card.tagline}</span> {card.description} Opening by invitation.
+        </p>
+        <ul className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-strong">
+          {card.highlights.map((item) => (
+            <li key={item.text} className="flex items-center gap-1.5">
+              <Check aria-hidden className="size-3.5 shrink-0 text-[#5126c7]" />
+              {item.text}
+              {item.status === "available" ? null : <StatusPill status={item.status} />}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <Link href={card.cta.href} data-cta-position={`pricing-${card.id}`} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded text-sm font-semibold text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
+        {card.cta.label}
+        <ArrowRight aria-hidden className="size-4" />
+      </Link>
     </div>
   );
 }
@@ -441,10 +479,15 @@ export function PlanComparison({ comparison }: { comparison: PricingView["compar
  * they stay easy to find without competing with the plans. Same words, links and analytics positions as the bands
  * on /pricing; headings sit one level under the homepage's pricing heading.
  */
-function SecondaryOffers({ enterprise, recruiter }: { enterprise: PricingView["enterprise"]; recruiter: PricingView["recruiter"] }) {
+function SecondaryOffers({ expand, enterprise, recruiter }: { expand: PlanCard | null; enterprise: PricingView["enterprise"]; recruiter: PricingView["recruiter"] }) {
   const link = "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded text-sm font-semibold text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
   return (
     <ul className="grid divide-y divide-border glass-card rounded-2xl">
+      {expand ? (
+        <li>
+          <ExpandRow card={expand} as="h3" />
+        </li>
+      ) : null}
       {enterprise.shown ? (
         <li className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div className="min-w-0">
@@ -482,14 +525,20 @@ function SecondaryOffers({ enterprise, recruiter }: { enterprise: PricingView["e
 
 /** The whole experience, in order. `compact` (the homepage) leaves out the hero and the comparison. */
 export function PricingExperience({ view, compact = false }: { view: PricingView; compact?: boolean }) {
+  const expand = view.cards.find((card) => card.cta.kind === "waitlist") ?? null;
   return (
     <div className="grid gap-10 sm:gap-14">
       {compact ? null : <PricingHero hero={view.hero} />}
       <PlanCards cards={view.cards} />
       {compact ? (
-        <SecondaryOffers enterprise={view.enterprise} recruiter={view.recruiter} />
+        <SecondaryOffers expand={expand} enterprise={view.enterprise} recruiter={view.recruiter} />
       ) : (
         <>
+          {expand ? (
+            <div className="glass-card rounded-2xl">
+              <ExpandRow card={expand} as="h2" />
+            </div>
+          ) : null}
           <EnterpriseBand enterprise={view.enterprise} />
           <RecruiterBand recruiter={view.recruiter} />
         </>

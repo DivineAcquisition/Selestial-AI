@@ -227,12 +227,8 @@ export const AGENT_SUMMARY: Record<AgentId, { does: string; staysWithYou: string
 export const TEAM = {
   id: HOME_SECTIONS.agents,
   headline: "Where could you use a hand?",
-  lead: `${capitalized(numberWord(ALL_AGENTS.length))} agents, grouped by the work you want off your plate. Pick one to see what it does and what stays with you.`,
-  groupsLabel: "What do you want help with?",
-  agentsLabel: "Agents for this",
-  taskLabel: "For example",
+  lead: `${capitalized(numberWord(ALL_AGENTS.length))} agents. Pick what’s eating your week, and see who takes it.`,
   yoursLabel: "Stays with you",
-  needsLabel: "Needs",
   pageLink: (name: string) => `How ${name} works`,
   groups: [
     { id: "schedule", label: "Fill my schedule", agents: ["sales", "marketing", "prospector"] },
@@ -513,8 +509,8 @@ const bonusNames = BONUS_AGENTS.map(agentDisplayName);
 export const PRICING = {
   id: HOME_SECTIONS.pricing,
   eyebrow: "Pricing",
-  headline: "Choose a plan for the work you want to hand off.",
-  lead: "Compare the agents included, how many cleaners you can manage and your monthly AI credits.",
+  headline: "What do you want off your plate?",
+  lead: "Every plan is your AI team and the office software they run on.",
   faqEyebrow: "Questions",
   faqHeadline: "What owners ask about plans.",
   plans: [

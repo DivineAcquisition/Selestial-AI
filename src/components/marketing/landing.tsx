@@ -18,7 +18,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { OneText } from "@/components/art/marketing";
+import { HandOff, OneText, QuestionLine } from "@/components/art/marketing";
 import { Star } from "@/components/app/billing/paywall-art";
 import { IntegrationMark } from "@/components/app/integration-mark";
 import { ArrowRight } from "@/components/icons";
@@ -26,10 +26,11 @@ import { BookCallLine, EarlyAccessLink, outlineCta } from "@/components/marketin
 import { ControlWays, PermissionExamples } from "@/components/marketing/control";
 import { Disclosure, HashReveal } from "@/components/marketing/disclosure";
 import { EveningSky } from "@/components/marketing/evening-sky";
-import { ArrivalArt, DoorstepArt, PhoneArt, WashingLineArt } from "@/components/marketing/town-art";
+import { ArrivalArt, PhoneArt } from "@/components/marketing/town-art";
 import { HeroJob, Stars } from "@/components/marketing/home-screen";
 import { RunTrace } from "@/components/app/run-trace";
 import { Questions, SetupSection } from "@/components/marketing/sections";
+import { TeamRows } from "@/components/marketing/team";
 import { ExampleCard, SetupCard, WeeklySummary } from "@/components/marketing/showcase";
 import { PricingExperience } from "@/components/pricing/pricing";
 import { Button } from "@/components/ui/button";
@@ -48,7 +49,6 @@ import { cn } from "@/lib/utils";
 const ScenarioDemo = dynamic(() => import("@/components/marketing/scenario-demo").then((mod) => mod.ScenarioDemo));
 const OwnerDecision = dynamic(() => import("@/components/marketing/owner-decision").then((mod) => mod.OwnerDecision));
 const AutonomyDial = dynamic(() => import("@/components/marketing/autonomy-dial").then((mod) => mod.AutonomyDial));
-const TeamSelector = dynamic(() => import("@/components/marketing/team").then((mod) => mod.TeamSelector));
 const CoordinationMap = dynamic(() => import("@/components/marketing/coordination-map").then((mod) => mod.CoordinationMap));
 const PlatformExplorer = dynamic(() => import("@/components/marketing/platform-explorer").then((mod) => mod.PlatformExplorer));
 const TheirScreens = dynamic(() => import("@/components/marketing/their-screens").then((mod) => mod.TheirScreens));
@@ -266,7 +266,7 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
         }
       >
         <LegacyAnchor id="how-agents-work" />
-        <TeamSelector />
+        <TeamRows />
         <Disclosure id={COORDINATION.id} summary={TEAM.coordination} hint={COORDINATION.lead} className="mt-12">
           <CoordinationMap />
         </Disclosure>
@@ -353,39 +353,37 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
 
       {trustSection}
 
-      <section id={FAQ.id} aria-labelledby="faq-title" className={cn(homeGutter, homeChapter)}>
-        <div className={cn(homeShell, "grid gap-8 lg:grid-cols-12 lg:gap-12")}>
-          <div className="lg:col-span-5">
-            <h2 id="faq-title" className={homeTitle}>
+      <section id={FAQ.id} aria-labelledby="faq-title" className={cn(homeGutter, homeChapter, "overflow-x-clip")}>
+        <div className={cn(homeShell, "grid items-center gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-16")}>
+          <QuestionLine className="mx-auto h-40 lg:h-auto lg:w-full lg:max-w-[22rem]" />
+          <div>
+            <h2 id="faq-title" className={cn(homeTitle, "max-w-none max-lg:text-center")}>
               {FAQ.headline}
             </h2>
-            <DoorstepArt className="mt-10 w-full max-w-[400px] max-lg:hidden" />
-          </div>
-          {/* The shared FAQ list keeps its look on /pricing; here each question is a full 44px tap target. */}
-          <div className="lg:col-span-7 [&_summary]:min-h-11">
-            <Questions items={FAQ.items} />
+            <div className="mt-8">
+              <Questions items={FAQ.items} large />
+            </div>
           </div>
         </div>
       </section>
 
-      {/* The invitation, under a washing line of jobs to hand off. The footer's street picks up where it ends. */}
-      <section id={FINAL_CTA.id} aria-labelledby="final-title" className={cn(homeGutter, "scroll-mt-24 overflow-hidden border-t border-border bg-[linear-gradient(180deg,#f3eefe_0%,#fbfaff_70%,#ffffff_100%)] pt-12 pb-20 sm:pt-16 sm:pb-24")}>
-        <WashingLineArt className="mx-auto w-full max-w-[1100px] max-md:hidden" />
-        <WashingLineArt narrow className="-mx-5 w-[calc(100%+2.5rem)] max-w-none sm:-mx-8 sm:w-[calc(100%+4rem)] md:hidden" />
-        <div className={cn(homeShell, "mt-10 max-w-3xl text-center")}>
-          <h2 id="final-title" className={cn(homeTitle, "mx-auto")}>
+      {/* The invitation: the washing line of jobs, and each one's line running down to the button. The footer begins with all eight. */}
+      <section id={FINAL_CTA.id} aria-labelledby="final-title" className={cn(homeGutter, "scroll-mt-24 overflow-hidden bg-[linear-gradient(180deg,#f3eefe_0%,#fbfaff_70%,#ffffff_100%)] pt-14 pb-16 sm:pt-20 sm:pb-20")}>
+        <div className="text-center">
+          <h2 id="final-title" className={cn(homeTitle, "mx-auto max-w-none text-balance")}>
             {FINAL_CTA.headline}
           </h2>
           {FINAL_CTA.paragraphs.map((paragraph) => (
-            <p key={paragraph} className="mx-auto mt-5 max-w-[52ch] text-base leading-relaxed text-[#4d4862] sm:text-[17px]">
+            <p key={paragraph} className="mx-auto mt-4 max-w-[52ch] text-base leading-relaxed text-[#4d4862] sm:text-[17px]">
               {paragraph}
             </p>
           ))}
-          <div className="mt-9 flex flex-col items-center gap-3">
-            <EarlyAccessLink position="final">{FINAL_CTA.cta}</EarlyAccessLink>
-            <p className="text-sm text-muted-foreground">{FINAL_CTA.note}</p>
-            <BookCallLine position="final-call" />
-          </div>
+        </div>
+        <HandOff className="mx-auto mt-8 w-full max-w-[1100px]" />
+        <div className="relative flex flex-col items-center gap-3 text-center">
+          <EarlyAccessLink position="final">{FINAL_CTA.cta}</EarlyAccessLink>
+          <p className="text-sm text-muted-foreground">{FINAL_CTA.note}</p>
+          <BookCallLine position="final-call" />
         </div>
       </section>
     </div>

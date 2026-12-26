@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { AGENT_NAME, agentPortrait, type AgentId } from "@/components/app/agent";
+import { lineAt, PEGGED, peggedAt, WashingLineArt } from "@/components/marketing/town-art";
 import { agentPagePath, type AgentPage } from "@/lib/marketing/agent-pages";
 import { ONE_TEXT, SIGNATURES } from "@/lib/marketing/content";
 import { cn } from "@/lib/utils";
@@ -133,3 +134,51 @@ export function AgentJourney({ agent }: { agent: AgentPage }) {
   );
 }
 
+/** The washing line of jobs, each with its agent's line running from under it down to one place: the button that follows. */
+export function HandOff({ className }: { className?: string }) {
+  const lines = (first: number, last: number, foot: number) =>
+    PEGGED.slice(first, last + 1).map((job, i) => {
+      const x = peggedAt(first + i);
+      const from = lineAt(x) + 118;
+      const to = 600 + (i - (last - first) / 2) * 20;
+      return <Thread key={job.agent} d={`M${x} ${from}C${x} ${(from + foot) / 2 + 20} ${to} ${(from + foot) / 2 - 20} ${to} ${foot}`} colour={THREAD[job.agent]} width={6} casing={false} draw />;
+    });
+  return (
+    <div className={className} aria-hidden>
+      {/* The lines are under the cards, so each one starts from behind its own. A phone shows the middle three. */}
+      <div className="relative max-md:hidden">
+        <Art viewBox="0 0 1200 400" className="w-full">
+          {lines(0, 4, 400)}
+        </Art>
+        <WashingLineArt className="absolute inset-x-0 top-0 w-full" />
+      </div>
+      <div className="relative -mx-5 sm:-mx-8 md:hidden">
+        <Art viewBox="296 40 608 330" className="w-full">
+          {lines(1, 3, 370)}
+        </Art>
+        <WashingLineArt narrow className="absolute inset-x-0 top-0 w-full max-w-none" />
+      </div>
+    </div>
+  );
+}
+
+/** The eight agents, side by side across the whole page: the foot of the site starts from them. */
+export function AgentLines({ className }: { className?: string }) {
+  return (
+    <div aria-hidden className={cn("grid gap-1 sm:gap-1.5", className)}>
+      {THREAD_ORDER.map((agent) => (
+        <span key={agent} className="h-1 sm:h-1.5" style={{ background: THREAD[agent] }} />
+      ))}
+    </div>
+  );
+}
+
+/** One line that comes in from the edge of the page and turns into the question. */
+export function QuestionLine({ className }: { className?: string }) {
+  return (
+    <Art viewBox="60 60 440 640" className={className}>
+      <Thread d="M-2400 640H120C178 640 150 430 141 350A165 165 0 1 1 420 420C370 480 330 490 330 570" colour="#6838ef" width={15} casing={false} />
+      <circle cx="330" cy="650" r="18" fill="#6838ef" />
+    </Art>
+  );
+}

@@ -2,6 +2,7 @@ import { CheckCircle2 } from "@/components/icons";
 import { panelLabel } from "@/components/marketing/agentic";
 import { Badge } from "@/components/ui/badge";
 import { EXAMPLE_RECORDS, FAQ, SETUP } from "@/lib/marketing/content";
+import { cn } from "@/lib/utils";
 
 /** "How does Selestial get ready for my business?": the five setup stages, a small preview, and what is scoped apart. */
 export function SetupSection() {
@@ -53,14 +54,14 @@ export function SetupSection() {
 }
 
 /** Questions and answers as native disclosures: keyboard and screen-reader friendly, and readable without JavaScript. */
-export function Questions({ items }: { items: readonly { q: string; a: string }[] }) {
+export function Questions({ items, large = false }: { items: readonly { q: string; a: string }[]; /** The homepage's, where they are the section. */ large?: boolean }) {
   return (
-    <div className="grid gap-2">
+    <div className={cn("grid", large ? "gap-3" : "gap-2")}>
       {items.map((faq) => (
-        <details key={faq.q} className="group glass-card rounded-xl px-5 py-4 open:bg-card">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded text-[15px] font-medium text-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6838ef] [&::-webkit-details-marker]:hidden">
+        <details key={faq.q} className={cn("group glass-card open:bg-card", large ? "rounded-3xl border-2 px-5 py-4 open:border-[#6838ef] sm:px-7 sm:py-5" : "rounded-xl px-5 py-4")}>
+          <summary className={cn("flex cursor-pointer list-none items-center justify-between gap-4 rounded text-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6838ef] [&::-webkit-details-marker]:hidden", large ? "min-h-11 text-[17px] leading-snug font-semibold tracking-[-0.01em] sm:text-xl" : "text-[15px] font-medium")}>
             {faq.q}
-            <span aria-hidden className="text-lg leading-none text-muted-foreground transition-transform group-open:rotate-45 motion-reduce:transition-none">
+            <span aria-hidden className={cn("leading-none transition-transform group-open:rotate-45 motion-reduce:transition-none", large ? "text-3xl font-light text-[#6838ef]" : "text-lg text-muted-foreground")}>
               +
             </span>
           </summary>

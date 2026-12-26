@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { ArrivalArt, DoorstepArt, FooterTown, KeysArt, MissingHouseArt, PhoneArt, TableTalkArt, WashingLineArt } from "@/components/marketing/town-art";
+import { ArrivalArt, FooterTown, MissingHouseArt, PhoneArt, TableTalkArt, WashingLineArt } from "@/components/marketing/town-art";
 
 describe("the town's artwork", () => {
   it("is decorative everywhere: hidden from screen readers, with nothing to press", () => {
-    for (const Art of [ArrivalArt, DoorstepArt, FooterTown, KeysArt, MissingHouseArt, PhoneArt, TableTalkArt, WashingLineArt]) {
+    for (const Art of [ArrivalArt, FooterTown, MissingHouseArt, PhoneArt, TableTalkArt, WashingLineArt]) {
       const html = renderToStaticMarkup(<Art />);
       expect(html, Art.name).toMatch(/^<[^>]+aria-hidden="true"/);
       expect(html, Art.name).not.toMatch(/<(a|button)[ >]/);
