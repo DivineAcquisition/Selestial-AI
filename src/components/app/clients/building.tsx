@@ -17,7 +17,7 @@ import { ContractPanel } from "@/components/app/sales/contract-panel";
 import { useNow } from "@/components/app/use-now";
 import { ArrowLeft, CalendarIcon, Check, FileText, KeyIcon, ListChecks, MapPin, Plus, Settings2, User, Users } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { clientPath, CLIENTS_PATH, PROPERTY_KIND_LABELS, propertyPath } from "@/lib/app/clients";
+import { BUILDINGS_PATH, clientPath, PROPERTY_KIND_LABELS, propertyPath } from "@/lib/app/clients";
 import { shiftTime } from "@/lib/app/shifts";
 import { cn } from "@/lib/utils";
 
@@ -223,7 +223,7 @@ export function BuildingPage({ profile, property, siteContacts, view, cards, men
 
   return (
     <div className="grid gap-4">
-      <Link href={`${CLIENTS_PATH}/buildings`} className={back}>
+      <Link href={BUILDINGS_PATH} className={back}>
         <ArrowLeft aria-hidden className="size-4" /> Buildings
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-3">

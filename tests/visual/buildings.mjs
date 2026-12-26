@@ -14,7 +14,7 @@ if (shots) mkdirSync(shots, { recursive: true });
 const NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/prospectorScreens.json"), "utf8")).recordedAt;
 const results = [];
 
-async function check(name, { address = "/app/clients/buildings", screen = "commercial-buildings", query = "", width = 1440, height = 900 }, run) {
+async function check(name, { address = "/app/buildings", screen = "commercial-buildings", query = "", width = 1440, height = 900 }, run) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 600, isMobile: width < 600, timezoneId: "America/Chicago" });
   await context.clock.install({ time: NOW });
   const page = await context.newPage();
@@ -117,7 +117,7 @@ const list = [
     assert.equal(await row.getByRole("textbox").count(), 0);
   }],
   ["the smallest phone holds every page", { width: 320, height: 640 }, async (page) => {
-    for (const [address, query] of [["/app/clients/buildings", "screen=commercial-buildings"], [PLACE.address, "screen=commercial-building"], ...["shifts", "crew", "work", "access", "contract", "client", "details"].map((part) => [PLACE.address, `screen=commercial-building&part=${part}`]), [BID.address, "screen=commercial-proposal"]]) {
+    for (const [address, query] of [["/app/buildings", "screen=commercial-buildings"], [PLACE.address, "screen=commercial-building"], ...["shifts", "crew", "work", "access", "contract", "client", "details"].map((part) => [PLACE.address, `screen=commercial-building&part=${part}`]), [BID.address, "screen=commercial-proposal"]]) {
       await page.goto(`${base}${address}?${query}`, { waitUntil: "networkidle" });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth > 1), false, `${query} is wider than the screen`);
     }

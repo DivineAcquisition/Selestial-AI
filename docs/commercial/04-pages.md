@@ -4,9 +4,9 @@ Built December 26, 2026, on phases 1 to 3, from the owner's choice of sketches. 
 everything else is one press away** (docs/design-system/09-one-answer.md). Rules, prices, permissions and records are phases 1 to
 3's own; nothing here changes them. Three reads were added, and no write.
 
-## Buildings (`/app/clients/buildings`)
+## Buildings (`/app/buildings`)
 
-"3 spots open this week." Places nobody has been asked to fill come first; with none, it counts answers still out; with none of
+It has its own place in the sidebar, after Clients; `/app/clients/buildings` forwards to it. "3 spots open this week." Places nobody has been asked to fill come first; with none, it counts answers still out; with none of
 those, every shift is covered. **An offer is never counted as cover.**
 
 - **Week** (the default): buildings by seven days, with who is on each shift. A dashed red + is a place nobody has been asked to

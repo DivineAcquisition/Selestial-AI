@@ -22,7 +22,7 @@ vi.mock("convex/react", () => ({
   useMutation: () => async () => undefined,
   useConvex: () => ({}),
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/app/clients/buildings", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams(search) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/app/buildings", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams(search) }));
 vi.mock("@/components/app/use-now", () => ({ useNow: () => NOW }));
 
 const { BuildingsScreen, boardTitle } = await import("./buildings");

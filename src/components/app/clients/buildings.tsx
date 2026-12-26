@@ -18,11 +18,11 @@ import { FormError, useRun } from "@/components/app/form";
 import { HoldButton } from "@/components/app/hold-button";
 import { Headline } from "@/components/app/one-answer";
 import { useNow } from "@/components/app/use-now";
-import { ArrowLeft, X } from "@/components/icons";
+import { X } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CLIENTS_PATH, propertyPath } from "@/lib/app/clients";
+import { propertyPath } from "@/lib/app/clients";
 import { shiftTime } from "@/lib/app/shifts";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
@@ -306,9 +306,6 @@ export function BuildingsScreen() {
   };
   return (
     <>
-      <Link href={CLIENTS_PATH} className="mb-3 inline-flex min-h-9 w-fit items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-strong">
-        <ArrowLeft aria-hidden className="size-4" /> Clients
-      </Link>
       <Headline
         over="Buildings"
         title={allowed && allowed.rows.length ? boardTitle(allowed.rows, allowed.days) : allowed ? "No buildings yet." : "Buildings"}

@@ -179,9 +179,9 @@ const SCREENS = [
   ["commercial-client", "/c/proposal/visual", "commercial-client"],
   ["commercial-contract", "/app/agents/sales/setups/visual", "commercial-contract"],
   // Buildings (tests/fixtures/facilityScreens.json).
-  ["commercial-buildings", "/app/clients/buildings", "commercial-buildings"],
-  ["commercial-buildings-shift", "/app/clients/buildings", "commercial-buildings", "act=board-shift"],
-  ["commercial-buildings-list", "/app/clients/buildings", "commercial-buildings", "view=list"],
+  ["commercial-buildings", "/app/buildings", "commercial-buildings"],
+  ["commercial-buildings-shift", "/app/buildings", "commercial-buildings", "act=board-shift"],
+  ["commercial-buildings-list", "/app/buildings", "commercial-buildings", "view=list"],
   ["commercial-building", "/app/clients/visual/properties/visual", "commercial-building"],
   ["commercial-cover", "/app/clients/visual/properties/visual", "commercial-building", "part=shifts&act=building-cover"],
   ["commercial-team", "/app/clients/visual/properties/visual", "commercial-building", "part=crew&act=building-team"],
