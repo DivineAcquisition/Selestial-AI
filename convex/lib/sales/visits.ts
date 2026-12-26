@@ -32,6 +32,8 @@ export type VisitInput = {
   /** Must be finished by: a short-term rental's next check-in. */
   hardDeadlineAt?: number;
   actor: Actor;
+  /** Asked first when they qualify. */
+  preferredCleanerIds?: Id<"cleaners">[];
   /** What a service contract owes on this visit. It is the whole checklist: the service's own template is not added. */
   checklist?: readonly ChecklistSeed[];
   /** Words for the event: where the visit came from. */
@@ -71,6 +73,7 @@ export async function createVisit(ctx: MutationCtx, input: VisitInput): Promise<
     ...(input.instructions?.trim() ? { instructions: optionalText(input.instructions, "Instructions", 4000) } : {}),
     ...(input.placeDetails && Object.keys(input.placeDetails).length ? { placeDetails: input.placeDetails } : {}),
     ...(input.hardDeadlineAt !== undefined && input.hardDeadlineAt > input.endsAt - 1 ? { hardDeadlineAt: input.hardDeadlineAt } : {}),
+    ...(input.preferredCleanerIds?.length ? { preferredCleanerIds: input.preferredCleanerIds } : {}),
     createdAt: Date.now(),
   });
   if (input.checklist) await addItems(ctx, input.company._id, jobId, input.checklist);

@@ -7,6 +7,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { atSiteClock } from "../commercial/facilities";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
 import { queueMessage } from "../messaging/outbox";
@@ -128,7 +129,7 @@ export async function commitMove(ctx: MutationCtx, company: Doc<"companies">, jo
     const row = byId.get(offer.assignmentId)!;
     await endAssignment(ctx, row, "cancelled", actor, { endReason: "The visit was moved to another time.", endCause: "job_moved", data: { cause: "job_moved" } });
     const cleaner = await ctx.db.get(row.cleanerId);
-    if (cleaner?.phone && !quiet.has(row._id)) await queueMessage(ctx, { companyId: job.companyId, purpose: "offer_withdrawn", cleaner, jobId: job._id, assignmentId: row._id, body: withdrawnSms({ company, job }), dedupeKey: `withdrawn:${row._id}`, actor });
+    if (cleaner?.phone && !quiet.has(row._id)) await queueMessage(ctx, { companyId: job.companyId, purpose: "offer_withdrawn", cleaner, jobId: job._id, assignmentId: row._id, body: withdrawnSms({ company: await atSiteClock(ctx, company, job), job }), dedupeKey: `withdrawn:${row._id}`, actor });
   }
   for (const member of plan.crew) {
     const row = byId.get(member.assignmentId)!;
@@ -136,7 +137,7 @@ export async function commitMove(ctx: MutationCtx, company: Doc<"companies">, jo
     // Someone who can be asked again gets one text, the new offer. Only a cleaner who cannot is told they are off the job.
     if (member.outcome === "place_reopens") {
       const cleaner = await ctx.db.get(row.cleanerId);
-      if (cleaner?.phone && !quiet.has(row._id)) await queueMessage(ctx, { companyId: job.companyId, purpose: "assignment_ended", cleaner, jobId: job._id, assignmentId: row._id, body: endedSms({ company, job }), dedupeKey: `ended:${row._id}`, actor });
+      if (cleaner?.phone && !quiet.has(row._id)) await queueMessage(ctx, { companyId: job.companyId, purpose: "assignment_ended", cleaner, jobId: job._id, assignmentId: row._id, body: endedSms({ company: await atSiteClock(ctx, company, job), job }), dedupeKey: `ended:${row._id}`, actor });
     }
   }
 

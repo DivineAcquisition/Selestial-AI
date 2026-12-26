@@ -171,6 +171,7 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("serviceSetups"), id: v.id("serviceSetups") }),
   // Commercial contracts (convex/lib/commercial/schema.ts).
   v.object({ table: v.literal("serviceContracts"), id: v.id("serviceContracts") }),
+  v.object({ table: v.literal("facilities"), id: v.id("facilities") }),
   // Retention (convex/lib/retention/schema.ts).
   v.object({ table: v.literal("retentionCases"), id: v.id("retentionCases") }),
   // Care (convex/lib/clientCare/schema.ts).

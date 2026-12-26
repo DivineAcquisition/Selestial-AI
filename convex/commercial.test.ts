@@ -367,4 +367,52 @@ describe("commercial cleaning", () => {
       expect(await usage(later)).toEqual({ active: 2, planned: 1 });
     });
   });
+
+  it("books no shift on a day the building is closed, keeps its clock, and asks the plan's own cleaner first", async () => {
+    await withLinkSecret(async () => {
+      const s = await setup();
+      const { t, as, companyId } = s;
+      const propertyId = await property(s, "1 Main St");
+      await t.run((ctx) => ctx.db.patch(propertyId, { timezone: "America/Denver" }));
+      await as.mutation(api.commercialFacilities.save, { companyId, propertyId, revision: 0, closures: [{ from: "2027-04-02", to: "2027-04-05", reason: "Spring holiday" }] });
+      const draftId = await draftFor(s, [{ key: "hq", propertyId, matrix: SCOPE }]);
+      const { setupId } = await accept(s, draftId);
+      const planId = await begin(s, setupId, "hq");
+      const days = await shifts(s, planId);
+      expect(Object.keys(days).slice(0, 3)).toEqual(["2027-03-29", "2027-03-31", "2027-04-07"]);
+      const read = await t.run(async (ctx) => ({
+        first: (await ctx.db.get(days["2027-03-29"]!.jobId))!,
+        closed: (await ctx.db.query("planVisits").collect()).filter((row) => row.state === "exception"),
+        tasks: (await ctx.db.query("tasks").collect()).filter((row) => row.key?.startsWith("plan.closed:")),
+        owed: await ctx.db.query("scopeObligations").collect(),
+      }));
+      // 6 PM where the building is, not where the company is.
+      expect(new Date(read.first.startsAt).toISOString()).toBe("2027-03-30T00:00:00.000Z");
+      expect(read.closed.map((row) => [row.date, row.jobId, row.exception])).toEqual([["2027-04-02", undefined, expect.stringContaining("Spring holiday")], ["2027-04-05", undefined, expect.stringContaining("Spring holiday")]]);
+      expect(read.tasks).toHaveLength(2);
+      // The month's floor work fell on the closed Friday: it is owed, not lost and not moved.
+      expect(read.owed.find((row) => row.taskId === "floors")).toMatchObject({ dueDate: "2027-04-02" });
+      expect(read.owed.find((row) => row.taskId === "floors")!.jobId).toBeUndefined();
+    });
+  });
+
+  it("carries a plan's preferred cleaner to its visits", async () => {
+    await withLinkSecret(async () => {
+      const s = await setup();
+      const propertyId = await property(s, "1 Main St");
+      const { setupId } = await accept(s, await draftFor(s, [{ key: "hq", propertyId, matrix: SCOPE }]));
+      const planId = await begin(s, setupId, "hq");
+      const cleanerId = await s.t.run(async (ctx) => {
+        const cleaner = (await ctx.db.query("cleaners").collect())[0]!;
+        const version = (await ctx.db.query("recurringPlanVersions").collect()).find((row) => row.planId === planId)!;
+        await ctx.db.patch(version._id, { preferredCleanerId: cleaner._id });
+        return cleaner._id;
+      });
+      const had = new Set(Object.keys(await shifts(s, planId)));
+      await later(s, planId, "2027-04-20T12:00:00Z");
+      const added = Object.entries(await shifts(s, planId)).filter(([date]) => !had.has(date));
+      expect(added.length).toBeGreaterThan(0);
+      for (const [, day] of added) expect((await s.t.run((ctx) => ctx.db.get(day.jobId)))!.preferredCleanerIds).toEqual([cleanerId]);
+    });
+  });
 });

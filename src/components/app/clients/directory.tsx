@@ -23,7 +23,7 @@ import { FunnelIcon, Plus, Search, Upload, X } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CADENCE_LABELS, clientPath, propertyPath, RESIDENTIAL_VIEWS, VIEWS, type DirectoryView } from "@/lib/app/clients";
+import { CADENCE_LABELS, clientPath, CLIENTS_PATH, propertyPath, RESIDENTIAL_VIEWS, VIEWS, type DirectoryView } from "@/lib/app/clients";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -83,6 +83,11 @@ export function ClientsScreen() {
         actions={
           <>
           <AskAbout prompt="Which clients need my attention this week, and why?" />
+          {(overview?.counts.commercial ?? 0) + (overview?.counts.office ?? 0) > 0 ? (
+            <Link href={`${CLIENTS_PATH}/buildings`} className={buttonVariants({ variant: "outline" })}>
+              Buildings
+            </Link>
+          ) : null}
           <ActionMenu
             label="Create a booking or proposal"
             className="h-control-md rounded-lg border border-control bg-card px-3.5 text-sm font-medium text-strong hover:bg-overlay/[0.03]"
