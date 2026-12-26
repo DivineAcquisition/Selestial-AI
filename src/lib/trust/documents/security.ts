@@ -162,3 +162,36 @@ export const SECURITY: DocumentText = {
     },
   ],
 };
+
+const STARTS_ON_PROPOSE = "Actions a customer, cleaner or applicant would see start on Propose in every new workspace. What agents and people do is written to an activity log. Entries are added to the log and never edited.";
+
+/**
+ * Version of December 26, 2026: says which client-care actions start without approval, and the one hiring step an Owner can
+ * hand to an agent. Every other word is the 2026-11-16 text, which stays published as it was.
+ */
+export const SECURITY_2026_12_26: DocumentText = {
+  ...SECURITY,
+  versionId: "security-2026-12-26",
+  sections: SECURITY.sections.map((section) =>
+    section.id !== "agents"
+      ? section
+      : {
+          ...section,
+          blocks: [
+            ...section.blocks.flatMap((block) =>
+              "p" in block && block.p === STARTS_ON_PROPOSE
+                ? [
+                    {
+                      p: "In a new workspace, most actions a customer, cleaner or applicant would see start on Propose. The agent that looks after clients starts out able to do four things without approval: answer a client's question from their own records, acknowledge a request, acknowledge a complaint, and send the payment link for an existing invoice. The Owner can change any of these.",
+                    },
+                    { p: "What agents and people do is written to an activity log. Entries are added to the log and never edited." },
+                  ]
+                : [block],
+            ),
+            {
+              p: "There is one hiring step the Owner can hand over: letting an agent decline an applicant whose answers do not meet a fixed requirement published with the job.",
+            },
+          ],
+        },
+  ),
+};
