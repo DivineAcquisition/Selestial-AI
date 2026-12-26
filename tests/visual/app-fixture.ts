@@ -93,6 +93,7 @@ export function teamState(name: string, answers: Record<string, unknown>) {
     each((agent) => agent.lines.forEach((line) => (line.title = "Reschedule Maximiliana-Konstantina Papadopoulou-Featherstonehaugh’s post-construction clean at 1184 Northwest Winnetka Boulevard")));
     answers["overview:decisions"] = (answers["overview:decisions"] as (typeof decisions)[number][]).map((row) => ({ ...row, title: `${row.title} for Maximiliana-Konstantina Papadopoulou-Featherstonehaugh at 1184 Northwest Winnetka Boulevard` }));
   }
+  if (name === "desk") answers["overview:decisions"] = desk;
   if (name === "many") {
     const [first] = answers["overview:decisions"] as (typeof decisions)[number][];
     answers["overview:decisions"] = Array.from({ length: 14 }, (_, n) => ({ ...first!, ref: { kind: "approval", id: id("decision", 20 + n) }, title: `Offer visit ${n + 1} to Grace Kim`, deadline: NOW + (n - 1) * HOUR }));
@@ -140,6 +141,7 @@ const decision = (n: number, agent: string, agentName: string, department: strin
   run: [],
   reasons: recommended ? { skip: [{ code: "not_now", label: "Not now" }] } : null,
   oneByOne: false,
+  shows: null as unknown,
 });
 
 const decisions = [
@@ -149,6 +151,18 @@ const decisions = [
   ]),
   decision(2, "sales", "Sales", "Growth", "Approve a first-visit discount", "Priya Shah asked for a lower first visit before starting biweekly service.", "Take 15% off the first visit only.", 26, [{ label: "Quote", value: "$164 per visit" }]),
   decision(3, "recruiter", "Recruiter", "Team", "Decide on Jordan Ellis", "Jordan passed screening and the interview. References are in.", null, 50),
+];
+
+/** Approvals with every kind of thing an agent can put on the desk (`state=desk`). */
+const deskOf = (n: number, agent: string, agentName: string, title: string, authorizes: string, hours: number, shows: unknown) => ({ ...decision(n, agent, agentName, "Growth", title, "Maria asked by text this morning. The price is from your published services.", title, hours), ref: { kind: "approval", id: `decision${String(n).padStart(6, "0")}` }, authorizes, shows });
+const desk = [
+  deskOf(31, "sales", "Sales", "Reply to Maria about the fridge", "Sending this text to Maria, once.", 3, { kind: "message", channel: "text", to: "Maria Reyes", subject: null, body: "Hi Maria! Yes, we do. It’s $35 extra. Shall I add it to Friday?", asked: "Do you do inside the fridge?" }),
+  deskOf(32, "sales", "Sales", "Approve Erin’s first-visit price", "Using this price for the first visit only.", 8, { kind: "price", who: "Erin Lane", what: "First visit", totalCents: 16500, wasCents: 18500, per: null }),
+  deskOf(33, "recruiter", "Recruiter", "Ask Dana to choose an interview time", "One email with a page of open times, then the confirmation and one reminder.", 30, { kind: "interview", who: "Dana Cole", times: [NOW + 26 * HOUR, NOW + 28 * HOUR, NOW + 50 * HOUR, NOW + 53 * HOUR] }),
+  deskOf(34, "dispatch", "Dispatch", "Offer Thursday to Priya", "One offer to Priya by text. The visit moves only if she accepts.", 5, { kind: "visit", cleaner: "Priya Shah", customer: "Hannah Morales", service: "Deep clean", startsAt: NOW + 27 * HOUR, endsAt: NOW + 30 * HOUR, payCents: 7500, answerMinutes: 120 }),
+  deskOf(35, "recruiter", "Recruiter", "Send Jordan’s offer", "Sending this offer to Jordan. Your agreement and onboarding come after.", 40, { kind: "offer", who: "Jordan Ellis", role: "Cleaner", pay: "$25.00 an hour", engagement: "contractor" }),
+  deskOf(36, "prospector", "Prospector", "Send the first email to Cedar Dental", "Sending this one email from your mailbox.", 44, { kind: "message", channel: "email", to: "pat@cedardental.example.com", subject: "Evening cleaning near Cedar Dental", body: "Hi Pat,\n\nWe clean offices near Cedar Dental and have two evening crews free. Would a quick walkthrough help?\n\nRae, Harbor Clean Co.", asked: null }),
+  { ...decision(3, "recruiter", "Recruiter", "Team", "Decide on Jordan Ellis", "Jordan passed screening and the interview. References are in.", null, 50), shows: null },
 ];
 
 const visit = (n: number, hour: number, customer: string, place: string, service: string, state: string, cleaner: string | null, crew: string[], required = 1) => ({

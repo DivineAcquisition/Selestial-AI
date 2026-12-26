@@ -88,7 +88,7 @@ const answerWith = (page, reply) =>
 const list = [
   ["the journey: Home names who is waiting, approving takes a hold, says what came of it, and every count follows", {}, async (page) => {
     const id = await first(page);
-    assert.match(await card(page, id).innerText(), /Dispatch proposes[\s\S]*Approving authorizes/);
+    assert.match(await card(page, id).innerText(), /Choose a replacement cleaner[\s\S]*A yes means/);
     await shot(page, "journey-1-home");
     await answerWith(page, { carriedOut: { ok: true, detail: "The visit was offered to Grace Kim. She has until 5:00 PM to answer." } });
     const button = card(page, id).getByRole("button", { name: "Hold to approve" });

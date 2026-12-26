@@ -3,11 +3,12 @@
 /**
  * "How much should it do without you?": one slider, and one customer's text answered four ways. The levels and their names
  * are the app's own (LEVEL_WORDS); the words are CONTROL.slider in content.ts, all of them in the page's HTML. It changes
- * and sends nothing. The slider is a real range input, so it works with a finger, a mouse and the arrow keys.
+ * and sends nothing.
  */
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { AgentBust, agentWash } from "@/components/app/agent-panel";
+import { BigSlider } from "@/components/marketing/big-slider";
 import { CheckCircle2, Hand, Mail, ScrollTextIcon, type LucideIcon } from "@/components/icons";
 import { CONTROL, EXAMPLE_LABEL, LEVEL_WORDS, type LevelId } from "@/lib/marketing/content";
 import { cn } from "@/lib/utils";
@@ -15,44 +16,14 @@ import { cn } from "@/lib/utils";
 const S = CONTROL.slider;
 const LEVELS = Object.keys(LEVEL_WORDS) as LevelId[];
 const ICON: Record<LevelId, LucideIcon> = { off: Mail, propose: Hand, execute_and_report: CheckCircle2, execute: CheckCircle2 };
-/** Each stop sits in the middle of its quarter of the track. */
-const at = (index: number) => 12.5 + index * 25;
+const STOPS = LEVELS.map((id) => ({ id, name: LEVEL_WORDS[id].label, note: S.stops[id].short }));
 
 export function RulesDial({ className }: { className?: string }) {
   const [index, setIndex] = useState(LEVELS.indexOf(S.start));
-  const label = useId();
   const level = LEVELS[index];
   return (
     <div className={cn("relative isolate overflow-hidden rounded-[2rem] px-4 pt-7 text-[#23104f] sm:rounded-[3rem] sm:px-10 sm:pt-12 lg:px-16", className)} style={agentWash(S.agent)} data-rules-dial={level}>
-      <p id={label} className="sr-only">
-        {S.label}
-      </p>
-      <div className="relative h-12 sm:h-[4.75rem]">
-        <div aria-hidden className="absolute inset-x-0 top-1/2 h-5 -translate-y-1/2 overflow-hidden rounded-full bg-white/70 shadow-[inset_0_2px_5px_rgb(35_16_79/.18)] sm:h-7">
-          <span className="block h-full rounded-full bg-[linear-gradient(90deg,#c9b4ff,#5a2bdc)] motion-safe:transition-[width] motion-safe:duration-300" style={{ width: `${at(index)}%` }} />
-        </div>
-        {/* The input lies under the drawn knob. It is inset so its ends are the first and last stops. */}
-        <input
-          type="range"
-          min={0}
-          max={LEVELS.length - 1}
-          step={1}
-          value={index}
-          onChange={(event) => setIndex(Number(event.target.value))}
-          aria-labelledby={label}
-          aria-valuetext={`${LEVEL_WORDS[level].label}. ${S.stops[level].short}`}
-          className="peer [&::-moz-range-thumb]:size-12 [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-transparent sm:[&::-moz-range-thumb]:size-[4.75rem] [&::-webkit-slider-runnable-track]:h-full [&::-webkit-slider-thumb]:size-12 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:bg-transparent sm:[&::-webkit-slider-thumb]:size-[4.75rem] absolute inset-y-0 left-[calc(12.5%-1.5rem)] m-0 w-[calc(75%+3rem)] cursor-grab appearance-none rounded-full bg-transparent outline-none active:cursor-grabbing sm:left-[calc(12.5%-2.375rem)] sm:w-[calc(75%+4.75rem)]"
-        />
-        <span aria-hidden className="pointer-events-none absolute top-1/2 size-12 -translate-1/2 rounded-full bg-white shadow-[0_18px_30px_-10px_rgb(35_16_79/.6),inset_0_0_0_6px_#5a2bdc] motion-safe:transition-[left] motion-safe:duration-300 sm:size-[4.75rem] peer-focus-visible:outline-4 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-[#23104f] sm:shadow-[0_20px_34px_-10px_rgb(35_16_79/.6),inset_0_0_0_9px_#5a2bdc]" style={{ left: `${at(index)}%` }} />
-      </div>
-      <ul className="mt-2.5 grid grid-cols-4 sm:mt-4">
-        {LEVELS.map((id, position) => (
-          <li key={id} onClick={() => setIndex(position)} className={cn("cursor-pointer px-0.5 text-center", id === level ? "text-[#23104f]" : "text-[#38206e]")}>
-            <span className={cn("block text-[14px] leading-[1.15] tracking-[-0.02em] sm:text-xl lg:text-2xl", id === level ? "font-bold" : "font-medium")}>{LEVEL_WORDS[id].label}</span>
-            <span className="mt-1 hidden text-base md:block">{S.stops[id].short}</span>
-          </li>
-        ))}
-      </ul>
+      <BigSlider label={S.label} stops={STOPS} value={index} onChange={setIndex} fill="linear-gradient(90deg,#c9b4ff,#5a2bdc)" knob="#5a2bdc" ink="#23104f" quiet="#38206e" />
 
       <div className="relative mt-7 grid gap-3 sm:mt-10 lg:min-h-[25rem] lg:grid-cols-[1fr_22rem_1fr] lg:gap-6">
         <div className="flex items-end gap-2.5 justify-self-start lg:mt-10 lg:self-start">

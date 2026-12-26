@@ -3,6 +3,7 @@
 import { useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 
+import { DeskCard } from "@/components/app/approvals/desk";
 import { BulkBar } from "@/components/app/approvals/bulk-bar";
 import { DecisionResults } from "@/components/app/approvals/decision-result";
 import { ReviewAllDialog } from "@/components/app/approvals/review-all-dialog";
@@ -128,32 +129,21 @@ export function DecisionsScreen({ department }: { department?: string }) {
         <NoDecisions />
       )
     ) : (
-      // One column, soonest first: the queue reads top to bottom in the order j and k move through it.
-      <div className="grid max-w-3xl gap-3">
+      // Soonest first, in the order j and k move through them: a desk on the full page, one column inside a department.
+      <div className={full ? "grid items-stretch gap-x-6 gap-y-10 md:grid-cols-2 xl:grid-cols-3" : "grid max-w-3xl gap-3"} data-desk={full || undefined}>
         <LiveGroup key={`${pickedDepartment ?? ""}|${urgency}`} initial={false} mode="popLayout">
-        {decisions.map((decision) => (
-          <LiveRow as="div" key={decision.ref.id} arrived={arrivedIds.has(decision.ref.id)} className="min-w-0">
-          <DecisionCard
-            key={decision.ref.id}
-            decision={decision}
-            now={now}
-            timezone={timezone}
-            busy={approving.has(decision.ref.id)}
-            error={error?.id === decision.ref.id ? error.message : null}
-            onApprove={(item) => void approve(item)}
-            onSkip={skip}
-            onOpen={open}
-            {...(full
-              ? {
-                  selected: selectedIds.has(decision.ref.id),
-                  onSelect: (on: boolean) => toggle(decision.ref.id, on),
-                  focused: focused === decision.ref.id,
-                  skipRequest: skipRequest?.id === decision.ref.id ? skipRequest.n : 0,
-                }
-              : {})}
-          />
-          </LiveRow>
-        ))}
+        {decisions.map((decision, index) => {
+          const shared = { decision, now, timezone, busy: approving.has(decision.ref.id), error: error?.id === decision.ref.id ? error.message : null, onApprove: (item: Decision) => void approve(item), onSkip: skip, onOpen: open };
+          return (
+            <LiveRow as="div" key={decision.ref.id} arrived={arrivedIds.has(decision.ref.id)} className="min-w-0">
+              {full ? (
+                <DeskCard {...shared} index={index} selected={selectedIds.has(decision.ref.id)} onSelect={(on) => toggle(decision.ref.id, on)} focused={focused === decision.ref.id} skipRequest={skipRequest?.id === decision.ref.id ? skipRequest.n : 0} />
+              ) : (
+                <DecisionCard {...shared} />
+              )}
+            </LiveRow>
+          );
+        })}
         </LiveGroup>
       </div>
     );
@@ -167,8 +157,8 @@ export function DecisionsScreen({ department }: { department?: string }) {
     );
   return (
     <>
-      <PageHeader title="Approvals" lead="Decisions from every department, soonest first. Each says what the problem is, what the agent proposes, exactly what approving authorizes, and what happens if you wait." />
-      {all && all.length > 0 ? (
+      <PageHeader title="Approvals" lead="The soonest is first. Hold the button to say yes; a tap does nothing." />
+      {all && (all.length >= FILTERS_FROM || filtering) ? (
         <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="Filter approvals">
           {departments.length > 1 ? (
             <div role="group" aria-label="Department" className={trayGroup}>
@@ -210,6 +200,9 @@ export function DecisionsScreen({ department }: { department?: string }) {
     </>
   );
 }
+
+/** A desk with fewer than this on it needs no filters. */
+const FILTERS_FROM = 5;
 
 /** Above this many, the page offers the grouped review rather than card by card. */
 const BUSY_QUEUE = 25;
