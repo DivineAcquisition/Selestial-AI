@@ -8,7 +8,8 @@ import { useState } from "react";
 
 import { FormError, useRun } from "@/components/app/form";
 import { Notice, QuietButton, SubmitButton } from "@/components/auth/fields";
-import { AuthShell, useEvents, type TraceStep } from "@/components/auth/shell";
+import { LooseEnd, TwoLogos } from "@/components/art/arrive";
+import { AuthShell } from "@/components/auth/shell";
 import { CheckboxRow, RadioGroup } from "@/components/ui/selection";
 import { AFTER_SIGN_IN } from "@/lib/auth/routes";
 
@@ -33,17 +34,13 @@ export function ConnectAssistant() {
   const clientId = useSearchParams().get("client_id") ?? "";
   const { isAuthenticated } = useConvexAuth();
   const data = useQuery(api.mcpAccess.connectChoices, isAuthenticated ? { clientId } : "skip");
-  const { events, note } = useEvents();
   const [saved, setSaved] = useState<{ company: string; words: string[] } | null>(null);
   const name = data?.assistant?.name ?? "the assistant";
   const open = data?.companies.some((row) => row.why === null) ?? false;
-  const steps: TraceStep[] = [
-    { key: "choose", label: "Choose what it may see", detail: "One company, and only what you tick.", state: data === undefined ? "active" : saved ? "done" : open && data.assistant ? "needs_you" : "failed" },
-    { key: "approve", label: "Approve the sign-in", detail: "Nothing is shared until you do.", state: saved ? "needs_you" : "todo" },
-    { key: "back", label: `Go back to ${name}`, detail: "You can disconnect it any time in Settings › Assistants.", state: "todo" },
-  ];
+  // Two things to do, and neither works without the other: choose what it may see, then approve the sign-in.
+  const stopped = data !== undefined && (!data.assistant || !open);
   const shell = (title: string, lead: React.ReactNode, body: React.ReactNode) => (
-    <AuthShell eyebrow="Connect an assistant" title={title} lead={lead} steps={steps} events={events}>
+    <AuthShell eyebrow="Connect an assistant" title={title} lead={lead} screen={saved ? "approve" : "choose"} art={data?.assistant === null ? <LooseEnd /> : <TwoLogos assistant={data?.assistant.name ?? null} at={saved ? 1 : 0} stopped={stopped} />} below={stopped || data === undefined ? undefined : "You can disconnect it any time in Settings › Assistants."}>
       {body}
     </AuthShell>
   );
@@ -68,7 +65,6 @@ export function ConnectAssistant() {
         data={data}
         clientId={clientId}
         onSaved={(company, words) => {
-          note(`Chose ${company}`);
           setSaved({ company, words });
         }}
       />,

@@ -38,7 +38,8 @@ import { SupportBanner, type SupportSession } from "@/components/app/support/ban
 import { DocumentNotice } from "@/components/app/document-notice";
 import { clearSupportSession, readSupportSession, supportClient } from "@/components/app/support/client";
 import { Notice, SubmitButton, TextField } from "@/components/auth/fields";
-import { AuthShell, useEvents, type TraceStep } from "@/components/auth/shell";
+import { YourLine } from "@/components/art/arrive";
+import { AuthAction, AuthShell } from "@/components/auth/shell";
 import { UserMenu, useSignOut } from "@/components/auth/user-menu";
 import { Sidebar, SidebarStateProvider, type BusinessOption } from "@/components/app/sidebar";
 import { NavOwnerProvider } from "@/components/app/nav-owner";
@@ -112,9 +113,7 @@ function LeaveAccount() {
 function ClerkLeaveAccount() {
   const signOut = useSignOut();
   return (
-    <button type="button" className="font-medium text-[#5126c7] underline-offset-4 hover:underline" onClick={() => void signOut()}>
-      Sign out
-    </button>
+    <AuthAction onClick={() => void signOut()}>Sign out</AuthAction>
   );
 }
 
@@ -156,7 +155,7 @@ function Loading() {
 }
 
 /** A signed-in person with no company yet: create one, or join one they were invited to. */
-function Onboarding() {
+export function Onboarding() {
   const invitations = useQuery(api.members.invitations, {});
   const create = useMutation(api.companies.create);
   const join = useMutation(api.members.join);
@@ -185,28 +184,20 @@ function Onboarding() {
   // reload, a second tab), the record makes one company, not two: the key is kept in this browser until a company
   // is made, then cleared so a later, deliberate second company gets its own.
   const [setupKey] = useState(() => setupKeyForThisBrowser());
-  const { events, note } = useEvents();
   const hasInvitations = Boolean(invitations && invitations.length > 0);
-  const steps: TraceStep[] = [
-    { key: "account", label: "Sign in", detail: "Your session is confirmed.", state: "done" },
-    { key: "company", label: hasInvitations ? "Join a company, or name your own" : "Name your company", detail: "Whoever creates a company is its Owner. This is the only way an Owner comes to exist.", state: busy ? "active" : error ? "failed" : "needs_you" },
-    { key: "standards", label: "Start on review", detail: "Your team starts on review: nothing reaches a customer or a cleaner until you approve it.", state: "todo" },
-    { key: "workspace", label: "Open your workspace", detail: "You land on Home.", state: "todo" },
-  ];
   return (
     <AuthShell
-      eyebrow="Workspace setup"
-      title="Set up your company"
-      lead="You set the standards. Your team starts on review: nothing reaches a customer or a cleaner until you approve it."
-      steps={steps}
-      events={events}
+      eyebrow="Your company"
+      title="What’s your company called?"
+      art={<YourLine stops={2} at={1} running={busy} stopped={error !== null} />}
+      status={busy ? "Creating your company" : ""}
       below={<LeaveAccount />}
     >
       {hasInvitations ? (
         <div className="mb-6 grid gap-2">
-          <p className="text-sm font-medium text-[#211a35]">You have been invited</p>
+          <p className="text-center text-sm font-medium text-[#211a35]">You have been invited</p>
           {invitations?.map((invitation) => (
-            <div key={invitation.companyId} className="flex items-center justify-between gap-3 rounded-xl border border-[#e4e7ef] bg-[#f8f9fc] px-3.5 py-3">
+            <div key={invitation.companyId} className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-white px-4 py-3">
               <span className="min-w-0 text-sm">
                 <span className="block truncate font-medium text-[#211a35]">{invitation.companyName}</span>
                 <span className="text-[#667085] capitalize">as {invitation.role}</span>
@@ -217,7 +208,6 @@ function Onboarding() {
                 loading={busy}
                 onClick={() =>
                   void run(async () => {
-                    note(`Joining ${invitation.companyName}`);
                     await join({ companyId: invitation.companyId as Id<"companies"> });
                   })
                 }
@@ -226,7 +216,7 @@ function Onboarding() {
               </Button>
             </div>
           ))}
-          <p className="mt-1 text-xs text-[#667085]">Or start a new company below.</p>
+          <p className="mt-2 text-center text-sm text-muted-foreground">Or start a new company below.</p>
         </div>
       ) : null}
       <form
@@ -234,11 +224,9 @@ function Onboarding() {
         onSubmit={(event) => {
           event.preventDefault();
           if (busy) return;
-          note("Creating your company");
           void run(async () => {
             await create({ name: companyName, timezone, setupKey, acceptTerms: terms.id, journey: journeyArgs(), ...referralArgs(partnerCode) });
             clearSetupKey();
-            note("Company created");
           });
         }}
       >
@@ -248,7 +236,7 @@ function Onboarding() {
             Time zone
           </label>
           <TimeZonePicker id="company-timezone" value={timezone} onChange={setTimezone} describedBy="company-timezone-hint" />
-          <p id="company-timezone-hint" className="text-xs text-[#667085]">
+          <p id="company-timezone-hint" className="text-xs text-muted-foreground">
             {zoneHint(timezone)}
           </p>
         </div>

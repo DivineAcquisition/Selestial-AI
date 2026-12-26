@@ -287,7 +287,7 @@ function ChangeEmail() {
           <Notice tone="info" title="Waiting for confirmation">
             We sent a six-digit code to {pending.emailAddress}. Until you enter it, nothing has changed: you still sign in as {primary?.emailAddress}.
           </Notice>
-          <CodeField value={code} onChange={setCode} error={problem?.field === "code" ? problem.message : null} disabled={busy} />
+          <CodeField showLabel value={code} onChange={setCode} error={problem?.field === "code" ? problem.message : null} disabled={busy} />
           {problem && problem.field !== "code" ? <Notice tone="error">{problem.message}</Notice> : null}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="primary" loading={busy} disabled={code.length !== 6}>
@@ -541,7 +541,7 @@ function TwoStep() {
             .
           </p>
           <p className="text-sm text-strong">2. Enter the 6-digit code the app shows.</p>
-          <CodeField label="Code from the app" value={code} onChange={setCode} disabled={busy} autoFocus />
+          <CodeField showLabel label="Code from the app" value={code} onChange={setCode} disabled={busy} autoFocus />
           <div className="flex gap-2">
             <Button type="submit" variant="primary" size="sm" loading={busy} disabled={code.trim().length < 6}>
               Turn on

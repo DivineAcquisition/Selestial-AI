@@ -78,25 +78,65 @@ export function PasswordField({ label, error, hint, trailing, ...props }: InputP
   );
 }
 
-/** The six-digit code from an email. Browsers and phones can fill it in from the message. */
-export function CodeField({ label = "Code", error, hint, value, onChange, disabled, autoFocus }: { label?: string; error?: string | null; hint?: React.ReactNode; value: string; onChange: (value: string) => void; disabled?: boolean; autoFocus?: boolean }) {
+/**
+ * The six-digit code from an email, as six stops on one line. There is one real input, laid over the stops, so a browser
+ * or phone can fill it in from the message, pasting works, and a screen reader meets an ordinary field. The number pad
+ * and the caret are its own; the stops only show what is in it.
+ */
+export function CodeField({ label = "Code", error, hint, value, onChange, disabled, autoFocus, showLabel = false }: { label?: string; /** Where no heading says what the code is. */ showLabel?: boolean; error?: string | null; hint?: React.ReactNode; value: string; onChange: (value: string) => void; disabled?: boolean; autoFocus?: boolean }) {
+  const id = useId();
+  const described = [error ? `${id}-error` : null, hint ? `${id}-hint` : null].filter(Boolean).join(" ") || undefined;
   return (
-    <TextField
-      label={label}
-      error={error}
-      hint={hint}
-      value={value}
-      onChange={(event) => onChange(event.target.value.replace(/\D/g, "").slice(0, 6))}
-      inputMode="numeric"
-      autoComplete="one-time-code"
-      pattern="[0-9]{6}"
-      maxLength={6}
-      required
-      disabled={disabled}
-      autoFocus={autoFocus}
-      placeholder="000000"
-      className="font-mono text-lg tracking-[0.5em]"
-    />
+    <div className="grid justify-items-center gap-3">
+      <label htmlFor={id} className={showLabel ? "text-sm font-medium text-strong" : "sr-only"}>
+        {label}
+      </label>
+      <div className="group relative w-full max-w-[25rem]">
+        <span aria-hidden className="absolute inset-x-6 top-1/2 h-1 -translate-y-1/2 rounded-full bg-brand-500/20">
+          <span className="block h-full rounded-full bg-brand-500 transition-[width] duration-200 motion-reduce:transition-none" style={{ width: `${(Math.max(0, value.length - 1) / 5) * 100}%` }} />
+        </span>
+        <span aria-hidden className={cn("relative flex justify-between", disabled && "opacity-60")}>
+          {Array.from({ length: 6 }, (_, i) => (
+            <span
+              key={i}
+              className={cn(
+                "grid size-12 place-items-center rounded-full border-[3px] bg-card text-xl font-semibold tabular-nums transition-colors motion-reduce:transition-none sm:size-14 sm:text-2xl",
+                error ? "border-red-600 text-destructive-foreground" : i < value.length ? "border-brand-500 text-strong" : "border-brand-500/30 text-transparent",
+                i === Math.min(value.length, 5) && !error && "group-focus-within:border-brand-500 group-focus-within:ring-4 group-focus-within:ring-brand-500/15",
+              )}
+            >
+              {value[i] ?? ""}
+            </span>
+          ))}
+        </span>
+        <input
+          id={id}
+          value={value}
+          onChange={(event) => onChange(event.target.value.replace(/\D/g, "").slice(0, 6))}
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="[0-9]{6}"
+          maxLength={6}
+          required
+          disabled={disabled}
+          autoFocus={autoFocus}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={described}
+          className="absolute inset-0 size-full cursor-text bg-transparent text-[16px] text-transparent caret-transparent outline-none selection:bg-transparent disabled:cursor-not-allowed"
+        />
+      </div>
+      {error ? (
+        <p id={`${id}-error`} role="alert" className="flex items-start justify-center gap-1.5 text-sm font-medium text-destructive-foreground">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          {error}
+        </p>
+      ) : null}
+      {hint ? (
+        <p id={`${id}-hint`} className="text-center text-sm leading-relaxed text-balance text-muted-foreground">
+          {hint}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -128,10 +168,9 @@ export function ConsentField({ checked, onChange, disabled }: { checked: boolean
   const id = useId();
   const link = "rounded font-medium text-[#5126c7] underline underline-offset-4 hover:text-[#3f1ca3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
   return (
-    <div className="flex items-start gap-2.5 rounded-xl border border-[#e4e0f5] bg-[#f8f6ff] px-3.5 py-3">
+    <div className="flex items-start gap-2.5 py-1">
       <Checkbox
         id={id}
-       
         name="legal-accepted"
         checked={checked}
         disabled={disabled}
@@ -162,7 +201,7 @@ export function SubmitButton({ busy, children, busyLabel, disabled }: { busy: bo
       type="submit"
       disabled={busy || disabled}
       aria-busy={busy}
-      className="icon-gradient relative flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#5126c7]/40 px-4 text-[15px] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_10px_24px_-14px_rgba(104,56,239,0.9)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:shadow-none"
+      className="auth-main icon-gradient relative flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#5126c7]/40 px-4 text-[15px] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_10px_24px_-14px_rgba(104,56,239,0.9)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:shadow-none"
     >
       {busy ? <Loader className="size-4 animate-spin" aria-hidden /> : null}
       {busy ? busyLabel : children}
@@ -171,13 +210,13 @@ export function SubmitButton({ busy, children, busyLabel, disabled }: { busy: bo
 }
 
 /** A quieter button, for a second action such as sending a code again. */
-export function QuietButton({ children, onClick, disabled, type = "button" }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean; type?: "button" | "submit" }) {
+export function QuietButton({ children, onClick, disabled, type = "button", plain = false }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean; type?: "button" | "submit"; /** Words only, for something few people need. */ plain?: boolean }) {
   return (
     <button
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className="flex h-11 w-full items-center justify-center gap-2 glass-button rounded-lg px-4 text-[15px] font-medium text-[#211a35] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:text-muted-foreground"
+      className={plain ? "auth-plain flex min-h-11 w-full items-center justify-center rounded-lg text-sm font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline" : "auth-second flex h-11 w-full items-center justify-center gap-2 glass-button rounded-lg px-4 text-[15px] font-medium text-[#211a35] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:text-muted-foreground"}
     >
       {children}
     </button>

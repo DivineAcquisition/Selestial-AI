@@ -25,12 +25,15 @@ describe("signing in and creating an account with Google", () => {
     expect(renderToStaticMarkup(<LoginScreen />)).not.toContain("Continue with Google");
   });
 
-  it("holds Google on the sign-up page until the date of birth is entered and the agreement is ticked", () => {
+  it("asks for the date of birth and the agreement before Google is opened from the sign-up page", () => {
     reset();
+    // The first question only offers the choice: that button is not the one that goes to Google (tests/visual/auth.mjs
+    // presses it and finds the real one held until both are answered).
     const page = renderToStaticMarkup(<SignupScreen policy={null} google />);
     expect(page).toContain("Continue with Google");
-    expect(page).toMatch(/data-testid="google"[^>]*disabled=""|disabled=""[^>]*data-testid="google"/);
-    expect(page).toContain("Enter your date of birth and tick the agreement above to continue with Google.");
+    expect(page).toContain('data-testid="google-choice"');
+    expect(page).not.toContain('data-testid="google"');
+    expect(renderToStaticMarkup(<SignupScreen policy={null} />)).not.toContain("Continue with Google");
   });
 
   it("sends the checked destination both ways, and the agreement only when creating an account", () => {

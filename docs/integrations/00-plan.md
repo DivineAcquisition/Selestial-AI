@@ -63,6 +63,8 @@ What Selestial connects to, why, and the order it is built in. The list itself i
     `public/integrations/highlevel.png` with a larger copy of the same icon when one is available.
   - ZipRecruiter (on the public site's home section): the app icon ZipRecruiter publishes at
     ziprecruiter.com/apple-touch-icon.png (added November 21, 2026).
+  - Claude (connecting an assistant, and Settings › Assistants): the app icon Anthropic publishes on the App Store
+    (the white spark on orange), added December 26, 2026. It is used for Claude and Claude Code.
   - The public site uses these same files (`/integrations` and the home page's integrations section);
     there is no second set.
   - The texting number is Selestial's own feature and uses a chat glyph.

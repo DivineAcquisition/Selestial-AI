@@ -6,8 +6,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Notice, QuietButton, SubmitButton } from "@/components/auth/fields";
-import { AuthShell, useEvents, type TraceStep } from "@/components/auth/shell";
-import { Building2 } from "@/components/icons";
+import { JoinIn, LooseEnd } from "@/components/art/arrive";
+import { AuthAction, AuthShell } from "@/components/auth/shell";
 import { AFTER_SIGN_IN, AUTH, invitePath, withNext } from "@/lib/auth/routes";
 
 import { api } from "../../../convex/_generated/api";
@@ -39,7 +39,6 @@ export function InviteScreen({ token }: { token: string }) {
   const { signOut } = useClerk();
   const preview = useQuery(api.invitations.preview, { token });
   const accept = useMutation(api.invitations.accept);
-  const { events, note } = useEvents();
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [failed, setFailed] = useState(false);
@@ -52,12 +51,10 @@ export function InviteScreen({ token }: { token: string }) {
     if (busy) return;
     setBusy(true);
     setFailed(false);
-    note("Checking the invitation against your account");
     try {
       const result = (await accept({ token })) as Outcome;
       setOutcome(result);
       if (result.status === "joined" || result.status === "already_member") {
-        note(result.status === "joined" ? "You joined the company" : "You were already a member");
         try {
           window.localStorage.setItem(STORED_COMPANY, result.companyId);
         } catch {
@@ -66,35 +63,22 @@ export function InviteScreen({ token }: { token: string }) {
         router.replace(AFTER_SIGN_IN);
         return;
       }
-      note("Invitation not accepted");
     } catch {
       setFailed(true);
-      note("Could not reach the workspace record");
     }
     setBusy(false);
   }
 
-  const steps: TraceStep[] = [
-    { key: "check", label: "Check the invitation", detail: "The link is checked on the server: who it is for, which company, which role, and whether it still stands.", state: preview === undefined ? "active" : state === "pending" || joined ? "done" : "failed" },
-    { key: "account", label: "Sign in as the invited person", detail: "Only the email address the invitation was sent to can accept it.", state: state !== "pending" && !joined ? "todo" : joined ? "done" : !signedIn ? "needs_you" : outcome?.status === "wrong_account" || outcome?.status === "unverified" ? "failed" : "done" },
-    { key: "join", label: "Join the company", detail: "You get the role on the invitation, and nothing more.", state: joined ? "done" : busy ? "active" : state === "pending" && signedIn && !outcome ? "needs_you" : "todo" },
-    { key: "workspace", label: "Open the workspace", detail: "You land in that company.", state: joined ? "active" : "todo" },
-  ];
-
   if (preview === undefined || !isLoaded) {
     return (
-      <AuthShell eyebrow="Invitation" title="Checking your invitation" steps={steps} events={events}>
-        <p className="text-sm text-muted-foreground" role="status">
-          One moment.
-        </p>
-      </AuthShell>
+      <AuthShell eyebrow="Invitation" title="Checking your invitation." art={<JoinIn at={0} />} status="Checking your invitation." />
     );
   }
 
   if (state && state !== "pending") {
     const ended = ENDED[state] ?? ENDED.not_found;
     return (
-      <AuthShell eyebrow="Invitation" title={ended.title} lead={ended.body} steps={steps} events={events}>
+      <AuthShell eyebrow="Invitation" title={ended.title} lead={ended.body} art={<LooseEnd />}>
         <div className="grid gap-3">
           {preview.companyName ? (
             <p className="rounded-xl border border-border bg-[#f8f9fc] px-3.5 py-3 text-sm text-muted-foreground">
@@ -109,38 +93,32 @@ export function InviteScreen({ token }: { token: string }) {
 
   const role = ROLE_WORDS[preview.role ?? ""] ?? { name: "Member", can: "" };
   const expires = preview.expiresAt ? new Date(preview.expiresAt).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) : null;
+  // Who it is for, what it gives and until when: said in full before anyone accepts.
   const summary = (
-    <div className="rounded-2xl border border-border bg-[#f8f9fc] p-4">
-      <div className="flex items-center gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eee8ff] text-[#5126c7]">
-          <Building2 className="size-5" aria-hidden />
-        </span>
-        <div className="min-w-0">
-          <p className="truncate font-semibold text-[#211a35]">{preview.companyName}</p>
-          <p className="text-sm text-muted-foreground">
-            Role: <span className="font-medium text-[#211a35]">{role.name}</span>
-          </p>
-        </div>
+    <dl className="grid divide-y divide-border rounded-2xl border border-border bg-white px-4 text-[15px]">
+      <div className="flex items-baseline justify-between gap-4 py-3">
+        <dt className="text-muted-foreground">You’ll be</dt>
+        <dd className="text-right">
+          <span className="font-semibold text-[#211a35]">{role.name}</span>
+          {role.can ? <span className="block text-sm text-muted-foreground">{role.can}</span> : null}
+        </dd>
       </div>
-      {role.can ? <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{role.can}</p> : null}
-      <dl className="mt-3 grid gap-1 border-t border-border pt-3 text-xs text-muted-foreground">
-        <div className="flex justify-between gap-3">
-          <dt>Sent to</dt>
-          <dd className="font-medium text-[#211a35]">{preview.emailHint}</dd>
+      <div className="flex items-baseline justify-between gap-4 py-3">
+        <dt className="shrink-0 text-muted-foreground">Sent to</dt>
+        <dd className="min-w-0 text-right font-medium break-words text-[#211a35]">{preview.emailHint}</dd>
+      </div>
+      {expires ? (
+        <div className="flex items-baseline justify-between gap-4 py-3">
+          <dt className="shrink-0 text-muted-foreground">Works until</dt>
+          <dd className="text-right font-medium text-[#211a35]">{expires}</dd>
         </div>
-        {expires ? (
-          <div className="flex justify-between gap-3">
-            <dt>Works until</dt>
-            <dd className="font-medium text-[#211a35]">{expires}</dd>
-          </div>
-        ) : null}
-      </dl>
-    </div>
+      ) : null}
+    </dl>
   );
 
   if (!signedIn) {
     return (
-      <AuthShell eyebrow="Invitation" title={`Join ${preview.companyName}`} lead="You have been invited to this company’s Selestial workspace. Sign in or create an account with the email address the invitation was sent to." steps={steps} events={events}>
+      <AuthShell eyebrow="Invitation" title={`Join ${preview.companyName}`} lead="Use the email address the invitation was sent to." art={<JoinIn at={0} />}>
         <div className="grid gap-4">
           {summary}
           <form
@@ -162,7 +140,7 @@ export function InviteScreen({ token }: { token: string }) {
   const email = user?.primaryEmailAddress?.emailAddress ?? "your account";
   const switchAccount = () => void signOut({ redirectUrl: withNext(AUTH.login, here) });
   return (
-    <AuthShell eyebrow="Invitation" title={`Join ${preview.companyName}`} lead={<>You are signed in as <span className="font-semibold text-[#211a35]">{email}</span>.</>} steps={steps} events={events}>
+    <AuthShell eyebrow="Invitation" title={`Join ${preview.companyName}`} lead={<>You are signed in as <span className="font-semibold text-[#211a35]">{email}</span>.</>} art={<JoinIn at={joined ? 2 : outcome?.status === "wrong_account" ? 0 : 1} />} status={joined ? "Opening the workspace" : busy ? "Joining" : ""} below={<AuthAction onClick={switchAccount}>Use a different account</AuthAction>}>
       <div className="grid gap-4">
         {summary}
         {outcome?.status === "wrong_account" ? (
@@ -184,7 +162,6 @@ export function InviteScreen({ token }: { token: string }) {
             Accept invitation
           </SubmitButton>
         </form>
-        <QuietButton onClick={switchAccount}>Use a different account</QuietButton>
       </div>
     </AuthShell>
   );

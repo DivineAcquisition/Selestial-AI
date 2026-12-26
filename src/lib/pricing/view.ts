@@ -15,6 +15,7 @@ import type { AgentId } from "../../../convex/lib/billing/catalog";
 import { cardHighlights, comingSoonAgents, comparisonGroups, CORE_PLANS, ENTERPRISE_CAPABILITIES, ENTERPRISE_CONSULTATION, planAgents, PRICING_HERO, RECRUITER_SECTION, RELEASE_DEFAULTS, TIER_COPY, type ComparisonGroup, type CorePlanId, type Highlight, type ReleaseState } from "../../../convex/lib/subscriptions/plans";
 import type { PublicPricing } from "../../../convex/subscriptions";
 
+import { includedIn, type Included } from "./included";
 import { waitlistPath } from "./paths";
 
 export { COMPARE_ID, PRICING_PATH, waitlistPath } from "./paths";
@@ -42,6 +43,8 @@ export type PlanCard = {
   offer: OperateOffer | null;
   agents: { id: AgentId; name: string; comingSoon: boolean }[];
   highlights: Highlight[];
+  /** Everything besides the agents: the office software, how much room, and what only this plan adds. */
+  included: Included;
   cta: { label: string; href: string; kind: "checkout" | "waitlist" };
   emphasis: "standard" | "featured" | "premium";
 };
@@ -72,6 +75,7 @@ export function pricingView(pricing: PublicPricing | null, status: PublicFoundin
     // Without the backend, the code defaults: Operate sold, Expand and Enterprise on waitlists, Essentials hidden.
     states[id] = row ? (row.shown ? (row.cta === "waitlist" ? "waitlist" : "public") : "draft") : RELEASE_DEFAULTS[id];
   }
+  const groups = comparisonGroups(states as Partial<Record<CorePlanId, ReleaseState>>);
   const cards: PlanCard[] = [];
   for (const id of CORE_PLANS) {
     const row = plan(id);
@@ -93,6 +97,7 @@ export function pricingView(pricing: PublicPricing | null, status: PublicFoundin
       offer: id === "operate" && !waitlist ? operateOfferFrom(status, cents, pricing?.operateTrialDays ?? null) : id === "essentials" && !waitlist && cents !== null && pricing?.launchTrialDays ? { kind: "trial", trialDays: pricing.launchTrialDays, regular: money(cents) } : null,
       agents: planAgents(id).map((agent) => ({ id: agent.id, name: agent.name, comingSoon: coming.has(agent.id) })),
       highlights: cardHighlights(id),
+      included: includedIn(id, groups),
       // Only Expand and Enterprise have waitlists. A plan held back any other way leads to a call with the team.
       cta: !waitlist ? { label: copy.cta.label, href: signupPath(id as "essentials" | "operate"), kind: "checkout" } : id === "expand" ? { label: TIER_COPY.expand.cta.label, href: waitlistPath("expand"), kind: "waitlist" } : { label: "Talk to us", href: ENTERPRISE_CONSULTATION.href, kind: "waitlist" },
       emphasis: id === "operate" ? "featured" : id === "expand" ? "premium" : "standard",
@@ -113,6 +118,6 @@ export function pricingView(pricing: PublicPricing | null, status: PublicFoundin
     },
     recruiter: RECRUITER_SECTION,
     // The comparison has a column for each plan with a card, and no other: a plan not yet released is never compared.
-    comparison: { plans: cards.map((card) => ({ id: card.id, name: TIER_COPY[card.id].name })), groups: comparisonGroups(states as Partial<Record<CorePlanId, ReleaseState>>) },
+    comparison: { plans: cards.map((card) => ({ id: card.id, name: TIER_COPY[card.id].name })), groups },
   };
 }

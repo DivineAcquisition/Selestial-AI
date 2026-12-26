@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { canManage, useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
+import { IntegrationMark, logoFile } from "@/components/app/integration-mark";
 import { Modal } from "@/components/app/modal";
 import { CopyButton } from "@/components/app/recruiter-forms/share";
 import { formatDay, formatWhen, LastUsed, SecretReveal, StatusDot } from "@/components/app/settings/developers/shared";
@@ -243,6 +244,8 @@ function AccessCard({ row, timezone, idleDays }: { row: Access; timezone: string
     <li className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-[1fr_auto] sm:items-start">
       <div className="grid min-w-0 gap-2">
         <div className="flex flex-wrap items-center gap-2">
+          {/* Only what signed in as itself has a logo: a token's name is whatever the person typed. */}
+          {signedIn && logoFile(row.name) ? <IntegrationMark id={row.name} size="md" /> : null}
           <h3 className="font-semibold text-strong">{row.name}</h3>
           <Badge variant="outline" size="sm">
             {row.scopes.some(({ scope }) => scope === "objectives:draft") ? "Can save drafts" : "Read-only"}

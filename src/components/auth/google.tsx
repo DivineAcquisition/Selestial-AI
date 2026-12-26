@@ -15,10 +15,11 @@ import { useState } from "react";
 
 import { ConsentField, Notice, QuietButton, SubmitButton, TextField } from "@/components/auth/fields";
 import { enter, goOn, useNext } from "@/components/auth/flow";
-import { AuthLink, AuthShell, useEvents, type TraceStep } from "@/components/auth/shell";
+import { LooseEnd, TeamGathers, YourLine } from "@/components/art/arrive";
+import { AuthLink, AuthShell } from "@/components/auth/shell";
 import { problemOf, type AuthProblem } from "@/lib/auth/errors";
 import { splitName } from "@/lib/auth/password";
-import { AUTH, inviteTokenIn, withNext, withParam } from "@/lib/auth/routes";
+import { AUTH, withNext, withParam } from "@/lib/auth/routes";
 
 const STRATEGY = "oauth_google";
 
@@ -57,6 +58,18 @@ export function OrDivider() {
   );
 }
 
+const GOOGLE_LOOK = "auth-second flex h-11 w-full items-center justify-center gap-2.5 glass-button rounded-lg px-4 text-[15px] font-medium text-[#211a35] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:text-[#98a2b3]";
+
+/** Choosing Google while creating an account. It sends nothing: the date of birth and the agreement come first. */
+export function GoogleChoice({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} data-testid="google-choice" className={GOOGLE_LOOK}>
+      <GoogleMark />
+      Continue with Google
+    </button>
+  );
+}
+
 /**
  * Sends the person to Google. On the sign-up page it is held until the agreement is ticked, and the
  * agreement goes with the request. Either way, a Google account that already has a Selestial account
@@ -91,7 +104,7 @@ export function GoogleButton({ mode, next, disabled, onProblem, onStart, dateOfB
       disabled={busy || disabled || !(mode === "signup" ? signUp : signIn)}
       aria-busy={busy}
       data-testid="google"
-      className="flex h-11 w-full items-center justify-center gap-2.5 glass-button rounded-lg px-4 text-[15px] font-medium text-[#211a35] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:text-[#98a2b3]"
+      className={GOOGLE_LOOK}
     >
       <GoogleMark />
       {busy ? "Opening Google" : "Continue with Google"}
@@ -103,18 +116,8 @@ export function GoogleButton({ mode, next, disabled, onProblem, onStart, dateOfB
 export function SsoCallbackScreen() {
   const router = useRouter();
   const next = useNext();
-  const { events } = useEvents();
-  const steps: TraceStep[] = [
-    { key: "google", label: "Confirm who you are with Google", detail: "Google tells the sign-in service which account you chose. Selestial never sees your Google password.", state: "done" },
-    { key: "session", label: "Confirm your session", detail: "Nothing opens until the session is confirmed as yours.", state: "active" },
-    { key: "workspace", label: inviteTokenIn(next) ? "Return to your invitation" : "Open your workspace", detail: "You land in your company, or in setup if you do not have one yet.", state: "todo" },
-  ];
   return (
-    <AuthShell eyebrow="Signing in" title="Finishing with Google" lead="This takes a moment." steps={steps} events={events}>
-      <div className="flex items-center gap-3 rounded-xl border border-border bg-[#f8f9fc] px-3.5 py-3 text-sm text-muted-foreground" role="status" aria-live="polite">
-        <span className="auth-dot relative size-2 shrink-0 rounded-full bg-[#6838ef] text-[#6838ef]" aria-hidden />
-        Confirming your Google sign-in.
-      </div>
+    <AuthShell eyebrow="Signing in" title="Finishing with Google." art={<TeamGathers given={2} running />} status="Confirming your Google sign-in.">
       <HandleSSOCallback
         navigateToApp={goOn(router, withNext(AUTH.callback, next))}
         // A second step (a code on a new device), or a security check that did not pass: the sign-in page takes it from here.
@@ -135,48 +138,35 @@ export function ContinueScreen() {
   const next = useNext();
   const { signUp } = useSignUp();
   const { isLoaded, isSignedIn } = useAuth();
-  const { events, note } = useEvents();
   const [agreed, setAgreed] = useState(false);
   const [name, setName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [entering, setEntering] = useState(false);
   const [problem, setProblem] = useState<AuthProblem | null>(null);
-  const invited = inviteTokenIn(next) !== null;
   const missing = signUp?.missingFields ?? [];
   const pending = Boolean(signUp?.id) && signUp?.status === "missing_requirements";
   const unaskable = missing.filter((field) => !ASKABLE.has(field) && field !== "protect_check");
   const needsName = missing.includes("first_name") || missing.includes("last_name");
   const shownName = name ?? [signUp?.firstName, signUp?.lastName].filter(Boolean).join(" ");
 
-  const steps: TraceStep[] = [
-    { key: "google", label: "Confirm who you are with Google", detail: "Done.", state: "done" },
-    { key: "account", label: "Create your account", detail: "Agree to the Terms and Privacy Policy. Business details come later, in workspace setup.", state: entering ? "done" : busy ? "active" : problem ? "failed" : "needs_you" },
-    { key: "session", label: "Confirm your session", detail: "You are signed in only after the account is made.", state: entering ? "active" : "todo" },
-    { key: "workspace", label: invited ? "Return to your invitation" : "Set up your workspace", detail: invited ? "You go back to the invitation and join that company." : "Name your company. You become its Owner.", state: "todo" },
-  ];
-
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy || !signUp || !agreed) return;
     setBusy(true);
     setProblem(null);
-    note("Creating your account");
     const { firstName, lastName } = splitName(shownName);
     // The agreement is sent with the account, so the sign-in service records when it was given.
     const { error } = await signUp.update({ legalAccepted: true, ...(needsName ? { firstName, lastName } : {}) });
     if (error) {
       setProblem(problemOf(error));
-      note("Account not created");
       setBusy(false);
       return;
     }
     if (signUp.status !== "complete") {
       setProblem({ message: "We couldn’t create your account just now. Nothing was created. Please try again later.", kind: "setup" });
-      note("Sign-up settings need changing");
       setBusy(false);
       return;
     }
-    note("Account created");
     setEntering(true);
     const failure = await enter(signUp, router, next);
     if (failure) {
@@ -190,12 +180,11 @@ export function ContinueScreen() {
     setProblem(problemOf(error));
     setBusy(false);
     setEntering(false);
-    note("Stopped by an unexpected problem");
   };
 
   if (isLoaded && isSignedIn && !entering) {
     return (
-      <AuthShell eyebrow="Create account" title="You are already signed in" steps={steps} events={events}>
+      <AuthShell eyebrow="Create account" title="You are already signed in" art={<YourLine stops={2} at={2} />}>
         <QuietButton onClick={() => router.replace(withNext(AUTH.callback, next))}>Continue</QuietButton>
       </AuthShell>
     );
@@ -206,8 +195,7 @@ export function ContinueScreen() {
         eyebrow="Create account"
         title={unaskable.length > 0 ? "Sign-up isn’t available right now" : "There is nothing to finish here"}
         lead={unaskable.length > 0 ? "Nothing was created. Please try again later, or create your account with your email address." : "This page finishes a sign-up started with Google in this browser. Start again from the sign-up page, or sign in."}
-        steps={steps}
-        events={events}
+        art={<LooseEnd />}
       >
         <div className="grid gap-3">
           <QuietButton onClick={() => router.push(withNext(AUTH.signup, next))}>Create an account</QuietButton>
@@ -220,18 +208,18 @@ export function ContinueScreen() {
   return (
     <AuthShell
       eyebrow="Create account"
-      title="One last step"
+      title="One last step."
       lead={
         signUp?.emailAddress ? (
           <>
-            You are creating a Selestial account for <span className="font-semibold text-[#211a35]">{signUp.emailAddress}</span> with Google.
+            For <span className="inline-block max-w-full font-semibold break-words text-[#211a35]">{signUp.emailAddress}</span>, with Google.
           </>
         ) : (
           "Loading your sign-up."
         )
       }
-      steps={steps}
-      events={events}
+      art={<YourLine stops={2} at={entering ? 2 : 1} running={busy} stopped={problem !== null} />}
+      status={entering ? "Opening your workspace" : busy ? "Creating your account" : ""}
       below={
         <>
           Not you? <AuthLink href={withNext(AUTH.signup, next)}>Use a different account</AuthLink>

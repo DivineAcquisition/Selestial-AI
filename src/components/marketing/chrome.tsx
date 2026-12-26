@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Logo } from "@/components/brand/logo";
+import { AgentLines } from "@/components/art/marketing";
 import { FooterTown, footerSky } from "@/components/marketing/town-art";
 import { SiteNav } from "@/components/marketing/site-nav";
 import { CookiePreferencesLink } from "@/components/consent/banner";
@@ -131,7 +132,8 @@ function FooterLink({ href, label }: { href: string; label: string }) {
  */
 export function SiteFooter({ entity }: { entity?: { name: string; address: string | null } | null }) {
   return (
-    <footer className={cn("border-t border-border", footerSky)}>
+    <footer className={footerSky}>
+      <AgentLines />
       <div className={cn("pt-14 pb-6", marketingPageGutter)}>
         <div className={cn(marketingShell, "grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:grid-cols-[1.5fr_repeat(5,minmax(0,1fr))]")}>
           <div className="col-span-2 sm:col-span-3 lg:col-span-1">

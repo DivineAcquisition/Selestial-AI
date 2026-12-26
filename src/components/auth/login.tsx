@@ -7,7 +7,8 @@ import { useEffect, useRef, useState } from "react";
 import { CodeField, Notice, PasswordField, QuietButton, SubmitButton, TextField, useCooldown } from "@/components/auth/fields";
 import { enter, useNext, useSkipWhenSignedIn } from "@/components/auth/flow";
 import { GoogleButton, OrDivider } from "@/components/auth/google";
-import { AuthLink, AuthShell, useEvents, type TraceStep } from "@/components/auth/shell";
+import { TeamGathers } from "@/components/art/arrive";
+import { AuthAction, AuthLink, AuthShell } from "@/components/auth/shell";
 import { problemOf, type AuthProblem } from "@/lib/auth/errors";
 import { AUTH, inviteTokenIn, withNext } from "@/lib/auth/routes";
 
@@ -26,7 +27,6 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
   const next = useNext();
   const reason = useSearchParams().get("reason");
   const { signIn, fetchStatus } = useSignIn();
-  const { events, note } = useEvents();
   const [stage, setStage] = useState<Stage>("password");
   const [factor, setFactor] = useState<SecondFactor>("email_code");
   const [email, setEmail] = useState("");
@@ -52,16 +52,13 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
   async function advance() {
     if (!signIn) return;
     if (signIn.status === "complete") {
-      note("Password accepted");
       setEntering(true);
       const error = await enter(signIn, router, next);
       if (error) {
         setEntering(false);
         setProblem(problemOf(error));
-        note("Session could not be opened");
         return;
       }
-      note("Session confirmed");
       return;
     }
     if (signIn.status === "needs_second_factor" || signIn.status === "needs_client_trust") {
@@ -76,14 +73,11 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
         const { error } = await signIn.mfa.sendEmailCode();
         if (error) return setProblem(problemOf(error));
         cooldown.start();
-        note("Code sent to your email");
       } else if (pick === "phone_code") {
         const { error } = await signIn.mfa.sendPhoneCode();
         if (error) return setProblem(problemOf(error));
         cooldown.start();
-        note("Code sent to your phone");
       }
-      note("Password accepted");
       setCode("");
       setStage("second");
       return;
@@ -100,11 +94,9 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
     if (busy || !signIn) return;
     setBusy(true);
     setProblem(null);
-    note("Checking your email and password");
     const { error } = await signIn.password({ emailAddress: email.trim(), password });
     if (error) {
       setProblem(problemOf(error));
-      note("Sign-in refused");
     } else {
       await advance();
     }
@@ -116,12 +108,10 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
     if (busy || !signIn) return;
     setBusy(true);
     setProblem(null);
-    note("Checking the code");
     const result =
       factor === "email_code" ? await signIn.mfa.verifyEmailCode({ code }) : factor === "phone_code" ? await signIn.mfa.verifyPhoneCode({ code }) : factor === "totp" ? await signIn.mfa.verifyTOTP({ code }) : await signIn.mfa.verifyBackupCode({ code });
     if (result.error) {
       setProblem(problemOf(result.error));
-      note("Code refused");
     } else {
       await advance();
     }
@@ -134,7 +124,6 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
     const { error } = factor === "phone_code" ? await signIn.mfa.sendPhoneCode() : await signIn.mfa.sendEmailCode();
     if (error) return setProblem(problemOf(error));
     cooldown.start();
-    note("New code sent");
   }
 
   /** Anything unexpected (a dropped connection mid-request, a failure inside the sign-in library) lands here. */
@@ -142,24 +131,15 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
     setProblem(problemOf(error));
     setBusy(false);
     setEntering(false);
-    note("Stopped by an unexpected problem");
   };
 
   const working = busy || fetchStatus === "fetching";
-  const failed = problem !== null && !working;
-  const steps: TraceStep[] = [
-    {
-      key: "credentials",
-      label: "Check your email and password",
-      detail: "Sent over an encrypted connection and checked by the sign-in service. Selestial never sees or stores your password.",
-      state: stage === "second" || entering || alreadyIn ? "done" : working ? "active" : failed ? "failed" : "needs_you",
-    },
-    ...(stage === "second"
-      ? [{ key: "second", label: "Confirm it is you", detail: factor === "totp" ? "A code from your authenticator app." : factor === "backup_code" ? "One of your backup codes." : "A code sent to you, because this device is new or your account asks for a second step.", state: entering ? ("done" as const) : working ? ("active" as const) : failed ? ("failed" as const) : ("needs_you" as const) }]
-      : []),
-    { key: "session", label: "Confirm your session", detail: "Nothing opens until the session is confirmed as yours.", state: entering || alreadyIn ? "active" : "todo" },
-    { key: "workspace", label: invited ? "Return to your invitation" : "Open your workspace", detail: invited ? "You go back to the invitation you opened." : "You land in your company, or in setup if you do not have one yet.", state: "todo" },
-  ];
+  // Each detail that is filled in connects one side of the team; being let in opens the mark.
+  const emailGiven = /^\S+@\S+\.\S+$/.test(email.trim());
+  const given = stage === "second" ? 2 : (((emailGiven ? 1 : 0) + (password !== "" ? 1 : 0)) as 0 | 1 | 2);
+  const inside = entering || alreadyIn === true;
+  const art = <TeamGathers given={given} running={working || inside} open={inside} />;
+  const status = inside ? "Opening your workspace" : busy ? (stage === "second" ? "Checking the code" : "Checking your email and password") : "";
 
   if (stage === "second") {
     const fieldError = problem?.field === "code" ? problem.message : null;
@@ -168,12 +148,11 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
         eyebrow="Sign in"
         title="Confirm it is you"
         lead={factor === "totp" ? "Enter the six-digit code from your authenticator app." : factor === "backup_code" ? "Enter one of your backup codes." : factor === "phone_code" ? "We sent a six-digit code to your phone." : `We sent a six-digit code to ${email.trim()}.`}
-        steps={steps}
-        events={events}
+        art={art}
+        status={status}
+        screen="second"
         below={
-          <button type="button" className="font-medium text-[#5126c7] underline-offset-4 hover:underline" onClick={() => (setStage("password"), setProblem(null), setPassword(""))}>
-            Use a different account
-          </button>
+          <AuthAction onClick={() => (setStage("password"), setProblem(null), setPassword(""))}>Use a different account</AuthAction>
         }
       >
         <form onSubmit={(event) => void submitCode(event).catch(fail)} className="grid gap-4" noValidate>
@@ -187,7 +166,7 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
             Continue
           </SubmitButton>
           {factor === "email_code" || factor === "phone_code" ? (
-            <QuietButton onClick={() => void resend().catch(fail)} disabled={cooldown.left > 0 || busy}>
+            <QuietButton plain onClick={() => void resend().catch(fail)} disabled={cooldown.left > 0 || busy}>
               {cooldown.left > 0 ? `Send a new code in ${cooldown.left}s` : "Send a new code"}
             </QuietButton>
           ) : null}
@@ -201,13 +180,14 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
   return (
     <AuthShell
       eyebrow="Sign in"
-      title="Welcome back"
-      lead={invited ? "Sign in to accept your invitation." : "Sign in to your Selestial workspace."}
-      steps={steps}
-      events={events}
+      title="Welcome back."
+      lead={invited ? "Sign in to accept your invitation." : undefined}
+      art={art}
+      status={status}
+      screen="password"
       below={
         <>
-          New to Selestial? <AuthLink href={withNext(AUTH.signup, next)}>Create an account</AuthLink>
+          New here? <AuthLink href={withNext(AUTH.signup, next)}>Create an account</AuthLink>
         </>
       }
     >
@@ -236,7 +216,7 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
         {google ? (
           <>
             <OrDivider />
-            <GoogleButton mode="signin" next={next} disabled={busy || entering} onStart={() => (setProblem(null), note("Opening Google"))} onProblem={(found) => (setProblem(found), note("Google sign-in did not start"))} />
+            <GoogleButton mode="signin" next={next} disabled={busy || entering} onStart={() => setProblem(null)} onProblem={setProblem} />
           </>
         ) : null}
       </form>

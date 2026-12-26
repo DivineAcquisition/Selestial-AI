@@ -52,6 +52,9 @@ const MARKS: Record<string, Mark> = {
   // Maps line, and the import source ids of tutorials (convex/lib/tutorials/catalog.ts).
   "google-maps": mark("google-maps.svg"),
   housecall_pro: mark("housecall-pro.png"),
+  // Assistants a person signs in to connect, by the name Selestial gives them (convex/lib/mcp/clients.ts).
+  Claude: mark("claude.png", "tile"),
+  "Claude Code": mark("claude.png", "tile"),
 };
 
 /** The logo file in public/integrations for this id, or null. The texting number is Selestial's own and has a glyph instead. */

@@ -156,18 +156,28 @@ async function open(path = "/", options = {}) {
   await context.close();
 }
 
-/* ---------- The team: one task at a time ---------- */
+/* ---------- The team: three kinds of work, one open at a time ---------- */
 {
   const { context, page } = await open("/");
-  const team = page.locator("#agents");
-  await team.getByRole("tab", { name: /Hire cleaners and cover jobs/ }).click();
-  await team.getByRole("button", { name: /^Dispatch/ }).click();
-  const featured = team.locator('[role="tabpanel"]');
-  check("picking Dispatch features Dispatch", (await featured.getByRole("heading", { name: "Dispatch" }).count()) === 1);
-  check("the featured agent links to its page", (await featured.locator('a[href="/agents/dispatch"]').count()) === 1);
-  await team.getByRole("tab", { name: /Fill my schedule/ }).focus();
-  await page.keyboard.press("End");
-  check("End moves to the last group", (await team.getByRole("tab", { name: /Keep customers coming back/ }).getAttribute("aria-selected")) === "true");
+  const group = (name) => page.locator("#agents details[name=hands]").filter({ hasText: name });
+  const isOpen = (name) => group(name).evaluate((node) => node.open);
+  check("the first kind of work is open", (await isOpen("Fill my schedule")) && !(await isOpen("Hire cleaners and cover jobs")));
+  await group("Hire cleaners and cover jobs").locator("summary").click();
+  check("opening one closes the other", (await isOpen("Hire cleaners and cover jobs")) && !(await isOpen("Fill my schedule")));
+  check("it says what Dispatch does, and links to its page", (await group("Hire cleaners and cover jobs").getByRole("heading", { name: "Dispatch" }).isVisible()) && (await group("Hire cleaners and cover jobs").locator('a[href="/agents/dispatch"]').count()) === 1);
+  await group("Keep customers coming back").locator("summary").focus();
+  await page.keyboard.press("Enter");
+  check("the keyboard opens one too", await isOpen("Keep customers coming back"));
+  await context.close();
+}
+
+/* ---------- The footer: every link, and the street last ---------- */
+{
+  const { context, page } = await open("/");
+  const footer = page.locator("footer");
+  const links = await footer.locator("nav a, nav button").evaluateAll((nodes) => nodes.map((node) => ({ text: node.textContent, seen: node.getClientRects().length > 0 })));
+  check("every footer link is on show", links.length >= 30 && links.every((link) => link.seen), JSON.stringify(links.filter((link) => !link.seen)));
+  check("the street is the last thing on the page", await footer.evaluate((node) => node.lastElementChild?.getAttribute("aria-hidden") === "true" && Boolean(node.lastElementChild.querySelector("svg"))));
   await context.close();
 }
 
