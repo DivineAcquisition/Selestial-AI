@@ -6,6 +6,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { addItems, type ChecklistSeed } from "../commercial/contracts";
 import { applyTemplate } from "../dispatch/templates";
 import { coverJob } from "../dispatch/workflow";
 import { visitBooked } from "../clients/directory";
@@ -31,6 +32,10 @@ export type VisitInput = {
   /** Must be finished by: a short-term rental's next check-in. */
   hardDeadlineAt?: number;
   actor: Actor;
+  /** Asked first when they qualify. */
+  preferredCleanerIds?: Id<"cleaners">[];
+  /** What a service contract owes on this visit. It is the whole checklist: the service's own template is not added. */
+  checklist?: readonly ChecklistSeed[];
   /** Words for the event: where the visit came from. */
   from: "booking" | "plan";
 };
@@ -68,9 +73,11 @@ export async function createVisit(ctx: MutationCtx, input: VisitInput): Promise<
     ...(input.instructions?.trim() ? { instructions: optionalText(input.instructions, "Instructions", 4000) } : {}),
     ...(input.placeDetails && Object.keys(input.placeDetails).length ? { placeDetails: input.placeDetails } : {}),
     ...(input.hardDeadlineAt !== undefined && input.hardDeadlineAt > input.endsAt - 1 ? { hardDeadlineAt: input.hardDeadlineAt } : {}),
+    ...(input.preferredCleanerIds?.length ? { preferredCleanerIds: input.preferredCleanerIds } : {}),
     createdAt: Date.now(),
   });
-  const template = await applyTemplate(ctx, (await ctx.db.get(jobId))!);
+  if (input.checklist) await addItems(ctx, input.company._id, jobId, input.checklist);
+  const template = input.checklist ? null : await applyTemplate(ctx, (await ctx.db.get(jobId))!);
   await recordEvent(ctx, { companyId: input.company._id, type: "job.created", actor: input.actor, subject: { table: "jobs", id: jobId }, data: { from: input.from, ...(template ? { checklistVersion: template.version } : {}) } });
   await coverJob(ctx, jobId);
   // Booking makes a prospect a client, and the client's directory views follow the work.

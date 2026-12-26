@@ -45,7 +45,7 @@ const SECTION_ACTIONS: Record<SectionId, string[]> = {
   permissions: [],
 };
 
-type NumberKey = "offerWindowMinutes" | "travelBufferMinutes" | "lookAheadDays" | "broadcastSize" | "backupOfferWindowMinutes" | "reminderLeadMinutes" | "contactAfterMinutes" | "alertAfterMinutes" | "noShowAfterMinutes" | "jobAccessGraceHours" | "beforePhotosRequired" | "afterPhotosRequired" | "leadPremiumPercent";
+type NumberKey = "weeklyHoursMark" | "offerWindowMinutes" | "travelBufferMinutes" | "lookAheadDays" | "broadcastSize" | "backupOfferWindowMinutes" | "reminderLeadMinutes" | "contactAfterMinutes" | "alertAfterMinutes" | "noShowAfterMinutes" | "jobAccessGraceHours" | "beforePhotosRequired" | "afterPhotosRequired" | "leadPremiumPercent";
 type Row = { key: NumberKey; label: string; unit: string; hint: string };
 
 const ROWS: Record<Exclude<SectionId, "communication" | "permissions">, Row[]> = {
@@ -54,6 +54,7 @@ const ROWS: Record<Exclude<SectionId, "communication" | "permissions">, Row[]> =
     { key: "lookAheadDays", label: "How far ahead Dispatch staffs visits", unit: "days", hint: "Visits further out wait until they come into view." },
     { key: "travelBufferMinutes", label: "Time kept free between a cleaner’s visits", unit: "minutes", hint: "A fixed allowance. It is not a measured drive: travel time between properties is not looked up." },
     { key: "leadPremiumPercent", label: "Extra pay for the lead of a crew", unit: "%", hint: "On top of what the lead would otherwise get. Only on visits that need more than one cleaner." },
+    { key: "weeklyHoursMark", label: "Tell me when a shift would take a cleaner past", unit: "hours a week", hint: "Sunday to Saturday, from recorded and booked time. A planning warning, not a payroll or overtime decision. 0 turns it off." },
   ],
   coverage: [
     { key: "backupOfferWindowMinutes", label: "Time a cleaner has to answer a cover offer", unit: "minutes", hint: "When a place lost its cleaner close to the visit." },

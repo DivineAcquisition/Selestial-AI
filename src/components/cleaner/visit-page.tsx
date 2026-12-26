@@ -306,6 +306,7 @@ export function Checklist({ detail, locked }: { detail: Detail; locked: boolean 
               <div className="flex items-start justify-between gap-3">
                 <div className="flex flex-col">
                   <span className={`text-sm font-medium ${item.state === "skipped" ? "line-through" : ""}`}>{item.label}</span>
+                  {item.instruction ? <span className="text-xs text-muted-foreground">{item.instruction}</span> : null}
                   {item.state === "done" ? <span className="text-xs text-muted-foreground">Done by {item.by}</span> : null}
                   {item.state === "skipped" ? (
                     <span className="text-xs text-muted-foreground">
@@ -935,6 +936,21 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
             {detail.parking}
           </p>
         ) : null}
+        {(
+          [
+            ["Entry rules", detail.site?.entryRules],
+            ["Storage", detail.site?.storage],
+            ["Equipment", detail.site?.equipment],
+            ["Safety", detail.site?.safety],
+          ] as const
+        ).map(([label, words]) =>
+          words ? (
+            <p key={label} className="text-sm whitespace-pre-line">
+              <span className="text-muted-foreground">{label}: </span>
+              {words}
+            </p>
+          ) : null,
+        )}
       </Card>
       <Card title={`${detail.serviceType} · scope`}>
         <p className="text-sm whitespace-pre-line">{detail.scope}</p>

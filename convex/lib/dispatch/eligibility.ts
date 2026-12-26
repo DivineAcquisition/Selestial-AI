@@ -25,6 +25,10 @@ export type JobFacts = {
    * visits at this property rank above visits for the customer elsewhere. A preference only, never a bypass.
    */
   preferSameHome?: boolean;
+  /** The building's own team (lib/commercial/facilities.ts): regulars are asked first, then backups. Never a bypass of any check. */
+  siteTeam?: { regular: string[]; backup: string[] };
+  /** An office or commercial site: two shifts there on one day need no travel time between them. */
+  splitShifts?: boolean;
 };
 
 /** Why this cleaner was already ruled out for this visit at this time. */
@@ -39,7 +43,7 @@ export type CleanerFacts = {
   windows: WeeklyWindow[];
   timeOff: Span[];
   /** Other jobs this cleaner has an offer on or has accepted. */
-  held: Span[];
+  held: (Span & { /** At this job's property: no time is needed to travel between them. */ samePlace?: boolean })[];
   /** Calendar events this cleaner is on (training, an inspection, a meeting…): they cannot be in two places. */
   events?: (Span & { kind: string })[];
   /** Requirements that block work and are not met for this job's service, by name (lib/cleaners/readiness.ts). */
@@ -117,7 +121,7 @@ export function assess(cleaner: CleanerFacts, job: JobFacts, rules: Rules = DISP
   if (rules.travelBuffer && job.travelBufferMinutes > 0) {
     const buffer = job.travelBufferMinutes * 60000;
     const padded = { startsAt: job.span.startsAt - buffer, endsAt: job.span.endsAt + buffer };
-    if (cleaner.held.some((other) => overlaps(other, padded))) {
+    if (cleaner.held.some((other) => !(job.splitShifts && other.samePlace) && overlaps(other, padded))) {
       return { code: "too_close", reason: `has another job within ${job.travelBufferMinutes} minutes of this one` };
     }
   }
@@ -137,6 +141,8 @@ export type Candidate = {
   pay: PayAnswer;
   /** The customer's preferred cleaner for this visit, asked first. */
   preferred?: boolean;
+  /** Their place on the building's team. */
+  siteRole?: "regular" | "backup";
 };
 export type Excluded = { cleanerId: string; name: string } & Exclusion;
 
@@ -167,20 +173,25 @@ export function rankCleaners(cleaners: CleanerFacts[], job: JobFacts, rules: Rul
     }
     const sameDay = otherVisitsThatDay(cleaner, job);
     const preferred = job.preferredCleanerIds?.includes(cleaner.id) ?? false;
+    const siteRole = job.siteTeam?.regular.includes(cleaner.id) ? ("regular" as const) : job.siteTeam?.backup.includes(cleaner.id) ? ("backup" as const) : undefined;
     const atHome = job.preferSameHome ? (cleaner.priorVisitsAtProperty ?? 0) : 0;
     candidates.push({
       ...(preferred ? { preferred: true } : {}),
+      ...(siteRole ? { siteRole } : {}),
       cleanerId: cleaner.id,
       name: cleaner.name,
-      reasons: [...(preferred ? ["is this customer's usual cleaner"] : []), ...(atHome > 0 ? [`has cleaned this home ${times(atHome, "time", "times")}`] : []), ...fitReasons(cleaner, job, sameDay)],
+      reasons: [...(siteRole ? [siteRole === "regular" ? "is on this building's regular crew" : "is a backup for this building"] : []), ...(preferred ? ["is this customer's usual cleaner"] : []), ...(atHome > 0 ? [`has cleaned this home ${times(atHome, "time", "times")}`] : []), ...fitReasons(cleaner, job, sameDay)],
       priorVisitsForCustomer: cleaner.priorVisitsForCustomer,
       ...(job.preferSameHome ? { priorVisitsAtProperty: atHome } : {}),
       otherVisitsThatDay: sameDay,
       pay: cleaner.pay,
     });
   }
+  const site = (row: Candidate) => (row.siteRole === "regular" ? 2 : row.preferred ? 1 : 0);
   candidates.sort(
     (a, b) =>
+      site(b) - site(a) ||
+      Number(b.siteRole === "backup") - Number(a.siteRole === "backup") ||
       Number(b.preferred ?? false) - Number(a.preferred ?? false) ||
       (b.priorVisitsAtProperty ?? 0) - (a.priorVisitsAtProperty ?? 0) ||
       b.priorVisitsForCustomer - a.priorVisitsForCustomer ||

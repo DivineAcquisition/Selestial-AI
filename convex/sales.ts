@@ -25,11 +25,13 @@ import { segmentOfKind } from "./lib/properties/requirements";
 import { isManager, isOwner } from "./lib/roles";
 import { checkCapacity, placeOf } from "./lib/sales/capacity";
 import { cadenceLabel } from "./lib/sales/cadence";
+import { commercialVerdict } from "./lib/commercial/access";
+import { isStructured } from "./lib/commercial/scope";
 import { bookingNeeds, cleanBody, proposalNeeds, type DraftBody } from "./lib/sales/draft";
 import { bookingDetails, contributionFor, detailsCheck, priceBooking, priceChoice, type PricedVisit } from "./lib/sales/pricing";
 import { BOOKING_KINDS, DRAFT_MODES, MILESTONES, segmentValidator, type Milestone, type Segment } from "./lib/sales/schema";
 import { saveQuote } from "./lib/services/operations";
-import { publishedByKey, publishedCatalog } from "./lib/services/store";
+import { canonical, publishedByKey, publishedCatalog } from "./lib/services/store";
 import { businessSettingsOf, coverageConfig, propertyCoverage } from "./lib/settings/business";
 import { coverageAnswer, coverageWords } from "./lib/coverage";
 import { literals, type WORK_KINDS } from "./lib/statuses";
@@ -249,9 +251,23 @@ export const draft = companyQuery({
       coverage: coverageConfig(businessSettingsOf(ctx.company)),
       canOverrideCoverage: isManager(ctx.role),
       hours: businessSettingsOf(ctx.company).hours,
+      /** What the plan adds for commercial and office sites. The server decides each write again. */
+      commercial: { scope: (await commercialVerdict(ctx, ctx.company, "commercial_contracts")).ok, bids: isManager(ctx.role) },
     };
   },
 });
+
+/**
+ * Exact days, zones and minutes on a proposal's task list are the scope builder's (Operate and Expand). The original task
+ * and frequency stay on every full plan, and a schedule already on the draft is kept after a move to a smaller plan.
+ */
+async function refuseNewScope(ctx: MutationCtx, company: Doc<"companies">, before: DraftBody, after: DraftBody) {
+  const rows = (body: DraftBody) => (body.proposal?.sites ?? []).flatMap((site) => (site.matrix ?? []).filter(isStructured).map((row) => canonical(row)));
+  const had = new Set(rows(before));
+  if (rows(after).every((row) => had.has(row))) return;
+  const verdict = await commercialVerdict(ctx, company, "commercial_contracts");
+  if (!verdict.ok) throw userError(verdict.words, "plan");
+}
 
 export const saveDraft = companyMutation({
   fullPlan: true,
@@ -285,6 +301,7 @@ export const saveDraft = companyMutation({
     const mode = args.mode ?? draft.mode;
     const segment = args.segment ?? draft.segment;
     if (mode === "proposal" && segment === "residential") throw userError("Proposals are for commercial, office and short-term rental work. Book residential service directly.");
+    await refuseNewScope(ctx, ctx.company, draft.body as DraftBody, body);
     // Switching modes keeps everything compatible; a proposal draft gets its section if it has none.
     if (mode === "proposal" && !body.proposal) body.proposal = { sites: [], terms: { invoiceFrequency: "monthly", expiresInDays: 30 } };
     await ctx.db.replace(draft._id, {

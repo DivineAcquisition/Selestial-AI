@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Action, Card, Loading, Notice, Page, Problem, problemWords } from "@/components/cleaner/shell";
 
@@ -20,6 +20,40 @@ export function AssessPage({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [recovered, setRecovered] = useState(false);
+
+  // What was typed is kept on this phone until it reaches the office, so a lost signal or a closed tab loses nothing.
+  const keptKey = view ? `selestial.walkthrough.${view._id}` : null;
+  const openNow = view ? view.status !== "completed" && view.status !== "cancelled" : false;
+  useEffect(() => {
+    if (!keptKey || !openNow) return;
+    try {
+      const kept = JSON.parse(window.localStorage.getItem(keptKey) ?? "null") as Record<string, string> | null;
+      if (kept && Object.keys(kept).length) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- the browser's own copy can only be read after the page loads
+        setValues((now) => ({ ...kept, ...now }));
+        setRecovered(true);
+      }
+    } catch {
+      // Storage is off or full: the page works as before, without the copy.
+    }
+  }, [keptKey, openNow]);
+  const keep = (next: Record<string, string>) => {
+    setValues(next);
+    try {
+      if (keptKey) window.localStorage.setItem(keptKey, JSON.stringify(next));
+    } catch {
+      // As above.
+    }
+  };
+  const forget = () => {
+    setRecovered(false);
+    try {
+      if (keptKey) window.localStorage.removeItem(keptKey);
+    } catch {
+      // As above.
+    }
+  };
 
   if (view === undefined) return <Loading what="the walkthrough" />;
   if (view === null)
@@ -47,7 +81,7 @@ export function AssessPage({ token }: { token: string }) {
     setSaved(null);
     setBusy(true);
     record({ token, findings: findings(), finish, name: name || "Assessor" })
-      .then(() => setSaved(finish ? "Walkthrough complete. The office will review the pricing." : "Saved."))
+      .then(() => (forget(), setSaved(finish ? "Walkthrough complete. The office will review the pricing." : "Saved.")))
       .catch((caught: unknown) => setProblem(problemWords(caught)))
       .finally(() => setBusy(false));
   };
@@ -79,17 +113,18 @@ export function AssessPage({ token }: { token: string }) {
       {closed ? <Notice tone="good" title={view.status === "completed" ? "Walkthrough complete" : "Cancelled"}>{view.completedBy ? `Recorded by ${view.completedBy}.` : null}</Notice> : null}
       <Card title="Record what you find">
         <p className="text-xs text-muted-foreground">Record only what you saw. Leave anything you couldn&apos;t check empty.</p>
+        {recovered && !closed ? <p role="status" className="text-xs text-muted-foreground">Answers kept on this phone were put back. Save to send them to the office.</p> : null}
         {view.required.map((field) => (
           <label key={field.key} className="flex flex-col gap-1.5 text-sm">
             <span className="font-medium">{field.label}</span>
             {field.kind === "choice" ? (
-              <Select value={values[field.key] ?? String(view.findings[field.key] ?? "")} onValueChange={(next) => setValues({ ...values, [field.key]: next ?? "" })} options={field.options.map((o) => ({ value: o, label: o }))} emptyLabel="Not checked" placeholder="Not checked" className="min-h-11 rounded-xl border border-border bg-background px-3" disabled={closed} searchable="auto" />
+              <Select value={values[field.key] ?? String(view.findings[field.key] ?? "")} onValueChange={(next) => keep({ ...values, [field.key]: next ?? "" })} options={field.options.map((o) => ({ value: o, label: o }))} emptyLabel="Not checked" placeholder="Not checked" className="min-h-11 rounded-xl border border-border bg-background px-3" disabled={closed} searchable="auto" />
             ) : field.kind === "yes_no" ? (
-              <Select value={values[field.key] ?? (view.findings[field.key] === undefined ? "" : view.findings[field.key] ? "yes" : "no")} onValueChange={(next) => setValues({ ...values, [field.key]: next ?? "" })} options={[{ value: "yes", label: "Yes" }, { value: "no", label: "No" }]} emptyLabel="Not checked" placeholder="Not checked" className="min-h-11 rounded-xl border border-border bg-background px-3" disabled={closed} />
+              <Select value={values[field.key] ?? (view.findings[field.key] === undefined ? "" : view.findings[field.key] ? "yes" : "no")} onValueChange={(next) => keep({ ...values, [field.key]: next ?? "" })} options={[{ value: "yes", label: "Yes" }, { value: "no", label: "No" }]} emptyLabel="Not checked" placeholder="Not checked" className="min-h-11 rounded-xl border border-border bg-background px-3" disabled={closed} />
             ) : field.kind === "number" ? (
-              <input disabled={closed} type="number" inputMode="decimal" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base" value={values[field.key] ?? String(view.findings[field.key] ?? "")} onChange={(e) => setValues({ ...values, [field.key]: e.target.value })} />
+              <input disabled={closed} type="number" inputMode="decimal" className="min-h-11 rounded-xl border border-border bg-background px-3 text-base" value={values[field.key] ?? String(view.findings[field.key] ?? "")} onChange={(e) => keep({ ...values, [field.key]: e.target.value })} />
             ) : (
-              <textarea disabled={closed} className="min-h-20 rounded-xl border border-border bg-background px-3 py-2 text-base" value={values[field.key] ?? String(view.findings[field.key] ?? "")} onChange={(e) => setValues({ ...values, [field.key]: e.target.value })} />
+              <textarea disabled={closed} className="min-h-20 rounded-xl border border-border bg-background px-3 py-2 text-base" value={values[field.key] ?? String(view.findings[field.key] ?? "")} onChange={(e) => keep({ ...values, [field.key]: e.target.value })} />
             )}
             <span className="text-xs text-muted-foreground">{field.why}</span>
           </label>

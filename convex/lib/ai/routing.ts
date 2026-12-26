@@ -136,6 +136,16 @@ export const POLICIES = {
     wired: true,
     note: "Kept on the advanced model: transcription quality decides whether any fact can be checked.",
   },
+  walkthrough_reading: {
+    id: "walkthrough_reading",
+    task: "walkthrough_reading",
+    work: "Reading a commercial walkthrough's notes and photos and suggesting counts",
+    legacy: "advanced",
+    routed: { first: "balanced", escalateTo: "advanced", escalateOn: ["schema_failure", "truncated", "unverified_quotes"] },
+    limits: limits({ inputTokens: 80_000, outputTokens: 16_000, calls: 2, escalations: 1, images: 6 }),
+    wired: true,
+    note: "Every suggestion is checked against the notes and waits for a person, on either model.",
+  },
   hiring_message_reading: {
     id: "hiring_message_reading",
     task: "hiring_message_reading",

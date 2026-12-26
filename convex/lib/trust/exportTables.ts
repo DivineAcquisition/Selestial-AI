@@ -427,6 +427,14 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "assessments", index: "by_company_status", omit: ["publicId"], why: "Half of an assessment link." },
   { table: "walkthroughSchedules", index: "by_company" },
   { table: "serviceSetups", index: "by_company_status" },
+  // Commercial contracts (convex/lib/commercial/schema.ts).
+  { table: "walkthroughReadings", index: "by_company_assessment" },
+  { table: "bidEstimates", index: "by_company_draft" },
+  { table: "serviceContracts", index: "by_company_status" },
+  { table: "contractVersions", index: "by_company_contract" },
+  { table: "scopeObligations", index: "by_company_contract" },
+  { table: "facilities", index: "by_company_property" },
+  { table: "facilityAlerts", index: "by_company_job" },
   // The Sales agent (convex/lib/sales/agentSchema.ts).
   { table: "salesMessages", index: "by_company_opportunity" },
   { table: "salesActions", index: "by_company_created" },

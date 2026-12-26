@@ -298,6 +298,9 @@ export const salesTables = {
     propertyId: v.id("properties"),
     bookingId: v.optional(v.id("bookings")),
     setupId: v.optional(v.id("serviceSetups")),
+    /** The service contract whose scope its visits carry, and the site in it (convex/lib/commercial/contracts.ts). */
+    contractId: v.optional(v.id("serviceContracts")),
+    contractSiteKey: v.optional(v.string()),
     status: literals(PLAN_STATUS),
     currentVersion: v.number(),
     timezone: v.string(),
@@ -317,6 +320,7 @@ export const salesTables = {
   })
     .index("by_company_status", ["companyId", "status"])
     .index("by_company_customer", ["companyId", "customerId"])
+    .index("by_company_property", ["companyId", "propertyId"])
     .index("by_status", ["status", "updatedAt"]),
 
   recurringPlanVersions: defineTable({

@@ -13,6 +13,7 @@ import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath } from "../marketing/agent-p
 import { BOOK_CALL_PATH } from "../marketing/content";
 import { CHECKED_ON, COMPARE_IDS, COMPARE_PATH, COMPETITORS, comparePath } from "../marketing/compare";
 import { INTEGRATIONS_PATH } from "../marketing/integrations-page";
+import { SERVICE_PAGE_IDS, SERVICE_PAGES, servicePagePath } from "../marketing/service-pages";
 import { PRICING_PATH } from "../pricing/paths";
 import { publishedResources, resourcePath, RESOURCES_PATH } from "../resources/content";
 
@@ -37,6 +38,7 @@ const legal = (kind: DocumentKind, path: string): PublicPage => {
 export const PUBLIC_PAGES: readonly PublicPage[] = [
   { path: "/", section: "pages", title: "Selestial", changeFrequency: "weekly", priority: 1 },
   { path: PRICING_PATH, section: "pages", title: "Pricing", changeFrequency: "weekly", priority: 0.9 },
+  ...SERVICE_PAGE_IDS.map((id): PublicPage => ({ path: servicePagePath(id), section: "pages", title: SERVICE_PAGES[id].name, changeFrequency: "monthly", priority: 0.8 })),
   { path: "/agents", section: "agents", title: "The agents", changeFrequency: "monthly", priority: 0.8 },
   ...AGENT_PAGE_IDS.map((id): PublicPage => ({ path: agentPagePath(id), section: "agents", title: `${AGENT_PAGES[id].name} agent`, changeFrequency: "monthly", priority: 0.7 })),
   { path: INTEGRATIONS_PATH, section: "pages", title: "Integrations", changeFrequency: "monthly", priority: 0.7 },

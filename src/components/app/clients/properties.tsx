@@ -26,6 +26,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { addressInput, AddressInputs, emptyAddress, type AddressValue } from "./add-client";
 import { Card, money, PropertyKindIcon, StaffingLine } from "./bits";
+import { FacilityLoading, FacilityLocked, FacilityShifts, FacilitySide, useFacility } from "./facility";
 import { ActionMenu } from "./menu";
 import { AgentCard, PropertyCard, VisitRow, type PropertyRow } from "./parts";
 import type { Profile } from "./profile";
@@ -90,6 +91,7 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
   const { busy, error, run } = useRun();
   const { ask, element: confirmDialog } = useConfirm();
   const router = useRouter();
+  const facility = useFacility(propertyId as Id<"properties">, detail?.property.kind === "office" || detail?.property.kind === "commercial");
   if (detail === undefined) return <Skeleton className="h-96 rounded-2xl" />;
   const p = detail.property;
   const d = p.details as Record<string, unknown>;
@@ -196,7 +198,10 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
               </div>
             ) : null}
           </Card>
-          <Card title="Upcoming">
+          {site && facility === undefined ? <FacilityLoading /> : null}
+          {facility?.allowed ? <FacilityShifts view={facility} /> : null}
+          {facility && !facility.allowed ? <FacilityLocked why={facility.why} /> : null}
+          {site && (facility === undefined || facility?.allowed) ? null : <Card title="Upcoming">
             {detail.upcoming.length ? (
               <ul className="grid gap-2">
                 {detail.upcoming.map((v) => (
@@ -206,7 +211,7 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
             ) : (
               <p className="text-sm text-muted-foreground">Nothing booked here.</p>
             )}
-          </Card>
+          </Card>}
           <Card title="Recent visits">
             {detail.history.length ? (
               <ul className="grid gap-2">
@@ -235,6 +240,7 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
           </Card>
         </div>
         <div className="grid min-w-0 content-start gap-5">
+          {facility?.allowed ? <FacilitySide view={facility} propertyId={p.id as Id<"properties">} /> : null}
           <Card title="Getting in">
             <dl className="grid gap-3 text-sm">
               <div>

@@ -228,6 +228,7 @@ Cost of one unit (dollars; retries, failures, escalations and paid tools include
 | Applicant file read by AI | $0.1093 | $0.2074 | $0.0556 | $0.0931 | 1 | 15 | 7 |  | SIMULATED |
 | Inbox writing help by AI | $0.0005 | $0.0010 | $0.0006 | $0.0010 | unpriced | 1 | 1 | 1 per 10 | SIMULATED |
 | Agent run | $0.0603 | $0.1226 | $0.0308 | $0.1226 | 1 | 6 | 3 |  | SIMULATED |
+| Walkthrough read by AI | $0.0697 | $0.1323 | $0.0471 | $0.0789 | unpriced | 10 | 6 |  | SIMULATED |
 
 Credit packs: gross margin when the credits are spent on Operate's work mix, and on Expand's:
 

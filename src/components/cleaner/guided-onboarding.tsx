@@ -44,6 +44,7 @@ import { AddressSearchInput } from "@/components/address-search";
 import { PlainDoc } from "@/components/public/plain-doc";
 import { Checkbox } from "@/components/ui/selection";
 import type { PickedAddress } from "@/lib/app/address";
+import { firstRows, overnight, windowsOf } from "@/lib/app/week-hours";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../convex/_generated/api";
@@ -518,8 +519,10 @@ function ContactStep({ step, view, token }: { step: Step; view: GuidedView; toke
   const [noText, setNoText] = useState(false);
   const [optIn, setOptIn] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
-  const initial = Object.fromEntries(ORDER.map((day) => [day, c.windows.find((row) => row.weekday === day) ?? null])) as Record<number, { startMinute: number; endMinute: number } | null>;
-  const [week, setWeekState] = useState(initial);
+  const [{ first, rest }] = useState(() => firstRows(c.windows));
+  const [week, setWeekState] = useState<Record<number, { startMinute: number; endMinute: number } | null>>(first);
+  /** What is saved: each day's row, and any further hours the office added to a day that is still worked. */
+  const weekWindows = () => windowsOf([...ORDER.flatMap((day) => (week[day] ? [{ weekday: day, startMinute: week[day]!.startMinute, endMinute: week[day]!.endMinute }] : [])), ...rest.filter((row) => week[row.weekday])]);
   const [areas, setAreas] = useState(c.areas.join(", "));
   const optInId = useId();
   const verified = c.phoneVerifiedAt !== null;
@@ -603,6 +606,7 @@ function ContactStep({ step, view, token }: { step: Step; view: GuidedView; toke
                     <input type="time" aria-label={`${DAYS[day]} from`} value={toTime(window.startMinute)} onChange={(event) => setWeekState({ ...week, [day]: { ...window, startMinute: toMinute(event.target.value) } })} className="h-11 flex-1 rounded-lg border border-border bg-background px-2 text-base" />
                     <span aria-hidden className="text-muted-foreground">–</span>
                     <input type="time" aria-label={`${DAYS[day]} until`} value={toTime(window.endMinute)} onChange={(event) => setWeekState({ ...week, [day]: { ...window, endMinute: toMinute(event.target.value) } })} className="h-11 flex-1 rounded-lg border border-border bg-background px-2 text-base" />
+                    {overnight(window) ? <span className="text-xs text-muted-foreground">next day</span> : null}
                   </span>
                 ) : (
                   <span className="text-sm text-muted-foreground">Not working</span>
@@ -620,7 +624,7 @@ function ContactStep({ step, view, token }: { step: Step; view: GuidedView; toke
               )}
             </Field>
           ) : null}
-          <Button kind="secondary" busy={busy === "hours"} onClick={() => void act("hours", async () => { await setWeek({ token: token!, windows: ORDER.flatMap((day) => (week[day] ? [{ weekday: day, ...week[day]! }] : [])), areas: areasOpen ? areas.split(/[,\s]+/).filter(Boolean) : undefined }); setSaved("Hours saved."); })}>
+          <Button kind="secondary" busy={busy === "hours"} onClick={() => void act("hours", async () => { await setWeek({ token: token!, windows: weekWindows(), areas: areasOpen ? areas.split(/[,\s]+/).filter(Boolean) : undefined }); setSaved("Hours saved."); })}>
             Save my hours
           </Button>
         </section>
