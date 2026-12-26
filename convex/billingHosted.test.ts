@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember, company, NOW, refusal, start, type T } from "../tests/harness";
 import { fakeStripe } from "../tests/fakeStripe";
+import { launchOnSale } from "../tests/onboardingHarness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -426,6 +427,115 @@ describe("a first plan", () => {
   });
 });
 
+describe("a free trial: the card page is the only page", () => {
+  beforeEach(() => {
+    process.env.FREE_TRIAL = "on";
+  });
+  /** The card typed on Stripe's card page, read back by the sync that follows. */
+  async function addCard(s: S, answer?: string) {
+    const pm = stripe.addCard(s.customerId, { brand: "visa", last4: "4242", expMonth: 8, expYear: 2030 });
+    if (answer) stripe.state.platform.cardAnswers.set(pm, answer as never);
+    customer(s).cardOnFile = true;
+    await sync(s.t, s.companyId);
+    await pass(s.t, 1);
+  }
+
+  for (const to of ["essentials", "operate"] as const)
+    it(`${to}, no card: Stripe's card page, the $1.00 hold, and the trial starts with nothing more to open or confirm`, async () => {
+      const s = await setup({ card: false });
+      await launchOnSale(s.t);
+      const intentId = await plan(s, to);
+      expect((await view(s, intentId)).checkout.hosted).toMatchObject({ kind: "first_plan", startsHere: true, page: null });
+      await go(s, intentId);
+      expect(await view(s, intentId)).toMatchObject({ stage: "card_needed", url: "https://checkout.stripe.test/setup" });
+      expect(attaches()).toHaveLength(0);
+      await addCard(s);
+      expect(holds()).toHaveLength(1);
+      expect([...stripe.state.platform.holds.values()].map((hold) => hold.status)).toEqual(["canceled"]);
+      expect(attaches()).toHaveLength(1);
+      expect(attaches()[0]).toMatchObject({ key: `intent:${intentId}`, body: { plan_id: to, redirect_mode: "if_required", free_trial: { duration_length: 7, card_required: true, on_end: "bill" }, metadata: { selestial_order: intentId } } });
+      expect(attaches()[0].body).not.toHaveProperty("long_lived_checkout");
+      expect(billing.state.pages).toHaveLength(0);
+      expect(billing.state.subscriptionsMade).toBe(1);
+      expect(customer(s).invoices).toEqual([]);
+      expect(await row(s, intentId)).toMatchObject({ stage: "done", fulfilledAt: expect.any(Number) });
+      expect(await back(s, intentId)).toMatchObject({ state: "confirmed", url: null, hosted: { state: "fulfilled", trialEndsAt: expect.any(Number) } });
+      // It is over: nothing is read or sent later, and staff aren't called.
+      await pass(s.t, 110);
+      expect((await row(s, intentId)).reconcile).toBeUndefined();
+      expect(attaches()).toHaveLength(1);
+      expect(await s.t.query(internal.billingHosted.monitor, { days: 1 })).toMatchObject({ trialsHere: 1, trialsSentToPage: 0, chargedEarly: 0 });
+    });
+
+  it("a card already on file: no page at all, and still the hold first", async () => {
+    const s = await setup();
+    const intentId = await plan(s);
+    await go(s, intentId);
+    expect(holds()).toHaveLength(1);
+    expect(billing.state.pages).toHaveLength(0);
+    expect((await view(s, intentId)).checkout.state).toBe("fulfilled");
+  });
+
+  it("a declined hold starts no trial", async () => {
+    const s = await setup({ card: false });
+    const intentId = await plan(s);
+    await go(s, intentId);
+    await addCard(s, "insufficient_funds");
+    expect(await view(s, intentId)).toMatchObject({ stage: "failed", problem: expect.stringContaining("Nothing was charged") });
+    expect(attaches()).toHaveLength(0);
+    expect(customer(s).plan).toBeNull();
+  });
+
+  it("Autumn asking for a page all the same: the Owner gets it, once, and the numbers say so", async () => {
+    billing.state.ignoresSavedCard = true;
+    const s = await setup();
+    stripePage(s);
+    const intentId = await plan(s);
+    await go(s, intentId);
+    expect((await view(s, intentId)).checkout).toMatchObject({ state: "page_open", hosted: { page: "stripe_checkout" } });
+    expect(attaches()[0].body.checkout_session_params).toMatchObject({ cancel_url: expect.stringContaining("billing=left") });
+    expect(await s.t.query(internal.billingHosted.monitor, { days: 1 })).toMatchObject({ trialsHere: 1, trialsSentToPage: 1 });
+    billing.payPage(s.companyId);
+    await sync(s.t, s.companyId);
+    expect((await view(s, intentId)).checkout.state).toBe("fulfilled");
+    expect(attaches()).toHaveLength(1);
+  });
+
+  it("a lost answer is asked again as the identical request: one trial", async () => {
+    const s = await setup();
+    const intentId = await plan(s);
+    billing.state.loseAnswer.push("/v1/billing.attach");
+    await go(s, intentId);
+    await pass(s.t, 3);
+    expect(attaches().length).toBeGreaterThan(1);
+    expect(attaches()[1]).toMatchObject({ key: attaches()[0].key, body: attaches()[0].body });
+    expect(billing.state.subscriptionsMade).toBe(1);
+    expect((await view(s, intentId)).checkout.state).toBe("fulfilled");
+  });
+
+  it("a trial switched off after the review is a charge today: reviewed again, then confirmed on the page", async () => {
+    const s = await setup();
+    await launchOnSale(s.t);
+    const intentId = await plan(s, "essentials");
+    process.env.FREE_TRIAL = "off";
+    await go(s, intentId);
+    const shown = await view(s, intentId);
+    expect(shown).toMatchObject({ stage: "awaiting_confirmation", checkout: { hosted: { startsHere: false, page: "autumn_checkout" } } });
+    expect(shown.preview!.dueNowCents).toBeGreaterThan(0);
+    await go(s, intentId);
+    expect(attaches().map((call) => call.body.redirect_mode)).toEqual(["always"]);
+    expect((await view(s, intentId)).checkout.state).toBe("page_open");
+  });
+
+  it("with the card check off nothing has asked for a card, so Stripe's page still does", async () => {
+    process.env.PLAN_CARD_CHECK = "off";
+    const s = await setup({ card: false });
+    const intentId = await plan(s);
+    await go(s, intentId);
+    expect((await view(s, intentId)).checkout).toMatchObject({ state: "page_open", hosted: { startsHere: false, page: "stripe_checkout" } });
+  });
+});
+
 describe("the early-user price", () => {
   it("keeps its place while a page could still be paid, buys the offer's own plan, and claims once", async () => {
     process.env.EARLY_OFFER = "on";
@@ -686,16 +796,12 @@ describe("terms and offers around the page", () => {
     expect(await s.t.run((ctx) => ctx.db.query("billingIntents").collect())).toHaveLength(0);
   });
 
-  it("a trial with nothing due starts when Autumn shows the plan, with no invoice expected and none claimed", async () => {
-    // No trial is sold today (lib/billing/trial.ts). A purchase made with one still has to finish.
+  it("a trial already past its review when this changed still finishes on the page it was promised", async () => {
     const s = await setup();
     const intentId = await s.t.run(async (ctx) => {
       const member = (await ctx.db.query("members").collect()).find((entry) => entry.companyId === s.companyId)!;
-      return ctx.db.insert("billingIntents", { companyId: s.companyId, env: "sandbox", kind: "plan_change", planId: "operate", memberId: member._id, stage: "previewing", trialDays: 14, hosted: { kind: "first_plan" }, createdAt: Date.now(), updatedAt: Date.now() });
+      return ctx.db.insert("billingIntents", { companyId: s.companyId, env: "sandbox", kind: "plan_change", planId: "operate", memberId: member._id, stage: "submitting", trialDays: 14, hosted: { kind: "first_plan", offered: "autumn_checkout" }, createdAt: Date.now(), updatedAt: Date.now() });
     });
-    await s.t.action(internal.billing.runIntent, { intentId });
-    expect((await view(s, intentId)).preview!.dueNowCents).toBe(0);
-    await s.t.run((ctx) => ctx.db.patch(intentId, { stage: "submitting" }));
     await s.t.action(internal.billing.runIntent, { intentId });
     await pass(s.t, 1);
     expect(attaches()[0].body).toMatchObject({ redirect_mode: "always", free_trial: { duration_length: 14, on_end: "bill" } });
