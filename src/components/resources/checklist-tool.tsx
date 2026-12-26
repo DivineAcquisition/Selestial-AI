@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 
 import { CameraIcon, Check, RotateCcw } from "@/components/icons";
-import { CopyButton, PrintButton, quietTool, solidTool, toolButton } from "@/components/resources/actions";
+import { CopyButton, PrintButton } from "@/components/resources/actions";
+import { quietTool, solidTool, toolButton } from "@/components/resources/styles";
 import { RoomHouse, type RoomProgress } from "@/components/resources/art";
 import { trackResourceUsed } from "@/lib/resources/analytics";
 import type { Checklist, ChecklistId, Task } from "@/lib/resources/checklists";

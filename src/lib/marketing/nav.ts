@@ -87,7 +87,7 @@ export const SITE_NAV: { menus: NavMenu[]; pricing: { href: string; label: strin
       columns: [
         {
           items: [
-            { href: RESOURCES_PATH, label: "Free tools for owners", description: "A price calculator, cleaning checklists and a call-out plan.", icon: "setup" },
+            { href: RESOURCES_PATH, label: "Free tools for owners", description: "Calculators, checklists, interview questions and texts to copy.", icon: "setup" },
             { href: "/using-selestial", label: "Using Selestial", description: "Guides for owners and teams, one task at a time.", icon: "guide" },
             { href: "/walkthroughs", label: "Walkthroughs", description: "Short recorded tours of the product.", icon: "video" },
             { href: "/developers", label: "Developers", description: "The API for inquiries, applications and signed webhooks.", icon: "code" },

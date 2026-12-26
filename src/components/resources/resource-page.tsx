@@ -3,18 +3,26 @@ import type { ReactNode } from "react";
 
 import { AgentBust, agentSoft, agentWash } from "@/components/app/agent-panel";
 import { EarlyAccessLink } from "@/components/marketing/chrome";
+import { CopyButton } from "@/components/resources/actions";
+import { solidTool } from "@/components/resources/styles";
+import { BidCalculator } from "@/components/resources/bid-calculator";
 import { CallOutTool } from "@/components/resources/call-out-tool";
 import { ChecklistTool } from "@/components/resources/checklist-tool";
+import { FollowUpTool } from "@/components/resources/follow-up-tool";
+import { InterviewTool } from "@/components/resources/interview-tool";
 import { PriceCalculator } from "@/components/resources/price-calculator";
 import { ProductLinks } from "@/components/resources/product-links";
 import { RelatedCard } from "@/components/resources/related-card";
 import { AGENT_PAGES, agentPagePath } from "@/lib/marketing/agent-pages";
 import { PRIMARY_CTA } from "@/lib/marketing/content";
 import { marketingPageGutter, marketingSectionTitle, marketingShell } from "@/lib/marketing/ui";
+import { BID_EXAMPLE, bidFor, bidWorking, SITE_VISIT, siteVisitText } from "@/lib/resources/bid";
 import { TIME_LEFT } from "@/lib/resources/call-out";
 import { CHECKLISTS, LAST_LOOK } from "@/lib/resources/checklists";
 import { checkedWords, resourcePath, RESOURCES, RESOURCES_PATH, type Resource, type ResourceId } from "@/lib/resources/content";
-import { dollars, EXAMPLE, priceFor, shortDollars, workingFor } from "@/lib/resources/price";
+import { LEAVE_OUT } from "@/lib/resources/interview";
+import { dollars, plainHours, shortDollars } from "@/lib/resources/numbers";
+import { EXAMPLE, priceFor, workingFor } from "@/lib/resources/price";
 import { cn } from "@/lib/utils";
 
 const link = "rounded font-semibold text-[#5126c7] underline underline-offset-4 hover:text-[#3b1a99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
@@ -33,7 +41,7 @@ function Section({ title, children, className }: { title: string; children: Reac
 
 /** The question, and its answer, before anything else. */
 function Hero({ resource }: { resource: Resource }) {
-  const start = { Calculator: "Put in your numbers", Checklists: "Pick a checklist", Plan: "Open the plan" }[resource.kind];
+  const start = { Calculator: "Put in your numbers", Checklists: "Pick a checklist", Plan: "Open the plan", Questions: "See the questions", Schedule: "Get the texts" }[resource.kind];
   return (
     <div className={cn(marketingPageGutter, "pt-4 pb-6 sm:pt-8 sm:pb-8 print:hidden")}>
       <div className={cn(marketingShell, "relative isolate overflow-hidden rounded-[1.75rem] sm:rounded-[2.25rem]")} style={agentWash(resource.agent)} data-resource-hero>
@@ -158,15 +166,122 @@ function CallOutHow() {
   );
 }
 
-const HOW: Record<ResourceId, () => ReactNode> = { "house-cleaning-price-calculator": PriceHow, "cleaning-checklists": ChecklistHow, "cleaner-call-out-plan": CallOutHow };
+
+function BidHow() {
+  const answer = bidFor(BID_EXAMPLE).answer!;
+  const keep = 100 - Number(BID_EXAMPLE.margin);
+  return (
+    <>
+      <Section title="Walk the site first">
+        <p className={cn(prose, "mt-4")}>The price is only as good as the hours you put in. Take this list with you.</p>
+        <ul className="mt-6 grid gap-4 lg:grid-cols-3">
+          {SITE_VISIT.map((group) => (
+            <li key={group.title} className="rounded-3xl bg-[#e9e1ff] p-6 text-[#23104f]">
+              <h3 className="font-heading text-2xl font-semibold tracking-tight">{group.title}</h3>
+              <ul className="mt-3 grid list-disc gap-2 ps-5 text-base leading-snug marker:text-[#6f45e6]">
+                {group.items.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+        <CopyButton resource="commercial-cleaning-bid-calculator" text={siteVisitText()} label="Copy the site list" className={cn(solidTool, "mt-5")} />
+      </Section>
+      <Section title="How the bid is worked out">
+        <p className={cn(prose, "mt-4")}>
+          One month at a time. Every line uses example numbers: {BID_EXAMPLE.people} people for {BID_EXAMPLE.hours} hours, {BID_EXAMPLE.visits} visits a week. They aren’t averages, and they aren’t advice on what to pay.
+        </p>
+        <div className="mt-6 overflow-x-auto rounded-3xl bg-[#f4f0ff] p-2 sm:p-4" tabIndex={0} role="region" aria-label="Worked example">
+          <table className="w-full border-separate border-spacing-y-1 text-left text-[15px]">
+            <caption className="sr-only">A worked example with example numbers</caption>
+            <thead>
+              <tr className="text-sm text-muted-foreground">
+                <th scope="col" className="px-3 py-2 font-semibold">Step</th>
+                <th scope="col" className="px-3 py-2 font-semibold">How</th>
+                <th scope="col" className="px-3 py-2 text-right font-semibold">Example</th>
+              </tr>
+            </thead>
+            <tbody className="text-strong">
+              {[
+                { step: "Visits in a month", how: `${BID_EXAMPLE.visits} a week × 52 weeks ÷ 12 months`, value: plainHours(answer.visits) },
+                ...bidWorking(answer).map((line) => ({ step: line.label, how: line.how, value: dollars(line.cents) })),
+                { step: "What it costs you", how: "Add those four costs", value: dollars(answer.totalCostCents) },
+                { step: "Price that keeps your profit", how: `${dollars(answer.totalCostCents)} ÷ ${(keep / 100).toFixed(2)}, because ${BID_EXAMPLE.margin}% profit leaves ${keep}% for costs`, value: dollars(Math.round((answer.totalCostCents * 100) / keep)) },
+                { step: "What you bid each month", how: "Rounded up to the next $5", value: shortDollars(answer.priceCents) },
+              ].map((row, index, rows) => (
+                <tr key={row.step} className={index === rows.length - 1 ? "[&>*]:bg-[#1a1430] [&>*]:text-white" : "[&>*]:bg-white"}>
+                  <th scope="row" className="rounded-s-xl px-3 py-3 align-top font-semibold">{row.step}</th>
+                  <td className="px-3 py-3 align-top leading-snug">{row.how}</td>
+                  <td className="rounded-e-xl px-3 py-3 text-right align-top font-semibold tabular-nums">{row.value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
+    </>
+  );
+}
+
+function InterviewHow() {
+  return (
+    <Section title="Questions to leave out">
+      <p className={cn(prose, "mt-4")}>
+        These aren’t about the job, and the answers can be used to show you weren’t hiring fairly. Ask about the work instead, and ask everyone.
+      </p>
+      <ul className="mt-6 grid gap-3">
+        {LEAVE_OUT.map((row) => (
+          <li key={row.about} className="grid gap-3 rounded-3xl bg-[#e0f8ea] p-5 text-[#063527] sm:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1fr)] sm:gap-6 sm:p-6">
+            <h3 className="font-heading text-lg leading-snug font-semibold tracking-tight">{row.about}</h3>
+            <p className="text-base leading-snug">
+              <strong className="block text-sm font-semibold text-[#a3242b]">Don’t ask</strong>“{row.not}”
+            </p>
+            <p className="text-base leading-snug">
+              <strong className="block text-sm font-semibold text-[#0b5e41]">Ask this</strong>“{row.instead}”
+            </p>
+          </li>
+        ))}
+      </ul>
+      <p className={cn(prose, "mt-6")}>For example: someone tells you they missed a shift because a child was sick. Don’t ask about the child. Ask, “How did you let people know?” and score that.</p>
+    </Section>
+  );
+}
+
+function FollowUpHow() {
+  const rows = [
+    { word: "One question", body: "Every text ends with something easy to answer." },
+    { word: "Their words", body: "Name the clean you quoted, so they don’t have to look it up." },
+    { word: "Real times", body: "Only offer days you could send someone." },
+    { word: "A way out", body: "The last text lets them say no without a reason." },
+  ];
+  return (
+    <Section title="What every text does">
+      <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+        {rows.map((row) => (
+          <li key={row.word} className="rounded-3xl bg-[#e9e1ff] p-5 text-[#23104f] sm:p-6">
+            <h3 className="font-heading text-2xl font-semibold tracking-tight">{row.word}</h3>
+            <p className="mt-1.5 text-base leading-relaxed">{row.body}</p>
+          </li>
+        ))}
+      </ul>
+      <p className={cn(prose, "mt-6")}>For example: you send a quote on Monday with “mornings or afternoons?” Nothing comes back. On Wednesday you check it arrived. On Saturday you offer Tuesday at 9 or Thursday at 1, and they pick Thursday. You’re done, and the last text never goes out.</p>
+    </Section>
+  );
+}
+
+const HOW: Record<ResourceId, () => ReactNode> = { "house-cleaning-price-calculator": PriceHow, "cleaning-checklists": ChecklistHow, "cleaner-call-out-plan": CallOutHow, "commercial-cleaning-bid-calculator": BidHow, "cleaner-interview-questions": InterviewHow, "cleaning-quote-follow-up": FollowUpHow };
 
 function Tool({ id }: { id: ResourceId }) {
   if (id === "house-cleaning-price-calculator") return <PriceCalculator />;
   if (id === "cleaning-checklists") return <ChecklistTool lists={CHECKLISTS} lastLook={LAST_LOOK} />;
+  if (id === "commercial-cleaning-bid-calculator") return <BidCalculator />;
+  if (id === "cleaner-interview-questions") return <InterviewTool />;
+  if (id === "cleaning-quote-follow-up") return <FollowUpTool />;
   return <CallOutTool />;
 }
 
-const TOOL_TITLE: Record<ResourceId, string | null> = { "house-cleaning-price-calculator": "Work out your price", "cleaning-checklists": null, "cleaner-call-out-plan": "The plan, step by step" };
+const TOOL_TITLE: Record<ResourceId, string | null> = { "house-cleaning-price-calculator": "Work out your price", "cleaning-checklists": null, "cleaner-call-out-plan": "The plan, step by step", "commercial-cleaning-bid-calculator": "Work out your monthly price", "cleaner-interview-questions": "Eight questions to ask everyone", "cleaning-quote-follow-up": "Four texts, twelve days" };
 
 export function ResourcePageView({ resource }: { resource: Resource }) {
   const agent = AGENT_PAGES[resource.agent];

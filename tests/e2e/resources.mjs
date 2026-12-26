@@ -21,7 +21,7 @@ const check = (name, ok, detail = "") => {
   if (!ok) failed += 1;
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
 };
-const PAGES = { hub: "/resources", calculator: "/resources/house-cleaning-price-calculator", checklists: "/resources/cleaning-checklists", plan: "/resources/cleaner-call-out-plan" };
+const PAGES = { hub: "/resources", calculator: "/resources/house-cleaning-price-calculator", checklists: "/resources/cleaning-checklists", plan: "/resources/cleaner-call-out-plan", bid: "/resources/commercial-cleaning-bid-calculator", interview: "/resources/cleaner-interview-questions", followup: "/resources/cleaning-quote-follow-up" };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 const phone = { width: 390, height: 844 };
@@ -29,6 +29,7 @@ const desktop = { width: 1440, height: 900 };
 
 async function open(path, viewport, extra = {}) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 2, permissions: ["clipboard-read", "clipboard-write"], ...extra });
+  context.setDefaultTimeout(15_000);
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -135,7 +136,55 @@ async function plan() {
   await context.close();
 }
 
-await Promise.all([...Object.entries(PAGES).flatMap((entry) => ["phone", "desktop"].map((size) => everyPage(entry, size))), calculator(), checklists(), plan()]);
+async function bid() {
+  const { page, context } = await open(PAGES.bid, desktop);
+  const sent = [];
+  page.on("request", (request) => sent.push(`${request.url()} ${request.postData() ?? ""}`));
+  const price = page.locator("[data-price]");
+  check("bid: the example is worked out", (await price.innerText()) === "$4,290", await price.innerText());
+  await page.getByLabel("Visits a week", { exact: true }).fill("3");
+  await page.getByLabel("Supplies a month", { exact: true }).fill("73.19");
+  // 2 × 3 × 13 = 78 h × $22 = $1,716; + $150 + $73.19 + $300 = $2,239.19; ÷ 0.8 = $2,798.99.
+  check("bid: three nights a week gives the hand-worked price", (await price.innerText()) === "$2,800", await price.innerText());
+  await page.getByRole("button", { name: "Copy the site list" }).click();
+  check("bid: copies the site visit list", (await clipboard(page)).includes("[ ] Who gives you keys, codes and the alarm?"));
+  await page.waitForTimeout(500);
+  check("bid: nothing typed is sent", !sent.some((line) => line.includes("73.19")), `${sent.length} requests looked at`);
+  await context.close();
+}
+
+async function interview() {
+  const { page, context } = await open(PAGES.interview, desktop);
+  await page.locator("[data-question=bathroom] label").nth(2).click();
+  await page.locator("[data-question=products] label").nth(1).click();
+  check("interview: adds up the scores", (await page.getByRole("status").filter({ hasText: "out of" }).innerText()).startsWith("3"));
+  await page.locator("[data-question=reliable] input").first().focus();
+  await page.keyboard.press("ArrowRight");
+  check("interview: the keyboard scores an answer", await page.locator("[data-question=reliable] input").nth(1).isChecked());
+  await page.getByRole("button", { name: "Next person" }).click();
+  check("interview: clears for the next person", (await page.locator("[data-question] input:checked").count()) === 0);
+  await page.emulateMedia({ media: "print" });
+  const seen = await page.evaluate(() => [...document.querySelectorAll("header, footer, nav, button, aside, [data-resource-hero]")].filter((el) => el.getClientRects().length).map((el) => el.tagName));
+  check("interview: prints the questions and nothing else", seen.length === 0 && (await page.locator("[data-question]").count()) === 8, seen.join(", "));
+  if (out) await page.pdf({ path: join(out, "interview.pdf"), format: "Letter" });
+  await context.close();
+}
+
+async function followUp() {
+  const { page, context } = await open(PAGES.followup, desktop);
+  await page.getByLabel("Day you sent the quote").fill("2026-12-28");
+  check("follow-up: puts real days on the texts", (await page.locator("[data-follow-up=offer]").innerText()).includes("Saturday, January 2"));
+  for (const [label, value] of Object.entries({ Customer: "Marigold", "Your company": "Fernhollow", "What you quoted": "deep clean", "Your price": "$205" })) await page.getByLabel(label, { exact: true }).fill(value);
+  await page.locator("[data-follow-up=check] button").click();
+  check("follow-up: copies a finished text", (await clipboard(page)) === "Hi Marigold, it’s Fernhollow. Did the quote for your deep clean come through OK? Happy to change what’s in it if something isn’t right.");
+  await page.emulateMedia({ media: "print" });
+  const seen = await page.evaluate(() => [...document.querySelectorAll("header, footer, nav, button, input, [data-resource-hero]")].filter((el) => el.getClientRects().length).map((el) => el.tagName));
+  check("follow-up: prints without menus, boxes or buttons", seen.length === 0, seen.join(", "));
+  if (out) await page.pdf({ path: join(out, "follow-up.pdf"), format: "Letter" });
+  await context.close();
+}
+
+await Promise.all([...Object.entries(PAGES).flatMap((entry) => ["phone", "desktop"].map((size) => everyPage(entry, size))), calculator(), checklists(), plan(), bid(), interview(), followUp()]);
 await browser.close();
 console.log(failed ? `${failed} failed` : "All passed");
 process.exit(failed ? 1 : 0);
