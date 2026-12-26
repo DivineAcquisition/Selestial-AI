@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 
 import { Notice, QuietButton } from "@/components/auth/fields";
 import { SETUP_PROBLEM, useNext } from "@/components/auth/flow";
-import { AuthLink, AuthShell, useEvents, type TraceStep } from "@/components/auth/shell";
+import { LooseEnd, TeamGathers } from "@/components/art/arrive";
+import { AuthLink, AuthShell } from "@/components/auth/shell";
 import { AFTER_SIGN_IN, AUTH, withNext } from "@/lib/auth/routes";
 
 /**
@@ -18,7 +19,6 @@ export function CallbackScreen() {
   const next = useNext();
   const { isLoaded, isSignedIn } = useAuth();
   const clerk = useClerk();
-  const { events, note } = useEvents();
   const [slow, setSlow] = useState(false);
 
   useEffect(() => {
@@ -28,33 +28,21 @@ export function CallbackScreen() {
       router.replace(clerk.session?.currentTask ? SETUP_PROBLEM : withNext(AUTH.login, next));
       return;
     }
-    note("Session confirmed");
     router.replace(next ?? AFTER_SIGN_IN);
-  }, [clerk, isLoaded, isSignedIn, next, note, router]);
+  }, [clerk, isLoaded, isSignedIn, next, router]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSlow(true), 8000);
     return () => window.clearTimeout(timer);
   }, []);
 
-  const steps: TraceStep[] = [
-    { key: "credentials", label: "Check who you are", detail: "Done on the last screen.", state: "done" },
-    { key: "session", label: "Confirm your session", detail: "Nothing opens until the session is confirmed as yours.", state: isLoaded && isSignedIn ? "done" : "active" },
-    { key: "workspace", label: next?.startsWith(AUTH.invite) ? "Return to your invitation" : "Open your workspace", detail: "You land in your company, or in setup if you do not have one yet.", state: isLoaded && isSignedIn ? "active" : "todo" },
-  ];
   return (
-    <AuthShell eyebrow="Signing in" title="Opening your workspace" lead="This takes a moment." steps={steps} events={events}>
-      <div className="grid gap-4">
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-[#f8f9fc] px-3.5 py-3 text-sm text-muted-foreground" role="status" aria-live="polite">
-          <span className="auth-dot relative size-2 shrink-0 rounded-full bg-[#6838ef] text-[#6838ef]" aria-hidden />
-          {isLoaded && isSignedIn ? "Session confirmed. Opening." : "Confirming your session."}
-        </div>
-        {slow ? (
-          <Notice tone="info">
-            This is taking longer than usual. <AuthLink href={withNext(AUTH.login, next)}>Go to sign in</AuthLink>
-          </Notice>
-        ) : null}
-      </div>
+    <AuthShell eyebrow="Signing in" title={next?.startsWith(AUTH.invite) ? "Back to your invitation." : "Opening your workspace."} art={<TeamGathers given={2} running open={isLoaded && isSignedIn} />} status={isLoaded && isSignedIn ? "Session confirmed. Opening." : "Confirming your session."}>
+      {slow ? (
+        <Notice tone="info">
+          This is taking longer than usual. <AuthLink href={withNext(AUTH.login, next)}>Go to sign in</AuthLink>
+        </Notice>
+      ) : null}
     </AuthShell>
   );
 }
@@ -74,14 +62,9 @@ export function ErrorScreen() {
   const reason = useSearchParams().get("reason") ?? "";
   const { isLoaded, isSignedIn } = useAuth();
   const { signOut, session } = useClerk();
-  const { events } = useEvents();
   const known = REASONS[reason] ?? { title: "Something went wrong", body: "That did not work, and it is not something you did. Try again from the sign-in page." };
-  const steps: TraceStep[] = [
-    { key: "open", label: "Open the link or page", detail: "This is where it stopped.", state: "failed" },
-    { key: "next", label: "Choose what to do next", detail: "Sign in, or ask for a new link where you started.", state: "needs_you" },
-  ];
   return (
-    <AuthShell eyebrow="Sign in" title={known.title} lead={known.body} steps={steps} events={events}>
+    <AuthShell eyebrow="Sign in" title={known.title} lead={known.body} art={<LooseEnd />}>
       <div className="grid gap-3">
         {isLoaded && !isSignedIn && session ? (
           <QuietButton onClick={() => void signOut({ redirectUrl: `${AUTH.login}?reason=signed_out` })}>Sign out</QuietButton>

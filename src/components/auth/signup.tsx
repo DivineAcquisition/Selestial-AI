@@ -4,11 +4,13 @@ import { useAuth, useSignUp } from "@clerk/nextjs";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { LooseEnd, YourLine } from "@/components/art/arrive";
+
 import { CodeField, ConsentField, Notice, PasswordField, QuietButton, Requirements, SubmitButton, TextField, useCooldown } from "@/components/auth/fields";
 import { enter, goOn, useNext, useSkipWhenSignedIn } from "@/components/auth/flow";
-import { GoogleButton, OrDivider } from "@/components/auth/google";
-import { AuthLink, AuthShell, useEvents, type TraceStep } from "@/components/auth/shell";
-import { codeOf, problemOf, type AuthProblem } from "@/lib/auth/errors";
+import { GoogleButton, GoogleChoice, OrDivider } from "@/components/auth/google";
+import { AuthAction, AuthLink, AuthShell } from "@/components/auth/shell";
+import { problemOf, type AuthProblem } from "@/lib/auth/errors";
 import { birthDateProblem, todayIso } from "@/lib/auth/birth";
 import { meets, requirements, splitName, type PasswordPolicy } from "@/lib/auth/password";
 import { AUTH, inviteTokenIn, withNext } from "@/lib/auth/routes";
@@ -22,79 +24,80 @@ function forPartners(next: string | null | undefined): boolean {
   return typeof next === "string" && (next === "/partners" || next.startsWith("/partners/") || next.startsWith("/partners?"));
 }
 
-function signupSteps(at: "form" | "sending" | "code" | "checking" | "entering" | "failed", invited: boolean, partner = false): TraceStep[] {
-  const order = ["form", "sending", "code", "checking", "entering"];
-  const reached = (name: string) => order.indexOf(at === "failed" ? "form" : at) > order.indexOf(name);
-  return [
-    { key: "account", label: "Create your account", detail: partner ? "Your name, email and a password. Your partner details come next." : "Your name, email and a password. Business details come later, in workspace setup.", state: at === "failed" ? "failed" : at === "form" ? "needs_you" : at === "sending" ? "active" : "done" },
-    { key: "email", label: "Confirm your email", detail: "A six-digit code goes to your inbox. Your account is not active until you enter it.", state: at === "code" ? "needs_you" : at === "checking" ? "active" : reached("checking") ? "done" : "todo" },
-    { key: "session", label: "Confirm your session", detail: "You are signed in only after the code checks out.", state: at === "entering" ? "active" : "todo" },
-    {
-      key: "workspace",
-      label: invited ? "Return to your invitation" : partner ? "Apply to Selestial Partners" : "Set up your workspace",
-      detail: invited ? "You go back to the invitation and join that company." : partner ? "Tell us how you work with cleaning companies. No company is set up for you." : "Name your company. You become its Owner.",
-      state: "todo",
-    },
-  ];
-}
+/** What a new account is made of, one to a screen: an email, a password, and who they are. The code from the email is the fourth stop. */
+const PARTS = ["email", "password", "you"] as const;
+type Part = (typeof PARTS)[number];
+const STOPS = 4;
+const partInUrl = (): Part => PARTS.find((part) => `#${part}` === window.location.hash) ?? "email";
 
+/**
+ * Creating an account: three short questions, then the account is made with all of them at once, so nothing exists until
+ * the last button is pressed. Google answers the first two; the date of birth and the agreement are always the person's own.
+ */
 export function SignupScreen({ policy, google = false }: { policy: PasswordPolicy | null; google?: boolean }) {
   const router = useRouter();
   const next = useNext();
   const { signUp } = useSignUp();
-  const { events, note } = useEvents();
+  const [part, setPart] = useState<Part>("email");
+  const [withGoogle, setWithGoogle] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [birth, setBirth] = useState("");
   const [birthTouched, setBirthTouched] = useState(false);
   const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<AuthProblem | null>(null);
   // "What would you like your team to accomplish?" asked on the public site arrives as ?ask=; setup offers it back.
   useEffect(() => keepFirstRequest(new URLSearchParams(window.location.search).get("ask")), []);
-  const [touched, setTouched] = useState(false);
+  // The browser's own Back button goes one question back. What was typed stays; a reload starts from the first.
+  useEffect(() => {
+    const onPop = () => setPart(partInUrl());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   useSkipWhenSignedIn(!busy, next);
   const invited = inviteTokenIn(next) !== null;
   const partner = !invited && forPartners(next);
-  const mismatch = touched && confirm !== "" && confirm !== password;
   const birthProblem = birthDateProblem(birth);
+  const emailGiven = /^\S+@\S+\.\S+$/.test(email.trim());
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    setTouched(true);
-    setBirthTouched(true);
-    if (busy || !signUp) return;
-    if (password !== confirm || !agreed || birthDateProblem(birth) !== null) return;
+  function show(to: Part) {
+    window.history.pushState(null, "", `${window.location.pathname}${window.location.search}#${to}`);
+    setPart(to);
+  }
+  /** A refusal is shown beside the answer it is about, wherever that was asked. */
+  function refuse(found: AuthProblem) {
+    setProblem(found);
+    if (found.field === "email" || found.kind === "exists") show("email");
+    else if (found.field === "password") show("password");
+  }
+
+  async function create() {
+    if (busy || !signUp || !agreed || birthProblem !== null) return;
     setBusy(true);
     setProblem(null);
-    note("Creating your account");
     const { firstName, lastName } = splitName(name);
     // The agreement is sent with the account, so the sign-in service records when it was given.
     const { error } = await signUp.password({ emailAddress: email.trim(), password, firstName, lastName, legalAccepted: true, unsafeMetadata: { dateOfBirth: birth } });
     if (error) {
-      setProblem(problemOf(error));
-      note(codeOf(error) === "form_identifier_exists" ? "This email already has an account" : "Account not created");
+      refuse(problemOf(error));
       setBusy(false);
       return;
     }
     const extra = signUp.missingFields.filter((field) => !COLLECTED.has(field) && field !== "protect_check");
     if (extra.length === 0 && signUp.missingFields.some((field) => field === "protect_check")) {
       setProblem({ message: "The security check could not be completed. Reload the page and try again.", kind: "unknown" });
-      note("Security check not completed");
       setBusy(false);
       return;
     }
     if (extra.length > 0) {
       setProblem({ message: "We couldn’t create your account just now. Nothing was created. Please try again later.", kind: "setup" });
-      note("Sign-up settings need changing");
       await signUp.reset();
       setBusy(false);
       return;
     }
     if (signUp.status === "complete") {
-      note("Account created");
       const failure = await enter(signUp, router, next);
       if (failure) setProblem(problemOf(failure));
       setBusy(false);
@@ -103,38 +106,139 @@ export function SignupScreen({ policy, google = false }: { policy: PasswordPolic
     const sent = await signUp.verifications.sendEmailCode();
     if (sent.error) {
       setProblem(problemOf(sent.error));
-      note("Code could not be sent");
       setBusy(false);
       return;
     }
-    note("Code sent to your email");
     router.push(withNext(AUTH.checkEmail, next));
   }
 
   const fail = (error: unknown) => {
     setProblem(problemOf(error));
     setBusy(false);
-    note("Stopped by an unexpected problem");
   };
 
   const emailError = problem?.field === "email" ? problem.message : null;
   const passwordError = problem?.field === "password" ? problem.message : null;
-  const rows = policy ? requirements(policy, password) : null;
+  const other = problem && !emailError && !passwordError ? <Notice tone="error">{problem.message}</Notice> : null;
+  // Asked for a later question with nothing before it (a kept address, a reload): start where the answers do.
+  const at: Part = part === "email" || (!withGoogle && !emailGiven) ? "email" : part === "you" && !withGoogle && !meets(policy, password) ? "password" : part;
+
+  if (at === "email") {
+    return (
+      <AuthShell
+        eyebrow="Create account"
+        title={invited ? "Create your account to join." : partner ? "Become a Selestial Partner." : "Let’s get you a team."}
+        lead={invited ? "Use the email your invitation was sent to." : partner ? "Start with your email. You’ll apply next." : "First, your email."}
+        art={<YourLine stops={STOPS} at={0} stopped={problem !== null} />}
+        screen="email"
+        below={
+          <>
+            Already have an account? <AuthLink href={withNext(AUTH.login, next)}>Sign in</AuthLink>
+          </>
+        }
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!emailGiven) return;
+            setWithGoogle(false);
+            setProblem(null);
+            show("password");
+          }}
+          className="grid gap-4"
+          noValidate
+        >
+          <TextField label="Work email" type="email" name="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} required autoFocus error={emailError} />
+          {other}
+          {problem?.kind === "exists" ? (
+            <p className="text-sm text-muted-foreground">
+              <AuthLink href={withNext(AUTH.login, next)}>Sign in</AuthLink> or <AuthLink href={AUTH.forgot}>reset your password</AuthLink>.
+            </p>
+          ) : null}
+          <SubmitButton busy={false} busyLabel="Continue" disabled={!emailGiven}>
+            Continue
+          </SubmitButton>
+          {google ? (
+            <>
+              <OrDivider />
+              <GoogleChoice
+                onClick={() => {
+                  setWithGoogle(true);
+                  setProblem(null);
+                  show("you");
+                }}
+              />
+            </>
+          ) : null}
+        </form>
+      </AuthShell>
+    );
+  }
+
+  if (at === "password") {
+    const rows = policy ? requirements(policy, password) : null;
+    return (
+      <AuthShell
+        eyebrow="Create account"
+        title="Pick a password."
+        lead={<>For <span className="inline-block max-w-full font-semibold break-words text-[#211a35]">{email.trim()}</span></>}
+        art={<YourLine stops={STOPS} at={1} stopped={problem !== null} />}
+        screen="password"
+        below={<AuthAction onClick={() => window.history.back()}>Back</AuthAction>}
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!meets(policy, password)) return;
+            setProblem(null);
+            show("you");
+          }}
+          className="grid gap-4"
+          noValidate
+        >
+          {/* Lets a password manager file the new password under the right account. */}
+          <input type="email" name="email" autoComplete="username" value={email.trim()} readOnly hidden />
+          <PasswordField
+            label="Password"
+            name="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            autoComplete="new-password"
+            required
+            autoFocus
+            error={passwordError}
+            hint={rows ? <Requirements rows={rows} extra={policy?.refusesBreached ? "Not one from a known data breach." : undefined} /> : undefined}
+          />
+          {other}
+          <SubmitButton busy={false} busyLabel="Continue" disabled={!meets(policy, password)}>
+            Continue
+          </SubmitButton>
+        </form>
+      </AuthShell>
+    );
+  }
+
+  const ready = agreed && birthProblem === null;
   return (
     <AuthShell
       eyebrow="Create account"
-      title={invited ? "Create your account to join" : partner ? "Become a Selestial Partner" : "Start with Selestial"}
-      lead={invited ? "Use the email address your invitation was sent to." : partner ? "Create your Selestial sign-in. You will apply to Selestial Partners next." : "Create your account. You will set up your company workspace next."}
-      steps={signupSteps(busy ? "sending" : problem ? "failed" : "form", invited, partner)}
-      events={events}
-      below={
-        <>
-          Already have an account? <AuthLink href={withNext(AUTH.login, next)}>Sign in</AuthLink>
-        </>
-      }
+      title={withGoogle ? "Before you go to Google." : "And who are you?"}
+      lead={withGoogle ? "Two things Google can’t answer for you." : undefined}
+      art={<YourLine stops={withGoogle ? 2 : STOPS} at={withGoogle ? 0 : 2} running={busy} stopped={problem !== null} />}
+      status={busy ? "Creating your account" : ""}
+      screen="you"
+      below={<AuthAction onClick={() => window.history.back()}>Back</AuthAction>}
     >
-      <form onSubmit={(event) => void submit(event).catch(fail)} className="grid gap-4" noValidate>
-        <TextField label="Full name" name="name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required autoFocus maxLength={120} />
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          setBirthTouched(true);
+          if (!withGoogle) void create().catch(fail);
+        }}
+        className="grid gap-4"
+        noValidate
+      >
+        {withGoogle ? null : <TextField label="Full name" name="name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required autoFocus maxLength={120} />}
         <TextField
           label="Date of birth"
           type="date"
@@ -145,40 +249,21 @@ export function SignupScreen({ policy, google = false }: { policy: PasswordPolic
           autoComplete="bday"
           max={todayIso()}
           required
-          hint="You need to be 18 or older to create an account."
+          autoFocus={withGoogle}
+          hint="You need to be 18 or older."
           error={birthTouched ? birthProblem : null}
         />
-        <TextField label="Work email" type="email" name="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} required error={emailError} />
-        <PasswordField
-          label="Password"
-          name="new-password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          autoComplete="new-password"
-          required
-          error={passwordError}
-          hint={rows ? <Requirements rows={rows} extra={policy?.refusesBreached ? "Passwords found in known data breaches are refused." : undefined} /> : undefined}
-        />
-        <PasswordField label="Confirm password" name="confirm-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} onBlur={() => setTouched(true)} autoComplete="new-password" required error={mismatch ? "The two passwords are not the same." : null} />
-        {problem && !emailError && !passwordError ? <Notice tone="error">{problem.message}</Notice> : null}
-        {problem?.kind === "exists" ? (
-          <p className="text-sm text-muted-foreground">
-            <AuthLink href={withNext(AUTH.login, next)}>Sign in</AuthLink> or <AuthLink href={AUTH.forgot}>reset your password</AuthLink>.
-          </p>
-        ) : null}
         <ConsentField checked={agreed} onChange={setAgreed} disabled={busy} />
+        {other}
         {/* Where the sign-in service draws its bot check (CAPTCHA) when it needs one. Empty otherwise. */}
         <div id="clerk-captcha" data-cl-theme="light" data-cl-size="flexible" />
-        <SubmitButton busy={busy} busyLabel="Creating your account" disabled={!signUp || name.trim() === "" || email.trim() === "" || !meets(policy, password) || confirm === "" || !agreed || birthProblem !== null}>
-          Create account
-        </SubmitButton>
-        {google ? (
-          <>
-            <OrDivider />
-            <GoogleButton mode="signup" next={next} dateOfBirth={birth} disabled={busy || !agreed || birthProblem !== null} onStart={() => (setProblem(null), note("Opening Google"))} onProblem={(found) => (setProblem(found), note("Google sign-up did not start"))} />
-            {!agreed || birthProblem !== null ? <p className="-mt-2 text-center text-xs text-muted-foreground">{birthProblem !== null ? "Enter your date of birth and tick the agreement above to continue with Google." : "Tick the agreement above to continue with Google."}</p> : null}
-          </>
-        ) : null}
+        {withGoogle ? (
+          <GoogleButton mode="signup" next={next} dateOfBirth={birth} disabled={!ready} onStart={() => setProblem(null)} onProblem={setProblem} />
+        ) : (
+          <SubmitButton busy={busy} busyLabel="Creating your account" disabled={!signUp || name.trim() === "" || !ready}>
+            Create account
+          </SubmitButton>
+        )}
       </form>
     </AuthShell>
   );
@@ -190,15 +275,12 @@ export function CheckEmailScreen() {
   const next = useNext();
   const { signUp } = useSignUp();
   const { isLoaded, isSignedIn } = useAuth();
-  const { events, note } = useEvents();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [entering, setEntering] = useState(false);
   const [problem, setProblem] = useState<AuthProblem | null>(null);
   const [resent, setResent] = useState(false);
   const cooldown = useCooldown("selestial.signup.code", 30);
-  const invited = inviteTokenIn(next) !== null;
-  const partner = !invited && forPartners(next);
   const address = signUp?.emailAddress ?? null;
   const pending = Boolean(signUp?.id) && signUp?.status === "missing_requirements" && address !== null;
 
@@ -208,11 +290,9 @@ export function CheckEmailScreen() {
     setBusy(true);
     setProblem(null);
     setResent(false);
-    note("Checking the code");
     const { error } = await signUp.verifications.verifyEmailCode({ code });
     if (error) {
       setProblem(problemOf(error));
-      note("Code refused");
       setBusy(false);
       return;
     }
@@ -221,7 +301,6 @@ export function CheckEmailScreen() {
       setBusy(false);
       return;
     }
-    note("Email confirmed");
     setEntering(true);
     const { error: failure } = await signUp.finalize({ navigate: goOn(router, withNext(AUTH.verify, next)) });
     if (failure) {
@@ -238,12 +317,11 @@ export function CheckEmailScreen() {
     if (error) return setProblem(problemOf(error));
     cooldown.start();
     setResent(true);
-    note("New code sent");
   }
 
   if (isLoaded && isSignedIn && !entering) {
     return (
-      <AuthShell eyebrow="Confirm your email" title="You are already signed in" steps={signupSteps("entering", invited, partner)} events={events}>
+      <AuthShell eyebrow="Confirm your email" title="You are already signed in" art={<YourLine stops={STOPS} at={STOPS} />}>
         <QuietButton onClick={() => router.replace(withNext(AUTH.callback, next))}>Continue</QuietButton>
       </AuthShell>
     );
@@ -255,8 +333,7 @@ export function CheckEmailScreen() {
         eyebrow="Confirm your email"
         title="There is nothing to confirm here"
         lead="A code can only be entered in the browser where the account was started. If you opened this page somewhere else, or the sign-up was left too long, start again. If you already confirmed your email, sign in."
-        steps={signupSteps("failed", invited, partner)}
-        events={events}
+        art={<YourLine stops={STOPS} at={3} stopped />}
       >
         <div className="grid gap-3">
           <QuietButton onClick={() => router.push(withNext(AUTH.signup, next))}>Start again</QuietButton>
@@ -270,39 +347,38 @@ export function CheckEmailScreen() {
     setProblem(problemOf(error));
     setBusy(false);
     setEntering(false);
-    note("Stopped by an unexpected problem");
   };
 
   const fieldError = problem?.field === "code" ? problem.message : null;
   return (
     <AuthShell
       eyebrow="Confirm your email"
-      title="Check your email"
+      title="Check your email."
       lead={
         address ? (
           <>
-            We sent a six-digit code to <span className="font-semibold text-[#211a35]">{address}</span>. Enter it here to finish creating your account. You are not signed in yet.
+            We sent a six-digit code to <span className="inline-block max-w-full font-semibold break-words text-[#211a35]">{address}</span>.
           </>
         ) : (
           "Loading your sign-up."
         )
       }
-      steps={signupSteps(entering ? "entering" : busy ? "checking" : "code", invited, partner)}
-      events={events}
+      art={<YourLine stops={STOPS} at={entering ? STOPS : 3} running={busy} stopped={problem !== null} />}
+      status={entering ? "Signing you in" : busy ? "Checking the code" : ""}
       below={
         <>
-          Wrong address? <AuthLink href={withNext(AUTH.signup, next)}>Start again with a different email</AuthLink>
+          Wrong address? <AuthLink href={withNext(AUTH.signup, next)}>Use a different email</AuthLink>
         </>
       }
     >
       <form onSubmit={(event) => void submit(event).catch(fail)} className="grid gap-4" noValidate>
-        <CodeField value={code} onChange={setCode} error={fieldError} autoFocus disabled={busy || entering || !pending} hint="The code is in the newest email from Selestial. Check spam if it is not in your inbox." />
+        <CodeField value={code} onChange={setCode} error={fieldError} autoFocus disabled={busy || entering || !pending} hint="Not there? Check spam." />
         {problem && !fieldError ? <Notice tone="error">{problem.message}</Notice> : null}
         {resent && !problem ? <Notice tone="success">A new code is on its way. Earlier codes no longer work.</Notice> : null}
         <SubmitButton busy={busy || entering} busyLabel={entering ? "Signing you in" : "Checking"} disabled={code.length !== 6 || !pending}>
           Confirm email
         </SubmitButton>
-        <QuietButton onClick={() => void resend().catch(fail)} disabled={cooldown.left > 0 || busy || entering || !pending}>
+        <QuietButton plain onClick={() => void resend().catch(fail)} disabled={cooldown.left > 0 || busy || entering || !pending}>
           {cooldown.left > 0 ? `Send a new code in ${cooldown.left}s` : "Send a new code"}
         </QuietButton>
       </form>
@@ -323,14 +399,13 @@ export function VerifyScreen() {
   const next = useNext();
   const params = useSearchParams();
   const { isLoaded, isSignedIn } = useAuth();
-  const { events } = useEvents();
   const invited = inviteTokenIn(next) !== null;
   const partner = !invited && forPartners(next);
   const linked = LINK_RESULT[params.get("__clerk_status") ?? ""] ?? null;
 
   if (!isLoaded) {
     return (
-      <AuthShell eyebrow="Confirm your email" title="One moment" steps={signupSteps("entering", invited, partner)} events={events}>
+      <AuthShell eyebrow="Confirm your email" title="One moment" art={<YourLine stops={STOPS} at={STOPS} />}>
         <p className="text-sm text-muted-foreground" role="status">
           Confirming your session.
         </p>
@@ -339,7 +414,7 @@ export function VerifyScreen() {
   }
   if (linked && !linked.ok) {
     return (
-      <AuthShell eyebrow="Confirm your email" title={linked.title} lead={linked.body} steps={signupSteps("failed", invited, partner)} events={events}>
+      <AuthShell eyebrow="Confirm your email" title={linked.title} lead={linked.body} art={<LooseEnd />}>
         <div className="grid gap-3">
           <QuietButton onClick={() => router.push(isSignedIn ? "/app/settings" : withNext(AUTH.login, next))}>{isSignedIn ? "Go to security settings" : "Sign in"}</QuietButton>
         </div>
@@ -347,22 +422,18 @@ export function VerifyScreen() {
     );
   }
   if (isSignedIn) {
-    const steps = signupSteps("entering", invited, partner).map((step) => (step.key === "session" ? { ...step, state: "done" as const } : step.key === "workspace" ? { ...step, state: "needs_you" as const } : step));
     return (
-      <AuthShell eyebrow="Confirm your email" title="Your email is confirmed" lead={invited ? "Your account is ready. Go back to your invitation to join the company." : partner ? "Your account is ready and you are signed in. Next, apply to Selestial Partners." : "Your account is ready and you are signed in. Next, set up your company workspace."} steps={steps} events={events}>
-        <div className="grid gap-4">
-          <Notice tone="success">Email confirmed.</Notice>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              router.replace(withNext(AUTH.callback, next));
-            }}
-          >
-            <SubmitButton busy={false} busyLabel="Opening">
-              {invited ? "Go to my invitation" : partner ? "Continue to my partner application" : "Set up my workspace"}
-            </SubmitButton>
-          </form>
-        </div>
+      <AuthShell eyebrow="Confirm your email" title="You’re in." lead={invited ? "Your email is confirmed. Go back to your invitation to join the company." : partner ? "Your email is confirmed. Next, apply to Selestial Partners." : "Your email is confirmed. Next, your company."} art={<YourLine stops={STOPS} at={STOPS} />}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            router.replace(withNext(AUTH.callback, next));
+          }}
+        >
+          <SubmitButton busy={false} busyLabel="Opening">
+            {invited ? "Go to my invitation" : partner ? "Continue to my partner application" : "Set up my workspace"}
+          </SubmitButton>
+        </form>
       </AuthShell>
     );
   }
@@ -371,8 +442,7 @@ export function VerifyScreen() {
       eyebrow="Confirm your email"
       title={linked?.ok ? linked.title : "There is nothing to confirm here"}
       lead={linked?.ok ? "Sign in to continue." : "If you were creating an account, go back to the code screen in the browser where you started. If your email is already confirmed, sign in."}
-      steps={signupSteps(linked?.ok ? "entering" : "failed", invited, partner)}
-      events={events}
+      art={linked?.ok ? <YourLine stops={STOPS} at={STOPS} /> : <LooseEnd />}
     >
       <div className="grid gap-3">
         <QuietButton onClick={() => router.push(withNext(AUTH.login, next))}>Sign in</QuietButton>

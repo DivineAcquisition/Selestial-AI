@@ -42,6 +42,17 @@ const path = (page) => {
   const url = new URL(page.url());
   return `${url.pathname}${url.search}`;
 };
+/** The three questions of a new account, up to the button that creates it. */
+async function answerSignup(page, person) {
+  await page.getByLabel("Work email").fill(person.email);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByLabel("Password", { exact: true }).fill(person.password);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByLabel("Full name").fill(person.name);
+  await page.getByLabel("Date of birth").fill("1985-04-02");
+  expect(await page.getByRole("button", { name: "Create account" }).isDisabled(), "An account could be created without agreeing to the Terms and Privacy Policy.");
+  await page.getByLabel(/I agree to Selestial/).check();
+}
 const heading = (page) => page.locator("h1").first().innerText();
 const notice = (page) => page.locator('form [role="alert"], form [role="status"]').filter({ hasText: /\S/ });
 const shot = async (page, name) => {
@@ -59,8 +70,8 @@ async function signIn(page, person, target = "/login") {
   await page.getByLabel("Email").fill(person.email);
   await page.getByLabel("Password", { exact: true }).fill(person.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await settle(page, () => !location.pathname.startsWith("/login") || document.querySelector("h1")?.textContent === "Confirm it is you" || Boolean(document.querySelector('form [role="alert"]')), "the sign-in to answer");
-  if ((await heading(page)) === "Confirm it is you") {
+  await settle(page, () => !location.pathname.startsWith("/login") || document.querySelector("h1")?.textContent === "Confirm it is you." || Boolean(document.querySelector('form [role="alert"]')), "the sign-in to answer");
+  if ((await heading(page)) === "Confirm it is you.") {
     await page.getByLabel("Code").fill(CODE);
     await page.getByRole("button", { name: "Continue", exact: true }).click();
   }
@@ -144,7 +155,7 @@ try {
     expect(new URL(ownerPage.url()).pathname === "/app", `Landed on ${path(ownerPage)}`);
   });
   await report.check("a signed-in person with no company gets workspace setup, and creating it opens the workspace", async () => {
-    expect((await heading(ownerPage)) === "Set up your company", `Heading was ${await heading(ownerPage)}`);
+    expect((await heading(ownerPage)) === "What’s your company called?", `Heading was ${await heading(ownerPage)}`);
     await shot(ownerPage, "03-workspace-setup");
     await ownerPage.getByLabel("Company name").fill(company);
     await ownerPage.getByLabel(/I accept the/).check();
@@ -188,7 +199,7 @@ try {
     await otherPage.getByText("This invitation is for a different email").waitFor({ timeout: 20000 });
     await shot(otherPage, "06-invite-wrong-account");
     await otherPage.goto(`${BASE}/app`, { waitUntil: "networkidle" });
-    await otherPage.getByRole("heading", { name: "Set up your company" }).waitFor({ timeout: 20000 });
+    await otherPage.getByRole("heading", { name: "What’s your company called?" }).waitFor({ timeout: 20000 });
   });
   const staffCtx = await context();
   const staffPage = await staffCtx.newPage();
@@ -203,8 +214,8 @@ try {
     await staffPage.getByLabel("Email").fill(staff.email);
     await staffPage.getByLabel("Password", { exact: true }).fill(staff.password);
     await staffPage.getByRole("button", { name: "Sign in", exact: true }).click();
-    await settle(staffPage, () => !location.pathname.startsWith("/login") || document.querySelector("h1")?.textContent === "Confirm it is you", "sign-in");
-    if ((await heading(staffPage)) === "Confirm it is you") {
+    await settle(staffPage, () => !location.pathname.startsWith("/login") || document.querySelector("h1")?.textContent === "Confirm it is you.", "sign-in");
+    if ((await heading(staffPage)) === "Confirm it is you.") {
       await shot(staffPage, "08-login-new-device-code");
       await staffPage.getByLabel("Code").fill(CODE);
       await staffPage.getByRole("button", { name: "Continue", exact: true }).click();
@@ -232,7 +243,7 @@ try {
     expect(Boolean(companyId), "The company id was not remembered for the member.");
     await otherPage.evaluate((id) => window.localStorage.setItem("selestial.company", id), companyId);
     await otherPage.goto(`${BASE}/app`, { waitUntil: "networkidle" });
-    await otherPage.getByRole("heading", { name: "Set up your company" }).waitFor({ timeout: 20000 });
+    await otherPage.getByRole("heading", { name: "What’s your company called?" }).waitFor({ timeout: 20000 });
     expect((await otherPage.getByText(company).count()) === 0, "The other company's name was shown.");
   });
   await report.check("a withdrawn invitation stops working", async () => {
@@ -320,15 +331,12 @@ try {
   });
   await report.check("a password that breaks the rules is refused in words, and a mismatch is caught", async () => {
     await resetPage.getByLabel("New password", { exact: true }).fill("short");
-    await resetPage.getByLabel("Confirm new password").fill("short");
     expect(await resetPage.getByRole("button", { name: "Update password" }).isDisabled(), "A too-short password could be sent.");
     await resetPage.getByLabel("New password", { exact: true }).fill(newPassword);
-    await resetPage.getByLabel("Confirm new password").fill(`${newPassword}x`);
     await resetPage.getByLabel("New password", { exact: true }).focus();
     await resetPage.getByText("The two passwords are not the same.").waitFor({ timeout: 10000 });
   });
   await report.check("saving the new password signs this browser in and signs the other session out", async () => {
-    await resetPage.getByLabel("Confirm new password").fill(newPassword);
     await resetPage.getByRole("button", { name: "Update password" }).click();
     await settle(resetPage, () => location.pathname === "/auth/password-updated", "the confirmation");
     await resetPage.getByText("Every other session on this account was signed out.").waitFor({ timeout: 15000 });
@@ -369,8 +377,8 @@ try {
     expect(await ownerPage.getByLabel("Password", { exact: true }).evaluate((element) => element === document.activeElement), "Tab did not reach the password field after the forgot-password link.");
     await ownerPage.keyboard.type(owner.password);
     await ownerPage.keyboard.press("Enter");
-    await settle(ownerPage, () => !location.pathname.startsWith("/login") || document.querySelector("h1")?.textContent === "Confirm it is you", "sign-in");
-    if ((await heading(ownerPage)) === "Confirm it is you") {
+    await settle(ownerPage, () => !location.pathname.startsWith("/login") || document.querySelector("h1")?.textContent === "Confirm it is you.", "sign-in");
+    if ((await heading(ownerPage)) === "Confirm it is you.") {
       await ownerPage.keyboard.type(CODE);
       await ownerPage.keyboard.press("Enter");
     }
@@ -449,26 +457,20 @@ try {
   let signupOpen = false;
   await report.check("the form explains the password rules as the sign-in service has them", async () => {
     await signupPage.goto(`${BASE}/signup`, { waitUntil: "networkidle" });
+    await signupPage.getByLabel("Work email").fill(fresh.email);
+    await signupPage.getByRole("button", { name: "Continue", exact: true }).click();
     await signupPage.getByText(/At least \d+ characters/).first().waitFor({ timeout: 15000 });
     await shot(signupPage, "16-signup");
   });
   await report.check("an email that already has an account is told so, and no second account is made", async () => {
-    await signupPage.getByLabel("Full name").fill("Sam Again");
-    await signupPage.getByLabel("Work email").fill(staff.email);
-    await signupPage.getByLabel("Password", { exact: true }).fill(fresh.password);
-    await signupPage.getByLabel("Confirm password").fill(fresh.password);
-    await signupPage.getByLabel(/I agree to Selestial/).check();
+    await signupPage.goto(`${BASE}/signup`, { waitUntil: "networkidle" });
+    await answerSignup(signupPage, { name: "Sam Again", email: staff.email, password: fresh.password });
     await signupPage.getByRole("button", { name: "Create account" }).click();
     await signupPage.getByText("An account with this email already exists").first().waitFor({ timeout: 20000 });
   });
   await report.check("creating an account sends a code and does not claim to be signed in", async () => {
     await signupPage.goto(`${BASE}/signup`, { waitUntil: "networkidle" });
-    await signupPage.getByLabel("Full name").fill(fresh.name);
-    await signupPage.getByLabel("Work email").fill(fresh.email);
-    await signupPage.getByLabel("Password", { exact: true }).fill(fresh.password);
-    await signupPage.getByLabel("Confirm password").fill(fresh.password);
-    expect(await signupPage.getByRole("button", { name: "Create account" }).isDisabled(), "An account could be created without agreeing to the Terms and Privacy Policy.");
-    await signupPage.getByLabel(/I agree to Selestial/).check();
+    await answerSignup(signupPage, fresh);
     await signupPage.getByRole("button", { name: "Create account" }).click();
     await settle(signupPage, () => location.pathname === "/auth/check-email" || Boolean(document.querySelector('form [role="alert"]')), "the sign-up to answer");
     if (new URL(signupPage.url()).pathname !== "/auth/check-email") {
@@ -478,7 +480,6 @@ try {
     }
     signupOpen = true;
     await signupPage.getByText(fresh.email).first().waitFor({ timeout: 15000 });
-    await signupPage.getByText("You are not signed in yet.", { exact: false }).first().waitFor({ timeout: 10000 });
     await shot(signupPage, "17-check-email");
     const response = await signupCtx.request.get(`${BASE}/app`, { maxRedirects: 0 });
     expect(response.status() === 307, "The workspace opened before the email was confirmed.");
@@ -499,11 +500,11 @@ try {
       await signupPage.getByLabel("Code").fill(CODE);
       await signupPage.getByRole("button", { name: "Confirm email" }).click();
       await settle(signupPage, () => location.pathname === "/auth/verify", "the confirmation");
-      await signupPage.getByRole("heading", { name: "Your email is confirmed" }).waitFor({ timeout: 15000 });
+      await signupPage.getByRole("heading", { name: "You’re in." }).waitFor({ timeout: 15000 });
       await shot(signupPage, "18-verified");
       await signupPage.getByRole("button", { name: "Set up my workspace" }).click();
       await settle(signupPage, () => location.pathname === "/app", "workspace setup");
-      await signupPage.getByRole("heading", { name: "Set up your company" }).waitFor({ timeout: 30000 });
+      await signupPage.getByRole("heading", { name: "What’s your company called?" }).waitFor({ timeout: 30000 });
     });
     await report.check("sending workspace setup twice makes one company", async () => {
       const name = `E2E New ${run}`;
@@ -525,11 +526,7 @@ try {
       await page.getByRole("button", { name: "Create an account" }).click();
       await settle(page, () => location.pathname === "/signup", "the sign-up page");
       expect(path(page).includes("next=%2Finvite%2F"), "The invitation was not kept through sign-up.");
-      await page.getByLabel("Full name").fill(invited.name);
-      await page.getByLabel("Work email").fill(invited.email);
-      await page.getByLabel("Password", { exact: true }).fill(invited.password);
-      await page.getByLabel("Confirm password").fill(invited.password);
-      await page.getByLabel(/I agree to Selestial/).check();
+      await answerSignup(page, invited);
       await page.getByRole("button", { name: "Create account" }).click();
       await settle(page, () => location.pathname === "/auth/check-email", "the code screen");
       expect(path(page).includes("next=%2Finvite%2F"), "The invitation was lost at the code screen.");
@@ -541,7 +538,7 @@ try {
       await page.getByRole("button", { name: "Accept invitation" }).click();
       await settle(page, () => location.pathname === "/app", "the workspace");
       await page.getByText(company).first().waitFor({ timeout: 30000 });
-      expect((await page.getByRole("heading", { name: "Set up your company" }).count()) === 0, "The invited person was asked to create a company.");
+      expect((await page.getByRole("heading", { name: "What’s your company called?" }).count()) === 0, "The invited person was asked to create a company.");
       await ctx.close();
     });
   } else {

@@ -5,7 +5,8 @@ import { useQuery } from "convex/react";
 import { useRouter } from "next/navigation";
 
 import { QuietButton, SubmitButton } from "@/components/auth/fields";
-import { AuthShell, useEvents, type TraceStep } from "@/components/auth/shell";
+import { LooseEnd, YourLine } from "@/components/art/arrive";
+import { AuthAction, AuthShell } from "@/components/auth/shell";
 import { FOUNDING_PARTNER_PATH } from "@/components/app/founding-partner/activate";
 import { AFTER_SIGN_IN, AUTH, withNext } from "@/lib/auth/routes";
 
@@ -29,60 +30,46 @@ export function FoundingPartnerInviteScreen({ token }: { token: string }) {
   const { user } = useUser();
   const { signOut } = useClerk();
   const preview = useQuery(api.foundingPartners.preview, { token });
-  const { events } = useEvents();
   const destination = `${FOUNDING_PARTNER_PATH}?invite=${encodeURIComponent(token)}`;
   const signedIn = isLoaded && isSignedIn;
   const live = preview && (preview.state === "invited" || preview.state === "activating" || preview.state === "active");
 
-  const steps: TraceStep[] = [
-    { key: "check", label: "Check the invitation", detail: "The link is checked on the server: who it's for, and whether it still stands.", state: preview === undefined ? "active" : live ? "done" : "failed" },
-    { key: "account", label: "Sign in or create your account", detail: "Use the email address the invitation was sent to.", state: !live ? "todo" : signedIn ? "done" : "needs_you" },
-    { key: "company", label: "Set up your company", detail: "Name your company and confirm a few details, as every Selestial company does.", state: "todo" },
-    { key: "activate", label: "Activate your Founding Partner access", detail: "Operate starts at once, at no charge. A card is required to verify: a temporary $1 hold, released right away.", state: "todo" },
-  ];
-
   if (preview === undefined || !isLoaded) {
     return (
-      <AuthShell eyebrow="Founding Partner" title="Checking your invitation" steps={steps} events={events}>
-        <p className="text-sm text-[#667085]" role="status">
-          One moment.
-        </p>
-      </AuthShell>
+      <AuthShell eyebrow="Founding Partner" title="Checking your invitation." art={<YourLine stops={3} at={0} />} status="Checking your invitation." />
     );
   }
 
   if (!live) {
     const ended = ENDED[preview.state] ?? ENDED.not_found;
     return (
-      <AuthShell eyebrow="Founding Partner" title={ended.title} lead={ended.body} steps={steps} events={events}>
+      <AuthShell eyebrow="Founding Partner" title={ended.title} lead={ended.body} art={<LooseEnd />}>
         <QuietButton onClick={() => router.push(signedIn ? AFTER_SIGN_IN : AUTH.login)}>{signedIn ? "Go to my workspace" : "Sign in"}</QuietButton>
       </AuthShell>
     );
   }
 
   const offer = (
-    <div className="overflow-hidden rounded-2xl bg-gradient-to-br from-[#5126c7] to-[#6838ef] p-5 text-white">
-      <p className="text-[11px] font-semibold tracking-[0.12em] text-[#d9ccff] uppercase">Your Founding Partner access</p>
-      <p className="mt-1.5 text-2xl font-semibold tracking-tight">{preview.months} months of Selestial Operate</p>
-      <p className="mt-0.5 text-sm text-[#ede7ff]">Complimentary · Card required to verify</p>
-      <ul className="mt-4 grid gap-1.5 text-sm text-white/95">
-        <li>✓ The full Operate plan and every Operate agent</li>
-        <li>✓ {preview.monthlyCredits.toLocaleString("en-US")} credits included every month</li>
-        <li>✓ Your months begin the day you activate</li>
-        <li>✓ No automatic charges when your access ends</li>
+    <div className="rounded-2xl border-2 border-[#6838ef]/40 bg-white p-5 text-center">
+      <p className="font-display text-2xl font-semibold tracking-tight">{preview.months} months of Operate, on us</p>
+      <ul className="mt-3 grid gap-1 text-[15px] text-muted-foreground">
+        <li>Every Operate agent, and {preview.monthlyCredits.toLocaleString("en-US")} credits a month</li>
+        <li>Your months begin the day you activate</li>
+        <li>No automatic charges when they end</li>
+        <li>A card is needed to verify: a temporary $1 hold, released right away</li>
       </ul>
-      <p className="mt-4 border-t border-white/20 pt-3 text-xs text-[#ede7ff]">
+      <p className="mt-4 border-t border-border pt-3 text-sm text-muted-foreground">
         For {preview.companyName} · sent to {preview.emailHint}
       </p>
     </div>
   );
 
-  const title = `Welcome, ${preview.firstName}`;
-  const lead = `${preview.companyName} is invited to be a Selestial Founding Partner: help shape the platform with real-world operational feedback, with Operate on us.`;
+  const title = `Welcome, ${preview.firstName}.`;
+  const lead = `${preview.companyName} is invited to be a Selestial Founding Partner and help shape the platform.`;
 
   if (!signedIn) {
     return (
-      <AuthShell eyebrow="Founding Partner" title={title} lead={lead} steps={steps} events={events}>
+      <AuthShell eyebrow="Founding Partner" title={title} lead={lead} art={<YourLine stops={3} at={0} />}>
         <div className="grid gap-4">
           {offer}
           <form
@@ -103,7 +90,7 @@ export function FoundingPartnerInviteScreen({ token }: { token: string }) {
 
   const email = user?.primaryEmailAddress?.emailAddress ?? "your account";
   return (
-    <AuthShell eyebrow="Founding Partner" title={title} lead={<>You are signed in as <span className="font-semibold text-[#211a35]">{email}</span>.</>} steps={steps} events={events}>
+    <AuthShell eyebrow="Founding Partner" title={title} lead={<>You are signed in as <span className="font-semibold text-[#211a35]">{email}</span>.</>} art={<YourLine stops={3} at={1} />} below={<AuthAction onClick={() => void signOut({ redirectUrl: withNext(AUTH.login, destination) })}>Use a different account</AuthAction>}>
       <div className="grid gap-4">
         {offer}
         <form
@@ -116,7 +103,6 @@ export function FoundingPartnerInviteScreen({ token }: { token: string }) {
             Continue to activation
           </SubmitButton>
         </form>
-        <QuietButton onClick={() => void signOut({ redirectUrl: withNext(AUTH.login, destination) })}>Use a different account</QuietButton>
       </div>
     </AuthShell>
   );

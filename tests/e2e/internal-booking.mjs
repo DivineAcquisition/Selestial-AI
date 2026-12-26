@@ -152,11 +152,11 @@ try {
       page,
       () =>
         !location.pathname.startsWith("/login") ||
-        document.querySelector("h1")?.textContent === "Confirm it is you",
+        document.querySelector("h1")?.textContent === "Confirm it is you.",
       "the sign-in to answer",
     );
     if (
-      (await page.locator("h1").first().innerText()) === "Confirm it is you"
+      (await page.locator("h1").first().innerText()) === "Confirm it is you."
     ) {
       await page.getByLabel("Code").fill(CODE);
       await page.getByRole("button", { name: "Continue", exact: true }).click();

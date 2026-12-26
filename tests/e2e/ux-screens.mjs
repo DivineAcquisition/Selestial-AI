@@ -79,8 +79,8 @@ try {
     await page.getByLabel("Email").fill(owner.email);
     await page.getByLabel("Password", { exact: true }).fill(owner.password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await page.waitForFunction(() => !location.pathname.startsWith("/login") || document.querySelector("h1")?.textContent === "Confirm it is you", null, { timeout: 30000 });
-    if ((await page.locator("h1").first().innerText()) === "Confirm it is you") {
+    await page.waitForFunction(() => !location.pathname.startsWith("/login") || document.querySelector("h1")?.textContent === "Confirm it is you.", null, { timeout: 30000 });
+    if ((await page.locator("h1").first().innerText()) === "Confirm it is you.") {
       await page.getByLabel("Code").fill(CODE);
       await page.getByRole("button", { name: "Continue", exact: true }).click();
     }
