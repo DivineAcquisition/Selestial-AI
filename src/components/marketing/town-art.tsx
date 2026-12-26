@@ -322,45 +322,6 @@ export function PhoneArt({ className }: { className?: string }) {
   );
 }
 
-/** "What your customers and cleaners see": a cleaner at the door, the van at the kerb. */
-export function ArrivalArt({ className }: { className?: string }) {
-  return (
-    <Scene viewBox="0 0 440 210" className={className} visible>
-      <path d="M0 176c60-60 150-86 226-70s140-20 214 22v52H0Z" fill={C.pale} opacity=".55" />
-      <Tree x={24} y={180} s={0.85} />
-      <g transform="translate(30 107)">
-        <Van />
-      </g>
-      <rect x="268" y="66" width="150" height="114" fill={C.wall} stroke={C.edge} strokeWidth="2" />
-      <path d="M254 70 343 12l89 58Z" fill={C.brand} />
-      <Pane x={364} y={92} w={36} h={38} />
-      {/* The door is open and the hall light is on. */}
-      <rect x="288" y="96" width="48" height="84" rx="2" fill={C.brand} />
-      <path d="M288 96l-17 8v74l17 2Z" fill={C.roof} />
-      <circle cx="275" cy="146" r="2.5" fill="#fff" />
-      <circle cx="318" cy="124" r="9" fill="#fff" />
-      <path d="M302 180v-24c0-24 32-24 32 0v24Z" fill="#fff" />
-      {/* The cleaner, caddy in hand. */}
-      <circle cx="224" cy="104" r="11" fill={C.soft} />
-      <path d="M213 101c0-15 22-15 22 0 4 0 5 3 3 5h-26c-2-2-2-5 1-5Z" fill={C.brand} />
-      <path d="M206 150c0-36 36-36 36 0v6h-36Z" fill={C.roof} />
-      <path d="M210 154h12l-1 27h-9ZM226 154h12l-2 27h-9Z" fill={C.plum} />
-      <path d="M216 126h16v28h-16Z" fill="#fff" />
-      <g className="town-wave">
-        <path d="M238 130 254 112" stroke={C.roof} strokeWidth="8" strokeLinecap="round" />
-        <circle cx="256" cy="109" r="4.5" fill={C.soft} />
-      </g>
-      <path d="M210 130 198 150" stroke={C.roof} strokeWidth="8" strokeLinecap="round" />
-      <path d="M186 158c0-12 22-12 22 0" fill="none" stroke={C.deep} strokeWidth="3" />
-      <rect x="180" y="158" width="34" height="19" rx="3" fill={C.brand} />
-      <path d="M186 158v-9h6v9M201 158v-7h7v7" fill="#fff" stroke={C.soft} strokeWidth="1.5" />
-      <path d="M4 182h432" stroke={C.soft} strokeWidth="6" strokeLinecap="round" />
-      <Spark x={222} y={42} s={18} fill={C.mid} />
-      <Spark x={250} y={22} s={11} fill={C.roof} />
-    </Scene>
-  );
-}
-
 /** Book a call: two people, two mugs and a week to look at. */
 export function TableTalkArt({ className }: { className?: string }) {
   return (
