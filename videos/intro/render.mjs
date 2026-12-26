@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Renders a film. Frames are pure functions of time, so workers draw short segments in parallel.
- *   node render.mjs <out.mp4> [--film ../vsl] [--scale 1|2] [--jobs 4] [--from s --to s] [--draft] [--reel] [--crf 16] [--resume <folder>]
+ *   node render.mjs <out.mp4> [--film ../vsl] [--scale 1|2] [--jobs 4] [--from s --to s] [--draft] [--reel] [--size 1080x1350] [--crf 16] [--resume <folder>]
  * --film is the folder of the film, from here: its page may set window.DURATION and window.FAST. The default is this one.
  * --resume takes the film-* folder a stopped render left in the temp folder and draws only what is missing (same options, unchanged film).
  * Fast passages are drawn at SUB samples a frame over a half-frame shutter and averaged: real motion blur.
@@ -11,8 +11,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"; import { tmpdir } 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i < 0 ? d : Number(process.argv[i + 1]); };
 const out = process.argv[2], scale = arg("scale", 1), jobs = arg("jobs", 4), FPS = 60, draft = process.argv.includes("--draft"), reel = process.argv.includes("--reel");
+const [wide, high] = process.argv.includes("--size") ? process.argv[process.argv.indexOf("--size") + 1].split("x").map(Number) : [1920, 1080];
 const film = process.argv.includes("--film") ? process.argv[process.argv.indexOf("--film") + 1] + "/" : "", here = (f) => fileURLToPath(new URL(film + f, import.meta.url)), url = "file://" + here("index.html") + (reel ? "?format=reel" : "");
-const launch = () => chromium.launch({ executablePath: process.env.CHROMIUM, args: ["--allow-file-access-from-files", "--font-render-hinting=none", "--disable-lcd-text", "--force-color-profile=srgb", `--force-device-scale-factor=${scale}`] }); // raw captures follow this flag, not deviceScaleFactor alone
+const launch = () => chromium.launch({ executablePath: process.env.CHROMIUM, args: ["--allow-file-access-from-files", "--font-render-hinting=none", "--disable-lcd-text", "--force-color-profile=srgb", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", `--force-device-scale-factor=${scale}`] }); // raw captures follow this flag, not deviceScaleFactor alone
 const about = await launch().then(async (b) => { const p = await b.newPage(); await p.goto(url); const a = await p.evaluate(() => ({ d: window.DURATION, fast: window.FAST })); await b.close(); return a; });
 const F0 = Math.round(arg("from", 0) * FPS), F1 = Math.round(arg("to", about.d) * FPS), SUB = draft ? 1 : 4;
 // Seconds where something crosses the frame quickly.
@@ -28,7 +29,7 @@ const queue = [...left].sort((a, b) => (b.e - b.f) * b.s - (a.e - a.f) * a.s);
 const ff = (args, input) => new Promise((ok, no) => { const p = spawn("ffmpeg", ["-y", "-v", "error", ...args], { stdio: [input ? "pipe" : "ignore", "inherit", "inherit"] }); p.on("close", (c) => (c ? no(new Error("ffmpeg " + c)) : ok())); if (input) input(p.stdin); });
 async function worker() {
   const b = await launch();
-  const p = await b.newPage({ viewport: reel ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 }, deviceScaleFactor: scale }); p.on("pageerror", (e) => { throw e; });
+  const p = await b.newPage({ viewport: reel ? { width: 1080, height: 1920 } : { width: wide, height: high }, deviceScaleFactor: scale }); p.on("pageerror", (e) => { throw e; });
   await p.goto(url); await p.evaluate(() => window.ready); const cdp = await p.context().newCDPSession(p);
   for (let g; (g = queue.shift()); ) {
     let pipe; // Screenshots are full-range BT.601 JPEGs; the film is limited-range BT.709. Say so once, here, or whites turn grey.
