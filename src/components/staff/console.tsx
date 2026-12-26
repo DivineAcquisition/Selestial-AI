@@ -857,6 +857,7 @@ function CompanyActions({ company }: { company: PickedCompany }) {
         </p>
       </div>
       <WorkflowsSwitch companyId={company.id} />
+      <AssistantsSwitch companyId={company.id} />
       <ObjectivesSwitch companyId={company.id} />
       <InternalCompanySwitch companyId={company.id} />
       <p className="mt-5 border-t border-border pt-4 text-sm text-muted-foreground">
@@ -920,6 +921,61 @@ function InternalCompanySwitch({ companyId }: { companyId: Id<"companies"> }) {
           <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
             Admins only, with a note; every change is kept. Marked internal, this company&rsquo;s agent work that has no price in production (billing not connected, or no published rate) runs as test work: uncharged, paid by Selestial, and not raised as an unmetered-work alert. Unreleased agents stay unreleased, and a company with billing and a price is charged as usual.
           </p>
+          {done ? <p role="status" className="text-sm text-success-foreground">{done}</p> : null}
+          <FormError message={error} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Outside assistants (MCP) for one company: the release switch, off until staff invite the company, and whether anything
+ * is getting through. Counts and times only: never a token, a question or an answer. Admin only, with a reason, recorded.
+ */
+function AssistantsSwitch({ companyId }: { companyId: Id<"companies"> }) {
+  const status = useQuery(api.mcpStaff.status, { companyId });
+  const now = useNow();
+  const setOpen = useMutation(api.mcpStaff.setOpen);
+  const { busy, error, run } = useRun();
+  const [note, setNote] = useState("");
+  const [done, setDone] = useState<string | null>(null);
+  const change = (open: boolean) =>
+    void run(async () => {
+      await setOpen({ companyId, open, note: note.trim() });
+      setNote("");
+      setDone(open ? "Assistants opened. The Owner can give one access in Settings › Assistants." : "Assistants closed. Every assistant is refused from its next question.");
+    });
+  return (
+    <section aria-label="Assistants">
+      <h3 className="mt-6 mb-3 border-t border-border pt-5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Assistants (MCP)</h3>
+      {status === undefined ? (
+        <Skeleton className="h-16" />
+      ) : (
+        <div className="grid gap-3">
+          <p className="flex flex-wrap items-center gap-2 text-sm text-strong">
+            <Badge variant={status.open ? "success" : "outline"} size="sm">
+              {status.open ? "Open" : "Closed"}
+            </Badge>
+            <span className="text-muted-foreground">
+              {status.changedAt ? `${status.open ? "Opened" : "Closed"} ${ago(status.changedAt, now)}${status.by ? ` by ${status.by}` : ""}${status.note ? `: “${status.note}”` : ""}.` : "Never opened."}
+            </span>
+          </p>
+          {!status.serverOn ? <p className="text-sm text-strong">The endpoint is off for everyone (MCP_SERVER on the backend).</p> : null}
+          {status.open && status.blocked ? <p className="text-sm text-strong">Refused at the moment: {status.blocked === "You stopped assistant access" ? "the Owner stopped it" : status.blocked.toLowerCase()}.</p> : null}
+          <p className="text-sm text-muted-foreground">
+            {status.activeAccess} with access · last answered {status.lastSuccessAt ? ago(status.lastSuccessAt, now) : "never"} · in 7 days: {status.week.allowed}
+            {status.week.more ? "+" : ""} allowed
+            {status.week.refusals.length ? `, refused: ${status.week.refusals.map((row) => `${row.words.toLowerCase()} (${row.count})`).join(", ")}` : ", none refused"}
+          </p>
+          <div className="flex flex-wrap items-end gap-2">
+            <Field label="Why" className="min-w-56 flex-1">
+              <TextInput value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder={status.open ? "What went wrong, or why the pilot ended" : "The pilot this is for"} />
+            </Field>
+            <Button size="sm" variant={status.open ? "destructive-outline" : "outline"} loading={busy} disabled={!note.trim()} onClick={() => change(!status.open)}>
+              {status.open ? "Close assistants" : "Open assistants"}
+            </Button>
+          </div>
           {done ? <p role="status" className="text-sm text-success-foreground">{done}</p> : null}
           <FormError message={error} />
         </div>

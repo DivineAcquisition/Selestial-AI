@@ -48,6 +48,10 @@ const SCREENS = [
   ["recruiter-interviews", "/app/agents/recruiter/interviews", "recruiter-interviews"],
   ["settings-notifications", "/app/settings/notifications", "settings-notifications"],
   ["settings-activity", "/app/settings/activity", "settings-activity"],
+  ["settings-assistants", "/app/settings/assistants", "settings-assistants"],
+  ["settings-assistants-new", "/app/settings/assistants", "settings-assistants", "variant=new"],
+  ["settings-assistants-closed", "/app/settings/assistants", "settings-assistants", "variant=closed"],
+  ["settings-assistants-stopped", "/app/settings/assistants", "settings-assistants", "variant=stopped"],
   // Quality and Care from the test backend's own answers (tests/fixtures/qualityScreens.json, careScreens.json).
   ["quality-reviews", "/app/agents/quality/reviews", "quality-reviews"],
   ["quality-cases", "/app/agents/quality/cases", "quality-cases"],

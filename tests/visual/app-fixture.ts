@@ -515,6 +515,28 @@ export const answers: Record<string, unknown> = {
   "chat:usage": { month: "2026-12", plan: "full", answers: 12, cap: 500, tokens: 48_000, resetsAt: Date.UTC(2027, 0, 1) },
   "knowledgeBase:workspace": { started: true, collections: [], archivedCollections: [], approved: 14, total: 16, needsReview: 2, blocking: 0, canApprove: true, canManageSources: true, role: "owner", readers: [], kinds: [], accessLevels: [] },
   "integrations:overview": integrationsOverview,
+  // Settings › Assistants: made-up access and activity.
+  "mcpAccess:overview": {
+    address: "https://app.selestial.io/api/mcp",
+    blocked: null,
+    stoppedAt: null,
+    choices: [
+      { scope: "objectives:read", words: "See your objectives and how each is going", writes: false },
+      { scope: "capacity:read", words: "See open and booked cleaner time for the next two weeks", writes: false },
+      { scope: "objectives:draft", words: "Save a draft objective for you to review. It can't start one", writes: true },
+    ],
+    access: [
+      { id: "mcp1", name: "Claude Code on my laptop", person: "Avery Lane", scopes: [{ scope: "objectives:read", words: "See your objectives and how each is going" }, { scope: "capacity:read", words: "See open and booked cleaner time for the next two weeks" }], state: "active", createdAt: NOW - 200 * HOUR, expiresAt: NOW + 500 * HOUR, revokedAt: null, lastUsedAt: NOW - 2 * HOUR },
+      { id: "mcp2", name: "Planning helper", person: "Avery Lane", scopes: [{ scope: "objectives:read", words: "See your objectives and how each is going" }, { scope: "objectives:draft", words: "Save a draft objective for you to review. It can't start one" }], state: "active", createdAt: NOW - 650 * HOUR, expiresAt: NOW + 40 * HOUR, revokedAt: null, lastUsedAt: null },
+      { id: "mcp3", name: "Old laptop", person: "Avery Lane", scopes: [{ scope: "objectives:read", words: "See your objectives and how each is going" }], state: "revoked", createdAt: NOW - 900 * HOUR, expiresAt: NOW + 100 * HOUR, revokedAt: NOW - 100 * HOUR, lastUsedAt: null },
+    ],
+    activity: [
+      { id: "call1", at: NOW - 2 * HOUR, name: "Claude Code on my laptop", operation: "objective_progress", allowed: true, why: null },
+      { id: "call2", at: NOW - 2.1 * HOUR, name: "Claude Code on my laptop", operation: "draft_objective", allowed: false, why: "Not part of this token's access" },
+      { id: "call3", at: NOW - 90 * HOUR, name: "Old laptop", operation: "connect", allowed: false, why: "Access was revoked" },
+    ],
+    logDays: 30,
+  },
   "overview:team": { departments },
   "agentChat:agents": departments.flatMap((department) => department.agents).map((agent) => ({ agent: agent.agent, name: agent.name, responsibility: RESPONSIBILITY[agent.agent], available: true, activity: agent.state === "needs_you" ? "waiting" : "idle", why: null, unread: agent.agent === "sales", feedId: null, feedPreview: null })),
   "agentReadiness:forAgent": null,

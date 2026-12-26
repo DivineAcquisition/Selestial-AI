@@ -666,6 +666,7 @@ export const COMPANY_TOMBSTONE_CLEARS = [
   "setupKey",
   "createdBy",
   "messagingPause",
+  "assistants",
   "foundingProfile",
   "payTiers",
   "aiFeatures",

@@ -56,6 +56,7 @@ const SECRET = "mcp-test-form-secret-0123456789";
 beforeEach(() => {
   vi.stubGlobal("fetch", loopbackFetch);
   process.env.PUBLIC_FORM_SECRET = SECRET;
+  process.env.MCP_SERVER = "on";
 });
 
 const servers: Server[] = [];
@@ -67,7 +68,15 @@ afterEach(async () => {
   }
   delete process.env.MCP_RESOURCE_URL;
   delete process.env.PUBLIC_FORM_SECRET;
+  delete process.env.MCP_SERVER;
 });
+
+/** A company Selestial has opened to assistants, on a plan (convex/lib/mcp/access.ts). */
+async function openCompany(t: T, subject: string, name: string) {
+  const made = await company(t, subject, name);
+  await t.run((ctx) => ctx.db.patch(made.companyId, { plan: "operate", assistants: { open: true } }));
+  return made;
+}
 
 /** A real HTTP server that turns each request into a web Request for `serve`. */
 async function listen(serve: (request: Request) => Promise<Response>): Promise<string> {
@@ -95,7 +104,7 @@ function testBackend(t: T, audience: string): Backend {
     serviceCapacity: (token, days) => t.mutation(api.mcpAccess.serviceCapacity, { token, audience, days, secret }),
     draftObjective: async (token, input) => {
       const r = await t.mutation(api.mcpAccess.draftObjective, { token, audience, request: input.request as never, requestKey: input.requestKey, secret });
-      return r.ok ? { ok: true as const, objectiveId: String(r.objectiveId), reviewPath: r.reviewPath, started: false as const, duplicate: r.duplicate } : { ok: false as const, status: r.status, why: r.why };
+      return r.ok ? { ok: true as const, objectiveId: String(r.objectiveId), reviewPath: r.reviewPath, started: false as const, duplicate: r.duplicate } : r;
     },
   };
 }
@@ -112,12 +121,12 @@ describe("MCP inbound: an assistant using Selestial", () => {
   it("reads its own objectives, drafts one it can't start, sees no other company, and loses access when revoked", async () => {
     const t = start();
     let base = "";
-    const url = await listen((request) => handle(request, testBackend(t, `${base}/api/mcp`), `${base}/api/mcp`));
+    const url = await listen((request) => handle(request, testBackend(t, `${base}/api/mcp`)));
     base = url;
     const resource = `${url}/api/mcp`;
     process.env.MCP_RESOURCE_URL = resource;
-    const a = await company(t, "owner-mcp-a", "Alpha Cleaning");
-    const b = await company(t, "owner-mcp-b", "Bravo Cleaning");
+    const a = await openCompany(t, "owner-mcp-a", "Alpha Cleaning");
+    const b = await openCompany(t, "owner-mcp-b", "Bravo Cleaning");
     const { token } = await a.as.mutation(api.mcpAccess.createToken, { companyId: a.companyId, name: "Test assistant", scopes: ["objectives:read", "capacity:read", "objectives:draft"], days: 7 });
     // Only the web server, holding the form secret, reaches the backend: a valid token with the wrong secret gets nothing.
     await expect(t.mutation(api.mcpAccess.check, { token, audience: resource, secret: "not-the-secret" })).rejects.toThrow();
@@ -148,15 +157,16 @@ describe("MCP inbound: an assistant using Selestial", () => {
     await a.as.mutation(api.mcpAccess.revokeToken, { companyId: a.companyId, tokenId });
     const after = await fetch(resource, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }) });
     expect(after.status).toBe(401);
-    expect(after.headers.get("www-authenticate")).toMatch(/resource_metadata=/);
+    // It names no sign-in address until one is served: a client that went looking would find nothing there.
+    expect(after.headers.get("www-authenticate")).toBe('Bearer realm="Selestial", error="invalid_token"');
   }, 30_000);
 
   it("refuses a token for another audience, a v1-style key, no token, and a scope it wasn't given", async () => {
     const t = start();
     let base = "";
-    const url = await listen((request) => handle(request, testBackend(t, `${base}/api/mcp`), `${base}/api/mcp`));
+    const url = await listen((request) => handle(request, testBackend(t, `${base}/api/mcp`)));
     base = url;
-    const a = await company(t, "owner-mcp-c", "Charlie Cleaning");
+    const a = await openCompany(t, "owner-mcp-c", "Charlie Cleaning");
     process.env.MCP_RESOURCE_URL = "https://elsewhere.example/api/mcp";
     const { token: foreign } = await a.as.mutation(api.mcpAccess.createToken, { companyId: a.companyId, name: "Other server", scopes: ["objectives:read"], days: 7 });
     process.env.MCP_RESOURCE_URL = `${url}/api/mcp`;
@@ -168,9 +178,35 @@ describe("MCP inbound: an assistant using Selestial", () => {
     const client = await clientFor(`${url}/api/mcp`, readOnly);
     const refused = await client.callTool({ name: "draft_objective", arguments: { request: { kind: "dispatch.coverage", target: 95 }, requestKey: "x" } });
     expect(refused.isError).toBe(true);
-    expect(textOf(refused)).toMatch(/doesn't allow objectives:draft/);
+    expect(textOf(refused)).toMatch(/wasn't given that access/);
     expect(await t.run((ctx) => ctx.db.query("objectives").collect())).toHaveLength(0);
     await client.close();
+  }, 30_000);
+});
+
+describe("MCP refusals over HTTP", () => {
+  it("answers 429 with how long to wait, and 403 when the company is stopped, before any protocol work", async () => {
+    const t = start();
+    let base = "";
+    const url = await listen((request) => handle(request, testBackend(t, `${base}/api/mcp`)));
+    base = url;
+    process.env.MCP_RESOURCE_URL = `${url}/api/mcp`;
+    const a = await openCompany(t, "owner-mcp-d", "Delta Cleaning");
+    const { token, tokenId } = await a.as.mutation(api.mcpAccess.createToken, { companyId: a.companyId, name: "Busy", scopes: ["objectives:read"], days: 7 });
+    const list = () => fetch(`${url}/api/mcp`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }) });
+    expect((await list()).status).toBe(200);
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("rateLimits").withIndex("by_key", (q) => q.eq("key", `mcp:token:${tokenId}`)).unique();
+      await ctx.db.patch(row!._id, { count: 60 });
+    });
+    const limited = await list();
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(limited.headers.get("cache-control")).toBe("no-store");
+    await a.as.mutation(api.mcpAccess.setStopped, { companyId: a.companyId, stopped: true });
+    const stopped = await list();
+    expect(stopped.status).toBe(403);
+    expect(await stopped.json()).toMatchObject({ error: "access_denied", error_description: expect.stringMatching(/Owner has stopped/) });
   }, 30_000);
 });
 

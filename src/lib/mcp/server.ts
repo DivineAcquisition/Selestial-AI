@@ -12,7 +12,8 @@ import { z } from "zod";
 
 export const SERVER_INFO = { name: "selestial", version: "1.0.0" } as const;
 
-type Refused = { ok: false; status: 401 | 403; why: string };
+/** `retryAfterSeconds` comes with a 429: how long until the limit opens again. */
+type Refused = { ok: false; status: 401 | 403 | 429; why: string; retryAfterSeconds?: number };
 export type Backend = {
   check(token: string): Promise<{ ok: true; scopes: string[] } | Refused>;
   objectiveProgress(token: string): Promise<{ ok: true; objectives: unknown[]; asOf: number } | Refused>;
@@ -67,20 +68,31 @@ export function bearerOf(request: Request): string | null {
   return match ? match[1] : null;
 }
 
-/** 401 with where to find the protected resource's metadata (RFC 9728), as the MCP authorization spec asks. */
-export function unauthorized(resource: string, why: string, status: 401 | 403 = 401): Response {
-  return new Response(JSON.stringify({ error: status === 401 ? "invalid_token" : "insufficient_scope", error_description: why }), {
-    status,
-    headers: { "content-type": "application/json", "www-authenticate": `Bearer resource_metadata="${resource.replace(/\/api\/mcp$/, "")}/.well-known/oauth-protected-resource", error="${status === 401 ? "invalid_token" : "insufficient_scope"}"` },
+const ERROR_CODE = { 401: "invalid_token", 403: "access_denied", 429: "rate_limited" } as const;
+
+/**
+ * A refused request. A 401 asks for a bearer token and nothing more: Selestial has no OAuth sign-in for assistants yet,
+ * so it names no metadata address (RFC 9728) until one is really served (docs/mcp/ledger.md, phase 3).
+ */
+export function refusedResponse(refused: { status: 401 | 403 | 429; why: string; retryAfterSeconds?: number }): Response {
+  const code = ERROR_CODE[refused.status];
+  return new Response(JSON.stringify({ error: code, error_description: refused.why }), {
+    status: refused.status,
+    headers: {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+      ...(refused.status === 401 ? { "www-authenticate": `Bearer realm="Selestial", error="${code}"` } : {}),
+      ...(refused.retryAfterSeconds !== undefined ? { "retry-after": String(refused.retryAfterSeconds) } : {}),
+    },
   });
 }
 
 /** One request, start to finish: token checked first, then the protocol, stateless. */
-export async function handle(request: Request, backend: Backend, resource: string): Promise<Response> {
+export async function handle(request: Request, backend: Backend): Promise<Response> {
   const token = bearerOf(request);
-  if (!token) return unauthorized(resource, "A bearer token is required.");
+  if (!token) return refusedResponse({ status: 401, why: "A bearer token is required." });
   const checked = await backend.check(token);
-  if (!checked.ok) return unauthorized(resource, checked.why, checked.status);
+  if (!checked.ok) return refusedResponse(checked);
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   const server = createServer(backend, token);
   await server.connect(transport);

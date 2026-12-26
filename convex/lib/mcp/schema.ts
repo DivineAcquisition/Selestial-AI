@@ -35,9 +35,14 @@ export const mcpTables = {
     companyId: v.id("companies"),
     tokenId: v.id("mcpTokens"),
     operation: v.string(),
+    /** Why a refused call was refused: a code from lib/mcp/access.ts REFUSALS. Absent on calls that were allowed. */
+    reason: v.optional(v.string()),
     status: v.union(v.literal("ok"), v.literal("refused"), v.literal("error")),
     /** A reference to follow in logs; never a request or response body. */
     trace: v.string(),
     at: v.number(),
-  }).index("by_company_at", ["companyId", "at"]),
+  })
+    .index("by_company_at", ["companyId", "at"])
+    // For the daily cleanup (convex/mcpAccess.ts purge).
+    .index("by_at", ["at"]),
 };
