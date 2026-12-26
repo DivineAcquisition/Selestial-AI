@@ -12,6 +12,8 @@ const truthy = (value: TermValue | undefined) => isAnswered(value) && value !== 
 
 /** True when a clause applies given what has been answered. A gate that is not answered yet leaves the clause out. */
 export function clauseApplies(clause: Clause, terms: Terms): boolean {
+  // Another clause says this instead, once its own term has an answer. Unanswered, this one stands.
+  if (clause.replacedBy !== undefined && truthy(terms[clause.replacedBy])) return false;
   if (clause.when !== undefined) return truthy(terms[clause.when]);
   if (clause.unless !== undefined) return isAnswered(terms[clause.unless]) && !truthy(terms[clause.unless]);
   return true;
@@ -86,7 +88,7 @@ export function relevantVariables(type: DocType, terms: Terms, kit: Kit = kitFor
 }
 
 /** Variables never required to be answered: an empty answer means "does not apply". */
-const GATES = new Set(["depositCents", "lateFeePercent", "rateChangeNoticeDays", "monthlyTotalCents", "sensitiveSurfaces", "customerPrepares", "purchaseOrderRequired", "autoRenew"]);
+const GATES = new Set(["depositCents", "lateFeePercent", "rateChangeNoticeDays", "monthlyTotalCents", "fixedMonthlyFee", "sensitiveSurfaces", "customerPrepares", "purchaseOrderRequired", "autoRenew"]);
 
 export function missingRequired(type: DocType, terms: Terms, kit?: Kit): string[] {
   return relevantVariables(type, terms, kit).filter((key) => !GATES.has(key) && !isAnswered(terms[key]));

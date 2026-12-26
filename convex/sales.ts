@@ -252,7 +252,7 @@ export const draft = companyQuery({
       canOverrideCoverage: isManager(ctx.role),
       hours: businessSettingsOf(ctx.company).hours,
       /** What the plan adds for commercial and office sites. The server decides each write again. */
-      commercial: { scope: (await commercialVerdict(ctx, ctx.company, "commercial_contracts")).ok, bids: isManager(ctx.role) },
+      commercial: { scope: (await commercialVerdict(ctx, ctx.company, "commercial_contracts")).ok, fixedFee: (await commercialVerdict(ctx, ctx.company, "commercial_billing")).ok, bids: isManager(ctx.role) },
     };
   },
 });
@@ -262,6 +262,10 @@ export const draft = companyQuery({
  * and frequency stay on every full plan, and a schedule already on the draft is kept after a move to a smaller plan.
  */
 async function refuseNewScope(ctx: MutationCtx, company: Doc<"companies">, before: DraftBody, after: DraftBody) {
+  if (after.proposal?.terms.invoiceFrequency === "fixed_monthly" && before.proposal?.terms.invoiceFrequency !== "fixed_monthly") {
+    const fixed = await commercialVerdict(ctx, company, "commercial_billing");
+    if (!fixed.ok) throw userError(fixed.words, "plan");
+  }
   const rows = (body: DraftBody) => (body.proposal?.sites ?? []).flatMap((site) => (site.matrix ?? []).filter(isStructured).map((row) => canonical(row)));
   const had = new Set(rows(before));
   if (rows(after).every((row) => had.has(row))) return;

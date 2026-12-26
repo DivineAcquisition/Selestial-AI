@@ -213,7 +213,7 @@ export async function createAgreement(ctx: Ctx, input: NewAgreement): Promise<Id
     sources: known.sources,
     parties: known.parties,
     governingState: typeof terms.governingState === "string" ? terms.governingState : known.state,
-    kit: { clauses: kit.clauses.map((c) => ({ key: c.key, version: c.version, title: c.title, body: c.body, flags: c.flags ? [...c.flags] : undefined, when: c.when, unless: c.unless })), extra: kit.extra?.map((e) => ({ key: e.key, label: e.label, type: e.type, group: e.group, ask: e.ask, choices: e.choices ? [...e.choices] : undefined })) },
+    kit: { clauses: kit.clauses.map((c) => ({ key: c.key, version: c.version, title: c.title, body: c.body, flags: c.flags ? [...c.flags] : undefined, when: c.when, unless: c.unless, replacedBy: c.replacedBy })), extra: kit.extra?.map((e) => ({ key: e.key, label: e.label, type: e.type, group: e.group, ask: e.ask, choices: e.choices ? [...e.choices] : undefined })) },
     sourceTemplate: input.sourceTemplate ?? { kind: "catalog", key: type.key },
     conversationId: input.conversationId,
     origin: input.origin,

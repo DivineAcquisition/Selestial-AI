@@ -88,6 +88,11 @@ export function ClientsScreen() {
               Buildings
             </Link>
           ) : null}
+          {(overview?.counts.commercial ?? 0) + (overview?.counts.office ?? 0) > 0 ? (
+            <Link href={`${CLIENTS_PATH}/contracts`} className={buttonVariants({ variant: "outline" })}>
+              Contracts
+            </Link>
+          ) : null}
           <ActionMenu
             label="Create a booking or proposal"
             className="h-control-md rounded-lg border border-control bg-card px-3.5 text-sm font-medium text-strong hover:bg-overlay/[0.03]"

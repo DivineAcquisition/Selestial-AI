@@ -18,6 +18,8 @@ export type Clause = {
   when?: string;
   /** Included only when this variable is answered and is false. */
   unless?: string;
+  /** Left out once this variable has an answer, because another clause says it then. Unlike `unless`, no answer keeps it. */
+  replacedBy?: string;
 };
 
 const c = (key: string, title: string, body: string, extra: Partial<Clause> = {}): Clause => ({ key, version: 1, title, body, ...extra });
@@ -29,7 +31,8 @@ export const CLAUSES: readonly Clause[] = [
   c("exclusions_standards", "Exclusions and standard", "Not included: {{exclusions}}. A visit is complete when it meets this standard: {{serviceStandard}}."),
   c("sensitive_surfaces", "Sensitive surfaces", "The Customer will tell the Company about surfaces or items needing special care: {{sensitiveSurfaces}}. The Company will use reasonable care with them.", { when: "sensitiveSurfaces" }),
   c("schedule_frequency", "Schedule", "Service is {{frequency}}, during {{serviceWindow}}. A visit is expected to take about {{visitDurationHours}} hours."),
-  c("pricing_payment", "Price and payment", "The price is {{pricePerVisitCents}} per visit. Invoices are due {{paymentDueDays}} days after they are issued. Payment is made by {{paymentMethod}}. No card or bank account number is written in or stored with this agreement."),
+  c("pricing_payment", "Price and payment", "The price is {{pricePerVisitCents}} per visit. Invoices are due {{paymentDueDays}} days after they are issued. Payment is made by {{paymentMethod}}. No card or bank account number is written in or stored with this agreement.", { replacedBy: "fixedMonthlyFee" }),
+  c("fixed_fee_payment", "Price and payment", "The price is {{fixedMonthlyFee}}. Invoices are due {{paymentDueDays}} days after they are issued. Payment is made by {{paymentMethod}}. No card or bank account number is written in or stored with this agreement.", { when: "fixedMonthlyFee" }),
   c("monthly_billing", "Monthly billing", "The Company will bill {{monthlyTotalCents}} per month.", { when: "monthlyTotalCents" }),
   c("deposit", "Deposit", "A deposit of {{depositCents}} is due before the first visit.", { when: "depositCents", flags: ["deposit"] }),
   c("late_fee", "Late payment", "Overdue balances may carry a late fee of {{lateFeePercent}}% per month, where the law allows.", { when: "lateFeePercent" }),

@@ -64,6 +64,7 @@ export const clauseValidator = v.object({
   flags: v.optional(v.array(v.string())),
   when: v.optional(v.string()),
   unless: v.optional(v.string()),
+  replacedBy: v.optional(v.string()),
 });
 
 export const customVarValidator = v.object({

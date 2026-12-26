@@ -171,6 +171,11 @@ const SCREENS = [
   ["commercial-launch", "/app/agents/sales/book/visual", "commercial-launch"],
   ["commercial-client", "/c/proposal/visual", "commercial-client"],
   ["commercial-contract", "/app/agents/sales/setups/visual", "commercial-contract"],
+  // A contract with a fixed fee (tests/fixtures/contractScreens.json).
+  ["commercial-money", "/app/agents/sales/setups/visual", "commercial-money"],
+  ["commercial-report", "/app/agents/sales/setups/visual", "commercial-money", "act=client-report"],
+  ["commercial-contracts", "/app/clients/contracts", "commercial-contracts"],
+  ["commercial-inspect", "/app/clients/visual/properties/visual", "commercial-building", "act=inspect"],
   // Buildings (tests/fixtures/facilityScreens.json).
   ["commercial-buildings", "/app/clients/buildings", "commercial-buildings"],
   ["commercial-building", "/app/clients/visual/properties/visual", "commercial-building"],
@@ -228,6 +233,16 @@ const MEASURE = {
 
 /** What a person does before the picture is taken (`act=` on a screen). */
 const ACTS = {
+  "client-report": async (page) => {
+    await page.getByRole("button", { name: "Prepare a report" }).click();
+    await page.getByText("Service report for April 2027").waitFor();
+  },
+  inspect: async (page) => {
+    await page.getByRole("button", { name: /^(Inspect the visit|Continue)/ }).first().click();
+    await page.getByRole("button", { name: "Issue" }).nth(1).click();
+    await page.getByText("Who puts the issue right").waitFor();
+    await page.waitForTimeout(400);
+  },
   "building-cover": async (page) => {
     await page.getByRole("button", { name: "Find someone" }).first().click();
     await page.getByRole("list", { name: "Who could cover" }).waitFor();

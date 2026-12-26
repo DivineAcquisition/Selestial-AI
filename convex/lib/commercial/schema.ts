@@ -6,6 +6,11 @@
  *  - serviceContracts: one per accepted proposal's setup. It links the terms (proposal version and agreement) to the
  *    sites and their recurring plans. The signed agreement remains the authority for the terms.
  *  - contractVersions: each site's scope from a date. An amendment is a new version; visits before it keep theirs.
+ *  - contractFees and feePeriods: a fixed monthly fee, its versions, and the one invoice each month of it has.
+ *  - contractRenewals: when a contract's term ends, the internal reminders, and what a person decided.
+ *  - siteMonths: what the Owner said about one site's costs in one month.
+ *  - siteInspections: a person's look at the work due on one visit, task by task.
+ *  - clientReports: a month's report to the client, exactly as it was sent.
  *  - facilities: what running a building needs beyond its property record: who works there, who is told, what the site asks
  *    for. The address, access instructions, contacts, visits and quality stay on their own records.
  *  - facilityAlerts: that people were told a shift was short, once for each time it became short.
@@ -189,6 +194,111 @@ export const commercialTables = {
     .index("by_company_assessment", ["companyId", "assessmentId", "createdAt"])
     .index("by_recording", ["recording"])
     .index("by_status", ["status", "updatedAt"]),
+
+  /** Each version is what the client agreed to pay from a month. A version is never edited, except to divide an undivided price. */
+  contractFees: defineTable({
+    companyId: v.id("companies"),
+    contractId: v.id("serviceContracts"),
+    version: v.number(),
+    cents: v.number(),
+    timing: v.union(v.literal("start"), v.literal("end")),
+    partMonth: v.union(v.literal("days"), v.literal("full")),
+    /** Each site's part. Absent: one price nobody has divided, so no site's margin is worked out from it. */
+    split: v.optional(v.array(v.object({ siteKey: v.string(), cents: v.number() }))),
+    /** The first month (YYYY-MM) it applies to. */
+    from: v.string(),
+    /** The accepted proposal, or how the client agreed to a later fee, as the Owner recorded it. */
+    agreed: v.string(),
+    by: v.optional(v.id("members")),
+    createdAt: v.number(),
+  }).index("by_contract", ["contractId", "version"])
+    .index("by_company_contract", ["companyId", "contractId"]),
+
+  /** One row for each contract, month and purpose, so a month's fee is billed once whatever runs again. */
+  feePeriods: defineTable({
+    companyId: v.id("companies"),
+    contractId: v.id("serviceContracts"),
+    period: v.string(),
+    purpose: v.literal("monthly_fee"),
+    feeVersion: v.number(),
+    invoiceId: v.id("invoices"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_period", ["contractId", "period", "purpose"])
+    .index("by_company_contract", ["companyId", "contractId"])
+    .index("by_invoice", ["invoiceId"]),
+
+  contractRenewals: defineTable({
+    companyId: v.id("companies"),
+    contractId: v.id("serviceContracts"),
+    /** The signed agreement whose date this is, when that is where it came from. */
+    agreementId: v.optional(v.id("agreements")),
+    endsOn: v.string(),
+    reminderDays: v.array(v.number()),
+    /** Reminders already given for this end date. */
+    given: v.array(v.object({ days: v.number(), at: v.number() })),
+    ownerId: v.optional(v.id("members")),
+    note: v.optional(v.string()),
+    /** What a person decided. Recording it changes no price, date, visit or agreement. */
+    decision: v.optional(v.object({ kind: v.union(v.literal("renew"), v.literal("change"), v.literal("end")), note: v.optional(v.string()), by: v.id("members"), at: v.number() })),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_contract", ["contractId", "endsOn"])
+    .index("by_company_end", ["companyId", "endsOn"])
+    .index("by_agreement", ["agreementId"]),
+
+  siteMonths: defineTable({
+    companyId: v.id("companies"),
+    contractId: v.id("serviceContracts"),
+    siteKey: v.string(),
+    month: v.string(),
+    /** The recorded expenses are all there were. Without it, a month with none recorded is unknown, not $0. */
+    costsComplete: v.object({ by: v.id("members"), at: v.number() }),
+  }).index("by_site_month", ["contractId", "siteKey", "month"])
+    .index("by_company_contract", ["companyId", "contractId"]),
+
+  siteInspections: defineTable({
+    companyId: v.id("companies"),
+    propertyId: v.id("properties"),
+    /** The visit it looks at. One inspection for each visit. */
+    jobId: v.id("jobs"),
+    status: v.union(v.literal("draft"), v.literal("complete")),
+    revision: v.number(),
+    /** The visit's own checklist: only the work that was due then. `label` is kept as it was. */
+    items: v.array(
+      v.object({
+        itemId: v.id("checklistItems"),
+        scopeTaskId: v.optional(v.string()),
+        label: v.string(),
+        section: v.optional(v.string()),
+        outcome: v.optional(v.union(v.literal("pass"), v.literal("issue"), v.literal("unavailable"), v.literal("not_applicable"))),
+        note: v.optional(v.string()),
+      }),
+    ),
+    note: v.optional(v.string()),
+    /** Who puts the issues right, and by when. */
+    corrective: v.optional(v.object({ ownerId: v.id("members"), dueAt: v.number() })),
+    caseId: v.optional(v.id("qualityCases")),
+    by: v.id("members"),
+    completedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_company_job", ["companyId", "jobId"])
+    .index("by_company_property", ["companyId", "propertyId", "createdAt"]),
+
+  clientReports: defineTable({
+    companyId: v.id("companies"),
+    contractId: v.id("serviceContracts"),
+    month: v.string(),
+    /** The person's own words at the top, for the client. */
+    note: v.optional(v.string()),
+    revision: v.number(),
+    /** Every time it was sent: to whom, by whom, and the exact words. */
+    sent: v.array(v.object({ to: v.string(), name: v.string(), subject: v.string(), body: v.string(), messageId: v.id("messages"), by: v.id("members"), at: v.number() })),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_contract_month", ["contractId", "month"])
+    .index("by_company_contract", ["companyId", "contractId"]),
 
   facilities: defineTable({
     companyId: v.id("companies"),

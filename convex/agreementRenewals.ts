@@ -43,6 +43,8 @@ export const sweep = internalMutation({
         if (agreement.archivedAt || l.terminatedOn || l.supersededBy || !l.renewalOn) continue;
         if (agreement.workflow !== "signed" && agreement.provenance === "unsigned") continue;
         const key = `agreement-renewal:${agreement._id}:${l.renewalOn}`;
+        // A service contract gives its own reminders for its agreement (convex/commercialBilling.ts), so it isn't asked about twice.
+        if (await ctx.db.query("contractRenewals").withIndex("by_agreement", (q) => q.eq("agreementId", agreement._id)).first()) continue;
         const earlier = await ctx.db.query("tasks").withIndex("by_company_key", (q) => q.eq("companyId", company._id).eq("key", key)).first();
         if (earlier) continue;
         // A restricted document's name does not appear in a task a wider group can read.

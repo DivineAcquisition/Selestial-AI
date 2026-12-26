@@ -109,6 +109,8 @@ import { AssessPage } from "@/components/public/assess-page";
 import { ProposalPage } from "@/components/public/proposal-page";
 import commercialAnswers from "../fixtures/commercialScreens.json";
 import facilityAnswers from "../fixtures/facilityScreens.json";
+import contractAnswers from "../fixtures/contractScreens.json";
+import { ContractsScreen } from "@/components/app/clients/contracts";
 import { BuildingsScreen } from "@/components/app/clients/buildings";
 import { HomeScreen } from "@/components/app/screens/home";
 
@@ -181,6 +183,9 @@ if (COMMERCIAL_STAGES[screen]) Object.assign((window as HarnessWindow).__answers
 if (screen === "commercial-launch") Object.assign((window as HarnessWindow).__answers!, { "commercialBids:list": { allowed: false, why: "Commercial bid estimates isn't part of the Launch plan.", appliedId: null, visitsPerWeek: 3, walkthrough: null, bids: [] }, "sales:draft": { ...commercialAnswers.proposal["sales:draft"], commercial: { scope: false, bids: true } } });
 // Buildings, from convex/commercialFacilities.test.ts with FACILITY_SCREENS_OUT.
 if (screen.startsWith("commercial-building")) Object.assign((window as HarnessWindow).__answers!, facilityAnswers as Record<string, unknown>);
+// A contract's money, report, renewal and inspections, from convex/commercialMoney.test.ts with CONTRACT_SCREENS_OUT.
+if (screen === "commercial-money" || screen === "commercial-contracts") Object.assign((window as HarnessWindow).__answers!, contractAnswers as Record<string, unknown>);
+if (screen === "commercial-building") Object.assign((window as HarnessWindow).__answers!, { "commercialInspections:forProperty": contractAnswers["commercialInspections:forProperty"], "commercialInspections:forJob": contractAnswers["commercialInspections:forJob"] });
 if (screen === "commercial-building-launch") Object.assign((window as HarnessWindow).__answers!, { "commercialFacilities:view": { allowed: false, why: "Building crews and shift coverage isn't part of the Launch plan." } });
 const prospectorCampaign = (prospectorAnswers.running as { id: string }).id;
 // Prospector's overview behind the real agent gate (components/app/billing/entitlements.tsx), as an Operate company
@@ -395,6 +400,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   home: () => <HomeScreen />,
   "commercial-proposal": () => <SalesWorkspace draftId={commercialAnswers.draftId as never} />,
   "commercial-launch": () => <SalesWorkspace draftId={commercialAnswers.draftId as never} />,
+  "commercial-money": () => <SetupDetail setupId={contractAnswers.setupId as never} />,
+  "commercial-contracts": () => <ContractsScreen />,
   "commercial-buildings": () => <BuildingsScreen />,
   "commercial-building": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,
   "commercial-building-launch": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,

@@ -14,6 +14,9 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { weekdayOf } from "../../../../convex/lib/sales/cadence";
 import type { ScopeRow } from "../../../../convex/lib/commercial/scope";
+import { ClientReport } from "./client-report";
+import { ContractMoney } from "./contract-money";
+import { ContractRenewal } from "./contract-renewal";
 import { Chip, fieldClass } from "./kit";
 import { ScopeBuilder } from "./scope-builder";
 
@@ -212,6 +215,7 @@ export function ContractPanel({ setupId }: { setupId: Id<"serviceSetups"> }) {
       {contract.sites.map((site) => (
         <Panel
           key={site.key}
+          className={site.tasks.length ? undefined : "hidden"}
           title={`Scope of work · ${site.label}`}
           action={
             manager && site.started && amending !== site.key ? (
@@ -284,6 +288,13 @@ export function ContractPanel({ setupId }: { setupId: Id<"serviceSetups"> }) {
             ))}
           </ul>
         </Panel>
+      ) : null}
+      {contract.sites.some((site) => site.started) ? (
+        <>
+          {contract.role === "owner" ? <ContractMoney contractId={contract._id} /> : null}
+          {manager ? <ClientReport contractId={contract._id} /> : null}
+          <ContractRenewal contractId={contract._id} />
+        </>
       ) : null}
     </div>
   );

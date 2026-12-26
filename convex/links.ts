@@ -20,7 +20,7 @@ import { requiredCrew } from "./lib/dispatch/crew";
 import { assignmentLinks, linkState, liveLink, opensJob, photoKindsFor, tokenFor } from "./lib/dispatch/links";
 import { cannotAttend, checkIn, reportDelay, submitCompletion } from "./lib/dispatch/live";
 import { money } from "./lib/dispatch/pay";
-import { areaWords, arrivalWords, durationWords, roleWords } from "./lib/dispatch/sms";
+import { areaWords, roleWords } from "./lib/dispatch/sms";
 import { whenWords } from "./lib/dispatch/workflow";
 import { notAllowed, notFound, userError } from "./lib/errors";
 import { type Actor } from "./lib/events";

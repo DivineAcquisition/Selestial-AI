@@ -16,7 +16,7 @@ import { arrivalEndsAt, completionGaps, EARLY_CHECK_IN_MINUTES, jobChecklist, jo
 import { money } from "../dispatch/pay";
 import { signedPhotoUrl, signingTime } from "../dispatch/photoLinks";
 import { dispatchPolicy } from "../dispatch/policy";
-import { arrivalWords, durationWords, roleWords } from "../dispatch/sms";
+import { roleWords } from "../dispatch/sms";
 import { whenWords } from "../dispatch/workflow";
 import { notFound, userError } from "../errors";
 import { recordEvent, type Actor } from "../events";

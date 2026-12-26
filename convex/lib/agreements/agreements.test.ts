@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { can, capabilitiesOf, mayRead, readableClasses } from "./access";
-import { DOC_TYPES, SUPPORTING_KINDS, variablesFor } from "./catalog";
+import { docType, DOC_TYPES, SUPPORTING_KINDS, variablesFor } from "./catalog";
 import { CLAUSE_BY_KEY, CLAUSES, variablesOf } from "./clauses";
 import { addMonths, affectedClauses, contentHash, isIsoDate, kitFor, missingRequired, render, validate } from "./compose";
 import { diffLines } from "./diff";
@@ -87,6 +87,17 @@ describe("composing", () => {
     expect(render(type, { ...base, autoRenew: true }).markdown).toContain("renews automatically");
     expect(render(type, { ...base, autoRenew: false }).markdown).toContain("ends at the end of the term");
     expect(render(type, base).markdown).not.toMatch(/renews automatically|ends at the end of the term/);
+  });
+
+  it("states a fixed monthly fee in place of the price for each visit, and only when one is entered", () => {
+    const type = docType("commercial_msa");
+    const words = (terms: Record<string, string | number>) => render(type, { companyName: "Elm Cleaning", paymentDueDays: 30, ...terms }).markdown;
+    expect(words({ pricePerVisitCents: 15_000 })).toContain("The price is $150.00 per visit.");
+    // Not answered yet: the usual clause stays, with its blank to confirm.
+    expect(words({})).toContain("per visit. Invoices are due 30 days");
+    const fixed = words({ fixedMonthlyFee: "$2,000.00 a month, invoiced at the start of each month" });
+    expect(fixed).toContain("The price is $2,000.00 a month, invoiced at the start of each month. Invoices are due 30 days");
+    expect(fixed).not.toContain("per visit. Invoices");
   });
 
   it("asks two or three questions at a time, never an answered one, and only about clauses in use", () => {
