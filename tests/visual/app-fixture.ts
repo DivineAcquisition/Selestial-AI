@@ -519,6 +519,9 @@ export const answers: Record<string, unknown> = {
   "mcpAccess:overview": {
     address: "https://app.selestial.io/api/mcp",
     blocked: null,
+    signIn: false,
+    managersAllowed: false,
+    idleDays: 90,
     stoppedAt: null,
     choices: [
       { scope: "objectives:read", words: "See your objectives and how each is going", writes: false },
@@ -526,13 +529,14 @@ export const answers: Record<string, unknown> = {
       { scope: "objectives:draft", words: "Save a draft objective for you to review. It can't start one", writes: true },
     ],
     access: [
-      { id: "mcp1", name: "Claude Code on my laptop", person: "Avery Lane", scopes: [{ scope: "objectives:read", words: "See your objectives and how each is going" }, { scope: "capacity:read", words: "See open and booked cleaner time for the next two weeks" }], state: "active", createdAt: NOW - 200 * HOUR, expiresAt: NOW + 500 * HOUR, revokedAt: null, lastUsedAt: NOW - 2 * HOUR },
-      { id: "mcp2", name: "Planning helper", person: "Avery Lane", scopes: [{ scope: "objectives:read", words: "See your objectives and how each is going" }, { scope: "objectives:draft", words: "Save a draft objective for you to review. It can't start one" }], state: "active", createdAt: NOW - 650 * HOUR, expiresAt: NOW + 40 * HOUR, revokedAt: null, lastUsedAt: null },
-      { id: "mcp3", name: "Old laptop", person: "Avery Lane", scopes: [{ scope: "objectives:read", words: "See your objectives and how each is going" }], state: "revoked", createdAt: NOW - 900 * HOUR, expiresAt: NOW + 100 * HOUR, revokedAt: NOW - 100 * HOUR, lastUsedAt: null },
+      { id: "mcp1", kind: "token", yours: true, name: "Claude Code on my laptop", person: "Avery Lane", scopes: [{ scope: "objectives:read", words: "See your objectives and how each is going" }, { scope: "capacity:read", words: "See open and booked cleaner time for the next two weeks" }], state: "active", createdAt: NOW - 200 * HOUR, expiresAt: NOW + 500 * HOUR, revokedAt: null, lastUsedAt: NOW - 2 * HOUR },
+      { id: "mcp2", kind: "token", yours: true, name: "Planning helper", person: "Avery Lane", scopes: [{ scope: "objectives:read", words: "See your objectives and how each is going" }, { scope: "objectives:draft", words: "Save a draft objective for you to review. It can't start one" }], state: "active", createdAt: NOW - 650 * HOUR, expiresAt: NOW + 40 * HOUR, revokedAt: null, lastUsedAt: null },
+      { id: "mcp0", kind: "connection", yours: false, name: "Claude", person: "Marcus Hill", scopes: [{ scope: "objectives:read", words: "See your objectives and how each is going" }], state: "active", createdAt: NOW - 20 * HOUR, expiresAt: null, revokedAt: null, lastUsedAt: NOW - 3 * HOUR },
+      { id: "mcp3", kind: "token", yours: true, name: "Old laptop", person: "Avery Lane", scopes: [{ scope: "objectives:read", words: "See your objectives and how each is going" }], state: "revoked", createdAt: NOW - 900 * HOUR, expiresAt: NOW + 100 * HOUR, revokedAt: NOW - 100 * HOUR, lastUsedAt: null },
     ],
     activity: [
       { id: "call1", at: NOW - 2 * HOUR, name: "Claude Code on my laptop", operation: "objective_progress", allowed: true, why: null },
-      { id: "call2", at: NOW - 2.1 * HOUR, name: "Claude Code on my laptop", operation: "draft_objective", allowed: false, why: "Not part of this token's access" },
+      { id: "call2", at: NOW - 2.1 * HOUR, name: "Claude Code on my laptop", operation: "draft_objective", allowed: false, why: "Not part of its access" },
       { id: "call3", at: NOW - 90 * HOUR, name: "Old laptop", operation: "connect", allowed: false, why: "Access was revoked" },
     ],
     logDays: 30,

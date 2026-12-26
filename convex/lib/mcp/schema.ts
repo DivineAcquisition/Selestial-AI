@@ -31,9 +31,34 @@ export const mcpTables = {
     .index("by_hash", ["tokenHash"])
     .index("by_company_created", ["companyId", "createdAt"]),
 
+  /**
+   * One person's assistant, connected by signing in (docs/mcp/00-architecture.md). The sign-in token proves who the person
+   * is and which assistant is asking; what it may do lives here, so revoking it works at once whatever the token says.
+   * One is in force per person and assistant: connecting again, for this company or another, ends the one before.
+   */
+  mcpConnections: defineTable({
+    companyId: v.id("companies"),
+    memberId: v.id("members"),
+    /** The person's sign-in id, as the token names them. */
+    userId: v.string(),
+    /** The assistant's published identity (lib/mcp/clients.ts). */
+    clientId: v.string(),
+    scopes: v.array(mcpScopeValidator),
+    createdAt: v.number(),
+    /** Set by the first call. Until then the person hasn't finished approving, and an old unfinished one is refused. */
+    firstUsedAt: v.optional(v.number()),
+    lastUsedAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+    revokedBy: v.optional(v.id("members")),
+  })
+    .index("by_user_client", ["userId", "clientId", "createdAt"])
+    .index("by_company_created", ["companyId", "createdAt"]),
+
   mcpCalls: defineTable({
     companyId: v.id("companies"),
-    tokenId: v.id("mcpTokens"),
+    /** What the call came with: one or the other. */
+    tokenId: v.optional(v.id("mcpTokens")),
+    connectionId: v.optional(v.id("mcpConnections")),
     operation: v.string(),
     /** Why a refused call was refused: a code from lib/mcp/access.ts REFUSALS. Absent on calls that were allowed. */
     reason: v.optional(v.string()),

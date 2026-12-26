@@ -323,6 +323,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "standingGrantUses", index: "by_company_key" },
   { table: "publicResearchRuns", index: "by_company_created" },
   { table: "mcpTokens", index: "by_company_created", omit: ["tokenHash"], why: "The hash of a secret that authenticates an outside assistant; the token's name, scopes and dates are exported." },
+  { table: "mcpConnections", index: "by_company_created" },
   { table: "mcpCalls", index: "by_company_at" },
   // How the company's own capacity checks compared under a shadow experiment's thresholds: counts only.
   { table: "experimentObservations", index: "by_company_experiment" },

@@ -14,12 +14,16 @@ export const SERVER_INFO = { name: "selestial", version: "1.0.0" } as const;
 
 /** `retryAfterSeconds` comes with a 429: how long until the limit opens again. */
 type Refused = { ok: false; status: 401 | 403 | 429; why: string; retryAfterSeconds?: number };
+/** What a call came with: an access token as sent, or the person and assistant a verified sign-in names (sign-in.ts). */
+export type Caller = { token: string } | { person: { userId: string; clientId: string } };
 export type Backend = {
-  check(token: string): Promise<{ ok: true; scopes: string[] } | Refused>;
-  objectiveProgress(token: string): Promise<{ ok: true; objectives: unknown[]; asOf: number } | Refused>;
-  serviceCapacity(token: string, days: number): Promise<{ ok: true; days: unknown[]; cleaners: number; complete: boolean; asOf: number } | Refused>;
-  draftObjective(token: string, input: { request: Record<string, unknown>; requestKey: string }): Promise<{ ok: true; objectiveId: string; reviewPath: string; started: false; duplicate: boolean } | Refused>;
+  check(caller: Caller): Promise<{ ok: true; scopes: string[] } | Refused>;
+  objectiveProgress(caller: Caller): Promise<{ ok: true; objectives: unknown[]; asOf: number } | Refused>;
+  serviceCapacity(caller: Caller, days: number): Promise<{ ok: true; days: unknown[]; cleaners: number; complete: boolean; asOf: number } | Refused>;
+  draftObjective(caller: Caller, input: { request: Record<string, unknown>; requestKey: string }): Promise<{ ok: true; objectiveId: string; reviewPath: string; started: false; duplicate: boolean } | Refused>;
 };
+/** Signing in, when it's on: checks a token that isn't one of Selestial's own, and names where a client learns how to get one. */
+export type SignIn = { metadataUrl: string; scopes: readonly string[]; verify(token: string): Promise<{ userId: string; clientId: string } | null> };
 
 const text = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }] });
 const refusal = (why: string) => ({ content: [{ type: "text" as const, text: why }], isError: true });
@@ -32,13 +36,13 @@ const draftable = z.union([
   z.object({ kind: z.literal("research.assessment"), topic: z.string().max(160), location: z.string().max(80), questions: z.array(z.string().max(200)).max(8).optional(), deadline, request: z.string().max(400).optional() }),
 ]);
 
-export function createServer(backend: Backend, token: string): McpServer {
+export function createServer(backend: Backend, caller: Caller): McpServer {
   const server = new McpServer(SERVER_INFO);
   server.registerTool(
     "objective_progress",
     { title: "Objective progress", description: "Where each of the company's objectives stands: state, health, progress (amounts only for the Owner), blocker and its review link.", annotations: { readOnlyHint: true } },
     async () => {
-      const r = await backend.objectiveProgress(token);
+      const r = await backend.objectiveProgress(caller);
       return r.ok ? text({ objectives: r.objectives, asOf: r.asOf }) : refusal(r.why);
     },
   );
@@ -46,7 +50,7 @@ export function createServer(backend: Backend, token: string): McpServer {
     "service_capacity",
     { title: "Service capacity", description: "Open and committed cleaner minutes per day ahead, from the company's schedule.", inputSchema: { days: z.number().int().min(1).max(14) }, annotations: { readOnlyHint: true } },
     async ({ days }) => {
-      const r = await backend.serviceCapacity(token, days);
+      const r = await backend.serviceCapacity(caller, days);
       return r.ok ? text({ days: r.days, cleaners: r.cleaners, complete: r.complete, asOf: r.asOf }) : refusal(r.why);
     },
   );
@@ -54,7 +58,7 @@ export function createServer(backend: Backend, token: string): McpServer {
     "draft_objective",
     { title: "Draft an objective", description: "Save a reviewable objective draft for a person to review in Selestial. It runs nothing and can't be started from here; the answer has the review link.", inputSchema: { request: draftable, requestKey: z.string().min(1).max(60) }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
     async ({ request, requestKey }) => {
-      const r = await backend.draftObjective(token, { request: request as Record<string, unknown>, requestKey });
+      const r = await backend.draftObjective(caller, { request: request as Record<string, unknown>, requestKey });
       return r.ok ? text({ objectiveId: r.objectiveId, reviewPath: r.reviewPath, started: false, duplicate: r.duplicate }) : refusal(r.why);
     },
   );
@@ -71,30 +75,40 @@ export function bearerOf(request: Request): string | null {
 const ERROR_CODE = { 401: "invalid_token", 403: "access_denied", 429: "rate_limited" } as const;
 
 /**
- * A refused request. A 401 asks for a bearer token and nothing more: Selestial has no OAuth sign-in for assistants yet,
- * so it names no metadata address (RFC 9728) until one is really served (docs/mcp/ledger.md, phase 3).
+ * A refused request. A 401 asks for a bearer token, and says where a client can learn to sign in for one (RFC 9728) only
+ * while signing in is on: a client sent to an address nothing serves would just fail there.
  */
-export function refusedResponse(refused: { status: 401 | 403 | 429; why: string; retryAfterSeconds?: number }): Response {
+export function refusedResponse(refused: { status: 401 | 403 | 429; why: string; retryAfterSeconds?: number }, signIn: Pick<SignIn, "metadataUrl" | "scopes"> | null = null): Response {
   const code = ERROR_CODE[refused.status];
+  const challenge = [`Bearer realm="Selestial"`, `error="${code}"`, ...(signIn ? [`resource_metadata="${signIn.metadataUrl}"`, `scope="${signIn.scopes.join(" ")}"`] : [])].join(", ");
   return new Response(JSON.stringify({ error: code, error_description: refused.why }), {
     status: refused.status,
     headers: {
       "content-type": "application/json",
       "cache-control": "no-store",
-      ...(refused.status === 401 ? { "www-authenticate": `Bearer realm="Selestial", error="${code}"` } : {}),
+      ...(refused.status === 401 ? { "www-authenticate": challenge } : {}),
       ...(refused.retryAfterSeconds !== undefined ? { "retry-after": String(refused.retryAfterSeconds) } : {}),
     },
   });
 }
 
-/** One request, start to finish: token checked first, then the protocol, stateless. */
-export async function handle(request: Request, backend: Backend): Promise<Response> {
+/** Selestial's own access tokens start with this; anything else can only be a sign-in. */
+const OWN_TOKEN = "smcp_";
+
+/** One request, start to finish: who is calling is settled first, then the protocol, stateless. */
+export async function handle(request: Request, backend: Backend, signIn: SignIn | null = null): Promise<Response> {
   const token = bearerOf(request);
-  if (!token) return refusedResponse({ status: 401, why: "A bearer token is required." });
-  const checked = await backend.check(token);
-  if (!checked.ok) return refusedResponse(checked);
+  if (!token) return refusedResponse({ status: 401, why: "A bearer token is required." }, signIn);
+  let caller: Caller = { token };
+  if (signIn && !token.startsWith(OWN_TOKEN)) {
+    const person = await signIn.verify(token);
+    if (!person) return refusedResponse({ status: 401, why: "Invalid or expired token." }, signIn);
+    caller = { person };
+  }
+  const checked = await backend.check(caller);
+  if (!checked.ok) return refusedResponse(checked, signIn);
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-  const server = createServer(backend, token);
+  const server = createServer(backend, caller);
   await server.connect(transport);
   try {
     return await transport.handleRequest(request);

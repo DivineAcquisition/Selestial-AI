@@ -15,6 +15,7 @@
  * (catalog keys, the same ones Agent Controls, Chat and objectives read), where to repair it, and whether a safe retest
  * exists.
  */
+import { companyRefusal, connectionState } from "../mcp/access";
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { activeRateCard, priceOf } from "../billing/rateCards";
@@ -158,15 +159,29 @@ function metaAdsItem(): ReadinessItem {
 async function mcpItem(ctx: Ctx, company: Doc<"companies">, env: Env): Promise<ReadinessItem> {
   const base = { key: "mcp_server" as const, label: "Assistants through MCP", affects: [], retest: true, repair: null };
   if (env.MCP_SERVER?.trim().toLowerCase() !== "on") return { ...base, state: "unavailable", words: "Connecting outside assistants isn't switched on for Selestial yet.", responsible: "selestial", missing: "Selestial switching the MCP endpoint on (MCP_SERVER=on).", lastCheckedAt: null };
+  const blocked = companyRefusal(company);
+  if (blocked === "not_open") return { ...base, state: "unavailable", words: "Selestial is opening assistants to invited companies first.", responsible: "selestial", missing: "Selestial opening assistants to your company.", lastCheckedAt: null };
+  if (blocked === "plan" || blocked === "plan_not_included") return { ...base, state: "unavailable", words: "Assistants come with the Operate plan and above.", responsible: "owner", missing: "An active plan that includes assistants.", lastCheckedAt: null };
+  const repair = { label: "Open Assistants", href: "/app/settings/assistants" };
   const tokens = await ctx.db
     .query("mcpTokens")
     .withIndex("by_company_created", (q) => q.eq("companyId", company._id))
+    .order("desc")
+    .take(20);
+  const connections = await ctx.db
+    .query("mcpConnections")
+    .withIndex("by_company_created", (q) => q.eq("companyId", company._id))
+    .order("desc")
     .take(20);
   const now = Date.now();
-  const live = tokens.filter((t) => t.revokedAt === undefined && t.expiresAt > now);
-  if (live.length) return { ...base, state: "successful", words: `${live.length} assistant${live.length === 1 ? "" : "s"} can connect.`, responsible: null, missing: null, lastCheckedAt: Math.max(...live.map((t) => t.lastUsedAt ?? t.createdAt)) };
-  if (tokens.length) return { ...base, state: "revoked", words: "Every assistant's access was revoked or expired.", responsible: "owner", missing: "Creating a new token for the assistant.", lastCheckedAt: Math.max(...tokens.map((t) => t.createdAt)) };
-  return { ...base, state: "configured", words: "Available. No assistant has a token.", responsible: "owner", missing: null, lastCheckedAt: null };
+  const live = [...tokens.filter((t) => t.revokedAt === undefined && t.expiresAt > now), ...connections.filter((c) => connectionState(c, now) === "active")];
+  const used = live.map((row) => row.lastUsedAt).filter((at): at is number => at !== undefined);
+  if (blocked === "stopped") return { ...base, repair, state: "revoked", words: "The Owner stopped assistant access.", responsible: "owner", missing: "Turning it back on.", lastCheckedAt: null };
+  // Successful only once an assistant really got an answer; access alone proves nothing.
+  if (used.length) return { ...base, repair, state: "successful", words: `${live.length} assistant${live.length === 1 ? " has" : "s have"} access.`, responsible: null, missing: null, lastCheckedAt: Math.max(...used) };
+  if (live.length) return { ...base, repair, state: "configured", words: `${live.length} assistant${live.length === 1 ? " has" : "s have"} access. None has asked anything yet.`, responsible: null, missing: null, lastCheckedAt: null };
+  if (tokens.length || connections.length) return { ...base, repair, state: "revoked", words: "Every assistant's access was revoked or expired.", responsible: "owner", missing: "Connecting the assistant again.", lastCheckedAt: null };
+  return { ...base, repair, state: "configured", words: "Available. No assistant has access.", responsible: "owner", missing: null, lastCheckedAt: null };
 }
 
 /** Every provider item for one company, read once. */
