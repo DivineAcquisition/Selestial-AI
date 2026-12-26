@@ -12,7 +12,8 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
-import { cadenceLabel, cadenceProblem, cadenceRate, pricingSchedule, type Cadence } from "./cadence";
+import { isStructured, neverDue, readScope, recurrenceWords, type ScopeTask } from "../commercial/scope";
+import { cadenceLabel, cadenceProblem, cadenceRate, pricingSchedule, visitsPerWeek, type Cadence } from "./cadence";
 import type { DraftBody, ProposalSiteDraft } from "./draft";
 import { priceChoice } from "./pricing";
 import type { ProposalTemplate } from "./schema";
@@ -64,7 +65,8 @@ export type SiteContent = {
   scope: string[];
   excluded: string[];
   details: { label: string; value: string }[];
-  matrix: { task: string; frequency: string; note: string | null }[];
+  /** `zone` and `extra` are present only on a scope with exact days. An extra is quoted separately, not included. */
+  matrix: { task: string; frequency: string; note: string | null; zone?: string; extra?: true }[];
   cadence: string | null;
   cadenceRate: string | null;
   perTurnover: boolean;
@@ -80,7 +82,7 @@ export type SiteContent = {
   monthlyVisits: number | null;
   assessment: string | null;
   /** For the office and crew, never shown to the customer. */
-  internal: { accessNotes: string | null; privateDetails: { label: string; value: string }[]; versionId: string | null; input: Record<string, unknown> | null; durationMinutes: number | null; crew: number | null; cadence: Cadence | null };
+  internal: { accessNotes: string | null; privateDetails: { label: string; value: string }[]; versionId: string | null; input: Record<string, unknown> | null; durationMinutes: number | null; crew: number | null; cadence: Cadence | null; /** Tasks ready for shifts, with their ids. Absent when the list has no exact days. */ scopeTasks?: ScopeTask[] };
 };
 
 export type ProposalContent = {
@@ -139,6 +141,10 @@ async function siteContent(ctx: QueryCtx, company: Doc<"companies">, template: P
   const fields = TEMPLATE_FIELDS[template];
   const details = fields.filter((f) => f.customer).map((f) => ({ label: f.label, value: valueWords(f, site.details?.[f.key]) })).filter((d): d is { label: string; value: string } => d.value !== null);
   const privateDetails = fields.filter((f) => !f.customer).map((f) => ({ label: f.label, value: valueWords(f, site.details?.[f.key]) })).filter((d): d is { label: string; value: string } => d.value !== null);
+  const bid = await chosenBid(ctx, company, site);
+  const rows = (site.matrix ?? []).filter((row) => row.task.trim());
+  // A scope with exact days is the whole promise: the service's general list is not shown, or cleaned, beside it.
+  const structured = rows.some(isStructured);
   let monthlyEstimateCents: number | null = null;
   let monthlyVisits: number | null = null;
   if (cadence && !site.perTurnover && priceCents !== null) {
@@ -146,6 +152,11 @@ async function siteContent(ctx: QueryCtx, company: Doc<"companies">, template: P
     const perWeek = cadence.kind === "weekly" ? cadence.weekdays.length : 1;
     monthlyVisits = Math.round(facts.monthlyAverage * perWeek * 100) / 100;
     monthlyEstimateCents = Math.round(priceCents * monthlyVisits);
+    // Priced from a bid: the month the person approved, over the visits it was worked out from.
+    if (bid && priceCents === bid.perVisitCents) {
+      monthlyVisits = Math.round(bid.visitsPerMonth * 100) / 100;
+      monthlyEstimateCents = bid.monthlyCents;
+    }
   }
   const spec = priced ? (await ctx.db.get(priced.versionId))?.spec : null;
   return {
@@ -154,10 +165,16 @@ async function siteContent(ctx: QueryCtx, company: Doc<"companies">, template: P
     label: site.label || ownProperty?.label || ownProperty?.address.line1 || "Site",
     address: ownProperty ? `${ownProperty.address.line1}, ${ownProperty.address.city}, ${ownProperty.address.region} ${ownProperty.address.postalCode}` : null,
     service: priced ? { key: priced.serviceKey, name: priced.name, version: priced.version } : null,
-    scope: priced?.quote.includedScope ?? [],
+    scope: structured ? [] : (priced?.quote.includedScope ?? []),
     excluded: spec?.excluded ?? [],
     details,
-    matrix: (site.matrix ?? []).filter((row) => row.task.trim()).map((row) => ({ task: row.task.trim().slice(0, 200), frequency: MATRIX_FREQUENCIES[row.frequency] ?? "As scheduled", note: row.note?.trim() ? row.note.trim().slice(0, 200) : null })),
+    matrix: rows.map((row) => ({
+      task: row.task.trim().slice(0, 200),
+      frequency: row.extra ? "Quoted separately" : row.recurrence ? recurrenceWords(row.recurrence) : (MATRIX_FREQUENCIES[row.frequency] ?? "As scheduled"),
+      note: row.note?.trim() ? row.note.trim().slice(0, 200) : null,
+      ...(row.zone?.trim() ? { zone: row.zone.trim().slice(0, 80) } : {}),
+      ...(row.extra ? { extra: true as const } : {}),
+    })),
     cadence: site.perTurnover ? "Each turnover, when a stay ends" : cadence ? cadenceLabel(cadence as Cadence) : null,
     cadenceRate: site.perTurnover ? null : cadence ? cadenceRate(cadence as Cadence) : null,
     perTurnover: Boolean(site.perTurnover),
@@ -170,8 +187,15 @@ async function siteContent(ctx: QueryCtx, company: Doc<"companies">, template: P
     monthlyEstimateCents,
     monthlyVisits,
     assessment: site.assessment ?? null,
-    internal: { accessNotes: site.accessNotes?.trim() || null, privateDetails, versionId: priced ? priced.versionId : null, input: priced ? (priced.input as Record<string, unknown>) : null, durationMinutes: priced ? Math.max(15, priced.quote.time.elapsedMinutes) : null, crew: priced ? priced.quote.time.crewSize : null, cadence },
+    internal: { accessNotes: site.accessNotes?.trim() || null, privateDetails, versionId: priced ? priced.versionId : null, input: priced ? (priced.input as Record<string, unknown>) : null, durationMinutes: bid ? bid.shiftMinutes : priced ? Math.max(15, priced.quote.time.elapsedMinutes) : null, crew: bid ? bid.people : priced ? priced.quote.time.crewSize : null, cadence, ...(structured ? { scopeTasks: readScope(rows).tasks } : {}) },
   };
+}
+
+/** The bid a site was priced from, if it is this company's, for this site, and a person chose its price. */
+async function chosenBid(ctx: QueryCtx, company: Doc<"companies">, site: ProposalSiteDraft) {
+  const id = site.bidId ? ctx.db.normalizeId("bidEstimates", site.bidId) : null;
+  const bid = id ? await ctx.db.get(id) : null;
+  return bid && bid.companyId === company._id && bid.siteKey === site.key ? (bid.decision ?? null) : null;
 }
 
 export async function buildContent(ctx: QueryCtx, company: Doc<"companies">, template: ProposalTemplate, customer: Doc<"customers"> | null, body: DraftBody): Promise<ProposalContent> {
@@ -183,7 +207,7 @@ export async function buildContent(ctx: QueryCtx, company: Doc<"companies">, tem
     const rows = [];
     for (const site of draft.sites) {
       const key = option.siteServiceKeys?.[site.key];
-      const content = key ? await siteContent(ctx, company, template, { ...site, serviceKey: key, customRateCents: undefined }) : null;
+      const content = key ? await siteContent(ctx, company, template, { ...site, serviceKey: key, customRateCents: undefined, bidId: undefined }) : null;
       rows.push({ key: site.key, serviceName: content?.service?.name ?? null, priceCents: content?.priceCents ?? null, ...(content ? { internal: { serviceKey: content.service?.key ?? null, versionId: content.internal.versionId, input: content.internal.input, durationMinutes: content.internal.durationMinutes, crew: content.internal.crew } } : {}) });
     }
     options.push({ id: option.id, label: option.label.trim().slice(0, 80) || "Alternative", description: option.description?.trim() || null, sites: rows });
@@ -195,6 +219,15 @@ export async function buildContent(ctx: QueryCtx, company: Doc<"companies">, tem
     if (site.assessment === "needed" || site.assessment === "requested") unresolved.push(`${site.label}: walkthrough not completed`);
     if (site.priceBasis === "custom" && !site.customReason) unresolved.push(`${site.label}: the custom rate needs a reason`);
     if (!site.perTurnover && !site.cadence) unresolved.push(`${site.label}: how often isn't set`);
+    const from = draft.sites.find((s) => s.key === site.key)!;
+    if (site.internal.scopeTasks) {
+      const { undated } = readScope(from.matrix ?? []);
+      if (undated.length) unresolved.push(`${site.label}: say which day these are done (${undated.join(", ")})`);
+      const never = site.internal.cadence ? neverDue(site.internal.scopeTasks, site.internal.cadence) : [];
+      if (never.length) unresolved.push(`${site.label}: the crew never comes on the day chosen for ${never.join(", ")}`);
+    }
+    const bid = await chosenBid(ctx, company, from);
+    if (bid && site.internal.cadence && Math.abs(visitsPerWeek(site.internal.cadence) * (52 / 12) - bid.visitsPerMonth) > 0.05) unresolved.push(`${site.label}: the bid was for a different number of visits. Price it again`);
   }
   for (const option of options) for (const row of option.sites) if (row.priceCents === null) unresolved.push(`${option.label}: ${sites.find((s) => s.key === row.key)?.label ?? "a site"} has no rate`);
   if (!draft.sites.length) unresolved.push("No sites yet");

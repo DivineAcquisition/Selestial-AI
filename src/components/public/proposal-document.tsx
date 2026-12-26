@@ -14,7 +14,7 @@ export type ProposalDoc = {
     scope: string[];
     excluded: string[];
     details: { label: string; value: string }[];
-    matrix: { task: string; frequency: string; note: string | null }[];
+    matrix: { task: string; frequency: string; note: string | null; zone?: string; extra?: true }[];
     cadence: string | null;
     cadenceRate: string | null;
     perTurnover: boolean;
@@ -112,10 +112,11 @@ export function ProposalDocument({ doc, company, version, expiresAt, selectedOpt
                   </tr>
                 </thead>
                 <tbody>
-                  {site.matrix.map((row) => (
-                    <tr key={row.task} className="border-t border-border">
+                  {site.matrix.map((row, i) => (
+                    <tr key={`${i}-${row.task}`} className="border-t border-border">
                       <td className="py-1">
                         {row.task}
+                        {row.zone ? <span className="text-muted-foreground"> · {row.zone}</span> : null}
                         {row.note ? <span className="text-muted-foreground"> · {row.note}</span> : null}
                       </td>
                       <td className="py-1">{row.frequency}</td>
@@ -124,6 +125,7 @@ export function ProposalDocument({ doc, company, version, expiresAt, selectedOpt
                 </tbody>
               </table>
             ) : null}
+            {!site.scope.length && site.excluded.length ? <p className="mt-3 text-xs text-muted-foreground">Not included: {site.excluded.join(", ")}.</p> : null}
             {site.scope.length ? (
               <details className="mt-3 text-xs" open>
                 <summary className="cursor-pointer font-medium">What&apos;s included</summary>

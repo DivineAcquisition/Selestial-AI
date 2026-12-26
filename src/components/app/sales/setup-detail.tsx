@@ -13,6 +13,7 @@ import { money } from "@/lib/app/format";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { ContractPanel } from "./contract-panel";
 import { fieldClass, ReadyLine } from "./kit";
 
 /** After a proposal is accepted: the agreement, billing, and each site's access and start, kept separate. */
@@ -145,6 +146,7 @@ export function SetupDetail({ setupId }: { setupId: Id<"serviceSetups"> }) {
           })}
         </ul>
       </Panel>
+      <ContractPanel setupId={setupId} />
     </div>
   );
 }

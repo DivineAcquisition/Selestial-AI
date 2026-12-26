@@ -133,6 +133,12 @@ export const PLAN_FEATURES = {
   team_governance: { name: "Advanced team and location governance", plans: ["expand"], built: false },
   /** Image and video generation: Marketing's work, so on Operate and Expand with Marketing (the Owner's decision of December 5, 2026). */
   creative_studio: { name: "Creative Studio", plans: ["operate", "expand"], built: true },
+  /**
+   * Commercial cleaning (the Owner's brief and decisions of December 26, 2026). Every full plan keeps commercial clients,
+   * walkthroughs, proposals with their task list, agreements and recurring service; these two add to them.
+   */
+  commercial_estimating: { name: "Commercial bid estimates", plans: ["operate", "expand"], built: true },
+  commercial_contracts: { name: "Contract scope and shift checklists", plans: ["operate", "expand"], built: true },
 } as const satisfies Record<string, { name: string; plans: readonly PlanId[]; built: boolean }>;
 export type PlanFeature = keyof typeof PLAN_FEATURES;
 

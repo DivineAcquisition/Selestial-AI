@@ -24,6 +24,7 @@ import { businessSettingsOf } from "../settings/business";
 import { ACTIVE_ASSIGNMENT } from "../statuses";
 import { openTask } from "../taskState";
 import { addDays, cadenceDates, dayNumber, localInstant, weekdayOf, type Cadence } from "./cadence";
+import { recordOwed, visitScope } from "../commercial/contracts";
 import { createVisit } from "./visits";
 import { checkinDeadline, mergedDetails } from "../properties/requirements";
 import { quote as runQuote, type QuoteInput } from "../services/engine";
@@ -55,6 +56,7 @@ export type NewPlan = {
   propertyId: Id<"properties">;
   bookingId?: Id<"bookings">;
   setupId?: Id<"serviceSetups">;
+  contract?: { id: Id<"serviceContracts">; siteKey: string };
   startDate: string;
   endDate?: string;
   arrivalMinute: number;
@@ -81,6 +83,7 @@ export async function createPlan(ctx: MutationCtx, company: Doc<"companies">, in
     propertyId: input.propertyId,
     ...(input.bookingId ? { bookingId: input.bookingId } : {}),
     ...(input.setupId ? { setupId: input.setupId } : {}),
+    ...(input.contract ? { contractId: input.contract.id, contractSiteKey: input.contract.siteKey } : {}),
     status: "active",
     currentVersion: 1,
     timezone: company.timezone,
@@ -194,15 +197,22 @@ export async function generateVisits(ctx: MutationCtx, plan: Doc<"recurringPlans
     const first = date === plan.startDate && Boolean(version.first) && version.version === 1;
     const paused = plan.pause && date >= plan.pause.from && (!plan.pause.until || date <= plan.pause.until);
     const now = Date.now();
+    // What the client's contract owes on this date, a day without a visit included.
+    const scope = await visitScope(ctx, plan, date, { cadence: version.cadence as Cadence, from: version.effectiveFrom });
     if (paused) {
+      await recordOwed(ctx, plan, scope, date, null, actor);
       await ctx.db.insert("planVisits", { companyId: plan.companyId, planId: plan._id, date, state: "skipped", version: version.version, first, exception: "Paused", createdAt: now, updatedAt: now });
     } else if (closed.has(weekdayOf(date))) {
+      await recordOwed(ctx, plan, scope, date, null, actor);
       const visitId = await ctx.db.insert("planVisits", { companyId: plan.companyId, planId: plan._id, date, state: "exception", version: version.version, first, exception: "The company is closed this weekday. Agree another day with the customer.", createdAt: now, updatedAt: now });
       await openTask(ctx, { companyId: plan.companyId, agent: "dispatch", title: "A recurring visit falls on a closed day", nextAction: `Agree another day for the ${date} visit with the customer, or skip it.`, dueAt: now + 2 * 86_400_000, completionCondition: "The visit is moved or skipped.", about: { table: "customers", id: plan.customerId }, key: `plan-exception:${visitId}`, actor });
     } else {
       const startsAt = first && options.firstJobAt ? options.firstJobAt.startsAt : localInstant(date, version.arrivalMinute, plan.timezone);
       const length = first && version.first ? version.first.durationMinutes : version.durationMinutes;
-      const endsAt = first && options.firstJobAt ? options.firstJobAt.endsAt : startsAt + length * 60_000;
+      const crew = first && version.first ? version.first.crew : version.crew;
+      // The day monthly or quarterly work falls on is booked longer by the time it was given.
+      const extra = Math.ceil((scope?.owed ?? []).reduce((sum, { task }) => sum + (task.minutes ?? 0), 0) / crew);
+      const endsAt = first && options.firstJobAt ? options.firstJobAt.endsAt : startsAt + (length + extra) * 60_000;
       const jobId = await createVisit(ctx, {
         company,
         customerId: plan.customerId,
@@ -212,12 +222,14 @@ export async function generateVisits(ctx: MutationCtx, plan: Doc<"recurringPlans
         priceCents: first && version.first ? version.first.priceCents : version.visitPriceCents,
         startsAt,
         endsAt,
-        crew: first && version.first ? version.first.crew : version.crew,
+        crew,
         arrivalWindowMinutes: version.arrivalWindowMinutes,
         ...(await planPlace(ctx, plan.propertyId, startsAt, plan.timezone)),
+        ...(scope ? { checklist: scope.items } : {}),
         actor,
         from: "plan",
       });
+      await recordOwed(ctx, plan, scope, date, jobId, actor);
       await ctx.db.insert("planVisits", { companyId: plan.companyId, planId: plan._id, date, state: "scheduled", version: version.version, first, jobId, createdAt: now, updatedAt: now });
     }
     made += 1;

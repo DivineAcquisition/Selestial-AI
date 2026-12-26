@@ -1,0 +1,290 @@
+"use client";
+
+import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { useState } from "react";
+
+import { useCompany } from "@/components/app/company";
+import { FormError, messageOf } from "@/components/app/form";
+import { Panel } from "@/components/app/shell";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/selection";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { weekdayOf } from "../../../../convex/lib/sales/cadence";
+import type { ScopeRow } from "../../../../convex/lib/commercial/scope";
+import { Chip, fieldClass } from "./kit";
+import { ScopeBuilder } from "./scope-builder";
+
+type Contract = NonNullable<FunctionReturnType<typeof api.commercialContracts.forSetup>>;
+type Site = Contract["sites"][number];
+type Owed = Contract["owed"][number];
+
+const day = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const period = (key: string) => (key.includes("Q") ? `${key.slice(5)} ${key.slice(0, 4)}` : new Date(`${key}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }));
+const TONE = { scheduled: "neutral", done: "success", moved: "neutral", waived: "neutral", needs_decision: "warning" } as const;
+
+function rowsOf(site: Site): ScopeRow[] {
+  return site.tasks.map((task) => ({
+    id: task.id,
+    task: task.task,
+    frequency: task.recurrence.kind === "every_visit" ? "each_visit" : task.recurrence.kind === "weekdays" ? "weekly" : task.recurrence.kind === "first_of_month" ? "monthly" : task.recurrence.kind === "first_of_quarter" ? "quarterly" : "custom",
+    recurrence: task.recurrence,
+    ...(task.zone ? { zone: task.zone } : {}),
+    ...(task.instruction ? { instruction: task.instruction } : {}),
+    ...(task.minutes !== null ? { minutes: task.minutes } : {}),
+    ...(task.requiresPhoto ? { requiresPhoto: true } : {}),
+    ...(task.supplies ? { supplies: task.supplies } : {}),
+    ...(task.quantity !== null ? { quantity: task.quantity } : {}),
+    ...(task.unit ? { unit: task.unit } : {}),
+  }));
+}
+
+function Decide({ owed, site, onDone }: { owed: Owed; site: Site | undefined; onDone: (words: string) => void }) {
+  const { companyId } = useCompany();
+  const decide = useMutation(api.commercialContracts.decideOwed);
+  const [jobId, setJobId] = useState("");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const visits = (site?.visits ?? []).filter((visit) => visit.jobId && visit.state === "scheduled");
+  const run = (kind: "move" | "waive") => {
+    setError(null);
+    decide({ companyId, obligationId: owed._id, reason, decision: kind === "move" ? { kind, jobId: jobId as Id<"jobs"> } : { kind } })
+      .then(() => onDone(kind === "move" ? `${owed.task} is on another visit.` : `${owed.task} isn't owed for ${period(owed.period)}.`))
+      .catch((caught: unknown) => setError(messageOf(caught)));
+  };
+  return (
+    <div className="mt-2 grid gap-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Select aria-label={`Move ${owed.task} to`} value={jobId} placeholder="Move to a visit" options={visits.map((visit) => ({ value: visit.jobId!, label: day(visit.date) }))} onValueChange={(next) => setJobId(next ?? "")} />
+        <input className={fieldClass()} aria-label={`Reason for ${owed.task}`} placeholder="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={!jobId || !reason.trim()} onClick={() => run("move")}>
+          Move it
+        </Button>
+        <Button size="sm" variant="outline" disabled={!reason.trim()} onClick={() => run("waive")}>
+          Client agreed to skip it
+        </Button>
+      </div>
+      <FormError message={error} />
+    </div>
+  );
+}
+
+function Amend({ contract, site, onDone }: { contract: Contract; site: Site; onDone: (words: string) => void }) {
+  const { companyId } = useCompany();
+  const propose = useMutation(api.commercialContracts.proposeAmendment);
+  const [rows, setRows] = useState<ScopeRow[]>(() => rowsOf(site));
+  const [from, setFrom] = useState("");
+  const [reason, setReason] = useState("");
+  const [asked, setAsked] = useState<{ rows: ScopeRow[]; from: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const days = [...new Set(site.visits.map((visit) => weekdayOf(visit.date)))].sort();
+  return (
+    <div className="grid gap-3 border-t border-border pt-3">
+      <ScopeBuilder rows={rows} days={days} included={[]} onChange={(next) => { setRows(next); setAsked(null); }} />
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="grid gap-1.5 text-sm">
+          <span className="font-medium text-strong">Starts on</span>
+          <input type="date" className={fieldClass()} value={from} onChange={(e) => { setFrom(e.target.value); setAsked(null); }} />
+        </label>
+        <label className="grid gap-1.5 text-sm">
+          <span className="font-medium text-strong">Why it&apos;s changing</span>
+          <input className={fieldClass()} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+      </div>
+      {asked ? <AmendPreview contract={contract} site={site} rows={asked.rows} from={asked.from} /> : null}
+      <FormError message={error} />
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" disabled={!from} onClick={() => setAsked({ rows: rows.filter((row) => row.task.trim()), from })}>
+          See what changes
+        </Button>
+        <Button
+          size="sm"
+          disabled={!asked || !reason.trim()}
+          onClick={() => {
+            setError(null);
+            propose({ companyId, contractId: contract._id, siteKey: site.key, rows: asked!.rows, effectiveFrom: asked!.from, reason })
+              .then(() => onDone("The change is waiting for the Owner. Visits keep the current scope until it's approved."))
+              .catch((caught: unknown) => setError(messageOf(caught)));
+          }}
+        >
+          Propose this change
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function AmendPreview({ contract, site, rows, from }: { contract: Contract; site: Site; rows: ScopeRow[]; from: string }) {
+  const { companyId } = useCompany();
+  const preview = useQuery(api.commercialContracts.previewAmendment, { companyId, contractId: contract._id, siteKey: site.key, rows, effectiveFrom: from });
+  if (!preview) return <p className="text-xs text-muted-foreground">Checking the change…</p>;
+  const lines = [...preview.added.map((t) => `Added: ${t.task} (${t.when})`), ...preview.removed.map((t) => `Removed: ${t.task} (${t.when})`), ...preview.changed.map((t) => `Changed: ${t.task}${t.from === t.to ? "" : `, ${t.from} → ${t.to}`}`)];
+  return (
+    <div className="rounded-xl bg-muted/40 p-3 text-sm">
+      {lines.length ? (
+        <ul className="grid gap-1">
+          {lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      ) : (
+        <p>Nothing is different from the current scope.</p>
+      )}
+      <p className="mt-2 text-xs text-muted-foreground">
+        {preview.visits} booked visit{preview.visits === 1 ? "" : "s"} from {day(from)} get{preview.visits === 1 ? "s" : ""} the new tasks. {preview.keeps}
+      </p>
+    </div>
+  );
+}
+
+function Proposed({ contract, change, onDone }: { contract: Contract; change: Contract["changes"][number]; onDone: (words: string) => void }) {
+  const { companyId } = useCompany();
+  const decide = useMutation(api.commercialContracts.decideAmendment);
+  const [agreed, setAgreed] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const run = (approve: boolean) => {
+    setError(null);
+    decide({ companyId, contractId: contract._id, version: change.version, approve, ...(approve ? { clientAgreed: agreed } : {}) })
+      .then((result) => onDone(result.applied ? `The change applies from ${day(change.effectiveFrom)}. ${result.visits} booked visit${result.visits === 1 ? "" : "s"} updated.` : "The change was declined. The scope stays as it was."))
+      .catch((caught: unknown) => setError(messageOf(caught)));
+  };
+  return (
+    <li className="grid gap-2 rounded-xl border border-border p-3 text-sm">
+      <p>
+        <span className="font-medium text-strong">Change from {day(change.effectiveFrom)}</span>
+        <span className="text-muted-foreground"> · {change.reason}</span>
+      </p>
+      {contract.role === "owner" ? (
+        <>
+          <input className={fieldClass()} aria-label="How the client agreed" placeholder="How the client agreed, such as an email from Jo on March 30" value={agreed} onChange={(e) => setAgreed(e.target.value)} />
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={!agreed.trim()} onClick={() => run(true)}>
+              Approve change
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => run(false)}>
+              Decline
+            </Button>
+          </div>
+        </>
+      ) : (
+        <p className="text-xs text-muted-foreground">Waiting for the Owner.</p>
+      )}
+      <FormError message={error} />
+    </li>
+  );
+}
+
+/** What the client was promised, the next visits with their tasks, and the monthly and quarterly work still owed. */
+export function ContractPanel({ setupId }: { setupId: Id<"serviceSetups"> }) {
+  const { companyId } = useCompany();
+  const contract = useQuery(api.commercialContracts.forSetup, { companyId, setupId });
+  const [amending, setAmending] = useState<string | null>(null);
+  const [deciding, setDeciding] = useState<string | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+  if (!contract) return null;
+  const manager = contract.role !== "office";
+  const waiting = contract.changes.filter((change) => change.state === "proposed");
+  const done = (words: string) => {
+    setSaid(words);
+    setAmending(null);
+    setDeciding(null);
+  };
+  return (
+    <div className="mt-4 grid gap-4">
+      {said ? (
+        <p role="status" className="rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">
+          {said}
+        </p>
+      ) : null}
+      {waiting.length ? (
+        <Panel title="Changes to decide">
+          <ul className="grid gap-2">
+            {waiting.map((change) => (
+              <Proposed key={change.version} contract={contract} change={change} onDone={done} />
+            ))}
+          </ul>
+        </Panel>
+      ) : null}
+      {contract.sites.map((site) => (
+        <Panel
+          key={site.key}
+          title={`Scope of work · ${site.label}`}
+          action={
+            manager && site.started && amending !== site.key ? (
+              <Button size="sm" variant="outline" onClick={() => setAmending(site.key)}>
+                Change scope
+              </Button>
+            ) : undefined
+          }
+        >
+          <div className="grid gap-6 md:grid-cols-2 md:gap-10">
+            <ul className="grid content-start gap-2">
+              {site.tasks.map((task) => (
+                <li key={task.id} className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="min-w-0 text-strong">
+                    {task.task}
+                    {task.zone ? <span className="text-muted-foreground"> · {task.zone}</span> : null}
+                  </span>
+                  <span className="shrink-0 text-right text-xs text-muted-foreground">{task.when}</span>
+                </li>
+              ))}
+            </ul>
+            <div>
+              <h3 className="mb-2 text-sm font-medium text-strong">Next visits</h3>
+              {site.visits.length ? (
+                <ul className="grid gap-2">
+                  {site.visits.slice(0, 4).map((visit) => (
+                    <li key={visit.date} className="text-sm">
+                      <span className="font-medium text-strong">{day(visit.date)}</span>
+                      <span className="block text-xs text-muted-foreground">{visit.exception ?? (visit.tasks.map((task) => task.label).join(", ") || "No tasks due")}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-muted-foreground">{site.started ? "No visits booked yet." : "Visits appear here once service starts."}</p>
+              )}
+            </div>
+          </div>
+          {amending === site.key ? (
+            <div className="mt-4">
+              <Amend contract={contract} site={site} onDone={done} />
+            </div>
+          ) : null}
+        </Panel>
+      ))}
+      {contract.owed.length ? (
+        <Panel title="Monthly and quarterly work">
+          <ul className="divide-y divide-border">
+            {contract.owed.map((row) => (
+              <li key={row._id} className="py-2.5 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="min-w-0">
+                    <span className="font-medium text-strong">{row.task}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {contract.sites.length > 1 ? `${contract.sites.find((site) => site.key === row.siteKey)?.label ?? ""} · ` : ""}
+                      {period(row.period)}, due {day(row.dueDate)}
+                      {row.reason ? ` · ${row.reason}` : ""}
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <Chip tone={TONE[row.state]}>{row.words}</Chip>
+                    {manager && row.state === "needs_decision" && deciding !== row._id ? (
+                      <Button size="sm" variant="outline" onClick={() => setDeciding(row._id)}>
+                        Decide
+                      </Button>
+                    ) : null}
+                  </span>
+                </div>
+                {deciding === row._id ? <Decide owed={row} site={contract.sites.find((site) => site.key === row.siteKey)} onDone={done} /> : null}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      ) : null}
+    </div>
+  );
+}
