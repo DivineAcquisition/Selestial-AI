@@ -25,6 +25,9 @@ export function agentWash(agent: AgentId): React.CSSProperties {
   return { color: ink, background: `radial-gradient(120% 90% at 12% 0%, rgb(255 255 255 / .7), transparent 55%), radial-gradient(90% 80% at 100% 100%, rgb(255 255 255 / .3), transparent 60%), linear-gradient(155deg, ${from}, ${to})` };
 }
 
+/** The quieter ink on an agent's own colours. */
+export const agentSoft = (agent: AgentId) => LOOK[agent].soft;
+
 /** Head and shoulders, cut out of the portrait's circle. Size it by height; it stands on the panel's bottom edge. */
 export function AgentBust({ agent, className }: { agent: AgentId; className?: string }) {
   return <Image src={`/agents/bust/${agent}.webp`} alt="" width={Math.round(640 * LOOK[agent].ratio)} height={640} unoptimized className={cn("pointer-events-none w-auto max-w-none select-none", className)} />;

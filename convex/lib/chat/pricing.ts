@@ -9,6 +9,9 @@
  *    33.3% margin, not a 50% one.
  *
  * Money is whole cents. Percentages are given as numbers: 35 means 35%.
+ *
+ * Pure, with no imports: the public price calculator (src/lib/resources/price.ts) runs this same file in the browser, so
+ * there is one set of formulas. Keep it free of backend code.
  */
 
 export type PricingInput = {
@@ -82,6 +85,16 @@ function roundUp(cents: number, step: number): number {
   return step > 1 ? Math.ceil(whole / step) * step : whole;
 }
 
+/** What one price leaves over one cost: the profit, and that profit as a share of the price (margin) and of the cost (markup). */
+export function priceCheck(totalCostCents: number, priceCents: number): { profitCents: number; marginPercent: number; markupPercent: number } {
+  const profitCents = priceCents - totalCostCents;
+  return {
+    profitCents,
+    marginPercent: priceCents > 0 ? Math.round((profitCents / priceCents) * 1000) / 10 : 0,
+    markupPercent: totalCostCents > 0 ? Math.round((profitCents / totalCostCents) * 1000) / 10 : 0,
+  };
+}
+
 export function pricing(input: PricingInput): PricingResult {
   const crewSize = nonNegative(input.crewSize, "Crew size", 100);
   const elapsedHours = nonNegative(input.elapsedHours, "Elapsed hours", 1000);
@@ -136,13 +149,10 @@ export function pricing(input: PricingInput): PricingResult {
 
   const checks: PricingResult["checks"] = [];
   const check = (basis: "margin" | "markup", priceCents: number) => {
-    const profitCents = priceCents - totalCostCents;
     checks.push({
       basis,
       priceCents,
-      profitCents,
-      marginPercent: priceCents > 0 ? Math.round((profitCents / priceCents) * 1000) / 10 : 0,
-      markupPercent: totalCostCents > 0 ? Math.round((profitCents / totalCostCents) * 1000) / 10 : 0,
+      ...priceCheck(totalCostCents, priceCents),
       perLaborHourCents: Math.round(priceCents / laborHours),
       perElapsedHourCents: elapsed ? Math.round(priceCents / elapsed) : null,
     });

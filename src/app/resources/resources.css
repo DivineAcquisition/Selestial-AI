@@ -1,0 +1,18 @@
+/* Printing a resource prints the tool and nothing else: no header, footer, banner or buttons. */
+@media print {
+  [data-site-glass]:has([data-resource-page]) > :not(main) {
+    display: none !important;
+  }
+
+  [data-site-glass]:has([data-resource-page]) {
+    background: #fff !important;
+  }
+
+  [data-resource-page] * {
+    box-shadow: none !important;
+  }
+
+  @page {
+    margin: 14mm;
+  }
+}

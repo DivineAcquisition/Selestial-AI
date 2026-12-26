@@ -11,6 +11,7 @@ import { BOOK_CALL_PATH, FOOTER, HOME_SECTIONS, NAV, PRIMARY_CTA, SECONDARY_CTA,
 import { marketingPageGutter, marketingShell } from "@/lib/marketing/ui";
 import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath } from "@/lib/marketing/agent-pages";
 import { plainHref } from "@/lib/marketing/nav";
+import { RESOURCES_PATH } from "@/lib/resources/paths";
 import { cn } from "@/lib/utils";
 
 const ctaShape = "h-12! rounded-lg!";
@@ -73,6 +74,7 @@ export const FOOTER_COLUMNS: { id: string; title: string; links: { href: string;
     id: "resources",
     title: "Resources",
     links: [
+      { href: RESOURCES_PATH, label: "Free tools for owners" },
       { href: "/using-selestial", label: "Using Selestial" },
       { href: "/walkthroughs", label: "Walkthroughs" },
       { href: "/developers", label: "Developers" },

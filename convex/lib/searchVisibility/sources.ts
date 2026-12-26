@@ -91,7 +91,7 @@ export function isReferralSource(value: string): value is ReferralSource {
 }
 
 /** The part of the site a visit opened, so a count can say "pricing" without keeping the address. */
-export const LANDING_SECTIONS = ["home", "pricing", "agents", "integrations", "compare", "book_a_call", "docs", "founding", "partners", "trust", "other"] as const;
+export const LANDING_SECTIONS = ["home", "pricing", "agents", "integrations", "compare", "resources", "book_a_call", "docs", "founding", "partners", "trust", "other"] as const;
 export type LandingSection = (typeof LANDING_SECTIONS)[number];
 
 export function landingSection(pathname: string): LandingSection {
@@ -102,6 +102,7 @@ export function landingSection(pathname: string): LandingSection {
   if (under("/agents")) return "agents";
   if (under("/integrations")) return "integrations";
   if (under("/compare")) return "compare";
+  if (under("/resources")) return "resources";
   if (under("/book-a-call") || under("/ai-team")) return "book_a_call";
   if (["/using-selestial", "/developers", "/walkthroughs", "/changelog"].some(under)) return "docs";
   if (under("/founding")) return "founding";

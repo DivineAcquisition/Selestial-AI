@@ -36,7 +36,7 @@ const visible = (html) =>
     .replace(/\s+/g, " ");
 
 // Public pages answer.
-for (const path of ["/", "/pricing", "/waitlist/expand", "/waitlist/enterprise", "/agents", "/agents/sales", "/agents/dispatch", "/agents/recruiter", "/agents/retention", "/integrations", "/messaging", "/privacy", "/terms", "/eula", "/security", "/security/subprocessors", "/cookies", "/book-a-call"]) {
+for (const path of ["/", "/pricing", "/waitlist/expand", "/waitlist/enterprise", "/agents", "/agents/sales", "/agents/dispatch", "/agents/recruiter", "/agents/retention", "/resources", "/resources/house-cleaning-price-calculator", "/resources/cleaning-checklists", "/resources/cleaner-call-out-plan", "/integrations", "/messaging", "/privacy", "/terms", "/eula", "/security", "/security/subprocessors", "/cookies", "/book-a-call"]) {
   const page = await get(path);
   check(`GET ${path} answers`, page.status === 200, `status ${page.status}`);
 }

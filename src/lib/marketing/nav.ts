@@ -10,6 +10,7 @@ import { DEPARTMENT_VIEWS } from "./catalog";
 import { AGENT_PAGES, agentPagePath, type AgentPageId } from "./agent-pages";
 import { BOOK_CALL_PATH, HOME_SECTIONS, NAV, TRIAL_SIGNUP_PATH } from "./content";
 import { INTEGRATIONS_PATH } from "./integrations-page";
+import { RESOURCES_PATH } from "../resources/paths";
 
 /** Links the client router must not handle: in-page sections, mail, and docs pages served from the docs host. */
 export const plainHref = (href: string) => href.startsWith("/#") || href.startsWith("mailto:") || isDocsPath(href);
@@ -85,6 +86,7 @@ export const SITE_NAV: { menus: NavMenu[]; pricing: { href: string; label: strin
       columns: [
         {
           items: [
+            { href: RESOURCES_PATH, label: "Free tools for owners", description: "A price calculator, cleaning checklists and a call-out plan.", icon: "setup" },
             { href: "/using-selestial", label: "Using Selestial", description: "Guides for owners and teams, one task at a time.", icon: "guide" },
             { href: "/walkthroughs", label: "Walkthroughs", description: "Short recorded tours of the product.", icon: "video" },
             { href: "/developers", label: "Developers", description: "The API for inquiries, applications and signed webhooks.", icon: "code" },
