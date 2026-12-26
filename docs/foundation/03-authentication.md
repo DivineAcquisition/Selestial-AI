@@ -39,9 +39,9 @@ resetting a password never turns task-link access into membership.
 | People and invitations (Owner) | `/app/settings` |
 
 Every one of them is a drawing of where the person stands, then one question at a time
-(`src/components/auth/shell.tsx`; the drawings are in `src/components/art/arrive.tsx`). Creating an account asks for a
-name, then the email, then a password with the Terms and Privacy agreement. A new password is typed once, with a button
-to show it.
+(`src/components/auth/shell.tsx`; the drawings are in `src/components/art/arrive.tsx`). Creating an account asks for the
+email, then a password, then who the person is (name, date of birth) with the Terms and Privacy agreement. A new password
+is typed once, with a button to show it.
 
 `/sign-in` and `/sign-up` redirect to `/login` and `/signup`. Paths are in `src/lib/auth/routes.ts`.
 

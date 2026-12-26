@@ -82,10 +82,17 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 const ONLY = process.env.SCREENS ? process.env.SCREENS.split(",") : null;
-const SCREENS = ["login", "login-filled", "login-error", "login-checking", "login-ended", "login-invited", "login-second", "signup", "signup-exists", "signup-password", "signup-you", "signup-google", "signup-partner", "check-email", "check-email-typed", "check-email-refused", "check-email-lost", "verified", "link-expired", "google-return", "google-continue", "forgot", "reset-code", "reset-password", "reset-start", "reset-done", "callback", "error", "invite", "invite-signed-in", "invite-wrong", "invite-ended", "partner-invite", "company", "company-invited"].filter((name) => !ONLY || ONLY.includes(name));
+const SCREENS = ["assistant", "assistant-two", "assistant-unknown", "assistant-approve", "login", "login-filled", "login-error", "login-checking", "login-ended", "login-invited", "login-second", "signup", "signup-exists", "signup-password", "signup-you", "signup-google", "signup-partner", "check-email", "check-email-typed", "check-email-refused", "check-email-lost", "verified", "link-expired", "google-return", "google-continue", "forgot", "reset-code", "reset-password", "reset-start", "reset-done", "callback", "error", "invite", "invite-signed-in", "invite-wrong", "invite-ended", "partner-invite", "company", "company-invited"].filter((name) => !ONLY || ONLY.includes(name));
 const SIZES = [["320", { width: 320, height: 640 }], ["390", { width: 390, height: 844 }], ["1440", { width: 1440, height: 900 }]];
 /** What a person does to get to a screen that isn't where its page starts. */
 const DO = {
+  "assistant-approve": async (page) => {
+    // Read-only to begin with, and no approval on the page until the person has chosen.
+    if (await page.getByRole("checkbox", { name: "Save a draft objective" }).isChecked()) throw new Error("writing was already allowed");
+    if (await page.getByText("own approval form").count()) throw new Error("the approval was open before anything was chosen");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("heading", { name: /Approve the sign-in/ }).waitFor();
+  },
   "login-filled": async (page) => {
     await page.getByLabel("Email").fill("rae@harborclean.example");
     await page.getByLabel("Password", { exact: true }).fill("a long enough one");

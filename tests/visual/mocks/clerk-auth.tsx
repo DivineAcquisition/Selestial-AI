@@ -31,6 +31,9 @@ export function useClerk() {
 export function useSession() {
   return { session: null };
 }
+export function OAuthConsent() {
+  return <div className="rounded-xl border border-border p-4 text-sm">The sign-in service’s own approval form.</div>;
+}
 export function HandleSSOCallback() {
   return null;
 }

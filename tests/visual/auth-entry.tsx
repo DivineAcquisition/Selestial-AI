@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 
 import { Onboarding } from "@/components/app/gate";
 import { FoundingPartnerInviteScreen } from "@/components/auth/founding-partner-invite";
+import { ConnectAssistant } from "@/components/auth/connect-assistant";
 import { ContinueScreen, SsoCallbackScreen } from "@/components/auth/google";
 import { InviteScreen } from "@/components/auth/invite";
 import { LoginScreen } from "@/components/auth/login";
@@ -26,7 +27,7 @@ const never = () => new Promise<never>(() => undefined);
 const waiting = { id: "su_1", status: "missing_requirements", emailAddress: email };
 const code = { id: "si_1", status: "needs_first_factor", identifier: email };
 w.__auth = {
-  signedIn: ["verified", "callback", "reset-done", "invite-signed-in", "invite-wrong", "company", "company-invited"].includes(screen),
+  signedIn: ["verified", "callback", "reset-done", "invite-signed-in", "invite-wrong", "company", "company-invited"].includes(screen) || screen.startsWith("assistant"),
   signIn:
     screen === "login-error"
       ? { password: refused("form_password_incorrect", "no") }
@@ -51,7 +52,13 @@ if (screen.startsWith("reset-") && screen !== "reset-start") window.sessionStora
 if (screen === "reset-done") window.sessionStorage.setItem("selestial.reset.done", JSON.stringify({ othersSignedOut: true }));
 
 const pending = { state: "pending", companyName: "Harbor Clean Co.", role: "office", emailHint: "j•••@harborclean.example", expiresAt: Date.UTC(2027, 0, 8) };
+const assistant = { name: "Claude", where: "on the web, desktop and phone" };
+const mayDo = [{ scope: "objectives:read", words: "See your objectives", writes: false }, { scope: "objectives:draft", words: "Save a draft objective", writes: true }];
 w.__answers = {
+  "mcpAccess:connectChoices":
+    screen === "assistant-unknown"
+      ? { assistant: null, choices: [], companies: [] }
+      : { assistant, choices: mayDo, companies: [{ companyId: "company_1", name: "Harbor Clean Co.", why: null }, ...(screen === "assistant-two" ? [{ companyId: "company_2", name: "Northside", why: "Only the Owner can connect an assistant here." }] : [])] },
   "invitations:preview": screen === "invite-ended" ? { state: "expired", companyName: "Harbor Clean Co." } : pending,
   "foundingPartners:preview": { state: "invited", firstName: "Rae", companyName: "Harbor Clean Co.", months: 6, monthlyCredits: 2000, emailHint: "r•••@harborclean.example" },
   "members:invitations": screen === "company-invited" ? [{ companyId: "company_1", companyName: "Bright Homes Cleaning", role: "manager" }] : [],
@@ -73,6 +80,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   error: () => <ErrorScreen />,
   invite: () => <InviteScreen token="abc" />,
   "partner-invite": () => <FoundingPartnerInviteScreen token="abc" />,
+  assistant: () => <ConnectAssistant />,
   company: () => <Onboarding />,
 };
 // "login-error" is the sign-in page in a certain state: the longest name that starts it draws it.
