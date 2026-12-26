@@ -3,7 +3,7 @@
 Free tools and guides for cleaning company owners, so someone with a problem and no idea what Selestial is can find us in
 search, get it solved, and leave with something useful whether or not they sign up.
 
-**Status, December 26, 2026:** R0 to R3 approved by the Owner and published. R4 to R6 approved to start. R7 not started.
+**Status, December 26, 2026:** R0 to R3 published. R4 to R6 built and waiting for the Owner to approve publishing them. R7 not started.
 
 ## Pages
 
@@ -13,9 +13,9 @@ search, get it solved, and leave with something useful whether or not they sign 
 | R1 | `/resources/house-cleaning-price-calculator` | How much should I charge to clean a house? | A price from your own costs, every line shown | Sales | Built |
 | R2 | `/resources/cleaning-checklists` | What should be on a house cleaning checklist? | Four lists to tick, copy or print, each task with a finish line | Quality | Built |
 | R3 | `/resources/cleaner-call-out-plan` | A cleaner called out. What do I do first? | Six steps and seven texts to copy | Dispatch | Built |
-| R4 | `/resources/commercial-cleaning-bid-calculator` | How do I bid a commercial job? | – | Sales | Approved to start |
-| R5 | `/resources/cleaner-interview-questions` | What should I ask a cleaner? | – | Recruiter | Approved to start |
-| R6 | `/resources/cleaning-quote-follow-up` | How do I follow up a quote? | – | Sales | Approved to start |
+| R4 | `/resources/commercial-cleaning-bid-calculator` | How do I bid a commercial job? | A monthly price from your own hours, and a site visit list | Sales | Built |
+| R5 | `/resources/cleaner-interview-questions` | What should I ask a cleaner? | Eight questions, a scorecard, and what to leave out | Recruiter | Built |
+| R6 | `/resources/cleaning-quote-follow-up` | How do I follow up a quote? | Four texts with their days, and answers to push-back | Sales | Built |
 | R7 | `/resources/cleaning-service-agreement` | What goes in a service agreement? | – | – | Unpublished until a lawyer has read the exact text and the Owner confirms it |
 
 ## What searchers see today
@@ -28,6 +28,9 @@ search volumes here**, and result order varies by person and place.
 | R1 | Jobber, ZenMaid, Housecall Pro and Connecteam calculators | Jobber and Connecteam start from an average or a set rate per room. Housecall Pro's asks for a name, phone and email first. ZenMaid's is strong but long: three steps and dozens of boxes | Ten boxes, your own costs only, drive time and today's price included, no email, and what today's price really leaves you |
 | R2 | Jobber's templates, Hostfully's 242-point rental list, Angi and Care.com for tenants | They list tasks. Few say what done looks like, or what isn't included | A finish line for every task, the "not included" line, photo marks, one page to print |
 | R3 | A few articles about cold season and shift cover; mostly podcasts and pages for customers | Nothing found gave an owner an order of work and the texts to send | The order, the deadlines and the words |
+| R4 | Connecteam and Janitorial Manager calculators; guides from Jobber, Housecall Pro and ISSA | Prices per square foot from other people's sites; a profit added on top of cost and called margin | Hours first, a month averaged over the year, your own rate per square foot, and a site visit list |
+| R5 | Jobber, Indeed and Workable question lists | Long lists that ask how people feel about cleaning. One suggests asking about allergies before an offer | Eight situations, what to listen for, a scorecard to print, and what not to ask with what to ask instead |
+| R6 | Housecall Pro and Jobber follow-up guides | Mostly emails, no dates, little on when to stop | Texts, on real dates, answers to the four things people say back, and a clear stop |
 
 The addresses in the brief matched what people type, so none was changed.
 
@@ -40,6 +43,10 @@ The addresses in the brief matched what people type, so none was changed.
 - **Checklists:** `src/lib/resources/checklists.ts` takes the tasks, photo marks and exclusions from the product's own
   starting services (`convex/lib/services/templates.ts`) on the server and adds what "done" looks like.
 - **Plan:** `src/lib/resources/call-out.ts`.
+- **Bid:** `src/lib/resources/bid.ts`, one month through the same `pricing()`.
+- **Interview:** `src/lib/resources/interview.ts`. Every question passes the product's fair-hiring check
+  (`convex/lib/recruiter/fairness.ts`) in a test.
+- **Follow-up:** `src/lib/resources/follow-up.ts`. The first two reminders are the product's own starting days, held by a test.
 - **Look:** `src/components/resources/`. Each page is on its agent's own colors (design-system/07-agent-panels.md). The
   drawings are the tool's answer: a house built from the price's parts, rooms that light up as they're finished, a gap
   being covered.
@@ -66,6 +73,9 @@ The addresses in the brief matched what people type, so none was changed.
 | Clean before you disinfect | https://www.cdc.gov/hygiene/about/when-and-how-to-clean-and-disinfect-your-home.html | December 26, 2026 |
 | Never mix products | https://www.cdc.gov/hygiene/about/cleaning-and-disinfecting-with-bleach.html | December 26, 2026 |
 | No federal paid sick leave | https://www.dol.gov/general/topic/workhours/sickleave | December 26, 2026 |
+| Can’t ask about disability before an offer; can ask to describe or show a task | https://www.eeoc.gov/employers/small-business/4-what-cant-i-ask-when-hiring | December 26, 2026 |
+| Keep questions to what shows someone is qualified | https://www.eeoc.gov/prohibited-employment-policiespractices | December 26, 2026 |
+| 10 business days to stop marketing email | https://www.govinfo.gov/content/pkg/USCODE-2023-title15/html/USCODE-2023-title15-chap103-sec7704.htm | December 26, 2026 |
 | FAQ results ended May 7, 2026 | https://developers.google.com/search/updates | December 26, 2026 |
 | Scaled content abuse | https://developers.google.com/search/docs/essentials/spam-policies | December 26, 2026 |
 
@@ -114,3 +124,6 @@ None of these has been seen done.
 | Dec 26 | `SearchAction`, ratings, reviews and a named author are left out | None would be true |
 | Dec 26 | The travel rule links Fact Sheet #22A, not #22 | #22 no longer carries it; checked by opening both |
 | Dec 26 | Four counts added after the Owner said yes | The brief asked for the list to be seen first |
+| Dec 26 | The follow-up law cited is the statute itself, not the FTC's guide | The FTC's site refused our checks, so its page couldn't be opened and read; the statute could |
+| Dec 26 | The text message rules aren't described, only that they exist | They changed in 2026 and no official page could be opened here |
+| Dec 26 | An agent's page shows every resource it owns | Sales now has three |

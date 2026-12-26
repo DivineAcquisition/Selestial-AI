@@ -10,5 +10,5 @@ export const contentType = "image/png";
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
   const resource = resourceBy((await params).slug);
   if (!resource) notFound();
-  return shareImage(resource.agent, resource.title, { Calculator: "Free calculator", Checklists: "Four free checklists", Plan: "Free plan, with texts to copy" }[resource.kind]);
+  return shareImage(resource.agent, resource.title, { Calculator: "Free calculator", Checklists: "Four free checklists", Plan: "Free plan, with texts to copy", Questions: "Free questions and a scorecard", Schedule: "Free texts to copy" }[resource.kind]);
 }

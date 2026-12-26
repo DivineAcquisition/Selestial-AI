@@ -17,8 +17,11 @@ import { PUBLIC_PAGES } from "../seo/public-pages";
 import { sitemapEntries } from "../seo/sitemap";
 import { jsonLd, resourceGraph, resourcesHubGraph } from "../seo/structured-data";
 import { filled, MESSAGES, NO_BLANKS, planText, STEPS, TIME_LEFT } from "./call-out";
+import { SITE_VISIT } from "./bid";
 import { CHECKLISTS, DONE, LAST_LOOK } from "./checklists";
-import { publishedResources, RESOURCE_IDS, resourceForAgent, resourcePath, RESOURCES, RESOURCES_HUB, RESOURCES_PATH } from "./content";
+import { publishedResources, RESOURCE_IDS, resourcesForAgent, resourcePath, RESOURCES, RESOURCES_HUB, RESOURCES_PATH } from "./content";
+import { FOLLOW_UPS, REPLIES } from "./follow-up";
+import { LEAVE_OUT, QUESTIONS } from "./interview";
 
 const ORIGIN = "https://www.selestial.io";
 const all = RESOURCE_IDS.map((id) => RESOURCES[id]);
@@ -44,6 +47,13 @@ describe("the free resources", () => {
     const plan = words(pages["cleaner-call-out-plan"]);
     for (const step of STEPS) expect(plan).toContain(step.body);
     for (const row of TIME_LEFT) expect(plan).toContain(row.first);
+    const bid = words(pages["commercial-cleaning-bid-calculator"]);
+    for (const part of ["$4,290", "5 a week × 52 weeks ÷ 12 months", "example numbers", ...SITE_VISIT.flatMap((group) => group.items)]) expect(bid, part).toContain(part);
+    const interview = words(pages["cleaner-interview-questions"]);
+    for (const part of [...QUESTIONS.flatMap((row) => [row.ask, row.good, row.listen]), ...LEAVE_OUT.flatMap((row) => [row.not, row.instead])]) expect(interview, part).toContain(part);
+    const follow = words(pages["cleaning-quote-follow-up"]);
+    for (const step of FOLLOW_UPS) expect(follow, step.title).toContain(step.title);
+    for (const reply of REPLIES) expect(follow, reply.says).toContain(reply.says);
   });
 
   it("gives search a unique title and description, and a link from the hub, the footer and the agent's page", () => {
@@ -56,7 +66,7 @@ describe("the free resources", () => {
     const hub = renderToStaticMarkup(<ResourcesHub />);
     for (const resource of publishedResources()) {
       expect(hub).toContain(`href="${resourcePath(resource.id)}"`);
-      expect(resourceForAgent(resource.agent)?.id).toBe(resource.id);
+      expect(resourcesForAgent(resource.agent).map((row) => row.id)).toContain(resource.id);
       expect(resource.related).not.toContain(resource.id);
     }
     expect(FOOTER_COLUMNS.find((column) => column.id === "resources")!.links.map((link) => link.href)).toContain(RESOURCES_PATH);
@@ -155,8 +165,8 @@ describe("what reaches the browser", () => {
     const dir = join(process.cwd(), "src/components/resources");
     const browser = readdirSync(dir).filter((file) => readFileSync(join(dir, file), "utf8").startsWith('"use client"'));
     expect(browser.length).toBeGreaterThan(3);
-    const text = [...browser.map((file) => join(dir, file)), join(process.cwd(), "src/lib/resources/price.ts"), join(process.cwd(), "src/lib/resources/call-out.ts")].map((file) => readFileSync(file, "utf8")).join("\n");
+    const text = [...browser.map((file) => join(dir, file)), ...["price", "bid", "numbers", "call-out", "interview", "follow-up"].map((name) => join(process.cwd(), `src/lib/resources/${name}.ts`))].map((file) => readFileSync(file, "utf8")).join("\n");
     expect(text).not.toMatch(/fetch\(|sendBeacon|XMLHttpRequest|localStorage|sessionStorage|document\.cookie|pushState|replaceState|gtag|fbq|convex\/react/);
-    expect(text).not.toMatch(/import \{[^}]*\} from "@\/lib\/resources\/(checklists|content)"/);
+    expect(text).not.toMatch(/^import \{[^}]*\} from "@\/lib\/resources\/(checklists|content)"/m);
   });
 });

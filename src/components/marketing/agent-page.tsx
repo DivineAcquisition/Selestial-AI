@@ -10,7 +10,7 @@ import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath, type AgentPage, type AgentP
 import { availabilityOf, DEPARTMENT_VIEWS } from "@/lib/marketing/catalog";
 import { AGENT_CARDS, BOOK_CALL_PATH, FOOTER, PRIMARY_CTA } from "@/lib/marketing/content";
 import { marketingDisplayTitle, marketingHeroTitle, marketingLead, marketingPageGutter, marketingSectionTitle } from "@/lib/marketing/ui";
-import { resourceForAgent } from "@/lib/resources/content";
+import { resourcesForAgent } from "@/lib/resources/content";
 import { sectionLabel } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 
@@ -43,7 +43,7 @@ export function Portrait({ id, size }: { id: AgentPageId; size: number }) {
 /** One agent's public page: what it does, watching it work, what it handles, what stays with you, and who it works with. */
 export function AgentPageView({ agent }: { agent: AgentPage }) {
   const live = agent.status === "live";
-  const free = resourceForAgent(agent.id);
+  const free = resourcesForAgent(agent.id);
   return (
     <>
       <section className={cn(marketingPageGutter, "relative overflow-hidden pt-10 pb-14 sm:pt-16 sm:pb-20")}>
@@ -159,11 +159,13 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
 
       <section className={cn(marketingPageGutter, "border-t border-border py-16 sm:py-24")}>
         <div className={shell}>
-          {free ? (
+          {free.length > 0 ? (
             <div className="mb-14">
               <p className={cn(sectionLabel, "mb-3")}>Free to use</p>
-              <div className="grid max-w-2xl">
-                <RelatedCard resource={free} />
+              <div className={cn("grid gap-4", free.length > 1 ? "sm:grid-cols-2 lg:grid-cols-3" : "max-w-2xl")}>
+                {free.map((resource) => (
+                  <RelatedCard key={resource.id} resource={resource} />
+                ))}
               </div>
             </div>
           ) : null}
