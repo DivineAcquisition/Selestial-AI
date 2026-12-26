@@ -22,7 +22,7 @@ import { HandOff, OneText, QuestionLine } from "@/components/art/marketing";
 import { Star } from "@/components/app/billing/paywall-art";
 import { IntegrationMark } from "@/components/app/integration-mark";
 import { ArrowRight } from "@/components/icons";
-import { BookCallLine, EarlyAccessLink, outlineCta } from "@/components/marketing/chrome";
+import { BookCallLine, EarlyAccessLink } from "@/components/marketing/chrome";
 import { ControlWays, PermissionExamples } from "@/components/marketing/control";
 import { Disclosure, HashReveal } from "@/components/marketing/disclosure";
 import { EveningSky } from "@/components/marketing/evening-sky";
@@ -32,8 +32,8 @@ import { RunTrace } from "@/components/app/run-trace";
 import { Questions, SetupSection } from "@/components/marketing/sections";
 import { TeamRows } from "@/components/marketing/team";
 import { ExampleCard, SetupCard, WeeklySummary } from "@/components/marketing/showcase";
+import { WatchDemo } from "@/components/marketing/watch-demo";
 import { PricingExperience } from "@/components/pricing/pricing";
-import { Button } from "@/components/ui/button";
 import { INTEGRATIONS as CATALOG } from "@/lib/app/integrations";
 import { BONUS_AGENTS, agentDisplayName, planLine } from "@/lib/marketing/catalog";
 import { CONTROL, COORDINATION, DEMO, FAQ, FINAL_CTA, HERO, INTEGRATIONS, ONE_TEXT, PLATFORM, PRICING, SETUP, TEAM, WEEKLY } from "@/lib/marketing/content";
@@ -173,9 +173,9 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
             </p>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
               <EarlyAccessLink position="hero">{HERO.primaryCta}</EarlyAccessLink>
-              <Button variant="outline" size="xl" className={outlineCta} render={<a href={`#${DEMO.id}`} data-cta-position="hero-demo" />}>
+              <WatchDemo look="button" href={`#${DEMO.id}`} position="hero-demo">
                 {HERO.secondaryCta}
-              </Button>
+              </WatchDemo>
             </div>
             <div className="mt-3 flex flex-col gap-x-4 gap-y-1 text-center sm:flex-row sm:flex-wrap sm:text-left">
               <p className="text-[13px] text-muted-foreground">{HERO.primaryNote}</p>
