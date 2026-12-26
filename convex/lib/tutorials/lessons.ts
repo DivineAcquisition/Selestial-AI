@@ -9,7 +9,6 @@
  * The videos are made in videos/lessons. Titles, tasks and transcripts for customers: docs/tutorials/lessons.
  */
 import type { Media } from "./catalog";
-import { siteMedia } from "./siteMedia";
 
 export type Lesson = {
   /** Its place in the ten getting-started lessons. */
@@ -25,14 +24,4 @@ export type Lesson = {
 };
 
 /** By the id of the guide each one is for. Lessons 1 to 4 are live: they are in catalog.ts and setup.ts. */
-export const LESSONS_FOR_REVIEW: Record<string, Lesson> = {
-  // Lesson 1 again, for the setup of December 25 (one question to a screen). Version 2, which owners see now, shows the older one.
-  "setup-company": {
-    number: 1,
-    title: "Set up your company and find your first result",
-    task: "Reopen the first item Selestial saved for you, and name the next decision it needs.",
-    start: { label: "Home", href: "/app" },
-    checkedOn: "2026-12-26",
-    media: siteMedia("setup-company", 3, 248.2),
-  },
-};
+export const LESSONS_FOR_REVIEW: Record<string, Lesson> = {};

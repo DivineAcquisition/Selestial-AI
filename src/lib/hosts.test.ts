@@ -330,7 +330,7 @@ describe("the docs host", () => {
   });
 
   it("plays the published tutorial videos", () => {
-    expect(get("docs.example.test", "/tutorials/setup-company/v2/tutorial.mp4")).toEqual(serves(false));
+    expect(get("docs.example.test", "/tutorials/setup-company/v3/tutorial.mp4")).toEqual(serves(false));
   });
 
   it("serves documentation on any host before DOCS_ORIGIN is set", () => {

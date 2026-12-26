@@ -78,7 +78,7 @@ describe("Tutorial publication", () => {
     expect(shown.map((row) => row.id)).toEqual(["setup-company", "setup-services", "spreadsheet-prepare-clients", "setup-clients", "setup-cleaners", ...LIBRARY_IDS]);
     expect(shown.find((row) => row.id === "spreadsheet-prepare-clients")?.media).toBeNull();
     // The current recordings: the first versions of both are gone from the site.
-    expect(shown.filter((row) => row.id.startsWith("setup-")).map((row) => row.media?.video)).toEqual(["/tutorials/setup-company/v2/tutorial.mp4", "/tutorials/setup-services/v2/tutorial.mp4", "/tutorials/setup-clients/v1/tutorial.mp4", "/tutorials/setup-cleaners/v1/tutorial.mp4"]);
+    expect(shown.filter((row) => row.id.startsWith("setup-")).map((row) => row.media?.video)).toEqual(["/tutorials/setup-company/v3/tutorial.mp4", "/tutorials/setup-services/v2/tutorial.mp4", "/tutorials/setup-clients/v1/tutorial.mp4", "/tutorials/setup-cleaners/v1/tutorial.mp4"]);
 
     // With media and no reviewed transcript, a video is not published.
     await admin.mutation(api.tutorials.setState, { tutorialId: "spreadsheet-prepare-clients", state: "draft" });
