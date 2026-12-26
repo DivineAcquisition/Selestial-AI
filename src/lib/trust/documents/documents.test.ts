@@ -31,8 +31,8 @@ describe("the public documents", () => {
       const addressed = text(kind === "messaging" ? "messaging-2026-12-22" : `${kind}-2026-12-22b`);
       expect(addressed, kind).toBe(renamed.replaceAll(short, full));
       const now = text(`${kind}-2026-12-24`);
-      // The Privacy Notice has a later version, for live chat (below): this names the operator as before.
-      expect(textFor(kind).versionId, kind).toBe(kind === "privacy" ? "privacy-2026-12-25" : `${kind}-2026-12-24`);
+      // The Privacy Notice has later versions, for live chat (below): this names the operator as before.
+      expect(textFor(kind).versionId, kind).toBe(kind === "privacy" ? "privacy-2026-12-26" : `${kind}-2026-12-24`);
       expect(text(textFor(kind).versionId), kind).not.toMatch(/Selestial LLC/);
       expect(now, kind).not.toMatch(/Selestial LLC/);
       expect(now, kind).not.toContain(short);
@@ -73,7 +73,7 @@ describe("the public documents", () => {
 
   it("publishes the cookie page that lists the campaign cookie and the server-side Meta events", () => {
     const cookies = textFor("cookies");
-    expect(cookies.versionId).toBe("cookies-2026-12-25");
+    expect(cookies.versionId).toBe("cookies-2026-12-26");
     expect(inForce(versionById("cookies-2026-11-29")!, [])).toBe(true);
     const all = JSON.stringify(cookies.sections);
     expect(all).toContain("selestial_attr, kept for 90 days");
@@ -83,7 +83,7 @@ describe("the public documents", () => {
     expect(JSON.stringify(DOCUMENT_TEXTS["cookies-2026-11-16"].sections)).not.toContain("selestial_attr");
   });
 
-  it("adds live chat to the Privacy Notice and the cookie page in the approved words, and changes nothing else", () => {
+  it("covered live chat for one day in the approved words, then went back to the words before it", () => {
     const chat = ["When you use live chat in the app, we keep your name, email address, company name and what you write or attach, so we can answer you.", "Crisp IM SAS, which provides our live chat, receives those details and your browser and IP address. It is not given your customers', cleaners' or applicants' records."];
     const row = ["Live chat", "Crisp", "Essential", "crisp-client cookie and storage, on the app pages, up to 6 months", "Keeps your conversation with our team."];
     // Each addition taken out once, wherever it stands, leaves the version before.
@@ -93,10 +93,14 @@ describe("the public documents", () => {
         expect(words.split(added), id).toHaveLength(2);
         return words.replace(added, "");
       }, JSON.stringify(DOCUMENT_TEXTS[id].sections));
-    expect(textFor("privacy").versionId).toBe("privacy-2026-12-25");
     expect(without("privacy-2026-12-25", [{ p: chat[0] }, chat[1]])).toBe(JSON.stringify(DOCUMENT_TEXTS["privacy-2026-12-24"].sections));
     expect(without("cookies-2026-12-25", [row])).toBe(JSON.stringify(DOCUMENT_TEXTS["cookies-2026-11-29"].sections));
-    for (const id of ["privacy-2026-12-25", "cookies-2026-12-25"]) expect(inForce(versionById(id)!, []), id).toBe(true);
+    for (const [kind, before] of [["privacy", "privacy-2026-12-24"], ["cookies", "cookies-2026-11-29"]] as const) {
+      expect(textFor(kind).versionId).toBe(`${kind}-2026-12-26`);
+      expect(inForce(versionById(`${kind}-2026-12-26`)!, []), kind).toBe(true);
+      expect({ ...textFor(kind), versionId: "" }).toEqual({ ...DOCUMENT_TEXTS[before], versionId: "" });
+      expect(JSON.stringify(textFor(kind))).not.toMatch(/crisp|live chat/i);
+    }
   });
 
   it("says in the Security Overview what agents may start out doing, as the permission catalog has it, and changes nothing else", () => {
