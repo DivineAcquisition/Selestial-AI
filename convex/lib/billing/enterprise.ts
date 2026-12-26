@@ -14,7 +14,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
 import { OBJECTIVES, PLAN_LIMITS, type LimitedResource } from "../subscriptions/plans";
-import { AGENT_CATALOG, AGENT_IDS, AUTUMN, ENTERPRISE_PREFIX, PLAN_FEATURES, type PlanFeature } from "./catalog";
+import { AGENT_CATALOG, AGENT_IDS, AUTUMN, AUTUMN_FEATURES, ENTERPRISE_PREFIX, PLAN_FEATURES } from "./catalog";
 
 export { ENTERPRISE_PREFIX };
 
@@ -100,7 +100,7 @@ export function autumnPlanBody(contract: Pick<Doc<"enterpriseContracts">, "month
     items: [
       { feature_id: AUTUMN.credits, included: contract.includedCredits, reset: { interval: "month" } },
       ...AGENT_IDS.filter((agent) => AGENT_CATALOG[agent].plans.includes("expand")).map((agent) => ({ feature_id: agentFeature(agent) })),
-      ...(Object.keys(PLAN_FEATURES) as PlanFeature[]).filter((key) => (PLAN_FEATURES[key].plans as readonly string[]).includes("expand")).map((key) => ({ feature_id: `feature_${key}` })),
+      ...AUTUMN_FEATURES.filter((key) => (PLAN_FEATURES[key].plans as readonly string[]).includes("expand")).map((key) => ({ feature_id: `feature_${key}` })),
     ],
     metadata: { selestial: "enterprise", contract: String(contract.autumnPlanId) },
   };
