@@ -34,6 +34,8 @@ import { ClientProfileScreen } from "@/components/app/clients/profile";
 import { CleanerProfileScreen } from "@/components/app/cleaners/profile-screen";
 import { CompanyProvider, type Role } from "@/components/app/company";
 import { LiveRun } from "@/components/app/live-run";
+import { MoneyBand } from "@/components/app/performance/money-flow";
+import { YearRing } from "@/components/art/year-ring";
 import { DetailProvider } from "@/components/app/detail-panel";
 import { HelpProvider } from "@/components/app/help/context";
 import { CommandPaletteProvider } from "@/components/app/command-palette";
@@ -442,6 +444,20 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "client-profile": () => <ClientProfileScreen customerId="customer_hannah" tab="overview" propertyId={null} />,
   "cleaner-profile": () => <CleanerProfileScreen cleanerId="cleaner_jo" section={params.get("section") === "activity" ? "activity" : "overview"} />,
   controls: () => <Controls />,
+  // The drawings with little to show yet (docs/design-system/06-threads.md): a finished run, a client's first weeks, a period with no quotes.
+  "quiet-drawings": () => {
+    const at = Date.UTC(2026, 11, 14, 15);
+    const none = { cents: 0, count: 0 };
+    const year = { from: at - 365 * 86_400_000, to: at, capped: false, breaks: [] };
+    return (
+      <div className="grid gap-6">
+        <div className="mx-auto w-full max-w-md rounded-2xl border border-border bg-card p-5"><LiveRun steps={LIVE_RUN.map((step) => ({ ...step, state: "done" })) as never} /></div>
+        <div className="rounded-2xl border border-border bg-card p-5"><YearRing name="Dana" timezone="America/Chicago" year={{ ...year, visits: [], nextAt: at + 3 * 86_400_000 }} /></div>
+        <div className="rounded-2xl border border-border bg-card p-5"><YearRing name="Dana" timezone="America/Chicago" year={{ ...year, visits: [at - 20 * 86_400_000, at - 6 * 86_400_000], nextAt: null }} /></div>
+        <MoneyBand flow={{ quoted: none, booked: none, paid: none, waiting: none, period: { label: "Dec 1–14" } as never, complete: true }} />
+      </div>
+    );
+  },
   "live-run": () => <div className="mx-auto w-full max-w-md rounded-2xl border border-border bg-card p-5"><LiveRun steps={LIVE_RUN as never} /></div>,
   run: () => <RunDetail runId={"run_1" as never} />,
   "playbook-sales": () => <SalesPlaybookScreen />,

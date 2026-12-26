@@ -577,7 +577,7 @@ describe("Performance: volumes above the old read limits", () => {
     const { as, companyId, ownerMemberId } = await newYorkCompany(t, "owner-q", "Quote Flow Co");
     const where = await place(t, companyId, "Erin Hale");
     const parts = await bookingParts(t, as, companyId);
-    expect(await as.query(api.performance.quoteFlow, { companyId, ...reference })).toBeNull();
+    expect(await as.query(api.performance.quoteFlow, { companyId, ...reference })).toMatchObject({ quoted: { cents: 0, count: 0 }, booked: { count: 0 }, paid: { count: 0 }, waiting: { count: 0 }, complete: true });
     await t.run(async (ctx) => {
       const priced = (cents: number) => ({ serviceKey: parts.key, versionId: parts.versionId, serviceQuoteId: parts.serviceQuoteId, totalCents: cents, outcome: "firm" });
       const drafts: Record<string, Id<"salesDrafts">> = {};

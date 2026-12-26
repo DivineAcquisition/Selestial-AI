@@ -238,7 +238,8 @@ export const revenue = companyQuery({
  * What became of the quotes sent in this period: quoted, then said yes to, then paid. One set of quotes followed through,
  * so each step is part of the one before it, and the drawing of it narrows honestly. Each customer request counts once, at
  * its newest quote's first visit: a revised quote replaces the one before it, and a recurring plan isn't counted as months
- * of money nobody has agreed to pay yet. Finance's figures, for whoever may see cash.
+ * of money nobody has agreed to pay yet. Finance's figures, for whoever may see cash: null for anyone else, and zeros for a
+ * period in which no quote went out.
  */
 export const quoteFlow = companyQuery({
   args: scopeArgs,
@@ -257,7 +258,6 @@ export const quoteFlow = companyQuery({
       if (!before || before.createdAt < row.createdAt) newest.set(key, row);
     }
     const quotes = [...newest.values()];
-    if (!quotes.length) return null;
     const bookings = new Map<string, Doc<"bookings">>();
     for (const customerId of new Set(quotes.filter((row) => row.status === "accepted").map((row) => row.customerId))) {
       for (const booking of await ctx.db.query("bookings").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customerId)).order("desc").take(20)) {
