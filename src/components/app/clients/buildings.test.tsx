@@ -34,7 +34,7 @@ function page(node: React.ReactNode, query = "", role: "owner" | "manager" | "of
   return renderToStaticMarkup(<CompanyProvider company={{ companyId: "c" as never, name: "Harbor Clean Co.", timezone: "America/Chicago", role }}>{node}</CompanyProvider>);
 }
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
-const title = (html: string) => text(/<h1[^>]*>(.*?)<\/h1>/s.exec(html)?.[1] ?? "").trim();
+const title = (html: string) => text(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? "").trim();
 const board = facility["commercialFacilities:board"];
 const view = facility["commercialFacilities:view"];
 const withContract = { ...facility, ...commercial.contract, "commercialFacilities:view": { ...view, contract: { setupId: commercial.setupId, siteKey: "hq", title: "Nightly cleaning", status: "active" } } };

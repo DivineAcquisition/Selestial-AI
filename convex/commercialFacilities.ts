@@ -187,7 +187,7 @@ export const view = companyQuery({
       .withIndex("by_company_property", (q) => q.eq("companyId", ctx.companyId).eq("propertyId", property._id))
       .take(20)) {
       if (plan.status !== "active" && plan.status !== "paused") continue;
-      const agreed = !contract && plan.contractId && plan.contractSiteKey ? await ctx.db.get(plan.contractId) : null;
+      const agreed: Doc<"serviceContracts"> | null = !contract && plan.contractId && plan.contractSiteKey ? await ctx.db.get(plan.contractId) : null;
       if (agreed) contract = { setupId: agreed.setupId, siteKey: plan.contractSiteKey!, title: agreed.title, status: agreed.status };
       const version = (await versionsOf(ctx, plan._id)).at(-1);
       plans.push({ id: plan._id, status: plan.status, label: version ? `${cadenceLabel(version.cadence as Cadence)}, ${minuteWords(version.arrivalMinute)}` : "Recurring service" });
