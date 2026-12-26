@@ -18,6 +18,8 @@ export function Phone({ children, caption, scale = 1, height = 600, className, s
     <figure className={cn("flex flex-col items-center gap-3", className)}>
       <div style={{ zoom: scale } as CSSProperties} className="rounded-[2.6rem] bg-[#16122A] p-[9px] shadow-[0_40px_80px_-40px_rgba(36,22,104,0.55)] ring-1 ring-[#100D1C]/20">
         <div className={cn("relative w-[300px] overflow-hidden rounded-[2.1rem] bg-background [transform:translateZ(0)]", screenClassName)} style={{ height, clipPath: "inset(0 round 2.1rem)" }}>
+          {/* The status bar: a scrolled page passes under it, not beside the notch. */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-4 bg-background" aria-hidden />
           <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex h-6 items-center justify-center" aria-hidden>
             <span className="h-[5px] w-16 rounded-full bg-[#16122A]/85" />
           </div>
