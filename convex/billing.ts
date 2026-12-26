@@ -33,7 +33,7 @@ import { accessContextFor, entitlementsOf } from "./lib/billing/entitlements";
 import { isEnterpriseAutumnPlan } from "./lib/billing/enterprise";
 import { onSynced as enterpriseSynced } from "./enterprise";
 import { planChangeEffects as effectsOfChange, planChangeWords } from "./lib/billing/planChange";
-import { hostedKindOf, hostedKinds, hostedOffered, HOSTED_TTL_MS, planArrived, PRORATION_DRIFT_CENTS, readAnswer, targetPlanOf, termsChanged } from "./lib/billing/hosted";
+import { hostedKindOf, hostedKinds, hostedOffered, HOSTED_TTL_MS, planArrived, PRORATION_DRIFT_CENTS, readAnswer, startedWithoutPage, targetPlanOf, termsChanged, trialStartsHere } from "./lib/billing/hosted";
 import { closesAt, hostedOnItsWay, pageOffered } from "./lib/billing/hostedPurchase";
 import { moveDownRefusal, planMoves } from "./lib/billing/planMoves";
 import { effectiveStatus, onboardingOf, onPlanSynced } from "./lib/recruiter/onboarding";
@@ -1203,8 +1203,10 @@ export const runIntent = internalAction({
     const topUp = intent.kind === "top_up" || intent.kind === "messaging_top_up";
     // On a hosted page (lib/billing/hosted.ts) the request is the same order, asking for the page instead of a direct charge.
     const leftUrl = purchaseReturnUrl(appOrigin(), returnPage, intent._id, intent.companyId, "left");
-    const bodyFor = (hosted?: { expiresAt: number; cancelUrl: string }) => attachBody({ customerId, planId: target, successUrl: returnUrl, quantity: topUp ? intent.quantity : undefined, featureId: intent.kind === "messaging_top_up" ? AUTUMN.messaging : undefined, schedule: intent.kind === "plan_change" ? (downgrade ? "end_of_cycle" : "immediate") : undefined, trialDays: intent.kind === "plan_change" ? intent.trialDays : undefined, orderId: intent._id, hosted });
-    const hostedBody = (sentAt: number) => bodyFor({ expiresAt: sentAt + HOSTED_TTL_MS, cancelUrl: leftUrl });
+    const bodyFor = (hosted?: { expiresAt: number; cancelUrl: string; onlyIfNeeded?: boolean }) => attachBody({ customerId, planId: target, successUrl: returnUrl, quantity: topUp ? intent.quantity : undefined, featureId: intent.kind === "messaging_top_up" ? AUTUMN.messaging : undefined, schedule: intent.kind === "plan_change" ? (downgrade ? "end_of_cycle" : "immediate") : undefined, trialDays: intent.kind === "plan_change" ? intent.trialDays : undefined, orderId: intent._id, hosted });
+    // A free trial starts on the checked card without a second page. Decided when the total is shown, then kept.
+    const onlyIfNeeded = intent.stage === "previewing" ? trialStartsHere(intent, cardCheckRequired(intent.env)) : intent.hosted?.startsHere === true;
+    const hostedBody = (sentAt: number) => bodyFor({ expiresAt: sentAt + HOSTED_TTL_MS, cancelUrl: leftUrl, onlyIfNeeded });
     const body = bodyFor();
 
     if (intent.stage === "previewing") {
@@ -1225,9 +1227,11 @@ export const runIntent = internalAction({
       }
       if (intent.hosted) {
         // The page is promised by Autumn before the Owner reviews anything, or the purchase is paid here and says so.
+        const startsHere = onlyIfNeeded && preview.dueNowCents === 0;
         const page = hostedOffered(data);
-        if (!page) return void (await ctx.runMutation(internal.billingHosted.notOffered, { intentId: intent._id, preview: JSON.stringify(preview) }));
-        await ctx.runMutation(internal.billingHosted.offered, { intentId: intent._id, offered: page });
+        if (startsHere) await ctx.runMutation(internal.billingHosted.offered, { intentId: intent._id, startsHere });
+        else if (!page) return void (await ctx.runMutation(internal.billingHosted.notOffered, { intentId: intent._id, preview: JSON.stringify(preview) }));
+        else await ctx.runMutation(internal.billingHosted.offered, { intentId: intent._id, offered: page });
       }
       // A note made before this preview (the last early-user place was taken) stays in front of the Owner.
       return answered("awaiting_confirmation", { preview: JSON.stringify(preview), ...(intent.problem ? { problem: intent.problem } : {}) });
@@ -1323,7 +1327,7 @@ export const runIntent = internalAction({
         const fresh = previewOf(again.data, target, { agents: intent.preview.lostAgents, features: intent.preview.lostFeatures });
         const pack = intent.kind === "top_up" ? CREDIT_PACKS.find((row) => row.planId === intent.planId) : undefined;
         if (intent.kind === "top_up" && (!pack || beforeTax(fresh) !== pack.priceCents)) return answered("failed", { problem: "This credit pack can't be bought right now. Nothing was charged. Please contact support@selestial.io." });
-        if (!hostedOffered(again.data)) return void (await ctx.runMutation(internal.billingHosted.notOffered, { intentId: intent._id, preview: JSON.stringify(fresh) }));
+        if (!onlyIfNeeded && !hostedOffered(again.data)) return void (await ctx.runMutation(internal.billingHosted.notOffered, { intentId: intent._id, preview: JSON.stringify(fresh) }));
         if (termsChanged(intent.preview, fresh, intent.kind)) return void (await ctx.runMutation(internal.billing.totalChanged, { intentId: intent._id, preview: JSON.stringify(fresh) }));
       }
       const sentAt = await ctx.runMutation(internal.billingHosted.sending, { intentId: intent._id });
@@ -1333,7 +1337,9 @@ export const runIntent = internalAction({
         const read = readAnswer(answer.data, intent.env);
         const stripeInvoiceId = stripeInvoiceOf(answer.data.invoice);
         const named = stripeInvoiceId ? { stripeInvoiceId } : {};
-        if (read.kind === "open") {
+        // Started on the card on file. If Autumn asks for a page all the same, the Owner is sent to it like any other.
+        if (onlyIfNeeded && startedWithoutPage(answer.data)) await ctx.runMutation(internal.billingHosted.startedHere, { intentId: intent._id });
+        else if (read.kind === "open") {
           await ctx.runMutation(internal.billingHosted.opened, { intentId: intent._id, url: read.url, destination: read.page.destination, host: read.page.host, ...(read.page.sessionId ? { sessionId: read.page.sessionId } : {}), attempted: read.attempted, ...named });
           await messagingAnswered({});
         } else if (read.kind === "refused") await ctx.runMutation(internal.billingHosted.refused, { intentId: intent._id, host: read.host });
@@ -1664,7 +1670,7 @@ async function checkoutView(ctx: QueryCtx & { company: Doc<"companies"> }, row: 
     /** Staff are looking at a payment that didn't turn into what was bought. */
     withSupport: row.reconcile !== undefined,
     /** Paid on the provider's own page: whose page, whether it is open, and why it closed. Never its address here (`url` holds it while it is open). */
-    hosted: row.hosted ? { kind: row.hosted.kind, page: row.hosted.destination ?? row.hosted.offered ?? null, open: pageOffered(row, now), closesAt: row.hosted.openedAt !== undefined ? closesAt(row) : null, closed: row.hosted.closed ?? null, completed: row.hosted.completedAt !== undefined } : null,
+    hosted: row.hosted ? { kind: row.hosted.kind, page: row.hosted.destination ?? row.hosted.offered ?? null, startsHere: row.hosted.startsHere === true, open: pageOffered(row, now), closesAt: row.hosted.openedAt !== undefined ? closesAt(row) : null, closed: row.hosted.closed ?? null, completed: row.hosted.completedAt !== undefined } : null,
     /** The plan bought is on Autumn's record, whether or not its invoice has been matched yet. */
     planActive: planObserved,
     /** The method the Owner confirmed with: brand and last four. */
