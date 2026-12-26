@@ -12,7 +12,8 @@ import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowUpRight } from "@/components/icons";
 
-import { PendingRequests, ProfileActions, ProfileHeader, SectionBody, SectionTabs, useProfile } from "./profile";
+import { PersonOverview, PersonSection } from "./person";
+import { PendingRequests, useProfile } from "./profile";
 import { isSection, profilePath, type SectionId } from "./state";
 
 function Body({ cleanerId, section, onSection }: { cleanerId: string; section: SectionId; onSection: (section: string | undefined) => void }) {
@@ -33,20 +34,19 @@ function Body({ cleanerId, section, onSection }: { cleanerId: string; section: S
     );
   }
   return (
-    <div className="grid gap-4 p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <ProfileHeader profile={profile} compact />
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" render={<Link href={profilePath(cleanerId, section)} />}>
-          Open full profile
-          <ArrowUpRight aria-hidden />
-        </Button>
-      </div>
-      <ProfileActions profile={profile} />
-      <PendingRequests cleanerId={profile.cleanerId} />
-      <SectionTabs cleanerId={cleanerId} active={section} onSection={(next) => onSection(next === "overview" ? undefined : next)} />
-      <SectionBody section={section} profile={profile} onSection={(next) => onSection(next === "overview" ? undefined : next)} />
+    <div className="grid gap-4 p-4 sm:p-5">
+      {section === "overview" ? (
+        <>
+          <PendingRequests cleanerId={profile.cleanerId} />
+          <PersonOverview profile={profile} compact onSection={onSection} />
+        </>
+      ) : (
+        <PersonSection profile={profile} section={section} onBack={() => onSection(undefined)} />
+      )}
+      <Button variant="ghost" size="sm" className="justify-self-start" render={<Link href={profilePath(cleanerId, section)} />}>
+        Open full page
+        <ArrowUpRight aria-hidden />
+      </Button>
     </div>
   );
 }

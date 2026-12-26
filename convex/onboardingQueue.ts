@@ -20,6 +20,7 @@ import { cleanerLinks, maskAddress, portalLinksConfigured, portalLinkState } fro
 import { companyCleaners, companyFacts, readinessOf, rulesFor } from "./lib/cleaners/records";
 import { engagementValidator } from "./lib/cleaners/schema";
 import { cleanersSettings, resolveFor } from "./lib/cleaners/settings";
+import type { StepState } from "./lib/cleaners/steps";
 import { isManager } from "./lib/roles";
 
 export type QueueGroup = "office_review" | "changes_requested" | "cleaner_action" | "complete";
@@ -31,6 +32,8 @@ export type QueueRow = {
   status: Doc<"cleaners">["status"];
   group: QueueGroup;
   progress: { done: number; total: number };
+  /** Their steps in order, as their own page shows them: who each one waits on is in its state. */
+  steps: { id: string; title: string; state: StepState }[];
   nextStep: string | null;
   reason: string;
   officeTasks: string[];
@@ -112,6 +115,7 @@ export const queue = companyQuery({
         status: cleaner.status,
         group,
         progress: { done: g.journey.finished, total: g.journey.total },
+        steps: g.journey.steps.map((step) => ({ id: step.id, title: step.title, state: step.state })),
         nextStep: nextStep ?? null,
         reason,
         officeTasks,
