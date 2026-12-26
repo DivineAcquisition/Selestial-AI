@@ -13,11 +13,11 @@ import { cn } from "@/lib/utils";
  * footer (the offer's Accept bar) sits at the bottom of the phone, not of the window. `scale` shrinks the
  * whole device with CSS zoom, which also shrinks the space it takes, so a row of phones never overflows.
  */
-export function Phone({ children, caption, scale = 1, height = 600, className, screenClassName }: { children: ReactNode; caption: ReactNode; scale?: number; height?: number; className?: string; screenClassName?: string }) {
+export function Phone({ children, caption, scale = 1, height = 600, className, screenClassName, captionClassName }: { children: ReactNode; caption: ReactNode; scale?: number; height?: number; className?: string; screenClassName?: string; captionClassName?: string }) {
   return (
     <figure className={cn("flex flex-col items-center gap-3", className)}>
       <div style={{ zoom: scale } as CSSProperties} className="rounded-[2.6rem] bg-[#16122A] p-[9px] shadow-[0_40px_80px_-40px_rgba(36,22,104,0.55)] ring-1 ring-[#100D1C]/20">
-        <div className={cn("relative w-[300px] overflow-hidden rounded-[2.1rem] bg-background [transform:translateZ(0)]", screenClassName)} style={{ height }}>
+        <div className={cn("relative w-[300px] overflow-hidden rounded-[2.1rem] bg-background [transform:translateZ(0)]", screenClassName)} style={{ height, clipPath: "inset(0 round 2.1rem)" }}>
           <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex h-6 items-center justify-center" aria-hidden>
             <span className="h-[5px] w-16 rounded-full bg-[#16122A]/85" />
           </div>
@@ -27,7 +27,7 @@ export function Phone({ children, caption, scale = 1, height = 600, className, s
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-10 bg-gradient-to-t from-background/90 to-transparent" aria-hidden />
         </div>
       </div>
-      <figcaption className="max-w-[300px] text-center text-[13px] leading-snug text-muted-foreground">{caption}</figcaption>
+      <figcaption className={cn("max-w-[300px] text-center text-[13px] leading-snug text-muted-foreground", captionClassName)}>{caption}</figcaption>
     </figure>
   );
 }

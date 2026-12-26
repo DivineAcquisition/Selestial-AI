@@ -16,8 +16,31 @@ export const EXAMPLE_COMPANY = "Alpha Cleaning";
 /** The section: one task picker, the screens on the phones the work reaches. */
 export const SEEN = {
   id: HOME_SECTIONS.seen,
-  headline: "What your customers and cleaners see.",
-  lead: "Every text and page Selestial sends carries your name, your prices and your words. These are the product’s own screens, filled in for a fictional company.",
+  headline: "See it with your name on it.",
+  lead: "One clean, from the first click to the last room. These are the pages your customer and your cleaner get.",
+  /** The visitor's own company, typed into the phones. It stays in the page: nothing sends or stores it. */
+  yours: {
+    nameLabel: "Your company’s name",
+    colorLabel: "Your color",
+    colors: [
+      { name: "Teal", hex: "#0f766e" },
+      { name: "Rose", hex: "#d6336c" },
+      { name: "Blue", hex: "#1f6fd6" },
+      { name: "Orange", hex: "#ee7a1c" },
+      { name: "Plum", hex: "#8a3ab9" },
+    ],
+    /** Only the pages a company can color are colored here: the booking form. Cleaner pages carry the name. */
+    note: "Your booking form takes your name, colors and logo. Cleaners’ pages carry your name.",
+    unsaved: "What you type here isn’t sent or saved.",
+  },
+  /** The street's three stops, dated from the records below (BOOKING.calendar, OFFER, visitDetail). */
+  stops: [
+    { id: "booking", when: "Monday, 12:00 PM", what: "Maya sees her price and books.", caption: "Your booking form on Maya’s phone: a Standard clean for her three-bedroom, two-bath home, $185." },
+    { id: "offer", when: "Wednesday, 6:00 PM", what: "Jo calls out. Priya gets the offer.", caption: "The cleaner offer on Priya’s phone: Thursday at 9:00 AM, about 3.6 hours, $75.00 estimated pay, with Accept and Decline." },
+    { id: "checklist", when: "Thursday, 9:04 AM", what: "Priya works through your list.", caption: "The job page on Priya’s phone once she checks in: your checklist, item by item, with a photo where you ask for one." },
+  ],
+  more: "See every page they get",
+  moreHint: "Quotes, the whole booking form, a cleaner’s day and someone applying, filled in for a fictional company.",
   label: EXAMPLE_RECORDS,
   tabsLabel: "Whose phone",
   /** Shown under each phone: the screen is a picture of the page, not a page you can use here. */

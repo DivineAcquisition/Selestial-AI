@@ -10,14 +10,14 @@ import { cn } from "@/lib/utils";
 
 /** From the portrait's backdrop: its two colours, then ink that reads on both (at least 7:1). `ratio` is the cut-out's own. */
 const LOOK: Record<AgentId, { from: string; to: string; ink: string; soft: string; ratio: number }> = {
-  dispatch: { from: "#ffd86b", to: "#ffb066", ink: "#2b1900", soft: "#543807", ratio: 593 / 640 },
-  recruiter: { from: "#9ff3c6", to: "#66d3bd", ink: "#063527", soft: "#0d4736", ratio: 599 / 640 },
-  "customer-care": { from: "#f6b2cf", to: "#c4a9f7", ink: "#33103a", soft: "#4a2152", ratio: 605 / 640 },
-  sales: { from: "#c0abff", to: "#dcc0ff", ink: "#23104f", soft: "#38206e", ratio: 568 / 640 },
-  marketing: { from: "#ffc09a", to: "#ff9d94", ink: "#3a0f0a", soft: "#551a12", ratio: 506 / 640 },
-  quality: { from: "#93e0ff", to: "#8cc4ff", ink: "#06263f", soft: "#0c3a5c", ratio: 602 / 640 },
-  retention: { from: "#ffb0dd", to: "#cbb4ff", ink: "#370f35", soft: "#4e1f4c", ratio: 569 / 640 },
-  prospector: { from: "#b9c4ff", to: "#9aa8fb", ink: "#121a4d", soft: "#202a66", ratio: 561 / 640 },
+  dispatch: { from: "#ffd86b", to: "#ffb066", ink: "#2b1900", soft: "#543807", ratio: 200 / 214 },
+  recruiter: { from: "#9ff3c6", to: "#66d3bd", ink: "#063527", soft: "#0d4736", ratio: 200 / 214 },
+  "customer-care": { from: "#f6b2cf", to: "#c4a9f7", ink: "#33103a", soft: "#4a2152", ratio: 202 / 212 },
+  sales: { from: "#c0abff", to: "#dcc0ff", ink: "#23104f", soft: "#38206e", ratio: 192 / 214 },
+  marketing: { from: "#ffc09a", to: "#ff9d94", ink: "#3a0f0a", soft: "#551a12", ratio: 190 / 208 },
+  quality: { from: "#93e0ff", to: "#8cc4ff", ink: "#06263f", soft: "#0c3a5c", ratio: 204 / 210 },
+  retention: { from: "#ffb0dd", to: "#cbb4ff", ink: "#370f35", soft: "#4e1f4c", ratio: 194 / 214 },
+  prospector: { from: "#b9c4ff", to: "#9aa8fb", ink: "#121a4d", soft: "#202a66", ratio: 192 / 200 },
 };
 
 export function agentWash(agent: AgentId): React.CSSProperties {
@@ -30,7 +30,7 @@ export const agentSoft = (agent: AgentId) => LOOK[agent].soft;
 
 /** Head and shoulders, cut out of the portrait's circle. Size it by height; it stands on the panel's bottom edge. */
 export function AgentBust({ agent, className }: { agent: AgentId; className?: string }) {
-  return <Image src={`/agents/bust/${agent}.webp`} alt="" width={Math.round(640 * LOOK[agent].ratio)} height={640} unoptimized className={cn("pointer-events-none w-auto max-w-none select-none", className)} />;
+  return <Image src={`/agents/bust/${agent}.svg`} alt="" width={Math.round(640 * LOOK[agent].ratio)} height={640} unoptimized className={cn("pointer-events-none w-auto max-w-none select-none", className)} />;
 }
 
 export function AgentPanel({ agent, title, children, action, className }: { agent: AgentId; /** What matters most on this page right now, in a sentence. */ title: string; children?: React.ReactNode; action?: React.ReactNode; className?: string }) {
