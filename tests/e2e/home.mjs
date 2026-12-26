@@ -86,7 +86,7 @@ async function open(path = "/", options = {}) {
   }
   const href = async (selector) => page.locator(selector).first().getAttribute("href");
   check("hero Start free trial goes to sign-up", (await href('[data-cta-position="hero"]')).startsWith("/signup?next="));
-  check("hero Try the demo goes to the walkthrough", (await href('[data-cta-position="hero-demo"]')) === "#see-it-work");
+  check("hero Watch Demo leads to the walkthrough without JavaScript", (await href('[data-cta-position="hero-demo"]')) === "#see-it-work");
   check("the closing Start free trial goes to sign-up", (await href('[data-cta-position="final"]')).startsWith("/signup?next="));
   check("the header has one Start free trial", (await page.locator("header").getByRole("link", { name: "Start free trial", exact: true }).count()) === 1);
   check("agent links keep their analytics position", (await page.locator('[data-cta-position^="agent-card-"]').count()) >= 1);
@@ -95,13 +95,26 @@ async function open(path = "/", options = {}) {
   const skipped = levels.findIndex((level, index) => index > 0 && level > levels[index - 1] + 1);
   check("headings never skip a level", skipped === -1, `h${levels[skipped - 1]} then h${levels[skipped]}`);
 
-  // Try the demo lands on the walkthrough's heading, clear of the sticky header.
-  await page.locator('[data-cta-position="hero-demo"]').click();
+  // Watch Demo opens the product film in a popup, from the hero and the footer. Nothing of the film loads before that.
+  const film = page.getByRole("dialog", { name: "Watch Selestial work" });
+  check("no film before anyone asks", (await page.locator("wistia-player").count()) === 0 && (await page.locator('script[src*="wistia"]').count()) === 0);
+  for (const [where, link] of [["hero", page.locator('[data-cta-position="hero-demo"]')], ["footer", page.locator("footer").getByText("Watch Demo", { exact: true })]]) {
+    await link.click();
+    await film.waitFor({ timeout: 10_000 });
+    check(`${where} Watch Demo shows the product film`, (await film.locator('wistia-player[media-id="aiq17lltt1"]').count()) === 1);
+    check(`${where} Watch Demo keeps the visitor's place`, new URL(page.url()).hash === "");
+    if (shots) await page.screenshot({ path: `${shots}/watch-demo-${where}.png` });
+    await page.keyboard.press("Escape");
+    await film.waitFor({ state: "detached", timeout: 5_000 });
+    check(`${where} Watch Demo gives focus back when closed`, await link.evaluate((node) => node === document.activeElement));
+  }
+
+  // The menu's Try the demo lands on the walkthrough's heading, clear of the sticky header.
+  await page.evaluate(() => { window.location.hash = "see-it-work"; });
   await page.waitForTimeout(400);
   const headerBottom = await page.locator("header").first().evaluate((node) => node.getBoundingClientRect().bottom);
   const titleTop = await page.locator("#see-it-work h2").evaluate((node) => node.getBoundingClientRect().top);
   check("Try the demo shows the walkthrough heading below the header", titleTop >= headerBottom - 2 && titleTop < 400, `heading at ${Math.round(titleTop)}, header ends at ${Math.round(headerBottom)}`);
-  check("Try the demo leaves a history entry", new URL(page.url()).hash === "#see-it-work");
   await context.close();
 }
 

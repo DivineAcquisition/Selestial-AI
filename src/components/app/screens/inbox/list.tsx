@@ -143,9 +143,13 @@ export const ConversationRow = forwardRef<HTMLButtonElement, { row: Row; selecte
       data-conversation={row.conversationId}
       data-unread={row.unread || undefined}
       className={cn(
-        "group relative grid min-h-(--density-inbox-row) w-full grid-cols-[auto_minmax(0,1fr)] content-center gap-x-3 rounded-lg px-2.5 py-2.5 text-left outline-none transition-colors duration-(--duration-fast) ease-standard focus-visible:ring-2 focus-visible:ring-brand-500/60 motion-reduce:transition-none",
+        "group relative grid min-h-(--density-inbox-row) w-full grid-cols-[auto_minmax(0,1fr)] content-center gap-x-3 rounded-2xl px-3 py-3 text-left outline-none transition-colors duration-(--duration-fast) ease-standard focus-visible:ring-2 focus-visible:ring-brand-500/60 motion-reduce:transition-none",
         // Chosen: Soft Lavender, the one selected colour; hover is neutral. On a phone with none open, none is.
-        selected ? (implicit ? "hover:bg-(--inbox-hover) @3xl/main:bg-(--inbox-selected)" : "bg-(--inbox-selected)") : "hover:bg-(--inbox-hover)",
+        selected
+          ? implicit
+            ? "ring-1 ring-(--panel-border) hover:bg-(--inbox-hover) @3xl/main:bg-(--inbox-selected) @3xl/main:ring-2 @3xl/main:ring-brand-500/60"
+            : "bg-(--inbox-selected) ring-2 ring-brand-500/60"
+          : "bg-card ring-1 ring-(--panel-border) hover:bg-(--inbox-hover)",
       )}
     >
       <Avatar name={row.known ? row.name : ""} seed={row.address} here={row.here.length > 0} />
@@ -157,7 +161,7 @@ export const ConversationRow = forwardRef<HTMLButtonElement, { row: Row; selecte
           </span>
           <span data-row-time className={cn("shrink-0 type-meta", row.unread ? "font-semibold text-strong" : "text-fg-tertiary")}>{shortAgo(row.lastAt, now)}</span>
         </span>
-        <span className={cn("mt-0.5 block truncate text-xs", row.unread ? "text-strong/80" : "text-muted-foreground")}>
+        <span className={cn("mt-0.5 line-clamp-2 text-xs leading-relaxed", row.unread ? "text-strong/80" : "text-muted-foreground")}>
           {typing ? (
             <span className="italic text-brand-300">{typing.name} is typing…</span>
           ) : row.preview ? (
@@ -170,7 +174,7 @@ export const ConversationRow = forwardRef<HTMLButtonElement, { row: Row; selecte
           )}
         </span>
         {reason ? (
-          <span className="mt-1 flex items-center gap-1.5" aria-hidden>
+          <span className="mt-1.5 flex items-center gap-1.5" aria-hidden>
             <Chip tone={reason.tone}>
               {reason.icon === "clock" ? <Clock aria-hidden className="size-3" /> : reason.icon === "alert" ? <TriangleAlert aria-hidden className="size-3" /> : reason.icon === "draft" ? <SparklesIcon aria-hidden className="size-3" /> : null}
               {reason.label}

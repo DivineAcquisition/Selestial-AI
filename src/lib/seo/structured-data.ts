@@ -13,6 +13,7 @@ import { COMPARE_HUB, COMPARE_PATH, compareFaq, comparePath, type Competitor } f
 import { availabilityOf, type AgentId } from "../marketing/catalog";
 import { SITE_DESCRIPTION } from "../marketing/content";
 import type { PricingView } from "../pricing/view";
+import { resourcePath, RESOURCES_HUB, RESOURCES_PATH, type Resource } from "../resources/content";
 import { IDENTITY, SERVES } from "./llms";
 
 type Json = Record<string, unknown>;
@@ -116,6 +117,34 @@ export function compareGraph(c: Competitor, origin: string): Json[] {
       { name: `Selestial vs ${c.name}`, url },
     ]),
     faqPage(url, compareFaq(c.id)),
+  ];
+}
+
+/** /resources: the list of free tools. */
+export function resourcesHubGraph(origin: string): Json[] {
+  const url = `${origin}${RESOURCES_PATH}`;
+  return [{ ...webPage(url, origin, { name: RESOURCES_HUB.title, description: RESOURCES_HUB.description }), "@type": "CollectionPage" }, breadcrumbs([{ name: "Free resources", url }])];
+}
+
+/**
+ * One free resource: the calculator as a free web application, a checklist or plan as an article. Published by Selestial
+ * and dated from its last real check. Its questions are on the page but not marked up: Google stopped showing FAQ results
+ * on May 7, 2026, and markup that does nothing isn't worth keeping true.
+ */
+export function resourceGraph(resource: Resource, origin: string): Json[] {
+  const url = `${origin}${resourcePath(resource.id)}`;
+  const publisher = { "@id": ids(origin).organization };
+  const thing =
+    resource.kind === "Calculator"
+      ? { "@type": "WebApplication", "@id": `${url}#tool`, name: resource.name, url, description: resource.description, applicationCategory: "BusinessApplication", operatingSystem: "Any", browserRequirements: "Requires JavaScript", isAccessibleForFree: true, inLanguage: "en-US", publisher }
+      : { "@type": "Article", "@id": `${url}#article`, headline: resource.title, name: resource.name, url, description: resource.description, dateModified: resource.checkedOn, isAccessibleForFree: true, inLanguage: "en-US", image: `${url}/opengraph-image`, author: publisher, publisher, mainEntityOfPage: { "@id": url } };
+  return [
+    { "@type": "WebPage", "@id": url, url, name: resource.title, description: resource.description, dateModified: resource.checkedOn, isPartOf: { "@id": ids(origin).website }, mainEntity: { "@id": thing["@id"] } },
+    breadcrumbs([
+      { name: "Free resources", url: `${origin}${RESOURCES_PATH}` },
+      { name: resource.name, url },
+    ]),
+    thing,
   ];
 }
 

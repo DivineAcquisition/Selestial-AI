@@ -10,15 +10,18 @@ import { Modal } from "@/components/app/modal";
 import { NewVisitForm } from "@/components/app/screens/forms";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { Kanban, LayoutList, Plus, TriangleAlert } from "@/components/icons";
+import { AgentPanel } from "@/components/app/agent-panel";
+import { ClientMark } from "@/components/app/clients/bits";
+import { ArrowRight, CalendarIcon, FunnelIcon, Kanban, LayoutList, Plus, TriangleAlert } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { clock, dayName, durationLabel, until, whenLabel } from "@/lib/app/format";
+import { addLocalDays, clock, dayName, durationLabel, until, whenLabel } from "@/lib/app/format";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
-import { arrivalLabel, DELIVERY, Filter, GROUPS, GroupBadge, RangePicker, Staffing, StaffingStrip, useRange, type JobRow } from "./shared";
+import { arrivalLabel, DELIVERY, Filter, GROUPS, GroupBadge, Incomplete, RangePicker, Staffing, StaffingStrip, useRange, type JobRow, type Range } from "./shared";
+import { DayLanes, gapWords, WeekGrid } from "./schedule";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -116,10 +119,68 @@ function Card({ row, now, timezone, onOpen, compact, selected = false }: { row: 
   );
 }
 
+/** What the range is called in the middle of a sentence. */
+const when = (range: Range, timezone: string) => (range.mode === "today" ? "today" : range.mode === "tomorrow" ? "tomorrow" : range.mode === "week" ? "this week" : `on ${dayName(range.from, timezone)}`);
+
+/** What Dispatch says about the range, from its rows: how many places are open, and what each is waiting for. */
+export function dayInWords(rows: readonly JobRow[], when: string, { paused = false, partial = false }: { paused?: boolean; partial?: boolean } = {}) {
+  const live = rows.filter((row) => row.status !== "cancelled" && row.group !== "closed");
+  // The ones waiting on a person first, then the ones nobody has been asked for, then the ones already asked.
+  const order = (row: JobRow) => (row.group === "awaiting_approval" ? 0 : row.offers.length ? 2 : 1);
+  const short = live.filter((row) => row.status === "scheduled" && row.openPlaces > 0).sort((a, b) => order(a) - order(b) || a.startsAt - b.startsAt);
+  const places = short.reduce((all, row) => all + row.openPlaces, 0);
+  const n = (count: number) => (count === 1 ? "One" : count === 2 ? "Two" : count === 3 ? "Three" : count === 4 ? "Four" : count === 5 ? "Five" : count.toLocaleString("en-US"));
+  const title = places ? `${n(places)} ${places === 1 ? "place" : "places"} to fill ${when}.` : live.length ? `Everyone’s covered ${when}.` : rows.length ? `Nothing left to do ${when}.` : `Nothing booked ${when}.`;
+  const count = (group: JobRow["group"]) => short.filter((row) => row.group === group).length;
+  const [yours, asked] = [count("awaiting_approval"), count("offers_out")];
+  const rest = short.length - yours - asked;
+  const said: string[] = [];
+  if (yours) said.push(`${n(yours)} ${yours === 1 ? "needs" : "need"} your yes.`);
+  if (asked) said.push(`${n(asked)} ${asked === 1 ? "is" : "are"} waiting for a cleaner to answer.`);
+  if (rest) said.push(`Nobody’s been asked for ${rest === 1 ? "one" : n(rest).toLowerCase()} yet.`);
+  if (!short.length && live.length) said.push(live.length === 1 ? "The visit has the cleaners it needs." : `All ${live.length.toLocaleString("en-US")} visits have the cleaners they need.`);
+  if (!rows.length) said.push("Add a visit, and I’ll find who can take it.");
+  if (paused) said.push("I’m paused, so I won’t ask anyone.");
+  if (partial) said.push("This counts only the visits loaded so far.");
+  return { title, lines: said, short };
+}
+
+/** One gap, for a narrow page where the day's lanes don't fit: who, when, what it's waiting for, and the way in. */
+function GapCard({ row, timezone, onOpen }: { row: JobRow; timezone: string; onOpen: () => void }) {
+  const asked = row.offers[0];
+  return (
+    <li className="grid gap-3 rounded-2xl border border-border bg-card p-4 shadow-(--panel-shadow)">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <p className="min-w-0 text-base font-semibold text-strong">{row.customer ?? "Unknown customer"}</p>
+        <p className="shrink-0 text-sm text-muted-foreground tabular-nums">
+          {clock(row.startsAt, timezone)} to {clock(row.endsAt, timezone)}
+        </p>
+      </div>
+      <div className="flex items-center gap-3">
+        {asked ? <ClientMark name={asked.name} type="person" size="sm" /> : null}
+        <p className={cn("min-w-0 flex-1 text-sm font-medium", row.group === "awaiting_approval" ? "text-strong" : asked ? "text-muted-foreground" : "text-destructive-foreground")}>
+          {gapWords(row)}
+          {asked ? `, until ${clock(Math.min(...row.offers.map((offer) => offer.respondBy)), timezone)}` : ""}
+        </p>
+        <Button size="sm" variant={asked ? "outline" : "primary"} className="min-h-11" onClick={onOpen}>
+          {row.group === "awaiting_approval" ? "Decide" : asked ? "See it" : "Find someone"}
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+const LAYOUTS = [
+  { id: "day", label: "Day", icon: CalendarIcon },
+  { id: "board", label: "Board", icon: Kanban },
+  { id: "list", label: "List", icon: LayoutList },
+] as const;
+
 /**
- * Dispatch Board: every visit in the range, in the group its records put it in. The list and the board
- * are two layouts of the same rows. A card opens the visit; nothing here is dragged, because a group is
- * a fact about the record, and moving a card must never invent an acceptance, a check-in or a completion.
+ * Dispatch Board. It opens on the day itself: Dispatch says how many places are open, and under it each cleaner's day
+ * with the open visits in the first lane. The board and the list are two layouts of the same rows, with the filters. A
+ * card opens the visit; nothing here is dragged, because a group is a fact about the record, and moving a card must
+ * never invent an acceptance, a check-in or a completion.
  */
 export function DispatchBoardScreen() {
   const { companyId, timezone } = useCompany();
@@ -127,14 +188,21 @@ export function DispatchBoardScreen() {
   // `?open=<visit>` opens the visit beside the board; `?job=` is the older name, still read.
   const { openId, open: openJob, close } = useOpenRecord({ legacy: "job" });
   const range = useRange(now, timezone, "today");
+  const [layout, setLayout] = useState<(typeof LAYOUTS)[number]["id"]>("day");
+  const span = now ? { companyId, from: range.from, to: range.to } : ("skip" as const);
+  const day = useQuery(api.dispatchViews.schedule, layout === "day" ? span : "skip");
   // One page at a time, so a range with thousands of visits is not cut off at a fixed number.
-  const paged = usePaginatedQuery(api.dispatchViews.boardPage, now ? { companyId, from: range.from, to: range.to } : "skip", { initialNumItems: 100 });
-  const totals = useQuery(api.dispatchViews.rangeTotal, now ? { companyId, from: range.from, to: range.to } : "skip");
-  const board = paged.status === "LoadingFirstPage" ? undefined : { jobs: paged.results };
-  const [layout, setLayout] = useState<"board" | "list">("board");
+  const paged = usePaginatedQuery(api.dispatchViews.boardPage, layout === "day" ? "skip" : span, { initialNumItems: 100 });
+  const totals = useQuery(api.dispatchViews.rangeTotal, layout === "day" ? "skip" : span);
+  const team = useQuery(api.overview.team, { companyId });
+  const paused = team?.departments.some((department) => department.agents.some((agent) => agent.agent === "dispatch" && agent.state === "paused")) ?? false;
+  const board = layout === "day" ? (day ? { jobs: day.jobs } : undefined) : paged.status === "LoadingFirstPage" ? undefined : { jobs: paged.results };
+  const partial = layout === "day" ? Boolean(day?.truncated) : paged.status !== "Exhausted" && paged.status !== "LoadingFirstPage";
   const [adding, setAdding] = useState(false);
+  const [filtering, setFiltering] = useState(false);
   const [filters, setFilters] = useState({ group: "all", service: "all", cleaner: "all", urgency: "all" });
   const set = (key: keyof typeof filters) => (value: string) => setFilters((current) => ({ ...current, [key]: value }));
+  const active = Object.values(filters).filter((value) => value !== "all").length;
 
   const jobs = board?.jobs ?? [];
   const services = [...new Set(jobs.map((row) => row.serviceType))].sort();
@@ -146,33 +214,82 @@ export function DispatchBoardScreen() {
     .filter((row) => filters.urgency === "all" || isUrgent(row, now))
     .sort((a, b) => a.startsAt - b.startsAt);
   const filtered = shown.length !== jobs.length;
+  const words = dayInWords(jobs, when(range, timezone), { paused, partial });
+  const yours = words.short.find((row) => row.group === "awaiting_approval") ?? null;
+
+  const empty = (
+    <Panel>
+      <p className="py-6 text-center text-sm font-medium text-strong">No visits are scheduled in this range ({range.label.toLowerCase()}).</p>
+      <p className="pb-4 text-center text-xs text-muted-foreground">An empty board means nothing is scheduled here. It does not say anything about other days.</p>
+    </Panel>
+  );
+  const dayView =
+    day === undefined ? (
+      <Skeleton className="h-96 rounded-3xl" />
+    ) : day.cleaners.length === 0 && jobs.length === 0 ? (
+      empty
+    ) : (
+      <div className="grid gap-4">
+        {words.short.length ? (
+          <ul aria-label="Places to fill" className="grid gap-2.5 @3xl/main:hidden">
+            {words.short.map((row) => (
+              <GapCard key={row.jobId} row={row} timezone={timezone} onOpen={() => openJob(row.jobId)} />
+            ))}
+          </ul>
+        ) : null}
+        <Panel flush className="overflow-hidden rounded-3xl">
+          {range.mode === "week" ? (
+            <WeekGrid data={day} days={Array.from({ length: 8 }, (_, index) => addLocalDays(range.from, index, timezone))} timezone={timezone} onOpen={openJob} />
+          ) : (
+            <DayLanes data={day} from={range.from} to={range.to} timezone={timezone} onOpen={openJob} />
+          )}
+        </Panel>
+        {day.truncated || day.cleanersTruncated ? <Incomplete what={day.truncated ? "visits" : "cleaners"} shown={day.truncated ? day.jobs.length : undefined} total={day.truncated ? day.total : undefined} /> : null}
+      </div>
+    );
 
   return (
     <>
       <PageHeader
         title="Dispatch Board"
-        lead="Every scheduled visit, grouped by where its staffing stands. Accepted and required are counted separately, so a crew job is never shown as covered by one name."
         actions={
-          <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
+          <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
             <Plus aria-hidden />
             Add a visit
           </Button>
         }
       />
+      {board === undefined ? (
+        <Skeleton className="mb-4 h-44 rounded-3xl" />
+      ) : (
+        <AgentPanel
+          agent="dispatch"
+          title={words.title}
+          className="mb-4"
+          action={
+            yours ? (
+              <Button variant="primary" className="min-h-11" onClick={() => openJob(yours.jobId)}>
+                Decide now
+                <ArrowRight aria-hidden />
+              </Button>
+            ) : null
+          }
+        >
+          {words.lines.join(" ")}
+        </AgentPanel>
+      )}
+
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <RangePicker range={range} />
         <div className="flex flex-wrap items-center gap-2">
-          <Filter label="Staffing" value={filters.group} onChange={set("group")} options={[{ id: "all", label: "All" }, ...GROUPS.map((group) => ({ id: group.id, label: group.label }))]} />
-          <Filter label="Service" value={filters.service} onChange={set("service")} options={[{ id: "all", label: "All" }, ...services.map((service) => ({ id: service, label: service }))]} />
-          <Filter label="Cleaner" value={filters.cleaner} onChange={set("cleaner")} options={[{ id: "all", label: "Anyone" }, ...cleaners.map(([id, name]) => ({ id, label: name }))]} />
-          <Filter label="Urgency" value={filters.urgency} onChange={set("urgency")} options={[{ id: "all", label: "All" }, { id: "urgent", label: "Short, starts within a day" }]} />
+          {layout === "day" ? null : (
+            <Button variant="outline" size="sm" aria-expanded={filtering} aria-controls="board-filters" onClick={() => setFiltering(!filtering)}>
+              <FunnelIcon aria-hidden />
+              Filters{active ? ` · ${active}` : ""}
+            </Button>
+          )}
           <div role="tablist" aria-label="Layout" className={trayGroup}>
-            {(
-              [
-                { id: "board", label: "Board", icon: Kanban },
-                { id: "list", label: "List", icon: LayoutList },
-              ] as const
-            ).map((option) => (
+            {LAYOUTS.map((option) => (
               <button
                 key={option.id}
                 type="button"
@@ -188,8 +305,21 @@ export function DispatchBoardScreen() {
           </div>
         </div>
       </div>
+      {layout !== "day" && filtering ? (
+        <div id="board-filters" className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-3 py-2.5">
+          <Filter label="Staffing" value={filters.group} onChange={set("group")} options={[{ id: "all", label: "All" }, ...GROUPS.map((group) => ({ id: group.id, label: group.label }))]} />
+          <Filter label="Service" value={filters.service} onChange={set("service")} options={[{ id: "all", label: "All" }, ...services.map((service) => ({ id: service, label: service }))]} />
+          <Filter label="Cleaner" value={filters.cleaner} onChange={set("cleaner")} options={[{ id: "all", label: "Anyone" }, ...cleaners.map(([id, name]) => ({ id, label: name }))]} />
+          <Filter label="Urgency" value={filters.urgency} onChange={set("urgency")} options={[{ id: "all", label: "All" }, { id: "urgent", label: "Short, starts within a day" }]} />
+          {active ? (
+            <Button variant="ghost" size="sm" onClick={() => setFilters({ group: "all", service: "all", cleaner: "all", urgency: "all" })}>
+              Clear
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
-      {board && totals && (paged.status !== "Exhausted" || totals.atLeast) ? (
+      {layout !== "day" && board && totals && (paged.status !== "Exhausted" || totals.atLeast) ? (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-warning/50 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
           <span>
             Showing {board.jobs.length.toLocaleString()} of {totals.atLeast ? "more than " : ""}
@@ -205,7 +335,7 @@ export function DispatchBoardScreen() {
         </div>
       ) : null}
 
-      <StaffingStrip rows={jobs} partial={paged.status !== "Exhausted"} />
+      {layout === "day" ? null : <StaffingStrip rows={jobs} partial={partial} />}
 
       <RecordSplit
         openId={openId}
@@ -213,17 +343,16 @@ export function DispatchBoardScreen() {
         onClose={close}
         record={openId ? <JobRecord jobId={openId} /> : null}
         list={
-          board === undefined ? (
+          layout === "day" ? (
+              dayView
+            ) : board === undefined ? (
               <div className="grid gap-3 md:grid-cols-3">
                 <Skeleton className="h-40 rounded-2xl" />
                 <Skeleton className="h-40 rounded-2xl" />
                 <Skeleton className="h-40 rounded-2xl" />
               </div>
             ) : jobs.length === 0 ? (
-              <Panel>
-                <p className="py-6 text-center text-sm font-medium text-strong">No visits are scheduled in this range ({range.label.toLowerCase()}).</p>
-                <p className="pb-4 text-center text-xs text-muted-foreground">An empty board means nothing is scheduled here. It does not say anything about other days.</p>
-              </Panel>
+              empty
             ) : shown.length === 0 ? (
               <Panel>
                 <p className="py-6 text-center text-sm text-muted-foreground">No visit in this range matches the filters. {jobs.length} are hidden by them.</p>
@@ -261,7 +390,7 @@ export function DispatchBoardScreen() {
         }
       />
       <p className="mt-5 max-w-3xl text-xs leading-relaxed text-muted-foreground">
-        Open a visit to see who Dispatch would ask and why, approve or change a proposal, offer an open place, take the visit over or hand it back. Location is not a filter yet, because visits carry no location record to filter by.
+        Open a visit to see who Dispatch would ask and why, approve or change a proposal, offer an open place, take the visit over or hand it back.
       </p>
 
       <Modal open={adding} onClose={() => setAdding(false)} title="Add a visit" description="A visit is a promise to the customer. It is staffed only when every cleaner it needs has accepted.">

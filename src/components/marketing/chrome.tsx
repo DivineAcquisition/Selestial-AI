@@ -4,21 +4,22 @@ import type { ReactNode } from "react";
 import { Logo } from "@/components/brand/logo";
 import { AgentLines } from "@/components/art/marketing";
 import { FooterTown, footerSky } from "@/components/marketing/town-art";
+import { outlineCta } from "@/components/marketing/cta-shape";
 import { SiteNav } from "@/components/marketing/site-nav";
+import { WatchDemo } from "@/components/marketing/watch-demo";
 import { CookiePreferencesLink } from "@/components/consent/banner";
 import { Button, type ButtonSize } from "@/components/ui/button";
 import { BOOK_CALL_PATH, FOOTER, HOME_SECTIONS, NAV, PRIMARY_CTA, SECONDARY_CTA, TRIAL_SIGNUP_PATH } from "@/lib/marketing/content";
 import { marketingPageGutter, marketingShell } from "@/lib/marketing/ui";
 import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath } from "@/lib/marketing/agent-pages";
 import { plainHref } from "@/lib/marketing/nav";
+import { RESOURCES_PATH } from "@/lib/resources/paths";
 import { cn } from "@/lib/utils";
-
-const ctaShape = "h-12! rounded-lg!";
 
 /** The primary call to action: sign-up for the free trial. `href` sends a button elsewhere (an agent not released yet asks for a call). */
 export function EarlyAccessLink({ position, size = "xl", href = TRIAL_SIGNUP_PATH, className, children }: { position: string; size?: ButtonSize; href?: string; className?: string; children: ReactNode }) {
   return (
-    <Button variant="gradient" size={size} className={cn(ctaShape, className)} render={<Link href={href} data-cta-position={position} />}>
+    <Button variant="gradient" size={size} className={cn(outlineCta, className)} render={<Link href={href} data-cta-position={position} />}>
       {children}
     </Button>
   );
@@ -36,8 +37,6 @@ export function BookCallLine({ position, className }: { position: string; classN
   );
 }
 
-export const outlineCta = ctaShape;
-
 /** The public site's header: the floating nav with menus (src/components/marketing/site-nav.tsx). */
 export function SiteHeader({ onHome = true }: { onHome?: boolean }) {
   return <SiteNav onHome={onHome} />;
@@ -45,18 +44,15 @@ export function SiteHeader({ onHome = true }: { onHome?: boolean }) {
 
 /**
  * The footer's link groups. Every link goes to a page or home section that exists; "/#id" works from any page.
- * "cookies" marks where the Cookie preferences control sits, since it opens a dialog rather than a page.
+ * "cookies" marks where the Cookie preferences control sits, since it opens a dialog rather than a page. `film` opens the
+ * product film in a popup.
  */
-export const FOOTER_COLUMNS: { id: string; title: string; links: { href: string; label: string }[] }[] = [
+export const FOOTER_COLUMNS: { id: string; title: string; links: { href: string; label: string; film?: boolean }[] }[] = [
   {
     id: "product",
     title: "Product",
     links: [
-      { href: `/#${HOME_SECTIONS.demo}`, label: "Try the demo" },
-      { href: `/#${HOME_SECTIONS.control}`, label: "What still needs you" },
-      { href: `/#${HOME_SECTIONS.coordination}`, label: "How the agents coordinate" },
-      { href: `/#${HOME_SECTIONS.results}`, label: "Weekly summary" },
-      { href: `/#${HOME_SECTIONS.platform}`, label: "The workspace" },
+      { href: `/#${HOME_SECTIONS.demo}`, label: "Watch Demo", film: true },
       { href: "/integrations", label: "Integrations" },
       { href: "/compare", label: "Compare" },
       { href: `/#${HOME_SECTIONS.setup}`, label: "Getting set up" },
@@ -73,6 +69,7 @@ export const FOOTER_COLUMNS: { id: string; title: string; links: { href: string;
     id: "resources",
     title: "Resources",
     links: [
+      { href: RESOURCES_PATH, label: "Free tools for owners" },
       { href: "/using-selestial", label: "Using Selestial" },
       { href: "/walkthroughs", label: "Walkthroughs" },
       { href: "/developers", label: "Developers" },
@@ -109,7 +106,8 @@ export const FOOTER_COLUMNS: { id: string; title: string; links: { href: string;
 
 const footerLink = "rounded text-sm text-muted-foreground transition-colors hover:text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
 
-function FooterLink({ href, label }: { href: string; label: string }) {
+function FooterLink({ href, label, film }: { href: string; label: string; film?: boolean }) {
+  if (film) return <WatchDemo look="link" href={href} className={footerLink}>{label}</WatchDemo>;
   if (href === "cookies") return <CookiePreferencesLink className={cn(footerLink, "text-left")} />;
   // In-page, mail and docs links stay plain anchors so the browser scrolls, opens mail or follows the docs host.
   if (plainHref(href) || href === "/sign-in") {
@@ -153,7 +151,7 @@ export function SiteFooter({ entity }: { entity?: { name: string; address: strin
               <ul className="mt-3 grid gap-2">
                 {column.links.map((link) => (
                   <li key={link.label}>
-                    <FooterLink href={link.href} label={link.label} />
+                    <FooterLink {...link} />
                   </li>
                 ))}
               </ul>

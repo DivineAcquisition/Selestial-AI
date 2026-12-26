@@ -335,13 +335,32 @@ describe("Recruiter's screens", () => {
     for (const text of ["Waiting on a decision", "Reader:", "resend", "claude"]) expect(page, text).not.toContain(text);
   });
 
+  it("leads with whoever needs the owner, and the panel stays when nobody does", () => {
+    fill();
+    search = "";
+    const page = html(<ApplicantsScreen />);
+    expect(page).toContain('data-agent-panel="recruiter"');
+    expect(page).toMatch(/fits what you asked for\.|waiting on you\./);
+    const kept = data["applications:list"];
+    data["applications:list"] = [];
+    expect(html(<ApplicantsScreen />)).toContain("Nobody’s applied yet.");
+    data["applications:list"] = (kept as { nextAction: unknown }[]).map((row) => ({ ...row, withPerson: false, nextAction: { by: "recruiter", what: "Send a reminder" } }));
+    expect(html(<ApplicantsScreen />)).toContain("Nobody’s waiting on you.");
+    data["applications:list"] = kept;
+    // The filters are one press away, and open when a link arrives already narrowed.
+    expect(page).not.toContain("Any role");
+    search = "who=you";
+    expect(html(<ApplicantsScreen />)).toContain("Any role");
+    search = "";
+  });
+
   it("an applicant opens with the journey and how Recruiter read them, with sources", () => {
     fill();
     search = "open=a2";
     const page = html(<ApplicantsScreen />);
     keep("applicants", page);
     search = "";
-    for (const text of ["Dana Cole", "Dana Cole finished the House Cleaner application", "Overview", "Documents", "Activity", "Applicant brief", "Add files", "Dana-Cole-resume.pdf", "not verified", "Hand back to Recruiter", "A person decides every decline.", "Needs a decision", "Any role"]) expect(page, text).toContain(text);
+    for (const text of ["Dana Cole", "Dana Cole finished the House Cleaner application", "Overview", "Documents", "Activity", "Applicant brief", "Add files", "Dana-Cole-resume.pdf", "not verified", "Hand back to Recruiter", "A person decides every decline.", "Needs a decision", "Filters"]) expect(page, text).toContain(text);
     for (const text of ["Read by the AI reader", "by rule", "application_invitation"]) expect(page, text).not.toContain(text);
     // How Recruiter got here and the messages are under Activity, with the brief's history.
     search = "open=a2&tab=activity";

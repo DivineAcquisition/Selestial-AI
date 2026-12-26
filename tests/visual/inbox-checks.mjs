@@ -214,11 +214,11 @@ export async function run({ browser, base, shots, failures }) {
     if (!(await page.locator("[data-card-kind='visit']").first().isVisible())) fail("the visit card isn't shown");
     const visitText = await page.locator("[data-card-kind='visit']").first().innerText();
     if (!/Fri, Dec 18 · 9:00 AM – 11:00 AM/.test(visitText) || !/Scheduled/.test(visitText)) fail(`visit card reads: ${visitText}`);
-    await card.getByRole("button", { name: "Edit first" }).click();
+    await card.getByRole("button", { name: "Change it" }).click();
     await page.waitForTimeout(100);
     const box = page.locator("#compose-conv_hannah");
-    if (!/Ana arrives Friday/.test(await box.inputValue())) fail("Edit first didn't put the draft in the reply");
-    if (!(await card.getByRole("button", { name: "Approve and send" }).isDisabled())) fail("the draft could be approved while it was being edited");
+    if (!/Ana arrives Friday/.test(await box.inputValue())) fail("Change it didn't put the draft in the reply");
+    if (!(await card.getByRole("button", { name: "Send it" }).isDisabled())) fail("the draft could be approved while it was being edited");
     await box.fill("Hi Hannah! Ana arrives Friday between 9 and 11 AM.");
     await page.screenshot({ path: path.join(shots, "inbox-friday-editing.png") });
     // Pressed twice, and Ctrl+Enter after: one edited reply, and the original draft is not sent too.
@@ -235,7 +235,7 @@ export async function run({ browser, base, shots, failures }) {
   }
   {
     const { context, page, errors } = await open("/app/inbox?c=conv_hannah");
-    await page.locator("[data-draft='approval_care']").getByRole("button", { name: "Edit first" }).click();
+    await page.locator("[data-draft='approval_care']").getByRole("button", { name: "Change it" }).click();
     // A teammate approves the draft on Approvals while this person is editing it.
     await page.evaluate((k) => { const a = window.__answers; a[k] = { ...a[k], drafts: [] }; window.__notify(); }, THREAD("conv_hannah"));
     await page.waitForTimeout(150);
@@ -249,7 +249,7 @@ export async function run({ browser, base, shots, failures }) {
   {
     // Approve and Skip from the card; someone who can't decide sees it read-only.
     const { context, page, errors } = await open("/app/inbox?c=conv_hannah");
-    await page.locator("[data-draft='approval_care']").getByRole("button", { name: "Approve and send" }).click();
+    await page.locator("[data-draft='approval_care']").getByRole("button", { name: "Send it" }).click();
     await page.waitForTimeout(150);
     const decided = await calls(page, "inbox:decideDraft");
     if (decided.length !== 1 || decided[0].args.decision !== "approved") fail(`approve: ${JSON.stringify(decided)}`);
@@ -446,7 +446,7 @@ export async function run({ browser, base, shots, failures }) {
           title: read("main h1"),
           threadName: read("section[aria-label='Conversation'] h2"),
           rowName: read("[data-conversation] .truncate"),
-          preview: read("[data-conversation] span.block.text-xs"),
+          preview: read("[data-conversation] span.line-clamp-2"),
           rowTime: read("[data-conversation] [data-row-time]"),
           bubbleIn: read("[data-bubble='in'] p", "bubble"),
           bubbleAutomated: read("[data-bubble='automated'] p", "bubble"),
@@ -486,9 +486,9 @@ export async function run({ browser, base, shots, failures }) {
         // The heading sits in the list pane at the section size: 18px at the design system's semibold (620).
         check("the title size", px(m.title?.size) === 18, m.title?.size);
         check("the title weight", Number(m.title?.weight) === 620, m.title?.weight);
-        check("the thread name", px(m.threadName?.size) >= 14 && px(m.threadName?.size) <= 16 && Number(m.threadName?.weight) === 620, m.threadName);
+        check("the thread name", px(m.threadName?.size) === 20 && Number(m.threadName?.weight) === 620, m.threadName);
         check("the row name", px(m.rowName?.size) === 14, m.rowName);
-        check("the preview", px(m.preview?.size) === 13 && px(m.preview?.line) === 18, m.preview);
+        check("the preview", px(m.preview?.size) === 13 && px(m.preview?.line) > 18, m.preview);
         check("the row time", px(m.rowTime?.size) === 12 && /tabular-nums/.test(m.rowTime?.numeric ?? ""), m.rowTime);
         check("the details heading", px(m.detailsHeading?.size) >= 14 && px(m.detailsHeading?.size) <= 16, m.detailsHeading);
         check("the composer on a desk", px(m.composer?.size) === 15, m.composer?.size);
