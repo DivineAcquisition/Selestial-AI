@@ -179,7 +179,9 @@ export function LooseEnd() {
 }
 
 const ORANGE = "#d97757";
-const TILE = "relative z-10 size-20 rounded-[22px] border border-black/10 bg-white shadow-[0_18px_40px_-20px_rgba(81,38,199,0.55)] sm:size-24 sm:rounded-[26px]";
+/** Both logos sit in the same tile, filled edge to edge, so neither is larger than the other. */
+const TILE = "relative z-10 size-20 shrink-0 rounded-[22px] bg-white shadow-[0_18px_40px_-20px_rgba(81,38,199,0.55)] sm:size-24 sm:rounded-[26px]";
+const FILL = "absolute inset-0 overflow-hidden rounded-[inherit]";
 /**
  * An assistant asking to be let in: its own logo and Selestial's, side by side, and the line between them. Dotted until
  * the person has chosen what it may see, half drawn while its sign-in waits for their approval. It is never drawn whole
@@ -192,8 +194,8 @@ export function TwoLogos({ assistant, at, stopped = false }: { /** Its name, onc
     <Band
       over={
         <div className="absolute inset-x-0 top-[40%] flex -translate-y-1/2 items-center justify-center">
-          <div className={cn(TILE, "flex items-center justify-center")}>
-            {known ? <IntegrationMark id={assistant} className="size-full rounded-[inherit] border-0 shadow-none" /> : null}
+          <div className={TILE} data-logo="assistant">
+            <span className={FILL}>{known ? <IntegrationMark id={assistant} className="size-full rounded-none border-0 shadow-none" /> : null}</span>
             <span className={label}>{assistant}</span>
           </div>
           <div className="relative flex h-6 w-20 items-center sm:w-36">
@@ -201,8 +203,8 @@ export function TwoLogos({ assistant, at, stopped = false }: { /** Its name, onc
             {at === 1 && !stopped ? <span className="absolute left-0 h-[5px] w-1/2 bg-[#6838ef]" /> : null}
             <span className={cn("absolute left-1/2 size-5 -translate-x-1/2 rounded-full border-[5px] bg-white", stopped ? "border-[#c48a1d]" : "border-[#6838ef]")} />
           </div>
-          <div className={cn(TILE, "flex items-center justify-center")}>
-            <span className="absolute -inset-px overflow-hidden rounded-[inherit]">
+          <div className={TILE} data-logo="selestial">
+            <span className={FILL}>
               <LogoMark className="size-full scale-105" />
             </span>
             <span className={label}>Selestial</span>

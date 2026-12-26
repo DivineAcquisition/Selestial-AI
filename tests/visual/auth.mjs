@@ -87,6 +87,9 @@ const SIZES = [["320", { width: 320, height: 640 }], ["390", { width: 390, heigh
 /** What a person does to get to a screen that isn't where its page starts. */
 const DO = {
   "assistant-approve": async (page) => {
+    // The two logos are the same size.
+    const [theirs, ours] = await Promise.all(["assistant", "selestial"].map((logo) => page.locator(`[data-logo=${logo}]`).boundingBox()));
+    if (theirs.width !== ours.width || theirs.height !== ours.height || theirs.y !== ours.y) throw new Error("the logos aren't the same size");
     // Read-only to begin with, and no approval on the page until the person has chosen.
     if (await page.getByRole("checkbox", { name: "Save a draft objective" }).isChecked()) throw new Error("writing was already allowed");
     if (await page.getByText("own approval form").count()) throw new Error("the approval was open before anything was chosen");

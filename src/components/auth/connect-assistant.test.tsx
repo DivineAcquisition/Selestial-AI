@@ -35,11 +35,11 @@ describe("letting an assistant in", () => {
 
   it("shows Claude's logo and Selestial's together, by name", () => {
     const page = html();
-    expect(page).toContain("/integrations/claude.svg");
+    expect(page).toContain("/integrations/claude.png");
     expect(page).toMatch(/>Claude<\/span>[\s\S]*>Selestial<\/span>/);
     // An assistant Selestial doesn't know is never shown wearing a logo.
     data = { assistant: null, choices: [], companies: [] };
-    expect(html()).not.toContain("claude.svg");
+    expect(html()).not.toContain("claude.png");
   });
 
   it("says why a company can't be chosen", () => {
