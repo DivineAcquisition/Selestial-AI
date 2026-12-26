@@ -89,7 +89,9 @@ And until December 26 the root had no working DMARC. Mail providers judge both k
 
 **Fixed December 26, on the Owner's go-ahead:** `NOTIFY_EMAIL_FROM` on the live backend (stoic-gazelle-731) is now
 `Selestial <notify@updates.selestial.io>`. That name is verified and isn't shared with campaigns or HighLevel. It was
-`Selestial <notify@selestial.io>`. Campaigns should leave the root as well, for a sending name of their own.
+`Selestial <notify@selestial.io>`. Campaigns should leave the root as well:
+`grow.selestial.io` is verified in Resend for them (December 26). The 14-day sequence still sends from `malik@selestial.io` until it is
+paused and its 14 emails are changed to `malik@grow.selestial.io`, with replies to `malik@selestial.io`.
 
 | Found | What it affects | Fix |
 |---|---|---|

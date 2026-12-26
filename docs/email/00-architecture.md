@@ -143,6 +143,11 @@ Each sending subdomain `<sub>` has these records, all present and verified:
 - `send.<sub>`: CNAME `send.forge.rmta.net`.
 - `rsend.<sub>`: CNAME `rsend.forge.rmta.net`.
 
+`grow.selestial.io` (added December 26, 2026) is for campaigns only: the 14-day sequence, never sign-in codes, notices or company
+email. Its records differ: `send.grow` has MX 10 `feedback-smtp.us-east-1.amazonses.com` and an SPF TXT for `amazonses.com`, and
+`rsend.grow` is a CNAME to `send.forge.rmta.net`. GoDaddy's one-click setup writes the SPF through an include of its own
+(`dc-…._spfm.send.grow`), which resolves to the same thing. It has no DMARC record of its own and inherits the root's.
+
 On top of those, `reply.selestial.io` has MX 10 `receive.forge.rmta.net` (present).
 
 The root `selestial.io` MX belongs to Google Workspace and must not change.
