@@ -11,6 +11,8 @@ import { useCompany } from "@/components/app/company";
 import { Card } from "@/components/app/clients/bits";
 import { useNow } from "@/components/app/use-now";
 
+import { Skeleton } from "@/components/ui/skeleton";
+
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Thread, THREAD, ThreadFace } from "./threads";
@@ -32,15 +34,17 @@ export function YearRing({ year, name, timezone }: { year: ClientYear; name: str
     const [x2, y2] = point(b);
     return `M${x1} ${y1}A${R} ${R} 0 ${angle(b) - angle(a) > Math.PI ? 1 : 0} 1 ${x2} ${y2}`;
   };
-  const first = visits[0];
-  const last = visits[visits.length - 1];
+  const first = visits[0] ?? null;
+  const last = visits.at(-1) ?? null;
   const kept: [number, number][] = [];
-  let start = first;
-  for (const gap of breaks) {
-    if (gap.from > start) kept.push([start, gap.from]);
-    if (gap.to !== null) start = gap.to;
+  if (first !== null && last !== null) {
+    let start = first;
+    for (const gap of breaks) {
+      if (gap.from > start) kept.push([start, gap.from]);
+      if (gap.to !== null) start = gap.to;
+    }
+    if (breaks.at(-1)?.to !== null && last > start) kept.push([start, last]);
   }
-  if (breaks.at(-1)?.to !== null && last > start) kept.push([start, last]);
   const bead = Math.min(6.5, Math.max(1.6, (2 * Math.PI * R) / Math.max(visits.length, 1) / 3));
   const months = Array.from({ length: 12 }, (_, i) => from + (i + 0.5) * ((to - from) / 12));
   const count = `${capped ? "Over " : ""}${visits.length} ${visits.length === 1 ? "visit" : "visits"}`;
@@ -57,6 +61,8 @@ export function YearRing({ year, name, timezone }: { year: ClientYear; name: str
               </text>
             );
           })}
+          {/* Until there is a rhythm to see: where the year will go. */}
+          {visits.length > 2 ? null : <circle cx={O} cy={O} r={R} fill="none" stroke="currentColor" opacity=".4" strokeWidth="4" strokeDasharray="0.5 10" strokeLinecap="round" />}
           {breaks.map((gap) => (
             <path key={gap.from} d={arc(gap.from, gap.to ?? to)} fill="none" stroke="var(--muted-foreground)" opacity=".55" strokeWidth="3" strokeDasharray="0.5 8" strokeLinecap="round" />
           ))}
@@ -87,9 +93,9 @@ export function YearRing({ year, name, timezone }: { year: ClientYear; name: str
       </div>
       <ol className="grid gap-3 text-sm">
         <li>
-          <span className="block font-medium text-strong">{count} completed</span>
+          <span className="block font-medium text-strong">{first === null ? "No visits in the last 12 months" : `${count} completed`}</span>
           <span className="text-muted-foreground">
-            From {date(first, timezone)} to {date(last, timezone)}.
+            {first === null || last === null ? "Each completed visit adds a mark to the ring." : date(first, timezone) === date(last, timezone) ? `On ${date(first, timezone)}.` : `From ${date(first, timezone)} to ${date(last, timezone)}.`}
           </span>
         </li>
         {breaks.map((gap) => (
@@ -117,14 +123,14 @@ export function YearRing({ year, name, timezone }: { year: ClientYear; name: str
   );
 }
 
-/** The card on a client's page. Below three visits there is no year to draw, so nothing is shown. */
+/** The card on a client's page, from their first day: a dotted ring until there are visits to join up. */
 export function ClientYearCard({ customerId, name }: { customerId: Id<"customers">; name: string }) {
   const { companyId, timezone } = useCompany();
   const now = useNow();
   // To the hour: the ring does not move by the minute, and the same answer is reused.
   const asOf = Math.floor(now / 3_600_000) * 3_600_000;
   const year = useQuery(api.clients.year, now ? { companyId, customerId, asOf } : "skip");
-  if (!year || year.visits.length < 3) return null;
+  if (year === undefined) return <Skeleton className="h-72 rounded-2xl" />;
   return (
     <Card title="The last 12 months">
       <YearRing year={year} name={name} timezone={timezone} />

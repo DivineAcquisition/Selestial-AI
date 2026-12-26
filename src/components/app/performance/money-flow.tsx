@@ -3,7 +3,8 @@
 /**
  * The period's quotes as one band that narrows: what was quoted, what customers said yes to, what has been paid. Its
  * height is the money, so the narrowing is the money that didn't follow, and under it is the part that still can: the
- * quotes nobody has answered. Drawn only when quotes went out; the same three figures are read out as text.
+ * quotes nobody has answered. With no quotes in the period it is the band's outline, and says so. The same three figures
+ * are read out as text.
  */
 import { useQuery } from "convex/react";
 import Link from "next/link";
@@ -24,6 +25,8 @@ export type QuoteFlow = NonNullable<FunctionReturnType<typeof api.performance.qu
 const dollars = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(cents / 100);
 const COLOURS = ["#c9b8ff", "#9a78ff", "#6838ef"] as const;
 const H = 170;
+/** The same shape with no money in it. */
+const EMPTY = "M0 16H220C300 16 300 46 380 46H600C680 46 680 66 760 66H1000M0 166H220C300 166 300 136 380 136H600C680 136 680 116 760 116H1000";
 
 export function MoneyBand({ flow }: { flow: QuoteFlow }) {
   const steps = [
@@ -67,8 +70,9 @@ export function MoneyBand({ flow }: { flow: QuoteFlow }) {
             <stop offset=".85" stopColor={COLOURS[2]} />
           </linearGradient>
         </defs>
-        <path d={d} fill="url(#money-band)" />
+        {flow.quoted.count ? <path d={d} fill="url(#money-band)" /> : <path d={EMPTY} fill="none" stroke={COLOURS[1]} strokeWidth="2.5" strokeDasharray="0.5 9" strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
       </svg>
+      {flow.quoted.count ? null : <p className="text-sm text-muted-foreground">No quotes went out in this period. When Sales or your team sends one, it shows here.</p>}
       {flow.waiting.count ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <span className="inline-flex rounded-full" style={{ boxShadow: `0 0 0 3px ${THREAD.sales}` }}>

@@ -70,6 +70,15 @@ describe("the thread drawings", () => {
     expect(quiet.match(/<li /g)).toHaveLength(THREAD_ORDER.length);
   });
 
+  it("draws a client's ring from their first day", () => {
+    const ring = (visits: number[], nextAt: number | null = null) => renderToStaticMarkup(<YearRing name="Dana" timezone="America/Chicago" year={{ from: NOW - 365 * DAY, to: NOW, visits, capped: false, nextAt, breaks: [] }} />);
+    expect(ring([], NOW + DAY)).toContain("No visits in the last 12 months");
+    expect(ring([], NOW + DAY)).toContain("Next visit");
+    expect(ring([NOW - 5 * DAY])).toContain("On December 2.");
+    expect(ring([NOW - 20 * DAY, NOW - 5 * DAY])).toContain("2 visits completed");
+    for (const page of [ring([]), ring([NOW - 5 * DAY])]) expect(page).not.toMatch(/NaN|Invalid/);
+  });
+
   it("credits Retention for a client's return only when the record says so", () => {
     const visits = [300, 286, 272, 100, 86].map((d) => NOW - d * DAY);
     const ring = (invitedBack: boolean) => renderToStaticMarkup(<YearRing name="Dana" timezone="America/Chicago" year={{ from: NOW - 365 * DAY, to: NOW, visits, capped: false, nextAt: null, breaks: [{ from: visits[2], to: visits[3], invitedBack }] }} />);

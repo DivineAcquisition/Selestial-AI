@@ -1,7 +1,7 @@
 /**
  * An agent's work on one thing while it is under way: the agent on its own line, what is behind it, what it is on now and
  * what is still to come. Every step is the record's own (lib/dispatch/run.ts). The rings move only while something is
- * really being waited for; once the work is finished the ordinary trace says what happened.
+ * really being waited for. Finished work keeps the drawing, its line whole, over the ordinary trace of what happened.
  */
 import { THREAD } from "@/components/art/threads";
 import { AgentAvatar, type AgentId } from "@/components/app/agent";
@@ -13,9 +13,30 @@ import { RunTrace } from "./run-trace";
 
 export function LiveRun({ steps, agent = "dispatch" }: { steps: RunStep[]; agent?: AgentId }) {
   const now = steps.findIndex((step) => step.state === "waiting" || step.state === "needs_you" || step.state === "blocked");
-  if (now < 0) return <RunTrace steps={steps} />;
-  const step = steps[now];
   const colour = THREAD[agent];
+  if (now < 0) {
+    const last = steps.findLast((row) => row.state === "done");
+    if (!last) return <RunTrace steps={steps} />;
+    return (
+      <div className="grid gap-5 overflow-hidden">
+        <div className="relative grid place-items-center pt-2">
+          <span aria-hidden className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2" style={{ backgroundColor: colour }} />
+          <span className="relative inline-flex rounded-full bg-card" style={{ boxShadow: `0 0 0 3px ${colour}` }}>
+            <AgentAvatar agent={agent} size="lg" />
+            <span aria-hidden className="absolute -right-1 -bottom-1 grid size-6 place-items-center rounded-full border-2 border-card bg-success text-white">
+              <Check className="size-3.5" />
+            </span>
+          </span>
+        </div>
+        <div className="text-center">
+          <p className="font-heading text-xl font-semibold tracking-tight text-balance text-strong">{last.label}</p>
+          <p className="mt-1 text-sm text-pretty text-muted-foreground">{last.detail}</p>
+        </div>
+        <RunTrace steps={steps} />
+      </div>
+    );
+  }
+  const step = steps[now];
   const live = step.state === "waiting";
   return (
     <div className="grid gap-5 overflow-hidden">

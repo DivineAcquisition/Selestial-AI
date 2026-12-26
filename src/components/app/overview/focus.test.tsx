@@ -67,11 +67,23 @@ describe("work under way", () => {
     expect(waiting).toContain("About b");
     expect(waiting).toContain("thread-pulse");
     expect(renderToStaticMarkup(<LiveRun steps={[step("a", "done"), step("b", "needs_you")]} />)).not.toContain("thread-pulse");
-    expect(renderToStaticMarkup(<LiveRun steps={[step("a", "done")]} />)).not.toContain('aria-label="Steps"');
+    const finished = renderToStaticMarkup(<LiveRun steps={[step("a", "done"), step("b", "done")]} />);
+    expect(finished).not.toContain('aria-label="Steps"');
+    // The drawing stays when the work is done: Dispatch, the last thing it did, and nothing moving.
+    expect(finished).toContain('data-agent-avatar="dispatch"');
+    expect(finished).toContain("About b");
+    expect(finished).not.toContain("thread-pulse");
   });
 });
 
 describe("where the quotes went", () => {
+  it("keeps the band's outline and says so when no quote went out", () => {
+    const none = { cents: 0, count: 0 };
+    const page = renderToStaticMarkup(<MoneyBand flow={{ quoted: none, booked: none, paid: none, waiting: none, period: { label: "Dec 1–14" } as never, complete: true }} />);
+    expect(page).toContain("No quotes went out in this period.");
+    expect(page).toContain("0 quotes");
+    expect(page).not.toMatch(/NaN|still waiting/);
+  });
   it("says the three figures in words and what is still waiting", () => {
     const period = { label: "Dec 1–14" } as never;
     const page = renderToStaticMarkup(<MoneyBand flow={{ quoted: { cents: 1240000, count: 31 }, booked: { cents: 820000, count: 19 }, paid: { cents: 0, count: 0 }, waiting: { cents: 420000, count: 6 }, period, complete: true }} />);

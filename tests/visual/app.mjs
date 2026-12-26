@@ -37,6 +37,7 @@ const SCREENS = [
   ["chat", "/app/chat", "chat"],
   ["ask", "/app/chat", "chat", "act=ask"],
   ["live-run", "/app/clients", "live-run"],
+  ["quiet-drawings", "/app/clients", "quiet-drawings"],
   ["pipeline", "/app/agents/sales/pipeline", "pipeline"],
   ["dispatch-board", "/app/agents/dispatch/dispatch-board", "dispatch-board"],
   // Dispatch › Schedule: the day as lanes, and the same week as a grid.
