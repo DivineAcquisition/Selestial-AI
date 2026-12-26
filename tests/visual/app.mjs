@@ -180,9 +180,15 @@ const SCREENS = [
   ["commercial-contract", "/app/agents/sales/setups/visual", "commercial-contract"],
   // Buildings (tests/fixtures/facilityScreens.json).
   ["commercial-buildings", "/app/clients/buildings", "commercial-buildings"],
+  ["commercial-buildings-shift", "/app/clients/buildings", "commercial-buildings", "act=board-shift"],
+  ["commercial-buildings-list", "/app/clients/buildings", "commercial-buildings", "view=list"],
   ["commercial-building", "/app/clients/visual/properties/visual", "commercial-building"],
-  ["commercial-cover", "/app/clients/visual/properties/visual", "commercial-building", "act=building-cover"],
-  ["commercial-team", "/app/clients/visual/properties/visual", "commercial-building", "act=building-team"],
+  ["commercial-cover", "/app/clients/visual/properties/visual", "commercial-building", "part=shifts&act=building-cover"],
+  ["commercial-team", "/app/clients/visual/properties/visual", "commercial-building", "part=crew&act=building-team"],
+  ["commercial-work", "/app/clients/visual/properties/visual", "commercial-building", "part=work"],
+  ["commercial-access", "/app/clients/visual/properties/visual", "commercial-building", "part=access"],
+  ["commercial-agreed", "/app/clients/visual/properties/visual", "commercial-building", "part=contract"],
+  ["commercial-details", "/app/clients/visual/properties/visual", "commercial-building", "part=details"],
   ["commercial-building-launch", "/app/clients/visual/properties/visual", "commercial-building-launch"],
 ].filter(([name]) => !only.length || only.some((pick) => name.startsWith(pick)));
 // The usual run: the sizes operators use. VISUAL_SIZES=all adds the design system's twelve-viewport sweep (phones,
@@ -239,6 +245,10 @@ const ACTS = {
     await page.getByRole("button", { name: "Find someone" }).first().click();
     await page.getByRole("list", { name: "Who could cover" }).waitFor();
   },
+  "board-shift": async (page) => {
+    await page.locator('main [data-shift="open"]:visible, main li button:visible[aria-expanded]').first().click();
+    await page.getByRole("list", { name: "Who could cover" }).waitFor();
+  },
   "building-team": async (page) => {
     await page.getByRole("button", { name: "Edit the regular crew" }).click();
     await page.getByRole("dialog").getByText("Regulars, asked first").waitFor();
@@ -246,11 +256,12 @@ const ACTS = {
   },
   "bid-tasks": async (page) => {
     const bid = page.getByRole("region", { name: "Bid" });
+    await bid.getByRole("button", { name: /^Labor/ }).click();
     await bid.getByText("Task by task").click();
     await bid.getByRole("button", { name: /from the walkthrough and scope/ }).click();
     await bid.getByText("enter how much one person cleans in an hour").waitFor();
     if (await bid.getByRole("radiogroup", { name: "Price to use" }).count()) throw new Error("A bid with an unknown speed showed a price.");
-    if (await bid.getByRole("button", { name: "Use this price" }).isEnabled()) throw new Error("A bid with an unknown speed could be used.");
+    if (await bid.getByRole("button", { name: "Put it on the proposal" }).isEnabled()) throw new Error("A bid with an unknown speed could be used.");
   },
   week: async (page) => {
     await page.getByRole("tab", { name: "7 days" }).click();

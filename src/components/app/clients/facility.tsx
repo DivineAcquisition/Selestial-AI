@@ -4,7 +4,7 @@
  * Running a building, on its own property page: the next shifts and who has them, the regular crew and backups, and what the
  * site asks for. Offers, callouts and answers are Dispatch's own. Access codes stay in the property's access instructions.
  */
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
@@ -18,7 +18,6 @@ import { ListInput, NumberField } from "@/components/ui/fields";
 import { useConfirm } from "@/components/ui/fields/confirm";
 import { MultiSelect, Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
-import { money } from "@/lib/app/format";
 import { shiftTime } from "@/lib/app/shifts";
 import { useStableQuery } from "@/lib/app/stable-query";
 
@@ -26,8 +25,9 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Card } from "./bits";
+import { Offers, useFound } from "./cover";
 
-type View = Extract<NonNullable<FunctionReturnType<typeof api.commercialFacilities.view>>, { allowed: true }>;
+export type View = Extract<NonNullable<FunctionReturnType<typeof api.commercialFacilities.view>>, { allowed: true }>;
 type Shift = View["shifts"][number];
 type Team = View["teams"][number];
 type PropertyId = Id<"properties">;
@@ -56,52 +56,8 @@ function CoverBadge({ shift }: { shift: Shift }) {
   );
 }
 
-/** Who could take the open place, by Dispatch's rules, and why the building's own people can't. */
 function FindCover({ shift }: { shift: Shift }) {
-  const { companyId } = useCompany();
-  const now = useNow();
-  const found = useQuery(api.commercialFacilities.replacements, now ? { companyId, jobId: shift.jobId, asOf: now } : "skip");
-  const ask = useMutation(api.commercialFacilities.ask);
-  const { busy, error, run } = useRun();
-  const [asking, setAsking] = useState<string | null>(null);
-  if (found === undefined) return <p className="text-sm text-muted-foreground">Checking who is free…</p>;
-  if (found === null) return null;
-  return (
-    <div className="grid gap-2">
-      {found.candidates.length ? (
-        <ul className="grid gap-2" aria-label="Who could cover">
-          {found.candidates.map((row) => (
-            <li key={row.cleanerId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2 text-sm">
-              <span className="min-w-0 flex-1">
-                <span className="font-medium text-strong">{row.name}</span>
-                {row.site ? <span className="text-muted-foreground"> · {row.site === "regular" ? "regular here" : "backup here"}</span> : null}
-                {row.payCents !== null ? <span className="text-muted-foreground"> · {money(row.payCents)}</span> : null}
-                <span className="block text-xs text-muted-foreground">{row.reasons.filter((words) => !/regular crew|a backup for/.test(words)).join(", ")}</span>
-                {row.hours ? <span className="block text-xs text-warning-foreground">{row.hours}</span> : null}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                loading={busy && asking === row.cleanerId}
-                disabled={busy}
-                aria-label={`Offer this shift to ${row.name}`}
-                onClick={() => {
-                  setAsking(row.cleanerId);
-                  void run(() => ask({ companyId, jobId: shift.jobId, cleanerId: row.cleanerId }));
-                }}
-              >
-                Offer
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-sm text-muted-foreground">Nobody who is ready for work can take this shift.</p>
-      )}
-      {found.unavailable.length ? <p className="text-xs text-muted-foreground">{found.unavailable.map((row) => `${row.name} ${row.reason}`).join(". ")}.</p> : null}
-      <FormError message={error} />
-    </div>
-  );
+  return <Offers jobId={shift.jobId} found={useFound(shift.jobId)} />;
 }
 
 function CallOut({ assignmentId, name }: { assignmentId: Id<"assignments">; name: string }) {
@@ -393,7 +349,7 @@ function DetailsEditor({ view, propertyId, onDone }: { view: View; propertyId: P
   );
 }
 
-function Closures({ view, propertyId }: { view: View; propertyId: PropertyId }) {
+export function Closures({ view, propertyId }: { view: View; propertyId: PropertyId }) {
   const { companyId } = useCompany();
   const save = useMutation(api.commercialFacilities.save);
   const { busy, error, run } = useRun();
@@ -462,7 +418,7 @@ function Closures({ view, propertyId }: { view: View; propertyId: PropertyId }) 
   );
 }
 
-function FloorPlans({ view, propertyId }: { view: View; propertyId: PropertyId }) {
+export function FloorPlans({ view, propertyId }: { view: View; propertyId: PropertyId }) {
   const { companyId } = useCompany();
   const uploadUrl = useMutation(api.commercialFacilities.uploadUrl);
   const add = useMutation(api.commercialFacilities.addFile);
@@ -531,54 +487,59 @@ const Line = ({ label, children }: { label: string; children: React.ReactNode })
 );
 const contactWords = (row: View["billingContact"]) => (row ? [row.name, row.phone, row.email].filter(Boolean).join(" · ") : null);
 
-/** The side column: the crew, the building, its closures and floor plans. */
-export function FacilitySide({ view, propertyId }: { view: View; propertyId: PropertyId }) {
-  const [editing, setEditing] = useState<"team" | "details" | null>(null);
-  const edit = (what: "team" | "details", label: string) =>
-    view.canManage ? (
-      <Button size="xs" variant="outline" aria-label={label} onClick={() => setEditing(what)}>
-        Edit
-      </Button>
-    ) : undefined;
+function EditButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <>
-      <Card title="Regular crew" action={edit("team", "Edit the regular crew")}>
-        {view.teams.length ? (
-          <div className="grid gap-4">
-            {view.teams.map((team) => (
-              <dl key={team.planId ?? "site"} className="grid gap-2">
-                {view.teams.length > 1 || team.planId ? <p className="text-sm font-medium text-strong">{team.planId ? (view.plans.find((plan) => plan.id === team.planId)?.label ?? "A schedule that ended") : "Every other shift"}</p> : null}
-                <People label="Asked first" people={team.regular} />
-                <People label="Backups" people={team.backup} />
-              </dl>
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">No regular crew. Dispatch asks whoever fits each shift best.</p>
-        )}
-      </Card>
-      <Card title="Running this building" action={edit("details", "Edit how this building runs")}>
-        <dl className="grid gap-3 text-sm">
-          <Line label="Answers for it">{view.supervisor?.name}</Line>
-          <Line label="Warned when a shift is short">{`${view.alertHours} hour${view.alertHours === 1 ? "" : "s"} before it starts`}</Line>
-          <Line label="Client's facility manager">{contactWords(view.managerContact)}</Line>
-          <Line label="Client's billing contact">{contactWords(view.billingContact)}</Line>
-          <Line label="Entry rules">{view.entryRules}</Line>
-          <Line label="Storage">{view.storage}</Line>
-          <Line label="Equipment">{view.equipment}</Line>
-          <Line label="Safety">{view.safety}</Line>
-          <Line label="Skills needed">{view.requiredSkills.length ? view.requiredSkills.join(", ") : null}</Line>
-        </dl>
-      </Card>
-      <Closures view={view} propertyId={propertyId} />
-      <FloorPlans view={view} propertyId={propertyId} />
-      <Modal open={editing === "team"} onClose={() => setEditing(null)} title="The regular crew" description="Who Dispatch asks first for this building, and who it asks next.">
-        {editing === "team" ? <TeamEditor view={view} propertyId={propertyId} onDone={() => setEditing(null)} /> : null}
+    <Button size="xs" variant="outline" aria-label={label} onClick={onPress}>
+      Edit
+    </Button>
+  );
+}
+
+/** Who Dispatch asks first for this building, and who it asks next. */
+export function CrewCard({ view, propertyId }: { view: View; propertyId: PropertyId }) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <Card title="Regular crew" action={view.canManage ? <EditButton label="Edit the regular crew" onPress={() => setEditing(true)} /> : undefined}>
+      {view.teams.length ? (
+        <div className="grid gap-4">
+          {view.teams.map((team) => (
+            <dl key={team.planId ?? "site"} className="grid gap-3 sm:grid-cols-2">
+              {view.teams.length > 1 || team.planId ? <p className="text-sm font-medium text-strong sm:col-span-2">{team.planId ? (view.plans.find((plan) => plan.id === team.planId)?.label ?? "A schedule that ended") : "Every other shift"}</p> : null}
+              <People label="Asked first" people={team.regular} />
+              <People label="Backups" people={team.backup} />
+            </dl>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">No regular crew. Dispatch asks whoever fits each shift best.</p>
+      )}
+      <Modal open={editing} onClose={() => setEditing(false)} title="The regular crew" description="Who Dispatch asks first for this building, and who it asks next.">
+        {editing ? <TeamEditor view={view} propertyId={propertyId} onDone={() => setEditing(false)} /> : null}
       </Modal>
-      <Modal open={editing === "details"} onClose={() => setEditing(null)} title="Running this building" description="The crew sees entry rules, storage, equipment and safety on a shift they accepted.">
-        {editing === "details" ? <DetailsEditor view={view} propertyId={propertyId} onDone={() => setEditing(null)} /> : null}
+    </Card>
+  );
+}
+
+/** Who answers for the building, when they are warned, and what the site asks of the crew. */
+export function RunningCard({ view, propertyId }: { view: View; propertyId: PropertyId }) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <Card title="Running this building" action={view.canManage ? <EditButton label="Edit how this building runs" onPress={() => setEditing(true)} /> : undefined}>
+      <dl className="grid gap-3 text-sm sm:grid-cols-2">
+        <Line label="Entry rules">{view.entryRules}</Line>
+        <Line label="Safety">{view.safety}</Line>
+        <Line label="Storage">{view.storage}</Line>
+        <Line label="Equipment">{view.equipment}</Line>
+        <Line label="Skills needed">{view.requiredSkills.length ? view.requiredSkills.join(", ") : null}</Line>
+        <Line label="Answers for it">{view.supervisor?.name}</Line>
+        <Line label="Warned when a shift is short">{`${view.alertHours} hour${view.alertHours === 1 ? "" : "s"} before it starts`}</Line>
+        <Line label="Client's facility manager">{contactWords(view.managerContact)}</Line>
+        <Line label="Client's billing contact">{contactWords(view.billingContact)}</Line>
+      </dl>
+      <Modal open={editing} onClose={() => setEditing(false)} title="Running this building" description="The crew sees entry rules, storage, equipment and safety on a shift they accepted.">
+        {editing ? <DetailsEditor view={view} propertyId={propertyId} onDone={() => setEditing(false)} /> : null}
       </Modal>
-    </>
+    </Card>
   );
 }
 

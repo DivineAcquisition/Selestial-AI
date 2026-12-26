@@ -59,4 +59,4 @@ phase 6.
   site inspections come in phase 4.
 - Warnings are checked every 15 minutes.
 - Floor plans are for the office. The crew doesn't see them.
-- Screens: [a building](screens/building.png), [on a phone](screens/building-phone.png), [the list](screens/buildings.png).
+- The pages were redrawn after this phase: [04-pages.md](04-pages.md). The pictures in `screens/` show them as phase 3 first built them.

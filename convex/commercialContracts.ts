@@ -17,7 +17,7 @@ import { neverDue, readScope, recurrenceWords, type ScopeRow, type ScopeTask } f
 import { siteUsage } from "./lib/commercial/sites";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import type { Cadence } from "./lib/sales/cadence";
+import { cadenceDates, dayNumber, dayString, type Cadence } from "./lib/sales/cadence";
 import { futureVisits, isDate, todayIn, versionFor, versionsOf } from "./lib/sales/plans";
 import { canonical } from "./lib/services/store";
 import { optionalText, text } from "./lib/text";
@@ -83,6 +83,56 @@ export const forSetup = companyQuery({
       changes: all.filter((row) => row.change).map((row) => ({ version: row.version, state: row.state, effectiveFrom: row.effectiveFrom, siteKey: row.change!.siteKey, reason: row.change!.reason, clientAgreed: row.decision?.clientAgreed ?? null })),
       role: ctx.role,
     };
+  },
+});
+
+/**
+ * One site's month: each date the crew comes, and what is done on it. A visit already made shows its own checklist and what
+ * became of each task. Dates past the visits made so far are worked out by the same rule that will make them, and say so.
+ */
+export const month = companyQuery({
+  args: { contractId: v.id("serviceContracts"), siteKey: v.string(), month: v.string() },
+  handler: async (ctx, args) => {
+    const contract = await owned(ctx, args.contractId);
+    const first = `${args.month}-01`;
+    if (!/^\d{4}-\d{2}$/.test(args.month) || !isDate(first)) throw userError("Choose a month.");
+    const next = dayString(dayNumber(first)! + 31).slice(0, 7);
+    const last = dayString(dayNumber(`${next}-01`)! - 1);
+    const plan = await planOf(ctx, contract, args.siteKey);
+    if (!plan) return { days: [], made: false };
+    const days: { date: string; jobId: Id<"jobs"> | null; planned: boolean; exception: string | null; minutes: number | null; tasks: { id: string | null; label: string; state: string }[] }[] = [];
+    const visits = await ctx.db
+      .query("planVisits")
+      .withIndex("by_plan_date", (q) => q.eq("planId", plan._id).gte("date", first).lte("date", last))
+      .take(62);
+    for (const visit of visits) {
+      if (visit.state === "cancelled") continue;
+      const job = visit.jobId ? await ctx.db.get(visit.jobId) : null;
+      const items = visit.jobId ? await itemsOf(ctx, ctx.companyId, visit.jobId) : [];
+      days.push({
+        date: visit.date,
+        jobId: visit.jobId ?? null,
+        planned: false,
+        exception: visit.exception ?? null,
+        minutes: job ? Math.round((job.endsAt - job.startsAt) / 60_000) : null,
+        tasks: items.sort((a, b) => a.order - b.order).map((item) => ({ id: item.scopeTaskId ?? null, label: item.label, state: item.state })),
+      });
+    }
+    // Past the dates the plan has worked through, by the same steps it will take (lib/sales/plans.ts generateVisits).
+    if (plan.status === "active") {
+      const through = plan.generatedThrough ?? dayString(dayNumber(plan.startDate)! - 1);
+      const from = through < first ? first : dayString(dayNumber(through)! + 1);
+      const until = plan.endDate && plan.endDate < last ? plan.endDate : last;
+      const versions = await versionsOf(ctx, plan._id);
+      for (let at = dayNumber(from)!; at <= dayNumber(until)!; at += 1) {
+        const date = dayString(at);
+        const version = versionFor(versions, date);
+        if (!version || !cadenceDates(version.cadence as Cadence, version.effectiveFrom, date, date, 1).length) continue;
+        const scope = await visitScope(ctx, plan, date, { cadence: version.cadence as Cadence, from: version.effectiveFrom });
+        days.push({ date, jobId: null, planned: true, exception: null, minutes: null, tasks: (scope?.items ?? []).map((item) => ({ id: item.scopeTaskId, label: item.label, state: "pending" })) });
+      }
+    }
+    return { days, made: true };
   },
 });
 

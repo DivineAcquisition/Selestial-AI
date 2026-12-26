@@ -22,10 +22,15 @@ const TONES = [
   "bg-[linear-gradient(145deg,#ffe1c8,#f9b27c)] text-[#7a3f10]",
 ];
 
+/** The same number for the same name every time, spread evenly: a plain sum gives a whole list one colour. */
+export function steadyIndex(name: string, count: number): number {
+  let hash = 0x811c9dc5;
+  for (const char of name) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193) >>> 0;
+  return (((hash >>> 16) ^ hash) >>> 0) % count;
+}
+
 function toneOf(name: string): string {
-  let hash = 0;
-  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return TONES[hash % TONES.length];
+  return TONES[steadyIndex(name, TONES.length)];
 }
 
 const SIZES = { xs: "size-7 text-2xs", sm: "size-9 text-xs", md: "size-11 text-sm", lg: "size-14 text-base", xl: "size-20 text-xl" } as const;
