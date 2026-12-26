@@ -184,7 +184,7 @@ export const COOKIES_2026_11_29: DocumentText = {
 const LIVE_CHAT_ROW = ["Live chat", "Crisp", "Essential", "crisp-client cookie and storage, on the app pages, up to 6 months", "Keeps your conversation with our team."];
 
 /**
- * Version of December 25, 2026: lists live chat (docs/support/01-live-chat.md), in the words the Owner approved that
+ * Version of December 25, 2026: lists live chat (Crisp, removed the next day), in the words the Owner approved that
  * day. Every other word is the 2026-11-29 text.
  */
 export const COOKIES_2026_12_25: DocumentText = {
@@ -200,3 +200,6 @@ export const COOKIES_2026_12_25: DocumentText = {
       : section,
   ),
 };
+
+/** Live chat with Crisp was removed on December 26, 2026: the 2026-11-29 words again, exactly. */
+export const COOKIES_2026_12_26: DocumentText = { ...COOKIES_2026_11_29, versionId: "cookies-2026-12-26" };

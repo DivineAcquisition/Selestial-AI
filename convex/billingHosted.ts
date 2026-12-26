@@ -43,12 +43,12 @@ export const sending = internalMutation({
   },
 });
 
-/** Autumn would show a page for this purchase, and whose. Kept with the total the Owner is about to review. */
+/** Autumn would show a page for this purchase, and whose, or it is a free trial that starts without one. Kept with the total the Owner is about to review. */
 export const offered = internalMutation({
-  args: { intentId: v.id("billingIntents"), offered: v.union(v.literal("stripe_checkout"), v.literal("autumn_checkout")) },
+  args: { intentId: v.id("billingIntents"), offered: v.optional(v.union(v.literal("stripe_checkout"), v.literal("autumn_checkout"))), startsHere: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const intent = await ctx.db.get(args.intentId);
-    if (intent?.hosted) await ctx.db.patch(intent._id, { hosted: { ...intent.hosted, offered: args.offered } });
+    if (intent?.hosted) await ctx.db.patch(intent._id, { hosted: { ...intent.hosted, offered: args.offered, startsHere: args.startsHere } });
   },
 });
 
@@ -104,6 +104,21 @@ export const maybeCharged = internalMutation({
     if (!intent?.hosted || intent.stage !== "submitting") return;
     await ctx.db.patch(intent._id, { stage: "done", url: undefined, problem: undefined, ...(args.stripeInvoiceId ? { stripeInvoiceId: args.stripeInvoiceId } : {}), hosted: { ...intent.hosted, early: "maybe_charged" }, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: intent.companyId, type: "billing.hosted_charged_early", actor: { kind: "system" }, subject: { table: "billingIntents", id: intent._id }, data: { kind: intent.hosted.kind, env: intent.env } });
+    await ctx.scheduler.runAfter(SETTLE_CHECKS_MS[0], internal.billingHosted.check, { intentId: intent._id, step: 0, mode: "settle" });
+  },
+});
+
+/**
+ * A free trial that started on the card on file, with no page and nothing charged. The Owner reads that it started once
+ * Autumn's record shows the plan, as with any purchase; it is read until then, and staff hear about it if it never does.
+ */
+export const startedHere = internalMutation({
+  args: { intentId: v.id("billingIntents") },
+  handler: async (ctx, args) => {
+    const intent = await ctx.db.get(args.intentId);
+    if (!intent?.hosted?.startsHere || intent.stage !== "submitting") return;
+    await ctx.db.patch(intent._id, { stage: "done", url: undefined, problem: undefined, updatedAt: Date.now() });
+    await recordEvent(ctx, { companyId: intent.companyId, type: "billing.trial_started_without_page", actor: { kind: "system" }, subject: { table: "billingIntents", id: intent._id }, data: { kind: intent.hosted.kind, env: intent.env } });
     await ctx.scheduler.runAfter(SETTLE_CHECKS_MS[0], internal.billingHosted.check, { intentId: intent._id, step: 0, mode: "settle" });
   },
 });
@@ -281,6 +296,9 @@ export const monitor = internalQuery({
       opened: count((row) => row.hosted!.openedAt !== undefined),
       paid: count((row) => row.paidAt !== undefined),
       fulfilled: count((row) => row.fulfilledAt !== undefined),
+      /** Free trials meant to start without a second page, and those Autumn sent to one all the same. Expect 0 of the latter. */
+      trialsHere: count((row) => row.hosted!.startsHere === true),
+      trialsSentToPage: count((row) => row.hosted!.startsHere === true && row.hosted!.openedAt !== undefined),
       abandoned: count((row) => row.hosted!.closed !== undefined && row.paidAt === undefined),
       paidAfterClosing: count((row) => row.hosted!.closedAt !== undefined && row.paidAt !== undefined),
       paidNotApplied: count((row) => row.paidAt !== undefined && row.fulfilledAt === undefined),
