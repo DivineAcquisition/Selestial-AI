@@ -3,7 +3,7 @@
 Free tools and guides for cleaning company owners, so someone with a problem and no idea what Selestial is can find us in
 search, get it solved, and leave with something useful whether or not they sign up.
 
-**Status, December 26, 2026:** R0 to R3 published. R4 to R6 built and waiting for the Owner to approve publishing them. R7 not started.
+**Status, December 26, 2026:** R0 to R6 published. R7 built as a draft, waiting for a lawyer.
 
 ## Pages
 
@@ -16,7 +16,7 @@ search, get it solved, and leave with something useful whether or not they sign 
 | R4 | `/resources/commercial-cleaning-bid-calculator` | How do I bid a commercial job? | A monthly price from your own hours, and a site visit list | Sales | Built |
 | R5 | `/resources/cleaner-interview-questions` | What should I ask a cleaner? | Eight questions, a scorecard, and what to leave out | Recruiter | Built |
 | R6 | `/resources/cleaning-quote-follow-up` | How do I follow up a quote? | Four texts with their days, and answers to push-back | Sales | Built |
-| R7 | `/resources/cleaning-service-agreement` | What goes in a service agreement? | – | – | Unpublished until a lawyer has read the exact text and the Owner confirms it |
+| R7 | `/resources/cleaning-service-agreement` | What goes in a cleaning service agreement? | A plain-English agreement to fill in, regular or one-time | Retention | Built as a draft. Doesn't open on the live site until a lawyer has reviewed the exact text and the Owner confirms it |
 
 ## What searchers see today
 
@@ -52,6 +52,15 @@ The addresses in the brief matched what people type, so none was changed.
   being covered.
 - **Search:** `PUBLIC_PAGES` (section "resources"), `resourceGraph`, llms.txt, a share image per page.
 
+- **Agreement:** the words are the product's own clauses (`convex/lib/agreements/clauses.ts`), untouched, so one legal review
+  covers both. `src/lib/resources/agreement-text.ts` chooses which clauses and takes a fingerprint of every word.
+
+### Publishing the agreement
+
+1. A lawyer reads the exact text. Changes go into the product's clause library, which changes the page and the fingerprint.
+2. The Owner confirms the review. Record it in `LEGAL_REVIEW`: the day, who reviewed it as a role, and the fingerprint.
+3. Set the page's `status` to `published`. A test fails if the review is missing or the words changed after it.
+
 ## Rules for these pages
 
 1. The page is worth the visit even if the person never signs up. No email wall, ever.
@@ -71,6 +80,8 @@ The addresses in the brief matched what people type, so none was changed.
 | Travel between jobs is hours worked | https://www.dol.gov/agencies/whd/fact-sheets/22a-flsa-travel-time | December 26, 2026 |
 | Disinfectant stays visibly wet | https://www.epa.gov/pesticide-registration/selected-epa-registered-disinfectants | December 26, 2026 |
 | Clean before you disinfect | https://www.cdc.gov/hygiene/about/when-and-how-to-clean-and-disinfect-your-home.html | December 26, 2026 |
+| Three-day right to cancel a sale made at home | https://www.govinfo.gov/content/pkg/CFR-2024-title16-vol1/xml/CFR-2024-title16-vol1-part429.xml | December 26, 2026 |
+| Electronic signatures count | https://www.govinfo.gov/content/pkg/USCODE-2023-title15/html/USCODE-2023-title15-chap96-subchapI-sec7001.htm | December 26, 2026 |
 | Never mix products | https://www.cdc.gov/hygiene/about/cleaning-and-disinfecting-with-bleach.html | December 26, 2026 |
 | No federal paid sick leave | https://www.dol.gov/general/topic/workhours/sickleave | December 26, 2026 |
 | Can’t ask about disability before an offer; can ask to describe or show a task | https://www.eeoc.gov/employers/small-business/4-what-cant-i-ask-when-hiring | December 26, 2026 |
@@ -127,3 +138,5 @@ None of these has been seen done.
 | Dec 26 | The follow-up law cited is the statute itself, not the FTC's guide | The FTC's site refused our checks, so its page couldn't be opened and read; the statute could |
 | Dec 26 | The text message rules aren't described, only that they exist | They changed in 2026 and no official page could be opened here |
 | Dec 26 | An agent's page shows every resource it owns | Sales now has three |
+| Dec 26 | The agreement leaves out automatic renewal, deposits and late fees | Their rules differ most by state; the lawyer can say how to add them |
+| Dec 26 | A draft doesn't open on the live site at all, only on previews | Stronger than noindex: unreviewed legal wording shouldn't be reachable |

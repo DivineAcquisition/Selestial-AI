@@ -9,7 +9,7 @@ import { avatarSvg, bustSvg, PORTRAITS } from "./portraits.mjs";
 
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 /** The agents drawn on share cards, whose renderer needs a PNG. */
-const SHARED = ["sales", "quality", "dispatch", "recruiter"];
+const SHARED = ["sales", "quality", "dispatch", "recruiter", "retention"];
 const png = { compressionLevel: 9, palette: true, quality: 95 };
 
 for (const dir of ["agents/bust", "agents/share", "email/agents"]) await mkdir(join(PUBLIC, dir), { recursive: true });
