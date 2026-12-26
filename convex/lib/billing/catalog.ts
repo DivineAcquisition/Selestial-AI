@@ -143,6 +143,13 @@ export const PLAN_FEATURES = {
 export type PlanFeature = keyof typeof PLAN_FEATURES;
 
 /**
+ * The features Autumn's catalog has, as `feature_<key>` (billing/catalog.plan.ts). Autumn refuses a plan that names one it
+ * doesn't have, so a feature that isn't here is never sent: not in an Enterprise contract's plan, not in a planned push.
+ * A company still gets it, because access is decided from its plan here (lib/billing/access.ts), not from Autumn's list.
+ */
+export const AUTUMN_FEATURES = ["client_triage", "customer_portal", "custom_domain", "advanced_workflows", "advanced_approvals", "template_governance", "team_governance", "creative_studio"] as const satisfies readonly PlanFeature[];
+
+/**
  * Each plan's price and its one-line description in the app. Expand's price is internal: it bills a company already on
  * Expand and prices an invited purchase, and is never shown to a prospective customer (convex/lib/subscriptions/plans.ts
  * priceVisible). What customers are told about each plan beyond this line lives in that file.
