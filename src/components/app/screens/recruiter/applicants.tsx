@@ -349,7 +349,7 @@ function Spotlight({ rows, canDecide, onOpen, onAll }: { rows: ApplicationRow[];
     <section aria-label="Waiting on you" className="@container/spot relative isolate mb-5 overflow-hidden rounded-3xl p-3 @2xl/main:p-4" style={agentWash("recruiter")} data-agent-panel="recruiter">
       <div className="grid gap-3 @3xl/spot:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] @3xl/spot:items-stretch">
         <div className="relative min-h-36 overflow-hidden px-3 pt-3 @3xl/spot:min-h-72 @3xl/spot:px-4 @3xl/spot:pt-4">
-          <p role="status" className="max-w-[13ch] font-heading text-[1.75rem] leading-[1.08] font-semibold tracking-[-0.035em] text-balance @3xl/spot:text-[2.25rem]">
+          <p role="status" className="max-w-[min(13ch,58%)] font-heading text-2xl leading-[1.08] @sm/spot:text-[1.75rem] @3xl/spot:max-w-[13ch] font-semibold tracking-[-0.035em] text-balance @3xl/spot:text-[2.25rem]">
             {ready ? `${name} fits what you asked for.` : `${name}’s waiting on you.`}
           </p>
           {waiting.length > 1 ? (
@@ -358,7 +358,7 @@ function Spotlight({ rows, canDecide, onOpen, onAll }: { rows: ApplicationRow[];
               <ArrowRight aria-hidden className="size-4" />
             </button>
           ) : null}
-          <AgentBust agent="recruiter" className="absolute -right-1 -bottom-3 -z-10 h-36 @3xl/spot:right-0 @3xl/spot:-bottom-4 @3xl/spot:h-52" />
+          <AgentBust agent="recruiter" className="absolute -right-2 -bottom-3 -z-10 h-30 @sm/spot:h-36 @3xl/spot:right-0 @3xl/spot:-bottom-4 @3xl/spot:h-52" />
         </div>
         <div className="grid content-start gap-4 rounded-2xl bg-card p-4 text-foreground shadow-[0_24px_50px_-34px_rgb(6_53_39/.7)] @2xl/main:p-6">
           <div className="flex items-center gap-3.5">

@@ -74,7 +74,7 @@ export function ThreadHeader({ thread, me, now, onBack, onDetails, detailsOpen }
         <Button variant="ghost" size="icon-sm" className="-ms-2 text-current hover:bg-white/40 @3xl/main:hidden" onClick={onBack} aria-label="Back to conversations">
           <ArrowLeft />
         </Button>
-        <span className="shrink-0 rounded-full bg-card">
+        <span className="shrink-0 rounded-full bg-card @max-sm/thread:hidden">
           <Avatar name={known ? thread.name : ""} seed={thread.address} />
         </span>
         <div className="min-w-0 flex-1">

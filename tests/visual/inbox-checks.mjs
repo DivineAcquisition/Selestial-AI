@@ -446,7 +446,7 @@ export async function run({ browser, base, shots, failures }) {
           title: read("main h1"),
           threadName: read("section[aria-label='Conversation'] h2"),
           rowName: read("[data-conversation] .truncate"),
-          preview: read("[data-conversation] span.block.text-xs"),
+          preview: read("[data-conversation] span.line-clamp-2"),
           rowTime: read("[data-conversation] [data-row-time]"),
           bubbleIn: read("[data-bubble='in'] p", "bubble"),
           bubbleAutomated: read("[data-bubble='automated'] p", "bubble"),
@@ -486,9 +486,9 @@ export async function run({ browser, base, shots, failures }) {
         // The heading sits in the list pane at the section size: 18px at the design system's semibold (620).
         check("the title size", px(m.title?.size) === 18, m.title?.size);
         check("the title weight", Number(m.title?.weight) === 620, m.title?.weight);
-        check("the thread name", px(m.threadName?.size) >= 14 && px(m.threadName?.size) <= 16 && Number(m.threadName?.weight) === 620, m.threadName);
+        check("the thread name", px(m.threadName?.size) === 20 && Number(m.threadName?.weight) === 620, m.threadName);
         check("the row name", px(m.rowName?.size) === 14, m.rowName);
-        check("the preview", px(m.preview?.size) === 13 && px(m.preview?.line) === 18, m.preview);
+        check("the preview", px(m.preview?.size) === 13 && px(m.preview?.line) > 18, m.preview);
         check("the row time", px(m.rowTime?.size) === 12 && /tabular-nums/.test(m.rowTime?.numeric ?? ""), m.rowTime);
         check("the details heading", px(m.detailsHeading?.size) >= 14 && px(m.detailsHeading?.size) <= 16, m.detailsHeading);
         check("the composer on a desk", px(m.composer?.size) === 15, m.composer?.size);

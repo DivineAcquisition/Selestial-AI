@@ -150,8 +150,8 @@ function GapCard({ row, timezone, onOpen }: { row: JobRow; timezone: string; onO
   const asked = row.offers[0];
   return (
     <li className="grid gap-3 rounded-2xl border border-border bg-card p-4 shadow-(--panel-shadow)">
-      <div className="flex items-baseline justify-between gap-3">
-        <p className="min-w-0 truncate text-base font-semibold text-strong">{row.customer ?? "Unknown customer"}</p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <p className="min-w-0 text-base font-semibold text-strong">{row.customer ?? "Unknown customer"}</p>
         <p className="shrink-0 text-sm text-muted-foreground tabular-nums">
           {clock(row.startsAt, timezone)} to {clock(row.endsAt, timezone)}
         </p>
