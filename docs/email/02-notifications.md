@@ -48,7 +48,7 @@ sent, retried, swept and tracked exactly like every other message.
 |---|---|---|
 | `NOTIFY_EMAIL_FROM` | Notices to members, as `"Selestial" <…>` | `EMAIL_FROM` |
 | `COMPANY_EMAIL_FROM` | Company mail, as `"{Company} via Selestial" <…>` | `RECRUITER_EMAIL_FROM`, then `EMAIL_FROM` |
-| `PLATFORM_REPLY_TO` | Optional Reply-To on notices | none |
+| `PLATFORM_REPLY_TO` | Reply-To on notices | `support@selestial.io` |
 
 - **Only verified domains.** A From goes out only if its domain belongs to one of these configured
   addresses. The shared provider checks this again before calling Resend.

@@ -8,13 +8,14 @@
  *   COMPANY_EMAIL_FROM    mail sent for a company, via Selestial e.g. messages@mail.selestial.io
  *   EMAIL_FROM            the original sender; the fallback for both
  *   RECRUITER_EMAIL_FROM  the hiring sender; a fallback for company mail
- *   PLATFORM_REPLY_TO     optional: where replies to Selestial's notices go
+ *   PLATFORM_REPLY_TO     where replies to Selestial's notices go; support@selestial.io when it isn't set
  *   MANAGED_EMAIL_DOMAIN  the domain of each company's own managed address, e.g. mail.selestial.io
  *
  * When a sender isn't configured, the answer says so in words and the message waits. It is never sent
  * from some other identity instead.
  */
 import { isPresenterDemo } from "../presenter/identity";
+import { PLATFORM } from "./platformIdentity";
 
 const ADDRESS = /^[^\s@<>"(),;:]+@([a-z0-9-]+\.)+[a-z]{2,}$/i;
 
@@ -79,12 +80,13 @@ export type Sender = { ok: true; from: string; replyTo?: string } | { ok: false;
 
 const NOT_SET = "Selestial's sending address for this kind of email isn't set up yet, so it's waiting.";
 
-/** Selestial writing to the people who use it. */
-export function platformSender(): Sender {
+/** Selestial writing to the people who use it. Always from an address with somewhere for a reply to go. */
+export function platformSender(): (Extract<Sender, { ok: true }> & { replyTo: string }) | Extract<Sender, { ok: false }> {
   const address = addressOf(env("NOTIFY_EMAIL_FROM")) ?? addressOf(env("EMAIL_FROM")) ?? (mock() ? MOCK_ADDRESS : null);
   if (!address) return { ok: false, words: NOT_SET };
-  const replyTo = addressOf(env("PLATFORM_REPLY_TO")) ?? undefined;
-  return { ok: true, from: header("Selestial", address), ...(replyTo ? { replyTo } : {}) };
+  // Nobody reads the notice address itself. A reply goes to people, at the address every footer gives: that is better for
+  // the person writing, and mail providers trust a sender that can be answered.
+  return { ok: true, from: header("Selestial", address), replyTo: addressOf(env("PLATFORM_REPLY_TO")) ?? PLATFORM.supportEmail };
 }
 
 /**

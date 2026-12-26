@@ -256,7 +256,11 @@ describe("who an email may be from", () => {
     process.env.EMAIL_PROVIDER = "resend";
     process.env.EMAIL_FROM = "Selestial <team@mail.selestial.io>";
     process.env.NOTIFY_EMAIL_FROM = "Selestial <notify@notify.selestial.io>";
-    expect(platformSender()).toEqual({ ok: true, from: '"Selestial" <notify@notify.selestial.io>' });
+    // A reply always reaches a person, even with no address set for it.
+    expect(platformSender()).toEqual({ ok: true, from: '"Selestial" <notify@notify.selestial.io>', replyTo: "support@selestial.io" });
+    process.env.PLATFORM_REPLY_TO = "Help <help@selestial.io>";
+    expect(platformSender()).toMatchObject({ replyTo: "help@selestial.io" });
+    delete process.env.PLATFORM_REPLY_TO;
     expect(companySender('Alpha "Cleaning" <admin@evil.example>\r\nBcc: x')).toEqual({ ok: true, from: '"Alpha Cleaning admin@evil.example Bcc: x via Selestial" <team@mail.selestial.io>' });
     expect(companySender("   ")).toMatchObject({ ok: false });
     expect(isVerifiedFrom('"Alpha" <team@mail.selestial.io>')).toBe(true);

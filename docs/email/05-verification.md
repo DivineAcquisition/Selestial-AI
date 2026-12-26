@@ -52,15 +52,15 @@ Other checks:
    isn't applied at all. Every Resend sending subdomain is already verified.
 2. **Convex settings on the live backend (terrific-avocet-835).** Done on 2026-11-18: `APP_ORIGIN`,
    `LINK_ORIGIN`, `NOTIFY_EMAIL_FROM` and `SALES_REPLY_DOMAIN` are set. `COMPANY_EMAIL_FROM` and
-   `PLATFORM_REPLY_TO` are left unset: company mail keeps `RECRUITER_EMAIL_FROM`, and notices carry no
-   Reply-To. Set the same values on stoic-gazelle-731 if it is ever used. The full list:
+   `PLATFORM_REPLY_TO` are left unset: company mail keeps `RECRUITER_EMAIL_FROM`, and since December 26 notices take
+   replies at `support@selestial.io`. Set the same values on stoic-gazelle-731 if it is ever used. The full list:
    - `APP_ORIGIN=https://app.selestial.io`. Without it, notices go without buttons or images, and
      member invitations aren't emailed.
    - `LINK_ORIGIN=https://link.selestial.io`.
    - `NOTIFY_EMAIL_FROM=Selestial <notify@notify.selestial.io>`.
    - `COMPANY_EMAIL_FROM=<chosen address>@mail.selestial.io`. Optional: otherwise
      `RECRUITER_EMAIL_FROM` is used.
-   - `PLATFORM_REPLY_TO=<a monitored Selestial inbox>`. Optional.
+   - `PLATFORM_REPLY_TO=<a monitored Selestial inbox>`. Optional: otherwise `support@selestial.io`.
    - `SALES_REPLY_DOMAIN=reply.selestial.io`.
 3. **Resend webhook for the live backend.** Done on 2026-11-18. Its secret is stored as
    `RESEND_WEBHOOK_SECRET` on terrific-avocet-835. A forged request gets 401 and a signed one gets
@@ -79,3 +79,21 @@ Other checks:
 5. **Deploy.** Merge PR #111. Since #114, the live backend changes only through a merge to main.
 6. **After deploy,** send one controlled test of each email to `delivered@resend.dev`, then one to
    `bounced@resend.dev` and one to `complained@resend.dev`. Confirm each message's status on its row.
+
+## Why Selestial's email reached spam: checked December 26, 2026
+
+The Owner's onboarding email went to spam. The public DNS records were read that day. The message itself was not seen, so
+its headers ("Show original" in Gmail: SPF, DKIM, DMARC) still have to confirm which of these applied to it.
+
+| Found | What it affects | Fix |
+|---|---|---|
+| **Two `_dmarc.selestial.io` TXT records** (`v=DMARC1; p=none;` twice). With two, mail providers act as if there is none | Everything without a DMARC record of its own: sign-in codes (Clerk, `@selestial.io`), `auth.`, `updates.`, `mail.`, `reply.`, and people's own `@selestial.io` mail | At GoDaddy, delete one of the two. Go-live step 1 above; still open since November |
+| **Two keys at `resend._domainkey.mail.selestial.io`.** A provider may check a signature against the wrong one and call it forged | Every company's business email from `mail.selestial.io` | In Resend, open `mail.selestial.io` and compare. Keep the value shown there; delete the other |
+| **HighLevel sends from the same names.** `notify.` and `mail.` still carry Mailgun's MX and LeadConnector's SPF, so campaigns sent there share their reputation with sign-up and account email | Welcome email and every notice (`notify.`), company email (`mail.`) | Give HighLevel a sending name of its own, or remove its records once nothing sends from it (`docs/growth/02-ghl-cutover.md`) |
+| **Notices had no Reply-To**, and mail to `notify@` went to HighLevel's servers | Every notice | Fixed in code: replies go to `support@selestial.io` |
+| **Hidden preview text in the page's own colour**, a known spam signal | Every email built with the kit | Fixed in code. SpamAssassin's score for the welcome email's words and layout went from 0.7 to 0.0 (5.0 is spam) |
+
+In order: SPF and the return address for all five sending names, their other DKIM keys, and Clerk's records. The words of the email are
+not the problem.
+Google Workspace has no DKIM key at its usual place (`google._domainkey.selestial.io`), so people's own mail may be unsigned: turn it on
+in Google Admin, Gmail, Authenticate email. Raise DMARC to `p=quarantine` only after the first three are fixed and have settled for two weeks.

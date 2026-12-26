@@ -132,9 +132,8 @@ export function logisticsSender(replyKey: string): EmailSender {
   const sender = platformSender();
   if (!sender.ok) return { ok: false, words: "Selestial’s notice address (NOTIFY_EMAIL_FROM) isn’t set up." };
   // A reply to an appointment email is still a person writing to Selestial about their call: it comes to the booking.
-  const reply = replyAddress(replyKey);
-  if (!reply && !sender.replyTo) return { ok: false, words: "Replies to appointment emails have nowhere to go (GROWTH_REPLY_DOMAIN or PLATFORM_REPLY_TO)." };
-  return { ok: true, from: sender.from, replyTo: reply ?? sender.replyTo! };
+  // Without that domain set, it goes to Selestial's help address, where a person reads it.
+  return { ok: true, from: sender.from, replyTo: replyAddress(replyKey) ?? sender.replyTo };
 }
 
 export function founderSender(replyKey: string): EmailSender {
