@@ -58,6 +58,12 @@ describe("navigation and footer links", () => {
     for (const href of ["/no-such-page", "/#no-such-section", "/agents/nobody/else"]) expect(resolves(href), href).toBe(false);
   });
 
+  it("keep the footer to the links the Owner chose, with the demo film in place of the interactive demo (Dec 26, 2026)", () => {
+    const product = FOOTER_COLUMNS.find((column) => column.id === "product")!.links;
+    expect(product.map((link) => link.label)).toEqual(["Watch Demo", "Integrations", "Compare", "Getting set up", "Pricing", "Book a call"]);
+    expect(product.filter((link) => link.film).map((link) => link.label)).toEqual(["Watch Demo"]);
+  });
+
   it("send docs pages to the docs host's paths, not a guessed URL", () => {
     const docs = [...navLinks, ...footerLinks].filter((href) => isDocsPath(href));
     expect(docs).toEqual(expect.arrayContaining(["/using-selestial", "/walkthroughs", "/developers", "/changelog", "/using-selestial/get-help"]));
@@ -84,14 +90,14 @@ describe("calls to action", () => {
     expect(renderToStaticMarkup(<BookCallLine position="hero-call" />)).toContain(`href="${BOOK_CALL_PATH}"`);
   });
 
-  it("name the audience and tell the free trial apart from the interactive demo", () => {
+  it("name the audience and tell the free trial apart from the demo film", () => {
     expect(HERO.pill).toBe("The first agentic AI platform for cleaning companies");
     expect(HERO.headline).toEqual(["Grow your cleaning company.", "Your AI team runs the office."]);
     expect(HERO.supporting).toBe("Selestial replies to new leads, follows up on quotes and texts available cleaners when someone calls out.");
     expect(HERO.control).toBe("You set the prices and decide what needs your approval.");
     expect(HERO.primaryCta).toBe("Start free trial");
     expect(HERO.primaryNote).toBe("7 days free on Launch or Operate. Card required.");
-    expect(HERO.secondaryCta).toBe("Try the demo");
+    expect(HERO.secondaryCta).toBe("Watch Demo");
     expect(FINAL_CTA.cta).toBe(PRIMARY_CTA.short);
     expect(FINAL_CTA.headline).toBe("What’s the first thing you’d hand off?");
   });
