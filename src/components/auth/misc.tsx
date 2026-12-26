@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { Notice, QuietButton } from "@/components/auth/fields";
 import { SETUP_PROBLEM, useNext } from "@/components/auth/flow";
 import { AuthLink, AuthShell, useEvents, type TraceStep } from "@/components/auth/shell";
-import { AFTER_SIGN_IN, AUTH, withNext } from "@/lib/auth/routes";
+import { AFTER_SIGN_IN, AUTH, CONNECT_ASSISTANT, withNext } from "@/lib/auth/routes";
 
 /**
  * Where every sign-in ends up. It waits until the session is confirmed, then sends the person to the
@@ -29,7 +29,9 @@ export function CallbackScreen() {
       return;
     }
     note("Session confirmed");
-    router.replace(next ?? AFTER_SIGN_IN);
+    // An assistant's request goes on through the sign-in service, so it leaves this page for good.
+    if (next?.startsWith(CONNECT_ASSISTANT)) window.location.replace(next);
+    else router.replace(next ?? AFTER_SIGN_IN);
   }, [clerk, isLoaded, isSignedIn, next, note, router]);
 
   useEffect(() => {
@@ -40,7 +42,7 @@ export function CallbackScreen() {
   const steps: TraceStep[] = [
     { key: "credentials", label: "Check who you are", detail: "Done on the last screen.", state: "done" },
     { key: "session", label: "Confirm your session", detail: "Nothing opens until the session is confirmed as yours.", state: isLoaded && isSignedIn ? "done" : "active" },
-    { key: "workspace", label: next?.startsWith(AUTH.invite) ? "Return to your invitation" : "Open your workspace", detail: "You land in your company, or in setup if you do not have one yet.", state: isLoaded && isSignedIn ? "active" : "todo" },
+    { key: "workspace", label: next?.startsWith(AUTH.invite) ? "Return to your invitation" : next?.startsWith(CONNECT_ASSISTANT) ? "Go on connecting your assistant" : "Open your workspace", detail: next?.startsWith(CONNECT_ASSISTANT) ? "You choose what it may see next." : "You land in your company, or in setup if you do not have one yet.", state: isLoaded && isSignedIn ? "active" : "todo" },
   ];
   return (
     <AuthShell eyebrow="Signing in" title="Opening your workspace" lead="This takes a moment." steps={steps} events={events}>

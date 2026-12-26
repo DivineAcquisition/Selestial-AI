@@ -964,7 +964,7 @@ function AssistantsSwitch({ companyId }: { companyId: Id<"companies"> }) {
           {!status.serverOn ? <p className="text-sm text-strong">The endpoint is off for everyone (MCP_SERVER on the backend).</p> : null}
           {status.open && status.blocked ? <p className="text-sm text-strong">Refused at the moment: {status.blocked === "You stopped assistant access" ? "the Owner stopped it" : status.blocked.toLowerCase()}.</p> : null}
           <p className="text-sm text-muted-foreground">
-            {status.activeAccess} with access · last answered {status.lastSuccessAt ? ago(status.lastSuccessAt, now) : "never"} · in 7 days: {status.week.allowed}
+            {status.activeAccess} with access · Managers {status.managersAllowed ? "allowed" : "not allowed"} · last answered {status.lastSuccessAt ? ago(status.lastSuccessAt, now) : "never"} · in 7 days: {status.week.allowed}
             {status.week.more ? "+" : ""} allowed
             {status.week.refusals.length ? `, refused: ${status.week.refusals.map((row) => `${row.words.toLowerCase()} (${row.count})`).join(", ")}` : ", none refused"}
           </p>

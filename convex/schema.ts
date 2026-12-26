@@ -592,6 +592,8 @@ export default defineSchema({
         note: v.optional(v.string()),
         stoppedAt: v.optional(v.number()),
         stoppedBy: v.optional(v.id("members")),
+        /** The Owner lets Managers connect their own assistants. Off until they say so (docs/mcp/ledger.md, Q2). */
+        managers: v.optional(v.boolean()),
       }),
     ),
     /** Set only by Selestial staff. While set, nothing is sent for this company. */

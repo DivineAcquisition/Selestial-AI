@@ -19,14 +19,17 @@ export const AUTH = {
   invite: "/invite",
 } as const;
 
+/** Where a person approves an assistant's access (docs/mcp/00-architecture.md). `/continue` under it goes back to the sign-in service. */
+export const CONNECT_ASSISTANT = "/connect-assistant";
+
 /** Where a signed-in person lands when nothing else was asked for. */
 export const AFTER_SIGN_IN = "/app";
 
 /** The query parameter that carries where to go after signing in. */
 export const NEXT_PARAM = "next";
 
-/** The only places a "next" may point: the workspace, the staff console, HQ, an invitation, and the partner portal. */
-const ALLOWED_PREFIXES = ["/app", "/work", "/staff", "/sales", "/invite/", "/partners"] as const;
+/** The only places a "next" may point: the workspace, the staff console, HQ, an invitation, the partner portal, and connecting an assistant. */
+const ALLOWED_PREFIXES = ["/app", "/work", "/staff", "/sales", "/invite/", "/partners", "/connect-assistant"] as const;
 
 /**
  * A destination from the address bar is never trusted. It is used only when it is a plain path
@@ -35,7 +38,8 @@ const ALLOWED_PREFIXES = ["/app", "/work", "/staff", "/sales", "/invite/", "/par
  */
 export function safeNext(value: string | null | undefined): string | null {
   if (!value) return null;
-  if (value.length > 512) return null;
+  // An assistant's sign-in request carries its own long address; nothing else needs more than 512.
+  if (value.length > (value.startsWith(`${CONNECT_ASSISTANT}/continue?`) ? 4096 : 512)) return null;
   if (!value.startsWith("/") || value.startsWith("//")) return null;
   if (/[\\\u0000-\u001f\u007f]/.test(value)) return null;
   let url: URL;

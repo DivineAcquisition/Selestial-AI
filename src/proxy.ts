@@ -1,7 +1,8 @@
 import { clerkMiddleware } from "@clerk/nextjs/server";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 
-import { AFTER_SIGN_IN, AUTH, isAuthPath, NEXT_PARAM, safeNext, SIGNED_OUT_ONLY, withNext } from "@/lib/auth/routes";
+import { AFTER_SIGN_IN, AUTH, CONNECT_ASSISTANT, isAuthPath, NEXT_PARAM, safeNext, SIGNED_OUT_ONLY, withNext } from "@/lib/auth/routes";
+import { assistantRequestIn, continuePath } from "@/lib/mcp/sign-in-request";
 import { protectPrivateLink } from "@/lib/auth/private-links";
 import { decide, HQ_PREFIXES, hostMap } from "@/lib/hosts";
 import { presenterDemoServes } from "@/lib/app/presenter-demo";
@@ -27,6 +28,16 @@ const withSession = clerkMiddleware(
     const { userId } = await auth();
     if (signedInPage(pathname) && !userId) {
       return NextResponse.redirect(new URL(withNext(AUTH.login, `${pathname}${search}`), request.url));
+    }
+    // Approving an assistant needs the person's own sign-in. Coming back goes through the sign-in service again, so the
+    // approval page is always a fresh page load (it must keep its own referrer policy).
+    if (under(pathname, CONNECT_ASSISTANT) && !userId) {
+      return NextResponse.redirect(new URL(withNext(AUTH.login, continuePath(searchParams)), request.url));
+    }
+    // The sign-in service sent someone here in the middle of an assistant's request: remember it as any other "next".
+    if (SIGNED_OUT_ONLY.includes(pathname) && !searchParams.has(NEXT_PARAM)) {
+      const waiting = assistantRequestIn(searchParams.get("redirect_url"));
+      if (waiting) return NextResponse.redirect(new URL(userId ? continuePath(waiting) : withNext(pathname, continuePath(waiting)), request.url));
     }
     if (userId && SIGNED_OUT_ONLY.includes(pathname)) {
       return NextResponse.redirect(new URL(safeNext(searchParams.get(NEXT_PARAM)) ?? AFTER_SIGN_IN, request.url));
@@ -103,6 +114,11 @@ async function route(request: NextRequest, event: NextFetchEvent) {
   if (decision.noindex || demoBuild) response.headers.set("x-robots-tag", NOINDEX);
   // Signed-in pages and sign-in pages are never kept by a shared cache or shown from history after sign-out.
   if (isPartnerPortal(pathname)) privatePage(response);
+  // Not cached either, but its form is posted to the sign-in service, which needs to see where it came from.
+  if (under(pathname, CONNECT_ASSISTANT)) {
+    response.headers.set("cache-control", "private, no-store");
+    response.headers.set("referrer-policy", "strict-origin-when-cross-origin");
+  }
   if (signedInPage(pathname) || isAuthPath(pathname)) {
     response.headers.set("cache-control", "private, no-store");
     response.headers.set("referrer-policy", "same-origin");

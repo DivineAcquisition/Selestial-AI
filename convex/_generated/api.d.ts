@@ -755,6 +755,7 @@ import type * as lib_marketing_spend from "../lib/marketing/spend.js";
 import type * as lib_marketing_stages from "../lib/marketing/stages.js";
 import type * as lib_marketing_workspace from "../lib/marketing/workspace.js";
 import type * as lib_mcp_access from "../lib/mcp/access.js";
+import type * as lib_mcp_clients from "../lib/mcp/clients.js";
 import type * as lib_mcp_schema from "../lib/mcp/schema.js";
 import type * as lib_messaging_campaign from "../lib/messaging/campaign.js";
 import type * as lib_messaging_companyMail from "../lib/messaging/companyMail.js";
@@ -2179,6 +2180,7 @@ declare const fullApi: ApiFromModules<{
   "lib/marketing/stages": typeof lib_marketing_stages;
   "lib/marketing/workspace": typeof lib_marketing_workspace;
   "lib/mcp/access": typeof lib_mcp_access;
+  "lib/mcp/clients": typeof lib_mcp_clients;
   "lib/mcp/schema": typeof lib_mcp_schema;
   "lib/messaging/campaign": typeof lib_messaging_campaign;
   "lib/messaging/companyMail": typeof lib_messaging_companyMail;

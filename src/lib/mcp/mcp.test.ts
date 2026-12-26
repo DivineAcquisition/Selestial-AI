@@ -99,11 +99,11 @@ async function listen(serve: (request: Request) => Promise<Response>): Promise<s
 function testBackend(t: T, audience: string): Backend {
   const secret = SECRET;
   return {
-    check: (token) => t.mutation(api.mcpAccess.check, { token, audience, secret }),
-    objectiveProgress: (token) => t.mutation(api.mcpAccess.objectiveProgress, { token, audience, secret }),
-    serviceCapacity: (token, days) => t.mutation(api.mcpAccess.serviceCapacity, { token, audience, days, secret }),
-    draftObjective: async (token, input) => {
-      const r = await t.mutation(api.mcpAccess.draftObjective, { token, audience, request: input.request as never, requestKey: input.requestKey, secret });
+    check: (caller) => t.mutation(api.mcpAccess.check, { ...caller, audience, secret }),
+    objectiveProgress: (caller) => t.mutation(api.mcpAccess.objectiveProgress, { ...caller, audience, secret }),
+    serviceCapacity: (caller, days) => t.mutation(api.mcpAccess.serviceCapacity, { ...caller, audience, days, secret }),
+    draftObjective: async (caller, input) => {
+      const r = await t.mutation(api.mcpAccess.draftObjective, { ...caller, audience, request: input.request as never, requestKey: input.requestKey, secret });
       return r.ok ? { ok: true as const, objectiveId: String(r.objectiveId), reviewPath: r.reviewPath, started: false as const, duplicate: r.duplicate } : r;
     },
   };

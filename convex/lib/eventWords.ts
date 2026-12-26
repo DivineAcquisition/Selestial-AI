@@ -33,6 +33,10 @@ const LEVEL_WORDS: Record<string, string> = { off: "Off", propose: "Propose", ex
 const ASSISTANT_WORDS: Record<string, string> = {
   "mcp.token_created": "gave an outside assistant access",
   "mcp.token_revoked": "revoked an outside assistant's access",
+  "mcp.connected": "connected an outside assistant",
+  "mcp.disconnected": "disconnected an outside assistant",
+  "mcp.managers_allowed": "let Managers connect assistants",
+  "mcp.managers_stopped": "stopped Managers connecting assistants",
   "mcp.stopped": "stopped all assistant access",
   "mcp.resumed": "turned assistant access back on",
   "mcp.opened": "opened assistants to the company",

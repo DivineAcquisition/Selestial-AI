@@ -1,5 +1,5 @@
 /**
- * Settings › Assistants, as the Owner and everyone else sees it: read-only to begin with, honest about what can connect
+ * Settings › Assistants, as the Owner, a Manager and the office see it: read-only to begin with, honest about what can connect
  * and what was really used, and never a sign of a token outside the one-time box.
  */
 import { getFunctionName } from "convex/server";
@@ -26,8 +26,8 @@ const { AssistantsSettings } = await import("./assistants");
 
 const companyId = "company1" as Id<"companies">;
 const read = { scope: "objectives:read", words: "See your objectives" };
-const access = (over: Record<string, unknown> = {}) => ({ id: "t1", name: "Claude Code", person: "Dana Owner", scopes: [read], state: "active", createdAt: 1, expiresAt: Date.UTC(2027, 5, 1), revokedAt: null, lastUsedAt: null, ...over });
-const overview = (over: Record<string, unknown> = {}) => ({ address: "https://app.selestial.io/api/mcp", blocked: null, stoppedAt: null, choices: [{ ...read, writes: false }], access: [access()], activity: [], logDays: 30, ...over });
+const access = (over: Record<string, unknown> = {}) => ({ id: "t1", kind: "token", yours: true, name: "Claude Code", person: "Dana Owner", scopes: [read], state: "active", createdAt: 1, expiresAt: Date.UTC(2027, 5, 1), revokedAt: null, lastUsedAt: null, ...over });
+const overview = (over: Record<string, unknown> = {}) => ({ address: "https://app.selestial.io/api/mcp", blocked: null, stoppedAt: null, signIn: false, managersAllowed: false, idleDays: 90, choices: [{ ...read, writes: false }], access: [access()], activity: [], logDays: 30, ...over });
 const html = (role: Role = "owner") =>
   renderToStaticMarkup(
     <CompanyProvider company={{ companyId, name: "Alpha Cleaning", timezone: "America/Chicago", role }}>
@@ -41,9 +41,31 @@ beforeEach(() => {
 });
 
 describe("Settings › Assistants", () => {
-  it("is the Owner's: nobody else's screen asks for anything", () => {
-    for (const role of ["manager", "office"] as const) expect(html(role)).toContain("Owner");
+  it("is for Owners and Managers: the office's screen asks for nothing", () => {
+    expect(html("office")).toContain("Only Owners and Managers");
     expect(asked).toEqual([]);
+  });
+
+  it("tells a Manager to ask the Owner until they're allowed, and never offers them the Owner's controls", () => {
+    data = { "mcpAccess:overview": overview({ blocked: "managers", access: [] }) };
+    expect(html("manager")).toContain("Ask the Owner");
+    expect(html("manager")).not.toMatch(/claude mcp add|Let Managers<|Create/);
+    data = { "mcpAccess:overview": overview({ managersAllowed: true }) };
+    expect(html("manager")).toContain("Give an assistant access");
+    expect(html("manager")).not.toMatch(/Stop Managers|Stop all assistant access/);
+    expect(html("owner")).toMatch(/Stop Managers/);
+    data = { "mcpAccess:overview": overview({ blocked: "stopped" }) };
+    expect(html("manager")).toContain("The Owner stopped assistant access");
+    expect(html("manager")).not.toContain("Turn back on");
+  });
+
+  it("offers signing in only while it's on, and never a dead end about it", () => {
+    expect(html()).not.toContain("Connectors");
+    data = { "mcpAccess:overview": overview({ signIn: true, access: [access({ kind: "connection", name: "Claude", expiresAt: null, state: "waiting" })] }) };
+    const page = html();
+    expect(page).toContain("Connectors");
+    expect(page).toContain("Waiting for you to finish approving it");
+    expect(page).not.toMatch(/can.t connect yet/);
   });
 
   it("never says connected, and says it isn't used until an assistant got an answer", () => {
@@ -69,6 +91,7 @@ describe("Settings › Assistants", () => {
     ["not_open", /Not open for your company yet/],
     ["off", /Not available yet/],
     ["plan", /Needs an active plan/],
+    ["plan_not_included", /Part of the Operate plan/],
     ["company_unavailable", /isn.*t available/],
   ])("offers no way in while it's %s", (blocked, words) => {
     data = { "mcpAccess:overview": overview({ blocked, access: [] }) };

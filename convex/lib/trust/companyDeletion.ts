@@ -343,6 +343,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("standingGrantUses", "Each use of a standing permission, counted against its limits."),
   del("publicResearchRuns", "Public web research an agent ran, its sources and findings. What it cost stays in aiExecutions."),
   del("mcpTokens", "Access tokens for outside assistants (hashes of their secrets only)."),
+  del("mcpConnections", "Outside assistants people connected by signing in: who, which assistant and what it may do."),
   del("mcpCalls", "What each outside assistant asked through the MCP server, and the answer given."),
   del("providerChecks", "Results of the company's connection readiness checks."),
   // Agent chat (convex/agents/chat/schema.ts).
