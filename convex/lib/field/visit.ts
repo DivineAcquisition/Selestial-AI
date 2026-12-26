@@ -131,7 +131,7 @@ export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; 
     completion: assignment.completion ?? null,
     // The office's note when it sent the report back, until this cleaner reports again.
     returned: !assignment.completion && jobDoc.completionReturn ? jobDoc.completionReturn : null,
-    checklist: items.map((item) => ({ id: item._id, section: item.section ?? null, label: item.label, requiresPhoto: item.requiresPhoto, state: item.state, skipReason: item.skipReason ?? null, by: item.byCleanerId ? (names.get(item.byCleanerId) ?? "A cleaner") : null, at: item.at ?? null })),
+    checklist: items.map((item) => ({ id: item._id, section: item.section ?? null, label: item.label, instruction: item.instruction ?? null, requiresPhoto: item.requiresPhoto, state: item.state, skipReason: item.skipReason ?? null, by: item.byCleanerId ? (names.get(item.byCleanerId) ?? "A cleaner") : null, at: item.at ?? null })),
     photos,
     required: { before: policy.beforePhotosRequired, after: policy.afterPhotosRequired },
     /** Requests and reports, with whether a person has decided. A request alone changes no scope and no price. */

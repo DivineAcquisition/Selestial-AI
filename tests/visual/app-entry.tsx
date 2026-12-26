@@ -103,6 +103,11 @@ import { ProspectorGuide } from "@/components/app/prospector/guide";
 import { WalkthroughHoursScreen } from "@/components/app/prospector/walkthrough-hours";
 import { ManagePage, VisitPage } from "@/components/prospector/visit-page";
 import prospectorAnswers from "../fixtures/prospectorScreens.json";
+import { SalesWorkspace } from "@/components/app/sales/workspace";
+import { SetupDetail } from "@/components/app/sales/setup-detail";
+import { AssessPage } from "@/components/public/assess-page";
+import { ProposalPage } from "@/components/public/proposal-page";
+import commercialAnswers from "../fixtures/commercialScreens.json";
 import { HomeScreen } from "@/components/app/screens/home";
 
 // The live run scenario (app.mjs) adds this step through the page.
@@ -167,6 +172,11 @@ if (performanceVariant === "owner") Object.assign((window as HarnessWindow).__an
 // (tests/fixtures/prospectorScreens.json, written by convex/prospectorCampaigns.test.ts with PROSPECTOR_SCREENS_OUT).
 const PROSPECTOR_STAGES: Record<string, keyof typeof prospectorAnswers> = { "prospector-first": "first", "prospector-hours": "hours", "prospector-which": "setup", "prospector-review": "review", "prospector-running": "running", "prospector-results": "results", "prospector-visit": "visit", "prospector-manage": "manage" };
 if (PROSPECTOR_STAGES[screen]) Object.assign((window as HarnessWindow).__answers!, prospectorAnswers[PROSPECTOR_STAGES[screen]] as Record<string, unknown>);
+// Commercial cleaning, from the walkthrough to the contract, as the test backend answered it
+// (tests/fixtures/commercialScreens.json, written by convex/commercial.test.ts with COMMERCIAL_SCREENS_OUT).
+const COMMERCIAL_STAGES: Record<string, "walkthrough" | "proposal" | "client" | "contract"> = { "commercial-walkthrough": "walkthrough", "commercial-proposal": "proposal", "commercial-launch": "proposal", "commercial-client": "client", "commercial-contract": "contract" };
+if (COMMERCIAL_STAGES[screen]) Object.assign((window as HarnessWindow).__answers!, commercialAnswers[COMMERCIAL_STAGES[screen]] as Record<string, unknown>);
+if (screen === "commercial-launch") Object.assign((window as HarnessWindow).__answers!, { "commercialBids:list": { allowed: false, why: "Commercial bid estimates isn't part of the Launch plan.", appliedId: null, visitsPerWeek: 3, walkthrough: null, bids: [] }, "sales:draft": { ...commercialAnswers.proposal["sales:draft"], commercial: { scope: false, bids: true } } });
 const prospectorCampaign = (prospectorAnswers.running as { id: string }).id;
 // Prospector's overview behind the real agent gate (components/app/billing/entitlements.tsx), as an Operate company
 // that has it: the band above the page title, the readiness and knowledge cards under it, in the page's column.
@@ -378,6 +388,9 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "checkout-form": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
   "staff-access": () => <div className="grid max-w-3xl gap-4"><PageHeader title="Harbor Clean Co." lead="Staff › Finance" /><EffectiveAccess companyId={"company_visual" as never} /></div>,
   home: () => <HomeScreen />,
+  "commercial-proposal": () => <SalesWorkspace draftId={commercialAnswers.draftId as never} />,
+  "commercial-launch": () => <SalesWorkspace draftId={commercialAnswers.draftId as never} />,
+  "commercial-contract": () => <SetupDetail setupId={commercialAnswers.setupId as never} />,
   "prospector-first": () => <ProspectorHome />,
   "prospector-hours": () => <WalkthroughHoursScreen />,
   "prospector-which": () => <CampaignScreen id={prospectorCampaign as never} />,
@@ -497,6 +510,8 @@ function Decisions({ children }: { children: (count: number) => React.ReactNode 
 createRoot(document.getElementById("root")!).render(
   screen === "site-buttons" ? <SiteButtons /> :
   // The public pages a Prospector email links to: outside the operator application, as a prospect sees them.
+  screen === "commercial-walkthrough" ? <AssessPage token="visual" /> :
+  screen === "commercial-client" ? <ProposalPage token="visual" /> :
   screen === "prospector-visit" ? <VisitPage token="visual" /> :
   screen === "prospector-manage" ? <ManagePage token="visual" /> :
   <MotionPreferences>

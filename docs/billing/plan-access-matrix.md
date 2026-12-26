@@ -189,6 +189,12 @@ Known gaps: Staff › Finance revenue figures leave Enterprise out (`monthlyCent
 the current-plan card shows Expand under the Enterprise card; withdrawing an offer leaves its unused Autumn plan
 in Autumn (nothing is subscribed to it).
 
+## Commercial cleaning (December 26, 2026)
+
+`commercial_estimating` (bids) and `commercial_contracts` (dated scope, contracts and shift checklists) are on Operate and
+Expand. Launch keeps commercial proposals, their task list, agreements and recurring service. Active commercial sites are
+counted and never limited yet. See `docs/commercial/00-architecture.md`.
+
 ## Not verified yet
 
 - The screens were checked in the visual harness (made-up records, mocked Convex), not against a deployment.

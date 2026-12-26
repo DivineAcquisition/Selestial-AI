@@ -160,6 +160,14 @@ const SCREENS = [
   ["prospector-overview", "/app/agents/prospector", "prospector-overview"],
   ["prospector-visit", "/c/visit/visual", "prospector-visit"],
   ["prospector-manage", "/c/visit/manage/visual", "prospector-manage"],
+  // Commercial cleaning (tests/fixtures/commercialScreens.json, the test backend's answers at each step).
+  ["commercial-walkthrough", "/c/assess/visual", "commercial-walkthrough"],
+  ["commercial-proposal", "/app/agents/sales/book/visual", "commercial-proposal"],
+  // The bid task by task, started from the walkthrough's counts, with the speeds still to enter.
+  ["commercial-tasks", "/app/agents/sales/book/visual", "commercial-proposal", "act=bid-tasks"],
+  ["commercial-launch", "/app/agents/sales/book/visual", "commercial-launch"],
+  ["commercial-client", "/c/proposal/visual", "commercial-client"],
+  ["commercial-contract", "/app/agents/sales/setups/visual", "commercial-contract"],
 ].filter(([name]) => !only.length || only.some((pick) => name.startsWith(pick)));
 // The usual run: the sizes operators use. VISUAL_SIZES=all adds the design system's twelve-viewport sweep (phones,
 // tablets, laptops and a wide desk), each checked for overflow and control alignment like the usual five.
@@ -211,6 +219,14 @@ const MEASURE = {
 
 /** What a person does before the picture is taken (`act=` on a screen). */
 const ACTS = {
+  "bid-tasks": async (page) => {
+    const bid = page.getByRole("region", { name: "Bid" });
+    await bid.getByText("Task by task").click();
+    await bid.getByRole("button", { name: /from the walkthrough and scope/ }).click();
+    await bid.getByText("enter how much one person cleans in an hour").waitFor();
+    if (await bid.getByRole("radiogroup", { name: "Price to use" }).count()) throw new Error("A bid with an unknown speed showed a price.");
+    if (await bid.getByRole("button", { name: "Use this price" }).isEnabled()) throw new Error("A bid with an unknown speed could be used.");
+  },
   week: async (page) => {
     await page.getByRole("tab", { name: "7 days" }).click();
     await page.waitForTimeout(150);
@@ -258,8 +274,8 @@ const captures = SCREENS.flatMap(([name, address, screen, extra]) =>
 );
 async function capture({ name, address, screen, extra, theme, size, viewport }) {
   // The Inbox's records are in the company's own time zone (Chicago), as an operator there sees them.
-  const context = await browser.newContext({ viewport, deviceScaleFactor: Number(process.env.VISUAL_SCALE) || 1, ...(screen === "inbox" || screen.startsWith("prospector") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
-  await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("prospector") ? PROSPECTOR_NOW : NOW });
+  const context = await browser.newContext({ viewport, deviceScaleFactor: Number(process.env.VISUAL_SCALE) || 1, ...(screen === "inbox" || screen.startsWith("prospector") || screen.startsWith("commercial") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
+  await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("prospector") || screen.startsWith("commercial") ? PROSPECTOR_NOW : NOW });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));

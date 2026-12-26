@@ -18,10 +18,13 @@ import { money } from "@/lib/app/format";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { DraftBody, ProposalDraft, ProposalSiteDraft } from "../../../../convex/lib/sales/draft";
+import { visitsPerWeek } from "../../../../convex/lib/sales/cadence";
+import { BidPanel } from "./bid-panel";
 import { ActionCard } from "./booking-actions";
 import { CadencePicker } from "./cadence-picker";
 import { CustomerSection } from "./customer-section";
 import { Chip, fieldClass, FormSection, ReadyLine, SummaryRow } from "./kit";
+import { ScopeBuilder } from "./scope-builder";
 import { servicesFor } from "./service-section";
 import type { DraftData, Working } from "./use-draft";
 import { Checkbox, propertyOption, SearchableSelect, SegmentedControl, Select } from "@/components/ui/selection";
@@ -239,7 +242,9 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
                     ))}
                   </div>
                 ) : null}
-                {working.segment === "office" ? (
+                {!str && data.commercial?.scope ? (
+                  <ScopeBuilder rows={site.matrix ?? []} days={site.cadence?.kind === "weekly" ? site.cadence.weekdays : site.cadence?.kind === "every_2_weeks" || site.cadence?.kind === "every_4_weeks" ? [site.cadence.weekday] : []} included={(spec?.included ?? []).map((item) => ({ label: item.label, section: item.section, requiresPhoto: item.requiresPhoto }))} onChange={(matrix) => setSite(site.key, { matrix })} />
+                ) : working.segment === "office" ? (
                   <fieldset className="grid gap-2">
                     <legend className="text-sm font-medium text-strong">Task schedule</legend>
                     {(site.matrix ?? []).map((row, i) => (
@@ -288,6 +293,11 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
                   <span className="font-medium text-strong">What the initial charge is for</span>
                   <input className={fieldClass()} placeholder="Initial deep clean and setup" value={site.initialChargeLabel ?? ""} onChange={(e) => setSite(site.key, { initialChargeLabel: e.target.value })} />
                 </label>
+                {!str && data.commercial?.bids ? (
+                  <div className="sm:col-span-2">
+                    <BidPanel draftId={data.draft._id} siteKey={site.key} visitsPerWeek={site.cadence ? visitsPerWeek(site.cadence) : null} scope={site.matrix ?? []} beforeApply={async () => (await flush(), revision())} />
+                  </div>
+                ) : null}
               </div>
             );
           })}

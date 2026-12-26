@@ -20,6 +20,9 @@ import { owned } from "./lib/access";
 import { requestApproval } from "./lib/approvalQueue";
 import { coverageFor } from "./lib/agreements/coverage";
 import { createAgreement } from "./lib/agreements/store";
+import { ensureContract } from "./lib/commercial/contracts";
+import { recurrenceWords } from "./lib/commercial/scope";
+import { assertSiteRoom } from "./lib/commercial/sites";
 import { companyMutation, companyQuery, salesLinkMutation, salesLinkQuery, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -379,6 +382,8 @@ export const respond = salesLinkMutation({
     // commercial or short-term-rental line signs its own, while another sale in a line they signed for is covered.
     const covered = (await coverageFor(ctx, { company, customerId: proposal.customerId, segment: proposal.template, kind: "recurring", docType: proposalDocType(proposal.template) })).covering;
     if (covered) await ctx.db.patch(setupId, { agreementId: covered._id, agreement: "done" });
+    // A task schedule becomes the contract's scope. Still nothing is scheduled.
+    await ensureContract(ctx, company, (await ctx.db.get(setupId))!, content, todayIn(company.timezone));
     await ctx.db.patch(proposal._id, { status: "accepted", acceptedVersion: row.version, setupId, updatedAt: at });
     await recordEvent(ctx, { companyId: proposal.companyId, type: "proposal.accepted", actor: { kind: "system" }, subject, data: { version: row.version, optionId: args.optionId ?? null } });
     await stopFollowUps(ctx, proposal, "proposal_accepted");
@@ -506,7 +511,10 @@ export const prepareAgreement = companyMutation({
     });
     const terms: Record<string, string | number | string[]> = {
       [proposal.template === "str" ? "propertyList" : "siteList"]: sites.join("\n"),
-      scopeSummary: content.sites.flatMap((s) => s.scope).slice(0, 40).join("; "),
+      // A schedule with exact days is stated in full for every site: it is what each visit is held to.
+      scopeSummary: content.sites.some((s) => s.internal.scopeTasks)
+        ? content.sites.map((s) => `${content.sites.length > 1 ? `${s.label}: ` : ""}${s.internal.scopeTasks ? s.internal.scopeTasks.map((t) => `${t.task}${t.zone ? `, ${t.zone}` : ""} (${recurrenceWords(t.recurrence).toLowerCase()})`).join("; ") : s.scope.join("; ")}`).join("\n")
+        : content.sites.flatMap((s) => s.scope).slice(0, 40).join("; "),
       serviceName: content.sites.map((s) => rate(s).name).filter(Boolean).join(", "),
     };
     if (content.terms.netDays !== null) terms.paymentDueDays = content.terms.netDays;
@@ -579,10 +587,13 @@ export const activateSite = companyMutation({
     const accepted = acceptedSite(content, optionId, info);
     if (!accepted.ok) throw userError(accepted.problem);
     if (!cadence || !accepted.versionId || !accepted.serviceKey || accepted.priceCents === null) throw userError("This site has no cadence or rate in the accepted proposal.");
+    if (content.template !== "str") await assertSiteRoom(ctx, ctx.company, site.propertyId);
+    const contract = await ensureContract(ctx, ctx.company, row, content, todayIn(ctx.company.timezone));
     const planId = await createPlan(ctx, ctx.company, {
       customerId: row.customerId,
       propertyId: site.propertyId,
       setupId: row._id,
+      ...(contract && info.internal.scopeTasks?.length ? { contract: { id: contract._id, siteKey: site.key } } : {}),
       startDate: args.startDate,
       arrivalMinute: args.arrivalMinute,
       arrivalWindowMinutes: 60,
@@ -599,6 +610,7 @@ export const activateSite = companyMutation({
     const now = Date.now();
     const sites = row.sites.map((s) => (s.key === site.key ? { ...s, schedule: "done" as const, planId, activatedAt: now } : s));
     await ctx.db.patch(row._id, { sites, status: sites.every((s) => s.planId || s.schedule === "not_needed") ? "active" : "open", updatedAt: now });
+    if (contract && contract.status !== "active") await ctx.db.patch(contract._id, { status: "active", updatedAt: now });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "service_setup.site_activated", actor: byMember(ctx), subject: { table: "serviceSetups", id: row._id }, data: { siteKey: site.key, option: accepted.option, visitPriceCents: accepted.priceCents } });
     const proposal = await ctx.db.get(row.proposalId);
     if (proposal) await setMilestone(ctx, proposal.opportunityId, "service_activated");
