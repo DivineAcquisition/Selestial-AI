@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { api } from "../../convex/_generated/api";
 import { setWebsiteFetchForTests } from "../../convex/setupWebsite";
-import { newOwner, sync } from "../onboardingHarness";
+import { answer, newOwner, setupRow, sync } from "../onboardingHarness";
 import { billing } from "../setupBilling";
 import { begin, shot, sound, type Journey } from "./journey";
 import type { Page } from "playwright";
@@ -201,6 +201,27 @@ describe("a company with Recruiter only", () => {
     await page.keyboard.up("Enter");
     await asks(page, /Your application is live\./);
     await shot(page, "r23-live-wide", false);
+    expect(j.problems).toEqual([]);
+  });
+
+  it("in the company setup, asks five things, holds each one until Continue even after a reload, and takes the amount with how it's paid", async () => {
+    const owner = await newOwner(j.t, { plan: "operate", stripe: j.stripe, name: "Harbor Clean Co." });
+    await answer(owner, "recruiter", [], { answers: { "hiring.now": "now", "hiring.role": "residential_cleaner", "hiring.openings": "2" }, step: "context" });
+    const { page } = await j.open("owner-a", { viewport: { width: 390, height: 844 } });
+    await page.goto("/app/setup?step=context");
+    await asks(page, /How will people in this role work with you\?/);
+    await page.getByText("Employee", { exact: true }).click();
+    await page.waitForTimeout(600);
+    await asks(page, /How will people in this role work with you\?/);
+    await go(page);
+    await asks(page, /How is this role paid\?/);
+    await page.getByText("By the hour").click();
+    await page.getByRole("textbox", { name: "How much?" }).fill("22.50");
+    await sound(page, "how it is paid");
+    await go(page);
+    // Nothing else is Recruiter's to ask: the days, how often they're paid and where applicants come from wait for the draft.
+    await asks(page, /Here’s what they’ll make\./);
+    expect((await setupRow(j.t, owner.companyId)).answers).toMatchObject({ "hiring.payBasis": "hourly", "hiring.payAmount": "22.50" });
     expect(j.problems).toEqual([]);
   });
 });

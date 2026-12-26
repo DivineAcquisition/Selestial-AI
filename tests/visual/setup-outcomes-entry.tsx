@@ -40,7 +40,7 @@ const outcomes = [
 ] as const;
 
 function Screen() {
-  const [form, setForm] = useState<Form>(screen === "outcome-baltimore" ? baltimore : screen === "context-hiring" ? hiring : base);
+  const [form, setForm] = useState<Form>(screen === "outcome-baltimore" ? baltimore : screen === "context-hiring" ? hiring : screen === "context-pay" ? { ...hiring, answers: { ...hiring.answers, "hiring.payBasis": "", "hiring.payAmount": "" } } : base);
   const update = (patch: Record<string, unknown>) => setForm((current) => ({ ...current, ...(patch as Partial<Form>), answers: { ...current.answers, ...((patch.answers as Form["answers"]) ?? {}) }, facts: { ...current.facts, ...((patch.facts as Form["facts"]) ?? {}) } }));
   const screens = useContextScreens(form, NO_RECORDS, false);
   if (screen === "outcome-operate" || screen === "outcome-baltimore") return <OutcomeStep form={form} update={update as never} access={access("operate")} proposal={proposalFrom(form.firstRequest, access("operate"))} onLater={() => undefined} />;
@@ -49,7 +49,7 @@ function Screen() {
     const content = previewFor({ company: "Novara Cleaning", priority: "recruiter", secondary: ["sales", "quality"], answers: hiring.answers, facts: hiring.facts, access: access("operate"), records: NO_RECORDS });
     return <SelectionPreview preview={{ ...content, activate: null, ready: true, converted: false, current: true, revision: 1 } as never} stale={false} onEdit={() => undefined} onAside={() => undefined} />;
   }
-  if (screen === "context-hiring") return <ContextStep view={view as never} form={form} update={update as never} records={NO_RECORDS} onLeave={() => undefined} screens={screens} />;
+  if (screen === "context-hiring" || screen === "context-pay") return <ContextStep view={view as never} form={form} update={update as never} records={NO_RECORDS} onLeave={() => undefined} screens={screens} />;
   return <OutcomeStatus outcomes={outcomes as never} onChange={() => undefined} onRebuild={() => undefined} busy={false} />;
 }
 

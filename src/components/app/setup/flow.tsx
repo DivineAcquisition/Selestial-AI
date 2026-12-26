@@ -273,7 +273,7 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
   const hasService = Boolean(view.prepared.service);
   const needsContext = contextNeeded(form.priority, form, records, hasService);
   const website = useWebsite(view.facts, form.facts);
-  const questionsNow = useContextScreens(form, records, hasService);
+  const questionsNow = useContextScreens(form, records, hasService, stepId === "context");
   const needsPlan = review?.needsPlan === true;
   /** The screen itself: what focus follows, and what the browser's Back returns to. */
   const screenKey = stepId === "essentials" ? `essentials:${part}` : stepId === "context" ? `context:${questionsNow.screen?.id ?? ""}` : stepId;

@@ -611,7 +611,7 @@ export type ContextScreen = { id: string; outcome: Priority; question: Question 
  * stays while the Owner is here, so answering one never makes it vanish and Back always finds it; a question another
  * answer opens (how much, once they say how it's paid) joins right after it. An answered one can be asked again.
  */
-export function useContextScreens(form: Form, records: Known["records"] | null, hasService: boolean) {
+export function useContextScreens(form: Form, records: Known["records"] | null, hasService: boolean, /** Whether these questions are what's on screen. */ active = true) {
   const [shown, setShown] = useState<Set<string>>(new Set());
   const [current, setCurrent] = useState<string | null>(null);
   const known: Known | null = records ? { answers: form.answers, facts: form.facts, records } : null;
@@ -631,6 +631,8 @@ export function useContextScreens(form: Form, records: Known["records"] | null, 
     setShown((before) => new Set([...before, ...screens.map((row) => row.id)]));
     setCurrent(id);
   };
+  // Opened straight at the questions (a reload, a way back from another page): held open the same as when walked into.
+  if (active && current === null && screens.length) show(screens[0].id);
   const value = screen?.question ? (screen.question.fact ? form.facts[screen.question.fact] : form.answers[screen.question.id]) : undefined;
   const empty = value === undefined || value === "" || (Array.isArray(value) && value.length === 0);
   const required = screen !== null && screen.question !== null && screen.outcome === outcome && !screen.question.optional;

@@ -82,7 +82,7 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 const ONLY = process.env.SCREENS ? process.env.SCREENS.split(",") : null;
-const SCREENS = ["outcome-operate", "outcome-launch", "outcome-baltimore", "context-hiring", "preview", "result", "frame-outcome", "frame-website", "frame-website-reading", "frame-website-ready", "frame-website-none", "frame-website-failed", "frame-place", "frame-kinds", "frame-context", "frame-working", "frame-team", "frame-build", "frame-existing", "frame-member", "frame-recruiter", "frame-founding"].filter((name) => !ONLY || ONLY.includes(name));
+const SCREENS = ["outcome-operate", "outcome-launch", "outcome-baltimore", "context-hiring", "context-pay", "preview", "result", "frame-outcome", "frame-website", "frame-website-reading", "frame-website-ready", "frame-website-none", "frame-website-failed", "frame-place", "frame-kinds", "frame-context", "frame-working", "frame-team", "frame-build", "frame-existing", "frame-member", "frame-recruiter", "frame-founding"].filter((name) => !ONLY || ONLY.includes(name));
 const SIZES = [["320", { width: 320, height: 720 }], ["390", { width: 390, height: 844 }], ["768", { width: 768, height: 1024 }], ["1440", { width: 1440, height: 900 }]];
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const problems = [];
@@ -96,6 +96,11 @@ async function shoot({ screen, size, viewport, theme }) {
   page.on("pageerror", (error) => problems.push(`${name}: ${error.message}`));
   await page.goto(`${base}/app/setup?screen=${screen}&theme=${theme}`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
+  // How much is asked as soon as they say how it's paid.
+  if (screen === "context-pay") {
+    await page.getByText("By the hour").click();
+    await page.getByRole("textbox", { name: "How much?" }).fill("22.50");
+  }
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   if (wide > 1) problems.push(`${name}: ${wide}px wider than the viewport`);
   await page.screenshot({ path: path.join(shots, `${name}.png`), fullPage: !screen.startsWith("frame-") });
