@@ -1,13 +1,14 @@
 # Getting-started lessons: review notes
 
 For Selestial staff. The customer-facing index and transcripts are in `lessons/`; how the videos are made is in
-`videos/lessons/README.md`. Four of ten so far:
+`videos/lessons/README.md`. Six of ten so far:
 
 | Lessons | Recorded | State |
 |---|---|---|
 | 1 and 2 | December 24, 2026 | Live. On December 25 the Owner asked for them to replace the earlier videos of guides 1 and 2 |
 | 1, again | December 26, 2026 | Live. Setup was redesigned on December 25; the Owner asked for this one to replace version 2, which was deleted |
 | 3 and 4 | December 25, 2026 | Live. The Owner asked for this the same day. Guides 3 and 4 were drafts until then |
+| 5 and 6 | December 26, 2026 | **Waiting for review.** Staff see them at `/staff/tutorials`; owners don't |
 
 ## Where they are
 
@@ -16,7 +17,9 @@ For Selestial staff. The customer-facing index and transcripts are in `lessons/`
 - The welcome is remembered for each video version, so every Owner sees lesson 1 open once more, paused, after a new version.
 - **Lessons 3 and 4:** in `convex/lib/tutorials/setup.ts`, published, as guides 3 and 4. Files: `public/tutorials/setup-clients/v1/`
   and `public/tutorials/setup-cleaners/v1/`. Owners see them on Clients, Move to Selestial, Cleaners, Home, Help and the public guides.
-- Lessons 5 to 10 will wait for review in `convex/lib/tutorials/lessons.ts`, which shows them at `/staff/tutorials` only.
+- **Lessons 5 and 6** wait for review in `convex/lib/tutorials/lessons.ts`, which shows them at `/staff/tutorials` only. Files:
+  `public/tutorials/setup-communication/v1/` and `public/tutorials/setup-agents/v1/`. Guides 5 and 6 themselves are still drafts, so
+  putting a lesson live also means publishing its guide, with the lesson's steps in `convex/lib/tutorials/setup.ts`.
 - If staff ever set the *state* of a guide by hand, that choice wins over the release: check `/staff/tutorials` shows 3 and 4 as Published.
 - If staff ever set a media version by hand for either guide, `/staff/tutorials` shows "(set here)". Choose
   **Use the release's media** there, or owners keep seeing that older address.
@@ -46,6 +49,16 @@ For Selestial staff. The customer-facing index and transcripts are in `lessons/`
 - One line on Maya's checklist is hidden: a note that tax collection isn't set up on the recording copy. Owners don't see it on a
   deployment where it is set up.
 - No imported visit was released and no offer was sent. Both lessons stop before that, and say so.
+- **Lesson 5, done off camera:** two made-up emails were handed to the app by a local-only function that is not in this repository.
+  Priya's went through the receiver for a company's own address (`emailInbound.file`), Marcus's straight to Care's intake
+  (`clientCare/intake.receive`), as a connected inbox would pass it on. What the app did next is its own doing: the "Check the sender"
+  note, the "Needs you" state, Care's reply, and the refusal to send it.
+- **Lesson 5, settings of the recording copy:** the business email domain and the Google sign-in were given values, so "Ready" and "Connect
+  Gmail" look as they do where Selestial has finished that setup. The two addresses were put on `mail.selestial.io` for the same
+  reason. No mail service or Google account was connected, and the film stops before Google's sign-in.
+- **Lesson 6 follows one real decision.** The brief suggested a reply about a recurring price. The app has no such reply waiting for
+  approval without a live AI run, so the lesson follows a reminder Recruiter had prepared by itself for Maya. It is approved on
+  camera. The app refuses to send it, because texting isn't set up, and the lesson teaches that result. Nothing was sent.
 
 ## Checked in the app
 
@@ -64,11 +77,24 @@ For Selestial staff. The customer-facing index and transcripts are in `lessons/`
 | Ready but not for ZIP code 78745 | Marcus Bell's visit |
 | An Owner or Manager makes someone active; only the Owner waives the agreement or sets pay | The permission checks in the code, not tried as a Manager |
 | Someone hired in Recruiter arrives in Cleaners by themselves | The code that hands over a hire. Not shown on screen |
+| Email says Ready, then agents' email is still Blocked until "Emails are sent from" is filled in | Both on the same page, before and after saving |
+| Saving that address doesn't send the reply that was refused | The message was still "not sent" afterwards |
+| Customers still see the address under Sending identity | The sending code (`resolveManagedFrom`). "Emails are sent from" is only checked for being filled in |
+| Leaving "Let agents send as this address" off means Selestial only reads | The setting's own words. Not tried with a real inbox |
+| Reconnect is in the same place | The code of the Gmail panel (`inboxes.tsx`). Not shown on screen |
+| A person answers an email written straight to the business address | The conversation's own "Why" line |
+| Recruiter's reminder waits: "Nothing goes out until you approve it in Approvals" | Approvals and Maya's record |
+| Approved, but not carried out | The notice in Approvals, then "Could not be sent" on Maya's record |
+| Asking more applies at once; asking less shows a preview to confirm | Both tried. The preview is described, not shown |
+| Care acknowledges a client's request without asking, unless changed | Care's permissions on a company that changed nothing |
+| Pausing keeps the settings; Resume brings the agent back | Agent permissions, before and after |
 | Publishing the service doesn't open online booking | The publish dialog; afterwards the service card says "On a booking form that isn't published" |
 
 For lessons 7 to 10: the Standard clean is now $195 for the example home. "First visit" adds 25% ($243.75), and every two
 weeks takes 10% off. Priya Raman (1408 Elm Hollow Dr, 3 bedrooms, 2 bathrooms, $195, Tue Jan 5 at 9:00 AM) and Maya Torres
 (Mon, Tue, Thu, 8 to 5; 78701 and 78704; 45%) are on record. Any quote, booking or plan shown later has to agree with these.
+After lesson 6: Priya has asked by email what every two weeks would cost, and hasn't been answered. Marcus asked what to do before
+Wednesday, and Care's reply wasn't sent. Texting isn't set up. Care asks before acknowledging a request.
 
 Checked against main on December 26: a client's page and a visit still match lessons 3 and 4, with the same words, price and order. The
 Services, import and Cleaners screens have not changed since the recording.
@@ -84,6 +110,15 @@ Services, import and Cleaners screens have not changed since the recording.
 
 ## Product points noticed while recording
 
+- **"Ready" for business email doesn't mean agents can email.** Email & texting says Business email is Ready and shows the addresses, but
+  every agent email is refused with "Email needs the address messages are sent from" until the Owner fills in "Emails are sent from", far
+  down the same page. That address is never the one customers see. `senderGaps` in `convex/lib/messaging/policy.ts` could accept a ready
+  business address instead. Lesson 5 teaches today's way round it, so that part would need a new recording after a fix.
+- **An action can say "Email is ready" when it goes by text.** Reminding new cleaners shows "Approval required. Email is ready", and is then
+  refused because texting isn't set up. The owner learns it only after approving.
+- **A first email from a client is described as suspicious.** One written straight to the business address says "This didn't come from the
+  person this conversation is with, or failed the sender checks", though it did and it passed. Its list row also says "No subject" when it has one.
+- **"Connect Gmail instead" lands at the top of Connected apps,** on a list of internal readiness checks, and the owner has to scroll to Gmail.
 - **A business's second address was lost on import: fixed December 26.** In a customer file with no ID column, two rows of one business
   at different addresses shared one key, so the second was taken for a repeat. It was dropped after **Group them** and after **Keep
   separate**, and the report still said everything was accounted for. Each row of such a business is now known by its address

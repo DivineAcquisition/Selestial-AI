@@ -1,0 +1,21 @@
+Where will customer messages show up? And which address, or number, will they come from? One page answers most of that. Let's read it, then find a conversation.
+
+Open Settings, then Email and Texting. Business email comes first, and here it says Ready. If yours doesn't, the line underneath says why. Under Sending identity is what customers see. Hiring has its own address. Everything else goes out as Juniper Cleaning Co., Team, from this one. It belongs to your company. And a conversation stays on the address it started from.
+
+Want to use the inbox you already have? Choose Connect Gmail instead. That opens Connected Apps, where you pick Gmail, then Connect Gmail. Say what the inbox is for. Then find this box. Let agents send as this address. Leave it off, and Selestial only reads. Turn it on, and agents can reply as you. The next step is Google's own sign-in, so I'll stop here. If an inbox ever disconnects, this is where you reconnect it.
+
+So keep three things apart. Reading. Selestial can see the message. Sending. It can write back from your address. And asking. Whether an agent checks with you first. You set that for each action, and it's our next lesson.
+
+Now the messages themselves. Open Inbox, then Email. Priya has written in, and it says Needs you. A person answers this one. First, who is it? There's a note to check the sender, because Priya wrote in directly, instead of answering one of our emails. So compare the address with their client record. Same name, same address.
+
+Back in the conversation, look on the right. Sent from is the address your answer will use. And this box is yours. No agent drafted it. You type, and nothing leaves until you choose Send reply. I won't send this one.
+
+When Care handles a message, look in Care, under Requests. Marcus asked a question, and Care wrote this reply. But read the red line. Email needs the address messages are sent from. So it never reached Marcus. A written reply isn't a sent one.
+
+Email and Texting says the same thing, further down. Can your company send messages? Email, blocked. Choose Fix. Under Emails are sent from, enter your business email address. Then Save messaging. And now, Ready for email. Customers still see the address under Sending identity. Marcus still hasn't been sent anything. That's your choice, back in the request.
+
+Texting is separate. Business texting says Not configured. There's no number yet, so no agent can text. Set up business texting takes you through it. Your business, what you'll send, permission to text, your number, then review and submit. Then the phone carriers decide. Until they approve you, texting stays blocked. The last step, Getting you ready, shows where it stands.
+
+Three words tell you where you stand. Ready. You can use it. Not connected, or not configured. Nobody has set it up yet. Blocked. Something's missing, and Fix takes you to it. While you wait on texting, email still works. And you can call a client, then log the call.
+
+Your turn. Open Email and Texting. Say whether each one can send, and which address customers will see. Then open Inbox, and find one customer conversation. Next, you'll decide what your agents can do without asking.
