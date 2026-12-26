@@ -4,6 +4,7 @@
  * a person's own words are never overwritten, and the result is a new version or draft posts for a person to
  * review. Nothing here publishes, launches or spends.
  */
+import { authorityFor } from "./lib/authority";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -133,7 +134,12 @@ async function researchFor(ctx: QueryCtx | MutationCtx, companyId: Id<"companies
     .withIndex("by_company_created", (q) => q.eq("companyId", companyId))
     .order("desc")
     .take(30);
+  // Drafting from gathered research (reviews, keyword ideas, the website, uploads) is "Gather research" in Agent
+  // Controls: switched off, Marketing drafts from the company's own campaign history alone.
+  const permit = await authorityFor(ctx, companyId, "marketing.gather_research");
+  const researchAllowed = permit.kind === "level" && permit.level !== "off";
   const found = rows
+    .filter(() => researchAllowed)
     .filter((r) => r.state === "ready" && (!r.campaignId || r.campaignId === campaignId))
     .slice(0, 10)
     .flatMap((r) => r.findings.slice(0, 5).map((f) => ({ label: r.title, basis: f.basis, text: f.statement, untrusted: r.untrusted })));

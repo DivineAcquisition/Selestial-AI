@@ -4,7 +4,7 @@
  * Care's promised updates and the hand-off to a person, and records every step. It decides with the rules the live
  * path uses: the words (lib/clientCare/complaintRule.ts, the same functions Care writes with), the update schedule
  * (lib/clientCare/workflows.ts#followThrough) and the hold a complaint puts on any return offer
- * (lib/retention/cases.ts#openConcernsFor).
+ * (lib/retention/concerns.ts#openConcernsFor).
  *
  * Nothing here reads or writes a record, sends, schedules, charges or calls a model: it is a pure function of the
  * scenario. People and numbers are fictional.

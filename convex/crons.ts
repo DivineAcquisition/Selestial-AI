@@ -44,6 +44,9 @@ crons.interval("notices: weekly summary and approval reminders", { hours: 1 }, i
 // A company's data export can be downloaded for a day; then its file is deleted.
 crons.interval("expire company data exports", { minutes: 15 }, internal.dataRights.expireExports, {});
 
+// The log of what outside assistants asked for is kept 30 days (convex/lib/mcp/access.ts).
+crons.daily("assistants: delete old call records", { hourUTC: 9, minuteUTC: 13 }, internal.mcpAccess.purge, {});
+
 // Requests to Selestial and deletion records are kept three years after they close (Privacy notice).
 crons.daily("delete requests and deletion records past retention", { hourUTC: 7, minuteUTC: 17 }, internal.retention.purge, {});
 

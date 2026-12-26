@@ -20,6 +20,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { requestApproval } from "../../lib/approvalQueue";
 import { authorityFor } from "../../lib/authority";
+import { grantFor } from "../../lib/controls/grants";
 import { check, InputError } from "../../lib/chat/fields";
 import { recordEvent } from "../../lib/events";
 import { actionDef, type Level } from "../../lib/permissionCatalog";
@@ -345,7 +346,9 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
     await logStep(ctx, run, { ...base, decision: authority.decision, why: authority.why, input, ...(authority.level ? { level: authority.level } : {}) });
     return answer({ status: authority.status, why: authority.why }, true);
   }
-  const { level, perActionCents, perDayCents } = authority;
+  const { perActionCents, perDayCents } = authority;
+  // A standing grant (step 7b) may lift the level to the one the Owner granted, never above the action's ceiling.
+  let level = authority.level;
 
   // 6. Review.
   const review: Review = tool.review ? await tool.review(tctx, input) : { summary: tool.description };
@@ -363,7 +366,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
       return answer({ status: "refused", why: capped }, true);
     }
   }
-  const hold = holdReason({
+  let hold = holdReason({
     tool,
     review,
     recipientOnRecord: review.recipientOnRecord === true,
@@ -371,6 +374,26 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
     perDayCents,
     movedToday: tool.risk === "money" && tool.action ? await movedToday(ctx, run, tool.action, now) : 0,
   });
+
+  // 7b. Standing authority (lib/controls/grants.ts): only where the call waits because of the level, or because nobody
+  // asked in chat for an app action the Owner granted. Money, recipients not on the record, limits and a tool's own
+  // reason to ask still hold, and a grant never lifts a level above the action's ceiling.
+  let granted: Doc<"standingGrants"> | null = null;
+  if ((level === "propose" || hold) && tool.action) {
+    const reason = hold === null ? "level" : review.grantable && hold === review.propose ? "not_asked" : null;
+    if (reason) {
+      const answerOf = await grantFor(ctx, { run, company, action: tool.action, risk: tool.risk, input, reason, key, now });
+      if (answerOf?.kind === "duplicate") {
+        await logStep(ctx, run, { ...base, decision: "refused", level, why: answerOf.why, input });
+        return answer({ status: "already_done", why: answerOf.why }, false);
+      }
+      if (answerOf?.kind === "covered") {
+        granted = answerOf.grant;
+        level = answerOf.level;
+        hold = null;
+      }
+    }
+  }
 
   // 8. Level.
   if ((level === "propose" || hold) && !tool.action) {
@@ -407,14 +430,14 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
     return answer({ status: "not_done", why: done.why }, true);
   }
   const reported = level === "execute_and_report";
-  await logStep(ctx, run, { ...base, decision: reported ? "executed_reported" : "executed", level, input, output: outputOf(done), amountCents: review.amountCents, display: done.display });
+  await logStep(ctx, run, { ...base, decision: reported ? "executed_reported" : "executed", level, ...(granted ? { why: `Under the Owner's standing permission: ${granted.note}`.slice(0, 300) } : {}), input, output: outputOf(done), amountCents: review.amountCents, display: done.display });
   await countExecuted(ctx, run, owner, tool.risk === "external_send", now);
   await recordEvent(ctx, {
     companyId: run.companyId,
     type: reported ? "agent_runtime.acted_reported" : "agent_runtime.acted",
     actor: { kind: "agent", agent: run.agent },
     subject: { table: "agentRuns", id: run._id },
-    data: { tool: tool.name, action: tool.action ?? null, summary: done.summary.slice(0, 300), report: reported, entityKey: run.entityKey },
+    data: { tool: tool.name, action: tool.action ?? null, summary: done.summary.slice(0, 300), report: reported, entityKey: run.entityKey, ...(granted ? { grantId: granted._id } : {}) },
   });
   return answer({ status: "done", summary: done.summary, result: done.result ?? null }, false, undefined, done.images);
 }

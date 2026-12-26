@@ -93,6 +93,24 @@ export const SCENES: Readonly<Record<ScenarioId, SceneCard>> = {
     preset: "full",
     narration: ["Marketing drafts a search campaign from Juniper's own services and reviews.", "The owner reviews every part before anything is launched.", "Marketing prepares the launch package.", "The owner launches it by hand. Results shown are example data."],
   },
+  prospector: {
+    department: "Prospector",
+    outcome: "A newly expanded medical office is found, its buyer verified, the first email approved by the Owner, and a walkthrough request handed to Sales.",
+    minutes: 4,
+    startPage: "/app/agents/prospector",
+    focus: "The account with its sources, the first email in Approvals, then the deal in Sales' pipeline.",
+    preset: "agent",
+    narration: ["Prospector looks for medical offices in Juniper's area and reads their own websites.", "It finds who buys cleaning and verifies the address. One it can't check, so it won't write there.", "The owner reviews the first email before anything goes.", "The practice manager replies asking for a walkthrough.", "Prospector hands the account to Sales with everything it found. The businesses are fictional."],
+  },
+  team: {
+    department: "Team",
+    outcome: "One revenue goal worked by four agents in order: Sales and Retention start together, Dispatch confirms room, Marketing waits for the checkpoint and the Owner's budget, and the result moves on a real booking.",
+    minutes: 5,
+    startPage: "/app/objectives",
+    focus: "The objective's step order: what started together, what waits and why, then the result.",
+    preset: "full",
+    narration: ["The owner asks for three thousand dollars more recurring revenue a month, with the team.", "Sales and Retention start together; Marketing prepares demand for approval.", "Dispatch checks the schedule has room. Nothing is changed.", "Marketing's launch waits: for Dispatch, a two-week checkpoint and the owner's budget.", "The owner sets the ad planning ceiling. Spending still needs its own approval.", "A recurring plan is booked, and the result moves, counted once."],
+  },
 };
 
 export type Story = {
@@ -116,8 +134,8 @@ export const STORIES: readonly Story[] = [
     id: "owner_delegation",
     title: "Owner delegation",
     summary: "The Owner asks Selestial AI for a plan (\"three more cleaners in Baltimore and more recurring customers next month\") and agents carry it out.",
-    chain: [],
-    note: "Not built as a scene. On the demo, Company Chat answers with prepared responses and does not plan and hand work to several agents from one instruction. Shown only once the product does it.",
-    available: false,
+    chain: ["team"],
+    note: "The Owner starts the plan from the objective page, not from one chat instruction: on the demo Company Chat answers with prepared responses. The plan, its order and its result are the product's own.",
+    available: true,
   },
 ];

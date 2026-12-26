@@ -11,6 +11,7 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { type Agent, AGENTS, agentValidator, literals } from "../statuses";
+import { composeValidator } from "./composeSchema";
 
 /** The agent that leads a kind: its prefix, except Customer Care, whose kinds are "care.*". */
 export function leadAgent(kind: string): Agent | null {
@@ -57,6 +58,13 @@ export const salesScopeValidator = v.object({
   allowDiscounts: v.boolean(),
   /** The whole team on it (phase 6): Retention protects current customers, Marketing prepares demand when needed. */
   team: v.optional(v.boolean()),
+  /** One area only (agent autonomy, workstream 4): the place as the person said it, and the ZIP codes they confirmed. */
+  area: v.optional(v.string()),
+  zips: v.optional(v.array(v.string())),
+  /** What to work first, as the person asked: open quotes, then former customers. Marketing's launch waits on both. */
+  focus: v.optional(v.array(v.union(v.literal("open_quotes"), v.literal("former_customers")))),
+  /** A ceiling for planning ad spend, in whole cents. Never an authorization: each campaign still needs its own. */
+  adCeilingCents: v.optional(v.number()),
 });
 export const retentionScopeValidator = v.object({
   kind: v.literal("retention.recovered_bookings"),
@@ -82,7 +90,27 @@ export const qualityScopeValidator = v.object({
 export const marketingScopeValidator = v.object({ kind: v.literal("marketing.campaign_bookings") });
 /** Prospector: first walkthroughs after a handoff to Sales. Its targets, limit and outreach level stay in its own setup. */
 export const prospectorScopeValidator = v.object({ kind: v.literal("prospector.walkthroughs") });
-export const scopeValidator = v.union(recruiterScopeValidator, dispatchScopeValidator, salesScopeValidator, retentionScopeValidator, careScopeValidator, qualityScopeValidator, marketingScopeValidator, prospectorScopeValidator);
+/**
+ * A deliverable, not a business measure (agent autonomy, workstream 4): a sourced assessment ("explore opening
+ * Annapolis"). It grants no authority to open a territory, change a price, contact a business or spend. Done when each
+ * section is submitted with its sources (or its unknowns said plainly) and the decisions for the Owner are listed.
+ */
+export const researchScopeValidator = v.object({
+  kind: v.literal("research.assessment"),
+  topic: v.string(),
+  location: v.string(),
+  questions: v.array(v.string()),
+  sections: v.array(v.string()),
+});
+export const scopeValidator = v.union(recruiterScopeValidator, dispatchScopeValidator, salesScopeValidator, retentionScopeValidator, careScopeValidator, qualityScopeValidator, marketingScopeValidator, prospectorScopeValidator, researchScopeValidator);
+
+/** A condition read from the records (lib/objectives/graph.ts StepCheck). */
+export const stepCheckValidator = v.union(
+  v.object({ kind: v.literal("capacity"), minutes: v.number(), days: v.number() }),
+  v.object({ kind: v.literal("checkpoint"), afterDays: v.number() }),
+  v.object({ kind: v.literal("gap_open") }),
+  v.object({ kind: v.literal("section"), section: v.string() }),
+);
 
 /** One bounded, typed step of a plan. Never free-form model output: the server builds and validates these. */
 export const stepValidator = v.object({
@@ -97,6 +125,10 @@ export const stepValidator = v.object({
   cadenceHours: v.number(),
   /** Runs this step may start over the objective's life; renewal is a revision the person sees. */
   maxRuns: v.number(),
+  /** Conditions that must also hold before it starts (graph.ts). Absent on plans saved before dependencies existed. */
+  startWhen: v.optional(v.array(stepCheckValidator)),
+  /** What completes it, so steps waiting on it may start. Absent: ongoing work that never unlocks anything. */
+  completeWhen: v.optional(stepCheckValidator),
 });
 
 export const actorValidator = v.union(
@@ -156,6 +188,8 @@ export const objectiveTables = {
         at: v.number(),
       }),
     ),
+    /** The reporting schedule in force, from the current plan: the next update, and when the last one went out. */
+    report: v.optional(v.object({ cadence: v.union(v.literal("weekly"), v.literal("daily")), weekday: v.optional(v.number()), minute: v.number(), nextAt: v.number(), lastAt: v.optional(v.number()) })),
     /** The one thing that needs a person, when there is one. */
     blocker: v.optional(v.object({ words: v.string(), href: v.optional(v.string()), ref: v.optional(refValidator) })),
     /** The caller's key for the request that created it, so a double-click or a retried chat call saves one draft. */
@@ -181,6 +215,8 @@ export const objectiveTables = {
     steps: v.array(stepValidator),
     /** What stays with people, in the owner's words. */
     withYou: v.array(v.string()),
+    /** What the person ruled out and how often they want an update (lib/objectives/compose.ts). Absent on older plans. */
+    compose: v.optional(composeValidator),
     reason: v.string(),
     createdBy: v.id("members"),
     createdAt: v.number(),
@@ -228,6 +264,59 @@ export const objectiveTables = {
     .index("by_objective_at", ["objectiveId", "at"])
     .index("by_company_at", ["companyId", "at"])
     .index("by_objective_dedup", ["objectiveId", "dedupKey"]),
+
+  /**
+   * One section of an assessment's deliverable, as an agent submitted it (research.assessment). Each new submission is a
+   * new version; earlier ones are kept. Findings keep what is verified (with its source), inferred and unknown apart.
+   */
+  objectiveDeliverables: defineTable({
+    companyId: v.id("companies"),
+    objectiveId: v.id("objectives"),
+    revision: v.number(),
+    section: v.string(),
+    version: v.number(),
+    agent: agentValidator,
+    runId: v.id("agentRuns"),
+    summary: v.string(),
+    findings: v.array(
+      v.object({
+        fact: v.string(),
+        basis: v.union(v.literal("verified"), v.literal("inferred"), v.literal("unknown")),
+        sourceUrl: v.optional(v.string()),
+        sourceTitle: v.optional(v.string()),
+        publisher: v.optional(v.string()),
+        observedOn: v.optional(v.string()),
+        publishedOn: v.optional(v.string()),
+      }),
+    ),
+    decisions: v.array(v.object({ question: v.string(), options: v.array(v.string()), why: v.string() })),
+    accepted: v.boolean(),
+    why: v.optional(v.string()),
+    at: v.number(),
+  })
+    .index("by_objective_revision_section", ["objectiveId", "revision", "section", "version"])
+    // For a company export or deletion (convex/lib/trust).
+    .index("by_company", ["companyId"]),
+
+  /**
+   * Each step's state for one plan version, as the engine last decided it (lib/objectives/graph.ts stepStates): the
+   * projection the objective's screens read. `completedAt` is kept once set, so a later dip in what completed it
+   * never re-locks the steps that already started after it.
+   */
+  objectiveStepStates: defineTable({
+    companyId: v.id("companies"),
+    objectiveId: v.id("objectives"),
+    revision: v.number(),
+    key: v.string(),
+    state: v.union(v.literal("ready"), v.literal("waiting"), v.literal("completed"), v.literal("blocked"), v.literal("skipped")),
+    why: v.string(),
+    since: v.number(),
+    completedAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_objective_revision_key", ["objectiveId", "revision", "key"])
+    // For a company deletion (convex/lib/trust/companyDeletion.ts).
+    .index("by_company", ["companyId"]),
 
   /**
    * The company's switches. No row: on, as for every company; nothing starts without a person's press. `enabled`

@@ -31,7 +31,7 @@ export const RUNTIME_ACTIONS: Record<Agent, readonly string[]> = {
   retention: ["retention.app_action", "retention.send_case_message"],
   quality: ["quality.app_action", "quality.customer_clarification", "quality.open_case", "quality.request_cleaner_evidence", "quality.review_completion"],
   "customer-care": ["care.acknowledge", "care.answer_question", "care.complaint_intake", "care.configure", "care.hand_off", "care.reschedule_visit", "care.send_update", "customer-care.app_action"],
-  marketing: ["marketing.app_action", "marketing.draft_content_plan"],
+  marketing: ["marketing.app_action", "marketing.draft_content_plan", "marketing.gather_research"],
   prospector: ["prospector.app_action", "prospector.research_accounts"],
 };
 

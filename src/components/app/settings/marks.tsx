@@ -1,4 +1,4 @@
-import { Bell, BotIcon, CodeIcon, Mail, MessageSquareText, Building2, Sparkles, HistoryIcon, KeyIcon, PackageOpen, Plug, ScrollTextIcon, ShieldCheck, Upload, Users, Wallet, type LucideIcon } from "@/components/icons";
+import { Bell, BotIcon, CodeIcon, Mail, MessageSquareText, MessagesSquare, Building2, Sparkles, HistoryIcon, KeyIcon, PackageOpen, Plug, ScrollTextIcon, ShieldCheck, Upload, Users, Wallet, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 const ICON: Record<string, LucideIcon> = {
@@ -11,6 +11,7 @@ const ICON: Record<string, LucideIcon> = {
   "company-messages": Mail,
   integrations: Plug,
   developers: CodeIcon,
+  assistants: MessagesSquare,
   ai: Sparkles,
   billing: Wallet,
   security: KeyIcon,

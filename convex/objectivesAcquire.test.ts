@@ -98,7 +98,9 @@ describe("Acquisition objectives: end to end", () => {
     expect(preview).toMatchObject({ ok: true, card: { canStart: true, lead: "marketing", title: "Get 3 bookings from your campaigns", facts: [{ value: 1 }, { value: 0 }, { value: 0 }] } });
     if (!preview.ok) throw new Error("no plan");
     // Marketing prepares; launching and spending stay with people.
-    expect(preview.card.steps[0].allowedActions.some((action) => /launch|publish|spend/.test(action))).toBe(false);
+    // Approved work may be published or set up paused (under Agent Controls); spending is never a plan step.
+    expect(preview.card.steps[0].allowedActions).toEqual(expect.arrayContaining(["marketing.publish_post", "marketing.create_paused_campaign"]));
+    expect(preview.card.steps[0].allowedActions.some((action) => /activate|resume|adjust_budget/.test(action))).toBe(false);
 
     const { objectiveId } = await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request, requestKey: "mkt-1" });
     await s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 });

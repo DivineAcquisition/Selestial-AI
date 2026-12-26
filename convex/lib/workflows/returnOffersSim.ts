@@ -4,7 +4,7 @@
  * and records every step. It decides with the rules the live path uses: the words (lib/retention/returnOfferRule.ts,
  * the same functions Retention writes with), who is eligible (lib/retention/relationships.ts#reactivationCandidates),
  * the approval every offer waits for (lib/retention/actions.ts#submitAction), the hold an open concern puts on an offer
- * (lib/retention/cases.ts#openConcernsFor) and what ends the wait (lib/retention/recovery.ts#followUpOffer).
+ * (lib/retention/concerns.ts#openConcernsFor) and what ends the wait (lib/retention/recovery.ts#followUpOffer).
  *
  * Nothing here reads or writes a record, sends, schedules, charges or calls a model: it is a pure function of the
  * scenario. People and numbers are fictional.

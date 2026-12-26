@@ -67,6 +67,9 @@ import { agentChatTables } from "./agents/chat/schema";
 import { agentRuntimeTables } from "./agents/runtime/schema";
 import { planTables } from "./lib/plans/schema";
 import { objectiveTables } from "./lib/objectives/schema";
+import { researchTables } from "./lib/research/schema";
+import { mcpTables } from "./lib/mcp/schema";
+import { providerTables } from "./lib/providers/schema";
 import { subscriptionTables } from "./lib/subscriptions/schema";
 import { customWorkflowTables } from "./lib/workflows/custom/schema";
 import { workflowKeyValidator, workflowTables } from "./lib/workflows/schema";
@@ -577,6 +580,20 @@ export default defineSchema({
     createdBy: v.optional(v.string()),
     /** Chosen by the creator's browser for one setup, so a create that is sent twice makes one company. */
     setupKey: v.optional(v.string()),
+    /**
+     * Outside assistants (MCP, docs/mcp/00-architecture.md). `open` is Selestial staff's release switch, off until they
+     * invite the company; `stoppedAt` is the Owner's stop. Either refuses every assistant's next call.
+     */
+    assistants: v.optional(
+      v.object({
+        open: v.boolean(),
+        changedAt: v.optional(v.number()),
+        changedBy: v.optional(v.id("staff")),
+        note: v.optional(v.string()),
+        stoppedAt: v.optional(v.number()),
+        stoppedBy: v.optional(v.id("members")),
+      }),
+    ),
     /** Set only by Selestial staff. While set, nothing is sent for this company. */
     suspendedAt: v.optional(v.number()),
     /**
@@ -1587,6 +1604,9 @@ export default defineSchema({
   ...customWorkflowTables,
   ...planTables,
   ...objectiveTables,
+  ...researchTables,
+  ...mcpTables,
+  ...providerTables,
   ...intelligenceTables,
   ...learningTables,
   ...agentChatTables,

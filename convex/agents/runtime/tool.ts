@@ -51,6 +51,11 @@ export type Review = {
    * the approval is carried out the review runs again, and if this changed, nothing is done.
    */
   bindsTo?: string;
+  /**
+   * `propose` is set only because nobody asked for this in chat (use_app_action), so an Owner's standing grant for this
+   * exact Selestial action may cover it (lib/controls/grants.ts). Never set for any other reason to ask.
+   */
+  grantable?: true;
 };
 
 /**
@@ -88,6 +93,12 @@ export type AgentTool = {
   risk: Risk;
   /** The catalog action. Required for external_send and money; optional for internal writes; never for reads. */
   action?: string;
+  /**
+   * For a tool that hands work to a service which decides each action itself (Marketing's step queue, which calls
+   * authorityFor and asks for approval on its own): every catalog action it can carry out. The tool refuses an action
+   * outside the run's allowedActions (`allowedByRun`); the gate's own level check doesn't apply, so `action` is unset.
+   */
+  actions?: readonly string[];
   integration?: IntegrationId;
   /** Hidden from the model unless this returns true (an integration not connected, a feature off). */
   available?: (ctx: MutationCtx, company: Doc<"companies">) => Promise<boolean>;
@@ -95,7 +106,14 @@ export type AgentTool = {
   execute: (ctx: ToolCtx, input: Record<string, unknown>) => Promise<Executed>;
 };
 
+/** Whether a run started under a contract (an objective step, a handoff) may take this catalog action. */
+export function allowedByRun(run: Pick<Doc<"agentRuns">, "allowedActions">, action: string): boolean {
+  return !run.allowedActions || run.allowedActions.includes(action);
+}
+
 export function defineTool(tool: AgentTool): AgentTool {
+  if (tool.actions?.length && tool.action) throw new Error(`Tool ${tool.name} names one action or several, not both.`);
+  if (tool.actions?.length && tool.risk !== "internal_write") throw new Error(`Tool ${tool.name} hands work to a service and must be an internal write.`);
   if ((tool.risk === "external_send" || tool.risk === "money") && !tool.action) throw new Error(`Tool ${tool.name} sends or moves money and must name its catalog action.`);
   if (tool.risk === "read" && tool.action) throw new Error(`Tool ${tool.name} only reads and must not name an action.`);
   if (tool.agent === "any" && tool.risk !== "read" && tool.risk !== "internal_write") throw new Error(`Shared tool ${tool.name} must be internal.`);

@@ -15,7 +15,6 @@ const DESCRIBES = /permissionCatalog|lib\/controls\/|lib\/testing\/|lib\/present
 /** Only ever done by a person pressing it, so an agent's level has nothing to hold back. */
 const BY_A_PERSON: Record<string, string> = {
   "quality.prepare_correction": "A manager proposes each correction (convex/quality.ts proposeCorrectionAction).",
-  "marketing.gather_research": "Each gathering is a manager's press (convex/marketingResearch.ts); Marketing starts none by itself.",
 };
 
 function sources(dir: string, out: string[] = []): string[] {

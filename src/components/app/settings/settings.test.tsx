@@ -557,7 +557,8 @@ describe("the overview and navigation", () => {
   it("reaches every page the Owner may open, from the menu or from the page above it, and each one is a real page", () => {
     // Settings › Jobber became an old address on December 11, 2026: it opens only for an earlier connection.
     // Import & Migration joined on December 21, 2026, when Move to Selestial left the sidebar.
-    expect(listed).toHaveLength(15);
+    // Assistants joined on December 26, 2026.
+    expect(listed).toHaveLength(16);
     expect(listed.some((row) => row.id === "jobber")).toBe(false);
     const menu = renderToStaticMarkup(<SettingsNavList sections={menuSections(sectionsFor("owner"))} activeId={undefined} />);
     for (const section of listed) {

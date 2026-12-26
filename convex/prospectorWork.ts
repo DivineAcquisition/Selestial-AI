@@ -22,6 +22,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx } from "./_generated/server";
 import { reserveExecution } from "./lib/billing/reserve";
+import { authorityFor } from "./lib/authority";
 import { activeSuppressions, blockingSuppression } from "./lib/compliance/permissions";
 import { readProfile } from "./lib/compliance/profile";
 import { recordEvent } from "./lib/events";
@@ -338,7 +339,11 @@ async function contactsStep(ctx: MutationCtx, run: Run, company: Doc<"companies"
     return { kind: "continue" };
   }
   const views = await providerViews(ctx, company._id, settings.sources);
-  const providers = sourcesFor(views, "contacts").map((view) => view.provider).filter(searcher);
+  // Looking people up in a data source is "Find contacts" in Agent Controls: switched off (or unavailable), Prospector
+  // keeps only the addresses a business states itself and what was uploaded, and asks no data source.
+  const lookup = await authorityFor(ctx, company._id, "prospector.find_contacts", now);
+  const lookupsAllowed = lookup.kind === "level" && lookup.level !== "off";
+  const providers = lookupsAllowed ? sourcesFor(views, "contacts").map((view) => view.provider).filter(searcher) : [];
   const hunterOn = providers.includes("hunter");
   const items: ContactJob[] = [];
   for (const org of orgs) {

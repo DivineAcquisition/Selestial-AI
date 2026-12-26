@@ -554,8 +554,8 @@ export function IntegrationsScreen({ embedded = false }: { embedded?: boolean })
 }
 
 /**
- * The address other services use to reach Selestial: integration webhooks today (Google Ads lead forms), and
- * the API and MCP once they exist. Shown as it is; API keys and MCP access are not offered yet.
+ * The address other services use to reach Selestial's integration webhooks (Google Ads lead forms). The API and
+ * outside assistants have addresses of their own, on Developer access and Assistants.
  */
 function SelestialAddress({ origin }: { origin: string }) {
   const { state, copy } = useCopy();
@@ -565,7 +565,7 @@ function SelestialAddress({ origin }: { origin: string }) {
         <div className="grid min-w-0 gap-1">
           <p className="font-semibold text-strong">Your Selestial address for connections</p>
           <code className="w-fit max-w-full break-all rounded bg-muted px-2 py-1 text-xs text-strong">{origin}</code>
-          <p className="text-xs text-muted-foreground">Services that send Selestial information, like Google Ads lead forms, use this address. API and MCP access will use it too; they aren&rsquo;t available yet.</p>
+          <p className="text-xs text-muted-foreground">Services that send Selestial information, like Google Ads lead forms, use this address.</p>
         </div>
         <button
           type="button"
