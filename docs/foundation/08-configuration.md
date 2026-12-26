@@ -251,7 +251,7 @@ the code has a safe default.
 | `STAFF_BOOTSTRAP_EMAIL` | Names the first staff admin | Config | Once, on a new backend |
 | `SIGNUP_ALERT_EMAILS` | Comma-separated addresses emailed each time someone creates a Selestial account (`convex/signupAlerts.ts`) | Config | Prod, optional; unset sends nothing |
 | `SUPPORT_ACCESS`, `SUPPORT_ASSISTANT`, `SUPPORT_ASSISTANT_MONTHLY_USD`, `SUPPORT_EMAILS`, `SUPPORT_REPLY_DOMAIN` | Help & Support switches, budget, receiving domain | Config | Optional |
-| `MCP_SERVER` | `on` opens `/api/mcp` to outside assistants ([MCP](../mcp/00-architecture.md)). Vercel decides whether it answers; Convex tells the screens. Each company also needs staff to open it | Config | Vercel and Convex, prod; unset answers 404 |
+| `MCP_SERVER` | `on` opens `/api/mcp` to outside assistants ([MCP](../mcp/00-architecture.md)). Vercel decides whether it answers; Convex tells the screens. Open to every company on Operate or above, and staff can close one | Config | Vercel and Convex, prod; unset answers 404 |
 | `MCP_SIGN_IN` | `on` lets assistants connect by signing in, once Clerk is set up for it ([steps](../mcp/00-architecture.md#turning-signing-in-on-production)) | Config | Vercel and Convex, prod; unset leaves access tokens only |
 | `CONVEX_CLOUD_URL`, `CONVEX_SITE_URL` | Set by Convex; production detection and webhook addresses | Config | Automatic |
 

@@ -66,7 +66,7 @@ export const REFUSALS = {
   plan_not_included: { status: 403, words: "Assistants are part of Selestial's Operate plan. The Owner can change plan in Plan & usage.", owner: "Not part of your plan" },
   not_connected: { status: 401, words: "Connect this assistant to Selestial again.", owner: "Not connected" },
   managers: { status: 403, words: "Only the Owner's assistants may use Selestial at this company. The Owner can let Managers connect theirs, under Settings › Assistants.", owner: "Managers may not connect" },
-  not_open: { status: 403, words: "Selestial hasn't opened assistants to this company yet.", owner: "Not open for your company" },
+  not_open: { status: 403, words: "Selestial has closed assistants for this company.", owner: "Closed for your company by Selestial" },
   stopped: { status: 403, words: "The Owner has stopped assistant access for this company. They can turn it back on in Selestial, under Settings › Assistants.", owner: "You stopped assistant access" },
   member: { status: 403, words: "The person this assistant acts for no longer has access.", owner: "The person no longer has access" },
   area: { status: 403, words: "The person this assistant acts for doesn't work in that part of the business in Selestial.", owner: "Outside the person's areas" },
@@ -106,8 +106,8 @@ export function companyRefusal(company: Doc<"companies"> | null): CompanyRefusal
   const plan = verifiedPlan(company);
   if (!plan) return "plan";
   if (!ASSISTANT_PLANS.includes(plan)) return "plan_not_included";
-  if (!company.assistants?.open) return "not_open";
-  if (company.assistants.stoppedAt !== undefined) return "stopped";
+  if (company.assistants?.open === false) return "not_open";
+  if (company.assistants?.stoppedAt !== undefined) return "stopped";
   return null;
 }
 

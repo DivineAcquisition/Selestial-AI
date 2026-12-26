@@ -581,12 +581,12 @@ export default defineSchema({
     /** Chosen by the creator's browser for one setup, so a create that is sent twice makes one company. */
     setupKey: v.optional(v.string()),
     /**
-     * Outside assistants (MCP, docs/mcp/00-architecture.md). `open` is Selestial staff's release switch, off until they
-     * invite the company; `stoppedAt` is the Owner's stop. Either refuses every assistant's next call.
+     * Outside assistants (MCP, docs/mcp/00-architecture.md). `open` is Selestial staff's switch: open unless they
+     * closed this company (false); `stoppedAt` is the Owner's stop. Either refuses every assistant's next call.
      */
     assistants: v.optional(
       v.object({
-        open: v.boolean(),
+        open: v.optional(v.boolean()),
         changedAt: v.optional(v.number()),
         changedBy: v.optional(v.id("staff")),
         note: v.optional(v.string()),

@@ -49,7 +49,7 @@ const ASKED: Record<string, string> = {
 /** Why nothing can connect right now, and what to do about it. */
 const BLOCKED: Record<Exclude<Overview["blocked"], null>, { title: string; body: string }> = {
   off: { title: "Not available yet", body: "Selestial isn't offering assistants at the moment. There's nothing you need to do." },
-  not_open: { title: "Not open for your company yet", body: "Selestial is opening this to invited companies first. Contact support if you'd like to be one of them." },
+  not_open: { title: "Closed for your company", body: "Selestial has closed assistants for your company, so every one is refused. Contact support to find out why." },
   stopped: { title: "You stopped assistant access", body: "Every assistant is refused until you turn it back on. Access that's still in date will work again." },
   plan_not_included: { title: "Part of the Operate plan", body: "Assistants come with Operate and above. Change plan in Plan & usage to connect one." },
   managers: { title: "Ask the Owner", body: "Only the Owner can connect an assistant at the moment. They can let Managers connect their own here." },

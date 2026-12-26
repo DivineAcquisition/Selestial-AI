@@ -187,7 +187,7 @@ function blockedWords(company: Doc<"companies">, member: Doc<"members">): string
   if (blocked === "stopped") return "The Owner has stopped assistant access for this company.";
   if (blocked === "plan") return "Assistants need an active Selestial plan. The Owner can choose one in Plan & usage.";
   if (blocked === "plan_not_included") return "Assistants are part of the Operate plan. The Owner can change plan in Plan & usage.";
-  if (blocked === "not_open") return "Selestial hasn't opened assistants to this company yet.";
+  if (blocked === "not_open") return "Selestial has closed assistants for this company. Contact support.";
   if (blocked) return "This company's account isn't available right now.";
   const person = memberRefusal(company, member);
   if (person === "managers") return "Only the Owner can connect an assistant here. They can let Managers in Settings › Assistants.";
@@ -345,7 +345,7 @@ export const setStopped = ownerMutation({
   args: { stopped: v.boolean() },
   handler: async (ctx, args) => {
     inPerson(ctx);
-    const { stoppedAt, stoppedBy, ...kept } = ctx.company.assistants ?? { open: false, stoppedAt: undefined, stoppedBy: undefined };
+    const { stoppedAt, stoppedBy, ...kept } = ctx.company.assistants ?? { stoppedAt: undefined, stoppedBy: undefined };
     if ((stoppedAt !== undefined) === args.stopped) return null;
     void stoppedBy;
     if (!args.stopped) await requireRecentSignIn(ctx, "let assistants back in");
@@ -363,7 +363,7 @@ export const setManagers = ownerMutation({
     inPerson(ctx);
     if ((ctx.company.assistants?.managers === true) === args.allowed) return null;
     if (args.allowed) await requireRecentSignIn(ctx, "let Managers connect assistants");
-    await ctx.db.patch(ctx.companyId, { assistants: { ...(ctx.company.assistants ?? { open: false }), managers: args.allowed } });
+    await ctx.db.patch(ctx.companyId, { assistants: { ...ctx.company.assistants, managers: args.allowed } });
     await recordEvent(ctx, { companyId: ctx.companyId, type: args.allowed ? "mcp.managers_allowed" : "mcp.managers_stopped", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
     return null;
   },

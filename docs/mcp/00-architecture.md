@@ -31,7 +31,7 @@ Nothing is remembered between calls (`convex/lib/mcp/access.ts`).
 | Or: the person's latest connection for that assistant, not disconnected, approved within the hour, used in the last 90 days | 401 |
 | Company not suspended or being deleted | 403 |
 | On Operate or above (a trial or an Enterprise contract counts), not locked or stopped as unpaid | 403 |
-| Selestial opened assistants to the company (`companies.assistants.open`) | 403 |
+| Selestial staff haven't closed assistants for the company (`companies.assistants.open` isn't false) | 403 |
 | The Owner hasn't stopped assistants (`companies.assistants.stoppedAt`) | 403 |
 | The person is still an active Owner, or a Manager while the Owner lets Managers connect (`assistants.managers`) | 403 |
 | The token has the operation's scope, and the person works in its area | 403 |

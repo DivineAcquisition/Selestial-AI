@@ -930,7 +930,7 @@ function InternalCompanySwitch({ companyId }: { companyId: Id<"companies"> }) {
 }
 
 /**
- * Outside assistants (MCP) for one company: the release switch, off until staff invite the company, and whether anything
+ * Outside assistants (MCP) for one company: open unless staff close it, and whether anything
  * is getting through. Counts and times only: never a token, a question or an answer. Admin only, with a reason, recorded.
  */
 function AssistantsSwitch({ companyId }: { companyId: Id<"companies"> }) {
@@ -958,7 +958,7 @@ function AssistantsSwitch({ companyId }: { companyId: Id<"companies"> }) {
               {status.open ? "Open" : "Closed"}
             </Badge>
             <span className="text-muted-foreground">
-              {status.changedAt ? `${status.open ? "Opened" : "Closed"} ${ago(status.changedAt, now)}${status.by ? ` by ${status.by}` : ""}${status.note ? `: “${status.note}”` : ""}.` : "Never opened."}
+              {status.changedAt ? `${status.open ? "Opened" : "Closed"} ${ago(status.changedAt, now)}${status.by ? ` by ${status.by}` : ""}${status.note ? `: “${status.note}”` : ""}.` : "Open by default."}
             </span>
           </p>
           {!status.serverOn ? <p className="text-sm text-strong">The endpoint is off for everyone (MCP_SERVER on the backend).</p> : null}
@@ -970,7 +970,7 @@ function AssistantsSwitch({ companyId }: { companyId: Id<"companies"> }) {
           </p>
           <div className="flex flex-wrap items-end gap-2">
             <Field label="Why" className="min-w-56 flex-1">
-              <TextInput value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder={status.open ? "What went wrong, or why the pilot ended" : "The pilot this is for"} />
+              <TextInput value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder={status.open ? "What went wrong" : "Why it's safe to open again"} />
             </Field>
             <Button size="sm" variant={status.open ? "destructive-outline" : "outline"} loading={busy} disabled={!note.trim()} onClick={() => change(!status.open)}>
               {status.open ? "Close assistants" : "Open assistants"}

@@ -160,7 +160,7 @@ async function mcpItem(ctx: Ctx, company: Doc<"companies">, env: Env): Promise<R
   const base = { key: "mcp_server" as const, label: "Assistants through MCP", affects: [], retest: true, repair: null };
   if (env.MCP_SERVER?.trim().toLowerCase() !== "on") return { ...base, state: "unavailable", words: "Connecting outside assistants isn't switched on for Selestial yet.", responsible: "selestial", missing: "Selestial switching the MCP endpoint on (MCP_SERVER=on).", lastCheckedAt: null };
   const blocked = companyRefusal(company);
-  if (blocked === "not_open") return { ...base, state: "unavailable", words: "Selestial is opening assistants to invited companies first.", responsible: "selestial", missing: "Selestial opening assistants to your company.", lastCheckedAt: null };
+  if (blocked === "not_open") return { ...base, state: "unavailable", words: "Selestial has closed assistants for your company.", responsible: "selestial", missing: "Selestial opening them again.", lastCheckedAt: null };
   if (blocked === "plan" || blocked === "plan_not_included") return { ...base, state: "unavailable", words: "Assistants come with the Operate plan and above.", responsible: "owner", missing: "An active plan that includes assistants.", lastCheckedAt: null };
   const repair = { label: "Open Assistants", href: "/app/settings/assistants" };
   const tokens = await ctx.db
