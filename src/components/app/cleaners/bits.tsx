@@ -14,12 +14,12 @@ export type Engagement = "employee" | "contractor" | "subcontractor";
 
 /** Soft, readable tones for initials. Chosen from the name so a person keeps their color. */
 const TONES = [
-  "bg-[#eee8ff] text-[#5126c7] dark:bg-[#2f1777] dark:text-[#cfc2ff]",
-  "bg-[#e0f2fe] text-[#075985] dark:bg-[#0c4a6e] dark:text-[#bae6fd]",
-  "bg-[#dcfce7] text-[#166534] dark:bg-[#14532d] dark:text-[#bbf7d0]",
-  "bg-[#fef3c7] text-[#92400e] dark:bg-[#78350f] dark:text-[#fde68a]",
-  "bg-[#fce7f3] text-[#9d174d] dark:bg-[#831843] dark:text-[#fbcfe8]",
-  "bg-[#e0e7ff] text-[#3730a3] dark:bg-[#312e81] dark:text-[#c7d2fe]",
+  "bg-[linear-gradient(145deg,#d8d0ff,#a694fb)] text-[#3a2391]",
+  "bg-[linear-gradient(145deg,#c9e6ff,#8cc2f7)] text-[#144d86]",
+  "bg-[linear-gradient(145deg,#bff0dc,#79d3b4)] text-[#0d5b45]",
+  "bg-[linear-gradient(145deg,#ffefc0,#fbcf6b)] text-[#6b4700]",
+  "bg-[linear-gradient(145deg,#ffd0dd,#f69bb6)] text-[#8a2046]",
+  "bg-[linear-gradient(145deg,#ffe1c8,#f9b27c)] text-[#7a3f10]",
 ];
 
 function toneOf(name: string): string {

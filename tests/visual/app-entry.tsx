@@ -57,6 +57,7 @@ import { DispatchBoardScreen } from "@/components/app/screens/dispatch/board";
 import { ApplicantsScreen } from "@/components/app/screens/recruiter/applicants";
 import { QuotesProposalsScreen } from "@/components/app/sales/quotes-screen";
 import { CleanersScreen } from "@/components/app/cleaners/directory";
+import { OnboardingHome } from "@/components/app/cleaners/onboarding-home";
 import { CalendarScreen } from "@/components/app/calendar/screen";
 import { FinanceScreen } from "@/components/app/finance/finance-screen";
 import { InterviewsScreen } from "@/components/app/screens/recruiter/interviews";
@@ -399,6 +400,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "recruiter-applicants": () => <ApplicantsScreen />,
   "sales-quotes": () => <QuotesProposalsScreen />,
   cleaners: () => <CleanersScreen />,
+  "cleaners-onboarding": () => <OnboardingHome />,
   calendar: () => <CalendarScreen />,
   finance: () => <FinanceScreen />,
   "recruiter-interviews": () => <InterviewsScreen />,
@@ -442,7 +444,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "booking-builder": () => <ExperienceBuilder experienceId={"experience_1" as never} />,
   clients: () => <ClientsScreen />,
   "client-profile": () => <ClientProfileScreen customerId="customer_hannah" tab="overview" propertyId={null} />,
-  "cleaner-profile": () => <CleanerProfileScreen cleanerId="cleaner_jo" section={params.get("section") === "activity" ? "activity" : "overview"} />,
+  "cleaner-profile": () => <CleanerProfileScreen cleanerId="cleaner_jo" section={(params.get("section") ?? "overview") as "overview"} />,
   controls: () => <Controls />,
   // The drawings with little to show yet (docs/design-system/06-threads.md): a finished run, a client's first weeks, a period with no quotes.
   "quiet-drawings": () => {

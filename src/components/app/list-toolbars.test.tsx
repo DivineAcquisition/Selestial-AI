@@ -127,10 +127,10 @@ describe("Cleaners", () => {
   const tile = (count: number) => ({ count, definition: "From the record." });
   const directory = (rows: unknown[], total = rows.length) => ({ "workforce:directory": { overview: { total, ready: tile(total), onboarding: tile(0), attention: tile(0), working: tile(0) }, attention: [], rows, filters: { stages: [], crews: [], areas: [], skills: [], subcontractors: [] }, capped: false } });
 
-  it("has one toolbar row (search, then filters, then cards or table), one primary Invite cleaner and a More menu, for managers only", () => {
+  it("has one toolbar row (people, week or table, then search, then filters), one primary Invite cleaner and a More menu, for managers only", () => {
     answers = directory([], 2);
     const html = page(<CleanersScreen />, "q=maria");
-    inOrder(html, 'type="search"', "Filters", 'aria-label="Show cleaners as"');
+    inOrder(html, 'aria-label="Show cleaners as"', 'type="search"', "Filters");
     expect(html).toContain('value="maria"');
     expect(html).toContain("Invite cleaner<");
     expect(html).toContain('aria-label="More"');

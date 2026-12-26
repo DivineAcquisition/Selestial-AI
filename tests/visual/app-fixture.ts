@@ -388,6 +388,7 @@ const cleaner = (id: string, name: string, status: string, state: string, extra:
   workingToday: state === "ready",
   attention: state === "blocked" ? 1 : 0,
   hasPhone: true,
+  remindable: state === "onboarding" || state === "blocked",
   createdAt: NOW - 90 * 24 * HOUR,
   ...extra,
 });
@@ -397,15 +398,72 @@ const cleanerRows = [
   cleaner("k3", "Chris Lee", "onboarding", "onboarding", { week: "No weekly hours yet" }),
   cleaner("k4", "Dee Morgan", "ready", "blocked", { engagement: "contractor", engagementWords: "Independent contractor" }),
   cleaner("k5", "Eli Park", "paused", "not_active"),
+  cleaner("k6", "Jo Park", "ready", "ready", { workingToday: false, attention: 1 }),
+  cleaner("k7", "Lena Voss", "ready", "ready", { next: null, workingToday: false }),
+  cleaner("k8", "Mia Kerr", "ready", "ready", { next: null, workingToday: false, week: "Every day" }),
+  cleaner("k9", "Rosa Mendez", "ready", "ready", { engagement: "contractor", engagementWords: "Independent contractor", workingToday: false }),
 ];
 const tile = (count: number, definition: string) => ({ count, definition });
 const cleanerDirectory = {
-  overview: { total: 5, ready: tile(2, "Ready for assignments today."), onboarding: tile(1, "Still finishing onboarding."), attention: tile(1, "Something needs you."), working: tile(2, "Have a visit today.") },
+  overview: { total: 9, ready: tile(6, "Ready for assignments today."), onboarding: tile(1, "Still finishing onboarding."), attention: tile(1, "Something needs you."), working: tile(2, "Have a visit today.") },
   attention: [{ id: "at1", cleanerId: "k4", cleanerName: "Dee Morgan", kind: "missing_requirements", severity: "decide", title: "Dee Morgan can't take visits yet", detail: "Background check, signed agreement and payout account are missing.", section: "onboarding", evidence: [{ label: "Background check", requirementKey: "background" }] }],
   rows: cleanerRows,
   filters: { stages: [{ key: "id", label: "Photo ID" }], crews: [{ id: "cr1", name: "North team" }], areas: ["21201", "21211"], skills: ["Deep clean", "Move-out"], subcontractors: [] },
   capped: false,
 };
+
+/** One person's week on the board: "9-13" is a visit, "?9-13" an offer, "free", "away", "off", or "!9-13" a clash. */
+const boardWeek = (id: string, plan: string[]) => {
+  const row = cleanerRows.find((entry) => entry.cleanerId === id)!;
+  return {
+    cleanerId: id,
+    name: row.name,
+    initials: row.initials,
+    photoUrl: null,
+    ready: row.readiness.state === "ready",
+    days: plan.map((word, index) => {
+      const start = NOW - 9 * HOUR + index * 24 * HOUR;
+      const span = /^([!?]?)(\d+)-(\d+)$/.exec(word);
+      const visit = span ? { jobId: `j${id}${index}`, startsAt: start + Number(span[2]) * HOUR, endsAt: start + Number(span[3]) * HOUR, status: span[1] === "?" ? "offered" : "accepted" } : null;
+      return {
+        state: span ? { "": "working", "?": "asked", "!": "clash" }[span[1]] : word,
+        visits: visit ? [visit] : [],
+        open: word === "free" ? [{ startsAt: start + 8 * HOUR, endsAt: start + 17 * HOUR }] : [],
+        clash: span?.[1] === "!" ? { jobId: visit!.jobId, startsAt: visit!.startsAt, endsAt: visit!.endsAt, label: "Office clean for Lakeview Dental, Thursday 9:00 AM", reason: "overlaps another accepted job (Deep clean for Priya Shah, Thursday 11:15 AM)" } : null,
+      };
+    }),
+  };
+};
+const cleanerWeek = {
+  days: Array.from({ length: 7 }, (_, index) => NOW - 9 * HOUR + index * 24 * HOUR),
+  rows: [
+    boardWeek("k1", ["off", "9-13", "free", "9-13", "free", "off", "off"]),
+    boardWeek("k2", ["10-14", "10-14", "?9-13", "free", "free", "off", "off"]),
+    boardWeek("k4", ["free", "free", "free", "free", "free", "off", "off"]),
+    boardWeek("k6", ["free", "free", "9-13", "!9-12", "free", "off", "off"]),
+    boardWeek("k7", ["13-17", "free", "13-17", "free", "13-17", "off", "off"]),
+    boardWeek("k8", ["free", "free", "free", "free", "free", "free", "free"]),
+    boardWeek("k9", ["away", "away", "13-17", "13-17", "free", "13-17", "off"]),
+  ],
+  capped: false,
+};
+const cleanerFree = cleanerRows.map((row) => ({ cleanerId: row.cleanerId, available: ["k2", "k7", "k8"].includes(row.cleanerId), reason: ["k2", "k7", "k8"].includes(row.cleanerId) ? null : row.status === "ready" ? "already has work then" : "is not active" }));
+
+// Cleaners › Onboarding: one person at each point a manager can meet them.
+const STEP_TITLES = ["Your details", "Photo ID", "Agreement", "Background check", "How you get paid", "Before your first job"];
+const onboardingRow = (id: string, name: string, group: string, states: string[], extra: Record<string, unknown> = {}) => {
+  const done = states.filter((state) => state === "done").length;
+  const at = states.findIndex((state) => state !== "done");
+  return { cleanerId: id, name, engagement: "Independent contractor", status: "onboarding", group, progress: { done, total: states.length }, steps: states.map((state, index) => ({ id: `s${index}`, title: STEP_TITLES[index], state })), nextStep: at < 0 ? null : STEP_TITLES[at], reason: group === "office_review" ? "They finished it; a person checks it before it counts." : group === "complete" ? "Every step is done. Make the engagement active when you're ready." : "They complete it from their link.", officeTasks: [], lastActivity: NOW - 26 * HOUR, issues: { allWork: at < 0 ? [] : [STEP_TITLES[at]], service: [], payOnly: states[4] === "done" ? [] : ["How you get paid"] }, eligibleForWork: at < 0, remindable: group === "cleaner_action" || group === "changes_requested", ...extra };
+};
+const onboardingRows = [
+  onboardingRow("o1", "Dee Morgan", "office_review", ["done", "done", "done", "office_review", "todo", "todo"]),
+  onboardingRow("o2", "Theo James", "complete", ["done", "done", "done", "done", "done", "done"]),
+  onboardingRow("o3", "Chris Lee", "cleaner_action", ["done", "todo", "todo", "todo", "todo", "todo"], { officeTasks: ["Review and sign your agreement"] }),
+  onboardingRow("o4", "Priya Nair", "changes_requested", ["done", "needs_changes", "done", "todo", "todo", "todo"], { reason: "The photo is too dark to read. Please take it again." }),
+  onboardingRow("o5", "Sam Ortiz", "cleaner_action", ["todo", "todo", "todo", "todo", "todo", "todo"]),
+];
+const onboardingGroups = [["office_review", "Office review", "Something they sent is waiting for a person."], ["changes_requested", "Changes requested", "The office sent a step back."], ["cleaner_action", "Cleaner action", "Steps the cleaner completes from their link."], ["complete", "Complete", "Every step is done."]].map(([group, title, body]) => ({ group, title, body, count: onboardingRows.filter((row) => row.group === group).length }));
 
 // Calendar: one Monday in Chicago. Invented visits, interviews and a deadline, for layout only.
 const at = (hour: number, minute = 0) => NOW + (hour - 9) * HOUR + minute * 60_000;
@@ -519,6 +577,9 @@ export const answers: Record<string, unknown> = {
   "financeMessages:queue": { waiting: [], recent: [], remindersOn: true, checkedAt: NOW },
   "calendar:range": calendarRange,
   "workforce:directory": cleanerDirectory,
+  "workforce:week": cleanerWeek,
+  "workforce:availableIn": cleanerFree,
+  "onboardingQueue:queue": { rows: onboardingRows, groups: onboardingGroups, active: 4, capped: false, mayRemind: true },
   "sales:quotes": quotes,
   "sales:drafts": [],
   "proposals:list": proposals,
