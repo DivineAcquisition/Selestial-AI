@@ -57,7 +57,7 @@ Other checks:
    - `APP_ORIGIN=https://app.selestial.io`. Without it, notices go without buttons or images, and
      member invitations aren't emailed.
    - `LINK_ORIGIN=https://link.selestial.io`.
-   - `NOTIFY_EMAIL_FROM=Selestial <notify@notify.selestial.io>`.
+   - `NOTIFY_EMAIL_FROM=Selestial <notify@updates.selestial.io>` (since December 26; never an address on the root domain).
    - `COMPANY_EMAIL_FROM=<chosen address>@mail.selestial.io`. Optional: otherwise
      `RECRUITER_EMAIL_FROM` is used.
    - `PLATFORM_REPLY_TO=<a monitored Selestial inbox>`. Optional: otherwise `support@selestial.io`.
@@ -87,8 +87,9 @@ from **`notify@selestial.io`, the root domain, not `notify@notify.selestial.io`*
 email sequence (`malik@selestial.io`): 1,662 emails in 30 days, 660 of them on December 8 after almost none before, with 2.5% bounced.
 And until December 26 the root had no working DMARC. Mail providers judge both kinds of email together.
 
-**Fix: point `NOTIFY_EMAIL_FROM` on the live backend at a sending name of its own.** `updates.selestial.io` is verified, has sent nothing and
-isn't shared with HighLevel. Not done yet: it is a production setting and needs the Owner's go-ahead. Campaigns should leave the root as well.
+**Fixed December 26, on the Owner's go-ahead:** `NOTIFY_EMAIL_FROM` on the live backend (stoic-gazelle-731) is now
+`Selestial <notify@updates.selestial.io>`. That name is verified and isn't shared with campaigns or HighLevel. It was
+`Selestial <notify@selestial.io>`. Campaigns should leave the root as well, for a sending name of their own.
 
 | Found | What it affects | Fix |
 |---|---|---|
