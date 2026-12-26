@@ -21,7 +21,7 @@ describe("Setup: what you want help with", () => {
     const page = renderToStaticMarkup(<OutcomeStep form={empty as never} update={() => undefined} access={accessOn("operate")} proposal={null} onLater={() => undefined} />);
     if (process.env.VISUAL_OUT) writeFileSync(`${process.env.VISUAL_OUT}/setup-outcome.html`, page);
     expect(page).toContain("Who’s on your team?");
-    expect(page).toContain("Choose what you want help with first, and that agent’s line joins your company. We’ll use your answers to prepare work you can review.");
+    expect(page).toContain("Pick what you want help with.");
     for (const title of ["Answer leads and prepare quotes", "Hire cleaners", "Keep jobs covered", "Bring customers back", "Plan a campaign", "Find commercial clients", "Handle customer requests", "Check completed cleans"]) expect(page, title).toContain(title);
     expect(page).not.toContain("Not on a plan you can choose today");
   });
@@ -39,7 +39,7 @@ describe("Setup: what you want help with", () => {
     expect(page).toContain("3 openings");
     expect(page).toContain("Weekdays");
     expect(page).toContain("Baltimore");
-    expect(page).toContain("Which should we prepare first?");
+    expect(page).toContain("Which first?");
     expect(page).toContain("set up the rest later");
   });
 
@@ -68,21 +68,25 @@ describe("Setup: what you want help with", () => {
 
 describe("Setup: review your workspace", () => {
   it("shows a private preview for every chosen outcome from the Owner's own details, with what's still open", async () => {
-    const { SelectionPreview } = await import("./selection-preview");
+    const { PreviewDetail, SelectionPreview } = await import("./selection-preview");
     const { previewFor } = await import("../../../../convex/lib/setup/preview");
     const { NO_RECORDS } = await import("../../../../convex/lib/setup/path");
     const access = accessOn("operate");
     const content = previewFor({ company: "Novara Cleaning", priority: "recruiter", secondary: ["sales", "quality"], deferred: ["quality"], answers: { "hiring.role": "residential_cleaner", "hiring.openings": "3", "hiring.engagement": "contractor", "hiring.days": ["weekdays"], "hiring.payBasis": "share", "hiring.payAmount": "45", "hiring.payFrequency": "weekly" }, facts: { "company.location": "Baltimore, MD", "services.categories": ["residential", "commercial"] }, access, records: NO_RECORDS });
     const page = renderToStaticMarkup(<SelectionPreview preview={{ ...content, activate: null, ready: true, converted: false, current: true, revision: 3 } as never} stale={false} onEdit={() => undefined} onAside={() => undefined} />);
     if (process.env.VISUAL_OUT) writeFileSync(`${process.env.VISUAL_OUT}/setup-preview.html`, page);
-    expect(page).toContain("Preview from your details");
-    expect(page).not.toContain("Example");
-    expect(page).toContain("Independent contractor agreement: Residential cleaner");
-    expect(page).toContain("45% of the job price");
+    // The sheets say only who, what and what's open; the preview itself opens from one.
+    expect(page).not.toContain("Preview from your details");
+    const detail = renderToStaticMarkup(<PreviewDetail row={content.selections[0] as never} onEdit={() => undefined} onAside={() => undefined} />);
+    expect(detail).toContain("Preview from your details");
+    expect(detail).not.toContain("Example");
+    expect(detail).toContain("Independent contractor agreement: Residential cleaner");
+    expect(detail).toContain("45% of the job price");
+    expect(detail).toContain("decision still open");
     // Every choice has its own row, the one set aside included, and says so.
     for (const title of ["Hire cleaners", "Answer leads and prepare quotes", "Check completed cleans"]) expect(page, title).toContain(title);
     expect(page).toContain("Set aside");
-    expect(page).toContain("decision still open");
+    expect(page).toContain("thing still open");
   });
 });
 

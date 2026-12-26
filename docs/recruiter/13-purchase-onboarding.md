@@ -16,8 +16,8 @@ visible as a locked upgrade, and the server refuses it everywhere.**
 | Setup was an optional link after purchase | A verified, unfinished Recruiter onboarding takes the Owner to `/app/recruiter-start` full screen. Billing, help, integrations/OAuth returns, agreements and Recruiter forms stay reachable without being sent back (`allowedDuringRecruiterSetup`). |
 | Guided fields were hidden and setup started with paid AI chat | Setup is guided by default with four stages and uses no credits. The chat in Recruiter's setup workspace is still there as an option. |
 | The sidebar said "View only · needs Operate" | Locked agents are greyed out with a lock and the plan that includes them. Opening one shows the upgrade explanation. |
-| Publishing the application wasn't tied to onboarding completion | **Publish application & start Recruiter** publishes the form, sets the onboarding to complete, marks the general setup entered and re-checks the application. |
-| The application link depended on a handle set in Booking rules | The handle is chosen in the review stage (`setHandle`, with a uniqueness check and a suggestion). |
+| Publishing the application wasn't tied to onboarding completion | **Hold to open** publishes the form, sets the onboarding to complete, marks the general setup entered and re-checks the application. |
+| The application link depended on a handle set in Booking rules | The handle is chosen on its own screen, "Pick your link" (`setHandle`, with a uniqueness check and a suggestion). |
 | Contractor agreement preparation wasn't connected | Onboarding prepares the agreement from the role (see "Agreements"). |
 
 ## One entitlement policy
@@ -87,44 +87,46 @@ with no record is never pushed into Recruiter setup.
 
 ## Guided stages
 
-1. **Company**: name, city and state, contact email and phone, time zone. A logo upload is not part of this
-   stage yet.
-2. **Next hire**: kind of role, title, pay (or "I'll decide later"; pay is never invented), schedule and
-   requirements. Saving it queues the preparation.
-3. **Hiring inbox**: "Connect the inbox where applicants already contact you. Recruiter can organize
-   recruiting emails and help applicants move to your application." It explains that signing in with Google
-   doesn't connect an inbox. The choices are **Connect Gmail** and **I'll connect this later**. The Gmail
-   OAuth state carries `page: "onboarding"`, so Google returns to this stage, with plain words for a denied
-   consent, missing permissions, a failed or expired attempt, and a confirmation step for a pending mailbox.
-4. **Review**: the role, the application address (handle), an application preview, the agreement draft (with
-   "Review draft"), the hiring messages, Gmail, what Recruiter may do on its own, anything still blocking, an
-   explicit confirmation checkbox, and **Publish application & start Recruiter**. Publishing approves nothing,
-   sends no offer, and sends nothing to applicants.
+One question to a screen (`src/components/app/recruiter/guided-setup.tsx`), in the same frame as the company setup
+(docs/setup/simple-onboarding.md). The four stages are the record's; the screens are the page's (`?at=`).
+
+| Stage | Screens |
+|---|---|
+| Company | **Website** (the whole site is read, or "I don't have a website"), **Where do you hire?** (city, state, name, time zone; contact details folded) |
+| Next hire | **Who do you need?**, **How many people?** (and where), **How will you work together?**, **When do you need them?**, **What will they do?**, **What will you pay?** |
+| Hiring inbox | **Do applicants email you?** (Connect Gmail, or Not now) |
+| Review | **Pick your link**, **Ready to open?** |
+
+- **Each answer saves as it is given** (`saveRole` with `part: true`). The first time through, nothing is prepared until the
+  last role answer; after that any change prepares the drafts again. Setup opens at the first question still unanswered
+  (`firstOpen`), and an answer given never turns the page by itself.
+- **Nothing is filled in.** A stored default (one opening, "contractor") is not shown as an answer (`openingsChosen`,
+  `engagement: null`). What the website said counts once the Owner presses "That's right" (`confirmWebsite`), and only fills
+  what is empty. The duties Recruiter suggests are labelled, and saved as an accepted suggestion.
+- **Pay** is a share of each job for a contractor and dollars an hour for an employee, or "Decide later". Changing the terms
+  clears pay set on the other ones, and asks again.
+- **Paperwork** (how often they're paid, which state's law applies, a private note) is folded under pay, and optional.
+- **Gmail**: what Google will be asked for is said before the button. The OAuth state carries `page: "onboarding"`, so Google
+  returns here, with plain words for a denied consent, missing permissions, a failed or expired attempt, and a confirmation
+  step for a pending mailbox.
+- **Ready to open?** shows the application, the agreement and the messages as three sheets to read, and every answer with a
+  way to change it that comes straight back. Opening is a held press, beside what it does and does not do. Publishing
+  approves nothing, sends no offer, and sends nothing to applicants.
+- A Recruiter-only plan has no Company Knowledge, so the website's pages do not become drafts there; its facts are kept.
 
 ## How it looks
 
-The setup is laid out so the Owner can watch Recruiter work while they answer
-(`src/components/app/recruiter/agent-workspace.tsx`):
+Recruiter's own line (docs/design-system/06-threads.md) draws what each question is about (`src/components/art/hiring.tsx`):
+as many people as there are openings (five drawn, then dotted); a contractor's line touching the company's for each job, an
+employee's joining it; the week as seven stops; a share filling its part of the job; an envelope, whole once an inbox is
+connected. The words and controls say the same thing.
 
-- **Stepper** (`SetupStepper`): four numbered steps joined by lines. A finished step turns into a check and
-  the line after it fills; the current step carries a soft ring. Steps already reached can be revisited.
-- **Recruiter's workspace** (`AgentWorkspace`): on a wide screen it is a sticky panel beside the form; on a
-  phone it is one line above the form (`AgentStrip`) that opens to the full plan. It shows Recruiter's
-  portrait with a status dot, one line for what it is doing now, the plan, and the application link as it
-  takes shape.
-- **The plan** (`AgentPlan`) is built only from the server's tasks and checklist (`planOf`): build the
-  application (then open it to applicants), draft the contractor agreement or employee offer, write the
-  hiring messages, connect the hiring inbox. The counts come from the rows. Queued work shows a dashed ring,
-  and only work actually in progress moves: a spinner and an underline that travels along that one row.
-  Finished rows draw their check; rows that need the Owner are amber and say how many terms are left;
-  stopped rows offer "Try again".
-- **Stages** fade and slide into place (`StagePanel`).
-- **Completion** (`LiveBurst`): a check draws itself inside a soft violet pulse, the live application link
-  comes first with "Copy application link", then the plan and the checklist.
+**The plan** (`AgentPlan`, `src/components/app/recruiter/agent-workspace.tsx`), on the finished screen and Recruiter's home,
+is built only from the server's tasks and checklist (`planOf`). Queued work shows a dashed ring, and only work actually in
+progress moves. Rows that need the Owner are amber; stopped rows offer "Try again".
 
-All motion is decoration. With reduced motion, or the app's calm setting (`html[data-calm]`), every state is
-still shown, just without movement. The colours are the Recruiter palette: violet `#6838ef`, deep violet
-`#5126c7`, soft lavender `#eee8ff`, cloud white `#f8f9fc` and white cards.
+All motion is decoration. With reduced motion, or the app's calm setting (`html[data-calm]`), every state is still shown,
+just without movement. Colours are the app's own tokens, so both themes work.
 
 ## Background preparation
 

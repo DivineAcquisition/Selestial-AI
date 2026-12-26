@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 
 import { CompanyProvider } from "@/components/app/company";
 import { SelectionPreview } from "@/components/app/setup/selection-preview";
-import { ContextStep, OutcomeStep, type Form } from "@/components/app/setup/steps";
+import { ContextStep, OutcomeStep, useContextScreens, type Form } from "@/components/app/setup/steps";
 import { FoundingClaim } from "@/components/app/founding/claim";
 import { RecruiterStart } from "@/components/app/recruiter-start";
 import { OutcomeStatus, SetupScreen } from "@/components/app/setup/flow";
@@ -40,15 +40,16 @@ const outcomes = [
 ] as const;
 
 function Screen() {
-  const [form, setForm] = useState<Form>(screen === "outcome-baltimore" ? baltimore : screen === "context-hiring" ? hiring : base);
+  const [form, setForm] = useState<Form>(screen === "outcome-baltimore" ? baltimore : screen === "context-hiring" ? hiring : screen === "context-pay" ? { ...hiring, answers: { ...hiring.answers, "hiring.payBasis": "", "hiring.payAmount": "" } } : base);
   const update = (patch: Record<string, unknown>) => setForm((current) => ({ ...current, ...(patch as Partial<Form>), answers: { ...current.answers, ...((patch.answers as Form["answers"]) ?? {}) }, facts: { ...current.facts, ...((patch.facts as Form["facts"]) ?? {}) } }));
+  const screens = useContextScreens(form, NO_RECORDS, false);
   if (screen === "outcome-operate" || screen === "outcome-baltimore") return <OutcomeStep form={form} update={update as never} access={access("operate")} proposal={proposalFrom(form.firstRequest, access("operate"))} onLater={() => undefined} />;
   if (screen === "outcome-launch") return <OutcomeStep form={{ ...form, priority: "sales" }} update={update as never} access={access("essentials")} proposal={null} onLater={() => undefined} />;
   if (screen === "preview") {
     const content = previewFor({ company: "Novara Cleaning", priority: "recruiter", secondary: ["sales", "quality"], answers: hiring.answers, facts: hiring.facts, access: access("operate"), records: NO_RECORDS });
     return <SelectionPreview preview={{ ...content, activate: null, ready: true, converted: false, current: true, revision: 1 } as never} stale={false} onEdit={() => undefined} onAside={() => undefined} />;
   }
-  if (screen === "context-hiring") return <ContextStep view={view as never} form={form} update={update as never} records={NO_RECORDS} onLeave={() => undefined} />;
+  if (screen === "context-hiring" || screen === "context-pay") return <ContextStep view={view as never} form={form} update={update as never} records={NO_RECORDS} onLeave={() => undefined} screens={screens} />;
   return <OutcomeStatus outcomes={outcomes as never} onChange={() => undefined} onRebuild={() => undefined} busy={false} />;
 }
 
@@ -68,15 +69,45 @@ const overview = {
   lastChangeAt: null,
   onRecord: [],
 };
+const draft = (label: string) => [{ key: label, kind: "quote", role: "output", label, href: "/app/setup", state: "draft", made: "new", notes: [], count: null, updatedAt: null, fix: null }];
+const resultOverview = (ready: boolean) => ({
+  ...overview,
+  owner: { ...overview.owner, built: true, step: "result" },
+  outcomes: [
+    row("recruiter", "recruiter", "Recruiter", { primary: true, stage: ready ? "ready_for_review" : "processing", evidence: ready ? draft("Job post") : [] }),
+    row("sales", "sales", "Sales", { stage: "ready_for_review", evidence: draft("Quote form") }),
+    row("dispatch", "dispatch", "Dispatch", ready ? { stage: "awaiting_input", words: "Add one upcoming job and Dispatch checks who can cover it." } : { stage: "processing" }),
+    row("quality", "quality", "Quality", { stage: "ready_for_review", evidence: draft("Quality standard") }),
+  ],
+  counts: { ...overview.counts, running: ready ? 0 : 2 },
+  headline: "Novara Cleaning: 3 drafts ready",
+});
 const setup = { status: "in_progress", step: "outcome", methods: [], priority: "recruiter", secondary: ["sales", "dispatch"], deferred: [], firstRequest: hiring.firstRequest, answers: hiring.answers, skipped: [], revision: 3, contextConfirmed: false, built: null, exitedAt: null, resumedAt: null, handoff: null, checklistDismissed: false, completedAt: null, optedIn: false };
 const facts = { "company.location": { value: "Baltimore, MD", state: "confirmed", source: "owner", sourceRef: null, conflict: null }, "services.categories": { value: ["residential", "commercial"], state: "confirmed", source: "owner", sourceRef: null, conflict: null } };
 if (screen.startsWith("frame-")) {
-  const step = screen.slice("frame-".length);
+  // "frame-website-read" is Your company's first screen with the site read; the address carries which screen of a stage.
+  const named = screen.slice("frame-".length);
+  const step = named.startsWith("website") || named === "place" || named === "kinds" ? "essentials" : named.startsWith("working") || named === "team" ? "result" : named;
+  window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}&step=${step}&part=${named.startsWith("website") ? "website" : named}`);
+  const site = { readId: "read_1", host: "novaracleaning.com", pages: [{ url: "https://novaracleaning.com/services", title: "House cleaning in Baltimore | Novara", ok: true, at: 0 }], unread: [], left: null, taught: null, services: [], found: 6, reader: "rules", free: true, problem: null, startedAt: Date.now(), finishedAt: null };
+  const suggested = (value: string | string[]) => ({ value, state: "found", source: "website", sourceRef: "https://novaracleaning.com/", conflict: null });
+  const read = named.startsWith("website-");
+  const none = named === "website-none";
+  const siteFacts = none
+    ? { "company.has_website": { value: "no", state: "confirmed", source: "owner", sourceRef: null, conflict: null } }
+    : named === "website-ready"
+      ? { "company.website": { value: "novaracleaning.com", state: "confirmed", source: "owner", sourceRef: null, conflict: null }, "company.location": suggested("Baltimore, MD"), "services.categories": suggested(["residential", "commercial"]), "services.offered": suggested(["res-deep", "res-standard", "res-move", "com-office"]), "company.areas": suggested("Baltimore, Towson, Columbia, Ellicott City, Catonsville"), "contact.phone": suggested("(410) 555-0126") }
+      : read
+        ? { "company.website": { value: "novaracleaning.com", state: "confirmed", source: "owner", sourceRef: null, conflict: null } }
+        : named === "website"
+          ? {}
+          : facts;
   const plain = previewFor({ company: "Novara Cleaning", priority: "recruiter", secondary: ["sales", "dispatch"], answers: hiring.answers, facts: hiring.facts, access: access("operate"), records: NO_RECORDS } as never);
   (window as Window & { __answers?: Record<string, unknown> }).__answers = {
-    "setup:state": { required: true, recruiterRequired: false, recruiter: null, canEdit: step !== "member", workspace: true, reviewHidden: false, setup: step === "existing" ? null : { ...setup, step }, company: { name: "Novara Cleaning", timezone: "America/New_York", postalCodes: [], hours: false }, facts, prepared: view.prepared, agents: [], scope: { recruiterOnly: false, outcomes: ["sales", "pricing", "booking", "recruiter", "dispatch", "marketing", "retention", "quality"], access: access("operate") } },
+    "setup:state": { required: true, recruiterRequired: false, recruiter: null, canEdit: step !== "member", workspace: true, reviewHidden: false, setup: step === "existing" ? null : { ...setup, step, ...(step === "result" ? { built: { requestedAt: 0 } } : {}), ...(step === "context" ? { answers: {} } : {}) }, company: { name: "Novara Cleaning", timezone: "America/New_York", postalCodes: [], hours: false }, facts: siteFacts, prepared: view.prepared, agents: [], scope: { recruiterOnly: false, outcomes: ["sales", "pricing", "booking", "recruiter", "dispatch", "marketing", "retention", "quality"], access: access("operate") } },
+    "setupWebsite:status": none || !read ? null : named === "website-failed" ? { ...site, status: "failed", read: 0, known: 1, problem: "We couldn't read your home page. The website turned Selestial away (403). You can enter your details yourself." } : named === "website-reading" ? { ...site, status: "reading", read: 31, known: 48 } : { ...site, status: "ready", read: 48, known: 48 },
     "setup:questions": { priority: "recruiter", questions: [], stillNeeded: [], records: NO_RECORDS },
-    "setupStatus:overview": overview,
+    "setupStatus:overview": step === "result" ? resultOverview(named === "team") : overview,
     "setup:preview": { ...plain, activate: null, ready: true, converted: false, current: true, revision: 3 },
     "setup:planReview": { state: "covered", options: [], billingReady: true, needsPlan: false },
     "setup:purchase": null,

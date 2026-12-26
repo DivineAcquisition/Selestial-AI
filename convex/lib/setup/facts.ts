@@ -43,6 +43,8 @@ export const TOOL_CHOICES: Choice[] = [
 /** Every fact key setup writes, with the words shown beside it and whether it holds several values. */
 export const FACTS = {
   "company.website": { label: "Website", many: false },
+  /** "no" when the Owner said the company has none. Absent when it has one, or nobody has said. */
+  "company.has_website": { label: "Has a website", many: false },
   "company.location": { label: "Where you are based", many: false },
   "company.areas": { label: "Areas you serve", many: false },
   "services.categories": { label: "Who you clean for", many: true },
@@ -134,6 +136,7 @@ export function factLines(rows: Doc<"companyFacts">[]): string[] {
   const tools = [...many("tools.current").map((value) => labelOf(TOOL_CHOICES, value).toLowerCase()), one("tools.other")].filter(Boolean);
   if (tools.length) lines.push(`- Runs the business today on: ${tools.join(", ")}.`);
   if (one("company.website")) lines.push(`- Website: ${one("company.website")}.`);
+  else if (one("company.has_website") === "no") lines.push("- Has no website. Use the company's Selestial booking and quote pages when a link is needed.");
   if (one("contact.phone") || one("contact.email")) lines.push(`- Public contact: ${[one("contact.phone"), one("contact.email")].filter(Boolean).join(", ")}.`);
   if (one("company.about")) lines.push(`- In their own words: ${one("company.about")}`);
   if (one("policies.published")) lines.push(`- Published policy (their wording, not a rule Selestial applies): ${one("policies.published")}`);

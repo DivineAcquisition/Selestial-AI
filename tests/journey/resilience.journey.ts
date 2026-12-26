@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../convex/_generated/api";
 import type { Priority } from "../../convex/lib/setup/schema";
 import { answer, newOwner, overview, setupRow, tasksOf } from "../onboardingHarness";
-import { begin, shot, sound, type Journey } from "./journey";
+import { company, begin, shot, sound, type Journey } from "./journey";
 
 describe("setup keeps its word", () => {
   let j: Journey;
@@ -54,6 +54,7 @@ describe("setup keeps its word", () => {
     await second.getByRole("checkbox", { name: /Plan a campaign/ }).waitFor();
     let release = () => undefined as void;
     j.bridge.hold.set("setup:save", new Promise<void>((resolve) => (release = resolve)));
+    await page.getByText("Or tell us in your own words").click();
     await page.getByLabel("Tell us in your own words").fill("Typed in the first tab");
     await second.getByRole("checkbox", { name: /Plan a campaign/ }).click();
     await page.waitForTimeout(1200);
@@ -77,20 +78,26 @@ describe("setup keeps its word", () => {
     await page.goto("/app/setup");
     await page.getByRole("checkbox", { name: /Answer leads/ }).click();
     await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByRole("heading", { name: "Confirm a few essentials" }).waitFor();
-    expect(new URL(page.url()).search).toBe("?step=essentials");
+    await page.getByRole("heading", { name: "What’s your website?" }).waitFor();
+    expect(new URL(page.url()).search).toBe("?step=essentials&part=website");
     // The new screen's heading has the focus, for someone who can't see it change.
     expect(await page.evaluate(() => document.activeElement?.id)).toBe("step-heading");
-    await page.getByLabel(/Where you're based/).fill("Baltimore, MD");
+    await company(page);
+    // Back goes one screen at a time, inside a stage and across stages.
+    await page.goBack();
+    await page.goBack();
+    await page.getByRole("heading", { name: "What’s your website?" }).waitFor();
     await page.goBack();
     await page.getByRole("heading", { name: "Who’s on your team?" }).waitFor();
     await page.goForward();
-    await page.getByRole("heading", { name: "Confirm a few essentials" }).waitFor();
+    await page.getByRole("heading", { name: "What’s your website?" }).waitFor();
+    await page.goForward();
+    await page.getByRole("heading", { name: "Is this right?" }).waitFor();
     // Given once, it is shown to confirm instead of being asked again.
     await page.getByRole("button", { name: "Change where you're based" }).waitFor();
     expect(await page.locator("main").innerText()).toContain("Baltimore, MD");
     await page.reload();
-    await page.getByRole("heading", { name: "Confirm a few essentials" }).waitFor({ timeout: 15_000 });
+    await page.getByRole("heading", { name: "Is this right?" }).waitFor({ timeout: 15_000 });
     await page.getByRole("button", { name: "Change where you're based" }).waitFor();
     expect(j.problems).toEqual([]);
   });
@@ -108,8 +115,9 @@ describe("setup keeps its word", () => {
 
     // The answer is changed where it was given.
     await page.goto("/app/setup?step=build");
-    await page.getByRole("button", { name: "Edit details" }).click({ timeout: 15_000 });
-    await page.getByText(/Already answered \(\d+\)/).click();
+    await page.getByRole("region", { name: "Your preview" }).getByRole("button", { name: /^Bring customers back/ }).click({ timeout: 15_000 });
+    await page.getByRole("dialog").getByRole("button", { name: "Edit details" }).click();
+    await page.getByRole("button", { name: "Change an earlier answer" }).click();
     await page.getByRole("button", { name: /^Change: How often/ }).first().click();
     await page.getByText("Every month", { exact: true }).click();
     await expect.poll(() => saved(page).getAttribute("data-save")).toBe("saved");
@@ -134,7 +142,7 @@ describe("setup keeps its word", () => {
     await page.getByText("We'd love to look after your home again").waitFor();
     await shot(page, "54-plan-edited", false);
     await page.goto("/app/setup?step=context");
-    await page.getByText(/Already answered \(\d+\)/).click({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Change an earlier answer" }).click({ timeout: 15_000 });
     await page.getByRole("button", { name: /^Change: How often/ }).first().click();
     await page.getByText("Every week", { exact: true }).click();
     await expect.poll(() => saved(page).getAttribute("data-save")).toBe("saved");

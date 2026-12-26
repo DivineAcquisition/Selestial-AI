@@ -1,3 +1,5 @@
+import { DecisionFocus } from "./decision-focus";
+import { TodayRing } from "./today-ring";
 import { nightEvents } from "@/components/art/night";
 import Link from "next/link";
 
@@ -8,15 +10,14 @@ import { ActivityFeed } from "@/components/app/overview/activity-feed";
 import { Briefing } from "@/components/app/overview/briefing";
 import { AgentActivity, HomeHeader } from "@/components/app/overview/live-team";
 import { DecisionResults, type DecisionResult } from "@/components/app/approvals/decision-result";
-import { DecisionCard, NoDecisions } from "@/components/app/overview/decision-card";
-import { IndicatorRow, type Indicators } from "@/components/app/overview/indicators";
+import { NoDecisions } from "@/components/app/overview/decision-card";
+import type { Indicators } from "@/components/app/overview/indicators";
 import { ScheduleTable, type ScheduleView, ViewSwitch } from "@/components/app/overview/schedule-table";
 import { TeamAtWork, type TeamDepartment } from "@/components/app/overview/team-at-work";
 import type { PickedReason } from "@/components/app/reason-picker";
 import { WeekMeasures } from "@/components/app/overview/week-measures";
 import { Panel } from "@/components/app/shell";
 import { ArrowRight } from "@/components/icons";
-import { LiveGroup, LiveRow, useArrivals } from "@/components/motion/live";
 import { linkTo } from "@/lib/app/navigation-helpers";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -36,9 +37,6 @@ export type OverviewData = {
   /** What the agents did overnight, in the morning only (convex/overview.ts night). */
   night?: Described[];
 };
-
-/** Two rows of two in the leading column; the rest are one link away on Approvals. */
-const MAX_DECISIONS = 4;
 
 function SectionHeading({ id, title, count, action, detail }: { id: string; title: string; count?: number; action?: React.ReactNode; detail?: string }) {
   return (
@@ -125,8 +123,6 @@ export function OverviewView({
   const included = (id: string) =>
     (!recruiterOnly || id === "recruiter") && (!access || access.some(row => row.agent === id && row.executable));
   const decisions = data.decisions?.filter(decision => included(decision.agent));
-  // A decision that comes in while Home is open steps in; one that is decided folds away as the queue answers.
-  const decisionArrivals = useArrivals((decisions ?? []).slice(0, MAX_DECISIONS).map((decision) => decision.ref.id as string));
   const team = (data.team ?? [])
     .map((department) => {
       const built = department.agents.filter(agent => agent.state !== "not_built");
@@ -166,35 +162,15 @@ export function OverviewView({
               id="decisions-title"
               title="Needs you"
               count={decisions?.length}
-              action={decisions && decisions.length > MAX_DECISIONS ? <NavLink to="approvals">See all {decisions.length}</NavLink> : decisions?.length ? <NavLink to="approvals">Approvals</NavLink> : null}
+              action={decisions && decisions.length > 1 ? <NavLink to="approvals">See all {decisions.length}</NavLink> : decisions?.length ? <NavLink to="approvals">Approvals</NavLink> : null}
             />
-            <DecisionResults results={results} shown={new Set((decisions ?? []).slice(0, MAX_DECISIONS).map((decision) => decision.ref.id as string))} onDismiss={(id) => onDismissResult?.(id)} />
+            <DecisionResults results={results} shown={new Set((decisions ?? []).map((decision) => decision.ref.id as string))} onDismiss={(id) => onDismissResult?.(id)} />
             {decisions === undefined ? (
               <Skeleton className="h-32 rounded-2xl" />
             ) : decisions.length === 0 ? (
               <NoDecisions />
             ) : (
-              // Three decisions stand as one beside two, so the third is in view rather than under the taller of a pair.
-              <div className="grid items-start gap-3 @3xl/main:grid-cols-2 @3xl/main:[&>:first-child:nth-last-child(3)]:row-span-2">
-                <LiveGroup initial={false} mode="popLayout">
-                {decisions.slice(0, MAX_DECISIONS).map((decision) => (
-                  <LiveRow as="div" key={decision.ref.id} arrived={decisionArrivals.has(decision.ref.id)} className="min-w-0">
-                  <DecisionCard
-                    key={decision.ref.id}
-                    decision={decision}
-                    now={now}
-                    timezone={timezone}
-                    busy={approving?.has(decision.ref.id)}
-                    error={approveError?.id === decision.ref.id ? approveError.message : null}
-                    onApprove={onApprove}
-                    onSkip={onSkip}
-                    onOpen={onOpen}
-                    compact
-                  />
-                  </LiveRow>
-                ))}
-                </LiveGroup>
-              </div>
+              <DecisionFocus decisions={decisions} now={now} timezone={timezone} approving={approving} error={approveError} onApprove={onApprove} onSkip={onSkip} onOpen={onOpen} />
             )}
           </section>
 
@@ -202,7 +178,7 @@ export function OverviewView({
             <section id="schedule" className="min-w-0 scroll-mt-20" aria-labelledby="schedule-title">
               <SectionHeading id="schedule-title" title="Up next" action={<ViewSwitch view={view} onChange={onView} />} />
               <div className="grid gap-3">
-                {today ? <IndicatorRow indicators={today.indicators} onSchedule={() => onLink({ kind: "view", view: "schedule_today" })} /> : <Skeleton className="h-24 rounded-2xl" />}
+                {view === "week" ? null : schedule ? <TodayRing visits={schedule.visits} timezone={timezone} day={view} onOpen={onOpen} /> : <Skeleton className="h-56 rounded-3xl" />}
                 <Panel flush>
                   {schedule ? (
                     <ScheduleTable

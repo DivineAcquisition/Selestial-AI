@@ -86,6 +86,13 @@ export type Question = {
   /** Saved as a confirmed company fact instead of a setup answer, so every agent reads it. */
   fact?: FactKey;
   placeholder?: string;
+  /**
+   * Not asked during setup: it matters only once there is a draft to finish, so it is asked there. An answer given another
+   * way (in the Owner's own words, or by an earlier setup) is still kept, used and shown with the earlier answers.
+   */
+  afterDraft?: boolean;
+  /** Asked on the same screen as this other question, once that one is answered. */
+  askedWith?: string;
   /** What else already answers it. Returns the reason in the owner's words, or null when it must be asked. */
   answeredBy?: (known: Known) => string | null;
 };
@@ -291,13 +298,14 @@ export const QUESTIONS: Question[] = [
       { value: "overnight", label: "Overnight" },
     ],
     optional: true,
+    afterDraft: true,
     answeredBy: (k) => (k.records.openRoles > 0 ? "You already have an open role: change it in Recruiter." : null),
   },
   {
     id: "hiring.payBasis",
     for: ["recruiter"],
     title: "How is this role paid?",
-    why: "Used in the role's agreement exactly as you set it. It's never published as an approved rate until you approve pay for the role.",
+    why: "Goes in the role's agreement as you set it. It isn't an approved rate until you approve it.",
     kind: "single",
     choices: [
       { value: "hourly", label: "By the hour" },
@@ -317,6 +325,7 @@ export const QUESTIONS: Question[] = [
     unitFrom: "hiring.payBasis",
     choices: [],
     optional: true,
+    askedWith: "hiring.payBasis",
     answeredBy: (k) => (k.records.openRoles > 0 ? "You already have an open role: change it in Recruiter." : null),
   },
   {
@@ -333,6 +342,7 @@ export const QUESTIONS: Question[] = [
       { value: "later", label: "Decide later" },
     ],
     optional: true,
+    afterDraft: true,
     answeredBy: (k) => (k.records.openRoles > 0 ? "You already have an open role: change it in Recruiter." : null),
   },
   {
@@ -347,6 +357,7 @@ export const QUESTIONS: Question[] = [
       { value: "subcontractors", label: "Subcontractor companies", hint: "Another company supplies the cleaner" },
     ],
     optional: true,
+    afterDraft: true,
     fact: "workforce.arrangement",
   },
   {
@@ -363,6 +374,7 @@ export const QUESTIONS: Question[] = [
       { value: "walk_ins", label: "Calls and walk-ins" },
     ],
     optional: true,
+    afterDraft: true,
   },
   {
     id: "customers.where",
@@ -533,11 +545,17 @@ export function answeredBy(question: Question, known: Known): string | null {
 
 export type ContextQuestion = { question: Question; answeredBy: string | null };
 
-/** Every question for this outcome, each with whether something already answers it. */
+/** Whether setup gives a question its own screen. One left for the draft shows only when it is already answered. */
+const onPath = (row: ContextQuestion) => !row.question.askedWith && (!row.question.afterDraft || row.answeredBy !== null);
+
+/** Every question setup asks for this outcome, each with whether something already answers it. */
 export function contextFor(primary: Priority | undefined | null, known: Known): ContextQuestion[] {
   if (!primary) return [];
-  return QUESTIONS.filter((question) => question.for.includes(primary)).map((question) => ({ question, answeredBy: answeredBy(question, known) }));
+  return QUESTIONS.filter((question) => question.for.includes(primary)).map((question) => ({ question, answeredBy: answeredBy(question, known) })).filter(onPath);
 }
+
+/** The questions asked on this one's screen, once it is answered. */
+export const askedWith = (id: string): Question[] => QUESTIONS.filter((question) => question.askedWith === id);
 
 export type QuestionGroup = { outcome: Priority; primary: boolean; rows: ContextQuestion[]; open: number };
 
@@ -550,7 +568,7 @@ export function contextGroups(primary: Priority | undefined | null, secondary: r
   if (!primary) return [];
   const seen = new Set<string>();
   return [primary, ...secondary.filter((value) => value !== primary)].map((outcome, index) => {
-    const rows = QUESTIONS.filter((question) => question.for.includes(outcome) && !seen.has(question.id)).map((question) => ({ question, answeredBy: answeredBy(question, known) }));
+    const rows = QUESTIONS.filter((question) => question.for.includes(outcome) && !seen.has(question.id)).map((question) => ({ question, answeredBy: answeredBy(question, known) })).filter(onPath);
     for (const row of rows) seen.add(row.question.id);
     return { outcome, primary: index === 0, rows, open: rows.filter((row) => row.answeredBy === null).length };
   });

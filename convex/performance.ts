@@ -234,6 +234,59 @@ export const revenue = companyQuery({
 
 // ── Cash (Finance) ──────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * What became of the quotes sent in this period: quoted, then said yes to, then paid. One set of quotes followed through,
+ * so each step is part of the one before it, and the drawing of it narrows honestly. Each customer request counts once, at
+ * its newest quote's first visit: a revised quote replaces the one before it, and a recurring plan isn't counted as months
+ * of money nobody has agreed to pay yet. Finance's figures, for whoever may see cash.
+ */
+export const quoteFlow = companyQuery({
+  args: scopeArgs,
+  handler: async (ctx, args) => {
+    const s = scopeOf(ctx, args);
+    if (gate(ctx, "net_collections", s.filters)) return null;
+    const rows = await ctx.db
+      .query("salesQuotes")
+      .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gte("createdAt", s.window.from).lt("createdAt", s.window.to))
+      .take(READ_CAP + 1);
+    const newest = new Map<string, Doc<"salesQuotes">>();
+    for (const row of rows.slice(0, READ_CAP)) {
+      if (row.sentAt === undefined || row.status === "superseded" || row.status === "withdrawn") continue;
+      const key = row.opportunityId ?? row.draftId;
+      const before = newest.get(key);
+      if (!before || before.createdAt < row.createdAt) newest.set(key, row);
+    }
+    const quotes = [...newest.values()];
+    if (!quotes.length) return null;
+    const bookings = new Map<string, Doc<"bookings">>();
+    for (const customerId of new Set(quotes.filter((row) => row.status === "accepted").map((row) => row.customerId))) {
+      for (const booking of await ctx.db.query("bookings").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customerId)).order("desc").take(20)) {
+        if (booking.quoteId && booking.status !== "cancelled" && !bookings.has(booking.quoteId)) bookings.set(booking.quoteId, booking);
+      }
+    }
+    const cents = (row: Doc<"salesQuotes">) => (row.first ?? row.visit).totalCents;
+    const step = { quoted: { cents: 0, count: 0 }, booked: { cents: 0, count: 0 }, paid: { cents: 0, count: 0 }, waiting: { cents: 0, count: 0 } };
+    const add = (to: keyof typeof step, amount: number) => {
+      step[to].cents += amount;
+      step[to].count += 1;
+    };
+    for (const row of quotes) {
+      add("quoted", cents(row));
+      if (row.status === "sent" && row.expiresAt > args.asOf) add("waiting", cents(row));
+      if (row.status !== "accepted") continue;
+      add("booked", cents(row));
+      const booking = bookings.get(row._id);
+      const invoice = booking?.invoiceId
+        ? await ctx.db.get(booking.invoiceId)
+        : booking?.jobId
+          ? (await ctx.db.query("invoices").withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", booking.jobId)).take(5)).find((item) => item.status !== "void") ?? null
+          : null;
+      if (invoice && invoice.companyId === ctx.companyId && invoice.status === "paid") add("paid", cents(row));
+    }
+    return { ...step, period: period(s.window), complete: rows.length <= READ_CAP };
+  },
+});
+
 export const cash = companyQuery({
   args: scopeArgs,
   handler: async (ctx, args) => {

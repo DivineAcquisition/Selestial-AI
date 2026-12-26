@@ -30,7 +30,7 @@ describe("a plan bought from setup", () => {
     await purchase.getByRole("button", { name: /Confirm purchase/ }).waitFor({ timeout: 15_000 });
     return purchase;
   };
-  const results = (page: Page) => page.getByRole("heading", { level: 1, name: /Harbor Home Cleaning: \d+ drafts? ready/ }).waitFor({ timeout: 25_000 });
+  const results = (page: Page) => page.getByRole("heading", { level: 1, name: "You’ve got a team." }).waitFor({ timeout: 25_000 });
 
   it("stopping keeps every answer and charges nothing; a cheaper plan sets aside only what the Owner pressed", async () => {
     const owner = await ready();
@@ -55,6 +55,7 @@ describe("a plan bought from setup", () => {
     const status = await overview(owner);
     expect(status.access.planName).toBe("Launch");
     expect(status.outcomes.find((item) => item.id === "retention")!.stage).toBe("deferred");
+    await page.getByText("Everything they made").click();
     await page.getByRole("heading", { name: /Set aside/ }).waitFor();
     await shot(page, "41-launch-results");
     expect(attaches()).toBe(1);

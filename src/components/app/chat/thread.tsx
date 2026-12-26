@@ -16,6 +16,7 @@ import { messageOf } from "@/components/app/form";
 import { useAgentChat } from "@/components/app/agent-chat/panel";
 import { PlanCard } from "@/components/app/plans/plan-workspace";
 import { ObjectivePlanCard } from "@/components/app/objectives/plan-card";
+import { Listening } from "@/components/app/chat/listening";
 import { AgentOrb, SelestialOrb, type Activity } from "@/components/app/agent-chat/orb";
 import {
   ArrowRight,
@@ -563,17 +564,16 @@ function CorrectionForm({ messageId, onDone }: { messageId: string; onDone: () =
 
 // ── The thread ───────────────────────────────────────────────────────────────────────────────────
 
-export function EmptyChat({ compact, onPick, pageStarters, composer }: { compact?: boolean; onPick: (text: string) => void; pageStarters?: PageStarters | null; /** On the full page: the composer, centred under the greeting like a chat start page. */ composer?: React.ReactNode }) {
+export function EmptyChat({ compact, onPick, pageStarters, composer, typed = "" }: { /** What is in the composer now, for the picture under it. */ typed?: string; compact?: boolean; onPick: (text: string) => void; pageStarters?: PageStarters | null; /** On the full page: the composer, centred under the greeting like a chat start page. */ composer?: React.ReactNode }) {
   const general = STARTERS.filter((starter) => !pageStarters?.starters.includes(starter)).slice(0, pageStarters ? 3 : STARTERS.length);
   if (composer) {
     return (
       <div className="mx-auto flex w-full flex-col items-center gap-6 py-8 text-center">
-        <SelestialOrb size="lg" />
-        <div>
-          <h2 className="font-heading type-page text-balance text-strong sm:text-[1.875rem] sm:leading-[2.375rem]">What would you like to work on?</h2>
-          <p className="mt-1.5 type-body text-muted-foreground">Ask about your business, get work done, or tell your agents what to do.</p>
+        <h2 className="font-heading text-[2rem] leading-tight font-semibold tracking-tight text-balance text-strong sm:text-[2.6rem]">What do you need?</h2>
+        <div className="w-full">
+          <div className="text-left">{composer}</div>
+          <Listening text={typed} />
         </div>
-        <div className="w-full text-left">{composer}</div>
         {pageStarters ? (
           <div className="grid w-full gap-2">
             <h3 className="type-meta font-semibold text-muted-foreground">For {pageStarters.label}</h3>
@@ -717,6 +717,8 @@ export function ChatThread({ conversationId, compact, onStarted, autoFocus }: { 
   // A message prepared elsewhere on the page ("Ask Selestial") waits in the composer of a new chat. Each ask has
   // its own number, so a new one replaces the draft while this chat is open (state adjusted during render, not in
   // an effect).
+  /** What is in a new chat's box as it is typed, for the picture under it. */
+  const [typed, setTyped] = useState("");
   const [draft, setDraft] = useState(() => (!conversationId && prompt ? prompt.text : ""));
   const [taken, setTaken] = useState(prompt?.n ?? 0);
   if (!conversationId && prompt && prompt.n !== taken) {
@@ -756,6 +758,7 @@ export function ChatThread({ conversationId, compact, onStarted, autoFocus }: { 
       working={live}
       stopping={Boolean(thread?.run?.stopping)}
       seed={draft}
+      onText={conversationId ? undefined : setTyped}
       autoFocus={autoFocus}
       placeholder={conversationId ? (thread?.conversation.state === "needs_input" ? "Answer, or tap a choice…" : "Reply, ask a follow-up, or ask for something new…") : "Ask anything about your business…"}
       onSend={submit}
@@ -773,7 +776,7 @@ export function ChatThread({ conversationId, compact, onStarted, autoFocus }: { 
   if (!conversationId && !compact) {
     return (
       <div className="flex flex-1 flex-col justify-center">
-        <EmptyChat onPick={(starter) => setDraft(starter)} pageStarters={startersFor(page?.path)} composer={composer} />
+        <EmptyChat onPick={(starter) => setDraft(starter)} pageStarters={startersFor(page?.path)} composer={composer} typed={typed} />
       </div>
     );
   }
