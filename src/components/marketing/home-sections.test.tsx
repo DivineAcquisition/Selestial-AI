@@ -64,7 +64,9 @@ describe("See it with your name on it", () => {
     const at = (time: number) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "long", hour: "numeric", minute: "2-digit" }).format(time).replace(/\s+/g, " ").replace(" at ", ", ").replace(/^(\w+) /, "$1, ");
     expect(at(BOOKING.calendar.now)).toBe(SEEN.stops[0].when);
     expect(at(visitDetail("checklist").checkedInAt)).toBe(SEEN.stops[2].when);
-    expect(html).not.toMatch(/<(main|h1|h2)[\s>]/);
+    expect(html).not.toMatch(/<(main|footer|h1|h2)[\s>]/);
+    // The only headings are the three signs over the phones.
+    expect(html.match(/<h3/g)).toHaveLength(3);
   });
 
   it("colors only what a company can color: a cleaner's page has no color setting", () => {
