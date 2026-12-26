@@ -9,7 +9,7 @@ Follows the Owner's brief of December 26, 2026. Evidence words: **live verified*
 |---|---|
 | 1. Audit and plan | Done |
 | 2. Harden what exists | Done |
-| 3. Sign-in (OAuth) and protocol 2026-07-28 | Sign-in is built, off in production until the Owner approves the live Clerk change. The newer protocol is not built: it needs SDK 2 |
+| 3. Sign-in (OAuth) and protocol 2026-07-28 | Sign-in is built, and on in production since December 26, 2026, with the Owner's approval. The newer protocol is not built: it needs SDK 2 |
 | 4. More tools | Not started |
 | 5. Screens | Settings, the approval page and the staff switch are done. A help guide is not written |
 | 6. Release check | Not started |
@@ -77,14 +77,16 @@ Q1 to Q3 were answered on December 26, 2026. The Owner asked for the answers tha
   own address and refused it for production's. The page's Convex calls were stand-ins.
 - `src/lib/mcp/sign-in.test.ts`: tokens signed with a test key, refused when for another server or none, out of date, signed by
   someone else, unsigned, or a browser session.
-- **Not verified:** Claude itself (web, desktop or phone) signing in; signing in through our own `/login` on a real deployment;
-  anything on the live Clerk instance; a real company's access on the live address; what Clerk charges, if anything.
+- **Production, live verified, December 26, 2026:** the live Clerk instance has the server, audience claims, client metadata
+  documents and our three page addresses. The 401 names the metadata, which answers. Claude's own request, followed signed
+  out, goes Clerk → our `/login` with the request kept. Made-up tokens get a 401.
+- **Not verified:** a person finishing the sign-in from Claude (web, desktop or phone); a real company's access on the live
+  address; what Clerk charges, if anything.
 
 Learned on the way: Clerk may ask to come back to the approval page's address instead of its own; both are accepted. Its
 development instance now lists `http://localhost:3000/api/mcp` and `/connect-assistant` as the consent path.
 
 ## Next
 
-1. The Owner's approval for the live settings in [Turning signing in on](00-architecture.md#turning-signing-in-on-production).
-2. Open one internal company, connect Claude and ask a real question.
-3. Phase 4 (more questions), then the help guide and the release check.
+1. Open one internal company, connect Claude and ask a real question.
+2. Phase 4 (more questions), then the help guide and the release check.
