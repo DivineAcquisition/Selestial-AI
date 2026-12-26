@@ -240,6 +240,9 @@ describe("Every company function is bound to the support session", () => {
     outsideWorkspace.add("./objectives.ts:staffStatus");
     // Staff console: switching Selestial Workflows on or off for one company (convex/workflows.ts). Staff admin only, audited.
     outsideWorkspace.add("./workflows.ts:setEnabled");
+    // Staff console: outside assistants (MCP) for one company, the release switch (admin only, with a reason, audited) and counts (convex/mcpStaff.ts).
+    outsideWorkspace.add("./mcpStaff.ts:status");
+    outsideWorkspace.add("./mcpStaff.ts:setOpen");
     outsideWorkspace.add("./workflows.ts:staffStatus");
     outsideWorkspace.add("./workflows.ts:staffResults");
     // Staff console: why a company's workflows do or don't run, per workflow (convex/workflowsStaff.ts). Staff only, reads only.

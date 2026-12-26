@@ -61,6 +61,7 @@ import { SettingsLayout } from "@/components/app/settings/layout";
 import { SectionPage } from "@/components/app/settings/section-page";
 import { NotificationPreferences } from "@/components/app/settings/notification-preferences";
 import { ActivityLog } from "@/components/app/settings/activity";
+import { AssistantsSettings } from "@/components/app/settings/assistants";
 import { AppShell } from "@/components/app/shell";
 import { Sidebar, SidebarStateProvider } from "@/components/app/sidebar";
 import { MotionPreferences } from "@/components/motion/preferences";
@@ -408,6 +409,20 @@ const SCREENS: Record<string, () => React.ReactNode> = {
       </SectionPage>
     </SettingsLayout>
   ),
+  "settings-assistants": () => {
+    // `?variant=`: an invited company with nothing connected (new), one not invited (closed), or one the Owner stopped.
+    const variant = new URLSearchParams(window.location.search).get("variant");
+    const answers = (window as Window & { __answers?: Record<string, unknown> }).__answers;
+    const full = answers?.["mcpAccess:overview"] as Record<string, unknown> | undefined;
+    if (answers && full && variant && !full.variant) answers["mcpAccess:overview"] = { ...full, variant, ...(variant === "stopped" ? {} : { access: [], activity: [] }), blocked: variant === "closed" ? "not_open" : variant === "stopped" ? "stopped" : null };
+    return (
+      <SettingsLayout>
+        <SectionPage id="assistants">
+          <AssistantsSettings />
+        </SectionPage>
+      </SettingsLayout>
+    );
+  },
   "quality-reviews": () => <QualityReviewsScreen />,
   "quality-cases": () => <QualityCasesScreen />,
   "quality-corrections": () => <QualityCorrectionsScreen />,

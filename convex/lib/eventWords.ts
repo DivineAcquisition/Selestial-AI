@@ -29,6 +29,16 @@ export type Described = {
 
 const LEVEL_WORDS: Record<string, string> = { off: "Off", propose: "Propose", execute_and_report: "Execute and report", execute: "Execute" };
 
+/** Outside assistants (Settings › Assistants, docs/mcp/00-architecture.md). */
+const ASSISTANT_WORDS: Record<string, string> = {
+  "mcp.token_created": "gave an outside assistant access",
+  "mcp.token_revoked": "revoked an outside assistant's access",
+  "mcp.stopped": "stopped all assistant access",
+  "mcp.resumed": "turned assistant access back on",
+  "mcp.opened": "opened assistants to the company",
+  "mcp.closed": "closed assistants for the company",
+};
+
 /** Company Knowledge events, without titles (docs/knowledge/00-architecture.md). */
 const KNOWLEDGE_WORDS: Record<string, string> = {
   "knowledge.entry_created": "started a knowledge entry",
@@ -254,6 +264,8 @@ export async function describeEvents(ctx: QueryCtx & Partial<Pick<MemberAccess, 
           correction_withdrawn: `withdrew a time correction request for ${label}`,
           corrected_by_office: `corrected the time record for ${label}`,
         }[what] ?? null;
+    } else if (event.type.startsWith("mcp.")) {
+      text = ASSISTANT_WORDS[event.type] ?? null;
     } else if (subject.table === "knowledgeEntries" || subject.table === "knowledgeSources" || subject.table === "knowledgeReviews" || subject.table === "knowledgeCollections") {
       // Titles stay out of the shared feed: an entry may be readable by Managers or the Owner only.
       text = KNOWLEDGE_WORDS[event.type] ?? null;

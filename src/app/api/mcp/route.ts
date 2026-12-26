@@ -32,7 +32,7 @@ function backend(): Backend | null {
     serviceCapacity: (token, days) => client.mutation(api.mcpAccess.serviceCapacity, { token, audience, days, secret }),
     draftObjective: async (token, input) => {
       const r = await client.mutation(api.mcpAccess.draftObjective, { token, audience, request: input.request as never, requestKey: input.requestKey, secret });
-      return r.ok ? { ok: true as const, objectiveId: String(r.objectiveId), reviewPath: r.reviewPath, started: false as const, duplicate: r.duplicate } : { ok: false as const, status: r.status, why: r.why };
+      return r.ok ? { ok: true as const, objectiveId: String(r.objectiveId), reviewPath: r.reviewPath, started: false as const, duplicate: r.duplicate } : r;
     },
   };
 }
@@ -41,7 +41,7 @@ async function serve(request: Request): Promise<Response> {
   if (process.env.MCP_SERVER?.trim().toLowerCase() !== "on") return new Response("Not found.", { status: 404 });
   const b = backend();
   if (!b) return new Response("Not configured.", { status: 503 });
-  return handle(request, b, resource());
+  return handle(request, b);
 }
 
 export const POST = serve;
