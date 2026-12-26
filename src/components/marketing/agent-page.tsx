@@ -1,12 +1,15 @@
 import Image from "next/image";
 import Link from "next/link";
 
-import { AgentScene, Mock } from "@/components/agents/scene";
+import { AgentScene } from "@/components/agents/scene";
 import { AgentJourney, AgentLoop, EightSignatures } from "@/components/art/marketing";
 import { ArrowRight, CheckCircle2, Hand, Sparkles } from "@/components/icons";
+import { AgentPreview, BigScreens } from "@/components/marketing/agent-preview";
 import { BookCallLine, EarlyAccessLink } from "@/components/marketing/chrome";
+import { Disclosure } from "@/components/marketing/disclosure";
 import { RelatedCard } from "@/components/resources/related-card";
 import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath, type AgentPage, type AgentPageId } from "@/lib/marketing/agent-pages";
+import { PREVIEW_EXAMPLE, PREVIEWS } from "@/lib/marketing/agent-previews";
 import { availabilityOf, DEPARTMENT_VIEWS } from "@/lib/marketing/catalog";
 import { AGENT_CARDS, BOOK_CALL_PATH, FOOTER, PRIMARY_CTA } from "@/lib/marketing/content";
 import { marketingDisplayTitle, marketingHeroTitle, marketingLead, marketingPageGutter, marketingSectionTitle } from "@/lib/marketing/ui";
@@ -38,6 +41,65 @@ export function StatusPill({ id }: { id: AgentPageId }) {
 
 export function Portrait({ id, size }: { id: AgentPageId; size: number }) {
   return <Image src={`/agents/${id}.webp`} alt="" width={size * 2} height={size * 2} style={{ width: size, height: size }} className="shrink-0 rounded-full object-cover ring-1 ring-border" />;
+}
+
+const previewTitle = "mx-auto max-w-[20ch] text-center font-heading text-[2.1rem] leading-[1.05] font-semibold tracking-[-0.045em] text-balance text-strong sm:text-[3.4rem]";
+
+/** A working agent: its work to try, then a real screen for each thing it handles, with the full words one press away. */
+function Previews({ agent }: { agent: AgentPage }) {
+  const preview = PREVIEWS[agent.id];
+  return (
+    <div className="home-page">
+      <section id="watch" className={cn(marketingPageGutter, "scroll-mt-24 pb-16 sm:pb-24")}>
+        <div className={shell}>
+          <h2 className={previewTitle}>{preview.title}</h2>
+          <p className="mx-auto mt-3 mb-7 text-center text-[17px] text-[#4d4862] sm:mb-10 sm:text-xl">{preview.sub}</p>
+          <AgentPreview agent={agent.id} name={agent.name} />
+          <p className="mx-auto mt-4 max-w-3xl text-center text-[15px] text-[#4d4862]">
+            {PREVIEW_EXAMPLE} {"note" in preview ? preview.note : null}
+          </p>
+        </div>
+      </section>
+      <section className={cn(marketingPageGutter, "pb-16 sm:pb-24")}>
+        <div className={shell}>
+          <h2 className={cn(previewTitle, "mb-7 sm:mb-10")}>Everything {agent.name} takes on.</h2>
+          <BigScreens agent={agent.id} />
+          <Disclosure summary="What each one covers, in full" className="mt-8">
+            <dl className="grid gap-x-10 gap-y-5 sm:grid-cols-2">
+              {agent.capabilities.map((capability) => (
+                <div key={capability.title}>
+                  <dt className="text-base font-semibold text-strong">{capability.title}</dt>
+                  <dd className="mt-1 text-base leading-relaxed text-[#4d4862]">{capability.detail}</dd>
+                </div>
+              ))}
+            </dl>
+          </Disclosure>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** An agent that isn't released: what it will do, in plain cards. */
+function Planned({ agent }: { agent: AgentPage }) {
+  return (
+    <section id="watch" className={cn(marketingPageGutter, "scroll-mt-24 pb-16 sm:pb-24")}>
+      <div className={shell}>
+        <h2 className={marketingSectionTitle}>What {agent.name} will do</h2>
+        <div className="mt-8">
+          <AgentScene agent={agent} footer="It will work within the limits you set, like every Selestial agent." />
+        </div>
+        <ul className="mt-6 grid gap-4 sm:grid-cols-2">
+          {agent.capabilities.map((capability) => (
+            <li key={capability.title} className="glass-card rounded-2xl p-5">
+              <p className="font-heading text-base tracking-tight text-strong">{capability.title}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{capability.detail}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
 }
 
 /** One agent's public page: what it does, watching it work, what it handles, what stays with you, and who it works with. */
@@ -87,35 +149,7 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
         </div>
       </section>
 
-      <section id="watch" className={cn(marketingPageGutter, "scroll-mt-24 pb-16 sm:pb-24")}>
-        <div className={shell}>
-          <p className={cn(sectionLabel, "mb-3")}>Watch it work</p>
-          <h2 className={marketingSectionTitle}>{live ? `${agent.name}, start to finish` : `How ${agent.name} will work`}</h2>
-          <div className="mt-8">
-            <AgentScene agent={agent} footer={live ? "It works within the limits you set, and brings back anything that needs your judgment." : "It will work within the limits you set, like every Selestial agent."} />
-          </div>
-        </div>
-      </section>
-
-      <section className={cn(marketingPageGutter, "border-t border-border py-16 sm:py-24")}>
-        <div className={shell}>
-          <p className={cn(sectionLabel, "mb-3")}>{live ? "What it handles" : "What it will handle"}</p>
-          <h2 className={marketingSectionTitle}>{live ? `${agent.name}, day to day` : `What ${agent.name} will do`}</h2>
-          <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {agent.capabilities.map((capability) => (
-              <li key={capability.title} className="grid content-start gap-3 glass-card rounded-2xl p-3">
-                <div aria-hidden className="h-32 overflow-hidden rounded-xl border border-border bg-background p-3">
-                  <Mock kind={capability.mock} />
-                </div>
-                <div className="grid gap-1 px-1 pb-1">
-                  <p className="font-heading text-base tracking-tight text-strong">{capability.title}</p>
-                  <p className="text-sm leading-relaxed text-muted-foreground">{capability.detail}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+      {live ? <Previews agent={agent} /> : <Planned agent={agent} />}
 
       <section className={cn(marketingPageGutter, "border-t border-border py-16 sm:py-24")}>
         <div className={cn(shell, "grid gap-6 lg:grid-cols-2")}>

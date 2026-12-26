@@ -32,6 +32,9 @@ const SCREENS = [
   ["palette-typed", "/app", "home", "dock=1&act=palette-typed"],
   ["palette-free", "/app", "home", "dock=1&act=palette-free"],
   ["approvals", "/app/approvals", "approvals"],
+  // Every kind of thing an agent can put on the desk, and an empty desk.
+  ["approvals-desk", "/app/approvals", "approvals", "state=desk"],
+  ["approvals-clear", "/app/approvals", "approvals", "state=clear"],
   ["schedule-board", "/app/departments/operations", "schedule-board"],
   ["integrations", "/app/settings/integrations", "integrations"],
   ["chat", "/app/chat", "chat"],
