@@ -1087,6 +1087,8 @@ export const purchase = companyQuery({
     if (intent.stage === "card_needed") return { ...base, state: "card" as const, words: intent.problem ?? "Add a card to continue. Nothing has been charged.", url: intent.url ?? null };
     if (intent.stage === "payment_needed") return { ...base, state: "payment" as const, words: "Your payment needs one more step. Nothing changes until billing confirms it.", url: intent.hosted && !pageOffered(intent, Date.now()) ? null : (intent.url ?? null) };
     // A page that was used, with no paid invoice read back yet, is not "received".
+    // A free trial with nothing due today: no payment to speak of (lib/billing/hosted.ts trialStartsHere).
+    if (intent.hosted?.startsHere && intent.reconcile === undefined && !intent.unconfirmed && (intent.stage === "done" || (intent.stage === "submitting" && !(intent.attempts ?? 0)))) return { ...base, state: "checking" as const, words: `Starting your ${plan} trial. Nothing is due today.` };
     if (intent.stage === "done" && intent.hosted && intent.paidAt === undefined) return { ...base, state: "checking" as const, words: intent.reconcile !== undefined ? "Our team is checking this payment by hand. Please don't pay again." : "Checking your payment. You won't be charged twice." };
     // "Payment received" only on evidence: billing accepted the charge, or its record already shows the plan.
     if (intent.stage === "done") return { ...base, state: "confirming" as const, words: intent.preview && intent.preview.dueNowCents > 0 ? "Payment received. We're confirming your access." : "Billing accepted your plan. We're confirming your access." };

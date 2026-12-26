@@ -195,3 +195,21 @@ export const SECURITY_2026_12_26: DocumentText = {
         },
   ),
 };
+
+const NO_STAFF_ACCESS = `${FACTS.product} staff have no access to a company's records through being staff.`;
+
+/** Second version of December 26, 2026: says how Selestial staff can open a company's workspace. Every other word is the first's. */
+export const SECURITY_2026_12_26_B: DocumentText = {
+  ...SECURITY_2026_12_26,
+  versionId: "security-2026-12-26b",
+  sections: SECURITY_2026_12_26.sections.map((section) => ({
+    ...section,
+    blocks: section.blocks.map((block) =>
+      "p" in block && block.p === NO_STAFF_ACCESS
+        ? {
+            p: `${FACTS.product} staff can open a company's workspace only through a support session. It needs a second sign-in check and a written reason, ends after an hour unless the check is passed again to extend it, and is recorded.`,
+          }
+        : block,
+    ),
+  })),
+};

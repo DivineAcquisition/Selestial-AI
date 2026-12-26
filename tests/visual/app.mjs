@@ -108,8 +108,8 @@ const SCREENS = [
   ["plan-topup", "/app/settings/billing", "plan-topup"],
   // Buy AI credits, in place from Usage, at each point a purchase can be in.
   ...["plan-moves", "plan-moves-blocked", "plan-move-scheduled", "plan-move-early"].map((name) => [name, "/app/settings/billing", name, "tab=plan"]),
-  ...["hosted-review", "hosted-review-no-card", "hosted-card-needed", "hosted-checking-card", "hosted-page-open", "hosted-funds-review"].map((name) => [name, "/app/settings/billing", name, "tab=plan"]),
-  ...["hosted-back-open", "hosted-back-paid", "hosted-back-support", "hosted-back-done", "hosted-back-trial", "hosted-back-closed", "hosted-back-declined"].map((name) => [name, "/app/settings/billing", name, "billing=returned&purchase=intent0upgrade"]),
+  ...["hosted-review", "hosted-review-no-card", "hosted-review-trial", "hosted-card-needed", "hosted-checking-card", "hosted-page-open", "hosted-funds-review"].map((name) => [name, "/app/settings/billing", name, "tab=plan"]),
+  ...["hosted-back-open", "hosted-back-paid", "hosted-back-support", "hosted-back-done", "hosted-back-trial", "hosted-back-trial-starting", "hosted-back-closed", "hosted-back-declined"].map((name) => [name, "/app/settings/billing", name, "billing=returned&purchase=intent0upgrade"]),
   ...["hosted-credits", "hosted-credits-open"].map((name) => [name, "/app/settings/billing", name, "tab=usage"]),
   ["checkout-ready", "/app/settings/billing", "checkout-ready", "tab=usage"],
   ["checkout-preparing", "/app/settings/billing", "checkout-preparing", "tab=usage"],
