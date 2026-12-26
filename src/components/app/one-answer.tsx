@@ -55,7 +55,7 @@ export function Door({ icon: Icon, title, detail, href, onPress, flag, aside, ex
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-base leading-tight font-semibold tracking-[-0.015em] text-strong">{title}</span>
-        <span className="mt-0.5 block text-sm leading-snug text-muted-foreground">{detail}</span>
+        <span className="mt-0.5 line-clamp-2 text-sm leading-snug text-muted-foreground">{detail}</span>
         {flag ? <span className="mt-1.5 inline-block rounded-full bg-warning/15 px-2 py-0.5 text-xs font-semibold text-warning-foreground sm:hidden">{flag}</span> : null}
       </span>
       {flag ? <span className="hidden shrink-0 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-semibold text-warning-foreground sm:block">{flag}</span> : null}
