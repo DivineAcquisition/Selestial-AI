@@ -58,7 +58,10 @@ async function open(path = "/", options = {}) {
   check("no JS: the hero says what gets done and who decides", text.includes("follows up on quotes and texts available cleaners") && text.includes("decide what needs your approval"));
   check("no JS: the hero tells the evening in order, ending covered", text.indexOf("So sorry") > -1 && text.indexOf("So sorry") < text.indexOf("Priya accepted") && text.indexOf("Priya accepted") < text.indexOf("Thursday’s 9 AM clean is covered."));
   check("no JS: the walkthrough opens on the call-out", text.includes("Jo can’t make Thursday’s 9 AM clean"));
-  check("no JS: the owner decision waits for the visitor", text.includes("Pick a reply to see what Sales would send.") && !text.includes("we can take 10% off"));
+  const control = (await page.locator("#control").textContent()) ?? "";
+  check("no JS: the owner decision waits for the visitor", control.includes("Pick a reply to see what Sales would send.") && !control.includes("we can take 10% off"));
+  check("no JS: the slider rests on Ask me first, and what never moves is said", (await page.locator("[data-rules-dial]").getAttribute("data-rules-dial")) === "propose" && text.includes("Waiting for you") && text.includes("always comes to you"));
+  check("no JS: the street's three stops are on the page", ["Maya sees her price and books.", "Priya gets the offer.", "Priya works through your list."].every((words) => text.includes(words)));
   check("no JS: the closing question is there", text.includes("What’s the first thing you’d hand off?"));
 
   // One FAQ source: the questions in the structured data are the visible ones, in the same order.
@@ -155,6 +158,7 @@ async function open(path = "/", options = {}) {
 {
   const { context, page } = await open("/");
   const control = page.locator("#control");
+  await control.locator("details").evaluate((node) => (node.open = true));
   const offer = control.locator('[data-decision="offer"]');
   const keep = control.locator('[data-decision="keep"]');
   await page.waitForTimeout(3000);
@@ -166,6 +170,62 @@ async function open(path = "/", options = {}) {
   await keep.click();
   const kept = await control.innerText();
   check("Keep my price previews a different reply", kept.includes("stay at our standard price") && !kept.includes("we can take 10% off"));
+  await context.close();
+}
+
+/* ---------- How much should it do without you: one slider, four answers ---------- */
+{
+  const { context, page } = await open("/");
+  const dial = page.locator("[data-rules-dial]");
+  const slider = dial.getByRole("slider");
+  const shown = () => dial.locator('[data-level]:not([aria-hidden="true"])').innerText();
+  check("the slider starts on Ask me first, with the reply waiting", (await slider.getAttribute("aria-valuetext")).startsWith("Ask me first") && (await shown()).includes("Waiting for you"));
+  const height = (await dial.boundingBox()).height;
+  await slider.focus();
+  await page.keyboard.press("ArrowRight");
+  check("the arrow keys move it: Act and notify me sends, and tells you", (await shown()).includes("Sent to Maria") && (await shown()).includes("You get an email"));
+  await dial.getByText("Off", { exact: true }).click();
+  check("a press on a name moves it: Off sends nothing", (await shown()).includes("You write back.") && !(await shown()).includes("Hi Maria"));
+  // A drag, by the knob, to the last stop.
+  const box = await slider.boundingBox();
+  await page.mouse.move(box.x + box.height / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - box.height / 2, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  check("a drag moves it: Act automatically is on the record", (await dial.getAttribute("data-rules-dial")) === "execute" && (await shown()).includes("Activity"));
+  check("the panel keeps its height while the slider moves", Math.abs((await dial.boundingBox()).height - height) < 2);
+  await context.close();
+}
+
+/* ---------- See it with your name on it: typed into the phones, and kept nowhere ---------- */
+for (const [width, height, label] of [[1440, 900, "laptop"], [390, 844, "phone"]]) {
+  const { context, page } = await open("/", { viewport: { width, height } });
+  const street = page.locator("[data-seen-street]");
+  const requests = [];
+  page.on("request", (request) => requests.push(`${request.url()} ${request.postData() ?? ""}`));
+  await street.getByLabel("Your company’s name").fill("Rosie’s Zebra Cleaning");
+  await street.locator("label", { hasText: "Rose" }).click();
+  const screens = await street.locator("[inert]").allTextContents();
+  check(`${label}: the name is on all three phones and the van`, screens.length === 3 && screens.every((words) => words.includes("Rosie’s Zebra Cleaning")) && (await street.locator("svg text").textContent()) === "Rosie’s");
+  const colored = await street.locator('[data-stop="booking"] .bk').evaluate((node) => getComputedStyle(node).getPropertyValue("--bk-brand").trim());
+  check(`${label}: the booking form takes the color`, colored === "#d6336c", colored);
+  const priced = await street.locator('[data-stop="booking"] [inert]').evaluate((root) => {
+    const price = [...root.querySelectorAll("span")].find((node) => node.textContent === "$185")?.getBoundingClientRect();
+    const frame = root.getBoundingClientRect();
+    return Boolean(price && price.top > frame.top && price.bottom < frame.bottom - 80);
+  });
+  check(`${label}: her price is in view`, priced);
+  const seenStops = await street.locator("[data-stop]").evaluateAll((nodes) => nodes.filter((node) => node.getClientRects().length > 0).map((node) => node.dataset.stop));
+  check(`${label}: ${width > 1000 ? "three phones" : "one phone at a time"}`, seenStops.join() === (width > 1000 ? "booking,offer,checklist" : "booking"), seenStops.join());
+  if (width < 1000) {
+    await street.getByRole("button", { name: "Thursday" }).click();
+    check("phone: Thursday shows the checklist", await street.locator('[data-stop="checklist"]').isVisible() && !(await street.locator('[data-stop="booking"]').isVisible()));
+  }
+  await page.waitForTimeout(1500);
+  const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, location.href]));
+  check(`${label}: the name is neither sent nor stored`, !requests.some((line) => /zebra/i.test(decodeURIComponent(line.replace(/%(?![0-9a-f]{2})/gi, "")))) && !/zebra/i.test(kept));
+  await street.getByLabel("Your company’s name").fill("");
+  check(`${label}: cleared, the example company is back`, (await street.locator("[inert]").first().textContent()).includes("Alpha Cleaning"));
   await context.close();
 }
 
@@ -205,6 +265,7 @@ async function open(path = "/", options = {}) {
     day: "Priya’s Thursday, from offer to report.",
     hiring: "From application to first job.",
   };
+  await seen.locator("details").evaluate((node) => (node.open = true));
   check("customers and cleaners: the cover offer is shown first", (await seen.locator('[data-seen="cover"]').getAttribute("aria-selected")) === "true");
   for (const [id, title] of Object.entries(titles)) {
     await seen.locator(`[data-seen="${id}"]`).click();
@@ -264,6 +325,7 @@ async function open(path = "/", options = {}) {
 {
   const { context, page } = await open("/", { viewport: { width: 390, height: 844 } });
   const seen = page.locator("#what-they-see");
+  await seen.locator("details").evaluate((node) => (node.open = true));
   const visible = async () => seen.locator('[role="tabpanel"] figure').evaluateAll((nodes) => nodes.filter((node) => node.getClientRects().length > 0).map((node) => node.querySelector("figcaption")?.textContent ?? ""));
   const first = await visible();
   check("phone: one screen at a time", first.length === 1 && first[0].includes("The text"), JSON.stringify(first));

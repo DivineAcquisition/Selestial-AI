@@ -27,7 +27,7 @@ import { BookCallLine, EarlyAccessLink } from "@/components/marketing/chrome";
 import { ControlWays, PermissionExamples } from "@/components/marketing/control";
 import { Disclosure, HashReveal } from "@/components/marketing/disclosure";
 import { EveningSky } from "@/components/marketing/evening-sky";
-import { ArrivalArt, PhoneArt } from "@/components/marketing/town-art";
+import { PhoneArt } from "@/components/marketing/town-art";
 import { HeroJob, Stars } from "@/components/marketing/home-screen";
 import { RunTrace } from "@/components/app/run-trace";
 import { Questions, SetupSection } from "@/components/marketing/sections";
@@ -53,21 +53,25 @@ const OwnerDecision = dynamic(() => import("@/components/marketing/owner-decisio
 const AutonomyDial = dynamic(() => import("@/components/marketing/autonomy-dial").then((mod) => mod.AutonomyDial));
 const CoordinationMap = dynamic(() => import("@/components/marketing/coordination-map").then((mod) => mod.CoordinationMap));
 const PlatformExplorer = dynamic(() => import("@/components/marketing/platform-explorer").then((mod) => mod.PlatformExplorer));
+const SeenStreet = dynamic(() => import("@/components/marketing/seen-street").then((mod) => mod.SeenStreet));
+const RulesDial = dynamic(() => import("@/components/marketing/rules-dial").then((mod) => mod.RulesDial));
 const TheirScreens = dynamic(() => import("@/components/marketing/their-screens").then((mod) => mod.TheirScreens));
 const IntegrationExplorer = dynamic(() => import("@/components/marketing/integration-explorer").then((mod) => mod.IntegrationExplorer));
 
+const TILE: Record<(typeof CONTROL.tiles)[number]["id"], string> = { start: "bg-[#e4f8ec] text-[#0b3a2b]", each: "bg-[#ffefc4] text-[#3a2300]", never: "bg-[#ffe1db] text-[#4a1710]" };
+
 /** A chapter: its title and lead on the shared grid, then its content. */
-function Chapter({ id, title, lead, children, className, aside }: { id?: string; title: string; lead?: ReactNode; children: ReactNode; className?: string; aside?: ReactNode }) {
+function Chapter({ id, title, lead, children, className, aside, center = false }: { id?: string; title: string; lead?: ReactNode; children: ReactNode; className?: string; aside?: ReactNode; center?: boolean }) {
   const headingId = id ? `${id}-title` : undefined;
   return (
     <section id={id} aria-labelledby={headingId} className={cn(homeGutter, homeChapter, className)}>
       <div className={homeShell}>
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h2 id={headingId} className={homeTitle}>
+        <div className={cn("flex flex-col gap-4", !center && "lg:flex-row lg:items-end lg:justify-between")}>
+          <div className={cn(center && "text-center")}>
+            <h2 id={headingId} className={cn(homeTitle, center && "mx-auto")}>
               {title}
             </h2>
-            {lead ? <div className={cn(homeLead, "mt-4")}>{lead}</div> : null}
+            {lead ? <div className={cn(homeLead, "mt-4", center && "mx-auto")}>{lead}</div> : null}
           </div>
           {aside}
         </div>
@@ -221,33 +225,35 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
       </Chapter>
 
       {/* 2b. What do my customers and cleaners see? The same work, on their phones. */}
-      <Chapter id={SEEN.id} title={SEEN.headline} lead={<p>{SEEN.lead}</p>} aside={<ArrivalArt className="mx-auto mt-2 w-full max-w-[330px] shrink-0 lg:mx-0 lg:w-[410px] lg:max-w-none" />}>
-        <TheirScreens />
+      <Chapter center id={SEEN.id} title={SEEN.headline} lead={<p>{SEEN.lead}</p>}>
+        <SeenStreet />
+        <Disclosure summary={SEEN.more} hint={SEEN.moreHint} className="mt-10">
+          <TheirScreens />
+        </Disclosure>
       </Chapter>
 
       {/* 3. What still needs me? */}
       <section id={CONTROL.id} aria-labelledby="control-title" className={cn(homeGutter, homeChapter)}>
         <LegacyAnchor id="philosophy" />
-        <div className={cn(homeShell, "grid gap-10 lg:grid-cols-12 lg:gap-12")}>
-          <div className="lg:col-span-5">
-            <h2 id="control-title" className={homeTitle}>
-              {CONTROL.headline}
-            </h2>
-            <dl className="mt-8 grid gap-5">
-              {CONTROL.separate.map((item) => (
-                <div key={item.title} className="border-l-2 border-[#6838ef]/40 pl-4">
-                  <dt className="text-[15px] font-semibold text-strong">{item.title}</dt>
-                  <dd className="mt-1 text-[15px] leading-relaxed text-[#4d4862]">{item.body}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-          <div className="lg:col-span-7">
-            <OwnerDecision />
-          </div>
+        <div className={homeShell}>
+          <h2 id="control-title" className={cn(homeTitle, "mx-auto text-center")}>
+            {CONTROL.headline}
+          </h2>
+          <p className={cn(homeLead, "mx-auto mt-3 text-center")}>{CONTROL.sub}</p>
+          <RulesDial className="mt-8 sm:mt-12" />
+          <ul className="mt-3 grid gap-3 sm:mt-5 sm:gap-5 md:grid-cols-3">
+            {CONTROL.tiles.map((tile) => (
+              <li key={tile.id} className={cn("rounded-3xl p-5 sm:p-7", TILE[tile.id])}>
+                <h3 className="font-heading text-[1.4rem] leading-tight font-semibold tracking-[-0.03em] sm:text-[1.7rem]">{tile.title}</h3>
+                <p className="mt-1.5 text-base leading-snug sm:text-lg">{tile.body}</p>
+              </li>
+            ))}
+          </ul>
         </div>
-        <div className={cn(homeShell, "mt-12")}>
-          <Disclosure summary={CONTROL.details} hint={CONTROL.lead}>
+        <div className={cn(homeShell, "mt-10")}>
+          <Disclosure summary={CONTROL.details} hint={CONTROL.detailsHint}>
+            <p className="mb-6 max-w-3xl text-base leading-relaxed text-[#4d4862]">{CONTROL.lead}</p>
+            <OwnerDecision className="mx-auto mb-6 max-w-3xl" />
             <PermissionExamples />
             <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1.1fr_0.9fr]">
               <AutonomyDial />

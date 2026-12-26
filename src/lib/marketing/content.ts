@@ -288,14 +288,36 @@ const actionLabel = (key: string) => {
 export const CONTROL = {
   id: HOME_SECTIONS.control,
   eyebrow: "You stay in control",
-  headline: "You set the rules. Selestial knows when to ask.",
-  lead: "Every action an agent can take has its own setting. New companies start with anything a customer, cleaner or applicant would see set to Ask me first, and you loosen it only where you’re comfortable.",
-  /** Two separate settings, in the words the permission catalog backs (convex/lib/permissionCatalog.ts). */
-  separate: [
-    { title: "Replies", body: "Messages to customers start on Ask me first, so you approve each one. Let routine replies and follow-ups go out on their own when you’re ready." },
-    { title: "Discounts", body: "A discount above your limit always comes to you, whatever your reply setting. No agent can be allowed to grant one." },
+  headline: "How much should it do without you?",
+  sub: "Slide it. Change your mind any time.",
+  lead: "Every action an agent can take has its own setting. Almost everything a customer, cleaner or applicant would see starts on Ask me first, and you loosen it only where you’re comfortable. Client Care starts out allowed to answer clients from their own records, confirm a request or complaint arrived, and send a payment link.",
+  /**
+   * One customer's text, answered four ways: what Sales does with "Reply, collect details and send a quote" at each level.
+   * The levels are LEVEL_WORDS; the price is the Standard clean template's own (convex/lib/services/templates.ts).
+   */
+  slider: {
+    action: "sales.reply_and_quote",
+    agent: "sales" as AgentId,
+    label: "What Sales may do when a customer asks",
+    start: "propose" as LevelId,
+    customer: { name: "Maria", initials: "MR" },
+    ask: "Do you do inside the fridge?",
+    reply: "Hi Maria! Yes, we do inside the fridge. It’s $35 extra. Shall I add it?",
+    stops: {
+      off: { short: "It never does this.", state: "Yours to answer", note: "Maria’s text waits in your Inbox. You write back." },
+      propose: { short: "It writes. You send.", state: "Waiting for you", note: null },
+      execute_and_report: { short: "It sends, then tells you.", state: "Sent to Maria", note: "You get an email: Sales answered Maria." },
+      execute: { short: "It sends. Look any time.", state: "Sent to Maria", note: "It’s in Activity, with the time and the reason." },
+    } satisfies Record<LevelId, { short: string; state: string; note: string | null }>,
+    buttons: ["Send it", "Change it"],
+  },
+  tiles: [
+    { id: "start", title: "Start slow.", body: "Sales replies, quotes, cleaner offers and job offers all start on Ask me first." },
+    { id: "each", title: "One job at a time.", body: "Let follow-ups go out. Keep quotes for yourself. You choose each one." },
+    { id: "never", title: "Some things never move.", body: "Hiring someone, or a discount past your limit, always comes to you." },
   ],
   details: "See every setting and what never leaves your hands",
+  detailsHint: "Every action an agent can take has its own setting.",
   examples: [
     { key: "sales.follow_up", agent: "sales", situation: "A quote has gone unanswered for two days", result: "proceeds", resultLabel: "Proceeds", why: "Allowed to act automatically once you choose that." },
     { key: "sales.discount_out_of_band", agent: "sales", situation: "A customer wants 20% off; your limit is 10%", result: "waits", resultLabel: "Waits for you", why: "A discount above your limit can never go above Ask me first." },
@@ -581,7 +603,7 @@ export const FAQ = {
   headline: "Questions owners ask",
   items: [
     { q: "What if nobody accepts the job?", a: "Dispatch offers the visit to available cleaners in the order you set. If nobody accepts in time, the visit comes to you with who was asked and what they said. Cleaners still decide, so coverage isn’t guaranteed." },
-    { q: "Can I review replies first?", a: "Yes, and that’s where every new company starts. Anything a customer, cleaner or applicant would see is set to Ask me first. You can let routine replies and follow-ups go out on their own, one action at a time, and every message is recorded." },
+    { q: "Can I review replies first?", a: "Yes. Sales replies and quotes start on Ask me first, and so does almost everything else a customer, cleaner or applicant would see. Client Care starts out allowed to answer clients from their own records, confirm a request or complaint arrived, and send a payment link; you can change that. You can let routine replies and follow-ups go out on their own, one action at a time, and every message is recorded." },
     { q: "What if every home has a different price?", a: "Sales quotes from the services and rates you publish, such as a base price plus bedrooms and bathrooms. It doesn’t invent prices. When a home needs a custom or commercial price, it asks you first." },
     { q: "Can I keep my current tools?", a: "Yes. HighLevel can stay your inbox, with agents replying inside it. Gmail, Google Calendar, Quo, Square and Stripe connect directly, and you can import clients from a spreadsheet or your current software’s export without changing anything there." },
     { q: "Where do I start if I still clean houses myself?", a: "Start with quotes. Add your services and prices, connect your inbox, and review the replies Sales prepares between jobs. Loosen the settings once you trust them." },
