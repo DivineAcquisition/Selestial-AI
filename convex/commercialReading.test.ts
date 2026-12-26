@@ -12,6 +12,7 @@ import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { setTranscriberForTests } from "./lib/ai/elevenlabs";
+import { CREDIT_SOURCES, netPerCreditCentiCents, rateCostUsd, taskCost } from "./lib/billing/creditEconomics";
 import { rateCard } from "./lib/billing/rateCards";
 import { setWalkthroughReaderForTests, type ReaderInput } from "./lib/commercial/reader";
 import { blankSpec } from "./lib/services/spec";
@@ -139,10 +140,20 @@ describe("AI help with a walkthrough", () => {
     expect(await refusal(other.as.query(api.commercialReading.view, { companyId: other.companyId, assessmentId: s.assessmentId }))).toBeTruthy();
   });
 
+  it("keeps at least a 65% margin on a reading however the credits were bought, card fees included", () => {
+    const credits = rateCard("2026-12y")!.rates.walkthrough_reading!;
+    // The larger of the average and the 75th percentile, as the platform sets every rate (creditEconomics.ts). Simulated.
+    const cost = rateCostUsd(taskCost("walkthrough_reading", "legacy"))!;
+    const margin = (at: number) => Math.min(...CREDIT_SOURCES.map((source) => ((netPerCreditCentiCents(source) / 10_000) * at - cost) / ((source.revenueCents / 100 / source.credits) * at)));
+    expect(margin(credits)).toBeGreaterThanOrEqual(0.65);
+    // And no more than it takes: one credit less would fall short.
+    expect(margin(credits - 1)).toBeLessThan(0.65);
+  });
+
   it("prices the reading only on the card the Owner approved, and changes nothing else on it", () => {
-    const { walkthrough_reading: now, ...rest } = rateCard("2026-12x")!.rates;
+    const { walkthrough_reading: now, ...rest } = rateCard("2026-12y")!.rates;
     const { walkthrough_reading: before, ...was } = rateCard("2026-12p")!.rates;
-    expect([now, before]).toEqual([1, null]);
+    expect([now, before]).toEqual([8, null]);
     expect(rest).toEqual(was);
   });
 });

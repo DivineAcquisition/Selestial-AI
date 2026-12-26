@@ -269,7 +269,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
       inbox_reply_assist: null,
       agent_run: null,
-      /** Not on this card: approved on 2026-12x. */
+      /** Not on this card: approved on 2026-12y. */
       walkthrough_reading: null,
     },
     specs: {
@@ -319,7 +319,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
       inbox_reply_assist: null,
       agent_run: null,
-      /** Not on this card: approved on 2026-12x. */
+      /** Not on this card: approved on 2026-12y. */
       walkthrough_reading: null,
     },
     specs: {
@@ -369,7 +369,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
       inbox_reply_assist: null,
       agent_run: null,
-      /** Not on this card: approved on 2026-12x. */
+      /** Not on this card: approved on 2026-12y. */
       walkthrough_reading: null,
     },
     specs: {
@@ -418,7 +418,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
       inbox_reply_assist: null,
       agent_run: null,
-      /** Not on this card: approved on 2026-12x. */
+      /** Not on this card: approved on 2026-12y. */
       walkthrough_reading: null,
     },
     specs: {
@@ -467,7 +467,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
       inbox_reply_assist: null,
       agent_run: null,
-      /** Not on this card: approved on 2026-12x. */
+      /** Not on this card: approved on 2026-12y. */
       walkthrough_reading: null,
     },
     specs: {
@@ -512,7 +512,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
       inbox_reply_assist: null,
       agent_run: null,
-      /** Not on this card: approved on 2026-12x. */
+      /** Not on this card: approved on 2026-12y. */
       walkthrough_reading: null,
       /** Company Knowledge is priced on 2026-12k, which includes this card's rates. */
       knowledge_document_draft: null,
@@ -562,7 +562,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
       inbox_reply_assist: null,
       agent_run: null,
-      /** Not on this card: approved on 2026-12x. */
+      /** Not on this card: approved on 2026-12y. */
       walkthrough_reading: null,
       /** One document drafted into entries for review. Reading text formats, typing and re-syncing unchanged files are free. */
       knowledge_document_draft: 1,
@@ -621,7 +621,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       inbox_reply_assist: null,
       /** One agent run that finished its work on its own, as on 2026-12r. */
       agent_run: 1,
-      /** Not on this card: approved on 2026-12x. */
+      /** Not on this card: approved on 2026-12y. */
       walkthrough_reading: null,
       /** One document drafted into entries for review. Reading text formats, typing and re-syncing unchanged files are free. */
       knowledge_document_draft: 1,
@@ -675,7 +675,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       inbox_reply_assist: null,
       /** One agent run that finished its work on its own (agent runtime). Failed, stopped and refused runs are not charged. */
       agent_run: 1,
-      /** Not on this card: approved on 2026-12x. */
+      /** Not on this card: approved on 2026-12y. */
       walkthrough_reading: null,
       /** One document drafted into entries for review. Reading text formats, typing and re-syncing unchanged files are free. */
       knowledge_document_draft: 1,
@@ -730,7 +730,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       inbox_reply_assist: null,
       /** One agent run that finished its work on its own (agent runtime). Failed, stopped and refused runs are not charged. */
       agent_run: 1,
-      /** Not on this card: approved on 2026-12x. */
+      /** Not on this card: approved on 2026-12y. */
       walkthrough_reading: null,
       /** One document drafted into entries for review. Reading text formats, typing and re-syncing unchanged files are free. */
       knowledge_document_draft: 1,
@@ -749,9 +749,9 @@ export const RATE_CARDS: readonly RateCard[] = [
     startingAt: { video_generation: true },
   },
   {
-    version: "2026-12x",
+    version: "2026-12y",
     fixture: false,
-    note: "The 2026-12p rates unchanged, plus a commercial walkthrough read by AI (walkthrough_reading) at 1 credit, approved by the owner on December 26, 2026 (docs/commercial/01-walkthrough-reading.md). Put in force by setting BILLING_RATE_CARD to 2026-12x; 2026-12p takes it off again.",
+    note: "The 2026-12p rates unchanged, plus a commercial walkthrough read by AI (walkthrough_reading) at 8 credits: the least that keeps a 65% margin on the cheapest credits sold (early Operate), as the owner asked on December 26, 2026 (docs/commercial/01-walkthrough-reading.md). Put in force by setting BILLING_RATE_CARD to 2026-12y; 2026-12p takes it off again.",
     rates: {
       chat_response_standard: 1,
       chat_response_advanced: 5,
@@ -789,8 +789,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       inbox_reply_assist: null,
       /** One agent run that finished its work on its own, as on 2026-12r. */
       agent_run: 1,
-      /** One walkthrough's notes and photos read together. Failed and repeated readings are not charged. */
-      walkthrough_reading: 1,
+      /** One walkthrough's notes and photos read together. Failed and repeated readings are not charged. The margin is held by convex/commercialReading.test.ts. */
+      walkthrough_reading: 8,
       /** One document drafted into entries for review. Reading text formats, typing and re-syncing unchanged files are free. */
       knowledge_document_draft: 1,
       /** Each started block of 10 PDF pages, or one image, read by AI. */
