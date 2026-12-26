@@ -6,6 +6,7 @@ import { agentWash } from "@/components/app/agent-panel";
 import { RotateCcw } from "@/components/icons";
 import { CopyButton, PrintButton, quietTool, solidTool, toolButton } from "@/components/resources/actions";
 import { FLOORS, PriceHouse } from "@/components/resources/art";
+import { trackResourceUsed } from "@/lib/resources/analytics";
 import { dollars, EXAMPLE, FIELD, priceFor, priceText, shortDollars, workingFor, type PriceAnswer, type PriceField, type PriceForm } from "@/lib/resources/price";
 import { cn } from "@/lib/utils";
 
@@ -49,8 +50,14 @@ function Today({ answer }: { answer: PriceAnswer }) {
   );
 }
 
+const ID = "house-cleaning-price-calculator";
+
 export function PriceCalculator() {
   const [form, setForm] = useState<PriceForm>(EXAMPLE);
+  const change = (field: PriceField, value: string) => {
+    setForm((before) => ({ ...before, [field]: value }));
+    trackResourceUsed(ID);
+  };
   const { answer, errors } = priceFor(form);
   const example = SAME(form);
   const working = answer ? workingFor(answer) : null;
@@ -72,7 +79,7 @@ export function PriceCalculator() {
             <legend className="font-heading text-xl font-semibold tracking-tight text-strong">{group.title}</legend>
             <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-4">
               {group.fields.map((field) => (
-                <Box key={field} field={field} value={form[field]} error={errors[field]} onChange={(value) => setForm((before) => ({ ...before, [field]: value }))} />
+                <Box key={field} field={field} value={form[field]} error={errors[field]} onChange={(value) => change(field, value)} />
               ))}
             </div>
           </fieldset>
@@ -123,8 +130,8 @@ export function PriceCalculator() {
                 That’s {dollars(answer.perPersonHourCents)} for each hour you pay for, or {dollars(answer.perClockHourCents)} for each hour on the clock.
               </p>
               <div className="flex flex-wrap gap-2 print:hidden">
-                <CopyButton text={() => priceText(answer, form.margin)} label="Copy the math" className={solidTool} />
-                <PrintButton className={quietTool} />
+                <CopyButton resource={ID} text={() => priceText(answer, form.margin)} label="Copy the math" className={solidTool} />
+                <PrintButton resource={ID} className={quietTool} />
               </div>
               <p className="text-[13px] leading-snug">An estimate from the numbers you typed, rounded up to the next $5. Sales tax isn’t included.</p>
             </div>

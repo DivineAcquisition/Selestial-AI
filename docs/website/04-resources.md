@@ -3,7 +3,7 @@
 Free tools and guides for cleaning company owners, so someone with a problem and no idea what Selestial is can find us in
 search, get it solved, and leave with something useful whether or not they sign up.
 
-**Status, December 26, 2026:** R0 to R3 built and waiting for the Owner's review. Not merged. R4 to R7 not started.
+**Status, December 26, 2026:** R0 to R3 approved by the Owner and published. R4 to R6 approved to start. R7 not started.
 
 ## Pages
 
@@ -13,9 +13,9 @@ search, get it solved, and leave with something useful whether or not they sign 
 | R1 | `/resources/house-cleaning-price-calculator` | How much should I charge to clean a house? | A price from your own costs, every line shown | Sales | Built |
 | R2 | `/resources/cleaning-checklists` | What should be on a house cleaning checklist? | Four lists to tick, copy or print, each task with a finish line | Quality | Built |
 | R3 | `/resources/cleaner-call-out-plan` | A cleaner called out. What do I do first? | Six steps and seven texts to copy | Dispatch | Built |
-| R4 | `/resources/commercial-cleaning-bid-calculator` | How do I bid a commercial job? | – | Sales | After the first set is approved |
-| R5 | `/resources/cleaner-interview-questions` | What should I ask a cleaner? | – | Recruiter | After the first set is approved |
-| R6 | `/resources/cleaning-quote-follow-up` | How do I follow up a quote? | – | Sales | After the first set is approved |
+| R4 | `/resources/commercial-cleaning-bid-calculator` | How do I bid a commercial job? | – | Sales | Approved to start |
+| R5 | `/resources/cleaner-interview-questions` | What should I ask a cleaner? | – | Recruiter | Approved to start |
+| R6 | `/resources/cleaning-quote-follow-up` | How do I follow up a quote? | – | Sales | Approved to start |
 | R7 | `/resources/cleaning-service-agreement` | What goes in a service agreement? | – | – | Unpublished until a lawyer has read the exact text and the Owner confirms it |
 
 ## What searchers see today
@@ -74,7 +74,8 @@ The addresses in the brief matched what people type, so none was changed.
 Works today, with the consent rules already in place: page views on these addresses, and Selestial's own count of visits
 from search, which now has a "Free resources" section.
 
-**Proposed, not added. The Owner approves the list first.** Fixed words only, never anything typed:
+**Four counts, approved by the Owner on December 26, 2026** (`src/lib/resources/analytics.ts`). They run only for visitors who
+accept analytics. Fixed words only, never anything typed:
 
 | Event | When | Carries |
 |---|---|---|
@@ -112,4 +113,4 @@ None of these has been seen done.
 | Dec 26 | Questions are on the page with no FAQ markup | Google no longer shows it |
 | Dec 26 | `SearchAction`, ratings, reviews and a named author are left out | None would be true |
 | Dec 26 | The travel rule links Fact Sheet #22A, not #22 | #22 no longer carries it; checked by opening both |
-| Dec 26 | No new analytics events | The brief asks for the list to be seen first |
+| Dec 26 | Four counts added after the Owner said yes | The brief asked for the list to be seen first |

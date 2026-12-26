@@ -6,6 +6,7 @@ import { EarlyAccessLink } from "@/components/marketing/chrome";
 import { CallOutTool } from "@/components/resources/call-out-tool";
 import { ChecklistTool } from "@/components/resources/checklist-tool";
 import { PriceCalculator } from "@/components/resources/price-calculator";
+import { ProductLinks } from "@/components/resources/product-links";
 import { RelatedCard } from "@/components/resources/related-card";
 import { AGENT_PAGES, agentPagePath } from "@/lib/marketing/agent-pages";
 import { PRIMARY_CTA } from "@/lib/marketing/content";
@@ -217,7 +218,7 @@ export function ResourcePageView({ resource }: { resource: Resource }) {
       </Section>
 
       <section className={cn(marketingPageGutter, "py-10 sm:py-14 print:hidden")}>
-        <div className={cn(marketingShell, "grid gap-6 rounded-3xl bg-white p-6 ring-1 ring-[#1a1430]/10 sm:p-9 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center")}>
+        <ProductLinks resource={resource.id} className={cn(marketingShell, "grid gap-6 rounded-3xl bg-white p-6 ring-1 ring-[#1a1430]/10 sm:p-9 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center")}>
           <div>
             <h2 className="font-heading text-2xl font-semibold tracking-tight text-strong sm:text-[1.75rem]">{resource.selestial.title}</h2>
             <p className={cn(prose, "mt-2")}>
@@ -228,7 +229,7 @@ export function ResourcePageView({ resource }: { resource: Resource }) {
             </p>
           </div>
           <EarlyAccessLink position={`resource-${resource.id}`}>{PRIMARY_CTA.label}</EarlyAccessLink>
-        </div>
+        </ProductLinks>
       </section>
 
       <Section title="Sources" className="pb-20 sm:pb-24">

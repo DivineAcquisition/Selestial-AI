@@ -71,6 +71,8 @@ async function calculator() {
   const saw = (text) => sent.push(text);
   page.on("request", (request) => saw(`${request.url()} ${request.postData() ?? ""} ${JSON.stringify(request.headers())}`));
   const before = page.url();
+  // Stands in for the analytics a visitor accepted: it keeps what the page would have reported.
+  await page.evaluate(() => { window.counted = []; window.gtag = (...args) => window.counted.push(args); });
   const price = page.locator("[data-price]");
   check("calculator: the example is worked out", (await price.innerText()) === "$205");
   const values = { "People on the job": "3", "Hours at the home": "2.75", "Pay per person, per hour": "21.37", "Payroll costs on top of pay": "12.5", "Paid drive time, per person": "17", "Gas, tolls and parking": "7.77", "Supplies used": "8.88", "Share of your monthly bills": "31.13", "Profit you want to keep": "23", "What you charge now": "219.99" };
@@ -81,6 +83,8 @@ async function calculator() {
   await page.getByRole("button", { name: "Copy the math" }).click();
   const copied = await clipboard(page);
   check("calculator: copies the working", copied.startsWith("Estimated price: $350") && copied.includes("Total cost: $266.54"));
+  const counted = await page.evaluate(() => window.counted);
+  check("calculator: counts one use and one copy, and never a number", JSON.stringify(counted.map((row) => row[1])) === '["resource_used","resource_copied"]' && counted.every((row) => JSON.stringify(row[2]) === '{"resource":"house-cleaning-price-calculator"}'), JSON.stringify(counted));
   await page.getByLabel("Hours at the home", { exact: true }).fill("-1");
   check("calculator: an impossible number shows a message and no price", (await price.count()) === 0 && (await page.getByText("Type a number, like 2 or 2.5.").isVisible()));
   const body = await page.locator("#tool").innerText();

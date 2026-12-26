@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { CameraIcon, Check, RotateCcw } from "@/components/icons";
 import { CopyButton, PrintButton, quietTool, solidTool, toolButton } from "@/components/resources/actions";
 import { RoomHouse, type RoomProgress } from "@/components/resources/art";
+import { trackResourceUsed } from "@/lib/resources/analytics";
 import type { Checklist, ChecklistId, Task } from "@/lib/resources/checklists";
 import { cn } from "@/lib/utils";
 
@@ -58,6 +59,8 @@ function Row({ task, on, onChange }: { task: Task; on: boolean; onChange: (on: b
   );
 }
 
+const ID = "cleaning-checklists";
+
 export function ChecklistTool({ lists, lastLook }: { lists: Checklist[]; lastLook: LastLook }) {
   const [chosen, setChosen] = useState<ChecklistId>("standard");
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
@@ -81,13 +84,15 @@ export function ChecklistTool({ lists, lastLook }: { lists: Checklist[]; lastLoo
   const all = rooms.flatMap((room) => room.tasks);
   const done = all.filter((task) => ticked.has(task.id)).length;
 
-  const tick = (id: string, on: boolean) =>
+  const tick = (id: string, on: boolean) => {
+    trackResourceUsed(ID);
     setTicked((before) => {
       const next = new Set(before);
       if (on) next.add(id);
       else next.delete(id);
       return next;
     });
+  };
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start lg:gap-7 print:block">
@@ -144,8 +149,8 @@ export function ChecklistTool({ lists, lastLook }: { lists: Checklist[]; lastLoo
           {done === 0 ? "Tick a task to turn the lights on" : done === all.length ? "All done. Lock up." : `${done} of ${all.length} done`}
         </p>
         <div className="flex flex-wrap gap-2">
-          <PrintButton label="Print this list" className={solidTool} />
-          <CopyButton text={() => checklistText(list, lastLook)} label="Copy" className={quietTool} />
+          <PrintButton resource={ID} label="Print this list" className={solidTool} />
+          <CopyButton resource={ID} text={() => checklistText(list, lastLook)} label="Copy" className={quietTool} />
           {done > 0 ? (
             <button type="button" onClick={() => setTicked(new Set())} className={cn(toolButton, "px-2 text-[#06263f] hover:underline")}>
               <RotateCcw aria-hidden />

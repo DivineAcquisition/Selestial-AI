@@ -5,7 +5,8 @@ import { useId, useState } from "react";
 import { agentWash } from "@/components/app/agent-panel";
 import { CopyButton, PrintButton, quietTool, solidTool } from "@/components/resources/actions";
 import { CoveredDay } from "@/components/resources/art";
-import { BLANK_IDS, BLANKS, filled, NO_BLANKS, planText, STEPS, type Blanks, type Message } from "@/lib/resources/call-out";
+import { trackResourceUsed } from "@/lib/resources/analytics";
+import { BLANK_IDS, BLANKS, filled, NO_BLANKS, planText, STEPS, type Blank, type Blanks, type Message } from "@/lib/resources/call-out";
 import { cn } from "@/lib/utils";
 
 const TO: Record<Message["to"], { label: string; bubble: string }> = {
@@ -27,9 +28,15 @@ function Words({ text }: { text: string }) {
   );
 }
 
+const ID = "cleaner-call-out-plan";
+
 export function CallOutTool() {
   const [blanks, setBlanks] = useState<Blanks>(NO_BLANKS);
   const id = useId();
+  const fill = (blank: Blank, value: string) => {
+    setBlanks((before) => ({ ...before, [blank]: value }));
+    trackResourceUsed(ID);
+  };
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-start lg:gap-7 print:block">
       <div className="grid gap-5 rounded-3xl p-5 sm:p-6 lg:sticky lg:top-24 print:hidden" style={agentWash("dispatch")}>
@@ -42,14 +49,14 @@ export function CallOutTool() {
                 <label htmlFor={`${id}-${blank}`} className="text-sm font-semibold">
                   {BLANKS[blank].label}
                 </label>
-                <input id={`${id}-${blank}`} value={blanks[blank]} maxLength={60} autoComplete="off" placeholder={`Like ${BLANKS[blank].example}`} onChange={(event) => setBlanks((before) => ({ ...before, [blank]: event.target.value }))} className="h-11 w-full rounded-xl bg-white px-3 text-base font-medium text-strong ring-1 ring-[#2b1900]/25 outline-none placeholder:font-normal placeholder:text-[#6d6577] focus:ring-2 focus:ring-[#2b1900]" />
+                <input id={`${id}-${blank}`} value={blanks[blank]} maxLength={60} autoComplete="off" placeholder={`Like ${BLANKS[blank].example}`} onChange={(event) => fill(blank, event.target.value)} className="h-11 w-full rounded-xl bg-white px-3 text-base font-medium text-strong ring-1 ring-[#2b1900]/25 outline-none placeholder:font-normal placeholder:text-[#6d6577] focus:ring-2 focus:ring-[#2b1900]" />
               </div>
             ))}
           </div>
         </form>
         <div className="flex flex-wrap gap-2">
-          <PrintButton label="Print the plan" className={solidTool} />
-          <CopyButton text={() => planText(blanks)} label="Copy it all" className={quietTool} />
+          <PrintButton resource={ID} label="Print the plan" className={solidTool} />
+          <CopyButton resource={ID} text={() => planText(blanks)} label="Copy it all" className={quietTool} />
         </div>
         <p className="text-[13px] leading-snug">Names stay on this device. Nothing is sent from here: copy a text and send it from your own phone.</p>
       </div>
@@ -74,7 +81,7 @@ export function CallOutTool() {
                     <p className={cn("max-w-[34rem] rounded-2xl rounded-es-md px-4 py-3 text-[15px] leading-relaxed print:rounded-none print:bg-white print:p-0 print:text-xs", TO[message.to].bubble)}>
                       <Words text={filled(message.text, blanks)} />
                     </p>
-                    <CopyButton text={() => filled(message.text, blanks)} label="Copy text" className={cn(quietTool, "justify-self-start")} />
+                    <CopyButton resource={ID} text={() => filled(message.text, blanks)} label="Copy text" className={cn(quietTool, "justify-self-start")} />
                   </li>
                 ))}
               </ul>
