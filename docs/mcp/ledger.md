@@ -9,7 +9,7 @@ Follows the Owner's brief of December 26, 2026. Evidence words: **live verified*
 |---|---|
 | 1. Audit and plan | Done |
 | 2. Harden what exists | Done |
-| 3. Sign-in (OAuth) and protocol 2026-07-28 | Not started. Needs Q3 |
+| 3. Sign-in (OAuth) and protocol 2026-07-28 | Not started. Nothing is waiting on the Owner to begin |
 | 4. More tools | Not started |
 | 5. Screens | Token screen and the staff switch are done. A help guide is not written |
 | 6. Release check | Not started |
@@ -49,11 +49,21 @@ The Owner asked for the token screen first, so part of phase 5 came with phase 2
 | L1 | Only an assistant that was really tried is named on the screen. Today that is Claude Code |
 | L2 | "Connected" is never shown. The screen says when an assistant last got an answer |
 
-Waiting for the Owner:
+Q1 to Q3 were answered on December 26, 2026. The Owner asked for the answers that serve Selestial best.
 
-- **Q1.** Which plans include it. Until decided, any active plan. Recommended: Operate and above, no extra charge in the beta.
-- **Q2.** Who may connect. Until decided, the Owner only. Recommended: Managers too, once the Owner allows it.
-- **Q3.** Whether the sign-in consent screen must be Selestial's own. Not investigated yet.
+- **Q1. Plans: Operate and above** (Expand and Enterprise contracts, and an Operate trial). No extra charge and no credits
+  during the beta: the assistant's own provider bills its AI work. Not Launch: it gives a reason to move up, and it is easier to
+  open later than to take back. Not Recruiter: today's tools read objectives and visits. Look at it again from pilot use
+  before setting any price. **Not built:** today any active plan passes once staff open the company.
+- **Q2. Who may connect: the Owner first, Managers once the Owner allows it**, off by default. Each person connects as
+  themselves, with their own role and areas, so a Manager never sees objective amounts (D18). The Owner sees every
+  connection and can revoke any. Not Office. The internal pilot stays Owner-only. **Not built.**
+- **Q3. The consent page is Selestial's own**, on `app.selestial.io`. Clerk's documentation (read December 26, 2026) lets a
+  production instance send people to a page on the same domain that shows its `<OAuthConsent />` component in the app's own
+  style, and calls that the safest custom way. So the page is ours and the form inside it is Clerk's, styled; we don't
+  rebuild the form by hand. Consent is never switched off: Clerk warns that anyone signed in would then grant access by
+  opening a link. Clerk Organizations are off, so the person picks the company on our page and Selestial's own record keeps
+  it. **Not verified:** the page with a real Claude sign-in, and whether Clerk charges for any of this (its pages don't say).
 
 ## Checks
 
@@ -67,4 +77,4 @@ Waiting for the Owner:
 ## Next
 
 1. Open one internal company in the staff console, make a token, and ask a real question from Claude Code.
-2. Q1 to Q3, then phase 3.
+2. Build Q1 and Q2, then phase 3 with Q3's page on the development Clerk instance. The live instance needs the Owner's approval.
