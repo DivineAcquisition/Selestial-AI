@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { person } from "../harness";
 import { outbound, overview } from "../onboardingHarness";
 import { billing } from "../setupBilling";
-import { begin, card, companyOf, saveCardOnStripe, shot, sound, type Journey } from "./journey";
+import { begin, card, company as companyScreens, companyOf, saveCardOnStripe, shot, sound, type Journey } from "./journey";
 
 const WORDS = "We're in Baltimore with six cleaners. I need more of my estimates to turn into biweekly customers.";
 
@@ -36,6 +36,7 @@ describe("onboarding, as an Owner sees it", () => {
     await lesson.waitFor({ state: "hidden" });
     const company = await companyOf(j, "Harbor Home Cleaning");
     card(j, company, false);
+    await page.getByText("Or tell us in your own words").click();
     await page.getByLabel("Tell us in your own words").fill(WORDS);
     await page.getByText("Because you wrote “biweekly customers”.").first().waitFor();
     await sound(page, "outcomes");
@@ -43,14 +44,12 @@ describe("onboarding, as an Owner sees it", () => {
     await page.getByRole("button", { name: /without the optional one/ }).click();
     await page.getByRole("button", { name: "Add Dispatch" }).click();
     await expect.poll(() => page.locator("header [data-save]").getAttribute("data-save")).toBe("saved");
-    await page.getByRole("complementary", { name: "Your AI team, live" }).getByText("Retention").first().waitFor();
+    await page.getByText(/\d agents on your team/).waitFor();
     await shot(page, "03-outcomes-chosen");
     await page.getByRole("button", { name: "Continue" }).click();
 
     // 2. Their company: what they already said is there to confirm, not asked again.
-    await page.getByRole("heading", { name: "Confirm a few essentials" }).waitFor();
-    await page.getByLabel(/Where you're based/).fill("Baltimore, MD");
-    await page.getByText("Homes", { exact: true }).click();
+    await companyScreens(page);
     await page.getByText("How you work today").click();
     // "Six cleaners" was confirmed a step ago, so it is already chosen here.
     expect(await page.getByRole("radio", { name: /6 to 15/ }).getAttribute("aria-checked")).toBe("true");
@@ -59,26 +58,39 @@ describe("onboarding, as an Owner sees it", () => {
     await page.getByRole("button", { name: "Continue" }).click();
 
     // 3. How it should work. No prices: customers ask for a quote.
-    await page.getByRole("heading", { name: "Add what makes your first result useful" }).waitFor();
-    await page.getByText(/Later|ask for a quote/i).first().waitFor();
+    await page.getByText("I'll finish pricing later", { exact: true }).waitFor();
     await sound(page, "context");
     await shot(page, "05-how-it-should-work");
     await page.getByText("I'll finish pricing later", { exact: true }).click();
-    await page.getByText("Phone calls", { exact: true }).click();
     await page.getByRole("button", { name: "Continue" }).click();
+    // The first agent's own questions, one to a screen; the other agents' can all wait.
+    const review = page.getByRole("heading", { name: "Here’s what they’ll make." });
+    const later = page.getByRole("button", { name: "Do the rest later" });
+    for (let n = 0; n < 12 && !(await later.isVisible()) && !(await review.isVisible()); n += 1) {
+      const before = await page.getByRole("heading", { level: 1 }).innerText();
+      const phone = page.getByText("Phone calls", { exact: true });
+      if (await phone.isVisible()) await phone.click();
+      else if (await page.getByText("Choose one, or decide later.").isVisible()) await page.getByText("Decide later", { exact: true }).click();
+      await sound(page, before);
+      await page.getByRole("contentinfo").getByRole("button").last().click();
+      await expect.poll(() => page.getByRole("heading", { level: 1 }).innerText()).not.toBe(before);
+    }
+    if (await later.isVisible()) await later.click();
 
     // 4. Review: a private preview for each agent, then one plan for all of them.
-    await page.getByRole("heading", { name: "Review your workspace" }).waitFor();
-    const preview = page.getByRole("region", { name: "Your preview" });
-    await preview.getByText("Preview from your details").waitFor();
-    expect(await preview.innerText()).toMatch(/every two weeks|Every two weeks|biweekly/);
+    await page.getByRole("heading", { name: "Here’s what they’ll make." }).waitFor();
+    const sheet = page.getByRole("dialog");
+    await page.getByRole("region", { name: "Your preview" }).getByRole("button", { name: /^Bring customers back/ }).click();
+    await sheet.getByText("Preview from your details").waitFor();
+    expect(await sheet.innerText()).toMatch(/every two weeks|Every two weeks|biweekly/);
+    await shot(page, "07-review-retention", false);
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
     await page.getByRole("heading", { name: "The plan for what you chose" }).waitFor();
     await sound(page, "review");
     await shot(page, "06-review");
     // Nothing has been made, sent or bought: a preview isn't a record.
     expect(await j.t.run(async (ctx) => (await ctx.db.query("activationTasks").collect()).length)).toBe(0);
-    await page.getByRole("button", { name: /^Bring customers back/ }).click();
-    await shot(page, "07-review-retention");
     await page.getByRole("contentinfo").getByRole("button", { name: "Review Operate" }).click();
     const purchase = page.getByRole("region", { name: /Move to Operate/ });
     await purchase.getByText("Total due today").waitFor();
@@ -94,35 +106,36 @@ describe("onboarding, as an Owner sees it", () => {
     await saveCardOnStripe(j, page, company);
 
     // 5. The build runs once on the server, and the results open by themselves.
-    await page.getByRole("heading", { name: /Harbor Home Cleaning: \d+ drafts? ready/ }).waitFor({ timeout: 20_000 });
+    await page.getByRole("heading", { level: 1, name: /You’ve got a team|Your team is setting up/ }).waitFor({ timeout: 20_000 });
     await expect.poll(() => new URL(page.url()).search).toBe("?step=result");
     expect(await j.t.run(async (ctx) => (await ctx.db.query("activations").collect()).length)).toBe(1);
     expect(billing.state.calls.filter((call) => call.path === "/v1/billing.attach").length).toBe(1);
     const owner = { as: j.t.withIdentity(person("rosa")), companyId: company };
     await expect.poll(async () => (await overview(owner)).counts.running, { timeout: 20_000 }).toBe(0);
     const status = await overview(owner);
-    expect(await page.getByRole("heading", { level: 1 }).innerText()).toBe(status.headline);
+    await page.getByRole("heading", { level: 1, name: "You’ve got a team." }).waitFor();
     await sound(page, "results");
     await shot(page, "10-first-results");
 
     // The first result opens as a real page, with the way back on it.
-    await page.getByRole("button", { name: "Open draft" }).click();
+    await page.getByRole("button", { name: "See it" }).click();
     await page.waitForURL("**/app/agents/sales/**");
     await page.getByRole("region", { name: "Setup in progress" }).waitFor();
     await page.getByRole("button", { name: "Test booking" }).or(page.getByRole("link", { name: "Test booking" })).first().waitFor({ timeout: 15_000 });
     await sound(page, "the first draft");
     await shot(page, "11-first-draft", false);
     await page.getByRole("link", { name: /Return to setup/ }).or(page.getByRole("button", { name: /Return to setup/ })).first().click();
-    await page.getByRole("heading", { name: /Harbor Home Cleaning/ }).waitFor();
+    await page.getByRole("heading", { level: 1, name: "You’ve got a team." }).waitFor();
 
     // Retention's plan is on its own page, with the words it was previewed with.
+    await page.getByText("Everything they made").click();
     await page.locator("main").getByRole("link", { name: "Open: Customer follow-up plan" }).click();
     await page.waitForURL("**/app/agents/retention/playbook*");
     await page.getByText("we can come back every two weeks").waitFor();
     await sound(page, "the follow-up plan");
     await shot(page, "12-follow-up-plan", false);
     await page.goBack();
-    await page.getByRole("heading", { name: /Harbor Home Cleaning/ }).waitFor();
+    await page.getByRole("heading", { level: 1, name: "You’ve got a team." }).waitFor();
 
     // Home: the same counts, and one next step.
     await page.getByRole("button", { name: "Open my workspace" }).click();

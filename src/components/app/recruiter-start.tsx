@@ -11,7 +11,7 @@
  * and whether Recruiter is active. The purchase is the existing billing dialog (IntentDialog): Autumn shows the
  * exact charge, taxes included where they apply, before anything is paid.
  *
- * After a purchase this page is also Recruiter's guided setup (src/components/app/recruiter/onboarding.tsx):
+ * After a purchase this page is also Recruiter's guided setup (src/components/app/recruiter/guided-setup.tsx):
  * checkout returns here for the same company, the page waits for billing to confirm the payment (it never
  * asks to buy again while it waits), and then leads the Owner through setup to a live application.
  */
@@ -25,7 +25,8 @@ import { useEffect, useRef, useState } from "react";
 import { useConfirmationPolling } from "@/components/app/billing/use-billing-refresh";
 import { useCompany } from "@/components/app/company";
 import { FreeStartPaywall } from "@/components/app/recruiter/free-paywall";
-import { Completed, GuidedSetup, StaffStatus } from "@/components/app/recruiter/onboarding";
+import { GuidedSetup } from "@/components/app/recruiter/guided-setup";
+import { Completed, StaffStatus } from "@/components/app/recruiter/onboarding";
 import { FormError, messageOf, useRun } from "@/components/app/form";
 import { PaymentReturn, usePurchaseReturn } from "@/components/app/billing/payment-return";
 import { IntentDialog } from "@/components/app/settings/billing";
@@ -120,33 +121,41 @@ export function RecruiterStart() {
   const live = onboarding && onboarding.exists ? onboarding : null;
   const guided = live && live.status !== "purchase" ? live : null;
   const verifying = returnedFromCheckout && !verified;
-  // The guided setup has Recruiter's workspace beside the form on a wide screen.
-  const wide = Boolean(guided && owner && guided.status !== "complete");
+  const notice = (
+    <>
+      {linkProblem ? (
+        <p role="alert" className="rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-strong">
+          {linkProblem}
+        </p>
+      ) : null}
+      {purchase && owner ? <PaymentReturn purchase={purchase} confirmedText="Billing confirmed your Recruiter subscription. Your invoice is in Plan & Usage → Billing. Setting up Recruiter uses no credits." /> : null}
+      {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
+    </>
+  );
+  // One question to a screen, full screen, with its own header (recruiter/guided-setup.tsx).
+  if (guided && owner && guided.status !== "complete" && setup) return <GuidedSetup state={guided} facts={setup.facts} notice={notice} />;
+  const finished = guided?.status === "complete" && owner;
   return (
     <div className={fullScreen ? "glass-canvas [--glass-left:0px] min-h-screen" : undefined}>
       {fullScreen ? (
         <header className="glass-bar border-b px-5 py-4 sm:px-8">
-          <div className={`mx-auto flex items-center justify-between ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
+          <div className="mx-auto flex max-w-3xl items-center justify-between">
             <Logo />
             <span className="text-xs font-semibold text-brand-300">Recruiter setup</span>
           </div>
         </header>
       ) : null}
-      <main className={`mx-auto grid gap-6 px-4 py-8 sm:px-8 sm:py-10 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
-        <div className="flex items-center gap-4">
-          <Image src="/agents/recruiter.webp" alt="" width={128} height={128} className="size-14 rounded-full ring-2 ring-[#eee8ff]" />
-          <div>
-            <p className="text-sm text-muted-foreground">Recruiter for</p>
-            <h1 className="font-heading text-3xl tracking-tight text-strong">{name}</h1>
+      <main className="mx-auto grid max-w-3xl gap-6 px-4 py-8 sm:px-8 sm:py-10">
+        {finished ? null : (
+          <div className="flex items-center gap-4">
+            <Image src="/agents/recruiter.webp" alt="" width={128} height={128} className="size-14 rounded-full ring-2 ring-[#eee8ff]" />
+            <div>
+              <p className="text-sm text-muted-foreground">Recruiter for</p>
+              <h1 className="font-heading text-3xl tracking-tight text-strong">{name}</h1>
+            </div>
           </div>
-        </div>
-        {linkProblem ? (
-          <p role="alert" className="rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-strong">
-            {linkProblem}
-          </p>
-        ) : null}
-        {purchase && owner ? <PaymentReturn purchase={purchase} confirmedText="Billing confirmed your Recruiter subscription. Your invoice is in Plan & Usage → Billing. Set up your Recruiter below: the first setup is free, up to 40 setup answers, and uses no credits." /> : null}
-        {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
+        )}
+        {notice}
         {!state || onboarding === undefined ? (
           <Skeleton className="h-48 rounded-2xl" />
         ) : guided && !owner ? (
@@ -154,7 +163,7 @@ export function RecruiterStart() {
         ) : guided && guided.status === "complete" ? (
           <Completed state={guided} />
         ) : guided ? (
-          <GuidedSetup state={guided} />
+          <Skeleton className="h-48 rounded-2xl" />
         ) : verifying ? (
           <Card title="Confirming your purchase">
             <p>{confirming.exhausted ? "Billing hasn't confirmed your payment yet. Some banks take a few minutes. There's no need to buy again: check again shortly, or contact support with the time you paid." : "Thanks. Billing is confirming your payment. This usually takes a few seconds, and this page moves on by itself. There's no need to buy again."}</p>

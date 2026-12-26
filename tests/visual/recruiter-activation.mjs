@@ -1,6 +1,6 @@
 /**
  * Recruiter activation screens at a phone (390px) and a desktop (1440px) width: the Free start card, the confirmation
- * with its card-check disclosure, the bank's approval step, the role interview, and the finished setup
+ * with its card-check disclosure, the bank's approval step, each question of the guided setup, and the finished setup
  * (docs/recruiter/14-activation-repairs.md). Built like ./app.mjs: Vite over the interaction harness's stand-ins, the
  * app's own stylesheet, made-up records from ./recruiter-activation-entry.tsx. Nothing signs in, nothing reaches
  * Stripe or Convex.
@@ -85,12 +85,14 @@ const base = `http://127.0.0.1:${server.address().port}`;
 // A screen name with "@dark" is drawn in the dark theme.
 const ONLY = process.env.SCREENS ? process.env.SCREENS.split(",") : null;
 // free-start: no card on file, Stripe's form open. free-start-card: a card on file. free-start-consent: Change on it.
-const SCREENS = ["free-start", "free-start-card", "free-start-consent", "free-start@dark", "confirm", "bank-approval", "role", "completed"].filter((name) => !ONLY || ONLY.includes(name));
-const SIZES = [["390", { width: 390, height: 844 }], ["1440", { width: 1440, height: 900 }]];
+const SCREENS = ["free-start", "free-start-card", "free-start-consent", "free-start@dark", "confirm", "bank-approval", ...["website", "place", "kind", "people", "terms", "days", "duties", "pay", "inbox", "link", "review"].map((at) => `ask-${at}`), "ask-terms@dark", "ask-days@dark", "ask-pay@dark", "ask-review@dark", "completed", "completed@dark"].filter((name) => !ONLY || ONLY.includes(name));
+const SIZES = [["320", { width: 320, height: 720 }], ["390", { width: 390, height: 844 }], ["1440", { width: 1440, height: 900 }]];
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const problems = [];
-for (const screen of SCREENS) {
-  for (const [size, viewport] of SIZES) {
+const todo = SCREENS.flatMap((screen) => SIZES.map(([size, viewport]) => ({ screen, size, viewport })));
+async function draw() {
+  for (let next = todo.shift(); next; next = todo.shift()) {
+    const { screen, size, viewport } = next;
     const [name, theme] = screen.split("@");
     const context = await browser.newContext({ viewport, deviceScaleFactor: 2, timezoneId: "America/New_York", colorScheme: theme === "dark" ? "dark" : "light" });
     const page = await context.newPage();
@@ -108,6 +110,7 @@ for (const screen of SCREENS) {
     await context.close();
   }
 }
+await Promise.all(Array.from({ length: 4 }, draw));
 await browser.close();
 server.close();
 if (problems.length) {

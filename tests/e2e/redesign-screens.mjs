@@ -72,20 +72,24 @@ try {
     await page.getByRole("option", { name: /Central Time/ }).first().click();
     await page.getByRole("checkbox", { name: /I accept the/ }).first().click();
     await page.getByRole("button", { name: "Create company" }).click();
-    await page.getByRole("heading", { name: /What would you like Selestial to help you accomplish first|Find and onboard cleaners/ }).first().waitFor({ timeout: 45000 });
+    await page.getByRole("heading", { name: "Who’s on your team?" }).first().waitFor({ timeout: 45000 });
   });
 
   await report.check("setup essentials confirms the name and time zone given at creation instead of asking again", async () => {
-    await page.getByText("Find and onboard cleaners").first().click();
+    await page.getByRole("checkbox", { name: /Hire cleaners/ }).click();
     await page.getByRole("button", { name: /^Continue/ }).first().click();
-    await page.getByRole("heading", { name: "Confirm a few essentials" }).waitFor({ timeout: 20000 });
+    await page.getByRole("heading", { name: "What’s your website?" }).waitFor({ timeout: 20000 });
+    await page.getByRole("checkbox", { name: "I don’t have a website" }).click();
+    await page.getByText("No problem. We’ll ask you a few things instead.").waitFor({ timeout: 20000 });
+    await page.getByRole("button", { name: /^Continue/ }).first().click();
+    await page.getByRole("heading", { name: "Where are you based?" }).waitFor({ timeout: 20000 });
     expect(await page.getByRole("button", { name: "Change company name" }).isVisible(), "The company name is not shown to confirm");
     expect(await page.getByRole("button", { name: "Change time zone" }).isVisible(), "The time zone is not shown to confirm");
     expect((await page.locator("#setup-timezone").count()) === 0, "The time zone picker is asked again");
     expect(await page.getByText(company).first().isVisible(), "The company name is not shown");
     expect(await page.getByText(/Central Time/).first().isVisible(), "The time zone is not shown");
     // Nothing confirmed a location yet, so it is asked.
-    await page.getByLabel(/Where you're based/).fill("Austin, TX");
+    await page.getByLabel(/City and state/).fill("Austin, TX");
     await shot("setup-essentials");
     // Change still opens the picker.
     await page.getByRole("button", { name: "Change time zone" }).click();

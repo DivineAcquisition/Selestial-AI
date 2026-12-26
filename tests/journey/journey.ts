@@ -138,3 +138,18 @@ export async function comeBackFromPayment(page: Page) {
   const back = new URL((asked!.body as { success_url: string }).success_url);
   await page.goto(`${back.pathname}${back.search}`);
 }
+
+/** "Your company", its three screens: no website, where they are, and what they clean. Leaves the last one open. */
+export async function company(page: Page, { location = "Baltimore, MD", kinds = ["Homes"] }: { location?: string; kinds?: string[] } = {}) {
+  await page.getByRole("heading", { name: "What’s your website?" }).waitFor();
+  await page.getByRole("checkbox", { name: "I don’t have a website" }).click();
+  await page.getByText("No problem. We’ll ask you a few things instead.").waitFor();
+  await sound(page, "website");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("heading", { name: "Where are you based?" }).waitFor();
+  await page.getByLabel(/City and state/).fill(location);
+  await sound(page, "place");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("heading", { name: "What do you clean?" }).waitFor();
+  for (const kind of kinds) await page.getByRole("checkbox", { name: kind, exact: true }).click();
+}

@@ -35,6 +35,8 @@ const SCREENS = [
   ["schedule-board", "/app/departments/operations", "schedule-board"],
   ["integrations", "/app/settings/integrations", "integrations"],
   ["chat", "/app/chat", "chat"],
+  ["ask", "/app/chat", "chat", "act=ask"],
+  ["live-run", "/app/clients", "live-run"],
   ["pipeline", "/app/agents/sales/pipeline", "pipeline"],
   ["dispatch-board", "/app/agents/dispatch/dispatch-board", "dispatch-board"],
   // Dispatch › Schedule: the day as lanes, and the same week as a grid.
@@ -215,6 +217,11 @@ const ACTS = {
     await page.click("[data-palette-button]");
     await page.waitForSelector("[data-command-palette] input");
     await page.waitForTimeout(350);
+  },
+  ask: async (page) => {
+    await page.getByLabel("Message Selestial").fill("Cover Thursday and find me two more cleaners");
+    await page.waitForTimeout(150);
+    await page.clock.runFor(1200);
   },
   "palette-typed": async (page) => {
     await ACTS.palette(page);

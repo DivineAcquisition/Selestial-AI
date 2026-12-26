@@ -7,6 +7,46 @@
     animation: thread-draw 0.9s cubic-bezier(0.22, 0.8, 0.3, 1) backwards;
   }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .thread-grow {
+    transition: stroke-dasharray 0.5s cubic-bezier(0.22, 0.8, 0.3, 1);
+  }
+  /* For a line in a stretched drawing, where a dash can't be measured: it comes in whole. */
+  .thread-fade {
+    animation: thread-fade 0.45s ease-out backwards;
+  }
+  .setup-screen {
+    animation: setup-screen 0.35s cubic-bezier(0.22, 0.8, 0.3, 1) both;
+  }
+  /* Work moving along a line: small lights travelling toward the company. Only while something is really running. */
+  .thread-run {
+    animation: thread-run 1.6s linear infinite;
+  }
+  .thread-pulse {
+    animation: thread-pulse 2.4s ease-in-out infinite;
+  }
+}
+@keyframes thread-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes setup-screen {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes thread-run {
+  to {
+    stroke-dashoffset: -56;
+  }
+}
+@keyframes thread-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
 @keyframes thread-draw {
   /* The dash belongs to the drawing only: a finished line is a plain line. */
   from {
@@ -19,6 +59,14 @@
   }
 }
 html[data-motion="reduced"] .thread-draw,
-html[data-calm="true"] .thread-draw {
+html[data-calm="true"] .thread-draw,
+html[data-motion="reduced"] .thread-fade,
+html[data-calm="true"] .thread-fade,
+html[data-motion="reduced"] .setup-screen,
+html[data-calm="true"] .setup-screen,
+html[data-motion="reduced"] .thread-run,
+html[data-calm="true"] .thread-run,
+html[data-motion="reduced"] .thread-pulse,
+html[data-calm="true"] .thread-pulse {
   animation: none;
 }

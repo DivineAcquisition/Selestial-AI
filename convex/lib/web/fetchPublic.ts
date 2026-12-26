@@ -13,7 +13,7 @@ import { isPrivateAddress, MAX_PAGE_BYTES, MAX_REDIRECTS, PAGE_TIMEOUT_MS, sameS
 
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
-export type PageResult = { ok: true; url: string; html: string } | { ok: false; note: string; status?: number };
+export type PageResult = { ok: true; url: string; html: string } | { ok: false; note: string; status?: number; /** It redirected off the site it was read for. */ elsewhere?: true };
 
 /** Whether every address a name resolves to is public. A name that resolves nowhere is not read. */
 export async function publicHost(go: Fetcher, host: string): Promise<{ ok: true } | { ok: false; words: string }> {
@@ -58,17 +58,17 @@ async function body(response: Response): Promise<string | null> {
 }
 
 /** Fetches one page, following redirects by hand (within `site` when given), checking each host first. */
-export async function fetchPublicPage(go: Fetcher, url: URL, options: { site?: string; userAgent: string }): Promise<PageResult> {
+export async function fetchPublicPage(go: Fetcher, url: URL, options: { site?: string; userAgent: string; /** What to accept: a page, or a site's own robots.txt and sitemaps. */ as?: "page" | "file" }): Promise<PageResult> {
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     if (current.protocol !== "https:" && current.protocol !== "http:") return { ok: false, note: "It led to an address that isn't a web page." };
     if (current.username || current.password || (current.port && current.port !== "443" && current.port !== "80")) return { ok: false, note: "It led to an address Selestial doesn't read." };
-    if (options.site && !sameSite(options.site, current.hostname)) return { ok: false, note: "It led to another website, which was not read." };
+    if (options.site && !sameSite(options.site, current.hostname)) return { ok: false, note: "It led to another website, which was not read.", elsewhere: true };
     const check = await publicHost(go, current.hostname);
     if (!check.ok) return { ok: false, note: check.words };
     let response: Response;
     try {
-      response = await go(current.toString(), { redirect: "manual", headers: { accept: "text/html,application/xhtml+xml", "user-agent": options.userAgent }, signal: AbortSignal.timeout(PAGE_TIMEOUT_MS) });
+      response = await go(current.toString(), { redirect: "manual", headers: { accept: options.as === "file" ? "application/xml,text/xml,text/plain" : "text/html,application/xhtml+xml", "user-agent": options.userAgent }, signal: AbortSignal.timeout(PAGE_TIMEOUT_MS) });
     } catch {
       return { ok: false, note: "The page didn't answer in time." };
     }
@@ -78,9 +78,12 @@ export async function fetchPublicPage(go: Fetcher, url: URL, options: { site?: s
       current = new URL(next, current);
       continue;
     }
-    if (!response.ok) return { ok: false, note: `The page answered ${response.status}.`, status: response.status };
+    if (!response.ok) {
+      const blocked = response.status === 401 || response.status === 403 || response.status === 429;
+      return { ok: false, note: blocked ? `The website turned Selestial away (${response.status}).` : `The page answered ${response.status}.`, status: response.status };
+    }
     const type = response.headers.get("content-type") ?? "";
-    if (!/text\/html|application\/xhtml/.test(type)) return { ok: false, note: "It isn't a web page." };
+    if (!(options.as === "file" ? /xml|text\/plain/ : /text\/html|application\/xhtml/).test(type)) return { ok: false, note: "It isn't a web page." };
     const html = await body(response);
     if (html === null) return { ok: false, note: "The page was empty." };
     return { ok: true, url: current.toString(), html };

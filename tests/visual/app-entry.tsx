@@ -33,6 +33,7 @@ import { ClientsScreen } from "@/components/app/clients/directory";
 import { ClientProfileScreen } from "@/components/app/clients/profile";
 import { CleanerProfileScreen } from "@/components/app/cleaners/profile-screen";
 import { CompanyProvider, type Role } from "@/components/app/company";
+import { LiveRun } from "@/components/app/live-run";
 import { DetailProvider } from "@/components/app/detail-panel";
 import { HelpProvider } from "@/components/app/help/context";
 import { CommandPaletteProvider } from "@/components/app/command-palette";
@@ -157,6 +158,9 @@ Object.assign((window as HarnessWindow).__answers!, inboxAnswers());
 // Performance answers from the Convex test backend's own answers (./performance-fixture.ts); Home's switch reads overview:landing.
 const performanceVariant = (screen === "performance" ? (params.get("variant") ?? (params.get("role") === "manager" ? "manager" : "owner")) : "owner") as PerformanceVariant;
 Object.assign((window as HarnessWindow).__answers!, performanceAnswers(performanceVariant));
+if (performanceVariant === "owner") Object.assign((window as HarnessWindow).__answers!, { "performance:quoteFlow": { quoted: { cents: 1240000, count: 31 }, booked: { cents: 820000, count: 19 }, paid: { cents: 610000, count: 15 }, waiting: { cents: 280000, count: 6 }, period: { label: "Nov 1–30", from: 0, to: 0, partial: false }, complete: true } });
+// A visit's detail while Dispatch is waiting on an answer: the live run (components/app/live-run.tsx), on its own.
+
 // Prospector's campaign screens answer from the test backend's own answers at each stage
 // (tests/fixtures/prospectorScreens.json, written by convex/prospectorCampaigns.test.ts with PROSPECTOR_SCREENS_OUT).
 const PROSPECTOR_STAGES: Record<string, keyof typeof prospectorAnswers> = { "prospector-first": "first", "prospector-hours": "hours", "prospector-which": "setup", "prospector-review": "review", "prospector-running": "running", "prospector-results": "results", "prospector-visit": "visit", "prospector-manage": "manage" };
@@ -181,6 +185,7 @@ if (screen === "prospector-overview") {
   });
 }
 
+const LIVE_RUN = [["gap", "Jo called out", "Thursday, 9:00 AM at Oak Street", "done"], ["rank", "Checked who’s free", "Three cleaners can make it", "done"], ["offer", "Waiting for Priya", "She has until 6:35 PM. Then Dispatch asks Ana.", "waiting"], ["covered", "Someone accepts", "", "todo"], ["tell", "You get a note", "", "todo"]].map(([key, label, detail, state]) => ({ key, label, detail, state }));
 const role = (params.get("role") ?? "owner") as Role;
 if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
 
@@ -436,6 +441,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "client-profile": () => <ClientProfileScreen customerId="customer_hannah" tab="overview" propertyId={null} />,
   "cleaner-profile": () => <CleanerProfileScreen cleanerId="cleaner_jo" section={params.get("section") === "activity" ? "activity" : "overview"} />,
   controls: () => <Controls />,
+  "live-run": () => <div className="mx-auto w-full max-w-md rounded-2xl border border-border bg-card p-5"><LiveRun steps={LIVE_RUN as never} /></div>,
   run: () => <RunDetail runId={"run_1" as never} />,
   "playbook-sales": () => <SalesPlaybookScreen />,
   "playbook-dispatch": () => <DispatchPlaybookScreen />,

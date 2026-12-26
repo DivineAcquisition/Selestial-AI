@@ -110,6 +110,7 @@ function recruiterPreview(input: Inputs): Body {
   const decisions: string[] = [];
   if (openings === null) decisions.push("How many openings this role has");
   if (engagement !== "employee" && engagement !== "contractor") decisions.push(engagement === "subcontractor_company" ? "How this role is engaged: a subcontractor company isn't an employee or a contractor agreement" : "Employee or independent contractor, for this role");
+  if (!days.length) decisions.push("Which days this role works");
   if (!pay) decisions.push("How this role is paid, and how much");
   else if (!frequency) decisions.push("How often this role is paid");
   // Governing law is asked in Recruiter, never taken from the business address (lib/recruiter/onboarding.ts).

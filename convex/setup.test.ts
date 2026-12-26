@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { addMember, company, refusal, start } from "../tests/harness";
 import { api } from "./_generated/api";
 import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
-import { answeredBy, NO_RECORDS, normalizeStep, pricingPath, progress, stepsFor, toAsk, unanswered, type Known } from "./lib/setup/path";
+import { contextFor, answeredBy, NO_RECORDS, normalizeStep, pricingPath, progress, stepsFor, toAsk, unanswered, type Known } from "./lib/setup/path";
 
 describe("Company setup", () => {
   it("offers a Recruiter-only plan every outcome as an upgrade, and builds only what the plan opens", async () => {
@@ -186,6 +186,9 @@ describe("Company setup", () => {
     // A fact merely found on a website answers nothing: only confirmed facts are passed in as known.
     // Each role chooses its own engagement (never defaulted), and how many openings; the business-wide mix is optional.
     expect(unanswered("recruiter", known()).map((question) => question.id)).toEqual(["hiring.now", "hiring.openings", "hiring.engagement"]);
+    // Recruiter asks five things up front. The rest wait for the draft, unless an answer is already there to show.
+    expect(toAsk("recruiter", known()).map((question) => question.id)).toEqual(["hiring.now", "hiring.role", "hiring.openings", "hiring.engagement", "hiring.payBasis"]);
+    expect(contextFor("recruiter", known({ answers: { "hiring.days": ["weekdays"] } })).find((row) => row.question.id === "hiring.days")?.answeredBy).toBe("You answered this earlier.");
     // The stages never change with the outcome, so progress never moves backward.
     expect(stepsFor().map((step) => step.id)).toEqual(["outcome", "essentials", "context", "build", "result"]);
     expect(progress({ step: "q:hiring.now" })).toEqual({ done: 2, total: 5, stage: "context" });

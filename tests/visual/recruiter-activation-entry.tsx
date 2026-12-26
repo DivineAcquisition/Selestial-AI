@@ -8,7 +8,8 @@ import { createRoot } from "react-dom/client";
 
 import { CompanyProvider } from "@/components/app/company";
 import { IntentDialog } from "@/components/app/settings/billing";
-import { Completed, GuidedSetup } from "@/components/app/recruiter/onboarding";
+import { GuidedSetup } from "@/components/app/recruiter/guided-setup";
+import { Completed } from "@/components/app/recruiter/onboarding";
 import { RecruiterStart } from "@/components/app/recruiter-start";
 
 import type { Id } from "../../convex/_generated/dataModel";
@@ -21,9 +22,9 @@ const intentId = "intent_1" as Id<"billingIntents">;
 const terms = { freeCredits: 150, monthlyCents: 4900, firstMonthCents: 3900, credits: 500 };
 const offerState = { plan: null, active: false, free: false, freeAvailable: true, startingFree: false, freeIntentId: null, eligibility: "not_eligible", processing: false, openIntentId: null, introMonth: false, terms, regular: true, booking: null, progress: null };
 const preview = { dueNowCents: 0, lines: [{ label: "Recruiter Free", cents: 0 }], currency: "usd", effectiveAt: null, nextCycleCents: null, nextCycleAt: null, lostAgents: [], lostFeatures: [] };
-const baseIntent = { id: intentId, kind: "plan_change", planId: "recruiter", quantity: null, preview, url: null, problem: null, offer: "recruiter_free", trialDays: null, promo: null, terms: { planName: "Recruiter Free", regularMonthlyCents: 0, agents: ["Recruiter"], includedCredits: 150 }, change: { fromName: null, fromMonthlyCents: null, toName: "Recruiter", toMonthlyCents: 0, gains: [] }, card: { status: "valid", details: { brand: "visa", last4: "4242", expMonth: 8, expYear: 2030 } }, cardCheck: null, cardCheckDisclosure: true, payInvoiceId: null };
+const baseIntent = { id: intentId, checkout: { hosted: null }, kind: "plan_change", planId: "recruiter", quantity: null, preview, url: null, problem: null, offer: "recruiter_free", trialDays: null, promo: null, terms: { planName: "Recruiter Free", regularMonthlyCents: 0, agents: ["Recruiter"], includedCredits: 150 }, change: { fromName: null, fromMonthlyCents: null, toName: "Recruiter", toMonthlyCents: 0, gains: [] }, card: { status: "valid", details: { brand: "visa", last4: "4242", expMonth: 8, expYear: 2030 } }, cardCheck: null, cardCheckDisclosure: true, payInvoiceId: null };
 
-const role = { needId: "need_1", rev: 1, status: "draft", title: "Residential Cleaner", engagement: null, openings: 2, location: "Baltimore, MD", requiredAvailability: "Weekdays, 8am to 4pm.", responsibilities: "Clean clients' homes following each visit's checklist.", experience: "", equipment: "", pay: null, payWords: null, missing: ["Choose contractor or employee."] };
+const role = { needId: "need_1", rev: 1, status: "draft", title: "Residential Cleaner", engagement: null, openings: 2, openingsChosen: true, suggestedDuties: "Clean customers' homes to the company's checklist: kitchens, bathrooms, floors, dusting and tidying.", dutiesAreStock: false, location: "Baltimore, MD", requiredAvailability: "Weekdays, 8am to 4pm.", responsibilities: "Clean clients' homes following each visit's checklist.", experience: "", equipment: "", pay: null, payWords: null, missing: ["Choose contractor or employee."] };
 const tasks = [
   { key: "application", state: "ready", words: "Draft prepared", missing: [], problem: null, attempts: 1 },
   { key: "agreement", state: "needs_info", words: "Waiting for your choice: employee or independent contractor", missing: ["Choose whether this role is for employees or independent contractors."], problem: null, attempts: 1 },
@@ -66,7 +67,7 @@ w.__answers = {
   // free-start: nothing on file yet, so Stripe's form is open. free-start-card(-consent): a valid card on file.
   "recruiterOffer:state": { ...offerState, card: screen.startsWith("free-start-c") ? { status: "valid", details: { brand: "visa", last4: "4242", expMonth: 8, expYear: 2030 } } : { status: "none", details: null } },
   "setup:state": { required: false, recruiterRequired: false, recruiter: null },
-  "recruiterOnboarding:state": screen === "role" ? settingUp : screen === "completed" ? done : { exists: false, verified: false, owner: true },
+  "recruiterOnboarding:state": screen === "completed" ? done : { exists: false, verified: false, owner: true },
   "recruiterOnboarding:emailStatus": emailStatus,
   "recruiterOnboarding:handleAvailable": { ok: true, handle: "harbor-cleaning" },
   "earlyOffer:mine": null,
@@ -78,7 +79,27 @@ w.__answers = {
 // The paywall's card form asks for a card setup when it opens.
 w.__afterCall = { "billingCardUpdate:start": () => "setup_1" };
 
+/** Recruiter's guided setup at one of its questions (?screen=ask-pay), with everything before it answered. */
+const asking = screen.startsWith("ask-") ? screen.slice(4) : null;
+const answered = { ...role, engagement: asking === "terms" ? null : asking === "pay" ? "employee" : "contractor", pay: asking === "terms" ? null : asking === "pay" ? { kind: "hourly", hourlyCents: 2250 } : { kind: "share", shareBps: 4500 }, payWords: "45% of each job", openings: asking === "people" ? 8 : 3 };
+const atQuestion = {
+  ...settingUp,
+  stage: asking === "website" || asking === "place" ? "company" : asking === "inbox" ? "inbox" : "review",
+  details: { ...details, role: answered, handle: { current: asking === "link" ? null : "harbor-cleaning", suggestion: "harbor-cleaning" }, blockers: asking === "review" ? [] : details.blockers, canPublish: asking === "review" },
+};
+if (asking) window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}&at=${asking}`);
+w.__answers["setupWebsite:status"] = null;
+w.__answers["managedEmail:card"] = null;
+
 function Page() {
+  if (asking)
+    return (
+      <CompanyProvider company={{ companyId, name: "Harbor Cleaning", timezone: "America/New_York", role: "owner", userId: "user_1" }}>
+        <div data-app-text data-operator>
+          <GuidedSetup state={atQuestion as never} facts={{ "company.has_website": { value: "no", state: "confirmed", source: "owner", sourceRef: null, conflict: null } } as never} />
+        </div>
+      </CompanyProvider>
+    );
   return (
     <CompanyProvider company={{ companyId, name: "Harbor Cleaning", timezone: "America/New_York", role: "owner", userId: "user_1" }}>
       <div data-app-text data-operator className="glass-canvas min-h-screen px-4 py-8 [--glass-left:0px] sm:px-8">
@@ -89,7 +110,6 @@ function Page() {
               <IntentDialog intentId={intentId} onClose={() => undefined} />
             </div>
           ) : null}
-          {screen === "role" ? <GuidedSetup state={settingUp as never} /> : null}
           {screen === "completed" ? (
             <div className="mx-auto max-w-3xl">
               <Completed state={done as never} />

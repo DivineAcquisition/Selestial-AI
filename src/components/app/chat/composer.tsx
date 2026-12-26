@@ -144,6 +144,7 @@ export function Composer({
   onStop,
   model,
   onModel,
+  onText,
 }: {
   compact?: boolean;
   working: boolean;
@@ -156,6 +157,8 @@ export function Composer({
   /** The chosen model's key; null until known (the default is shown). */
   model?: string | null;
   onModel?: (key: string) => Promise<void>;
+  /** The words as they are typed, for a new chat's picture of who they are for (listening.tsx). */
+  onText?: (text: string) => void;
 }) {
   const { companyId } = useCompany();
   const { page, offered } = useChat();
@@ -182,6 +185,9 @@ export function Composer({
     setSeenSeed(seed);
     if (seed) setText(seed);
   }
+  useEffect(() => {
+    onText?.(text);
+  }, [text, onText]);
   useEffect(() => {
     if (seed) area.current?.focus();
   }, [seed]);

@@ -58,7 +58,7 @@ export function Stop({ x, y, colour, r = 9 }: { x: number; y: number; colour: st
 }
 
 /** The logo mark cut in fine contours, for the place where the lines arrive. Its centre is (x, y); it is 100 * scale tall. */
-export function ContourMark({ x, y, scale }: { x: number; y: number; scale: number }) {
+export function ContourMark({ x, y, scale, filled = 1 }: { x: number; y: number; scale: number; /** 0 to 1: how much of it is there, from its point up. */ filled?: number }) {
   const id = useId();
   const at = (s: number) => `translate(${x} ${y}) scale(${s}) translate(-29.1 -40)`;
   return (
@@ -75,11 +75,21 @@ export function ContourMark({ x, y, scale }: { x: number; y: number; scale: numb
         </radialGradient>
       </defs>
       <circle cx={x} cy={y} r={scale * 86} fill={`url(#${id}g)`} />
+      {filled < 1 ? (
+        <>
+          <path d={MARK} transform={at(scale)} fill="#a98dff" opacity=".22" />
+          <clipPath id={`${id}c`}>
+            <rect x={x - scale * 40} y={y - scale * 40 + scale * 100 * (1 - filled)} width={scale * 80} height={scale * 100 * filled + 4} />
+          </clipPath>
+        </>
+      ) : null}
+      <g clipPath={filled < 1 ? `url(#${id}c)` : undefined}>
       <path d={MARK} transform={at(scale)} fill={`url(#${id}p)`} />
       {Array.from({ length: 24 }, (_, i) => {
         const s = scale * (1 - i * 0.04);
         return <path key={i} d={MARK} transform={at(s)} fill="none" stroke="#fff" strokeWidth={0.85 / s} opacity={0.4} />;
       })}
+      </g>
     </g>
   );
 }
@@ -99,15 +109,17 @@ const SIGNATURE: Record<AgentId, { d: string; extra?: string }> = {
   recruiter: { d: "M0 170H88C88 124 126 116 146 108C116 92 120 36 160 36C200 36 204 92 174 108C194 116 232 124 232 170H320" },
 };
 
-/** `crop`: the drawing on its own, without the level run at each side, for a small place. */
-export function Signature({ agent, crop = false, className }: { agent: AgentId; crop?: boolean; className?: string }) {
+/** `crop`: the drawing on its own, for a small place. `drawn`: how much of it is there yet, 0 to 1; the rest is dotted. */
+export function Signature({ agent, crop = false, drawn = 1, className }: { agent: AgentId; crop?: boolean; drawn?: number; className?: string }) {
   const { d, extra } = SIGNATURE[agent];
   const colour = THREAD[agent];
+  const part = drawn < 1 ? { pathLength: 100, strokeDasharray: `${Math.max(0, drawn) * 100} 200`, className: "thread-grow" } : {};
   return (
     <svg viewBox={crop ? "56 14 208 172" : "0 0 320 190"} aria-hidden focusable="false" className={cn("block", className)}>
-      <path d={d} fill="none" stroke={colour} strokeWidth="13" opacity=".16" strokeLinejoin="round" />
-      <path d={d} fill="none" stroke={colour} strokeWidth={crop ? 9 : 7} strokeLinejoin="round" />
-      {extra ? <path d={extra} fill="none" stroke={colour} strokeWidth="5" strokeLinecap="round" opacity=".75" /> : null}
+      {drawn < 1 ? <path d={d} fill="none" stroke={colour} strokeWidth="4" strokeDasharray="0.1 11" strokeLinecap="round" strokeLinejoin="round" opacity=".55" /> : null}
+      <path d={d} {...part} fill="none" stroke={colour} strokeWidth="13" opacity=".16" strokeLinejoin="round" />
+      <path d={d} {...part} fill="none" stroke={colour} strokeWidth={crop ? 9 : 7} strokeLinejoin="round" />
+      {extra && drawn >= 1 ? <path d={extra} fill="none" stroke={colour} strokeWidth="5" strokeLinecap="round" opacity=".75" /> : null}
     </svg>
   );
 }
