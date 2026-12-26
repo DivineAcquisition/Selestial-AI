@@ -12,6 +12,7 @@ import { AgentMark } from "@/components/marketing/agent-mark";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { AGENT_JOB, type IncludedLine } from "@/lib/pricing/included";
 import { COMPARE_ID } from "@/lib/pricing/paths";
+import { PLAN_PAYMENT_TERMS } from "@/lib/pricing/payment-terms";
 import type { PlanCard, PricingView } from "@/lib/pricing/view";
 import { marketingLead, marketingSectionTitle } from "@/lib/marketing/ui";
 import { sectionLabel } from "@/lib/ui";
@@ -199,7 +200,10 @@ export function PlanCards({ cards }: { cards: PlanCard[] }) {
           <PlanCardView key={card.id} card={card} before={index > 0 ? sold[index - 1] : null} />
         ))}
       </div>
-      <p className="text-center text-sm text-muted-foreground">Texts and calls are billed separately, for what you use.</p>
+      <div className="mx-auto grid max-w-3xl gap-1 text-center text-sm text-muted-foreground">
+        <p>{PLAN_PAYMENT_TERMS}</p>
+        <p>Texts and calls are billed separately, for what you use.</p>
+      </div>
     </div>
   );
 }
