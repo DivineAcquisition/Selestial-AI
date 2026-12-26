@@ -55,7 +55,7 @@ own; the Owner sees and can revoke everyone's.
 
 **An access token** (Claude Code) lasts 7, 30 or 90 days, is shown once, and only its hash is kept.
 
-**Signing in** (Claude and Claude Code), off until `MCP_SIGN_IN=on`:
+**Signing in** (Claude and Claude Code), while `MCP_SIGN_IN=on`:
 
 1. The 401 names `/.well-known/oauth-protected-resource/api/mcp`, which names Clerk as the sign-in service.
 2. Clerk sends a signed-out person to our sign-in page. We keep only the request's own fields
@@ -70,12 +70,13 @@ a look-alike can't use the name. One connection is in force per person and assis
 
 ### Turning signing in on (production)
 
-Changes the live sign-in service, so only with the Owner's approval. In order:
+Done on December 26, 2026, with the Owner's approval. Kept for doing it again elsewhere. In order:
 
 1. **Clerk, production:** add the MCP server `https://app.selestial.io/api/mcp`. This also turns on audience claims and client
    metadata documents. Without the audience every token is refused.
 2. **Clerk, production › Paths:** sign-in `https://app.selestial.io/login`, sign-up `https://app.selestial.io/signup`, OAuth
-   consent `https://app.selestial.io/connect-assistant`. All three are Clerk's own pages today.
+   consent `https://app.selestial.io/connect-assistant`. Only a person can save these, in the dashboard: the API takes only
+   paths, not addresses.
 3. **Convex, production:** `MCP_SIGN_IN=on`.
 4. **Vercel, production:** `MCP_SIGN_IN=on`, then redeploy.
 5. Connect Claude from one internal company and ask it a question before inviting anyone.
