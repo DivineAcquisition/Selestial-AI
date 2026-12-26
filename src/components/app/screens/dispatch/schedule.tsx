@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
+import { ClientMark } from "@/components/app/clients/bits";
 import { Modal } from "@/components/app/modal";
 import { NewVisitForm } from "@/components/app/screens/forms";
 import { PageHeader, Panel } from "@/components/app/shell";
@@ -86,24 +87,27 @@ export function rowsFor<Row extends { startsAt: number; endsAt: number }>(blocks
 
 export function Block({ left, width, row, className, title, onClick, children }: { left: number; width: number; row?: number; className: string; title: string; onClick?: () => void; children?: React.ReactNode }) {
   // Visits at the same time in one lane sit under each other, never on top of each other.
-  const style = { left: `${left}%`, width: `${Math.max(width, 1.5)}%`, ...(row === undefined ? {} : { top: `${0.375 + row * 3.25}rem`, height: "2.75rem", bottom: "auto" }) };
+  const style = { left: `${left}%`, width: `${Math.max(width, 1.5)}%`, ...(row === undefined ? {} : { top: `${0.5 + row * 3.75}rem`, height: "3.25rem", bottom: "auto" }) };
   if (!onClick) return <span aria-hidden title={title} style={style} className={cn("absolute inset-y-1 rounded-md", className)} />;
   return (
-    <button type="button" onClick={onClick} title={title} style={style} className={cn("absolute inset-y-1.5 overflow-hidden rounded-md border px-1.5 text-left text-2xs leading-tight focus-visible:outline-2 focus-visible:outline-brand-500", className)}>
+    <button type="button" onClick={onClick} title={title} style={style} className={cn("absolute inset-y-2 overflow-hidden rounded-xl border px-2.5 text-left text-xs leading-snug focus-visible:outline-2 focus-visible:outline-brand-500", className)}>
       {children}
     </button>
   );
 }
 
-export function Lane({ name, note, lines, rows = 1, children }: { name: string; note?: React.ReactNode; lines: number[]; rows?: number; children: React.ReactNode }) {
+export function Lane({ name, person = false, note, lines, rows = 1, tint, children }: { name: string; /** Shown with their initials. */ person?: boolean; note?: React.ReactNode; lines: number[]; rows?: number; tint?: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[8rem_1fr] border-t border-border first:border-t-0 sm:grid-cols-[11rem_1fr]">
+    <div className={cn("grid grid-cols-[8rem_1fr] border-t border-border first:border-t-0 sm:grid-cols-[12rem_1fr]", tint)}>
       {/* The name stays in view while the day is scrolled sideways, so a block always has an owner. */}
-      <div className="sticky left-0 z-raised min-w-0 border-r border-border bg-card px-3 py-2">
-        <p className="truncate text-sm font-medium text-strong">{name}</p>
-        {note ? <div className="text-2xs leading-snug text-muted-foreground">{note}</div> : null}
+      <div className={cn("sticky left-0 z-raised flex min-w-0 items-center gap-2.5 border-r border-border px-3 py-2.5", tint ?? "bg-card")}>
+        {person ? <ClientMark name={name} type="person" size="sm" className="max-sm:hidden" /> : null}
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-strong">{name}</p>
+          {note ? <div className="text-2xs leading-snug text-muted-foreground">{note}</div> : null}
+        </div>
       </div>
-      <div className="relative min-h-14" style={rows > 1 ? { height: `${0.75 + rows * 3.25}rem` } : undefined}>
+      <div className="relative min-h-17" style={rows > 1 ? { height: `${0.75 + rows * 3.75}rem` } : undefined}>
         {lines.map((left) => (
           <span key={left} aria-hidden className="absolute inset-y-0 w-px bg-border/60" style={{ left: `${left}%` }} />
         ))}
@@ -113,7 +117,26 @@ export function Lane({ name, note, lines, rows = 1, children }: { name: string; 
   );
 }
 
-function DayLanes({ data, from, to, timezone, onOpen }: { data: Data; from: number; to: number; timezone: string; onOpen: (jobId: Id<"jobs">) => void }) {
+/** What a gap is waiting for, in as few words as say it. Who was asked, never who might say yes. */
+export function gapWords(row: JobRow): string {
+  if (row.offers.length > 0) return `Asking ${row.offers.map((offer) => offer.name.split(" ")[0]).join(" and ")}`;
+  return row.group === "awaiting_approval" ? "Needs your yes" : "Nobody asked yet";
+}
+
+/** A visit's tint, by its kind of work, so the same work looks the same across the day. The words always say which. */
+const WORK_TINTS = [
+  "border-[#d6caff] bg-[#ece6ff] text-[#3d1c9e] dark:border-[#5b45a8] dark:bg-[#2f2457] dark:text-[#e2d9ff]",
+  "border-[#bfe0fb] bg-[#dff0ff] text-[#0f4a80] dark:border-[#2f5d86] dark:bg-[#16324a] dark:text-[#cfe8ff]",
+  "border-[#b7e8d2] bg-[#dbf6ea] text-[#0a5540] dark:border-[#2c6b56] dark:bg-[#123a2e] dark:text-[#c8f3e1]",
+  "border-[#fbcfdc] bg-[#ffe6ed] text-[#7d1d41] dark:border-[#83405a] dark:bg-[#46202f] dark:text-[#ffd9e4]",
+];
+function workTint(service: string): string {
+  let hash = 0;
+  for (const ch of service) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return WORK_TINTS[hash % WORK_TINTS.length];
+}
+
+export function DayLanes({ data, from, to, timezone, onOpen }: { data: Data; from: number; to: number; timezone: string; onOpen: (jobId: Id<"jobs">) => void }) {
   const jobs = data.jobs.filter((row) => row.status !== "cancelled");
   const minutes = jobs.flatMap((row) => [minuteOf(row.startsAt, timezone), Math.max(minuteOf(row.endsAt, timezone), minuteOf(row.startsAt, timezone) + 30)]);
   const first = Math.floor(Math.min(7 * 60, ...minutes) / 60) * 60;
@@ -137,23 +160,29 @@ function DayLanes({ data, from, to, timezone, onOpen }: { data: Data; from: numb
   return (
     <div className="overflow-x-auto">
       <div className="min-w-[46rem]">
-        <div className="grid grid-cols-[8rem_1fr] border-b border-border bg-muted sm:grid-cols-[11rem_1fr]">
-          <div className="sticky left-0 z-raised truncate border-r border-border bg-muted px-3 py-1.5 text-2xs font-semibold text-muted-foreground">{timezone}</div>
-          <div className="relative h-7">
+        <div className="grid grid-cols-[8rem_1fr] border-b border-border sm:grid-cols-[12rem_1fr]">
+          <div className="sticky left-0 z-raised truncate border-r border-border bg-card px-3 py-2 text-2xs font-medium text-muted-foreground">{timezone}</div>
+          <div className="relative h-8">
             {hours.slice(0, -1).map((hour) => (
-              <span key={hour} className="absolute top-1.5 pl-1 text-2xs tabular-nums text-muted-foreground" style={{ left: `${pos(hour)}%` }}>
+              <span key={hour} className="absolute top-2 pl-1 text-xs tabular-nums text-muted-foreground" style={{ left: `${pos(hour)}%` }}>
                 {hourLabel(hour)}
               </span>
             ))}
           </div>
         </div>
 
-        <Lane lines={lines} rows={shortRows.rows} name="Not fully staffed" note={short.length === 0 ? "Nothing short today" : `${short.length} ${short.length === 1 ? "visit" : "visits"} short a cleaner`}>
+        <Lane lines={lines} rows={shortRows.rows} tint="bg-[#fff6e2] dark:bg-[#33280f]" name="Open" note={short.length === 0 ? "No gaps" : `${short.length} ${short.length === 1 ? "visit" : "visits"} short a cleaner`}>
           {short.map((row) => (
-            <Block key={row.jobId} {...place(row.startsAt, row.endsAt)} row={shortRows.rowOf.get(row) ?? 0} onClick={() => onOpen(row.jobId)} title={`${label(row)} · ${row.acceptedCrew} of ${row.requiredCrew} accepted`} className="border-dashed border-destructive/50 bg-destructive/8 text-destructive-foreground hover:bg-destructive/12">
-              <span className="block truncate font-semibold">{row.customer ?? "Unknown"}</span>
-              <span className="block truncate">
-                {row.acceptedCrew} of {row.requiredCrew} · {row.offersOut > 0 ? `${row.offersOut} asked` : "nobody asked"}
+            <Block key={row.jobId} {...place(row.startsAt, row.endsAt)} row={shortRows.rowOf.get(row) ?? 0} onClick={() => onOpen(row.jobId)} title={`${label(row)} · ${row.acceptedCrew} of ${row.requiredCrew} accepted · ${gapWords(row)}`} className="border-2 border-[#ffb545] bg-card text-strong shadow-sm hover:border-[#e08a00]">
+              <span className="flex h-full min-w-0 items-center gap-2">
+                {row.offers[0] ? <ClientMark name={row.offers[0].name} type="person" size="sm" className="size-7 max-sm:hidden" /> : null}
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold">{row.customer ?? "Unknown"}</span>
+                  <span className={cn("block truncate font-medium", row.offers.length ? "text-warning-foreground" : "text-destructive-foreground")}>
+                    {gapWords(row)}
+                    {row.requiredCrew > 1 ? ` · ${row.acceptedCrew} of ${row.requiredCrew}` : ""}
+                  </span>
+                </span>
               </span>
             </Block>
           ))}
@@ -172,6 +201,7 @@ function DayLanes({ data, from, to, timezone, onOpen }: { data: Data; from: numb
               key={cleaner.cleanerId}
               lines={lines}
               name={cleaner.name}
+              person
               note={
                 <>
                   {windows.length === 0 ? "No hours on record this day" : windows.map((row) => `${hourLabel(row.startMinute)}–${hourLabel(row.endMinute)}`).join(", ")}
@@ -181,7 +211,7 @@ function DayLanes({ data, from, to, timezone, onOpen }: { data: Data; from: numb
               }
             >
               {windows.map((row) => (
-                <Block key={`${row.startMinute}-${row.endMinute}`} left={pos(row.startMinute)} width={pos(row.endMinute) - pos(row.startMinute)} title="Hours they said they can work" className="bg-success/8" />
+                <Block key={`${row.startMinute}-${row.endMinute}`} left={pos(row.startMinute)} width={pos(row.endMinute) - pos(row.startMinute)} title="Hours they said they can work" className="rounded-none bg-success/6" />
               ))}
               {off.map((row) => (
                 <Block key={row.startsAt} {...place(row.startsAt, row.endsAt)} title="Time off" className="bg-[repeating-linear-gradient(135deg,transparent_0_5px,color-mix(in_oklab,var(--color-muted-foreground)_25%,transparent)_5px_6px)]" />
@@ -197,14 +227,14 @@ function DayLanes({ data, from, to, timezone, onOpen }: { data: Data; from: numb
                     row={own.rows > 1 ? own.rowOf.get(row) : undefined}
                     onClick={() => onOpen(row.jobId)}
                     title={`${job ? label(job) : "Visit"} · ${held ? "offered, not accepted: this time is held for them until they answer" : "accepted"}${problems.length ? ` · ${problems.join("; ")}` : ""}`}
-                    className={cn(held ? "border-dashed border-warning/70 bg-warning/10 text-warning-foreground" : "border-brand-500/40 bg-brand-500/15 text-strong", problems.length > 0 && "ring-2 ring-destructive/60", "hover:brightness-110")}
+                    className={cn(held ? "border-dashed border-warning/70 bg-warning/10 text-warning-foreground" : workTint(job?.serviceType ?? ""), problems.length > 0 && "ring-2 ring-destructive/60", "hover:brightness-95 dark:hover:brightness-110")}
                   >
                     <span className="flex items-center gap-1 truncate font-semibold">
                       {problems.length > 0 ? <TriangleAlert className="size-3 shrink-0 text-destructive-foreground" aria-label="Conflict" /> : null}
                       <span className="truncate">{job?.customer ?? "Visit"}</span>
                     </span>
                     <span className="block truncate">
-                      {held ? "Held · offer out" : "Accepted"}
+                      {held ? "Asked, not answered" : (job?.serviceType ?? "Accepted")}
                       {row.role && job && job.requiredCrew > 1 ? ` · ${row.role}` : ""}
                     </span>
                   </Block>
@@ -218,7 +248,7 @@ function DayLanes({ data, from, to, timezone, onOpen }: { data: Data; from: numb
   );
 }
 
-function WeekGrid({ data, days, timezone, onOpen }: { data: Data; days: number[]; timezone: string; onOpen: (jobId: Id<"jobs">) => void }) {
+export function WeekGrid({ data, days, timezone, onOpen }: { data: Data; days: number[]; timezone: string; onOpen: (jobId: Id<"jobs">) => void }) {
   const jobs = data.jobs.filter((row) => row.status !== "cancelled");
   const jobById = new Map(jobs.map((row) => [row.jobId, row]));
   const within = (startsAt: number, index: number) => startsAt >= days[index] && startsAt < (days[index + 1] ?? Number.POSITIVE_INFINITY);

@@ -99,7 +99,7 @@ describe("Inbox screen", () => {
     keep("inbox", page);
     for (const text of [
       // the heading's count, the queue and the list
-      "2 conversations need you",
+      "2 people are waiting for you.",
       "View: Needs you, 2 conversations. Choose another view",
       "Maria Lopez",
       // each row leads with one reason, in order; everything else is in its spoken description
@@ -118,11 +118,11 @@ describe("Inbox screen", () => {
       "Failed",
       "The carrier refused the text.",
       "Send again",
-      "Dispatch agent drafted a reply",
+      "Dispatch wrote this. Send it?",
       "Waiting for OK",
       "1 segment · about",
-      "Approve and send",
-      "Edit first",
+      "Send it",
+      "Change it",
       "Skip",
       "Dana Cruz is writing a reply",
       "Maria asked to move Tuesday",
@@ -196,7 +196,7 @@ describe("Inbox screen", () => {
     search = "c=s1";
     const page = html(<ConversationsScreen />, "office");
     for (const text of ["Waiting for an Owner or Manager to OK it.", "They texted STOP", "Marked done. A new text from them opens it again.", "Reopen", "Photos can be sent only from your Selestial number.", "Return to agent"]) expect(page, text).toContain(text);
-    expect(page).not.toContain("Approve and send");
+    expect(page).not.toContain("Send it");
     expect(page).not.toContain("Assign to a teammate");
   });
 

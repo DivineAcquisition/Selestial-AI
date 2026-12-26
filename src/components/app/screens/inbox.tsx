@@ -75,8 +75,8 @@ function InboxHeader({ count, tab, ask }: { count?: string | null; tab: Tab; ask
         <InboxTabs tab={tab} />
       </div>
       <div className="flex min-h-5 items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="min-w-0 truncate">{count ?? ""}</span>
-        <AskAbout prompt={ask} label="Ask AI" variant="link" className="shrink-0" />
+        {count ? <p className="min-w-0 font-heading text-xl leading-tight font-semibold tracking-tight text-balance text-strong">{count}</p> : <span />}
+        <AskAbout prompt={ask} label="Ask AI" variant="link" className="shrink-0 self-end" />
       </div>
     </div>
   );
@@ -204,7 +204,7 @@ function TextConversations() {
   const needYou = overview?.counts.needs_you ?? 0;
   const header = (
     <InboxHeader
-      count={overview && overview.rows.length > 0 ? (needYou ? `${needYou} ${needYou === 1 ? "conversation needs" : "conversations need"} you` : "Nothing needs you right now") : null}
+      count={overview && overview.rows.length > 0 ? (needYou ? `${needYou === 1 ? "One person is" : `${needYou} people are`} waiting for you.` : "Nobody’s waiting for you.") : null}
       tab="texts"
       ask={ASK}
     />
@@ -270,7 +270,7 @@ function TextConversations() {
                 <p className="text-sm text-muted-foreground">{EMPTY_WORDS[view]}</p>
               </div>
             ) : null}
-            <ul className="grid gap-0.5">
+            <ul className="grid gap-2 px-1 pt-0.5">
               {rows.map((row) => (
                 <li key={row.conversationId}>
                   <ConversationRow row={row} now={now} selected={row.conversationId === current} implicit={!explicit} onOpen={() => open(row.conversationId)} />
@@ -371,7 +371,7 @@ function ThreadPane({ conversationId, overview, now, composer, onBack, onDetails
         <p className="m-auto p-8 text-center text-sm text-muted-foreground">This conversation isn’t available. It may have been removed, or you no longer have access to it.</p>
       ) : (
         <>
-          <ThreadHeader thread={thread} now={now} onBack={onBack} onDetails={onDetails} detailsOpen={detailsOpen} />
+          <ThreadHeader thread={thread} me={overview.me} now={now} onBack={onBack} onDetails={onDetails} detailsOpen={detailsOpen} />
           <Timeline thread={thread} now={now} settled={settled} editing={editing} onSettled={settle} onEditDraft={(draft) => composer.current?.edit(draft)} onUse={(text) => composer.current?.fill(text)} />
           <Banners thread={thread} />
           <Composer ref={composer} thread={thread} overview={overview} settled={settled} onTyping={onTyping} onSettled={settle} onEditing={setEditing} />

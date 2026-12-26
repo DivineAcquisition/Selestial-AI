@@ -16,6 +16,7 @@ import { BOOK_CALL_PATH, CONTROL, FAQ, FOOTER, HERO, LEVEL_WORDS, PRICING, SITE_
 import { CHECKED_ON_WORDS, COMPARE_HUB, COMPARE_IDS, COMPARE_PATH, COMPETITORS, comparePath } from "../marketing/compare";
 import { INTEGRATIONS_PATH, integrationsByCategory } from "../marketing/integrations-page";
 import { PRICING_PATH } from "../pricing/paths";
+import { publishedResources, resourcePath, RESOURCES_HUB, RESOURCES_PATH } from "../resources/content";
 import { canonicalUrl } from "./public-pages";
 
 export const IDENTITY =
@@ -102,6 +103,12 @@ export function siteLlmsTxt(map: HostMap, fallbackOrigin: string): string {
     `${COMPARE_HUB.lead} Other products are described from their makers' own pages as read on ${CHECKED_ON_WORDS}. Moving from any of them is an export and an import, not a connection.`,
     "",
     ...COMPARE_IDS.map((id) => `- [Selestial vs ${COMPETITORS[id].name}](${url(comparePath(id))}): ${COMPETITORS[id].kind.charAt(0).toLowerCase()}${COMPETITORS[id].kind.slice(1)}.`),
+    "",
+    "## Free resources for cleaning companies",
+    "",
+    `[${RESOURCES_HUB.title}](${url(RESOURCES_PATH)}). ${RESOURCES_HUB.lead}`,
+    "",
+    ...publishedResources().map((resource) => `- [${resource.name}](${url(resourcePath(resource.id))}): ${resource.gives}`),
     "",
     "## Common questions",
     "",

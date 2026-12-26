@@ -5,10 +5,12 @@ import { AgentScene, Mock } from "@/components/agents/scene";
 import { AgentJourney, AgentLoop, EightSignatures } from "@/components/art/marketing";
 import { ArrowRight, CheckCircle2, Hand, Sparkles } from "@/components/icons";
 import { BookCallLine, EarlyAccessLink } from "@/components/marketing/chrome";
+import { RelatedCard } from "@/components/resources/related-card";
 import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath, type AgentPage, type AgentPageId } from "@/lib/marketing/agent-pages";
 import { availabilityOf, DEPARTMENT_VIEWS } from "@/lib/marketing/catalog";
 import { AGENT_CARDS, BOOK_CALL_PATH, FOOTER, PRIMARY_CTA } from "@/lib/marketing/content";
 import { marketingDisplayTitle, marketingHeroTitle, marketingLead, marketingPageGutter, marketingSectionTitle } from "@/lib/marketing/ui";
+import { resourceForAgent } from "@/lib/resources/content";
 import { sectionLabel } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 
@@ -41,6 +43,7 @@ export function Portrait({ id, size }: { id: AgentPageId; size: number }) {
 /** One agent's public page: what it does, watching it work, what it handles, what stays with you, and who it works with. */
 export function AgentPageView({ agent }: { agent: AgentPage }) {
   const live = agent.status === "live";
+  const free = resourceForAgent(agent.id);
   return (
     <>
       <section className={cn(marketingPageGutter, "relative overflow-hidden pt-10 pb-14 sm:pt-16 sm:pb-20")}>
@@ -156,6 +159,14 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
 
       <section className={cn(marketingPageGutter, "border-t border-border py-16 sm:py-24")}>
         <div className={shell}>
+          {free ? (
+            <div className="mb-14">
+              <p className={cn(sectionLabel, "mb-3")}>Free to use</p>
+              <div className="grid max-w-2xl">
+                <RelatedCard resource={free} />
+              </div>
+            </div>
+          ) : null}
           <p className={cn(sectionLabel, "mb-3")}>The rest of the team</p>
           <AgentStrip except={agent.id} />
           <div className="mt-14 grid justify-items-center gap-4 glass-card rounded-2xl px-6 py-12 text-center">

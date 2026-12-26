@@ -14,8 +14,9 @@ import { BOOK_CALL_PATH } from "../marketing/content";
 import { CHECKED_ON, COMPARE_IDS, COMPARE_PATH, COMPETITORS, comparePath } from "../marketing/compare";
 import { INTEGRATIONS_PATH } from "../marketing/integrations-page";
 import { PRICING_PATH } from "../pricing/paths";
+import { publishedResources, resourcePath, RESOURCES_PATH } from "../resources/content";
 
-export type SitemapSection = "pages" | "agents" | "trust" | "docs" | "programs";
+export type SitemapSection = "pages" | "agents" | "resources" | "trust" | "docs" | "programs";
 
 export type PublicPage = {
   /** The path in the app. Where it is shown depends on the host map (hrefFor). */
@@ -42,6 +43,9 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
   // Dated from when the other products' pages were last read for them.
   { path: COMPARE_PATH, section: "pages", title: "Compare Selestial", changeFrequency: "monthly", priority: 0.6, lastModified: CHECKED_ON },
   ...COMPARE_IDS.map((id): PublicPage => ({ path: comparePath(id), section: "pages", title: `Selestial vs ${COMPETITORS[id].name}`, changeFrequency: "monthly", priority: 0.6, lastModified: CHECKED_ON })),
+  // The free resources: only the published ones, each dated from the day its words and links were last checked.
+  { path: RESOURCES_PATH, section: "resources", title: "Free resources", changeFrequency: "monthly", priority: 0.7, lastModified: publishedResources().map((resource) => resource.checkedOn).sort().at(-1) },
+  ...publishedResources().map((resource): PublicPage => ({ path: resourcePath(resource.id), section: "resources", title: resource.name, changeFrequency: "monthly", priority: 0.7, lastModified: resource.checkedOn })),
   { path: BOOK_CALL_PATH, section: "pages", title: "Book a call", changeFrequency: "monthly", priority: 0.6 },
   legal("security", "/security"),
   { path: "/security/subprocessors", section: "trust", title: "Subprocessors", changeFrequency: "monthly", priority: 0.4 },
