@@ -83,15 +83,15 @@ Other checks:
 ## Why Selestial's email reached spam: checked December 26, 2026
 
 The Owner's onboarding email ("... is set up on Selestial", December 26) went to spam. Resend's record of it shows why. It came
-from **`notify@selestial.io`, the root domain, not `notify@notify.selestial.io`** as go-live step 2 says. The root also sends the 14-day
+from **`notify@selestial.io`, the root domain, not `notify@notify.selestial.io`** as go-live step 2 says. The root also sent the 14-day
 email sequence (`malik@selestial.io`): 1,662 emails in 30 days, 660 of them on December 8 after almost none before, with 2.5% bounced.
 And until December 26 the root had no working DMARC. Mail providers judge both kinds of email together.
 
 **Fixed December 26, on the Owner's go-ahead:** `NOTIFY_EMAIL_FROM` on the live backend (stoic-gazelle-731) is now
 `Selestial <notify@updates.selestial.io>`. That name is verified and isn't shared with campaigns or HighLevel. It was
 `Selestial <notify@selestial.io>`. Campaigns should leave the root as well:
-`grow.selestial.io` is verified in Resend for them (December 26). The 14-day sequence still sends from `malik@selestial.io` until it is
-paused and its 14 emails are changed to `malik@grow.selestial.io`, with replies to `malik@selestial.io`.
+`grow.selestial.io` is verified in Resend for them (December 26). Since that day all 14 emails of the
+14-day sequence send from `malik@grow.selestial.io`, with replies to `malik@selestial.io`. Resend only allows edits while it is paused.
 
 | Found | What it affects | Fix |
 |---|---|---|
