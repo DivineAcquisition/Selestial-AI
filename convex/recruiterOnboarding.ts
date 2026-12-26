@@ -2,7 +2,7 @@
  * Recruiter's guided setup, from a verified Recruiter subscription to a live application
  * (docs/recruiter/13-purchase-onboarding.md).
  *
- *   Stage A  company     name, where it works, contact, time zone
+ *   Stage A  company     the website (read for the Owner) or none, then name, where it works, contact, time zone
  *   Stage B  role        the next hire; anything unknown can be left for later, nothing is invented
  *   Stage C  inbox       connect the hiring inbox now, or later (later never blocks the link)
  *   Stage D  review      everything prepared, then "Publish application & start Recruiter"
@@ -34,9 +34,10 @@ import { agreementGaps, agreementTypeFor, appliesTo, beginOnboarding, claim, eng
 import { ONBOARDING_STAGES, PREP_KEYS, type OnboardingStage, type PrepKey } from "./lib/recruiter/onboardingSchema";
 import { fieldsFor, sectionsFor } from "./lib/recruiter/form";
 import { fill } from "./lib/recruiter/formDefinition";
-import { payWords, roleBlockers, ROLE_KIND_KEYS } from "./lib/recruiter/setup";
+import { payWords, roleBlockers, ROLE_KIND_KEYS, ROLE_KINDS } from "./lib/recruiter/setup";
 import { activeOf, ensureSetup, messagePreviews, publicLink, publishSetup, readiness, saveRole as saveRoleDraft, type SetupCtx } from "./lib/recruiter/setupWork";
 import { readiness as agreementReadiness } from "./lib/agreements/store";
+import { FACTS, isFactKey, stateFact } from "./lib/setup/facts";
 import { literals } from "./lib/statuses";
 
 const { companyQuery, ownerMutation } = areaBuilders("recruiting");
@@ -154,9 +155,15 @@ export const state = companyQuery({
               // Null until the Owner chose: a stored default is not a choice, and the screen must not preselect it.
               engagement: engagementChosen(need) ? need.engagement : null,
               openings: need.openings,
+              /** The stored default isn't an answer either. */
+              openingsChosen: need.provenance === undefined || need.provenance.some((item) => item.field === "openings"),
               location: need.location,
               requiredAvailability: need.requiredAvailability,
               responsibilities: need.responsibilities,
+              /** What Recruiter suggests someone in this role does, for the Owner to use or change. Never saved unless they do. */
+              suggestedDuties: Object.values(ROLE_KINDS).find((kind) => kind.title === need.title)?.suggestion || null,
+              /** The saved duties are Recruiter's own suggestion for some role, not the Owner's words. */
+              dutiesAreStock: Object.values(ROLE_KINDS).some((kind) => kind.suggestion !== "" && kind.suggestion === need.responsibilities),
               experience: need.experience ?? "",
               equipment: need.equipment ?? "",
               pay: need.compensation?.pay ?? null,
@@ -260,6 +267,47 @@ export const saveCompany = ownerMutation({
   },
 });
 
+/** What a company's website can tell the Recruiter setup. Prices and policies on a site are never used from here. */
+const SITE_FACTS = ["company.location", "services.categories", "services.offered", "company.areas", "contact.phone", "contact.email"] as const;
+
+/**
+ * "That's right": the Owner confirms exactly what is on screen from their website (convex/setupWebsite.ts). Each becomes
+ * a company fact, and what this setup would have asked for is filled in where it is still empty. Nothing moves on:
+ * the company screen shows it all again before it is saved.
+ */
+export const confirmWebsite = ownerMutation({
+  args: { revision: v.optional(v.number()), facts: v.record(v.string(), v.union(v.string(), v.array(v.string()))) },
+  handler: async (ctx, args) => {
+    assertVerified(ctx.company);
+    const row = await mustRow(ctx);
+    assertFresh(row, args.revision);
+    for (const [key, value] of Object.entries(args.facts)) {
+      if (!SITE_FACTS.some((known) => known === key) || !isFactKey(key)) throw userError("That is not something setup records.");
+      if (FACTS[key].many !== Array.isArray(value)) throw userError(`${FACTS[key].label} was not given in the right form.`);
+      const said = Array.isArray(value) ? [...new Set(value.map((item) => item.trim().slice(0, 80)).filter(Boolean))].slice(0, 20) : (clean(value, 300, FACTS[key].label) ?? "");
+      await stateFact(ctx, ctx.companyId, ctx.member._id, key, said);
+    }
+    const one = (key: string) => (typeof args.facts[key] === "string" ? (args.facts[key] as string).trim() : "");
+    const place = placeOf(one("company.location"));
+    const email = one("contact.email");
+    const answers = {
+      ...row.answers,
+      city: row.answers.city ?? place?.city,
+      state: row.answers.state ?? place?.state,
+      contactEmail: row.answers.contactEmail ?? (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email.slice(0, 200) : undefined),
+      contactPhone: row.answers.contactPhone ?? (one("contact.phone").slice(0, 40) || undefined),
+    };
+    await ctx.db.patch(row._id, { answers, revision: row.revision + 1, updatedAt: Date.now() });
+    return { revision: row.revision + 1 };
+  },
+});
+
+/** "Austin, TX" as a city and its state. Anything else is left for the Owner to type. */
+export function placeOf(location: string): { city: string; state: string } | null {
+  const found = /^([^,]{2,120}),\s*([A-Za-z]{2})\b/.exec(location.trim());
+  return found ? { city: found[1].trim(), state: found[2].toUpperCase() } : null;
+}
+
 const payArg = v.union(v.object({ kind: v.literal("hourly"), hourlyCents: v.number() }), v.object({ kind: v.literal("share"), shareBps: v.number() }));
 
 /**
@@ -287,6 +335,8 @@ export const saveRole = ownerMutation({
     later: v.optional(v.array(v.string())),
     /** Keep a role that is already open as it is, and continue. */
     keep: v.optional(v.boolean()),
+    /** One answer of several, saved as it is given. The step isn't finished and nothing is prepared from it yet. */
+    part: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     assertVerified(ctx.company);
@@ -297,12 +347,18 @@ export const saveRole = ownerMutation({
     if (setup._id !== row.setupId) await ctx.db.patch(row._id, { setupId: setup._id });
     let need = (await activeOf(ctx, setup)).need;
     if (!(args.keep && need && need.status !== "draft")) {
-      const input = { kind: args.kind, title: args.title, engagement: args.engagement, openings: args.openings, location: args.location, requiredAvailability: args.requiredAvailability, responsibilities: args.responsibilities, experience: args.experience, equipment: args.equipment };
+      // Recruiter's suggested duties, taken as they are, stay marked as an accepted suggestion rather than the Owner's words.
+      // Saving them again unchanged changes neither the words nor where they came from.
+      const duties = args.responsibilities !== undefined && args.responsibilities.trim() === need?.responsibilities ? undefined : args.responsibilities;
+      const own = duties === undefined || duties.trim() !== need?.suggestions?.find((item) => item.field === "responsibilities")?.text;
+      const input = { kind: args.kind, title: args.title, engagement: args.engagement, openings: args.openings, location: args.location, requiredAvailability: args.requiredAvailability, responsibilities: own ? duties : undefined, experience: args.experience, equipment: args.equipment, ...(own ? {} : { acceptSuggestions: ["responsibilities" as const] }) };
       const pay = args.pay;
       const result = await saveRoleDraft(asSetup(ctx), (await ctx.db.get(setup._id))!, input, VIA);
       if (!result.ok) throw userError(result.why);
       const saved = result.need;
       need = saved;
+      // Pay the Owner set on other terms (a share, then "employee") is no longer pay for this role: it is asked again.
+      if (!pay && saved.compensation && (saved.compensation.pay.kind === "share") !== (saved.engagement === "contractor")) await ctx.db.patch(saved._id, { compensation: undefined, rev: (saved.rev ?? 0) + 1 });
       if (pay) {
         if (!engagementChosen(saved)) throw userError("Choose employee or independent contractor before setting pay.");
         if (pay.kind === "share" && (!Number.isInteger(pay.shareBps) || pay.shareBps <= 0 || pay.shareBps > 10_000)) throw userError("The share must be between 0 and 100 percent.");
@@ -323,6 +379,11 @@ export const saveRole = ownerMutation({
       governingState: args.governingState !== undefined ? governingState || undefined : row.answers.governingState,
       later: args.later ? [...new Set(args.later.map((x) => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 10) : row.answers.later,
     };
+    // The first time through, an answer on its own only saves. Once the step is done, any change prepares the work again.
+    if (args.part && row.milestones.roleAt === undefined) {
+      await ctx.db.patch(row._id, { answers, revision: row.revision + 1, updatedAt: now });
+      return { revision: row.revision + 1, needId: need?._id ?? null };
+    }
     await ctx.db.patch(row._id, { answers, ...stagePatch(row, "inbox"), version: row.version + 1, revision: row.revision + 1, milestones: { ...row.milestones, roleAt: row.milestones.roleAt ?? now }, updatedAt: now });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recruiter_onboarding.role_saved", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
     const fresh = (await ctx.db.get(row._id))!;

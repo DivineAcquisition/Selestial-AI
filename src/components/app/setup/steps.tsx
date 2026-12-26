@@ -25,7 +25,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import { activeSecondary } from "../../../../convex/lib/setup/coverage";
 import { CATEGORY_CHOICES, SCALE_CHOICES, TOOL_CHOICES, WORKFORCE_CHOICES, type Choice, type FactKey } from "../../../../convex/lib/setup/facts";
-import { contextFor, contextGroups, pricingPath, UNSURE, type Known, type Question } from "../../../../convex/lib/setup/path";
+import { askedWith, contextFor, contextGroups, pricingPath, UNSURE, type Known, type Question } from "../../../../convex/lib/setup/path";
 import { OUTCOMES, outcomeOf, SELECTABLE, type OutcomeAccess, type OutcomeId } from "../../../../convex/lib/setup/outcomes";
 import type { Proposal, ProposedDetail, ProposedOutcome } from "../../../../convex/lib/setup/proposal";
 import type { Priority } from "../../../../convex/lib/setup/schema";
@@ -300,7 +300,7 @@ export function EssentialsStep({ part, view, form, update, website }: { part: Co
 }
 
 /** Something the website said that arrived after its own screen was passed: offered here, used only when pressed. */
-function FromSite({ words, onUse }: { words: string; onUse: () => void }) {
+export function FromSite({ words, onUse }: { words: string; onUse: () => void }) {
   return (
     <button type="button" onClick={onUse} className="mx-auto inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-brand-500/40 bg-state-selected px-4 text-sm font-medium text-strong hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500">
       <Globe className="size-4 shrink-0 text-brand-600" aria-hidden />
@@ -422,7 +422,7 @@ function HowYouWork({ form, onFact }: { form: Form; onFact: (key: FactKey, value
 }
 
 /** A value the company already gave, shown to confirm: the whole row opens it. */
-function KnownValue({ label, value, onChange }: { label: string; value: string; onChange: () => void }) {
+export function KnownValue({ label, value, onChange }: { label: string; value: string; onChange: () => void }) {
   return (
     <button type="button" onClick={onChange} aria-label={`Change ${label.toLowerCase()}`} className="flex min-h-16 w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
       <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-500 text-white" aria-hidden>
@@ -462,6 +462,17 @@ function QuestionField({ question, form, update }: { question: Question; form: F
       ) : (
         <SelectionCards type="single" aria-label={question.title} value={typeof value === "string" ? value : null} onValueChange={(next) => set(next)} options={[...asOptions(question.choices), ...(question.id === "pricing.path" || question.choices.some((choice) => choice.value === "later") ? [] : [{ value: UNSURE, label: "Decide later", description: waits }])]} />
       )}
+      {/* How much, as soon as they say how it's paid. */}
+      {typeof value === "string" && value && value !== "later" && value !== UNSURE
+        ? askedWith(question.id).map((row) => (
+            <div key={row.id} className="mt-2 grid justify-items-center gap-2 rounded-2xl border border-border bg-card px-4 py-5">
+              <p className="text-base font-semibold text-strong">
+                {row.title} <span className="text-sm font-normal text-muted-foreground">Optional</span>
+              </p>
+              <MoneyField question={row} value={one(form.answers[row.id])} unit={value} onChange={(next) => update({ answers: { [row.id]: next } })} />
+            </div>
+          ))
+        : null}
     </fieldset>
   );
 }

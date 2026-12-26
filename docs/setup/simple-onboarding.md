@@ -13,6 +13,11 @@ One question to a screen, with a drawing that shows where it stands. It replaces
 | Here's what they'll make | `?step=build` | A sheet for each agent, then the plan when one is needed. |
 | Your team is setting up / You've got a team | `?step=result` | One button, to the first thing ready. |
 
+Recruiter asks five things: hiring now, which role, how many, on what terms, and pay (with the amount on the same screen).
+Days, how often they're paid, who cleans across the business and where applicants come from are marked `afterDraft`
+(`convex/lib/setup/path.ts`): they are finished on the draft itself, and still kept if the Owner says them in their own words.
+A company with Recruiter only has its own setup in this same frame: docs/recruiter/13-purchase-onboarding.md.
+
 The browser's Back goes one screen at a time inside "Your company". Between questions, use Back on the page.
 
 ## The website

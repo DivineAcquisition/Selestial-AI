@@ -104,6 +104,51 @@ describe("Recruiter onboarding", () => {
     expect(await s.t.run((ctx) => ctx.db.query("chatRuns").collect())).toHaveLength(0);
   });
 
+  it("saves one answer at a time, prepares nothing until the last, and finds every answer again", async () => {
+    const s = await recruiterCompany();
+    await s.as.mutation(api.recruiterOffer.enter, { companyId: s.companyId });
+    await s.as.mutation(api.recruiterOnboarding.saveCompany, { companyId: s.companyId, name: "Bright Homes", timezone: "America/Chicago", city: "Austin", state: "TX" });
+    const say = (answer: Record<string, unknown>) => s.as.mutation(api.recruiterOnboarding.saveRole, { companyId: s.companyId, part: true, ...answer } as never);
+    await say({ kind: "residential" });
+    let state = await view(s);
+    // A stored default is not an answer: one opening and "contractor" are not shown as chosen.
+    expect(state.details.role).toMatchObject({ title: "Residential Cleaner", openingsChosen: false, engagement: null, responsibilities: "", suggestedDuties: expect.stringMatching(/kitchens/) });
+    await say({ openings: 3, location: "Austin, TX" });
+    await say({ engagement: "contractor" });
+    await say({ requiredAvailability: "Weekdays" });
+    await say({ responsibilities: state.details.role.suggestedDuties });
+    state = await view(s);
+    expect(state).toMatchObject({ stage: "role", settled: false });
+    expect(state.details.role).toMatchObject({ openings: 3, openingsChosen: true, engagement: "contractor", requiredAvailability: "Weekdays", dutiesAreStock: true });
+    expect(state.tasks.every((task: { state: string }) => task.state === "not_started")).toBe(true);
+    const need = (await s.t.run((ctx) => ctx.db.query("hiringNeeds").collect()))[0];
+    expect(need.provenance?.find((row) => row.field === "responsibilities")?.source).toBe("suggested");
+    await s.as.mutation(api.recruiterOnboarding.saveRole, { companyId: s.companyId, pay: { kind: "share", shareBps: 4500 }, later: [] });
+    await settle(s.t);
+    expect(await view(s)).toMatchObject({ stage: "inbox", details: { role: { pay: { kind: "share", shareBps: 4500 } } } });
+    // Now an employee: a share of the job is not an hourly rate, so pay is the Owner's to set again, and the documents follow.
+    await say({ engagement: "employee" });
+    await settle(s.t);
+    state = await view(s);
+    expect(state.details.role).toMatchObject({ engagement: "employee", pay: null });
+    expect(state.checklist.agreement.title).toMatch(/Offer/);
+  });
+
+  it("confirms what the website said only as the Owner sees it, and fills in only what is empty", async () => {
+    const s = await recruiterCompany();
+    await s.as.mutation(api.recruiterOffer.enter, { companyId: s.companyId });
+    await s.as.mutation(api.recruiterOnboarding.confirmWebsite, { companyId: s.companyId, facts: { "company.location": "Austin, TX", "services.categories": ["residential"], "contact.phone": "(512) 555-0100", "contact.email": "not an email" } });
+    let state = await view(s);
+    expect(state).toMatchObject({ stage: "company", details: { company: { city: "Austin", state: "TX", contactPhone: "(512) 555-0100", contactEmail: null } } });
+    const facts = await s.t.run((ctx) => ctx.db.query("companyFacts").collect());
+    expect(facts.find((row) => row.key === "company.location")).toMatchObject({ value: "Austin, TX", state: "confirmed" });
+    await s.as.mutation(api.recruiterOnboarding.confirmWebsite, { companyId: s.companyId, facts: { "company.location": "Dallas, TX" } });
+    state = await view(s);
+    expect(state.details.company.city).toBe("Austin");
+    // Only what a website can tell: nothing else gets in by this door.
+    expect(await refusal(s.as.mutation(api.recruiterOnboarding.confirmWebsite, { companyId: s.companyId, facts: { "workforce.arrangement": ["employees"] } }))).toMatch(/not something setup records/);
+  });
+
   it("leaves pay unset when the Owner leaves it for later, and lists it as their decision", async () => {
     const s = await recruiterCompany();
     await s.as.mutation(api.recruiterOffer.enter, { companyId: s.companyId });
