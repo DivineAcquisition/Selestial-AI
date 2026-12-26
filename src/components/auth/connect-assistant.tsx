@@ -8,7 +8,7 @@ import { useState } from "react";
 
 import { FormError, useRun } from "@/components/app/form";
 import { Notice, QuietButton, SubmitButton } from "@/components/auth/fields";
-import { LooseEnd, YourLine } from "@/components/art/arrive";
+import { LooseEnd, TwoLogos } from "@/components/art/arrive";
 import { AuthShell } from "@/components/auth/shell";
 import { CheckboxRow, RadioGroup } from "@/components/ui/selection";
 import { AFTER_SIGN_IN } from "@/lib/auth/routes";
@@ -40,7 +40,7 @@ export function ConnectAssistant() {
   // Two things to do, and neither works without the other: choose what it may see, then approve the sign-in.
   const stopped = data !== undefined && (!data.assistant || !open);
   const shell = (title: string, lead: React.ReactNode, body: React.ReactNode) => (
-    <AuthShell eyebrow="Connect an assistant" title={title} lead={lead} screen={saved ? "approve" : "choose"} art={stopped ? <LooseEnd /> : <YourLine stops={2} at={saved ? 1 : 0} />} below={stopped || data === undefined ? undefined : "You can disconnect it any time in Settings › Assistants."}>
+    <AuthShell eyebrow="Connect an assistant" title={title} lead={lead} screen={saved ? "approve" : "choose"} art={data?.assistant === null ? <LooseEnd /> : <TwoLogos assistant={data?.assistant.name ?? null} at={saved ? 1 : 0} stopped={stopped} />} below={stopped || data === undefined ? undefined : "You can disconnect it any time in Settings › Assistants."}>
       {body}
     </AuthShell>
   );

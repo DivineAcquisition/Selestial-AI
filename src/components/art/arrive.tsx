@@ -8,6 +8,8 @@
 import type { ReactNode } from "react";
 
 import { AgentAvatar, type AgentId } from "@/components/app/agent";
+import { IntegrationMark, logoFile } from "@/components/app/integration-mark";
+import { LogoMark } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 
 import { Art, ContourMark, Stop, Thread, THREAD, THREAD_ORDER } from "./threads";
@@ -172,6 +174,47 @@ export function LooseEnd() {
       <Thread d="M-2400 230H560C640 230 690 226 700 176C708 134 654 122 648 160C643 194 690 206 716 172" colour={YOU} width={7} draw casing={false} />
       <Dots d="M792 230H3840" colour={YOU} width={6} opacity={0.4} />
       <Stop x={792} y={230} colour="#c9bdf3" r={11} />
+    </Band>
+  );
+}
+
+const ORANGE = "#d97757";
+const TILE = "relative z-10 size-20 rounded-[22px] border border-black/10 bg-white shadow-[0_18px_40px_-20px_rgba(81,38,199,0.55)] sm:size-24 sm:rounded-[26px]";
+/**
+ * An assistant asking to be let in: its own logo and Selestial's, side by side, and the line between them. Dotted until
+ * the person has chosen what it may see, half drawn while its sign-in waits for their approval. It is never drawn whole
+ * here: the approval happens after this page. A line that stops means it can't be connected.
+ */
+export function TwoLogos({ assistant, at, stopped = false }: { /** Its name, once it is known. */ assistant: string | null; at: 0 | 1; stopped?: boolean }) {
+  const known = assistant !== null && logoFile(assistant) !== null;
+  const label = "absolute top-full left-1/2 mt-2 -translate-x-1/2 text-sm font-semibold whitespace-nowrap text-strong sm:text-base";
+  return (
+    <Band
+      over={
+        <div className="absolute inset-x-0 top-[40%] flex -translate-y-1/2 items-center justify-center">
+          <div className={cn(TILE, "flex items-center justify-center")}>
+            {known ? <IntegrationMark id={assistant} className="size-full rounded-[inherit] border-0 shadow-none" /> : null}
+            <span className={label}>{assistant}</span>
+          </div>
+          <div className="relative flex h-6 w-20 items-center sm:w-36">
+            <span className="h-0 w-full border-t-[5px] border-dotted border-[#a98dff]" />
+            {at === 1 && !stopped ? <span className="absolute left-0 h-[5px] w-1/2 bg-[#6838ef]" /> : null}
+            <span className={cn("absolute left-1/2 size-5 -translate-x-1/2 rounded-full border-[5px] bg-white", stopped ? "border-[#c48a1d]" : "border-[#6838ef]")} />
+          </div>
+          <div className={cn(TILE, "flex items-center justify-center")}>
+            <span className="absolute -inset-px overflow-hidden rounded-[inherit]">
+              <LogoMark className="size-full scale-105" />
+            </span>
+            <span className={label}>Selestial</span>
+          </div>
+        </div>
+      }
+    >
+      <Thread d={`M-2400 136H${W / 2 - 150}`} colour={ORANGE} width={6} casing={false} />
+      {THREAD_ORDER.map((agent, i) => {
+        const y = 24 + i * 32;
+        return <path key={agent} d={`M${W / 2 + 150} 136C${W / 2 + 290} 136 ${W / 2 + 280} ${y} ${W / 2 + 420} ${y}H${W + 2400}`} fill="none" stroke={THREAD[agent]} strokeWidth="3.5" opacity=".55" />;
+      })}
     </Band>
   );
 }

@@ -33,6 +33,15 @@ describe("letting an assistant in", () => {
     expect(page).not.toContain("data-approval");
   });
 
+  it("shows Claude's logo and Selestial's together, by name", () => {
+    const page = html();
+    expect(page).toContain("/integrations/claude.svg");
+    expect(page).toMatch(/>Claude<\/span>[\s\S]*>Selestial<\/span>/);
+    // An assistant Selestial doesn't know is never shown wearing a logo.
+    data = { assistant: null, choices: [], companies: [] };
+    expect(html()).not.toContain("claude.svg");
+  });
+
   it("says why a company can't be chosen", () => {
     data = { assistant, choices, companies: [{ companyId: "c1", name: "Harbor Clean Co.", why: null }, { companyId: "c2", name: "Northside", why: "Only the Owner can connect an assistant here." }] };
     expect(html()).toContain("Only the Owner can connect an assistant here.");

@@ -36,3 +36,4 @@ and each picture made of those lines shows something that really happens.
 | Top of the site footer | `AgentLines` | The eight lines, side by side. The street stays last. |
 | Plan cards | `OfficeIcon`, agents ringed in their line's colour | What the plan includes, from the catalog (`lib/pricing/included.ts`). |
 | Signing in | `TeamGathers`, `YourLine`, `NewKey`, `JoinIn`, `LooseEnd` | The team gathering at the mark; how far along a person is; a new password; an invitation; a link that ends nowhere. |
+| Connecting an assistant | `TwoLogos` | Its logo and Selestial's, by name. The line between them is dotted, then half drawn; the last half is the approval, which happens after the page. |
