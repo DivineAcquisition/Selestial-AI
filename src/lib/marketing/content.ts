@@ -57,6 +57,7 @@ export const EXAMPLE_RECORDS = "Example with fictional records";
  * opens it when the address points there.
  */
 export const HOME_SECTIONS = {
+  who: "who-its-for",
   demo: "see-it-work",
   seen: "what-they-see",
   control: "control",
@@ -701,6 +702,73 @@ export const SIGNATURES = {
  * One client text with three requests. `marketing.test.tsx` reads it with the product's own reader, so the page never
  * shows a message split in a way Care does not split it. Care replies to the client; the others do their part of it.
  */
+/**
+ * Who Selestial serves: the three kinds of cleaning company it fully supports (convex/lib/services/spec.ts FULLY_SUPPORTED),
+ * the ones it has starting services for, the sizes, and who it isn't for. Each line is something that agent
+ * does today (src/lib/marketing/agent-pages.ts), and the last list is as true as the first: change it when it stops being so.
+ */
+export const WHO = {
+  id: HOME_SECTIONS.who,
+  headline: "Who Selestial is for",
+  lead: "Cleaning companies, from one person to several crews. Which one are you?",
+  places: [
+    {
+      id: "homes",
+      label: "Residential",
+      who: "House cleaners and maid services",
+      line: "The same homes every week, and quotes all day.",
+      jobs: [
+        { agent: "sales", does: "Quotes a 3-bed from your own prices." },
+        { agent: "dispatch", does: "Finds cover when someone calls out." },
+        { agent: "retention", does: "Keeps regular customers on their plan." },
+      ],
+    },
+    {
+      id: "offices",
+      label: "Commercial",
+      who: "Office and janitorial companies",
+      line: "Fewer customers, bigger jobs, after hours.",
+      jobs: [
+        { agent: "prospector", does: "Finds offices that match the targets you set." },
+        { agent: "sales", does: "Books the walkthrough. The price is yours." },
+        { agent: "quality", does: "Checks each visit against that site’s standard." },
+      ],
+    },
+    {
+      id: "rentals",
+      label: "Short-term rental",
+      who: "Rental turnover companies",
+      line: "Out by eleven, ready by three.",
+      jobs: [
+        { agent: "dispatch", does: "Plans around the time it has to be done by." },
+        { agent: "quality", does: "Asks the crew for any photo that’s missing." },
+        { agent: "customer-care", does: "Takes the new door code when the host texts it." },
+      ],
+    },
+  ],
+  also: {
+    title: "You might also do",
+    items: ["Property management", "Post-construction", "Windows", "Carpets", "Floor care", "Event cleanup"],
+    note: "Each one starts from a ready-made service. You set the prices and the checklist.",
+  },
+  sizes: {
+    title: "Any size",
+    items: [
+      { label: "Solo owners", does: "Replies get written while you’re cleaning." },
+      { label: "Small teams", does: "Dispatch texts for cover, so you don’t call around." },
+      { label: "Multi-crew companies", does: "Every visit is held to the same standard." },
+    ],
+  },
+  notFor: {
+    title: "Not for you if",
+    items: [
+      "You run another trade, like lawn care or plumbing.",
+      "You need bookings to arrive from Airbnb or Vrbo on their own. We don’t connect to those today.",
+      "You want AI with nobody in charge. Here, you set the rules.",
+    ],
+  },
+} as const;
+
 export const ONE_TEXT = {
   id: "one-text",
   headline: "One text. Three\u00a0jobs. No\u00a0juggling.",

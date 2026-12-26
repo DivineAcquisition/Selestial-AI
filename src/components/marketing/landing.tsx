@@ -3,6 +3,7 @@
  * booked, a cleaner calls out, a replacement accepts, and the owner gets a clear record and keeps the exceptions.
  *
  *   1. Hero: what can I hand off? (the Oak Street call-out, one evening on one street)
+ *      Then who it is for: what you clean, how big you are, and who should look elsewhere.
  *   2. Walkthrough: how does it happen? (the one interactive stage, opening on the same visit)
  *      Then one client text going to the three agents that do its parts, and what customers, cleaners and applicants see: the same work on their phones, as stills of real screens.
  *   3. Owner control: what still needs me? (one choice the visitor makes)
@@ -34,9 +35,10 @@ import { TeamRows } from "@/components/marketing/team";
 import { ExampleCard, SetupCard, WeeklySummary } from "@/components/marketing/showcase";
 import { WatchDemo } from "@/components/marketing/watch-demo";
 import { PricingExperience } from "@/components/pricing/pricing";
+import { WhoItsFor } from "@/components/marketing/who-its-for";
 import { INTEGRATIONS as CATALOG } from "@/lib/app/integrations";
 import { BONUS_AGENTS, agentDisplayName, planLine } from "@/lib/marketing/catalog";
-import { CONTROL, COORDINATION, DEMO, FAQ, FINAL_CTA, HERO, INTEGRATIONS, ONE_TEXT, PLATFORM, PRICING, SETUP, TEAM, WEEKLY } from "@/lib/marketing/content";
+import { CONTROL, COORDINATION, DEMO, FAQ, FINAL_CTA, HERO, INTEGRATIONS, ONE_TEXT, PLATFORM, PRICING, SETUP, TEAM, WEEKLY, WHO } from "@/lib/marketing/content";
 import { homeChapter, homeGutter, homeHeroTitle, homeLead, homeShell, homeTitle } from "@/lib/marketing/ui";
 import { SEEN, WHY } from "@/lib/marketing/screens";
 import type { PricingView } from "@/lib/pricing/view";
@@ -190,6 +192,11 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
           <UsedBy />
         </div>
       </div>
+
+      {/* 1a. Is it for a company like mine? */}
+      <Chapter id={WHO.id} title={WHO.headline} lead={<p>{WHO.lead}</p>}>
+        <WhoItsFor />
+      </Chapter>
 
       {/* 2. How does it happen? */}
       <Chapter
