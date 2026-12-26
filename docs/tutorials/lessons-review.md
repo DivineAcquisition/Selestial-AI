@@ -6,12 +6,18 @@ For Selestial staff. The customer-facing index and transcripts are in `lessons/`
 | Lessons | Recorded | State |
 |---|---|---|
 | 1 and 2 | December 24, 2026 | Live. On December 25 the Owner asked for them to replace the earlier videos of guides 1 and 2 |
+| 1, again | December 26, 2026 | **Draft, waiting for review.** Setup was redesigned on December 25, so the live version 2 shows the older screens |
 | 3 and 4 | December 25, 2026 | Live. The Owner asked for this the same day. Guides 3 and 4 were drafts until then |
 
 ## Where they are
 
 - **Lessons 1 and 2:** in the catalog (`convex/lib/tutorials/catalog.ts`) as the video, steps and transcript of guides 1 and 2,
   published. Files: `public/tutorials/setup-company/v2/` and `public/tutorials/setup-services/v2/`.
+- **The new lesson 1:** in `convex/lib/tutorials/lessons.ts`. Staff can watch it at `/staff/tutorials`, on "Set up your company and find
+  your first result". File: `public/tutorials/setup-company/v3/`. The customer index and transcript in `lessons/` already describe it.
+  To put it live: set the guide's media to version 3 and its transcript to the new one in `catalog.ts`, raise `contentVersion`, remove
+  the note there that the video shows an older setup, take it off the list and delete `v2`. The welcome is remembered for each
+  video version, so every Owner will see it open once more.
 - **Lessons 3 and 4:** in `convex/lib/tutorials/setup.ts`, published, as guides 3 and 4. Files: `public/tutorials/setup-clients/v1/`
   and `public/tutorials/setup-cleaners/v1/`. Owners see them on Clients, Move to Selestial, Cleaners, Home, Help and the public guides.
 - Lessons 5 to 10 will wait for review in `convex/lib/tutorials/lessons.ts`, which shows them at `/staff/tutorials` only.
@@ -29,8 +35,10 @@ For Selestial staff. The customer-facing index and transcripts are in `lessons/`
 - Pictures are taken after each real click, key and scroll. Waiting for the app is cut out: the build in lesson 1
   takes longer than the film shows, and the narration says "in a few moments".
 - **Done off camera:** the company was put on the Operate plan right after it was created, because billing is not
-  connected locally. An owner without a plan that includes an agent sees "Needs Operate" where the film shows "On your plan". The
-  narration tells them to check.
+  connected locally. An owner without a plan sees "The plan for what you chose", with prices, on "Here's what they'll make". The film
+  doesn't show that part; the narration says it is there.
+- **Lesson 1, not shown:** reading a website. The example company has none, so the owner chooses "I don't have a website". What the narration
+  says about Read it and That's right comes from the code and docs/setup/simple-onboarding.md, not from a run.
 - **Left out of the picture:** the floating shortcuts ("Your team", "Ask Selestial") and the reminder card "1 thing
   left on this draft". They sit over the price being taught.
 - The time zone card's second clock (8:00) is an illustration, not a screen from the app.
@@ -66,8 +74,8 @@ For lessons 7 to 10: the Standard clean is now $195 for the example home. "First
 weeks takes 10% off. Priya Raman (1408 Elm Hollow Dr, 3 bedrooms, 2 bathrooms, $195, Tue Jan 5 at 9:00 AM) and Maya Torres
 (Mon, Tue, Thu, 8 to 5; 78701 and 78704; 45%) are on record. Any quote, booking or plan shown later has to agree with these.
 
-Checked against main on December 25: the setup and Services screens are unchanged. The header has a new search button, and Search
-in the sidebar works now; neither is part of a lesson.
+Checked against main on December 26: a client's page and a visit still match lessons 3 and 4, with the same words, price and order. The
+Services, import and Cleaners screens have not changed since the recording.
 
 ## For you to decide
 

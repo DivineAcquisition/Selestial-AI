@@ -6,21 +6,23 @@ Here's why that matters. Book a clean for nine in the morning, and it's nine on 
 
 Agree to the terms, and choose Create company.
 
-Now say what you want help with, in your own words. Selestial suggests Sales, and shows you which words made it think so. Choose Add. Keeping jobs covered is Dispatch's work, and it wasn't suggested. So tick it yourself.
+Selestial's agents each take one kind of work. So pick the work you want help with. This owner needs quotes answered, and jobs covered. That's Sales, and Dispatch. Not sure who you need? Say it in your own words, and Selestial suggests who can help.
 
 You'll get help with both. But one is prepared first, so choose the one that would change your week. For this owner, that's answering leads and preparing quotes.
 
-Confirm a few essentials. Your name and time zone are already here, so you only add what's new. Where you're based. And the kinds of cleaning you do. We look after homes, and small offices too.
+Next, your website. Enter it, and choose Read it. Selestial shows you what it found, and uses it only after you choose That's right. We don't have one yet, and that's fine. Choose I don't have a website.
 
-Next, how you work. If your prices aren't settled, choose I'll finish pricing later. It won't hold you up. Say how often you'd like customers to come back, and how you price a clean. Then how new customers reach you, and the areas you serve.
+Then, where you're based. Your name and time zone are already here, so just check them. And the kinds of cleaning you do. We look after homes, and small offices too.
 
-Before anything is prepared, Selestial shows you what it understood. Read this part slowly. Here's what we clean, what a customer will be asked, and one decision still open: our rates. Beside each agent, check for On your plan. If one needs a different plan, it says so here. You can look any time in Settings, under Plan and usage.
+Now each agent asks its own questions, one at a time. Sales goes first. If your prices aren't settled, choose I'll finish pricing later. It won't hold you up. Say how often you'd like customers to come back, and how you price a clean. Then how new customers reach you, and the areas you serve. Skip anything you're not sure of. Dispatch has questions too, and those can wait. Choose Do the rest later.
 
-Now, one detail is wrong. We also clean in Pflugerville, and it isn't here. Choose Edit details. Open what you've already answered, and change it. This line helps Sales answer, do you come to me? It doesn't limit who can book. That's set by the ZIP codes in your company profile.
+Before anything is prepared, you see what each agent will make. Press a sheet to read it. Here's what we clean, what a customer will be asked, and one decision still open: our rates.
 
-There it is. Now check what you're agreeing to. Setup only prepares private drafts. It publishes, sends, and spends nothing. When that looks right, choose Build my workspace.
+Now, one detail is wrong. We also clean in Pflugerville, and it isn't here. Choose Edit details. It takes you back through your answers. Continue to the one that's wrong, and change it. This line helps Sales answer, do you come to me? It doesn't limit who can book. That's set by the ZIP codes in your company profile.
 
-In a few moments, there's real work to look at. Seven drafts are ready for you to review. And two decisions are waiting on you. Dispatch can't cover a visit until you add cleaners and set up texting.
+Press the sheet again. There it is. Now check what you're agreeing to. Setup only prepares private drafts. It publishes, sends, and spends nothing. If you don't have a plan yet, this page shows the plans that cover your team, and the price, before you pay. When that looks right, choose Build my workspace.
+
+In a few moments, there's real work to look at. Open Everything they made. Seven drafts are ready for you to review. And two decisions are waiting on you. Dispatch can't cover a visit until you add cleaners and set up texting.
 
 Let's open one. This is our Standard clean, drafted from the answers we just gave. It says what's included, and it has a price. But it's an example price, and the page tells you so. It isn't live until you check it, and publish it. So that's our next decision. Is this what we charge?
 
