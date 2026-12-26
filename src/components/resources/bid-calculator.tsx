@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 
+import { continueBid, type ContinueState } from "@/app/resources/bid-actions";
 import { agentWash } from "@/components/app/agent-panel";
 import { RotateCcw } from "@/components/icons";
 import { CopyButton, PrintButton } from "@/components/resources/actions";
@@ -19,6 +20,27 @@ const GROUPS: { title: string; fields: BidField[] }[] = [
   { title: "Your crew’s pay", fields: ["pay", "payroll"] },
   { title: "Every month", fields: ["supplies", "other", "overhead", "margin"] },
 ];
+
+const CONTINUE_WORDS: Record<Exclude<ContinueState["status"], "idle">, string> = {
+  invalid: "Check the boxes marked in red, then try again.",
+  limited: "That’s a lot of tries. Wait an hour, or copy the math instead.",
+  failed: "That didn’t work just now. Your numbers are still here; copy the math to keep them.",
+};
+
+/** Opt-in: pressing it is the only thing here that sends the numbers anywhere, and it says so first. */
+function ContinueInSelestial({ form }: { form: BidForm }) {
+  const [pending, start] = useTransition();
+  const [status, setStatus] = useState<ContinueState["status"]>("idle");
+  return (
+    <div className="grid gap-2 rounded-2xl bg-white/70 px-4 py-3 print:hidden">
+      <button type="button" disabled={pending} onClick={() => start(async () => setStatus((await continueBid(form)).status))} className={cn(quietTool, "w-full sm:w-fit")}>
+        {pending ? "Sending your numbers…" : "Continue this bid in Selestial"}
+      </button>
+      <p className="text-[13px] leading-snug">This sends the numbers above to Selestial so you can turn them into a proposal once you have an account. They’re deleted when you add them, or after a day.</p>
+      {status !== "idle" ? <p role="alert" className="text-sm font-medium">{CONTINUE_WORDS[status]}</p> : null}
+    </div>
+  );
+}
 
 export function BidCalculator() {
   const [form, setForm] = useState<BidForm>(BID_EXAMPLE);
@@ -90,6 +112,7 @@ export function BidCalculator() {
                 <CopyButton resource={ID} text={() => bidText(answer, form.margin)} label="Copy the math" className={solidTool} />
                 <PrintButton resource={ID} className={quietTool} />
               </div>
+              {example ? null : <ContinueInSelestial form={form} />}
               <p className="text-[13px] leading-snug">An estimate from the numbers you typed, rounded up to the next $5. Sales tax isn’t included.</p>
             </div>
           </>

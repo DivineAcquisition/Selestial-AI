@@ -27,6 +27,7 @@ import { Chip, fieldClass, FormSection, ReadyLine, SummaryRow } from "./kit";
 import { ScopeBuilder } from "./scope-builder";
 import { servicesFor } from "./service-section";
 import type { DraftData, Working } from "./use-draft";
+import { WalkthroughPanel } from "./walkthrough-panel";
 import { Checkbox, propertyOption, SearchableSelect, SegmentedControl, Select } from "@/components/ui/selection";
 
 type Summary = FunctionReturnType<typeof api.sales.price>;
@@ -206,6 +207,7 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
                     )}
                   </div>
                 ) : null}
+                {!str && latest && latest.status !== "cancelled" ? <WalkthroughPanel assessmentId={latest._id} /> : null}
               </div>
             );
           })}

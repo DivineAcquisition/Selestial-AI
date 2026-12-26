@@ -101,6 +101,10 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "no-store" },
         ],
       },
+      // The workspace may ask for the microphone, for a note spoken during a walkthrough
+      // (src/components/app/sales/walkthrough-panel.tsx). Only this site's own pages, never a frame, and the browser still
+      // asks each person. It is on all of the workspace because a page keeps the policy it was loaded with.
+      { source: "/app/:path*", headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(), payment=()" }] },
       // The page the live chat runs in: framed by the workspace, on this site only (src/lib/live-chat/frame.ts).
       {
         source: "/chat-frame",

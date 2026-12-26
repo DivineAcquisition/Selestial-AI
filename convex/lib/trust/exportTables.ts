@@ -428,6 +428,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "walkthroughSchedules", index: "by_company" },
   { table: "serviceSetups", index: "by_company_status" },
   // Commercial contracts (convex/lib/commercial/schema.ts).
+  { table: "walkthroughReadings", index: "by_company_assessment" },
   { table: "bidEstimates", index: "by_company_draft" },
   { table: "serviceContracts", index: "by_company_status" },
   { table: "contractVersions", index: "by_company_contract" },

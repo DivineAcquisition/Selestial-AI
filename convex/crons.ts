@@ -168,6 +168,9 @@ crons.interval("migration imports resume after an interruption", { minutes: 2 },
 crons.interval("sales bookings sweep", { minutes: 10 }, internal.bookings.sweep, {});
 crons.interval("recurring plans make their visits", { hours: 6 }, internal.plans.sweep, {});
 crons.interval("proposals past their expiry", { hours: 1 }, internal.proposals.sweep, {});
+// Walkthrough readings and dictated notes whose worker stopped: closed, their credits released, their recording deleted.
+crons.interval("walkthrough readings that stopped", { minutes: 15 }, internal.commercialReading.sweep, {});
+crons.interval("bid calculator numbers nobody continued", { hours: 1 }, internal.commercialHandoff.sweep, {});
 crons.interval("sales follow-up reminders", { minutes: 30 }, internal.pipeline.sweep, {});
 // The Sales agent: runs that never finished, overdue next steps, expired quotes, and reminders whose timer was lost.
 crons.interval("sales agent picks up what a missed trigger left", { minutes: 5 }, internal.salesAgent.sweep, {});

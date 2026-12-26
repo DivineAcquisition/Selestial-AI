@@ -101,6 +101,15 @@ export const commercialTables = {
   })
     .index("by_company_draft", ["companyId", "draftId", "siteKey", "revision"]),
 
+  /** The public calculator's numbers on their way to a proposal draft. No company or person; deleted when used or after a day. */
+  bidHandoffs: defineTable({
+    keyHash: v.string(),
+    numbers: v.object({ people: v.number(), hours: v.number(), visits: v.number(), area: v.union(v.number(), v.null()), pay: v.number(), payroll: v.number(), supplies: v.number(), other: v.number(), overhead: v.number(), margin: v.number() }),
+    expiresAt: v.number(),
+  })
+    .index("by_key", ["keyHash"])
+    .index("by_expires", ["expiresAt"]),
+
   serviceContracts: defineTable({
     companyId: v.id("companies"),
     customerId: v.id("customers"),
@@ -137,6 +146,46 @@ export const commercialTables = {
   })
     .index("by_contract_version", ["contractId", "version"])
     .index("by_company_contract", ["companyId", "contractId"]),
+
+  /** One AI reading of a walkthrough, or one dictated note. Suggestions and words wait here until a person uses them. */
+  walkthroughReadings: defineTable({
+    companyId: v.id("companies"),
+    assessmentId: v.id("assessments"),
+    kind: v.union(v.literal("reading"), v.literal("dictation")),
+    status: v.union(v.literal("working"), v.literal("ready"), v.literal("failed")),
+    /** What was read: the same notes and photos are never read, or charged, twice. For a dictation, the phone's own key. */
+    source: v.string(),
+    notes: v.optional(v.string()),
+    photos: v.optional(v.array(v.id("_storage"))),
+    /** Photos that could not be read, by their number. */
+    skipped: v.optional(v.array(v.number())),
+    suggestions: v.optional(
+      v.array(
+        v.object({
+          key: v.string(),
+          value: v.union(v.string(), v.number()),
+          source: v.union(v.literal("notes"), v.literal("photo")),
+          quote: v.union(v.string(), v.null()),
+          photo: v.union(v.number(), v.null()),
+          conflict: v.boolean(),
+          decided: v.optional(v.object({ used: v.boolean(), value: v.optional(v.union(v.string(), v.number())), by: v.id("members"), at: v.number() })),
+        }),
+      ),
+    ),
+    unclear: v.optional(v.array(v.string())),
+    /** Dictation: the recording, deleted once it is transcribed or has failed, and its words. */
+    recording: v.optional(v.id("_storage")),
+    transcript: v.optional(v.string()),
+    usedAt: v.optional(v.number()),
+    problem: v.optional(v.string()),
+    executionId: v.optional(v.id("aiExecutions")),
+    createdBy: v.id("members"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_assessment", ["companyId", "assessmentId", "createdAt"])
+    .index("by_recording", ["recording"])
+    .index("by_status", ["status", "updatedAt"]),
 
   scopeObligations: defineTable({
     companyId: v.id("companies"),

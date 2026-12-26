@@ -12,11 +12,12 @@ import { writeFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember, company, NOW, readyCleaner, refusal, start, withLinkSecret, type T } from "../tests/harness";
-import { publish } from "../tests/salesHarness";
+import { flush, publish } from "../tests/salesHarness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { BidInput } from "./lib/commercial/bid";
+import { setWalkthroughReaderForTests } from "./lib/commercial/reader";
 import type { ScopeRow } from "./lib/commercial/scope";
 import { linkToken } from "./lib/sales/links";
 import { assertSiteRoom, siteUsage } from "./lib/commercial/sites";
@@ -124,6 +125,7 @@ describe("commercial cleaning", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+    setWalkthroughReaderForTests(null);
     delete process.env.COMMERCIAL_SITE_LIMITS;
   });
 
@@ -138,7 +140,7 @@ describe("commercial cleaning", () => {
       const assessmentId = await as.mutation(api.assessments.request, { companyId, draftId, siteKey: "hq", scheduledAt: NOW + 86_400_000 });
       const walkToken = await t.run(async (ctx) => (await linkToken("assess", (await ctx.db.get(assessmentId))!.publicId))!);
       const stages: Record<string, unknown> = { walkthrough: { "assessments:linkView": await t.query(api.assessments.linkView, { token: walkToken }) } };
-      await as.mutation(api.assessments.record, { companyId, assessmentId, findings: { area: 12_000, "c:cleanableArea": 9_500, "c:fixtures": 12 }, finish: true });
+      await as.mutation(api.assessments.record, { companyId, assessmentId, findings: { area: 12_000, "c:cleanableArea": 9_500, "c:fixtures": 12, notes: "About 40 desks upstairs. Maybe 45 with the new team. Client buys the paper and soap." }, finish: true });
       await as.mutation(api.assessments.applyToSite, { companyId, assessmentId, revision: await revision(s, draftId) });
       expect((await as.query(api.commercialBids.list, { companyId, draftId, siteKey: "hq" })).walkthrough).toEqual({ cleanableArea: 9_500, fixtures: 12 });
 
@@ -151,6 +153,17 @@ describe("commercial cleaning", () => {
       const applied = await as.mutation(api.commercialBids.apply, { companyId, bidId: saved.bidId, revision: await revision(s, draftId), basis: "direct" });
       expect(applied).toMatchObject({ monthlyCents: 200_000, perVisitCents: 15_385, profitCents: 60_000, afterOverheadCents: 50_000 });
 
+      setWalkthroughReaderForTests(async () => ({
+        ok: true,
+        unclear: ["Does the new team count toward the desks?"],
+        suggestions: [
+          { key: "workstations", value: "40", source: "notes", quote: "About 40 desks upstairs", photo: null },
+          { key: "workstations", value: "45", source: "notes", quote: "Maybe 45 with the new team", photo: null },
+          { key: "consumables", value: "The client does", source: "notes", quote: "Client buys the paper and soap", photo: null },
+        ],
+      }));
+      await as.mutation(api.commercialReading.read, { companyId, assessmentId });
+      await flush(t);
       const five = { ...BID, visitsPerWeek: 5 };
       await as.mutation(api.commercialBids.save, { companyId, draftId, siteKey: "hq", name: "Five evenings", input: five });
       stages.proposal = {
@@ -158,6 +171,7 @@ describe("commercial cleaning", () => {
         "sales:price": await as.query(api.sales.price, { companyId, draftId }),
         "commercialBids:list": await as.query(api.commercialBids.list, { companyId, draftId, siteKey: "hq" }),
         "proposals:preview": await as.query(api.proposals.preview, { companyId, draftId }),
+        "commercialReading:view": await as.query(api.commercialReading.view, { companyId, assessmentId }),
         "assessments:forDraft": await as.query(api.assessments.forDraft, { companyId, draftId }),
       };
 

@@ -46,6 +46,8 @@ export const ENTITLED_MODULES: Readonly<Record<string, Requirement>> = {
   prospectorProviders: { agent: "prospector" },
   creative: { feature: "creative_studio" },
   commercialBids: { feature: "commercial_estimating" },
+  commercialReading: { feature: "commercial_estimating" },
+  commercialHandoff: { feature: "commercial_estimating" },
   commercialContracts: { feature: "commercial_contracts" },
 };
 

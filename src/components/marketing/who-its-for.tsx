@@ -1,13 +1,27 @@
 /** Who Selestial is for: what you clean, how big you are, and who should look elsewhere. Words: WHO in content.ts. */
+import Link from "next/link";
+
 import { Check, Minus } from "@/components/icons";
 import { WhoStreet } from "@/components/marketing/who-street";
 import { AGENT_PAGES } from "@/lib/marketing/agent-pages";
 import { WHO } from "@/lib/marketing/content";
+import { SERVICE_PAGES, servicePagePath } from "@/lib/marketing/service-pages";
 
 export function WhoItsFor() {
   return (
     <div>
       <WhoStreet places={WHO.places.map((place) => ({ ...place, jobs: place.jobs.map((job) => ({ ...job, name: AGENT_PAGES[job.agent].name })) }))} />
+      <p className="mt-5 text-center text-base text-[#38206e]">
+        See a job from start to finish:{" "}
+        {(["residential", "commercial", "short-term-rentals"] as const).map((id, i) => (
+          <span key={id}>
+            {i ? " · " : ""}
+            <Link href={servicePagePath(id)} className="font-semibold text-[#5126c7] underline underline-offset-4">
+              {SERVICE_PAGES[id].name}
+            </Link>
+          </span>
+        ))}
+      </p>
       <div className="mt-5 grid gap-4 rounded-3xl bg-[#eee7ff] p-6 text-[#23104f] sm:p-9 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:items-center lg:gap-10">
         <div>
           <h3 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">{WHO.also.title}</h3>
