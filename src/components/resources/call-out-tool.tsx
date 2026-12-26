@@ -1,10 +1,12 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { agentWash } from "@/components/app/agent-panel";
-import { CopyButton, PrintButton, quietTool, solidTool } from "@/components/resources/actions";
+import { CopyButton, PrintButton } from "@/components/resources/actions";
+import { quietTool, solidTool } from "@/components/resources/styles";
 import { CoveredDay } from "@/components/resources/art";
+import { Bubble, FillIn } from "@/components/resources/parts";
 import { trackResourceUsed } from "@/lib/resources/analytics";
 import { BLANK_IDS, BLANKS, filled, NO_BLANKS, planText, STEPS, type Blank, type Blanks, type Message } from "@/lib/resources/call-out";
 import { cn } from "@/lib/utils";
@@ -15,24 +17,10 @@ const TO: Record<Message["to"], { label: string; bubble: string }> = {
   customer: { label: "Text to the customer", bubble: "bg-[#e9e1ff] text-[#23104f]" },
 };
 
-/** The words, with anything still to fill in marked so it can't be missed. */
-function Words({ text }: { text: string }) {
-  return text.split(/(\[[^\]]+\])/).map((part, index) =>
-    part.startsWith("[") ? (
-      <mark key={index} className="rounded bg-white/80 px-0.5 font-semibold text-inherit">
-        {part}
-      </mark>
-    ) : (
-      part
-    ),
-  );
-}
-
 const ID = "cleaner-call-out-plan";
 
 export function CallOutTool() {
   const [blanks, setBlanks] = useState<Blanks>(NO_BLANKS);
-  const id = useId();
   const fill = (blank: Blank, value: string) => {
     setBlanks((before) => ({ ...before, [blank]: value }));
     trackResourceUsed(ID);
@@ -45,12 +33,7 @@ export function CallOutTool() {
           <p className="font-heading text-xl leading-tight font-semibold tracking-tight">Fill in today and the texts write themselves</p>
           <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-1">
             {BLANK_IDS.map((blank) => (
-              <div key={blank} className={cn("grid gap-1", blank === "company" && "col-span-2 lg:col-span-1")}>
-                <label htmlFor={`${id}-${blank}`} className="text-sm font-semibold">
-                  {BLANKS[blank].label}
-                </label>
-                <input id={`${id}-${blank}`} value={blanks[blank]} maxLength={60} autoComplete="off" placeholder={`Like ${BLANKS[blank].example}`} onChange={(event) => fill(blank, event.target.value)} className="h-11 w-full rounded-xl bg-white px-3 text-base font-medium text-strong ring-1 ring-[#2b1900]/25 outline-none placeholder:font-normal placeholder:text-[#6d6577] focus:ring-2 focus:ring-[#2b1900]" />
-              </div>
+              <FillIn key={blank} label={BLANKS[blank].label} example={BLANKS[blank].example} value={blanks[blank]} onChange={(value) => fill(blank, value)} className={cn(blank === "company" && "col-span-2 lg:col-span-1")} />
             ))}
           </div>
         </form>
@@ -78,9 +61,7 @@ export function CallOutTool() {
                     <p className="text-sm font-semibold text-strong print:text-xs">
                       {message.when} <span className="font-normal text-muted-foreground">· {TO[message.to].label}</span>
                     </p>
-                    <p className={cn("max-w-[34rem] rounded-2xl rounded-es-md px-4 py-3 text-[15px] leading-relaxed print:rounded-none print:bg-white print:p-0 print:text-xs", TO[message.to].bubble)}>
-                      <Words text={filled(message.text, blanks)} />
-                    </p>
+                    <Bubble text={filled(message.text, blanks)} className={TO[message.to].bubble} />
                     <CopyButton resource={ID} text={() => filled(message.text, blanks)} label="Copy text" className={cn(quietTool, "justify-self-start")} />
                   </li>
                 ))}

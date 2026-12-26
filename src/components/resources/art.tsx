@@ -152,3 +152,103 @@ export function CoveredDay({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/** An office building whose storeys are the parts of a month's price, each as tall as its share. */
+export function PriceTower({ parts, className }: { /** In FLOORS order, any unit. */ parts: readonly number[]; className?: string }) {
+  const total = parts.reduce((sum, part) => sum + Math.max(0, part), 0) || 1;
+  const top = 52;
+  const bottom = 300;
+  const share = (part: number) => (Math.max(0, part) / total) * (bottom - top);
+  const storeys = FLOORS.map((floor, index) => {
+    const h = share(parts[index] ?? 0);
+    return { ...floor, h, y: bottom - parts.slice(0, index).reduce((sum, part) => sum + share(part), 0) - h };
+  });
+  return (
+    <svg viewBox="0 0 240 316" aria-hidden className={cn("h-auto w-full", className)}>
+      <ellipse cx="120" cy="302" rx="112" ry="11" fill="#23104f" opacity=".16" />
+      <rect x="92" y="16" width="56" height="24" rx="4" fill="#38206e" />
+      <rect x="34" y="36" width="172" height="18" rx="6" fill="#23104f" />
+      {storeys.map((floor) => {
+        const rows = Math.max(0, Math.floor((floor.h - 6) / 26));
+        const pane = floor.id === "bills" ? "#c9b4ff" : floor.id === "profit" ? "#fff6d6" : "#fff";
+        return (
+          <g key={floor.id}>
+            <rect x="42" width="156" y={floor.y} height={floor.h} fill={floor.color} className="motion-safe:transition-all motion-safe:duration-500" />
+            {Array.from({ length: rows }, (_, row) =>
+              [56, 91, 126, 161].map((x) => <rect key={`${row}-${x}`} x={x} y={floor.y + (floor.h - rows * 26) / 2 + row * 26 + 5} width="23" height="16" rx="3" fill={pane} opacity={floor.id === "cleaning" ? 0.85 : 1} />),
+            )}
+          </g>
+        );
+      })}
+      <rect x="92" y="262" width="56" height="38" rx="5" fill="#23104f" />
+      <rect x="98" y="268" width="20" height="32" rx="2" fill="#ffd24a" />
+      <rect x="122" y="268" width="20" height="32" rx="2" fill="#ffd24a" />
+    </svg>
+  );
+}
+
+const TOOLS = [
+  // Spray bottle, brush, sponge, duster, glass cleaner, cloth, gloves, squeegee: left to right as they stand in the caddy.
+  (c: string) => <><rect x="-13" y="-62" width="26" height="62" rx="7" fill={c} /><rect x="-7" y="-78" width="14" height="18" rx="3" fill="#0d4736" /><path d="M-7-88h20a6 6 0 0 1 6 7v5H-7Z" fill="#0d4736" /></>,
+  (c: string) => <><rect x="-5" y="-96" width="10" height="70" rx="5" fill="#8a4a1c" /><rect x="-14" y="-110" width="28" height="26" rx="7" fill={c} /></>,
+  (c: string) => <><rect x="-18" y="-50" width="36" height="44" rx="8" fill={c} /><rect x="-18" y="-50" width="36" height="13" rx="6" fill="#0d4736" /></>,
+  (c: string) => <><rect x="-4" y="-70" width="8" height="70" rx="4" fill="#0d4736" /><path d="M-19-92c0-22 38-22 38 0 6 14-6 28-19 28s-25-14-19-28Z" fill={c} /></>,
+  (c: string) => <><rect x="-14" y="-56" width="28" height="56" rx="8" fill={c} /><rect x="-6" y="-76" width="12" height="22" rx="4" fill="#0d4736" /></>,
+  (c: string) => <path d="M-20-64c10 8 14-6 22 0s12-4 18 2l-4 62h-32Z" fill={c} />,
+  (c: string) => <path d="M-15 0v-44l-5-22a5 5 0 0 1 10-2l4 14v-26a5 5 0 0 1 10 0v24l2-26a5 5 0 0 1 10 0v82Z" fill={c} />,
+  (c: string) => <><rect x="-4" y="-84" width="8" height="84" rx="4" fill="#0d4736" /><rect x="-24" y="-98" width="48" height="16" rx="5" fill={c} /></>,
+];
+const TOOL_COLORS = ["#6f45e6", "#ffd24a", "#f2684a", "#ff8fc4", "#2f8fe0", "#fffaf0", "#ffd24a", "#f2684a"];
+
+/** A cleaner's caddy with a place for each answer: nothing yet, partly there, or all the way in. */
+export function Caddy({ scores, className }: { /** 0, 1 or 2 for each question in order; null when it hasn't been scored. */ scores: readonly (0 | 1 | 2 | null)[]; className?: string }) {
+  return (
+    <svg viewBox="0 0 400 270" aria-hidden className={cn("h-auto w-full", className)}>
+      <ellipse cx="200" cy="256" rx="178" ry="11" fill="#063527" opacity=".18" />
+      <path d="M92 150V62a28 28 0 0 1 28-28h160a28 28 0 0 1 28 28v88" fill="none" stroke="#0d4736" strokeWidth="15" strokeLinecap="round" />
+      {TOOLS.map((draw, index) => {
+        const score = scores[index] ?? null;
+        const on = score !== null && score > 0;
+        return (
+          <g key={index} transform={`translate(${46 + index * 44} ${score === 2 ? 152 : score === 1 ? 182 : 176})`} opacity={on ? 1 : 0.28} className="motion-safe:transition-all motion-safe:duration-500">
+            {draw(on ? TOOL_COLORS[index] : "#0d4736")}
+          </g>
+        );
+      })}
+      <path d="M22 158h356l-22 84a14 14 0 0 1-14 11H58a14 14 0 0 1-14-11Z" fill="#1f9d74" />
+      <rect x="14" y="148" width="372" height="24" rx="12" fill="#0d4736" />
+      <circle cx="200" cy="212" r="20" fill="#9ff3c6" />
+      <path d="m191 212 7 7 12-14" fill="none" stroke="#0d4736" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Two weeks on the wall. The days you write are lit; the rest you leave the customer alone. */
+export function TwoWeeks({ days, dates, className }: { /** Days since the quote was sent. */ days: readonly number[]; /** The dates on the squares, when a real day was picked. */ dates?: readonly (number | null)[]; className?: string }) {
+  const colors = ["#6f45e6", "#2f8fe0", "#f2684a", "#1f9d74"];
+  return (
+    <svg viewBox="0 0 400 236" aria-hidden className={cn("h-auto w-full", className)}>
+      <rect x="8" y="22" width="384" height="206" rx="24" fill="#23104f" />
+      {[84, 200, 316].map((x) => <rect key={x} x={x - 7} y="6" width="14" height="36" rx="7" fill="#c9b4ff" stroke="#23104f" strokeWidth="4" />)}
+      <rect x="18" y="60" width="364" height="158" rx="16" fill="#fff" />
+      {Array.from({ length: 14 }, (_, day) => {
+        const x = 28 + (day % 7) * 50;
+        const y = 70 + Math.floor(day / 7) * 72;
+        const step = days.indexOf(day);
+        const lit = step >= 0;
+        return (
+          <g key={day}>
+            <rect x={x} y={y} width="44" height="66" rx="10" fill={lit ? colors[step % colors.length] : "#efe8ff"} />
+            <text x={x + 22} y={lit ? y + 24 : y + 40} textAnchor="middle" fontSize="17" fontWeight="700" fill={lit ? "#fff" : "#8f7fc0"}>{dates?.[day] ?? day}</text>
+            {lit ? (
+              <>
+                <path d={`M${x + 8} ${y + 34}h28a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H${x + 18}l-7 6v-6h-3a4 4 0 0 1-4-4V${y + 38}a4 4 0 0 1 4-4Z`} fill="#fff" />
+                {[14, 22, 30].map((dx) => <circle key={dx} cx={x + dx} cy={y + 44} r="2.3" fill={colors[step % colors.length]} />)}
+              </>
+            ) : null}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}

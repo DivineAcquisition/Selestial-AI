@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 
 import { priceCheck, pricing } from "../../../convex/lib/chat/pricing";
 
-import { centsFrom, EXAMPLE, FIELD, PRICE_FIELDS, priceFor, priceText, readField, workingFor, type PriceForm } from "./price";
+import { centsFrom, readSpec } from "./numbers";
+import { EXAMPLE, FIELD, PRICE_FIELDS, priceFor, priceText, workingFor, type PriceForm } from "./price";
 
 const answer = (over: Partial<PriceForm> = {}) => priceFor({ ...EXAMPLE, ...over }).answer!;
 
@@ -68,7 +69,7 @@ describe("the public price calculator", () => {
   it("stays a real amount at every limit", () => {
     for (const edge of ["min", "max"] as const) {
       const form = Object.fromEntries(PRICE_FIELDS.map((field) => [field, String(FIELD[field].kind === "money" ? FIELD[field][edge] / 100 : FIELD[field][edge])])) as PriceForm;
-      for (const field of PRICE_FIELDS) expect(readField(field, form[field]).error, `${field} ${edge}`).toBeNull();
+      for (const field of PRICE_FIELDS) expect(readSpec(FIELD[field], form[field]).error, `${field} ${edge}`).toBeNull();
       const a = priceFor(form).answer!;
       expect(Number.isFinite(a.priceCents) && a.priceCents >= a.result.totalCostCents).toBe(true);
       expect(priceText(a, form.margin)).not.toMatch(/NaN|Infinity|undefined/);

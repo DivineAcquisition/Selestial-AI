@@ -11,7 +11,7 @@ import { RESOURCES_PATH } from "./paths";
 
 export { RESOURCES_PATH };
 
-export const RESOURCE_IDS = ["house-cleaning-price-calculator", "cleaning-checklists", "cleaner-call-out-plan"] as const;
+export const RESOURCE_IDS = ["house-cleaning-price-calculator", "commercial-cleaning-bid-calculator", "cleaning-quote-follow-up", "cleaner-interview-questions", "cleaning-checklists", "cleaner-call-out-plan"] as const;
 export type ResourceId = (typeof RESOURCE_IDS)[number];
 
 export type Source = { label: string; publisher: string; url: string; /** What we use it for, in our words. */ says: string; checkedOn: string };
@@ -21,8 +21,8 @@ export type Resource = {
   /** A draft has no link, no sitemap entry and is marked noindex; its address opens only for whoever has it. */
   status: "published" | "draft";
   job: JobId;
-  kind: "Calculator" | "Checklists" | "Plan";
-  agent: Extract<AgentPageId, "sales" | "quality" | "dispatch">;
+  kind: "Calculator" | "Checklists" | "Plan" | "Questions" | "Schedule";
+  agent: Extract<AgentPageId, "sales" | "quality" | "dispatch" | "recruiter">;
   /** The short name used in links, breadcrumbs and the footer of other pages. */
   name: string;
   /** The page's one H1: the question an owner types. */
@@ -47,7 +47,7 @@ export type Resource = {
 export type JobId = "price" | "win" | "hire" | "run";
 export const JOBS: Record<JobId, { title: string; lead: string }> = {
   price: { title: "Price your work", lead: "Know what a visit costs you before you name a number." },
-  win: { title: "Win the work", lead: "Quotes, bids and follow-up." },
+  win: { title: "Win the work", lead: "Turn a quote into a booking without chasing." },
   hire: { title: "Hire and train", lead: "Find people you’d send to your best customer." },
   run: { title: "Run your visits", lead: "The same clean every time, even on a bad morning." },
 };
@@ -153,6 +153,102 @@ export const RESOURCES: Record<ResourceId, Resource> = {
     ],
     checkedOn: CHECKED,
   },
+  "commercial-cleaning-bid-calculator": {
+    id: "commercial-cleaning-bid-calculator",
+    status: "published",
+    job: "price",
+    kind: "Calculator",
+    agent: "sales",
+    name: "Commercial cleaning bid calculator",
+    title: "How do you bid a commercial cleaning job?",
+    metaTitle: "Commercial cleaning bid calculator: price it by the month",
+    description: "Work out a monthly price for an office cleaning contract from your own hours, pay and costs. Includes a site visit checklist. Free, no email.",
+    answer: "Walk the site first. Work out how long one visit takes, then price a whole month: hours, supplies, driving and your bills. Divide by what’s left after your profit.",
+    gives: "A monthly price from your own hours, and what to check on the site visit.",
+    mistakes: [
+      { title: "Counting four weeks in a month", body: "A year has 52 weeks, so a month is about 4.33. On a five-night contract, four weeks a month leaves 20 visits a year unpaid." },
+      { title: "Pricing from the size alone", body: "Two 8,000 square foot offices can take very different hours. Restrooms, bins and carpet decide it, so walk the site and time it." },
+      { title: "Not asking who buys the paper", body: "Paper, soap and liners can be a big share of a small contract. Write down who pays for them." },
+      { title: "Pricing the first night like every night", body: "If it hasn’t been cleaned properly for months, quote a one-time first clean on its own." },
+      { title: "No end date on the price", body: "Pay and supplies go up. Say how long the price holds and when you’ll look at it again." },
+    ],
+    questions: [
+      { q: "What should I charge per square foot?", a: "Work out your monthly price first, then divide by the square feet. That gives you your own rate to compare with other bids. A rate from someone else’s site won’t know your hours or your pay." },
+      { q: "How do I know how long a visit takes?", a: "Time one. Clean a similar space, or do a trial visit, and write down the hours for everyone. The calculator shows the square feet each person cleans in an hour, so you can see if your guess is realistic." },
+      { q: "Do I include sales tax?", a: "That depends on where the site is. Ask your accountant or check your state’s tax department, and show any tax on its own line." },
+    ],
+    related: ["cleaning-quote-follow-up", "house-cleaning-price-calculator"],
+    selestial: { title: "Sales can book the walkthrough", body: "Sales answers new inquiries by text and email, books the site visit, and brings a commercial price to you to decide." },
+    sources: [
+      { publisher: "Internal Revenue Service", label: "Topic no. 751, Social Security and Medicare withholding rates", url: "https://www.irs.gov/taxtopics/tc751", says: "An employer pays 6.2% of wages for Social Security, up to a yearly limit, and 1.45% for Medicare. Both belong in payroll costs.", checkedOn: CHECKED },
+      { publisher: "Internal Revenue Service", label: "Topic no. 759, Form 940 and federal unemployment tax", url: "https://www.irs.gov/taxtopics/tc759", says: "Employers also pay federal unemployment tax, on the first $7,000 of each employee’s wages in a year.", checkedOn: CHECKED },
+    ],
+    checkedOn: CHECKED,
+  },
+  "cleaner-interview-questions": {
+    id: "cleaner-interview-questions",
+    status: "published",
+    job: "hire",
+    kind: "Questions",
+    agent: "recruiter",
+    name: "Cleaner interview questions",
+    title: "What should you ask a cleaner in an interview?",
+    metaTitle: "Cleaner interview questions, and what good answers sound like",
+    description: "Eight interview questions for hiring house cleaners, what a good answer sounds like, a scorecard, and the questions to leave out. Free, no email.",
+    answer: "Ask about real days: a missed shift, a broken vase, a job running late. Ask everyone the same eight questions, score what they’d do, and leave out anything that isn’t about the job.",
+    gives: "Eight questions, a scorecard, and what never to ask.",
+    mistakes: [
+      { title: "Asking “are you reliable?”", body: "Everyone says yes. Ask about a day it went wrong and listen for what they did." },
+      { title: "Asking each person something different", body: "Then you’re comparing chats, not people. Use the same questions in the same order." },
+      { title: "Scoring how they talk", body: "You’re hiring someone to clean. Score what they’d do, not how smoothly they say it." },
+      { title: "Deciding in the first minute", body: "Fill in every score before you decide. A shy start isn’t a bad cleaner." },
+      { title: "Skipping the practical", body: "Have them clean one bathroom with you, and pay them for the time. You’ll learn more than in an hour of talking." },
+    ],
+    questions: [
+      { q: "What score should I hire at?", a: "There isn’t a magic number. Decide which questions matter most to you before the first interview, and don’t hire anyone who scores zero on those." },
+      { q: "Can I ask about a criminal record?", a: "The rules depend on your state and city, and so do the rules for background checks. Look them up or ask a lawyer before you ask anyone. This isn’t legal advice." },
+      { q: "Do you keep the scores?", a: "No. They stay on this page and clear when you close it. Print the scorecard if you want to keep it." },
+    ],
+    related: ["cleaner-call-out-plan", "cleaning-checklists"],
+    selestial: { title: "Recruiter can fill the interview list", body: "Recruiter checks applications against your requirements and books interviews from your open times. Every hiring decision is yours." },
+    sources: [
+      { publisher: "US Equal Employment Opportunity Commission", label: "What can’t I ask when hiring?", url: "https://www.eeoc.gov/employers/small-business/4-what-cant-i-ask-when-hiring", says: "Before an offer you can’t ask about disability. You can ask someone to describe or show how they’d do a task.", checkedOn: CHECKED },
+      { publisher: "US Equal Employment Opportunity Commission", label: "Prohibited employment policies and practices", url: "https://www.eeoc.gov/prohibited-employment-policiespractices", says: "Keep to what shows someone is qualified. Race, sex, national origin, age and religion aren’t relevant.", checkedOn: CHECKED },
+      { publisher: "Centers for Disease Control and Prevention", label: "Cleaning and disinfecting with bleach", url: "https://www.cdc.gov/hygiene/about/cleaning-and-disinfecting-with-bleach.html", says: "Never mix bleach with another cleaner, which is what question four is listening for.", checkedOn: CHECKED },
+    ],
+    checkedOn: CHECKED,
+  },
+  "cleaning-quote-follow-up": {
+    id: "cleaning-quote-follow-up",
+    status: "published",
+    job: "win",
+    kind: "Schedule",
+    agent: "sales",
+    name: "Quote follow-up texts",
+    title: "They haven’t answered your quote. What now?",
+    metaTitle: "How to follow up on a cleaning quote: when, and what to text",
+    description: "Four follow-up texts for a cleaning quote, the days to send them, and what to say when they push back on price. Fill in, copy and send. Free.",
+    answer: "Text them two days after the quote, then on day five with two real times. Close it kindly on day twelve. Stop the moment they answer, and stop for good if they ask you to.",
+    gives: "Four texts, the days to send them, and answers to “it’s too much”.",
+    mistakes: [
+      { title: "“Just checking in”", body: "It gives them nothing to answer. End every text with one easy question." },
+      { title: "Dropping the price first", body: "They haven’t said it’s too much. If they do, take something out of the clean before you take money off." },
+      { title: "Sending a quote with no question", body: "“Here’s your quote, let me know” is easy to put off. “Mornings or afternoons?” isn’t." },
+      { title: "Following up after they’ve answered", body: "One reminder sent after a “yes” makes you look like you don’t read your messages. Check before each one." },
+      { title: "Never stopping", body: "After the fourth text, leave them alone. Silence is an answer too." },
+    ],
+    questions: [
+      { q: "Should I call or text?", a: "Do what they did. If they texted you, text back. If they called, call once, then text so they can answer when it suits them." },
+      { q: "What if they ask me to stop?", a: "Stop, straight away, on every channel. For marketing emails, US law gives you no more than 10 business days. Texts have rules of their own, so don’t test the limit." },
+      { q: "Why these days?", a: "They’re a starting point, not a rule. Two days gives people time to look, and two weeks is long enough for most to decide. Change them if your customers move faster." },
+    ],
+    related: ["house-cleaning-price-calculator", "commercial-cleaning-bid-calculator"],
+    selestial: { title: "Sales can do the follow-up", body: "Sales sends reminders on the schedule you set, and stops the moment the customer answers or says no." },
+    sources: [
+      { publisher: "US Government Publishing Office", label: "15 U.S.C. 7704, rules for commercial email", url: "https://www.govinfo.gov/content/pkg/USCODE-2023-title15/html/USCODE-2023-title15-chap103-sec7704.htm", says: "Once someone opts out of your marketing email, you have at most 10 business days to stop.", checkedOn: CHECKED },
+    ],
+    checkedOn: CHECKED,
+  },
 };
 
 export const RESOURCES_HUB = {
@@ -172,7 +268,7 @@ export const publishedResources = (all: readonly Resource[] = RESOURCE_IDS.map((
 export const resourcesByJob = () =>
   (Object.keys(JOBS) as JobId[]).map((id) => ({ id, ...JOBS[id], items: publishedResources().filter((resource) => resource.job === id) })).filter((job) => job.items.length > 0);
 
-/** The one resource an agent's own page points to. */
-export const resourceForAgent = (agent: AgentPageId): Resource | null => publishedResources().find((resource) => resource.agent === agent) ?? null;
+/** The resources an agent's own page points to. */
+export const resourcesForAgent = (agent: AgentPageId): Resource[] => publishedResources().filter((resource) => resource.agent === agent);
 
 export const checkedWords = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
