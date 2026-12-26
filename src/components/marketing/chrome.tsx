@@ -53,6 +53,7 @@ export const FOOTER_COLUMNS: { id: string; title: string; links: { href: string;
     id: "product",
     title: "Product",
     links: [
+      { href: `/#${HOME_SECTIONS.who}`, label: "Who it’s for" },
       { href: `/#${HOME_SECTIONS.demo}`, label: "Try the demo" },
       { href: `/#${HOME_SECTIONS.control}`, label: "What still needs you" },
       { href: `/#${HOME_SECTIONS.coordination}`, label: "How the agents coordinate" },

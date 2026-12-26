@@ -41,10 +41,11 @@ export const SITE_NAV: { menus: NavMenu[]; pricing: { href: string; label: strin
     {
       id: "platform",
       label: "How it works",
-      sections: [HOME_SECTIONS.demo, HOME_SECTIONS.seen, HOME_SECTIONS.control, HOME_SECTIONS.results, HOME_SECTIONS.platform, HOME_SECTIONS.why],
+      sections: [HOME_SECTIONS.who, HOME_SECTIONS.demo, HOME_SECTIONS.seen, HOME_SECTIONS.control, HOME_SECTIONS.results, HOME_SECTIONS.platform, HOME_SECTIONS.why],
       columns: [
         {
           items: [
+            { href: `/#${HOME_SECTIONS.who}`, label: "Who it’s for", description: "Residential, commercial and short-term rental cleaning companies.", icon: "team" },
             { href: `/#${HOME_SECTIONS.demo}`, label: "Try the demo", description: "Pick a message and see what Selestial does with it. Fictional records.", icon: "play" },
             { href: `/#${HOME_SECTIONS.seen}`, label: "What customers and cleaners see", description: "The texts and pages they get, in your name. Fictional company.", icon: "play" },
             { href: `/#${HOME_SECTIONS.control}`, label: "What still needs you", description: "You set the rules; discounts and exceptions come to you.", icon: "control" },
