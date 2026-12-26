@@ -1,6 +1,6 @@
 "use client";
 
-import { NightArc, type nightEvents } from "@/components/art/night";
+import { TeamArc, type TeamDay } from "@/components/art/night";
 import { AgentAvatar, STATE } from "@/components/app/agent";
 import { ChevronRight } from "@/components/icons";
 import { useHighlights } from "@/components/motion/changes";
@@ -84,67 +84,28 @@ function TaskList({ agents, now, timezone, onOpen }: Pick<Props, "agents" | "now
   );
 }
 
-/** Two spheres of glass, lit like the agents' portraits (violet-glass.css .glass-sphere): a large one, and one beside it. */
-function Spheres({ className }: { className?: string }) {
-  return (
-    <div aria-hidden className={cn("pointer-events-none relative shrink-0 select-none print:hidden forced-colors:hidden", className)}>
-      <span className="glass-sphere top-0 left-0 aspect-square h-full" />
-      <span data-sphere="second" className="glass-sphere right-0 bottom-0 aspect-square h-3/5" />
-    </div>
-  );
-}
-
 /**
- * Home's header: who it is for, whether updates are live, and (while the decisions are not beside the activity)
- * a jump to them. Compact on purpose: the work starts right under it.
- *
- * Its surface is the workspace's one feature panel (glass-hero), with the pair of glass spheres that stands for a
- * person and their team in a column of its own, so the words wrap beside it and never under it. It is decoration
- * (aria-hidden, never in a pointer's way), shrinks before the words wrap, and steps aside below 17rem of page.
+ * Home's header: who it is for, whether updates are live, how many things need them, and the team on its arc
+ * (art/night.tsx) with what each last did. The same shape all day, so Home looks like itself on a quiet afternoon too.
  */
-export function HomeHeader({ firstName, now, timezone, connected, decisions, night = [], onOpen }: Pick<Props, "firstName" | "now" | "timezone" | "connected" | "decisions" | "onOpen"> & { night?: ReturnType<typeof nightEvents> }) {
-  // The morning after a night the agents worked: the same greeting, inside what they did (art/night.tsx).
-  if (night.length)
-    return (
-      <header className="glass-hero overflow-hidden px-4 pt-3.5 pb-3.5 @2xl/main:px-6 @4xl/main:pt-12 @4xl/main:pb-0">
-        <NightArc events={night} timezone={timezone} onOpen={onOpen}>
-          <h1 id="live-team-title" className="min-w-0 font-heading type-display break-words text-strong @max-lg/main:text-[1.625rem] @max-lg/main:leading-8">
-            {greeting(now, timezone)}
-            {firstName ? ", " + firstName : ""}.
-          </h1>
-          <p role="status" className="mt-1 flex items-start gap-2 text-sm text-muted-foreground">
-            <span aria-hidden className={cn("mt-1.5 size-2 shrink-0 rounded-full", connected ? "bg-success" : "bg-warning")} />
-            {connected ? "Your team worked while you were off" : "Reconnecting · Updates may be delayed"}
-          </p>
-          {!!decisions && (
-            <a href="#decisions" className="mt-3 inline-flex min-h-control-sm w-fit items-center gap-1.5 rounded-full border border-warning/25 bg-warning/12 px-3.5 text-sm font-semibold text-warning-foreground hover:bg-warning/20 focus-visible:outline-2 focus-visible:outline-brand-500 max-sm:min-h-11">
-              {decisions} {decisions === 1 ? "thing needs" : "things need"} you <span aria-hidden>↓</span>
-            </a>
-          )}
-        </NightArc>
-      </header>
-    );
+export function HomeHeader({ firstName, now, timezone, connected, decisions, day, onOpen }: Pick<Props, "firstName" | "now" | "timezone" | "connected" | "decisions" | "onOpen"> & { day: TeamDay }) {
   return (
-    <header className="glass-hero grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-3.5 @2xl/main:gap-x-8 @2xl/main:py-4 @2xl/main:pr-8 @2xl/main:pl-6">
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
-      <div className="min-w-0">
+    <header className="glass-hero overflow-hidden px-4 pt-3.5 pb-3.5 @2xl/main:px-6 @4xl/main:pt-12 @4xl/main:pb-0">
+      <TeamArc day={day} timezone={timezone} onOpen={onOpen}>
         <h1 id="live-team-title" className="min-w-0 font-heading type-display break-words text-strong @max-lg/main:text-[1.625rem] @max-lg/main:leading-8">
           {greeting(now, timezone)}
           {firstName ? ", " + firstName : ""}.
         </h1>
         <p role="status" className="mt-1 flex items-start gap-2 text-sm text-muted-foreground">
           <span aria-hidden className={cn("mt-1.5 size-2 shrink-0 rounded-full", connected ? "bg-success" : "bg-warning")} />
-          {connected ? "Live updates" : "Reconnecting · Updates may be delayed"}
+          {connected ? (day.part === "night" ? "Your team worked while you were off" : "Live updates") : "Reconnecting · Updates may be delayed"}
         </p>
-      </div>
-      {!!decisions && (
-        // Beside the activity on a wide page the decisions are already in view; on a narrower one this jumps to them.
-        <a href="#decisions" className="inline-flex min-h-control-sm items-center gap-1.5 rounded-full max-sm:min-h-11 border border-warning/25 bg-warning/12 px-3.5 text-sm font-semibold text-warning-foreground hover:bg-warning/20 focus-visible:outline-2 focus-visible:outline-brand-500 @5xl/main:hidden">
-          Review {decisions} {decisions === 1 ? "decision" : "decisions"} <span aria-hidden>↓</span>
-        </a>
-      )}
-      </div>
-      <Spheres className="hidden h-12 w-16 @[17rem]/main:block @2xl/main:-my-1 @2xl/main:h-24 @2xl/main:w-36" />
+        {!!decisions && (
+          <a href="#decisions" className="mt-3 inline-flex min-h-control-sm w-fit items-center gap-1.5 rounded-full border border-warning/25 bg-warning/12 px-3.5 text-sm font-semibold text-warning-foreground hover:bg-warning/20 focus-visible:outline-2 focus-visible:outline-brand-500 max-sm:min-h-11">
+            {decisions} {decisions === 1 ? "thing needs" : "things need"} you <span aria-hidden>↓</span>
+          </a>
+        )}
+      </TeamArc>
     </header>
   );
 }

@@ -24,9 +24,25 @@ const at = (i: number, n: number, r = R) => {
   return [160 + Math.cos(angle) * r, 160 + Math.sin(angle) * r] as const;
 };
 
-export function TodayRing({ visits, timezone, day, onOpen }: { visits: Visit[]; timezone: string; day: "today" | "tomorrow"; onOpen: (ref: RecordRef) => void }) {
+const FRAME = "grid items-center gap-5 rounded-3xl border border-(--panel-border) bg-card p-4 shadow-(--panel-shadow) @lg/main:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] @lg/main:gap-8 @lg/main:p-6";
+
+export function TodayRing({ visits, timezone, day, onOpen, hint }: { visits: Visit[]; timezone: string; day: "today" | "tomorrow"; onOpen: (ref: RecordRef) => void; /** What to do about a day with nothing in it. */ hint?: React.ReactNode }) {
   const live = visits.filter((visit) => visit.state !== "cancelled");
-  if (!live.length) return null;
+  if (!live.length)
+    return (
+      <section aria-label={`Coverage ${day}`} className={FRAME}>
+        <div className="relative mx-auto aspect-square w-full max-w-[19rem]">
+          <svg viewBox="0 0 320 320" aria-hidden focusable="false" className="absolute inset-0 size-full overflow-visible">
+            <circle cx="160" cy="160" r={R} fill="none" stroke={THREAD.dispatch} strokeWidth="4" strokeDasharray="1 12" strokeLinecap="round" opacity=".75" />
+            <path d="M124 178V150l36-31 36 31v28ZM150 178v-19h20v19" fill="none" stroke={THREAD.dispatch} strokeWidth="6" strokeLinejoin="round" strokeLinecap="round" />
+          </svg>
+        </div>
+        <div className="grid justify-items-center gap-2 text-center @lg/main:justify-items-start @lg/main:text-left">
+          <p className="font-heading text-xl leading-snug font-semibold tracking-tight text-strong">Nothing booked {day}.</p>
+          {hint}
+        </div>
+      </section>
+    );
   const n = live.length;
   const covered = live.filter((visit) => !isOpen(visit)).length;
   const first = live.find((visit) => visit.state === "needs_coverage") ?? live.find((visit) => visit.state === "partly_staffed") ?? live.find(isOpen) ?? null;
@@ -34,7 +50,7 @@ export function TodayRing({ visits, timezone, day, onOpen }: { visits: Visit[]; 
   const colour = THREAD.dispatch;
   const houses = n <= MAX_HOUSES;
   return (
-    <section aria-label={`Coverage ${day}`} className="grid items-center gap-5 rounded-3xl border border-(--panel-border) bg-card p-4 shadow-(--panel-shadow) @lg/main:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] @lg/main:gap-8 @lg/main:p-6">
+    <section aria-label={`Coverage ${day}`} className={FRAME}>
       <div className="relative mx-auto aspect-square w-full max-w-[19rem]">
         <svg viewBox="0 0 320 320" aria-hidden focusable="false" className="absolute inset-0 size-full overflow-visible">
           {n === 1 ? (

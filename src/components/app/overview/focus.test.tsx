@@ -50,7 +50,8 @@ describe("the day as a ring", () => {
     expect(page).toContain("1 more open");
     expect(page.match(/<button type="button" aria-label="[^"]*needs someone"/g)).toHaveLength(2);
     expect(ring([visit("a", 0, "completed")])).toContain("Everyone’s covered.");
-    expect(ring([visit("a", 0, "cancelled")])).toBe("");
+    expect(ring([visit("a", 0, "cancelled")])).toContain("Nothing booked today.");
+    expect(ring([])).toContain("Nothing booked today.");
   });
   it("keeps a mark for every visit on a full day, without houses too small to press", () => {
     const page = ring(Array.from({ length: 24 }, (_, i) => visit(`v${i}`, i / 4, "accepted")));
