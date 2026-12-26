@@ -84,7 +84,7 @@ export const HERO = {
   control: "You set the prices and decide what needs your approval.",
   primaryCta: PRIMARY_CTA.short,
   primaryNote: PRIMARY_CTA.note,
-  secondaryCta: "Try the demo",
+  secondaryCta: "Watch Demo",
   /**
    * The early-user bonus agent, from the billing catalog. Shown beside the plan it comes with, not in the hero. Null when
    * the plan on sale already includes every bonus agent (Quality joined Operate on December 19, 2026), so nothing is
