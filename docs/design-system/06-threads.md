@@ -17,7 +17,7 @@ and each picture made of those lines shows something that really happens.
 | An agent's public page | `AgentLoop`, `AgentJourney` | Four moments of the agent's worked example (`scene` in `lib/marketing/agent-pages.ts`), then its line round its portrait. |
 | `/agents` | `EightSignatures` | Each agent draws what it is for; together they are one line. |
 | Homepage, "One text. Three jobs." | `OneText` | One client message with three requests. A test reads it with the product's reader (`clientCare/read.ts`), so it can't show a split Care doesn't make. |
-| Home, in the morning | `NightArc` | What agents did from 6 PM to 7 AM (`overview.night`): the latest event of up to four agents. Shown from 4 AM to noon on the company's clock. After a quiet night the ordinary header stays. |
+| Home's header, all day | `TeamArc` | On a morning after the agents worked, what they did from 6 PM to 7 AM (`overview.night`). Later, the last thing each did today, up to four. Before anything has happened, the team, with nothing claimed. |
 | A client's Overview | `ClientYearCard` | Completed visits in the last 12 months (`clients.year`), and breaks against that client's own rhythm. Needs three visits. Retention is named only when its return offer was sent during the break. |
 | Setup, "What's your website?" | `Lines` in `setup/website.tsx` | A line from the address to each fact its pages stated. Dotted while the site is still being read. |
 | Setup, "What do you clean?" | `KindDrawing` | Six kinds of cleaning as one line each. |
@@ -25,7 +25,7 @@ and each picture made of those lines shows something that really happens.
 | Setup, "Here's what they'll make" | `SelectionPreview` | One sheet an agent, on one line, marked ready or with what's open. |
 | Setup, after the build | `SettingUp`, `TeamBloom` | The mark fills as each agent really finishes; then the team at the ends of their lines. |
 | Home, "Needs you" | `DecisionFocus`, `HoldRing` | One decision at a time. The ring closes with the held press. What a yes authorizes is always in view. |
-| Home, "Up next" | `TodayRing` | The day's visits in order. A visit nobody has accepted is a gap in the ring. |
+| Home, "Up next" | `TodayRing` | The day's visits in order. A visit nobody has accepted is a gap in the ring. A day with no visits is a dotted ring and the way to add one. |
 | A visit's detail | `LiveRun` | Dispatch's steps while it works. It moves only while something is really being waited for. |
 | A new chat | `Listening` | Which agents the words sound like, as they are typed. A picture only: Chat decides what happens. |
 | Performance | `MoneyBand` | One period's quotes: quoted, said yes, paid (`performance.quoteFlow`). |

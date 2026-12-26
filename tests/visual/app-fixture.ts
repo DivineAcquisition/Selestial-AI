@@ -77,7 +77,14 @@ export function teamState(name: string, answers: Record<string, unknown>) {
   const none = { open: 0, waiting: 0, needsDecision: 0 };
   if (name === "paused") each((agent) => (agent.agent === "sales" || agent.agent === "dispatch") && (agent.state = "paused"));
   if (name === "all-paused") each((agent) => (agent.state = "paused"));
-  if (name === "clear") {
+  // An afternoon: last night is over with, so the header is what the agents did today.
+  if (name === "afternoon") answers["overview:night"] = null;
+  // A new company: nothing done, nothing booked, nothing to decide.
+  if (name === "new") {
+    answers["overview:night"] = null;
+    answers["overview:schedule"] = { ...(answers["overview:schedule"] as object), visits: [] };
+  }
+  if (name === "clear" || name === "new") {
     each((agent) => Object.assign(agent, { state: "clear", counts: none, lines: [] }));
     answers["overview:decisions"] = [];
     answers["details:activity"] = [];

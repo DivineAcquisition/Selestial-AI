@@ -8,7 +8,7 @@ import { AGENT_PAGE_IDS, AGENT_PAGES } from "@/lib/marketing/agent-pages";
 import { availabilityOf } from "@/lib/marketing/catalog";
 import { ONE_TEXT } from "@/lib/marketing/content";
 import { AgentJourney, EightSignatures, OneText } from "./marketing";
-import { NightArc, nightEvents } from "./night";
+import { nightEvents, TeamArc, teamDay, todayEvents } from "./night";
 import { THREAD_ORDER } from "./threads";
 import { YearRing } from "./year-ring";
 
@@ -46,12 +46,28 @@ describe("the thread drawings", () => {
     const events = nightEvents([event("dispatch", "a"), event(null, "b"), event("sales", "c")], (agent) => agent !== "sales");
     expect(events.map((row) => row.id)).toEqual(["a"]);
     const html = renderToStaticMarkup(
-      <NightArc events={events} timezone="America/Chicago" onOpen={() => undefined}>
+      <TeamArc day={{ part: "night", events }} timezone="America/Chicago" onOpen={() => undefined}>
         <h1>Good morning.</h1>
-      </NightArc>,
+      </TeamArc>,
     );
     expect(html.match(/<h1>/g)).toHaveLength(1);
     expect(html).toContain("worked overnight");
+  });
+
+  it("keeps the arc all day: what each agent last did today, then the team with nothing claimed", () => {
+    const at = (agent: string, id: string, hoursAgo: number) => ({ id, at: NOW - hoursAgo * 3_600_000, type: "x", actor: { kind: "agent", label: agent, agent }, text: `did ${id}`, described: true, ref: null }) as never;
+    // NOW is 9 AM in Chicago: yesterday's work isn't today's, and an agent stands once, for the latest thing it did.
+    const today = todayEvents([at("sales", "new", 1), at("dispatch", "cover", 2), at("sales", "old", 3), at("retention", "yesterday", 12)], NOW, "America/Chicago");
+    expect(today.map((row) => row.id)).toEqual(["cover", "new"]);
+    expect(teamDay({ night: [], today, agents: ["sales"] }).part).toBe("today");
+    const quiet = renderToStaticMarkup(
+      <TeamArc day={teamDay({ night: [], today: [], agents: [...THREAD_ORDER] })} timezone="America/Chicago" onOpen={() => undefined}>
+        <h1>Good afternoon.</h1>
+      </TeamArc>,
+    );
+    expect(quiet).toContain("are on your team.");
+    expect(quiet).not.toMatch(/worked|NaN/);
+    expect(quiet.match(/<li /g)).toHaveLength(THREAD_ORDER.length);
   });
 
   it("credits Retention for a client's return only when the record says so", () => {

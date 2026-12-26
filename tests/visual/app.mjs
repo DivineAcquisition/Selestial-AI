@@ -26,7 +26,7 @@ const SCREENS = [
   ["home-crowded", "/app", "home", "name=Maximiliana-Konstantina&connection=down"],
   ["home-dock", "/app", "home", "dock=1&companies=2"],
   // Home with the team in each state an operator can meet (./app-fixture.ts teamState).
-  ...["long", "many", "all-paused", "clear"].map((state) => [`home-${state}`, "/app", "home", `dock=1&state=${state}`]),
+  ...["long", "many", "all-paused", "clear", "afternoon", "new"].map((state) => [`home-${state}`, "/app", "home", `dock=1&state=${state}`]),
   // The command palette, empty and with something typed.
   ["palette", "/app", "home", "dock=1&act=palette"],
   ["palette-typed", "/app", "home", "dock=1&act=palette-typed"],

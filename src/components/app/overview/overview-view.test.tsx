@@ -187,7 +187,7 @@ describe("Home", () => {
     expect(side).toContain("Cover Thursday");
     expect(side).toContain("offered Friday");
     expect(first).toContain('href="#decisions"');
-    expect(first).toContain("Review 1 decision");
+    expect(first).toContain("1 thing needs");
     expect(first).toContain("Live updates");
     expect(render(false, false)).toContain("Updates may be delayed");
     expect(render(false, false)).not.toContain("Live updates");
@@ -203,6 +203,6 @@ describe("Home", () => {
     expect(page.split('id="decisions"')[0]).not.toContain("Dispatch");
     expect(page).not.toContain("Cover Thursday");
     expect(page).not.toContain("offered Friday");
-    expect(page).not.toContain("Review 1 decision");
+    expect(page).not.toContain("1 thing needs");
   });
 });

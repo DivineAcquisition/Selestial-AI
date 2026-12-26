@@ -1,6 +1,6 @@
 import { DecisionFocus } from "./decision-focus";
 import { TodayRing } from "./today-ring";
-import { nightEvents } from "@/components/art/night";
+import { nightEvents, teamDay, todayEvents } from "@/components/art/night";
 import Link from "next/link";
 
 import { AgentCard } from "@/components/app/billing/agent-card";
@@ -143,7 +143,7 @@ export function OverviewView({
   const measured = (week ?? []).filter((measure) => measure.state === "measured");
   return (
     <div className="grid gap-6">
-      <HomeHeader firstName={data.firstName} now={now} timezone={timezone} connected={connected} decisions={decisions?.length} night={nightEvents(data.night, included)} onOpen={onOpen} />
+      <HomeHeader firstName={data.firstName} now={now} timezone={timezone} connected={connected} decisions={decisions?.length} day={teamDay({ night: nightEvents(data.night, included), today: todayEvents(events, now, timezone), agents: agents.filter((agent) => agent.state !== "paused").map((agent) => agent.agent) })} onOpen={onOpen} />
 
       {/* Problems affecting the company's work come before everything else. */}
       {attention}
@@ -178,25 +178,28 @@ export function OverviewView({
             <section id="schedule" className="min-w-0 scroll-mt-20" aria-labelledby="schedule-title">
               <SectionHeading id="schedule-title" title="Up next" action={<ViewSwitch view={view} onChange={onView} />} />
               <div className="grid gap-3">
-                {view === "week" ? null : schedule ? <TodayRing visits={schedule.visits} timezone={timezone} day={view} onOpen={onOpen} /> : <Skeleton className="h-56 rounded-3xl" />}
-                <Panel flush>
-                  {schedule ? (
-                    <ScheduleTable
-                      visits={schedule.visits}
-                      dayStarts={schedule.dayStarts}
-                      now={now}
-                      timezone={timezone}
-                      onOpen={onOpen}
-                      emptyHint={<NavLink to="dispatch.schedule">Add a visit on the Schedule page</NavLink>}
-                    />
-                  ) : (
-                    <div className="grid gap-2 p-5">
-                      <Skeleton className="h-10" />
-                      <Skeleton className="h-10" />
-                      <Skeleton className="h-10" />
-                    </div>
-                  )}
-                </Panel>
+                {view === "week" ? null : schedule ? <TodayRing visits={schedule.visits} timezone={timezone} day={view} onOpen={onOpen} hint={<NavLink to="dispatch.schedule">Add a visit on the Schedule page</NavLink>} /> : <Skeleton className="h-56 rounded-3xl" />}
+                {/* With nothing booked, the ring has said so. */}
+                {view !== "week" && schedule?.visits.length === 0 ? null : (
+                  <Panel flush>
+                    {schedule ? (
+                      <ScheduleTable
+                        visits={schedule.visits}
+                        dayStarts={schedule.dayStarts}
+                        now={now}
+                        timezone={timezone}
+                        onOpen={onOpen}
+                        emptyHint={<NavLink to="dispatch.schedule">Add a visit on the Schedule page</NavLink>}
+                      />
+                    ) : (
+                      <div className="grid gap-2 p-5">
+                        <Skeleton className="h-10" />
+                        <Skeleton className="h-10" />
+                        <Skeleton className="h-10" />
+                      </div>
+                    )}
+                  </Panel>
+                )}
               </div>
             </section>
           )}
