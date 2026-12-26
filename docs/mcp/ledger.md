@@ -45,7 +45,7 @@ The Owner asked for the token screen first, so part of phase 5 came with phase 2
 
 | # | Decision |
 |---|---|
-| M1 to M6 | As in the brief. M5 is the staff switch: closed for every company until Selestial opens one |
+| M1 to M6 | As in the brief. M5 is the staff switch: closed for every company until Selestial opens one. Changed by the Owner on December 26, 2026: open to every company on Operate or above, and staff can close any one |
 | L1 | Only an assistant that was really tried is named on the screen. Today that is Claude Code |
 | L2 | "Connected" is never shown. The screen says when an assistant last got an answer |
 
@@ -88,5 +88,5 @@ development instance now lists `http://localhost:3000/api/mcp` and `/connect-ass
 
 ## Next
 
-1. Open one internal company, connect Claude and ask a real question.
+1. Connect Claude from a real company and ask a question. Opened to every company before this was done, at the Owner's request.
 2. Phase 4 (more questions), then the help guide and the release check.

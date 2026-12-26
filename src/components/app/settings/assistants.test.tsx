@@ -88,7 +88,7 @@ describe("Settings › Assistants", () => {
   });
 
   it.each([
-    ["not_open", /Not open for your company yet/],
+    ["not_open", /Closed for your company/],
     ["off", /Not available yet/],
     ["plan", /Needs an active plan/],
     ["plan_not_included", /Part of the Operate plan/],

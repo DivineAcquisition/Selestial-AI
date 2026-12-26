@@ -1,6 +1,6 @@
 /**
- * Staff console: outside assistants (MCP) for one company (docs/mcp/00-architecture.md). Staff open a company to
- * assistants, or close it again, with a reason that is kept. They see counts and times only: never a token, what an
+ * Staff console: outside assistants (MCP) for one company (docs/mcp/00-architecture.md). Open for every
+ * company until staff close one, with a reason that is kept. They see counts and times only: never a token, what an
  * assistant asked about, or what it was told.
  */
 import { v } from "convex/values";
@@ -42,7 +42,7 @@ export const status = staffQuery({
     return {
       /** The endpoint's own switch, for everyone (MCP_SERVER). */
       serverOn: process.env.MCP_SERVER?.trim().toLowerCase() === "on",
-      open: company.assistants?.open ?? false,
+      open: company.assistants?.open !== false,
       changedAt: company.assistants?.changedAt ?? null,
       by: by?.name ?? null,
       note: company.assistants?.note ?? null,

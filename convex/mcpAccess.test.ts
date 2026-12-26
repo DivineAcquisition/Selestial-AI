@@ -29,10 +29,10 @@ afterEach(() => {
   delete process.env.MCP_SERVER;
 });
 
-/** A company Selestial opened to assistants, on Operate, with access that may do everything the server offers. */
+/** A company on Operate, which is all assistants need, with access that may do everything the server offers. */
 async function open(t: T, subject: string, name: string, scopes: (typeof MCP_SCOPES)[number][] = [...MCP_SCOPES]) {
   const made = await company(t, subject, name);
-  await t.run((ctx) => ctx.db.patch(made.companyId, { plan: "operate", assistants: { open: true } }));
+  await t.run((ctx) => ctx.db.patch(made.companyId, { plan: "operate" }));
   const { token, tokenId } = await made.as.mutation(api.mcpAccess.createToken, { companyId: made.companyId, name: `${name}'s assistant`, scopes, days: 30 });
   const auth = { token, audience, secret };
   return {
@@ -65,8 +65,7 @@ describe("the company, checked on every call", () => {
     ["without a plan", { plan: undefined }, /active Selestial plan/],
     ["on Launch", { plan: "essentials" }, /Operate plan/],
     ["on Recruiter", { plan: "recruiter" }, /Operate plan/],
-    ["not opened by Selestial", { assistants: { open: false } }, /hasn't opened/],
-    ["never opened", { assistants: undefined }, /hasn't opened/],
+    ["closed by Selestial", { assistants: { open: false } }, /has closed assistants/],
   ] as [string, Partial<Doc<"companies">>, RegExp][])("refuses a company that is %s", async (_, fields, why) => {
     const s = await open(start(), "mcp-state", "State Cleaning");
     expect((await s.check()).ok).toBe(true);
@@ -285,7 +284,7 @@ describe("Settings › Assistants", () => {
     expect(await refusal(create({ days: 400 }))).toMatch(/7, 30 or 90/);
     expect(await refusal(create({ name: "  " }))).toMatch(/required/);
     await s.set({ assistants: { open: false } });
-    expect(await refusal(create())).toMatch(/hasn't opened/);
+    expect(await refusal(create())).toMatch(/has closed assistants/);
     await s.set({ assistants: { open: true }, plan: undefined });
     expect(await refusal(create())).toMatch(/active Selestial plan/);
     await s.set({ plan: "operate" });
@@ -448,6 +447,21 @@ describe("connecting by signing in", () => {
 });
 
 describe("staff", () => {
+  it("find every company open until they close it, and the Owner's own switches never close one", async () => {
+    const s = await open(start(), "mcp-default", "Default Cleaning");
+    const ada = person("mcp-staff-default");
+    await staffWith(s.t, ada, []);
+    const status = () => s.t.withIdentity(ada).query(api.mcpStaff.status, { companyId: s.companyId });
+    expect(await status()).toMatchObject({ open: true, changedAt: null, blocked: null });
+    await s.as.mutation(api.mcpAccess.setManagers, { companyId: s.companyId, allowed: true });
+    expect((await s.progress()).ok).toBe(true);
+    await s.as.mutation(api.mcpAccess.setStopped, { companyId: s.companyId, stopped: true });
+    await allRefused(s, 403, /Owner has stopped/);
+    await s.as.mutation(api.mcpAccess.setStopped, { companyId: s.companyId, stopped: false });
+    expect((await s.progress()).ok).toBe(true);
+    expect(await status()).toMatchObject({ open: true, managersAllowed: true });
+  });
+
   it("opens and closes a company with a reason, keeps the Owner's stop, and sees counts only", async () => {
     const s = await open(start(), "mcp-staffed", "Staffed Cleaning");
     const ada = person("mcp-staff");
@@ -458,10 +472,13 @@ describe("staff", () => {
     expect(await refusal(staff.mutation(api.mcpStaff.setOpen, { companyId: s.companyId, open: false, note: " " }))).toMatch(/reason/);
     await s.progress();
     await staff.mutation(api.mcpStaff.setOpen, { companyId: s.companyId, open: false, note: "Pausing the pilot (test)" });
-    await allRefused(s, 403, /hasn't opened/);
+    await allRefused(s, 403, /has closed assistants/);
     const status = await staff.query(api.mcpStaff.status, { companyId: s.companyId });
-    expect(status).toMatchObject({ serverOn: true, open: false, note: "Pausing the pilot (test)", activeAccess: 1, lastSuccessAt: expect.any(Number), week: { allowed: 1, refusals: [{ words: "Not open for your company", count: 4 }] } });
+    expect(status).toMatchObject({ serverOn: true, open: false, note: "Pausing the pilot (test)", activeAccess: 1, lastSuccessAt: expect.any(Number), week: { allowed: 1, refusals: [{ words: "Closed for your company by Selestial", count: 4 }] } });
     expect(JSON.stringify(status)).not.toContain("assistant\"");
+    // The Owner's own switches don't open it again.
+    await s.as.mutation(api.mcpAccess.setManagers, { companyId: s.companyId, allowed: true });
+    await allRefused(s, 403, /has closed assistants/);
     await s.as.mutation(api.mcpAccess.setStopped, { companyId: s.companyId, stopped: true });
     await staff.mutation(api.mcpStaff.setOpen, { companyId: s.companyId, open: true, note: "Pilot again (test)" });
     await allRefused(s, 403, /Owner has stopped/);
