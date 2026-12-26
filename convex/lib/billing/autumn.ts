@@ -239,7 +239,7 @@ export type PreviewData = {
  * The body for a plan change or a top-up. On every plan change, usage so far this cycle carries over to
  * the new plan's allowance, so switching plans can never hand out a fresh allowance.
  */
-export function attachBody(input: { customerId: string; planId: string; successUrl: string; quantity?: number; featureId?: string; schedule?: "immediate" | "end_of_cycle"; trialDays?: number; orderId?: string; /** Pay on the provider's own page (lib/billing/hosted.ts). */ hosted?: { expiresAt: number; cancelUrl: string } }) {
+export function attachBody(input: { customerId: string; planId: string; successUrl: string; quantity?: number; featureId?: string; schedule?: "immediate" | "end_of_cycle"; trialDays?: number; orderId?: string; /** Pay on the provider's own page (lib/billing/hosted.ts). */ hosted?: { expiresAt: number; cancelUrl: string; /** Only if billing needs one: a card already on file is used without a page (lib/billing/hosted.ts trialStartsHere). */ onlyIfNeeded?: boolean } }) {
   return {
     // The purchase's own id, which Autumn copies onto the Stripe invoice it creates: the invoice is matched to
     // exactly this purchase (lib/billing/checkout.ts). Keys starting "autumn_" are Autumn's; this one isn't.
@@ -250,7 +250,7 @@ export function attachBody(input: { customerId: string; planId: string; successU
     customer_id: input.customerId,
     plan_id: input.planId,
     success_url: input.successUrl,
-    redirect_mode: (input.hosted ? "always" : "if_required") as "if_required" | "elements" | "always",
+    redirect_mode: (input.hosted && !input.hosted.onlyIfNeeded ? "always" : "if_required") as "if_required" | "elements" | "always",
     // Passed on to the Stripe page Autumn makes (ignored when Autumn shows its own): it closes when Selestial stops
     // offering it, its Back link returns to Selestial, and it carries the order. The same purchase always sends the same values.
     ...(input.hosted ? { checkout_session_params: { expires_at: Math.floor(input.hosted.expiresAt / 1000), cancel_url: input.hosted.cancelUrl, ...(input.orderId ? { metadata: { [ORDER_METADATA_KEY]: input.orderId } } : {}) } } : {}),

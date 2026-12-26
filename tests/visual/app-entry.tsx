@@ -355,10 +355,10 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "plan-downgrade": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_downgrade" as never} onClose={() => undefined} openedByClick={false} /></div>,
   "plan-topup": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_topup" as never} onClose={() => undefined} openedByClick={false} /></div>,
   ...Object.fromEntries(
-    ["hosted-review", "hosted-review-no-card", "hosted-card-needed", "hosted-checking-card", "hosted-page-open", "hosted-funds-review"].map((name) => [name, () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_upgrade" as never} onClose={() => undefined} openedByClick={false} /></div>]),
+    ["hosted-review", "hosted-review-no-card", "hosted-review-trial", "hosted-card-needed", "hosted-checking-card", "hosted-page-open", "hosted-funds-review"].map((name) => [name, () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_upgrade" as never} onClose={() => undefined} openedByClick={false} /></div>]),
   ),
   ...Object.fromEntries(
-    ["hosted-back-open", "hosted-back-paid", "hosted-back-support", "hosted-back-done", "hosted-back-trial", "hosted-back-closed", "hosted-back-declined"].map((name) => [name, () => <div className="grid max-w-3xl gap-4"><PageHeader title="Plan & usage" /><PaymentReturn purchase="intent0upgrade" /></div>]),
+    ["hosted-back-open", "hosted-back-paid", "hosted-back-support", "hosted-back-done", "hosted-back-trial", "hosted-back-trial-starting", "hosted-back-closed", "hosted-back-declined"].map((name) => [name, () => <div className="grid max-w-3xl gap-4"><PageHeader title="Plan & usage" /><PaymentReturn purchase="intent0upgrade" /></div>]),
   ),
   ...Object.fromEntries(["hosted-credits", "hosted-credits-open"].map((name) => [name, () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>])),
   ...Object.fromEntries(["plan-move-scheduled", "plan-move-early"].map((name) => [name, () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_downgrade" as never} onClose={() => undefined} openedByClick={false} /></div>])),

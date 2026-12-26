@@ -1154,7 +1154,7 @@ function HostedDialog({ intent, inline, offer, busy, error, onClose, onContinue 
     if (preview.taxCents !== undefined) rows.push({ label: "Tax", value: inUsd(preview.taxCents) });
     rows.push({ label: "Due today", value: inUsd(preview.dueNowCents), tone: "total", hint: [plan && upgrade && preview.dueNowCents > 0 ? "For the rest of this billing period. It's worked out to the second, so the next page can differ by a few cents." : null, preview.taxCents === undefined && preview.dueNowCents > 0 ? "If sales tax applies, the final amount is worked out from your billing address on the next page, before you pay." : null].filter(Boolean).join(" ") || undefined });
     if (plan && preview.nextCycleCents !== null) rows.push({ label: intent.trialDays ? `First charge, ${day(preview.nextCycleAt)}` : `Then each month, from ${day(preview.nextCycleAt)}`, value: inUsd(preview.nextCycleCents), tone: "strong", hint: intent.terms?.discountMonths ? `${inUsd(intent.terms.firstMonthlyCents)} a month for ${intent.terms.discountMonths === 1 ? "the first month" : `the first ${intent.terms.discountMonths} paid months`}, then ${inUsd(intent.terms.regularMonthlyCents)}. Renews until you cancel.` : "Renews until you cancel." });
-    if (plan) rows.push({ label: "Starts", value: preview.effectiveAt ? day(preview.effectiveAt) : intent.trialDays ? "When you confirm" : "When your payment is confirmed" });
+    if (plan) rows.push({ label: "Starts", value: preview.effectiveAt ? day(preview.effectiveAt) : intent.trialDays ? (hosted.startsHere ? "Once your card passes the check" : "When you confirm") : "When your payment is confirmed" });
   }
   return (
     <div role={inline ? "region" : "dialog"} aria-label={title} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
@@ -1200,18 +1200,18 @@ function HostedDialog({ intent, inline, offer, busy, error, onClose, onContinue 
           {willCharge(preview) ? <PaymentTerms plan={plan} /> : null}
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="primary" loading={busy} onClick={onContinue}>
-              {continueLabel(hosted.page, cardFirst)}
+              {continueLabel(hosted.page, cardFirst, hosted.startsHere)}
             </Button>
             <Button variant="ghost" onClick={onClose}>
               Not now
             </Button>
           </div>
-          <NextStepNote page={hosted.page} cardFirst={cardFirst} purchase={plan ? "plan" : "funds"} />
+          <NextStepNote page={hosted.page} cardFirst={cardFirst} startsHere={hosted.startsHere} purchase={plan ? "plan" : "funds"} />
         </div>
       ) : null}
       {!reviewing && intent.stage !== "previewing" ? (
         <div className="mt-3 grid gap-3">
-          <HostedProgress view={{ intentId: intent.id, what: name, plan, state: intent.checkout.state, stage: intent.stage, url: intent.url, page: hosted.page, closed: hosted.closed, reference: intent.checkout.reference, planActive: intent.checkout.planActive, withSupport: intent.checkout.withSupport, authenticating: intent.cardCheck?.status === "authenticating", note: intent.problem }} />
+          <HostedProgress view={{ intentId: intent.id, what: name, plan, state: intent.checkout.state, stage: intent.stage, url: intent.url, page: hosted.page, startsHere: hosted.startsHere, closed: hosted.closed, reference: intent.checkout.reference, planActive: intent.checkout.planActive, withSupport: intent.checkout.withSupport, authenticating: intent.cardCheck?.status === "authenticating", note: intent.problem }} />
           <Button className="justify-self-start" size="sm" variant="ghost" onClick={onClose}>
             {intent.checkout.state === "fulfilled" ? "Done" : "Close"}
           </Button>

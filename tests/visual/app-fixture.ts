@@ -902,6 +902,7 @@ function hostedBack(state: string, extra: Record<string, unknown> = {}, top: Rec
 export const hostedScreens = {
   "hosted-review": hostedPlan("awaiting_confirmation", "ready"),
   "hosted-review-no-card": hostedPlan("awaiting_confirmation", "ready", { card: { status: "none", details: null }, change: { ...upgradeIntent.change, fromName: null, fromMonthlyCents: null }, preview: { ...upgradeIntent.preview, dueNowCents: 34_900, lines: [{ label: "Operate", cents: 34_900 }] } }, { hosted: { ...autumnPage, kind: "first_plan", page: "stripe_checkout" } }),
+  "hosted-review-trial": hostedPlan("awaiting_confirmation", "ready", { trialDays: 7, card: { status: "none", details: null }, change: { ...upgradeIntent.change, fromName: null, fromMonthlyCents: null }, preview: { ...upgradeIntent.preview, dueNowCents: 0, lines: [{ label: "Operate", cents: 0 }] } }, { hosted: { ...autumnPage, kind: "first_plan", page: null, startsHere: true } }),
   "hosted-card-needed": hostedPlan("card_needed", "card_needed", { card: { status: "none", details: null }, url: "https://checkout.stripe.com/c/setup/cs_test_example", problem: "Add a card to start your plan. We place a $1.00 hold to check it and release it right away. You aren't charged for it." }),
   "hosted-checking-card": hostedPlan("checking_card", "card_needed", { cardCheck: { status: "pending", strict: false, authExpiresAt: null } }),
   "hosted-page-open": hostedPlan("payment_needed", "page_open", { url: PAGE }),
@@ -911,6 +912,7 @@ export const hostedScreens = {
   "hosted-back-support": hostedBack("paid_pending", { withSupport: true }),
   "hosted-back-done": hostedBack("fulfilled", { planActive: true }),
   "hosted-back-trial": hostedBack("fulfilled", { planActive: true, trialEndsAt: RENEWS }),
+  "hosted-back-trial-starting": hostedBack("checking", { page: null, startsHere: true }),
   "hosted-back-closed": hostedBack("failed", { stage: "failed", closed: "expired", note: "The secure payment page closed before a payment was made. Nothing was charged. Start again whenever you're ready." }),
   "hosted-back-declined": hostedBack("failed", { stage: "failed", note: "Your card was declined for a $1.00 check, so the plan wasn't started. Nothing was charged. Update your card in Plan & Usage › Billing, then try again." }),
   "hosted-credits": creditCheckout("awaiting_confirmation", "ready", {}, { hosted: { ...autumnPage, kind: "credits" }, withSupport: false }),

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { DOCUMENT_KINDS, DOCUMENT_VERSIONS, inForce, versionById } from "../../../../convex/lib/trust/documents";
 import { ACTIONS, initialLevel } from "../../../../convex/lib/permissionCatalog";
+import { SESSION_MS } from "../../../../convex/lib/support/catalog";
 import { DOCUMENT_TEXTS, textFor } from "./index";
 
 const LINK = /\[([^\]]+)\]\(([^)]+)\)/g;
@@ -104,9 +105,8 @@ describe("the public documents", () => {
   });
 
   it("says in the Security Overview what agents may start out doing, as the permission catalog has it, and changes nothing else", () => {
-    const now = textFor("security");
+    const now = DOCUMENT_TEXTS["security-2026-12-26"];
     const before = DOCUMENT_TEXTS["security-2026-11-16"];
-    expect(now.versionId).toBe("security-2026-12-26");
     expect(inForce(versionById("security-2026-12-26")!, [])).toBe(true);
     // The four actions the text lists are the only outward ones that start above asking a person.
     expect(ACTIONS.filter((def) => def.outsider && !["off", "propose"].includes(initialLevel(def))).map((def) => def.key)).toEqual(["care.answer_question", "care.acknowledge", "care.send_invoice_link", "care.complaint_intake"]);
@@ -118,6 +118,18 @@ describe("the public documents", () => {
     expect(agents).not.toContain("would see start on Propose in every new workspace");
     expect(now.sections.filter((section) => section.id !== "agents")).toEqual(before.sections.filter((section) => section.id !== "agents"));
     expect(JSON.stringify(before.sections)).toContain("would see start on Propose in every new workspace");
+  });
+
+  it("says how staff can open a workspace, as support sessions work, and changes nothing else", () => {
+    const now = textFor("security");
+    expect(now.versionId).toBe("security-2026-12-26b");
+    expect(inForce(versionById("security-2026-12-26b")!, [])).toBe(true);
+    // The hour in the text is the session's own length.
+    expect(SESSION_MS).toBe(60 * 60_000);
+    const old = "Selestial staff have no access to a company's records through being staff.";
+    const line = "Selestial staff can open a company's workspace only through a support session. It needs a second sign-in check and a written reason, ends after an hour unless the check is passed again to extend it, and is recorded.";
+    expect(JSON.stringify(now.sections)).toBe(JSON.stringify(DOCUMENT_TEXTS["security-2026-12-26"].sections).replace(old, line));
+    expect(JSON.stringify(now.sections)).toContain(line);
   });
 
   it("puts the owner-approved EULA in force, until staff withdraw it, and leaves other versions to staff", () => {

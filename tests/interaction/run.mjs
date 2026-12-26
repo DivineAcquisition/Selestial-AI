@@ -595,6 +595,24 @@ await check("hosted upgrade: a double click asks billing once, with the total th
   await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => call.args.expectedTotalCents), [13333], "what Continue sends");
 });
 
+await check("free trial with no card: one Stripe page is promised, and coming back says the trial is starting, never a payment", async (page) => {
+  const visits = await providerPages(page);
+  await page.goto(`${base}?screen=hosted-review-trial`);
+  const dialog = page.getByRole("dialog", { name: "Review Operate" });
+  await dialog.waitFor();
+  const text = await dialog.innerText();
+  for (const words of ["$0.00", "First charge", "$1.00", "your free trial starts and you come back here"]) truthy(text.includes(words), `the review says ${words}`);
+  same(/confirm the plan on a secure page/.test(text), false, "a second page promised");
+  await opensPage(page, "https://checkout.stripe.com/c/setup/cs_test_example", "card_needed", "card_needed");
+  const sent = page.waitForURL(/checkout\.stripe\.com/);
+  await dialog.getByRole("button", { name: "Continue to Stripe" }).click();
+  await sent;
+  same(visits.length, 1, "visits to Stripe");
+  await page.goto(`${base}?screen=hosted-back-trial-starting&billing=returned&purchase=intent0upgrade`);
+  await page.getByText("Starting your Operate trial").waitFor();
+  same(await page.getByText(/pay again|Checking your payment/).count(), 0, "payment words for a free trial");
+});
+
 await check("hosted checkout already open: a refresh shows how to resume it and never leaves by itself", async (page) => {
   const visits = await providerPages(page);
   await page.goto(`${base}?screen=hosted-page-open`);
