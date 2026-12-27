@@ -79,6 +79,10 @@ import { Field } from "@/components/app/form";
 import { PlaybookScreen as DispatchPlaybookScreen } from "@/components/app/screens/dispatch/playbook";
 import { QualityPlaybookScreen } from "@/components/app/screens/quality/playbook";
 import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbook";
+import { RetentionPlaybookScreen } from "@/components/app/screens/retention/playbook";
+import { CareSetupScreen } from "@/components/app/screens/care/setup";
+import { HiringSetupScreen } from "@/components/app/screens/recruiter/hiring-setup";
+import { MarketingSetupScreen } from "@/components/app/marketing/setup";
 
 import { api } from "../../convex/_generated/api";
 import playbookAnswers from "../fixtures/playbookScreens.json";
@@ -519,6 +523,10 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "playbook-sales": () => <SalesPlaybookScreen />,
   "playbook-dispatch": () => <DispatchPlaybookScreen />,
   "playbook-quality": () => <QualityPlaybookScreen />,
+  "playbook-retention": () => <RetentionPlaybookScreen />,
+  "playbook-care": () => <CareSetupScreen />,
+  "playbook-recruiter": () => <HiringSetupScreen />,
+  "playbook-marketing": () => <MarketingSetupScreen />,
 };
 
 // Performance is drawn from a New York company's records (tests/fixtures/performanceScreens.json); everything else is in Chicago.

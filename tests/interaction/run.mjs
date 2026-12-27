@@ -195,8 +195,14 @@ function truthy(value, what) {
 }
 
 const open = (page, screen, hash = "") => page.goto(`${base}?screen=${screen}${hash}`).then(() => page.getByRole("tablist").or(page.getByRole("button").first()).first().waitFor());
-// A tab's own words, without its badge ("Voice & answers", not "Voice & answers 2").
-const label = (node) => node?.firstChild?.textContent ?? null;
+// A section's own name, without its badge or what its door says ("Voice & answers", not "Voice & answers 2").
+const label = (node) => node?.querySelector("[data-door-title]")?.textContent ?? null;
+// The first step with something behind it opens by itself: press a step only if it is closed.
+const openStep = async (page, name) => {
+  const step = page.getByRole("button", { name }).first();
+  if ((await step.getAttribute("aria-expanded")) !== "true") await step.click();
+  return step;
+};
 const selected = (page) => page.evaluate(`(${label})(document.querySelector('[role="tab"][aria-selected="true"]'))`);
 const focused = (page) => page.evaluate(`document.activeElement?.getAttribute("role") === "tab" ? (${label})(document.activeElement) : document.activeElement?.tagName`);
 const isSelected = (page, expected, what) => settles(() => selected(page), expected, what);
@@ -275,7 +281,7 @@ await check("sections: an address with a section opens it, and a link to a secti
   await isSelected(page, "Timing & limits", "after a reload");
   await page.getByRole("tab", { name: "Follow-ups" }).click();
   // Each reminder's "Who's involved" has a Change link to #permissions.
-  await page.getByRole("button", { name: /Reminder 1/ }).first().click();
+  await openStep(page, /Reminder 1/);
   await page.getByRole("link", { name: "Change" }).first().click();
   await isSelected(page, "Permissions", "after the Change link");
   // An address that names no section, such as a link inside a panel, leaves the open section alone.
@@ -300,8 +306,10 @@ await check("sections: an edit in one section is kept while looking at another",
 await check("workflow: a step opens and closes from the keyboard and says so to a screen reader", async (page) => {
   await open(page, "sales");
   const step = page.getByRole("button", { name: /Reminder 1/ }).first();
-  same(await step.getAttribute("aria-expanded"), "false", "closed at first");
+  same(await step.getAttribute("aria-expanded"), "true", "the first step with something to change is open at first");
   await step.focus();
+  await page.keyboard.press("Space");
+  same(await step.getAttribute("aria-expanded"), "false", "after closing it");
   await page.keyboard.press("Enter");
   same(await step.getAttribute("aria-expanded"), "true", "after Enter");
   const panel = page.locator(`[id="${await step.getAttribute("aria-controls")}"]`);
@@ -430,7 +438,7 @@ await check(
 await check("save: a changed wait shows what changes, and Save sends exactly the edited Playbook once", async (page) => {
   await open(page, "sales");
   same(await page.getByRole("button", { name: "Save the Playbook" }).isDisabled(), true, "Save before any edit");
-  await page.getByRole("button", { name: /Reminder 1/ }).first().click();
+  await openStep(page, /Reminder 1/);
   const wait = page.getByRole("textbox", { name: /reminder 1: wait/ }).first();
   const before = await wait.inputValue();
   await wait.fill(String(Number(before) + 1));
@@ -1691,7 +1699,7 @@ for (const [screen, mutation] of Object.entries(SAVES)) {
       const list = document.querySelector('[role="tablist"]');
       const out = [];
       for (const node of list.querySelectorAll('[role="tab"]')) {
-        if (!/Permissions|Change history|Connections|Conversations|sources/i.test(node.textContent ?? "")) out.push(node.id);
+        if (!/Step by step|Permissions|Change history|Connections|Conversations|sources/i.test(node.textContent ?? "")) out.push(node.id);
       }
       return out;
     });
@@ -1746,6 +1754,7 @@ await check("marketing Playbook: a chosen goal says it is unsaved, Confirm sends
   const confirm = page.getByRole("button", { name: "Confirm Playbook" });
   // A first setup is confirmed even unchanged, but not without a goal.
   same(await confirm.isDisabled(), true, "Confirm before a goal is chosen");
+  await page.getByRole("tab", { name: /^Goals & focus.*Needs a goal/ }).click();
   await page.getByRole("group", { name: "Goals" }).getByRole("checkbox").first().click();
   await page.getByText("You have unsaved changes.").waitFor();
   await confirm.click();
@@ -1762,10 +1771,11 @@ await check("marketing Playbook without a plan: every section still opens to rea
   await page.goto(`${base}?screen=marketing&answers=no-plan`);
   await page.getByRole("tablist").waitFor();
   await page.getByText("Marketing needs an active plan.").waitFor();
+  await page.getByRole("tab", { name: /^Goals & focus/ }).click();
   same(await page.getByRole("group", { name: "Goals" }).getByRole("checkbox").first().isDisabled(), true, "a goal choice");
   for (const name of [/^Voice & claims/, /^Research/, /^Limits & targets/, /^Change history/]) {
     await page.getByRole("tab", { name }).click();
-    await isSelected(page, (await page.getByRole("tab", { name }).evaluate((node) => node.firstChild?.textContent)) ?? "", `after clicking ${name}`);
+    await isSelected(page, (await page.getByRole("tab", { name }).evaluate((node) => node.querySelector("[data-door-title]")?.textContent)) ?? "", `after clicking ${name}`);
   }
   await page.getByRole("tab", { name: /^Research/ }).click();
   await page.locator('[role="tabpanel"]:not([hidden])').getByText("Research Marketing can use").waitFor();
@@ -1941,14 +1951,15 @@ for (const screen of PLAYBOOKS) {
     const count = await tabs.count();
     truthy(count > 1, "the Playbook should have sections");
     const first = await selected(page);
-    for (let i = 0; i < count; i += 1) {
+    same(await visiblePanels(page), 1, "panels showing on the first section");
+    for (let i = 1; i < count; i += 1) {
       await tabs.nth(i).click();
       same(await visiblePanels(page), 1, `panels showing on section ${i + 1}`);
     }
     await page.goBack();
     await isSelected(page, await page.evaluate(`(${label})(document.querySelectorAll('[role="tab"]')[${count - 2}])`), "after one Back, the section before the last");
     // Down to the address the page opened on, which names no section.
-    for (let i = 0; i < count - 1; i += 1) await page.goBack();
+    for (let i = 0; i < count - 2; i += 1) await page.goBack();
     same(await hash(page), "", "the address after going all the way back");
     await isSelected(page, first, "after going all the way back");
   });
@@ -1962,7 +1973,8 @@ for (const screen of PLAYBOOKS) {
       const tabs = page.getByRole("tab");
       const count = await tabs.count();
       for (let i = 0; i < count; i += 1) {
-        await tabs.nth(i).click();
+        // The first section is already open.
+        if (i > 0) await tabs.nth(i).click();
         const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         if (wider > 0) throw new Error(`"${await tabs.nth(i).innerText()}" is ${wider}px wider than the screen`);
       }

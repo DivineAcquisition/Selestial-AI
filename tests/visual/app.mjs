@@ -87,6 +87,11 @@ const SCREENS = [
   ["playbook-sales", "/app/agents/sales", "playbook-sales"],
   ["playbook-dispatch", "/app/agents/dispatch", "playbook-dispatch"],
   ["playbook-quality", "/app/agents/quality", "playbook-quality"],
+  ["playbook-retention", "/app/agents/retention/playbook", "playbook-retention"],
+  ["playbook-care", "/app/agents/customer-care/care-setup", "playbook-care"],
+  ["playbook-recruiter", "/app/agents/recruiter/hiring-setup", "playbook-recruiter"],
+  ["playbook-marketing", "/app/agents/marketing/setup", "playbook-marketing"],
+  ["playbook-part", "/app/agents/sales/playbook", "playbook-sales", "act=playbook-voice"],
   ["locked-upgrade", "/app/agents/retention", "locked-upgrade"],
   ["locked-upgrade-office", "/app/agents/retention", "locked-upgrade", "role=office"],
   ["locked-waitlist", "/app/agents/quality", "locked-waitlist"],
@@ -241,6 +246,10 @@ const MEASURE = {
 
 /** What a person does before the picture is taken (`act=` on a screen). */
 const ACTS = {
+  "playbook-voice": async (page) => {
+    await page.getByRole("tab", { name: /^Pricing & booking/ }).click();
+    await page.waitForTimeout(150);
+  },
   "building-cover": async (page) => {
     await page.getByRole("button", { name: "Find someone" }).first().click();
     await page.getByRole("list", { name: "Who could cover" }).waitFor();
