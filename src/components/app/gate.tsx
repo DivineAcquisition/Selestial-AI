@@ -53,6 +53,7 @@ import { DemoIndicator, PresenterConsole, PresenterStart, usePresenterStatus, us
 import { SandboxConsole, SandboxIndicator, useInternalProbe, useInternalTouch, useSandboxMember } from "@/components/app/presenter/sandbox";
 import { sandboxBuild } from "@/lib/app/internal-build";
 import { LANDING_PATH, SETUP_PAGES } from "@/lib/app/navigation";
+import { failureReport } from "@/lib/app/report-failure";
 import { detectedTimeZone } from "@/lib/app/timezones";
 import { ReturnToRecruiterSetup, ReturnToSetup } from "@/components/app/setup/return-bar";
 import { TimeZonePicker, zoneHint } from "@/components/app/setup/time-zone";
@@ -157,6 +158,7 @@ function Loading() {
 export function Onboarding() {
   const invitations = useQuery(api.members.invitations, {});
   const create = useMutation(api.companies.create);
+  const reportSignup = useMutation(api.clientFailures.reportSignup);
   const join = useMutation(api.members.join);
   const [name, setName] = useState("");
   // A Founding Access claim on its way in (/app/founding?claim=...) already named the company: start from it.
@@ -224,7 +226,12 @@ export function Onboarding() {
           event.preventDefault();
           if (busy) return;
           void run(async () => {
-            await create({ name: companyName, timezone, setupKey, acceptTerms: terms.id, journey: journeyArgs(), ...referralArgs(partnerCode) });
+            await create({ name: companyName, timezone, setupKey, acceptTerms: terms.id, journey: journeyArgs(), ...referralArgs(partnerCode) }).catch((caught: unknown) => {
+              // There is no workspace to report from yet, so this failure has its own way to staff: its kind, and nothing typed here.
+              const failure = failureReport(caught, "signup.company", "/app", Date.now());
+              if (failure) void reportSignup({ kind: failure.kind, ...(failure.code ? { code: failure.code } : {}) }).catch(() => undefined);
+              throw caught;
+            });
             clearSetupKey();
           });
         }}

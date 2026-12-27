@@ -908,6 +908,7 @@ import type * as lib_operations_notify from "../lib/operations/notify.js";
 import type * as lib_operations_owner from "../lib/operations/owner.js";
 import type * as lib_operations_readiness from "../lib/operations/readiness.js";
 import type * as lib_operations_reconcile from "../lib/operations/reconcile.js";
+import type * as lib_operations_setupHealth from "../lib/operations/setupHealth.js";
 import type * as lib_partners_rules from "../lib/partners/rules.js";
 import type * as lib_permissionCatalog from "../lib/permissionCatalog.js";
 import type * as lib_plans_engine from "../lib/plans/engine.js";
@@ -2402,6 +2403,7 @@ declare const fullApi: ApiFromModules<{
   "lib/operations/owner": typeof lib_operations_owner;
   "lib/operations/readiness": typeof lib_operations_readiness;
   "lib/operations/reconcile": typeof lib_operations_reconcile;
+  "lib/operations/setupHealth": typeof lib_operations_setupHealth;
   "lib/partners/rules": typeof lib_partners_rules;
   "lib/permissionCatalog": typeof lib_permissionCatalog;
   "lib/plans/engine": typeof lib_plans_engine;

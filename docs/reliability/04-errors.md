@@ -40,8 +40,12 @@ or tracking call vanished without trace. Now:
   - At most 20 a person every 10 minutes; past that, reports are dropped quietly.
   - A report that can't be sent is dropped. Reporting never becomes a failure of its own.
 - **The `client_failures` check** (`docs/operations/02-incidents.md`) opens an incident when the same failure
-  reaches 3 or more people (or, for a lost connection, 3 or more companies) within 30 minutes. It closes 30
-  minutes after the last report.
+  reaches 3 or more people (or, for a lost connection, 3 or more companies) within 30 minutes, and after a single
+  report where it stops the person (`BLOCKING_AREAS`). It closes as “No further reports” 30 minutes after the last
+  one, which is not proof of a fix.
+- **Setup** reports a failed save (`setup.save`) and a failed button (`setup.action`) as well as showing them, with
+  “Tell Selestial” beside the message. It opens a support request, or, before the company has a plan (when requests
+  aren't open yet), gives a reference to quote by email.
 
 What a report holds:
 
@@ -70,6 +74,8 @@ It never holds the error's words, a record id, a token or message text. Reports 
 
 ## Not done yet
 
-- A report from a page outside a workspace (sign-in, link pages). These would need an unauthenticated
-  endpoint with its own abuse limits.
+- A report from most pages outside a workspace. Creating a company (signed in) and the public booking, agreement,
+  application and text sign-up forms (through Selestial's own web server, which holds `PUBLIC_FORM_SECRET`) do
+  report since December 27, 2026. Sign-in itself, quote, pay, sign and portal links still don't: no open endpoint was
+  added for them.
 - Server-side severity on `userError`. Severity is set per kind in `FAILURE_RULES`, not per call.

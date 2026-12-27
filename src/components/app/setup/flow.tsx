@@ -32,12 +32,14 @@ import { dropFirstRequest, readFirstRequest } from "@/lib/app/first-request";
 import { localDraftKey } from "@/lib/app/local-drafts";
 import { LANDING_PATH } from "@/lib/app/navigation";
 import { useQuietly, useReportFailure } from "@/lib/app/report-failure";
+import { failureKind } from "@/lib/app/request-error";
 import { timeZoneOptions } from "@/lib/app/timezones";
 import { Signature, THREAD_ORDER } from "@/components/art/threads";
 import { cn } from "@/lib/utils";
 
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
+import { WATCHED_KINDS } from "../../../../convex/lib/failures";
 import { OUTCOMES, outcomeOf } from "../../../../convex/lib/setup/outcomes";
 import { STAGES, type StageId } from "../../../../convex/lib/setup/path";
 import { safeSetupPath } from "../../../../convex/lib/setup/routes";
@@ -53,6 +55,7 @@ import { PlanReview, type PlanOption } from "./plan-review";
 import { PENDING, PurchaseStatus } from "./purchase";
 import { groupsOf, ResultScreen, TeamResults } from "./results";
 import { More, SetupLine } from "./frame";
+import { ReportProblem } from "./report-problem";
 import { useWebsite } from "./website";
 import { SelectionPreview } from "./selection-preview";
 import type { Outcome } from "./status-parts";
@@ -68,6 +71,7 @@ export function SetupScreen() {
   const existing = useQuery(api.setupStatus.overview, view?.canEdit && !view.setup ? { companyId } : "skip");
   const begin = useMutation(api.setup.begin);
   const beginning = useRun();
+  const report = useReportFailure();
   if (view === undefined) {
     return (
       <div className="glass-canvas [--glass-left:0px] min-h-dvh" aria-busy="true" aria-label="Loading your setup">
@@ -79,7 +83,7 @@ export function SetupScreen() {
     );
   }
   if (!view.canEdit) return <OwnersOnly />;
-  if (!view.setup) return <ExistingCompany status={existing} busy={beginning.busy} error={beginning.error} onBegin={() => void beginning.run(() => begin({ companyId }))} />;
+  if (!view.setup) return <ExistingCompany status={existing} busy={beginning.busy} error={beginning.error} onBegin={() => void beginning.run(() => begin({ companyId }).catch((caught: unknown) => { report(caught, "setup.action"); throw caught; }))} />;
   return <Flow view={view} setup={view.setup} />;
 }
 
@@ -209,7 +213,16 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
   const formFrom = useRef<{ patch: (patch: Patch) => void; server: () => void } | null>(null);
   const onRestore = useCallback((patch: Patch) => formFrom.current?.patch(patch), []);
   const onExternal = useCallback(() => formFrom.current?.server(), []);
-  const autosave = useAutosave({ storageKey: localDraftKey("setup", userId, companyId), legacyKey: `selestial.setup.pending.${companyId}`, serverRevision: setup.revision, step: stepId, save, onExternal, draft, onRestore });
+  // A save that failed on Selestial's side is shown here and reported, so staff look at it even if it stopped one person.
+  const [saveFault, setSaveFault] = useState(false);
+  const onFailure = useCallback(
+    (caught: unknown) => {
+      setSaveFault(WATCHED_KINDS.has(failureKind(caught)));
+      report(caught, "setup.save");
+    },
+    [report],
+  );
+  const autosave = useAutosave({ storageKey: localDraftKey("setup", userId, companyId), legacyKey: `selestial.setup.pending.${companyId}`, serverRevision: setup.revision, step: stepId, save, onExternal, draft, onRestore, onFailure });
   // One outcome on the plan (Recruiter only): it is the outcome. It is chosen for the owner in the form and
   // saved with the next move, like any choice; a different one saved before the plan was known is replaced.
   const onlyOutcome = view.scope.outcomes.length === 1 ? view.scope.outcomes[0] : null;
@@ -220,6 +233,8 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
   }, []);
   const conflictRows = useMemo(() => (autosave.status === "conflict" ? compareRows(autosave.pending, fromServer(view, setup)) : []), [autosave.status, autosave.pending, view, setup]);
   const [error, setError] = useState<string | null>(null);
+  // Whether that was Selestial's failure, which the Owner can report, or a refusal that says what to change.
+  const [fault, setFault] = useState(false);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const zones = useMemo(() => new Set(timeZoneOptions(view.company.timezone).map((row) => row.id)), [view.company.timezone]);
@@ -373,6 +388,9 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
       await run();
     } catch (caught) {
       setError(messageOf(caught));
+      setFault(WATCHED_KINDS.has(failureKind(caught)));
+      // Only a fault of Selestial's is sent; a refusal the Owner can act on is not (lib/failures.ts WATCHED_KINDS).
+      report(caught, "setup.action");
     } finally {
       setBusy(false);
     }
@@ -403,6 +421,7 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
   async function leaveTo(href: string, key?: string) {
     const safe = safeSetupPath(href);
     if (!safe) {
+      setFault(false);
       setError("That page opens from your workspace. Press “Save and exit” to go there; your setup stays as it is.");
       return;
     }
@@ -566,6 +585,7 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
                 Retry
               </Button>
             ) : null}
+            {autosave.shown === "failed" && saveFault ? <ReportProblem companyId={companyId} area="setup.save" subject="Setup isn't saving" step={stepId} /> : null}
           </div>
           {conflictRows.length ? (
             <details className="mx-auto max-w-6xl px-4 pb-3 text-sm sm:px-6">
@@ -667,7 +687,8 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
 
             {error ? (
               <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-3.5 py-3 text-sm text-strong" role="alert">
-                {error}
+                <p>{error}</p>
+                {fault ? <ReportProblem key={error} companyId={companyId} area="setup.action" subject="A step in setup didn't work" step={stepId} className="mt-2" /> : null}
               </div>
             ) : null}
         </div>
