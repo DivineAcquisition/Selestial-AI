@@ -36,7 +36,7 @@ Launch ads is closed in every environment until `AD_LAUNCHES=on`, and Meta also 
 
 | Kind | What there is |
 |---|---|
-| Simulated | `convex/marketingLaunches.test.ts` (30 scenarios), `tests/journey/launch.journey.ts` (4 runs in a real browser, desktop and phone). They use Selestial's own functions, queue and workers. Google Ads and Meta are `tests/fakeAds.ts`, which keeps state: it reads back what was really sent. |
+| Simulated | `convex/marketingLaunches.test.ts` (33 scenarios), `tests/journey/launch.journey.ts` (4 runs in a real browser, desktop and phone). They use Selestial's own functions, queue and workers. Google Ads and Meta are `tests/fakeAds.ts`, which keeps state: it reads back what was really sent. |
 | Provider test account | None. No credentials were available. |
 | Production | None. No live ad, spend, lead or message. |
 
