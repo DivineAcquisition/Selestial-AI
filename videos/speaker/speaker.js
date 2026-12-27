@@ -35,3 +35,17 @@ function captions() {
   window.GROUPS = G;
   let shown = -1; hook((t) => { let i = G.findIndex((x, k) => t >= x[0][0] - .06 && t < (G[k + 1]?.[0][0] ?? REEL.said + .05) - .06); if (t > REEL.said) i = -1; if (i !== shown) { shown = i; cap.innerHTML = i < 0 ? "" : G[i].map((x) => `<i>${x[2]}</i>`).join(" "); } if (i < 0) return; const k = clamp((t - G[i][0][0] + .06) / .16); cap.style.transform = `translateY(${(14 * (1 - Ez.out(k))).toFixed(2)}px)`; cap.style.opacity = k; [...cap.children].forEach((e, j) => e.classList.toggle("on", t >= G[i][j][0] - .04 && t < (G[i][j + 1]?.[0] ?? G[i][j][1] + .1) - .04)); cap.classList.toggle("dk", REEL.dark(t)); });
 }
+/* ---------- pieces of the live site and app beside him ---------- */
+const LEFT = { ...box(60, 480, 470, 720, 60), s: .8, x: -152, y: 26, drop: 0 }, RIGHT = { ...box(550, 480, 470, 720, 60), s: .8, x: 336, y: 26, drop: 0 }, PILL = { ...box(60, 1010, 270, 330, 135), s: .47, x: -69, y: 838, drop: 0 };
+/** One card from an agent's page ("site-dispatch", its title), or whatever `find` returns. Its place is kept while the page's fonts arrive. */
+function block(page, title, z = 2.1, { find = (d) => T(d, title, "li"), r = 28, crop, h = 9500, ...o } = {}) {
+  const p = piece(page, find, { w: 440, h, z, r, crop, ...o, parent: o.parent ?? over.el });
+  p.hold = (a, b) => { during(p.el, a, b); hook((t) => { if (t < a || t > b) return; const f = $("iframe", p.el), q = p.node.getBoundingClientRect(), k = -q.left + "," + -q.top; if (f.dataset.k !== k) { f.dataset.k = k; f.style.left = -q.left + "px"; f.style.top = -q.top + "px"; } }); }; return p;
+}
+/** Brings a piece in at a, middle on x, y, and takes it away at b. From and to: "up", "down", "left", "right". */
+function show(p, x, y, a, b, { from = "down", to: away = "up", rx = 40, r = 0 } = {}) {
+  const off = { up: [0, -1500], down: [0, 300], left: [-1200, 0], right: [1200, 0] }, el = p.el ?? p; if (p.el) at(p, x, y);
+  const [fx, fy] = off[from], [tx, ty] = off[away]; set(el, { persp: 1900, o: 0, x: fx, y: fy, rx: fx ? 0 : rx, s: .88, r: fx ? Math.sign(fx) * 6 : 0 }); to(el, a, .08, { o: 1 }, "linear"); to(el, a, .75, { x: 0, y: 0, rx: 0, s: 1, r }, "expo"); to(el, b, .4, { x: tx, y: ty === 300 ? 1500 : ty, r: tx ? Math.sign(tx) * 7 : 0 }, "in"); p.hold ? p.hold(a - .05, b + .45) : during(el, a - .05, b + .45);
+}
+/** An agent as a second host, the size of his own panel. */
+function host(who, name, sub, l, hue) { return add(`<div class="host" style="left:${l}px;background:${hue}"><img src="${av(who)}"><b>${name}</b><span>${sub}</span></div>`, over.el); }

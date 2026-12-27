@@ -1,0 +1,187 @@
+1
+00:00:00,000 --> 00:00:01,490
+You will be surprised how much stuff
+
+2
+00:00:01,510 --> 00:00:03,690
+you can get done with AI agents running
+
+3
+00:00:03,710 --> 00:00:04,910
+your cleaning business.
+
+4
+00:00:04,930 --> 00:00:06,370
+Of course, we are in the era of AI,
+
+5
+00:00:06,390 --> 00:00:07,870
+and it's important you understand how
+
+6
+00:00:07,890 --> 00:00:09,330
+to leverage this technology the right
+
+7
+00:00:09,350 --> 00:00:10,620
+way. My name is Malik.
+
+8
+00:00:10,640 --> 00:00:11,680
+I've been helping cleaning businesses
+
+9
+00:00:11,700 --> 00:00:14,200
+for the past two years scale their operation.
+
+10
+00:00:14,510 --> 00:00:16,540
+And one of the consistent factors that
+
+11
+00:00:16,560 --> 00:00:18,980
+is pretty much the same across every
+
+12
+00:00:19,000 --> 00:00:20,950
+cleaning business is the lack of operational
+
+13
+00:00:20,970 --> 00:00:22,840
+control. Oftentimes you have scattered
+
+14
+00:00:22,860 --> 00:00:24,900
+information, you can't take on much
+
+15
+00:00:24,920 --> 00:00:26,630
+bookings, marketing is the big problem
+
+16
+00:00:26,650 --> 00:00:28,860
+as well. So what I like to do is use
+
+17
+00:00:28,880 --> 00:00:30,780
+AI agents to get a lot of the job done
+
+18
+00:00:30,800 --> 00:00:31,880
+for most of these cleaning businesses
+
+19
+00:00:31,900 --> 00:00:34,570
+so they don't have to rely on a receptionist
+
+20
+00:00:34,590 --> 00:00:36,330
+or VA to get a lot of the stuff done
+
+21
+00:00:36,350 --> 00:00:37,770
+except doing calls.
+
+22
+00:00:37,790 --> 00:00:39,870
+That's it. So some of the agents that
+
+23
+00:00:39,890 --> 00:00:41,410
+we use is a dispatch agent.
+
+24
+00:00:41,430 --> 00:00:43,070
+A quick example of what this dispatch
+
+25
+00:00:43,090 --> 00:00:44,030
+agent can do,
+
+26
+00:00:44,050 --> 00:00:45,910
+it can make sure that you have coverage
+
+27
+00:00:45,930 --> 00:00:48,820
+24/7. And it coordinates with the recruiter
+
+28
+00:00:48,840 --> 00:00:50,960
+agent. The recruiter agent's sole job
+
+29
+00:00:50,980 --> 00:00:52,840
+is to make sure that you have cleaners
+
+30
+00:00:52,860 --> 00:00:55,090
+available by completing the entire hiring
+
+31
+00:00:55,110 --> 00:00:56,600
+process for you front to end.
+
+32
+00:00:56,620 --> 00:00:58,360
+Meaning from creating the application
+
+33
+00:00:58,380 --> 00:01:00,770
+for you, making sure when people apply,
+
+34
+00:01:00,790 --> 00:01:02,380
+it's actually guiding them through your
+
+35
+00:01:02,400 --> 00:01:03,680
+entire onboarding process,
+
+36
+00:01:03,700 --> 00:01:05,060
+including agreements, everything you
+
+37
+00:01:05,080 --> 00:01:06,520
+could possibly think of that is needed
+
+38
+00:01:06,540 --> 00:01:08,120
+during the onboarding process to work
+
+39
+00:01:08,140 --> 00:01:09,260
+with your cleaning business,
+
+40
+00:01:09,280 --> 00:01:10,880
+the recruiter agent takes care of it.
+
+41
+00:01:10,900 --> 00:01:12,190
+And then it communicates with the dispatch
+
+42
+00:01:12,210 --> 00:01:13,870
+agent and the dispatch agent can make
+
+43
+00:01:13,890 --> 00:01:15,720
+sure that this person is eligible to
+
+44
+00:01:15,740 --> 00:01:16,580
+do this job.
+
+45
+00:01:16,600 --> 00:01:18,370
+And that's how we can essentially make
+
+46
+00:01:18,390 --> 00:01:20,950
+sure we have coverage 24/7 for that
+
+47
+00:01:20,970 --> 00:01:22,330
+specific cleaning business.
