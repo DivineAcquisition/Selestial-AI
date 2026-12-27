@@ -49,6 +49,8 @@ export function codeOf(error: unknown): string | null {
  * recognize a lost connection or the server's own uncaught "Server Error".
  */
 export function failureKind(error: unknown): FailureKind {
+  // The screen's own words about what was entered: a check that worked, never a failure to report.
+  if (error instanceof InputNotice) return "invalid";
   const byCode = kindOfCode(codeOf(error));
   if (byCode) return byCode;
   if (typeof navigator !== "undefined" && navigator.onLine === false) return "network";

@@ -17,6 +17,7 @@ import { Field, messageOf, TextInput } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { Check, Globe, LoaderCircle, PenLine } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { useReportFailure } from "@/lib/app/report-failure";
 import { SelectionCards } from "@/components/ui/selection";
 import { cn } from "@/lib/utils";
 
@@ -57,6 +58,7 @@ export function useWebsite(facts: Facts, current: Partial<Record<string, Value>>
   const { companyId } = useCompany();
   const read = useQuery(api.setupWebsite.status, { companyId });
   const startRead = useMutation(api.setupWebsite.start);
+  const report = useReportFailure();
   const stopRead = useMutation(api.setupWebsite.stop);
   const sayNone = useMutation(api.setupWebsite.none);
   const saved = typeof facts["company.website"]?.value === "string" ? (facts["company.website"].value as string) : "";
@@ -80,6 +82,7 @@ export function useWebsite(facts: Facts, current: Partial<Record<string, Value>>
       await act();
     } catch (caught) {
       setError(messageOf(caught));
+      report(caught, "setup.action");
     } finally {
       setBusy(false);
     }

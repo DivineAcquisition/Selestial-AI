@@ -104,11 +104,13 @@ export class SaveQueue {
   private chain: Promise<boolean> = Promise.resolve(true);
   private inFlight = false;
   private saveFn: SaveFn;
+  private onFailure?: (error: unknown) => void;
 
   constructor(
-    private readonly options: { revision: number; step: string; pending?: Patch; status?: SaveStatus; error?: string | null; save: SaveFn; onChange: (snapshot: Snapshot) => void; persist?: (revision: number, pending: Patch) => void },
+    private readonly options: { revision: number; step: string; pending?: Patch; status?: SaveStatus; error?: string | null; save: SaveFn; onChange: (snapshot: Snapshot) => void; persist?: (revision: number, pending: Patch) => void; /** Told what a save failed with, except a newer version saved elsewhere: that is the owner's to resolve, not a failure. */ onFailure?: (error: unknown) => void },
   ) {
     this.saveFn = options.save;
+    this.onFailure = options.onFailure;
     this.revision = options.revision;
     this.step = options.step;
     const pending = options.pending ?? {};
@@ -138,6 +140,10 @@ export class SaveQueue {
   /** The newest save function (it closes over the company and the mutation). */
   setSave(save: SaveFn) {
     this.saveFn = save;
+  }
+
+  setOnFailure(onFailure: ((error: unknown) => void) | undefined) {
+    this.onFailure = onFailure;
   }
 
   /** Records an edit. While in conflict it stays a conflict: nothing is sent until the owner chooses. */
@@ -175,6 +181,7 @@ export class SaveQueue {
           this.set({ status: "conflict", error: "Setup changed in another tab or device. Your edits are still here. Review both versions before saving." });
         } else {
           this.set({ status: "failed", error: messageOf(caught) });
+          this.onFailure?.(caught);
         }
         return false;
       } finally {
@@ -247,7 +254,7 @@ export type DraftSync = {
   clear: () => Promise<unknown>;
 };
 
-export function useAutosave({ storageKey, legacyKey, serverRevision, step, save, onExternal, draft, onRestore }: { storageKey: string; legacyKey?: string; serverRevision: number; step: string; save: SaveFn; onExternal: () => void; draft?: DraftSync; onRestore?: (patch: Patch) => void }) {
+export function useAutosave({ storageKey, legacyKey, serverRevision, step, save, onExternal, draft, onRestore, onFailure }: { storageKey: string; legacyKey?: string; serverRevision: number; step: string; save: SaveFn; onExternal: () => void; draft?: DraftSync; onRestore?: (patch: Patch) => void; onFailure?: (error: unknown) => void }) {
   const [initial] = useState(() => restoreLocal(localStore(), storageKey, serverRevision, legacyKey));
   const [snapshot, setSnapshot] = useState<Snapshot>(() => ({ pending: initial.patch, status: isEmpty(initial.patch) ? "saved" : initial.stale ? "conflict" : "unsaved", error: initial.stale ? STALE_WORDS : null }));
   const [queue] = useState(
@@ -279,6 +286,9 @@ export function useAutosave({ storageKey, legacyKey, serverRevision, step, save,
   useEffect(() => {
     queue.setSave(save);
   }, [queue, save]);
+  useEffect(() => {
+    queue.setOnFailure(onFailure);
+  }, [queue, onFailure]);
 
   const flush = useCallback(
     (extra: { step?: string; skip?: string; confirmContext?: boolean; patch?: Patch } = {}) => {
