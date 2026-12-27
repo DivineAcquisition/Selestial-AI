@@ -3,7 +3,7 @@
    inside the service area, writes from the company's own mailbox after the owner approves the first email, and hands replies to Sales. */
 const DURATION = 58;
 const O = { parent: over.el }, M = { parent: mid0 }, BUBBLE = box(405, 1068, 270, 270, 135), small = { s: .47, x: 300, y: 850 };
-Object.assign(REEL, { room: (t) => t < 10 || (t > 14.3 && t < 41.4) || (t > 46.4 && t < 48.6), me: (t) => t < 48.6, dark: (t) => t > 32.95 && t < 40.6 });
+Object.assign(REEL, { room: (t) => t < 10 || (t > 14.3 && t < 41.4) || (t > 46.4 && t < 48.8), me: (t) => t < 48.8, dark: (t) => t > 32.95 && t < 40.6 });
 violet($("#hue"), [[0, "phone"], [40, "hero", 1], [47, "phone", 1]], 8); dust($("#dust"), (t) => Math.max(clamp((t - 9) / .6) * (1 - clamp((t - 14) / .4)), clamp((t - 40.8) / .6) * (1 - clamp((t - 46.4) / .3)), clamp((t - 48.2) / .6)));
 const tile = (go) => piece("home", (d) => T(d, go, "section"), { w: 440, h: 1900, z: 1.95, r: 28, ...M }), tiles = ["Start calling", "See the route", "See who wrote back"].map(tile);
 const map = piece("map-2", (d) => { let e = $$("*", d).find((x) => x.textContent.trim() === "Cedar Dental" && x.offsetWidth < 160 && x.offsetWidth > 60); return e.closest(".overflow-hidden"); }, { w: 440, h: 6000, z: 2.1, r: 30, crop: 296, ...O });
@@ -74,19 +74,19 @@ to(me, 32.25, .8, { ...BUBBLE, ...small }, "glide");
 }
 
 /* ---------- 40.5–46.7 s: how many a day ---------- */
-to(ink, 40.2, .01, { ...disc(CX, 1226, 0), o: 1 }, "linear"); to(ink, 40.4, .8, disc(CX, 1226, 1500), "soft"); to(me, 40.45, .8, { ...FULL, s: 1.0, x: 0, y: 150 }, "expo"); to(me, 41.3, 5.1, { s: 1.03, x: -16, y: 134 }, "linear");
+to(ink, 40.2, .01, { ...disc(CX, 1226, 0), o: 1 }, "linear"); to(ink, 40.4, .8, disc(CX, 1226, 1500), "soft"); to(me, 40.45, .75, { ...FULL, s: 1.0, x: 0, y: 0 }, "expo"); to(me, 41.21, .7, { y: 150 }, "soft"); to(me, 41.92, 4.6, { s: 1.03, x: -16, y: 134 }, "linear");
 {
-  const a = word("24"), z = word("100"), n = add(`<div class="say" style="left:0;width:${W}px;top:216px;text-align:center"><div style="font-size:300px;line-height:.98"></div><div style="font-size:56px;font-weight:500;letter-spacing:-.035em">emails in a day</div></div>`, mid0), v = document.createElement("i"); set(v, { n: 24 }); to(v, word("depending") + .2, 1.0, { n: 40 }, "soft"); to(v, word("24", 1) + .1, z - word("24", 1) + .1, { n: 100 }, "soft"); set(n, { o: 0, y: 200, s: .7 }); to(n, a - .1, .1, { o: 1 }, "linear"); to(n, a - .1, .6, { y: 0, s: 1 }, "pop"); to(n, z + .1, .12, { s: 1.08 }, "out"); to(n, z + .22, .4, { s: 1 }, "pop"); to(n, 46.45, .25, { o: 0, y: -200 }, "in");
-  const c = agent("prospector", 1140, "You set the pace", `<div class="lim"><i></i><u></u></div>`), [bar, kn] = $(".lim", c).children; set(c, { persp: 1600, o: 0, y: 260, rx: -50, s: .8 }); to(c, word("depending") - .1, .1, { o: 1 }, "linear"); to(c, word("depending") - .1, .7, { y: 0, rx: 0, s: 1 }, "expo"); to(c, 46.4, .3, { y: 500, o: 0 }, "in");
+  const a = word("24"), z = word("100"), n = add(`<div class="say" style="left:0;width:${W}px;top:216px;text-align:center"><div style="font-size:300px;line-height:.98"></div><div style="font-size:56px;font-weight:500;letter-spacing:-.035em">emails in a day</div></div>`, mid0), v = document.createElement("i"); set(v, { n: 24 }); to(v, word("depending") + .2, 1.0, { n: 40 }, "soft"); to(v, word("24", 1) + .1, z - word("24", 1) + .1, { n: 100 }, "soft"); set(n, { o: 0, y: 200, s: .7 }); to(n, a - .1, .1, { o: 1 }, "linear"); to(n, a - .1, .6, { y: 0, s: 1 }, "pop"); to(n, z + .1, .12, { s: 1.08 }, "out"); to(n, z + .22, .4, { s: 1 }, "pop"); to(n, 46.28, .25, { o: 0, y: -200 }, "in");
+  const c = agent("prospector", 1140, "You set the pace", `<div class="lim"><i></i><u></u></div>`), [bar, kn] = $(".lim", c).children; set(c, { persp: 1600, o: 0, y: 260, rx: -50, s: .8 }); to(c, word("depending") - .1, .1, { o: 1 }, "linear"); to(c, word("depending") - .1, .7, { y: 0, rx: 0, s: 1 }, "expo"); to(c, 46.25, .3, { y: 500, o: 0 }, "in");
   hook((t) => { if (t < 40 || t > 47) return; const k = val(v, "n", t); n.firstElementChild.textContent = Math.round(k); const p = 12 + 82 * (k - 24) / 76; bar.style.width = p + "%"; kn.style.left = p + "%"; });
-  mail(word("24", 1) - .2, 46.1, 26, 3); tag(a + .3, 46.3, 1470, "First emails and follow-ups together", 0); $$(".tag", over.el).at(-1).style.cssText += ";font-size:34px;color:#fff;text-shadow:0 2px 12px rgba(8,2,30,.8)";
+  mail(word("24", 1) - .2, 45.3, 20, 3); tag(a + .3, 46.2, 1470, "First emails and follow-ups together", 0); $$(".tag", over.el).at(-1).style.cssText += ";font-size:34px;color:#fff;text-shadow:0 2px 12px rgba(8,2,30,.8)";
 }
 
 /* ---------- 46.7–48 s: his ask ---------- */
-to(me, 46.55, .001, { s: 1.12, x: -58, y: -84 }, "linear"); to(ink, 46.3, .4, disc(CX, 900, 0), "inOut"); to(me, 46.56, 1.4, { s: 1.17, x: -84, y: -122 }, "linear"); say(word("invest", 1) - .1, 47.95, "Invest|*in_that.*", { y: 232, size: 146, at: [word("invest", 1), word("in", 3)] });
+to(me, 46.55, .001, { s: 1.12, x: -58, y: -84 }, "linear"); to(ink, 46.55, .001, { o: 0 }, "linear"); to(me, 46.56, 1.4, { s: 1.17, x: -84, y: -122 }, "linear"); say(word("invest", 1) - .1, 48.02, "Invest|*in_that.*", { y: 232, size: 146, at: [word("invest", 1), word("invest", 1) + .12] });
 
 /* ---------- 48–55.6 s, added: how to start, and what comes back ---------- */
-to(ink, 47.9, .01, disc(CX, 960, 0), "linear"); to(ink, 47.95, .65, disc(CX, 960, 1200), "soft"); to(me, 48.0, .5, { drop: 1500 }, "in");
+to(ink, 47.9, .01, { ...disc(CX, 960, 0), o: 1 }, "linear"); to(ink, 47.95, .65, disc(CX, 960, 1200), "soft"); to(me, 48.36, .42, { drop: 1500 }, "in");
 say(48.3, 51.85, "Start *this_week*", { y: 330, size: 128, parent: over.el });
 [["Pick one kind of building", "Dental offices, clinics or small offices", 48.7], ["Find who hires the cleaner", "Often the office or facilities manager", 49.6], ["Email, then follow up twice", "Ask for a short walkthrough", 50.5]].forEach(([b, s, t], i) => { const e = add(`<div class="stepc" style="top:${570 + i * 222}px"><em>${i + 1}</em><div><b>${b}</b><span>${s}</span></div></div>`, over.el); set(e, { persp: 1800, o: 0, y: 220, rx: 50, s: .9, x: 0 }); to(e, t, .08, { o: 1 }, "linear"); to(e, t, .65, { y: 0, rx: 0, s: 1 }, "expo"); to(e, 51.85 + i * .05, .4, { x: i % 2 ? 1100 : -1100 }, "in"); });
 {
