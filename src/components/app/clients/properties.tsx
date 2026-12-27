@@ -28,6 +28,7 @@ import { addressInput, AddressInputs, emptyAddress, type AddressValue } from "./
 import { Card, money, PropertyKindIcon, StaffingLine } from "./bits";
 import { FacilityLoading, FacilityLocked, FacilityShifts, FacilitySide, useFacility } from "./facility";
 import { SiteInspections } from "./inspections";
+import { SiteSupplies } from "./supplies";
 import { ActionMenu } from "./menu";
 import { AgentCard, PropertyCard, VisitRow, type PropertyRow } from "./parts";
 import type { Profile } from "./profile";
@@ -202,6 +203,7 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
           {site && facility === undefined ? <FacilityLoading /> : null}
           {facility?.allowed ? <FacilityShifts view={facility} /> : null}
           {site ? <SiteInspections propertyId={p.id as Id<"properties">} /> : null}
+          {site ? <SiteSupplies propertyId={p.id as Id<"properties">} /> : null}
           {facility && !facility.allowed ? <FacilityLocked why={facility.why} /> : null}
           {site && (facility === undefined || facility?.allowed) ? null : <Card title="Upcoming">
             {detail.upcoming.length ? (

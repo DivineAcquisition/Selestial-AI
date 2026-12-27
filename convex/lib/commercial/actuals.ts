@@ -13,6 +13,7 @@ import { settingsOf, settingsRow } from "../finance/settings";
 import { localParts } from "../availability";
 import { todayIn } from "../sales/plans";
 import { compareActual, computeBid, type BidInput } from "./bid";
+import { siteStockCosts } from "./supplies";
 import { amountFor, firstDay, lastDay } from "./fees";
 import { feeFor, feesOf, type SiteService } from "./feeDrafts";
 import type { ProposalContent } from "../sales/proposalContent";
@@ -38,7 +39,24 @@ export async function acceptedBid(ctx: QueryCtx, contract: Doc<"serviceContracts
 
 export type SiteMonth = Awaited<ReturnType<typeof siteMonth>>;
 
-export async function siteMonth(ctx: QueryCtx, company: Doc<"companies">, contract: Doc<"serviceContracts">, site: SiteService, month: string) {
+export type MonthRecords = { expenses: Doc<"expenses">[]; invoices: Doc<"invoices">[] };
+
+/** What every site of a contract reads alike for a month, read once however many sites it has. */
+export async function monthRecords(ctx: QueryCtx, contract: Pick<Doc<"serviceContracts">, "companyId" | "customerId">, month: string): Promise<MonthRecords> {
+  const expenses = await ctx.db
+    .query("expenses")
+    .withIndex("by_company_status_spent", (q) => q.eq("companyId", contract.companyId).eq("status", "recorded").gte("spentOn", firstDay(month)).lte("spentOn", lastDay(month)))
+    .take(2_000);
+  const invoices = await ctx.db
+    .query("invoices")
+    .withIndex("by_company_customer", (q) => q.eq("companyId", contract.companyId).eq("customerId", contract.customerId))
+    .order("desc")
+    .take(400);
+  return { expenses, invoices };
+}
+
+export async function siteMonth(ctx: QueryCtx, company: Doc<"companies">, contract: Doc<"serviceContracts">, site: SiteService, month: string, shared?: MonthRecords) {
+  const records = shared ?? (await monthRecords(ctx, contract, month));
   const plan = (await ctx.db.get(site.planId))!;
   const today = todayIn(plan.timezone);
   const over = today > lastDay(month);
@@ -93,18 +111,16 @@ export async function siteMonth(ctx: QueryCtx, company: Doc<"companies">, contra
   // Costs filed against the site or one of its visits this month.
   const settings = settingsOf(await settingsRow(ctx, company._id));
   const jobIds = new Set<string>(jobs.map((job) => job._id));
-  const expenses = (
-    await ctx.db
-      .query("expenses")
-      .withIndex("by_company_status_spent", (q) => q.eq("companyId", company._id).eq("status", "recorded").gte("spentOn", firstDay(month)).lte("spentOn", lastDay(month)))
-      .take(2_000)
-  ).filter((row) => (row.jobId && jobIds.has(row.jobId)) || (row.link?.kind === "property" && row.link.propertyId === site.propertyId));
+  const expenses = records.expenses.filter((row) => (row.jobId && jobIds.has(row.jobId)) || (row.link?.kind === "property" && row.link.propertyId === site.propertyId));
   let suppliesCents = 0;
   let otherCents = 0;
   for (const row of expenses) {
     if (categoryById(settings.expenseCategories, row.categoryId)?.costKey === "supplies") suppliesCents += row.amountCents ?? 0;
     else otherCents += row.amountCents ?? 0;
   }
+  // Supplies the storeroom sent: bought once, as an expense that isn't filed against this site.
+  const stock = await siteStockCosts(ctx, company._id, site.propertyId, firstDay(month), lastDay(month));
+  suppliesCents += stock.cents;
   const said = await ctx.db
     .query("siteMonths")
     .withIndex("by_site_month", (q) => q.eq("contractId", contract._id).eq("siteKey", site.key).eq("month", month))
@@ -119,7 +135,7 @@ export async function siteMonth(ctx: QueryCtx, company: Doc<"companies">, contra
   const scheduledCents = plan.billing === "fixed_monthly" ? feeCents : priced(jobs);
   // A fixed fee pays for the whole month, so it is earned once the month is over. Until then it is only scheduled.
   const earnedCents = plan.billing === "fixed_monthly" ? (pending ? null : over ? feeCents : 0) : priced(done);
-  const money = await billed(ctx, contract, site, month, jobs);
+  const money = billed(records.invoices, contract, site, month, jobs);
 
   const bid = await acceptedBid(ctx, contract, site.key);
   const result = bid ? safeBid(bid.input as BidInput) : null;
@@ -127,12 +143,14 @@ export async function siteMonth(ctx: QueryCtx, company: Doc<"companies">, contra
   const bidHours = result ? Math.round(result.personHoursPerVisit * done.length * 100) / 100 : null;
   // Costs the bid said would be nothing need no saying again.
   const bidOther = bid ? [bid.input.costs.suppliesCents, bid.input.costs.equipmentCents, bid.input.costs.travelCents, bid.input.costs.subcontractCents] : [];
-  const costsKnown = expenses.length > 0 || said !== null || (bid !== null && bidOther.every((cents) => cents === 0));
+  const costsKnown = expenses.length > 0 || stock.moved || said !== null || (bid !== null && bidOther.every((cents) => cents === 0));
   const waiting = [
     ...(pending ? ["The fee covers more than one site and hasn't been divided."] : []),
     ...(!over ? ["The month isn't over."] : []),
     ...(withoutTime ? [`${withoutTime} ${withoutTime === 1 ? "record of a cleaner's time is" : "records of cleaners' time are"} missing or still open.`] : []),
     ...(!costsKnown ? ["No supplies or other costs are recorded for this site this month."] : []),
+    ...(stock.unpriced ? [`${stock.unpriced} ${stock.unpriced === 1 ? "transfer of supplies has" : "transfers of supplies have"} no unit cost.`] : []),
+    ...(stock.unmatched && said === null ? [`${stock.unmatched} ${stock.unmatched === 1 ? "delivery isn't" : "deliveries aren't"} matched to a purchase in Finance.`] : []),
     ...(!result ? ["No bid was saved for this site's price."] : result.loadedHourlyCents === null ? ["The bid doesn't say what an hour of cleaning costs."] : []),
   ];
   const compared =
@@ -150,7 +168,7 @@ export async function siteMonth(ctx: QueryCtx, company: Doc<"companies">, contra
     visits: { scheduled: jobs.length, done: done.length, without: visits.filter((row) => row.state === "exception" || row.state === "skipped").length },
     hours: { actual: personHours, recorded: Math.round((netMinutes / 60) * 100) / 100, missing: withoutTime, bid: bidHours },
     pay: { cents: payUnknown && !payCents ? null : payCents, unknown: payUnknown },
-    supplies: { cents: costsKnown ? suppliesCents : null, bidCents: bid?.input.costs.suppliesCents ?? null },
+    supplies: { cents: costsKnown && !stock.unpriced ? suppliesCents : null, bidCents: bid?.input.costs.suppliesCents ?? null },
     other: { cents: costsKnown ? otherCents : null, bidCents: bid ? sum(bid.input.costs.equipmentCents, bid.input.costs.travelCents, bid.input.costs.subcontractCents) : null },
     costsConfirmed: said !== null,
     laborRateCents: result?.loadedHourlyCents ?? null,
@@ -171,12 +189,7 @@ function safeBid(input: BidInput) {
 }
 
 /** What invoices ask for this site and month, and what was paid on them. A draft has asked nobody for anything. */
-async function billed(ctx: QueryCtx, contract: Doc<"serviceContracts">, site: SiteService, month: string, jobs: Doc<"jobs">[]) {
-  const invoices = await ctx.db
-    .query("invoices")
-    .withIndex("by_company_customer", (q) => q.eq("companyId", contract.companyId).eq("customerId", contract.customerId))
-    .order("desc")
-    .take(400);
+function billed(invoices: readonly Doc<"invoices">[], contract: Doc<"serviceContracts">, site: SiteService, month: string, jobs: Doc<"jobs">[]) {
   const ids = new Set<string>(jobs.map((job) => job._id));
   let draftedCents = 0;
   let invoicedCents = 0;

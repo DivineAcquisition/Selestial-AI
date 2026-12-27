@@ -14,7 +14,7 @@ import { internalMutation } from "./_generated/server";
 import { owned } from "./lib/access";
 import { entitledBuilders } from "./lib/builders";
 import { commercialVerdict } from "./lib/commercial/access";
-import { contractMonth, siteMonth } from "./lib/commercial/actuals";
+import { contractMonth, monthRecords, siteMonth } from "./lib/commercial/actuals";
 import { draftDueFees, draftFee, feeFor, feesOf, heldWords, periodRow, siteServices, wholeService } from "./lib/commercial/feeDrafts";
 import { addMonth, feeWords, isMonth, monthOf, monthWords, splitProblem } from "./lib/commercial/fees";
 import { DEFAULT_REMINDER_DAYS, daysUntil, reminderDue, reminderProblem, termEnd } from "./lib/commercial/renewals";
@@ -120,7 +120,7 @@ async function remind(ctx: MutationCtx, contract: Contract): Promise<boolean> {
 
 const DECISION_WORDS = { renew: "Renew it", change: "Change the terms", end: "Let it end" } as const;
 
-async function renewalView(ctx: Ctx, contract: Contract) {
+export async function renewalView(ctx: Ctx, contract: Contract) {
   const end = await endOf(ctx, contract);
   if (!end) return null;
   const row = await renewalRow(ctx, contract._id, end.endsOn);
@@ -195,7 +195,8 @@ export const month = ownerQuery({
     const fees = await feesOf(ctx, contract._id);
     const fee = feeFor(fees, shown);
     const sites = [];
-    for (const site of services.slice(0, 25)) sites.push(await siteMonth(ctx, ctx.company, contract, site, shown));
+    const records = await monthRecords(ctx, contract, shown);
+    for (const site of services.slice(0, 25)) sites.push(await siteMonth(ctx, ctx.company, contract, site, shown, records));
     const invoice = await contractMonth(ctx, contract, shown);
     return {
       allowed: true as const,

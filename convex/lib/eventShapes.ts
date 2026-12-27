@@ -22,6 +22,8 @@ export const actorValidator = v.union(
   v.object({ kind: v.literal("customer"), customerId: v.id("customers"), linkId: v.id("retentionLinks") }),
   /** A cleaner or customer answering a Quality request through its private link. The request names who it was issued to. */
   v.object({ kind: v.literal("quality_link"), requestId: v.id("qualityRequests") }),
+  /** A client's contact acting through the facility portal. The grant names them and the sites they were given. */
+  v.object({ kind: v.literal("portal_contact"), grantId: v.id("portalGrants") }),
   /** A cleaner signed in to My Work. The binding is the authorization; it names one cleaner in one company. */
   v.object({ kind: v.literal("cleaner_account"), cleanerId: v.id("cleaners"), accountId: v.id("cleanerAccounts") }),
   /**
@@ -172,6 +174,9 @@ export const subjectValidator = v.union(
   // Commercial contracts (convex/lib/commercial/schema.ts).
   v.object({ table: v.literal("serviceContracts"), id: v.id("serviceContracts") }),
   v.object({ table: v.literal("facilities"), id: v.id("facilities") }),
+  v.object({ table: v.literal("supplyItems"), id: v.id("supplyItems") }),
+  v.object({ table: v.literal("workOrders"), id: v.id("workOrders") }),
+  v.object({ table: v.literal("portalGrants"), id: v.id("portalGrants") }),
   // Retention (convex/lib/retention/schema.ts).
   v.object({ table: v.literal("retentionCases"), id: v.id("retentionCases") }),
   // Care (convex/lib/clientCare/schema.ts).

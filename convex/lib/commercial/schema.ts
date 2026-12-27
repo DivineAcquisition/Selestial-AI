@@ -14,12 +14,28 @@
  *  - facilities: what running a building needs beyond its property record: who works there, who is told, what the site asks
  *    for. The address, access instructions, contacts, visits and quality stay on their own records.
  *  - facilityAlerts: that people were told a shift was short, once for each time it became short.
+ *  - supplyItems, siteSupplies, supplyMoves: what is kept at a site or in the storeroom, and every change to it. A move is
+ *    never an expense: the purchase is one expense in Finance, and a transfer only says which site it was for.
+ *  - siteEquipment: machines and tools, where they are, whose they are and whether they work.
+ *  - workOrders: something asked for at a site, who approved it, who does it and how it ended. It buys nothing.
+ *  - portalGrants, portalRequests: which sites and which sections one client contact may open, and what they asked there.
+ *  - serviceCommitments, commitmentClocks: the response and resolution times a contract promises, and each request's clock.
  *  - scopeObligations: work owed once a month or quarter, one row for each period, so it is neither lost nor done twice.
  *
  * Schedules, visits, checklists, agreements, invoices and properties stay in their own modules.
  */
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+
+export const equipmentStatusValidator = v.union(v.literal("working"), v.literal("needs_repair"), v.literal("out_of_service"), v.literal("retired"));
+export const workOrderKindValidator = v.union(v.literal("restock"), v.literal("repair"), v.literal("extra"), v.literal("other"));
+export const workOrderStateValidator = v.union(v.literal("requested"), v.literal("approved"), v.literal("done"), v.literal("declined"), v.literal("cancelled"));
+/** What one client contact may open in the portal. Each is a separate yes. */
+export const portalSectionsValidator = v.object({ schedule: v.boolean(), reports: v.boolean(), agreements: v.boolean(), invoices: v.boolean(), requests: v.boolean() });
+const targetValidator = v.object({ respondMinutes: v.optional(v.number()), resolveMinutes: v.optional(v.number()) });
+export const commitmentTargetsValidator = v.object({ normal: targetValidator, urgent: targetValidator });
+/** The hours the time is counted in: every hour, or some days between two times. */
+export const commitmentCalendarValidator = v.union(v.object({ kind: v.literal("always") }), v.object({ kind: v.literal("hours"), days: v.array(v.number()), startMinute: v.number(), endMinute: v.number() }));
 
 export const recurrenceValidator = v.union(
   v.object({ kind: v.literal("every_visit") }),
@@ -359,4 +375,184 @@ export const commercialTables = {
     .index("by_task_period", ["contractId", "siteKey", "taskId", "period"])
     .index("by_company_contract", ["companyId", "contractId", "dueDate"])
     .index("by_plan_due", ["planId", "dueDate"]),
+
+  supplyItems: defineTable({
+    companyId: v.id("companies"),
+    name: v.string(),
+    nameKey: v.string(),
+    /** What one of it is: "case", "roll", "gallon". */
+    unit: v.string(),
+    supplier: v.optional(v.string()),
+    /** What one unit costs the company. Absent until the Owner says: unknown, never zero. */
+    unitCostCents: v.optional(v.number()),
+    archived: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_company_name", ["companyId", "nameKey"]),
+
+  siteSupplies: defineTable({
+    companyId: v.id("companies"),
+    /** Absent: the company's own storeroom. */
+    propertyId: v.optional(v.id("properties")),
+    itemId: v.id("supplyItems"),
+    suppliedBy: v.union(v.literal("company"), v.literal("client")),
+    /** The sum of its moves. Changed only by lib/commercial/supplies.ts. */
+    onHand: v.number(),
+    reorderAt: v.optional(v.number()),
+    /** The amount to have after a restock. */
+    reorderTo: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_place", ["companyId", "propertyId", "itemId"])
+    .index("by_item", ["companyId", "itemId"]),
+
+  supplyMoves: defineTable({
+    companyId: v.id("companies"),
+    stockId: v.id("siteSupplies"),
+    itemId: v.id("supplyItems"),
+    propertyId: v.optional(v.id("properties")),
+    kind: v.union(v.literal("receive"), v.literal("use"), v.literal("move_out"), v.literal("move_in"), v.literal("count")),
+    /** Signed: what it added to or took from the place. */
+    quantity: v.number(),
+    after: v.number(),
+    /** The unit cost known at that moment, so a later price doesn't rewrite a past month. */
+    unitCostCents: v.optional(v.number()),
+    /** The purchase in Finance a delivery belongs to. The money is counted there, once. */
+    expenseId: v.optional(v.id("expenses")),
+    workOrderId: v.optional(v.id("workOrders")),
+    note: v.optional(v.string()),
+    /** The calendar day, on the company's clock. */
+    day: v.string(),
+    /** One press is one move: the same key is answered with the first. A transfer's two halves add ":out" and ":in". */
+    key: v.string(),
+    by: v.id("members"),
+    at: v.number(),
+  })
+    .index("by_company_key", ["companyId", "key"])
+    .index("by_stock", ["stockId", "at"])
+    .index("by_property_day", ["companyId", "propertyId", "day"]),
+
+  siteEquipment: defineTable({
+    companyId: v.id("companies"),
+    propertyId: v.optional(v.id("properties")),
+    name: v.string(),
+    identifier: v.optional(v.string()),
+    suppliedBy: v.union(v.literal("company"), v.literal("client")),
+    status: equipmentStatusValidator,
+    history: v.array(v.object({ at: v.number(), by: v.id("members"), text: v.string() })),
+    revision: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_place", ["companyId", "propertyId"]),
+
+  workOrders: defineTable({
+    companyId: v.id("companies"),
+    number: v.number(),
+    propertyId: v.optional(v.id("properties")),
+    customerId: v.optional(v.id("customers")),
+    kind: workOrderKindValidator,
+    title: v.string(),
+    details: v.optional(v.string()),
+    lines: v.array(v.object({ itemId: v.id("supplyItems"), quantity: v.number(), received: v.number() })),
+    equipmentId: v.optional(v.id("siteEquipment")),
+    /** The client request it answers, which stays Care's (careRequests). */
+    requestId: v.optional(v.id("careRequests")),
+    state: workOrderStateValidator,
+    assigneeId: v.optional(v.id("members")),
+    dueAt: v.optional(v.number()),
+    decision: v.optional(v.object({ by: v.id("members"), at: v.number(), note: v.optional(v.string()) })),
+    outcome: v.optional(v.string()),
+    /** One press is one work order, and one low item is one open request. */
+    key: v.string(),
+    history: v.array(v.object({ at: v.number(), by: v.id("members"), text: v.string() })),
+    revision: v.number(),
+    createdBy: v.id("members"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_number", ["companyId", "number"])
+    .index("by_company_state", ["companyId", "state", "updatedAt"])
+    .index("by_company_property", ["companyId", "propertyId", "updatedAt"])
+    .index("by_company_key", ["companyId", "key"]),
+
+  portalGrants: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    contactId: v.id("clientContacts"),
+    /** The only sites it opens. Never empty, and never "all": a site added later needs its own yes. */
+    propertyIds: v.array(v.id("properties")),
+    can: portalSectionsValidator,
+    /** 128 random bits. With the deployment's secret it makes the link; the link itself is never stored. */
+    publicId: v.string(),
+    expiresAt: v.number(),
+    revoked: v.optional(v.object({ at: v.number(), by: v.id("members"), reason: v.optional(v.string()) })),
+    history: v.array(v.object({ at: v.number(), by: v.id("members"), text: v.string() })),
+    revision: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_publicId", ["publicId"])
+    .index("by_company_customer", ["companyId", "customerId"]),
+
+  portalRequests: defineTable({
+    companyId: v.id("companies"),
+    grantId: v.id("portalGrants"),
+    propertyId: v.id("properties"),
+    kind: v.union(v.literal("request"), v.literal("issue"), v.literal("extra")),
+    /** The contact's own words, which is all the portal shows back. */
+    words: v.string(),
+    requestId: v.id("careRequests"),
+    key: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_grant_key", ["grantId", "key"])
+    .index("by_property", ["companyId", "propertyId", "createdAt"]),
+
+  serviceCommitments: defineTable({
+    companyId: v.id("companies"),
+    contractId: v.id("serviceContracts"),
+    version: v.number(),
+    /** Each in minutes of the agreed hours. Absent: the contract doesn't promise it, so nothing can be late. */
+    targets: commitmentTargetsValidator,
+    calendar: commitmentCalendarValidator,
+    timezone: v.string(),
+    /** Whether time spent waiting for the client counts. */
+    pauseForClient: v.boolean(),
+    /** Whether a message nobody read before it went counts as a response. */
+    automaticCounts: v.boolean(),
+    /** How long before a deadline the company is told. */
+    warnMinutes: v.number(),
+    /** Where it was agreed, in the Owner's words: "Exhibit B, section 3". */
+    agreed: v.string(),
+    /** Set when it no longer applies to new requests. Clocks already running keep their own copy. */
+    endedAt: v.optional(v.number()),
+    by: v.id("members"),
+    createdAt: v.number(),
+  }).index("by_company_contract", ["companyId", "contractId", "version"]),
+
+  commitmentClocks: defineTable({
+    companyId: v.id("companies"),
+    contractId: v.id("serviceContracts"),
+    commitmentId: v.id("serviceCommitments"),
+    requestId: v.id("careRequests"),
+    propertyId: v.id("properties"),
+    urgent: v.boolean(),
+    openedAt: v.number(),
+    /** Time that doesn't count: waiting for the client, or between a resolution and its reopening. */
+    pauses: v.array(v.object({ from: v.number(), to: v.optional(v.number()), why: v.union(v.literal("client"), v.literal("resolved")) })),
+    respondedAt: v.optional(v.number()),
+    resolvedAt: v.optional(v.number()),
+    /** Kept once true, whatever happens after. */
+    respondLate: v.optional(v.boolean()),
+    resolveLate: v.optional(v.boolean()),
+    closed: v.boolean(),
+    /** When it is next looked at: a warning, or a deadline. */
+    nextCheckAt: v.optional(v.number()),
+    told: v.array(v.string()),
+    log: v.array(v.object({ at: v.number(), text: v.string() })),
+    updatedAt: v.number(),
+  })
+    .index("by_request", ["requestId"])
+    .index("by_check", ["nextCheckAt"])
+    .index("by_company_contract", ["companyId", "contractId", "openedAt"]),
 };

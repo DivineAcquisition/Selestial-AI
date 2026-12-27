@@ -201,6 +201,11 @@ Expand too. Everyone in the company reads it; Owners and Managers change it.
 `commercial_quality` (site inspections, client reports) and `commercial_billing` (fixed monthly fees, contract margins, renewals;
 `docs/commercial/04-quality-money-renewals.md`) are on Operate and Expand. Fees and margins are the Owner's only.
 
+`commercial_supplies`, `commercial_portal`, `commercial_commitments` and `commercial_portfolio` (`docs/commercial/05-expand.md`) are Expand's,
+**built and not released**: `built: false` refuses them on every plan, and the plan comparison and public pages don't mention them.
+
+Autumn's catalog has only the features in `AUTUMN_FEATURES` (`convex/lib/billing/catalog.ts`). The commercial ones aren't among them and are never sent.
+
 ## Not verified yet
 
 - The screens were checked in the visual harness (made-up records, mocked Convex), not against a deployment.

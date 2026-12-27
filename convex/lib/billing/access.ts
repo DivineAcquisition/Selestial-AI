@@ -105,9 +105,20 @@ export function agentVerdict(company: Pick<Doc<"companies">, "plan"> & Partial<P
 }
 
 /** Questions 1 and 2 for a platform feature that differs by plan. */
+/**
+ * Features that aren't released yet but may be tried on this backend: UNRELEASED_FEATURES, a comma-separated list. It works
+ * only while billing is connected to Autumn's sandbox, so nothing set by mistake can open one in production. The company
+ * still needs a plan that has the feature.
+ */
+export function openForTesting(feature: PlanFeature, env: Record<string, string | undefined> = process.env): boolean {
+  if (!env.UNRELEASED_FEATURES?.split(",").some((name) => name.trim() === feature)) return false;
+  const state = billingState();
+  return state.connected && state.env !== "production";
+}
+
 export function featureVerdict(company: Pick<Doc<"companies">, "plan">, feature: PlanFeature): Verdict {
   const entry = PLAN_FEATURES[feature];
-  if (!entry.built) return no("not_released", `${entry.name} is not available yet. No plan or purchase makes it available before then.`);
+  if (!entry.built && !openForTesting(feature)) return no("not_released", `${entry.name} is not available yet. No plan or purchase makes it available before then.`);
   const plan = verifiedPlan(company);
   if (!plan) return no("plan", `${entry.name} isn't part of the plan Selestial offers today.`);
   if (!planIncludesFeature(plan, feature)) return no("plan", `${entry.name} isn't part of the ${PLANS[plan].name} plan.`);

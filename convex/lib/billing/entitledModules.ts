@@ -53,6 +53,11 @@ export const ENTITLED_MODULES: Readonly<Record<string, Requirement>> = {
   commercialInspections: { feature: "commercial_quality" },
   commercialReports: { feature: "commercial_quality" },
   commercialBilling: { feature: "commercial_billing" },
+  commercialSupplies: { feature: "commercial_supplies" },
+  commercialWorkOrders: { feature: "commercial_supplies" },
+  commercialPortal: { feature: "commercial_portal" },
+  commercialCommitments: { feature: "commercial_commitments" },
+  commercialPortfolio: { feature: "commercial_portfolio" },
 };
 
 /** Module name prefixes that belong to a gated agent: a new module with one of these names must be listed above. */
@@ -68,6 +73,7 @@ export const ENTITLED_PREFIX_EXCEPTIONS: Readonly<Record<string, string>> = {
   qualityLinks: "The cleaner's or customer's own evidence link: its purpose, expiry and revocation checks (salesLink builders).",
   qualityWork: "Background work, held by Quality's agentState.",
   marketingSetupCheck: "Internal checks only.",
+  commercialPortalPublic: "A client contact's own portal link: its grant, sites, expiry, end and the company's plan are checked on every call (lib/commercial/portal.ts, salesLink builders).",
   prospectorActivity: "Reads only.",
   prospectorInbox: "Inbound routing; the agent's steps are held by its own state.",
   prospectorOptOut: "A recipient's opt-out: always honored, whatever the plan.",

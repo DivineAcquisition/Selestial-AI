@@ -18,9 +18,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { clientPath } from "@/lib/app/clients";
 
 import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { Card, money, when } from "./bits";
 import { ContactForm } from "./edit";
 import { AgentCard, AttentionCard, ContactList, NextServiceCard, PlanSummary, PropertyCard, Timeline, type ContactRow } from "./parts";
+import { PortalAccess } from "./portal-access";
 import { SalesCard, useClientSales } from "./sales";
 import type { Profile } from "./profile";
 
@@ -143,6 +145,7 @@ export function OverviewTab({ profile, onBook, compact }: { profile: Profile; on
         >
           {profile.contacts.length ? <ContactList contacts={profile.contacts} properties={profile.properties} onEdit={setContact} /> : <p className="text-sm text-warning-foreground">No contact yet. Add who to reach.</p>}
         </Card>
+        {profile.properties.some((row) => row.kind === "commercial" || row.kind === "office") ? <PortalAccess customerId={profile.id as Id<"customers">} /> : null}
         <Card title="Preferences">
           <dl className="grid gap-2 text-sm">
             <div>

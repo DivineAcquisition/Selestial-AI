@@ -259,7 +259,7 @@ export const clientCareTables = {
     /** Counts every material change, so an approval prepared on an earlier version is never carried out. */
     version: v.number(),
     reader: v.string(),
-    origin: v.union(v.literal("sms"), v.literal("email"), v.literal("staff")),
+    origin: v.union(v.literal("sms"), v.literal("email"), v.literal("staff"), v.literal("portal")),
     createdAt: v.number(),
     updatedAt: v.number(),
     closedAt: v.optional(v.number()),
