@@ -43,21 +43,26 @@ export const authorize = ownerMutation({
     if (!campaign.approvedVersionId) throw userError("Approve the campaign before authorizing its spending.");
     if (campaign.state === "ended" || campaign.state === "archived") throw userError("The campaign has ended.");
     const version = await ctx.db.get(campaign.approvedVersionId);
-    if (version?.stages.channel.channel !== "google_search") throw userError("Selestial runs Google Search campaigns only for now.");
+    // A Meta campaign can be authorized only once Selestial made it there, paused: the Owner has seen exactly what would spend.
+    const meta = campaign.execution?.platform === "meta" ? campaign.execution.meta : undefined;
+    if (!meta && version?.stages.channel.channel !== "google_search") throw userError("Selestial runs Google Search campaigns only for now.");
+    if (meta && campaign.execution!.versionId !== campaign.approvedVersionId) throw userError("The campaign in Meta was made from an earlier version. Duplicate this campaign and make the new version there.");
     const now = Date.now();
     const problem = termsProblem(args.terms, now);
     if (problem) throw userError(problem);
     const summary = termsSummary(args.terms, ctx.company.timezone);
     if (summary !== args.summary) throw userError("The terms changed since you read them. Read them again before authorizing.");
-    const account = await authorizedResource(ctx, ctx.companyId, "ads_account");
-    if (!account) throw userError("Connect Google Ads and choose its account first.");
+    const google = meta ? null : await authorizedResource(ctx, ctx.companyId, "ads_account");
+    if (!meta && !google) throw userError("Connect Google Ads and choose its account first.");
+    const accountId = meta ? meta.accountId : google!.externalId.replace(/-/g, "");
     await endAuthorizations(ctx, campaign._id, "superseded", byMember(ctx), "Replaced by a new authorization.");
     const id = await ctx.db.insert("marketingAdAuthorizations", {
       companyId: ctx.companyId,
       campaignId: campaign._id,
       versionId: campaign.approvedVersionId,
-      platform: "google",
-      accountId: account.externalId.replace(/-/g, ""),
+      platform: meta ? "meta" : "google",
+      accountId,
+      currency: "USD",
       terms: { ...args.terms, operations: [...new Set(args.terms.operations)] },
       summary,
       key: termsKey(campaign.approvedVersionId, args.terms),

@@ -94,7 +94,7 @@ export async function opportunityByKey(ctx: Ctx, companyId: Id<"companies">, ded
 }
 
 /** Files one inquiry as one opportunity. The same `dedupeKey` answers with the opportunity it already made. */
-const SOURCE_WORDS: Record<Source, string> = { form: "Form", sms: "Text message", email: "Email", manual: "Entered by the team", import: "Import", google_lead: "Google lead form", booking_page: "Booking page", api: "Connected integration", prospector: "Prospector" };
+const SOURCE_WORDS: Record<Source, string> = { form: "Form", sms: "Text message", email: "Email", manual: "Entered by the team", import: "Import", google_lead: "Google lead form", booking_page: "Booking page", api: "Connected integration", prospector: "Prospector", meta_lead: "Meta lead form" };
 
 export async function fileInquiry(ctx: MutationCtx, company: Doc<"companies">, input: NewInquiry): Promise<{ opportunity: Opp; created: boolean }> {
   const existing = await opportunityByKey(ctx, company._id, input.dedupeKey);
@@ -148,7 +148,7 @@ export async function fileInquiry(ctx: MutationCtx, company: Doc<"companies">, i
   await ctx.db.insert("salesMessages", { companyId: company._id, opportunityId, customerId: customer._id, direction: "in", channel: input.spoken ? "internal" : input.source.kind === "form" ? "form" : input.source.kind === "sms" ? "sms" : input.source.kind === "email" || input.source.kind === "prospector" ? "email" : "internal", author: input.actor.kind === "member" ? { kind: "member", memberId: input.actor.memberId } : { kind: "customer" }, body: input.inquiry.trim().slice(0, 4000) || "(no message)", providerId: input.providerId, at: input.receivedAt });
   await recordEvent(ctx, { companyId: company._id, type: "opportunity.created", actor: input.actor, subject: { table: "salesOpportunities", id: opportunityId }, data: { source: input.source.kind, kind: input.kind, match: match.state } });
   // A Marketing campaign's tracking code in the inquiry's own campaign field: an exact match, counted once.
-  await noteTouch(ctx, { companyId: company._id, campaignWord: input.source.campaign, kind: "inquiry", recordId: opportunityId, at: input.receivedAt });
+  await noteTouch(ctx, { companyId: company._id, campaignWord: input.source.campaign, codeOnly: input.source.medium === "meta_lead_form", kind: "inquiry", recordId: opportunityId, at: input.receivedAt });
   let opportunity = await load(ctx, opportunityId);
   opportunity = await setNext(ctx, opportunity, match.state === "needs_review" ? { what: `${name} may already be a customer. Say whether they are the same person before the agent replies.`, by: "owner", dueAt: now + 60 * MINUTE } : { what: `Read ${name}'s inquiry and reply`, by: "sales", dueAt: now + 15 * MINUTE }, SALES);
   return { opportunity, created: true };

@@ -32,6 +32,7 @@ import { MarketingChat } from "./chat";
 import { CampaignResults } from "./campaign-results";
 import { RunInGoogleAds, SpendingLimit } from "./execution";
 import { LaunchPackageView, RecordLaunch } from "./launch";
+import { MetaReadiness, RunInMeta } from "./meta-launch";
 import { AdPreview, AdStage, AdThumb, type Ad, type Room, roomFor, Standing } from "./look";
 import { CampaignStatePill, campaignPath, dollars, MARKETING_PATH, ManualLaunchNote, PlatformPill, plural, reasonOf, RunTrace, type CampaignDetail, type RunStep } from "./shared";
 import { AudienceStage, ChannelStage, CreativeStage, GoalStage, LiveAd, OfferStage, TrackingStage, type LiveChange } from "./stage-forms";
@@ -166,7 +167,8 @@ function MoreAbout({ detail, campaignId, tab }: ViewProps & { tab: Tab }) {
   return (
     <Doors label="More about this campaign" className="@2xl/main:grid-cols-2 @5xl/main:grid-cols-3">
       {doors
-        .filter((door) => door.id !== tab)
+        // A campaign followed from the ad account was never written here: it has results and nothing else.
+        .filter((door) => door.id !== tab && (detail.versions.length > 0 || door.id === "results"))
         .map((door) => (
           <Door key={door.id} icon={door.icon} title={door.title} detail={door.detail} flag={door.flag} href={at(door.id)} />
         ))}
@@ -627,6 +629,12 @@ function Launch({ detail, campaignId, room, timezone, go }: ViewProps & { timezo
         </p>
       ) : null}
       {pkg.channel === "google_search" && c.state !== "ended" && c.state !== "archived" ? <RunInGoogleAds campaignId={campaignId} approved={detail.approved.same} onLimit={() => go("limit")} /> : null}
+      {pkg.platform === "meta" && c.state !== "ended" && c.state !== "archived" ? (
+        <>
+          <RunInMeta campaignId={campaignId} approved={detail.approved.same} lead={pkg.channel === "meta_lead_form"} onLimit={() => go("limit")} />
+          <MetaReadiness lead={pkg.channel === "meta_lead_form"} />
+        </>
+      ) : null}
       <LaunchPackageView
         pkg={pkg}
         campaignId={campaignId}

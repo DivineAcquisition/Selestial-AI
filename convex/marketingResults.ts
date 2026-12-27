@@ -372,7 +372,18 @@ export async function queueReads(ctx: MutationCtx, company: Doc<"companies">, in
       }
     }
   }
-  const metaCampaigns = campaigns.filter((c) => platformOf(c.channel) === "meta");
+  // A campaign followed from the ad account is read with the whole account (convex/marketingAdCampaigns.ts), not one by one.
+  const followed = campaigns.filter((c) => c.external !== undefined);
+  if (followed.length) {
+    const connection = await currentMeta(ctx, company._id);
+    if (connection?.status !== "connected") skipped.push("Meta isn't connected for reading, so the campaigns you follow show their last results.");
+    else if (!connection.syncQueuedAt || Date.now() - connection.syncQueuedAt >= (input.bucketMs ?? READ_BUCKET_MS)) {
+      await ctx.db.patch(connection._id, { syncQueuedAt: Date.now() });
+      await ctx.scheduler.runAfter(0, internal.marketingAdCampaigns.sync, { connectionId: connection._id });
+      meta += followed.length;
+    }
+  }
+  const metaCampaigns = campaigns.filter((c) => platformOf(c.channel) === "meta" && c.external === undefined);
   if (metaCampaigns.length) {
     const connection = await currentMeta(ctx, company._id);
     if (!connection || connection.status !== "connected") skipped.push("Meta isn't connected for reading, so Meta campaigns are entered by hand or imported.");

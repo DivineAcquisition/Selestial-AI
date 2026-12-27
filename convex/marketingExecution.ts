@@ -18,6 +18,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
 import { entitledBuilders } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
+import { noticeInApp } from "./lib/activation/notices";
 import { byMember, recordEvent } from "./lib/events";
 import { authorityFor } from "./lib/authority";
 import { rank, type Level } from "./lib/permissionCatalog";
@@ -46,6 +47,7 @@ import {
   type Step,
 } from "./lib/marketing/execution";
 import { MetaError, metaApp } from "./lib/marketing/meta";
+import { liveGrant } from "./lib/marketing/metaGrants";
 import { instagramPostsSince, pagePostsSince, pageToken, publishToInstagram, publishToPage } from "./lib/marketing/metaPages";
 import { diagnose } from "./lib/marketing/metrics";
 import { PAUSED_BY, PUBLISH_TARGETS, type PublishTarget } from "./lib/marketing/schema";
@@ -57,6 +59,7 @@ const { companyQuery, managerMutation, ownerMutation } = entitledBuilders({ agen
 
 const MAX_ATTEMPTS = 5;
 const UNCERTAIN_RECHECK_MS = 10 * 60 * 1000;
+export { MAX_ATTEMPTS };
 export const publishBinding = (id: Id<"marketingPublishConnections">) => `marketing-meta-pages:${id}`;
 const targetsValidator = v.array(v.union(...PUBLISH_TARGETS.map((t) => v.literal(t))));
 
@@ -188,6 +191,13 @@ export const dispatch = internalMutation({
       }
       return null;
     }
+    // A Meta campaign goes to its own gated worker (convex/marketingMetaAds.ts), which claims the step like every other.
+    const target = step.campaignId ? await ctx.db.get(step.campaignId) : null;
+    if (step.metaPlan || target?.execution?.platform === "meta") {
+      if (step.kind === "create_paused") await ctx.scheduler.runAfter(0, internal.marketingMetaAds.begin, { actionId: step._id });
+      else await ctx.scheduler.runAfter(0, internal.marketingMetaAds.change, { actionId: step._id });
+      return null;
+    }
     const connection = await adsConnection(ctx, step.companyId);
     if (!connection) {
       await settle(ctx, step, "failed", "Google Ads isn't connected.");
@@ -252,6 +262,7 @@ export type Claim =
   | { ok: false; why: string }
   | { ok: true; kind: "meta"; targets: PublishTarget[]; caption: string; photoUrl: string | null; sealedToken: string; connectionId: Id<"marketingPublishConnections">; pageId: string; instagramId: string | null; since: number; reconcile: boolean }
   | { ok: true; kind: "business"; parent: string; caption: string; photoUrl: string | null; since: number }
+  | { ok: true; kind: "meta_ads"; step: Step["kind"]; grantId: Id<"marketingMetaGrants">; sealedToken: string; simulated: boolean; accountId: string; campaignId: string; adSetId: string; adId: string; dailyCents: number; currentDailyCents: number; endsAt: number | null }
   | { ok: true; kind: "ads"; step: Step["kind"]; accountId: string; resourceName: string; loginCustomerId: string | null; dailyCents: number };
 
 /** Why a step can't go ahead now that Agent Controls changed, or null. A person's or an approved step stands. */
@@ -266,7 +277,7 @@ async function controlsChanged(ctx: MutationCtx, step: Step): Promise<string | n
 }
 
 export const claim = internalMutation({
-  args: { actionId: v.id("marketingActions"), part: v.union(v.literal("meta"), v.literal("business"), v.literal("ads")) },
+  args: { actionId: v.id("marketingActions"), part: v.union(v.literal("meta"), v.literal("business"), v.literal("ads"), v.literal("meta_ads")) },
   handler: async (ctx, args): Promise<Claim> => {
     const step = await ctx.db.get(args.actionId);
     if (!step || (step.state !== "running" && step.state !== "queued")) return { ok: false, why: "It isn't waiting to run any more." };
@@ -307,7 +318,19 @@ export const claim = internalMutation({
       return { ok: true, kind: "business", parent: reviewParent(location.detail, location.externalId), caption: item!.caption, photoUrl: await firstPhotoUrl(ctx, item!), since: step.createdAt };
     }
     const campaign = checked.campaign!;
-    const draft = campaign.execution ? await ctx.db.get(campaign.execution.googleDraftId) : null;
+    if (args.part === "meta_ads") {
+      const made = campaign.execution?.meta;
+      if (!made?.campaignId || !made.adSetId || !made.adId) return stop("The campaign isn't complete in Meta.");
+      const grant = await liveGrant(ctx, step.companyId, "ads");
+      if (!grant?.sealedToken || grant.assetId !== made.accountId) {
+        // Nothing can be asked of Meta: a pause isn't done, and saying it was would be the dangerous answer.
+        await settle(ctx, step, "failed", step.kind === "pause" ? "Not confirmed: Selestial no longer has access to this ad account. Pause it yourself in Ads Manager." : "The Meta ad account isn't connected any more.");
+        return { ok: false, why: "No access to the ad account." };
+      }
+      const auth = SPENDS.includes(step.kind) ? await activeAuthorization(ctx, campaign) : null;
+      return { ok: true, kind: "meta_ads", step: step.kind, grantId: grant._id, sealedToken: grant.sealedToken, simulated: grant.simulated ?? false, accountId: made.accountId, campaignId: made.campaignId, adSetId: made.adSetId, adId: made.adId, dailyCents: checked.dailyCents!, currentDailyCents: campaign.execution!.dailyCents, endsAt: auth?.terms.endsAt ?? null };
+    }
+    const draft = campaign.execution?.googleDraftId ? await ctx.db.get(campaign.execution.googleDraftId) : null;
     if (!draft?.googleCampaign) return stop("The campaign isn't in Google Ads.");
     const account = (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", step.companyId).eq("kind", "ads_account")).take(20)).find((r) => r.externalId.replace(/-/g, "") === draft.accountId && r.access !== "lost");
     if (!account) return stop("The Google Ads account isn't connected any more.");
@@ -315,7 +338,7 @@ export const claim = internalMutation({
   },
 });
 
-function partTargets(step: Step, part: "meta" | "business" | "ads"): PublishTarget[] {
+function partTargets(step: Step, part: "meta" | "business" | "ads" | "meta_ads"): PublishTarget[] {
   const targets = step.targets ?? [];
   return part === "meta" ? targets.filter((t) => t !== "google_business") : part === "business" ? targets.filter((t) => t === "google_business") : [];
 }
@@ -342,12 +365,12 @@ export const adsResult = internalMutation({
     if (!step || step.state !== "running") return null;
     const campaign = step.campaignId ? await ctx.db.get(step.campaignId) : null;
     const now = Date.now();
-    if (args.ok && campaign?.execution) {
+    if (args.ok && campaign?.execution?.platform === "google") {
       const ex = campaign.execution;
       const running = args.status === "ENABLED";
       const pausedBy = step.kind === "pause" ? (step.cause ?? "marketing") : running ? undefined : ex.pausedBy;
       await ctx.db.patch(campaign._id, { execution: { ...ex, state: running ? "active" : "paused", pausedBy, everRan: ex.everRan || running, dailyCents: args.dailyCents ?? ex.dailyCents, updatedAt: now }, updatedAt: now });
-      const draft = await ctx.db.get(ex.googleDraftId);
+      const draft = ex.googleDraftId ? await ctx.db.get(ex.googleDraftId) : null;
       if (draft) await ctx.db.patch(draft._id, { state: running ? "active" : "created_paused", ...(args.dailyCents ? { dailyBudgetCents: args.dailyCents, approvedBudgetCents: args.dailyCents } : {}), updatedAt: now });
     }
     await settle(ctx, step, args.ok ? "done" : "failed", args.detail, args.ok ? `${args.status ?? ""}${args.dailyCents ? ` at $${(args.dailyCents / 100).toFixed(2)} a day` : ""}`.trim() : undefined);
@@ -417,6 +440,26 @@ export const publishMeta = internalAction({
 
 // ── The sweep: scheduled posts, uncertain answers, ended authorizations, emergency stops ─────────
 
+/** How soon a Meta campaign step nobody could confirm is looked at again. A pause is looked at on every sweep. */
+const META_RECHECK_MS = 4 * 60 * 1000;
+
+/**
+ * A Meta campaign step whose answer was lost: it is read back, and asked for again only if it didn't happen. A pause that
+ * still can't be confirmed is said to be exactly that, with the way to do it by hand, and the campaign stays marked as on
+ * so the next sweep asks again.
+ */
+async function recheckMeta(ctx: MutationCtx, step: Step, now: number) {
+  if (now - step.updatedAt < META_RECHECK_MS) return;
+  if (step.attempts >= MAX_ATTEMPTS) {
+    const campaign = step.campaignId ? await ctx.db.get(step.campaignId) : null;
+    await settle(ctx, step, "failed", step.kind === "pause" ? "Unable to confirm the pause with Meta. Open Ads Manager and check that the campaign is off." : step.kind === "create_paused" ? "Couldn't confirm with Meta what was made. Nothing is on. Check Ads Manager for an unfinished, paused campaign." : "Couldn't confirm with Meta whether this happened. Check Ads Manager.");
+    if (step.kind === "pause" && campaign) await noticeInApp(ctx, { companyId: step.companyId, kind: "needs_information", agent: "marketing", headline: `Check that "${campaign.name}" is off`, summary: "Selestial asked Meta to pause it and couldn't confirm it. Look in Ads Manager: it may still be spending.", target: { table: "marketingCampaigns", id: campaign._id, label: campaign.name, href: `/app/agents/marketing/campaigns/${campaign._id}?stage=launch` }, key: `meta-pause-unconfirmed:${step._id}` });
+    return;
+  }
+  await ctx.db.patch(step._id, { state: "queued", updatedAt: now });
+  await ctx.scheduler.runAfter(0, internal.marketingExecution.dispatch, { actionId: step._id });
+}
+
 export const sweep = internalMutation({
   args: {},
   handler: async (ctx) => {
@@ -426,7 +469,11 @@ export const sweep = internalMutation({
     // A post whose answer was lost is looked for, then posted only if it isn't there.
     const uncertain = await ctx.db.query("marketingActions").withIndex("by_state_run", (q) => q.eq("state", "uncertain")).take(50);
     for (const step of uncertain) {
-      if (step.kind !== "publish_post" || now - step.updatedAt < UNCERTAIN_RECHECK_MS) continue;
+      if (step.kind !== "publish_post") {
+        await recheckMeta(ctx, step, now);
+        continue;
+      }
+      if ( now - step.updatedAt < UNCERTAIN_RECHECK_MS) continue;
       if (step.attempts >= MAX_ATTEMPTS) {
         await settle(ctx, step, "failed", "Couldn't confirm with the platform whether it was published. Check the account before posting it again.");
         continue;

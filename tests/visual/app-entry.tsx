@@ -91,6 +91,8 @@ import { InternalBookingScreen } from "@/components/app/sales/internal-booking-s
 import { BookingFormsHome } from "@/components/app/booking/home";
 import { bookingDrafts, salesAnswers } from "./sales-fixture";
 import { marketingAnswers } from "./marketing-fixture";
+import { RunInMeta } from "@/components/app/marketing/meta-launch";
+import { metaAnswers, type MetaScene } from "./meta-fixture";
 import { MarketingHome } from "@/components/app/marketing/home";
 import { MarketingOverviewScreen } from "@/components/app/marketing/overview";
 import { CampaignsScreen } from "@/components/app/marketing/campaigns";
@@ -240,6 +242,7 @@ if (screen.startsWith("prospector-")) {
 const COMMERCIAL_STAGES: Record<string, "walkthrough" | "proposal" | "client" | "contract"> = { "commercial-walkthrough": "walkthrough", "commercial-proposal": "proposal", "commercial-launch": "proposal", "commercial-client": "client", "commercial-contract": "contract" };
 // Marketing's own pages, made up here (./marketing-fixture.ts).
 if (screen.startsWith("marketing-")) Object.assign((window as HarnessWindow).__answers!, marketingAnswers(Date.UTC(2026, 11, 14, 15, 0), screen));
+if (screen.startsWith("marketing-meta-")) Object.assign((window as HarnessWindow).__answers!, metaAnswers(Date.UTC(2026, 11, 14, 15, 0), screen.slice("marketing-meta-".length) as MetaScene));
 // One customer opened from the board: record addresses only take ids shaped like real ones.
 if (screen === "sales-customer" || screen === "sales-deal") {
   const list = (window as HarnessWindow).__answers!["pipeline:list"] as { opportunities: { _id: string; agent: boolean }[] };
@@ -658,6 +661,12 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "marketing-limit": () => <CampaignBuilder campaignId={"camp00deep" as never} />,
   "marketing-results": () => <ResultsScreen />,
   "marketing-sources": () => <ResultsScreen />,
+  "marketing-meta-new": () => <ResultsScreen />,
+  "marketing-meta-forms": () => <ResultsScreen />,
+  "marketing-meta-working": () => <ResultsScreen />,
+  "marketing-meta-lost": () => <ResultsScreen />,
+  "marketing-meta-off": () => <ResultsScreen />,
+  "marketing-meta-paid": () => <RunInMeta campaignId={"camp00home" as never} approved lead={false} onLimit={() => undefined} />,
   "marketing-studio": () => <CreativeStudio />,
 };
 

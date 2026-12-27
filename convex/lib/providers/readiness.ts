@@ -20,7 +20,9 @@ import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { activeRateCard, priceOf } from "../billing/rateCards";
 import { googleApp, GOOGLE_CALLBACK_PATH } from "../google/oauth";
-import { metaApp } from "../marketing/meta";
+import { META_SCOPES, metaApp } from "../marketing/meta";
+import { GRANT_SCOPES, switchedOnHere } from "../marketing/metaCapabilities";
+import { liveGrant } from "../marketing/metaGrants";
 import { PUBLISH_SCOPES } from "../marketing/metaPages";
 import { apolloPlatformStatus, APOLLO_SCOPES } from "../prospector/providers/apollo";
 import { hunterStatus } from "../prospector/providers/hunter";
@@ -151,9 +153,15 @@ async function googleItem(ctx: Ctx, company: Doc<"companies">, feature: "busines
   return { ...base, state: "configured", words: "Available. Not connected yet.", responsible: "owner", missing: "Connecting it in Settings.", repair, lastCheckedAt: null };
 }
 
-function metaAdsItem(): ReadinessItem {
-  // A granted page-publishing scope never enables advertising; Selestial has no Meta ads write integration.
-  return { key: "meta_ads", label: "Meta paid campaigns", state: "unavailable", words: "Selestial doesn't create or run Meta ads. Approved campaigns come with a launch package you launch yourself in Meta.", responsible: "selestial", missing: "A Meta Marketing API write integration and Meta's review for ads management.", affects: [], repair: { label: "Open campaigns", href: "/app/agents/marketing/campaigns" }, lastCheckedAt: null, retest: false };
+async function metaAdsItem(ctx: Ctx, company: Doc<"companies">): Promise<ReadinessItem> {
+  // A granted page-publishing scope never enables advertising: paid campaigns have their own switch, sign-in and permission (docs/marketing/04-meta-ads.md).
+  const base = { key: "meta_ads" as const, label: "Meta paid campaigns", affects: [], retest: false };
+  if (!switchedOnHere("ads")) return { ...base, state: "unavailable", words: "Selestial doesn't create or run Meta ads. Approved campaigns come with a launch package you launch yourself in Meta.", responsible: "selestial", missing: "Meta's review for ads management, then Selestial switching its Meta ads write integration on.", repair: { label: "Open campaigns", href: "/app/agents/marketing/campaigns" }, lastCheckedAt: null };
+  const repair = { label: "Open Ad accounts", href: "/app/agents/marketing/results?view=connections" };
+  const grant = await liveGrant(ctx, company._id, "ads");
+  if (!grant) return { ...base, state: "configured", words: "Available. No ad account is connected for running campaigns.", responsible: "owner", missing: "Connecting the ad account.", repair, lastCheckedAt: null };
+  if (grant.status === "needs_attention") return { ...base, state: "revoked", words: grant.problem ?? "Meta stopped accepting the connection.", responsible: "owner", missing: "Reconnecting Meta.", repair, lastCheckedAt: grant.updatedAt };
+  return { ...base, state: "successful", words: "Connected. Spending needs the Owner's ad-spend authorization for each campaign.", responsible: null, missing: null, repair: null, lastCheckedAt: grant.updatedAt };
 }
 
 async function mcpItem(ctx: Ctx, company: Doc<"companies">, env: Env): Promise<ReadinessItem> {
@@ -199,7 +207,7 @@ export async function readinessReport(ctx: Ctx, company: Doc<"companies">, env: 
     await metaPublishingItem(ctx, company),
     await googleItem(ctx, company, "business_profile", env),
     await googleItem(ctx, company, "ads", env),
-    metaAdsItem(),
+    await metaAdsItem(ctx, company),
     await mcpItem(ctx, company, env),
   ];
 }
@@ -231,6 +239,15 @@ export function applications(): Application[] {
       demoSteps: ["Connect a Facebook Page from Marketing → Content.", "Approve a post; publish it; show the post on the Page and its link in Selestial."],
       evidence: ["Screen recording of the publish flow", "Privacy policy URL", "Data deletion callback or instructions"],
       pendingDecision: "Meta's app review decides on pages_manage_posts and instagram_content_publish.",
+    },
+    {
+      vendor: "Meta (app review: ad results and form leads)",
+      requested: [...META_SCOPES, ...GRANT_SCOPES.leads],
+      useCase: "A cleaning company connects its own ad account to see what each campaign cost beside its bookings and payments, and its own Page so the people who fill in its Instant Forms reach its sales inbox. Reading only, apart from turning the Page's lead notices on and off.",
+      callbackPath: "/oauth/meta/callback",
+      demoSteps: ["Connect an ad account from Marketing → Results → Ad accounts; follow a campaign.", "Connect a Page; match a form's questions.", "Submit the form; open the lead in Sales.", "Disconnect the Page."],
+      evidence: ["docs/marketing/meta-ads-operator-setup.md, The review package", "Privacy policy that names Meta leads", "Data deletion callback"],
+      pendingDecision: "Meta's app review decides on ads_read, leads_retrieval and the Page permissions they need.",
     },
     {
       vendor: "Apollo (partner access)",

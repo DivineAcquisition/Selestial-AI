@@ -120,8 +120,8 @@ anything builds a Meta campaign or budget.
 - **Meta:**
   - App Review for `ads_read` with Advanced Access, so it can read other businesses' ad accounts;
   - Business Verification of Selestial's Meta business.
-  Until both are granted, connecting fails, and the CSV or hand entry path is used. Lead retrieval
-  (`leads_retrieval`) isn't requested; leads come in by CSV.
+  Until both are granted, connecting fails, and the CSV or hand entry path is used. Receiving leads straight from Meta came
+  later and has its own permissions and switch: `04-meta-ads.md` and `meta-ads-operator-setup.md`.
 - **Google Ads:**
   - the developer token needs **Basic or Standard access** for real accounts. Keyword Planner refuses test-access
     tokens, and the screen says so.
@@ -195,7 +195,7 @@ It reads no company's records and no ad account.
 - **Ad Library entries are what a person saw.** They show how long an ad has run, not whether it works.
 - **The website check visits only public `https` addresses by name.** A domain name that resolves to a private
   address isn't detected here; it relies on Convex's own network rules.
-- **Meta leads come in by CSV.** No permission to text or email is assumed, so Sales handles each lead under its own
+- **Meta leads come in by CSV** (or straight from Meta, once `meta-ads-operator-setup.md` is done). No permission to text or email is assumed, so Sales handles each lead under its own
   consent rules.
 - **Matching is exact by tracking code.** A booking without the code isn't credited, by design, so some real results
   show up only under "where customers come from".

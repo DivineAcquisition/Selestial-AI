@@ -268,6 +268,8 @@ export const bookingTables = {
     taskId: v.optional(v.id("tasks")),
     /** Where the visitor came from. Never a name, email or phone. */
     attribution: v.object({ source: v.string(), medium: v.string(), campaign: v.string(), referrer: v.string(), landing: v.string() }),
+    /** The campaign words on a link they came back through before finishing, when they differ. The first visit is never overwritten. */
+    lastAttribution: v.optional(v.object({ source: v.string(), medium: v.string(), campaign: v.string(), at: v.number() })),
     /** A newer published version the session was asked to move to. */
     versionNotice: v.optional(v.string()),
     requestedAt: v.optional(v.number()),

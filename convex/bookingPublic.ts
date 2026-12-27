@@ -10,7 +10,7 @@ import { v } from "convex/values";
 import { publicQuery, serverMutation } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
-import { noteTouch } from "./lib/marketing/records";
+import { noteReturn, noteTouch } from "./lib/marketing/records";
 import { upgradeDefinition } from "./lib/booking/definition";
 import { funnel } from "./lib/booking/funnel";
 import { inArea, load, recalc, agreementFor } from "./lib/booking/session";
@@ -83,6 +83,8 @@ const attributionValidator = v.object({
   /** utm_content, and which ad click id the address carried (never its value). Used to match a Marketing campaign. */
   content: v.optional(v.string()),
   clickKind: v.optional(v.union(v.literal("gclid"), v.literal("gbraid"), v.literal("wbraid"), v.literal("fbclid"))),
+  /** utm_id: the ad platform's own campaign number. Used only to find one of the company's campaigns, and never stored. */
+  platformId: v.optional(v.string()),
 });
 
 /** Keeps campaign words and a referring site's host only. Anything that looks like a person is dropped. */
@@ -99,6 +101,30 @@ function cleanAttribution(input: typeof attributionValidator.type): { source: st
   }
   return { source: tidy(input.source, 60), medium: tidy(input.medium, 40), campaign: tidy(input.campaign, 80), referrer, landing: tidy(input.landing.split("?")[0].split("#")[0], 120) };
 }
+
+/** The campaign word as it arrived. A long number is dropped from what is stored, but may be the platform's own campaign number. */
+const campaignWord = (input: typeof attributionValidator.type) => (/^\d{10,25}$/.test(input.campaign.trim()) ? input.campaign.trim() : cleanAttribution(input).campaign);
+
+/**
+ * Someone with a booking already open came back through a link that names a campaign. The booking keeps where it first came
+ * from; this is kept beside it. A booking that is finished, or a link with nothing in it, changes nothing.
+ */
+export const returned = serverMutation({
+  args: { token: v.string(), attribution: attributionValidator, visitorKey: v.string() },
+  handler: async (ctx, args) => {
+    const found = await sessionForToken(ctx, args.token);
+    if (!found || !found.open || found.session.status !== "active") return null;
+    if (!(await allow(ctx, `booking-return:${found.session._id}`, 10, 60 * 60_000))) return null;
+    const session = found.session;
+    const { source, medium, campaign } = cleanAttribution(args.attribution);
+    const first = session.attribution;
+    if ((!source && !campaign && !args.attribution.platformId) || (source === first.source && medium === first.medium && campaign === first.campaign)) return null;
+    const now = Date.now();
+    await ctx.db.patch(session._id, { lastAttribution: { source, medium, campaign, at: now }, updatedAt: now });
+    await noteReturn(ctx, { companyId: session.companyId, campaignWord: campaignWord(args.attribution), ...(args.attribution.platformId ? { platformId: args.attribution.platformId } : {}), recordId: session._id, at: now });
+    return null;
+  },
+});
 
 /**
  * Starts a booking on a published page with the visitor's ZIP code. Answers with the private token,
@@ -148,7 +174,7 @@ export const start = serverMutation({
     void settings;
     // A Marketing campaign's tracking code in utm_campaign: an exact match, one touch per session.
     const content = (args.attribution.content ?? "").replace(/[^\w .:/-]/g, "").trim().slice(0, 80);
-    await noteTouch(ctx, { companyId: company._id, campaignWord: attribution.campaign || def.attribution.campaign, kind: "booking_session", recordId: sessionId, ...(args.attribution.clickKind ? { clickKind: args.attribution.clickKind } : {}), ...(content && !/@|\d{7,}/.test(content) ? { content } : {}), at: now });
+    await noteTouch(ctx, { companyId: company._id, campaignWord: campaignWord(args.attribution) || def.attribution.campaign, ...(args.attribution.platformId ? { platformId: args.attribution.platformId } : {}), kind: "booking_session", recordId: sessionId, ...(args.attribution.clickKind ? { clickKind: args.attribution.clickKind } : {}), ...(content && !/@|\d{7,}/.test(content) ? { content } : {}), at: now });
     const session = (await ctx.db.get(sessionId))!;
     await funnel(ctx, session, "booking_started");
     await recordEvent(ctx, { companyId: company._id, type: "booking.started", actor: { kind: "system" }, subject: { table: "bookingSessions", id: sessionId }, data: { version: version.version } });
