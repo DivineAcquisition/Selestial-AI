@@ -1,6 +1,6 @@
 "use client";
 
-import { useAuth, useSignUp } from "@clerk/nextjs";
+import { useAuth, useSignUp, useUser } from "@clerk/nextjs";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -13,28 +13,30 @@ import { AuthAction, AuthLink, AuthShell } from "@/components/auth/shell";
 import { problemOf, type AuthProblem } from "@/lib/auth/errors";
 import { birthDateProblem, todayIso } from "@/lib/auth/birth";
 import { meets, requirements, splitName, type PasswordPolicy } from "@/lib/auth/password";
+import { asksPhone, onlyPhoneLeft } from "@/lib/auth/phone";
 import { AUTH, inviteTokenIn, withNext } from "@/lib/auth/routes";
 import { keepFirstRequest } from "@/lib/app/first-request";
 
-/** What this form collects. If the sign-in service asks for anything else, the screen says setup is unfinished. */
-const COLLECTED = new Set(["email_address", "password", "first_name", "last_name", "legal_accepted"]);
+/** What sign-up collects; the phone number is asked after the email is confirmed (phone.tsx). If the sign-in service asks for anything else, the screen says setup is unfinished. */
+const COLLECTED = new Set(["email_address", "password", "first_name", "last_name", "legal_accepted", "phone_number"]);
 
 /** A sign-up that continues to Selestial Partners (/partners/join sends people here with next=/partners/...): no company is set up. */
 function forPartners(next: string | null | undefined): boolean {
   return typeof next === "string" && (next === "/partners" || next.startsWith("/partners/") || next.startsWith("/partners?"));
 }
 
-/** What a new account is made of, one to a screen: an email, a password, and who they are. The code from the email is the fourth stop. */
+/** What a new account is made of, one to a screen: an email, a password, and who they are. The code from the email is the fourth stop, and the phone the fifth when the sign-in service asks for one. */
 const PARTS = ["email", "password", "you"] as const;
 type Part = (typeof PARTS)[number];
-const STOPS = 4;
+const stopsWith = (phone: boolean) => (phone ? 5 : 4);
 const partInUrl = (): Part => PARTS.find((part) => `#${part}` === window.location.hash) ?? "email";
 
 /**
  * Creating an account: three short questions, then the account is made with all of them at once, so nothing exists until
  * the last button is pressed. Google answers the first two; the date of birth and the agreement are always the person's own.
  */
-export function SignupScreen({ policy, google = false }: { policy: PasswordPolicy | null; google?: boolean }) {
+export function SignupScreen({ policy, google = false, phone = false }: { policy: PasswordPolicy | null; google?: boolean; /** A confirmed phone number is asked for at the end. */ phone?: boolean }) {
+  const stops = stopsWith(phone);
   const router = useRouter();
   const next = useNext();
   const { signUp } = useSignUp();
@@ -129,7 +131,7 @@ export function SignupScreen({ policy, google = false }: { policy: PasswordPolic
         eyebrow="Create account"
         title={invited ? "Create your account to join." : partner ? "Become a Selestial Partner." : "Let’s get you a team."}
         lead={invited ? "Use the email your invitation was sent to." : partner ? "Start with your email. You’ll apply next." : "First, your email."}
-        art={<YourLine stops={STOPS} at={0} stopped={problem !== null} />}
+        art={<YourLine stops={stops} at={0} stopped={problem !== null} />}
         screen="email"
         below={
           <>
@@ -182,7 +184,7 @@ export function SignupScreen({ policy, google = false }: { policy: PasswordPolic
         eyebrow="Create account"
         title="Pick a password."
         lead={<>For <span className="inline-block max-w-full font-semibold break-words text-[#211a35]">{email.trim()}</span></>}
-        art={<YourLine stops={STOPS} at={1} stopped={problem !== null} />}
+        art={<YourLine stops={stops} at={1} stopped={problem !== null} />}
         screen="password"
         below={<AuthAction onClick={() => window.history.back()}>Back</AuthAction>}
       >
@@ -224,7 +226,7 @@ export function SignupScreen({ policy, google = false }: { policy: PasswordPolic
       eyebrow="Create account"
       title={withGoogle ? "Before you go to Google." : "And who are you?"}
       lead={withGoogle ? "Two things Google can’t answer for you." : undefined}
-      art={<YourLine stops={withGoogle ? 2 : STOPS} at={withGoogle ? 0 : 2} running={busy} stopped={problem !== null} />}
+      art={<YourLine stops={withGoogle ? (phone ? 3 : 2) : stops} at={withGoogle ? 0 : 2} running={busy} stopped={problem !== null} />}
       status={busy ? "Creating your account" : ""}
       screen="you"
       below={<AuthAction onClick={() => window.history.back()}>Back</AuthAction>}
@@ -283,6 +285,12 @@ export function CheckEmailScreen() {
   const cooldown = useCooldown("selestial.signup.code", 30);
   const address = signUp?.emailAddress ?? null;
   const pending = Boolean(signUp?.id) && signUp?.status === "missing_requirements" && address !== null;
+  const stops = stopsWith(asksPhone(signUp));
+  // The email is confirmed already (a reload, the Back button): the phone is what is left.
+  const phoneNext = pending && !busy && onlyPhoneLeft(signUp);
+  useEffect(() => {
+    if (phoneNext) router.replace(withNext(AUTH.phone, next));
+  }, [phoneNext, next, router]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -294,6 +302,10 @@ export function CheckEmailScreen() {
     if (error) {
       setProblem(problemOf(error));
       setBusy(false);
+      return;
+    }
+    if (signUp.status !== "complete" && onlyPhoneLeft(signUp)) {
+      router.replace(withNext(AUTH.phone, next));
       return;
     }
     if (signUp.status !== "complete") {
@@ -321,7 +333,7 @@ export function CheckEmailScreen() {
 
   if (isLoaded && isSignedIn && !entering) {
     return (
-      <AuthShell eyebrow="Confirm your email" title="You are already signed in" art={<YourLine stops={STOPS} at={STOPS} />}>
+      <AuthShell eyebrow="Confirm your email" title="You are already signed in" art={<YourLine stops={stops} at={stops} />}>
         <QuietButton onClick={() => router.replace(withNext(AUTH.callback, next))}>Continue</QuietButton>
       </AuthShell>
     );
@@ -333,7 +345,7 @@ export function CheckEmailScreen() {
         eyebrow="Confirm your email"
         title="There is nothing to confirm here"
         lead="A code can only be entered in the browser where the account was started. If you opened this page somewhere else, or the sign-up was left too long, start again. If you already confirmed your email, sign in."
-        art={<YourLine stops={STOPS} at={3} stopped />}
+        art={<YourLine stops={stops} at={3} stopped />}
       >
         <div className="grid gap-3">
           <QuietButton onClick={() => router.push(withNext(AUTH.signup, next))}>Start again</QuietButton>
@@ -363,7 +375,7 @@ export function CheckEmailScreen() {
           "Loading your sign-up."
         )
       }
-      art={<YourLine stops={STOPS} at={entering ? STOPS : 3} running={busy} stopped={problem !== null} />}
+      art={<YourLine stops={stops} at={entering ? stops : 3} running={busy} stopped={problem !== null} />}
       status={entering ? "Signing you in" : busy ? "Checking the code" : ""}
       below={
         <>
@@ -399,13 +411,17 @@ export function VerifyScreen() {
   const next = useNext();
   const params = useSearchParams();
   const { isLoaded, isSignedIn } = useAuth();
+  const { user } = useUser();
+  const phoned = user?.primaryPhoneNumber?.verification?.status === "verified";
+  const stops = stopsWith(phoned);
+  const confirmed = phoned ? "Your email and phone are confirmed." : "Your email is confirmed.";
   const invited = inviteTokenIn(next) !== null;
   const partner = !invited && forPartners(next);
   const linked = LINK_RESULT[params.get("__clerk_status") ?? ""] ?? null;
 
   if (!isLoaded) {
     return (
-      <AuthShell eyebrow="Confirm your email" title="One moment" art={<YourLine stops={STOPS} at={STOPS} />}>
+      <AuthShell eyebrow="Confirm your email" title="One moment" art={<YourLine stops={stops} at={stops} />}>
         <p className="text-sm text-muted-foreground" role="status">
           Confirming your session.
         </p>
@@ -423,7 +439,7 @@ export function VerifyScreen() {
   }
   if (isSignedIn) {
     return (
-      <AuthShell eyebrow="Confirm your email" title="You’re in." lead={invited ? "Your email is confirmed. Go back to your invitation to join the company." : partner ? "Your email is confirmed. Next, apply to Selestial Partners." : "Your email is confirmed. Next, your company."} art={<YourLine stops={STOPS} at={STOPS} />}>
+      <AuthShell eyebrow="Confirm your email" title="You’re in." lead={`${confirmed} ${invited ? "Go back to your invitation to join the company." : partner ? "Next, apply to Selestial Partners." : "Next, your company."}`} art={<YourLine stops={stops} at={stops} />}>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -442,7 +458,7 @@ export function VerifyScreen() {
       eyebrow="Confirm your email"
       title={linked?.ok ? linked.title : "There is nothing to confirm here"}
       lead={linked?.ok ? "Sign in to continue." : "If you were creating an account, go back to the code screen in the browser where you started. If your email is already confirmed, sign in."}
-      art={linked?.ok ? <YourLine stops={STOPS} at={STOPS} /> : <LooseEnd />}
+      art={linked?.ok ? <YourLine stops={stops} at={stops} /> : <LooseEnd />}
     >
       <div className="grid gap-3">
         <QuietButton onClick={() => router.push(withNext(AUTH.login, next))}>Sign in</QuietButton>
