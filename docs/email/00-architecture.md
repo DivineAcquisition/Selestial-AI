@@ -117,7 +117,7 @@ Rules that apply to all three:
 
 | Identity | From | Reply-To | Used for | Domain status |
 |---|---|---|---|---|
-| Selestial | `Selestial <notify@updates.selestial.io>` | `PLATFORM_REPLY_TO` (a monitored Selestial inbox), or `support@selestial.io` | Every platform notification: welcome, security, approvals, escalations, digest, billing, inbox problems, member invitations | Verified |
+| Selestial | `Selestial <notify@notify.selestial.io>` | `PLATFORM_REPLY_TO` (a monitored Selestial inbox), or `support@selestial.io` | Every platform notification: welcome, security, approvals, escalations, digest, billing, inbox problems, member invitations | Verified |
 | Company, via Selestial | `"{Company} via Selestial" <COMPANY_EMAIL_FROM>` (one configured address on `mail.selestial.io`) | Company's reply address, or a signed `r-…@reply.selestial.io` when the reply should come back into Selestial | Bookings, proposals, quotes, invoices, portal invites, statements, applicant mail when no Gmail is connected | Verified |
 | Replies into Selestial | `r-{128-bit key}@reply.selestial.io` (receiving only) | — | Sales today; client and finance threads next | Verified; receiving MX present |
 | Selestial marketing | `Selestial <news@updates.selestial.io>` | — | Product news, opt-in only, never mixed with notices | Verified (not used yet) |
@@ -142,11 +142,6 @@ Each sending subdomain `<sub>` has these records, all present and verified:
 - `resend._domainkey.<sub>`: TXT, the domain's own DKIM key (as shown in Resend).
 - `send.<sub>`: CNAME `send.forge.rmta.net`.
 - `rsend.<sub>`: CNAME `rsend.forge.rmta.net`.
-
-`grow.selestial.io` (added December 26, 2026) is for campaigns only: the 14-day sequence, never sign-in codes, notices or company
-email. Its records differ: `send.grow` has MX 10 `feedback-smtp.us-east-1.amazonses.com` and an SPF TXT for `amazonses.com`, and
-`rsend.grow` is a CNAME to `send.forge.rmta.net`. GoDaddy's one-click setup writes the SPF through an include of its own
-(`dc-…._spfm.send.grow`), which resolves to the same thing. It has no DMARC record of its own and inherits the root's.
 
 On top of those, `reply.selestial.io` has MX 10 `receive.forge.rmta.net` (present).
 

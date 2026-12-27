@@ -1,7 +1,7 @@
 /**
- * Setup guides 3 to 8: short narrated walkthroughs of Selestial's own screens for a new owner, each beside the
+ * Setup guides 3 to 6: short narrated walkthroughs of Selestial's own screens for a new owner, each beside the
  * task it teaches and in the getting-started collections (Home and Help & tutorials). Guides 1 and 2, Set up
- * your company and Build a service, are in catalog.ts with their own media. They all share the
+ * your company and Build a service, are in catalog.ts with their own media. All six share the
  * catalog's types, publication state, player and analytics with the migration tutorials.
  *
  * Each guide is recorded from the real application in the local demo environment, with the fictional company
@@ -10,7 +10,7 @@
  * A guide is offered only once staff publish it, and watching one never completes the task it teaches: the
  * getting-started lists read that from the company's records (convex/tutorials.ts, setupStatus).
  *
- * Guides 3 to 8 ship published with the lessons made in videos/lessons.
+ * Guides 3 and 4 ship published with the lessons made in videos/lessons. Guides 5 and 6 are still drafts.
  *
  * Only `import type` from catalog.ts here: catalog.ts imports this file.
  */
@@ -166,79 +166,5 @@ export const SETUP_TUTORIALS: Tutorial[] = [
     action: { kind: "open", label: "Open Agent permissions", href: "/app/settings/agents" },
     transcript: "Can Selestial help me, without sending something I haven't reviewed? Yes. You decide that, one action at a time. Let's follow a single decision, from start to finish.\n\nWhen something is waiting for you, Home says so. Open Approvals, and there it is. Recruiter wants to remind Maya about onboarding. Read Approving authorizes. That's everything you'd be agreeing to. One text, to one person. Underneath is Recruiter's reasoning. And if you wait, nothing is sent.\n\nIs that right? Open Cleaners, then Maya, then Onboarding and Documents. Supplies, pay and training still say To do. So the reasoning holds up.\n\nSo why did Recruiter ask, instead of just texting? Open Settings, then Agent permissions, and Manage Recruiter. Choose Customize permissions, and you'll see every action it can take. This is ours. Remind new cleaners about unfinished steps. It says Ask me first. Open it, and there are four levels.\n\nOff means the agent never does it. Ask me first. It prepares the work, and you decide. Act and notify me. It goes ahead, and tells you each time. Act automatically. It goes ahead, and you can look it up in Activity.\n\nNot everything starts on Ask me first. Look at Care. Acknowledging a client's request is set to Act automatically. That's why Care wrote to Marcus without asking. Want to see those first? Choose Ask me first. Asking you more often applies right away. Going the other way is slower on purpose. It shows what would change, and you have to confirm.\n\nBack to Maya's reminder. Skip turns it down, and asks you why, so the agent knows what to avoid. I want this one to go. So I press, and hold. That's how you approve. A stray click won't do it.\n\nNow read what happened. Approved, but it was not carried out. Texting isn't set up yet. So Maya hasn't been sent anything. Approved means you allowed it. It doesn't mean it was sent. Maya's record says the same thing. Could not be sent, and why.\n\nAnd if you want an agent to stop altogether, open it in Agent permissions, and choose Pause. Paused, Recruiter starts nothing new. Its settings stay as they are, and Resume brings it back.\n\nSo when you're wondering where some work is, check three places. Waiting for you? It's in Approvals. Missing a connection? Look for Setup required, or not carried out. The reason is right beside it. Already done? It's in Recent activity, on Home.\n\nYour turn. Open Agent permissions, choose one agent, and put one action on Ask me first. Then find your next decision, on Home or in Approvals. Next, we'll test your booking form, the way a customer would.",
     media: siteMedia("setup-agents", 1, 170),
-  },
-  {
-    id: "setup-booking-form",
-    platform: "selestial",
-    task: "setup_booking_form",
-    order: 7,
-    title: "Test your booking form like a customer",
-    short: "test your booking form",
-    purpose: "Go through your booking form as a customer, fix what's unclear, and know what your office gets when a request comes in.",
-    prerequisites: ["A published service with a price."],
-    role: "The Owner or a Manager. Only the Owner publishes the form or changes the booking rules.",
-    plan: "Publishing a booking form needs an active Operate or Expand plan.",
-    steps: [
-      "Open Sales › Booking Forms, then your form. Under Booking behavior, choose whether a customer books instantly, asks for an estimate or asks for a walkthrough.",
-      "Open Publish checklist and settle each thing to fix. A service that isn't published can be removed from the form under Services. Your booking address is in Booking rules.",
-      "Choose Test booking and go through every page as a customer. Nothing is charged or sent.",
-      "Check what each page says about the price and the time, and whether it asks anything twice. Read the last page: it should say plainly whether the clean is booked.",
-      "Fix the words in the form. What a customer reads after sending is under Request received.",
-      "Test again, then the Owner chooses Publish, then Publish now. Your booking link and a button for your website are under Share & embed.",
-      "A real request shows on Home, under Open tasks, and makes a client record. A test shows only under Recent bookings, when Test bookings is ticked.",
-    ],
-    format: "A booking form that's live, and says plainly what happens after a customer sends it.",
-    limitations: [
-      "The company in the video, Juniper Cleaning Co., is fictional, and so is the customer.",
-      "A request isn't a booked clean. Nothing is on your calendar until somebody books it.",
-      "Edits after publishing stay private until the Owner publishes again.",
-    ],
-    sources: IN_PRODUCT("Booking Forms", "/app/agents/sales/booking-forms"),
-    docsCheckedOn: "2026-12-27",
-    interfaceVerifiedOn: "2026-12-27",
-    contentVersion: 1,
-    defaultState: "published",
-    placements: ["sales.booking_forms", "home.getting_started", "help"],
-    action: { kind: "open", label: "Open Booking Forms", href: "/app/agents/sales/booking-forms" },
-    transcript: "What happens when somebody clicks the booking link on my website? The best way to find out is to be that customer. So let's test the form, before anyone else sees it.\n\nOpen Sales, then Booking Forms. Setup already made this one for you. It's a draft, so customers can't see it yet. Read this line. It sends a request. That means a customer asks for a clean here. They don't reserve one. Open it, and that choice is under Booking behavior. Book instantly, ask for an estimate, or ask for a walkthrough. We'll keep the estimate.\n\nUp here, Publish says three things to fix. Open Publish checklist, and each one is spelled out. We need a booking address. And two services on this form were never published. Today we only offer the Standard clean. So open Services, and take the other two off this form. They stay in your list of services. Next, Booking rules. The booking address is your company's part of the link. Type it, and save. Back to the checklist. Ready to publish. The notes don't stop you, but read them. With no ZIP codes set, this form says yes to every one.\n\nNow choose Test booking. This is your real form. But nothing is charged, and nothing is sent. I'm Dana. I enter my ZIP code. Then my name, and how to reach me. How big is the home? Three bedrooms, two bathrooms.\n\nHere's the first surprise. It says, prices below are for this property. But there isn't one. Only, the team replies with a price. I'll fix those words later. Choose the clean, and see what it asks. How often. Any extras. How the crew gets in. Then a day and a time. Thursday, January 7th, 9 AM. And read this. Preferred time. The team confirms it. So nothing is held yet.\n\nNext, the address. And it asks about pets. I answered that one already. Customers notice when you ask twice. Now the last page before sending. An estimate, $243.75. That's the $195 from lesson 2, plus the first-clean reset, because Dana's new. And underneath, Send your request. Nothing is charged.\n\nSend it. This last page matters most. At the top, Request received. Good. But then it says, ask for a clean every two weeks. I just did ask. And nothing tells me whether my clean is booked.\n\nSo go back to the form, and open Request received. Say it plainly. Thanks. We have your request. And underneath. Your clean isn't booked yet. We'll reply with your price, and confirm a time. Then the other two. Under Questions, remove the one about pets. And on the Service step, say when they'll see a price.\n\nTest again, until nothing surprises you. Then the Owner chooses Publish, and Publish now. Version 1 is live. Your booking link is under Share and embed. Copy it, or use the button for your website. If you edit the form later, customers keep seeing this version until you publish again.\n\nYour test didn't create a client, or a task. It's only listed here, under Test bookings. So I sent one more, through the live link, as Dana. That one reached the office. On Home, under Open tasks. Booking request, Dana Whitfield. Open it. There's Dana's address, the time that would suit, and the estimate Dana saw. And the next step. Contact the customer. Nothing is on your calendar yet.\n\nSo here's what each side sees. The customer sees that you have their request, and that the time isn't confirmed. Your office sees a task on Home, and a new client record. Not a booked clean.\n\nYour turn. Send yourself a test booking, from the first page to the last. Then say what the customer will see next, and what your office will see. Next, we'll turn Dana's request into a booked clean.",
-    media: siteMedia("setup-booking-form", 1, 235.5),
-  },
-  {
-    id: "setup-first-booking",
-    platform: "selestial",
-    task: "setup_first_booking",
-    order: 8,
-    title: "Turn a quote request into a booked clean",
-    short: "book a clean from a request",
-    purpose: "Take one request from the first message to your calendar, at the price the customer saw, exactly once.",
-    prerequisites: ["A published service with a price.", "A cleaner who's ready for work, if you want Selestial to hold a time."],
-    role: "Anyone in your office, a Manager or the Owner.",
-    plan: "Booking a clean needs an active Operate or Expand plan.",
-    steps: [
-      "On Home, under Open tasks, open the booking request and read Next action.",
-      "Look for the customer in Clients before you add anyone. A request from your booking form has already made their record.",
-      "Open Sales › Internal Booking, then New booking. Search for the customer and choose their address, home details and service.",
-      "Compare the Live quote with the price the customer saw. For a new customer, choose First-clean price.",
-      "Choose the date, the arrival time and how they'll pay.",
-      "Choose Save quote. It keeps the price for 14 days. It books nothing, holds no time and sends nothing, so contact the customer yourself.",
-      "When they say yes, open Quotes & Proposals, choose Continue to booking, then Confirm booking.",
-      "Find the clean on your Calendar, once, and open it. Needs coverage means no cleaner has agreed to it yet.",
-      "Close the original request on Home: Close as done, The customer confirmed, Close the task.",
-    ],
-    format: "One clean on your calendar, for the right customer, address, date and price.",
-    limitations: [
-      "The company in the video, Juniper Cleaning Co., is fictional, and so is the customer. No message was sent.",
-      "After you confirm, the booking page may say no crew is free at that time. It's counting the booking you just made.",
-      "Booking a clean doesn't close the request it came from.",
-    ],
-    sources: IN_PRODUCT("Internal Booking", "/app/agents/sales/internal-booking"),
-    docsCheckedOn: "2026-12-27",
-    interfaceVerifiedOn: "2026-12-27",
-    contentVersion: 1,
-    defaultState: "published",
-    placements: ["sales.internal_booking", "home.getting_started", "help"],
-    action: { kind: "open", label: "Open Internal Booking", href: "/app/agents/sales/internal-booking" },
-    transcript: "Someone asked for a price. How do I get them onto the schedule? It takes a price, a yes, a booking, and a cleaner. Those are four different things. Let's take one customer through them.\n\nThis is Home. Under Open tasks, there's a booking request. Dana sent it through your booking form. Open it, and read Next action. Dana would like Thursday, January 7th, at 9 AM, and saw an estimate of $243.75. Then the part that's yours. Contact the customer. One thing isn't on this note. How big the home is. You'll need that for the price, so ask.\n\nBefore you add anyone, look in Clients. Search for the name. Dana's already here. The form made this record, with the address. So don't add Dana again. And look. Nothing booked.\n\nNow open Sales, then Internal Booking. This is where your office books for a customer. Choose New booking. Search for Dana, and choose the address. Then the home. I asked, and it's three bedrooms, two bathrooms. Next, the Standard clean.\n\nStop here, and read the quote. $195. But your form told Dana $243.75. Scroll to Price, and you'll see why. Regular price is for customers you already clean for. Dana's new. So choose First-clean price. And now, the two agree. This question is required, too. How will the crew get in. Dana will be home.\n\nNow the time Dana asked for. January 7th, 9 AM. Selestial checks your cleaners as you go. One's free, and this visit needs one. Then how they'll pay. We'll invoice Dana after the clean.\n\nUnder Review, start with Save quote. It keeps this price for 14 days. But read what it says. Nothing is booked, and no time is held. And nothing was sent to Dana. So call or write, with the price and the time.\n\nThis is where bookings go wrong. So keep four things apart. A saved quote. You have a price. A yes. The customer agreed to it. A confirmed booking. It's on your calendar. And coverage. A cleaner said they'll go.\n\nSay Dana calls back, and says yes. Open Quotes and Proposals. There's the quote, and it says Held. That's the price, not the time. Choose Continue to booking. Under Book and confirm now, choose Confirm booking. Booking confirmed, and handed to Dispatch. You may also see a note that no crew is free at that time. That's this booking, filling the spot. Don't book it again.\n\nNow prove it. Open Calendar, and go to that week. There's Dana. Thursday, 9 AM. Once. Open it. The right customer, the right address. Further down, the price. $243.75. And at the top, Needs coverage. Nobody has agreed to do this clean yet.\n\nOne loose end. The original request is still open on Home, because booking the clean doesn't close it. Choose Close as done. The customer confirmed. Then Close the task.\n\nYour turn. Take one real request, check the client first, and match the price they saw. After you book it, find it on your calendar. Is it there once? And does it still need a cleaner? Next, we'll find Dana a cleaner, and move the clean to the afternoon.",
-    media: siteMedia("setup-first-booking", 1, 204.6),
   },
 ];

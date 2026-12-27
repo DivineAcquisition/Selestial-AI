@@ -30,6 +30,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { STEP_LABELS, type Definition, type StepId } from "../../../../convex/lib/booking/definition";
 import { signBookingAgreement } from "../../../app/b/actions";
 import { Inspector, type BuilderData } from "./inspector";
+import { StepPhone } from "./step-phone";
 import { Checkbox, RadioButtonGroup, SegmentedControl } from "@/components/ui/selection";
 import { SaveIndicator } from "@/components/app/save-indicator";
 import { openInNewTab } from "@/lib/app/new-tab";
@@ -56,7 +57,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const [selected, setSelected] = useState<string>("copy:location");
   const [showStep, setShowStep] = useState<{ step: StepId; n: number } | null>(null);
-  const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
+  const [device, setDevice] = useState<"desktop" | "mobile">("mobile");
   const [pane, setPane] = useState<"edit" | "preview">("edit");
   const [modal, setModal] = useState<null | "publish" | "history">(null);
   const canEdit = role === "owner" || role === "manager";
@@ -202,8 +203,11 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
   };
   const company = liveView?.company ?? { name: data.settings.profile.displayName, phone: data.settings.profile.phone ?? null, email: data.settings.profile.email ?? null, website: data.settings.profile.website ?? null, logoUrl: data.settings.profile.logoUrl ?? null, brandColor: data.settings.profile.brandColor, accentColor: data.settings.profile.accentColor, timezone: data.inherited.timezone };
 
+  const phoneColor = draft.theme.useCompanyBrand ? data.settings.profile.brandColor : draft.theme.brandColor;
+  const offeredNames = draft.services.offered.filter((offered) => !offered.hidden).flatMap((offered) => offered.displayName.trim() || (data.services.find((service) => service.key === offered.serviceKey)?.name ?? []));
+
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-4">
       {/* Top bar */}
       <header data-builder-toolbar className="glass-bar flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3 py-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
@@ -252,7 +256,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
           </button>
           {role === "owner" ? (
             <button type="button" onClick={() => setModal("publish")} disabled={save.kind === "saving"} className={buttonVariants({ variant: "primary", size: "sm" })}>
-              <Rocket aria-hidden /> Publish{blockers.length ? ` (${blockers.length} to fix)` : ""}
+              <Rocket aria-hidden /> Make it live{blockers.length ? ` (${blockers.length} to fix)` : ""}
             </button>
           ) : null}
         </div>
@@ -287,14 +291,30 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
         onChange={(next) => setPane(next as typeof pane)}
       />
 
-      <div className="grid gap-3 @5xl/main:grid-cols-[240px_minmax(0,1fr)_340px] @7xl/main:grid-cols-[260px_minmax(0,1fr)_360px]">
-        {/* Left rail */}
-        <nav aria-label="Steps and settings" className={cn("space-y-4 rounded-2xl border border-border bg-card p-3 @5xl/main:max-h-[calc(100dvh-170px)] @5xl/main:overflow-y-auto", pane === "preview" && "@max-5xl/main:hidden")}>
-          <RailGroup title="Steps">
-            {draft.steps.map((step) => (
-              <RailItem key={step.id} active={selected === `copy:${step.id}`} onClick={() => select(`copy:${step.id}`)} icon={<span className="grid size-5 place-items-center rounded-full border border-border text-2xs tabular-nums">{draft.steps.indexOf(step) + 1}</span>} label={STEP_LABELS[step.id]} hint={step.sections.filter((s) => !s.hidden).length ? `${step.sections.filter((s) => !s.hidden).length} block${step.sections.filter((s) => !s.hidden).length === 1 ? "" : "s"}` : undefined} />
-            ))}
-          </RailGroup>
+      {/* The steps, each as its own small phone with the words it has now. Pressing one opens its words and shows it. */}
+      <nav aria-label="Steps" className={cn("overflow-x-auto rounded-[1.75rem] border border-border bg-[linear-gradient(180deg,color-mix(in_srgb,var(--color-brand-500)_9%,var(--card)),var(--card))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", pane === "preview" && "@max-5xl/main:hidden")}>
+        <ol className="flex min-w-max justify-between gap-4 px-5 pt-5 pb-3.5 @3xl/main:px-7">
+          {draft.steps.map((step) => {
+            const on = selected === `copy:${step.id}`;
+            const blocks = step.sections.filter((block) => !block.hidden).length;
+            return (
+              <li key={step.id}>
+                <button type="button" aria-current={on ? "true" : undefined} onClick={() => select(`copy:${step.id}`)} className="group grid justify-items-center gap-2.5 rounded-2xl p-1 focus-visible:outline-2 focus-visible:outline-brand-500">
+                  <StepPhone step={step.id} title={step.copy.title} subtitle={step.copy.subtitle} button={step.copy.button} company={company.name} color={phoneColor} choices={step.id === "size" ? draft.sizes.labels.map((size) => size.label) : step.id === "service" ? offeredNames : undefined} width={92} active={on} className="transition-transform group-hover:-translate-y-0.5 motion-reduce:transition-none" />
+                  <span className="text-center">
+                    <span className={cn("block text-sm", on ? "font-semibold text-brand-300" : "font-medium text-strong")}>{STEP_LABELS[step.id]}</span>
+                    <span className="block text-xs text-muted-foreground">{blocks ? `${blocks} block${blocks === 1 ? "" : "s"}` : " "}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
+
+      <div className={cn("grid items-start gap-4", device === "mobile" ? "@5xl/main:grid-cols-[minmax(19rem,24rem)_minmax(0,1fr)_15rem]" : "@5xl/main:grid-cols-[minmax(0,1fr)_15rem]")}>
+        {/* Everything that isn't a step's words */}
+        <nav aria-label="Settings" className={cn("order-3 space-y-4 rounded-[1.5rem] border border-border bg-card p-3", pane === "preview" && "@max-5xl/main:hidden")}>
           <RailGroup title="Design & content">
             <RailItem active={selected === "theme"} onClick={() => select("theme")} icon={<Palette aria-hidden className="size-4" />} label="Brand & look" />
             <RailItem active={selected === "header"} onClick={() => select("header")} icon={<Globe aria-hidden className="size-4" />} label="Header" />
@@ -316,8 +336,8 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
         </nav>
 
         {/* Preview */}
-        <section aria-label="Customer preview" className={cn("min-w-0 rounded-2xl border border-border bg-muted/40 p-2", pane === "edit" && "@max-5xl/main:hidden")}>
-          <div className="mb-2 flex items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
+        <section aria-label="Customer preview" className={cn("order-1 min-w-0 rounded-[1.75rem] border border-border p-3", device === "desktop" && "@5xl/main:col-span-2", pane === "edit" && "@max-5xl/main:hidden")} style={{ background: `linear-gradient(150deg, color-mix(in srgb, ${phoneColor} 9%, var(--card)), color-mix(in srgb, ${phoneColor} 24%, var(--card)))` }}>
+          <div className="mb-2.5 flex items-center justify-between gap-2 px-1.5 text-xs font-medium text-fg-secondary">
             <span className="flex items-center gap-1.5">
               <Eye aria-hidden className="size-3.5" /> Test booking · nothing is charged or sent
             </span>
@@ -325,7 +345,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
               Restart
             </button>
           </div>
-          <div className={cn("mx-auto h-[calc(100vh-215px)] min-h-[560px] overflow-y-auto overflow-x-hidden rounded-xl border border-border bg-white shadow-sm [transform:translateZ(0)]", device === "mobile" ? "max-w-[390px]" : "w-full")}>
+          <div className={cn("mx-auto h-[min(46rem,calc(100dvh-13rem))] min-h-[32rem] overflow-y-auto overflow-x-hidden rounded-xl border border-border bg-white shadow-sm [transform:translateZ(0)]", device === "mobile" ? "max-w-[390px]" : "w-full")}>
             {testError ? (
               <div className="p-6">
                 <Notice tone="warning" title="The preview couldn't start">{testError}</Notice>
@@ -342,7 +362,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
         </section>
 
         {/* Inspector */}
-        <aside aria-label="Controls" className={cn("rounded-2xl border border-border bg-card p-4 @5xl/main:max-h-[calc(100dvh-170px)] @5xl/main:overflow-y-auto", pane === "preview" && "@max-5xl/main:hidden")}>
+        <aside aria-label="Controls" className={cn("order-2 min-w-0 rounded-[1.5rem] border border-border bg-card p-5", pane === "preview" && "@max-5xl/main:hidden")}>
           {/* Only the editing is locked: the checklist, the link to copy and the results stay usable to read. */}
           {selected === "checklist" ? (
             <Checklist items={data.items} />
@@ -603,7 +623,7 @@ function PublishModal({ open, onClose, experienceId, revision, items, dirty, sta
   const router = useRouter();
   const blockers = items.filter((i) => i.severity === "blocker");
   return (
-    <Modal open={open} onClose={onClose} title="Publish this experience" description="Customers see the published version. Bookings already under way keep their words; prices, times and rules are checked again for them.">
+    <Modal open={open} onClose={onClose} title="Make this form live" description="Customers see the published version. Bookings already under way keep their words; prices, times and rules are checked again for them.">
       <div className="space-y-4">
         {done ? <Notice tone="success" title={`Version ${done} is live.`}>New visitors see it now.</Notice> : null}
         {dirty ? <Notice tone="warning" title="Wait for your changes to save">The draft is still saving.</Notice> : null}

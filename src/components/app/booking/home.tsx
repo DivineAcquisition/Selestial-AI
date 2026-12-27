@@ -4,8 +4,9 @@
  * Growth → Sales → Booking Forms: every booking experience, the bookings coming through them, and the
  * shared booking rules. The page is titled Booking Experiences; the tab keeps its name and address.
  */
-import { ArrowSquareOut, Buildings, CalendarCheck, Copy, House, Megaphone, Plus, Repeat, Sliders, Sparkle, Warning } from "@phosphor-icons/react";
+import { Buildings, CalendarCheck, Copy, House, Megaphone, Plus, Repeat, Sparkle, Warning } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -17,15 +18,18 @@ import { Notice } from "@/components/app/services/shared";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { copiedLabel, copyText } from "@/lib/app/clipboard";
+import { openInNewTab } from "@/lib/app/new-tab";
 import { EmptyState } from "@/components/app/agentic";
+import { ActionMenu, type MenuAction } from "@/components/app/clients/menu";
+import { Door, Doors, Headline } from "@/components/app/one-answer";
+import { ClipboardList, Settings2 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import type { Id } from "../../../../convex/_generated/dataModel";
 import { EXPERIENCE_KINDS, KIND_LABELS, type ExperienceKind } from "../../../../convex/lib/booking/definition";
 import { BookingRules } from "./rules";
+import { StepPhone } from "./step-phone";
 import { Checkbox } from "@/components/ui/selection";
-import { PageHeader } from "@/components/app/layout";
 
 const ROOT = "/app/agents/sales/booking-forms";
 const KIND_ICONS: Record<ExperienceKind, React.ReactNode> = {
@@ -46,34 +50,37 @@ export function BookingFormsHome() {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
   const panel = params.get("panel");
+  // Open by itself while a paid booking needs a person, until someone closes it.
+  const [sessions, setSessions] = useState<boolean | null>(null);
   const canDraft = role === "owner" || role === "manager";
 
+  const experiences = overview?.experiences ?? [];
+  const live = experiences.filter((x) => x.status === "published").length;
+  const booked = experiences.reduce((sum, x) => sum + x.confirmed, 0);
+  const requests = experiences.reduce((sum, x) => sum + x.requests, 0);
+  const total = booked + requests;
+  const showSessions = sessions ?? (overview?.needsAttention ?? 0) > 0;
   return (
     <div className="grid gap-5">
-      <PageHeader
-        eyebrow="Sales · Booking Forms"
-        title="Booking Experiences"
-        lead="Pages customers book on, with your services, prices, times, deposits and agreements. Each experience has a public link, a draft you can test, and published versions."
+      <Headline
+        className="mb-0"
+        over="Booking Forms, the last 30 days"
+        title={overview === undefined ? "Your booking forms" : experiences.length === 0 ? "Let customers book themselves." : total === 0 ? (live ? "No one has booked yet." : "No form is live yet.") : booked ? `${booked} booked ${booked === 1 ? "itself" : "themselves"}.` : `${requests} sent a request.`}
         actions={
-          <>
-          <Link href={panel === "rules" ? ROOT : `${ROOT}?panel=rules`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-            <Sliders aria-hidden /> Booking rules
-          </Link>
-          {canDraft ? (
-            <button type="button" onClick={() => setCreating(true)} className={buttonVariants({ variant: "primary", size: "sm" })}>
-              <Plus aria-hidden /> New experience
+          canDraft ? (
+            <button type="button" onClick={() => setCreating(true)} className={buttonVariants({ variant: "primary" })}>
+              <Plus aria-hidden /> New form
             </button>
-          ) : null}
-          </>
+          ) : null
         }
       />
 
       {panel === "rules" ? <BookingRules onClose={() => router.push(ROOT)} /> : null}
 
       {overview === undefined ? (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+        <div className="grid gap-4 @2xl/main:grid-cols-2 @5xl/main:grid-cols-3" aria-busy="true">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-44 animate-pulse rounded-2xl bg-muted motion-reduce:animate-none" />
+            <div key={i} className="h-96 animate-pulse rounded-[1.75rem] bg-muted motion-reduce:animate-none" />
           ))}
         </div>
       ) : (
@@ -94,16 +101,20 @@ export function BookingFormsHome() {
             </Notice>
           ) : null}
           {!overview.plan ? <Notice tone="warning" title="Publishing needs an active plan">Booking pages come with your Selestial plan. Choose a plan in Settings to publish.</Notice> : null}
-          {overview.experiences.length === 0 ? (
-            <EmptyState title="No booking experiences yet" action={canDraft ? <button type="button" onClick={() => setCreating(true)} className={buttonVariants({ variant: "primary", size: "sm" })}><Plus aria-hidden /> Create your first</button> : undefined} detail="Start from a residential booking, a commercial walkthrough request, a short-term rental turnover, recurring enrollment or a campaign page. Each starts from the services you have published." />
+          {experiences.length === 0 ? (
+            <EmptyState title="No booking forms yet" action={canDraft ? <button type="button" onClick={() => setCreating(true)} className={buttonVariants({ variant: "primary", size: "sm" })}><Plus aria-hidden /> Create your first</button> : undefined} detail="Start from a residential booking, a commercial walkthrough request, a short-term rental turnover, recurring enrollment or a campaign page. Each starts from the services you have published." />
           ) : (
-            <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {overview.experiences.map((x) => (
-                <ExperienceCard key={x.id} x={x} canDraft={canDraft} />
+            <ul className="grid gap-4 @2xl/main:grid-cols-2 @5xl/main:grid-cols-3">
+              {experiences.map((x) => (
+                <ExperienceCard key={x.id} x={x} company={overview.companyName} canDraft={canDraft} />
               ))}
             </ul>
           )}
-          <Sessions />
+          <Doors label="More for booking forms" className="@2xl/main:grid-cols-2">
+            <Door icon={ClipboardList} title="Bookings from your forms" detail="Who started one, and where each stands" flag={overview.needsAttention > 0 ? `${overview.needsAttention} need a person` : null} onPress={() => setSessions(!showSessions)} expanded={showSessions} current={showSessions} />
+            <Door icon={Settings2} title="Rules for every form" detail="Your address, times, deposits and agreements" href={panel === "rules" ? ROOT : `${ROOT}?panel=rules`} current={panel === "rules"} />
+          </Doors>
+          {showSessions ? <Sessions /> : null}
         </>
       )}
       <NewExperience open={creating} onClose={() => setCreating(false)} />
@@ -111,66 +122,79 @@ export function BookingFormsHome() {
   );
 }
 
-function ExperienceCard({ x, canDraft }: { x: { id: Id<"bookingExperiences">; name: string; kind: ExperienceKind; kindLabel: string; status: string; url: string | null; publishedVersion: number | null; draftDiffers: boolean; updatedAt: number; draftSavedBy: string; started: number; confirmed: number; requests: number; mode: string; brandColor: string; services: number }; canDraft: boolean }) {
+type Experience = FunctionReturnType<typeof api.bookingExperiences.overview>["experiences"][number];
+
+function ExperienceCard({ x, company, canDraft }: { x: Experience; company: string; canDraft: boolean }) {
   const { companyId } = useCompany();
   const duplicate = useMutation(api.bookingExperiences.duplicate);
   const copying = useRun();
   const router = useRouter();
   const status = STATUS[x.status] ?? STATUS.draft;
   const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
-  return (
-    <li className="group relative flex flex-col rounded-2xl border border-border bg-card p-4 transition-shadow hover:shadow-md">
-      <div className="flex items-start justify-between gap-3">
-        <span className="grid size-10 place-items-center rounded-xl text-white" style={{ background: x.brandColor }}>
-          {KIND_ICONS[x.kind]}
-        </span>
-        <Badge variant={status.variant}>{status.label}</Badge>
-      </div>
-      <Link href={`${ROOT}/${x.id}`} className="mt-3 font-heading text-base font-medium tracking-tight text-strong after:absolute after:inset-0 hover:underline">
-        {x.name}
-      </Link>
-      <p className="text-sm text-muted-foreground">
-        {x.kindLabel} · {x.mode === "instant" ? "books instantly" : "sends a request"} · {x.services} service{x.services === 1 ? "" : "s"}
-      </p>
-      <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
-        {[["Started", x.started], ["Booked", x.confirmed], ["Requests", x.requests]].map(([k, v]) => (
-          <div key={String(k)} className="rounded-lg bg-muted/50 px-2 py-1.5">
-            <dt className="text-2xs text-muted-foreground">{k}</dt>
-            <dd className="text-sm font-medium tabular-nums text-strong">{v}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="mt-1 text-2xs text-muted-foreground">Last 30 days, test bookings left out.</p>
-      <div className="relative z-10 mt-3 flex flex-wrap gap-1.5 border-t border-border pt-3">
-        {x.url ? (
-          <>
-            <a href={x.url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "xs" })}>
-              <ArrowSquareOut aria-hidden /> Open
-            </a>
-            <button type="button" onClick={async () => { setCopied((await copyText(x.url!)) ? "copied" : "failed"); window.setTimeout(() => setCopied("idle"), 2000); }} className={buttonVariants({ variant: "outline", size: "xs" })}>
-              <Copy aria-hidden /> <span aria-live="polite">{copiedLabel(copied, "Copy link")}</span>
-            </button>
-          </>
-        ) : null}
-        {canDraft ? (
-          <button
-            type="button"
-            disabled={copying.busy}
-            aria-busy={copying.busy || undefined}
-            onClick={() =>
-              copying.run(async () => {
+  const finished = x.confirmed + x.requests;
+  const share = x.started ? Math.min(100, Math.round((finished / x.started) * 100)) : 0;
+  const more: MenuAction[] = [
+    ...(x.url ? [{ label: "Open the form", onSelect: () => void openInNewTab(async () => x.url) }] : []),
+    ...(canDraft
+      ? [
+          {
+            label: copying.busy ? "Duplicating…" : "Duplicate",
+            disabled: copying.busy,
+            onSelect: () =>
+              void copying.run(async () => {
                 const id = await duplicate({ companyId, experienceId: x.id });
                 router.push(`${ROOT}/${id}`);
-              })
-            }
-            className={buttonVariants({ variant: "ghost", size: "xs" })}
-          >
-            {copying.busy ? "Duplicating…" : "Duplicate"}
-          </button>
-        ) : null}
-        {x.draftDiffers && x.publishedVersion ? <span className="ml-auto self-center text-2xs text-warning-foreground">Draft has unpublished changes</span> : null}
+              }),
+          },
+        ]
+      : []),
+  ];
+  return (
+    <li className="group relative flex min-w-0 flex-col overflow-hidden rounded-[1.75rem] border border-border bg-card shadow-(--elevation-xs) transition-shadow hover:shadow-[0_18px_32px_-22px_rgb(43_24_102/.6)] motion-reduce:transition-none">
+      <div className="flex h-60 justify-center overflow-hidden pt-7" style={{ background: `linear-gradient(150deg, color-mix(in srgb, ${x.brandColor} 16%, white), color-mix(in srgb, ${x.brandColor} 42%, white))` }}>
+        <StepPhone step="location" title={x.first?.title ?? x.name} subtitle={x.first?.subtitle} button={x.first?.button} company={company} color={x.brandColor} width={208} />
       </div>
-      {copying.error ? <FormError message={`Not duplicated: ${copying.error}`} /> : null}
+      <div className="flex flex-1 flex-col p-5">
+        <div className="flex items-start justify-between gap-3">
+          <Link href={`${ROOT}/${x.id}`} className="min-w-0 font-heading text-lg leading-tight font-semibold tracking-[-0.025em] text-strong after:absolute after:inset-0 after:rounded-[1.75rem] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand-500">
+            {x.name}
+          </Link>
+          <Badge variant={status.variant}>{status.label}</Badge>
+        </div>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          {x.kindLabel} · {x.mode === "instant" ? "books instantly" : "sends a request"} · {x.services} service{x.services === 1 ? "" : "s"}
+        </p>
+        {x.started || finished ? (
+          <div className="mt-4 flex items-end gap-3.5">
+            <span className="font-heading text-4xl leading-none font-semibold tracking-[-0.05em] text-strong tabular-nums">{finished}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm text-muted-foreground">
+                {x.confirmed ? "booked" : ""}
+                {x.confirmed && x.requests ? `, ${x.requests} as a request` : x.requests ? "requests" : x.confirmed ? "" : "finished"}, of {x.started} who started
+              </span>
+              <span aria-hidden className="mt-1.5 block h-2 overflow-hidden rounded-full bg-muted">
+                <span className="block h-full rounded-full" style={{ width: `${finished ? Math.max(3, share) : 0}%`, background: x.brandColor }} />
+              </span>
+            </span>
+          </div>
+        ) : (
+          <p className="mt-4 text-sm text-muted-foreground">{x.url ? "Nobody has started it in the last 30 days." : "Not live yet, so nobody can open it."}</p>
+        )}
+        {x.draftDiffers && x.publishedVersion ? <p className="mt-3 text-sm font-medium text-warning-foreground">Draft has unpublished changes</p> : null}
+        <div className="relative z-10 mt-auto flex items-center gap-2 pt-5">
+          {x.url ? (
+            <button type="button" onClick={async () => { setCopied((await copyText(x.url!)) ? "copied" : "failed"); window.setTimeout(() => setCopied("idle"), 2000); }} className={cn(buttonVariants({ variant: "secondary" }), "flex-1")}>
+              <Copy aria-hidden /> <span aria-live="polite">{copiedLabel(copied, "Copy link")}</span>
+            </button>
+          ) : null}
+          <Link href={`${ROOT}/${x.id}`} className={cn(buttonVariants({ variant: x.url ? "outline" : "primary" }), !x.url && "flex-1")}>
+            {canDraft ? (x.url ? "Edit" : "Finish it") : "Look"}
+            <span className="sr-only"> {x.name}</span>
+          </Link>
+          {more.length ? <ActionMenu label={`More for ${x.name}`} actions={more} /> : null}
+        </div>
+        {copying.error ? <FormError message={`Not duplicated: ${copying.error}`} /> : null}
+      </div>
     </li>
   );
 }
@@ -181,7 +205,7 @@ function NewExperience({ open, onClose }: { open: boolean; onClose: () => void }
   const router = useRouter();
   const { busy, error, run } = useRun();
   return (
-    <Modal open={open} onClose={onClose} title="New booking experience" description="Each starts from the reference booking layout and your published services. You can change everything before publishing.">
+    <Modal open={open} onClose={onClose} title="New booking form" description="Each starts from the reference booking layout and your published services. You can change everything before publishing.">
       <div className="grid gap-2">
         {EXPERIENCE_KINDS.map((kind) => (
           <button

@@ -7,8 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CompanyProvider, type Role } from "@/components/app/company";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { quote } from "../../../../convex/lib/services/engine";
-import { blankSpec, type Spec } from "../../../../convex/lib/services/spec";
+import { bookingData, draftId } from "../../../../tests/fixtures/salesBooking";
 
 // ── Convex and Next, replaced by what each test hands them ──────────────────────────────────────────
 
@@ -46,87 +45,18 @@ function snapshot(name: string, html: string) {
   if (dir) writeFileSync(`${dir}/${name}.html`, html);
 }
 
-const spec: Spec = {
-  ...blankSpec("residential"),
-  name: "Standard clean",
-  summary: "A full clean of the living areas, kitchen and bathrooms.",
-  included: [
-    { id: "counters", label: "Wipe kitchen counters", section: "Kitchen", requiresPhoto: false },
-    { id: "floors", label: "Vacuum and mop floors", section: "Whole home", requiresPhoto: false },
-  ],
-  excluded: ["Inside the oven"],
-  pricing: { method: "bed_bath", baseCents: 12000, includedBedrooms: 1, includedBathrooms: 1, perBedroomCents: 2000, perBathroomCents: 2500, perHalfBathCents: 1000, baseLaborMinutes: 120, perBedroomMinutes: 30, perBathroomMinutes: 30, perHalfBathMinutes: 15 },
-  modifiers: { ...blankSpec("residential").modifiers, recurring: { enabled: true, options: [{ schedule: "every_14_days", discount: { kind: "percent", value: 10 } }] } },
-};
-const deep: Spec = { ...spec, name: "Deep clean", summary: "Top to bottom, inside cabinets and appliances." };
-const visit = (s: Spec, schedule?: "every_14_days") => {
-  const q = quote(s, { bedrooms: 3, bathrooms: 2, ...(schedule ? { schedule } : {}) });
-  return { serviceKey: s.name, name: s.name, version: 1, outcome: q.outcome, reasons: q.reasons, totalCents: q.totalCents, per: q.per, lines: q.lines, includedScope: q.includedScope, extras: q.extras, time: q.time, warnings: q.warnings, missing: q.missing, str: q.str };
-};
-
-const draftId = "draft1" as Id<"salesDrafts">;
-const customer = { _id: "cust1", name: "Dana Whitfield", email: "dana@example.com", phone: "512-555-0100", kind: "home", status: "active" };
-const property = { _id: "prop1", customerId: "cust1", label: null, address: { line1: "12 Elm St", city: "Austin", region: "TX", postalCode: "78701" }, status: "active", kind: "home" };
-
-function bookingData() {
-  const ongoing = visit(spec, "every_14_days");
-  const first = visit(deep);
-  return {
-    "sales:draft": {
-      draft: { _id: draftId, mode: "booking", segment: "residential", bookingKind: "recurring", customerId: "cust1", propertyId: "prop1", revision: 4, updatedAt: Date.UTC(2027, 2, 1, 15), status: "open", createdBy: "m1", updatedBy: "m1", body: { service: { key: "standard", input: { bedrooms: 3, bathrooms: 2 } }, firstVisit: { mode: "different", service: { key: "deep", input: { bedrooms: 3, bathrooms: 2 } } }, recurring: { cadence: { kind: "every_2_weeks", weekday: 2 }, billing: "per_visit" }, schedule: { date: "2027-03-02", arrivalMinute: 540, windowMinutes: 60 }, payment: { policy: "deposit", depositCents: 5000 }, notes: { cleaner: "Gate code given day before" } } },
-      customer,
-      properties: [property],
-      opportunity: null,
-      createdBy: "Jordan (office)",
-      updatedBy: "Jordan (office)",
-      catalog: [
-        { key: "standard", name: "Standard clean", category: "residential", spec, version: 1 },
-        { key: "deep", name: "Deep clean", category: "residential", spec: deep, version: 1 },
-      ],
-      timezone: "America/Chicago",
-      role: "office",
-      serviceAreas: ["78701"],
-      coverage: { serviceAreas: ["78701"], excludedAreas: [], radii: [] },
-      canOverrideCoverage: true,
-      hours: [],
-    },
-    "sales:price": {
-      mode: "booking",
-      visit: ongoing,
-      first,
-      firstNote: "The first visit is a Deep clean; visits after it are Standard clean.",
-      recurringNote: null,
-      cadence: "Every 2 weeks on Tuesday",
-      firstCents: first.totalCents,
-      ongoingCents: ongoing.totalCents,
-      dueNowCents: 5000,
-      dueLaterCents: (first.totalCents ?? 0) - 5000,
-      override: null,
-      startsAt: Date.UTC(2027, 2, 2, 15),
-      endsAt: Date.UTC(2027, 2, 2, 19),
-      crew: 1,
-      durationMinutes: 240,
-      capacity: { state: "fits", freeCleaners: 3, promised: 1, crew: 1, why: "2 cleaners free after other commitments; this visit needs 1.", blockers: [] },
-      inServiceArea: true,
-      needs: [{ key: "contact", section: "customer", label: "Add an email or mobile number to send links to", blocking: false }],
-      contribution: null,
-    },
-    "sales:customerContext": { visits: [], quotes: [], bookings: [], plans: [] },
-    "cleaners:list": [{ _id: "c1", name: "Ana Ruiz" }],
-    "bookings:forDraft": null,
-  };
-}
-
 describe("booking workspace", () => {
   it("shows a recurring booking with a different first visit, the cadence preview and the live summary", () => {
     data = bookingData();
     const html = render("office", <SalesWorkspace draftId={draftId} />);
     snapshot("workspace-booking", html);
-    // One page: the five sections in order, jump links to each, and the booking type as two cards.
+    // Every section stays mounted, in order, with a link to each step and only one showing; the booking type is two cards.
     const order = ["id=\"customer\"", "id=\"service\"", "id=\"schedule\"", "id=\"payment\"", "id=\"review\""].map((id) => html.indexOf(id));
     expect(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!))).toBe(true);
     expect(html).toContain('aria-label="Booking sections"');
     for (const id of ["customer", "service", "schedule", "payment", "review"]) expect(html).toContain(`href="#${id}"`);
+    expect(html.match(/<section id="(customer|service|schedule|payment|review)" hidden=""/g)).toHaveLength(4);
+    expect(html).toContain("When should we come?");
     expect(html).toContain("One-time clean");
     expect(html).toContain("Selestial prices this and checks crew and coverage as you edit.");
     expect(html).toContain("Book service");
@@ -164,6 +94,7 @@ describe("pipeline", () => {
     expect(html).toContain("Proposal sent");
     expect(html).toContain("Taken over");
     expect(html).toContain("Overdue since");
+    expect(html).toContain("waiting on a yes.");
     expect(html).toContain("nothing is sent to customers on its own");
     vi.useRealTimers();
   });
@@ -179,13 +110,15 @@ describe("pipeline record links", () => {
       search = "";
     }
   };
-  it("opens a deal added by hand beside the board with what the board knows, and says what it can't show", () => {
+  it("opens a deal added by hand on its own page with what the board knows, and says what it can't show", () => {
     data = { "pipeline:list": { opportunities: [deal("opp00000001", {}), deal("opp00000002", { agent: true })], last30: { quotes: 0, proposalsSent: 0, proposalsAccepted: 0, bookingsConfirmed: 0, bookingsWaiting: 0 } } };
     const html = open("open=opp00000001");
     expect(html).toContain('data-testid="record-panel"');
     expect(html).toContain('aria-label="Deal"');
     for (const text of ["Dana Whitfield", "Responsible", "$180", "Added by hand, so there is no conversation or Sales history to show."]) expect(html, text).toContain(text);
-    expect(html).toContain('aria-current="true"');
+    // The board is one press back, not drawn beside it.
+    expect(html).toContain("Pipeline</button>");
+    expect(html).not.toContain('id="stage-new"');
   });
 
   it("opens a deal Sales works as the full opportunity, also from the older ?opp= link", () => {
@@ -215,9 +148,11 @@ describe("pipeline toolbar", () => {
     }
   };
 
-  it("has one row: kinds, then search; every way to add sits behind one Add menu", () => {
+  it("finds in one row, kinds then search, once Find a deal is open; every way to add sits behind one Add menu", () => {
     data = { "pipeline:list": { opportunities: [deal("opp00000001", {}), deal("opp00000002", { segment: "commercial", title: "Northwind Offices" })], last30 } };
-    const html = at("");
+    expect(at("")).toContain("Find a deal");
+    expect(at("")).not.toContain('data-testid="list-toolbar"');
+    const html = at("q=dana");
     expect(html).toContain('data-testid="list-toolbar"');
     expect(html.indexOf('aria-label="Deal kinds"')).toBeLessThan(html.indexOf('type="search"'));
     expect(html).toContain('aria-label="Add"');
@@ -325,10 +260,11 @@ describe("Internal Booking and Quotes & Proposals", () => {
     const html = render("office", <InternalBookingScreen />);
     snapshot("internal-booking", html);
     expect(html).toContain("Internal Booking");
-    expect(html).toContain("Book a service for a customer, arrange recurring cleaning, or continue a booking you started.");
+    expect(html).toContain("Who’s calling?");
+    expect(html).toContain("Name, number or address");
     expect(html).toContain("New booking");
     expect(html).toContain("New recurring booking");
-    expect(html).toContain("Booking drafts");
+    expect(html).toContain("Pick up where you left off");
     expect(html).toContain("Dana Whitfield");
     expect(html).toContain("12 Elm St, Austin");
     expect(html).toContain("Recurring · Standard clean");

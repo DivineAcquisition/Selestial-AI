@@ -10,14 +10,15 @@ import { useMutation } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { ChangeReview, HowItWorks, MessagePreview, OriginChip, PlaybookHistory, PlaybookSections, type PlaybookSection } from "@/components/app/agentic";
+import { ChangeReview, HowItWorks, MessagePreview, OriginChip, PlaybookHistory, PlaybookSections, type PlaybookFlow, type PlaybookSection } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { SaveBar } from "@/components/app/settings/save-bar";
 import { MoneyField, NumberField } from "@/components/ui/fields";
 import { changeLines, type ChangeField } from "@/lib/app/agentic";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
-import { PageHeader, Panel } from "@/components/app/shell";
-import { AlertTriangle, ArrowUpRight, CheckCircle2, PauseCircleIcon, Play } from "@/components/icons";
+import { Headline, onVioletQuiet } from "@/components/app/one-answer";
+import { Panel } from "@/components/app/shell";
+import { AlertTriangle, ArrowUpRight, BellRing, CheckCircle2, ClipboardList, Hand, HistoryIcon, Mail, MessagesSquare, PauseCircleIcon, Play, Workflow as WorkflowIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CheckboxRow, Select, SwitchRow } from "@/components/ui/selection";
@@ -150,6 +151,24 @@ function CarePreview({ tone, signature, companyName }: { tone: Voice["tone"]; si
   );
 }
 
+/** What Care does with a client's message, from the settings being edited (convex/lib/clientCare). */
+function requestFlow(draft: Draft): PlaybookFlow {
+  const hours = draft.update.trim() || "24";
+  return {
+    id: "request",
+    label: "A client writes",
+    title: "When a client writes",
+    steps: [
+      { id: "arrives", kind: "trigger", when: "First", title: "A text or email arrives", summary: "Care opens a request for it and works out what the client is asking for." },
+      { id: "answer", kind: "message", when: `Within ${draft.respond.trim() || "30"} minutes`, title: "Care answers", summary: "It answers from the client’s own bookings and invoices, or asks one question if it needs to. What it may do alone is set under Permissions." },
+      { id: "team", kind: "agent", when: "If it needs work", title: "The right agent takes it", summary: "Dispatch for the schedule, Sales for extras, Quality and Retention for a complaint, Revenue for money." },
+      { id: "update", kind: "message", when: `Every ${hours} hours`, title: "The client hears where it stands", summary: "Only while it’s really with the team, at most four times." },
+      { id: "you", kind: "person", when: "Then", title: "It comes to you", summary: "A refund, a late change, anything Care has no way to do, or a request still open after its last update." },
+    ],
+    action: <a href="#voice" className={onVioletQuiet}>Change the timing</a>,
+  };
+}
+
 export function CareSetupScreen() {
   const { companyId, name: companyName } = useCompany();
   const view = useStableQuery(api.clientCare.setup, { companyId });
@@ -166,7 +185,7 @@ export function CareSetupScreen() {
   if (!view || !draft) {
     return (
       <>
-        <PageHeader title="Playbook" />
+        <Headline over="Playbook" title="When a client writes" />
         <div className="grid gap-5" aria-busy="true" aria-label="Loading Care’s Playbook">
           <Skeleton className="h-40 rounded-2xl" />
           <Skeleton className="h-64 rounded-2xl" />
@@ -311,36 +330,38 @@ export function CareSetupScreen() {
 
   const off = view.categories.filter((c) => !draft.requestTypes.includes(c.id)).length;
   const sections: PlaybookSection[] = [
-    { id: "requests", label: "Requests", content: requests, badge: off ? `${off} to a person` : undefined },
-    { id: "voice", label: "Voice & timing", content: voice },
-    { id: "permissions", label: "Permissions", group: "detailed", content: <Authority view={view} /> },
-    { id: "escalation", label: "Escalation", group: "detailed", content: escalation },
-    { id: "channels", label: "Channels & hours", group: "detailed", badge: !view.channels.sms.ready || !view.channels.email.ready ? "Needs setup" : undefined, content: channels },
-    { id: "workflows", label: "Workflows", group: "detailed", content: <ComplaintWorkflow /> },
-    { id: "history", label: "Change history", group: "detailed", content: <Panel title="Change history"><PlaybookHistory agent="care" /></Panel> },
+    { id: "steps", label: "Step by step", flows: [requestFlow(draft)] },
+    { id: "requests", label: "Requests", icon: ClipboardList, detail: draft.notice.trim() ? `Changes need ${draft.notice} hours’ notice` : "Which it handles, and your change policy", content: requests, badge: off ? `${off} to a person` : undefined },
+    { id: "voice", label: "Voice & timing", icon: MessagesSquare, detail: `${draft.tone.charAt(0).toUpperCase()}${draft.tone.slice(1)}, first answer within ${draft.respond || "30"} minutes`, content: voice },
+    { id: "permissions", label: "Permissions", icon: Hand, group: "detailed", detail: "What Care may do without asking", content: <Authority view={view} /> },
+    { id: "escalation", label: "Escalation", icon: BellRing, group: "detailed", detail: draft.escalation.length ? `${draft.escalation.length} ${draft.escalation.length === 1 ? "person hears" : "people hear"} about urgent requests` : "Every Owner and Manager hears about urgent requests", content: escalation },
+    { id: "channels", label: "Channels & hours", icon: Mail, group: "detailed", detail: "Texting, email and your hours", badge: !view.channels.sms.ready || !view.channels.email.ready ? "Needs setup" : undefined, attention: true, content: channels },
+    { id: "workflows", label: "Workflows", icon: WorkflowIcon, group: "detailed", detail: "Your own rules for a complaint", content: <ComplaintWorkflow /> },
+    { id: "history", label: "Change history", icon: HistoryIcon, group: "detailed", detail: "Who changed what, and when", content: <Panel title="Change history"><PlaybookHistory agent="care" /></Panel> },
   ];
 
   return (
     <>
-      <PageHeader
-        title="Playbook"
-        lead="How Care handles your clients’ requests and keeps them informed."
-        actions={
-          edit ? (
-            <Button variant="outline" size="sm" loading={busy} onClick={() => run(() => (view.agent.paused ? resume({ companyId, agent: "customer-care" }) : pause({ companyId, agent: "customer-care" })))}>
-              {view.agent.paused ? <Play className="size-4" aria-hidden /> : <PauseCircleIcon className="size-4" aria-hidden />}
-              {view.agent.paused ? "Resume Care" : "Pause Care"}
-            </Button>
-          ) : null
-        }
-      />
       <div className="grid gap-5">
         {view.agent.reason ? <Readiness ready={false} words={view.agent.reason} /> : null}
-        <HowItWorks
-          does={["Understands each request from the shared Inbox", "Moves, skips and answers visits within your change policy", "Hands work to Dispatch, Sales, Quality, Retention or Revenue, and keeps the client updated"]}
-          comesToYou={["Refunds, credits, discounts and contract changes", "Changes inside your notice window", "Anything it has no workflow for, or a type you leave to people"]}
+        <PlaybookSections
+          sections={sections}
+          label="Care Playbook"
+          actions={
+            edit ? (
+              <Button variant="outline" loading={busy} onClick={() => run(() => (view.agent.paused ? resume({ companyId, agent: "customer-care" }) : pause({ companyId, agent: "customer-care" })))}>
+                {view.agent.paused ? <Play className="size-4" aria-hidden /> : <PauseCircleIcon className="size-4" aria-hidden />}
+                {view.agent.paused ? "Resume Care" : "Pause Care"}
+              </Button>
+            ) : null
+          }
+          how={
+            <HowItWorks
+              does={["Understands each request from the shared Inbox", "Moves, skips and answers visits within your change policy", "Hands work to Dispatch, Sales, Quality, Retention or Revenue, and keeps the client updated"]}
+              comesToYou={["Refunds, credits, discounts and contract changes", "Changes inside your notice window", "Anything it has no workflow for, or a type you leave to people"]}
+            />
+          }
         />
-        <PlaybookSections sections={sections} label="Care Playbook" />
         {edit && dirty ? <ChangeReview changes={changeReview} affects={["New requests from now on"]} inFlight="Requests already open keep their promised update times." communication={[]} approvals={[]} /> : null}
         {edit ? (
           <SaveBar canEdit dirty={dirty} saving={busy} error={error} notice={saved ? "Saved. Care uses it from its next step." : null} stale={stale} saveLabel="Save the Playbook" onSave={() => void submit()} onDiscard={() => setDraft(null)} />

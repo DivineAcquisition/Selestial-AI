@@ -22,7 +22,7 @@ On public pages the `ui-btn-*` markers still give filled buttons the brand gradi
 
 ## Fields and selection
 
-- **Input** (`input.tsx`): white fill, `line-field` edge (3.2:1), violet edge plus a 3px 16% halo on focus, red on
+- **Input** (`input.tsx`): a faint fill, the soft `field-border` edge, violet edge plus a 3px 16% halo on focus, red on
   invalid, `surface-secondary` when disabled.
 - **Select, combobox, menus** (`selection/tokens.ts`): popups on `elevation-lg`; inside the workspace the highlighted
   option is neutral grey (`--option-highlight`), so lavender means selected. Public pages keep their accent tint.

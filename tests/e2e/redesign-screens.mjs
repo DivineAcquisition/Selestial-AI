@@ -301,9 +301,18 @@ try {
   });
 
   if (records.deal) {
-    await report.check("Sales Pipeline: ?open= opens a hand-added deal beside the board, under it when narrow", async () => {
+    await report.check("Sales Pipeline: ?open= opens a hand-added deal on its own page, and Pipeline leads back to the board", async () => {
       const before = errors.length;
-      await recordOpens({ path: `/app/agents/sales/pipeline?open=${records.deal}`, label: "Deal", find: "Added by hand", list: 'section[aria-labelledby="stage-new"]' });
+      for (const shape of SHAPES) {
+        await page.setViewportSize({ width: shape.width, height: shape.height });
+        await page.goto(`${BASE}/app/agents/sales/pipeline?open=${records.deal}`, { waitUntil: "networkidle" });
+        const deal = page.getByRole("region", { name: "Deal" });
+        await deal.getByText("Added by hand").first().waitFor({ timeout: 30000 });
+        await noSidewaysScroll();
+        await deal.getByRole("button", { name: "Pipeline" }).click();
+        await page.locator('section[aria-labelledby^="stage-"]').locator("visible=true").first().waitFor({ timeout: 10000 });
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
       expect(errors.length === before, `Page errors: ${errors.slice(before).join(" | ")}`);
     });
   } else report.skip("Sales Pipeline record link", records.dealRefused ?? "No deal was created");

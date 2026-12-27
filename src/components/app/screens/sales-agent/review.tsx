@@ -8,18 +8,21 @@
  */
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import Link from "next/link";
 import { useState } from "react";
 
 import { eyebrow } from "@/components/app/agent";
 import { SegmentEstimate } from "@/components/app/billing/segment-estimate";
 import { useCompany } from "@/components/app/company";
 import { FormError, TextArea, useRun } from "@/components/app/form";
-import { Panel } from "@/components/app/shell";
-import { AlertTriangle, Check, PenLine, SendIcon } from "@/components/icons";
+import { Mark } from "@/components/app/sales/look";
+import { AlertTriangle, Check, ChevronRight, PenLine, SendIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usd } from "@/lib/app/finance";
+import { until } from "@/lib/app/format";
+import { recordHref } from "@/lib/app/record-link";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
@@ -253,34 +256,82 @@ function FirstBatch({ batchId, items, owner, messaging }: { batchId: Id<"salesBa
   );
 }
 
-/** Everything Sales is holding for a person. Renders nothing when nothing is waiting, unless `showEmpty`. */
-export function ReviewQueue({ onOpen, showEmpty }: { onOpen?: (id: string) => void; showEmpty?: boolean }) {
+type Attention = FunctionReturnType<typeof api.salesInquiries.overview>["attention"][number];
+
+function NeedRow({ name, segment, words, flag, open, onToggle, href, action, children }: { name: string; segment?: string | null; words: React.ReactNode; flag?: string | null; open?: boolean; onToggle?: () => void; href?: string; action: string; children?: React.ReactNode }) {
+  const className = "group flex w-full items-center gap-3.5 rounded-xl px-1 py-3.5 text-left focus-visible:outline-2 focus-visible:outline-brand-500 sm:px-2";
+  const body = (
+    <>
+        <Mark name={name} segment={segment} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-base leading-tight font-semibold tracking-[-0.015em] text-strong">{name}</span>
+          <span className="mt-0.5 line-clamp-2 block text-sm leading-snug text-muted-foreground">
+            {flag ? <span className="font-semibold text-warning-foreground">{flag} </span> : null}
+            {words}
+          </span>
+        </span>
+        <span className="hidden min-h-10 shrink-0 items-center rounded-xl bg-brand-soft px-3.5 text-sm font-semibold text-brand-pressed transition-colors group-hover:bg-brand-500 group-hover:text-white sm:inline-flex dark:text-brand-200">{open ? "Close" : action}</span>
+        <ChevronRight aria-hidden className={cn("size-4.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none sm:hidden", open && "rotate-90")} />
+    </>
+  );
+  return (
+    <li className="border-line-subtle not-first:border-t">
+      {href ? (
+        <Link href={href} className={className}>
+          {body}
+        </Link>
+      ) : (
+        <button type="button" aria-expanded={open} onClick={onToggle} className={className}>
+          {body}
+        </button>
+      )}
+      {open ? <div className="pb-4">{children}</div> : null}
+    </li>
+  );
+}
+
+/**
+ * Everyone who needs a person, one line each: a message Sales is holding opens in its line, to read, edit and decide there;
+ * an opportunity whose next step is a person's opens its record.
+ */
+export function NeedsYou({ attention, onOpen, now }: { attention: readonly Attention[]; onOpen: (id: string) => void; now: number }) {
   const { companyId } = useCompany();
   const waiting = useQuery(api.salesActions.waiting, { companyId });
+  const [openId, setOpenId] = useState<string | null>(null);
   if (waiting === undefined) return <Skeleton className="h-28 rounded-2xl" />;
   const batch = !waiting.firstBatch.decided && waiting.firstBatch.batchId && waiting.firstBatch.items.length > 0 ? waiting.firstBatch : null;
-  if (!batch && waiting.pending.length === 0) {
-    if (!showEmpty) return null;
-    return (
-      <Panel title="Waiting on your approval">
-        <p className="text-sm text-muted-foreground">
-          {waiting.firstBatch.decided ? "Nothing Sales prepared is waiting on you." : "Sales has prepared nothing yet. Its first messages wait here for one review before anything is sent."}
-        </p>
-      </Panel>
-    );
-  }
+  const toggle = (id: string) => setOpenId((current) => (current === id ? null : id));
+  // A message to decide already says what its opportunity needs, so the opportunity isn't listed twice.
+  const held = new Set<string>([...waiting.pending, ...(batch?.items ?? [])].map((item) => item.opportunityId));
+  const others = attention.filter((card) => !held.has(card.opportunityId));
+  const total = waiting.pending.length + (batch ? 1 : 0) + others.length;
   return (
-    <Panel title={batch ? "Sales’s first messages, for your review" : `Waiting on your approval · ${waiting.pending.length}`}>
-      <div className="grid gap-4">
-        {batch ? <FirstBatch batchId={batch.batchId!} items={batch.items} owner={!waiting.ownerOnlyBatch} messaging={batch.messaging} /> : null}
-        {waiting.pending.length > 0 ? (
-          <ul className="grid gap-3">
-            {waiting.pending.map((item) => (
-              <PendingItem key={item.actionId} item={item} canDecide={waiting.canDecide} onOpen={onOpen} />
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    </Panel>
+    <section aria-labelledby="sales-needs" className="min-w-0">
+      <h2 id="sales-needs" className="mb-2.5 font-heading text-xl font-semibold tracking-[-0.03em] text-strong">
+        {total === 0 ? "Nothing needs you" : total === 1 ? "One needs you" : `${total} need you`}
+      </h2>
+      {total === 0 ? (
+        <p className="rounded-[1.35rem] border border-border bg-card px-5 py-4 text-sm text-muted-foreground">No opportunity is waiting on a person. Sales is waiting on customers, or on a reminder’s time.</p>
+      ) : (
+        <ul className="rounded-[1.5rem] border border-border bg-card px-3 py-1 shadow-(--elevation-xs) sm:px-4">
+          {batch ? (
+            <NeedRow name="First messages" words={`Sales wrote its first ${plural(batch.items.length, "message")} and sent none of them.`} open={openId === "batch"} onToggle={() => toggle("batch")} action="Review them">
+              <FirstBatch batchId={batch.batchId!} items={batch.items} owner={!waiting.ownerOnlyBatch} messaging={batch.messaging} />
+            </NeedRow>
+          ) : null}
+          {waiting.pending.map((item) => (
+            <NeedRow key={item.actionId} name={item.customer} words={`${item.kindWords}: “${item.editable.replaceAll("{link}", "[quote link]").replace(/\s+/g, " ").trim()}”`} open={openId === item.actionId} onToggle={() => toggle(item.actionId)} action="Read the reply">
+              <ul>
+                <PendingItem item={item} canDecide={waiting.canDecide} onOpen={onOpen} />
+              </ul>
+            </NeedRow>
+          ))}
+          {others.map((card) => {
+            const due = card.nextAction ? until(card.nextAction.dueAt, now) : null;
+            return <NeedRow key={card.opportunityId} name={card.customer} segment={card.kindWords === "Commercial" ? "commercial" : null} flag={due?.late ? "Late." : null} words={card.nextAction?.what ?? card.attentionWords} href={recordHref("opportunity", card.opportunityId)} action="Open" />;
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

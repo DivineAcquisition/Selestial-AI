@@ -7,13 +7,15 @@
 import { useMutation, useQuery } from "convex/react";
 import { useMemo, useState } from "react";
 
-import { ChangeReview, HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, type PlaybookSection } from "@/components/app/agentic";
+import { ChangeReview, HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, type PlaybookFlow, type PlaybookSection } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { SaveBar, useSavedDraft, useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { changeLines, type ChangeField } from "@/lib/app/agentic";
 import { Field, TextArea, TextInput, useRun } from "@/components/app/form";
 import { PermissionRow } from "@/components/app/screens/agent-permissions";
-import { PageHeader, Panel } from "@/components/app/shell";
+import { onVioletQuiet } from "@/components/app/one-answer";
+import { Clock, Hand, HistoryIcon, Link2, ShieldCheck, Workflow as WorkflowIcon } from "@/components/icons";
+import { Panel } from "@/components/app/shell";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../../../convex/_generated/api";
@@ -165,8 +167,33 @@ function Connections({ data, rules }: { data: Settings; rules: ReturnType<typeof
   );
 }
 
+/** What Retention does after a customer's first visit, from the rules being edited (convex/lib/retention/recovery.ts followThrough). */
+function firstServiceFlow(f: RulesForm, companyName: string): PlaybookFlow {
+  return {
+    id: "first-service",
+    label: "First visit",
+    title: "After a customer’s first visit",
+    steps: [
+      { id: "done", kind: "trigger", when: "First", title: "The visit is done and reviewed", summary: "Once for each customer, after their first completed and reviewed visit.", fixed: "Later visits are asked about only when a person chooses to." },
+      f.first
+        ? {
+            id: "ask",
+            kind: "message",
+            when: "Then",
+            title: "Retention asks how it went",
+            summary: "One request, with a private link. It goes by itself only if its permission allows; otherwise it waits for you.",
+            details: <MessagePreview channel="sms" linkLabel="feedback link" body={firstFeedbackMessage({ customerName: "Dana Lee", companyName })} note={`With a sample customer. The link stays open for ${f.linkDays} days.`} />,
+          }
+        : { id: "ask", kind: "end", when: "Turned off", title: "Nobody is asked", summary: "Asking after a first visit is turned off under Policies, so nothing goes out." },
+      { id: "read", kind: "agent", when: "When they answer", title: "The answer is recorded", summary: "Kept with the customer and the visit. A concern opens a case, so someone acts on it." },
+      { id: "you", kind: "person", when: `Within ${f.due} hours`, title: "A concern comes to you", summary: "The case shows what happened and what to do about it.", fixed: "Safety, damage, theft and staff-conduct concerns always come to a person." },
+    ],
+    action: <a href="#policies" className={onVioletQuiet}>Change your policies</a>,
+  };
+}
+
 export function RetentionPlaybookScreen() {
-  const { companyId, role } = useCompany();
+  const { companyId, role, name: companyName } = useCompany();
   const permissions = useQuery(api.permissions.list, { companyId });
   const data = useQuery(api.retentionAgent.settings, { companyId });
   const rules = useRules(data);
@@ -201,25 +228,30 @@ export function RetentionPlaybookScreen() {
 
   const loading = <Skeleton className="h-64 rounded-xl" />;
   const sections: PlaybookSection[] = [
-    { id: "policies", label: "Policies", content: data && f ? <Policies data={data} rules={rules} /> : loading, badge: data && !data.set.guarantee ? "Guarantee not set" : undefined },
-    { id: "authority", label: "What Retention may do", content: authority },
-    { id: "timing", label: "Timing", group: "detailed", content: data && f ? <Timing data={data} rules={rules} /> : loading },
-    { id: "workflows", label: "Workflows", group: "detailed", content: <ReturnOffersWorkflow /> },
-    { id: "connections", label: "Connections", group: "detailed", badge: gaps ? `${gaps} to set up` : undefined, content: data && f ? <Connections data={data} rules={rules} /> : loading },
-    { id: "history", label: "Change history", group: "detailed", content: <Panel title="Change history"><PlaybookHistory agent="retention" /></Panel> },
+    { id: "steps", label: "Step by step", flows: f ? [firstServiceFlow(f, companyName)] : [], content: f ? undefined : loading },
+    { id: "policies", label: "Policies", icon: ShieldCheck, detail: f?.guarantee.trim() ? `Your guarantee, ${f.days} days` : "Your guarantee, review page and plan link", content: data && f ? <Policies data={data} rules={rules} /> : loading, badge: data && !data.set.guarantee ? "Guarantee not set" : undefined, attention: true },
+    { id: "authority", label: "What Retention may do", icon: Hand, detail: "What it does alone, and what it asks first", content: authority },
+    { id: "timing", label: "Timing", icon: Clock, group: "detailed", detail: f ? `${f.due} hours to act on a concern` : "How long each thing waits", content: data && f ? <Timing data={data} rules={rules} /> : loading },
+    { id: "workflows", label: "Workflows", icon: WorkflowIcon, group: "detailed", detail: "Inviting former customers back", content: <ReturnOffersWorkflow /> },
+    { id: "connections", label: "Connections", icon: Link2, group: "detailed", detail: gaps ? "Something isn’t set up yet" : "Email, texting and the rest", badge: gaps ? `${gaps} to set up` : undefined, attention: true, content: data && f ? <Connections data={data} rules={rules} /> : loading },
+    { id: "history", label: "Change history", icon: HistoryIcon, group: "detailed", detail: "Who changed what, and when", content: <Panel title="Change history"><PlaybookHistory agent="retention" /></Panel> },
   ];
 
   return (
     <>
-      <PageHeader title="Playbook" lead="How Retention looks after your customer relationships. It uses your policies as written and invents none." />
       <div className="grid gap-5">
         {leave}
-        <FollowUpPlanCard />
-        <HowItWorks
-          does={["Notices relationships that need attention and opens a case", "Coordinates recovery with Dispatch, Sales, Quality or Revenue", "Asks for feedback and records what happened afterward"]}
-          comesToYou={["Safety, damage, theft and staff-conduct concerns", "Anything about a cleaner’s pay or standing", "Changing a price or what a customer owes, and every refund"]}
+        <PlaybookSections
+          sections={sections}
+          label="Retention Playbook"
+          notice={<FollowUpPlanCard />}
+          how={
+            <HowItWorks
+              does={["Notices relationships that need attention and opens a case", "Coordinates recovery with Dispatch, Sales, Quality or Revenue", "Asks for feedback and records what happened afterward"]}
+              comesToYou={["Safety, damage, theft and staff-conduct concerns", "Anything about a cleaner’s pay or standing", "Changing a price or what a customer owes, and every refund"]}
+            />
+          }
         />
-        <PlaybookSections sections={sections} label="Retention Playbook" />
         {data?.canEdit && rules.draft.dirty ? <ChangeReview changes={changes} affects={["Cases and customer links from now on"]} inFlight="Open cases keep their current deadlines." communication={[]} approvals={[]} /> : null}
         {data ? (
           data.canEdit ? (

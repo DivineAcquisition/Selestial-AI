@@ -9,6 +9,7 @@ export { PlaybookHistory } from "./history";
 export { FocusedQuestion } from "./question";
 export { ChangeReview, type ChangeReviewProps } from "./review";
 export { HowItWorks, PlaybookSections, SectionIntro, type PlaybookSection } from "./sections";
+export { WorkflowTimeline, type PlaybookFlow } from "./timeline";
 export { EmptyState } from "./empty";
 export { AddMenu, LayoutToggle, ListSearch, ListToolbar, NoMatches, useListSearch, ViewTabs, type ListView } from "./list-toolbar";
 export { RecordSplit, useOpenRecord, useRecordLink } from "./record-split";

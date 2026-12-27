@@ -34,14 +34,15 @@ and dark.
 | `fg-tertiary` | #626b7a | Metadata (5.4:1 on white, 4.9:1 on secondary) |
 | `fg-disabled` | #949baa | Disabled controls only (WCAG exempt) |
 | `line-subtle` / `line` / `line-strong` | #eceef2 / #dfe2e8 / #c8cdd7 | Dividers / panel edges / button edges |
-| `line-field` | #898f9e | A field's edge (3.2:1 on white) |
+| `line-field` | #898f9e | A field's edge where contrast is raised (`prefers-contrast: more`), and older pages |
+| `field-border` / `-hover` | #dad5ea / #b9aee2 | A field's edge in the app and on our own site: a soft line around a faint fill (`node tests/visual/fields.mjs` finds any darker) |
 | `state-hover` / `-active` / `-selected` | #f2f3f6 / #e9ebf0 / #eee8ff | Interaction states |
 | `brand-hover` / `-pressed` / `-soft` / `-subtle` | #582bd9 / #5126c7 / #eee8ff / #f6f3ff | The violet's states and tints |
 | `status-success` / `warning` / `danger` / `info` | #087653 / #995800 / #c52b36 / #245cbe | Words and icons |
 | `status-*-soft` | #e7f5ef / #fdf3e3 / #fdecec / #eaf1fc | Chip fills (every pairing ≥ 4.87:1) |
 
 Inside the workspace the older shadcn names map onto these (`muted-foreground` → `fg-secondary`, `border` → `line`,
-`control` → `line-strong`, `field` → `line-field`, `info` → `status-info` (blue, so purple means brand only)).
+`control` → `line-strong`, `field` → `field-border`, `info` → `status-info` (blue, so purple means brand only)).
 
 **The light theme inverts the brand scale** (`brand-50` is the darkest). For a pale lavender use `bg-brand-soft`.
 

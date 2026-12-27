@@ -63,9 +63,13 @@
   --line-default: #e2e0ee;
   --line-strong: #cbc8dc;
   --line-field: #918ea6;
-  /* A field is found by its outline alone, in bright light too: 3.2:1 on its own white fill. */
-  --field-border: var(--line-field);
-  --field-border-hover: #6d6985;
+  /* A field is a soft lavender line around a faint fill (tests/visual/fields.mjs). It turns violet on focus and red when it
+     needs fixing; a box to tick keeps a stronger edge, and `prefers-contrast: more` gives every field the strong one. */
+  --field-bg: #fdfcff;
+  --field-border: #dad5ea;
+  --field-border-hover: #b9aee2;
+  --mark-border: #a69fc0;
+  --input: var(--field-border);
 
   --glass-rim: #ffffff;
   --glass-line: #dedbed;
@@ -145,10 +149,10 @@
   --sidebar-border: var(--line-default);
   --control-border: #474259;
   --field-bg: #0f0d18;
-  --field-border: var(--line-field);
-  --field-border-hover: #8f8ba6;
+  --field-border: #3a3550;
+  --field-border-hover: #5f587c;
   --mark-border: var(--line-field);
-  --input: var(--line-field);
+  --input: var(--field-border);
 
   --glass-rim: rgb(255 255 255 / 0.09);
   --glass-line: #373249;
@@ -403,5 +407,15 @@
       outline: 2px solid Highlight;
       outline-offset: -2px;
     }
+  }
+}
+
+/* A device set to higher contrast: a field is found by its outline alone, 3:1 or more on its own fill in both themes. */
+@media (prefers-contrast: more) {
+  :root:has([data-app-text][data-operator], [data-site-glass]) {
+    --field-border: var(--line-field);
+    --field-border-hover: var(--fg-secondary);
+    --mark-border: var(--line-field);
+    --input: var(--line-field);
   }
 }

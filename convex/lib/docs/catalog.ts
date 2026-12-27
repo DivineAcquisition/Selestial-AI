@@ -23,8 +23,6 @@ export const TUTORIAL_COLLECTIONS: Record<string, string> = {
   "setup-cleaners": "getting-started",
   "setup-communication": "getting-started",
   "setup-agents": "getting-started",
-  "setup-booking-form": "getting-started",
-  "setup-first-booking": "getting-started",
   "help-activate-first-agent": "getting-started",
   "help-import-records": "getting-started",
   "help-services-pricing": "clients-bookings",

@@ -86,7 +86,7 @@ const chooseMode = (page, name) =>
 /** The drafts listed, once the list shows the number expected or has had time to: the list is live, so it can lag a moment. */
 async function draftRows(page, expected) {
   const rows = page.locator(
-    'section[aria-labelledby="drafts-heading"] ul.divide-y > li',
+    'section[aria-labelledby="drafts-heading"] ul[data-booking-drafts] > li',
   );
   for (let i = 0; i < 40; i++) {
     const count = await rows.count();
@@ -101,7 +101,7 @@ async function openInternalBooking(page) {
     waitUntil: "networkidle",
   });
   await page
-    .getByRole("heading", { name: "Internal Booking", level: 1 })
+    .getByRole("heading", { name: "Who’s calling?", level: 1 })
     .waitFor({ timeout: 30000 });
   // The list has answered once the skeleton is gone.
   await settle(
@@ -321,7 +321,7 @@ try {
 
   await report.check("Continue resumes the same draft", async () => {
     await page
-      .locator('section[aria-labelledby="drafts-heading"] ul.divide-y > li a')
+      .locator('section[aria-labelledby="drafts-heading"] ul[data-booking-drafts] > li a')
       .first()
       .click();
     await inWorkspace(page);
@@ -363,7 +363,7 @@ try {
         waitUntil: "networkidle",
       });
       await page
-        .getByRole("heading", { name: "Quotes & Proposals", level: 1 })
+        .getByRole("heading", { name: /quote is waiting|waiting on a yes/, level: 1 })
         .waitFor({ timeout: 30000 });
       expect(
         (await activeTab(page)) === "Quotes & Proposals",
@@ -402,7 +402,7 @@ try {
         .getByRole("link", { name: "Back to Quotes & Proposals" })
         .click();
       await page
-        .getByRole("heading", { name: "Quotes & Proposals", level: 1 })
+        .getByRole("heading", { name: /quote is waiting|waiting on a yes/, level: 1 })
         .waitFor({ timeout: 30000 });
       await openInternalBooking(page);
       {
@@ -439,7 +439,7 @@ try {
         .isVisible();
       await shot(mobile, "05-phone-internal-booking");
       await mobile
-        .locator('section[aria-labelledby="drafts-heading"] ul.divide-y > li a')
+        .locator('section[aria-labelledby="drafts-heading"] ul[data-booking-drafts] > li a')
         .first()
         .click();
       await inWorkspace(mobile);

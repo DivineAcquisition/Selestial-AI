@@ -31,7 +31,7 @@ export const PLATFORM_WORDS: Record<Platform, string> = {
 };
 
 /** What an owner is trying to bring in, or check. One tutorial does one task. */
-export const TASKS = ["customers", "properties", "appointments", "recurring", "team", "history", "spreadsheet_prep", "import_errors", "review", "company_setup", "setup_clients", "setup_cleaners", "setup_communication", "setup_agents", "setup_booking_form", "setup_first_booking", "help_guide"] as const;
+export const TASKS = ["customers", "properties", "appointments", "recurring", "team", "history", "spreadsheet_prep", "import_errors", "review", "company_setup", "setup_clients", "setup_cleaners", "setup_communication", "setup_agents", "help_guide"] as const;
 export type Task = (typeof TASKS)[number];
 
 export const TASK_WORDS: Record<Task, string> = {
@@ -49,8 +49,6 @@ export const TASK_WORDS: Record<Task, string> = {
   setup_cleaners: "Cleaners",
   setup_communication: "Email and phone",
   setup_agents: "Agents",
-  setup_booking_form: "Booking form",
-  setup_first_booking: "First booking",
   help_guide: "Help guide",
 };
 
@@ -88,8 +86,6 @@ export const PLACEMENTS = [
   "settings.messaging",
   "texting.setup",
   "agents.controls",
-  "sales.booking_forms",
-  "sales.internal_booking",
   "home.getting_started",
   "welcome",
   "services.home",

@@ -9,12 +9,14 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, type PlaybookSection, EmptyState } from "@/components/app/agentic";
+import { HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, type PlaybookFlow, type PlaybookSection, EmptyState } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, useRun } from "@/components/app/form";
 import { PermissionRow } from "@/components/app/screens/agent-permissions";
 import { useUnsavedWarning } from "@/components/app/settings/save-bar";
-import { PageHeader, Panel } from "@/components/app/shell";
+import { onVioletQuiet } from "@/components/app/one-answer";
+import { CameraIcon, Clock, Hand, HistoryIcon, Link2, MessagesSquare } from "@/components/icons";
+import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -238,7 +240,7 @@ function LinkQueue() {
 }
 
 export function QualityPlaybookScreen() {
-  const { companyId, role, timezone } = useCompany();
+  const { companyId, role, timezone, name: companyName } = useCompany();
   const now = useNow();
   const permissions = useQuery(api.permissions.list, { companyId });
   const data = useStableQuery(api.quality.playbook, { companyId });
@@ -302,25 +304,57 @@ export function QualityPlaybookScreen() {
   );
 
   const sections: PlaybookSection[] = [
-    { id: "authority", label: "What Quality may do", content: authority },
-    { id: "rules", label: "Timing & evidence", group: "detailed", content: <Panel title="Your rules">{data ? <Rules data={data} /> : <Skeleton className="h-64 rounded-xl" />}</Panel> },
-    { id: "sources", label: "Evidence sources", group: "detailed", badge: sourceGaps ? `${sourceGaps} to fix` : undefined, content: sources },
-    { id: "connections", label: "Connections", group: "detailed", content: connections },
-    { id: "associations", label: "Conversations to link", group: "detailed", badge: toLink && toLink.length ? String(toLink.length) : undefined, content: <Panel title="Conversations to link" flush><LinkQueue /></Panel> },
-    { id: "history", label: "Change history", group: "detailed", content: <Panel title="Change history"><PlaybookHistory agent="quality" /></Panel> },
+    { id: "steps", label: "Step by step", flows: data ? [visitFlow(data.settings, companyName)] : [], content: data ? undefined : <Skeleton className="h-64 rounded-[1.75rem]" /> },
+    { id: "authority", label: "What Quality may do", icon: Hand, detail: "What it does alone, and what it asks first", content: authority },
+    { id: "rules", label: "Timing & evidence", icon: Clock, group: "detailed", detail: data ? `The crew has ${data.settings.cleanerAnswerHours} hours to answer` : "How long each thing waits", content: <Panel title="Your rules">{data ? <Rules data={data} /> : <Skeleton className="h-64 rounded-xl" />}</Panel> },
+    { id: "sources", label: "Evidence sources", icon: CameraIcon, group: "detailed", detail: "Photos, calls and texts it can read", badge: sourceGaps ? `${sourceGaps} to fix` : undefined, attention: true, content: sources },
+    { id: "connections", label: "Connections", icon: Link2, group: "detailed", detail: "Quo and HighLevel", content: connections },
+    { id: "associations", label: "Conversations to link", icon: MessagesSquare, group: "detailed", detail: toLink && toLink.length ? "Match each one to its visit" : "None waiting", badge: toLink && toLink.length ? String(toLink.length) : undefined, attention: true, content: <Panel title="Conversations to link" flush><LinkQueue /></Panel> },
+    { id: "history", label: "Change history", icon: HistoryIcon, group: "detailed", detail: "Who changed what, and when", content: <Panel title="Change history"><PlaybookHistory agent="quality" /></Panel> },
   ];
 
   return (
-    <>
-      <PageHeader title="Playbook" lead="How Quality reviews visits for you. It uses your standards as written and invents none." />
-      <div className="grid gap-5">
-        {data && !data.agent.ok ? <p className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-strong" role="status">{data.agent.reason}</p> : null}
-        <HowItWorks
-          does={["Reviews every completed visit against your standard", "Asks the crew for missing photos or their account, with one reminder", "Prepares corrections and hands the customer conversation to Retention"]}
-          comesToYou={["Confirming or rejecting a finding", "Anything about a cleaner’s pay, standing or schedule", "Serious incidents: injury, damage, theft, safety and conduct (Owner only)", "Publishing a standard or adopting an improvement"]}
-        />
-        <PlaybookSections sections={sections} label="Quality Playbook" />
-      </div>
-    </>
+    <div className="grid gap-5">
+      {data && !data.agent.ok ? <p className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-strong" role="status">{data.agent.reason}</p> : null}
+      <PlaybookSections
+        sections={sections}
+        label="Quality Playbook"
+        how={
+          <HowItWorks
+            does={["Reviews every completed visit against your standard", "Asks the crew for missing photos or their account, with one reminder", "Prepares corrections and hands the customer conversation to Retention"]}
+            comesToYou={["Confirming or rejecting a finding", "Anything about a cleaner’s pay, standing or schedule", "Serious incidents: injury, damage, theft, safety and conduct (Owner only)", "Publishing a standard or adopting an improvement"]}
+          />
+        }
+      />
+    </div>
   );
+}
+
+/** What Quality does once a visit is done, from the company's saved rules (convex/lib/quality). */
+function visitFlow(s: Playbook["settings"], companyName: string): PlaybookFlow {
+  const sample = { cleanerName: "Maria Santos", companyName, when: "Monday" };
+  return {
+    id: "visit",
+    label: "Visit done",
+    title: "After a visit is done",
+    steps: [
+      { id: "done", kind: "trigger", when: "First", title: "The crew finishes", summary: "Every completed visit is reviewed." },
+      { id: "check", kind: "agent", when: "Then", title: "Quality checks it", summary: "The checklist, the photos and anything reported, against your published standard.", fixed: "Quality uses your standards as written and never changes one." },
+      {
+        id: "ask",
+        kind: "message",
+        when: s.combineMinutes ? `After ${s.combineMinutes} minutes` : "At once",
+        title: "It asks for what’s missing",
+        summary: `Only when something is missing, in one message. ${s.cleanerAnswerHours} hours to answer, with one reminder. At most ${s.maxRequestsPerVisit} ${s.maxRequestsPerVisit === 1 ? "request" : "requests"} to one person about a visit.`,
+        details: (
+          <div className="grid gap-4 @3xl/line:grid-cols-2">
+            <MessagePreview channel="sms" linkLabel="photo and answer page" body={cleanerRequestMessage({ ...sample, where: "Oak Park", due: "Tuesday", purpose: "missing_evidence", count: 2 })} note="With a sample cleaner and visit." />
+            <MessagePreview channel="sms" linkLabel="photo and answer page" body={cleanerReminderMessage(sample)} note="The one reminder. It goes only when Quality may send it without asking." />
+          </div>
+        ),
+      },
+      { id: "you", kind: "person", when: "Then", title: "You decide the finding", summary: "Confirm it or reject it. Quality prepares the correction, and Retention talks to the customer.", fixed: "An unanswered request is recorded, never treated as an admission." },
+    ],
+    action: <a href="#rules" className={onVioletQuiet}>Change the timing</a>,
+  };
 }

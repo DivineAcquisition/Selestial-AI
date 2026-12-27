@@ -1,40 +1,61 @@
 "use client";
 
 /**
- * One layout for every agent's Playbook: the everyday sections first, then "Detailed controls" set
- * clearly apart (timing and limits, conditions and exceptions, permissions, connections). One section
- * shows at a time, so a long rule set is never one long page. The others stay mounted but hidden, so an
- * edit in progress in one section is not lost by looking at another. The open section is in the address
- * (`#section`), so it can be linked to, survives a reload and works with Back.
+ * One layout for every agent's Playbook (docs/design-system/09-one-answer.md): what the agent does as a line of steps, then
+ * a door to each part of its rules, the everyday ones first and "Detailed controls" set apart. A door's part opens on its
+ * own, with the rest one press away in a row above it.
+ *
+ * The parts are tabs whichever way they are drawn, so the arrow keys, Home and End move between them. They stay mounted, so
+ * an edit in progress in one is not lost by looking at another. The open one is in the address (`#section`), so it can be
+ * linked to, survives a reload and works with Back.
  */
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Settings2 as SlidersHorizontal } from "@/components/icons";
+import { ChevronLeft, FileText, Settings2 as SlidersHorizontal, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
+
+import { DoorBody, doorClass, Headline } from "../one-answer";
+import { FlowPicker, WorkflowTimeline, type PlaybookFlow } from "./timeline";
 
 export type PlaybookSection = {
   id: string;
+  /** Other names an address may use for it, such as something inside it that is linked to. */
+  aliases?: readonly string[];
   label: string;
   /** Everyday sections lead; detailed ones sit under "Detailed controls". */
   group?: "everyday" | "detailed";
+  icon?: LucideIcon;
+  /** What it says right now, or what is behind it, on its door. */
+  detail?: React.ReactNode;
   /** A short marker after the label, such as a count or "Changed". Words, never colour alone. */
   badge?: React.ReactNode;
-  content: React.ReactNode;
+  /** The badge is something to fix or decide, so the door marks it. */
+  attention?: boolean;
+  content?: React.ReactNode;
+  /** The agent's own lines of steps. The first section carries them: they are what the Playbook opens on. */
+  flows?: readonly PlaybookFlow[];
 };
 
-function readHash(ids: readonly string[]): string | null {
+/** The section the address names. `names` holds each section's id, then its other names after a slash. */
+function readHash(names: readonly string[]): string | null {
   if (typeof window === "undefined") return null;
   const hash = decodeURIComponent(window.location.hash.replace(/^#/, ""));
-  return ids.includes(hash) ? hash : null;
+  if (!hash) return null;
+  return names.map((name) => name.split("/")).find((parts) => parts.includes(hash))?.[0] ?? null;
 }
 
-export function PlaybookSections({ sections, label = "Playbook sections", initial, className }: { sections: readonly PlaybookSection[]; label?: string; /** The section to open when the address names none, e.g. after a connection returns. */ initial?: string; className?: string }) {
+/** Doors in full rows: four sit two by two, anything else three across. */
+const doorRows = (count: number) => (count === 4 ? "grid gap-3 @2xl/main:grid-cols-2" : count < 3 ? "grid gap-3 @2xl/main:grid-cols-[repeat(auto-fit,minmax(0,1fr))]" : "grid gap-3 @2xl/main:grid-cols-2 @5xl/main:grid-cols-3");
+
+export function PlaybookSections({ sections, label = "Playbook sections", initial, actions, how, notice, className }: { sections: readonly PlaybookSection[]; label?: string; /** The section to open when the address names none, e.g. after a connection returns. */ initial?: string; /** Beside the headline, such as Pause. */ actions?: React.ReactNode; /** What the agent does and what comes to a person (`HowItWorks`), folded under the headline. */ how?: React.ReactNode; /** Something to decide or fix before the doors. */ notice?: React.ReactNode; className?: string }) {
   const ids = sections.map((section) => section.id);
   const first = initial && ids.includes(initial) ? initial : (ids[0] ?? "");
   const [active, setActive] = useState<string>(first);
+  const [flowId, setFlowId] = useState<string | null>(null);
   const base = useId();
+  const root = useRef<HTMLDivElement>(null);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const signature = ids.join("|");
+  const signature = sections.map((section) => [section.id, ...(section.aliases ?? [])].join("/")).join("|");
 
   useEffect(() => {
     const sync = () => {
@@ -49,6 +70,8 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
   }, [signature, first]);
 
   const choose = (id: string, focus = false) => {
+    // A door low on the page opens at the top of its part, and so does the way back.
+    if (window.scrollY > 0 && (id === ids[0]) !== (active === ids[0])) window.requestAnimationFrame(() => root.current?.scrollIntoView({ block: "start" }));
     setActive(id);
     // pushState keeps Back working between sections without scrolling to an anchor.
     if (typeof window !== "undefined" && window.location.hash !== `#${id}`) window.history.pushState(null, "", `#${id}`);
@@ -73,9 +96,15 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
     choose(target.id, true);
   };
 
+  const home = sections[0];
+  const atHome = current?.id === home?.id;
+  const flows = home?.flows ?? [];
+  const flow = flows.find((entry) => entry.id === flowId) ?? flows[0] ?? null;
+
   const tab = (section: PlaybookSection) => {
     const index = ids.indexOf(section.id);
     const selected = section.id === current?.id;
+    const door = atHome && !selected;
     return (
       <button
         key={section.id}
@@ -90,36 +119,85 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
         tabIndex={selected ? 0 : -1}
         onClick={() => choose(section.id)}
         onKeyDown={(event) => onKey(event, section.id)}
-        className={cn(
-          "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 type-nav whitespace-nowrap transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-2 focus-visible:outline-brand-500 motion-reduce:transition-none",
-          selected ? "bg-brand-soft font-semibold text-brand-pressed dark:text-brand-200" : "text-muted-foreground hover:bg-state-hover hover:text-strong",
-        )}
+        className={
+          door
+            ? doorClass()
+            : cn(
+                "inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3.5 type-nav whitespace-nowrap transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-2 focus-visible:outline-brand-500 motion-reduce:transition-none",
+                selected ? "bg-brand-soft font-semibold text-brand-pressed dark:text-brand-200" : "text-muted-foreground hover:bg-state-hover hover:text-strong",
+                // The Playbook opens on this one, so its tab shows only to someone moving by keyboard.
+                atHome && "sr-only focus-visible:not-sr-only focus-visible:inline-flex",
+              )
+        }
       >
-        {section.label}
-        {section.badge ? <span className="text-xs font-normal text-muted-foreground">{section.badge}</span> : null}
+        {door ? (
+          <DoorBody icon={section.icon ?? FileText} title={section.label} detail={section.detail} flag={section.attention && typeof section.badge === "string" ? section.badge : null} aside={section.badge && !section.attention ? <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand-300">{section.badge}</span> : null} />
+        ) : (
+          <>
+            <span data-door-title>{section.label}</span>
+            {section.badge ? <span className="text-xs font-normal text-muted-foreground">{section.badge}</span> : null}
+          </>
+        )}
       </button>
     );
   };
+  const detailedLabel = (
+    <span className="inline-flex shrink-0 items-center gap-1.5 type-meta font-medium text-fg-tertiary">
+      <SlidersHorizontal aria-hidden className="size-3.5" /> Detailed controls
+    </span>
+  );
 
   return (
-    <div className={cn("grid min-w-0 gap-4", className)}>
+    <div ref={root} className={cn("flex min-w-0 scroll-mt-24 flex-col", className)}>
+      <Headline
+        className="order-1"
+        over={
+          atHome ? (
+            "Playbook"
+          ) : (
+            <button type="button" onClick={() => choose(home.id, true)} className="-ml-1 inline-flex min-h-8 items-center gap-1 rounded-lg pr-2 hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+              <ChevronLeft aria-hidden className="size-4" /> Playbook
+            </button>
+          )
+        }
+        title={atHome ? (flow?.title ?? home?.label) : current?.label}
+        actions={
+          atHome && (flows.length > 1 || actions) ? (
+            <>
+              {flow ? <FlowPicker flows={flows} value={flow.id} onChange={setFlowId} label="Which steps to show" /> : null}
+              {actions}
+            </>
+          ) : null
+        }
+      />
+      {how ? <div className={cn("order-2 mb-4", !atHome && "hidden")}>{how}</div> : null}
       {/*
-        From a tablet up the tabs wrap rather than scroll: every section stays in view (a sideways strip hid the last
-        tabs at 1366px). On a phone, wrapping made four ragged rows, so there they are one row that scrolls sideways,
-        and the chosen tab is brought into view. The detailed tabs stay together behind their label.
+        One tab list, drawn as doors on the Playbook's own page and as a row above an open section. From a tablet up the
+        row wraps rather than scrolls; on a phone it is one row that scrolls sideways, with the open one kept in view.
       */}
-      <div role="tablist" aria-label={label} aria-orientation="horizontal" className="flex min-w-0 items-center gap-x-1 gap-y-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_88%,transparent)] sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden">
-        {everyday.map(tab)}
+      <div
+        role="tablist"
+        aria-label={label}
+        aria-orientation="horizontal"
+        className={
+          atHome
+            ? "order-5 mt-4 grid min-w-0 gap-3"
+            : "order-3 mb-4 flex min-w-0 items-center gap-x-1 gap-y-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_88%,transparent)] sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden"
+        }
+      >
+        <div role="presentation" className={atHome ? doorRows(everyday.length - 1) : "contents"}>
+          {everyday.map(tab)}
+        </div>
         {detailed.length ? (
-          <span className="flex shrink-0 items-center gap-1 sm:min-w-0 sm:shrink sm:flex-wrap">
-            <span aria-hidden className="mx-1 hidden h-5 w-px shrink-0 bg-border sm:block" />
-            <span className="inline-flex shrink-0 items-center gap-1 px-1 type-meta font-medium text-fg-tertiary">
-              <SlidersHorizontal aria-hidden className="size-3.5" /> Detailed controls
-            </span>
-            {detailed.map(tab)}
-          </span>
+          <div role="presentation" className={atHome ? "grid gap-3" : "flex shrink-0 items-center gap-1 sm:min-w-0 sm:shrink sm:flex-wrap"}>
+            {atHome ? <span className="mt-3 px-1">{detailedLabel}</span> : <><span aria-hidden className="mx-1 hidden h-5 w-px shrink-0 bg-border sm:block" /><span className="px-1">{detailedLabel}</span></>}
+            <div role="presentation" className={atHome ? doorRows(detailed.length) : "contents"}>
+              {detailed.map(tab)}
+            </div>
+          </div>
         ) : null}
       </div>
+      {notice ? <div className={cn("order-4 mt-4 grid gap-4 empty:hidden", !atHome && "hidden")}>{notice}</div> : null}
       {sections.map((section) => (
         <div
           key={section.id}
@@ -128,8 +206,14 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
           aria-labelledby={`${base}-tab-${section.id}`}
           hidden={section.id !== current?.id}
           tabIndex={0}
-          className="min-w-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500/50"
+          className="order-3 min-w-0 rounded-[1.75rem] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500/50"
         >
+          {/* Every line stays mounted, so a wait being changed is kept while another line shows. */}
+          {section.flows?.map((entry) => (
+            <div key={entry.id} hidden={entry.id !== flow?.id}>
+              <WorkflowTimeline flow={entry} />
+            </div>
+          ))}
           {section.content}
         </div>
       ))}
@@ -137,43 +221,44 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
   );
 }
 
-/** A short block at the top of a Playbook: what the agent does today, in a few lines, and what comes to you. */
+/** What the agent does today, in a few lines, and what always comes to a person: one press under the headline. */
 export function HowItWorks({ does, comesToYou, status }: { does: readonly string[]; comesToYou: readonly string[]; status?: React.ReactNode }) {
+  const list = (title: string, lines: readonly string[], mark: string) => (
+    <div className="min-w-0">
+      <h2 className="text-sm font-semibold text-strong">{title}</h2>
+      <ul className="mt-1.5 grid gap-1 text-sm text-muted-foreground">
+        {lines.map((line) => (
+          <li key={line} className="flex gap-2">
+            <span aria-hidden className={cn("mt-2 size-1.5 shrink-0 rounded-full", mark)} />
+            {line}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
   return (
-    <section aria-label="How it works now" className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2 sm:p-5">
-      <div className="min-w-0">
-        <h2 className="text-sm font-semibold text-strong">What it does for you</h2>
-        <ul className="mt-1.5 grid gap-1 text-sm text-muted-foreground">
-          {does.map((line) => (
-            <li key={line} className="flex gap-2">
-              <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-brand-500" />
-              {line}
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="min-w-0">
-        <h2 className="text-sm font-semibold text-strong">What always comes to you</h2>
-        <ul className="mt-1.5 grid gap-1 text-sm text-muted-foreground">
-          {comesToYou.map((line) => (
-            <li key={line} className="flex gap-2">
-              <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full border border-strong" />
-              {line}
-            </li>
-          ))}
-        </ul>
-      </div>
-      {status ? <div className="sm:col-span-2">{status}</div> : null}
+    <section aria-label="How it works now" className="grid gap-3">
+      <details className="group">
+        <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg text-sm font-medium text-brand-300 focus-visible:outline-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
+          What it does, and what comes to you
+          <ChevronLeft aria-hidden className="size-3.5 -rotate-90 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+        </summary>
+        <div className="mt-2 grid gap-4 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2 sm:p-5">
+          {list("What it does for you", does, "bg-brand-500")}
+          {list("What always comes to you", comesToYou, "border border-strong")}
+        </div>
+      </details>
+      {status}
     </section>
   );
 }
 
-/** A section's heading inside a Playbook panel: one short title and, at most, one short line. */
-export function SectionIntro({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) {
+/** What a section is for, in one short line, under its name. A title only where the section holds several parts. */
+export function SectionIntro({ title, children, action }: { title?: string; children?: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h2 className="font-heading text-base tracking-tight text-strong">{title}</h2>
+        {title ? <h2 className="font-heading text-base tracking-tight text-strong">{title}</h2> : null}
         {children ? <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">{children}</p> : null}
       </div>
       {action}
