@@ -25,6 +25,7 @@ The Owner limits a Manager, Office member or Supervisor to branches, sites or bo
   isn't theirs, and when they would change another branch or something the whole company shares (services, templates, settings).
 - **Notices** are only about their records. They get no company-wide digest.
 - Not for limited people, because each covers every branch: Company Chat, connected assistants, workflows, Marketing, Prospector, hiring and administration.
+  Their menu and search leave these out.
 - The limit doesn't depend on the plan. If the company leaves Expand, or the feature is withdrawn, limits stay until the Owner lifts them.
 
 **Every kind of record has a place** in `convex/lib/branches/rules.ts`, all 495. A new one fails a test until someone places it, and until then a limited

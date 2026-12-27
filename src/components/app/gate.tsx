@@ -294,7 +294,7 @@ function SupervisorGate(props: { companyId: Id<"companies">; userId: string; bus
   return <SupervisorWorkspace {...props} onSignOut={() => void signOut()} loading={<Loading />} />;
 }
 
-type WorkspaceProps = { companyId: Id<"companies">; role: Role; userId: string; businesses: BusinessOption[]; onSwitch: (companyId: string) => void; workflowPowers?: readonly WorkflowPower[]; support?: { session: SupportSession; onExit: () => void }; children: React.ReactNode };
+type WorkspaceProps = { companyId: Id<"companies">; role: Role; userId: string; businesses: BusinessOption[]; onSwitch: (companyId: string) => void; workflowPowers?: readonly WorkflowPower[]; limited?: true; support?: { session: SupportSession; onExit: () => void }; children: React.ReactNode };
 
 /**
  * A company whose Owner requires two-step verification refuses every read from a sign-in without it
@@ -322,7 +322,7 @@ function TeamTwoStepRequired() {
   );
 }
 
-function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflowPowers, support, children }: WorkspaceProps) {
+function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflowPowers, limited, support, children }: WorkspaceProps) {
   const company = useQuery(api.companies.get, { companyId });
   const count = useQuery(api.overview.decisionCount, { companyId });
   const setup = useQuery(api.setup.state, { companyId });
@@ -383,7 +383,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
   );
   if (inSetup) {
     return (
-      <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers }}>
+      <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers, limited }}>
         <UnhandledFailures />
         {/* Setup is part of the operator app: the same type, edges and Violet Glass, full screen without the sidebar. */}
         <div data-app-text data-operator className="contents">
@@ -394,7 +394,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
     );
   }
   return (
-    <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers }}>
+    <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers, limited }}>
       <UnhandledFailures />
       <TutorialHost welcome={!support}>
       <UpgradeProvider>
@@ -574,7 +574,7 @@ function Companies({ userId, whenEmpty, children }: { userId: string; whenEmpty?
   if (current.role === "supervisor") return <SupervisorGate key={current.companyId} companyId={current.companyId as Id<"companies">} userId={userId} businesses={businesses} onSwitch={switchTo} />;
   return (
     <BranchView key={current.companyId} companyId={current.companyId}>
-    <Workspace key={current.companyId} companyId={current.companyId as Id<"companies">} role={current.role as Role} workflowPowers={current.workflowPowers} userId={userId} businesses={businesses} onSwitch={switchTo}>
+    <Workspace key={current.companyId} companyId={current.companyId as Id<"companies">} role={current.role as Role} workflowPowers={current.workflowPowers} limited={current.limited} userId={userId} businesses={businesses} onSwitch={switchTo}>
       {children}
     </Workspace>
     </BranchView>

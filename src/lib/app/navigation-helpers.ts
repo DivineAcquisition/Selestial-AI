@@ -282,3 +282,10 @@ export function topBadge(badges: readonly Badge[]): Badge | null {
   if (shown.length === 0) return null;
   return [...shown].sort((a, b) => BADGE_KINDS.indexOf(a.kind) - BADGE_KINDS.indexOf(b.kind))[0];
 }
+
+/**
+ * What someone limited to some branches or sites isn't shown, because it covers every branch and Convex refuses them there
+ * (docs/commercial/06-branches.md). Leaving it out is a courtesy.
+ */
+const WHOLE_COMPANY = new Set(["chat", "workflows", "marketing", "prospector", "recruiter"]);
+export const forLimited = <T extends { id: string }>(rows: readonly T[], limited: boolean | undefined): readonly T[] => (limited ? rows.filter((row) => !WHOLE_COMPANY.has(row.id)) : rows);

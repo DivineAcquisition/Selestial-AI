@@ -10,6 +10,8 @@ vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () =
 vi.mock("next/image", () => ({ default: () => null }));
 
 const { Sidebar, SidebarStateProvider } = await import("./sidebar");
+const { CompanyProvider } = await import("./company");
+const { destinationsFor } = await import("@/lib/app/palette");
 
 function page(path: string, role: "owner" | "manager" | "office" = "owner") {
   pathname = path;
@@ -52,5 +54,31 @@ describe("the sidebar's company-wide items", () => {
     expect(words(page("/app"))).not.toContain(" Reports ");
     expect(words(page("/app"))).not.toContain(" Performance ");
     expect(linkTo(page("/app/reports"), "/app")).toContain('aria-current="page"');
+  });
+});
+
+describe("someone limited to some branches", () => {
+  const menu = (limited?: true) => {
+    pathname = "/app";
+    return renderToStaticMarkup(
+      <CompanyProvider company={{ companyId: "c" as never, name: "Brightside", timezone: "America/Chicago", role: "manager", limited }}>
+        <SidebarStateProvider userId="u" companyId="c">
+          <Sidebar company="Brightside" companyId="c" businesses={[]} onSwitchBusiness={() => undefined} role="manager" />
+        </SidebarStateProvider>
+      </CompanyProvider>,
+    );
+  };
+  it("isn't shown Chat or Workflows, which cover every branch, and keeps the rest", () => {
+    expect(linkTo(menu(), "/app/chat")).not.toBeNull();
+    expect(linkTo(menu(true), "/app/chat")).toBeNull();
+    expect(linkTo(menu(true), "/app/workflows")).toBeNull();
+    for (const kept of ["/app/clients", "/app/calendar", "/app/approvals"]) expect(linkTo(menu(true), kept), kept).not.toBeNull();
+  });
+  it("doesn't find those pages by searching", () => {
+    const access = ["marketing", "prospector", "recruiter", "dispatch"].map((agent) => ({ agent, state: "available" }));
+    const found = (limited?: true) => destinationsFor({ role: "manager", access, limited }, true);
+    expect(found().some((row) => row.agent === "marketing")).toBe(true);
+    expect(found(true).filter((row) => ["marketing", "prospector", "recruiter"].includes(row.agent ?? "") || ["chat", "workflows"].includes(row.key))).toEqual([]);
+    expect(found(true).some((row) => row.agent === "dispatch")).toBe(true);
   });
 });

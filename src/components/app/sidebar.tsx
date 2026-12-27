@@ -30,6 +30,7 @@ import {
   selectDepartment,
   shownDepartment,
   toggleAgent,
+  forLimited,
 } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
@@ -537,9 +538,9 @@ export function Sidebar({
   const collapsed = state.collapsed === true && !onNavigate;
   useActiveInView(scroller, pathname, collapsed);
   // Showing a link is a courtesy. Whether a person may read or change anything is decided in Convex.
-  const powers = useOptionalCompany()?.workflowPowers;
+  const { workflowPowers: powers, limited } = useOptionalCompany() ?? {};
   // Workflows follows what the Owner let this person do with them, which may differ from their role.
-  const shown = (items: readonly NavItem[]) => items.filter((item) => (item.id === "workflows" ? mayDo({ role, workflowPowers: powers }, "view") : mayShow(item, role)));
+  const shown = (items: readonly NavItem[]) => forLimited(items, limited).filter((item) => (item.id === "workflows" ? mayDo({ role, workflowPowers: powers }, "view") : mayShow(item, role)));
 
   if (collapsed) {
     return (
@@ -585,7 +586,7 @@ export function Sidebar({
             </h2>
             <DepartmentTabs selected={department} onSelect={(next) => update((before) => selectDepartment(before, next))} panelId={panelId} tabId={tabId} holdsCurrent={active.department} />
             <ul id={panelId} role="tabpanel" aria-labelledby={tabId(department)} className="grid gap-0.5">
-              {agentsIn(department).map((agent) => (
+              {forLimited(agentsIn(department), limited).map((agent) => (
                 <AgentRow
                   key={agent.id}
                   agent={agent}
