@@ -1,43 +1,39 @@
 "use client";
 
-import { MotionOptions } from "@/components/motion/preferences";
-import { DensityOptions } from "@/components/density/preferences";
-import { ThemeOptions } from "@/components/theme/preferences";
 import { useQuery } from "convex/react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { canManage, useCompany } from "@/components/app/company";
+import { Door, Headline } from "@/components/app/one-answer";
 import { useBusinessDraft } from "@/components/app/settings/business-draft";
 import { Guard } from "@/components/app/settings/guard";
-import { SectionMark } from "@/components/app/settings/marks";
-import { ChevronRight } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
-import { legacyTarget, mayOpen, sectionById, type SettingsRole } from "@/lib/app/settings";
+import { sectionIcon } from "@/components/app/settings/marks";
+import { navResults, SearchBox } from "@/components/app/settings/nav";
+import { DensityOptions } from "@/components/density/preferences";
+import { ArrowUpRight, Palette } from "@/components/icons";
+import { MotionOptions } from "@/components/motion/preferences";
+import { ThemeOptions } from "@/components/theme/preferences";
+import { legacyTarget, menuSections, sectionById, sectionsFor, type SettingsRole } from "@/lib/app/settings";
 
 import { api } from "../../../../convex/_generated/api";
 
-/** The jobs owners come to Settings for most, in their words, each pointing at the page that does it. */
-const COMMON_TASKS: readonly { section: string; task: string; detail: string; ownerOnly?: boolean; href?: string }[] = [
-  { section: "business", task: "Change your booking hours", detail: "Set the days and times customers can book.", ownerOnly: true },
-  // Services live in Company → Services; the task still starts here.
-  { section: "services", href: "/app/services", task: "Update services and prices", detail: "Under Company → Services.", ownerOnly: true },
-  { section: "people", task: "Invite a team member", detail: "Give someone in your office access.", ownerOnly: true },
-  { section: "agents", task: "Decide what your agents may do", detail: "Choose what needs your approval first.", ownerOnly: true },
-  { section: "messaging", task: "Set up email and texting", detail: "Sender, registration, quiet hours and consent.", ownerOnly: true },
-  { section: "billing", task: "Check your plan and credits", detail: "Credits left, usage and invoices." },
-];
-
-/** What a role sees first: the common tasks it can actually do. */
-export function commonTasksFor(role: SettingsRole) {
-  return COMMON_TASKS.filter((row) => {
-    if (row.href) return !row.ownerOnly || role === "owner";
-    const section = sectionById(row.section);
-    if (!section || !mayOpen(section, role)) return false;
-    return !row.ownerOnly || role === "owner";
-  });
-}
+/** What each card says when nothing there needs anyone: what is on the page, in a few words. */
+const HOLDS: Readonly<Record<string, string>> = {
+  business: "Hours, service area, legal details",
+  people: "Who works here, and what they may do",
+  import: "Bring your clients and work in",
+  agents: "What needs your yes first",
+  messaging: "Sender, texting, quiet hours",
+  integrations: "Google, Gmail and your other tools",
+  "company-messages": "Every email sent for you",
+  developers: "API keys and webhooks",
+  assistants: "Use Claude with your records",
+  billing: "Plan, credits, invoices",
+  security: "Password and signed-in devices",
+  notifications: "What Selestial emails you",
+  compliance: "Export, erase or delete",
+};
 
 // ── Setup status ─────────────────────────────────────────────────────────────────────────────────
 
@@ -46,12 +42,7 @@ export type SetupRow = { section: string; state: SetupState; words: string };
 
 type Operation = { key: string; state: "ready" | "blocked" | "attention"; label: string; blockers: { words: string; href?: string }[] };
 
-const STATE_BADGE: Record<Exclude<SetupState, "none">, { label: string; variant: "success" | "warning" | "error" | "outline" }> = {
-  ready: { label: "Ready", variant: "success" },
-  attention: { label: "Needs attention", variant: "warning" },
-  incomplete: { label: "Setup incomplete", variant: "error" },
-  checking: { label: "Checking", variant: "outline" },
-};
+const FLAG: Partial<Record<SetupState, string>> = { attention: "Fix", incomplete: "Finish" };
 
 const firstWords = (ops: readonly Operation[]) => ops.flatMap((op) => op.blockers.map((blocker) => blocker.words))[0];
 
@@ -114,48 +105,31 @@ export function setupStatus(input: { role: SettingsRole; configured: boolean | u
   return rows;
 }
 
-export function SetupStatusList({ rows }: { rows: readonly SetupRow[] }) {
-  return (
-    <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
-      {rows.map((row) => {
-        const section = sectionById(row.section);
-        if (!section) return null;
-        return (
-          <li key={row.section}>
-            <Link href={section.path} className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:px-5">
-              <SectionMark id={section.id} size="sm" />
-              <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium text-strong">{section.label}</span>
-                  {row.state === "none" ? null : (
-                    <Badge variant={STATE_BADGE[row.state].variant} size="sm">
-                      {STATE_BADGE[row.state].label}
-                    </Badge>
-                  )}
-                </span>
-                <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{row.words}</span>
-              </span>
-              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
-  );
+/** The cards a role sees: every page of the menu, and one from beneath another page only while it needs someone. */
+export function settingsCards(role: SettingsRole, status: readonly SetupRow[]) {
+  const stateOf = new Map(status.map((row) => [row.section, row]));
+  const menu = menuSections(sectionsFor(role).filter((row) => !row.oldAddress));
+  const beneath = status.filter((row) => FLAG[row.state] && !menu.some((section) => section.id === row.section)).flatMap((row) => sectionById(row.section) ?? []);
+  const cards = [...beneath, ...menu].map((section) => {
+    const row = stateOf.get(section.id);
+    const flag = row ? (FLAG[row.state] ?? null) : null;
+    return { id: section.id, label: section.label, path: section.path, flag, detail: flag && row ? row.words : (HOLDS[section.id] ?? section.purpose) };
+  });
+  // What needs someone leads; the rest keep the menu's order.
+  return [...cards.filter((card) => card.flag), ...cards.filter((card) => !card.flag)];
 }
 
-function SetupStatus() {
+function useSetupStatus(): SetupRow[] {
   const { companyId, role } = useCompany();
   const { configured, saved } = useBusinessDraft();
   const readiness = useQuery(api.compliance.readiness, { companyId });
   const issues = useQuery(api.operations.issues, canManage(role) ? { companyId } : "skip");
-  const rows = setupStatus({
+  return setupStatus({
     role,
     configured: saved === undefined ? undefined : configured,
     operations: readiness?.operations as Operation[] | undefined,
     appIssues: canManage(role) ? (issues === undefined ? undefined : issues.open.filter((card) => card.places.includes("integrations")).length) : null,
   });
-  return <SetupStatusList rows={rows} />;
 }
 
 /**
@@ -170,66 +144,67 @@ function useLegacyHash() {
   }, [router]);
 }
 
-/**
- * The Settings overview: where setup stands and what to do next. The full list of pages is the
- * Settings menu (and its search), so it is not repeated here.
- */
-export function SettingsOverview() {
+const GRID = "grid grid-cols-[minmax(0,1fr)] gap-3 @xl:grid-cols-2 @4xl:grid-cols-3";
+
+function Cards() {
   const { role } = useCompany();
-  useLegacyHash();
-  const tasks = commonTasksFor(role);
+  const id = useId();
+  const [query, setQuery] = useState("");
+  const [look, setLook] = useState(false);
+  const status = useSetupStatus();
+  const cards = settingsCards(role, status);
+  const waiting = cards.filter((card) => card.flag).length;
+  // "Set up" is said only when every check came back ready: one that is loading or never ran is not an answer.
+  const allReady = status.every((row) => row.state === "ready");
+  const found = navResults(query, role);
   return (
-    <div className="grid gap-6">
-      <header>
-        <h1 className="font-heading text-[1.625rem] leading-8 text-strong">Settings</h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          {role === "owner"
-            ? "Where your setup stands, and the changes owners make most. Most pages save when you choose Save; switches that save at once say so."
-            : "Where your company's setup stands. Only the Owner can change most settings; your own account and notifications are yours."}
-        </p>
-      </header>
-
-      <section aria-labelledby="setup-status">
-        <h2 id="setup-status" className="mb-2 text-sm font-semibold text-strong">
-          Setup status
-        </h2>
-        <Guard>
-          <SetupStatus />
-        </Guard>
-      </section>
-
-      {tasks.length > 0 ? (
-        <section aria-labelledby="common-tasks">
-          <h2 id="common-tasks" className="mb-2 text-sm font-semibold text-strong">
-            Common tasks
-          </h2>
-          <ul className="grid gap-2 @xl:grid-cols-2 @4xl:grid-cols-3">
-            {tasks.map((row) => {
-              const section = sectionById(row.section);
-              return (
-                <li key={row.task}>
-                  <Link
-                    href={row.href ?? section!.path}
-                    className="group flex h-full items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-3 transition-colors hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500"
-                  >
-                    <SectionMark id={section?.id ?? row.section} size="md" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium text-strong">{row.task}</span>
-                      <span className="block text-xs text-muted-foreground">{row.detail}</span>
-                    </span>
-                    <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+    <>
+      <Headline
+        over="Settings"
+        title={waiting ? `${waiting} ${waiting === 1 ? "thing needs" : "things need"} ${role === "owner" ? "you" : "attention"}.` : allReady ? "Everything is set up." : "What would you like to change?"}
+        actions={<SearchBox id={`${id}-search`} value={query} onChange={setQuery} className="w-full min-w-56 sm:w-64" />}
+      />
+      {found.searching ? (
+        found.sections.length + found.shortcuts.length ? (
+          <nav aria-label="Settings found" className={GRID}>
+            {found.sections.map((row) => (
+              <Door key={row.id} icon={sectionIcon(row.id)} title={row.label} detail={row.purpose} href={row.path} />
+            ))}
+            {found.shortcuts.map((row) => (
+              <Door key={row.id} icon={ArrowUpRight} title={row.label} detail={`${row.where}. ${row.purpose}`} href={row.href} />
+            ))}
+          </nav>
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">No settings match that. Try another word, like &ldquo;hours&rdquo; or &ldquo;invoices&rdquo;.</p>
+        )
+      ) : (
+        <nav aria-label="Settings" className={GRID}>
+          {cards.map((card) => (
+            <Door key={card.id} icon={sectionIcon(card.id)} title={card.label} detail={card.detail} flag={card.flag} href={card.path} />
+          ))}
+          <Door icon={Palette} title="Look and motion" detail="Light or dark, spacing, movement" expanded={look} current={look} onPress={() => setLook(!look)} />
+        </nav>
+      )}
+      {look && !found.searching ? (
+        <section aria-label="Look and motion" className="mt-4 grid gap-4">
+          <ThemeOptions />
+          <MotionOptions />
+          <DensityOptions />
         </section>
       ) : null}
+    </>
+  );
+}
 
-      <ThemeOptions />
-      <MotionOptions />
-      <DensityOptions />
-      <p className="text-sm text-muted-foreground">Every settings page is in the Settings menu. Search it by what you want to change, like &ldquo;quiet hours&rdquo; or &ldquo;invoices&rdquo;; it also finds settings kept in other workspaces, like Dispatch&apos;s rules.</p>
-    </div>
+/**
+ * Settings, as one card for each page. It is the menu, so the menu isn't beside it (./layout.tsx). A card says what its page holds, or
+ * what is missing there when something needs a person. The search finds settings kept in other workspaces too.
+ */
+export function SettingsOverview() {
+  useLegacyHash();
+  return (
+    <Guard>
+      <Cards />
+    </Guard>
   );
 }

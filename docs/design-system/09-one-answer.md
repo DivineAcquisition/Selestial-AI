@@ -44,3 +44,13 @@ and leave everything behind a door unreadable. A press that saves, sends or star
 
 `SelectionCards compact` on a working screen: options of a few words are pills, ones that need explaining are slim rows. Onboarding
 (company setup, Recruiter's setup, texting) asks one question at a time and keeps its larger cards and drawings: leave `compact` off there.
+
+## Settings and plans
+
+- **Settings** (`settings/overview.tsx`) is the menu drawn as cards, one a page, so the menu isn't beside it. A card says what its page holds in a few
+  words; when something there needs a person it says what, is flagged, and leads. "Everything is set up." only when every check came back ready.
+- **Plan & usage, Plan** (`settings/billing.tsx`) keeps everything it has: the company's plan and credits, the team against its limits, the three balances, the
+  plans, the Expand waitlist and the referral card, all in view. Its **plans section** is only the plan cards: price, agents by name, three numbers, one button. What
+  a plan changes or holds is one press on its card. What a person is told beside a button that buys (the charge, the card check, a trial's price, the early price and
+  what follows it) always shows in full.
+- `node tests/visual/settings-cards.mjs` presses through both.
