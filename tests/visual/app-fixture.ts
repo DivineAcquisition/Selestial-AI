@@ -595,6 +595,8 @@ export const answers: Record<string, unknown> = {
   "pipeline:list": pipelineList,
   // Chat (convex/chat.ts): a new chat with no history. Every listed model is shown as available.
   "chat:resolveContext": [],
+  // First questions, as convex/lib/chat/openers.ts writes them from this made-up company's records.
+  "chat:openers": ["Walk me through the 3 approvals waiting on me.", "Who can cover Lena Ortiz's visit tomorrow at 9:00 AM?", "What's happening with Priya Raman's overdue invoice?", "Draft a follow-up to Tom Becker on the quote we sent 6 days ago."],
   "chatHistory:assistant": { available: true, why: null, fix: null },
   "chatHistory:list": { rows: [], cursor: null },
   "chatHistory:pinned": [],
