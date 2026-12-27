@@ -266,7 +266,7 @@ export function FileDrop({ uploads, compact = false, priceWords, disabled, drive
   };
   if (compact)
     return (
-      <div {...zone} className={cn("flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#d9ccff] bg-[#f8f9fc] px-3 py-2 text-sm dark:border-border dark:bg-muted/30", over && "border-[#6838ef] bg-[#eee8ff]")}>
+      <div {...zone} className={cn("flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#d9ccff] bg-[#f8f9fc] px-3 py-2 text-sm dark:border-border dark:bg-muted/30", over && "border-[#6838ef] bg-brand-soft")}>
         {picker}
         <Button size="sm" variant="outline" onClick={choose} disabled={disabled}>
           <Upload aria-hidden /> Add more files
@@ -281,11 +281,11 @@ export function FileDrop({ uploads, compact = false, priceWords, disabled, drive
       data-testid="applicant-file-drop"
       className={cn(
         "flex flex-col items-center gap-3 rounded-2xl border border-[#eee8ff] bg-white px-4 py-7 text-center shadow-[0_1px_2px_rgba(81,38,199,0.04)] transition-colors sm:px-8 dark:border-border dark:bg-card",
-        over && "border-[#6838ef] bg-[#f8f9fc]",
+        over && "border-[#6838ef] bg-surface-canvas",
       )}
     >
       {picker}
-      <span className="grid size-12 place-items-center rounded-2xl bg-[#eee8ff] text-[#6838ef]" aria-hidden>
+      <span className="grid size-12 place-items-center rounded-2xl bg-brand-soft text-[#6838ef] dark:text-brand-300" aria-hidden>
         <FileText className="size-6" />
       </span>
       <div className="grid max-w-md gap-1">
@@ -314,7 +314,7 @@ function FileMark({ name, preview, locked }: { name: string; preview?: string | 
     );
   const Icon = locked ? Lock : /\.(jpe?g|png)$/i.test(name) ? FileImage : FileText;
   return (
-    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#eee8ff] text-[#6838ef] dark:bg-brand-500/15" aria-hidden>
+    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#eee8ff] text-[#6838ef] dark:text-brand-300 dark:bg-brand-500/15" aria-hidden>
       <Icon className="size-4.5" />
     </span>
   );

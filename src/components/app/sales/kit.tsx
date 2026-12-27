@@ -62,7 +62,7 @@ export function FormSection({ n, id, title, lead, done, children, aside }: { n: 
         </span>
         <div className="min-w-0 flex-1 pt-0.5">
           <h2 id={`${id}-title`} className="flex items-center gap-1.5 font-heading text-base font-semibold tracking-tight text-strong">
-            {Icon ? <Icon aria-hidden className="size-4 shrink-0 text-brand-500" /> : null}
+            {Icon ? <Icon aria-hidden className="size-4 shrink-0 text-brand-500 dark:text-brand-300" /> : null}
             <span className="sr-only">Step {n}: </span>
             {title}
             {done ? <span className="sr-only"> (complete)</span> : null}

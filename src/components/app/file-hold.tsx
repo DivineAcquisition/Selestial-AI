@@ -28,7 +28,7 @@ export function FileHold({ file, companyId, onReplace }: { file: HeldFile; compa
   const { run, busy, error } = useRun();
   const checking = file.gate === "checking";
   return (
-    <div role="status" className="flex max-w-sm items-start gap-2.5 rounded-lg border border-[#e2d9ff] bg-[#f8f9fc] px-3 py-2 text-xs">
+    <div role="status" className="flex max-w-sm items-start gap-2.5 rounded-lg border border-[#e2d9ff] dark:border-border bg-surface-canvas px-3 py-2 text-xs">
       <span aria-hidden className={`mt-1 size-2 shrink-0 rounded-full ${checking ? "animate-pulse bg-[#6838ef]" : "bg-[#5126c7]/60"}`} />
       <div className="min-w-0 space-y-1">
         <p className="font-medium text-strong">{file.words}</p>

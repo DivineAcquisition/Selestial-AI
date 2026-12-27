@@ -345,7 +345,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
               Restart
             </button>
           </div>
-          <div className={cn("mx-auto h-[min(46rem,calc(100dvh-13rem))] min-h-[32rem] overflow-y-auto overflow-x-hidden rounded-xl border border-border bg-white shadow-sm [transform:translateZ(0)]", device === "mobile" ? "max-w-[390px]" : "w-full")}>
+          <div className={cn("mx-auto h-[min(46rem,calc(100dvh-13rem))] min-h-[32rem] overflow-y-auto overflow-x-hidden rounded-xl border border-border shadow-sm [transform:translateZ(0)]", testError || (token && view === undefined) ? "bg-card" : "bg-white", device === "mobile" ? "max-w-[390px]" : "w-full")}>
             {testError ? (
               <div className="p-6">
                 <Notice tone="warning" title="The preview couldn't start">{testError}</Notice>

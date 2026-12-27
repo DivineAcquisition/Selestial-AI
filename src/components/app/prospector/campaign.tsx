@@ -95,7 +95,7 @@ function Tile({ icon: Icon, count, words, lit, onPress }: { icon: LucideIcon; co
     <button
       type="button"
       onClick={onPress}
-      className={cn("flex min-w-0 items-center gap-3 rounded-[1.35rem] px-4 py-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none @3xl/main:gap-4 @3xl/main:px-6 @3xl/main:py-6", lit ? "bg-white text-[#4a22be] hover:bg-[#f3eeff]" : "bg-white/14 text-white ring-1 ring-white/30 ring-inset hover:bg-white/22")}
+      className={cn("flex min-w-0 items-center gap-3 rounded-[1.35rem] px-4 py-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none @3xl/main:gap-4 @3xl/main:px-6 @3xl/main:py-6", lit ? "bg-white text-[#4a22be] hover:bg-[#f3eeff] dark:bg-card dark:text-[#dacbff] dark:hover:bg-popover" : "bg-white/14 text-white ring-1 ring-white/30 ring-inset hover:bg-white/22")}
     >
       <Icon className="size-6 shrink-0" aria-hidden />
       <span className="font-heading text-4xl leading-none font-semibold tracking-[-0.05em] tabular-nums @3xl/main:text-5xl">{count.toLocaleString()}</span>

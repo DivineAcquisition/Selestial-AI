@@ -85,7 +85,7 @@ export function PayInvoice({ invoiceId, label, methodId, onPaid, size = "sm", va
           Paid. Thank you.
         </span>
       ) : waiting && requestId ? (
-        <span role="status" aria-live="polite" className="inline-grid max-w-sm gap-1 rounded-xl border border-[#e2d9ff] bg-[#f8f9fc] px-3 py-2">
+        <span role="status" aria-live="polite" className="inline-grid max-w-sm gap-1 rounded-xl border border-[#e2d9ff] dark:border-border bg-surface-canvas px-3 py-2">
           <span className="flex items-center gap-2 text-sm font-medium text-strong">
             <span aria-hidden className="live-pulse size-2 rounded-full bg-[#6838ef]" />
             {request.status === "processing" ? "Your payment is processing" : "We couldn’t confirm this payment yet"}
