@@ -2,7 +2,7 @@
  * @vitest-environment edge-runtime
  *
  * The in-product notice about a changed document (convex/trust.ts documentNotices): the reworded Privacy
- * notice (newest version, December 26, 2026, which carries forward the November 27 retention change) is shown to
+ * notice (newest version, December 27, 2026, which carries forward the November 27 retention change) is shown to
  * people who already had an account, once each, until they close it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,25 +27,25 @@ describe("changed-document notices", () => {
     const late = await addMember(t, owner.as, owner.companyId, "office", "office");
     const shown = await owner.as.query(api.trust.documentNotices, { companyId: owner.companyId });
     expect(shown).toHaveLength(2);
-    expect(shown).toEqual(expect.arrayContaining([expect.objectContaining({ documentId: "terms-2026-12-24", notice: expect.stringContaining("operated by Divine Agency LLC") }), expect.objectContaining({ documentId: "privacy-2026-12-26", kind: "privacy", title: "Privacy Notice", effectiveOn: "2026-12-26", notice: expect.stringMatching(/stay in its workspace after its plan ends/) })]));
+    expect(shown).toEqual(expect.arrayContaining([expect.objectContaining({ documentId: "terms-2026-12-24", notice: expect.stringContaining("operated by Divine Agency LLC") }), expect.objectContaining({ documentId: "privacy-2026-12-27", kind: "privacy", title: "Privacy Notice", effectiveOn: "2026-12-27", notice: expect.stringMatching(/stay in its workspace after its plan ends/) })]));
     expect(await manager.query(api.trust.documentNotices, { companyId: owner.companyId })).toHaveLength(2);
     expect(await late.query(api.trust.documentNotices, { companyId: owner.companyId })).toEqual([]);
     // Closing it is remembered for that person only, and closing twice changes nothing.
-    await owner.as.mutation(api.trust.dismissDocumentNotice, { companyId: owner.companyId, documentId: "privacy-2026-12-26" });
-    await owner.as.mutation(api.trust.dismissDocumentNotice, { companyId: owner.companyId, documentId: "privacy-2026-12-26" });
+    await owner.as.mutation(api.trust.dismissDocumentNotice, { companyId: owner.companyId, documentId: "privacy-2026-12-27" });
+    await owner.as.mutation(api.trust.dismissDocumentNotice, { companyId: owner.companyId, documentId: "privacy-2026-12-27" });
     expect((await owner.as.query(api.trust.documentNotices, { companyId: owner.companyId })).map((row) => row.documentId)).toEqual(["terms-2026-12-24"]);
     expect(await manager.query(api.trust.documentNotices, { companyId: owner.companyId })).toHaveLength(2);
     expect(await t.run(async (ctx) => (await ctx.db.query("documentNoticeDismissals").collect()).length)).toBe(1);
   });
 
   it("is announced only while in force and recent, and only for versions with a notice", () => {
-    const published = [{ documentId: "privacy-2026-12-26", status: "published" }];
-    expect(noticesDue(published, AFTER).map((row) => row.id)).toEqual(["terms-2026-12-24", "privacy-2026-12-26"]);
+    const published = [{ documentId: "privacy-2026-12-27", status: "published" }];
+    expect(noticesDue(published, AFTER).map((row) => row.id)).toEqual(["terms-2026-12-24", "privacy-2026-12-27"]);
     expect(noticesDue(published, Date.UTC(2026, 11, 23))).toEqual([]);
-    expect(noticesDue(published, Date.UTC(2027, 2, 26))).toEqual([]);
+    expect(noticesDue(published, Date.UTC(2027, 2, 27))).toEqual([]);
     // A superseded version is no longer announced, even while recent.
     expect(noticesDue([{ documentId: "privacy-2026-11-27", status: "published" }], AFTER).map((row) => row.id)).not.toContain("privacy-2026-11-27");
     // Withdrawn by staff: not announced.
-    expect(noticesDue([{ documentId: "privacy-2026-12-26", status: "withdrawn" }], AFTER).map((row) => row.id)).toEqual(["terms-2026-12-24"]);
+    expect(noticesDue([{ documentId: "privacy-2026-12-27", status: "withdrawn" }], AFTER).map((row) => row.id)).toEqual(["terms-2026-12-24"]);
   });
 });
