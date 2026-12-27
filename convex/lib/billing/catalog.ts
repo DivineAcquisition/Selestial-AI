@@ -142,6 +142,15 @@ export const PLAN_FEATURES = {
   commercial_facilities: { name: "Building crews and shift coverage", plans: ["operate", "expand"], built: true },
   commercial_quality: { name: "Site inspections and client reports", plans: ["operate", "expand"], built: true },
   commercial_billing: { name: "Fixed monthly fees, contract margins and renewals", plans: ["operate", "expand"], built: true },
+  /**
+   * Expand's commercial extensions (docs/commercial/05-expand.md). The code is there and tested, but none is released:
+   * `built: false` refuses them on every plan and leaves them out of the plan comparison. Releasing one is the Owner's
+   * decision. A backend on Autumn's sandbox can open them for trying (UNRELEASED_FEATURES, lib/billing/access.ts).
+   */
+  commercial_supplies: { name: "Site supplies, equipment and work orders", plans: ["expand"], built: false },
+  commercial_portal: { name: "Facility portal for clients", plans: ["expand"], built: false },
+  commercial_commitments: { name: "Response and resolution commitments", plans: ["expand"], built: false },
+  commercial_portfolio: { name: "Portfolio analytics", plans: ["expand"], built: false },
 } as const satisfies Record<string, { name: string; plans: readonly PlanId[]; built: boolean }>;
 export type PlanFeature = keyof typeof PLAN_FEATURES;
 

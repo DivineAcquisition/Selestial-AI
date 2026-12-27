@@ -8,6 +8,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { followRequest } from "../commercial/clocks";
 import { recordEvent, type Actor } from "../events";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { OPEN_STATUSES, type Fact, type RequestStatus } from "./schema";
@@ -86,6 +87,7 @@ export async function openRequest(ctx: MutationCtx, input: NewRequest, actor: Ac
   await wakeRunsFor(ctx, input.companyId, [input.customerId]);
   const row = (await ctx.db.get(id))!;
   await syncTask(ctx, row, actor);
+  await followRequest(ctx, row);
   return (await ctx.db.get(id))!;
 }
 
@@ -122,6 +124,7 @@ export async function moveRequest(ctx: MutationCtx, row: Request, move: RequestM
   if (changedStatus) await recordEvent(ctx, { companyId: row.companyId, type: `care_request.${to}`, actor, subject: { table: "careRequests", id: row._id }, data: { from: row.status, category: fresh.category } });
   if (move.lastCustomerAt !== undefined) await wakeRunsFor(ctx, row.companyId, [row.customerId]);
   await syncTask(ctx, fresh, actor);
+  await followRequest(ctx, fresh, fresh.reopened.at(-1)?.reason);
   return fresh;
 }
 

@@ -23,6 +23,7 @@ import { addEntry, closeRequest, entriesOf, isOpen, moveRequest, reopenRequest, 
 import { CALL_OUTCOME_WORDS, CARE_CATEGORIES, careCategoryValidator, careSettingsValidator, OPEN_STATUSES, REQUEST_STATUSES, requestStatusValidator, type CareCategory } from "./lib/clientCare/schema";
 import { careSettings, CATEGORY_WORDS } from "./lib/clientCare/settings";
 import { retryMessage, stepsOf } from "./lib/clientCare/steps";
+import { noteResponse } from "./lib/commercial/clocks";
 import { advance } from "./lib/clientCare/workflows";
 import { senderGaps } from "./lib/messaging/policy";
 import { readProfile } from "./lib/compliance/profile";
@@ -547,6 +548,7 @@ export const logCall = companyMutation({
     });
     await addEntry(ctx, row, { kind: "did", text: note ? `${summary} ${note}` : summary, actor: byMember(ctx), at });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "care_request.call_logged", actor: byMember(ctx), subject: { table: "careRequests", id: row._id }, data: { outcome: args.outcome } });
+    if (args.outcome === "reached") await noteResponse(ctx, row._id, { at, words: `${ctx.member.name} reached the client by phone`, automatic: false });
     return stepId;
   },
 });

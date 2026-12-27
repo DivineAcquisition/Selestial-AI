@@ -12,6 +12,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { noteResponse } from "../commercial/clocks";
 import { requestApproval } from "../approvalQueue";
 import { authorityFor, pausedWords } from "../authority";
 import { reportAction } from "../controls/report";
@@ -384,6 +385,8 @@ async function settled(ctx: MutationCtx, step: Step, message?: Doc<"messages">) 
   if (step.status === "done") {
     if (message) await addEntry(ctx, request, { kind: "update", text: `${message.status === "delivered" ? "Delivered" : "Sent (accepted by the provider)"}: "${message.body.slice(0, 300)}"`, source: { table: "messages", id: message._id, label: "Message" } });
     await ctx.db.patch(request._id, { lastUpdateAt: Date.now(), updatesSent: request.updatesSent + (message ? 1 : 0) });
+    // A contract's response time counts a message a person wrote or approved; one that went by itself only if the contract says so.
+    if (message) await noteResponse(ctx, request._id, { at: Date.now(), words: "A message went to the client", automatic: step.createdBy.kind !== "member" && !step.approvalId });
     let now = (await ctx.db.get(request._id))!;
     // A message that was held went once the funds, limit or pause were fixed: what it was waiting on is over.
     if (isOpen(now) && now.blocker?.startsWith(HELD)) {

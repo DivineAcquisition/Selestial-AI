@@ -29,6 +29,7 @@ import { Closures, CrewCard, FacilityShifts, FloorPlans, RunningCard, type View 
 import { SiteInspections } from "./inspections";
 import type { PropertyRow } from "./parts";
 import type { Profile } from "./profile";
+import { SiteSupplies } from "./supplies";
 
 const PARTS = { shifts: "Shifts", crew: "Crew", work: "What gets done", access: "Getting in", contract: "Contract", client: "Client", details: "All details" } as const;
 type Part = keyof typeof PARTS;
@@ -163,7 +164,10 @@ export function BuildingPage({ profile, property, siteContacts, view, cards, men
           view.contract ? <ContractPanel setupId={view.contract.setupId} siteKey={view.contract.siteKey} /> : cards.site
         ) : part === "access" ? (
           <div className="grid items-start gap-5 @4xl/main:grid-cols-2">
-            {cards.access}
+            <div className="grid gap-5">
+              {cards.access}
+              <SiteSupplies propertyId={id} />
+            </div>
             <RunningCard view={view} propertyId={id} />
           </div>
         ) : part === "contract" ? (

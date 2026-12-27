@@ -10,7 +10,7 @@ import { writeFileSync } from "node:fs";
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { accept, begin, BID, draftFor, property, revision, SCOPE, setup, shifts, type S } from "../tests/commercialHarness";
+import { accept, begin, contractOf, draftFor, finish, FIXED, priced, property, revision, setup, shifts, type S } from "../tests/commercialHarness";
 import { addMember, company, NOW, readyMessaging, refusal, start, withLinkSecret } from "../tests/harness";
 import { flush } from "../tests/salesHarness";
 import { api, internal } from "./_generated/api";
@@ -19,21 +19,8 @@ import { mockEmails } from "./lib/messaging/email";
 import { generateVisits } from "./lib/sales/plans";
 
 const HOUR = 3_600_000;
-const FIXED = { invoiceFrequency: "fixed_monthly", fixedMonthly: { timing: "start", partMonth: "days" } };
 const at = (iso: string) => vi.setSystemTime(Date.parse(iso));
 
-/** A site priced from a $2,000 bid, on a proposal with these terms. */
-async function priced(s: S, sites: string[], terms: Record<string, unknown> = FIXED, monthly = 200_000) {
-  const rows = [];
-  for (const [i, key] of sites.entries()) rows.push({ key, propertyId: await property(s, `${i + 1} Main St`), matrix: SCOPE });
-  const draftId = await draftFor(s, rows, s.as, terms);
-  for (const { key } of rows) {
-    const saved = await s.as.mutation(api.commercialBids.save, { companyId: s.companyId, draftId, siteKey: key, name: "Three evenings", input: BID });
-    await s.as.mutation(api.commercialBids.apply, { companyId: s.companyId, bidId: saved.bidId, revision: await revision(s, draftId), basis: monthly === 200_000 ? "direct" : "custom", ...(monthly === 200_000 ? {} : { customCents: monthly, reason: "Agreed" }) });
-  }
-  return { draftId, rows };
-}
-const contractOf = async (s: S, setupId: Id<"serviceSetups">) => (await s.as.query(api.commercialContracts.forSetup, { companyId: s.companyId, setupId }))!._id;
 const invoices = (s: S) => s.t.run(async (ctx) => (await ctx.db.query("invoices").collect()).map((row) => ({ id: row._id, status: row.status, cents: row.totals.totalCents, period: row.contractFee?.period ?? null, lines: row.lines.map((line) => [line.description, line.amountCents]) })));
 const run = async (s: S, contractId: Id<"serviceContracts">) => s.t.mutation(internal.commercialBilling.one, { contractId });
 const month = async (s: S, contractId: Id<"serviceContracts">, shown: string) => {
@@ -41,19 +28,6 @@ const month = async (s: S, contractId: Id<"serviceContracts">, shown: string) =>
   if (!answer.allowed) throw new Error("expected the month");
   return answer;
 };
-/** A finished visit, with the crew's own time and checklist. */
-async function finish(s: S, jobId: Id<"jobs">, options: { hours?: number; issue?: string } = {}) {
-  await s.t.run(async (ctx) => {
-    const job = (await ctx.db.get(jobId))!;
-    const cleaners = (await ctx.db.query("cleaners").collect()).slice(0, 2);
-    for (const cleaner of cleaners) {
-      const assignmentId = await ctx.db.insert("assignments", { companyId: s.companyId, jobId, cleanerId: cleaner._id, status: "accepted", scope: job.scope, payCents: 4_000, offeredAt: Date.now(), respondBy: Date.now(), jobStartsAt: job.startsAt });
-      if (options.hours !== undefined) await ctx.db.insert("timeEntries", { companyId: s.companyId, jobId, assignmentId, cleanerId: cleaner._id, kind: "work", startedAt: job.startsAt, endedAt: job.startsAt + options.hours * HOUR, startVia: "link", endVia: "link", revision: 1, createdAt: Date.now(), updatedAt: Date.now() });
-    }
-    for (const item of (await ctx.db.query("checklistItems").collect()).filter((row) => row.jobId === jobId)) await ctx.db.patch(item._id, { state: "done" });
-    await ctx.db.patch(jobId, { status: "completed", completionReportedAt: job.endsAt });
-  });
-}
 
 describe("a commercial contract's money and term", () => {
   // The first call loads the whole backend, which is not what any one test measures.

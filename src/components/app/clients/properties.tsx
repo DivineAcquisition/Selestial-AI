@@ -29,6 +29,7 @@ import { Card, money, PropertyKindIcon, StaffingLine } from "./bits";
 import { BuildingPage } from "./building";
 import { FacilityLoading, FacilityLocked, useFacility } from "./facility";
 import { SiteInspections } from "./inspections";
+import { SiteSupplies } from "./supplies";
 import { ActionMenu } from "./menu";
 import { AgentCard, PropertyCard, VisitRow, type PropertyRow } from "./parts";
 import type { Profile } from "./profile";
@@ -349,6 +350,7 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
           {cards.site}
           {site && facility === undefined ? <FacilityLoading /> : null}
           {site ? <SiteInspections propertyId={p.id as Id<"properties">} /> : null}
+          {site ? <SiteSupplies propertyId={p.id as Id<"properties">} /> : null}
           {facility && !facility.allowed ? <FacilityLocked why={facility.why} /> : null}
           {site && facility === undefined ? null : <Card title="Upcoming">
             {detail.upcoming.length ? (

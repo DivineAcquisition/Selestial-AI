@@ -132,7 +132,11 @@ import { ProposalPage } from "@/components/public/proposal-page";
 import commercialAnswers from "../fixtures/commercialScreens.json";
 import facilityAnswers from "../fixtures/facilityScreens.json";
 import contractAnswers from "../fixtures/contractScreens.json";
+import expandAnswers from "../fixtures/expandScreens.json";
 import { ContractsScreen } from "@/components/app/clients/contracts";
+import { PortfolioScreen } from "@/components/app/clients/portfolio";
+import { SuppliesScreen } from "@/components/app/clients/supplies";
+import { FacilityPage } from "@/components/public/facility-page";
 import { BuildingsScreen } from "@/components/app/clients/buildings";
 import { HomeScreen } from "@/components/app/screens/home";
 
@@ -284,6 +288,11 @@ if (screen === "commercial-building") {
   Object.assign(answers, { "commercialFacilities:view": { ...facilityAnswers["commercialFacilities:view"], contract: { setupId: commercialAnswers.setupId, siteKey: "hq", title: "Nightly cleaning, Northwind HQ", status: "active" } } });
 }
 if (screen === "commercial-buildings") Object.assign((window as HarnessWindow).__answers!, { "commercialFacilities:board": buildingsWeek(facilityAnswers["commercialFacilities:board"] as never) });
+// Expand's unreleased commercial screens, from convex/commercialExpand.test.ts with EXPAND_SCREENS_OUT.
+if (screen.startsWith("expand-")) {
+  const base = screen === "expand-commitments" ? contractAnswers : screen === "expand-site" || screen === "expand-portal-access" ? facilityAnswers : {};
+  Object.assign((window as HarnessWindow).__answers!, base, expandAnswers as Record<string, unknown>, { "commercialSupplies:forPlace": expandAnswers.places[screen === "expand-site" ? "place:hq" : "place:store"] });
+}
 if (screen === "commercial-building-launch") Object.assign((window as HarnessWindow).__answers!, { "commercialFacilities:view": { allowed: false, why: "Building crews and shift coverage isn't part of the Launch plan." } });
 const prospectorCampaign = (prospectorAnswers.running as { id: string }).id;
 // Prospector's overview behind the real agent gate (components/app/billing/entitlements.tsx), as an Operate company
@@ -511,6 +520,11 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "commercial-launch": () => <SalesWorkspace draftId={commercialAnswers.draftId as never} />,
   "commercial-money": () => <SetupDetail setupId={contractAnswers.setupId as never} />,
   "commercial-contracts": () => <ContractsScreen />,
+  "expand-supplies": () => <SuppliesScreen />,
+  "expand-portfolio": () => <PortfolioScreen />,
+  "expand-commitments": () => <SetupDetail setupId={contractAnswers.setupId as never} />,
+  "expand-site": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,
+  "expand-portal-access": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="overview" propertyId={null} />,
   "commercial-buildings": () => <BuildingsScreen />,
   "commercial-building": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,
   "commercial-building-launch": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,
@@ -675,6 +689,7 @@ createRoot(document.getElementById("root")!).render(
   // The public pages a Prospector email links to: outside the operator application, as a prospect sees them.
   screen === "commercial-walkthrough" ? <AssessPage token="visual" /> :
   screen === "commercial-client" ? <ProposalPage token="visual" /> :
+  screen === "expand-portal" ? <FacilityPage token="visual" /> :
   screen === "prospector-visit" ? <VisitPage token="visual" /> :
   screen === "prospector-manage" ? <ManagePage token="visual" /> :
   <MotionPreferences>
