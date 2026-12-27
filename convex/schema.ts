@@ -662,7 +662,22 @@ export default defineSchema({
     createdAt: v.number(),
   }).index("by_creator_setupKey", ["createdBy", "setupKey"]),
 
-  members: defineTable({
+  /**
+   * The company's operating branches (docs/commercial/06-branches.md). A company with none works as one, as before. The first
+   * one made is the main one: every record that names no branch belongs to it, so nothing had to be rewritten.
+   */
+  branches: defineTable({
+    companyId: v.id("companies"),
+    name: v.string(),
+    nameKey: v.string(),
+    main: v.boolean(),
+    status: v.union(v.literal("active"), v.literal("closed")),
+    createdBy: v.id("members"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_company", ["companyId"]),
+
+    members: defineTable({
     companyId: v.id("companies"),
     /** The sign-in subject. Empty until an invited person signs in and joins. */
     userId: v.optional(v.string()),
@@ -681,6 +696,11 @@ export default defineSchema({
      * as before areas existed. Owners are never limited.
      */
     areas: v.optional(v.array(areaValidator)),
+    /**
+     * The only branches and sites this member works with (convex/lib/branches/scope.ts). Absent: the whole company. An empty
+     * one reaches nothing. Held to on every read and change, whatever plan the company is on now.
+     */
+    scope: v.optional(v.object({ branchIds: v.array(v.id("branches")), propertyIds: v.array(v.id("properties")) })),
     /** What this member may do with workflows (convex/lib/workflows/powers.ts). Absent: what their role always could. */
     workflowPowers: v.optional(v.array(workflowPowerValidator)),
     /** When the getting-started video opened by itself for them (convex/tutorials.ts welcome). It opens once per person. */
@@ -725,6 +745,8 @@ export default defineSchema({
   // ── Customers and properties ───────────────────────────────────────────────────────────────────
   customers: defineTable({
     companyId: v.id("companies"),
+    /** The branch this client is with. Absent: wherever its sites are, or else the main one. */
+    branchId: v.optional(v.id("branches")),
     name: v.string(),
     kind: workKindValidator,
     email: v.optional(v.string()),
@@ -767,6 +789,8 @@ export default defineSchema({
   properties: defineTable({
     companyId: v.id("companies"),
     customerId: v.id("customers"),
+    /** The branch that looks after this site. Absent: the client's, or else the main one. */
+    branchId: v.optional(v.id("branches")),
     label: v.optional(v.string()),
     address: addressValidator,
     kind: propertyKindValidator,
@@ -832,6 +856,8 @@ export default defineSchema({
      */
     status: cleanerStatusValidator,
     /** Skills a person confirmed. Dispatch matches a job's required skills against these. */
+    /** The branches this cleaner works for. Absent: the main one. */
+    branchIds: v.optional(v.array(v.id("branches"))),
     skills: v.array(v.string()),
     /** Postal codes the cleaner works in. Empty means not set yet, which matches nothing. */
     serviceAreas: v.array(v.string()),

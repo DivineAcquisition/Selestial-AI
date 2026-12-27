@@ -6,6 +6,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { OpenButton } from "@/components/app/open-button";
 import { ChevronRight, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
@@ -78,9 +79,9 @@ export function Door({ icon, title, detail, href, onPress, flag, aside, expanded
       </Link>
     );
   return (
-    <button type="button" onClick={onPress} aria-expanded={expanded} className={className}>
+    <OpenButton onClick={onPress} aria-expanded={expanded} aria-current={current || undefined} className={className}>
       {body}
-    </button>
+    </OpenButton>
   );
 }
 

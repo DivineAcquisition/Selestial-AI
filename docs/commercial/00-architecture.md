@@ -7,6 +7,7 @@ Phase 2 (AI help with walkthroughs, setup, public pages) is in `01-walkthrough-r
 Phase 3 (building crews, shifts and coverage) is in `03-buildings.md`.
 Phase 4 (inspections, client reports, monthly fees, margins and renewals) is in `04-quality-money-renewals.md`.
 Phase 5 (Expand's supplies, portal, commitments and portfolio, built and **not released**) is in `05-expand.md`.
+Phase 6 (branches, limits for people, and Supervisors, built and **not released**) is in `06-branches.md`.
 This page covers phase 1: a walkthrough becomes a priced bid, the accepted scope becomes a contract, and each shift gets
 the tasks due that day. Later phases are listed at the end.
 

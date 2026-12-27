@@ -234,8 +234,8 @@ const AGENT_PAGES: DocPage[] = [
       "Set the monthly credit limit and the first batch size, read the strategy back, and confirm. Your general Selestial setup never authorizes outreach.",
       "Follow the first batch on the Overview: each step shows what it actually did, or what it's waiting for.",
       "Upload a CSV of businesses from the Overview at any time. Uploads cost no credits.",
-      "Open Calls to see who is worth a call today, who to ask for and what to say. You call from your own phone and say how it went.",
-      "Open Visits for a few doors close together, in order, with directions. Say what happened at each one.",
+      "Open Accounts and choose Call to see who is worth a call today, who to ask for and what to say. You call from your own phone and say how it went.",
+      "Choose Visit there for a few doors close together, in order, with directions. Say what happened at each one.",
       "Change targets, pace, follow-ups, exclusions and data sources in Prospector's Playbook.",
     ],
     control: {
@@ -252,7 +252,7 @@ const AGENT_PAGES: DocPage[] = [
     next: { label: "Review and decide approvals", href: "doc:docs-approvals" },
     related: [AGENT_PERMISSIONS],
     feature: "agent-prospector",
-    routes: ["/app/agents/prospector", "/app/agents/prospector/calls", "/app/agents/prospector/visits", "/app/agents/prospector/strategy"],
+    routes: ["/app/agents/prospector", "/app/agents/prospector/accounts", "/app/agents/prospector/strategy"],
     keywords: ["prospecting", "commercial", "outreach", "cold email", "leads", "b2b", "walkthrough", "cold call", "call list", "visit", "route"],
   },
   {

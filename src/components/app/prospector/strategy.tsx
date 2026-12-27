@@ -16,7 +16,7 @@ import type { PlaybookFlow } from "@/components/app/agentic/timeline";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel, ReturnBanner } from "@/components/app/shell";
-import { CalendarIcon, Check, Clock, FileText, Lock, MapPin, MessagesSquare, Plug, Save, Search, Unplug, Users, Wallet, X } from "@/components/icons";
+import { CalendarIcon, Check, Clock, Lock, MessagesSquare, Plug, Save, Search, Unplug, Users, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStableQuery } from "@/lib/app/stable-query";
@@ -24,8 +24,9 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import { api } from "../../../../convex/_generated/api";
 import { hoursWords } from "./compose";
 import { ProspectorOnboarding } from "./onboarding";
-import { Note, PROSPECTOR_PATH, type Onboarding } from "./shared";
+import { ACCOUNTS_PATH, Note, type Onboarding } from "./shared";
 import { argsOf, draftFrom, StrategyFields, type ProviderView, type StrategyDraft, type StrategyPart } from "./strategy-form";
+import { WalkthroughHours, WalkthroughHoursScreen } from "./walkthrough-hours";
 
 /** What Apollo's return to this page means, in words (convex/prospectorProviders.ts afterApollo). */
 const APOLLO_RESULT: Record<string, { tone: "info" | "warning"; words: string }> = {
@@ -46,6 +47,7 @@ const LEAD = "What Prospector approaches, how it writes and what it may spend.";
 
 export function ProspectorStrategyScreen() {
   const { companyId } = useCompany();
+  const hoursOnly = useSearchParams().get("part") === "hours";
   const onboarding = useStableQuery(api.prospector.onboarding, { companyId });
   if (!onboarding) {
     return (
@@ -57,7 +59,8 @@ export function ProspectorStrategyScreen() {
       </>
     );
   }
-  if (onboarding.status !== "active") return <ProspectorOnboarding />;
+  // Walkthrough hours can be set before anything is confirmed: a first campaign asks for them.
+  if (onboarding.status !== "active") return hoursOnly ? <WalkthroughHoursScreen /> : <ProspectorOnboarding />;
   return <Strategy onboarding={onboarding} />;
 }
 
@@ -184,27 +187,34 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
   ];
   const sections: PlaybookSection[] = [
     { id: "how", label: "How it works", flows },
-    { id: "who", label: "Who to look for", icon: Users, detail: names(draft.targets.map(label)), content: <div className="grid gap-4">{onboarding.sentence ? <p className="rounded-[1.35rem] border border-brand-500/30 bg-brand-soft/50 px-4 py-3 text-sm leading-relaxed text-strong">{onboarding.sentence}</p> : null}{fields(["targets", "roles", "size"])}</div> },
-    { id: "where", label: "Where", icon: MapPin, detail: draft.excludedPostalCodes.length ? `Your service area, less ${draft.excludedPostalCodes.length} ZIP ${draft.excludedPostalCodes.length === 1 ? "code" : "codes"}` : "Your whole service area", content: fields(["area"]) },
-    { id: "offer", label: "What it may offer", icon: MessagesSquare, detail: `${offered} ${offered === 1 ? "service" : "services"}, ${draft.claims.length} ${draft.claims.length === 1 ? "claim" : "claims"}`, content: fields(["offer"]) },
+    { id: "who", label: "Who and where", icon: Users, detail: `${names(draft.targets.map(label))}, in your service area`, content: fields(["targets", "roles", "area", "size"]) },
+    { id: "offer", label: "What it says", icon: MessagesSquare, detail: `${offered} ${offered === 1 ? "service" : "services"}, ${draft.claims.length} ${draft.claims.length === 1 ? "claim" : "claims"}, from ${draft.senderName || "no name yet"}`, content: fields(["offer", "signature"]) },
     {
-      id: "hours",
-      label: "Walkthrough hours",
-      icon: CalendarIcon,
-      detail: hours ? (open ? `${open}, ${hours.schedule.durationMinutes} minutes` : "Off, so they ask and you answer") : "When someone can come",
-      badge: hours && !hours.saved ? "Not set" : undefined,
+      id: "pace",
+      aliases: ["limit"],
+      label: "Pace and limit",
+      icon: Clock,
+      detail: `${limits.dailyNew} a day, ${limits.followUps} ${limits.followUps === 1 ? "follow-up" : "follow-ups"}, ${limits.monthlyCreditCap.toLocaleString()} credits`,
       content: (
-        <Panel title="Walkthrough hours">
-          <div className="grid justify-items-start gap-4">
-            <p className="text-base text-foreground">{hours?.ready.ok ? `Someone who opens the link in an email can pick a time. ${hours.openNextTwoWeeks.toLocaleString()} are open in the next two weeks.` : (hours?.ready.why ?? "Who goes, how long it takes and when. The link in Prospector's email offers only those times.")}</p>
-            <Button size="lg" variant="outline" render={<Link href={`${PROSPECTOR_PATH}/walkthroughs`} />}>
-              {hours?.saved ? "Change the hours" : "Set the hours"}
-            </Button>
-          </div>
-        </Panel>
+        <div className="grid gap-4">
+          {budget ? (
+            <Panel title="Credits this month">
+              <div className="grid gap-3">
+                <p className="text-lg font-semibold tracking-[-0.02em] text-strong">
+                  {budget.used.toLocaleString()} of {budget.cap.toLocaleString()} used{budget.reserved ? `, ${budget.reserved.toLocaleString()} held for work in progress` : ""}.
+                </p>
+                <div className="h-3 overflow-hidden rounded-full bg-muted" aria-hidden>
+                  <div className="h-full rounded-full bg-[linear-gradient(90deg,#6838ef,#a688ff)]" style={{ width: `${budget.cap ? Math.min(100, ((budget.used + budget.reserved) / budget.cap) * 100) : 0}%` }} />
+                </div>
+                <p className="text-sm text-muted-foreground">Held credits are given back if they aren&apos;t used. Your own accounts and uploaded lists cost none.</p>
+              </div>
+            </Panel>
+          ) : null}
+          {fields(["pace", "followups", "spend", "mode"])}
+        </div>
       ),
     },
-    { id: "limit", label: "Monthly limit", icon: Wallet, detail: `${limits.monthlyCreditCap.toLocaleString()} credits${budget ? `, ${budget.used.toLocaleString()} used` : ""}`, content: fields(["spend"]) },
+    { id: "hours", label: "Walkthrough hours", icon: CalendarIcon, detail: hours ? (open.length ? `${open}, ${hours.schedule.durationMinutes} minutes` : "Off, so they ask and you answer") : "When someone can come", badge: hours && !hours.saved ? "Not set" : undefined, content: <WalkthroughHours /> },
     {
       id: "never",
       label: "Never contact",
@@ -218,7 +228,7 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
               <ul className="grid gap-2">
                 {never.map((row) => (
                   <li key={row.id} className="text-sm">
-                    <Link className="font-semibold text-strong hover:underline" href={`${PROSPECTOR_PATH}/accounts?account=${row.id}`}>
+                    <Link className="font-semibold text-strong hover:underline" href={`${ACCOUNTS_PATH}?account=${row.id}`}>
                       {row.name}
                     </Link>
                     {row.why ? <span className="text-muted-foreground"> {row.why}</span> : null}
@@ -228,7 +238,7 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
             ) : null}
             <p className="text-sm text-muted-foreground">
               To add one, open it in{" "}
-              <Link className="font-medium text-brand-300 hover:underline" href={`${PROSPECTOR_PATH}/accounts`}>
+              <Link className="font-medium text-brand-300 hover:underline" href={ACCOUNTS_PATH}>
                 Accounts
               </Link>{" "}
               and choose not to contact it.
@@ -237,10 +247,7 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
         </Panel>
       ),
     },
-    { id: "pace", group: "detailed", label: "Pace and follow-ups", icon: Clock, detail: `${limits.dailyNew} a day, ${limits.followUps} ${limits.followUps === 1 ? "follow-up" : "follow-ups"}`, content: fields(["pace", "followups"]) },
-    { id: "mode", group: "detailed", label: "Focused or broader", icon: Search, detail: onboarding.modes.find((row) => row.key === draft.mode)?.label ?? "", content: fields(["mode"]) },
-    { id: "signature", group: "detailed", label: "Who signs the emails", icon: FileText, detail: draft.senderName || "No name yet", content: fields(["signature"]) },
-    { id: "sources", group: "detailed", label: "Where it finds businesses", icon: Plug, detail: onboarding.providers.filter((row) => row.usable).map((row) => row.name).join(", ") || "Your own lists", content: fields(["sources"]) },
+    { id: "sources", label: "Where it looks", icon: Search, detail: onboarding.providers.filter((row) => row.usable).map((row) => row.name).join(", ") || "Your own lists", content: fields(["sources"]) },
   ];
 
   return (
@@ -249,7 +256,7 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
       <div className="grid min-w-0 gap-5">
         <PlaybookSections
           sections={sections}
-          initial={returned ? "sources" : undefined}
+          initial={returned ? "sources" : params.get("part") === "hours" ? "hours" : undefined}
           actions={
             <Button variant="outline" size="lg" render={<Link href="/app/settings/agents" />}>
               Agent Controls

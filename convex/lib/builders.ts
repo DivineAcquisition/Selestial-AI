@@ -32,6 +32,7 @@ import { linkForStatementToken } from "./finance/statementLinks";
 import { linkAllows, notePortalAction, portalLinkForToken, portalLinkState, type PortalAction, type PortalLinkState } from "./cleaners/portal";
 import { isManager, isOwner, roleOf, type Role } from "./roles";
 import { memberMayUse, outsideAreaWords, type Area } from "./areas";
+import { placingDb, reachOf, Reach, readingDb, WHOLE_WORDS, writingDb } from "./branches/scope";
 import { mayWorkflow, POWER_WORDS, type WorkflowPower } from "./workflows/powers";
 import { publicIdFor, type LinkKind } from "./sales/links";
 import { withFactorEvidence } from "./signInFactors";
@@ -90,6 +91,8 @@ type QueryDef<V extends AnyValidators, R> = {
   whileClosing?: boolean;
   /** The functional area (convex/lib/areas.ts). Set by areaBuilders for a whole module, not per function. */
   area?: Area;
+  /** Opens this read to Supervisors (convex/lib/roles.ts). Without it they are refused: convex/supervisors.test.ts lists every one. */
+  supervisor?: true;
   handler: (ctx: QueryCtx & MemberAccess, args: ObjectType<V>) => R;
 };
 type MutationDef<V extends AnyValidators, R> = {
@@ -120,6 +123,10 @@ type MutationDef<V extends AnyValidators, R> = {
   windDown?: boolean;
   /** The functional area (convex/lib/areas.ts). Set by areaBuilders for a whole module, not per function. */
   area?: Area;
+  /** Opens this change to Supervisors (convex/lib/roles.ts). Without it they are refused. */
+  supervisor?: true;
+  /** A change to the whole company's work, which someone limited to some branches can't make. */
+  wholeCompany?: true;
   handler: (ctx: MutationCtx & MemberAccess, args: ObjectType<V>) => R;
 };
 
@@ -147,6 +154,19 @@ async function refuseOutsideEntitlement(ctx: MutationCtx, company: Doc<"companie
   throw userError(`${verdict.message} Records already here stay readable and exportable.`, "plan");
 }
 
+/**
+ * The one branch a person chose to look at. A read is narrowed to it, and never widened; a change is not limited by it, but a
+ * client, site or cleaner added while looking at a branch goes into that branch.
+ */
+const VIEW_ARG = { viewBranchId: v.optional(v.id("branches")) };
+
+/** The records this read sees: the person's own limit first, then the branch they are looking at. */
+function viewDb(ctx: QueryCtx, access: { member: Doc<"members">; companyId: Id<"companies"> }, viewBranchId: Id<"branches"> | undefined): QueryCtx["db"] {
+  const limit = reachOf(ctx.db, access.member);
+  const db = limit ? readingDb(ctx.db, limit) : ctx.db;
+  return viewBranchId ? readingDb(db, new Reach(ctx.db, access.companyId, access.member._id, new Set([viewBranchId]), new Set(), "view")) : db;
+}
+
 /** Every company function also takes the support session it is called in, when it is. */
 const SUPPORT_ARG = { supportSessionId: v.optional(v.id("supportSessions")) };
 
@@ -163,6 +183,13 @@ function refuseWhileLocked(company: Doc<"companies">, whileLocked: boolean | und
 /** A member whose areas leave this one out. Support sessions are held to their preview role instead. */
 function refuseOutsideArea(member: Doc<"members">, role: Role, area: Area | undefined) {
   if (!memberMayUse(member, role, area)) throw userError(outsideAreaWords(area!), "not_allowed");
+}
+
+export const SUPERVISOR_WORDS = "This isn't part of a Supervisor's work. Ask the Owner or a Manager.";
+
+/** A Supervisor reaches only what was opened to them by name, so a new function is closed until someone decides. */
+function refuseSupervisor(role: Role, opened: true | undefined) {
+  if (role === "supervisor" && !opened) throw userError(SUPERVISOR_WORDS, "not_allowed");
 }
 
 /** A company Selestial staff are deleting, or have deleted (convex/companyDeletion.ts). */
@@ -189,9 +216,9 @@ function refuseGone(company: Doc<"companies"> | null | undefined) {
 /** A read inside a company. Any active member, or Selestial staff in a support session for it. */
 export function companyQuery<V extends AnyValidators, R>(def: QueryDef<V, R>): RegisteredQuery<"public", CompanyArgs<V>, R> {
   return query({
-    args: { companyId: v.id("companies"), ...SUPPORT_ARG, ...def.args },
-    handler: async (ctx: QueryCtx, args: { companyId: Id<"companies">; supportSessionId?: Id<"supportSessions"> }) => {
-      const { companyId, supportSessionId, ...rest } = args;
+    args: { companyId: v.id("companies"), ...SUPPORT_ARG, ...VIEW_ARG, ...def.args },
+    handler: async (ctx: QueryCtx, args: { companyId: Id<"companies">; supportSessionId?: Id<"supportSessions">; viewBranchId?: Id<"branches"> }) => {
+      const { companyId, supportSessionId, viewBranchId, ...rest } = args;
       if (supportSessionId) {
         const { support, ...access } = await requireSupport(ctx, companyId, supportSessionId);
         refuseWhileClosing(access.company, false);
@@ -202,8 +229,9 @@ export function companyQuery<V extends AnyValidators, R>(def: QueryDef<V, R>): R
       const access = await requireMember(ctx, companyId);
       refuseWhileClosing(access.company, def.whileClosing);
       refuseWhileLocked(access.company, def.whileLocked);
+      refuseSupervisor(roleOf(access.member.role), def.supervisor);
       refuseOutsideArea(access.member, roleOf(access.member.role), def.area);
-      return def.handler({ ...ctx, ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
+      return def.handler({ ...ctx, db: viewDb(ctx, access, viewBranchId), ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
     },
   } as any) as RegisteredQuery<"public", CompanyArgs<V>, R>;
 }
@@ -211,9 +239,9 @@ export function companyQuery<V extends AnyValidators, R>(def: QueryDef<V, R>): R
 /** A write inside a company. Any active member: Office works the queue, so day-to-day records are theirs too. */
 export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, R>): RegisteredMutation<"public", CompanyArgs<V>, R> {
   return mutation({
-    args: { companyId: v.id("companies"), ...SUPPORT_ARG, ...def.args },
-    handler: async (ctx: MutationCtx, args: { companyId: Id<"companies">; supportSessionId?: Id<"supportSessions"> }) => {
-      const { companyId, supportSessionId, ...rest } = args;
+    args: { companyId: v.id("companies"), ...SUPPORT_ARG, ...VIEW_ARG, ...def.args },
+    handler: async (ctx: MutationCtx, args: { companyId: Id<"companies">; supportSessionId?: Id<"supportSessions">; viewBranchId?: Id<"branches"> }) => {
+      const { companyId, supportSessionId, viewBranchId, ...rest } = args;
       if (supportSessionId) {
         const { support, ...access } = await requireSupport(ctx, companyId, supportSessionId);
         refuseWhileClosing(access.company, false);
@@ -233,9 +261,13 @@ export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, 
       refuseWhileClosing(access.company, false);
       refuseWhileLocked(access.company, def.whileLocked);
       refuseOutsidePlan(access.company, def.fullPlan);
+      refuseSupervisor(roleOf(access.member.role), def.supervisor);
       refuseOutsideArea(access.member, roleOf(access.member.role), def.area);
+      const reach = reachOf(ctx.db, access.member);
+      if (reach && def.wholeCompany) throw userError(WHOLE_WORDS, "not_allowed");
       await refuseOutsideEntitlement(ctx, access.company, def.requires, def.windDown);
-      return def.handler({ ...ctx, ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
+      await reach?.checkArgs(rest);
+      return def.handler({ ...ctx, ...(reach ? { db: writingDb(ctx.db, reach) } : viewBranchId ? { db: await placingDb(ctx.db, companyId, viewBranchId) } : {}), ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
     },
   } as any) as RegisteredMutation<"public", CompanyArgs<V>, R>;
 }
@@ -254,6 +286,8 @@ export function workflowBuilders(area?: Area) {
       companyMutation({
         ...def,
         area,
+        // A workflow runs for every branch at once.
+        wholeCompany: true,
         handler: async (ctx, args) => {
           refuse(ctx, power);
           return def.handler(ctx, args);
@@ -285,8 +319,9 @@ export function managerQuery<V extends AnyValidators, R>(def: QueryDef<V, R>) {
     whileLocked: def.whileLocked,
     whileClosing: def.whileClosing,
     area: def.area,
+    supervisor: def.supervisor,
     handler: async (ctx, args) => {
-      if (!isManager(ctx.role)) notAllowed();
+      if (!isManager(ctx.role) && !(def.supervisor && ctx.role === "supervisor")) notAllowed();
       return def.handler(ctx, args);
     },
   });
@@ -301,8 +336,10 @@ export function managerMutation<V extends AnyValidators, R>(def: MutationDef<V, 
     requires: def.requires,
     windDown: def.windDown,
     area: def.area,
+    supervisor: def.supervisor,
+    wholeCompany: def.wholeCompany,
     handler: async (ctx, args) => {
-      if (!isManager(ctx.role)) notAllowed();
+      if (!isManager(ctx.role) && !(def.supervisor && ctx.role === "supervisor")) notAllowed();
       return def.handler(ctx, args);
     },
   });
@@ -332,6 +369,7 @@ export function ownerMutation<V extends AnyValidators, R>(def: MutationDef<V, R>
     requires: def.requires,
     windDown: def.windDown,
     area: def.area,
+    wholeCompany: def.wholeCompany,
     handler: async (ctx, args) => {
       // A support session reaches here only for a change opened to it by name (companyMutation checked it).
       if (!isOwner(ctx.role) && !ctx.support) notAllowed();
@@ -365,11 +403,13 @@ export function areaBuilders(area: Area) {
  *   const { companyQuery, managerMutation } = entitledBuilders({ agent: "retention" });
  */
 export function entitledBuilders(requires: Requirement) {
+  // Marketing and Prospector work for the company as a whole: one budget, one sending address, one list of accounts.
+  const wholeCompany = "agent" in requires && (requires.agent === "marketing" || requires.agent === "prospector") ? ({ wholeCompany: true } as const) : {};
   return {
     companyQuery: <V extends AnyValidators, R>(def: QueryDef<V, R>) => companyQuery(def),
-    companyMutation: <V extends AnyValidators, R>(def: MutationDef<V, R>) => companyMutation({ ...def, requires }),
+    companyMutation: <V extends AnyValidators, R>(def: MutationDef<V, R>) => companyMutation({ ...def, ...wholeCompany, requires }),
     managerQuery: <V extends AnyValidators, R>(def: QueryDef<V, R>) => managerQuery(def),
-    managerMutation: <V extends AnyValidators, R>(def: MutationDef<V, R>) => managerMutation({ ...def, requires }),
+    managerMutation: <V extends AnyValidators, R>(def: MutationDef<V, R>) => managerMutation({ ...def, ...wholeCompany, requires }),
     ownerQuery: <V extends AnyValidators, R>(def: QueryDef<V, R>) => ownerQuery(def),
     ownerMutation: <V extends AnyValidators, R>(def: MutationDef<V, R>) => ownerMutation({ ...def, requires }),
   };

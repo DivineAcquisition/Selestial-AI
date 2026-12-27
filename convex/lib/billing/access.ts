@@ -177,3 +177,15 @@ export const BLOCK_WORDS: Record<Block, string> = {
   budget: "Over the spending limit",
   needs_authorization: "Needs the Owner's go-ahead",
 };
+
+/**
+ * Whether a company may use a plan feature now, for code that isn't a gated module's own write: the same answer as
+ * entitledBuilders gives, including development and the sandbox, where a company with no plan yet behaves as before.
+ * `unreleased`: not released on any plan, so screens leave it out instead of explaining it.
+ */
+export async function featureOpen(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, feature: PlanFeature): Promise<{ ok: true } | { ok: false; words: string; unreleased: boolean }> {
+  const verdict = featureVerdict(company, feature);
+  if (verdict.ok) return { ok: true };
+  if (verdict.block === "plan" && !verifiedPlan(company) && !planRequired() && !(await planEnded(ctx, company))) return { ok: true };
+  return { ok: false, words: verdict.message, unreleased: verdict.block === "not_released" };
+}

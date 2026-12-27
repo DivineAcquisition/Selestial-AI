@@ -26,8 +26,6 @@ import { Recovery } from "@/components/app/recovery";
 import { SPOT_ART } from "@/components/brand/illustrations";
 import { EmptyState } from "@/components/app/agentic/empty";
 import { EffectiveAccess } from "@/components/staff/effective-access";
-import { ComingSoonAgentPage } from "@/components/app/coming-soon/agent-page";
-import { COMING_SOON } from "@/lib/app/coming-soon";
 import { ExperienceBuilder } from "@/components/app/booking/builder";
 import { ClientsScreen } from "@/components/app/clients/directory";
 import { ClientProfileScreen } from "@/components/app/clients/profile";
@@ -117,12 +115,11 @@ import { performanceAnswers, type PerformanceVariant } from "./performance-fixtu
 import { PerformanceScreen } from "@/components/app/performance/performance-screen";
 import { ProspectorHome } from "@/components/app/prospector/home";
 import { CampaignScreen } from "@/components/app/prospector/campaign";
-import { ProspectorExample } from "@/components/app/prospector/example";
 import { ProspectorGuide } from "@/components/app/prospector/guide";
 import { WalkthroughHoursScreen } from "@/components/app/prospector/walkthrough-hours";
 import { ManagePage, VisitPage } from "@/components/prospector/visit-page";
-import { CallScreen, CallsScreen } from "@/components/app/prospector/calls";
-import { DoorScreen, VisitsScreen } from "@/components/app/prospector/visits";
+import { ProspectorAccountsScreen } from "@/components/app/prospector/accounts";
+import { ProspectorConversationsScreen } from "@/components/app/prospector/conversations";
 import { ProspectorStrategyScreen } from "@/components/app/prospector/strategy";
 import prospectorAnswers from "../fixtures/prospectorScreens.json";
 import touchAnswers from "../fixtures/prospectorTouches.json";
@@ -134,10 +131,14 @@ import commercialAnswers from "../fixtures/commercialScreens.json";
 import facilityAnswers from "../fixtures/facilityScreens.json";
 import contractAnswers from "../fixtures/contractScreens.json";
 import expandAnswers from "../fixtures/expandScreens.json";
+import branchAnswers from "../fixtures/branchScreens.json";
+import { PeopleAccess } from "@/components/app/settings/people";
 import { ContractsScreen } from "@/components/app/clients/contracts";
 import { PortfolioScreen } from "@/components/app/clients/portfolio";
 import { SuppliesScreen } from "@/components/app/clients/supplies";
 import { FacilityPage } from "@/components/public/facility-page";
+import { SupervisorWorkspace } from "@/components/app/supervisor";
+import { BranchSwitch } from "@/components/app/branch-switch";
 import { BuildingsScreen } from "@/components/app/clients/buildings";
 import { HomeScreen } from "@/components/app/screens/home";
 
@@ -209,7 +210,7 @@ if (screen.startsWith("prospector-")) {
   const { prepared, later, first } = touchAnswers as unknown as { first: Record<string, unknown>; later: Record<string, unknown>; prepared: Record<string, unknown> };
   const answers = (window as HarnessWindow).__answers!;
   if (!["prospector-first"].includes(screen)) Object.assign(answers, first);
-  if (screen === "prospector-today" || screen === "prospector-replies") Object.assign(answers, prospectorAnswers.results as Record<string, unknown>);
+  if (screen === "prospector-today" || screen === "prospector-replies" || screen === "prospector-conversations") Object.assign(answers, prospectorAnswers.results as Record<string, unknown>);
   if (screen === "prospector-compose") Object.assign(answers, prospectorAnswers.review as Record<string, unknown>);
   if (screen === "prospector-new") {
     const setup = prospectorAnswers.setup as Record<string, unknown>;
@@ -220,7 +221,7 @@ if (screen.startsWith("prospector-")) {
   if (screen === "prospector-door") answers["prospectorTouches:prepare"] = prepared.visit;
   if (screen === "prospector-visits-later") Object.assign(answers, later);
   if (screen === "prospector-nobody") Object.assign(answers, { "prospectorTouches:calls": { ...(first["prospectorTouches:calls"] as object), today: [], more: [], later: [], past: [], never: [], noNumber: 3 } });
-  if (screen === "prospector-replies") {
+  if (screen === "prospector-replies" || screen === "prospector-conversations") {
     const campaign = structuredClone(answers["prospectorCampaigns:campaign"]) as { name: string; results: { key: string; count: number; records: { organizationId: string; name: string; at: number; detail: string }[] }[] };
     const at = touchAnswers.recordedAt;
     const people = [["law", "Rivergate Law", "Sam Doyle", "office", "What would weekly cost?", "prospector", "replied", "Replied"], ["dental", "Brightside Dental", "Pat Lee", "dental", "Can you come Thursday?", "sales", "handed_off", "With Sales"], ["shop", "Corner Market", "Leo Marsh", "retail", "Not right now, thanks.", "prospector", "finished", "Not now"]] as const;
@@ -290,6 +291,8 @@ if (screen === "commercial-building") {
   Object.assign(answers, { "commercialFacilities:view": { ...facilityAnswers["commercialFacilities:view"], contract: { setupId: commercialAnswers.setupId, siteKey: "hq", title: "Nightly cleaning, Northwind HQ", status: "active" } } });
 }
 if (screen === "commercial-buildings") Object.assign((window as HarnessWindow).__answers!, { "commercialFacilities:board": buildingsWeek(facilityAnswers["commercialFacilities:board"] as never) });
+// Branches and the Supervisor's workspace, from convex/branches.test.ts with BRANCH_SCREENS_OUT.
+if (screen.startsWith("branch-")) Object.assign((window as HarnessWindow).__answers!, branchAnswers as Record<string, unknown>, screen.startsWith("branch-supervisor") ? branchAnswers.supervisor : {});
 // Expand's unreleased commercial screens, from convex/commercialExpand.test.ts with EXPAND_SCREENS_OUT.
 if (screen.startsWith("expand-")) {
   const base = screen === "expand-commitments" ? contractAnswers : screen === "expand-site" || screen === "expand-portal-access" ? facilityAnswers : {};
@@ -486,7 +489,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "notices-low": () => <div className="-mx-4 grid gap-3 sm:-mx-6"><CreditsNotice pathname="/app" /><div className="grid max-w-xl gap-3 px-4 sm:px-6"><PageHeader title="Recruiter" /><FreeUpgrade state={recruiterFree as never} owner busy={false} onStart={() => undefined} onStartRegular={() => undefined} /></div></div>,
   "locked-upgrade": () => <AgentLockGate><p>Retention</p></AgentLockGate>,
   "locked-waitlist": () => <AgentLockGate><p>Quality</p></AgentLockGate>,
-  "locked-coming-soon": () => <AgentLockGate><ComingSoonAgentPage agent={COMING_SOON.prospector!} /></AgentLockGate>,
+  "locked-coming-soon": () => <AgentLockGate><PageHeader title="Prospector" lead="Its earlier records." /></AgentLockGate>,
   "locked-needs-plan": () => <AgentLockGate><p>Sales</p></AgentLockGate>,
   "upgrade-dialog": () => <UpgradeDialogScreen />,
   "read-only": () => <ReadOnlyScreen />,
@@ -522,6 +525,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "commercial-launch": () => <SalesWorkspace draftId={commercialAnswers.draftId as never} />,
   "commercial-money": () => <SetupDetail setupId={contractAnswers.setupId as never} />,
   "commercial-contracts": () => <ContractsScreen />,
+  "branch-settings": () => <PeopleAccess />,
+  "branch-client": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="overview" propertyId={null} />,
   "expand-supplies": () => <SuppliesScreen />,
   "expand-portfolio": () => <PortfolioScreen />,
   "expand-commitments": () => <SetupDetail setupId={contractAnswers.setupId as never} />,
@@ -536,13 +541,15 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "prospector-compose": () => <CampaignScreen id={prospectorCampaign as never} />,
   "prospector-new": () => <CampaignScreen id={prospectorCampaign as never} />,
   "prospector-replies": () => <CampaignScreen id={prospectorCampaign as never} />,
-  "prospector-calls": () => <CallsScreen />,
-  "prospector-nobody": () => <CallsScreen />,
-  "prospector-call": () => <CallScreen id={touchAnswers.prepared.call.id} />,
-  "prospector-call-quiet": () => <CallScreen id={touchAnswers.prepared.callQuiet.id} />,
-  "prospector-visits": () => <VisitsScreen />,
-  "prospector-visits-later": () => <VisitsScreen />,
-  "prospector-door": () => <DoorScreen id={touchAnswers.prepared.visit.id} />,
+  "prospector-calls": () => <ProspectorAccountsScreen />,
+  "prospector-nobody": () => <ProspectorAccountsScreen />,
+  "prospector-call": () => <ProspectorAccountsScreen />,
+  "prospector-call-quiet": () => <ProspectorAccountsScreen />,
+  "prospector-visits": () => <ProspectorAccountsScreen />,
+  "prospector-visits-later": () => <ProspectorAccountsScreen />,
+  "prospector-door": () => <ProspectorAccountsScreen />,
+  "prospector-accounts": () => <ProspectorAccountsScreen />,
+  "prospector-conversations": () => <ProspectorConversationsScreen />,
   "prospector-playbook": () => <ProspectorStrategyScreen />,
   "prospector-hours": () => <WalkthroughHoursScreen />,
   "prospector-which": () => <CampaignScreen id={prospectorCampaign as never} />,
@@ -550,7 +557,6 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "prospector-running": () => <CampaignScreen id={prospectorCampaign as never} />,
   "prospector-results": () => <ProspectorHome />,
   "prospector-overview": () => <AgentLockGate><ProspectorHome /></AgentLockGate>,
-  "prospector-example": () => <ProspectorExample />,
   "prospector-guide": () => <ProspectorGuide />,
   performance: () => <PerformanceScreen />,
   approvals: () => <DecisionsScreen />,
@@ -697,6 +703,7 @@ createRoot(document.getElementById("root")!).render(
   screen === "commercial-walkthrough" ? <AssessPage token="visual" /> :
   screen === "commercial-client" ? <ProposalPage token="visual" /> :
   screen === "expand-portal" ? <FacilityPage token="visual" /> :
+  screen.startsWith("branch-supervisor") ? <SupervisorWorkspace companyId={"company_visual" as never} userId="visual" businesses={[]} onSwitch={() => undefined} onSignOut={() => undefined} loading={null} /> :
   screen === "prospector-visit" ? <VisitPage token="visual" /> :
   screen === "prospector-manage" ? <ManagePage token="visual" /> :
   <MotionPreferences>
@@ -720,6 +727,7 @@ createRoot(document.getElementById("root")!).render(
               dock={params.get("dock") ? <AgentChatDock /> : undefined}
               sidebar={(close) => (
                 <Sidebar
+        branch={<BranchSwitch />}
                   company={company.name}
                   companyId="company_visual"
                   businesses={[{ companyId: "company_visual", name: company.name }, ...(params.get("companies") ? [{ companyId: "company_other", name: "Harbor Clean Commercial and Post-Construction" }] : [])]}

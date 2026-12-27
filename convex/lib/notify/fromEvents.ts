@@ -16,7 +16,7 @@ import type { NoticeFacts } from "./catalog";
 import { noticeInApp } from "../activation/notices";
 import { notifyMembers } from "./route";
 
-const ROLE_WORDS = { owner: "Owner", manager: "Manager", office: "Office" } as const;
+const ROLE_WORDS = { owner: "Owner", manager: "Manager", office: "Office", supervisor: "Supervisor" } as const;
 const DAY = 86_400_000;
 /** The Privacy notice promises deletion within this many days of a company leaving (convex/dataRights.ts). */
 const DELETION_DAYS = 90;

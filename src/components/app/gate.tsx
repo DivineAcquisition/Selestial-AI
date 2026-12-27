@@ -22,6 +22,7 @@ import { ChatProvider } from "@/components/app/chat/chat-context";
 import { AskButton, ChatPanel } from "@/components/app/chat/panel";
 import { SidebarChatList } from "@/components/app/chat/sessions";
 import { CommandPaletteProvider } from "@/components/app/command-palette";
+import { BranchSwitch, BranchView } from "@/components/app/branch-switch";
 import { CompanyProvider, type Role, useCompany } from "@/components/app/company";
 import { UnhandledFailures } from "@/components/app/unhandled-failures";
 import { TutorialHost } from "@/components/app/tutorials/host";
@@ -36,6 +37,7 @@ import { AppShell } from "@/components/app/shell";
 import { useRecordAuth } from "@/components/app/providers";
 import { SupportBanner, type SupportSession } from "@/components/app/support/banner";
 import { DocumentNotice } from "@/components/app/document-notice";
+import { SupervisorWorkspace } from "@/components/app/supervisor";
 import { clearSupportSession, readSupportSession, supportClient } from "@/components/app/support/client";
 import { Notice, SubmitButton, TextField } from "@/components/auth/fields";
 import { YourLine } from "@/components/art/arrive";
@@ -276,14 +278,23 @@ function LiveSidebar({ businesses, onSwitch, onNavigate }: { businesses: Busines
   const facts = useQuery(api.overview.sidebar, now ? { companyId, asOf: now } : "skip");
   const help = useQuery(api.supportRequests.overview, { companyId });
   const entitlements = useQuery(api.billing.entitlements, { companyId });
-  return <Sidebar recruiterOnly={entitlements?.recruiterOnly === true} agentAccess={entitlements === undefined ? "loading" : entitlements.agents} company={name} companyId={companyId} businesses={businesses} onSwitchBusiness={onSwitch} role={role} facts={facts} helpAttention={help?.attention ?? 0} onNavigate={onNavigate} chatSessions={(close) => (
+  return <Sidebar branch={<BranchSwitch />} recruiterOnly={entitlements?.recruiterOnly === true} agentAccess={entitlements === undefined ? "loading" : entitlements.agents} company={name} companyId={companyId} businesses={businesses} onSwitchBusiness={onSwitch} role={role} facts={facts} helpAttention={help?.attention ?? 0} onNavigate={onNavigate} chatSessions={(close) => (
         <ChatBoundary compact>
           <SidebarChatList onNavigate={close} />
         </ChatBoundary>
       )} />;
 }
 
-type WorkspaceProps = { companyId: Id<"companies">; role: Role; userId: string; businesses: BusinessOption[]; onSwitch: (companyId: string) => void; workflowPowers?: readonly WorkflowPower[]; support?: { session: SupportSession; onExit: () => void }; children: React.ReactNode };
+/** The Supervisor's workspace, held to the company's two-step rule like any other. */
+function SupervisorGate(props: { companyId: Id<"companies">; userId: string; businesses: BusinessOption[]; onSwitch: (companyId: string) => void }) {
+  const twoStep = useQuery(api.teamSecurity.mine, { companyId: props.companyId });
+  const signOut = useSignOut();
+  if (twoStep === undefined) return <Loading />;
+  if (twoStep?.requireTwoStep && !twoStep.satisfied) return <TeamTwoStepRequired />;
+  return <SupervisorWorkspace {...props} onSignOut={() => void signOut()} loading={<Loading />} />;
+}
+
+type WorkspaceProps = { companyId: Id<"companies">; role: Role; userId: string; businesses: BusinessOption[]; onSwitch: (companyId: string) => void; workflowPowers?: readonly WorkflowPower[]; limited?: true; support?: { session: SupportSession; onExit: () => void }; children: React.ReactNode };
 
 /**
  * A company whose Owner requires two-step verification refuses every read from a sign-in without it
@@ -311,7 +322,7 @@ function TeamTwoStepRequired() {
   );
 }
 
-function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflowPowers, support, children }: WorkspaceProps) {
+function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflowPowers, limited, support, children }: WorkspaceProps) {
   const company = useQuery(api.companies.get, { companyId });
   const count = useQuery(api.overview.decisionCount, { companyId });
   const setup = useQuery(api.setup.state, { companyId });
@@ -372,7 +383,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
   );
   if (inSetup) {
     return (
-      <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers }}>
+      <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers, limited }}>
         <UnhandledFailures />
         {/* Setup is part of the operator app: the same type, edges and Violet Glass, full screen without the sidebar. */}
         <div data-app-text data-operator className="contents">
@@ -383,7 +394,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
     );
   }
   return (
-    <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers }}>
+    <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers, limited }}>
       <UnhandledFailures />
       <TutorialHost welcome={!support}>
       <UpgradeProvider>
@@ -559,10 +570,14 @@ function Companies({ userId, whenEmpty, children }: { userId: string; whenEmpty?
   if (current.closing) return <ClosingGate key={current.companyId} companyId={current.companyId as Id<"companies">} name={current.name} owner={current.role === "owner"} />;
   // The Selestial plan is unpaid 7 days after the first failed payment: the payment screen instead of the workspace.
   if (current.locked) return <LockedGate key={current.companyId} companyId={current.companyId as Id<"companies">} businesses={businesses} onSwitch={switchTo} fallback={<Loading />} />;
+  // A Supervisor has a workspace of their own: their buildings, and nothing that needs a function closed to them.
+  if (current.role === "supervisor") return <SupervisorGate key={current.companyId} companyId={current.companyId as Id<"companies">} userId={userId} businesses={businesses} onSwitch={switchTo} />;
   return (
-    <Workspace key={current.companyId} companyId={current.companyId as Id<"companies">} role={current.role as Role} workflowPowers={current.workflowPowers} userId={userId} businesses={businesses} onSwitch={switchTo}>
+    <BranchView key={current.companyId} companyId={current.companyId}>
+    <Workspace key={current.companyId} companyId={current.companyId as Id<"companies">} role={current.role as Role} workflowPowers={current.workflowPowers} limited={current.limited} userId={userId} businesses={businesses} onSwitch={switchTo}>
       {children}
     </Workspace>
+    </BranchView>
   );
 }
 

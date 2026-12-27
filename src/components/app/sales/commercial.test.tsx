@@ -13,7 +13,7 @@ import { WalkthroughPanel } from "./walkthrough-panel";
 
 let data: Record<string, unknown> = {};
 vi.mock("convex/react", () => ({ useQuery: (ref: Parameters<typeof getFunctionName>[0]) => data[getFunctionName(ref)], useMutation: () => vi.fn(), useAction: () => vi.fn() }));
-vi.mock("@/components/app/company", () => ({ useCompany: () => ({ companyId: "company_test" }) }));
+vi.mock("@/components/app/company", () => ({ useOptionalCompany: () => null, useCompany: () => ({ companyId: "company_test" }) }));
 afterEach(() => {
   data = {};
 });

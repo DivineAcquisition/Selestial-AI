@@ -18,6 +18,7 @@ const STORED_COMPANY = "selestial.company";
 const ROLE_WORDS: Record<string, { name: string; can: string }> = {
   manager: { name: "Manager", can: "Managers run operations and approvals." },
   office: { name: "Office", can: "Office works customers, visits and tasks." },
+  supervisor: { name: "Supervisor", can: "Supervisors run the buildings they are given: shifts, crews and inspections." },
 };
 
 type Outcome = { status: "joined" | "already_member"; companyId: string } | { status: "wrong_account"; emailHint: string } | { status: "unverified" | "expired" | "revoked" | "used" | "not_found" | "limited" };

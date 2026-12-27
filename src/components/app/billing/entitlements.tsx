@@ -27,6 +27,7 @@ import { PaywallArt, Star } from "@/components/app/billing/paywall-art";
 import { rememberUpgradeFrom } from "@/components/app/billing/continue-after-upgrade";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
+import { ReadOnlyView } from "@/components/app/open-button";
 import { onPlanLimit, type PlanLimit } from "@/lib/app/plan-limit";
 import { Button } from "@/components/ui/button";
 import {
@@ -524,7 +525,7 @@ function holdWidget(event: React.SyntheticEvent) {
   }
 }
 
-/** Earlier records, read only: labelled, and with every control inside disabled. */
+/** Earlier records, read only: labelled, and with every control inside disabled but the ones that only open something to read (open-button.tsx). */
 function ReadOnlyRecords({
   access,
   onClose,
@@ -561,7 +562,7 @@ function ReadOnlyRecords({
         onClickCapture={holdWidget}
         onKeyDownCapture={holdWidget}
       >
-        {children}
+        <ReadOnlyView value>{children}</ReadOnlyView>
       </fieldset>
     </>
   );

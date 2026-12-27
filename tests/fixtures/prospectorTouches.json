@@ -2,7 +2,7 @@
   "recordedAt": 1803916800000,
   "first": {
     "prospectorTouches:today": {
-      "accounts": 9,
+      "accounts": 10,
       "call": {
         "count": 6,
         "first": {
@@ -30,7 +30,7 @@
     },
     "prospectorTouches:calls": {
       "canManage": true,
-      "done": 0,
+      "done": 1,
       "later": [
         {
           "at": 1804176000000,
@@ -42,13 +42,32 @@
       "more": [],
       "never": [
         {
+          "id": "000010044prospectorOrganizations",
+          "name": "Barton Law",
+          "why": "Told your team they aren't interested, on a call."
+        },
+        {
           "id": "000010040prospectorOrganizations",
           "name": "Old Mill Offices",
           "why": "Told your team they aren't interested, on a call."
         }
       ],
       "noNumber": 1,
-      "past": [],
+      "past": [
+        {
+          "at": 1803916800001,
+          "by": "Sam Ortega",
+          "callBackAt": null,
+          "id": "000000000010046prospectorTouches",
+          "name": "Barton Law",
+          "note": "Happy with who they have.",
+          "opportunityId": null,
+          "organizationId": "000010044prospectorOrganizations",
+          "outcome": "not_interested",
+          "target": "office",
+          "words": "Not interested"
+        }
+      ],
       "started": true,
       "today": [
         {
@@ -606,7 +625,7 @@
       "outcomes": {
         "active": 8,
         "capped": false,
-        "discovered": 9,
+        "discovered": 10,
         "handedOff": 0,
         "qualifiedReplies": 0,
         "suitable": 0,
@@ -639,7 +658,7 @@
           "label": "Contacted"
         },
         "do_not_contact": {
-          "count": 1,
+          "count": 2,
           "label": "Do not contact"
         },
         "finished": {
@@ -759,6 +778,483 @@
         "minNoticeHours": 24
       },
       "timezone": "America/Chicago"
+    },
+    "prospectorAccounts:accounts": {
+      "capped": false,
+      "counts": {
+        "all": 10,
+        "replied": 1,
+        "sales": 0,
+        "set_aside": 2,
+        "working": 7
+      },
+      "more": false,
+      "rows": [
+        {
+          "contact": {
+            "name": "Ana Ruiz",
+            "title": "Office manager",
+            "verification": null
+          },
+          "fit": null,
+          "id": "000010044prospectorOrganizations",
+          "kind": "office",
+          "lastContactedAt": null,
+          "name": "Barton Law",
+          "nextAction": "Told your team they aren't interested, on a call.",
+          "owner": "prospector",
+          "paused": false,
+          "place": "Austin, TX",
+          "qualified": false,
+          "stage": "do_not_contact",
+          "stageWords": "Do not contact",
+          "target": "Offices",
+          "updatedAt": 1803916800001
+        },
+        {
+          "contact": null,
+          "fit": null,
+          "id": "000010040prospectorOrganizations",
+          "kind": "office",
+          "lastContactedAt": null,
+          "name": "Old Mill Offices",
+          "nextAction": "Told your team they aren't interested, on a call.",
+          "owner": "prospector",
+          "paused": false,
+          "place": "Austin, TX",
+          "qualified": false,
+          "stage": "do_not_contact",
+          "stageWords": "Do not contact",
+          "target": "Offices",
+          "updatedAt": 1803830400000
+        },
+        {
+          "contact": null,
+          "fit": null,
+          "id": "000010039prospectorOrganizations",
+          "kind": "office",
+          "lastContactedAt": null,
+          "name": "Congress Suites",
+          "nextAction": null,
+          "owner": "prospector",
+          "paused": false,
+          "place": "Austin, TX",
+          "qualified": false,
+          "stage": "ready",
+          "stageWords": "Ready to contact",
+          "target": "Offices",
+          "updatedAt": 1803830400000
+        },
+        {
+          "contact": null,
+          "fit": null,
+          "id": "000010038prospectorOrganizations",
+          "kind": "warehouse",
+          "lastContactedAt": null,
+          "name": "Harbor Storage",
+          "nextAction": null,
+          "owner": "prospector",
+          "paused": false,
+          "place": "Austin, TX",
+          "qualified": false,
+          "stage": "ready",
+          "stageWords": "Ready to contact",
+          "target": "Warehouses and distribution",
+          "updatedAt": 1803830400000
+        },
+        {
+          "contact": null,
+          "fit": null,
+          "id": "000010037prospectorOrganizations",
+          "kind": "office",
+          "lastContactedAt": null,
+          "name": "Maple Offices",
+          "nextAction": null,
+          "owner": "prospector",
+          "paused": false,
+          "place": "Austin, TX",
+          "qualified": false,
+          "stage": "ready",
+          "stageWords": "Ready to contact",
+          "target": "Offices",
+          "updatedAt": 1803830400000
+        },
+        {
+          "contact": {
+            "name": "Ruben Ortiz",
+            "title": "General manager",
+            "verification": null
+          },
+          "fit": null,
+          "id": "000010035prospectorOrganizations",
+          "kind": "fitness",
+          "lastContactedAt": null,
+          "name": "Pulse Gym",
+          "nextAction": null,
+          "owner": "prospector",
+          "paused": false,
+          "place": "Austin, TX",
+          "qualified": false,
+          "stage": "ready",
+          "stageWords": "Ready to contact",
+          "target": "Gyms and studios",
+          "updatedAt": 1803830400000
+        },
+        {
+          "contact": {
+            "name": "Nia Brooks",
+            "title": "Director",
+            "verification": null
+          },
+          "fit": null,
+          "id": "000010033prospectorOrganizations",
+          "kind": "childcare",
+          "lastContactedAt": null,
+          "name": "Little Oaks",
+          "nextAction": null,
+          "owner": "prospector",
+          "paused": false,
+          "place": "Austin, TX",
+          "qualified": false,
+          "stage": "researched",
+          "stageWords": "Researched",
+          "target": "Daycare and childcare",
+          "updatedAt": 1803830400000
+        },
+        {
+          "contact": {
+            "name": "Leo Marsh",
+            "title": "Store manager",
+            "verification": null
+          },
+          "fit": null,
+          "id": "000010031prospectorOrganizations",
+          "kind": "retail",
+          "lastContactedAt": null,
+          "name": "Corner Market",
+          "nextAction": null,
+          "owner": "prospector",
+          "paused": false,
+          "place": "Austin, TX",
+          "qualified": false,
+          "stage": "contacted",
+          "stageWords": "Contacted",
+          "target": "Retail and shopping centers",
+          "updatedAt": 1803830400000
+        },
+        {
+          "contact": {
+            "name": "Sam Doyle",
+            "title": "Office manager",
+            "verification": null
+          },
+          "fit": null,
+          "id": "000010026prospectorOrganizations",
+          "kind": "office",
+          "lastContactedAt": 1803571200000,
+          "name": "Rivergate Law",
+          "nextAction": null,
+          "owner": "prospector",
+          "paused": false,
+          "place": "Austin, TX",
+          "qualified": false,
+          "stage": "replied",
+          "stageWords": "Replied",
+          "target": "Offices",
+          "updatedAt": 1803830400000
+        },
+        {
+          "contact": {
+            "name": "Pat Lee",
+            "title": "Practice owner",
+            "verification": null
+          },
+          "fit": null,
+          "id": "000010022prospectorOrganizations",
+          "kind": "dental",
+          "lastContactedAt": 1803657600000,
+          "name": "Brightside Dental",
+          "nextAction": null,
+          "owner": "prospector",
+          "paused": false,
+          "place": "Austin, TX",
+          "qualified": false,
+          "stage": "contacted",
+          "stageWords": "Contacted",
+          "target": "Dental practices",
+          "updatedAt": 1803830400000
+        }
+      ],
+      "started": true,
+      "view": "all"
+    },
+    "prospectorAccounts:account": {
+      "address": {
+        "city": "Austin",
+        "lat": 30.2665,
+        "line1": "418 Congress Ave",
+        "lng": -97.7431,
+        "postalCode": "78701",
+        "state": "TX"
+      },
+      "callBackAt": null,
+      "can": {
+        "exclude": true,
+        "handOff": false,
+        "pause": true,
+        "resume": false,
+        "writeTo": []
+      },
+      "canCall": true,
+      "canVisit": true,
+      "contacts": [
+        {
+          "eligible": null,
+          "email": "pat@brightside.example",
+          "emailSource": null,
+          "id": "00000000010023prospectorContacts",
+          "name": "Pat Lee",
+          "referred": false,
+          "role": "Office manager",
+          "roleBasis": "source",
+          "state": "candidate",
+          "title": "Practice owner",
+          "verification": null
+        }
+      ],
+      "coolDownUntil": null,
+      "employees": null,
+      "fit": null,
+      "handedOffAt": null,
+      "id": "000010022prospectorOrganizations",
+      "kind": "business",
+      "lastContactedAt": 1803657600000,
+      "locations": [],
+      "name": "Brightside Dental",
+      "nextAction": null,
+      "opportunity": null,
+      "owner": "prospector",
+      "pausedAt": null,
+      "phone": "512 555 0142",
+      "qualification": {
+        "known": [],
+        "open": [
+          {
+            "key": "interest",
+            "words": "Interest"
+          },
+          {
+            "key": "in_area",
+            "words": "Inside your service area"
+          },
+          {
+            "key": "service_match",
+            "words": "Needs a service you offer"
+          },
+          {
+            "key": "role",
+            "words": "Their part in the decision"
+          },
+          {
+            "key": "timing",
+            "words": "Timing"
+          },
+          {
+            "key": "size",
+            "words": "Rough size and frequency"
+          }
+        ],
+        "qualifiedAt": null
+      },
+      "research": [
+        {
+          "facts": [
+            {
+              "confidence": "high",
+              "evidence": null,
+              "id": "00000000000010041prospectorFacts",
+              "kind": "fact",
+              "retrievedAt": 1803484800000,
+              "source": "Their website",
+              "statement": "Closed on Fridays.",
+              "url": null,
+              "usable": true
+            }
+          ],
+          "label": "Opening hours",
+          "topic": "hours"
+        },
+        {
+          "facts": [
+            {
+              "confidence": "high",
+              "evidence": null,
+              "id": "00000000000010042prospectorFacts",
+              "kind": "fact",
+              "retrievedAt": 1803484800000,
+              "source": "Their website",
+              "statement": "4 treatment rooms.",
+              "url": null,
+              "usable": true
+            }
+          ],
+          "label": "Size",
+          "topic": "size"
+        }
+      ],
+      "setAsideReason": null,
+      "source": "Your uploaded list",
+      "stage": "contacted",
+      "stageWords": "Contacted",
+      "target": "Dental practices",
+      "targetKey": "dental",
+      "tasks": [],
+      "threads": [
+        {
+          "id": "0000000010024prospectorSequences",
+          "messages": [
+            {
+              "at": 1803657600000,
+              "body": "Hello.",
+              "category": null,
+              "categoryWords": null,
+              "direction": "out",
+              "from": null,
+              "id": "00000000010025prospectorMessages",
+              "kind": "first",
+              "problem": null,
+              "state": "sent",
+              "subject": "Cleaning",
+              "summary": null
+            }
+          ],
+          "nextSendAt": null,
+          "state": "active",
+          "stateWords": "Waiting for a reply",
+          "to": "Pat Lee · pat@brightside.example"
+        }
+      ],
+      "touches": [],
+      "website": "https://brightside.example"
+    },
+    "prospectorActivity:activity": {
+      "partial": false,
+      "rows": [
+        {
+          "at": 1803916800001,
+          "id": "00000000000000000000010049events",
+          "organizationId": "000010044prospectorOrganizations",
+          "type": "prospector.account_excluded",
+          "who": "Sam Ortega",
+          "words": "Barton Law was put on the do-not-contact list."
+        },
+        {
+          "at": 1803916800001,
+          "id": "00000000000000000000010047events",
+          "organizationId": "000010044prospectorOrganizations",
+          "type": "prospector.called",
+          "who": "Sam Ortega",
+          "words": "Your team called Barton Law: not interested."
+        }
+      ],
+      "started": true
+    },
+    "prospectorActivity:report": {
+      "capped": false,
+      "rates": {
+        "qualified": {
+          "count": 0,
+          "of": 2
+        },
+        "reply": {
+          "count": 1,
+          "of": 2
+        }
+      },
+      "sourcedBy": [],
+      "started": true,
+      "total": {
+        "firstEmails": 2,
+        "followUps": 0,
+        "handedOff": 0,
+        "qualified": 0,
+        "replies": 1,
+        "walkthroughs": 0
+      },
+      "weeks": [
+        {
+          "firstEmails": 0,
+          "followUps": 0,
+          "handedOff": 0,
+          "qualified": 0,
+          "replies": 0,
+          "walkthroughs": 0,
+          "weekOf": 1799625600000
+        },
+        {
+          "firstEmails": 0,
+          "followUps": 0,
+          "handedOff": 0,
+          "qualified": 0,
+          "replies": 0,
+          "walkthroughs": 0,
+          "weekOf": 1800230400000
+        },
+        {
+          "firstEmails": 0,
+          "followUps": 0,
+          "handedOff": 0,
+          "qualified": 0,
+          "replies": 0,
+          "walkthroughs": 0,
+          "weekOf": 1800835200000
+        },
+        {
+          "firstEmails": 0,
+          "followUps": 0,
+          "handedOff": 0,
+          "qualified": 0,
+          "replies": 0,
+          "walkthroughs": 0,
+          "weekOf": 1801440000000
+        },
+        {
+          "firstEmails": 0,
+          "followUps": 0,
+          "handedOff": 0,
+          "qualified": 0,
+          "replies": 0,
+          "walkthroughs": 0,
+          "weekOf": 1802044800000
+        },
+        {
+          "firstEmails": 0,
+          "followUps": 0,
+          "handedOff": 0,
+          "qualified": 0,
+          "replies": 0,
+          "walkthroughs": 0,
+          "weekOf": 1802649600000
+        },
+        {
+          "firstEmails": 2,
+          "followUps": 0,
+          "handedOff": 0,
+          "qualified": 0,
+          "replies": 1,
+          "walkthroughs": 0,
+          "weekOf": 1803254400000
+        },
+        {
+          "firstEmails": 0,
+          "followUps": 0,
+          "handedOff": 0,
+          "qualified": 0,
+          "replies": 0,
+          "walkthroughs": 0,
+          "weekOf": 1803859200000
+        }
+      ]
     }
   },
   "prepared": {
@@ -963,11 +1459,11 @@
           "at": 1803916800001,
           "by": "Sam Ortega",
           "callBackAt": null,
-          "id": "000000000010045prospectorTouches",
+          "id": "000000000010051prospectorTouches",
           "name": "Barton Studio",
           "note": "Front desk took it.",
           "opportunityId": null,
-          "organizationId": "000010044prospectorOrganizations",
+          "organizationId": "000010050prospectorOrganizations",
           "outcome": "flyer",
           "target": "fitness",
           "words": "Left a flyer"

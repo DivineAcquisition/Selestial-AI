@@ -15,6 +15,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { owned } from "./lib/access";
+import { featureOpen } from "./lib/billing/access";
 import { inviteQuery, isClosing, ownerMutation, ownerQuery, signedInMutation, type MemberAccess } from "./lib/builders";
 import { invitationEmail } from "./lib/email/invitation";
 import { emailProvider } from "./lib/email/provider";
@@ -72,12 +73,24 @@ function plannedDelivery(now: number): { delivery: Delivery; answer: Queued } {
 }
 
 export const create = ownerMutation({
-  args: { email: v.string(), name: v.string(), role: grantableRoleValidator },
+  args: {
+    email: v.string(),
+    name: v.string(),
+    role: grantableRoleValidator,
+    /** The only branches and sites they will work with, from the day they join. Absent: the whole company. */
+    scope: v.optional(v.object({ branchIds: v.array(v.id("branches")), propertyIds: v.array(v.id("properties")) })),
+  },
   handler: async (ctx, args): Promise<{ invitationId: Id<"invitations">; delivery: Queued }> => {
     // Checked before anything is written: an invitation nobody can open is not made.
     if (!invitesConfigured()) throw userError(LINKS_NOT_SET_UP);
     // A new Manager reaches operations and approvals from the day they join: the Owner confirms it's them first.
     if (args.role === "manager") await requireRecentSignIn(ctx, "invite a Manager");
+    if (args.role === "supervisor" || args.scope) {
+      const open = await featureOpen(ctx, ctx.company, "team_governance");
+      if (!open.ok) throw userError(open.words, "plan");
+      if (args.scope && !args.scope.branchIds.length && !args.scope.propertyIds.length) throw userError("Choose at least one branch or site.");
+      for (const id of [...(args.scope?.branchIds ?? []), ...(args.scope?.propertyIds ?? [])]) await owned(ctx, id);
+    }
     const address = email(args.email);
     const name = text(args.name, "Name", 120);
     const now = Date.now();
@@ -112,8 +125,8 @@ export const create = ownerMutation({
     // An invitation holds an office seat until it is accepted, revoked or expires.
     await assertRoom(ctx, ctx.company, "office_users");
 
-    const memberId = seat ? seat._id : await ctx.db.insert("members", { companyId: ctx.companyId, email: address, name, role: args.role, status: "invited", createdAt: now });
-    if (seat) await ctx.db.patch(seat._id, { name, role: args.role, status: "invited" });
+    const memberId = seat ? seat._id : await ctx.db.insert("members", { companyId: ctx.companyId, email: address, name, role: args.role, ...(args.scope ? { scope: args.scope } : {}), status: "invited", createdAt: now });
+    if (seat) await ctx.db.patch(seat._id, { name, role: args.role, scope: args.scope, status: "invited" });
 
     const { delivery, answer } = plannedDelivery(now);
     const publicId = newPublicId();

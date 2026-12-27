@@ -30,6 +30,7 @@ export const ROLE_POWERS: Record<Role, readonly WorkflowPower[]> = {
   owner: WORKFLOW_POWERS,
   manager: ["view", "draft", "test", "control"],
   office: [],
+  supervisor: [],
 };
 
 type Holder = { workflowPowers?: readonly WorkflowPower[] };

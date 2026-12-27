@@ -11,6 +11,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation } from "./_generated/server";
 import { owned } from "./lib/access";
+import { liveTaskByKey, openTask } from "./lib/taskState";
 import { entitledBuilders } from "./lib/builders";
 import { companyFacts, readinessOf } from "./lib/cleaners/records";
 import { contactsOf } from "./lib/clients/directory";
@@ -26,7 +27,7 @@ import { candidatesFor, coverJob, withoutCrew } from "./lib/dispatch/workflow";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { admitFile, fileView } from "./lib/files/intake";
-import { isManager } from "./lib/roles";
+import { isManager, runsBuildings } from "./lib/roles";
 import { cadenceLabel, dayNumber, dayString, type Cadence } from "./lib/sales/cadence";
 import { optionalText, tags, text } from "./lib/text";
 import { freshUpload } from "./lib/uploads";
@@ -86,6 +87,7 @@ async function facilityProperties(ctx: Ctx, company: Doc<"companies">) {
 
 /** Every building, with the next 7 days' cover. The ones that need someone come first. */
 export const board = companyQuery({
+  supervisor: true,
   args: { asOf: v.number() },
   handler: async (ctx, args) => {
     const verdict = await commercialVerdict(ctx, ctx.company, "commercial_facilities");
@@ -159,12 +161,13 @@ export const board = companyQuery({
       });
     }
     rows.sort((a, b) => (a.firstShort ?? Infinity) - (b.firstShort ?? Infinity) || (a.next?.startsAt ?? Infinity) - (b.next?.startsAt ?? Infinity) || a.name.localeCompare(b.name));
-    return { allowed: true as const, rows, more: found.ids.length - shown.length, companyTimezone: ctx.company.timezone, days, canManage: isManager(ctx.role) };
+    return { allowed: true as const, rows, more: found.ids.length - shown.length, companyTimezone: ctx.company.timezone, days, canManage: runsBuildings(ctx.role) };
   },
 });
 
 /** One building: its team, its shifts and what the site asks for. Null when the property isn't an office or commercial site. */
 export const view = companyQuery({
+  supervisor: true,
   args: { propertyId: v.id("properties"), asOf: v.number() },
   handler: async (ctx, args) => {
     const property = await owned(ctx, args.propertyId);
@@ -240,7 +243,7 @@ export const view = companyQuery({
       });
     }
 
-    const manage = isManager(ctx.role);
+    const manage = runsBuildings(ctx.role);
     const contacts = (await contactsOf(ctx, ctx.companyId, property.customerId)).filter((row) => row.status === "active");
     const contact = (id: Id<"clientContacts"> | undefined) => {
       const row = id ? contacts.find((item) => item._id === id) : undefined;
@@ -263,7 +266,11 @@ export const view = companyQuery({
       : [];
     return {
       allowed: true as const,
+      name: property.label ?? property.address.line1,
+      address: [property.address.line1, property.address.city].filter(Boolean).join(", "),
       canManage: manage,
+      /** The building's own details: contacts, rules, who answers for it. A Supervisor reads them. */
+      canEditDetails: isManager(ctx.role),
       revision: facility?.revision ?? 0,
       timezone,
       companyTimezone: ctx.company.timezone,
@@ -306,6 +313,7 @@ function minuteWords(minute: number): string {
  * then asks one of them (ask), which checks everything again.
  */
 export const replacements = companyQuery({
+  supervisor: true,
   args: { jobId: v.id("jobs"), asOf: v.number() },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
@@ -325,8 +333,22 @@ export const replacements = companyQuery({
   },
 });
 
+/** Why offering this is more than running the building: a closed day, outside the agreed hours, or past the week's mark. */
+async function exceptionOf(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"jobs">, cleaner: Doc<"cleaners">): Promise<string | null> {
+  const property = (await ctx.db.get(job.propertyId))!;
+  const timezone = siteTimezone(property, company);
+  const closed = closureDuring(await facilityOf(ctx, company._id, property._id), job, timezone);
+  if (closed) return `The building is closed then: ${closed.reason}.`;
+  const outside = outsideHours(property.details, job, timezone);
+  if (outside) return outside.endsWith(".") ? outside : `${outside}.`;
+  const mark = dispatchPolicy(company).weeklyHoursMark;
+  const minutes = mark > 0 ? (await weekMinutes(ctx, company, cleaner._id, job.startsAt, job._id)) + (job.endsAt - job.startsAt) / 60_000 : 0;
+  return mark > 0 && minutes > mark * 60 ? `It would take ${cleaner.name} past ${mark} hours that week.` : null;
+}
+
 /** Offers an open place to one person, at the pay their own rate gives. They have it only when they accept. */
 export const ask = managerMutation({
+  supervisor: true,
   fullPlan: true,
   args: { jobId: v.id("jobs"), cleanerId: v.id("cleaners") },
   handler: async (ctx, args) => {
@@ -340,9 +362,27 @@ export const ask = managerMutation({
     const request = { company: ctx.company, job, cleaner, respondBy, payCents: pay.payCents, rules: personRules(false) };
     const problem = await offerProblem(ctx, request, { assignments, history });
     if (problem) throw userError(problem);
+    // What needs a Manager's eye, a Supervisor asks for and doesn't decide.
+    const exception = ctx.role === "supervisor" ? await exceptionOf(ctx, ctx.company, job, cleaner) : null;
+    if (exception) {
+      const key = `shift-exception:${job._id}:${cleaner._id}`;
+      if (!(await liveTaskByKey(ctx, ctx.companyId, key)))
+        await openTask(ctx, {
+          companyId: ctx.companyId,
+          agent: "dispatch",
+          title: `Decide on ${cleaner.name} for a shift`.slice(0, 200),
+          nextAction: `${ctx.member.name} asked to offer it. ${exception} An Owner or Manager offers it from the building's page, or leaves it.`.slice(0, 500),
+          dueAt: Math.max(Date.now() + 60 * 60_000, Math.min(job.startsAt, Date.now() + 86_400_000)),
+          completionCondition: "The place is offered, or a person decided against it.",
+          about: { table: "jobs", id: job._id },
+          key,
+          actor: byMember(ctx),
+        });
+      return { respondBy: null, needsManager: `${exception} An Owner or Manager decides on this one, and they have been told.` };
+    }
     await placeOffer(ctx, request, byMember(ctx));
     await coverJob(ctx, job._id);
-    return { respondBy };
+    return { respondBy, needsManager: null };
   },
 });
 
@@ -370,6 +410,7 @@ async function facilityFor(ctx: MutationCtx & { companyId: Id<"companies"> }, pr
 
 /** Saves the parts that were edited. Shifts already offered or accepted stay with the people who have them. */
 export const save = managerMutation({
+  supervisor: true,
   fullPlan: true,
   args: {
     propertyId: v.id("properties"),
@@ -393,6 +434,7 @@ export const save = managerMutation({
   handler: async (ctx, args) => {
     const { property, facility } = await facilityFor(ctx, args.propertyId, args.revision);
     const next: Partial<Facility> = {};
+    if (args.details && !isManager(ctx.role)) throw userError("An Owner or Manager changes a building's details.", "not_allowed");
     if (args.details) {
       const d = args.details;
       for (const id of [d.billingContactId, d.managerContactId]) {

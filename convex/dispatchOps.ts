@@ -328,6 +328,7 @@ export const askCleaner = managerMutation({
  * once, exactly as when the cleaner says so through their link. This is not a no-show.
  */
 export const recordCannotAttend = managerMutation({
+  supervisor: true,
   fullPlan: true,
   args: { assignmentId: v.id("assignments"), reason: v.string() },
   handler: async (ctx, args) => {

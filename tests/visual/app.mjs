@@ -195,9 +195,8 @@ const SCREENS = [
   ["marketing-month", "/app/agents/marketing/content-creative", "marketing-studio", "view=plan&act=posts-month"],
   // Prospector campaigns (tests/fixtures/prospectorScreens.json, the test backend's answers at each stage).
   ["prospector-first", "/app/agents/prospector", "prospector-first"],
-  ["prospector-example", "/app/agents/prospector/example", "prospector-example"],
   ["prospector-guide", "/app/agents/prospector/guide", "prospector-guide"],
-  ["prospector-hours", "/app/agents/prospector/walkthroughs", "prospector-hours"],
+  ["prospector-hours", "/app/agents/prospector/strategy", "prospector-hours", "part=hours"],
   ["prospector-which", "/app/agents/prospector/campaigns/c", "prospector-which", "step=which"],
   ["prospector-ask", "/app/agents/prospector/campaigns/c", "prospector-review", "step=ask"],
   ["prospector-review", "/app/agents/prospector/campaigns/c", "prospector-review", "step=when"],
@@ -208,13 +207,18 @@ const SCREENS = [
   ["prospector-new", "/app/agents/prospector/campaigns/c", "prospector-new"],
   ["prospector-compose", "/app/agents/prospector/campaigns/c", "prospector-compose"],
   ["prospector-replies", "/app/agents/prospector/campaigns/c", "prospector-replies"],
-  ["prospector-calls", "/app/agents/prospector/calls", "prospector-calls"],
-  ["prospector-nobody", "/app/agents/prospector/calls", "prospector-nobody"],
-  ["prospector-call", "/app/agents/prospector/calls/c", "prospector-call"],
-  ["prospector-call-quiet", "/app/agents/prospector/calls/c", "prospector-call-quiet"],
-  ["prospector-visits", "/app/agents/prospector/visits", "prospector-visits"],
-  ["prospector-visits-later", "/app/agents/prospector/visits", "prospector-visits-later"],
-  ["prospector-door", "/app/agents/prospector/visits/c", "prospector-door"],
+  ["prospector-calls", "/app/agents/prospector/accounts", "prospector-calls", "view=call"],
+  ["prospector-nobody", "/app/agents/prospector/accounts", "prospector-nobody", "view=call"],
+  ["prospector-call", "/app/agents/prospector/accounts", "prospector-call", "view=call&account=c"],
+  ["prospector-call-quiet", "/app/agents/prospector/accounts", "prospector-call-quiet", "view=call&account=c"],
+  ["prospector-visits", "/app/agents/prospector/accounts", "prospector-visits", "view=visit"],
+  ["prospector-visits-later", "/app/agents/prospector/accounts", "prospector-visits-later", "view=visit"],
+  ["prospector-door", "/app/agents/prospector/accounts", "prospector-door", "view=visit&account=c"],
+  ["prospector-accounts", "/app/agents/prospector/accounts", "prospector-accounts"],
+  ["prospector-account", "/app/agents/prospector/accounts", "prospector-accounts", "account=c"],
+  ["prospector-conversations", "/app/agents/prospector/conversations", "prospector-conversations"],
+  ["prospector-activity", "/app/agents/prospector", "prospector-today", "view=activity"],
+  ["prospector-performance", "/app/agents/prospector", "prospector-today", "view=performance"],
   ["prospector-playbook", "/app/agents/prospector/strategy", "prospector-playbook"],
   ["prospector-visit", "/c/visit/visual", "prospector-visit"],
   ["prospector-manage", "/c/visit/manage/visual", "prospector-manage"],
@@ -232,6 +236,12 @@ const SCREENS = [
   ["commercial-money", "/app/agents/sales/setups/visual", "commercial-money"],
   ["commercial-report", "/app/agents/sales/setups/visual", "commercial-money", "act=client-report"],
   ["commercial-contracts", "/app/clients/contracts", "commercial-contracts"],
+  // Branches and Supervisors, not released (tests/fixtures/branchScreens.json).
+  ["branch-settings", "/app/settings/people", "branch-settings", "act=show-branches"],
+  ["branch-access", "/app/settings/people", "branch-settings", "act=branch-access"],
+  ["branch-client", "/app/clients/visual", "branch-client"],
+  ["branch-supervisor", "/app/buildings", "branch-supervisor"],
+  ["branch-supervisor-site", "/app/clients/visual/properties/visual", "branch-supervisor-site"],
   // Expand's commercial screens, not released (tests/fixtures/expandScreens.json).
   ["expand-supplies", "/app/clients/supplies", "expand-supplies"],
   ["expand-ask", "/app/clients/supplies", "expand-supplies", "act=ask-work-order"],
@@ -311,6 +321,12 @@ const step = (id) => async (page) => {
   await page.waitForTimeout(300);
 };
 const ACTS = {
+  "show-branches": async (page) => page.getByText("Who works with what").scrollIntoViewIfNeeded(),
+  "branch-access": async (page) => {
+    await page.getByRole("button", { name: "Change what Morgan works with" }).click();
+    await page.getByRole("dialog").waitFor();
+    await page.waitForTimeout(600);
+  },
   "ask-work-order": async (page) => {
     await page.getByRole("button", { name: "Ask for something" }).first().click();
     await page.getByRole("dialog").waitFor();
@@ -408,6 +424,7 @@ const { NOW } = { NOW: Date.UTC(2026, 11, 14, 15, 0) };
 // Performance's fixture has its own clock: Friday, December 18, 2026, 8:05 AM in New York (./performance-fixture.ts).
 const PERFORMANCE_NOW = Date.UTC(2026, 11, 18, 13, 5);
 // Prospector's fixture keeps the test backend's clock: Monday, March 1, 2027, 10:00 AM in Austin.
+const BRANCH_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/branchScreens.json"), "utf8")).recordedAt;
 const EXPAND_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/expandScreens.json"), "utf8")).recordedAt;
 const PROSPECTOR_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/prospectorScreens.json"), "utf8")).recordedAt;
 // PERFORMANCE_SIZES=all: the dashboard's own sweep (1440, 1280, 1024, 768, 390, 320), both themes at every size.
@@ -425,7 +442,7 @@ const captures = SCREENS.flatMap(([name, address, screen, extra]) =>
 async function capture({ name, address, screen, extra, theme, size, viewport }) {
   // The Inbox's records are in the company's own time zone (Chicago), as an operator there sees them.
   const context = await browser.newContext({ viewport, deviceScaleFactor: Number(process.env.VISUAL_SCALE) || 1, ...(screen === "inbox" || screen.startsWith("prospector") || screen.startsWith("commercial") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
-  await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("expand") ? EXPAND_NOW : screen.startsWith("prospector") || screen.startsWith("commercial") ? PROSPECTOR_NOW : NOW });
+  await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("branch") ? BRANCH_NOW : screen.startsWith("expand") ? EXPAND_NOW : screen.startsWith("prospector") || screen.startsWith("commercial") ? PROSPECTOR_NOW : NOW });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
@@ -476,6 +493,13 @@ async function capture({ name, address, screen, extra, theme, size, viewport }) 
         .filter((element) => !element.matches(":disabled, [role='checkbox'], [role='switch']") && element.getAttribute("aria-disabled") !== "true" && !element.hasAttribute("data-disabled"))
         .map((element) => element.outerHTML.slice(0, 200));
     });
+    // Reading stays open: a door and a step still show what is behind them.
+    const step = page.locator("[data-read-only-records] ol [role='button']").first();
+    if (await step.count()) {
+      await step.click();
+      if ((await step.getAttribute("aria-expanded")) !== "true") errors.push("a step in the read-only view can't be read");
+      await step.click();
+    } else errors.push("the read-only view has no step to read");
     if (live.length) errors.push(`read-only view has ${live.length} live control(s): ${live.slice(0, 5).join(", ")}`);
     // Controls drawn as ARIA widgets aren't disabled by the fieldset: a click on one must change nothing.
     const widget = page.locator("[data-read-only-records] [role='checkbox'], [data-read-only-records] [role='switch']").first();

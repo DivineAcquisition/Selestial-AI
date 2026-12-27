@@ -6,6 +6,7 @@
  */
 import { useState } from "react";
 
+import { useOptionalCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { onViolet, VioletPanel } from "@/components/app/one-answer";
 import { ChevronLeft, ChevronRight } from "@/components/icons";
@@ -39,6 +40,7 @@ export function monthGrid(month: string): (string | null)[] {
 
 export function ScopeCalendar({ month, days, tasks, next, onMonth, children }: { month: string; /** Undefined while the month is loading. */ days: CalendarDay[] | undefined; tasks: CalendarTask[]; /** The next visit, opened first. */ next: string | null; onMonth?: (month: string) => void; /** What sits under the task list. */ children?: React.ReactNode }) {
   const openJob = useDetail();
+  const supervisor = useOptionalCompany()?.supervisor;
   const [picked, setPicked] = useState<string | null>(null);
   const index = new Map(tasks.map((task, at) => [task.id, at]));
   const byDate = new Map((days ?? []).map((day) => [day.date, day]));
@@ -110,7 +112,7 @@ export function ScopeCalendar({ month, days, tasks, next, onMonth, children }: {
               <p className="mt-2 text-sm leading-relaxed">{day.exception ?? (day.tasks.map((task) => task.label).join(", ") || "No tasks due")}</p>
               {done > 0 ? <p className="mt-1.5 text-sm font-semibold">{done === day.tasks.length ? "All done" : `${done} of ${day.tasks.length} done`}</p> : null}
               {day.planned ? <p className="mt-1.5 text-sm">Not booked yet. This is what the scope says for that day.</p> : null}
-              {day.jobId ? (
+              {day.jobId && !supervisor ? (
                 <button type="button" className={cn(onViolet, "mt-4")} onClick={() => openJob({ kind: "job", id: day.jobId! })}>
                   Open the visit
                 </button>

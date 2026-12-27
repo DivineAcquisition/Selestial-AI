@@ -10,17 +10,18 @@ import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
-import { PageHeader, Panel } from "@/components/app/shell";
-import { CheckCircle2, Info } from "@/components/icons";
+import { Headline } from "@/components/app/one-answer";
+import { Panel, ReturnBanner } from "@/components/app/shell";
+import { CheckCircle2, ChevronRight, Info } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/selection";
+import { SwitchRow } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { cn } from "@/lib/utils";
 import type { FunctionReturnType } from "convex/server";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { PROSPECTOR_PATH } from "./shared";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const toTime = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
@@ -31,16 +32,26 @@ const fromTime = (value: string) => {
 
 type Data = FunctionReturnType<typeof api.salesWalkthroughs.get>;
 
-export function WalkthroughHoursScreen() {
+/** Hours as a person says them: which days, and from when to when. Days can differ behind "Different hours each day". */
+export function WalkthroughHours() {
   const { companyId } = useCompany();
   const data = useStableQuery(api.salesWalkthroughs.get, { companyId });
+  return data ? <HoursForm data={data} /> : <Skeleton className="h-96 rounded-[1.75rem]" />;
+}
+
+/** On its own only while Prospector isn't confirmed yet, so its Playbook can't open (strategy.tsx). */
+export function WalkthroughHoursScreen() {
   return (
-    <>
-      <PageHeader title="Walkthrough hours" lead="When prospects can book a walkthrough from your outreach emails" crumbs={[{ label: "Prospector", href: PROSPECTOR_PATH }, { label: "Walkthrough hours" }]} />
-      {data ? <HoursForm data={data} /> : <Skeleton className="h-96 rounded-2xl" />}
-    </>
+    <div className="min-w-0">
+      <ReturnBanner />
+      <Headline over="Prospector" title="When can someone come?" />
+      <WalkthroughHours />
+    </div>
   );
 }
+
+const SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const timeBox = "h-control-lg rounded-xl border border-field bg-(--field-bg) px-3 text-base text-strong focus-visible:outline-2 focus-visible:outline-brand-500";
 
 function HoursForm({ data }: { data: Data }) {
   const { companyId } = useCompany();
@@ -48,13 +59,27 @@ function HoursForm({ data }: { data: Data }) {
   const { busy, error, run } = useRun();
   const [form, setForm] = useState(data.schedule);
   const [done, setDone] = useState(false);
+  const same = form.hours.every((row) => row.start === form.hours[0]?.start && row.end === form.hours[0]?.end);
+  const [each, setEach] = useState(!same);
+  const change = (next: Partial<typeof form>) => {
+    setForm({ ...form, ...next });
+    setDone(false);
+  };
+  const base = form.hours[0] ?? { start: 9 * 60, end: 17 * 60 };
   const dayHours = (weekday: number) => form.hours.find((h) => h.weekday === weekday) ?? null;
-  const setDay = (weekday: number, next: { start: number; end: number } | null) =>
-    setForm({ ...form, hours: [...form.hours.filter((h) => h.weekday !== weekday), ...(next ? [{ weekday, ...next }] : [])].sort((a, b) => a.weekday - b.weekday) });
+  const setDay = (weekday: number, next: { start: number; end: number } | null) => change({ hours: [...form.hours.filter((h) => h.weekday !== weekday), ...(next ? [{ weekday, start: next.start, end: next.end }] : [])].sort((a, b) => a.weekday - b.weekday) });
+  const setAll = (next: { start: number; end: number }) => change({ hours: form.hours.map((row) => ({ weekday: row.weekday, ...next })) });
+  const range = (label: string, value: { start: number; end: number }, set: (next: { start: number; end: number }) => void) => (
+    <span className="flex flex-wrap items-center gap-2 text-base text-foreground">
+      <input aria-label={`${label} from`} type="time" step={900} className={timeBox} value={toTime(value.start)} onChange={(e) => set({ start: fromTime(e.target.value), end: value.end })} />
+      to
+      <input aria-label={`${label} until`} type="time" step={900} className={timeBox} value={toTime(value.end)} onChange={(e) => set({ start: value.start, end: fromTime(e.target.value) })} />
+    </span>
+  );
 
   return (
     <form
-      className="grid gap-5"
+      className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         void run(async () => {
@@ -66,15 +91,53 @@ function HoursForm({ data }: { data: Data }) {
         });
       }}
     >
-      <Panel title="Who goes, and for how long">
-        <div className="grid gap-4">
-          <label className="flex items-start gap-2 text-sm text-foreground">
-            <Checkbox checked={form.enabled} onCheckedChange={(enabled) => setForm({ ...form, enabled })} aria-label="Let prospects book online" />
-            <span>Let prospects choose a time from your outreach emails. Off, they send a request and your team replies with times.</span>
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Who goes to walkthroughs" hint="Their Calendar events and walkthroughs are kept clear.">
-              <select className="h-10 rounded-lg border border-field bg-(--field-bg) px-3 text-sm" value={form.memberId} onChange={(e) => setForm({ ...form, memberId: e.target.value as Id<"members"> })}>
+      <Panel>
+        <fieldset disabled={!data.canManage} className="grid gap-6">
+          <SwitchRow title="Let them pick a time from the email" description="Off, they ask and your team answers with a time." checked={form.enabled} onChange={(enabled) => change({ enabled })} />
+          <div className="grid gap-3">
+            <p className="text-base font-semibold text-strong">Which days?</p>
+            <div className="flex flex-wrap gap-2">
+              {SHORT.map((day, weekday) => {
+                const on = dayHours(weekday) !== null;
+                return (
+                  <button key={day} type="button" aria-pressed={on} aria-label={`Walkthroughs on ${DAYS[weekday]}`} onClick={() => setDay(weekday, on ? null : base)} className={cn("min-h-12 min-w-14 rounded-2xl px-3.5 text-base font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500", on ? "bg-[#6838ef] text-white" : "bg-muted text-muted-foreground hover:text-strong")}>
+                    {day}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          {form.hours.length ? (
+            <div className="grid gap-3">
+              <p className="text-base font-semibold text-strong">What hours?</p>
+              {each ? (
+                <ul className="grid gap-2.5">
+                  {form.hours.map((row) => (
+                    <li key={row.weekday} className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                      <span className="w-28 text-base text-strong">{DAYS[row.weekday]}</span>
+                      {range(DAYS[row.weekday]!, row, (next) => setDay(row.weekday, next))}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                range("Every day", base, setAll)
+              )}
+              <button
+                type="button"
+                className="min-h-9 w-fit text-sm font-semibold text-brand-300 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500"
+                onClick={() => {
+                  if (each) setAll({ start: base.start, end: base.end });
+                  setEach(!each);
+                }}
+              >
+                {each ? "Same hours every day" : "Different hours each day"}
+              </button>
+              <p className="text-sm text-muted-foreground">Times are in {data.timezone.replace(/_/g, " ")}.</p>
+            </div>
+          ) : null}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Who goes?" hint="Their Calendar is kept clear.">
+              <select className={timeBox} value={form.memberId} onChange={(e) => change({ memberId: e.target.value as Id<"members"> })}>
                 {data.members.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
@@ -82,64 +145,41 @@ function HoursForm({ data }: { data: Data }) {
                 ))}
               </select>
             </Field>
-            <Field label="Length (minutes)">
-              <TextInput type="number" inputMode="numeric" min={15} max={240} step={15} value={form.durationMinutes} onChange={(e) => setForm({ ...form, durationMinutes: Number(e.target.value) || 45 })} />
-            </Field>
-            <Field label="Buffer between walkthroughs (minutes)" hint="For travel and notes.">
-              <TextInput type="number" inputMode="numeric" min={0} max={120} step={5} value={form.bufferMinutes} onChange={(e) => setForm({ ...form, bufferMinutes: Number(e.target.value) || 0 })} />
-            </Field>
-            <Field label="Earliest booking (hours ahead)">
-              <TextInput type="number" inputMode="numeric" min={1} max={168} value={form.minNoticeHours} onChange={(e) => setForm({ ...form, minNoticeHours: Number(e.target.value) || 24 })} />
-            </Field>
-            <Field label="How far ahead (days)">
-              <TextInput type="number" inputMode="numeric" min={3} max={60} value={form.horizonDays} onChange={(e) => setForm({ ...form, horizonDays: Number(e.target.value) || 14 })} />
+            <Field label="How long is one? (minutes)">
+              <TextInput type="number" inputMode="numeric" min={15} max={240} step={15} value={form.durationMinutes} onChange={(e) => change({ durationMinutes: Number(e.target.value) || 45 })} />
             </Field>
           </div>
-        </div>
-      </Panel>
-      <Panel title={`Hours (${data.timezone.replace(/_/g, " ")})`}>
-        <ul className="grid gap-2">
-          {DAYS.map((day, weekday) => {
-            const hours = dayHours(weekday);
-            return (
-              <li key={day} className="grid grid-cols-[7rem_1fr] items-center gap-3 sm:grid-cols-[9rem_auto_auto_1fr]">
-                <label className="flex items-center gap-2 text-sm text-foreground">
-                  <Checkbox checked={hours !== null} onCheckedChange={(on) => setDay(weekday, on ? { start: 9 * 60, end: 17 * 60 } : null)} aria-label={`Walkthroughs on ${day}`} />
-                  {day}
-                </label>
-                {hours ? (
-                  <div className="flex items-center gap-2 text-sm">
-                    <input aria-label={`${day} from`} type="time" step={900} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2" value={toTime(hours.start)} onChange={(e) => setDay(weekday, { ...hours, start: fromTime(e.target.value) })} />
-                    <span className="text-muted-foreground">to</span>
-                    <input aria-label={`${day} until`} type="time" step={900} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2" value={toTime(hours.end)} onChange={(e) => setDay(weekday, { ...hours, end: fromTime(e.target.value) })} />
-                  </div>
-                ) : (
-                  <span className="text-sm text-muted-foreground">No walkthroughs</span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </Panel>
-      <Panel title="Days off">
-        <Field label="Dates with no walkthroughs" hint="One per line, as 2026-12-24.">
-          <TextArea rows={3} value={form.exceptions.join("\n")} onChange={(e) => setForm({ ...form, exceptions: e.target.value.split(/\s+/).filter(Boolean) })} />
-        </Field>
+          <details className="group">
+            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-brand-300 focus-visible:outline-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
+              Travel time, notice and days off <ChevronRight className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden />
+            </summary>
+            <div className="mt-3 grid gap-4 sm:grid-cols-3">
+              <Field label="Travel between two (minutes)">
+                <TextInput type="number" inputMode="numeric" min={0} max={120} step={5} value={form.bufferMinutes} onChange={(e) => change({ bufferMinutes: Number(e.target.value) || 0 })} />
+              </Field>
+              <Field label="Earliest booking (hours ahead)">
+                <TextInput type="number" inputMode="numeric" min={1} max={168} value={form.minNoticeHours} onChange={(e) => change({ minNoticeHours: Number(e.target.value) || 24 })} />
+              </Field>
+              <Field label="How far ahead (days)">
+                <TextInput type="number" inputMode="numeric" min={3} max={60} value={form.horizonDays} onChange={(e) => change({ horizonDays: Number(e.target.value) || 14 })} />
+              </Field>
+              <Field label="Days off" hint="One date per line, as 2026-12-24." className="sm:col-span-3">
+                <TextArea rows={3} value={form.exceptions.join("\n")} onChange={(e) => change({ exceptions: e.target.value.split(/\s+/).filter(Boolean) })} />
+              </Field>
+            </div>
+          </details>
+        </fieldset>
       </Panel>
       <FormError message={error} />
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" loading={busy} disabled={!data.canManage}>
-          Save walkthrough hours
+      <div className="flex flex-wrap items-center gap-4">
+        <Button type="submit" size="lg" variant="primary" loading={busy} disabled={!data.canManage}>
+          Save the hours
         </Button>
-        {done || data.ready.ok ? (
-          <span className="flex items-center gap-1.5 text-sm text-foreground">
-            <CheckCircle2 className="size-4 text-success-foreground" aria-hidden /> {data.openNextTwoWeeks} open times in the next two weeks.
-          </span>
-        ) : (
-          <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Info className="size-4" aria-hidden /> {data.ready.ok ? "" : data.ready.why}
-          </span>
-        )}
+        <span className="flex items-center gap-1.5 text-sm text-foreground" role="status">
+          {data.ready.ok ? <CheckCircle2 className="size-4 text-success-foreground" aria-hidden /> : <Info className="size-4 text-muted-foreground" aria-hidden />}
+          {done ? "Saved. " : ""}
+          {data.ready.ok ? `${data.openNextTwoWeeks.toLocaleString()} open times in the next two weeks.` : data.ready.why}
+        </span>
       </div>
     </form>
   );

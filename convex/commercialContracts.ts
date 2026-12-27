@@ -34,6 +34,7 @@ async function planOf(ctx: QueryCtx | MutationCtx, contract: Doc<"serviceContrac
 
 /** The contract behind a service setup: scope, next visits with their tasks, owed work and proposed changes. */
 export const forSetup = companyQuery({
+  supervisor: true,
   args: { setupId: v.id("serviceSetups") },
   handler: async (ctx, args) => {
     const setup = await owned(ctx, args.setupId);
@@ -81,7 +82,7 @@ export const forSetup = companyQuery({
       sites,
       owed: owed.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.task.localeCompare(b.task)),
       changes: all.filter((row) => row.change).map((row) => ({ version: row.version, state: row.state, effectiveFrom: row.effectiveFrom, siteKey: row.change!.siteKey, reason: row.change!.reason, clientAgreed: row.decision?.clientAgreed ?? null })),
-      role: ctx.role,
+      /** A Supervisor reads what was agreed, as the office does, and changes none of it. */ role: ctx.role === "supervisor" ? ("office" as const) : ctx.role,
     };
   },
 });
@@ -91,6 +92,7 @@ export const forSetup = companyQuery({
  * became of each task. Dates past the visits made so far are worked out by the same rule that will make them, and say so.
  */
 export const month = companyQuery({
+  supervisor: true,
   args: { contractId: v.id("serviceContracts"), siteKey: v.string(), month: v.string() },
   handler: async (ctx, args) => {
     const contract = await owned(ctx, args.contractId);

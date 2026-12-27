@@ -116,6 +116,8 @@ export function memberRefusal(company: Pick<Doc<"companies">, "assistants">, mem
   if (!member || member.status !== "active") return "member";
   const role = roleOf(member.role);
   if (!isManager(role)) return "member";
+  // A connected assistant reads the whole company, so someone limited to some branches can't lend it their access.
+  if (member.scope) return "member";
   return role === "owner" || company.assistants?.managers === true ? null : "managers";
 }
 

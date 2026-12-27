@@ -30,6 +30,7 @@ const BY_ROLE: Record<Role, readonly FinanceCapability[]> = {
   owner: FINANCE_CAPABILITIES,
   manager: [],
   office: [],
+  supervisor: [],
 };
 
 /** What an agent may do in Finance on its own. Everything else becomes a proposal for the Owner. */

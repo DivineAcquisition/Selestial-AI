@@ -38,10 +38,10 @@ function keep(name: string, markup: string) {
   if (out) writeFileSync(`${out}/playbook-${name}.html`, markup);
 }
 
-/** Everyday parts first, then "Detailed controls", then the detailed parts; one panel showing, the rest hidden. */
+/** Everyday parts first, then "More settings", then the detailed parts; one panel showing, the rest hidden. */
 function expectLayout(markup: string, everyday: string[], detailed: string[]) {
   const words = text(markup);
-  const order = [...everyday, "Detailed controls", ...detailed].map((label) => words.indexOf(label));
+  const order = [...everyday, "More settings", ...detailed].map((label) => words.indexOf(label));
   expect(order.every((at) => at >= 0), JSON.stringify(order)).toBe(true);
   expect([...order].sort((a, b) => a - b)).toEqual(order);
   const panels = markup.match(/role="tabpanel"/g)?.length ?? 0;
@@ -64,9 +64,9 @@ describe("the Sales Playbook", () => {
     expect(words.match(/Reminder \d/g)?.length).toBe(reminders);
   });
 
-  it("saves through one save bar, with nothing changed yet", () => {
+  it("shows no save button until something is changed", () => {
     const words = text(html(<SalesPlaybookScreen />));
-    expect(words).toContain("Save the Playbook");
+    expect(words).not.toContain("Save the Playbook");
     expect(words).toContain("All changes saved.");
     expect(words).not.toContain("Review your changes");
   });
@@ -90,7 +90,7 @@ describe("the Retention Playbook", () => {
     const page = html(<RetentionPlaybookScreen />);
     keep("retention", page);
     const words = text(page);
-    expect(words).toContain("Detailed controls");
+    expect(words).toContain("More settings");
     expect(words).toContain("Not set");
     expect(words).not.toMatch(/satisfaction guaranteed|100% guarantee/i);
   });

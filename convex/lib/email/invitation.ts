@@ -16,7 +16,7 @@ function originOf(url: string): string | null {
 export function invitationEmail(input: {
   companyName: string;
   inviterName: string;
-  role: "manager" | "office";
+  role: "manager" | "office" | "supervisor";
   url: string;
   expiresAt: number;
   timezone?: string;

@@ -100,9 +100,11 @@ export function OverviewScreen() {
 
   function follow(link: Link) {
     if (link.kind !== "view") return open(link);
-    if (link.view === "decisions") return document.getElementById("decisions")?.scrollIntoView({ behavior: calm ? "instant" : "smooth", block: "start" });
-    setView(link.view === "schedule_tomorrow" ? "tomorrow" : "today");
-    document.getElementById("schedule")?.scrollIntoView({ behavior: calm ? "instant" : "smooth", block: "start" });
+    if (link.view !== "decisions") setView(link.view === "schedule_tomorrow" ? "tomorrow" : "today");
+    const part = document.getElementById(link.view === "decisions" ? "decisions" : "schedule");
+    part?.scrollIntoView({ behavior: calm ? "instant" : "smooth", block: "start" });
+    // It may be on screen already, where scrolling shows nothing: the part lights up, so the press is answered either way.
+    part?.animate?.([{ outline: "3px solid var(--color-brand-400)", outlineOffset: "8px", borderRadius: "16px" }, { outline: "3px solid transparent", outlineOffset: "8px", borderRadius: "16px" }], { duration: 1400, easing: "ease-out" });
   }
 
   if (!scope || !entitlements) return <Skeleton className="h-56 rounded-2xl" />;

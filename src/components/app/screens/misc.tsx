@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
+import { InviteScope, roleOptions, useBranchSetup, type Scope } from "@/components/app/settings/branches";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { InputNotice } from "@/lib/app/request-error";
@@ -40,7 +41,9 @@ export function Invitations() {
   const revoke = useMutation(api.invitations.revoke);
   const reissue = useMutation(api.invitations.reissue);
   const link = useMutation(api.invitations.link);
-  const [form, setForm] = useState({ name: "", email: "", role: "office" as "manager" | "office" });
+  const [form, setForm] = useState({ name: "", email: "", role: "office" as "manager" | "office" | "supervisor" });
+  const setup = useBranchSetup();
+  const [scope, setScope] = useState<Scope | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const { busy, error, run } = useRun();
@@ -66,9 +69,10 @@ export function Invitations() {
           event.preventDefault();
           setNote(null);
           void run(async () => {
-            const result = await create({ companyId, ...form });
+            const result = await create({ companyId, ...form, ...(scope ? { scope } : {}) });
             setNote(result.delivery === "queued" ? `Invitation created. An email is on its way to ${form.email.trim()}.` : `Invitation created. Copy the link below and send it to ${form.email.trim()} yourself.`);
             setForm({ name: "", email: "", role: "office" });
+            setScope(null);
           });
         }}
       >
@@ -79,12 +83,13 @@ export function Invitations() {
           <EmailInput value={form.email} onChange={(text) => setForm((current) => ({ ...current, email: text }))} required autoComplete="off" />
         </Field>
         <Field label="Role">
-          <Select value={form.role} onValueChange={(next) => setForm((current) => ({ ...current, role: (next ?? "") as "manager" | "office" }))} options={[{ value: "office", label: "Office" }, { value: "manager", label: "Manager" }]} />
+          <Select value={form.role} onValueChange={(next) => setForm((current) => ({ ...current, role: (next ?? "") as "manager" | "office" | "supervisor" }))} options={roleOptions(setup)} />
         </Field>
         <Button type="submit" variant="primary" loading={busy}>
           Invite
         </Button>
-        <div className="sm:col-span-4">
+        <div className="grid gap-3 sm:col-span-4">
+          <InviteScope setup={setup} role={form.role} scope={scope} onChange={setScope} />
           <FormError message={error} />
           {note ? (
             <p className="text-sm text-strong" role="status">

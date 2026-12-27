@@ -538,6 +538,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("siteMonths", "That a site's recorded costs for a month were confirmed as complete."),
   del("siteInspections", "Site inspections: what was checked on a visit, and what was found."),
   del("clientReports", "Monthly reports to commercial clients, as they were sent."),
+  del("branches", "The company's operating branches."),
   del("supplyItems", "Supplies the company keeps, and what each costs."),
   del("siteSupplies", "What is on hand at each site and in the storeroom."),
   del("supplyMoves", "Every delivery, use, transfer and count of a supply."),

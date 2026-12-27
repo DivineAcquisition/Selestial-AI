@@ -19,6 +19,7 @@ const GRANTS: Record<Role, readonly Capability[]> = {
   owner: CAPABILITIES,
   manager: ["view", "draft", "editTemplates", "approve", "send", "viewWorkforce", "manageRenewals", "archiveExport"],
   office: ["view", "draft"],
+  supervisor: [],
 };
 
 export const can = (role: Role, capability: Capability) => GRANTS[role].includes(capability);

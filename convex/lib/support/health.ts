@@ -476,8 +476,8 @@ export async function requestSnapshot(ctx: Ctx, company: Doc<"companies">, area:
  * A snapshot as one member of the company may see it: the Owner in full, a Manager without billing amounts,
  * Office not at all (it went to Selestial's team only).
  */
-export function snapshotFor(snapshot: Snapshot | undefined, role: "owner" | "manager" | "office"): Snapshot | null {
-  if (!snapshot || role === "office") return null;
+export function snapshotFor(snapshot: Snapshot | undefined, role: "owner" | "manager" | "office" | "supervisor"): Snapshot | null {
+  if (!snapshot || role === "office" || role === "supervisor") return null;
   if (role === "owner") return snapshot;
   return { at: snapshot.at, rows: snapshot.rows.map((r) => (r.key === "billing" ? { ...r, details: ["The Owner sees billing details in Plan & usage."] } : r)) };
 }
