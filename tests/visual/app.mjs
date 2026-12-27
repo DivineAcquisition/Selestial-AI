@@ -62,7 +62,6 @@ const SCREENS = [
   ["settings-overview-done", "/app/settings", "settings-overview", "shows=done"],
   ["settings-overview-office", "/app/settings", "settings-overview", "role=office"],
   ["plan-tab", "/app/settings/billing", "plan-tab", "tab=plan"],
-  ["plan-tab-manage", "/app/settings/billing", "plan-tab", "tab=plan&manage=1"],
   ["plan-tab-launch", "/app/settings/billing", "plan-tab", "tab=plan&shows=launch"],
   ["plan-tab-none", "/app/settings/billing", "plan-tab", "tab=plan&shows=none"],
   ["plan-tab-ending", "/app/settings/billing", "plan-tab", "tab=plan&shows=ending"],

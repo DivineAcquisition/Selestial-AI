@@ -520,7 +520,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "home-launch": () => <OverviewScreen />,
   "waitlist-joined": () => <AgentLockGate><p>Quality</p></AgentLockGate>,
   "plan-moments": () => <PlanMomentsScreen />,
-  "plan-tab": () => <SettingsLayout><SectionPage id="billing" lead={false}><PlanBilling /></SectionPage></SettingsLayout>,
+  "plan-tab": () => <SettingsLayout><SectionPage id="billing"><PlanBilling /></SectionPage></SettingsLayout>,
   "settings-overview": () => <SettingsLayout><SettingsOverview /></SettingsLayout>,
   "limit-popup": () => <LimitPopupScreen />,
   "notices-empty": () => <div className="-mx-4 grid gap-3 sm:-mx-6"><PlanScopeNotice pathname="/app/clients" /><CreditsNotice pathname="/app/clients" /><div className="px-4 sm:px-6"><PageHeader title="Clients" /></div></div>,

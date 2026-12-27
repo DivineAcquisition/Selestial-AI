@@ -433,16 +433,16 @@ describe("the Messaging tab", () => {
     };
     const html = render();
     const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    // What the company has now: its own card first, with when it renews and the way to manage it.
-    expect(text.indexOf("Your plan")).toBeLessThan(text.indexOf("Upgrade to Operate"));
-    expect(text).toContain("Manage plan");
-    expect(text).not.toContain("Cancel subscription");
+    expect(text).toContain("Recruiter working for you");
+    expect(text).not.toMatch(/Sales, Recruiter, Dispatch working for you/);
+    expect(text).toContain("Cancel subscription");
     expect(text).toContain("Upgrade to Operate");
     expect(text).not.toContain("Move to Operate at renewal");
     expect(text).toContain("prorated");
     // The Recruiter card lists Recruiter alone; Operate's card lists all three.
     expect(text).toMatch(/1 agent\b/);
-    expect(text).toContain("Agents: Recruiter.");
+    // Who works on each plan is named on its card.
+    expect(text).toMatch(/3 agents\s+Sales, Recruiter, Dispatch/);
     // Operate's card says exactly what moving to it adds over Recruiter, not a generic list.
     expect(text).toContain("What changes on Operate");
     expect(text).toContain("2 more agents");
@@ -452,8 +452,8 @@ describe("the Messaging tab", () => {
     search = "";
   });
 
-  it("shows the plan, AI credits and messaging balance as three separate things under Manage plan", () => {
-    search = "tab=plan&manage=1";
+  it("shows the plan, AI credits and messaging balance as three separate things on the Plan tab", () => {
+    search = "tab=plan";
     data["billing:planAndUsage"] = plan;
     data["messagingUsage:overview"] = overview();
     const html = render();

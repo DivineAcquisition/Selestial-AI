@@ -30,7 +30,6 @@ import { useBillingRefresh } from "@/components/app/billing/use-billing-refresh"
 import { UsageDashboard } from "@/components/app/billing/usage";
 import { AvatarStack, CreditRing, HeroCard, HeroStat, Motion, SegmentedTabs } from "@/components/app/billing/visuals";
 import { useCompany } from "@/components/app/company";
-import { NeedHelp } from "@/components/app/help/need-help";
 import { FormError, useRun } from "@/components/app/form";
 import { useHostedCardPage } from "@/components/app/billing/hosted-card";
 import { Guard } from "@/components/app/settings/guard";
@@ -110,15 +109,15 @@ function PlanUsageInner() {
       ) : (
         <ConnectedView data={data} />
       )}
-      {!data.connected && tabOf(params) !== "impact" ? <Comparison catalog={data.catalog} current={data.plan} canBuy={false} trialDays={null} holiday={false} free={false} /> : null}
+      {(!data.connected && tabOf(params) !== "impact") || (data.connected && tabOf(params) === "plan") ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected} trialDays={data.connected ? data.operateTrialDays : null} launchTrialDays={data.connected ? data.launchTrialDays : null} holiday={data.connected && data.holidayOffer !== null} free={data.connected && data.account?.free === true} terms={data.connected ? data.operateOffer : null} moves={data.connected ? data.moves : undefined} moveDownBlocked={data.connected ? data.moveDownBlocked : null} renewsAt={data.connected ? (data.account?.subscription.periodEnd ?? null) : null} /> : null}
+      {data.connected && tabOf(params) === "plan" && data.plan !== "expand" ? <ExpandWaitlistCard /> : null}
       {!data.connected && tabOf(params) !== "impact" ? (
         <Guard>
           <AiFeatures />
         </Guard>
       ) : null}
       {/* Selestial Partners: only for a company that has a plan, never during setup (src/components/partners/refer-earn.tsx). */}
-      {data.connected && data.plan && tabOf(params) !== "plan" ? <ReferEarnCard /> : null}
-      {data.connected && tabOf(params) === "plan" ? null : <NeedHelp area="billing_plan" words="A charge you don't recognise, or your plan looks wrong?" />}
+      {data.connected && data.plan ? <ReferEarnCard /> : null}
     </div>
     </Motion>
   );
@@ -136,14 +135,6 @@ function ConnectedView({ data }: { data: Connected }) {
   const account = data.account;
   const tab = useTab();
   const purchase = usePurchaseReturn();
-  const wantsManage = useSearchParams()?.get("manage") === "1";
-  const [managing, setManaging] = useState(wantsManage);
-  const manage = useRef<HTMLDivElement>(null);
-  const listed = data.catalog.plans.some((row) => row.id === data.plan);
-  const openManage = () => {
-    setManaging(!managing);
-    if (!managing) requestAnimationFrame(() => manage.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
-  };
   useEffect(() => {
     // Back from Stripe or the billing portal: read Autumn's record again. A purchase shows its own confirmation below.
     // A purchase's own confirmation polls (PaymentReturn); this reads once, sharing the same request.
@@ -170,43 +161,10 @@ function ConnectedView({ data }: { data: Connected }) {
       {intentId && !(intent?.clicked === false && intentId === purchase) ? <IntentDialog key={intentId} intentId={intentId} openedByClick={intent?.clicked ?? false} onClose={() => setIntentId(null)} /> : null}
       {tab === "plan" ? (
         <>
-          <EnterpriseCard show="offer" onIntent={setIntentId} />
-          <Comparison
-            catalog={data.catalog}
-            current={data.plan}
-            canBuy
-            trialDays={data.operateTrialDays}
-            launchTrialDays={data.launchTrialDays}
-            holiday={data.holidayOffer !== null}
-            free={account?.free ?? false}
-            terms={data.operateOffer}
-            moves={data.moves}
-            moveDownBlocked={data.moveDownBlocked}
-            renewsAt={account?.subscription?.periodEnd ?? null}
-            mine={data.plan && listed ? <MyPlan data={data} onIntent={setIntentId} managing={managing} onManage={openManage} /> : undefined}
-          />
-          {/* A plan that isn't among the cards (Enterprise) is shown on its own, since no card stands for it. */}
-          {data.plan && (managing || !listed) ? (
-            <div ref={manage} id="your-plan" className="grid min-w-0 scroll-mt-24 gap-5 [&>*]:min-w-0">
-              <CurrentPlan data={data} onIntent={setIntentId} />
-              <EnterpriseCard show="contract" onIntent={setIntentId} />
-              <TeamOnPlan onIntent={setIntentId} />
-              <ThreeBalances plan={account?.plan ? (data.catalog.plans.find((row) => row.id === account.plan) ?? null) : null} credits={account?.credits ?? null} />
-              {data.plan !== "expand" ? <ExpandWaitlistCard /> : null}
-              <NeedHelp area="billing_plan" words="A charge you don't recognise, or your plan looks wrong?" />
-            </div>
-          ) : null}
-          {!data.plan ? (
-            <details className="group/expand">
-              <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1.5 rounded-lg text-sm font-semibold text-brand-300 focus-visible:outline-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
-                Running several locations? Expand is coming
-                <ChevronRight className="size-4 transition-transform group-open/expand:rotate-90 motion-reduce:transition-none" aria-hidden />
-              </summary>
-              <div className="mt-3">
-                <ExpandWaitlistCard />
-              </div>
-            </details>
-          ) : null}
+          <EnterpriseCard onIntent={setIntentId} />
+          <CurrentPlan data={data} onIntent={setIntentId} />
+          <TeamOnPlan onIntent={setIntentId} />
+          <ThreeBalances plan={account?.plan ? (data.catalog.plans.find((row) => row.id === account.plan) ?? null) : null} credits={account?.credits ?? null} />
         </>
       ) : null}
       {tab === "messaging" ? <MessagingTab onIntent={setIntentId} /> : null}
@@ -233,7 +191,7 @@ function ConnectedView({ data }: { data: Connected }) {
           />
         </>
       ) : null}
-      {tab === "impact" || (tab === "plan" && !managing) ? null : (
+      {tab === "impact" ? null : (
       <div className="flex items-center gap-3">
         <Button size="sm" variant="outline" loading={billingRefresh.checking} onClick={() => void billingRefresh.ask({ force: true })}>
           Refresh billing details
@@ -253,12 +211,12 @@ function ConnectedView({ data }: { data: Connected }) {
  * The Enterprise contract in force, or the offer Selestial made, from convex/enterprise.ts. Accepting opens the same
  * confirmation as any plan: the exact charge from billing, confirmed before anything is paid.
  */
-function EnterpriseCard({ show, onIntent }: { /** An offer waits above the cards; a contract in force is under "Manage plan". */ show: "offer" | "contract"; onIntent: (id: Id<"billingIntents">) => void }) {
+function EnterpriseCard({ onIntent }: { onIntent: (id: Id<"billingIntents">) => void }) {
   const { companyId } = useCompany();
   const data = useQuery(api.enterprise.mine, { companyId });
   const accept = useMutation(api.billing.acceptEnterprise);
   const { busy, error, run } = useRun();
-  if (!data || (show === "offer" ? !data.offer : !data.active || Boolean(data.offer))) return null;
+  if (!data || (!data.active && !data.offer)) return null;
   const terms = (row: NonNullable<typeof data.active>) => [
     `${money(row.monthlyCents)} a month, ${n(row.includedCredits)} AI credits each month`,
     `Up to ${n(row.limits.office_users)} office users, ${n(row.limits.active_cleaners)} active cleaners, ${n(row.limits.locations)} locations and ${n(row.limits.objectives)} running objectives`,
@@ -310,61 +268,6 @@ function includedIn(row: CatalogAgent, plan: string): boolean {
   if (plan === "expand") return row.expand;
   if (plan === "recruiter") return row.recruiter;
   return row.operate;
-}
-
-/**
- * What a company needs to know on its own plan's card: when it renews or ends, or what is wrong, with the press that answers it.
- * Credits, limits, balances and cancelling open under the cards.
- */
-function MyPlan({ data, onIntent, managing, onManage }: { data: Connected; onIntent: (id: Id<"billingIntents">) => void; managing: boolean; onManage: () => void }) {
-  const { companyId } = useCompany();
-  const resume = useMutation(api.billing.resumePlan);
-  const { busy, error, run } = useRun();
-  const offer = useQuery(api.earlyOffer.mine, { companyId });
-  const retention = useQuery(api.cancellation.status, { companyId });
-  const account = data.account;
-  const sub = account?.subscription;
-  const name = data.catalog.plans.find((row) => row.id === data.plan);
-  const free = account?.free === true;
-  const earlyMove = offer?.kind === "active" && sub?.scheduledAutumnPlanId === "operate";
-  const trialEndsAt = sub?.trialEndsAt ?? null;
-  const words = sub?.pastDue
-    ? "Payment overdue. Update your payment method to keep agents working."
-    : free
-      ? `No charge. Free credits reset ${day(account?.credits?.nextResetAt ?? sub?.periodEnd)}.`
-      : trialEndsAt && !sub?.endsAt
-        ? `Free trial ends ${day(trialEndsAt)}. ${money(offer?.kind === "trial" ? offer.monthlyCents : (name?.monthlyCents ?? 0))} a month from then, charged to your card, unless you cancel before.`
-        : sub?.endsAt
-          ? `Ends ${day(sub.endsAt)} and won't renew.`
-          : sub?.scheduledPlan && !earlyMove
-            ? `Changes to ${planName(sub.scheduledPlan) ?? "another plan"} on ${day(sub.scheduledAt ?? sub.periodEnd)}.`
-            : `Renews ${day(sub?.periodEnd)}.`;
-  return (
-    <>
-      <p className={cn("text-sm", sub?.pastDue ? "font-medium text-destructive-foreground" : "text-muted-foreground")}>{words}</p>
-      {offer?.kind === "trial" ? <EarlyPriceLine offer={offer} /> : null}
-      {retention?.offer ? <RetentionLine status={retention} /> : null}
-      <div className="flex flex-wrap gap-2">
-        {sub?.pastDue ? (
-          <Button size="lg" variant="primary" className="flex-1" render={<Link href="/app/settings/billing?tab=billing" />}>
-            Update payment
-          </Button>
-        ) : sub?.endsAt ? (
-          <Button size="lg" variant="primary" className="flex-1" loading={busy} onClick={() => void run(async () => onIntent(await resume({ companyId })))}>
-            Reactivate subscription
-          </Button>
-        ) : sub?.scheduledPlan && !earlyMove ? (
-          <Button size="lg" variant="outline" className="flex-1" loading={busy} onClick={() => void run(async () => onIntent(await resume({ companyId })))}>
-            Keep the current plan
-          </Button>
-        ) : null}
-        <Button size="lg" variant="outline" className="flex-1" aria-expanded={managing} aria-controls={managing ? "your-plan" : undefined} onClick={onManage}>
-          {managing ? "Close" : "Manage plan"}
-        </Button>
-      </div>
-      <FormError message={error} />
-    </>
-  );
 }
 
 export function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billingIntents">) => void }) {
@@ -682,7 +585,7 @@ export function earlyPriceFor<T extends { kind: string }>(planId: string, buying
   return offer.kind === "available" || offer.kind === "reserved" ? (offer as Extract<T, { kind: "available" | "reserved" }>) : null;
 }
 
-export function Comparison({ catalog, current, canBuy, trialDays, launchTrialDays = null, holiday, free, terms = null, moves = [], moveDownBlocked = null, renewsAt = null, mine: mineFoot }: { catalog: Data["catalog"]; current: Data["plan"]; canBuy: boolean; /** The free trial Operate's next purchase carries, and Launch's (convex/lib/billing/trial.ts). */ trialDays: number | null; launchTrialDays?: number | null; holiday: boolean; free: boolean; terms?: OperateTerms; moves?: Connected["moves"]; moveDownBlocked?: string | null; renewsAt?: number | null; /** Under the company's own plan: when it renews and how to manage it. */ mine?: React.ReactNode }) {
+export function Comparison({ catalog, current, canBuy, trialDays, launchTrialDays = null, holiday, free, terms = null, moves = [], moveDownBlocked = null, renewsAt = null }: { catalog: Data["catalog"]; current: Data["plan"]; canBuy: boolean; /** The free trial Operate's next purchase carries, and Launch's (convex/lib/billing/trial.ts). */ trialDays: number | null; launchTrialDays?: number | null; holiday: boolean; free: boolean; terms?: OperateTerms; moves?: Connected["moves"]; moveDownBlocked?: string | null; renewsAt?: number | null }) {
   // Recruiter on its own, or Launch, can buy a larger plan: an upgrade of the same subscription, not a second one.
   const upgrading = current === "recruiter" || current === "essentials";
   const { companyId } = useCompany();
@@ -716,8 +619,7 @@ export function Comparison({ catalog, current, canBuy, trialDays, launchTrialDay
       <div ref={review} className="scroll-mt-24" />
       {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
       <div className={catalog.plans.length > 1 ? cn("grid grid-cols-[minmax(0,1fr)] gap-4 @2xl:grid-cols-2", catalog.plans.length === 3 && "@4xl:grid-cols-3") : "grid max-w-lg gap-4"}>
-        {/* The company's own plan leads; the others keep the catalog's order. */}
-        {[...catalog.plans].sort((a, b) => Number(b.id === current) - Number(a.id === current)).map((plan) => {
+        {catalog.plans.map((plan) => {
           const currentRow = current ? (catalog.plans.find((row) => row.id === current) ?? null) : null;
           const mine = current === plan.id;
           const move = moves.find((row) => row.plan === plan.id) ?? null;
@@ -771,11 +673,14 @@ export function Comparison({ catalog, current, canBuy, trialDays, launchTrialDay
                 {plan.summary ? <p className="mt-2 text-sm text-muted-foreground">{plan.summary}</p> : null}
               </div>
 
-              <div className="flex items-center gap-3">
-                <AvatarStack agents={working.map((row) => ({ id: row.agent, label: row.name }))} />
-                <p className="text-sm font-medium text-strong">
-                  {working.length} agent{working.length === 1 ? "" : "s"}
-                </p>
+              <div className="grid gap-2">
+                <div className="flex items-center gap-3">
+                  <AvatarStack agents={working.map((row) => ({ id: row.agent, label: row.name }))} />
+                  <p className="text-sm font-medium text-strong">
+                    {working.length} agent{working.length === 1 ? "" : "s"}
+                  </p>
+                </div>
+                <p className="text-sm text-muted-foreground">{working.map((row) => row.name).join(", ")}</p>
               </div>
 
               {holds.length ? (
@@ -798,12 +703,7 @@ export function Comparison({ catalog, current, canBuy, trialDays, launchTrialDay
                   {currentRow && !mine ? (
                     <PlanChanges title={`What changes on ${plan.name}`} changes={changes(currentRow, plan, catalog.agents)} />
                   ) : (
-                    <>
-                      <p className="text-sm text-foreground">
-                        <span className="font-medium text-strong">Agents:</span> {working.map((row) => row.name).join(", ")}.
-                      </p>
-                      <PlanChanges title={mine ? "What your plan includes" : "What it includes"} changes={included(plan)} includedView />
-                    </>
+                    <PlanChanges title={mine ? "What your plan includes" : "What it includes"} changes={included(plan)} includedView />
                   )}
                   {later.length ? (
                     <p className="text-xs text-muted-foreground">
@@ -813,7 +713,6 @@ export function Comparison({ catalog, current, canBuy, trialDays, launchTrialDay
                 </div>
               </details>
 
-              {mine && mineFoot ? <div className="mt-auto grid gap-3">{mineFoot}</div> : null}
               {buying ? (
                 <div className="mt-auto grid gap-2.5">
                   <Button className="w-full" size="lg" variant="gradient" loading={busy} onClick={() => {

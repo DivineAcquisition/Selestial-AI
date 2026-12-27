@@ -44,12 +44,9 @@ await Promise.all([
     await page.getByRole("button", { name: /Look and motion/ }).click();
     await page.getByRole("region", { name: "Look and motion" }).waitFor();
   }, 390),
-  check("plans: the page is the cards, and Manage plan opens credits, limits and cancelling", PLAN, async (page) => {
-    await page.getByRole("heading", { level: 3, name: "Operate" }).waitFor();
-    assert.deepEqual(await page.getByRole("heading", { level: 3 }).allInnerTexts(), ["Operate", "Launch", "Recruiter"]);
-    assert.equal(await page.getByRole("button", { name: "Cancel subscription" }).count(), 0);
-    await page.getByRole("button", { name: "Manage plan" }).click();
-    for (const words of ["credits left", "Office users", "Messaging balance", "Refresh billing details"]) await page.getByText(words).first().waitFor();
+  check("plan tab: the plan, credits, limits, balances, cards, waitlist and cancelling are all in view", PLAN, async (page) => {
+    for (const words of ["credits left", "Office users", "Messaging balance", "Expand with confidence", "Refresh billing details", "Compare everything in each plan"]) assert.ok(await page.getByText(words).first().isVisible(), words);
+    assert.deepEqual(await page.getByRole("region", { name: "Plans" }).getByRole("heading", { level: 3 }).allInnerTexts(), ["Launch", "Operate", "Recruiter"]);
     await page.getByRole("button", { name: "Cancel subscription" }).click();
     await page.getByRole("dialog").waitFor();
   }),
@@ -60,12 +57,12 @@ await Promise.all([
     await card.getByRole("button", { name: "Move to Launch at renewal" }).click();
     assert.deepEqual((await calls(page, "billing:startPlanChange")).map((args) => args.plan), ["essentials"]);
   }, 390),
-  check("plans: an ending plan can be kept, and an overdue one says how to pay", `${PLAN}&shows=ending`, async (page) => {
-    await page.getByText("Ends Jan 3, 2027 and won't renew.").waitFor();
+  check("plan tab: an ending plan can be kept, and an overdue one says how to pay", `${PLAN}&shows=ending`, async (page) => {
+    await page.getByText("Ends Jan 3, 2027 and won't renew.").first().waitFor();
     await page.getByRole("button", { name: "Reactivate subscription" }).click();
     assert.equal((await calls(page, "billing:resumePlan")).length, 1);
     await page.goto(`${base}${PLAN}&shows=overdue`);
-    assert.equal(await page.getByRole("button", { name: "Update payment" }).or(page.getByRole("link", { name: "Update payment" })).first().getAttribute("href"), "/app/settings/billing?tab=billing");
+    await page.getByText("Update your payment method on the Billing tab to keep agents working.").waitFor();
   }),
   check("plans: buying shows the early price, what follows it and the card check, before anything is asked", `${PLAN}&shows=none`, async (page) => {
     const card = page.getByRole("region", { name: "Operate" });
