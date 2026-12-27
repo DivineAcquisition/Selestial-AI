@@ -20,6 +20,7 @@
  *  - prospectorSpend: the exact credits reserved and used this month, so the cap holds under concurrency.
  *  - prospectorSequences / prospectorMessages: one outreach thread per organization, and its emails.
  *  - prospectorImports: an uploaded list, what was kept and why the rest was not.
+ *  - prospectorTouches: calls and visits a person made with Prospector's research, and how each ended.
  *  - prospectorExclusions: the company's do-not-contact list for prospecting (domains, addresses, names).
  */
 import { defineTable } from "convex/server";
@@ -199,6 +200,22 @@ export const prospectorTables = {
         have: v.array(literals(QUALIFIERS)),
         notes: v.array(v.object({ qualifier: literals(QUALIFIERS), words: v.string() })),
         turns: v.number(),
+      }),
+    ),
+    /**
+     * Where a person's own calls and visits stand (lib/prospector/touches.ts). Each one is kept in prospectorTouches;
+     * this is what the day's lists read. `tries`: unanswered calls in a row. `callAfter`, `visitAfter`: not suggested
+     * before. `callBackAt`: they asked for a call then. `tripAt`: on the trip a person kept.
+     */
+    byHand: v.optional(
+      v.object({
+        calledAt: v.optional(v.number()),
+        tries: v.optional(v.number()),
+        callAfter: v.optional(v.number()),
+        callBackAt: v.optional(v.number()),
+        visitedAt: v.optional(v.number()),
+        visitAfter: v.optional(v.number()),
+        tripAt: v.optional(v.number()),
       }),
     ),
     handedOffAt: v.optional(v.number()),
@@ -729,6 +746,23 @@ export const prospectorTables = {
     .index("by_company_created", ["companyId", "createdAt"])
     .index("by_company_walkthrough", ["companyId", "walkthrough.startsAt"])
     .index("by_state_created", ["state", "createdAt"]),
+
+  prospectorTouches: defineTable({
+    companyId: v.id("companies"),
+    organizationId: v.id("prospectorOrganizations"),
+    kind: v.union(v.literal("call"), v.literal("visit")),
+    outcome: v.union(v.literal("walkthrough"), v.literal("call_back"), v.literal("no_answer"), v.literal("met"), v.literal("flyer"), v.literal("not_interested")),
+    /** Who made it. Never Prospector: it prepares, a person calls or visits. */
+    memberId: v.id("members"),
+    at: v.number(),
+    note: v.optional(v.string()),
+    /** What they noticed at the door, from the page's own list. */
+    noticed: v.optional(v.array(v.string())),
+    callBackAt: v.optional(v.number()),
+    opportunityId: v.optional(v.id("salesOpportunities")),
+  })
+    .index("by_company_kind_at", ["companyId", "kind", "at"])
+    .index("by_organization", ["organizationId", "at"]),
 
   prospectorExclusions: defineTable({
     companyId: v.id("companies"),

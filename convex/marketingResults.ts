@@ -66,7 +66,7 @@ export const totals = companyQuery({
       .withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", "launched"))
       .order("desc")
       .take(20);
-    const campaigns = [];
+    const campaigns: { id: Id<"marketingCampaigns">; launchedAt: number | null; spendCents: number | null; inquiries: number; booked: number; completed: number; revenueCents: number; costPerBookedCents: number | null }[] = [];
     for (const row of launched) {
       const f = row.launch ? measure({ ...(await readFunnel(ctx, ctx.companyId, row._id)), launchedAt: row.launch.at, now }) : null;
       campaigns.push({ id: row._id, launchedAt: row.launch?.at ?? null, spendCents: f?.reported.days ? f.reported.spendCents : null, inquiries: f?.matched.inquiries ?? 0, booked: f?.matched.booked ?? 0, completed: f?.matched.completed ?? 0, revenueCents: f?.matched.revenueCents ?? 0, costPerBookedCents: f?.costPerBookedCents ?? null });

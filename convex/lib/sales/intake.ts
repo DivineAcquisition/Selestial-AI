@@ -78,6 +78,8 @@ export type NewInquiry = {
   timing?: string;
   consent?: Consent[];
   dedupeKey: string;
+  /** Said to a person on a call or face to face: kept as what the team wrote down, not as an email that arrived. */
+  spoken?: boolean;
   /** The provider's id for the first message, so the same delivery is kept once. */
   providerId?: string;
   actor: Actor;
@@ -143,7 +145,7 @@ export async function fileInquiry(ctx: MutationCtx, company: Doc<"companies">, i
     createdAt: now,
     updatedAt: now,
   });
-  await ctx.db.insert("salesMessages", { companyId: company._id, opportunityId, customerId: customer._id, direction: "in", channel: input.source.kind === "form" ? "form" : input.source.kind === "sms" ? "sms" : input.source.kind === "email" || input.source.kind === "prospector" ? "email" : "internal", author: input.actor.kind === "member" ? { kind: "member", memberId: input.actor.memberId } : { kind: "customer" }, body: input.inquiry.trim().slice(0, 4000) || "(no message)", providerId: input.providerId, at: input.receivedAt });
+  await ctx.db.insert("salesMessages", { companyId: company._id, opportunityId, customerId: customer._id, direction: "in", channel: input.spoken ? "internal" : input.source.kind === "form" ? "form" : input.source.kind === "sms" ? "sms" : input.source.kind === "email" || input.source.kind === "prospector" ? "email" : "internal", author: input.actor.kind === "member" ? { kind: "member", memberId: input.actor.memberId } : { kind: "customer" }, body: input.inquiry.trim().slice(0, 4000) || "(no message)", providerId: input.providerId, at: input.receivedAt });
   await recordEvent(ctx, { companyId: company._id, type: "opportunity.created", actor: input.actor, subject: { table: "salesOpportunities", id: opportunityId }, data: { source: input.source.kind, kind: input.kind, match: match.state } });
   // A Marketing campaign's tracking code in the inquiry's own campaign field: an exact match, counted once.
   await noteTouch(ctx, { companyId: company._id, campaignWord: input.source.campaign, kind: "inquiry", recordId: opportunityId, at: input.receivedAt });

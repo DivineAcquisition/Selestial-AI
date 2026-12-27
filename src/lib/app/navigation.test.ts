@@ -59,7 +59,7 @@ const SPEC: Record<string, Record<string, string[]>> = {
     // Marketing, live from December 5, 2026: Creative Studio keeps the content-creative address; the old tabs redirect.
     Marketing: ["Campaigns", "Creative Studio", "Results", "Playbook"],
     // Prospector, from December 7, 2026: its Overview is the agent's page; the Playbook tab opens "Adjust strategy".
-    Prospector: ["Accounts", "Conversations", "Activity", "Playbook"],
+    Prospector: ["Accounts", "Calls", "Visits", "Conversations", "Activity", "Playbook"],
     // Internal Booking got its own tab on November 24, 2026, between Pipeline and Quotes & Proposals.
     Sales: ["Pipeline", "Internal Booking", "Quotes & Proposals", "Follow-ups", "Conversations", "Booking Forms", "Playbook"],
     Retention: ["Needs Attention", "Recovery", "Continuity & Renewals", "Re-engagement", "Playbook"],
@@ -81,7 +81,7 @@ const duplicates = (values: string[]) => values.filter((value, index) => values.
 describe("the navigation definition", () => {
   const tabs = {
     marketing: "campaigns content-creative results setup",
-    prospector: "accounts conversations activity strategy",
+    prospector: "accounts calls visits conversations activity strategy",
     sales: "pipeline internal-booking quotes-proposals follow-ups calls-messages booking-forms playbook",
     retention: "needs-attention recovery continuity-renewals re-engagement playbook",
     dispatch: "dispatch-board schedule offers-coverage live-jobs action-links playbook",
@@ -270,7 +270,7 @@ describe("what is available today", () => {
     }
     expect(disclosedTabs(AGENTS.find((agent) => agent.id === "marketing")!).map((tab) => tab.id)).toEqual(["campaigns", "content-creative", "results", "setup"]);
     // Prospector, released, lists every tab.
-    expect(disclosedTabs(AGENTS.find((agent) => agent.id === "prospector")!).map((tab) => tab.id)).toEqual(["accounts", "conversations", "activity", "strategy"]);
+    expect(disclosedTabs(AGENTS.find((agent) => agent.id === "prospector")!).map((tab) => tab.id)).toEqual(["accounts", "calls", "visits", "conversations", "activity", "strategy"]);
     // The plan carries no numbers or states of its own: badges get their values from the record.
     expect(JSON.stringify({ AGENTS, NAV_ITEMS })).not.toMatch(/"count"|"badge"|"status":"(working|active)"/);
   });

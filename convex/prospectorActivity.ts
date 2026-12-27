@@ -15,6 +15,7 @@ import type { EventData } from "./lib/events";
 import { walkthroughsBooked } from "./lib/prospector/outcomes";
 import { settingsOf } from "./lib/prospector/settings";
 import { REPLY_WORDS, type ReplyCategory } from "./lib/prospector/spec";
+import { OUTCOME_WORDS, type TouchOutcome } from "./lib/prospector/touches";
 import { agentStage, STAGE_WORDS as SALES_STAGE_WORDS } from "./lib/sales/agentOpportunity";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -24,6 +25,7 @@ const SHOWN = 80;
 
 type Words = (name: string | null, data: EventData) => string;
 const named = (name: string | null) => name ?? "A business";
+const touchWords = (outcome: EventData[string]) => (typeof outcome === "string" && outcome in OUTCOME_WORDS ? `: ${OUTCOME_WORDS[outcome as TouchOutcome].toLowerCase()}` : "");
 
 /** Prospector's events, in words. Anything not listed here isn't shown. */
 const WORDS: Record<string, Words> = {
@@ -67,6 +69,9 @@ const WORDS: Record<string, Words> = {
   "prospector.answer_approved": (name) => `The answer to ${named(name)} was approved.`,
   "prospector.answer_declined": (name) => `The answer to ${named(name)} was declined.`,
   "prospector.answer_sent": (name) => `Answered ${named(name)}.`,
+  "prospector.called": (name, data) => `Your team called ${named(name)}${touchWords(data.outcome)}.`,
+  "prospector.visited": (name, data) => `Your team visited ${named(name)}${touchWords(data.outcome)}.`,
+  "prospector.trip_planned": () => "Your team chose the stops for a trip.",
   "prospector.handed_off": (name) => `${named(name)} was handed to Sales.`,
   "prospector.needs_person": (name) => `${named(name)}: a reply needs a person to decide what happens next.`,
   "prospector.thread_stopped": (name) => `Outreach to ${named(name)} ended.`,

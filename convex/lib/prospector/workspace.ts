@@ -318,6 +318,7 @@ export async function listConversations(ctx: QueryCtx, companyId: Id<"companies"
       id: message._id,
       organizationId: org._id,
       organization: org.name,
+      target: org.target ?? null,
       contact: contact ? (contact.name ?? contact.email ?? null) : null,
       from: message.from ?? null,
       at: message.receivedAt ?? message.createdAt,
@@ -338,7 +339,7 @@ export async function listConversations(ctx: QueryCtx, companyId: Id<"companies"
 // ── A person's actions on an account ─────────────────────────────────────────────────────────────────
 
 /** A person decided what happens to this account: the tasks Prospector opened asking them to are done. */
-async function closeTasks(ctx: MutationCtx, org: Doc<"prospectorOrganizations">, outcome: string, actor: Actor, now: number): Promise<void> {
+export async function closeTasks(ctx: MutationCtx, org: Doc<"prospectorOrganizations">, outcome: string, actor: Actor, now: number): Promise<void> {
   const tasks = await ctx.db
     .query("tasks")
     .withIndex("by_company_about", (q) => q.eq("companyId", org.companyId).eq("about.id", org._id))

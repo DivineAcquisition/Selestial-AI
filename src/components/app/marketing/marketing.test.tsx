@@ -67,6 +67,7 @@ const emptyOverview = {
   counts: { draft: 0, in_review: 0, approved: 0, launched: 0, ended: 0, archived: 0 },
   campaigns: [],
   opportunities: [],
+  ahead: null,
   missing: ["No published services yet. Publish your services so campaigns can name real prices."],
   reviews: [],
   runs: [],
@@ -94,6 +95,7 @@ const launched = {
   trackingCode: "sel-abc123",
   launchedAt: Date.UTC(2026, 10, 20),
   endedAt: null,
+  ad: null,
   platform,
   funnel: {
     reported: { spendCents: 42_000, impressions: 18_000, clicks: 410, platformLeads: 9, days: 12, sources: ["manual" as const], firstDay: "2026-11-20", lastDay: "2026-12-01" },
@@ -110,8 +112,8 @@ const results = { view: "campaigns" as const, targets: { costPerBookedCents: 15_
 const plan = {
   month: "2026-12",
   items: [
-    { id: "item1" as Id<"marketingContentItems">, day: "2026-12-08", channel: "facebook" as const, channelWords: "Facebook", format: "text" as const, pillar: "local" as const, pillarWords: "Local", title: "Insured team", caption: "We are fully insured and bonded.", assets: [], needs: [], state: "draft" as const, origin: "agent" as const, campaignId: null, revision: 0, approvedAt: null, postedAt: null, postedUrl: null, published: [], scheduledFor: null, problems: ["“insured” isn't a claim you confirmed in Marketing's Playbook."] },
-    { id: "item2" as Id<"marketingContentItems">, day: "2026-12-10", channel: "instagram" as const, channelWords: "Instagram", format: "photo" as const, pillar: "proof" as const, pillarWords: "Real results", title: "Kitchen this week", caption: "A kitchen we cleaned this week.", assets: [{ id: "asset1", label: "Kitchen after", kind: "image", generated: false, real: true, archived: false, notForAds: false, approved: true, permission: true }], needs: [], state: "approved" as const, origin: "person" as const, campaignId: null, revision: 2, approvedAt: Date.UTC(2026, 11, 1), postedAt: null, postedUrl: null, published: [], scheduledFor: null, problems: [] },
+    { id: "item1" as Id<"marketingContentItems">, picture: null, day: "2026-12-08", channel: "facebook" as const, channelWords: "Facebook", format: "text" as const, pillar: "local" as const, pillarWords: "Local", title: "Insured team", caption: "We are fully insured and bonded.", assets: [], needs: [], state: "draft" as const, origin: "agent" as const, campaignId: null, revision: 0, approvedAt: null, postedAt: null, postedUrl: null, published: [], scheduledFor: null, problems: ["“insured” isn't a claim you confirmed in Marketing's Playbook."] },
+    { id: "item2" as Id<"marketingContentItems">, picture: null, day: "2026-12-10", channel: "instagram" as const, channelWords: "Instagram", format: "photo" as const, pillar: "proof" as const, pillarWords: "Real results", title: "Kitchen this week", caption: "A kitchen we cleaned this week.", assets: [{ id: "asset1", label: "Kitchen after", kind: "image", generated: false, real: true, archived: false, notForAds: false, approved: true, permission: true }], needs: [], state: "approved" as const, origin: "person" as const, campaignId: null, revision: 2, approvedAt: Date.UTC(2026, 11, 1), postedAt: null, postedUrl: null, published: [], scheduledFor: null, problems: [] },
   ],
   run: null,
   months: ["2026-12", "2027-01", "2027-02"],
@@ -207,7 +209,7 @@ describe("Marketing screens", () => {
   });
 
   it("lists campaigns with Selestial's status and the platform's report apart, and offers no launch button", () => {
-    const row = { id: campaignId, name: "Move-out cleans · Meta", goal: "more_bookings" as const, goalWords: "More booked cleanings", channel: "meta_to_booking" as const, channelWords: "Meta ads to your booking page", state: "launched" as const, stateWords: "Launched by you", platform, trackingCode: "sel-abc123", version: { number: 2, state: "approved" as const, origin: "person" as const }, approved: true, launchedAt: Date.UTC(2026, 10, 20), updatedAt: Date.UTC(2026, 11, 1), offer: null };
+    const row = { id: campaignId, name: "Move-out cleans · Meta", goal: "more_bookings" as const, goalWords: "More booked cleanings", channel: "meta_to_booking" as const, channelWords: "Meta ads to your booking page", state: "launched" as const, stateWords: "Launched by you", platform, trackingCode: "sel-abc123", version: { number: 2, state: "approved" as const, origin: "person" as const }, approved: true, launchedAt: Date.UTC(2026, 10, 20), updatedAt: Date.UTC(2026, 11, 1), offer: null, ad: null };
     data["marketing:campaigns"] = { campaigns: [row], canEdit: true, access: ok } satisfies CampaignList;
     const html = render("owner", <CampaignsScreen />);
     snapshot("campaigns", html);

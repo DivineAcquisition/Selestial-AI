@@ -91,7 +91,8 @@ function nextFor(campaign: Campaign, readiness: Readiness, chosen: number, hasDr
   const sending = readiness.checks.find((check) => check.area === "sending");
   if (chosen > 0 && hasDraft && sending && sending.status !== "ready" && sending.owner !== "selestial" && sending.next?.href) return { label: "Fix sending", href: sending.next.href };
   if (chosen > 0 && hasDraft) return { label: "Review first email", href: `${path}?step=ask` };
-  return { label: "Continue setup", href: `${path}?step=${campaign.step}` };
+  // The whole draft on one page (components/app/prospector/compose.tsx), whichever step it was left on.
+  return { label: "Continue setup", href: path };
 }
 
 // ── Reading ───────────────────────────────────────────────────────────────────────────────────────────

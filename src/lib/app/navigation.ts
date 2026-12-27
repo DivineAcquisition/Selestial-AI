@@ -454,6 +454,8 @@ export const MARKETING_PAGES: readonly { path: string; label: string; purpose: s
 /** Pages inside Prospector that are not tabs: its Overview links to each (docs/prospector/05-campaigns.md). */
 export const PROSPECTOR_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/agents/prospector/campaigns/[id]`, label: "Campaign", purpose: "One campaign: who, which businesses, the ask and the schedule while it is set up; then its status, sender, today's allowance, the next send, results and Pause." },
+  { path: `${APP_ROOT}/agents/prospector/calls/[id]`, label: "Call", purpose: "One business to call: who to ask for, the number, what to say, what is known with its source, and how it went." },
+  { path: `${APP_ROOT}/agents/prospector/visits/[id]`, label: "Visit", purpose: "One door on the trip: the address and directions, who to ask for, what to open with, what to look for, and what happened." },
   { path: `${APP_ROOT}/agents/prospector/example`, label: "Example campaign", purpose: "A made-up campaign showing what Prospector does. Nothing is searched, charged or sent." },
   { path: `${APP_ROOT}/agents/prospector/guide`, label: "Send your first campaign", purpose: "The steps from the first search to a booked walkthrough, and what Prospector never does." },
   { path: `${APP_ROOT}/agents/prospector/walkthroughs`, label: "Walkthrough hours", purpose: "Who goes to walkthroughs, how long they take, and the hours a prospect can book from Prospector's email." },
@@ -568,7 +570,7 @@ export const AGENTS: readonly AgentNav[] = [
     // The owner's name and description (December 7, 2026). Prospector finds and opens commercial conversations; Sales
     // owns them once the interest is qualified (docs/prospector/01-decisions.md).
     description: "Your AI commercial acquisition agent",
-    responsibility: "Finds suitable commercial accounts, writes to the people who buy cleaning, answers basic questions and hands qualified interest to Sales.",
+    responsibility: "Finds suitable commercial accounts, writes to the people who buy cleaning, lists who to call and visit, and hands qualified interest to Sales.",
     backendAgent: "prospector",
     // Released December 17, 2026 (docs/prospector/04-launch.md). The rules tab reads "Playbook" like every agent's;
     // its page is "Adjust strategy" (the owner's words), at the strategy address.
@@ -576,6 +578,8 @@ export const AGENTS: readonly AgentNav[] = [
     overview: LIVE,
     tabs: [
       ["accounts", "Accounts", LIVE],
+      ["calls", "Calls", LIVE],
+      ["visits", "Visits", LIVE],
       ["conversations", "Conversations", LIVE],
       ["activity", "Activity", LIVE],
       ["strategy", "Playbook", LIVE],
