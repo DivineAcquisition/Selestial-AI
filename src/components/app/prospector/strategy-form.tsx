@@ -345,7 +345,7 @@ export function StrategyFields({
           ) : null}
 
           {has("followups") && limits.followUps ? (
-            <Setting title="Time between emails" value={`${waits} days`} hint="Business days. Any reply, from anyone at the business, stops them.">
+            <Setting title="Between emails" value={`${waits} business days`} hint="Any reply, from anyone at the business, stops them.">
               <div className="grid gap-4 sm:grid-cols-3">
                 {limits.followUpDays.map((days, index) => (
                   <Field key={index} label={index ? `Follow-up ${index + 1}, after the one before` : "Follow-up 1, after the first email"}>
