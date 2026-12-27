@@ -2,7 +2,9 @@ import { marketingAnswers } from "../visual/marketing-fixture";
 import { salesAnswers } from "../visual/sales-fixture";
 import { useSyncExternalStore } from "react";
 import { ChatProvider } from "@/components/app/chat/chat-context";
-import { AgentChatLauncher, AgentChatProvider } from "@/components/app/agent-chat/panel";
+import { AgentChatDock } from "@/components/app/agent-dock";
+import { ChatFrame } from "@/components/app/chat/hub/frame";
+import { AgentChat, NewChat } from "@/components/app/chat/hub/screens";
 import { AgentLockGate } from "@/components/app/billing/entitlements";
 import { RecruiterOverviewScreen } from "@/components/app/screens/recruiter/overview";
 import { RecruiterSetupScreen } from "@/components/app/recruiter-setup/screen";
@@ -23,11 +25,13 @@ export function prepareWorkspace() {
   const name = agentById(agent)!.label;
   const root = "/app/agents/" + agent;
   history.replaceState(null, "", root + (mode === "before" ? "?view=operations" : mode === "setup" ? "/setup" : mode === "thread" ? "?thread=thread1" : ""));
-  const push = history.pushState.bind(history);
-  history.pushState = (...args) => {
-    push(...args);
-    window.dispatchEvent(new PopStateEvent("popstate"));
-  };
+  for (const method of ["pushState", "replaceState"] as const) {
+    const move = history[method].bind(history);
+    history[method] = (...args: Parameters<History["pushState"]>) => {
+      move(...args);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    };
+  }
   document.addEventListener("click", (event) => {
     const a = (event.target as Element).closest("a");
     if (a?.pathname === root && !event.defaultPrevented) {
@@ -82,7 +86,12 @@ export function prepareWorkspace() {
     name,
     title: "Weekend hiring",
     available: true,
-    messages: [{ id: "m1", role: "user", text: user, images: [], files: [], held: [], run }],
+    messages: [{ id: "m1", role: "user", text: user, images: [], files: [], held: [], context: null, contextRefs: [], via: null, createdAt: now, run }],
+    pinned: false,
+    from: null,
+    recruiting: null,
+    selling: null,
+    why: null,
   };
   const available = mode !== "error";
   const answers = (window as unknown as { __answers: Record<string, unknown> }).__answers;
@@ -186,7 +195,13 @@ export function prepareWorkspace() {
     "marketing:overview": { ...marketing["marketing:overview"], reviews: [], campaigns: [{ ...marketing["marketing:overview"].campaigns[0], id: "record123", name: "Move-out clean" }] },
     "billing:entitlements": { agents: [{ agent, name, state: mode === "locked" ? "upgrade" : "included", plan: { name: "Operate", monthlyCents: 9900 } }] },
     "agentChat:agents": [{ agent, name, available, activity: "idle", why: available ? null : "The owner switched this agent off." }],
-    "agentChat:history": [thread],
+    "agentChat:unread": 0,
+    "chatHistory:assistant": { available: true, why: null, fix: null },
+    "chatHistory:updates": [],
+    "chatHistory:pinned": [],
+    "chatHistory:list": { rows: [{ key: "agent:thread1", source: "agent", id: "thread1", recipient: agent, name, title: "Weekend hiring", lastAt: Date.now() - 60_000, visibility: "private", actions: ["rename", "pin", "delete", "reply"], unread: false, pinned: false, shelf: "active", state: null }], cursor: null },
+    "chatHistory:resolve": { kind: "agent", id: "thread1" },
+    "chat:resolveContext": [],
     "agentChat:thread": thread,
     "agentReadiness:forAgent": null,
     "recruiter:overview": { paused: false, inboxConnected: available, inbox: [] },
@@ -270,19 +285,22 @@ export function WorkspaceDemo() {
   useSyncExternalStore(subscribe, () => location.href);
   return (
     <ChatProvider companyId="c" userId="u">
-      <AgentChatProvider>
         <SidebarStateProvider userId="u" companyId="c">
           <AppShell
             company="Alpha Cleaning"
             sidebar={(close) => (
               <Sidebar company="Alpha Cleaning" companyId="c" businesses={[]} onSwitchBusiness={() => undefined} role="owner" onNavigate={close} />
             )}
-            dock={<AgentChatLauncher />}
+            dock={<AgentChatDock />}
           >
-            <AgentLockGate>{location.pathname.endsWith("/setup") ? <RecruiterSetupScreen /> : <RecruiterOverviewScreen />}</AgentLockGate>
+            {location.pathname.startsWith("/app/chat") ? (
+              // Chat's own pages, as its routes draw them.
+              <ChatFrame>{location.pathname.startsWith("/app/chat/agent/") ? <AgentChat key={location.pathname} id={location.pathname.split("/")[4]} /> : <NewChat />}</ChatFrame>
+            ) : (
+              <AgentLockGate>{location.pathname.endsWith("/setup") ? <RecruiterSetupScreen /> : <RecruiterOverviewScreen />}</AgentLockGate>
+            )}
           </AppShell>
         </SidebarStateProvider>
-      </AgentChatProvider>
     </ChatProvider>
   );
 }

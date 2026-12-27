@@ -8,9 +8,10 @@ import type { Id } from "../../_generated/dataModel";
 import { availability, mayUse, readableThread, startAgentChat } from "../../agents/chat/start";
 import { AGENT_PROFILES } from "../departments";
 import { AGENTS, type Agent } from "../statuses";
+import { chatLink } from "./links";
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
 
-const chatHref = (agent: Agent, threadId: string) => `/app/agents/chat?agent=${agent}&thread=${threadId}`;
+const chatHref = (threadId: string) => chatLink({ kind: "agent", id: threadId });
 const access = (ctx: ToolCtx) => ({ member: ctx.member, role: ctx.role, company: ctx.company, companyId: ctx.company._id });
 
 async function teamStatus(ctx: ToolCtx) {
@@ -83,14 +84,16 @@ export const AGENT_TEAM_TOOLS: ChatTool[] = [
         if (!thread || thread.kind !== "chat" || thread.agent !== agent) return { status: "refused", why: "That chat isn't one of this person's chats with this agent." };
         threadId = thread._id;
       }
+      // The way back from the agent's chat to this one. Work an agent hands over itself has no conversation to go back to.
+      const from = ctx.agentRun ? null : ctx.db.normalizeId("conversations", ctx.conversationId);
       try {
-        const started = await startAgentChat(ctx, access(ctx), { agent, text: task, threadId, via: "selestial" });
+        const started = await startAgentChat(ctx, access(ctx), { agent, text: task, threadId, via: "selestial", ...(from ? { fromConversationId: from } : {}) });
         const name = AGENT_PROFILES[agent].name;
         return {
           status: "done",
           summary: started.joined ? `Added to what ${name} is already working on.` : `${name} is on it.`,
           data: { agent, name, threadId: started.threadId, runId: started.runId, joinedRunningWork: started.joined },
-          link: { href: chatHref(agent, started.threadId), label: `Open chat with ${name}` },
+          link: { href: chatHref(started.threadId), label: `Open chat with ${name}` },
         };
       } catch (error) {
         return { status: "refused", why: error instanceof Error ? error.message : "The agent couldn't take this." };
@@ -133,7 +136,7 @@ export const AGENT_TEAM_TOOLS: ChatTool[] = [
         status: "done",
         summary: words,
         data: { agent: thread.agent, status: run.status, answer: run.result ?? null, stoppedBecause: run.error ?? null, actions, waitingForApproval: waitingFor },
-        link: { href: chatHref(thread.agent, thread._id), label: `Open chat with ${name}` },
+        link: { href: chatHref(thread._id), label: `Open chat with ${name}` },
       };
     },
   },

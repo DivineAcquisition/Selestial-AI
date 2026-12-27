@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { agreementPath, AGREEMENTS_ROOT, CATEGORY } from "@/lib/app/agreements";
 import { useRetryKey } from "@/lib/app/retry-key";
 import { EmptyState } from "@/components/app/agentic";
+import { chatLink } from "@/lib/app/chat/links";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -69,7 +70,7 @@ function BuildWithSelestial({ catalog }: { catalog: Catalog }) {
       const message = [text.trim() || (label ? `Build a ${label} agreement.` : "Help me build an agreement."), label ? `Use the "${label}" type (${type}).` : "", customer ? `It is for the customer ${customer.name} (customer id ${customer._id}).` : ""].filter(Boolean).join(" ");
       const sent = await send({ companyId, text: message, clientKey: chatKey.key(message), page: AGREEMENTS_ROOT, context: customer ? [{ table: "customers", id: customer._id }] : undefined });
       chatKey.done();
-      router.push(`/app/chat/${sent.conversationId}`);
+      router.push(chatLink({ kind: "general", id: sent.conversationId }));
     });
   return (
     <div className="grid gap-4 rounded-2xl border border-brand-500/25 bg-gradient-to-b from-brand-500/[0.06] to-card p-4 sm:p-6">

@@ -188,6 +188,9 @@ import {
   Crown as PhNCrown,
   Phone as PhNPhone,
   Flag as PhNFlag,
+  PushPin as PhNPushPin,
+  PushPinSlash as PhNPushPinSlash,
+  Archive as PhNArchive,
 } from "@phosphor-icons/react/dist/ssr";
 import type { Icon, IconProps } from "@phosphor-icons/react";
 
@@ -426,3 +429,6 @@ export const TemplateIcon = wrap(PhNStack, "TemplateIcon", true);
 export const RollbackIcon = wrap(PhNArrowUUpLeft, "RollbackIcon", false);
 export const UndoIcon = wrap(PhNArrowUUpLeft, "UndoIcon", false);
 export const RedoIcon = wrap(PhNArrowUUpRight, "RedoIcon", false);
+export const PinIcon = wrap(PhNPushPin, "PinIcon", true);
+export const UnpinIcon = wrap(PhNPushPinSlash, "UnpinIcon", true);
+export const ArchiveIcon = wrap(PhNArchive, "ArchiveIcon", true);

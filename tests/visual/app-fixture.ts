@@ -594,7 +594,11 @@ export const answers: Record<string, unknown> = {
   "dispatchViews:rangeTotal": { total: boardJobs.length, atLeast: false },
   "pipeline:list": pipelineList,
   // Chat (convex/chat.ts): a new chat with no history. Every listed model is shown as available.
-  "chat:recent": { pinned: [], recent: [] },
+  "chat:resolveContext": [],
+  "chatHistory:assistant": { available: true, why: null, fix: null },
+  "chatHistory:list": { rows: [], cursor: null },
+  "chatHistory:pinned": [],
+  "chatHistory:updates": [],
   "chat:models": { defaultKey: DEFAULT_CHAT_MODEL, options: CHAT_MODELS.map((option) => ({ key: option.key, label: option.label, maker: option.maker, makerName: MAKER_NAMES[option.maker], cost: option.cost, bestFor: option.bestFor, available: true, why: null })) },
   "chat:usage": { month: "2026-12", plan: "full", answers: 12, cap: 500, tokens: 48_000, resetsAt: Date.UTC(2027, 0, 1) },
   "knowledgeBase:workspace": { started: true, collections: [], archivedCollections: [], approved: 14, total: 16, needsReview: 2, blocking: 0, canApprove: true, canManageSources: true, role: "owner", readers: [], kinds: [], accessLevels: [] },

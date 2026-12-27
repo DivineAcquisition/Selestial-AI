@@ -16,9 +16,9 @@
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { accountFor, agentVerdict, featureVerdict, pricing, verifiedPlan } from "./access";
+import { accountFor, agentVerdict, featureVerdict, platformVerdict, pricing, verifiedPlan } from "./access";
 import { returnAllowance, takeRecruiterSetupAllowance } from "./allowance";
-import { isFullPlan, type AgentId, type PlanFeature } from "./catalog";
+import type { AgentId, PlanFeature } from "./catalog";
 import type { Task, Variant } from "./rateCards";
 import type { Block } from "./schema";
 
@@ -102,8 +102,10 @@ export async function openExecution(
   for (const verdict of [input.agent === "chat" || input.agent === "studio" || input.agent === "services" || input.agent === "knowledge" ? null : agentVerdict(input.company, input.agent), input.feature ? featureVerdict(input.company, input.feature) : null]) {
     if (verdict && !verdict.ok && (verdict.block !== "plan" || knowsPlan)) return verdict;
   }
-  if (input.agent === "chat" && knowsPlan && verifiedPlan(input.company) === null) return { ok: false, block: "plan", message: "Company Chat needs an active plan." };
-  if ((input.agent === "chat" || input.agent === "studio" || input.agent === "services" || input.agent === "knowledge") && knowsPlan && verifiedPlan(input.company) !== null && !isFullPlan(verifiedPlan(input.company))) return { ok: false, block: "plan", message: "This isn't part of the Recruiter plan. Operate includes Company Chat and the rest of the platform." };
+  if (knowsPlan && (input.agent === "chat" || input.agent === "studio" || input.agent === "services" || input.agent === "knowledge")) {
+    const verdict = platformVerdict(input.company, input.agent);
+    if (!verdict.ok) return verdict;
+  }
 
   // The free initial Recruiter setup: no credits are held or charged, so credit limits do not apply; the work is
   // recorded as the allowance's. Release and plan were checked above.
