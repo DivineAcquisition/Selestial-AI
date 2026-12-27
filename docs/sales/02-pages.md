@@ -13,7 +13,7 @@ reads carry a little more: `salesInquiries.overview` (`bookedThisWeek`, each boo
 | `.../internal-booking` | Who's calling | A search by name, number or address starts their booking. Started bookings show which of Who, What, When and Pay are filled in, and what is missing |
 | `.../book/[draftId]` | One question at a time | See below |
 | `.../quotes-proposals` | How many are waiting on a yes | The price that ends first comes first, with the days it is still held. Every other quote by status; proposals; drafts |
-| `.../booking-forms` | How many booked themselves | Each form with its first step drawn in the company's color. Doors: Bookings from your forms, Rules for every form |
+| `.../booking-forms` | How many booked themselves | Each form with its first step drawn in the company's color. Doors: Recent bookings, Booking rules |
 | `.../booking-forms/[id]` | One step's words | Every step as a small phone with its own words; the live preview beside its settings |
 | `.../playbook` | What happens after a quote is sent | docs/ux-simplification/README.md |
 
