@@ -189,6 +189,7 @@ import type * as financeStripe from "../financeStripe.js";
 import type * as formVerification from "../formVerification.js";
 import type * as founding from "../founding.js";
 import type * as foundingPartners from "../foundingPartners.js";
+import type * as ghlTracking from "../ghlTracking.js";
 import type * as google from "../google.js";
 import type * as googleAds from "../googleAds.js";
 import type * as googleBusiness from "../googleBusiness.js";
@@ -1628,6 +1629,7 @@ declare const fullApi: ApiFromModules<{
   formVerification: typeof formVerification;
   founding: typeof founding;
   foundingPartners: typeof foundingPartners;
+  ghlTracking: typeof ghlTracking;
   google: typeof google;
   googleAds: typeof googleAds;
   googleBusiness: typeof googleBusiness;
