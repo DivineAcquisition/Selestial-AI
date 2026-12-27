@@ -149,6 +149,7 @@ describe("launching ads, with simulated ad platforms", () => {
     await work(j.t);
     await sweep(j.t);
     await h1(page, "Advertising stopped.");
+    await page.getByText("The permission to spend has ended.").waitFor();
     expect(on()).toBe(0);
     await sound(page, "stopped");
     await shot(page, "10-stopped");

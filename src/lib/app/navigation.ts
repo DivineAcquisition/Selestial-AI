@@ -446,9 +446,11 @@ export const RECRUITER_PAGES: readonly { path: string; label: string; purpose: s
   { path: `${APP_ROOT}/agents/recruiter/forms/[id]`, label: "Application form", purpose: "One application form: its sections and questions, look, words and invitation email, a live preview, versions, publishing, and how to share it." },
 ];
 
-/** Pages inside Marketing › Campaigns. The list links to each campaign. */
+/** Pages inside Marketing that are not tabs: its home and Campaigns link to each. */
 export const MARKETING_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/agents/marketing/campaigns/[campaignId]`, label: "Campaign", purpose: "One campaign: its seven stages, Marketing's drafts as they run, versions, approval, the launch package the Owner uses to launch it by hand, the launch record and its results." },
+  { path: `${APP_ROOT}/agents/marketing/launch`, label: "Launch ads", purpose: "What work the Owner wants more of, in their words, and earlier launches to carry on or run again (docs/marketing/04-launch.md)." },
+  { path: `${APP_ROOT}/agents/marketing/launch/[launchId]`, label: "Launch", purpose: "One launch across Google and Meta: the plan, the ads, the Owner's approval and separate permission to spend, then what is running, what it led to, and stopping it." },
 ];
 
 /** Pages inside Prospector that are not tabs: its Overview links to each (docs/prospector/05-campaigns.md). */

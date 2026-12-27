@@ -78,7 +78,7 @@ export function LiveScreen({ launch, onStep, timezone }: { launch: Launch; onSte
           {headline(launch)}
         </h1>
         <p className="mt-2.5 max-w-2xl text-base text-white/92">
-          {launch.authorization ? `${launch.authorization.by} allowed ${dollars(launch.terms.totalCents)} until ${launch.brief.endWords}. ` : ""}New requests go to {launch.leadsGo}.
+          {launch.stoppedAt && !running ? "The permission to spend has ended. Only the Owner can give a new one. " : launch.authorization ? `${launch.authorization.by} allowed ${dollars(launch.terms.totalCents)} until ${launch.brief.endWords}. ` : ""}New requests go to {launch.leadsGo}.
           {next && now ? ` Marketing looks again ${next <= now ? "in a few minutes" : whenLabel(next, now, timezone).toLowerCase()}.` : ""}
         </p>
         <ul className="mt-5 grid gap-2.5 @2xl/main:grid-cols-2">
