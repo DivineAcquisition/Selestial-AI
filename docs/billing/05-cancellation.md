@@ -18,7 +18,7 @@ Built November 27, 2026. Code: `convex/cancellation.ts` (flow, offers, Stripe ex
 
 ## The customer flow
 
-Plan & Usage › Plan › **Cancel subscription** (Owner only; everyone else never reaches the billing page).
+Plan & Usage › Plan › Manage plan › **Cancel subscription** (`?tab=plan&manage=1` opens it) (Owner only; everyone else never reaches the billing page).
 One dialog with steps. Closing it at any point changes nothing and accepts nothing; every step has a way to
 cancel.
 

@@ -33,7 +33,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/app/settings/business",
 const { BusinessDraftProvider } = await import("@/components/app/settings/business-draft");
 const { BusinessSection } = await import("@/components/app/settings/business-sections");
 const { PlanBilling } = await import("@/components/app/settings/billing");
-const { commonTasksFor, setupStatus, SetupStatusList } = await import("@/components/app/settings/overview");
+const { settingsCards, setupStatus } = await import("@/components/app/settings/overview");
 const { navResults, SettingsNavList } = await import("@/components/app/settings/nav");
 const { ChildLinksList, childLinksFor } = await import("@/components/app/settings/section-links");
 
@@ -433,13 +433,16 @@ describe("the Messaging tab", () => {
     };
     const html = render();
     const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    expect(text).toContain("Recruiter working for you");
-    expect(text).not.toMatch(/Sales, Recruiter, Dispatch working for you/);
+    // What the company has now: its own card first, with when it renews and the way to manage it.
+    expect(text.indexOf("Your plan")).toBeLessThan(text.indexOf("Upgrade to Operate"));
+    expect(text).toContain("Manage plan");
+    expect(text).not.toContain("Cancel subscription");
     expect(text).toContain("Upgrade to Operate");
     expect(text).not.toContain("Move to Operate at renewal");
     expect(text).toContain("prorated");
     // The Recruiter card lists Recruiter alone; Operate's card lists all three.
-    expect(text).toContain("1 agent working today");
+    expect(text).toMatch(/1 agent\b/);
+    expect(text).toContain("Agents: Recruiter.");
     // Operate's card says exactly what moving to it adds over Recruiter, not a generic list.
     expect(text).toContain("What changes on Operate");
     expect(text).toContain("2 more agents");
@@ -449,12 +452,12 @@ describe("the Messaging tab", () => {
     search = "";
   });
 
-  it("shows the plan, AI credits and messaging balance as three separate things on the Plan tab", () => {
-    search = "tab=plan";
+  it("shows the plan, AI credits and messaging balance as three separate things under Manage plan", () => {
+    search = "tab=plan&manage=1";
     data["billing:planAndUsage"] = plan;
     data["messagingUsage:overview"] = overview();
     const html = render();
-    for (const text of ["What you pay for", "AI credits", "4,000 left", "Sending a ready message never uses credits", "Messaging balance", "$18.25", "Never expires"]) expect(html, text).toContain(text);
+    for (const text of ["What you pay for", "AI credits", "4,000 left", "Sending a ready message never uses credits", "Messaging balance", "$18.25", "Never expires", "Cancel subscription"]) expect(html, text).toContain(text);
     search = "";
   });
 });
@@ -610,11 +613,17 @@ describe("the overview and navigation", () => {
     expect(html).not.toContain("No settings match that");
   });
 
-  it("offers owners the common tasks first, and only tasks a role can do", () => {
-    expect(commonTasksFor("owner").map((row) => row.section)).toEqual(["business", "services", "people", "agents", "messaging", "billing"]);
-    expect(commonTasksFor("owner").find((row) => row.section === "services")?.href).toBe("/app/services");
-    expect(SETTINGS_SECTIONS.some((row) => row.id === "services")).toBe(false);
-    expect(commonTasksFor("office")).toEqual([]);
+  it("draws one card for each page of the menu a role may open, and finds the common jobs by their words", () => {
+    const owner = settingsCards("owner", []);
+    expect(owner.map((card) => card.id)).toEqual(navResults("", "owner").sections.map((row) => row.id));
+    expect(settingsCards("office", []).map((card) => card.id)).toEqual(navResults("", "office").sections.map((row) => row.id));
+    // Every card says what its page holds in a few words of its own, and flags nothing by itself.
+    for (const card of owner) {
+      expect(card.detail.length, card.id).toBeLessThan(45);
+      expect(card.flag).toBeNull();
+    }
+    for (const [words, id] of [["booking hours", "business"], ["invite", "people"], ["permissions", "agents"], ["texting", "messaging"], ["credits", "billing"]] as const) expect(navResults(words, "owner").sections.map((row) => row.id), words).toContain(id);
+    expect(navResults("prices", "owner").shortcuts.map((row) => row.href)).toContain("/app/services");
   });
 });
 
@@ -645,9 +654,15 @@ describe("the setup status", () => {
       { section: "integrations", state: "attention", words: "2 connections need attention." },
       { section: "agreements", state: "attention", words: "The Owner has not accepted the terms." },
     ]);
-    const html = renderToStaticMarkup(<SetupStatusList rows={rows} />);
-    expect(html).toContain("Setup incomplete");
-    expect(html).toContain('href="/app/settings/messaging"');
+    const cards = settingsCards("owner", rows);
+    const card = (id: string) => cards.find((row) => row.id === id)!;
+    expect(card("messaging")).toMatchObject({ flag: "Finish", detail: "The company's legal name is missing.", path: "/app/settings/messaging" });
+    expect(card("agents")).toMatchObject({ flag: "Fix", detail: "Dispatch is paused and sends nothing." });
+    expect(card("billing").flag).toBeNull();
+    // A page from beneath another one gets a card only while it needs someone.
+    expect(cards.slice(0, 5).every((row) => row.flag)).toBe(true);
+    expect(cards[5]!.flag).toBeNull();
+    expect(cards[0]).toMatchObject({ id: "agreements", flag: "Fix" });
   });
 
   it("says ready plainly, and shows office staff no connection status they cannot see", () => {
