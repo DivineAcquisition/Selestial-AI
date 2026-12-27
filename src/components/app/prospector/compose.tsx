@@ -106,7 +106,7 @@ export function ComposeCampaign({ campaign }: { campaign: CampaignView }) {
             , {campaign.name}
           </>
         }
-        title="Say who. I'll write to them."
+        title={campaign.status === "draft" ? "Say who. I'll write to them." : "Read it, then let it carry on."}
       />
       <div className="grid min-w-0 items-start gap-6 @4xl/main:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)] @4xl/main:gap-8">
         <div className="grid min-w-0 gap-4">
@@ -293,7 +293,7 @@ export function ComposeCampaign({ campaign }: { campaign: CampaignView }) {
                 })
               }
             >
-              <Mail className="size-5" aria-hidden /> {review.recipients ? `Start with ${plural(review.recipients, "business", "businesses")}` : "Start emailing"}
+              <Mail className="size-5" aria-hidden /> {campaign.status !== "draft" ? "Approve and carry on" : review.recipients ? `Start with ${plural(review.recipients, "business", "businesses")}` : "Start emailing"}
             </Button>
             <p className="min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground">
               {canStart ? `${review.words} ` : ""}Emails stop for anyone who replies, and you can pause any time.

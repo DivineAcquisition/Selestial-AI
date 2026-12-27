@@ -5,12 +5,14 @@
  * comes to a person. Pressing a step opens its message, its wait and what stops it, right under the line. The steps are the
  * caller's (`WorkflowStep`), so a timeline shows only what the company's own settings and permissions make true.
  */
-import { useId, useState } from "react";
+import { useContext, useId, useState } from "react";
 
 import { SegmentedControl } from "@/components/ui/selection";
+import { trayGroup, trayItem } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { VioletPanel } from "../one-answer";
+import { OpenButton, ReadOnlyView } from "../open-button";
 import { KIND_ICON, KIND_WORDS, type WorkflowStep } from "./workflow";
 
 export type PlaybookFlow = {
@@ -35,15 +37,12 @@ const COLUMNS: Record<number, string> = {
   6: "@3xl/line:grid-cols-6",
 };
 
-/** The step worth opening first: the first one with something to read or change. */
-const firstWorth = (steps: readonly WorkflowStep[]) => steps.find((step) => step.details)?.id ?? null;
-
 export function WorkflowTimeline({ flow, className }: { flow: PlaybookFlow; className?: string }) {
-  const [picked, setPicked] = useState<string | null | undefined>(undefined);
+  const [picked, setPicked] = useState<string | null>(null);
   const base = useId();
   const { steps } = flow;
-  // Until someone chooses, the first step with something behind it is open. A step that is taken away closes.
-  const openId = picked === undefined ? firstWorth(steps) : steps.some((step) => step.id === picked) ? picked : null;
+  // The line reads on its own: a step opens only when it is pressed. A step that is taken away closes.
+  const openId = steps.some((step) => step.id === picked) ? picked : null;
   const opened = steps.find((step) => step.id === openId) ?? null;
   return (
     <VioletPanel label={flow.title} className={cn("@container/line p-4 sm:p-6 @3xl/main:p-8", className)}>
@@ -57,8 +56,7 @@ export function WorkflowTimeline({ flow, className }: { flow: PlaybookFlow; clas
           return (
             <li key={step.id} className="relative min-w-0">
               {!last ? <span aria-hidden className="absolute top-12 bottom-[-0.75rem] left-[1.9rem] w-1.5 rounded-full bg-white/26 @3xl/line:top-[2.35rem] @3xl/line:right-[calc(-50%-0.75rem)] @3xl/line:bottom-auto @3xl/line:left-1/2 @3xl/line:h-1.5 @3xl/line:w-auto" /> : null}
-              <button
-                type="button"
+              <OpenButton
                 aria-expanded={isOpen}
                 aria-controls={isOpen ? `${base}-open` : undefined}
                 onClick={() => setPicked(isOpen ? null : step.id)}
@@ -85,7 +83,7 @@ export function WorkflowTimeline({ flow, className }: { flow: PlaybookFlow; clas
                   </span>
                   {step.flag ? <span className={cn("mt-1.5 inline-block rounded-full px-2 py-0.5 text-xs font-semibold", step.flag.tone === "attention" ? "bg-[#ffd070] text-[#5d3f00]" : "bg-white/18 text-white ring-1 ring-white/30 ring-inset")}>{step.flag.label}</span> : null}
                 </span>
-              </button>
+              </OpenButton>
             </li>
           );
         })}
@@ -96,6 +94,8 @@ export function WorkflowTimeline({ flow, className }: { flow: PlaybookFlow; clas
           {opened.details}
           {opened.fixed ? <p className="max-w-3xl text-sm text-muted-foreground">{opened.fixed}</p> : null}
         </div>
+      ) : steps.some((step) => step.details || step.summary) ? (
+        <p className="mt-4 text-sm text-white/85 @3xl/line:text-center">Press a step to read it or change it.</p>
       ) : null}
       {flow.action ? <div className="mt-4 flex flex-wrap gap-2">{flow.action}</div> : null}
     </VioletPanel>
@@ -104,6 +104,18 @@ export function WorkflowTimeline({ flow, className }: { flow: PlaybookFlow; clas
 
 /** Which of an agent's lines shows. Nothing to choose when there is only one. */
 export function FlowPicker({ flows, value, onChange, label }: { flows: readonly PlaybookFlow[]; value: string; onChange: (id: string) => void; label: string }) {
+  const readOnly = useContext(ReadOnlyView);
   if (flows.length < 2) return null;
+  // Choosing what to look at changes nothing, so it stays open to someone who may only read.
+  if (readOnly)
+    return (
+      <div role="group" aria-label={label} className={trayGroup}>
+        {flows.map((flow) => (
+          <OpenButton key={flow.id} aria-pressed={flow.id === value} onClick={() => onChange(flow.id)} className={trayItem(flow.id === value)}>
+            {flow.label}
+          </OpenButton>
+        ))}
+      </div>
+    );
   return <SegmentedControl label={label} hideLabel value={value} options={flows.map((flow) => ({ id: flow.id, label: flow.label }))} onChange={onChange} />;
 }

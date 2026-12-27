@@ -195,9 +195,8 @@ const SCREENS = [
   ["marketing-month", "/app/agents/marketing/content-creative", "marketing-studio", "view=plan&act=posts-month"],
   // Prospector campaigns (tests/fixtures/prospectorScreens.json, the test backend's answers at each stage).
   ["prospector-first", "/app/agents/prospector", "prospector-first"],
-  ["prospector-example", "/app/agents/prospector/example", "prospector-example"],
   ["prospector-guide", "/app/agents/prospector/guide", "prospector-guide"],
-  ["prospector-hours", "/app/agents/prospector/walkthroughs", "prospector-hours"],
+  ["prospector-hours", "/app/agents/prospector/strategy", "prospector-hours", "part=hours"],
   ["prospector-which", "/app/agents/prospector/campaigns/c", "prospector-which", "step=which"],
   ["prospector-ask", "/app/agents/prospector/campaigns/c", "prospector-review", "step=ask"],
   ["prospector-review", "/app/agents/prospector/campaigns/c", "prospector-review", "step=when"],
@@ -208,14 +207,24 @@ const SCREENS = [
   ["prospector-new", "/app/agents/prospector/campaigns/c", "prospector-new"],
   ["prospector-compose", "/app/agents/prospector/campaigns/c", "prospector-compose"],
   ["prospector-replies", "/app/agents/prospector/campaigns/c", "prospector-replies"],
-  ["prospector-calls", "/app/agents/prospector/calls", "prospector-calls"],
-  ["prospector-nobody", "/app/agents/prospector/calls", "prospector-nobody"],
-  ["prospector-call", "/app/agents/prospector/calls/c", "prospector-call"],
-  ["prospector-call-quiet", "/app/agents/prospector/calls/c", "prospector-call-quiet"],
-  ["prospector-visits", "/app/agents/prospector/visits", "prospector-visits"],
-  ["prospector-visits-later", "/app/agents/prospector/visits", "prospector-visits-later"],
-  ["prospector-door", "/app/agents/prospector/visits/c", "prospector-door"],
+  ["prospector-calls", "/app/agents/prospector/accounts", "prospector-calls", "view=call"],
+  ["prospector-nobody", "/app/agents/prospector/accounts", "prospector-nobody", "view=call"],
+  ["prospector-call", "/app/agents/prospector/accounts", "prospector-call", "view=call&account=c"],
+  ["prospector-call-quiet", "/app/agents/prospector/accounts", "prospector-call-quiet", "view=call&account=c"],
+  ["prospector-visits", "/app/agents/prospector/accounts", "prospector-visits", "view=visit"],
+  ["prospector-visits-later", "/app/agents/prospector/accounts", "prospector-visits-later", "view=visit"],
+  ["prospector-door", "/app/agents/prospector/accounts", "prospector-door", "view=visit&account=c"],
+  ["prospector-accounts", "/app/agents/prospector/accounts", "prospector-accounts"],
+  ["prospector-account", "/app/agents/prospector/accounts", "prospector-accounts", "account=c"],
+  ["prospector-conversations", "/app/agents/prospector/conversations", "prospector-conversations"],
+  ["prospector-activity", "/app/agents/prospector", "prospector-today", "view=activity"],
+  ["prospector-performance", "/app/agents/prospector", "prospector-today", "view=performance"],
   ["prospector-playbook", "/app/agents/prospector/strategy", "prospector-playbook"],
+  ["prospector-playbook-who", "/app/agents/prospector/strategy", "prospector-playbook", "#who"],
+  ["prospector-playbook-offer", "/app/agents/prospector/strategy", "prospector-playbook", "#offer"],
+  ["prospector-playbook-pace", "/app/agents/prospector/strategy", "prospector-playbook", "#pace"],
+  ["prospector-playbook-sources", "/app/agents/prospector/strategy", "prospector-playbook", "#sources"],
+  ["prospector-setup", "/app/agents/prospector/strategy", "prospector-setup"],
   ["prospector-visit", "/c/visit/visual", "prospector-visit"],
   ["prospector-manage", "/c/visit/manage/visual", "prospector-manage"],
   // Commercial cleaning (tests/fixtures/commercialScreens.json, the test backend's answers at each step).
@@ -448,7 +457,10 @@ async function capture({ name, address, screen, extra, theme, size, viewport }) 
   const url = new URL(`${base}${address}`);
   url.searchParams.set("screen", screen);
   if (theme === "dark") url.searchParams.set("theme", "dark");
-  for (const pair of (extra ?? "").split("&").filter(Boolean)) url.searchParams.set(...pair.split("="));
+  // "a=b#part" opens a part of the page as its own address would.
+  const [pairs, part] = (extra ?? "").split("#");
+  if (part) url.hash = part;
+  for (const pair of pairs.split("&").filter(Boolean)) url.searchParams.set(...pair.split("="));
   const act = url.searchParams.get("act");
   url.searchParams.delete("act");
   await page.goto(url.href, { waitUntil: "networkidle" });
@@ -489,6 +501,13 @@ async function capture({ name, address, screen, extra, theme, size, viewport }) 
         .filter((element) => !element.matches(":disabled, [role='checkbox'], [role='switch']") && element.getAttribute("aria-disabled") !== "true" && !element.hasAttribute("data-disabled"))
         .map((element) => element.outerHTML.slice(0, 200));
     });
+    // Reading stays open: a door and a step still show what is behind them.
+    const step = page.locator("[data-read-only-records] ol [role='button']").first();
+    if (await step.count()) {
+      await step.click();
+      if ((await step.getAttribute("aria-expanded")) !== "true") errors.push("a step in the read-only view can't be read");
+      await step.click();
+    } else errors.push("the read-only view has no step to read");
     if (live.length) errors.push(`read-only view has ${live.length} live control(s): ${live.slice(0, 5).join(", ")}`);
     // Controls drawn as ARIA widgets aren't disabled by the fieldset: a click on one must change nothing.
     const widget = page.locator("[data-read-only-records] [role='checkbox'], [data-read-only-records] [role='switch']").first();

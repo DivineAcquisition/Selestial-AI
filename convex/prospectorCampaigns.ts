@@ -86,11 +86,11 @@ function perBusiness(): number | null {
 function nextFor(campaign: Campaign, readiness: Readiness, chosen: number, hasDraft: boolean): { label: string; href: string } {
   const path = campaignPath(campaign._id);
   if (campaign.status === "active") return { label: "View campaign", href: path };
-  if (campaign.status === "paused") return approvalCurrent(campaign) ? { label: "Resume outreach", href: path } : { label: "Review first email", href: `${path}?step=ask` };
+  if (campaign.status === "paused") return approvalCurrent(campaign) ? { label: "Resume outreach", href: path } : { label: "Review first email", href: `${path}?step=review` };
   if (campaign.status === "archived") return { label: "View campaign", href: path };
   const sending = readiness.checks.find((check) => check.area === "sending");
   if (chosen > 0 && hasDraft && sending && sending.status !== "ready" && sending.owner !== "selestial" && sending.next?.href) return { label: "Fix sending", href: sending.next.href };
-  if (chosen > 0 && hasDraft) return { label: "Review first email", href: `${path}?step=ask` };
+  if (chosen > 0 && hasDraft) return { label: "Review first email", href: path };
   // The whole draft on one page (components/app/prospector/compose.tsx), whichever step it was left on.
   return { label: "Continue setup", href: path };
 }

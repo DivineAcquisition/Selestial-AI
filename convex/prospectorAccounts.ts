@@ -5,6 +5,7 @@
 import { v } from "convex/values";
 
 import { entitledBuilders } from "./lib/builders";
+import { byHandOf } from "./lib/prospector/touches";
 import { accountRecord, excludeAccountAs, handToSalesAs, listAccounts, listConversations, pauseAccountAs, resumeAccountAs, VIEWS, writeToReferredAs, type View } from "./lib/prospector/workspace";
 
 const { companyQuery, managerMutation } = entitledBuilders({ agent: "prospector" });
@@ -19,7 +20,10 @@ export const accounts = companyQuery({
 /** One account, everything Prospector knows and did, each fact with its source, date and confidence. */
 export const account = companyQuery({
   args: { organizationId },
-  handler: (ctx, args) => accountRecord(ctx, ctx.companyId, args.organizationId),
+  handler: async (ctx, args) => {
+    const record = await accountRecord(ctx, ctx.companyId, args.organizationId);
+    return record ? { ...record, ...(await byHandOf(ctx, args.organizationId)) } : null;
+  },
 });
 
 /** Replies from people, newest first, with what Prospector did. Mail programs' and mail servers' notes are left out. */

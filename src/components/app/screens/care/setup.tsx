@@ -364,7 +364,7 @@ export function CareSetupScreen() {
         />
         {edit && dirty ? <ChangeReview changes={changeReview} affects={["New requests from now on"]} inFlight="Requests already open keep their promised update times." communication={[]} approvals={[]} /> : null}
         {edit ? (
-          <SaveBar canEdit dirty={dirty} saving={busy} error={error} notice={saved ? "Saved. Care uses it from its next step." : null} stale={stale} saveLabel="Save the Playbook" onSave={() => void submit()} onDiscard={() => setDraft(null)} />
+          <SaveBar quiet canEdit dirty={dirty} saving={busy} error={error} notice={saved ? "Saved. Care uses it from its next step." : null} stale={stale} saveLabel="Save the Playbook" onSave={() => void submit()} onDiscard={() => setDraft(null)} />
         ) : (
           <p className="text-sm text-muted-foreground">Only the Owner changes Care’s Playbook.</p>
         )}

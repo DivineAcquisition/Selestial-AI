@@ -280,7 +280,8 @@ describe("Prospector · calls and visits", () => {
     expect(after.stops.map((r) => r.id)).not.toContain(a);
     expect(after.nearby.map((r) => r.id)).toEqual(expect.arrayContaining([b, far]));
     expect(after.nearby.map((r) => r.id)).not.toContain(a);
-    expect(after).toMatchObject({ done: 1, past: [{ name: "Ash", words: "Left a flyer", by: "Sam Ortega" }] });
+    expect(after.done).toBe(1);
+    expect(await s.as.query(api.prospectorAccounts.account, { companyId: s.companyId, organizationId: a })).toMatchObject({ canVisit: true, touches: [{ kind: "visit", words: "Left a flyer", by: "Sam Ortega" }] });
   });
 
   it("prepares a call from what is known, says what isn't, and is an Owner's or a manager's to record", async () => {
@@ -354,7 +355,9 @@ describe("Prospector · calls and visits", () => {
       await ctx.db.insert("prospectorFacts", { ...base, organizationId: gym, topic: "hours", statement: "Opens at 5 AM on weekdays." });
     });
     const c = { companyId: s.companyId };
-    const first = { "prospectorTouches:today": await s.as.query(api.prospectorTouches.today, c), "prospectorTouches:calls": await s.as.query(api.prospectorTouches.calls, c), "prospectorTouches:visits": await s.as.query(api.prospectorTouches.visits, c), "prospector:onboarding": await s.as.query(api.prospector.onboarding, c), "prospector:overview": await s.as.query(api.prospector.overview, c), "salesWalkthroughs:get": await s.as.query(api.salesWalkthroughs.get, c) };
+    const spoke = await business(s, { name: "Barton Law", stage: "contacted", phone: "512 555 0188", person: { name: "Ana Ruiz", title: "Office manager" } });
+    await s.as.mutation(api.prospectorTouches.record, { ...c, organizationId: spoke, kind: "call", outcome: "not_interested", note: "Happy with who they have." });
+    const first = { "prospectorTouches:today": await s.as.query(api.prospectorTouches.today, c), "prospectorTouches:calls": await s.as.query(api.prospectorTouches.calls, c), "prospectorTouches:visits": await s.as.query(api.prospectorTouches.visits, c), "prospector:onboarding": await s.as.query(api.prospector.onboarding, c), "prospector:overview": await s.as.query(api.prospector.overview, c), "salesWalkthroughs:get": await s.as.query(api.salesWalkthroughs.get, c), "prospectorAccounts:accounts": await s.as.query(api.prospectorAccounts.accounts, c), "prospectorAccounts:account": await s.as.query(api.prospectorAccounts.account, { ...c, organizationId: dental }), "prospectorActivity:activity": await s.as.query(api.prospectorActivity.activity, c), "prospectorActivity:report": await s.as.query(api.prospectorActivity.report, c) };
     const prepared = { call: await s.as.query(api.prospectorTouches.prepare, { ...c, kind: "call", organizationId: law }), callQuiet: await s.as.query(api.prospectorTouches.prepare, { ...c, kind: "call", organizationId: dental }), visit: await s.as.query(api.prospectorTouches.prepare, { ...c, kind: "visit", organizationId: gym }) };
     const flyer = await business(s, { name: "Barton Studio", target: "fitness", address: at("1 Barton Rd", 30.262, -97.76) });
     await s.as.mutation(api.prospectorTouches.record, { ...c, organizationId: flyer, kind: "visit", outcome: "flyer", note: "Front desk took it." });
