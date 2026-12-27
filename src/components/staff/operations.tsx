@@ -84,6 +84,7 @@ const CHECK_LABEL: Record<string, string> = {
   provider_health: "Provider accounts",
   platform_sms: "Selestial's own texts",
   client_failures: "App failures",
+  setup_health: "New companies' setup",
   plan_payments: "Plan payments",
   file_checks: "Upload checks",
 };
@@ -162,6 +163,15 @@ function OverviewView({ onOpen }: { onOpen: (id: Id<"incidents">) => void }) {
     <div className="grid gap-5 [&>*]:min-w-0">
       <MonitoringStrip checks={data.checks} now={data.now} healthy={data.monitoringHealthy} />
       {data.alerts.delivering ? null : <AlertsNotDelivered alerts={data.alerts} now={data.now} />}
+      {data.alerts.gap ? (
+        <section role="alert" aria-label="Who alerts reach" className="flex items-start gap-2 rounded-2xl border border-warning/40 bg-card px-4 py-3 text-sm sm:px-5">
+          <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
+          <div className="grid gap-0.5">
+            <p className="font-medium text-strong">{data.alerts.recipients === 0 ? "Alerts have nobody to go to" : "High incidents don’t alert anyone"}</p>
+            <p className="text-muted-foreground">{data.alerts.gap} Change it under Alerts at the bottom of this page.</p>
+          </div>
+        </section>
+      ) : null}
       <ReliabilityFigures />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <StatTile label="Open incidents" value={data.openCount} icon={Activity} tone={data.openCount ? "brand" : "neutral"} hint={data.complete ? null : "First 500 shown"} href="/staff/operations/attention" />
@@ -325,6 +335,38 @@ function MonitoringStrip({ checks, now, healthy }: { checks: Overview["checks"];
   );
 }
 
+/** Incidents about a new company's setup: the panel shows where that company stands. */
+const SETUP_KINDS: ReadonlySet<string> = new Set(["setup_build_failed", "setup_access_missing", "setup_no_result", "setup_draft_failed", "agent_task_failed", "agent_task_not_started", "agent_task_lease_expired"]);
+
+/** Where one company stands with setup: states, counts and times only (convex/setupStatus.ts diagnose). It changes nothing. */
+function SetupDiagnosis({ companyId }: { companyId: Id<"companies"> }) {
+  const found = useQuery(api.setupStatus.diagnose, { companyId });
+  if (found === undefined) return <Skeleton className="h-24 rounded-xl" />;
+  if (found === null) return null;
+  const { setup, plan, purchase, counts } = found;
+  return (
+    <section className="grid gap-3 rounded-xl border border-border p-3.5" aria-label="Setup diagnosis">
+      <h3 className="text-xs font-semibold text-muted-foreground uppercase">Where setup stands</h3>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Fact label="Last step">{setup ? setup.step : "Not started"}</Fact>
+        <Fact label="Last saved">{setup ? time(setup.updatedAt) : "Never"}</Fact>
+        <Fact label="Built">{setup?.builtAt ? time(setup.builtAt) : "Not yet"}</Fact>
+        <Fact label="Plan">{plan.name ? `${plan.name} (${plan.state})` : plan.state}</Fact>
+        <Fact label="Purchase">{purchase ? `${purchase.state}${purchase.tries ? `, ${purchase.tries} tries` : ""}` : "None from setup"}</Fact>
+        <Fact label="Drafts and decisions">{`${counts.drafts} drafts, ${counts.decisions} decisions`}</Fact>
+      </div>
+      {found.stalled.length ? <Fact label="Stopped reporting">{found.stalled.map((row) => `${row.template} (${row.state}, ${row.sinceMinutes} min)`).join(", ")}</Fact> : null}
+      {found.steps.length ? (
+        <ul className="grid list-disc gap-1 pl-4 text-muted-foreground">
+          {found.steps.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
 // ── Lists ────────────────────────────────────────────────────────────────────────────────────────
 
 function IncidentsView({ area, onOpen }: { area?: Area; onOpen: (id: Id<"incidents">) => void }) {
@@ -468,7 +510,7 @@ function IncidentDetail({ id }: { id: Id<"incidents"> }) {
       <SheetHeader>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={SEVERITY_BADGE[incident.severity].variant}>{SEVERITY_BADGE[incident.severity].label}</Badge>
-          <Badge variant={STATE_BADGE[incident.state]}>{incident.stateWords}</Badge>
+          <Badge variant={incident.quiet ? "outline" : STATE_BADGE[incident.state]}>{incident.stateWords}</Badge>
           <Badge variant="outline">{incident.phaseWords}{incident.reopens > 1 ? ` ×${incident.reopens}` : ""}</Badge>
           <span className="text-xs text-muted-foreground">{incident.label} · {incident.reference}</span>
         </div>
@@ -485,7 +527,7 @@ function IncidentDetail({ id }: { id: Id<"incidents"> }) {
             {incident.affectedCompanies !== null && incident.scope === "widespread" ? ` · ${incident.affectedCompanies} affected` : ""}
           </Fact>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Fact label="Records">{incident.occurrences}</Fact>
+            <Fact label="Times seen">{incident.occurrences}</Fact>
             <Fact label="Retries seen">{incident.recoveryAttempts}</Fact>
             <Fact label="First seen">{time(incident.firstSeenAt)}</Fact>
             <Fact label="Last checked">{time(incident.lastCheckedAt)}</Fact>
@@ -494,7 +536,7 @@ function IncidentDetail({ id }: { id: Id<"incidents"> }) {
           {incident.release ? <Fact label="Release when it opened">{incident.release}</Fact> : null}
           <Fact label="Told">{incident.told.length ? incident.told.join(" · ") : "Nobody yet"}</Fact>
           {!open ? (
-            <Fact label="Resolved">
+            <Fact label={incident.quiet ? "No further reports" : "Resolved"}>
               {time(incident.resolvedAt!)} by {incident.resolvedBy}. {incident.evidence}
             </Fact>
           ) : null}
@@ -535,6 +577,7 @@ function IncidentDetail({ id }: { id: Id<"incidents"> }) {
           </p>
         ) : null}
         <FormError message={error} />
+        {incident.company && SETUP_KINDS.has(incident.kind) && me?.capabilities.includes("workspace.view") ? <SetupDiagnosis companyId={incident.company.id} /> : null}
 
         {incident.parent ? (
           <Fact label="Part of">

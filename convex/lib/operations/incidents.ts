@@ -28,6 +28,9 @@ const STATE_WORDS: Record<OpenState, string> = {
   needs_staff: "Needs staff action",
 };
 
+/** How a closed incident is named when its check only knows that reports stopped (Detector.evidence). */
+export const QUIET_WORDS = "No further reports";
+
 export function stateWords(state: OpenState | "resolved"): string {
   return state === "resolved" ? "Resolved" : STATE_WORDS[state];
 }
@@ -96,7 +99,7 @@ export function summarize(findings: Finding[]): Summary {
     nextAction: lead.nextAction,
     diagnostics: lead.diagnostics,
     related,
-    occurrences: findings.length,
+    occurrences: findings.reduce((sum, row) => sum + (row.count ?? 1), 0),
     recoveryAttempts: findings.reduce((sum, row) => sum + row.attempts, 0),
     firstSeenAt: Math.min(...findings.map((row) => row.since)),
   };
@@ -139,7 +142,7 @@ export async function upsertIncident(ctx: MutationCtx, check: Check, key: string
   if (recent) {
     await securityIncident(ctx, next.kind, recent.companyId, recent._id);
     // A new open period: who was told last time is forgotten, so this time is told once again.
-    await ctx.db.patch(recent._id, { ...next, firstSeenAt: Math.min(recent.firstSeenAt, next.firstSeenAt), lastSeenAt: now, lastCheckedAt: now, openedAt: now, notified: undefined, resolvedAt: 0, resolvedBy: undefined, resolution: undefined, evidence: undefined, reopens: (recent.reopens ?? 0) + 1, ...releaseNow(), updatedAt: now });
+    await ctx.db.patch(recent._id, { ...next, firstSeenAt: Math.min(recent.firstSeenAt, next.firstSeenAt), lastSeenAt: now, lastCheckedAt: now, openedAt: now, notified: undefined, resolvedAt: 0, resolvedBy: undefined, resolution: undefined, evidence: undefined, closedQuiet: undefined, reopens: (recent.reopens ?? 0) + 1, ...releaseNow(), updatedAt: now });
     await note(ctx, recent._id, "reopened", `Found again after it was resolved. ${next.impact}`, "system", next.state);
     await afterIncidentChange(ctx, null, recent._id, now);
     return recent._id;
@@ -157,13 +160,14 @@ async function securityIncident(ctx: MutationCtx, kind: string, companyId: Id<"c
   if (signal) await noteSecuritySignal(ctx, { signal, ...(companyId ? { companyId } : {}), subject: { table: "incidents", id: incidentId }, detail: `kind=${kind}` });
 }
 
-export async function resolveIncident(ctx: MutationCtx, incident: Doc<"incidents">, how: { by: "system" | Id<"staff">; resolution: string; evidence: string }, now: number) {
-  await ctx.db.patch(incident._id, { state: "resolved", resolvedAt: now, resolvedBy: how.by, resolution: how.resolution, evidence: how.evidence, updatedAt: now });
+export async function resolveIncident(ctx: MutationCtx, incident: Doc<"incidents">, how: { by: "system" | Id<"staff">; resolution: string; evidence: string; quiet?: boolean }, now: number) {
+  await ctx.db.patch(incident._id, { state: "resolved", closedQuiet: how.quiet ? true : undefined, resolvedAt: now, resolvedBy: how.by, resolution: how.resolution, evidence: how.evidence, updatedAt: now });
   await note(ctx, incident._id, "resolved", `${how.resolution} ${how.evidence}`, how.by, "resolved");
   await afterIncidentChange(ctx, incident, incident._id, now);
   // Its check found the problem gone: each support request about it says so and waits on the customer
-  // (lib/support/incidentUpdates.ts). A person still resolves each request.
-  if (how.by === "system") {
+  // (lib/support/incidentUpdates.ts). A person still resolves each request. Reports only stopping proves nothing was
+  // fixed, so nobody is told it was.
+  if (how.by === "system" && !how.quiet) {
     const linked = await ctx.db
       .query("supportRequests")
       .withIndex("by_incident", (q) => q.eq("incidentId", incident._id))
@@ -188,6 +192,10 @@ export async function verifyIncident(ctx: MutationCtx, detector: Detector, incid
   if (present.length > 0) {
     await upsertIncident(ctx, detector.check, incident.key, present, now);
     return "present";
+  }
+  if (detector.evidence === "reports") {
+    await resolveIncident(ctx, incident, { by: "system", resolution: `${QUIET_WORDS}.`, evidence: `None came in the 30 minutes before ${new Date(now).toISOString()}. That is not proof it was fixed: check the step works on the release it failed on.`, quiet: true }, now);
+    return "resolved";
   }
   const n = incident.related.length;
   await resolveIncident(ctx, incident, { by: "system", resolution: "The condition is gone.", evidence: `Checked ${n} ${n === 1 ? "record" : "records"} again at ${new Date(now).toISOString()}; none still shows it.` }, now);

@@ -35,6 +35,17 @@ export const FAILURE_RULES: Record<FailureKind, { retry: "now" | "later" | "neve
  */
 export const WATCHED_KINDS: ReadonlySet<FailureKind> = new Set<FailureKind>(["server", "unknown", "network"]);
 
+/**
+ * Where one person's failure is enough. Someone who can't save setup, press a setup button, create their company, open
+ * a screen or send a public form is stopped, and at launch there may be nobody else to hit the same thing. A server
+ * or unnamed failure here is looked at by staff at the next check (lib/operations/detectors.ts); everywhere else, and
+ * for a lost connection, it still takes several people. A report is a reason to look and never permission to act.
+ */
+export const BLOCKING_AREAS: ReadonlySet<string> = new Set(["setup.save", "setup.action", "app.render", "signup.company", "form.booking", "form.booking_agreement", "form.booking_send", "form.application", "form.application_send", "form.texts"]);
+const BLOCKING_KINDS: ReadonlySet<FailureKind> = new Set<FailureKind>(["server", "unknown"]);
+
+export const blocksOnePerson = (area: string, kind: FailureKind): boolean => BLOCKING_AREAS.has(area) && BLOCKING_KINDS.has(kind);
+
 /** The stable codes a refusal carries (`userError(message, code)`), as kinds. */
 const CODE_KINDS: Record<string, FailureKind> = {
   not_allowed: "not_allowed",
