@@ -39,3 +39,8 @@ and leave everything behind a door unreadable. A press that saves, sends or star
   what is on the page as it opens; what a press opens is checked by `tests/interaction` and the agents' own checks.
 - `convex/redesignedPages.test.ts` checks what the pages' actions save, for the ones no other test runs.
 - A new page: look first for the page it would be a view of. Two pages never show the same thing.
+
+## Choices
+
+`SelectionCards compact` on a working screen: options of a few words are pills, ones that need explaining are slim rows. Onboarding
+(company setup, Recruiter's setup, texting) asks one question at a time and keeps its larger cards and drawings: leave `compact` off there.

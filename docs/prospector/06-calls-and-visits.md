@@ -20,10 +20,13 @@ call except what the person writes down.
 | Activity, Performance (`activity.tsx`) | `…/prospector?view=activity`, `?view=performance` | What happened; what came of it. Views of the agent's own page, as every agent has. |
 | How a campaign works (`guide.tsx`) | `…/guide` | One made-up campaign, then the steps. |
 
-**Playbook parts and setup** (`strategy-form.tsx`, one form for both). What decides the most is drawn: the kinds of business as
-buildings, the pace as three numbers. Every other setting is one line, "Size: Any size", that opens to its control with what it
+**Playbook parts and setup** (`strategy-form.tsx`, one form for both). What decides the most comes first: the kinds of business
+as short choices, the pace as three numbers. Every other setting is one line, "Size: Any size", that opens to its control with what it
 means inside; one that is needed and empty opens itself. Never put a paragraph above a control. The words the Owner agrees to
 before Prospector starts are the exception: they are always shown in full.
+
+**Buildings, sparingly.** A list shows a small violet icon for the kind of business. A drawn building stands only on the home's
+three ways, a call, a door and an empty list, small and in the corner.
 
 **One page for each thing** (December 27, 2026). `/calls`, `/visits`, `/activity`, `/example` and `/walkthroughs` were second
 pages for something another page already had; each now redirects into that page. Before adding a page here, look for the one

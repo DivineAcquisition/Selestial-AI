@@ -100,7 +100,7 @@ export function HowItWent({ kind, brief, noticed, now, onDone }: { kind: "call" 
         {kind === "call" ? "How did it go?" : "What happened?"}
       </h2>
       {may ? null : <p className="text-sm text-muted-foreground">An Owner or manager saves how it went, because it can pass a business to Sales or take it off every list.</p>}
-      <div className="grid grid-cols-2 gap-3 @4xl/main:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2 @lg/main:grid-cols-2 @4xl/main:grid-cols-4">
         {list.map(({ key, icon: Icon, title, detail }) => {
           const lead = key === "walkthrough";
           return (
@@ -112,15 +112,15 @@ export function HowItWent({ kind, brief, noticed, now, onDone }: { kind: "call" 
               onClick={() => press(key)}
               style={lead ? wayPaint(way) : undefined}
               className={cn(
-                "grid min-h-28 content-between gap-3 rounded-[1.35rem] p-4 text-left transition-[border-color,box-shadow,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-60 motion-reduce:transition-none",
+                "flex min-h-14 min-w-0 items-center gap-3 rounded-2xl px-4 py-2.5 text-left transition-[border-color,box-shadow,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-60 motion-reduce:transition-none",
                 lead ? "text-white shadow-(--elevation-sm)" : "border bg-card hover:border-brand-500/45",
                 open === key ? (lead ? "ring-2 ring-brand-500 ring-offset-2 ring-offset-background" : "border-brand-500") : lead ? "" : "border-border",
               )}
             >
-              <Icon className={cn("size-6", lead ? "text-white" : "text-brand-300")} aria-hidden />
-              <span>
+              <Icon className={cn("size-5 shrink-0", lead ? "text-white" : "text-brand-300")} aria-hidden />
+              <span className="min-w-0">
                 <span className={cn("block text-base leading-tight font-semibold tracking-[-0.015em]", lead ? "text-white" : "text-strong")}>{title}</span>
-                <span className={cn("mt-1 block text-sm leading-snug", lead ? "text-white/90" : "text-muted-foreground")}>{detail}</span>
+                <span className={cn("block text-sm leading-snug", lead ? "text-white/90" : "text-muted-foreground")}>{detail}</span>
               </span>
             </button>
           );

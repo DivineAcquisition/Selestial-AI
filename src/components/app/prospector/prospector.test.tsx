@@ -266,7 +266,7 @@ describe("Adjust strategy", () => {
     data = { "prospector:onboarding": active };
     const html = snapshot("strategy", render("owner", <ProspectorStrategyScreen />));
     const page = text(html);
-    for (const words of ["Who to write to", "New businesses a day", "Time between emails", "Before writing again", "ZIP codes to leave out", "Smallest business", "Your own uploaded lists always work", "Awaiting access", "Not configured", "Agent Controls", "Widening is shown to you first"]) expect(page).toContain(words);
+    for (const words of ["Who to write to", "New businesses a day", "Between emails", "3, then 7 business days", "Before writing again", "ZIP codes to leave out", "Smallest business", "Your own uploaded lists always work", "Awaiting access", "Not configured", "Agent Controls", "Widening is shown to you first"]) expect(page).toContain(words);
     expect(html).toContain('value="78702"');
   });
 
