@@ -36,6 +36,7 @@ import { onRevenueEvent as partnerRevenue } from "./partners";
 import { notAllowed } from "./lib/errors";
 import { getPlatformCustomer, getPlatformInvoice, type RawPlatformInvoice } from "./lib/finance/stripe";
 import { queueMetaEvent } from "./metaConversions";
+import { queueGhlCustomer, queueGhlLost, queueGhlSignup, queueGhlTrial } from "./ghlTracking";
 import { onFirstPayment, onPlanEnded } from "./prospects";
 
 const MINUTE = 60_000;
@@ -56,6 +57,7 @@ export async function recordRegistration(ctx: MutationCtx, input: { companyId: I
     return;
   }
   await queueRegistration(ctx, input.userId, input.companyId, input.now);
+  await queueGhlSignup(ctx, input.companyId, input.now);
 }
 
 /** One CompleteRegistration for a person's first company. A second company, or an invitation, is not one. */
@@ -89,6 +91,7 @@ export const confirmRegistration = signedInMutation({
     const first = [...waiting].sort((a, b) => a.company.createdAt - b.company.createdAt)[0];
     for (const row of waiting) await ctx.db.patch(row.journey._id, { registrationAwaitingVerification: false, updatedAt: Date.now() });
     await queueRegistration(ctx, ctx.userId, first.company._id, first.journey.registeredAt ?? first.company.createdAt);
+    for (const row of waiting) await queueGhlSignup(ctx, row.company._id, row.journey.registeredAt ?? row.company.createdAt);
     return null;
   },
 });
@@ -123,6 +126,7 @@ export async function recordTrialActivated(ctx: MutationCtx, input: { companyId:
   const at = input.at <= now + MINUTE && now - input.at < 6 * 86_400_000 ? input.at : now;
   if (existing) await ctx.db.patch(existing._id, { trialActivatedAt: at, updatedAt: now });
   else await ctx.db.insert("acquisitionJourneys", { companyId: input.companyId, adsAllowed: false, trialActivatedAt: at, updatedAt: now });
+  await queueGhlTrial(ctx, input.companyId, at);
   if (!mayRecordMetaEvent()) return;
   // A trial costs nothing: its value is 0, never the plan's price, which is only counted once Stripe is paid.
   // The trial's length from Autumn's own start and end; the moment Selestial saw it, when Autumn's start is unusable.
@@ -286,6 +290,7 @@ export const recordPaid = internalMutation({
     if (classification.kind === "first_payment") {
       // Selestial's own acquisition pipeline: the opportunity is won only from this verified payment.
       await onFirstPayment(ctx, args.companyId, invoice.paidAt);
+      await queueGhlCustomer(ctx, args.companyId, invoice.paidAt);
     }
     // Sandbox billing only ever reaches Meta as a test event. A renewal is kept above and is not sent:
     // it is not a new subscriber, a new purchase, or an upgrade.
@@ -360,6 +365,7 @@ export async function recordPlanEnded(ctx: MutationCtx, companyId: Id<"companies
   if (seen) return;
   await onPlanEnded(ctx, companyId);
   await ctx.db.insert("revenueEvents", { companyId, env, kind: "cancellation", product: productOfPlan(plan) === "unknown" ? (plan === "recruiter" ? "recruiter" : "platform") : productOfPlan(plan), ref, amountCents: 0, valueCents: 0, taxCents: 0, currency: "usd", occurredAt: at, reason: "plan ended (Autumn)", createdAt: Date.now() });
+  await queueGhlLost(ctx, companyId, at, ref);
 }
 
 // ── Reporting (Selestial staff admins) ────────────────────────────────────────────────────────────

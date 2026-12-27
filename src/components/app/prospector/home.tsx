@@ -5,19 +5,19 @@
  * real next step:
  *
  *  - nothing yet: "Start outreach", with "Import my list" and "See an example" (an example costs nothing);
- *  - a campaign in progress: "Continue setup", "Review first email", "Fix sending", "Resume outreach" or "View
- *    campaign", as the server says;
+ *  - after that: "Who should we win today?" (ways.tsx), with how many are ready to email, call and visit. The Email press is
+ *    the campaign's own next step, as the server says; the campaigns are listed under it;
  *  - set up before campaigns: the Overview it always had, with its campaigns above it.
  *
  * When something is blocked, the screen says what still works, who resolves the rest and what to do next.
  */
+import { toneOfBadge } from "@/components/app/agent-operations/briefing";
 import { AgentOperations } from "@/components/app/agent-operations/layout";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Panel } from "@/components/app/shell";
@@ -32,6 +32,7 @@ import { api } from "../../../../convex/_generated/api";
 import { ProspectorOverviewScreen } from "./overview";
 import { ReadinessList } from "./readiness";
 import { plural, PROSPECTOR_LEAD, PROSPECTOR_PATH } from "./shared";
+import { WaysToday, type EmailWay } from "./ways";
 
 export type Home = FunctionReturnType<typeof api.prospectorCampaigns.home>;
 
@@ -62,7 +63,17 @@ export function ProspectorHome() {
     );
   }
   // Set up before campaigns: everything it had stays as it was, with its campaigns (if any) above.
-  if (home.legacy) return <ProspectorOverviewScreen before={<CampaignList home={home} legacy />} />;
+  if (home.legacy)
+    return (
+      <ProspectorOverviewScreen
+        before={
+          <div className="grid min-w-0 gap-6">
+            <Ways home={home} />
+            <CampaignList home={home} legacy />
+          </div>
+        }
+      />
+    );
   if (!home.campaigns.length) return <FirstUse home={home} />;
   return <WithCampaigns home={home} />;
 }
@@ -75,7 +86,8 @@ function useStart() {
   const start = (source: "find" | "upload") =>
     run(async () => {
       const id = await create({ companyId, source });
-      router.push(`${PROSPECTOR_PATH}/campaigns/${id}?step=who${source === "upload" ? "&source=upload" : ""}`);
+      // The draft opens on its one page (compose.tsx); a list is uploaded on the first setting.
+      router.push(`${PROSPECTOR_PATH}/campaigns/${id}${source === "upload" ? "?step=who&source=upload" : ""}`);
     });
   return { busy, error, start };
 }
@@ -83,6 +95,10 @@ function useStart() {
 function FirstUse({ home }: { home: Home }) {
   const { busy, error, start } = useStart();
   const blocked = !home.readiness.can.send || !home.readiness.can.find;
+  // A list was uploaded before any campaign: those businesses can be called and visited already.
+  const { companyId } = useCompany();
+  const today = useStableQuery(api.prospectorTouches.today, { companyId });
+  const brought = today?.started === true && today.accounts > 0;
   return (
     <AgentOperations
       agent="prospector"
@@ -126,6 +142,7 @@ function FirstUse({ home }: { home: Home }) {
             </p>
           </div>
         </section>
+        {brought ? <Ways home={home} /> : null}
         {blocked ? (
           <Panel title="What works right now">
             <div className="grid gap-3">
@@ -141,6 +158,28 @@ function FirstUse({ home }: { home: Home }) {
   );
 }
 
+/** What the Email card says, from the campaign that matters now: the one sending, then the one being written, then a new one. */
+function useEmailWay(home: Home): { way: EmailWay; error: string | null } {
+  const { companyId } = useCompany();
+  const { busy, error, start } = useStart();
+  const today = useStableQuery(api.prospectorTouches.today, { companyId });
+  const live = home.campaigns.find((c) => c.status === "active") ?? home.campaigns.find((c) => c.status === "paused");
+  const draft = home.campaigns.find((c) => c.status === "draft");
+  if (live) return { error, way: { count: live.chosen, words: live.status === "active" ? `in ${live.name}` : `waiting in ${live.name}`, press: { label: live.status === "active" ? "See who wrote back" : live.next.label, href: live.next.href } } };
+  if (draft) return { error, way: { count: draft.chosen || (today?.started ? today.email.ready : 0), words: draft.chosen ? "chosen to email" : "ready to email", press: { label: draft.next.label === "Continue setup" ? "Finish the email" : draft.next.label, href: draft.next.href } } };
+  return { error, way: { count: today?.started ? today.email.ready : 0, words: "ready to email", press: home.canManage ? { label: "Write to them", onPress: () => void start("find"), busy } : null } };
+}
+
+function Ways({ home }: { home: Home }) {
+  const { way, error } = useEmailWay(home);
+  return (
+    <>
+      <FormError message={error} />
+      <WaysToday email={way} />
+    </>
+  );
+}
+
 function WithCampaigns({ home }: { home: Home }) {
   const live = home.campaigns.find((c) => c.status === "active" || c.status === "paused") ?? null;
   const lead = live ?? home.campaigns.find((c) => c.status === "draft") ?? home.campaigns[0]!;
@@ -151,43 +190,21 @@ function WithCampaigns({ home }: { home: Home }) {
       name="Prospector"
       lead={PROSPECTOR_LEAD}
       briefing={false}
-      primary={
-        <Button variant="primary" render={<Link href={lead.next.href} />} className="max-sm:h-11">
-          {lead.next.label} <ArrowRight className="size-4" aria-hidden />
-        </Button>
-      }
+      status={lead.status === "archived" ? undefined : { label: `${status.label}: ${lead.name}`, tone: toneOfBadge(status.tone) }}
       overview={
-      <div className="grid gap-5">
-        <section className="relative overflow-hidden rounded-2xl border border-border bg-card" aria-labelledby="prospector-lead">
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_12%,transparent),transparent_70%)]" />
-          <div className="relative flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-start gap-3">
-              <div className="min-w-0">
-                <p className={eyebrow}>{live ? "Your campaign" : "Campaign in progress"}</p>
-                <h2 id="prospector-lead" className="mt-1 truncate font-heading text-xl text-strong">
-                  {lead.name}
-                </h2>
-                <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                  <Badge variant={status.tone} size="sm">
-                    {status.label}
-                  </Badge>
-                  {plural(lead.chosen, "business", "businesses")} chosen
-                  {lead.pausedReason ? <span>· {lead.pausedReason}</span> : null}
-                </p>
+        <div className="grid min-w-0 gap-6">
+          <Ways home={home} />
+          {lead.pausedReason ? <p className="rounded-[1.35rem] border border-warning/40 bg-warning/5 px-4 py-3 text-sm text-strong">{lead.name} is paused. {lead.pausedReason}</p> : null}
+          <CampaignList home={home} />
+          {!home.readiness.can.send || !home.readiness.can.find ? (
+            <Panel title="What works right now">
+              <div className="grid gap-3">
+                <p className="text-sm text-foreground">{home.readiness.works}</p>
+                <ReadinessList readiness={home.readiness} back={PROSPECTOR_PATH} compact />
               </div>
-            </div>
-          </div>
-        </section>
-        <CampaignList home={home} />
-        {!home.readiness.can.send || !home.readiness.can.find ? (
-          <Panel title="What works right now">
-            <div className="grid gap-3">
-              <p className="text-sm text-foreground">{home.readiness.works}</p>
-              <ReadinessList readiness={home.readiness} back={PROSPECTOR_PATH} compact />
-            </div>
-          </Panel>
-        ) : null}
-      </div>
+            </Panel>
+          ) : null}
+        </div>
       }
     />
   );

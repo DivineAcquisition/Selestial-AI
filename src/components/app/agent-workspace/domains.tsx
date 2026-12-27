@@ -15,6 +15,7 @@ import { api } from "../../../../convex/_generated/api";
 import { useCompany } from "../company";
 import { useNow } from "../use-now";
 import { useRecordLink } from "../agentic/record-split";
+import { MarketingHome } from "../marketing/home";
 import { SalesHome } from "../screens/sales-agent/home";
 import { Briefing, type BriefProps, type Entry } from "./briefing";
 
@@ -408,10 +409,30 @@ function Quality(props: Props) {
   );
 }
 
+const CAMPAIGN_PROMPT = "Prepare a move-out cleaning campaign brief and copy variants for review. Flag unverified claims. Leave launch and spend to me.";
+
 function Marketing(props: Props) {
   const { companyId } = useCompany();
   const data = useStableQuery(api.marketing.overview, { companyId });
   if (!data) return <Records {...props} />;
+  if (!props.preview)
+    return (
+      <MarketingHome overview={data} canWork={data.canEdit && data.access.workspace.ok} actions={props.controls}>
+        <section aria-label="Ask Marketing" className="grid gap-2.5">
+          {props.composer}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => props.ask(CAMPAIGN_PROMPT)}>
+              <Sparkles aria-hidden />
+              Draft a campaign
+            </Button>
+            <Button size="sm" variant="outline" render={<Link href={linkTo("marketing") + "?work=records"} />}>
+              <ListChecks aria-hidden />
+              Review campaigns
+            </Button>
+          </div>
+        </section>
+      </MarketingHome>
+    );
   const campaign = (id: string) => linkTo("marketing.campaigns") + "/" + id;
   const cards = data.campaigns.map((row) => ({
     subject: { kind: "campaign" as const, id: row.id },
@@ -428,7 +449,7 @@ function Marketing(props: Props) {
       data={{
         label: "Review campaigns",
         summary: quantity(data.counts.draft, "draft") + " · " + quantity(data.counts.approved, "campaign") + " approved for manual launch",
-        prompt: "Prepare a move-out cleaning campaign brief and copy variants for review. Flag unverified claims. Leave launch and spend to me.",
+        prompt: CAMPAIGN_PROMPT,
         next: "Draft a campaign",
         handoff: "Creative Studio",
         address: linkTo("marketing.content-creative")!,

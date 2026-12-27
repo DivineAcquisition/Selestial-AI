@@ -9,12 +9,12 @@ For Selestial staff. The customer-facing index and transcripts are in `lessons/`
 | 1, again | December 26, 2026 | Live. Setup was redesigned on December 25; the Owner asked for this one to replace version 2, which was deleted |
 | 3 and 4 | December 25, 2026 | Live. The Owner asked for this the same day. Guides 3 and 4 were drafts until then |
 | 5 and 6 | December 26, 2026 | Live. The Owner asked for this the same day. Guides 5 and 6 were drafts until then |
+| 4 and 6, again | December 27, 2026 | Live. The Owner asked for these to replace version 1 of both, which was deleted |
 | 7 and 8 | December 27, 2026 | Live. The Owner asked for this the same day. Guides 7 and 8 are new |
 
-**Lessons 4 and 6 are live but show older screens.** On December 26, after they were recorded, Cleaners (#448) and Approvals (#440) were
-redesigned. Lesson 4 says "Ready for assignments: zero" and opens a cleaner's Readiness; Cleaners now opens on "1 can work." with a new
-panel for each person. Lesson 6 shows "Hold to approve" in a list; Approvals is now a desk of cards that starts with **Decide**. What both
-teach still holds, but the steps don't match. They need recording again.
+**Why lessons 4 and 6 were recorded again.** On December 26 Cleaners (#448) and Approvals (#440) were redesigned, and version 1 showed the older
+screens. Version 2 follows the new ones: Cleaners answers "who can work", a person's page has Paperwork, Schedule and Pay, and Approvals is a
+desk of cards.
 
 ## Where they are
 
@@ -24,9 +24,9 @@ teach still holds, but the steps don't match. They need recording again.
   server remembers it (`members.welcomeVideoAt`). Until December 26 only the browser did, for each company and video version, so it came back
   on another device, in a private window, for a second company and after every re-recording.
 - **Lessons 3 and 4:** in `convex/lib/tutorials/setup.ts`, published, as guides 3 and 4. Files: `public/tutorials/setup-clients/v1/`
-  and `public/tutorials/setup-cleaners/v1/`. Owners see them on Clients, Move to Selestial, Cleaners, Home, Help and the public guides.
+  and `public/tutorials/setup-cleaners/v2/`. Owners see them on Clients, Move to Selestial, Cleaners, Home, Help and the public guides.
 - **Lessons 5 and 6:** in `convex/lib/tutorials/setup.ts`, published, as guides 5 and 6. Files: `public/tutorials/setup-communication/v1/`
-  and `public/tutorials/setup-agents/v1/`. Owners see them on Email & texting, Connected apps, texting setup, Agent permissions, Home and Help.
+  and `public/tutorials/setup-agents/v2/`. Owners see them on Email & texting, Connected apps, texting setup, Agent permissions, Home and Help.
 - **Lessons 7 and 8:** in `convex/lib/tutorials/setup.ts`, published, as guides 7 and 8. Files: `public/tutorials/setup-booking-form/v1/` and
   `public/tutorials/setup-first-booking/v1/`. Owners see them on Booking Forms, Internal Booking, Home and Help.
 - Lessons 9 and 10 will wait for review in `convex/lib/tutorials/lessons.ts`, which shows them at `/staff/tutorials` only.
@@ -54,7 +54,7 @@ teach still holds, but the steps don't match. They need recording again.
 - **Lessons 3 and 4** carry on with the same company. The sidebar is folded, with the app's own button, so the import fits. The three
   files imported are in `videos/lessons/samples/`. Some address fields are filled between two pictures instead of typed on camera.
 - **Lesson 4, done off camera:** Maya Torres was added with **Add manually**, which sends nothing. The working agreement was waived with
-  a reason ("Signing on Maya's first day, in person."), two items were accepted, and Maya was made active. The film shows the agreement as
+  a reason ("Signing on Maya's first day, in person.") and two items were accepted. Version 2 makes Maya active on camera. The film shows the agreement as
   Waived and says it is not a signature. "Called the number. Maya answered." is part of the story: no call was made.
 - One line on Maya's checklist is hidden: a note that tax collection isn't set up on the recording copy. Owners don't see it on a
   deployment where it is set up.
@@ -90,8 +90,8 @@ teach still holds, but the steps don't match. They need recording again.
 | One dental office, two addresses | The client page, "Properties (2)" |
 | Priya arrived once, with one visit on Tue, Jan 5 at 9:00 AM and one past clean | The client page and its Services tab |
 | Imported visits are on hold until the Owner turns them on | Activation review, and the import step's own words |
-| With the phone item open, no work can be offered | The cleaner's Readiness, and the visit's "Who Dispatch would ask" |
-| Ready but no pay: not asked. With 45%: asked, at $87.75 | The same visit, before and after |
+| With the phone item open, nobody can work | "Nobody can work yet." on Cleaners, and "Still needed before work" in Paperwork |
+| Ready but no pay: left out of offers. With 45%: asked, at $87.75 | "No pay arrangement" on the cleaner's page, then the visit |
 | Ready but not for ZIP code 78745 | Marcus Bell's visit |
 | An Owner or Manager makes someone active; only the Owner waives the agreement or sets pay | The permission checks in the code, not tried as a Manager |
 | Someone hired in Recruiter arrives in Cleaners by themselves | The code that hands over a hire. Not shown on screen |
@@ -129,8 +129,11 @@ weeks takes 10% off. Priya Raman (1408 Elm Hollow Dr, 3 bedrooms, 2 bathrooms, $
 After lesson 6: Priya has asked by email what every two weeks would cost, and hasn't been answered. Marcus asked what to do before
 Wednesday, and Care's reply wasn't sent. Texting isn't set up. Care asks before acknowledging a request.
 
-Checked against main on December 26: a client's page and a visit still match lessons 3 and 4, with the same words, price and order. The
-Services, import and Cleaners screens have not changed since the recording.
+Version 2 of lessons 4 and 6 was recorded on main as of December 27 (1dceab4c), and the client page and visit in lesson 4 are from the same run.
+Lesson 6 starts from the data at the end of lesson 5, so its record of Maya is the one made on December 24.
+
+**A product point from recording lesson 6, not changed here.** On Approvals, choosing **Skip** puts "Never mind" outside the card, far to its right.
+The desk makes every button in that row full width (`approvals/desk.tsx`), and the two buttons of the reason form don't shrink.
 
 ## For you to decide
 

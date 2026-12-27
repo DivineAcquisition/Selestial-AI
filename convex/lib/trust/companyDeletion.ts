@@ -194,6 +194,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("partnerCommissions", "Commissions Selestial paid a partner on the company's plan payments: Selestial's accounting. Amounts and invoice ids only, no personal data."),
   keep("revenueEvents", "Selestial's own record of each plan payment, renewal, top-up, refund and cancellation, by kind and amount: accounting. No personal data, and the campaign labels kept with a first payment name a campaign, never a person."),
   keep("metaEvents", "Which conversion events Selestial sent to Meta, when, and Meta's answer. Holds no email, browser data or personal text: what was sent is rebuilt from acquisitionJourneys at the moment of sending."),
+  del("ghlTrackingJobs", "Selestial's own outbox copying this company's signup, trial, payment or cancellation into GoHighLevel. Holds the Owner's email, name and campaign visit; not needed once the company is gone."),
   keep("teamSetups", "Whether Selestial set up the company's team for the holiday offer, and when. Selestial's own record of a promise made with a purchase. The staff note is removed.", { personal: ["note"] }),
   keep("foundingPartnerGrants", "A Founding Partner grant: the complimentary Operate Selestial gave this company, and when it started and ended. Selestial's own billing record, and what stops the same grant being given twice. The invited person's name and address, the copies and the history words are removed.", { personal: ["email", "contactName", "cc", "replyTo", "senderName", "userId", "log", "delivery.cc", "delivery.problem", "endProblem", "revokeReason"] }),
   keep("earlyOffers", "The introductory $199 plan price: when it was reserved, claimed and ended. Selestial's own billing record, and what stops a returning company getting the introductory price again. No personal data.", { personal: ["switchProblem"] }),
@@ -629,6 +630,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("prospectorCampaigns", "Prospector campaigns: their names, audiences, asks, schedules and the Owner's approvals."),
   del("prospectorEnrollments", "Which businesses each campaign chose, left out or wrote to."),
   del("prospectorDrafts", "Previewed first emails for a campaign's businesses, and edits to them."),
+  del("prospectorTouches", "Calls and visits the team made to those businesses: how each ended, and the notes."),
   del("prospectorLinks", "The walkthrough and quote links in Prospector's emails, with how often each page was opened."),
   del("prospectorRequests", "Walkthrough and quote requests made from those links: who asked, for which site, and where each went."),
   keep("prospectorMessages", "That a prospecting email was sent or received, when, and how it ended: commercial-email sending records. The words, subject and sender are removed; the recipient is kept only as a hash.", {
