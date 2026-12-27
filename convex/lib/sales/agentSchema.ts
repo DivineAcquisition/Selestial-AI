@@ -31,8 +31,9 @@ export const OPEN_STAGES: readonly Stage[] = ["new", "qualifying", "quote_ready"
 export const agentStageValidator = literals(AGENT_STAGES);
 
 /** api: sent by an integration the Owner connected, through the Selestial API (convex/lib/developer/intake.ts). */
+/** meta_lead: a Meta Instant Form lead Meta delivered (convex/marketingLeadDelivery.ts). One imported from a file stays an import. */
 /** prospector: a business Prospector wrote to that answered with interest, handed over with its context. */
-export const SOURCES = ["form", "sms", "email", "manual", "import", "google_lead", "booking_page", "api", "prospector"] as const;
+export const SOURCES = ["form", "sms", "email", "manual", "import", "google_lead", "booking_page", "api", "prospector", "meta_lead"] as const;
 export type Source = (typeof SOURCES)[number];
 export const sourceKindValidator = literals(SOURCES);
 

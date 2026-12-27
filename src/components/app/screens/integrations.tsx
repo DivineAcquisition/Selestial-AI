@@ -202,6 +202,15 @@ function CardAction({ integration, live, requested, onOpen }: { integration: Int
     );
   }
 
+  // Meta is set up in Marketing, each part on its own. What is open there now, and what still waits for Meta, is said there.
+  if (integration.id === "meta-lead-ads")
+    return (
+      <Link href="/app/agents/marketing/results?view=connections" className={secondary}>
+        See what&apos;s ready in Marketing
+        <ArrowRight className="size-3.5" aria-hidden />
+      </Link>
+    );
+
   if (requested) {
     return (
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">

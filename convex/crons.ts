@@ -117,6 +117,10 @@ crons.interval("gohighlevel trial funnel tracking", { minutes: 5 }, internal.ghl
 // The sweep publishes posts at their scheduled time (each checked again first) and pauses a campaign Selestial runs
 // when its ad-spend authorization ends or its emergency stop or limits trip (docs/marketing/02-execution.md).
 crons.interval("marketing reads reported results", { hours: 6 }, internal.marketingReviews.readSweep, {});
+crons.interval("marketing reads connected Meta ad accounts", { hours: 6 }, internal.marketingAdCampaigns.sweep, {});
+crons.interval("marketing finishes Meta leads that were stopped", { minutes: 10 }, internal.marketingLeadDelivery.sweep, {});
+crons.interval("marketing looks for Meta leads that never arrived", { hours: 1 }, internal.marketingLeadDelivery.reconcileSweep, {});
+crons.interval("marketing conversion feedback the Owner turned on", { minutes: 15 }, internal.marketingConversions.sweep, {});
 crons.weekly("marketing weekly campaign reviews", { dayOfWeek: "monday", hourUTC: 14, minuteUTC: 23 }, internal.marketingReviews.weeklySweep, {});
 crons.interval("marketing publishes scheduled posts and enforces ad-spend limits", { minutes: 5 }, internal.marketingExecution.sweep, {});
 // Prospector: a research batch whose worker vanished, or that waited on a source or a limit, goes on; open charges a vanished worker left are released.

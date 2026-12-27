@@ -607,6 +607,13 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("marketingAdAuthorizations", "Ad-spend authorizations."),
   del("marketingActions", "Marketing's published posts and campaign changes, as recorded."),
   del("marketingPublishConnections", "The Meta publishing connection, with its sealed token."),
+  del("marketingMetaGrants", "The Meta connections for leads, conversion feedback and campaigns, with their sealed tokens."),
+  del("marketingLeadForms", "Which Meta forms were used and what their questions meant."),
+  del("marketingLeadDeliveries", "Each Meta lead's arrival, by its number."),
+  del("marketingExternalCampaigns", "Campaigns seen in the connected ad account."),
+  del("marketingAdStats", "What the ad account reported, by day."),
+  del("marketingConversionEvents", "Outcomes sent to the company's own Meta dataset."),
+  del("marketingMetaOperations", "What Selestial asked Meta to make or change."),
   // Care (convex/lib/clientCare/schema.ts).
   del("careRequests", "Care requests."),
   del("careMessages", "Clients' messages as Care read them."),

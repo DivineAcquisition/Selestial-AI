@@ -10,7 +10,7 @@ import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { Door, Doors, VioletPanel } from "@/components/app/one-answer";
-import { BarChart3, CalendarCheckIcon, MessagesSquare, ListChecks } from "@/components/icons";
+import { BarChart3, CalendarCheckIcon, MessagesSquare, ListChecks, Wallet } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { whenLabel } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
@@ -19,6 +19,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { ChangeLog, PauseAd } from "./execution";
 import { AdPreview, AdStage, type Room } from "./look";
+import { costToPaidHref } from "./meta-campaigns";
 import { ReportedResults } from "./reported";
 import { CampaignReviews } from "./reviews";
 import { dollars, Figure, ManualLaunchNote, plural, type CampaignDetail } from "./shared";
@@ -111,6 +112,7 @@ export function CampaignResults({ detail, campaignId, room, timezone, now, onLim
     );
   const says = review ? (SAYS[review.verdict] ?? "Read the review.") : f.readiness.judged ? `${plural(f.matched.booked, "job")} booked.` : "Too early to judge.";
   const why = review ? review.recommendation : (f.readiness.why ?? (f.costPerBookedCents !== null ? `${dollars(f.costPerBookedCents)} for each booked job.` : null));
+  const paid = costToPaidHref(campaignId, detail.campaign.channel, detail.campaign.state);
   const door = (id: Part) => ({ onPress: () => setPart(id), expanded: part === id, current: part === id });
   const canReview = detail.canEdit && detail.access.agent.ok && detail.campaign.state === "launched";
   return (
@@ -130,6 +132,7 @@ export function CampaignResults({ detail, campaignId, room, timezone, now, onLim
         </div>
       </div>
       <Doors label="Results in detail" className="@2xl/main:grid-cols-2 @5xl/main:grid-cols-4">
+        {paid ? <Door icon={Wallet} title="From cost to paid work" detail="Cost for each booking and customer, and who they are" href={paid} /> : null}
         <Door icon={BarChart3} title="The numbers" detail={`${dollars(f.matched.revenueCents)} from ${plural(f.matched.completed, "finished job")}`} {...door("numbers")} />
         <Door icon={CalendarCheckIcon} title="Weekly reviews" detail={detail.reviews.length ? plural(detail.reviews.length, "review") : "The first comes after a week"} flag={review?.state === "open" ? "New" : null} {...door("reviews")} />
         <Door icon={MessagesSquare} title="Asked of other agents" detail={detail.handoffs.length ? plural(detail.handoffs.length, "question") : "Nothing asked"} {...door("asked")} />

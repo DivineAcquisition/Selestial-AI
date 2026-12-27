@@ -1089,6 +1089,43 @@ export function oauthCallback(def: { handler: (ctx: ActionCtx, params: URLSearch
 }
 
 /**
+ * A provider's one-time check of a webhook address (Meta's `hub.challenge`): a GET answered with the provider's own challenge,
+ * as plain text, only when `answer` recognises it. Anything else is a plain 403 that says nothing about why.
+ */
+export function webhookChallenge(def: { answer: (params: URLSearchParams) => string | null }): PublicHttpAction {
+  return httpAction(async (ctx, request) => {
+    const moved = await forwardIfMoved(request);
+    if (moved) return moved;
+    const answer = def.answer(new URL(request.url).searchParams);
+    if (answer === null) await refusedWebhook(ctx, request);
+    return new Response(answer, { status: answer === null ? 403 : 200, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+  });
+}
+
+/**
+ * A provider's signed form about one of its own users (Meta's `signed_request`, sent when a person removes the app or asks for
+ * their data to be deleted). `read` proves the signature and says who; without that nothing runs. A GET, where `status` is
+ * given, answers in words about a request already handled.
+ */
+export function signedPersonRequest<T>(def: { read: (value: string | null) => Promise<T | null>; handler: (ctx: ActionCtx, person: T) => Promise<Record<string, string> | null>; status?: (params: URLSearchParams) => Promise<string> }): PublicHttpAction {
+  return httpAction(async (ctx, request) => {
+    const body = request.method === "POST" ? await request.text() : undefined;
+    const moved = await forwardIfMoved(request, body);
+    if (moved) return moved;
+    const quiet = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex" };
+    if (body === undefined) return def.status ? new Response(await def.status(new URL(request.url).searchParams), { status: 200, headers: { ...quiet, "Content-Type": "text/plain; charset=utf-8" } }) : new Response(null, { status: 405 });
+    const person = body.length <= 16 * 1024 ? await def.read(new URLSearchParams(body).get("signed_request")) : null;
+    if (!person) {
+      await refusedWebhook(ctx, request);
+      return new Response(null, { status: 401 });
+    }
+    const answer = await def.handler(ctx, person);
+    await acceptedWebhook(ctx, request);
+    return answer ? new Response(JSON.stringify(answer), { status: 200, headers: { ...quiet, "Content-Type": "application/json" } }) : new Response(null, { status: 200, headers: quiet });
+  });
+}
+
+/**
  * The address in a notice's List-Unsubscribe header (RFC 8058). A mail program's own Unsubscribe button
  * POSTs here with the signed token in the address, and only a POST changes anything. A GET (a person or a
  * link scanner opening the address) is sent to the app's page, which asks before doing anything. The
