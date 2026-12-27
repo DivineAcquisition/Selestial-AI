@@ -82,10 +82,10 @@ export function ActionsPanel() {
           ))}
         </ul>
         <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
-          <Info className="mt-0.5 size-3.5 shrink-0 text-brand-500" aria-hidden />
+          <Info className="mt-0.5 size-3.5 shrink-0 text-brand-500 dark:text-brand-300" aria-hidden />
           <span>
             Each one is off until you turn it on in{" "}
-            <Link href="/app/settings/agents" className="font-medium text-brand-500 underline-offset-2 hover:underline">
+            <Link href="/app/settings/agents" className="font-medium text-brand-500 dark:text-brand-300 underline-offset-2 hover:underline">
               Agent permissions
             </Link>
             . Messages go from Selestial&rsquo;s texting or email, never from Jobber. Invoices and payments are never changed.
@@ -151,7 +151,7 @@ export function ActionsPanel() {
                         <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void act(a.approvalId!, "skipped")}>
                           Skip
                         </Button>
-                        <Link href="/app/approvals" className="inline-flex h-8 items-center gap-1 px-2 text-xs font-medium text-brand-500 hover:underline">
+                        <Link href="/app/approvals" className="inline-flex h-8 items-center gap-1 px-2 text-xs font-medium text-brand-500 dark:text-brand-300 hover:underline">
                           In approvals <ArrowRight className="size-3" aria-hidden />
                         </Link>
                       </div>

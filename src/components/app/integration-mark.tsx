@@ -74,13 +74,13 @@ const FIT: Record<Fit, string> = { mark: "size-[58%] object-contain", wide: "siz
 export function IntegrationMark({ id, size = "md", className }: { id: string; size?: keyof typeof BOX; className?: string }) {
   const found = MARKS[id];
   return (
-    <span className={cn("flex shrink-0 items-center justify-center overflow-hidden border border-black/10 bg-white shadow-sm", BOX[size], className)} aria-hidden data-integration-mark={id}>
+    <span className={cn("flex shrink-0 items-center justify-center overflow-hidden border border-black/10 bg-white shadow-sm", BOX[size], className)} aria-hidden data-fixed-colors data-integration-mark={id}>
       {found?.kind === "file" ? (
         // The files are small and fixed, so there is nothing for the image optimizer to do, and loading them
         // at once means a logo is never blank when its card scrolls into view.
         <Image src={`/integrations/${found.file}`} alt="" width={64} height={64} unoptimized loading="eager" className={FIT[found.fit]} />
       ) : (
-        <ChatIcon className={cn("text-brand-500", GLYPH[size])} />
+        <ChatIcon className={cn("text-brand-500 dark:text-brand-300", GLYPH[size])} />
       )}
     </span>
   );

@@ -40,7 +40,7 @@ function WorkList({ work }: { work: Readiness["work"] }) {
   const { role } = useCompany();
   const first = (row: Readiness["work"][number]) => (row.status === "setup_required" ? 0 : 1);
   return (
-    <li className="border-t border-[#efecf8] pt-3">
+    <li className="border-t border-[#efecf8] dark:border-border pt-3">
       <p className="text-sm font-medium text-strong">What it does</p>
       <ul className="mt-2 grid gap-2">
         {[...work].sort((a, b) => first(a) - first(b)).map((row) => (

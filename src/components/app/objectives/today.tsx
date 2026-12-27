@@ -66,7 +66,7 @@ export function TodayObjectives({ agent }: { agent?: "recruiter" } = {}) {
           </Button>
         </form>
         {starters.firstRequest && text !== starters.firstRequest ? (
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-[#eee8ff] px-3 py-2 text-sm text-[#211a35]">
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-brand-soft px-3 py-2 text-sm text-strong">
             <span className="min-w-0 flex-1">
               <span className="font-medium">From your setup:</span> &ldquo;{starters.firstRequest}&rdquo;
             </span>

@@ -55,6 +55,26 @@ Tables, forms, menus, messages, calendar cells, workflow nodes and dialogs are o
 `text-brand-600` and `text-brand-700` are readable violet text in both themes inside the shell. In dark they are light,
 so they are never a fill under white text: use `bg-brand-500` or a literal violet.
 
+## The dark theme
+
+No surface of ours is white in it. `src/components/theme/dark-surfaces.test.ts` fails on a light colour written into a
+class list (`bg-white`, `bg-[#f8f9fc]`) with no `dark:` partner: the theme's text is pale and disappears on it. Reach for a
+token that follows the theme first; each is the same colour as the literal in the light theme.
+
+| Instead of | Use |
+|---|---|
+| `bg-white` | `bg-card` |
+| `bg-[#f8f9fc]` | `bg-surface-canvas` |
+| `bg-[#eee8ff]`, `bg-[#f6f3ff]` | `bg-brand-soft`, `bg-brand-subtle` |
+| `text-[#211a35]` | `text-strong` |
+| `text-[#5126c7]`, `text-brand-500` on a card | the same, with `dark:text-brand-300` |
+
+What stays light on purpose: buttons and marks on a violet panel, initials, a logo's tile, and pictures of what a customer
+sees (an ad, a booking page, an email). They carry their own dark ink.
+
+To measure it, `VISUAL_THEME=dark VISUAL_CONTRAST=1 VISUAL_SIZES=1440 node tests/visual/app.mjs <dir> [screen ...]` writes
+`contrast.json`: every piece of text under AA against the pixels really behind it, and every light surface.
+
 ## Rules
 
 - One lit main action per task area. Neutral actions stay quiet; destructive actions keep their own red.

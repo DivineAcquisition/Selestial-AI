@@ -94,6 +94,8 @@ const SCREENS = [
   ["controls-dialog", "/app/settings", "controls", "dialog=1"],
   ["home-office", "/app", "home", "role=office"],
   ["site-buttons", "/", "site-buttons"],
+  // A signed-in person with no company yet: the sign-in frame, in the theme they chose.
+  ["company-form", "/app", "company-form"],
   ["run", "/app/agents/runs/run_1", "run"],
   ["sales-home", "/app/agents/sales", "sales-home"],
   ["sales-booking", "/app/agents/sales/internal-booking", "sales-booking"],
@@ -309,6 +311,8 @@ const SIZES = process.env.VISUAL_SIZES === "all" ? [
   // The two sizes a design review compares, for a quick look between changes.
   ["1440", { width: 1440, height: 900 }],
   ["390", { width: 390, height: 844 }],
+] : process.env.VISUAL_SIZES === "1440" ? [
+  ["1440", { width: 1440, height: 900 }],
 ] : [
   ["1440", { width: 1440, height: 900 }],
   ["1366", { width: 1366, height: 768 }],
@@ -316,7 +320,7 @@ const SIZES = process.env.VISUAL_SIZES === "all" ? [
   ["390", { width: 390, height: 844 }],
   ["320", { width: 320, height: 640 }],
 ];
-const THEMES = ["light", "dark"];
+const THEMES = process.env.VISUAL_THEME ? [process.env.VISUAL_THEME] : ["light", "dark"];
 const PERFORMANCE_SIZES = [
   ["1440", { width: 1440, height: 900 }],
   ["1280", { width: 1280, height: 800 }],
@@ -456,6 +460,9 @@ const PROSPECTOR_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/p
 const PERFORMANCE_SWEEP = process.env.PERFORMANCE_SIZES === "all";
 const failures = [];
 const metrics = {};
+// VISUAL_CONTRAST=1: also measures every piece of text against what is behind it (./contrast-audit.mjs).
+const contrast = process.env.VISUAL_CONTRAST === "1" ? {} : null;
+const { audit } = await import("./contrast-audit.mjs");
 // Each picture has a browser context of its own, so a few can be taken at once (VISUAL_WORKERS, three by default).
 const captures = SCREENS.flatMap(([name, address, screen, extra]) =>
   THEMES.flatMap((theme) =>
@@ -560,6 +567,7 @@ async function capture({ name, address, screen, extra, theme, size, viewport }) 
     }, MEASURE);
   }
   const file = `${name}-${theme}-${size}.png`;
+  if (contrast) contrast[`${name}-${theme}-${size}`] = await audit(page);
   await page.screenshot({ path: path.join(shots, file), fullPage: size !== "1366" && !act });
   if (size === "1366" && !act) await page.screenshot({ path: path.join(shots, `${name}-${theme}-${size}-full.png`), fullPage: true });
   if (errors.length) failures.push(`${name} (${theme}, ${size}):\n  ${errors.join("\n  ")}`);
@@ -662,6 +670,7 @@ if (!only.length || only.includes("live")) {
 }
 
 writeFileSync(path.join(shots, "metrics.json"), JSON.stringify(metrics, null, 2));
+if (contrast) writeFileSync(path.join(shots, "contrast.json"), JSON.stringify(contrast, null, 1));
 await close();
 if (failures.length) {
   console.error(`\n${failures.length} screen(s) failed:\n${failures.join("\n")}`);

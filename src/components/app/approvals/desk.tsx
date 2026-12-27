@@ -44,14 +44,14 @@ function Initials({ name, className }: { name: string; className?: string }) {
   );
 }
 
-const paper = "rounded-[1.6rem] p-5 shadow-[0_34px_50px_-34px_rgb(43_24_102/.75),0_0_0_1px_rgb(43_24_102/.06)] motion-safe:transition-transform motion-safe:duration-300 lg:group-hover/desk:rotate-0";
+const paper = "rounded-[1.6rem] p-5 shadow-[0_34px_50px_-34px_rgb(43_24_102/.75),0_0_0_1px_rgb(43_24_102/.06)] dark:shadow-[0_24px_40px_-30px_rgb(0_0_0/.9),inset_0_0_0_1px_rgb(255_255_255/.08)] motion-safe:transition-transform motion-safe:duration-300 lg:group-hover/desk:rotate-0";
 /** Which way a sheet lies. It straightens when someone reaches for it. */
 const TILT = ["lg:-rotate-[1.1deg]", "lg:rotate-[1deg]", "lg:-rotate-[.7deg]"];
-const NOTE = "bg-white text-[#1d1533]";
-const GOLD = "bg-[linear-gradient(160deg,#ffefc2,#ffd27f)] text-[#2b1900]";
-const MINT = "bg-[linear-gradient(160deg,#c9f8df,#8fe3c6)] text-[#063527]";
-const SKY = "bg-[linear-gradient(160deg,#dcebff,#a9cdfb)] text-[#0f2f63]";
-const plate = "rounded-2xl bg-white/80 px-3.5 py-3";
+const NOTE = "bg-white text-[#1d1533] dark:bg-[#1d1b2a] dark:text-strong";
+const GOLD = "bg-[linear-gradient(160deg,#ffefc2,#ffd27f)] text-[#2b1900] dark:bg-[linear-gradient(160deg,#4b3916,#32260f)] dark:text-[#ffeec7]";
+const MINT = "bg-[linear-gradient(160deg,#c9f8df,#8fe3c6)] text-[#063527] dark:bg-[linear-gradient(160deg,#17493b,#103229)] dark:text-[#d3f8e5]";
+const SKY = "bg-[linear-gradient(160deg,#dcebff,#a9cdfb)] text-[#0f2f63] dark:bg-[linear-gradient(160deg,#213d6b,#162a4c)] dark:text-[#dfebff]";
+const plate = "rounded-2xl bg-white/80 px-3.5 py-3 dark:bg-white/10";
 
 function Sheet({ item, timezone }: { item: DeskItem; timezone: string }): ReactNode {
   switch (item.kind) {
@@ -60,22 +60,22 @@ function Sheet({ item, timezone }: { item: DeskItem; timezone: string }): ReactN
         <>
           <div className="flex items-center gap-3">
             <Initials name={item.to} />
-            <p className="min-w-0 text-[15px] leading-tight text-[#554d6d]">
-              <strong className="block truncate text-lg font-semibold text-[#1d1533]">{item.to}</strong>
+            <p className="min-w-0 text-[15px] leading-tight text-[#554d6d] dark:text-muted-foreground">
+              <strong className="block truncate text-lg font-semibold text-[#1d1533] dark:text-strong">{item.to}</strong>
               {item.channel === "email" ? "Email" : "Text message"}
             </p>
           </div>
           {item.asked ? (
-            <p className="mt-4 w-fit max-w-[92%] rounded-[1.3rem] rounded-bl-md bg-[#f0ecfa] px-4 py-3 text-base leading-snug wrap-break-word">
+            <p className="mt-4 w-fit max-w-[92%] rounded-[1.3rem] rounded-bl-md bg-[#f0ecfa] dark:bg-white/10 px-4 py-3 text-base leading-snug wrap-break-word">
               <span className="sr-only">{item.to} wrote: </span>
               {item.asked}
             </p>
           ) : null}
           {item.channel === "email" ? (
-            <div className="mt-4 rounded-2xl bg-[#f6f2ff] p-4 ring-2 ring-[#d9ccff]">
+            <div className="mt-4 rounded-2xl bg-[#f6f2ff] p-4 ring-2 ring-[#d9ccff] dark:bg-[#15131f] dark:ring-[#443a6b]">
               {item.subject ? (
                 <p className="flex items-start gap-2 text-base leading-snug font-semibold">
-                  <Mail className="mt-0.5 size-4.5 shrink-0 text-[#5126c7]" aria-hidden />
+                  <Mail className="mt-0.5 size-4.5 shrink-0 text-[#5126c7] dark:text-brand-300" aria-hidden />
                   {item.subject}
                 </p>
               ) : null}
@@ -84,7 +84,7 @@ function Sheet({ item, timezone }: { item: DeskItem; timezone: string }): ReactN
               </p>
             </div>
           ) : (
-            <p className="mt-2.5 ms-auto w-fit max-w-[94%] rounded-[1.3rem] rounded-br-md bg-[#5a2bdc] px-4 py-3 text-[17px] leading-snug whitespace-pre-line text-white shadow-[0_0_0_4px_#e3d8ff] wrap-break-word">{item.body}</p>
+            <p className="mt-2.5 ms-auto w-fit max-w-[94%] rounded-[1.3rem] rounded-br-md bg-[#5a2bdc] px-4 py-3 text-[17px] leading-snug whitespace-pre-line text-white shadow-[0_0_0_4px_#e3d8ff] dark:shadow-[0_0_0_4px_#33265f] wrap-break-word">{item.body}</p>
           )}
         </>
       );
@@ -95,7 +95,7 @@ function Sheet({ item, timezone }: { item: DeskItem; timezone: string }): ReactN
             {item.who}
             <span className="block font-normal">{item.what}</span>
           </p>
-          {item.wasCents !== null && item.wasCents !== item.totalCents ? <p className="mt-4 font-heading text-4xl leading-none font-semibold tracking-[-0.05em] text-[#7a5a1c] line-through">{money(item.wasCents)}</p> : null}
+          {item.wasCents !== null && item.wasCents !== item.totalCents ? <p className="mt-4 font-heading text-4xl leading-none font-semibold tracking-[-0.05em] text-[#7a5a1c] line-through dark:text-[#d8b871]">{money(item.wasCents)}</p> : null}
           <p className={cn("font-heading text-[clamp(3.25rem,17cqw,5.5rem)] leading-none font-bold tracking-[-0.06em]", item.wasCents === null ? "mt-6" : "mt-1")}>{money(item.totalCents)}</p>
           {item.per ? <p className="mt-2 text-base font-medium">{item.per === "visit" ? "per visit" : item.per}</p> : null}
         </>
@@ -230,7 +230,7 @@ export function DeskCard({
                 {decision.context.map((fact) => {
                   const ref = fact.ref;
                   return (
-                    <div key={`${fact.label}:${fact.value}`} className="rounded-2xl bg-white/65 px-3.5 py-2.5 text-[15px] leading-snug">
+                    <div key={`${fact.label}:${fact.value}`} className="rounded-2xl bg-white/65 dark:bg-white/10 px-3.5 py-2.5 text-[15px] leading-snug">
                       <dt>{fact.label}</dt>
                       <dd className="font-semibold wrap-break-word">
                         {ref ? (

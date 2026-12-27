@@ -15,7 +15,7 @@ function Portrait({ row, className }: { row: SetupAgent; className?: string }) {
     <span className={cn("relative inline-flex rounded-full bg-card", className)} style={{ boxShadow: `0 0 0 3px ${THREAD[row.agent]}` }}>
       <AgentAvatar agent={row.agent} size="md" />
       {row.state === "done" ? (
-        <span className="absolute -right-1.5 -bottom-1.5 grid size-5 place-items-center rounded-full bg-success text-white ring-2 ring-card" aria-hidden>
+        <span className="absolute -right-1.5 -bottom-1.5 grid size-5 place-items-center rounded-full bg-success text-white dark:text-background ring-2 ring-card" aria-hidden>
           <Check className="size-3" />
         </span>
       ) : null}

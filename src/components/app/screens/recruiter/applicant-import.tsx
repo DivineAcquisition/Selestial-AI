@@ -156,7 +156,7 @@ function GroupReview({ batch, rows, onOpenApplicant }: { batch: Batch; rows: App
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Users className="size-4 text-[#6838ef]" aria-hidden />
+        <Users className="size-4 text-[#6838ef] dark:text-brand-300" aria-hidden />
         <h3 className="font-heading text-base tracking-tight text-strong">
           {batch.groups.length} {batch.groups.length === 1 ? "person" : "people"} found
         </h3>

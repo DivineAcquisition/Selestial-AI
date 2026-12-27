@@ -20,7 +20,7 @@ import { api } from "../../../../convex/_generated/api";
 import { Preparing, RecruiterChecklist } from "./onboarding";
 import { copyText } from "@/lib/app/clipboard";
 
-const card = "rounded-2xl border border-[#e7e3f5] bg-white p-5 sm:p-6 shadow-[0_24px_60px_-48px_rgba(81,38,199,0.5)]";
+const card = "rounded-2xl border border-[#e7e3f5] bg-card p-5 dark:border-border sm:p-6 shadow-[0_24px_60px_-48px_rgba(81,38,199,0.5)]";
 
 /** The hiring post the Owner can paste anywhere: plain words and the link, nothing invented. */
 export function hiringPost(company: string, url: string): string {
@@ -38,7 +38,7 @@ export function RecruiterHomeCard({ applicants }: { applicants?: number }) {
     if (!state.owner) return state.exists ? <div className={card}><p className="text-sm text-muted-foreground">Your company Owner is setting up Recruiter.</p></div> : null;
     if (!state.exists && !state.verified) return null;
     return (
-      <section aria-labelledby="recruiter-finish" className={`${card} grid gap-3 bg-[#f8f9fc]`}>
+      <section aria-labelledby="recruiter-finish" className={`${card} grid gap-3 bg-surface-canvas`}>
         <div className="grid gap-1">
           <h2 id="recruiter-finish" className="font-heading text-lg tracking-tight text-strong">
             Finish setting up Recruiter

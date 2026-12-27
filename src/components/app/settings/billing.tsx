@@ -438,7 +438,7 @@ function TopUps({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billin
             <p className="mt-1 text-xs text-muted-foreground">A top-up adds credits only: it never unlocks an agent or a feature. The exact price is shown before you pay. Nothing is bought automatically.</p>
             <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {data.topUps.packs.map((pack) => (
-                <li key={pack.credits} className="flex flex-col rounded-xl border border-border bg-white p-4">
+                <li key={pack.credits} className="flex flex-col rounded-xl border border-border bg-card p-4">
                   <div className="flex items-start justify-between gap-2">
                     <p className="font-heading text-3xl tracking-tight text-strong">{money(pack.priceCents)}</p>
                     <span className="rounded-full bg-brand-500/10 px-2 py-0.5 text-xs font-medium text-brand-600 ring-1 ring-brand-500/25">+{pack.bonusPercent}% bonus</span>
@@ -991,7 +991,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true, inline =
             )
           ) : null}
           {intent.terms ? (
-            <details className="mt-1 rounded-lg border border-border bg-[#f8f9fc] px-3 py-2 text-sm">
+            <details className="mt-1 rounded-lg border border-border bg-surface-canvas px-3 py-2 text-sm">
               <summary className="cursor-pointer font-medium text-strong focus-visible:outline-2 focus-visible:outline-[#6838ef]">What you&apos;re agreeing to</summary>
               <ul className="mt-2 grid gap-1 text-muted-foreground">
                 <li>{intent.terms.planName}, billed monthly.{intent.offer ? ` When the offer ends it's ${money(intent.terms.regularMonthlyCents)} a month.` : ""} It renews automatically each month until you cancel.</li>
