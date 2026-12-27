@@ -1,11 +1,14 @@
 "use client";
 
-import { Plus, Trash2 } from "@/components/icons";
+import { useState } from "react";
+
+import { ChevronDown, Plus, Trash2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox, ChoiceChips, Select } from "@/components/ui/selection";
 
-import { recurrenceOf, withService, type Recurrence, type ScopeRow } from "../../../../convex/lib/commercial/scope";
+import { recurrenceOf, recurrenceWords, withService, type Recurrence, type ScopeRow } from "../../../../convex/lib/commercial/scope";
 import { Chip, fieldClass, WEEKDAYS } from "./kit";
+import { taskColor } from "./scope-calendar";
 
 const KINDS = [
   { value: "every_visit", label: "Every visit" },
@@ -31,24 +34,46 @@ function start(kind: Kind, days: number[]): Recurrence | undefined {
 }
 
 /**
- * A site's scope of work. Each row says what, where and exactly when, and becomes the crew's checklist on those visits.
+ * A site's scope of work. Each row says what, where and exactly when, and becomes the crew's checklist on those visits. A row
+ * is one line until it is pressed (docs/commercial/04-pages.md).
  * `days` are the weekdays the crew comes, so a new row starts on a day that exists.
  */
 export function ScopeBuilder({ rows, days, included, onChange }: { rows: ScopeRow[]; days: number[]; included: { label: string; section?: string; requiresPhoto?: boolean }[]; onChange: (rows: ScopeRow[]) => void }) {
   const change = (next: ScopeRow[]) => onChange(withService(rows, next, included, newId));
   const set = (index: number, patch: Partial<ScopeRow>) => change(rows.map((row, i) => (i === index ? { ...row, id: row.id ?? newId(), ...patch } : row)));
+  // A row that says what and when is one line until it is pressed; one still missing either is open, so nothing is overlooked.
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
   const missing = included.filter((item) => !rows.some((row) => row.task.trim().toLowerCase() === item.label.trim().toLowerCase()));
   return (
     <fieldset className="grid gap-3">
-      <legend className="text-sm font-medium text-strong">Scope of work</legend>
-      <p className="text-xs text-muted-foreground">This is everything you do at this site. The client sees the tasks and days, and each visit&apos;s checklist gets the tasks due that day.</p>
+      <legend className="font-heading text-lg font-semibold tracking-[-0.03em] text-strong">What gets done, and when</legend>
+      <p className="text-sm text-muted-foreground">This is everything you do at this site. The client sees the tasks and days, and each visit&apos;s checklist gets the tasks due that day.</p>
       {rows.map((row, i) => {
         const when = recurrenceOf(row);
         const kind: Kind | "" = row.extra ? "extra" : (row.recurrence?.kind ?? when?.kind ?? "");
         const r = row.recurrence;
         const name = row.task.trim() || `Task ${i + 1}`;
+        const key = row.id ?? String(i);
+        const open = opened[key] ?? (!row.task.trim() || !kind);
+        const words = row.extra ? "Extra, quoted separately" : r?.kind === "dates" && r.dates.length === 0 ? "No dates yet" : r?.kind === "weekdays" && r.days.length === 0 ? "No days yet" : when ? recurrenceWords(when) : "Which day?";
         return (
-          <div key={row.id ?? i} role="group" aria-label={name} className="grid gap-2 rounded-xl border border-border p-3">
+          <div key={key} role="group" aria-label={name} className="rounded-[1.1rem] border border-border bg-card">
+            <button type="button" aria-expanded={open} aria-label={`${name}, ${words}`} onClick={() => setOpened({ ...opened, [key]: !open })} className="flex min-h-13 w-full items-center gap-3 rounded-[1.1rem] px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-brand-500">
+              <span aria-hidden className="size-5 shrink-0 rounded-md" style={{ background: row.extra ? "transparent" : taskColor(i), boxShadow: row.extra ? "inset 0 0 0 2px #8f89a3" : undefined }} />
+              <span className="min-w-0 flex-1 text-sm">
+                <span className="block truncate font-semibold text-strong">
+                  {name}
+                  {row.zone ? <span className="font-normal text-muted-foreground"> · {row.zone}</span> : null}
+                </span>
+                <span className={kind ? "block text-muted-foreground" : "block text-warning-foreground"}>
+                  {words}
+                  {row.minutes ? ` · ${row.minutes} min` : ""}
+                  {row.requiresPhoto ? " · photo" : ""}
+                </span>
+              </span>
+              <ChevronDown aria-hidden className={`size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
+            </button>
+            {open ? <div className="grid gap-2 border-t border-border p-3">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
               <input className={fieldClass()} aria-label="Task" placeholder="Task" value={row.task} onChange={(e) => set(i, { task: e.target.value })} />
               <input className={fieldClass("order-3 col-span-2 sm:order-none sm:col-span-1")} aria-label={`Area for ${name}`} placeholder="Area, such as Restrooms" value={row.zone ?? ""} onChange={(e) => set(i, { zone: e.target.value || undefined })} />
@@ -92,6 +117,7 @@ export function ScopeBuilder({ rows, days, included, onChange }: { rows: ScopeRo
                 </label>
               </div>
             ) : null}
+            </div> : null}
           </div>
         );
       })}

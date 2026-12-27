@@ -27,11 +27,11 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { admitFile, fileView } from "./lib/files/intake";
 import { isManager } from "./lib/roles";
-import { cadenceLabel, dayNumber, type Cadence } from "./lib/sales/cadence";
+import { cadenceLabel, dayNumber, dayString, type Cadence } from "./lib/sales/cadence";
 import { optionalText, tags, text } from "./lib/text";
 import { freshUpload } from "./lib/uploads";
 import { siteUsage } from "./lib/commercial/sites";
-import { versionsOf } from "./lib/sales/plans";
+import { todayIn, versionsOf } from "./lib/sales/plans";
 
 const { companyQuery, managerMutation } = entitledBuilders({ feature: "commercial_facilities" });
 
@@ -92,6 +92,16 @@ export const board = companyQuery({
     if (!verdict.ok) return { allowed: false as const, why: verdict.words };
     const found = await facilityProperties(ctx, ctx.company);
     const shown = found.ids.slice(0, 150);
+    // Seven days from today on the company's clock. A shift goes under its own building's date, so an evening shift in
+    // another time zone is on the evening the crew works it.
+    const first = todayIn(ctx.company.timezone, args.asOf);
+    const days = Array.from({ length: 7 }, (_, index) => dayString(dayNumber(first)! + index));
+    const names = new Map<string, string>();
+    const nameOfCleaner = async (id: Id<"cleaners">) => {
+      const known = names.get(id) ?? (await ctx.db.get(id))?.name ?? "A cleaner";
+      names.set(id, known);
+      return known;
+    };
     const rows = [];
     for (const id of shown) {
       const property = await ctx.db.get(id);
@@ -105,8 +115,18 @@ export const board = companyQuery({
       let short = 0;
       let firstShort: number | null = null;
       let alerted = false;
+      const week = [];
       for (const job of shifts) {
-        const cover = shiftCover(job, await jobAssignments(ctx, job));
+        const assignments = await jobAssignments(ctx, job);
+        const cover = shiftCover(job, assignments);
+        const people = [];
+        for (const row of assignments) {
+          const stage = placeStage(row);
+          if (stage) people.push({ cleanerId: row.cleanerId, name: await nameOfCleaner(row.cleanerId), stage });
+        }
+        const date = todayIn(timezone, job.startsAt);
+        // A shift that began last night and is still running is shown today.
+        week.push({ jobId: job._id, date: date < first ? first : date, startsAt: job.startsAt, endsAt: job.endsAt, required: cover.required, open: cover.open, offersOut: cover.offersOut, people });
         if (cover.open === 0) covered += 1;
         else {
           if (cover.offersOut >= cover.open) waiting += 1;
@@ -135,10 +155,11 @@ export const board = companyQuery({
         regulars: team?.regular.length ?? 0,
         hasTeam: Boolean(facility?.teams.length),
         supervisor: supervisor?.status === "active" ? supervisor.name : null,
+        week,
       });
     }
     rows.sort((a, b) => (a.firstShort ?? Infinity) - (b.firstShort ?? Infinity) || (a.next?.startsAt ?? Infinity) - (b.next?.startsAt ?? Infinity) || a.name.localeCompare(b.name));
-    return { allowed: true as const, rows, more: found.ids.length - shown.length, companyTimezone: ctx.company.timezone };
+    return { allowed: true as const, rows, more: found.ids.length - shown.length, companyTimezone: ctx.company.timezone, days, canManage: isManager(ctx.role) };
   },
 });
 
@@ -160,11 +181,14 @@ export const view = companyQuery({
     };
 
     const plans = [];
+    let contract: { setupId: Id<"serviceSetups">; siteKey: string; title: string; status: "pending" | "active" } | null = null;
     for (const plan of await ctx.db
       .query("recurringPlans")
       .withIndex("by_company_property", (q) => q.eq("companyId", ctx.companyId).eq("propertyId", property._id))
       .take(20)) {
       if (plan.status !== "active" && plan.status !== "paused") continue;
+      const agreed: Doc<"serviceContracts"> | null = !contract && plan.contractId && plan.contractSiteKey ? await ctx.db.get(plan.contractId) : null;
+      if (agreed) contract = { setupId: agreed.setupId, siteKey: plan.contractSiteKey!, title: agreed.title, status: agreed.status };
       const version = (await versionsOf(ctx, plan._id)).at(-1);
       plans.push({ id: plan._id, status: plan.status, label: version ? `${cadenceLabel(version.cadence as Cadence)}, ${minuteWords(version.arrivalMinute)}` : "Recurring service" });
     }
@@ -256,6 +280,8 @@ export const view = companyQuery({
       closures: facility?.closures ?? [],
       files: await Promise.all((facility?.files ?? []).map(async (row) => ({ storageId: row.storageId, name: row.name, at: row.at, ...(await fileView(ctx, row.storageId)) }))),
       plans,
+      /** The service contract this building's recurring plan came from, for its scope of work. */
+      contract,
       teams,
       shifts,
       options: manage

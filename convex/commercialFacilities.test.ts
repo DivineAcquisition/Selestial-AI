@@ -223,6 +223,16 @@ describe("a building's crew and shifts", () => {
     const board = await as.query(api.commercialFacilities.board, { companyId, asOf: NOW });
     if (!board.allowed) throw new Error("expected the board");
     expect(board.rows.map((row) => [row.name, row.shifts, row.covered, row.short, row.alerted])).toEqual([["Northwind HQ", 1, 0, 1, true], ["Harbor Clinic", 1, 1, 0, false]]);
+    // The week by building: who is on each shift and the places still open, on the building's own evening.
+    expect(board.days).toHaveLength(7);
+    const [north, harbor] = board.rows;
+    expect(north!.week).toMatchObject([{ jobId: ids[0], date: "2027-03-02", required: 2, open: 1, offersOut: 0, people: [{ name: "Lena", stage: "accepted" }] }]);
+    expect(harbor!.week).toMatchObject([{ open: 0, people: [{ name: "Rosa", stage: "accepted" }] }]);
+    expect(board.days).toContain("2027-03-02");
+    const office = await addMember(t, as, companyId, "office-week", "office");
+    const seen = await office.query(api.commercialFacilities.board, { companyId, asOf: NOW });
+    expect(seen).toMatchObject({ allowed: true, canManage: false });
+    expect(JSON.stringify(seen)).not.toMatch(/pay|cents/i);
     if (process.env.FACILITY_SCREENS_OUT) {
       const answers = {
         propertyId: s.place.propertyId,

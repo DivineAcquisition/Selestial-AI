@@ -10,4 +10,4 @@ For a page with a lot in it. `src/components/app/one-answer.tsx`.
   there needs a person. A door is a link when the part has an address.
 
 Rules: say the least that decides whether to open something; put the rest one press away; never drop a fact, a control or a
-permission to make a page look simpler. Used by Cleaners (`docs/cleaners/03-pages.md`).
+permission to make a page look simpler. Used by Cleaners (`docs/cleaners/03-pages.md`) and buildings (`docs/commercial/04-pages.md`).
