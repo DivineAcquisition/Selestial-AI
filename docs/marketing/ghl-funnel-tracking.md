@@ -85,6 +85,8 @@ does not read them.
 
 The presenter demo and the sandbox never queue or send these rows.
 
+Company deletion removes `ghlTrackingJobs` rows for that company. A company data export includes those rows, without GoHighLevel ids or delivery errors.
+
 ## Workflows in the location
 
 All listed workflows were Draft. After this is deployed and the credentials are set:

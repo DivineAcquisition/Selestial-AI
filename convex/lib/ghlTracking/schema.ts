@@ -42,7 +42,8 @@ export const ghlTrackingTables = {
   })
     .index("by_event_key", ["eventKey"])
     .index("by_status_next", ["status", "nextAttemptAt"])
-    .index("by_email", ["email", "createdAt"]),
+    .index("by_email", ["email", "createdAt"])
+    .index("by_company", ["companyId"]),
 
   ghlTrackingLinks: defineTable({
     email: v.string(),
