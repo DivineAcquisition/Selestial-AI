@@ -250,7 +250,7 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
 }
 
 /** What the agent does today, in a few lines, and what always comes to a person: one press under the headline. */
-export function HowItWorks({ does, comesToYou, status }: { does: readonly string[]; comesToYou: readonly string[]; status?: React.ReactNode }) {
+export function HowItWorks({ does, comesToYou, status, more }: { does: readonly string[]; comesToYou: readonly string[]; status?: React.ReactNode; /** Said last in the opened part, such as where it is changed. */ more?: React.ReactNode }) {
   const list = (title: string, lines: readonly string[], mark: string) => (
     <div className="min-w-0">
       <h2 className="text-sm font-semibold text-strong">{title}</h2>
@@ -274,6 +274,7 @@ export function HowItWorks({ does, comesToYou, status }: { does: readonly string
         <div className="mt-2 grid gap-4 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2 sm:p-5">
           {list("What it does for you", does, "bg-brand-500")}
           {list("What always comes to you", comesToYou, "border border-strong")}
+          {more ? <div className="text-sm sm:col-span-2">{more}</div> : null}
         </div>
       </details>
       {status}

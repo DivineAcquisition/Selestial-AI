@@ -218,6 +218,8 @@ if (screen.startsWith("prospector-")) {
   if (screen === "prospector-call") answers["prospectorTouches:prepare"] = prepared.call;
   if (screen === "prospector-call-quiet") answers["prospectorTouches:prepare"] = prepared.callQuiet;
   if (screen === "prospector-door") answers["prospectorTouches:prepare"] = prepared.visit;
+  // Before the Owner has confirmed: the same answers, saved as a draft.
+  if (screen === "prospector-setup") answers["prospector:onboarding"] = { ...(first["prospector:onboarding"] as object), status: "draft" };
   if (screen === "prospector-visits-later") Object.assign(answers, later);
   if (screen === "prospector-nobody") Object.assign(answers, { "prospectorTouches:calls": { ...(first["prospectorTouches:calls"] as object), today: [], more: [], later: [], past: [], never: [], noNumber: 3 } });
   if (screen === "prospector-replies" || screen === "prospector-conversations") {
@@ -549,6 +551,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "prospector-accounts": () => <ProspectorAccountsScreen />,
   "prospector-conversations": () => <ProspectorConversationsScreen />,
   "prospector-playbook": () => <ProspectorStrategyScreen />,
+  "prospector-setup": () => <ProspectorStrategyScreen />,
   "prospector-hours": () => <WalkthroughHoursScreen />,
   "prospector-which": () => <CampaignScreen id={prospectorCampaign as never} />,
   "prospector-review": () => <CampaignScreen id={prospectorCampaign as never} />,
