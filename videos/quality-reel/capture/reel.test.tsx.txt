@@ -1,0 +1,18 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { getFunctionName } from "convex/server";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+import { CompanyProvider } from "@/components/app/company";
+const d = JSON.parse(readFileSync(process.env.REEL_OUT!, "utf8"));
+let answers: Record<string, unknown> = {};
+vi.mock("convex/react", () => ({ useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => (args === "skip" ? undefined : answers[getFunctionName(ref)]), useMutation: () => async () => undefined }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/quality", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams("") }));
+vi.mock("@/components/app/use-now", () => ({ useNow: () => d.now }));
+const { ReviewBody } = await import("./reviews"); const { CaseBody } = await import("./case-workspace"); const { CaseCardView } = await import("./shared");
+it("writes the reel's screens", () => {
+  const out = process.env.REEL_SCREENS!; const html = (n: React.ReactNode) => renderToStaticMarkup(<CompanyProvider company={{ companyId: "c" as never, name: "Juniper Cleaning Co.", timezone: "America/Chicago", role: "owner" }}>{n}</CompanyProvider>);
+  for (const k of ["missing", "met"]) { answers = { "quality:review": d[k].review }; writeFileSync(`${out}/review-${k}.body`, html(<ReviewBody reviewId={d[k].review.id as never} />)); }
+  answers = { "quality:caseDetail": d.caseDetail };
+  for (const t of ["Summary", "Evidence", "Timeline", "People"]) { process.env.REEL_TAB = t; writeFileSync(`${out}/case-${t.toLowerCase()}.body`, html(<CaseBody caseId={d.caseDetail.card.id as never} />)); }
+  writeFileSync(`${out}/case-card.body`, html(<CaseCardView card={d.cases.cases[0]} now={d.now} timezone="America/Chicago" onOpen={() => undefined} />)); expect(1).toBe(1);
+});
