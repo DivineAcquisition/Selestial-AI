@@ -425,14 +425,16 @@ function Costs({ items }: { items: Overview["items"] }) {
   );
 }
 
-export function SuppliesScreen() {
+export function SuppliesScreen({ back = true }: { /** Off where there is no Clients page to go back to. */ back?: boolean } = {}) {
   const { companyId } = useCompany();
   const data = useQuery(api.commercialSupplies.overview, { companyId });
   return (
     <>
+      {back ? (
       <Link href={CLIENTS_PATH} className="mb-3 inline-flex w-fit items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-strong">
         <ArrowLeft aria-hidden className="size-4" /> Clients
       </Link>
+      ) : null}
       <PageHeader title="Supplies and work orders" lead="What is kept at each commercial site and in the storeroom, what is low, and what has been asked for. Selestial orders and pays for nothing." />
       {data === undefined ? (
         <Skeleton className="h-64 rounded-2xl" />

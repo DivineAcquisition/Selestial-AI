@@ -105,6 +105,7 @@ export async function businessContext(ctx: QueryCtx, company: Doc<"companies">, 
 const ROLE_SCOPE: Record<Role, string> = {
   owner: "They approve and publish prices, and see costs, pay and margins.",
   manager: "They draft services and submit them for the Owner's review. They do not see pay, costs or margins, and cannot publish.",
+  supervisor: "They run buildings: shifts, crews, inspections and supplies. They do not see prices, pay, costs or margins.",
   office: "They read services and prices and create visits. They do not draft services, and do not see pay, costs or margins.",
 };
 

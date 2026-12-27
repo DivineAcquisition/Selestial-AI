@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { BranchLine } from "@/components/app/branch-switch";
 import { Avatar } from "@/components/app/cleaners/bits";
 import { useCompany } from "@/components/app/company";
 import { Door, Doors, onVioletQuiet, VioletPanel } from "@/components/app/one-answer";
@@ -245,6 +246,7 @@ export function BuildingPage({ profile, property, siteContacts, view, cards, men
                 {property.status === "archived" ? " · archived" : ""}
               </span>
             </p>
+            <BranchLine record={{ kind: "site", id: property.id }} />
           </div>
         </div>
         <div className="flex items-center gap-2">

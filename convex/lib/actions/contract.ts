@@ -160,9 +160,10 @@ export function defineAction(action: AppAction): AppAction {
   return action;
 }
 
-const ROLE_RANK: Record<Role, number> = { office: 0, manager: 1, owner: 2 };
+/** A Supervisor is no more than Office here, and is refused before any of this by the company builders. */
+const ROLE_RANK: Record<Role, number> = { supervisor: 0, office: 0, manager: 1, owner: 2 };
 
-const ONLY_WORDS: Record<Role, string> = { owner: "Only the Owner can do this.", manager: "Only Owners and Managers can do this.", office: "" };
+const ONLY_WORDS: Record<Role, string> = { owner: "Only the Owner can do this.", manager: "Only Owners and Managers can do this.", office: "", supervisor: "" };
 
 /** The least role this action needs for this input. */
 export function leastRole(action: AppAction, input?: Record<string, unknown>): Role {

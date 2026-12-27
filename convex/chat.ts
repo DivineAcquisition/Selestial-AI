@@ -187,6 +187,8 @@ async function checkedAttachments(ctx: MutationCtx & MemberAccess, files: { stor
  * a retry after a dropped connection), it is kept once and answered once.
  */
 export const send = companyMutation({
+  // Company Chat reads across every branch, so it isn't open to someone limited to some of them.
+  wholeCompany: true,
   args: {
     conversationId: v.optional(v.string()),
     text: v.string(),
@@ -297,6 +299,8 @@ export const stop = companyMutation({
 
 /** Answer the last message again after a failure or a stop. Actions the earlier attempt carried out are not repeated. */
 export const retry = companyMutation({
+  // Company Chat reads across every branch, so it isn't open to someone limited to some of them.
+  wholeCompany: true,
   args: { conversationId: v.string() },
   handler: async (ctx, args) => {
     const conversation = await ownConversation(ctx, ctx.companyId, ctx.member._id, args.conversationId);
@@ -313,6 +317,8 @@ export const retry = companyMutation({
 
 /** The person approves or declines a step that waits on them. */
 export const decideStep = companyMutation({
+  // Company Chat reads across every branch, so it isn't open to someone limited to some of them.
+  wholeCompany: true,
   args: { stepId: v.string(), approve: v.boolean() },
   handler: async (ctx, args) => {
     const id = ctx.db.normalizeId("chatActionSteps", args.stepId);

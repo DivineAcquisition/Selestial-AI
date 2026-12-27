@@ -113,7 +113,7 @@ function Inspect({ form, timezone, onDone }: { form: Form; timezone: string; onD
 }
 
 export function SiteInspections({ propertyId }: { propertyId: Id<"properties"> }) {
-  const { companyId } = useCompany();
+  const { companyId, supervisor } = useCompany();
   const now = useNow();
   const data = useStableQuery(api.commercialInspections.forProperty, now ? { companyId, propertyId, asOf: now } : "skip");
   const [jobId, setJobId] = useState<Id<"jobs"> | null>(null);
@@ -163,7 +163,7 @@ export function SiteInspections({ propertyId }: { propertyId: Id<"properties"> }
                 {done?.corrective ? (
                   <p className="text-xs text-muted-foreground">
                     {done.corrective.open ? `${done.corrective.owner} puts it right by ${day(done.corrective.dueAt, data.timezone)}.` : "Closed."}{" "}
-                    {done.corrective.caseId ? (
+                    {done.corrective.caseId && !supervisor ? (
                       <Link href={`/app/agents/quality/cases?open=${done.corrective.caseId}`} className="underline underline-offset-4">
                         Open the case
                       </Link>

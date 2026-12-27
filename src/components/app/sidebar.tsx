@@ -491,6 +491,7 @@ function useActiveInView(container: React.RefObject<HTMLElement | null>, pathnam
 export function Sidebar({
   company,
   companyId,
+  branch,
   businesses,
   onSwitchBusiness,
   role,
@@ -503,6 +504,8 @@ export function Sidebar({
 }: {
   company: string;
   companyId: string;
+  /** Which branch is being looked at, in a company with several (branch-switch.tsx). */
+  branch?: React.ReactNode;
   businesses: BusinessOption[];
   onSwitchBusiness: (companyId: string) => void;
   role: Role;
@@ -559,6 +562,7 @@ export function Sidebar({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <BusinessSelector company={company} businesses={businesses} activeId={companyId} onSwitch={onSwitchBusiness} />
+      {branch}
 
       <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col">
         <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-3 pt-3 pb-3">

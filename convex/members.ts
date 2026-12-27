@@ -6,6 +6,9 @@
 import { v } from "convex/values";
 
 import { owned } from "./lib/access";
+import { featureOpen } from "./lib/billing/access";
+import type { Doc } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
 import { companyMutation, companyQuery, ownerMutation, signedInMutation, signedInQuery } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -25,7 +28,7 @@ export const list = companyQuery({
     return rows
       // The Selestial Support member is not part of the team; its work is listed under Support access history.
       .filter((row) => row.status !== "removed" && row.status !== "support")
-      .map((row) => ({ id: row._id, name: row.name, email: row.email, role: roleOf(row.role), status: row.status, areas: row.areas ?? null, workflowPowers: [...powersOf(row, roleOf(row.role))], workflowPowersSet: row.workflowPowers !== undefined }));
+      .map((row) => ({ id: row._id, name: row.name, email: row.email, role: roleOf(row.role), status: row.status, areas: row.areas ?? null, limited: row.scope !== undefined, workflowPowers: [...powersOf(row, roleOf(row.role))], workflowPowersSet: row.workflowPowers !== undefined }));
   },
 });
 
@@ -68,6 +71,12 @@ export const join = signedInMutation({
   },
 });
 
+/** Supervisors come with several branches (lib/billing/catalog.ts team_governance). One already there keeps working without it. */
+async function supervisorsOpen(ctx: MutationCtx & { company: Doc<"companies"> }) {
+  const open = await featureOpen(ctx, ctx.company, "team_governance");
+  if (!open.ok) throw userError(open.words, "plan");
+}
+
 export const setRole = ownerMutation({
   args: { memberId: v.id("members"), role: grantableRoleValidator },
   handler: async (ctx, args) => {
@@ -76,6 +85,7 @@ export const setRole = ownerMutation({
     if (roleOf(target.role) === "owner") throw userError("The Owner's role cannot be changed here.");
     // Raising someone to Manager widens what they reach, so it needs the Owner at the keyboard now. Lowering never asks.
     if (args.role === "manager" && roleOf(target.role) !== "manager") await requireRecentSignIn(ctx, "make someone a Manager");
+    if (args.role === "supervisor" && roleOf(target.role) !== "supervisor") await supervisorsOpen(ctx);
     await ctx.db.patch(target._id, { role: args.role });
     if (target.status === "invited") {
       // The role a person joins with is the invitation's, so a change made before they join is made there too.
@@ -155,7 +165,7 @@ export const offerOwnership = ownerMutation({
     if (ctx.support) throw userError("Only the Owner can hand over the company.", "not_allowed");
     await requireRecentSignIn(ctx, "hand over the company");
     const target = await owned(ctx, args.memberId);
-    if (target.status !== "active" || !target.userId || roleOf(target.role) !== "manager") throw userError("Ownership can be offered to an active Manager who has signed in. Make them a Manager first.");
+    if (target.status !== "active" || !target.userId || roleOf(target.role) !== "manager" || target.scope) throw userError("Ownership can be offered to an active Manager who has signed in. Make them a Manager first.");
     const now = Date.now();
     await ctx.db.patch(ctx.companyId, { ownershipOffer: { to: target._id, by: ctx.member._id, at: now, expiresAt: now + OWNERSHIP_OFFER_HOURS * 60 * 60 * 1000 } });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "member.ownership_offered", actor: byMember(ctx), subject: { table: "members", id: target._id } });
@@ -190,7 +200,7 @@ export const acceptOwnership = companyMutation({
     const previous = await ctx.db.get(offer.by);
     if (!previous || previous.companyId !== ctx.companyId || previous.status !== "active" || roleOf(previous.role) !== "owner") throw userError("The offer is no longer valid. Ask the Owner to offer it again.", "gone");
     await ctx.db.patch(previous._id, { role: "manager" });
-    await ctx.db.patch(ctx.member._id, { role: "owner", areas: undefined, workflowPowers: undefined });
+    await ctx.db.patch(ctx.member._id, { role: "owner", areas: undefined, workflowPowers: undefined, scope: undefined });
     await ctx.db.patch(ctx.companyId, { ownershipOffer: undefined });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "member.ownership_transferred", actor: byMember(ctx), subject: { table: "members", id: ctx.member._id }, data: { from: previous._id } });
     return null;

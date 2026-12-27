@@ -20,7 +20,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { addEntry, moveCase, openCase } from "./lib/quality/cases";
 import { markChecked } from "./lib/quality/checks";
 import { currentReview } from "./lib/quality/workflow";
-import { isManager } from "./lib/roles";
+import { runsBuildings } from "./lib/roles";
 import { optionalText } from "./lib/text";
 
 const { companyQuery, managerMutation } = entitledBuilders({ feature: "commercial_quality" });
@@ -48,6 +48,7 @@ const inspectionDue = (review: Doc<"qualityReviews"> | null) => Boolean(review?.
 
 /** Recent visits to a building that can be inspected, which of them the standard asks for, and what was found. */
 export const forProperty = companyQuery({
+  supervisor: true,
   args: { propertyId: v.id("properties"), asOf: v.number() },
   handler: async (ctx, args) => {
     const property = await owned(ctx, args.propertyId);
@@ -80,12 +81,13 @@ export const forProperty = companyQuery({
           : null,
       });
     }
-    return { allowed: true as const, canManage: isManager(ctx.role), timezone: siteTimezone(property, ctx.company), visits: visits.slice(0, 12) };
+    return { allowed: true as const, canManage: runsBuildings(ctx.role), timezone: siteTimezone(property, ctx.company), visits: visits.slice(0, 12) };
   },
 });
 
 /** One visit to inspect: only the work that was due on it, with what the crew marked. */
 export const forJob = companyQuery({
+  supervisor: true,
   args: { jobId: v.id("jobs") },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
@@ -99,7 +101,7 @@ export const forJob = companyQuery({
       .query("evidence")
       .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id))
       .take(200);
-    const members = isManager(ctx.role) ? await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).take(200) : [];
+    const members = runsBuildings(ctx.role) ? await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).take(200) : [];
     return {
       jobId: job._id,
       status: inspection?.status ?? null,
@@ -107,7 +109,7 @@ export const forJob = companyQuery({
       note: inspection?.note ?? null,
       corrective: inspection?.corrective ?? null,
       caseId: inspection?.caseId ?? null,
-      canManage: isManager(ctx.role),
+      canManage: runsBuildings(ctx.role),
       items: rows.map((row) => {
         const item = crew.get(row.itemId);
         return { itemId: row.itemId, label: row.label, section: row.section ?? null, outcome: ("outcome" in row ? row.outcome : undefined) ?? null, note: ("note" in row ? row.note : undefined) ?? null, crew: item ? (item.state === "done" ? "Marked done" : item.state === "skipped" ? `Skipped: ${item.skipReason ?? "no reason given"}` : "Not marked") : "No longer on the checklist", photos: photos.filter((photo) => photo.checklistItemId === row.itemId).length };
@@ -122,6 +124,7 @@ export const forJob = companyQuery({
  * the issues right by a date. A finished inspection is a record and is not edited.
  */
 export const save = managerMutation({
+  supervisor: true,
   fullPlan: true,
   args: {
     jobId: v.id("jobs"),

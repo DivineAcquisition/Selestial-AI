@@ -19,10 +19,10 @@ import { cleanersSettings } from "./lib/cleaners/settings";
 import { notAllowed, notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { payWords } from "./lib/recruiter/offers";
-import { isManager, isOwner } from "./lib/roles";
+import { isManager, isOwner, type Role } from "./lib/roles";
 import { optionalText, text } from "./lib/text";
 
-function mayDecide(role: "owner" | "manager" | "office", decider: "owner" | "owner_or_manager"): boolean {
+function mayDecide(role: Role, decider: "owner" | "owner_or_manager"): boolean {
   return decider === "owner" ? isOwner(role) : isManager(role);
 }
 

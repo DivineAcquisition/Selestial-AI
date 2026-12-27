@@ -53,6 +53,7 @@ export const ENTITLED_MODULES: Readonly<Record<string, Requirement>> = {
   commercialInspections: { feature: "commercial_quality" },
   commercialReports: { feature: "commercial_quality" },
   commercialBilling: { feature: "commercial_billing" },
+  branches: { feature: "team_governance" },
   commercialSupplies: { feature: "commercial_supplies" },
   commercialWorkOrders: { feature: "commercial_supplies" },
   commercialPortal: { feature: "commercial_portal" },

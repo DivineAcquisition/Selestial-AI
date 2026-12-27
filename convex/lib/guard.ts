@@ -115,7 +115,7 @@ export function eventLogViolations(files: GuardFile[]): string[] {
  * company function, export, email or prompt can read them by accident.
  */
 const STAFF_ONLY_TABLES = /["'](supportNotes|supportInbox)["']/;
-const STAFF_ONLY_READERS = ["convex/supportDesk.ts", "convex/supportMail.ts", "convex/lib/support/inbound.ts", "convex/lib/support/requestSchema.ts", "convex/lib/trust/companyDeletion.ts", "convex/lib/trust/exportTables.ts"];
+const STAFF_ONLY_READERS = ["convex/lib/branches/rules.ts", "convex/supportDesk.ts", "convex/supportMail.ts", "convex/lib/support/inbound.ts", "convex/lib/support/requestSchema.ts", "convex/lib/trust/companyDeletion.ts", "convex/lib/trust/exportTables.ts"];
 
 export function staffOnlyTableViolations(files: GuardFile[]): string[] {
   const violations: string[] = [];

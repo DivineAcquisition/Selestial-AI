@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 
+import { BranchLine } from "@/components/app/branch-switch";
 import { useChat, useOfferChatContext } from "@/components/app/chat/chat-context";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
@@ -202,6 +203,7 @@ export function ProfileHeader({ profile, onDialog, compact, className }: { profi
             Account owner: {profile.owner ? <span className="text-strong">{profile.owner.name}</span> : "not assigned"}
             {profile.conversationHeld ? ` · ${profile.conversationHeld.by} is handling conversations` : ""}
           </p>
+          <BranchLine record={{ kind: "client", id: profile.id }} />
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 lg:justify-end">
