@@ -1726,6 +1726,333 @@
       ],
       "status": "active",
       "version": 1
+    },
+    "commercialContracts:month": {
+      "days": [
+        {
+          "date": "2027-04-02",
+          "exception": null,
+          "jobId": "0000000000000000000000010090jobs",
+          "minutes": 210,
+          "planned": false,
+          "tasks": [
+            {
+              "id": "trash",
+              "label": "Empty trash",
+              "state": "pending"
+            },
+            {
+              "id": "restrooms",
+              "label": "Clean restrooms",
+              "state": "pending"
+            },
+            {
+              "id": "dust",
+              "label": "Dust surfaces",
+              "state": "pending"
+            },
+            {
+              "id": "floors",
+              "label": "Detail floors",
+              "state": "pending"
+            },
+            {
+              "id": "carpet",
+              "label": "Extract carpet",
+              "state": "pending"
+            }
+          ]
+        },
+        {
+          "date": "2027-04-05",
+          "exception": null,
+          "jobId": "0000000000000000000000010103jobs",
+          "minutes": 120,
+          "planned": false,
+          "tasks": [
+            {
+              "id": "trash",
+              "label": "Empty trash",
+              "state": "pending"
+            },
+            {
+              "id": "restrooms",
+              "label": "Clean restrooms",
+              "state": "pending"
+            },
+            {
+              "id": "dust",
+              "label": "Dust surfaces",
+              "state": "pending"
+            }
+          ]
+        },
+        {
+          "date": "2027-04-07",
+          "exception": null,
+          "jobId": "0000000000000000000000010112jobs",
+          "minutes": 120,
+          "planned": false,
+          "tasks": [
+            {
+              "id": "trash",
+              "label": "Empty trash",
+              "state": "pending"
+            },
+            {
+              "id": "restrooms",
+              "label": "Clean restrooms",
+              "state": "pending"
+            },
+            {
+              "id": "glass",
+              "label": "Clean glass",
+              "state": "pending"
+            }
+          ]
+        },
+        {
+          "date": "2027-04-09",
+          "exception": null,
+          "jobId": "0000000000000000000000010121jobs",
+          "minutes": 120,
+          "planned": false,
+          "tasks": [
+            {
+              "id": "trash",
+              "label": "Empty trash",
+              "state": "pending"
+            },
+            {
+              "id": "restrooms",
+              "label": "Clean restrooms",
+              "state": "pending"
+            },
+            {
+              "id": "dust",
+              "label": "Dust surfaces",
+              "state": "pending"
+            }
+          ]
+        },
+        {
+          "date": "2027-04-12",
+          "exception": null,
+          "jobId": "0000000000000000000000010130jobs",
+          "minutes": 120,
+          "planned": false,
+          "tasks": [
+            {
+              "id": "trash",
+              "label": "Empty trash",
+              "state": "pending"
+            },
+            {
+              "id": "restrooms",
+              "label": "Clean restrooms",
+              "state": "pending"
+            },
+            {
+              "id": "dust",
+              "label": "Dust surfaces",
+              "state": "pending"
+            }
+          ]
+        },
+        {
+          "date": "2027-04-14",
+          "exception": null,
+          "jobId": "0000000000000000000000010139jobs",
+          "minutes": 120,
+          "planned": false,
+          "tasks": [
+            {
+              "id": "trash",
+              "label": "Empty trash",
+              "state": "pending"
+            },
+            {
+              "id": "restrooms",
+              "label": "Clean restrooms",
+              "state": "pending"
+            },
+            {
+              "id": "glass",
+              "label": "Clean glass",
+              "state": "pending"
+            }
+          ]
+        },
+        {
+          "date": "2027-04-16",
+          "exception": null,
+          "jobId": "0000000000000000000000010148jobs",
+          "minutes": 120,
+          "planned": false,
+          "tasks": [
+            {
+              "id": "trash",
+              "label": "Empty trash",
+              "state": "pending"
+            },
+            {
+              "id": "restrooms",
+              "label": "Clean restrooms",
+              "state": "pending"
+            },
+            {
+              "id": "dust",
+              "label": "Dust surfaces",
+              "state": "pending"
+            }
+          ]
+        },
+        {
+          "date": "2027-04-19",
+          "exception": null,
+          "jobId": "0000000000000000000000010157jobs",
+          "minutes": 120,
+          "planned": false,
+          "tasks": [
+            {
+              "id": "trash",
+              "label": "Empty trash",
+              "state": "pending"
+            },
+            {
+              "id": "restrooms",
+              "label": "Clean restrooms",
+              "state": "pending"
+            },
+            {
+              "id": "dust",
+              "label": "Dust surfaces",
+              "state": "pending"
+            }
+          ]
+        },
+        {
+          "date": "2027-04-21",
+          "exception": null,
+          "jobId": "0000000000000000000000010166jobs",
+          "minutes": 120,
+          "planned": false,
+          "tasks": [
+            {
+              "id": "trash",
+              "label": "Empty trash",
+              "state": "pending"
+            },
+            {
+              "id": "restrooms",
+              "label": "Clean restrooms",
+              "state": "pending"
+            },
+            {
+              "id": "glass",
+              "label": "Clean glass",
+              "state": "pending"
+            }
+          ]
+        },
+        {
+          "date": "2027-04-23",
+          "exception": null,
+          "jobId": "0000000000000000000000010175jobs",
+          "minutes": 120,
+          "planned": false,
+          "tasks": [
+            {
+              "id": "trash",
+              "label": "Empty trash",
+              "state": "pending"
+            },
+            {
+              "id": "restrooms",
+              "label": "Clean restrooms",
+              "state": "pending"
+            },
+            {
+              "id": "dust",
+              "label": "Dust surfaces",
+              "state": "pending"
+            }
+          ]
+        },
+        {
+          "date": "2027-04-26",
+          "exception": null,
+          "jobId": "0000000000000000000000010184jobs",
+          "minutes": 120,
+          "planned": false,
+          "tasks": [
+            {
+              "id": "trash",
+              "label": "Empty trash",
+              "state": "pending"
+            },
+            {
+              "id": "restrooms",
+              "label": "Clean restrooms",
+              "state": "pending"
+            },
+            {
+              "id": "dust",
+              "label": "Dust surfaces",
+              "state": "pending"
+            }
+          ]
+        },
+        {
+          "date": "2027-04-28",
+          "exception": null,
+          "jobId": "0000000000000000000000010194jobs",
+          "minutes": 120,
+          "planned": false,
+          "tasks": [
+            {
+              "id": "trash",
+              "label": "Empty trash",
+              "state": "pending"
+            },
+            {
+              "id": "restrooms",
+              "label": "Clean restrooms",
+              "state": "pending"
+            },
+            {
+              "id": "glass",
+              "label": "Clean glass",
+              "state": "pending"
+            }
+          ]
+        },
+        {
+          "date": "2027-04-30",
+          "exception": null,
+          "jobId": "0000000000000000000000010203jobs",
+          "minutes": 120,
+          "planned": false,
+          "tasks": [
+            {
+              "id": "trash",
+              "label": "Empty trash",
+              "state": "pending"
+            },
+            {
+              "id": "restrooms",
+              "label": "Clean restrooms",
+              "state": "pending"
+            },
+            {
+              "id": "dust",
+              "label": "Dust surfaces",
+              "state": "pending"
+            }
+          ]
+        }
+      ],
+      "made": true
     }
   }
 }

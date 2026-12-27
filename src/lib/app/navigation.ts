@@ -92,7 +92,7 @@ export const DEPARTMENTS: readonly Department[] = [
 
 // ── Company-wide items ──────────────────────────────────────────────────────────────────────────────
 
-export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "cleaners" | "agreements" | "knowledge" | "finance" | "workflows" | "reports" | "help" | "referrals" | "settings";
+export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "buildings" | "cleaners" | "agreements" | "knowledge" | "finance" | "workflows" | "reports" | "help" | "referrals" | "settings";
 
 /**
  * A heading in the sidebar that holds several company-wide items. It has no page and no address of its own:
@@ -190,6 +190,16 @@ export const SHARED_ITEMS: readonly NavItem[] = [
     availability: LIVE,
     minimumRole: "office",
     accessNote: "Everyone reads and adds clients. Access instructions and private notes are for Owners and Managers. Archiving is the Owner's or a Manager's. Billing is the Owner's, as in Revenue.",
+  },
+  {
+    id: "buildings",
+    label: "Buildings",
+    section: "shared",
+    purpose: "Offices and commercial sites under recurring service: who is on each shift this week, the places still open, and who answers for each building.",
+    path: `${APP_ROOT}/buildings`,
+    availability: LIVE,
+    minimumRole: "office",
+    accessNote: "Everyone reads the week. Owners and Managers offer shifts and change crews (docs/commercial/03-buildings.md). A plan without building crews says so on the page.",
   },
   {
     id: "cleaners",
@@ -463,7 +473,6 @@ export const CLEANER_PAGES: readonly { path: string; label: string; purpose: str
 /** Pages inside Clients. The directory links to them. */
 export const CLIENT_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/clients/[id]/[[...section]]`, label: "Client", purpose: "One client: Overview, Properties (and each property at its own address), Services, Conversations, Documents and Billing." },
-  { path: `${APP_ROOT}/clients/buildings`, label: "Buildings", purpose: "Offices and commercial sites under recurring service: each one's next shift, the week's cover and who answers for it. Opens the property's own page." },
 ];
 
 /** Pages that belong to Chat: one conversation, and the searchable history of every chat. They have no sidebar entry of their own. */
@@ -695,6 +704,7 @@ export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes
   { pattern: `${APP_ROOT}/decisions`, today: "Redirects to Approvals.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/records`, today: "Redirects to Clients.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/customers`, today: "Redirects to Clients (renamed November 18, 2026), keeping its search.", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/clients/buildings`, today: "Redirects to Buildings, which has its own place in the sidebar (December 26, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/team`, today: "Redirects to Settings, where agent permissions and pause now live.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/schedule`, today: "Redirects to Dispatch › Schedule.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/settings/services`, today: "Redirects to Services (moved out of Settings on November 16, 2026).", becomes: "Removed once old links have had time to move." },

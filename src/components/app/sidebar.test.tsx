@@ -44,7 +44,7 @@ describe("the sidebar's company-wide items", () => {
   });
 
   it("keeps Clients, Cleaners, Services and Revenue, and Revenue stays the Owner's link", () => {
-    expect(words(page("/app"))).toMatch(/Services Clients Cleaners Library Revenue/);
+    expect(words(page("/app"))).toMatch(/Services Clients Buildings Cleaners Library Revenue/);
     expect(words(page("/app", "manager"))).not.toContain(" Revenue ");
   });
 

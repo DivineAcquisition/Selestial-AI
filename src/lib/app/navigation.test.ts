@@ -124,7 +124,7 @@ describe("the navigation definition", () => {
     // Services joined Company on November 16, 2026, moved out of Settings at the owner's request. Company knowledge
     // joined on December 6, 2026. On December 9, 2026 Knowledge and Agreements were grouped under Library, and
     // Reports was folded into Home.
-    expect(SHARED_ITEMS.map((item) => item.label)).toEqual(["Services", "Clients", "Cleaners", "Knowledge", "Agreements", "Revenue", "Workflows"]);
+    expect(SHARED_ITEMS.map((item) => item.label)).toEqual(["Services", "Clients", "Buildings", "Cleaners", "Knowledge", "Agreements", "Revenue", "Workflows"]);
     // Move to Selestial left Company for Settings › Business › Import & Migration on December 21, 2026, and Workflows took its place.
     expect(SHARED_ITEMS.filter((item) => item.group === "library").map((item) => item.id)).toEqual(["knowledge", "agreements"]);
     expect(NAV_GROUPS.map((group) => group.label)).toEqual(["Library"]);
@@ -414,6 +414,7 @@ describe("navigation behavior", () => {
     expect(activeFor("/app/approvals")).toMatchObject({ item: "approvals" });
     expect(activeFor("/app/clients")).toMatchObject({ item: "customers" });
     expect(activeFor("/app/clients/abc123def456/properties")).toMatchObject({ item: "customers" });
+    expect(activeFor("/app/buildings")).toMatchObject({ item: "buildings" });
     expect(activeFor("/app/cleaners")).toMatchObject({ item: "cleaners" });
     // Performance (the reports destination) is reached from Home, and its trail starts there.
     expect(activeFor("/app/reports")).toMatchObject({ item: "reports" });

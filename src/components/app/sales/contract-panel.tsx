@@ -9,6 +9,7 @@ import { FormError, messageOf } from "@/components/app/form";
 import { Panel } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
+import { useStableQuery } from "@/lib/app/stable-query";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -16,6 +17,7 @@ import { weekdayOf } from "../../../../convex/lib/sales/cadence";
 import type { ScopeRow } from "../../../../convex/lib/commercial/scope";
 import { Chip, fieldClass } from "./kit";
 import { ScopeBuilder } from "./scope-builder";
+import { ScopeCalendar } from "./scope-calendar";
 
 type Contract = NonNullable<FunctionReturnType<typeof api.commercialContracts.forSetup>>;
 type Site = Contract["sites"][number];
@@ -178,8 +180,24 @@ function Proposed({ contract, change, onDone }: { contract: Contract; change: Co
   );
 }
 
-/** What the client was promised, the next visits with their tasks, and the monthly and quarterly work still owed. */
-export function ContractPanel({ setupId }: { setupId: Id<"serviceSetups"> }) {
+/** One site's month, asked for as it is turned to. */
+function SiteMonth({ contract, site, children }: { contract: Contract; site: Site; children?: React.ReactNode }) {
+  const { companyId } = useCompany();
+  const next = site.visits.find((visit) => visit.jobId)?.date ?? site.visits[0]?.date ?? null;
+  const [month, setMonth] = useState(next?.slice(0, 7) ?? new Date().toISOString().slice(0, 7));
+  const data = useStableQuery(api.commercialContracts.month, { companyId, contractId: contract._id, siteKey: site.key, month });
+  return (
+    <ScopeCalendar month={month} days={data?.days} tasks={site.tasks} next={next} onMonth={setMonth}>
+      {children}
+    </ScopeCalendar>
+  );
+}
+
+/**
+ * What the client was promised, on a calendar, and the monthly and quarterly work still owed. `siteKey`: only that site, for
+ * the building's own page.
+ */
+export function ContractPanel({ setupId, siteKey }: { setupId: Id<"serviceSetups">; siteKey?: string }) {
   const { companyId } = useCompany();
   const contract = useQuery(api.commercialContracts.forSetup, { companyId, setupId });
   const [amending, setAmending] = useState<string | null>(null);
@@ -187,7 +205,9 @@ export function ContractPanel({ setupId }: { setupId: Id<"serviceSetups"> }) {
   const [said, setSaid] = useState<string | null>(null);
   if (!contract) return null;
   const manager = contract.role !== "office";
-  const waiting = contract.changes.filter((change) => change.state === "proposed");
+  const mine = (key: string) => siteKey === undefined || key === siteKey;
+  const waiting = contract.changes.filter((change) => change.state === "proposed" && mine(change.siteKey));
+  const owed = contract.owed.filter((row) => mine(row.siteKey));
   const done = (words: string) => {
     setSaid(words);
     setAmending(null);
@@ -209,10 +229,10 @@ export function ContractPanel({ setupId }: { setupId: Id<"serviceSetups"> }) {
           </ul>
         </Panel>
       ) : null}
-      {contract.sites.map((site) => (
+      {contract.sites.filter((site) => mine(site.key)).map((site) => (
         <Panel
           key={site.key}
-          title={`Scope of work · ${site.label}`}
+          title={`What gets done · ${site.label}`}
           action={
             manager && site.started && amending !== site.key ? (
               <Button size="sm" variant="outline" onClick={() => setAmending(site.key)}>
@@ -221,34 +241,24 @@ export function ContractPanel({ setupId }: { setupId: Id<"serviceSetups"> }) {
             ) : undefined
           }
         >
-          <div className="grid gap-6 md:grid-cols-2 md:gap-10">
-            <ul className="grid content-start gap-2">
-              {site.tasks.map((task) => (
-                <li key={task.id} className="flex items-baseline justify-between gap-3 text-sm">
-                  <span className="min-w-0 text-strong">
-                    {task.task}
-                    {task.zone ? <span className="text-muted-foreground"> · {task.zone}</span> : null}
-                  </span>
-                  <span className="shrink-0 text-right text-xs text-muted-foreground">{task.when}</span>
-                </li>
-              ))}
-            </ul>
-            <div>
-              <h3 className="mb-2 text-sm font-medium text-strong">Next visits</h3>
-              {site.visits.length ? (
-                <ul className="grid gap-2">
-                  {site.visits.slice(0, 4).map((visit) => (
-                    <li key={visit.date} className="text-sm">
-                      <span className="font-medium text-strong">{day(visit.date)}</span>
-                      <span className="block text-xs text-muted-foreground">{visit.exception ?? (visit.tasks.map((task) => task.label).join(", ") || "No tasks due")}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-xs text-muted-foreground">{site.started ? "No visits booked yet." : "Visits appear here once service starts."}</p>
-              )}
-            </div>
-          </div>
+          {site.started ? (
+            <SiteMonth contract={contract} site={site} />
+          ) : (
+            <>
+              <ul className="grid gap-x-10 gap-y-2 md:grid-cols-2">
+                {site.tasks.map((task) => (
+                  <li key={task.id} className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="min-w-0 text-strong">
+                      {task.task}
+                      {task.zone ? <span className="text-muted-foreground"> · {task.zone}</span> : null}
+                    </span>
+                    <span className="shrink-0 text-right text-xs text-muted-foreground">{task.when}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-sm text-muted-foreground">Visits appear here on a calendar once service starts.</p>
+            </>
+          )}
           {amending === site.key ? (
             <div className="mt-4">
               <Amend contract={contract} site={site} onDone={done} />
@@ -256,16 +266,16 @@ export function ContractPanel({ setupId }: { setupId: Id<"serviceSetups"> }) {
           ) : null}
         </Panel>
       ))}
-      {contract.owed.length ? (
+      {owed.length ? (
         <Panel title="Monthly and quarterly work">
           <ul className="divide-y divide-border">
-            {contract.owed.map((row) => (
+            {owed.map((row) => (
               <li key={row._id} className="py-2.5 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="min-w-0">
                     <span className="font-medium text-strong">{row.task}</span>
                     <span className="block text-xs text-muted-foreground">
-                      {contract.sites.length > 1 ? `${contract.sites.find((site) => site.key === row.siteKey)?.label ?? ""} · ` : ""}
+                      {contract.sites.length > 1 && siteKey === undefined ? `${contract.sites.find((site) => site.key === row.siteKey)?.label ?? ""} · ` : ""}
                       {period(row.period)}, due {day(row.dueDate)}
                       {row.reason ? ` · ${row.reason}` : ""}
                     </span>
