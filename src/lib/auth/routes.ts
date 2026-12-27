@@ -6,6 +6,8 @@ export const AUTH = {
   login: "/login",
   signup: "/signup",
   checkEmail: "/auth/check-email",
+  /** The last question of a new account: a mobile number, and the code texted to it. */
+  phone: "/auth/phone",
   verify: "/auth/verify",
   callback: "/auth/callback",
   /** Where Google sends the person back to. It finishes the sign-in or sign-up and goes on to `callback`. */

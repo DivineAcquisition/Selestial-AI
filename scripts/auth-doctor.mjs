@@ -60,7 +60,9 @@ async function main() {
   say(required("email_address"), "Email is required to sign up", "Dashboard: User & authentication, Email: on and required.");
   say((attributes.email_address?.verifications ?? []).includes("email_code") && attributes.email_address?.verify_at_sign_up === true, "Email is confirmed at sign-up with a code", "Dashboard: User & authentication, Email: verify at sign-up, by verification code.");
   say(required("password"), "A password is required", "Dashboard: User & authentication, Password: on.");
-  say(!required("phone_number"), "A phone number is not required to sign up", "Dashboard: User & authentication, Phone: off (or not required). Selestial's form does not ask for one.");
+  // Selestial's forms follow this setting: a number is asked for, and confirmed, only when it is required here.
+  say(required("phone_number"), "A phone number is required to sign up", "Dashboard: User & authentication, Phone: on and required. (Left off on purpose on the demo and the sandbox: nobody is asked for one there.)");
+  if (on("phone_number")) say((attributes.phone_number?.verifications ?? []).includes("phone_code") && attributes.phone_number?.verify_at_sign_up === true, "The phone number is confirmed at sign-up with a code", "Dashboard: User & authentication, Phone: verify at sign-up, by SMS verification code.");
   say(!required("username"), "A username is not required to sign up", "Dashboard: User & authentication, Username: off. Selestial's form does not ask for one.");
   say(settings.user_settings?.sign_up?.mode !== "restricted" && settings.user_settings?.sign_up?.mode !== "waitlist", "Sign-up is open", "Dashboard: Restrictions, Sign-up mode: public.");
 
