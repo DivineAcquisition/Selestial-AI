@@ -208,6 +208,8 @@ export const bookingDrafts = companyQuery({
         property: property && property.companyId === ctx.companyId ? [property.address.line1, property.address.city].filter(Boolean).join(", ") : null,
         service: await serviceName(body.service?.key),
         kind: row.bookingKind,
+        /** Which of the workspace's questions have an answer: who and where, what, when, how they pay. */
+        parts: { who: Boolean(customer && property), what: Boolean(body.service?.key), when: Boolean(body.schedule?.date && body.schedule.arrivalMinute !== undefined), pay: Boolean(body.payment?.policy) },
         status: row.status as keyof typeof BOOKING_DRAFT_WORDS,
         statusWords: BOOKING_DRAFT_WORDS[row.status as keyof typeof BOOKING_DRAFT_WORDS] ?? row.status,
         quoteId: row.quoteId ?? null,

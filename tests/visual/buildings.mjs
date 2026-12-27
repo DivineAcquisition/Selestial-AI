@@ -35,7 +35,8 @@ async function check(name, { address = "/app/buildings", screen = "commercial-bu
 }
 const asked = (page) => page.evaluate(() => (window.__calls ?? []).filter((call) => call.name === "commercialFacilities:ask").length);
 const PLACE = { address: "/app/clients/visual/properties/visual", screen: "commercial-building" };
-const BID = { address: "/app/agents/sales/book/visual", screen: "commercial-proposal" };
+const BID = { address: "/app/agents/sales/book/visual", screen: "commercial-proposal", query: "#pricing" };
+const SCOPE = { ...BID, query: "#plan" };
 
 const list = [
   ["a shift opens from the week with who could take it, and closes", {}, async (page) => {
@@ -108,7 +109,7 @@ const list = [
     await bid.getByLabel("Why it's different").fill("A pilot month");
     assert.equal(await use.isEnabled(), true);
   }],
-  ["a task in the scope opens, changes and folds", BID, async (page) => {
+  ["a task in the scope opens, changes and folds", SCOPE, async (page) => {
     const row = page.getByRole("group", { name: "Clean glass" });
     assert.equal(await row.getByRole("textbox").count(), 0);
     await row.getByRole("button", { name: "Clean glass, Wednesday" }).click();

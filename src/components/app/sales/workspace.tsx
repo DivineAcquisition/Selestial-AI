@@ -10,7 +10,7 @@ import { Breadcrumbs, useBottomBar, useStickyToolbar } from "@/components/app/la
 import { Modal } from "@/components/app/modal";
 import { useDeclareNavOwner } from "@/components/app/nav-owner";
 import { FormError, messageOf } from "@/components/app/form";
-import { ArrowLeft, ChatIcon, Check, ChevronDown, Eye, RefreshCw, Save, Sparkles } from "@/components/icons";
+import { ArrowLeft, ChatIcon, ChevronDown, Eye, RefreshCw, Save, Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { money } from "@/lib/app/format";
@@ -22,7 +22,9 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { BookingActions } from "./booking-actions";
 import { CustomerSection } from "./customer-section";
-import { Chip } from "./kit";
+import { Chip, minutesToTime } from "./kit";
+import { Mark } from "./look";
+import { Stepper, type Step } from "./steps";
 import { PaymentSection } from "./payment-section";
 import { ProposalWorkspace } from "./proposal-sections";
 import { ScheduleSection } from "./schedule-section";
@@ -87,34 +89,6 @@ function BookingKindCards({ value, onChange }: { value: Working["bookingKind"]; 
         );
       })}
     </fieldset>
-  );
-}
-
-const SECTIONS = [
-  { id: "customer", label: "Customer" },
-  { id: "service", label: "Service" },
-  { id: "schedule", label: "Schedule" },
-  { id: "payment", label: "Payment" },
-  { id: "review", label: "Review" },
-] as const;
-
-/** Jump links to the five sections on the one page, each marked done once nothing required is left in it. */
-function SectionNav({ done }: { done: (section: string) => boolean }) {
-  return (
-    <nav aria-label="Booking sections" className="sticky top-[calc(var(--app-chrome-height)+var(--app-toolbar-height)+0.5rem)] z-raised flex gap-1 overflow-x-auto rounded-xl border border-border bg-card/95 p-1 shadow-xs backdrop-blur">
-      {SECTIONS.map((section, i) => {
-        const complete = section.id !== "review" && done(section.id);
-        return (
-          <a key={section.id} href={`#${section.id}`} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted/60 hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
-            <span aria-hidden className={cn("inline-flex size-5 items-center justify-center rounded-full text-2xs leading-none tabular-nums", complete ? "bg-success/12 text-success-foreground" : "bg-muted text-muted-foreground")}>
-              {complete ? <Check className="size-3" /> : i + 1}
-            </span>
-            {section.label}
-            {complete ? <span className="sr-only"> (complete)</span> : null}
-          </a>
-        );
-      })}
-    </nav>
   );
 }
 
@@ -193,6 +167,15 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
   const sectionDone = (section: string) => Boolean(summary && !summary.needs.some((n) => n.section === section && n.blocking));
   const name = data.customer && data.customer._id === working.customerId ? data.customer.name : (data.opportunity?.title ?? "New customer");
   const back = workspaceReturn({ mode: working.mode, from, entry: data.draft.entry ?? null, customerId: working.customerId ?? null });
+  const property = data.properties.find((row) => row._id === working.propertyId);
+  const schedule = working.body.schedule;
+  const steps: Step[] = [
+    { id: "customer", label: "Who", question: "Who is it for?", value: working.customerId ? (property ? `${name}, ${property.address.line1}` : name) : null, done: sectionDone("customer") },
+    { id: "service", label: "What", question: "What are we cleaning?", value: booking?.first && booking.visit ? `${booking.first.name}, then ${booking.visit.name}` : (booking?.visit?.name ?? null), done: sectionDone("service") },
+    { id: "schedule", label: "When", question: "When should we come?", value: schedule?.date ? `${new Date(`${schedule.date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })}${schedule.arrivalMinute !== undefined ? `, ${minutesToTime(schedule.arrivalMinute)}` : ""}` : null, done: sectionDone("schedule") },
+    { id: "payment", label: "Pay", question: "How will they pay?", value: booking?.dueNowCents ? `${money(booking.dueNowCents)} now` : null, done: sectionDone("payment") },
+    { id: "review", label: "Send", question: "Check it, then send it.", value: booking ? (booking.needs.length ? `${booking.needs.length} still needed` : "Ready") : null, done: false },
+  ];
   const crumbs = [...breadcrumbsFor(pathname, owner), { label: name, href: null }];
   // Chat opens in a new tab with this draft as its context, so the call in progress is never lost.
   const askChat = () => {
@@ -228,6 +211,7 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
             <ArrowLeft aria-hidden className="size-4" />
             <span className="sr-only">Back to {back.label}</span>
           </Link>
+          <Mark name={name} segment={working.segment} className="hidden @xl/main:grid" />
           <div className="min-w-0">
             <div className="hidden @xl/main:block [&_nav]:mb-0.5">
               <Breadcrumbs crumbs={crumbs} />
@@ -293,22 +277,22 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
       {working.mode === "proposal" ? (
         <ProposalWorkspace data={data} working={working} update={update} setBody={setBody} summary={summary} flush={flush} revision={revision} />
       ) : (
-        <div className="grid grid-cols-1 gap-6 @4xl/main:grid-cols-12">
-          <div className="grid min-w-0 gap-5 @4xl/main:col-span-8">
-            <BookingKindCards value={working.bookingKind} onChange={(bookingKind) => update({ bookingKind })} />
-            <SectionNav done={sectionDone} />
+        <Stepper label="Booking sections" steps={steps} ready={summary !== undefined}>
+        <div className="grid grid-cols-1 gap-6 @4xl/main:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)] @4xl/main:gap-8">
+          <div className="min-w-0">
             <CustomerSection n={1} data={data} working={working} update={update} setBody={setBody} done={sectionDone("customer")} companyId={companyId} booking={booking} />
-            <ServiceSection n={2} data={data} working={working} setBody={setBody} summary={summary} done={sectionDone("service")} />
+            <ServiceSection n={2} before={<BookingKindCards value={working.bookingKind} onChange={(bookingKind) => update({ bookingKind })} />} data={data} working={working} setBody={setBody} summary={summary} done={sectionDone("service")} />
             <ScheduleSection n={3} data={data} working={working} setBody={setBody} summary={summary} done={sectionDone("schedule")} companyId={companyId} />
             <PaymentSection n={4} working={working} setBody={setBody} summary={summary} done={sectionDone("payment")} />
             <BookingActions n={5} data={data} working={working} setBody={setBody} summary={summary} flush={flush} revision={revision} saving={state.kind !== "saved"} />
           </div>
-          <aside className="hidden @4xl/main:col-span-4 @4xl/main:block" aria-label="Live summary">
+          <aside className="hidden @4xl/main:block" aria-label="Live summary">
             <div className="sticky top-app-sticky max-h-app-sticky overflow-y-auto">
               <BookingSummary data={data} working={working} summary={summary} saving={state.kind === "saving" || state.kind === "dirty"} />
             </div>
           </aside>
         </div>
+        </Stepper>
       )}
 
       {/* Without room for the summary beside the form: a collapsible summary and an action bar that stay reachable. */}

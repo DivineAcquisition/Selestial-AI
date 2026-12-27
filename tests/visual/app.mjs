@@ -73,6 +73,7 @@ const SCREENS = [
   ["care-requests", "/app/agents/customer-care/requests", "care-requests"],
   ["care-follow-ups", "/app/agents/customer-care/follow-ups", "care-follow-ups"],
   ["clients", "/app/clients", "clients"],
+  ["booking-forms", "/app/agents/sales/booking-forms", "booking-forms"],
   ["booking-builder", "/app/agents/sales/booking-forms/experience_1", "booking-builder"],
   ["client-profile", "/app/clients/customer_hannah/overview", "client-profile", "dock=1"],
   ["cleaner-profile", "/app/cleaners/cleaner_jo/overview", "cleaner-profile"],
@@ -84,9 +85,22 @@ const SCREENS = [
   ["home-office", "/app", "home", "role=office"],
   ["site-buttons", "/", "site-buttons"],
   ["run", "/app/agents/runs/run_1", "run"],
+  ["sales-home", "/app/agents/sales", "sales-home"],
+  ["sales-booking", "/app/agents/sales/internal-booking", "sales-booking"],
+  ["booking-steps", "/app/agents/sales/book/visual", "booking-steps", "act=step-schedule"],
+  ["booking-who", "/app/agents/sales/book/visual", "booking-steps", "act=step-customer"],
+  ["booking-send", "/app/agents/sales/book/visual", "booking-steps", "act=step-review"],
+  ["sales-operations", "/app/agents/sales", "sales-operations", "view=operations"],
+  ["sales-customer", "/app/agents/sales/pipeline", "sales-customer", "open=opp00000001"],
+  ["sales-deal", "/app/agents/sales/pipeline", "sales-deal", "open=opp00000001"],
   ["playbook-sales", "/app/agents/sales", "playbook-sales"],
   ["playbook-dispatch", "/app/agents/dispatch", "playbook-dispatch"],
   ["playbook-quality", "/app/agents/quality", "playbook-quality"],
+  ["playbook-retention", "/app/agents/retention/playbook", "playbook-retention"],
+  ["playbook-care", "/app/agents/customer-care/care-setup", "playbook-care"],
+  ["playbook-recruiter", "/app/agents/recruiter/hiring-setup", "playbook-recruiter"],
+  ["playbook-marketing", "/app/agents/marketing/setup", "playbook-marketing"],
+  ["playbook-part", "/app/agents/sales/playbook", "playbook-sales", "act=playbook-voice"],
   ["locked-upgrade", "/app/agents/retention", "locked-upgrade"],
   ["locked-upgrade-office", "/app/agents/retention", "locked-upgrade", "role=office"],
   ["locked-waitlist", "/app/agents/quality", "locked-waitlist"],
@@ -174,6 +188,8 @@ const SCREENS = [
   ["commercial-walkthrough", "/c/assess/visual", "commercial-walkthrough"],
   ["commercial-proposal", "/app/agents/sales/book/visual", "commercial-proposal"],
   // The bid task by task, started from the walkthrough's counts, with the speeds still to enter.
+  ["commercial-price", "/app/agents/sales/book/visual", "commercial-proposal", "act=step-pricing"],
+  ["commercial-scope", "/app/agents/sales/book/visual", "commercial-proposal", "act=step-plan"],
   ["commercial-tasks", "/app/agents/sales/book/visual", "commercial-proposal", "act=bid-tasks"],
   ["commercial-launch", "/app/agents/sales/book/visual", "commercial-launch"],
   ["commercial-client", "/c/proposal/visual", "commercial-client"],
@@ -254,6 +270,12 @@ const MEASURE = {
 };
 
 /** What a person does before the picture is taken (`act=` on a screen). */
+/** Opens one step of a booking or a proposal, as its link does. */
+const step = (id) => async (page) => {
+  await page.evaluate((hash) => (window.location.hash = hash), id);
+  await page.locator(`section#${id}:not([hidden])`).waitFor();
+  await page.waitForTimeout(300);
+};
 const ACTS = {
   "ask-work-order": async (page) => {
     await page.getByRole("button", { name: "Ask for something" }).first().click();
@@ -283,6 +305,15 @@ const ACTS = {
     await page.getByText("Who puts the issue right").waitFor();
     await page.waitForTimeout(400);
   },
+  "step-schedule": step("schedule"),
+  "step-customer": step("customer"),
+  "step-review": step("review"),
+  "step-pricing": step("pricing"),
+  "step-plan": step("plan"),
+  "playbook-voice": async (page) => {
+    await page.getByRole("tab", { name: /^Pricing & booking/ }).click();
+    await page.waitForTimeout(150);
+  },
   "building-cover": async (page) => {
     await page.getByRole("button", { name: "Find someone" }).first().click();
     await page.getByRole("list", { name: "Who could cover" }).waitFor();
@@ -297,6 +328,7 @@ const ACTS = {
     await page.waitForTimeout(400);
   },
   "bid-tasks": async (page) => {
+    await step("pricing")(page);
     const bid = page.getByRole("region", { name: "Bid" });
     await bid.getByRole("button", { name: /^Labor/ }).click();
     await bid.getByText("Task by task").click();

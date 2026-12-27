@@ -1,7 +1,14 @@
 import { defaultDefinition } from "../../convex/lib/booking/definition";
 
 /** One booking form part-way through an edit: customers see version 3, and the draft differs from it. Test pictures only. */
+const form = (n: number, name: string, kind: "residential" | "short_term_rental" | "commercial", brandColor: string, started: number, confirmed: number, extra: Record<string, unknown> = {}) => ({ id: `experience_${n}`, name, kind, kindLabel: { residential: "Homes", short_term_rental: "Short-term rentals", commercial: "Commercial" }[kind], status: "published", slug: name.toLowerCase(), url: "https://book.example.test/harbor/homes", publishedVersion: 3, draftDiffers: n === 1, updatedAt: 0, draftSavedBy: "Rae Owner", started, confirmed, requests: 0, mode: "instant", brandColor, services: 3, first: defaultDefinition(kind).steps[0].copy, ...extra });
+
 export const bookingAnswers = (now: number): Record<string, unknown> => ({
+  "bookingExperiences:overview": {
+    handle: "harbor", linkBase: "https://book.example.test/", companyName: "Harbor Clean Co.", needsAttention: 0, plan: "operate", canDraft: true, canPublish: true,
+    experiences: [form(1, "Homes in Evanston and Skokie", "residential", "#0f6b6b", 41, 12), form(2, "Lakefront rentals", "short_term_rental", "#a93d78", 16, 5), form(3, "Offices", "commercial", "#2465bf", 0, 0, { status: "draft", url: null, publishedVersion: null, mode: "walkthrough_request" })],
+  },
+  "bookingExperiences:sessions": [],
   "bookingExperiences:get": {
     experience: { id: "experience_1", name: "Homes in Evanston and Skokie", slug: "homes", kind: "residential", status: "published", publishedVersion: 3, publishedAt: now - 9 * 86_400_000, draftRevision: 12, draftSavedAt: now - 4 * 60_000, draftSavedBy: "Rae Owner", draftDiffers: true },
     draft: defaultDefinition("residential"),

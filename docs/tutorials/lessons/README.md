@@ -11,6 +11,9 @@ the steps in the app, and ends with one thing to do in your own account. You can
 | 4 | Get a cleaner ready for their first assignment | I added a cleaner. Why can't I put them on tomorrow's job? | Open one visit that has no cleaner, and say what's in the way and where you'd fix it | **Cleaners** | 3:15 | [Read](04-get-a-cleaner-ready-for-their-first-assignment.txt) |
 | 5 | Set up email and phone for customer conversations | Where will customer messages show up, and which address or number will they come from? | Say whether your email and texting can send, and which address customers see. Then find one conversation | **Settings**, then **Email & texting** | 3:30 | [Read](05-set-up-email-and-phone-for-customer-conversations.txt) |
 | 6 | Decide what your AI team can do without asking | Can Selestial help me without sending something I haven't reviewed? | Put one action on **Ask me first**, then find your next decision | **Settings**, then **Agent permissions** | 2:50 | [Read](06-decide-what-your-ai-team-can-do-without-asking.txt) |
+| 7 | Test your booking form like a customer | What happens when somebody clicks the booking link on my website? | Send yourself a test booking, then say what the customer and your office will each see next | **Sales**, then **Booking Forms** | 3:56 | [Read](07-test-your-booking-form-like-a-customer.txt) |
+| 8 | Turn a quote request into a booked clean | Someone asked for a price. How do I get them onto the schedule? | Take one request from first message to your calendar, then check it's there once and whether it needs a cleaner | **Home**, then **Sales** and **Internal Booking** | 3:25 | [Read](08-turn-a-quote-request-into-a-booked-clean.txt) |
 
-You need to be an Owner to set up a company, publish a service, turn on imported visits, waive a working agreement or set
-a cleaner's pay. An Owner or a Manager can do the rest. Juniper Cleaning Co., the company in these lessons, is made up, and so are its customers, cleaner and prices.
+You need to be an Owner to set up a company, publish a service, turn on imported visits, waive a working agreement, set
+a cleaner's pay, or publish a booking form. An Owner or a Manager can do the rest, and anyone in your office can book a clean. Juniper Cleaning Co.,
+the company in these lessons, is made up, and so are its customers, cleaner and prices.
