@@ -25,14 +25,15 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { newSlot, threadSlot } from "@/lib/app/chat/drafts";
 import { rowTime } from "@/lib/app/chat/history";
 import { chatLink, CHAT_ROOT, isAgent, isChatPath, isRecipient, parseAbout, SELESTIAL, type AboutRef, type Recipient } from "@/lib/app/chat/links";
-import { AGENT_STARTERS, startersFor } from "@/lib/app/chat/starters";
-import { STARTERS } from "@/lib/app/chat/session";
+import { topicFor } from "@/lib/app/chat/topic";
+import { useStableQuery } from "@/lib/app/stable-query";
 import { codeOf } from "@/lib/app/request-error";
 import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import type { Topic } from "../../../../../convex/lib/chat/openers";
 import type { Agent } from "../../../../../convex/lib/statuses";
 
 const LONG = 6;
@@ -94,6 +95,19 @@ function Suggestions({ items, onPick }: { items: readonly string[]; onPick: (tex
       ))}
     </ul>
   );
+}
+
+/**
+ * What this person could ask first, written by the server from the company's records as they are now. Nothing is shown
+ * while they load, and never a stock question in their place.
+ */
+function FirstQuestions({ who, topic, about, onPick }: { who: Recipient; topic: Topic | undefined; /** The record in the address, by the name the server gave it. */ about: string | null; onPick: (text: string) => void }) {
+  const { companyId } = useCompany();
+  const now = useNow();
+  const openers = useStableQuery(api.chat.openers, now ? { companyId, who, topic, asOf: now } : "skip");
+  if (!openers) return null;
+  const items = [...(about ? [`What should I know about ${about}?`] : []), ...openers].slice(0, 4);
+  return items.length ? <Suggestions items={items} onPick={onPick} /> : null;
 }
 
 /** The person's latest topics with whoever is addressed: going on with one is a choice, never the default. */
@@ -166,7 +180,7 @@ export function NewChat() {
     onSent: (sent) => router.replace(chatLink({ ...sent, from: back?.path })),
   });
   const team = able.filter((row) => row.id !== SELESTIAL);
-  const starters = who === SELESTIAL ? (startersFor(page?.path)?.starters ?? STARTERS.slice(0, 4)) : AGENT_STARTERS[who];
+  const topic = who === SELESTIAL ? topicFor(page?.path) : undefined;
   const waiting = who === SELESTIAL ? 0 : drafts.get(newSlot(SELESTIAL)).uploads.length;
   const nobody = people !== undefined && able.length === 0;
   const blocked = !people ? null : !person ? `${isAgent(who) ? nameOf(who) : "This agent"} isn't one you can message. Choose someone else.` : person.available ? null : person.why;
@@ -213,7 +227,7 @@ export function NewChat() {
                   {waiting === 1 ? "The file you attached stays" : "The files you attached stay"} with your message to Selestial AI. Choose it again to use {waiting === 1 ? "it" : "them"}.
                 </p>
               ) : null}
-              {!draft.text.trim() && !blocked ? <Suggestions items={starters.slice(0, 4)} onPick={(text) => drafts.suggest(slot, text)} /> : null}
+              {!draft.text.trim() && person?.available ? <FirstQuestions key={`${who}:${topic ?? ""}`} who={who} topic={topic} about={about?.[0]?.label ?? null} onPick={(text) => drafts.suggest(slot, text)} /> : null}
             </div>
           )}
           {who !== SELESTIAL && person?.available ? <Resume who={who} /> : null}
