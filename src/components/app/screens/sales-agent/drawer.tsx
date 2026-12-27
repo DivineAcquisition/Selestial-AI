@@ -766,7 +766,7 @@ function Body({ opportunityId, now, initial }: { opportunityId: string; now: num
   const takeOver = useMutation(api.salesInquiries.takeOver);
   const handBack = useMutation(api.salesInquiries.handBack);
   const work = useMutation(api.salesInquiries.work);
-  const { openPanel } = useChat();
+  const { openChat } = useChat();
   const { busy, error, run } = useRun();
   // Nothing chosen yet: the part this page was asked to open, or the overview. `null` is the overview, chosen.
   const [tab, setTab] = useState<TabId | null | undefined>(undefined);
@@ -852,7 +852,7 @@ function Body({ opportunityId, now, initial }: { opportunityId: string; now: num
               </Button>
             </>
           ) : null}
-          <Button size="sm" variant="ghost" onClick={() => openPanel()}>
+          <Button size="sm" variant="ghost" onClick={() => openChat()}>
             <ChatIcon aria-hidden />
             Ask Chat about this
           </Button>

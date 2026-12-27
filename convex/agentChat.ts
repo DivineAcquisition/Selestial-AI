@@ -21,11 +21,13 @@ import { ACTIVE_RUN_STATUSES } from "./agents/runtime/schema";
 import { pendingLabels, stepWords, type StepWords } from "./agents/runtime/stepWords";
 import type { Display } from "./agents/runtime/tool";
 import { companyMutation, companyQuery } from "./lib/builders";
+import { checkedContext } from "./lib/chat/context";
 import { AGENT_PROFILES } from "./lib/departments";
 import { notFound, userError } from "./lib/errors";
 import { fileUrl, fileView, requireAdmitted, type FileGate } from "./lib/files/intake";
 import { allow } from "./lib/rateLimit";
 import { AGENTS, agentValidator } from "./lib/statuses";
+import { text as requiredText } from "./lib/text";
 import { freshUpload } from "./lib/uploads";
 
 /** Pictures and documents (PDF, Word, text) one message can carry. */
@@ -151,7 +153,8 @@ type Step = {
   input: string | null;
   output: string | null;
   display: (Exclude<Display, { kind: "images" }> | { kind: "images"; title?: string; urls: string[] })[];
-  approval: { id: Id<"approvals">; status: string; summary: string } | null;
+  /** `carriedOut` is what came of an approved proposal: null while it is still to happen, which is not the same as done. */
+  approval: { id: Id<"approvals">; status: string; summary: string; carriedOut: { ok: boolean; detail: string } | null } | null;
   at: number;
   /** A tool step in plain words (stepWords.ts); null for a model turn or a note. */
   words: StepWords | null;
@@ -196,7 +199,7 @@ async function runView(ctx: QueryCtx, companyId: Id<"companies">, runId: Id<"age
     let approval: Step["approval"] = null;
     if (step.approvalId) {
       const row = await ctx.db.get(step.approvalId);
-      if (row) approval = { id: row._id, status: row.status, summary: row.summary };
+      if (row) approval = { id: row._id, status: row.status, summary: row.summary, carriedOut: row.carriedOut ? { ok: row.carriedOut.ok, detail: row.carriedOut.detail } : null };
     }
     steps.push({
       id: step._id,
@@ -265,15 +268,21 @@ export const thread = companyQuery({
         run = await runView(ctx, ctx.companyId, message.runId);
         runs.set(message.runId, run);
       }
-      messages.push({ id: message._id, role: message.role, text: message.text, images, files, held, context: message.context ?? null, createdAt: message.createdAt, run });
+      messages.push({ id: message._id, role: message.role, via: message.via ?? null, text: message.text, images, files, held, context: message.context ?? null, contextRefs: message.contextRefs ?? [], createdAt: message.createdAt, run });
     }
     const state = await availability(ctx, ctx, thread.agent);
+    // The conversation that handed this work over, while the person still has it.
+    const origin = thread.kind === "chat" && thread.fromConversationId ? await ctx.db.get(thread.fromConversationId) : null;
+    const from = origin && origin.companyId === ctx.companyId && origin.createdBy === ctx.member._id && origin.shelf !== "deleted" ? { conversationId: origin._id, title: origin.title } : null;
     return {
       id: thread._id,
       agent: thread.agent,
       name: AGENT_PROFILES[thread.agent].name,
       kind: thread.kind,
       title: thread.title,
+      pinned: thread.pinnedAt !== undefined,
+      lastAt: thread.lastAt,
+      from,
       recruiting: thread.agent === "recruiter" && ctx.role !== "office" ? thread.recruiting ?? null : null,
       selling: thread.agent === "sales" ? thread.selling ?? null : null,
       available: state.ok,
@@ -294,6 +303,8 @@ export const send = companyMutation({
     text: v.string(),
     images: v.optional(v.array(v.id("_storage"))),
     context: v.optional(v.object({ path: v.string(), label: v.optional(v.string()) })),
+    /** Records the message is about. Checked again here, and named from the record. */
+    records: v.optional(v.array(v.object({ table: v.string(), id: v.string() }))),
     deep: v.optional(v.boolean()),
     /** The browser's key for this message: a retry with the same key returns the first send (audit finding 06). */
     clientKey: v.optional(v.string()),
@@ -304,7 +315,8 @@ export const send = companyMutation({
     if (again) return { ...again, duplicate: true };
     if ((args.images?.length ?? 0) > MAX_IMAGES) throw userError(`Attach up to ${MAX_IMAGES} files at a time.`);
     if (!(await allow(ctx, `agentChat.send:${ctx.member._id}`, 30, WINDOW_MS))) throw userError("That's a lot of messages in a few minutes. Wait a moment.", "limit");
-    const started = await startAgentChat(ctx, ctx, args);
+    const records = await checkedContext(ctx, args.records ?? []);
+    const started = await startAgentChat(ctx, ctx, { ...args, records });
     return { threadId: started.threadId, runId: started.runId, duplicate: false };
   },
 });
@@ -350,6 +362,27 @@ export const openFeed = companyMutation({
   handler: async (ctx, args) => {
     if (!mayUse(ctx, args.agent) || ctx.role === "office") notFound();
     return feedThread(ctx, ctx.companyId, args.agent);
+  },
+});
+
+/** The person's own name for one of their chats. Nothing in the conversation or its runs changes. */
+export const rename = companyMutation({
+  args: { threadId: v.id("agentThreads"), title: v.string() },
+  handler: async (ctx, args) => {
+    const thread = await readable(ctx, args.threadId);
+    if (!thread || thread.kind !== "chat") notFound();
+    await ctx.db.patch(thread._id, { title: requiredText(args.title, "The title", 120), titleSource: "person" });
+    return null;
+  },
+});
+
+export const setPinned = companyMutation({
+  args: { threadId: v.id("agentThreads"), pinned: v.boolean() },
+  handler: async (ctx, args) => {
+    const thread = await readable(ctx, args.threadId);
+    if (!thread || thread.kind !== "chat") notFound();
+    await ctx.db.patch(thread._id, { pinnedAt: args.pinned ? Date.now() : undefined });
+    return null;
   },
 });
 

@@ -36,6 +36,7 @@ const AGENT_LABELS: Record<string, string> = {
   read_care_request: "Reading the request",
   read_customer_cases: "Reading the customer's history",
   read_marketing_context: "Reading the marketing context",
+  read_campaign_results: "Reading campaign results",
   read_opportunity: "Reading the inquiry",
   read_retention_signals: "Checking retention signals",
   read_visit_evidence: "Reading the visit's evidence",

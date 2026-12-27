@@ -17,12 +17,12 @@ import { openExecution } from "./lib/billing/executions";
 import { DOC_TYPE_BY_KEY } from "./lib/agreements/catalog";
 import { CHAT_MODELS, chatModelOption, MAKER_NAMES, chatModelState, DEFAULT_CHAT_MODEL, type ChatModelOption } from "./lib/ai/chatModels";
 import { settingFor } from "./lib/ai/media";
-import { readableArtifact } from "./lib/chat/artifacts";
+import { checkedContext } from "./lib/chat/context";
+import { chatLink } from "./lib/chat/links";
 import type { ContextRef } from "./lib/chat/schema";
 import { isLive, lastSeq, latestRun, monthlyRunAllowance, monthOf, ownConversation, usageRow } from "./lib/chat/state";
 import { decideStep as decide } from "./lib/chat/steps";
 import { searchTextFor, titleFrom } from "./lib/chat/titles";
-import { describeRecord, type RecordTable } from "./lib/chat/tools";
 import { notFound, userError } from "./lib/errors";
 import { allow } from "./lib/rateLimit";
 import { text as requiredText } from "./lib/text";
@@ -50,26 +50,6 @@ const contextInput = v.object({ table: v.string(), id: v.string() });
 const shelfValidator = v.union(v.literal("active"), v.literal("archived"));
 
 // ── Context ──────────────────────────────────────────────────────────────────────────────────────
-
-const CONTEXT_TABLES: readonly ContextRef["table"][] = ["customers", "properties", "cleaners", "jobs", "tasks", "applications", "hiringNeeds", "chatArtifacts", "invoices", "salesOpportunities"];
-
-/** Records a person attached, checked against the company and their role. Labels come from the record, never the browser. */
-async function checkedContext(ctx: Ctx, refs: { table: string; id: string }[]): Promise<ContextRef[]> {
-  if (refs.length > 10) throw userError("Attach at most ten records to one message.");
-  const out: ContextRef[] = [];
-  for (const ref of refs) {
-    if (!(CONTEXT_TABLES as readonly string[]).includes(ref.table)) notFound();
-    if (ref.table === "chatArtifacts") {
-      const artifact = await readableArtifact(ctx, ctx.companyId, ctx.member._id, ref.id);
-      out.push({ table: "chatArtifacts", id: artifact._id, label: artifact.title });
-      continue;
-    }
-    const described = await describeRecord({ ...ctx, company: ctx.company }, ref.table as RecordTable, ref.id);
-    if (!described) notFound();
-    out.push({ table: ref.table as ContextRef["table"], id: ref.id, label: described.label.charAt(0).toUpperCase() + described.label.slice(1) });
-  }
-  return out;
-}
 
 /** The labels for records a page offers as context, so the chips show what the record says. */
 export const resolveContext = companyQuery({
@@ -129,7 +109,7 @@ async function startRun(ctx: MutationCtx & MemberAccess, conversation: Doc<"conv
     memberId: ctx.member._id,
     source: { table: "chatMessages", id: userMessageId },
     origin: "chat",
-    link: { label: "Chat conversation", path: `/app/chat/${conversation._id}` },
+    link: { label: "Chat conversation", path: chatLink({ kind: "general", id: conversation._id }) },
     // The initial Recruiter setup is free, within a fixed, audited allowance (lib/billing/allowance.ts).
     ...(conversation.origin?.kind === "recruiter_setup" ? { allowance: "recruiter_setup" as const } : {}),
   });

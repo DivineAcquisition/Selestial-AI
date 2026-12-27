@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 export type ShownItem =
   | { kind: "records"; title?: string; items: { title: string; subtitle?: string; badge?: string; href?: string }[] }
   | { kind: "stats"; title?: string; items: { label: string; value: string }[] }
-  | { kind: "chart"; title: string; unit?: string; points: { label: string; value: number }[] }
+  | { kind: "chart"; title: string; unit?: string; points: { label: string; value: number }[]; period?: string; source?: string; breakdown?: { columns: string[]; rows: string[][]; total?: string[] }; missing?: string[] }
   | { kind: "images"; title?: string; urls: string[] }
   | { kind: "plan"; planId: string };
 
@@ -69,48 +69,110 @@ function Stats({ item }: { item: Extract<ShownItem, { kind: "stats" }> }) {
   );
 }
 
-/** A small bar chart: one series, labelled bars, the value on hover and in the accessible table. */
+/**
+ * A small bar chart, one series, with every value written on its bar. The Breakdown table under it holds the same figures
+ * for anyone who reads rather than looks, with the totals the tool worked out. What the numbers cover, where they come
+ * from and what is missing are said beside them, only when the tool said so.
+ */
 function Chart({ item }: { item: Extract<ShownItem, { kind: "chart" }> }) {
   const max = Math.max(1, ...item.points.map((point) => point.value));
   const unit = item.unit ? (item.unit === "%" ? "%" : ` ${item.unit}`) : "";
+  const table = item.breakdown ?? { columns: ["Name", item.unit && item.unit !== "%" ? item.unit.charAt(0).toUpperCase() + item.unit.slice(1) : "Value"], rows: item.points.map((point) => [point.label, `${point.value}${item.unit === "%" ? "%" : ""}`]) };
+  const cell = "px-3 py-2 first:pl-0 last:pr-0 not-first:text-right";
   return (
-    <figure>
-      <figcaption className={caption}>{item.title}</figcaption>
-      <div className="rounded-xl border border-border bg-background/40 px-3 pt-3 pb-2" aria-hidden>
-        <div className="flex h-28 items-end gap-1.5">
+    <figure className="overflow-hidden rounded-2xl border border-border bg-card">
+      <figcaption className="px-4 pt-3.5">
+        <span className="block text-sm font-semibold text-strong">{item.title}</span>
+        {item.period ? <span className="block text-xs text-muted-foreground">{item.period}</span> : null}
+      </figcaption>
+      <div className="px-4 pt-3" aria-hidden>
+        <div className={cn("flex items-end gap-2", item.points.some((point) => point.value > 0) ? "h-32" : "h-10")}>
           {item.points.map((point, index) => (
-            <div key={index} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-              <span className="text-2xs text-muted-foreground tabular-nums opacity-0 transition-opacity group-hover:opacity-100">
+            <div key={index} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
+              <span className="text-xs font-medium text-strong tabular-nums">
                 {point.value}
-                {unit}
+                {item.unit === "%" ? "%" : ""}
               </span>
-              <span className="agent-bar w-full max-w-8 rounded-t-md bg-gradient-to-t from-brand-500 to-brand-300" style={{ height: `${Math.max(4, (point.value / max) * 100)}%`, animationDelay: `${index * 50}ms` }} />
+              <span className="w-full max-w-10 rounded-t-md bg-[#6838ef] dark:bg-[#8e6df6]" style={{ height: point.value ? `${Math.max(3, (point.value / max) * 78)}%` : "2px" }} />
             </div>
           ))}
         </div>
-        <div className="mt-1.5 flex gap-1.5 border-t border-border pt-1.5">
+        <div className="mt-1.5 flex gap-2 border-t border-border pt-1.5 pb-3">
           {item.points.map((point, index) => (
-            <span key={index} className="min-w-0 flex-1 truncate text-center text-2xs text-muted-foreground">
+            <span key={index} className="line-clamp-2 min-w-0 flex-1 text-center text-xs leading-tight wrap-anywhere text-muted-foreground">
               {point.label}
             </span>
           ))}
         </div>
       </div>
-      <div className="sr-only">
-        <table>
-        <tbody>
-          {item.points.map((point, index) => (
-            <tr key={index}>
-              <th>{point.label}</th>
-              <td>
-                {point.value}
-                {unit}
-              </td>
-            </tr>
+      <details className="group border-t border-border px-4" open={Boolean(item.breakdown)}>
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
+          <ChevronRight className="size-3.5 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden />
+          Breakdown
+        </summary>
+        <div className="overflow-x-auto pb-3" tabIndex={0} role="region" aria-label={`${item.title}, breakdown`}>
+          <table className="w-full text-left text-sm tabular-nums">
+            <caption className="sr-only">
+              {item.title}
+              {item.period ? `, ${item.period}` : ""}
+              {item.breakdown ? "" : unit}
+            </caption>
+            <thead className="text-xs text-muted-foreground">
+              <tr>
+                {table.columns.map((column) => (
+                  <th key={column} scope="col" className={cn(cell, "font-medium")}>
+                    {column}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {table.rows.map((row, index) => (
+                <tr key={index} className="border-t border-border">
+                  {row.map((value, at) =>
+                    at === 0 ? (
+                      <th key={at} scope="row" className={cn(cell, "font-medium text-strong")}>
+                        {value}
+                      </th>
+                    ) : (
+                      <td key={at} className={cn(cell, "text-foreground")}>
+                        {value}
+                      </td>
+                    ),
+                  )}
+                </tr>
+              ))}
+            </tbody>
+            {item.breakdown?.total ? (
+              <tfoot>
+                <tr className="border-t border-line-strong font-semibold text-strong">
+                  {item.breakdown.total.map((value, at) =>
+                    at === 0 ? (
+                      <th key={at} scope="row" className={cell}>
+                        {value}
+                      </th>
+                    ) : (
+                      <td key={at} className={cell}>
+                        {value}
+                      </td>
+                    ),
+                  )}
+                </tr>
+              </tfoot>
+            ) : null}
+          </table>
+        </div>
+      </details>
+      {item.missing?.length || item.source ? (
+        <div className="grid gap-1 border-t border-border px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+          {item.missing?.map((line) => (
+            <p key={line} className="text-strong">
+              {line}
+            </p>
           ))}
-        </tbody>
-      </table>
-      </div>
+          {item.source ? <p>{item.source}</p> : null}
+        </div>
+      ) : null}
     </figure>
   );
 }

@@ -25,7 +25,7 @@ const mutate = vi.fn(async () => undefined);
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/sales", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams(search) }));
 let search = "";
 // The full opportunity reads the chat store, which the workspace always provides.
-vi.mock("@/components/app/chat/chat-context", async (original) => ({ ...(await original<typeof import("@/components/app/chat/chat-context")>()), useChat: () => ({ openPanel: () => undefined }), useOfferChatContext: () => undefined }));
+vi.mock("@/components/app/chat/chat-context", async (original) => ({ ...(await original<typeof import("@/components/app/chat/chat-context")>()), useChat: () => ({ openChat: () => undefined }), useOfferChatContext: () => undefined }));
 
 const { SalesWorkspace } = await import("./workspace");
 const { InternalBookingScreen } = await import("./internal-booking-screen");

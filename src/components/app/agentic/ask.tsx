@@ -8,8 +8,8 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 
 /**
- * "Ask Selestial" beside a business object. It opens a new chat in the side panel, with the page and any
- * records the page offers as context, and `prompt` waiting in the composer for the person to edit and send.
+ * "Ask Selestial" beside a business object. It opens a new conversation in Chat, with the page and any records the page
+ * offers as context, and `prompt` waiting in the message box for the person to edit and send.
  * Nothing is sent by clicking it. Outside the workspace (a test, a public page) it renders nothing. As a button it
  * is the design system's ai variant: the height of the page's other actions, never competing with the primary.
  */
