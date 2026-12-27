@@ -2,24 +2,23 @@
 
 /**
  * Prospector's strategy, as one form both onboarding and its Playbook use, a few parts at a time (`parts`). What decides the most
- * is drawn: the kinds of business as buildings, the pace as three numbers. Everything else is one line that says what it is set
+ * comes first: the kinds of business as short choices, the pace as three numbers. Everything else is one line that says what it is set
  * to, and opens to change it, with its explanation inside. Onboarding shows the essentials only.
  *
  * What the company's records filled in is marked as such; nothing here is a fact Prospector invented.
  */
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { CEILINGS, DEFAULTS, ROLE_WORDS, ROLES, type Role } from "../../../../convex/lib/prospector/spec";
 import { Field, TextInput } from "@/components/app/form";
-import { Check, ChevronRight, Plus } from "@/components/icons";
+import { ChevronRight, Plus } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { StoredNumberField } from "@/components/ui/fields/number";
 import { CheckboxRow, ChoiceChips, FieldSource, SelectionCards, SwitchRow } from "@/components/ui/selection";
 import { cn } from "@/lib/utils";
 
-import { BuildingScene } from "./look";
 import { Note, type Onboarding } from "./shared";
 
 export type Limits = { monthlyCreditCap: number; firstBatch: number; dailyNew: number; dailyNewAfterRamp: number; followUps: number; followUpDays: number[]; coolDownDays: number; sendStartHour: number; sendEndHour: number };
@@ -149,44 +148,18 @@ function Dial({ label, note, children }: { label: string; note?: React.ReactNode
 
 type Segment = { value: string; label: string; what: string; suggested: boolean };
 
-/** The kinds of business, as buildings. The chosen ones show; the rest are one press away. */
+/** The kinds of business, as short choices. The chosen ones show; the rest are one press away. */
 function Kinds({ segments, value, onChange, readOnly }: { segments: Segment[]; value: string[]; onChange: (next: string[]) => void; readOnly: boolean }) {
   // One that is taken off stays where it was, so it can be put back. With none chosen there is nothing to show but all of them.
   const [first] = useState(value);
   const [all, setAll] = useState(value.length === 0);
-  const id = useId();
   const kept = segments.filter((row) => first.includes(row.value) || value.includes(row.value));
   const rest = segments.length - kept.length;
-  const shown = all ? segments : kept;
   return (
-    <div className="grid gap-3">
-      <div id={id} role="group" aria-label="Kinds of business to approach" className="grid grid-cols-2 gap-3 @xl/main:grid-cols-3 @3xl/main:grid-cols-4 @5xl/main:grid-cols-6">
-        {shown.map((row) => {
-          const on = value.includes(row.value);
-          return (
-            <button
-              key={row.value}
-              type="button"
-              role="checkbox"
-              aria-checked={on}
-              disabled={readOnly}
-              onClick={() => onChange(toggle(value, row.value, !on))}
-              className={cn(
-                "relative grid min-w-0 overflow-hidden rounded-[1.35rem] border bg-card text-left transition-[border-color,opacity] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-default motion-reduce:transition-none",
-                on ? "border-brand-500 ring-1 ring-brand-500" : "border-border opacity-65 enabled:hover:opacity-100",
-              )}
-            >
-              <BuildingScene target={row.value} className="h-20" />
-              <span aria-hidden className={cn("absolute top-2 right-2 grid size-6 place-items-center rounded-full", on ? "bg-brand-500 text-white" : "bg-white/85 ring-1 ring-black/10")}>
-                {on ? <Check className="size-3.5" /> : null}
-              </span>
-              <span className="px-3 py-2.5 text-sm leading-tight font-semibold text-strong">{row.label}</span>
-            </button>
-          );
-        })}
-      </div>
+    <div className="grid gap-2">
+      <ChoiceChips options={all ? segments : kept} value={value} onValueChange={onChange} disabled={readOnly} aria-label="Kinds of business to approach" />
       {rest && (!readOnly || all) ? (
-        <button type="button" aria-expanded={all} aria-controls={id} onClick={() => setAll(!all)} className="inline-flex min-h-10 items-center gap-1.5 justify-self-start rounded-lg text-sm font-semibold text-brand-300 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+        <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="inline-flex min-h-10 items-center gap-1.5 justify-self-start rounded-lg text-sm font-semibold text-brand-300 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
           {all ? "Show only the ones chosen" : <><Plus className="size-4" aria-hidden /> {rest} more kinds</>}
         </button>
       ) : null}
@@ -329,7 +302,7 @@ export function StrategyFields({
                 {choices.length ? (
                   <div className="grid gap-2">
                     {choices.map((service) => (
-                      <CheckboxRow key={service.id} bordered checked={draft.serviceIds.includes(service.id)} readOnly={readOnly} onCheckedChange={(checked) => set({ serviceIds: toggle(draft.serviceIds, service.id, checked) })} title={service.name} description={service.commercial ? undefined : "For homes, so it isn't offered to a business."} />
+                      <CheckboxRow key={service.id} checked={draft.serviceIds.includes(service.id)} readOnly={readOnly} onCheckedChange={(checked) => set({ serviceIds: toggle(draft.serviceIds, service.id, checked) })} title={service.name} description={service.commercial ? undefined : "For homes, so it isn't offered to a business."} />
                     ))}
                   </div>
                 ) : (
@@ -372,7 +345,7 @@ export function StrategyFields({
           ) : null}
 
           {has("followups") && limits.followUps ? (
-            <Setting title="Time between emails" value={`${waits} days`} hint="Business days. Any reply, from anyone at the business, stops them.">
+            <Setting title="Between emails" value={`${waits} business days`} hint="Any reply, from anyone at the business, stops them.">
               <div className="grid gap-4 sm:grid-cols-3">
                 {limits.followUpDays.map((days, index) => (
                   <Field key={index} label={index ? `Follow-up ${index + 1}, after the one before` : "Follow-up 1, after the first email"}>
@@ -417,7 +390,7 @@ export function StrategyFields({
 
           {has("mode") ? (
             <Setting title="How it researches" value={mode?.label} hint="Either way every address is checked, every opt-out is honored, and you review the first email.">
-              <SelectionCards
+              <SelectionCards compact
                 type="single"
                 columns={2}
                 // What both share is said once, above.

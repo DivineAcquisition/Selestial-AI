@@ -275,7 +275,7 @@ function Blank() {
         <TextInput value={name} onChange={(event) => setName(event.target.value)} placeholder="Standard clean" maxLength={80} />
       </Field>
       <Field label="Kind of cleaning">
-        <SelectionCards type="single" columns={3} value={category} onValueChange={setCategory} options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c], description: CATEGORY_BLURB[c] }))} />
+        <SelectionCards compact type="single" columns={3} value={category} onValueChange={setCategory} options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c], description: CATEGORY_BLURB[c] }))} />
       </Field>
       <FormError message={error} />
       <div>

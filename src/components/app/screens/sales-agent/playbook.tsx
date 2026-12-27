@@ -214,7 +214,7 @@ function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness,
       <Panel title="How Sales sounds">
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="grid gap-3">
-            <SelectionCards type="single" aria-label="Tone" value={settings.voice.tone} disabled={!can} onValueChange={(next) => next && patch("voice", { ...settings.voice, tone: next as Settings["voice"]["tone"] })} options={TONES.map((tone) => ({ value: tone.id, label: tone.label }))} />
+            <SelectionCards compact type="single" aria-label="Tone" value={settings.voice.tone} disabled={!can} onValueChange={(next) => next && patch("voice", { ...settings.voice, tone: next as Settings["voice"]["tone"] })} options={TONES.map((tone) => ({ value: tone.id, label: tone.label }))} />
             <Field label="Sign messages as (optional)" hint="Without it, texts carry no name and emails end with your company’s name.">
               <TextInput value={settings.voice.signature ?? ""} disabled={!can} placeholder={`Maria at ${companyName || "your company"}`} onChange={(event) => patch("voice", { ...settings.voice, signature: event.target.value || null })} />
             </Field>

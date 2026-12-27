@@ -121,7 +121,7 @@ export function AddClientForm({ onDone, onCreated }: { onDone: () => void; onCre
         void submit(refused.length > 0);
       }}
     >
-      <SelectionCards
+      <SelectionCards compact
         type="single"
         aria-label="Kind of client"
         className="grid-cols-2"

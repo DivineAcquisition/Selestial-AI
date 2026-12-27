@@ -157,7 +157,7 @@ const list = [
   ["a door: what was seen goes with the walkthrough, on a phone", { ...DOOR, ...PHONE }, async (page) => {
     await page.getByRole("heading", { level: 1, name: "Pulse Gym" }).waitFor();
     assert.match(await page.getByRole("link", { name: "Directions" }).getAttribute("href"), /google\.com\/maps\/dir.*512%20Colorado/);
-    await page.getByRole("button", { name: "Locker rooms" }).click();
+    await page.getByRole("checkbox", { name: "Locker rooms" }).click();
     await page.getByRole("button", { name: /^Wants a walkthrough/ }).click();
     await page.getByLabel("Their email").fill("ruben@pulse.example");
     await page.getByRole("checkbox", { name: "They said you can email them" }).click();
