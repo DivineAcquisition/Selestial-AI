@@ -160,7 +160,7 @@ usual crew size × hours per service, taken from completed jobs. For example, 40
 
 ## Connecting where to publish
 
-- **Facebook Page and Instagram.** Owner only. Creative Studio › Publishing starts `marketingPublishing.startConnect`.
+- **Facebook Page and Instagram.** Owner only. Creative Studio › Posts › Where they go starts `marketingPublishing.startConnect`.
   Meta returns to `/oauth/meta/pages/callback` (`http.ts`). The Owner picks one Page (`confirmConnect`).
   - The person's token is sealed to the connection (`seal`, MAILBOX_TOKEN_KEY). It is never returned to a screen. Page
     tokens are fetched at publish time.

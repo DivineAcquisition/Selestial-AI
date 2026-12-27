@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * A campaign's four setup screens (docs/prospector/05-campaigns.md §4), saved as the Owner goes so setup resumes
+ * A campaign's four setup screens (docs/prospector/05-campaigns.md §4), behind its one page (compose.tsx), saved as the Owner goes so setup resumes
  * where it was after a refresh, another page or the mailbox's sign-in round trip:
  *
  *   1. Who should I contact?        kinds of business, places, roles, exclusions; find them or upload a list
  *   2. Which businesses look right? choose from the ones ready to email, one page at a time
- *   3. What should the email ask for? a walkthrough, a quote or both; the sender; real drafts to read and edit
+ *   3. Read it                      a walkthrough, a quote or both; the sender; real drafts to read and edit (read.tsx)
  *   4. When should Prospector send? limits and timing, how reviews work, and the approval itself
  *
  * "Save draft", "Find businesses", "Prepare emails" and "Approve & start outreach" are separate buttons that say
@@ -22,8 +22,7 @@ import { useMemo, useState } from "react";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Panel } from "@/components/app/shell";
-import { ArrowLeft, ArrowRight, Building2, CheckCircle2, ExternalLink, Info, RefreshCw, Search, TriangleAlert, Upload, X } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
+import { ArrowLeft, ArrowRight, Building2, CheckCircle2, Info, Search, TriangleAlert, Upload, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/selection";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
@@ -35,15 +34,16 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { ReadinessList, withReturn } from "./readiness";
 import { plural, PROSPECTOR_PATH } from "./shared";
+import { ReadIt } from "./read";
 import { UploadList } from "./upload";
 
 export type CampaignView = FunctionReturnType<typeof api.prospectorCampaigns.campaign>;
 export type Step = "who" | "which" | "ask" | "when";
-const STEPS: { key: Step; title: string }[] = [
-  { key: "who", title: "Who should I contact?" },
-  { key: "which", title: "Which businesses look right?" },
-  { key: "ask", title: "What should the email ask for?" },
-  { key: "when", title: "When should Prospector send?" },
+const STEPS: { key: Step; title: string; short: string }[] = [
+  { key: "who", title: "Who should I contact?", short: "Who" },
+  { key: "which", title: "Which businesses look right?", short: "Which" },
+  { key: "ask", title: "What should the email ask for?", short: "Read it" },
+  { key: "when", title: "When should Prospector send?", short: "Start" },
 ];
 
 type CampaignId = Id<"prospectorCampaigns">;
@@ -61,34 +61,40 @@ export function CampaignSetup({ campaign, step }: { campaign: CampaignView; step
   return (
     <div className="grid gap-5">
       <nav aria-label="Setup steps">
-        <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {STEPS.map((s, i) => (
-            <li key={s.key}>
-              <button
-                type="button"
-                onClick={() => go(s.key)}
-                aria-current={s.key === step ? "step" : undefined}
-                className={cn(
-                  "flex h-full w-full items-start gap-2 rounded-xl border px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-brand-500",
-                  s.key === step ? "border-brand-500/60 bg-brand-500/10 text-strong" : "border-border bg-card text-muted-foreground hover:bg-muted/40",
-                )}
-              >
-                <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-2xs font-semibold", i < index ? "bg-success/15 text-success-foreground" : s.key === step ? "bg-brand-500 text-white" : "bg-muted text-muted-foreground")}>{i + 1}</span>
-                <span className="min-w-0 leading-snug">{s.title}</span>
-              </button>
-            </li>
-          ))}
+        <ol className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
+          {STEPS.map((s, i) => {
+            const on = s.key === step;
+            const done = i < index;
+            const says = s.key === "who" ? campaign.options.targets.filter((t) => campaign.targets.includes(t.key)).map((t) => t.label).join(", ") : s.key === "which" ? (campaign.review.recipients ? `${campaign.review.recipients} chosen` : "") : s.key === "ask" ? campaign.askWords : `${campaign.schedule.dailyNew} a day`;
+            return (
+              <li key={s.key} className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => go(s.key)}
+                  aria-current={on ? "step" : undefined}
+                  aria-label={s.title}
+                  className={cn(
+                    "grid h-full w-full min-w-0 content-start gap-0.5 rounded-2xl px-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:px-4 sm:py-3",
+                    on ? "ui-btn-primary bg-[#6838ef] text-white" : done ? "bg-[#d3f3e6] text-[#0a4c39] dark:bg-[#12392f] dark:text-[#a5ecd3]" : "bg-muted text-muted-foreground hover:text-strong",
+                  )}
+                >
+                  <span className="truncate text-sm font-semibold tracking-[-0.01em] sm:text-base">{s.short}</span>
+                  <span className={cn("hidden truncate text-sm sm:block", on ? "text-white/90" : "")}>{says || "\u00a0"}</span>
+                </button>
+              </li>
+            );
+          })}
         </ol>
       </nav>
       {step === "who" ? <WhoStep campaign={campaign} onNext={() => go("which")} /> : null}
       {step === "which" ? <WhichStep campaign={campaign} onBack={() => go("who")} onNext={() => go("ask")} /> : null}
-      {step === "ask" ? <AskStep campaign={campaign} onBack={() => go("which")} onNext={() => go("when")} /> : null}
+      {step === "ask" ? <ReadIt campaign={campaign} onBack={() => go("which")} onNext={() => go("when")} /> : null}
       {step === "when" ? <WhenStep campaign={campaign} onBack={() => go("ask")} /> : null}
     </div>
   );
 }
 
-function Chips<T extends string>({ options, value, onChange, label }: { options: { key: T; label: string }[]; value: T[]; onChange: (next: T[]) => void; label: string }) {
+export function Chips<T extends string>({ options, value, onChange, label }: { options: { key: T; label: string }[]; value: T[]; onChange: (next: T[]) => void; label: string }) {
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
       {options.map((option) => {
@@ -113,7 +119,7 @@ function Footer({ children }: { children: React.ReactNode }) {
   return <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">{children}</div>;
 }
 
-const splitList = (text: string) => text.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
+export const splitList = (text: string) => text.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
 
 // ── 1. Who ────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -142,7 +148,7 @@ function WhoStep({ campaign, onNext }: { campaign: CampaignView; onNext: () => v
   const canSearch = source === "find" ? campaign.readiness.can.find : campaign.readiness.can.verify;
 
   return (
-    <Panel title="1. Who should I contact?">
+    <Panel title="Who should I contact?">
       <form
         className="grid gap-5"
         onSubmit={(e) => {
@@ -278,7 +284,7 @@ function WhoStep({ campaign, onNext }: { campaign: CampaignView; onNext: () => v
           <Button type="button" variant="outline" disabled={busy || !campaign.canManage} onClick={() => void run(() => save(payload()))}>
             Save draft
           </Button>
-          <Button type="submit" loading={busy} disabled={!campaign.canManage}>
+          <Button type="submit" variant="primary" loading={busy} disabled={!campaign.canManage}>
             Next: choose businesses <ArrowRight className="size-4" aria-hidden />
           </Button>
         </Footer>
@@ -402,7 +408,7 @@ function WhichStep({ campaign, onBack, onNext }: { campaign: CampaignView; onBac
   const dateOf = (at: number) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric" }).format(new Date(at));
 
   return (
-    <Panel title="2. Which businesses look right?">
+    <Panel title="Which businesses look right?">
       <div className="grid gap-4">
         <p className="text-sm text-muted-foreground">
           Only businesses ready to email can be chosen: they fit, aren&apos;t your customers or Sales&apos;, haven&apos;t been emailed before, and have a verified work address. {audience ? `${plural(audience.chosen, "business", "businesses")} chosen of ${campaign.schedule.total} allowed.` : ""}
@@ -553,7 +559,7 @@ function WhichStep({ campaign, onBack, onNext }: { campaign: CampaignView; onBac
           <Button type="button" variant="ghost" onClick={onBack}>
             <ArrowLeft className="size-4" aria-hidden /> Back
           </Button>
-          <Button type="button" onClick={onNext} disabled={!audience?.chosen}>
+          <Button variant="primary" type="button" onClick={onNext} disabled={!audience?.chosen}>
             Next: the email <ArrowRight className="size-4" aria-hidden />
           </Button>
         </Footer>
@@ -589,7 +595,7 @@ function WhySheet({ campaignId, organizationId, onClose }: { campaignId: Campaig
   const why = useStableQuery(api.prospectorCampaigns.why, organizationId ? { companyId, id: campaignId, organizationId: organizationId as Id<"prospectorOrganizations"> } : "skip");
   return (
     <Sheet open={organizationId !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <SheetPopup side="right" className="max-w-[28rem] bg-card p-0">
+      <SheetPopup side="right" showCloseButton={false} className="max-w-[28rem] bg-card p-0">
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <SheetTitle className="text-sm font-semibold text-strong">{why?.name ?? "Why this business?"}</SheetTitle>
           <Button size="icon-sm" variant="ghost" aria-label="Close" onClick={onClose}>
@@ -648,275 +654,6 @@ function WhySheet({ campaignId, organizationId, onClose }: { campaignId: Campaig
   );
 }
 
-// ── 3. Ask ────────────────────────────────────────────────────────────────────────────────────────────
-
-function AskStep({ campaign, onBack, onNext }: { campaign: CampaignView; onBack: () => void; onNext: () => void }) {
-  const { companyId } = useCompany();
-  const saveAsk = useMutation(api.prospectorCampaigns.saveAsk);
-  const prepare = useMutation(api.prospectorCampaigns.prepareDrafts);
-  const drafts = useStableQuery(api.prospectorCampaigns.drafts, { companyId, id: campaign.id });
-  const { busy, error, run } = useRun();
-  const [ask, setAsk] = useState(campaign.ask);
-  const [guidance, setGuidance] = useState(campaign.guidance);
-  const [problems, setProblems] = useState<string[]>([]);
-  const back = `${PROSPECTOR_PATH}/campaigns/${campaign.id}?step=ask`;
-  const walkLabel = campaign.walkthroughs.ok ? "Schedule a walkthrough" : "Request a walkthrough";
-  const dirty = ask !== campaign.ask || guidance.trim() !== campaign.guidance;
-  const sending = campaign.readiness.checks.find((c) => c.area === "sending");
-
-  const prepareEmails = (regenerate = false) =>
-    run(async () => {
-      if (dirty) await saveAsk({ companyId, id: campaign.id, ask, guidance });
-      const result = await prepare({ companyId, id: campaign.id, regenerate });
-      setProblems(result.problems);
-    });
-
-  return (
-    <Panel title="3. What should the email ask for?">
-      <div className="grid gap-5">
-        <fieldset className="grid gap-2">
-          <legend className="mb-1 text-sm font-medium text-strong">The one thing each email asks for</legend>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {(
-              [
-                { key: "walkthrough", title: walkLabel, body: campaign.walkthroughs.ok ? `They choose a ${campaign.walkthroughs.durationMinutes}-minute time from your walkthrough hours.` : "They send a request and your team replies with times." },
-                { key: "quote", title: "Request a quote", body: "They describe the site and how often; Sales prepares the quote. No price is ever stated in the email." },
-                { key: "both", title: "Both", body: `${walkLabel}, with a quote request as the other way to answer.` },
-              ] as const
-            ).map((option) => (
-              <label key={option.key} className={cn("flex cursor-pointer flex-col gap-1 rounded-xl border p-3.5 focus-within:outline-2 focus-within:outline-brand-500", ask === option.key ? "border-brand-500/60 bg-brand-500/8" : "border-border bg-background/60")}>
-                <input type="radio" name="ask" className="sr-only" checked={ask === option.key} onChange={() => setAsk(option.key)} />
-                <span className="text-sm font-medium text-strong">{option.title}</span>
-                <span className="text-sm text-muted-foreground">{option.body}</span>
-              </label>
-            ))}
-          </div>
-          {!campaign.walkthroughs.ok && ask !== "quote" ? (
-            <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-              <Info className="size-4 shrink-0" aria-hidden /> {campaign.walkthroughs.why}{" "}
-              <Link className="font-medium text-brand-300 hover:underline" href={withReturn(`${PROSPECTOR_PATH}/walkthroughs`, back)}>
-                Set up walkthroughs
-              </Link>
-            </p>
-          ) : null}
-        </fieldset>
-
-        <div className="grid gap-1.5 rounded-xl border border-border bg-background/60 p-3.5 text-sm">
-          <p className="font-medium text-strong">Sent from</p>
-          {campaign.mailbox ? (
-            <p className="text-foreground">
-              {campaign.senderName || "Your business"} &lt;{campaign.mailbox.address}&gt; {campaign.mailbox.ok ? null : <span className="text-warning-foreground">· {campaign.mailbox.words}</span>}
-            </p>
-          ) : (
-            <p className="text-muted-foreground">No outreach Gmail connected yet.</p>
-          )}
-          {sending && sending.status !== "ready" && sending.next?.href ? (
-            <Link className="w-fit font-medium text-brand-300 hover:underline" href={withReturn(sending.next.href, back)}>
-              {sending.next.label}
-            </Link>
-          ) : null}
-          <p className="text-xs text-muted-foreground">Replies come back to that inbox, in the same thread. Every email carries your business name, postal address and a one-click opt-out.</p>
-        </div>
-
-        <Field label="Anything Prospector should keep in mind?" hint="Plain English. For example: Focus on after-hours cleaning. Don't mention discounts.">
-          <TextArea rows={3} value={guidance} maxLength={500} onChange={(e) => setGuidance(e.target.value)} />
-        </Field>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" loading={busy} disabled={!campaign.canManage} onClick={() => void prepareEmails(false)}>
-            Prepare emails
-          </Button>
-          {dirty ? (
-            <Button type="button" variant="outline" disabled={busy || !campaign.canManage} onClick={() => void run(() => saveAsk({ companyId, id: campaign.id, ask, guidance }))}>
-              Save draft
-            </Button>
-          ) : null}
-          {drafts?.preview ? (
-            <>
-              {drafts.preview.walkthrough ? (
-                <Button size="sm" variant="ghost" render={<a href={drafts.preview.walkthrough.url} target="_blank" rel="noreferrer noopener" />}>
-                  <ExternalLink className="size-4" aria-hidden /> Open walkthrough page as recipient
-                </Button>
-              ) : null}
-              {drafts.preview.quote ? (
-                <Button size="sm" variant="ghost" render={<a href={drafts.preview.quote} target="_blank" rel="noreferrer noopener" />}>
-                  <ExternalLink className="size-4" aria-hidden /> Open quote page as recipient
-                </Button>
-              ) : null}
-            </>
-          ) : null}
-        </div>
-        {problems.length ? (
-          <ul className="grid gap-1 text-sm text-muted-foreground">
-            {problems.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-        ) : null}
-        <FormError message={error} />
-
-        <div className="grid gap-3">
-          {drafts?.emails.length ? (
-            drafts.emails.map((email) => <DraftCard key={email.organizationId} campaign={campaign} email={email} />)
-          ) : drafts ? (
-            <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">Prepare emails to read real drafts for the businesses you chose. Preparing sends nothing.</p>
-          ) : (
-            <Skeleton className="h-40 rounded-xl" />
-          )}
-        </div>
-
-        <Footer>
-          <Button type="button" variant="ghost" onClick={onBack}>
-            <ArrowLeft className="size-4" aria-hidden /> Back
-          </Button>
-          <Button type="button" disabled={busy} onClick={() => void run(async () => {
-            if (dirty) await saveAsk({ companyId, id: campaign.id, ask, guidance, next: true });
-            onNext();
-          })}>
-            Next: when to send <ArrowRight className="size-4" aria-hidden />
-          </Button>
-        </Footer>
-      </div>
-    </Panel>
-  );
-}
-
-type Draft = NonNullable<FunctionReturnType<typeof api.prospectorCampaigns.drafts>>["emails"][number];
-
-function DraftCard({ campaign, email }: { campaign: CampaignView; email: Draft }) {
-  const { companyId } = useCompany();
-  const edit = useMutation(api.prospectorCampaigns.editDraft);
-  const prepare = useMutation(api.prospectorCampaigns.prepareDrafts);
-  const chooseFirst = useMutation(api.prospectorCampaigns.chooseFirst);
-  const exclude = useMutation(api.prospectorCampaigns.exclude);
-  const { busy, error, run } = useRun();
-  const [editing, setEditing] = useState(false);
-  const [parts, setParts] = useState(email.parts);
-  const [showWhy, setShowWhy] = useState(false);
-  const [from, setFrom] = useState(email.parts);
-  if (from !== email.parts) {
-    setFrom(email.parts);
-    setParts(email.parts);
-  }
-  const organizationId = email.organizationId as Id<"prospectorOrganizations">;
-  return (
-    <article className={cn("grid gap-3 rounded-2xl border bg-card p-4", email.first ? "border-brand-500/50" : "border-border")} aria-label={`Email to ${email.business}`}>
-      <div className="flex flex-wrap items-center gap-2">
-        {email.first ? (
-          <Badge variant="info" size="sm">
-            First email: the one you approve
-          </Badge>
-        ) : null}
-        {email.needsReview ? (
-          <Badge variant="warning" size="sm">
-            Needs review
-          </Badge>
-        ) : null}
-        {email.edited ? (
-          <Badge variant="outline" size="sm">
-            Edited
-          </Badge>
-        ) : null}
-        {email.stale ? (
-          <Badge variant="outline" size="sm">
-            Written before your last change
-          </Badge>
-        ) : null}
-        <span className={cn("text-xs", email.words < 60 || email.words > 100 ? "text-warning-foreground" : "text-muted-foreground")}>
-          {email.words} words{email.words < 60 || email.words > 100 ? " · aim for 60 to 100" : ""}
-        </span>
-      </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
-        <dt className="text-muted-foreground">To</dt>
-        <dd className="min-w-0 truncate text-foreground">
-          {[email.recipient?.name, email.recipient?.title].filter(Boolean).join(", ")} {email.recipient?.email ? `<${email.recipient.email}>` : ""} · {email.business}
-        </dd>
-        <dt className="text-muted-foreground">From</dt>
-        <dd className="min-w-0 truncate text-foreground">{email.sender ?? "Connect your outreach Gmail"}</dd>
-        <dt className="text-muted-foreground">Subject</dt>
-        <dd className="text-strong">{email.subject}</dd>
-      </dl>
-      {editing ? (
-        <form
-          className="grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void run(async () => {
-              await edit({ companyId, id: campaign.id, organizationId, ...parts });
-              setEditing(false);
-            });
-          }}
-        >
-          <Field label="Subject">
-            <TextInput value={parts.subject} maxLength={90} onChange={(e) => setParts({ ...parts, subject: e.target.value })} />
-          </Field>
-          <Field label="Opening" hint="Why you're writing to them in particular.">
-            <TextArea rows={2} value={parts.opening} onChange={(e) => setParts({ ...parts, opening: e.target.value })} />
-          </Field>
-          <Field label="What you offer">
-            <TextArea rows={2} value={parts.offer} onChange={(e) => setParts({ ...parts, offer: e.target.value })} />
-          </Field>
-          <Field label="Closing" hint="The greeting, the links, your signature, postal address and opt-out are added for you.">
-            <TextArea rows={2} value={parts.closing} onChange={(e) => setParts({ ...parts, closing: e.target.value })} />
-          </Field>
-          <FormError message={error} />
-          <div className="flex gap-2">
-            <Button type="submit" size="sm" loading={busy}>
-              Save edit
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => (setEditing(false), setParts(email.parts))}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-border bg-background/70 p-3.5 font-sans text-sm leading-relaxed text-foreground">{email.body}</pre>
-      )}
-      {email.needsReview ? <p className="text-sm text-warning-foreground">{email.needsReview}</p> : null}
-      {email.problems.length ? <p className="text-sm text-destructive-foreground">{email.problems.join(" ")}</p> : null}
-      {!editing ? <FormError message={error} /> : null}
-      <div className="flex flex-wrap gap-1.5">
-        <Button size="sm" variant="ghost" onClick={() => setShowWhy(!showWhy)} aria-expanded={showWhy}>
-          Why this email?
-        </Button>
-        {campaign.canManage ? (
-          <>
-            <Button size="sm" variant="ghost" onClick={() => setEditing(true)} disabled={editing}>
-              Edit
-            </Button>
-            <Button size="sm" variant="ghost" loading={busy} onClick={() => void run(() => prepare({ companyId, id: campaign.id, organizationId, regenerate: true }))}>
-              <RefreshCw className="size-4" aria-hidden /> Write again
-            </Button>
-            {!email.first ? (
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => chooseFirst({ companyId, id: campaign.id, organizationId }))}>
-                Review this one first
-              </Button>
-            ) : null}
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => exclude({ companyId, id: campaign.id, organizationIds: [organizationId] }))}>
-              Exclude this business
-            </Button>
-          </>
-        ) : null}
-      </div>
-      {showWhy ? (
-        <div className="grid gap-1.5 rounded-xl border border-border bg-background/60 p-3.5 text-sm">
-          <p className="text-foreground">{email.why}</p>
-          {email.facts.length ? (
-            <ul className="grid gap-1 text-muted-foreground">
-              {email.facts.map((fact, i) => (
-                <li key={i}>
-                  “{fact.statement}” · {fact.source}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <p className="text-xs text-muted-foreground">Written by {email.writer === "ai" ? "Prospector's writer" : "Prospector's rules writer"} from your approved services and claims only. It states no price, discount or guarantee, and the links are made by Selestial, never written by the writer.</p>
-        </div>
-      ) : null}
-    </article>
-  );
-}
-
 // ── 4. When ───────────────────────────────────────────────────────────────────────────────────────────
 
 function nextWindowLabel(now: number, timezone: string, startHour: number, endHour: number): string {
@@ -959,7 +696,7 @@ function WhenStep({ campaign, onBack }: { campaign: CampaignView; onBack: () => 
 
   return (
     <div className="grid gap-5">
-      <Panel title="4. When should Prospector send?">
+      <Panel title="When should Prospector send?">
         <div className="grid gap-5">
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="New businesses a day" hint="First emails, per sending inbox. 15 is a careful start.">
@@ -1067,6 +804,7 @@ function WhenStep({ campaign, onBack }: { campaign: CampaignView; onBack: () => 
             <div className="grid gap-2">
               <Button
                 size="lg"
+                variant="primary"
                 className="w-fit"
                 loading={busy}
                 disabled={dirty || campaign.review.blockers.length > 0 || !campaign.readiness.can.send || campaign.otherLive !== null}

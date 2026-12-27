@@ -9,6 +9,7 @@
  * What the company's records filled in is marked as such; nothing here is a fact Prospector invented.
  */
 import Link from "next/link";
+import { createContext, useContext } from "react";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { CEILINGS, DEFAULTS, ROLE_WORDS, ROLES, type Role } from "../../../../convex/lib/prospector/spec";
@@ -111,7 +112,13 @@ const toggle = <T,>(list: readonly T[], item: T, on: boolean): T[] => (on ? [...
 
 const hourWords = (hour: number) => `${hour % 12 === 0 ? 12 : hour % 12}${hour < 12 ? "am" : "pm"}`;
 
-function Section({ title, lead, children }: { title: string; lead?: string; children: React.ReactNode }) {
+/** The parts of the strategy. The Playbook opens a few at a time; onboarding shows them in order. */
+export type StrategyPart = "targets" | "mode" | "offer" | "signature" | "spend" | "roles" | "pace" | "followups" | "area" | "size" | "sources";
+const Shown = createContext<readonly StrategyPart[] | null>(null);
+
+function Section({ part, title, lead, children }: { part: StrategyPart; title: string; lead?: string; children: React.ReactNode }) {
+  const shown = useContext(Shown);
+  if (shown && !shown.includes(part)) return null;
   return (
     <section className="grid gap-3">
       <div>
@@ -134,6 +141,7 @@ export function StrategyFields({
   full = false,
   readOnly = false,
   sourceAction,
+  parts,
 }: {
   onboarding: Onboarding;
   draft: StrategyDraft;
@@ -142,6 +150,8 @@ export function StrategyFields({
   readOnly?: boolean;
   /** A control beside a source: connecting or disconnecting the company's own account. */
   sourceAction?: (view: ProviderView) => React.ReactNode;
+  /** Only these parts, for a Playbook section. Leave out for all of them. */
+  parts?: readonly StrategyPart[];
 }) {
   const s = onboarding.suggestions;
   const suggested = new Set<string>(s.targets);
@@ -154,13 +164,14 @@ export function StrategyFields({
   const providers = onboarding.providers;
 
   return (
+    <Shown.Provider value={parts ?? null}>
     <div className="grid gap-7">
-      <Section title="Who to approach" lead="The kinds of business Prospector researches inside your service area. Choose the ones you want; the marked ones match services you already publish.">
+      <Section part="targets" title="Who to approach" lead="The kinds of business Prospector researches inside your service area. Choose the ones you want; the marked ones match services you already publish.">
         <SelectionCards type="multiple" columns={2} options={segments} value={draft.targets} onValueChange={(targets) => set({ targets })} readOnly={readOnly} aria-label="Industries to approach" />
         <p className="text-xs text-muted-foreground">{s.area.words}</p>
       </Section>
 
-      <Section title="How Prospector works" lead="Both modes check fit, verify every address and honour every opt-out the same way. They differ in depth and in who approves the first email.">
+      <Section part="mode" title="How Prospector works" lead="Both modes check fit, verify every address and honour every opt-out the same way. They differ in depth and in who approves the first email.">
         <SelectionCards
           type="single"
           columns={2}
@@ -172,7 +183,7 @@ export function StrategyFields({
         />
       </Section>
 
-      <Section title="What it may offer" lead="Prospector offers only the published services you choose here, and makes only the claims you have confirmed.">
+      <Section part="offer" title="What it may offer" lead="Prospector offers only the published services you choose here, and makes only the claims you have confirmed.">
         {s.services.length ? (
           <div className="grid gap-2">
             {s.services.map((service) => {
@@ -214,7 +225,7 @@ export function StrategyFields({
         )}
       </Section>
 
-      <Section title="Who signs the emails" lead="Every prospecting email carries your business name and a postal address, as the law asks of commercial email.">
+      <Section part="signature" title="Who signs the emails" lead="Every prospecting email carries your business name and a postal address, as the law asks of commercial email.">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Business name" required aside={s.from.includes("senderName") && draft.senderName === (s.senderName ?? "") ? <FieldSource source={FROM_RECORDS} /> : undefined}>
             <TextInput value={draft.senderName} onChange={(e) => set({ senderName: e.target.value })} readOnly={readOnly} maxLength={80} autoComplete="organization" />
@@ -225,7 +236,7 @@ export function StrategyFields({
         </div>
       </Section>
 
-      <Section title="What it may spend" lead="Research, contact lookups and email verification use Selestial Credits. Prospector stops at this limit each month and says so; searches on your own connected accounts don't count against it.">
+      <Section part="spend" title="What it may spend" lead="Research, contact lookups and email verification use Selestial Credits. Prospector stops at this limit each month and says so; searches on your own connected accounts don't count against it.">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Monthly credit limit" hint={`Up to ${CEILINGS.monthlyCreditCap.toLocaleString()}. 0 means it uses no credits, only your lists and your own accounts.`}>
             <StoredNumberField number={draft.limits.monthlyCreditCap} onNumber={(n) => setLimits({ monthlyCreditCap: n ?? 0 })} min={0} max={CEILINGS.monthlyCreditCap} step={50} readOnly={readOnly} suffix="credits" aria-label="Monthly credit limit" />
@@ -238,11 +249,11 @@ export function StrategyFields({
 
       {full ? (
         <>
-          <Section title="Who to write to" lead="The roles Prospector looks for first. Leave them all off and it chooses by industry: the facilities or office manager, or a property's management company.">
+          <Section part="roles" title="Who to write to" lead="The roles Prospector looks for first. Leave them all off and it chooses by industry: the facilities or office manager, or a property's management company.">
             <ChoiceChips options={ROLES.filter((role) => role !== "other").map((role) => ({ value: role, label: ROLE_WORDS[role] }))} value={draft.roles} onValueChange={(roles) => set({ roles })} disabled={readOnly} aria-label="Roles to reach" />
           </Section>
 
-          <Section title="Pace" lead="New businesses per weekday per mailbox. The higher number applies once the mailbox has two clean weeks. Emails go on weekdays, in the recipient's own time zone.">
+          <Section part="pace" title="Pace" lead="New businesses per weekday per mailbox. The higher number applies once the mailbox has two clean weeks. Emails go on weekdays, in the recipient's own time zone.">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="New businesses a day">
                 <StoredNumberField number={draft.limits.dailyNew} onNumber={(n) => setLimits({ dailyNew: n ?? DEFAULTS.dailyNew })} min={1} max={CEILINGS.dailyNew} readOnly={readOnly} stepper aria-label="New businesses a day" />
@@ -259,7 +270,7 @@ export function StrategyFields({
             </div>
           </Section>
 
-          <Section title="Follow-ups" lead="Sent only if nobody has replied. Any reply, from anyone at the business, stops them.">
+          <Section part="followups" title="Follow-ups" lead="Sent only if nobody has replied. Any reply, from anyone at the business, stops them.">
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Follow-ups">
                 <StoredNumberField
@@ -291,12 +302,12 @@ export function StrategyFields({
                 </Field>
               ))}
             </div>
-            <Field label="Cool-down" hint="How long a business that didn't answer is left alone before it may be approached again.">
+            <Field label="Cool-down" hint="How long a business that didn't answer is left alone before Prospector may write to it again. Your own calls and visits can follow its last email for two weeks.">
               <StoredNumberField number={draft.limits.coolDownDays} onNumber={(n) => setLimits({ coolDownDays: n ?? DEFAULTS.coolDownDays })} min={CEILINGS.coolDownDaysMin} max={CEILINGS.coolDownDaysMax} readOnly={readOnly} suffix="days" aria-label="Cool-down in days" className="sm:max-w-56" />
             </Field>
           </Section>
 
-          <Section title="Area and size" lead="Prospector already stays inside your service area. Leave out ZIP codes inside it, or limit the size of business it approaches.">
+          <Section part="area" title="Area" lead="Prospector already stays inside your service area. Leave out ZIP codes inside it.">
             <Field label="ZIP codes to leave out" hint="Separate them with commas or spaces.">
               <TextInput
                 defaultValue={draft.excludedPostalCodes.join(", ")}
@@ -306,6 +317,9 @@ export function StrategyFields({
                 placeholder="78701, 78702"
               />
             </Field>
+          </Section>
+
+          <Section part="size" title="Size" lead="Limit the size of business it approaches. One whose size isn't known is never left out for it.">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Smallest business" hint="Employees. Leave blank for no limit.">
                 <StoredNumberField number={draft.minEmployees} onNumber={(n) => set({ minEmployees: n && n > 0 ? n : null })} min={1} max={100000} readOnly={readOnly} suffix="employees" aria-label="Smallest business, in employees" />
@@ -316,7 +330,7 @@ export function StrategyFields({
             </div>
           </Section>
 
-          <Section title="Where it finds businesses" lead="Your own uploaded lists always work and cost nothing. Each source below says plainly whether it can be used today.">
+          <Section part="sources" title="Where it finds businesses" lead="Your own uploaded lists always work and cost nothing. Each source below says plainly whether it can be used today.">
             <div className="grid gap-3">
               {providers.map((view) => {
                 const key = view.provider === "data_axle" ? "dataAxle" : (view.provider as "hunter" | "apollo");
@@ -346,5 +360,6 @@ export function StrategyFields({
         </>
       ) : null}
     </div>
+    </Shown.Provider>
   );
 }

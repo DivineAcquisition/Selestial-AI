@@ -20,6 +20,7 @@ import { agentState, requireWorkspace, switchedOn, workspaceState } from "./lib/
 import { currentMeta } from "./lib/marketing/connections";
 import { editableVersion, ownedCampaign, problemsFor, startVersion, versionOf, versionsOf } from "./lib/marketing/campaigns";
 import { drafterConfigured, STARTING_PLAYBOOK } from "./lib/marketing/drafter";
+import { adFace } from "./lib/marketing/face";
 import { measure, readFunnel } from "./lib/marketing/funnel";
 import { launchPackage, type LaunchPackage } from "./lib/marketing/launch";
 import { capacityAhead, opportunities, ratingOf, recentJobs } from "./lib/marketing/opportunities";
@@ -290,7 +291,12 @@ export const overview = companyQuery({
     const counts = { draft: 0, in_review: 0, approved: 0, launched: 0, ended: 0, archived: 0 };
     for (const c of recent) counts[c.state] += 1;
     const live = recent.filter((c) => c.state !== "archived").slice(0, 6);
-    const rows = await Promise.all(live.map(async (c) => campaignRow(c, await versionOf(ctx, c, c.currentVersionId))));
+    const rows = await Promise.all(
+      live.map(async (c) => {
+        const version = await versionOf(ctx, c, c.currentVersionId);
+        return { ...campaignRow(c, version), ad: await adFace(ctx, ctx.companyId, version) };
+      }),
+    );
     const cards = opportunities({ capacity, jobs, services, rating, readyCleaners: ready.length });
     const missing: string[] = [];
     if (!services.length) missing.push("No published services yet. Publish your services so campaigns can name real prices.");
@@ -319,6 +325,8 @@ export const overview = companyQuery({
       counts,
       campaigns: rows,
       opportunities: cards,
+      /** The next ten days and whether a crew is free, from the same capacity check; null when it could not be read. */
+      ahead: capacity?.ahead ?? null,
       missing,
       reviews: await Promise.all(reviews.map(async (r) => ({ id: r._id, campaignId: r.campaignId, campaign: (await ctx.db.get(r.campaignId))?.name ?? "Campaign", week: r.week, verdict: r.verdict, recommendation: r.recommendation }))),
       runs: runs.map((r) => ({ id: r._id, kind: r.kind, state: r.state, campaignId: r.campaignId ?? null, steps: r.steps, error: r.error ?? null, queuedAt: r.queuedAt, finishedAt: r.finishedAt ?? null })),
@@ -348,7 +356,7 @@ export const campaigns = companyQuery({
           const o = version?.stages.offer;
           // The offer is what Promotions used to be: what the campaign promises, and until when.
           const offer = o && (o.kind || o.headline) ? { kind: o.kind ?? null, kindWords: o.kind ? OFFER_WORDS[o.kind] : null, headline: o.headline, terms: o.terms, expiresOn: o.expiresOn ?? null, amountCents: o.amountCents ?? null, percent: o.percent ?? null, addOn: o.addOn ?? null } : null;
-          return { ...campaignRow(c, version), offer };
+          return { ...campaignRow(c, version), offer, ad: await adFace(ctx, ctx.companyId, version) };
         }),
       ),
       canEdit: isManager(ctx.role),
@@ -444,6 +452,9 @@ export const campaign = companyQuery({
       handoffs: await Promise.all(handoffs.map((h) => handoffView(ctx, h))),
       services: services.map((s) => ({ key: s.key, name: s.name, category: s.category, fromCents: s.fromCents })),
       assets: assetRows,
+      ad: await adFace(ctx, ctx.companyId, current),
+      /** The approved version's ad: what the launch package is for, when a newer draft is open. */
+      approvedAd: approved && approved._id !== current?._id ? await adFace(ctx, ctx.companyId, approved) : null,
       serviceAreas: businessSettingsOf(ctx.company).serviceAreas,
       drafterReady: drafterConfigured(),
       canEdit: isManager(ctx.role),

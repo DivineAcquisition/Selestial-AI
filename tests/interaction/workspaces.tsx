@@ -1,3 +1,4 @@
+import { marketingAnswers } from "../visual/marketing-fixture";
 import { salesAnswers } from "../visual/sales-fixture";
 import { useSyncExternalStore } from "react";
 import { ChatProvider } from "@/components/app/chat/chat-context";
@@ -36,6 +37,7 @@ export function prepareWorkspace() {
   });
   const now = Date.now();
   const sales = salesAnswers(now);
+  const marketing = marketingAnswers(now);
   const finding = (person: string, i: number) => ({
     name: person,
     reported: [],
@@ -121,18 +123,6 @@ export function prepareWorkspace() {
       steps: [{ id: "step1", retry: true, summary: "Send update", statusWords: "Failed", message: "Your team is on the way." }],
     },
     "quality:review": { summary: "Evidence incomplete", results: [{}], photos: [], evidence: [{ title: "Kitchen", gaps: [{ what: "Sink photo missing" }] }] },
-    "marketing:campaign": {
-      current: {
-        stages: {
-          goal: { why: "Reach renters" },
-          audience: { who: "Moving tenants" },
-          offer: { headline: "Book a move-out clean" },
-          creative: { headlines: ["Make moving day easier"], primaryTexts: ["Book a clean for your empty home."] },
-        },
-      },
-      assets: [],
-      problems: [],
-    },
     "salesInquiries:overview": {
       ...sales["salesInquiries:overview"],
       openQuotes: [],
@@ -180,11 +170,20 @@ export function prepareWorkspace() {
       needsAttention: [],
       outcomes: [],
     },
-    "marketing:overview": {
-      counts: { draft: 1, approved: 0 },
-      campaigns: [{ id: "record123", name: "Move-out clean", state: "in_review", stateWords: "In review", updatedAt: now, channelWords: "Search ads" }],
-      reviews: [],
+    ...marketing,
+    "marketing:campaign": {
+      current: {
+        stages: {
+          goal: { why: "Reach renters" },
+          audience: { who: "Moving tenants" },
+          offer: { headline: "Book a move-out clean" },
+          creative: { headlines: ["Make moving day easier"], primaryTexts: ["Book a clean for your empty home."] },
+        },
+      },
+      assets: [],
+      problems: [],
     },
+    "marketing:overview": { ...marketing["marketing:overview"], reviews: [], campaigns: [{ ...marketing["marketing:overview"].campaigns[0], id: "record123", name: "Move-out clean" }] },
     "billing:entitlements": { agents: [{ agent, name, state: mode === "locked" ? "upgrade" : "included", plan: { name: "Operate", monthlyCents: 9900 } }] },
     "agentChat:agents": [{ agent, name, available, activity: "idle", why: available ? null : "The owner switched this agent off." }],
     "agentChat:history": [thread],

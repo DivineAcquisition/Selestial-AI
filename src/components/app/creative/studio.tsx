@@ -6,10 +6,12 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { FormError, messageOf } from "@/components/app/form";
-import { PageHeader, Panel } from "@/components/app/shell";
+import { Field, FormError, messageOf, TextInput } from "@/components/app/form";
+import { Modal } from "@/components/app/modal";
+import { Door, Doors, Headline } from "@/components/app/one-answer";
+import { Panel } from "@/components/app/shell";
 import { useReasonPrompt } from "@/components/app/reason-prompt";
-import { CalendarIcon, CheckCircle2, Download, FileImage, FolderClosed, Hand, Lock, Palette, RotateCcw, SendIcon, ShieldCheck, Sparkles, Upload, X } from "@/components/icons";
+import { CalendarIcon, CheckCircle2, Download, FileImage, FolderClosed, Hand, Lock, Palette, RotateCcw, ShieldCheck, Sparkles, Upload, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
@@ -24,17 +26,14 @@ import { ContentPlanView, monthNow } from "./content-plan";
 
 type Asset = { assetId: string; kind: "image" | "video" | "logo"; origin: "original" | "composed" | "generated"; realWork: boolean; label: string; contentType: string; url: string | null; marketingPermission: { at: number; note: string } | null; generation: { model: string; provider: string; prompt: string; provenance: string; jobId: string } | null; sources: string[]; selectedFor: string[]; adApproval: { state: "approved" | "not_for_ads"; at: number; note: string | null } | null; archivedAt: number | null; createdAt: number };
 
-/** Each view has its own address (?view=), so a link from Marketing opens the right one. */
-const TABS = [
-  { id: "assets", label: "Assets", icon: FileImage },
-  { id: "plan", label: "Content plan", icon: CalendarIcon },
-  { id: "publishing", label: "Publishing", icon: SendIcon },
-  { id: "compose", label: "Compose", icon: Palette },
-  { id: "generate", label: "Generate", icon: Sparkles },
-  { id: "jobs", label: "Jobs", icon: RotateCcw },
+/** Each view has its own address (?view=), so a link from Marketing opens the right one. Three doors, and what is inside each. */
+const GROUPS = [
+  { id: "pictures", label: "Pictures", icon: FileImage, tabs: [{ id: "assets", label: "Pictures" }] },
+  { id: "posts", label: "Posts", icon: CalendarIcon, tabs: [{ id: "plan", label: "Your posts" }, { id: "publishing", label: "Where they go" }] },
+  { id: "make", label: "Make one", icon: Palette, tabs: [{ id: "compose", label: "From your photos" }, { id: "generate", label: "With AI" }, { id: "jobs", label: "Being made" }] },
 ] as const;
-type Tab = (typeof TABS)[number]["id"];
-const isTab = (value: string | null): value is Tab => TABS.some((tab) => tab.id === value);
+type Tab = (typeof GROUPS)[number]["tabs"][number]["id"];
+const isTab = (value: string | null): value is Tab => GROUPS.some((group) => group.tabs.some((tab) => tab.id === value));
 
 /** How an asset came to be, in words, on every card. Real work and generated work never look alike. */
 function Provenance({ asset }: { asset: Asset }) {
@@ -63,7 +62,38 @@ function useUpload() {
   };
 }
 
-function Library({ assets, canSpend, onCompose }: { assets: Asset[]; canSpend: boolean; onCompose: (assetId: string) => void }) {
+/** Whether an ad or a post may use it, in the words that say what to do. Decided by people; read here. */
+function wordsFor(asset: Asset): { words: string; tone: string } {
+  if (asset.realWork && asset.origin === "original" && !asset.marketingPermission) return { words: "Ask the customer first", tone: "bg-[#fff0d2] text-[#7a4600]" };
+  if (asset.adApproval?.state === "not_for_ads") return { words: "Kept out of ads", tone: "bg-[#efecf6] text-[#544c69]" };
+  if (asset.adApproval?.state === "approved") return { words: "OK to use", tone: "bg-[#dcf5e9] text-[#0b6a50]" };
+  return { words: "You decide", tone: "bg-white text-[#2a1a55]" };
+}
+
+function Tile({ asset, onOpen }: { asset: Asset; onOpen: () => void }) {
+  const use = wordsFor(asset);
+  return (
+    <button type="button" onClick={onOpen} aria-label={`${asset.label}. ${use.words}${asset.origin === "generated" ? ". AI generated" : ""}`} className="group relative block w-full overflow-hidden rounded-[1.5rem] bg-muted text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500">
+      {asset.url ? (
+        asset.kind === "video" ? (
+          <video src={asset.url} muted playsInline preload="metadata" className="block w-full" aria-hidden />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- stored files at their own shape
+          <img src={asset.url} alt="" loading="lazy" className="block min-h-28 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none" />
+        )
+      ) : (
+        <span className="grid h-40 place-items-center text-sm text-muted-foreground">Being checked</span>
+      )}
+      <span aria-hidden className="absolute inset-x-2.5 bottom-2.5 flex flex-wrap gap-1.5">
+        <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", use.tone)}>{use.words}</span>
+        {asset.origin === "generated" ? <span className="rounded-full bg-[#22104f] px-2.5 py-1 text-xs font-semibold text-white">AI generated</span> : null}
+        {asset.kind === "video" ? <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[#2a1a55]">Video</span> : null}
+      </span>
+    </button>
+  );
+}
+
+function Library({ assets, canSpend, onCompose, jobs, onGo }: { assets: Asset[]; canSpend: boolean; onCompose: (assetId: string) => void; jobs: number; onGo: (tab: Tab) => void }) {
   const { companyId } = useCompany();
   const upload = useUpload();
   const register = useMutation(api.creative.register);
@@ -94,11 +124,18 @@ function Library({ assets, canSpend, onCompose }: { assets: Asset[]; canSpend: b
       setBusy(null);
     }
   };
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const needing = assets.filter((asset) => asset.realWork && asset.origin === "original" && !asset.marketingPermission);
+  const shown = asking && needing.length ? needing : assets;
+  const asset = assets.find((row) => row.assetId === openId) ?? null;
   const campaigns = (drafts?.page ?? []).filter((row) => row.kind === "campaign" || row.kind === "plan" || row.kind === "proposal");
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-5">
       {reasons.element}
-      <Panel>
+      {adding || assets.length === 0 ? (
+        <section aria-label="Add pictures" className="rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
         <div className="flex flex-wrap items-end gap-2">
           <label className="grid gap-1 text-xs font-medium text-strong">
             Add
@@ -143,35 +180,50 @@ function Library({ assets, canSpend, onCompose }: { assets: Asset[]; canSpend: b
             />
           </div>
         </div>
-        {notice ? (
-          <p role="status" className="mt-2 text-xs text-success-foreground">
-            {notice}
-          </p>
-        ) : null}
-        <FormError message={error} />
-      </Panel>
-      {assets.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center text-sm text-muted-foreground">No assets yet. Upload real photos, bring in a visit&apos;s photos, or generate an illustration. Marketing never makes up a before-and-after or a testimonial; real results come only from your own photos.</p>
+        </section>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {assets.map((asset) => (
-            <li key={asset.assetId} className="overflow-hidden rounded-2xl border border-border bg-card">
-              <div className="relative aspect-square bg-muted">
-                {asset.url ? (
-                  asset.kind === "video" ? (
-                    <video src={asset.url} controls className="size-full object-cover" aria-label={asset.label} />
-                  ) : (
-                    // eslint-disable-next-line @next/next/no-img-element -- stored files, sized by the card
-                    <img src={asset.url} alt={asset.label} className="size-full object-cover" />
-                  )
-                ) : null}
-                <div className="absolute top-2 left-2">
-                  <Provenance asset={asset} />
-                </div>
-              </div>
-              <div className="grid gap-1.5 p-3 text-xs">
-                <p className="truncate text-sm font-medium text-strong">{asset.label}</p>
-                {asset.generation ? <p className="line-clamp-2 text-muted-foreground">“{asset.generation.prompt}”</p> : null}
+        <Button variant="outline" size="lg" className="justify-self-start max-sm:w-full" onClick={() => setAdding(true)}>
+          <Upload className="size-4" aria-hidden /> Add pictures
+        </Button>
+      )}
+      {notice ? (
+        <p role="status" className="text-sm text-success-foreground">
+          {notice}
+        </p>
+      ) : null}
+      {asset ? null : <FormError message={error} />}
+      {assets.length === 0 ? (
+        <p className="rounded-[1.75rem] border border-dashed border-border bg-card px-5 py-12 text-center text-sm text-muted-foreground">No pictures yet. Upload real photos, bring in a visit&apos;s photos, or generate an illustration. Marketing never makes up a before-and-after or a testimonial; real results come only from your own photos.</p>
+      ) : (
+        <ul className="columns-2 gap-3 @3xl/main:columns-3 @3xl/main:gap-4 @5xl/main:columns-4">
+          {shown.map((row) => (
+            <li key={row.assetId} className="mb-3 break-inside-avoid @3xl/main:mb-4">
+              <Tile asset={row} onOpen={() => setOpenId(row.assetId)} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <Doors label="More in Creative Studio" className="@2xl/main:grid-cols-3">
+        <Door icon={Hand} title={asking ? "Show every picture" : "Need permission"} detail={needing.length ? `${needing.length} real ${needing.length === 1 ? "photo" : "photos"} to ask the customer about` : "None waiting"} flag={!asking && needing.length ? String(needing.length) : null} onPress={() => setAsking((before) => !before && needing.length > 0)} expanded={asking} />
+        <Door icon={Sparkles} title="Make a new one" detail="From your photos, or with AI" onPress={() => onGo("compose")} />
+        <Door icon={RotateCcw} title="Being made" detail={jobs ? `${jobs} on the way` : "Nothing on the way"} onPress={() => onGo("jobs")} />
+      </Doors>
+      <Modal open={asset !== null} onClose={() => setOpenId(null)} title={asset?.label ?? "Picture"}>
+        {asset ? (
+          <div className="grid gap-4 text-sm">
+            <div className="overflow-hidden rounded-2xl bg-muted">
+              {asset.url ? (
+                asset.kind === "video" ? (
+                  <video src={asset.url} controls className="mx-auto max-h-[50vh] w-auto max-w-full" aria-label={asset.label} />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element -- stored files, at their own shape
+                  <img src={asset.url} alt={asset.label} className="mx-auto max-h-[50vh] w-auto max-w-full" />
+                )
+              ) : null}
+            </div>
+            <div className="grid justify-items-start gap-2.5">
+              <Provenance asset={asset} />
+                {asset.generation ? <p className="text-muted-foreground">“{asset.generation.prompt}”</p> : null}
                 {asset.realWork && asset.origin === "original" ? (
                   asset.marketingPermission ? (
                     <p className="flex items-center gap-1 text-success-foreground">
@@ -199,7 +251,7 @@ function Library({ assets, canSpend, onCompose }: { assets: Asset[]; canSpend: b
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {asset.kind !== "video" ? (
                     <Button size="xs" variant="outline" onClick={() => onCompose(asset.assetId)}>
-                      Compose
+                      Make an ad from it
                     </Button>
                   ) : null}
                   {asset.url ? (
@@ -221,185 +273,277 @@ function Library({ assets, canSpend, onCompose }: { assets: Asset[]; canSpend: b
                     />
                   ) : null}
                   {canSpend ? (
-                    <Button size="xs" variant="ghost" className="ml-auto" aria-label={`Archive ${asset.label}`} loading={busy === `archive-${asset.assetId}`} onClick={() => void run(`archive-${asset.assetId}`, () => archive({ companyId, assetId: asset.assetId }), `“${asset.label}” archived. It stays under Archived and can be restored.`)}>
+                    <Button size="xs" variant="ghost" className="ml-auto" aria-label={`Archive ${asset.label}`} loading={busy === `archive-${asset.assetId}`} onClick={() => void run(`archive-${asset.assetId}`, async () => { await archive({ companyId, assetId: asset.assetId }); setOpenId(null); }, `“${asset.label}” archived. It stays under Archived and can be restored.`)}>
                       <FolderClosed className="size-3.5" aria-hidden /> Archive
                     </Button>
                   ) : null}
                 </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+            </div>
+            <FormError message={error} />
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }
 
-/** Real-job creatives, composed by code in the browser. The original photos are drawn, never changed. */
+type Sheet = { a: HTMLImageElement | null; b: HTMLImageElement | null; logo: HTMLImageElement | null; caption: string; small: string };
+
+/** Crops to fill a box without stretching: the photo's content is shown as it is, only framed. */
+function cover(context: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number, w: number, h: number) {
+  const scale = Math.max(w / image.width, h / image.height);
+  const sw = w / scale;
+  const sh = h / scale;
+  context.drawImage(image, (image.width - sw) / 2, (image.height - sh) / 2, sw, sh, x, y, w, h);
+}
+
+/** The words over as many lines as they need, two or three at most; the last is cut with an ellipsis rather than run off. */
+function wrapWords(context: CanvasRenderingContext2D, text: string, width: number, most: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const longer = line ? `${line} ${word}` : word;
+    if (!line || context.measureText(longer).width <= width) line = longer;
+    else {
+      lines.push(line);
+      line = word;
+    }
+  }
+  if (line) lines.push(line);
+  if (lines.length <= most) return lines;
+  const last = `${lines[most - 1]}…`;
+  return [...lines.slice(0, most - 1), last];
+}
+
+function drawAd(context: CanvasRenderingContext2D, width: number, height: number, sheet: Sheet) {
+  context.fillStyle = "#e9e1ff";
+  context.fillRect(0, 0, width, height);
+  const { a, b, logo } = sheet;
+  const tall = height > width * 1.2;
+  if (a && b) {
+    if (tall) {
+      cover(context, a, 0, 0, width, height / 2);
+      cover(context, b, 0, height / 2, width, height / 2);
+    } else {
+      cover(context, a, 0, 0, width / 2, height);
+      cover(context, b, width / 2, 0, width / 2, height);
+    }
+  } else if (a || b) cover(context, (a ?? b)!, 0, 0, width, height);
+  const unit = Math.min(width, height);
+  const pad = Math.round(unit * 0.065);
+  if (a && b) {
+    context.font = `600 ${Math.round(unit * 0.036)}px Inter, sans-serif`;
+    const label = (text: string, x: number, y: number) => {
+      const h = Math.round(unit * 0.062);
+      context.fillStyle = "rgba(23,10,70,.82)";
+      context.fillRect(x, y, context.measureText(text).width + h * 0.7, h);
+      context.fillStyle = "#ffffff";
+      context.fillText(text, x + h * 0.35, y + h * 0.7);
+    };
+    label("Before", pad, pad);
+    label("After", tall ? pad : width / 2 + pad, tall ? height / 2 + pad : pad);
+  }
+  // Words sit on a shade drawn over the lower part, so they read on any photo. The photo itself isn't changed.
+  const size = Math.round(unit * (tall ? 0.092 : 0.085));
+  const smallSize = Math.round(size * 0.46);
+  const room = width - pad * 2 - (logo ? size * 2.2 : 0);
+  context.font = `700 ${size}px Inter, sans-serif`;
+  const lines = wrapWords(context, sheet.caption, room, tall ? 4 : 2);
+  const block = lines.length * size * 1.08 + (sheet.small ? smallSize * 1.9 : 0) + pad;
+  const top = Math.max(0, height - block - unit * 0.2);
+  const shade = context.createLinearGradient(0, top, 0, height);
+  shade.addColorStop(0, "rgba(23,10,70,0)");
+  shade.addColorStop(0.45, "rgba(23,10,70,.7)");
+  shade.addColorStop(1, "rgba(23,10,70,.94)");
+  context.fillStyle = shade;
+  context.fillRect(0, top, width, height - top);
+  context.fillStyle = "#ffffff";
+  lines.forEach((text, index) => context.fillText(text, pad, height - block + size * 0.86 + index * size * 1.08, room));
+  if (sheet.small) {
+    context.font = `500 ${smallSize}px Inter, sans-serif`;
+    context.fillText(sheet.small, pad, height - pad * 0.95, room);
+  }
+  if (logo) {
+    const box = size * 1.9;
+    const scale = Math.min(box / logo.width, box / logo.height);
+    context.drawImage(logo, width - pad - logo.width * scale, height - pad - logo.height * scale, logo.width * scale, logo.height * scale);
+  }
+}
+
+const FORMATS = [
+  { id: "1080x1920", label: "Story", hint: "Instagram and Facebook stories", width: 1080, height: 1920, box: "w-[38%] max-w-44 @3xl/main:w-52 @3xl/main:max-w-none" },
+  { id: "1080x1080", label: "Square", hint: "Posts and most ads", width: 1080, height: 1080, box: "w-[52%] max-w-64 @3xl/main:w-72 @3xl/main:max-w-none" },
+  { id: "1200x628", label: "Wide", hint: "Link ads and Google", width: 1200, height: 628, box: "w-full max-w-sm @3xl/main:w-80 @3xl/main:max-w-none" },
+] as const;
+type Format = (typeof FORMATS)[number]["id"];
+
+/** Real-job creatives, composed by code in the browser, in every size at once. The original photos are drawn, never changed. */
 function Composer({ assets, initial }: { assets: Asset[]; initial: string | null }) {
-  const { companyId } = useCompany();
+  const { companyId, name } = useCompany();
   const upload = useUpload();
   const register = useMutation(api.creative.register);
-  const images = assets.filter((asset) => asset.kind !== "video" && asset.url);
-  const [before, setBefore] = useState<string>(initial ?? "");
+  const images = useMemo(() => assets.filter((asset) => asset.kind !== "video" && asset.url), [assets]);
+  const photos = images.filter((asset) => asset.kind !== "logo");
+  // Opens with a photo that may be used, so there is something to see; choosing "None" is a choice and stays.
+  const [picked, setBefore] = useState<string | null>(initial);
+  const before = picked ?? photos.find((asset) => asset.adApproval?.state !== "not_for_ads" && !(asset.realWork && asset.origin === "original" && !asset.marketingPermission))?.assetId ?? "";
   const [after, setAfter] = useState<string>("");
   const [logo, setLogo] = useState<string>("");
-  const [caption, setCaption] = useState("Before and after: a real clean by our team");
+  const [caption, setCaption] = useState("");
   const [offer, setOffer] = useState("");
   const [cta, setCta] = useState("Book your clean today");
-  const [format, setFormat] = useState<"1080x1080" | "1200x628" | "1080x1920">("1080x1080");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const [busy, setBusy] = useState<Format | "all" | null>(null);
+  const canvases = useRef<Partial<Record<Format, HTMLCanvasElement | null>>>({});
   const chosen = [before, after, logo].filter(Boolean).map((id) => images.find((asset) => asset.assetId === id)).filter((asset): asset is Asset => Boolean(asset));
   const blocked = chosen.find((asset) => asset.realWork && asset.origin === "original" && !asset.marketingPermission);
-  const [width, height] = format.split("x").map(Number);
+  const words = caption || (before && after ? "Before and after, by our own team" : "");
+  const small = [offer, cta].filter(Boolean).join(" · ");
+  const [one, two, brand] = [before, after, logo].map((id) => images.find((asset) => asset.assetId === id)?.url ?? null);
 
   useEffect(() => {
-    const target = canvas.current;
-    if (!target) return;
-    const context = target.getContext("2d");
-    if (!context) return;
     let cancelled = false;
-    const load = (url: string) =>
-      new Promise<HTMLImageElement>((resolve, reject) => {
-        const image = new Image();
-        image.crossOrigin = "anonymous";
-        image.onload = () => resolve(image);
-        image.onerror = () => reject(new InputNotice("An image could not be loaded for composing."));
-        image.src = url;
-      });
-    // Crops to fill a box without stretching: the photo's content is shown as it is, only framed.
-    const cover = (image: HTMLImageElement, x: number, y: number, w: number, h: number) => {
-      const scale = Math.max(w / image.width, h / image.height);
-      const sw = w / scale;
-      const sh = h / scale;
-      context.drawImage(image, (image.width - sw) / 2, (image.height - sh) / 2, sw, sh, x, y, w, h);
-    };
-    (async () => {
-      context.fillStyle = "#ffffff";
-      context.fillRect(0, 0, width, height);
-      const band = Math.round(height * 0.22);
-      const tall = height > width;
-      const panelH = height - band;
-      const one = images.find((asset) => asset.assetId === before);
-      const two = images.find((asset) => asset.assetId === after);
-      const brand = images.find((asset) => asset.assetId === logo);
-      try {
-        const [a, b, c] = await Promise.all([one?.url ? load(one.url) : null, two?.url ? load(two.url) : null, brand?.url ? load(brand.url) : null]);
+    const load = (url: string | null) =>
+      url
+        ? new Promise<HTMLImageElement>((resolve, reject) => {
+            const image = new Image();
+            image.crossOrigin = "anonymous";
+            image.onload = () => resolve(image);
+            image.onerror = () => reject(new InputNotice("An image could not be loaded for composing."));
+            image.src = url;
+          })
+        : Promise.resolve(null);
+    Promise.all([load(one), load(two), load(brand)])
+      .then(([a, b, c]) => {
         if (cancelled) return;
-        if (a && b) {
-          if (tall) {
-            cover(a, 0, 0, width, panelH / 2);
-            cover(b, 0, panelH / 2, width, panelH / 2);
-          } else {
-            cover(a, 0, 0, width / 2, panelH);
-            cover(b, width / 2, 0, width / 2, panelH);
-          }
-        } else if (a || b) cover((a ?? b)!, 0, 0, width, panelH);
-        context.font = `600 ${Math.round(width * 0.03)}px Inter, sans-serif`;
-        context.fillStyle = "rgba(0,0,0,0.6)";
-        const label = (text: string, x: number, y: number) => {
-          const pad = 12;
-          const metrics = context.measureText(text);
-          context.fillRect(x, y, metrics.width + pad * 2, Math.round(width * 0.045));
-          context.fillStyle = "#ffffff";
-          context.fillText(text, x + pad, y + Math.round(width * 0.033));
-          context.fillStyle = "rgba(0,0,0,0.6)";
-        };
-        if (a && b) {
-          label("BEFORE", 16, 16);
-          label("AFTER", tall ? 16 : width / 2 + 16, tall ? panelH / 2 + 16 : 16);
-        }
-        context.fillStyle = "#1b0e45";
-        context.fillRect(0, panelH, width, band);
-        context.fillStyle = "#ffffff";
-        context.font = `700 ${Math.round(width * 0.04)}px Inter, sans-serif`;
-        context.fillText(caption.slice(0, 80), 32, panelH + Math.round(band * 0.38), width - 64 - (c ? band : 0));
-        context.font = `500 ${Math.round(width * 0.03)}px Inter, sans-serif`;
-        context.fillStyle = "#cfc2ff";
-        context.fillText([offer, cta].filter(Boolean).join(" · ").slice(0, 100), 32, panelH + Math.round(band * 0.72), width - 64 - (c ? band : 0));
-        if (c) {
-          const size = band - 32;
-          context.drawImage(c, width - size - 16, panelH + 16, size, size);
+        for (const format of FORMATS) {
+          const context = canvases.current[format.id]?.getContext("2d");
+          if (context) drawAd(context, format.width, format.height, { a, b, logo: c, caption: words.slice(0, 80), small: small.slice(0, 100) });
         }
         setError(null);
-      } catch {
-        setError("The preview could not be drawn. Check the image and try again.");
-      }
-    })();
+      })
+      .catch(() => {
+        if (!cancelled) setError("The preview could not be drawn. Check the image and try again.");
+      });
     return () => {
       cancelled = true;
     };
-  }, [before, after, logo, caption, offer, cta, width, height, images]);
+  }, [one, two, brand, words, small]);
 
-  const save = () => {
-    const target = canvas.current;
-    if (!target || chosen.length === 0) return;
-    setBusy(true);
+  const saveOne = async (format: (typeof FORMATS)[number]) => {
+    const target = canvases.current[format.id];
+    const blob = target ? await new Promise<Blob | null>((resolve) => target.toBlob(resolve, "image/png")) : null;
+    if (!blob) throw new InputNotice("The composition could not be saved from this browser.");
+    const storageId = await upload(blob, "image/png");
+    await register({ companyId, storageId, label: `${(words || "Composition").slice(0, 100)} (${format.label.toLowerCase()})`, kind: "image", composedFrom: chosen.map((asset) => asset.assetId), layout: JSON.stringify({ format: format.id, caption: words, offer, cta, before, after, logo }) });
+  };
+  const save = async (which: Format | "all") => {
+    if (busy || !chosen.length || blocked) return;
+    setBusy(which);
     setError(null);
     setSaved(null);
-    target.toBlob(async (blob) => {
-      try {
-        if (!blob) throw new InputNotice("The composition could not be saved from this browser.");
-        const storageId = await upload(blob, "image/png");
-        await register({ companyId, storageId, label: caption.slice(0, 120) || "Composition", kind: "image", composedFrom: chosen.map((asset) => asset.assetId), layout: JSON.stringify({ format, caption, offer, cta, before, after, logo }) });
-        setSaved("Saved to the library. The original photos are unchanged.");
-      } catch (caught) {
-        setError(messageOf(caught));
-      } finally {
-        setBusy(false);
+    const wanted = FORMATS.filter((format) => which === "all" || format.id === which);
+    let done = 0;
+    try {
+      for (const format of wanted) {
+        await saveOne(format);
+        done += 1;
       }
-    }, "image/png");
+      setSaved(`${done === 1 ? "Saved" : `All ${done} saved`} to your pictures. The original photos are unchanged.`);
+    } catch (caught) {
+      // Says what did save, so nothing is made twice by pressing again.
+      setError(`${done ? `${wanted.slice(0, done).map((format) => format.label).join(" and ")} saved. The rest didn't: ` : ""}${messageOf(caught)}`);
+    } finally {
+      setBusy(null);
+    }
   };
 
-  const picker = (label: string, value: string, set: (value: string) => void) => (
-    <label className="grid gap-1 text-xs font-medium text-strong">
-      {label}
-      <Select value={value} onValueChange={(next) => set(next ?? "")} options={images.map((asset) => ({ value: asset.assetId, label: `${asset.label} (${asset.origin === "generated" ? "AI generated" : asset.realWork ? "real" : asset.kind})` }))} emptyLabel="None" placeholder="None" searchable="auto" density="compact" />
-    </label>
+  const ready = (Boolean(before) || Boolean(after)) && !blocked;
+  const strip = (label: string, value: string, set: (value: string) => void, none: string) => (
+    <fieldset className="min-w-0">
+      <legend className="text-sm font-medium text-strong">{label}</legend>
+      <div className="mt-2 flex gap-2.5 overflow-x-auto p-1 [scrollbar-width:thin]">
+        <button type="button" aria-pressed={!value} onClick={() => set("")} className={cn("grid size-16 shrink-0 place-items-center rounded-2xl bg-muted px-1 text-center text-xs font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500", !value && "ring-3 ring-brand-500")}>
+          {none}
+        </button>
+        {photos.map((asset) => (
+          <button key={asset.assetId} type="button" aria-pressed={value === asset.assetId} aria-label={`${asset.label}${asset.origin === "generated" ? ", AI generated" : asset.realWork ? ", real work" : ""}`} onClick={() => set(asset.assetId)} className={cn("size-16 shrink-0 overflow-hidden rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500", value === asset.assetId && "ring-3 ring-brand-500")}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- stored files, tiny preview */}
+            <img src={asset.url ?? ""} alt="" loading="lazy" className="size-full object-cover" />
+          </button>
+        ))}
+      </div>
+    </fieldset>
   );
   return (
-    <div className="grid gap-4 @4xl/main:grid-cols-[22rem_minmax(0,1fr)]">
-      <Panel title="Compose a real-job creative">
-        <div className="grid gap-3">
-          {picker("Before", before, setBefore)}
-          {picker("After", after, setAfter)}
-          {picker("Logo (optional)", logo, setLogo)}
-          <label className="grid gap-1 text-xs font-medium text-strong">
-            Caption
-            <input value={caption} maxLength={80} onChange={(event) => setCaption(event.target.value)} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2.5 text-base sm:text-sm placeholder:text-placeholder" />
-          </label>
-          <label className="grid gap-1 text-xs font-medium text-strong">
-            Offer (exactly as it should read)
-            <input value={offer} maxLength={60} onChange={(event) => setOffer(event.target.value)} placeholder="e.g. $40 off your first deep clean" className="h-9 rounded-lg border border-field bg-(--field-bg) px-2.5 text-base sm:text-sm placeholder:text-placeholder" />
-          </label>
-          <label className="grid gap-1 text-xs font-medium text-strong">
-            Call to action
-            <input value={cta} maxLength={40} onChange={(event) => setCta(event.target.value)} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2.5 text-base sm:text-sm placeholder:text-placeholder" />
-          </label>
-          <label className="grid gap-1 text-xs font-medium text-strong">
-            Format
-            <Select value={format} onValueChange={(next) => setFormat((next ?? "") as typeof format)} options={[{ value: "1080x1080", label: "Square 1080×1080" }, { value: "1200x628", label: "Link ad 1200×628" }, { value: "1080x1920", label: "Story 1080×1920" }]} density="compact" />
-          </label>
-          {blocked ? <p className="rounded-lg border border-warning/50 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">“{blocked.label}” is a real job photo without marketing permission. Record permission under Assets first.</p> : null}
-          {chosen.some((asset) => asset.origin === "generated") && chosen.some((asset) => asset.realWork) ? <p className="rounded-lg border border-warning/50 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">This mixes real photos with an AI-generated image. Do not present it as a real before and after.</p> : null}
-          <Button variant="gradient" loading={busy} disabled={chosen.length === 0 || Boolean(blocked)} onClick={save}>
-            Save composition
-          </Button>
-          {saved ? (
-            <p role="status" className="text-xs text-success-foreground">
-              {saved}
-            </p>
-          ) : null}
-          <FormError message={error} />
+    <div className="grid gap-5">
+      <section aria-label="Every size" className="rounded-[2rem] bg-[linear-gradient(160deg,#efe8ff,#c9b5ff)] p-4 sm:p-8 dark:bg-[linear-gradient(160deg,#392a6b,#231a45)]">
+        <ul className="flex flex-wrap items-center justify-center gap-4 @3xl/main:gap-8">
+          {FORMATS.map((format) => (
+            <li key={format.id} className={cn("min-w-0", format.box)}>
+              <canvas
+                ref={(node) => {
+                  canvases.current[format.id] = node;
+                }}
+                width={format.width}
+                height={format.height}
+                role="img"
+                aria-label={`${format.label} preview, ${format.width} by ${format.height}`}
+                className="block h-auto w-full rounded-[1.35rem] shadow-[0_24px_40px_-24px_rgb(43_20_120/.7)]"
+              />
+              <span className="mt-2.5 flex items-center justify-between gap-2 text-[#2a1a55] dark:text-white">
+                <span className="min-w-0 text-sm leading-tight font-semibold">
+                  {format.label}
+                  <span className="block text-xs font-normal opacity-85 max-sm:hidden">{format.hint}</span>
+                </span>
+                <Button size="sm" variant="outline" className="max-sm:h-11" aria-label={`Save the ${format.label.toLowerCase()} one`} disabled={!ready || busy !== null} loading={busy === format.id} onClick={() => void save(format.id)}>
+                  Save
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button size="lg" variant="primary" loading={busy === "all"} disabled={!ready || busy !== null} onClick={() => void save("all")} className="max-sm:w-full">
+          Save all three
+        </Button>
+        <p className="min-w-0 flex-1 basis-56 text-sm text-muted-foreground">Photos are framed and cropped to fit, never retouched. The text is drawn exactly as typed.</p>
+      </div>
+      {saved ? (
+        <p role="status" className="text-sm text-success-foreground">
+          {saved}
+        </p>
+      ) : null}
+      <FormError message={error} />
+      {blocked ? <p className="rounded-2xl bg-warning/12 px-4 py-3 text-sm text-strong">“{blocked.label}” is a real job photo without marketing permission. Record permission under Pictures first.</p> : null}
+      {chosen.some((asset) => asset.origin === "generated") && chosen.some((asset) => asset.realWork) ? <p className="rounded-2xl bg-warning/12 px-4 py-3 text-sm text-strong">This mixes real photos with an AI-generated image. Do not present it as a real before and after.</p> : null}
+      <section aria-label="What goes in it" className="grid gap-5 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) @3xl/main:grid-cols-2 sm:p-6">
+        {photos.length ? (
+          <div className="grid min-w-0 content-start gap-4">
+            {strip("Photo", before, setBefore, "None")}
+            {strip("A second one, for before and after", after, setAfter, "Just one")}
+            <label className="grid gap-1.5 text-sm font-medium text-strong">
+              Logo
+              <Select value={logo} onValueChange={(next) => setLogo(next ?? "")} options={images.map((asset) => ({ value: asset.assetId, label: `${asset.label} (${asset.origin === "generated" ? "AI generated" : asset.realWork ? "real" : asset.kind})` }))} emptyLabel="None" placeholder="None" searchable="auto" />
+            </label>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">No pictures yet. Add photos of your real work under Pictures, then make every size here.</p>
+        )}
+        <div className="grid content-start gap-4">
+          <Field label="Words on it" hint={before && after && !caption ? `Left blank, it says “${words}”.` : `${name} isn't added for you. Write it, or add your logo.`}>
+            <TextInput value={caption} maxLength={80} onChange={(event) => setCaption(event.target.value)} />
+          </Field>
+          <Field label="Offer" hint="Exactly as it should read.">
+            <TextInput value={offer} maxLength={60} onChange={(event) => setOffer(event.target.value)} placeholder="$40 off your first deep clean" />
+          </Field>
+          <Field label="What to do next">
+            <TextInput value={cta} maxLength={40} onChange={(event) => setCta(event.target.value)} />
+          </Field>
         </div>
-      </Panel>
-      <Panel title="Preview">
-        <canvas ref={canvas} width={width} height={height} className="mx-auto block h-auto max-h-[70vh] w-auto max-w-full rounded-xl border border-border" aria-label="Composition preview" />
-        <p className="mt-2 text-xs text-muted-foreground">Photos are framed and cropped to fit, never retouched. The text is drawn exactly as typed.</p>
-      </Panel>
+      </section>
     </div>
   );
 }
@@ -438,7 +582,7 @@ function Generator({ assets, allowance }: { assets: Asset[]; allowance: { images
           setError(null);
           setDone(null);
           generate({ companyId, kind, prompt, sources: source ? [source] : [], params: isVideo ? { aspectRatio: aspect, durationSeconds: duration } : { size, n: kind === "image_edit" ? 1 : count, fast: kind === "image_generate" ? fast : undefined } })
-            .then(() => setDone("Started. It appears under Jobs and then under Assets when the provider finishes. You can leave this page."))
+            .then(() => setDone("Started. It appears under Being made and then under Pictures when the provider finishes. You can leave this page."))
             .catch((caught: unknown) => setError(messageOf(caught)))
             .finally(() => setBusy(false));
         }}
@@ -694,43 +838,57 @@ export function CreativeStudio() {
   const library = usePaginatedQuery(api.creative.library, { companyId }, { initialNumItems: 48 });
   const { tab, month, go } = useTab();
   const [composeFrom, setComposeFrom] = useState<string | null>(null);
+  const making = useQuery(api.creative.jobs, { companyId });
   const assets = library.results as Asset[];
+  const group = GROUPS.find((row) => row.tabs.some((option) => option.id === tab))!;
+  const more = library.status === "CanLoadMore";
+  const jobs = (making ?? []).filter((job) => job.state === "queued" || job.state === "running").length;
+  const title = tab === "assets" ? (library.status === "LoadingFirstPage" ? "Your pictures" : assets.length ? `${assets.length}${more ? "+" : ""} ${assets.length === 1 ? "picture" : "pictures"} to use.` : "No pictures yet.") : tab === "compose" ? "One photo. Every size." : tab === "generate" ? "Describe it. AI draws it." : tab === "jobs" ? (jobs ? `${jobs} being made.` : "Nothing being made.") : tab === "publishing" ? "Where your posts go." : null;
   return (
-    <div className="grid gap-5">
-      <PageHeader
-        title="Creative Studio"
-        lead="Make marketing creatives from your real work, exactly as it is, and generate illustrations or short videos that are always labelled as generated. Decide what may be used in ads, plan the month's posts, and publish approved ones to the places you connected. Nothing here spends on ads."
-        actions={
-          allowance ? (
-            <>
-              <Meter label="Images" used={allowance.images.used} reserved={allowance.images.reserved} limit={allowance.images.limit} />
-              <Meter label="Videos" used={allowance.videos.used} reserved={allowance.videos.reserved} limit={allowance.videos.limit} />
-            </>
-          ) : null
-        }
-      />
-      <div role="tablist" aria-label="Creative Studio" className={trayGroup}>
-        {TABS.map((option) => {
-          const Icon = option.icon;
-          return (
-            <button key={option.id} type="button" role="tab" aria-selected={tab === option.id} onClick={() => go(option.id)} className={cn("inline-flex h-9 items-center gap-1.5 rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 text-sm font-medium", tab === option.id ? trayOn : "text-muted-foreground hover:text-strong")}>
-              <Icon className="size-4" aria-hidden />
+    <div className="grid min-w-0 gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" aria-label="Creative Studio" className={trayGroup}>
+          {GROUPS.map((option) => {
+            const Icon = option.icon;
+            const on = option.id === group.id;
+            return (
+              <button key={option.id} type="button" role="tab" aria-selected={on} onClick={() => go(option.tabs[0].id)} className={cn("inline-flex h-10 items-center gap-1.5 rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 text-sm font-medium sm:h-9", on ? trayOn : "text-muted-foreground hover:text-strong")}>
+                <Icon className="size-4" aria-hidden />
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+        {allowance && group.id === "make" ? (
+          <span className="flex flex-wrap gap-2">
+            <Meter label="Images" used={allowance.images.used} reserved={allowance.images.reserved} limit={allowance.images.limit} />
+            <Meter label="Videos" used={allowance.videos.used} reserved={allowance.videos.reserved} limit={allowance.videos.limit} />
+          </span>
+        ) : null}
+      </div>
+      {title ? <Headline over="Creative Studio" title={title} className="mb-0" /> : null}
+      {group.tabs.length > 1 ? (
+        <nav aria-label={group.label} className="flex flex-wrap gap-2">
+          {group.tabs.map((option) => (
+            <button key={option.id} type="button" aria-current={option.id === tab ? "page" : undefined} onClick={() => go(option.id)} className={cn("inline-flex h-11 items-center rounded-xl px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:h-10", option.id === tab ? "bg-brand-soft text-brand-300" : "text-muted-foreground hover:bg-state-hover hover:text-strong")}>
               {option.label}
             </button>
-          );
-        })}
-      </div>
+          ))}
+        </nav>
+      ) : null}
       {tab === "assets" ? (
         <>
           <Library
             assets={assets}
             canSpend={allowance?.canSpend ?? false}
+            jobs={jobs}
+            onGo={go}
             onCompose={(assetId) => {
               setComposeFrom(assetId);
               go("compose");
             }}
           />
-          {library.status === "CanLoadMore" ? (
+          {more ? (
             <Button variant="outline" className="justify-self-center" onClick={() => library.loadMore(48)}>
               Show more
             </Button>

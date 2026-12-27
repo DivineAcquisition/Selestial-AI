@@ -23,6 +23,9 @@ export type Overview = FunctionReturnType<typeof api.prospector.overview>;
 export type StartedOverview = Extract<Overview, { started: true }>;
 export type RunView = NonNullable<StartedOverview["run"]>;
 export type Account = NonNullable<FunctionReturnType<typeof api.prospectorAccounts.account>>;
+export type StartedCalls = Extract<FunctionReturnType<typeof api.prospectorTouches.calls>, { started: true }>;
+export type StartedVisits = Extract<FunctionReturnType<typeof api.prospectorTouches.visits>, { started: true }>;
+export type Brief = NonNullable<FunctionReturnType<typeof api.prospectorTouches.prepare>>;
 
 /** A link from a source or a business's website, only when it is plain http(s). Anything else isn't a link. */
 export function safeLink(url: string | null | undefined): string | null {

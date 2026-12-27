@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * One campaign: its setup screens while it is a draft (or while it is being changed), and its daily view once it
- * runs (docs/prospector/05-campaigns.md §7). The first screen holds the name, status, sender, daily allowance, the
- * next action and Pause; settings are in a drawer; each result opens the records behind it. Everything shown is
+ * One campaign: one page while it is a draft (compose.tsx), a screen for each setting behind it, and its daily view once
+ * it runs (docs/prospector/05-campaigns.md §7). The daily view says who wrote back first, then the replies; pace, email,
+ * every number and settings are one press away, and each count opens the records behind it. Everything shown is
  * read live from records: there are no simulated counts and no open rates.
  */
 import { useMutation } from "convex/react";
@@ -11,12 +11,12 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
-import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
-import { PageHeader, Panel } from "@/components/app/shell";
+import { Door, Doors, VioletPanel } from "@/components/app/one-answer";
+import { PageHeader, Panel, ReturnBanner } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { ArrowRight, Mail, PauseCircleIcon, Play, Settings2, X } from "@/components/icons";
+import { ArrowRight, CalendarIcon, Clock, FileText, ListChecks, Mail, MessagesSquare, PauseCircleIcon, Phone, Play, Settings2, X, type LucideIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
@@ -28,9 +28,11 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { CampaignSetup, type CampaignView, type Step } from "./campaign-setup";
+import { ComposeCampaign } from "./compose";
 import { CAMPAIGN_STATUS } from "./home";
+import { BuildingThumb } from "./look";
 import { ReadinessList } from "./readiness";
-import { plural, PROSPECTOR_LEAD, PROSPECTOR_PATH } from "./shared";
+import { plural, PROSPECTOR_PATH } from "./shared";
 
 const STEPS = ["who", "which", "ask", "when"] as const;
 
@@ -42,7 +44,7 @@ export function CampaignScreen({ id }: { id: string }) {
   if (!campaign) {
     return (
       <>
-        <PageHeader title="Campaign" lead={PROSPECTOR_LEAD} crumbs={crumbs} />
+        <PageHeader title="Campaign" crumbs={crumbs} />
         <div className="grid gap-5" aria-busy="true" aria-label="Loading the campaign">
           <Skeleton className="h-24 rounded-2xl" />
           <Skeleton className="h-96 rounded-2xl" />
@@ -52,13 +54,20 @@ export function CampaignScreen({ id }: { id: string }) {
   }
   const asked = params.get("step");
   const step = (STEPS as readonly string[]).includes(asked ?? "") ? (asked as Step) : null;
-  const status = CAMPAIGN_STATUS[campaign.status]!;
-  if (campaign.status === "draft" || (step && campaign.status !== "archived")) {
+  if (campaign.status === "draft" && !step)
+    return (
+      <>
+        <ReturnBanner />
+        <ComposeCampaign campaign={campaign} />
+      </>
+    );
+  if (step && campaign.status !== "archived") {
+    const status = CAMPAIGN_STATUS[campaign.status]!;
     return (
       <>
         <PageHeader
           title={campaign.name}
-          lead={campaign.status === "draft" ? "Set up the campaign. Nothing is sent until you approve it." : "Changing a running campaign. A wider change pauses it until you approve again."}
+          lead={campaign.status === "draft" ? undefined : "A wider change pauses this campaign until you approve it again."}
           crumbs={crumbs}
           eyebrow={
             <Badge variant={status.tone} size="sm">
@@ -66,18 +75,31 @@ export function CampaignScreen({ id }: { id: string }) {
             </Badge>
           }
           actions={
-            campaign.status !== "draft" ? (
-              <Button size="sm" variant="outline" render={<Link href={`${PROSPECTOR_PATH}/campaigns/${campaign.id}`} />}>
-                Back to the campaign
-              </Button>
-            ) : undefined
+            <Button size="sm" variant="outline" render={<Link href={`${PROSPECTOR_PATH}/campaigns/${campaign.id}`} />}>
+              {campaign.status === "draft" ? "See it on one page" : "Back to the campaign"}
+            </Button>
           }
         />
-        <CampaignSetup campaign={campaign} step={step ?? campaign.step} />
+        <CampaignSetup campaign={campaign} step={step} />
       </>
     );
   }
   return <Running campaign={campaign} crumbs={crumbs} />;
+}
+
+/** The three numbers the page is about. Each opens the records behind it, like every other count here. */
+function Tile({ icon: Icon, count, words, lit, onPress }: { icon: LucideIcon; count: number; words: string; lit?: boolean; onPress: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onPress}
+      className={cn("flex min-w-0 items-center gap-3 rounded-[1.35rem] px-4 py-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none @3xl/main:gap-4 @3xl/main:px-6 @3xl/main:py-6", lit ? "bg-white text-[#4a22be] hover:bg-[#f3eeff]" : "bg-white/14 text-white ring-1 ring-white/30 ring-inset hover:bg-white/22")}
+    >
+      <Icon className="size-6 shrink-0" aria-hidden />
+      <span className="font-heading text-4xl leading-none font-semibold tracking-[-0.05em] tabular-nums @3xl/main:text-5xl">{count.toLocaleString()}</span>
+      <span className="min-w-0 text-base leading-tight font-medium">{words}</span>
+    </button>
+  );
 }
 
 function Running({ campaign: c, crumbs }: { campaign: CampaignView; crumbs: { label: string; href?: string }[] }) {
@@ -86,86 +108,85 @@ function Running({ campaign: c, crumbs }: { campaign: CampaignView; crumbs: { la
   const pause = useMutation(api.prospectorCampaigns.pause);
   const resume = useMutation(api.prospectorCampaigns.resume);
   const archive = useMutation(api.prospectorCampaigns.archive);
+  const conversations = useStableQuery(api.prospectorAccounts.conversations, { companyId });
+  const calls = useStableQuery(api.prospectorTouches.calls, { companyId });
   const { busy, error, run } = useRun();
   const [settings, setSettings] = useState(false);
+  const [numbers, setNumbers] = useState(false);
   const [metric, setMetric] = useState<string | null>(null);
   const status = CAMPAIGN_STATUS[c.status]!;
   const path = `${PROSPECTOR_PATH}/campaigns/${c.id}`;
   const changed = c.approval !== null && !c.approval.current;
-  // The one dominant action, from the campaign's real state.
-  const primary =
-    c.status === "paused"
-      ? changed
-        ? { label: "Review first email", href: `${path}?step=ask` }
-        : null
-      : c.status === "active"
-        ? { label: "Add businesses", href: `${path}?step=which` }
-        : null;
   const nextSend = c.nextSendAt !== null ? new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "long", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(c.nextSendAt)) : null;
+  const of = (key: string) => c.results.find((m) => m.key === key) ?? { key, label: "", count: 0, records: [] };
   const open = c.results.find((m) => m.key === metric) ?? null;
   const maxCount = Math.max(1, ...c.results.map((m) => m.count));
+  const sent = of("first_sent").count;
+  const replied = of("replies");
+  const walks = of("walkthrough_requests");
+  const wrote = new Set(replied.records.map((r) => r.organizationId as string));
+  const replies = conversations?.started ? conversations.rows.filter((row) => wrote.has(row.organizationId)) : [];
+  const quiet = Math.max(0, sent - replied.count);
+  const title = replied.count ? `${plural(replied.count, "person", "people")} wrote back.` : walks.count ? `${walks.count === 1 ? "One business wants" : `${walks.count} businesses want`} a walkthrough.` : sent ? "Emails are out. No replies yet." : c.status === "active" ? "Getting ready to send." : c.status === "paused" ? "Paused before the first email." : "Nothing was sent.";
+  const standing =
+    c.status === "archived"
+      ? `Archived ${c.archivedAt ? whenLabel(c.archivedAt, now, timezone) : ""}. Its links stay open for people already emailed.`
+      : c.status === "paused"
+        ? (c.pausedReason ?? "Paused. Emails wait until it resumes.")
+        : nextSend
+          ? `Sending. Next email ${nextSend}.`
+          : of("enrolled").count
+            ? "Nothing scheduled right now. Follow-ups and new first emails are scheduled as they come due."
+            : "Preparing the first emails.";
+  const show = (key: string) => () => setMetric(key);
 
   return (
     <>
-      <PageHeader title={c.name} lead={PROSPECTOR_LEAD} crumbs={crumbs} />
+      <PageHeader title={c.name} crumbs={crumbs} />
       <FormError message={error} />
-      <div className="grid gap-5">
-        <section className="relative overflow-hidden rounded-2xl border border-border bg-card" aria-label="Campaign status">
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_12%,transparent),transparent_70%)]" />
-          <div className="relative grid gap-4 p-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div className="flex min-w-0 items-start gap-3">
-                <AgentAvatar agent="prospector" size="md" />
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={status.tone} size="sm">
-                      {status.label}
-                    </Badge>
-                    <span className="text-xs text-muted-foreground">{c.askWords}</span>
-                  </div>
-                  <p className="mt-2 flex items-center gap-1.5 text-sm text-foreground">
-                    <Mail className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    <span className="truncate">{c.review.sender ?? "No sending inbox connected"}</span>
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Up to {plural(c.schedule.dailyNew, "new business", "new businesses")} a day · {plural(c.approval?.recipients ?? c.review.recipients, "business", "businesses")} approved
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {primary ? (
-                  <Button render={<Link href={primary.href} />}>
-                    {primary.label} <ArrowRight className="size-4" aria-hidden />
-                  </Button>
-                ) : null}
-                {c.status === "paused" && !changed && c.canManage ? (
-                  <Button loading={busy} onClick={() => void run(() => resume({ companyId, id: c.id }))}>
-                    <Play className="size-4" aria-hidden /> Resume outreach
-                  </Button>
-                ) : null}
-                {c.status === "active" && c.canManage ? (
-                  <Button variant="outline" loading={busy} onClick={() => void run(() => pause({ companyId, id: c.id }))}>
-                    <PauseCircleIcon className="size-4" aria-hidden /> Pause
-                  </Button>
-                ) : null}
-                <Button variant="ghost" onClick={() => setSettings(true)}>
-                  <Settings2 className="size-4" aria-hidden /> Settings
-                </Button>
-              </div>
+      <div className="grid min-w-0 gap-5">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <div className="flex min-w-0 flex-[1_1_18rem] items-center gap-4">
+            <BuildingThumb target={c.targets[0]} size="lg" />
+            <div className="min-w-0">
+              <Badge variant={status.tone} size="sm">
+                {status.label}
+              </Badge>
+              <p className="mt-1 text-base text-foreground">{standing}</p>
             </div>
-            <p className="rounded-xl border border-border bg-background/60 px-3.5 py-2.5 text-sm text-foreground">
-              {c.status === "archived"
-                ? `Archived ${c.archivedAt ? whenLabel(c.archivedAt, now, timezone) : ""}. Its links stay open for people already emailed.`
-                : c.status === "paused"
-                  ? (c.pausedReason ?? "Paused. Emails wait until it resumes.")
-                  : nextSend
-                    ? `Next email scheduled for ${nextSend}.`
-                    : c.results.find((m) => m.key === "enrolled")?.count
-                      ? "Nothing scheduled right now. Follow-ups and new first emails are scheduled as they come due."
-                      : "Preparing the first emails."}
-            </p>
           </div>
-        </section>
+          <div className="flex flex-wrap gap-2">
+            {c.status === "paused" && changed ? (
+              <Button size="lg" variant="primary" render={<Link href={`${path}?step=ask`} />}>
+                Review first email <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            ) : null}
+            {c.status === "paused" && !changed && c.canManage ? (
+              <Button size="lg" variant="primary" loading={busy} onClick={() => void run(() => resume({ companyId, id: c.id }))}>
+                <Play className="size-4" aria-hidden /> Resume outreach
+              </Button>
+            ) : null}
+            {c.status === "active" && c.canManage ? (
+              <Button size="lg" variant="outline" loading={busy} onClick={() => void run(() => pause({ companyId, id: c.id }))}>
+                <PauseCircleIcon className="size-4" aria-hidden /> Pause
+              </Button>
+            ) : null}
+            {c.status === "active" ? (
+              <Button size="lg" variant="secondary" render={<Link href={`${path}?step=which`} />}>
+                Add businesses
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        <VioletPanel label="How it is going" className="p-5 sm:p-7 @3xl/main:p-10">
+          <h2 className="font-heading text-[2rem] leading-[1.05] font-semibold tracking-[-0.045em] text-balance @3xl/main:text-[3rem]">{title}</h2>
+          <div className="mt-6 grid gap-3 @3xl/main:mt-8 @3xl/main:grid-cols-3">
+            <Tile icon={Mail} count={sent} words="emailed" onPress={show("first_sent")} />
+            <Tile icon={MessagesSquare} count={replied.count} words="replied" onPress={show("replies")} />
+            <Tile icon={CalendarIcon} count={walks.count} words={walks.count === 1 ? "wants a walkthrough" : "want a walkthrough"} lit onPress={show("walkthrough_requests")} />
+          </div>
+        </VioletPanel>
 
         {!c.readiness.can.send && c.status !== "archived" ? (
           <Panel title="What's in the way">
@@ -176,37 +197,74 @@ function Running({ campaign: c, crumbs }: { campaign: CampaignView; crumbs: { la
           </Panel>
         ) : null}
 
-        <Panel title="Results">
-          <div className="grid gap-4">
-            <ul className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5" aria-label="Campaign results">
-              {c.results.map((m) => (
-                <li key={m.key}>
-                  <button type="button" onClick={() => setMetric(m.key)} className="grid h-full w-full gap-1 rounded-xl border border-border bg-background/60 px-3.5 py-3 text-left hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-brand-500" aria-label={`${m.label}: ${m.count}. Open the records.`}>
-                    <span className="text-xs text-muted-foreground">{m.label}</span>
-                    <span className="font-heading text-2xl tabular-nums text-strong">{m.count.toLocaleString()}</span>
-                  </button>
-                </li>
-              ))}
+        {replies.length ? (
+          <section aria-labelledby="campaign-replies" className="min-w-0 rounded-[1.5rem] border border-border bg-card px-4 py-2 shadow-(--elevation-xs) sm:px-5">
+            <h2 id="campaign-replies" className="sr-only">
+              Replies
+            </h2>
+            <ul className="divide-y divide-border">
+              {replies.slice(0, 6).map((row) => {
+                const yours = row.waitingForYou || (row.owner === "prospector" && row.stage === "replied");
+                return (
+                  <li key={row.id} className="flex min-w-0 items-center gap-3 py-4 sm:gap-4">
+                    <BuildingThumb target={row.target} />
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 text-base leading-snug font-semibold tracking-[-0.015em] text-strong [overflow-wrap:anywhere]">“{row.excerpt}”</p>
+                      <p className="mt-0.5 truncate text-sm text-muted-foreground">{[row.contact, row.organization].filter(Boolean).join(", ")}</p>
+                    </div>
+                    {yours ? (
+                      <Button size="lg" variant="primary" render={<Link href={`${PROSPECTOR_PATH}/conversations?account=${row.organizationId}`} />}>
+                        {row.waitingForYou ? "Read the answer" : "Open it"}
+                      </Button>
+                    ) : (
+                      <Link href={`${PROSPECTOR_PATH}/conversations?account=${row.organizationId}`} className={cn("shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand-500", row.owner === "sales" ? "bg-[#d3f3e6] text-[#0a4c39] dark:bg-[#12392f] dark:text-[#a5ecd3]" : "bg-muted text-muted-foreground")}>
+                        {row.stageWords}
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
-            <div className="grid gap-1.5" aria-label="Funnel">
-              <p className={eyebrow}>From enrolled to Sales</p>
-              {c.results.map((m) => (
-                <div key={m.key} className="grid grid-cols-[10rem_1fr_3rem] items-center gap-2 text-xs sm:grid-cols-[12rem_1fr_3rem]">
-                  <span className="truncate text-muted-foreground">{m.label}</span>
-                  <span className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
-                    <span className="block h-full rounded-full bg-brand-500/70" style={{ width: `${(m.count / maxCount) * 100}%` }} />
-                  </span>
-                  <span className="text-right tabular-nums text-strong">{m.count}</span>
-                </div>
-              ))}
+            {replies.length > 6 ? (
+              <Link href={`${PROSPECTOR_PATH}/conversations`} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-300 hover:underline">
+                See every reply
+              </Link>
+            ) : null}
+          </section>
+        ) : null}
+
+        <Doors label="More about this campaign" className="@2xl/main:grid-cols-2 @5xl/main:grid-cols-3">
+          <Door icon={Phone} title="Call the quiet ones" href={`${PROSPECTOR_PATH}/calls`} detail={calls?.started && calls.today.length ? `${plural(calls.today.length, "person", "people")} worth a call today` : quiet ? `${quiet} haven't answered` : "Anyone who doesn't answer goes there"} />
+          <Door icon={FileText} title="The email" href={c.canManage && c.status !== "archived" ? `${path}?step=ask` : undefined} onPress={() => setSettings(true)} detail={c.askWords} />
+          <Door icon={Clock} title="Pace" href={c.canManage && c.status !== "archived" ? `${path}?step=when` : undefined} onPress={() => setSettings(true)} detail={`${c.schedule.dailyNew} a day, ${plural(c.schedule.followUps, "follow-up")}`} />
+          <Door icon={ListChecks} title="Every number" detail="From chosen to with Sales" onPress={() => setNumbers(!numbers)} expanded={numbers} current={numbers} />
+          <Door icon={Settings2} title="Settings" detail={c.review.sender ? `Sent from ${c.mailbox?.address ?? c.review.sender}` : "No sending inbox connected"} onPress={() => setSettings(true)} />
+        </Doors>
+
+        {numbers ? (
+          <Panel title="Every number">
+            <div className="grid gap-4">
+              <ul className="grid gap-1.5" aria-label="Campaign results">
+                {c.results.map((m) => (
+                  <li key={m.key}>
+                    <button type="button" onClick={show(m.key)} className="grid min-h-11 w-full grid-cols-[9.5rem_1fr_2.5rem] items-center gap-3 rounded-xl px-2 text-left text-sm hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-brand-500 sm:grid-cols-[13rem_1fr_3rem]">
+                      <span className="text-foreground">{m.label}</span>
+                      <span className="h-3 overflow-hidden rounded-full bg-muted" aria-hidden>
+                        <span className="block h-full rounded-full bg-[linear-gradient(90deg,#6838ef,#a688ff)]" style={{ width: `${(m.count / maxCount) * 100}%` }} />
+                      </span>
+                      <span className="text-right font-heading text-lg font-semibold tabular-nums text-strong">{m.count.toLocaleString()}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-sm text-muted-foreground">Sent means Gmail accepted the email; it doesn&apos;t prove it was delivered or read. Opens aren&apos;t counted. A walkthrough counts once it is saved on your calendar with a time.</p>
             </div>
-            <p className="text-xs text-muted-foreground">Sent means Gmail accepted the email; it doesn&apos;t prove it was delivered or read. Opens aren&apos;t counted. A walkthrough counts once it is saved on your calendar with a time; quote requests are not quotes.</p>
-          </div>
-        </Panel>
+          </Panel>
+        ) : null}
       </div>
 
       <Sheet open={open !== null} onOpenChange={(o) => (!o ? setMetric(null) : undefined)}>
-        <SheetPopup side="right" className="max-w-[28rem] bg-card p-0">
+        <SheetPopup side="right" showCloseButton={false} className="max-w-[28rem] bg-card p-0">
           <div className="flex items-center justify-between border-b border-border px-5 py-4">
             <SheetTitle className="text-sm font-semibold text-strong">{open?.label}</SheetTitle>
             <Button size="icon-sm" variant="ghost" aria-label="Close" onClick={() => setMetric(null)}>
@@ -234,7 +292,7 @@ function Running({ campaign: c, crumbs }: { campaign: CampaignView; crumbs: { la
       </Sheet>
 
       <Sheet open={settings} onOpenChange={setSettings}>
-        <SheetPopup side="right" className="max-w-[28rem] bg-card p-0">
+        <SheetPopup side="right" showCloseButton={false} className="max-w-[28rem] bg-card p-0">
           <div className="flex items-center justify-between border-b border-border px-5 py-4">
             <SheetTitle className="text-sm font-semibold text-strong">Campaign settings</SheetTitle>
             <Button size="icon-sm" variant="ghost" aria-label="Close" onClick={() => setSettings(false)}>
