@@ -92,6 +92,9 @@ And until December 26 the root had no working DMARC. Mail providers judge both k
 `Selestial <notify@selestial.io>`. Campaigns should leave the root as well:
 `grow.selestial.io` is verified in Resend for them (December 26). Since that day all 14 emails of the
 14-day sequence send from `malik@grow.selestial.io`, with replies to `malik@selestial.io`. Resend only allows edits while it is paused.
+Its 14 templates live in Resend, not here. On December 27 their footers were changed from "Selestial LLC · 7404 Executive Pl" to the
+name and address in `convex/lib/email/platformIdentity.ts`, and their hidden preview text no longer matches the page colour. When
+either of those two facts changes in the code, change the templates too, then publish them.
 
 | Found | What it affects | Fix |
 |---|---|---|
