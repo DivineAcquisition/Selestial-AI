@@ -127,7 +127,7 @@ describe("Setup guides", () => {
     delete process.env.STAFF_BOOTSTRAP_EMAIL;
   });
 
-  it("are six ordered guides, each beside its task, with a next step inside the app", () => {
+  it("are eight ordered guides, each beside its task, with a next step inside the app", () => {
     expect(SETUP_SERIES.map((tutorial) => [tutorial.order, tutorial.id])).toEqual([
       [1, "setup-company"],
       [2, "setup-services"],
@@ -135,6 +135,8 @@ describe("Setup guides", () => {
       [4, "setup-cleaners"],
       [5, "setup-communication"],
       [6, "setup-agents"],
+      [7, "setup-booking-form"],
+      [8, "setup-first-booking"],
     ]);
     for (const tutorial of SETUP_SERIES) {
       expect(tutorial.short, tutorial.id).toBeTruthy();
@@ -143,16 +145,17 @@ describe("Setup guides", () => {
       // A video's words are its transcript: no transcript without the steps having been followed and recorded.
       if (tutorial.transcript) expect(tutorial.interfaceVerifiedOn, tutorial.id).toBeTruthy();
     }
-    // Guides 3 to 6 (setup.ts): beside the task and in both getting-started lists, published only by staff.
-    expect(SETUP_TUTORIALS.map((tutorial) => tutorial.order)).toEqual([3, 4, 5, 6]);
+    // Guides 3 to 8 (setup.ts): beside the task and in both getting-started lists, published only by staff.
+    expect(SETUP_TUTORIALS.map((tutorial) => tutorial.order)).toEqual([3, 4, 5, 6, 7, 8]);
     for (const tutorial of SETUP_TUTORIALS) {
       expect(tutorial.platform, tutorial.id).toBe("selestial");
       expect(TUTORIALS.some((row) => row.id === tutorial.id)).toBe(true);
       expect(tutorial.placements, tutorial.id).toEqual(expect.arrayContaining(["help", "home.getting_started"]));
       expect(tutorial.placements.length, tutorial.id).toBeGreaterThan(2);
-      // Each ships published, with its lesson.
-      expect(tutorial.defaultState, tutorial.id).toBe("published");
-      expect(tutorial.media, tutorial.id).not.toBeNull();
+      // Each ships published with its lesson, or as a draft whose lesson still waits for review.
+      const waiting = tutorial.id in LESSONS_FOR_REVIEW && tutorial.media === null;
+      expect(tutorial.defaultState, tutorial.id).toBe(waiting ? "draft" : "published");
+      if (!waiting) expect(tutorial.media, tutorial.id).not.toBeNull();
     }
     // Whatever system the owner came from, a setup guide fits.
     expect(matches(tutorialById("setup-agents")!, "agents.controls", "jobber")).toBe(true);

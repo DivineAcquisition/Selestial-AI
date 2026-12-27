@@ -9,6 +9,7 @@
  * The videos are made in videos/lessons. Titles, tasks and transcripts for customers: docs/tutorials/lessons.
  */
 import type { Media } from "./catalog";
+import { siteMedia } from "./siteMedia";
 
 export type Lesson = {
   /** Its place in the ten getting-started lessons. */
@@ -24,4 +25,21 @@ export type Lesson = {
 };
 
 /** By the id of the guide each one is for. Lessons 1 to 6 are live: they are in catalog.ts and setup.ts. */
-export const LESSONS_FOR_REVIEW: Record<string, Lesson> = {};
+export const LESSONS_FOR_REVIEW: Record<string, Lesson> = {
+  "setup-booking-form": {
+    number: 7,
+    title: "Test your booking form like a customer",
+    task: "Send yourself a test booking, start to finish. Then say what the customer and your office will each see next.",
+    start: { label: "Sales, Booking Forms", href: "/app/agents/sales/booking-forms" },
+    checkedOn: "2026-12-27",
+    media: siteMedia("setup-booking-form", 1, 235.5),
+  },
+  "setup-first-booking": {
+    number: 8,
+    title: "Turn a quote request into a booked clean",
+    task: "Take one request from first message to your calendar. Then check it's there once, and whether it still needs a cleaner.",
+    start: { label: "Sales, Internal Booking", href: "/app/agents/sales/internal-booking" },
+    checkedOn: "2026-12-27",
+    media: siteMedia("setup-first-booking", 1, 204.6),
+  },
+};

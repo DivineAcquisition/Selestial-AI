@@ -1,5 +1,8 @@
 # Setup guides: six narrated tutorials for new owners
 
+> Since December 27, 2026 the series has guides 7 (Test your booking form like a customer) and 8 (Turn a quote request into a booked clean) too, as
+> drafts. Their videos wait for review: `lessons-review.md`. The rest of this page is about guides 1 to 6.
+
 **"A busy owner can watch one short video beside the task, then finish that task in the real app."**
 
 Status, November 28, 2026: main now ships its own **Set up your company** and **Build your services and pricing**

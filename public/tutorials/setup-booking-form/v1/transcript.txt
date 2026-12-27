@@ -1,0 +1,23 @@
+What happens when somebody clicks the booking link on my website? The best way to find out is to be that customer. So let's test the form, before anyone else sees it.
+
+Open Sales, then Booking Forms. Setup already made this one for you. It's a draft, so customers can't see it yet. Read this line. It sends a request. That means a customer asks for a clean here. They don't reserve one. Open it, and that choice is under Booking behavior. Book instantly, ask for an estimate, or ask for a walkthrough. We'll keep the estimate.
+
+Up here, Publish says three things to fix. Open Publish checklist, and each one is spelled out. We need a booking address. And two services on this form were never published. Today we only offer the Standard clean. So open Services, and take the other two off this form. They stay in your list of services. Next, Booking rules. The booking address is your company's part of the link. Type it, and save. Back to the checklist. Ready to publish. The notes don't stop you, but read them. With no ZIP codes set, this form says yes to every one.
+
+Now choose Test booking. This is your real form. But nothing is charged, and nothing is sent. I'm Dana. I enter my ZIP code. Then my name, and how to reach me. How big is the home? Three bedrooms, two bathrooms.
+
+Here's the first surprise. It says, prices below are for this property. But there isn't one. Only, the team replies with a price. I'll fix those words later. Choose the clean, and see what it asks. How often. Any extras. How the crew gets in. Then a day and a time. Thursday, January 7th, 9 AM. And read this. Preferred time. The team confirms it. So nothing is held yet.
+
+Next, the address. And it asks about pets. I answered that one already. Customers notice when you ask twice. Now the last page before sending. An estimate, $243.75. That's the $195 from lesson 2, plus the first-clean reset, because Dana's new. And underneath, Send your request. Nothing is charged.
+
+Send it. This last page matters most. At the top, Request received. Good. But then it says, ask for a clean every two weeks. I just did ask. And nothing tells me whether my clean is booked.
+
+So go back to the form, and open Request received. Say it plainly. Thanks. We have your request. And underneath. Your clean isn't booked yet. We'll reply with your price, and confirm a time. Then the other two. Under Questions, remove the one about pets. And on the Service step, say when they'll see a price.
+
+Test again, until nothing surprises you. Then the Owner chooses Publish, and Publish now. Version 1 is live. Your booking link is under Share and embed. Copy it, or use the button for your website. If you edit the form later, customers keep seeing this version until you publish again.
+
+Your test didn't create a client, or a task. It's only listed here, under Test bookings. So I sent one more, through the live link, as Dana. That one reached the office. On Home, under Open tasks. Booking request, Dana Whitfield. Open it. There's Dana's address, the time that would suit, and the estimate Dana saw. And the next step. Contact the customer. Nothing is on your calendar yet.
+
+So here's what each side sees. The customer sees that you have their request, and that the time isn't confirmed. Your office sees a task on Home, and a new client record. Not a booked clean.
+
+Your turn. Send yourself a test booking, from the first page to the last. Then say what the customer will see next, and what your office will see. Next, we'll turn Dana's request into a booked clean.
