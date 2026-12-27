@@ -34,7 +34,7 @@ Do steps 1 to 6 for ad reporting. Do 7 to 10 when you want form leads. Leave 11 
   | App icon | Selestial's mark, 1024 × 1024 |
 
 - **How to confirm:** Meta saves the page without a red field.
-- **Before you submit for review:** `https://www.selestial.io/privacy` doesn't yet say that Selestial receives leads and ad results from Meta for its customers. Meta reads that page. Have the wording approved and published first. This work didn't change the policy.
+- **Before you submit for review:** open `https://www.selestial.io/privacy` and see the section "Leads and ad results from Facebook and Instagram". Meta reads that page. It came with the version of December 27, 2026, and says that receiving leads isn't switched on yet. After you turn `META_LEAD_CAPTURE` on, publish a new version without that line.
 
 ### 3. Paste the addresses
 
@@ -90,6 +90,7 @@ Two things in Meta's own documentation could stop approval. Selestial's code can
 2. **In the Meta app:** Webhooks › choose **Page** › Subscribe to this object. Paste the leadgen address from step 3 as the Callback URL and the same text as the Verify token. Press **Verify and save**.
 3. In the list of fields, **subscribe** to `leadgen`. Nothing else.
 4. **On the backend,** set `META_LEAD_CAPTURE` to `on`.
+5. **Ask for a new version of the Privacy Notice** without its last line about Meta, which says this isn't switched on.
 
 - **How to confirm:** `metaSteps` for `leads`: `configuration`, `provider` and `subscription` are `ok`.
 - **If Verify and save fails:** the text differs, or is shorter than 16 characters, or the backend hasn't been deployed with this code.

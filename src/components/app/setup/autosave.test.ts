@@ -62,6 +62,21 @@ function queueFor(s: ReturnType<typeof server>, revision = s.state.revision, pen
 }
 
 describe("SaveQueue", () => {
+  it("tells what a save failed with, keeps the edits, and says nothing about a newer version saved elsewhere", async () => {
+    const heard: unknown[] = [];
+    const broken = new Error("[CONVEX M(setup:save)] [Request ID: 1] Server Error");
+    const stale = Object.assign(new Error("stale"), { data: { code: "invalid", message: "Your setup was changed somewhere else. Reload to see it." } });
+    const answers: unknown[] = [broken, stale];
+    const queue = new SaveQueue({ revision: 1, step: "essentials", save: async () => { throw answers.shift(); }, onChange: () => undefined, onFailure: (error) => heard.push(error) });
+    queue.edit({ priority: "sales" });
+    expect(await queue.flush()).toBe(false);
+    expect(queue.state).toMatchObject({ status: "failed", pending: { priority: "sales" } });
+    expect(heard).toEqual([broken]);
+    expect(await queue.flush()).toBe(false);
+    expect(queue.state).toMatchObject({ status: "conflict", pending: { priority: "sales" } });
+    expect(heard).toEqual([broken]);
+  });
+
   it("says Saved only after the server confirms, and keeps an edit made while a save was in flight", async () => {
     const s = server();
     const { queue } = queueFor(s);
