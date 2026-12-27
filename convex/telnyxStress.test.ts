@@ -236,7 +236,8 @@ describe("Telnyx stress: sending", () => {
     expect(telnyx.calls.some((call) => call.replayed)).toBe(true);
     // Most went; a handful may still have failed after three tries of a Telnyx outage.
     expect(byStatus.sent ?? 0).toBeGreaterThanOrEqual(50);
-  });
+    // About 4.5 seconds on a quiet machine, so the usual 5 second limit fails it whenever the machine is busy.
+  }, 30_000);
 
   it("records each delivery once when reports come shuffled, early, three times over, and some before the send's own answer", async () => {
     const random = rng(99);

@@ -26,7 +26,7 @@ const QUIET = [
   // These samples are drawn on their own, with nothing behind them to close or to buy (app-entry.tsx).
   /^(Return to Usage|Upgrade to Recruiter)$/,
 ];
-const PRESSABLE = 'button:not(:disabled):not([aria-disabled="true"]), [role="button"]:not([aria-disabled="true"]), summary, [role="tab"], [role="switch"], [role="checkbox"], [role="radio"]';
+const PRESSABLE = 'button:not(:disabled):not([aria-disabled="true"]), [role="button"]:not([aria-disabled="true"]), summary, [role="tab"], [role="switch"]:not(:disabled):not([data-disabled]):not([aria-disabled="true"]), [role="checkbox"]:not([data-disabled]):not([aria-disabled="true"]), [role="radio"]';
 
 async function open(row) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, timezoneId: "America/Chicago", permissions: ["clipboard-read", "clipboard-write"] });

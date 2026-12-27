@@ -230,6 +230,11 @@ const SCREENS = [
   ["prospector-activity", "/app/agents/prospector", "prospector-today", "view=activity"],
   ["prospector-performance", "/app/agents/prospector", "prospector-today", "view=performance"],
   ["prospector-playbook", "/app/agents/prospector/strategy", "prospector-playbook"],
+  ["prospector-playbook-who", "/app/agents/prospector/strategy", "prospector-playbook", "#who"],
+  ["prospector-playbook-offer", "/app/agents/prospector/strategy", "prospector-playbook", "#offer"],
+  ["prospector-playbook-pace", "/app/agents/prospector/strategy", "prospector-playbook", "#pace"],
+  ["prospector-playbook-sources", "/app/agents/prospector/strategy", "prospector-playbook", "#sources"],
+  ["prospector-setup", "/app/agents/prospector/strategy", "prospector-setup"],
   ["prospector-visit", "/c/visit/visual", "prospector-visit"],
   ["prospector-manage", "/c/visit/manage/visual", "prospector-manage"],
   // Commercial cleaning (tests/fixtures/commercialScreens.json, the test backend's answers at each step).
@@ -462,7 +467,10 @@ async function capture({ name, address, screen, extra, theme, size, viewport }) 
   const url = new URL(`${base}${address}`);
   url.searchParams.set("screen", screen);
   if (theme === "dark") url.searchParams.set("theme", "dark");
-  for (const pair of (extra ?? "").split("&").filter(Boolean)) url.searchParams.set(...pair.split("="));
+  // "a=b#part" opens a part of the page as its own address would.
+  const [pairs, part] = (extra ?? "").split("#");
+  if (part) url.hash = part;
+  for (const pair of pairs.split("&").filter(Boolean)) url.searchParams.set(...pair.split("="));
   const act = url.searchParams.get("act");
   url.searchParams.delete("act");
   await page.goto(url.href, { waitUntil: "networkidle" });

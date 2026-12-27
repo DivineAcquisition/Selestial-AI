@@ -133,15 +133,13 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
       } else setPreview(result.preview);
     });
 
-  const fields = (parts: readonly StrategyPart[]) => (
-    <Panel>
-      <StrategyFields onboarding={onboarding} draft={draft} onChange={change} full readOnly={!canEdit} sourceAction={sourceAction} parts={parts} />
-    </Panel>
+  const fields = (parts: readonly StrategyPart[], more: { open?: readonly StrategyPart[]; used?: React.ReactNode } = {}) => (
+    <StrategyFields onboarding={onboarding} draft={draft} onChange={change} readOnly={!canEdit} sourceAction={sourceAction} parts={parts} {...more} />
   );
   const label = (key: string) => onboarding.segments.find((row) => row.key === key)?.label ?? draft.customSegments.find((row) => `custom:${row.key}` === key)?.label ?? key;
   const names = (list: string[]) => (list.length ? `${list.slice(0, 2).join(", ")}${list.length > 2 ? ` and ${list.length - 2} more` : ""}` : "None chosen");
   const { limits } = draft;
-  const offered = onboarding.suggestions.services.filter((row) => draft.serviceIds.includes(row.id)).length;
+  const offered = onboarding.suggestions.services.filter((row) => draft.serviceIds.includes(row.id)).map((row) => row.name);
   const budget = overview?.started ? overview.budget : null;
   const never = calls?.started ? calls.never : [];
   const open = hours?.schedule.enabled ? daysWords(hours.schedule.hours.map((row) => row.weekday)) : "";
@@ -155,7 +153,7 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
       steps: [
         found,
         { id: "first", kind: "message", title: "First email", when: `${limits.dailyNew} a day`, summary: "To an address that was checked", details: <p>Weekdays, {hoursWords(limits.sendStartHour, limits.sendEndHour)} where they are. The Owner approves a campaign&apos;s first email before anything goes.</p> },
-        ...(limits.followUps ? [{ id: "follow", kind: "message" as const, title: limits.followUps === 1 ? "Follow-up" : `${limits.followUps} follow-ups`, when: `After ${limits.followUpDays.join(", then ")} business days`, summary: "Only if nobody has replied", details: <p>Any reply, from anyone there, stops them. So does a call back or a visit where someone was met.</p> }] : []),
+        ...(limits.followUps ? [{ id: "follow", kind: "message" as const, title: limits.followUps === 1 ? "Follow-up" : `${limits.followUps} follow-ups`, when: `${limits.followUpDays.join(", then ")} business days`, summary: "Only if nobody has replied", details: <p>Business days, each counted from the email before it. Any reply, from anyone there, stops them. So does a call back or a visit where someone was met.</p> }] : []),
         { id: "yours", kind: "person" as const, title: "Your call", summary: "If they stay quiet", details: <p>A day after an email with no answer, it joins your call list. You call from your own phone.</p> },
         sales,
       ],
@@ -187,43 +185,36 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
   ];
   const sections: PlaybookSection[] = [
     { id: "how", label: "How it works", flows },
-    { id: "who", label: "Who and where", icon: Users, detail: `${names(draft.targets.map(label))}, in your service area`, content: fields(["targets", "roles", "area", "size"]) },
-    { id: "offer", label: "What it says", icon: MessagesSquare, detail: `${offered} ${offered === 1 ? "service" : "services"}, ${draft.claims.length} ${draft.claims.length === 1 ? "claim" : "claims"}, from ${draft.senderName || "no name yet"}`, content: fields(["offer", "signature"]) },
+    { id: "who", label: "Who and where", icon: Users, detail: names(draft.targets.map(label)), content: fields(["targets", "roles", "area", "size"]) },
+    { id: "offer", label: "What it says", icon: MessagesSquare, detail: offered.length ? names(offered) : "Nothing chosen yet", content: fields(["offer", "signature"], { open: ["offer"] }) },
     {
       id: "pace",
       aliases: ["limit"],
       label: "Pace and limit",
       icon: Clock,
-      detail: `${limits.dailyNew} a day, ${limits.followUps} ${limits.followUps === 1 ? "follow-up" : "follow-ups"}, ${limits.monthlyCreditCap.toLocaleString()} credits`,
-      content: (
-        <div className="grid gap-4">
-          {budget ? (
-            <Panel title="Credits this month">
-              <div className="grid gap-3">
-                <p className="text-lg font-semibold tracking-[-0.02em] text-strong">
-                  {budget.used.toLocaleString()} of {budget.cap.toLocaleString()} used{budget.reserved ? `, ${budget.reserved.toLocaleString()} held for work in progress` : ""}.
-                </p>
-                <div className="h-3 overflow-hidden rounded-full bg-muted" aria-hidden>
-                  <div className="h-full rounded-full bg-[linear-gradient(90deg,#6838ef,#a688ff)]" style={{ width: `${budget.cap ? Math.min(100, ((budget.used + budget.reserved) / budget.cap) * 100) : 0}%` }} />
-                </div>
-                <p className="text-sm text-muted-foreground">Held credits are given back if they aren&apos;t used. Your own accounts and uploaded lists cost none.</p>
-              </div>
-            </Panel>
-          ) : null}
-          {fields(["pace", "followups", "spend", "mode"])}
-        </div>
-      ),
+      detail: `${limits.dailyNew} a day, ${limits.followUps} ${limits.followUps === 1 ? "follow-up" : "follow-ups"}`,
+      content: fields(["pace", "followups", "spend", "mode"], {
+        used: budget ? (
+          <>
+            <span className="mb-1.5 block h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+              <span className="block h-full rounded-full bg-[linear-gradient(90deg,#6838ef,#a688ff)]" style={{ width: `${budget.cap ? Math.min(100, ((budget.used + budget.reserved) / budget.cap) * 100) : 0}%` }} />
+            </span>
+            {budget.used.toLocaleString()} used this month{budget.reserved ? `, ${budget.reserved.toLocaleString()} held for work in progress` : ""}
+          </>
+        ) : undefined,
+      }),
     },
-    { id: "hours", label: "Walkthrough hours", icon: CalendarIcon, detail: hours ? (open.length ? `${open}, ${hours.schedule.durationMinutes} minutes` : "Off, so they ask and you answer") : "When someone can come", badge: hours && !hours.saved ? "Not set" : undefined, content: <WalkthroughHours /> },
+    { id: "hours", label: "Walkthrough hours", icon: CalendarIcon, detail: hours ? (open.length ? open : "Off, so they ask and you answer") : "When someone can come", badge: hours && !hours.saved ? "Not set" : undefined, content: <WalkthroughHours /> },
     {
       id: "never",
+      group: "detailed",
       label: "Never contact",
       icon: X,
       detail: never.length ? `${never.length} ${never.length === 1 ? "business" : "businesses"}` : "Nobody yet",
       content: (
         <Panel title="Never contact">
           <div className="grid gap-3">
-            <p className="text-sm text-muted-foreground">Nobody here is emailed, called or visited again. Your customers and Sales&apos; accounts are always left out too.</p>
+            <p className="text-sm text-muted-foreground">Not emailed, called or visited again. Customers and Sales&apos; accounts are always left out too.</p>
             {never.length ? (
               <ul className="grid gap-2">
                 {never.map((row) => (
@@ -247,7 +238,7 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
         </Panel>
       ),
     },
-    { id: "sources", label: "Where it looks", icon: Search, detail: onboarding.providers.filter((row) => row.usable).map((row) => row.name).join(", ") || "Your own lists", content: fields(["sources"]) },
+    { id: "sources", group: "detailed", label: "Where it looks", icon: Search, detail: onboarding.providers.filter((row) => row.usable).map((row) => row.name).join(", ") || "Your own lists", content: fields(["sources"]) },
   ];
 
   return (
@@ -257,11 +248,6 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
         <PlaybookSections
           sections={sections}
           initial={returned ? "sources" : params.get("part") === "hours" ? "hours" : undefined}
-          actions={
-            <Button variant="outline" size="lg" render={<Link href="/app/settings/agents" />}>
-              Agent Controls
-            </Button>
-          }
           notice={
             returned || !canEdit ? (
               <div className="grid gap-3">
@@ -270,7 +256,7 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
               </div>
             ) : null
           }
-          how={<HowItWorks does={["Finds businesses in your service area that fit", "Finds who buys cleaning there and checks their address", "Writes, follows up and answers simple questions", "Lists who to call and which doors are close together"]} comesToYou={["The first email, before anything goes", "Every call and every visit", "Anything it isn't sure how to answer", "A wider strategy. Narrowing applies at once. Widening is shown to you first"]} />}
+          how={<HowItWorks more={<Link className="font-medium text-brand-300 hover:underline" href="/app/settings/agents">Agent Controls: what it may do without asking</Link>} does={["Finds businesses in your service area that fit", "Finds who buys cleaning there and checks their address", "Writes, follows up and answers simple questions", "Lists who to call and which doors are close together"]} comesToYou={["The first email, before anything goes", "Every call and every visit", "Anything it isn't sure how to answer", "A wider strategy. Narrowing applies at once. Widening is shown to you first"]} />}
         />
 
         {canEdit && (dirty || preview || saved || error) ? (
