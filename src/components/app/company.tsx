@@ -7,7 +7,7 @@ import { ROLE_POWERS, type WorkflowPower } from "../../../convex/lib/workflows/p
 
 export type Role = "owner" | "manager" | "office";
 /** `userId` is the signed-in person, so what this browser keeps (unsaved drafts) is kept per person and company. */
-export type Company = { companyId: Id<"companies">; name: string; timezone: string; role: Role; userId?: string; /** What this person may do with workflows; absent, what their role always could (convex/lib/workflows/powers.ts). */ workflowPowers?: readonly WorkflowPower[] };
+export type Company = { companyId: Id<"companies">; name: string; timezone: string; role: Role; /** Limited to some branches or sites: pages that cover the whole company are left out of the menu. */ limited?: true; /** A Supervisor's workspace: links to pages they don't have are left out. */ supervisor?: true; userId?: string; /** What this person may do with workflows; absent, what their role always could (convex/lib/workflows/powers.ts). */ workflowPowers?: readonly WorkflowPower[] };
 
 const CompanyContext = createContext<Company | null>(null);
 

@@ -30,6 +30,7 @@ import {
   selectDepartment,
   shownDepartment,
   toggleAgent,
+  forLimited,
 } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
@@ -491,6 +492,7 @@ function useActiveInView(container: React.RefObject<HTMLElement | null>, pathnam
 export function Sidebar({
   company,
   companyId,
+  branch,
   businesses,
   onSwitchBusiness,
   role,
@@ -503,6 +505,8 @@ export function Sidebar({
 }: {
   company: string;
   companyId: string;
+  /** Which branch is being looked at, in a company with several (branch-switch.tsx). */
+  branch?: React.ReactNode;
   businesses: BusinessOption[];
   onSwitchBusiness: (companyId: string) => void;
   role: Role;
@@ -534,9 +538,9 @@ export function Sidebar({
   const collapsed = state.collapsed === true && !onNavigate;
   useActiveInView(scroller, pathname, collapsed);
   // Showing a link is a courtesy. Whether a person may read or change anything is decided in Convex.
-  const powers = useOptionalCompany()?.workflowPowers;
+  const { workflowPowers: powers, limited } = useOptionalCompany() ?? {};
   // Workflows follows what the Owner let this person do with them, which may differ from their role.
-  const shown = (items: readonly NavItem[]) => items.filter((item) => (item.id === "workflows" ? mayDo({ role, workflowPowers: powers }, "view") : mayShow(item, role)));
+  const shown = (items: readonly NavItem[]) => forLimited(items, limited).filter((item) => (item.id === "workflows" ? mayDo({ role, workflowPowers: powers }, "view") : mayShow(item, role)));
 
   if (collapsed) {
     return (
@@ -559,6 +563,7 @@ export function Sidebar({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <BusinessSelector company={company} businesses={businesses} activeId={companyId} onSwitch={onSwitchBusiness} />
+      {branch}
 
       <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col">
         <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-3 pt-3 pb-3">
@@ -581,7 +586,7 @@ export function Sidebar({
             </h2>
             <DepartmentTabs selected={department} onSelect={(next) => update((before) => selectDepartment(before, next))} panelId={panelId} tabId={tabId} holdsCurrent={active.department} />
             <ul id={panelId} role="tabpanel" aria-labelledby={tabId(department)} className="grid gap-0.5">
-              {agentsIn(department).map((agent) => (
+              {forLimited(agentsIn(department), limited).map((agent) => (
                 <AgentRow
                   key={agent.id}
                   agent={agent}

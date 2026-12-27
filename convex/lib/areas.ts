@@ -72,8 +72,12 @@ export const AREA_MODULES: Readonly<Record<string, Exclude<Area, "operations">>>
 };
 
 /** Whether this member may use this area. Owners always may; no areas set means every area. */
-export function memberMayUse(member: { areas?: readonly string[] }, role: Role, area: Area | undefined): boolean {
+export function memberMayUse(member: { areas?: readonly string[]; scope?: unknown }, role: Role, area: Area | undefined): boolean {
   if (!area || role === "owner") return true;
+  // A Supervisor runs buildings and nothing else. Hiring and administration cover every branch at once, so someone
+  // limited to some of them has neither.
+  if (role === "supervisor") return area === "operations";
+  if (member.scope && (area === "recruiting" || area === "admin")) return false;
   if (!member.areas) return true;
   return member.areas.includes(area);
 }

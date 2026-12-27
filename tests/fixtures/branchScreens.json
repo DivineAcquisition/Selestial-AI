@@ -1,0 +1,1203 @@
+{
+ "recordedAt": 1806256800000,
+ "propertyId": "0000000000000000010035properties",
+ "customerId": "00000000000000000010031customers",
+ "branches:setup": {
+  "branches": [
+   {
+    "cleaners": 2,
+    "clients": 1,
+    "id": "000000000000000000010316branches",
+    "main": true,
+    "name": "Austin",
+    "people": 0,
+    "sites": 1,
+    "status": "active"
+   },
+   {
+    "cleaners": 1,
+    "clients": 1,
+    "id": "000000000000000000010318branches",
+    "main": false,
+    "name": "Dallas",
+    "people": 1,
+    "sites": 1,
+    "status": "active"
+   }
+  ],
+  "members": [
+   {
+    "email": "morgan@example.com",
+    "id": "0000000000000000000010353members",
+    "name": "Morgan",
+    "role": "manager",
+    "scope": {
+     "branchIds": [
+      "000000000000000000010318branches"
+     ],
+     "sites": []
+    },
+    "status": "active"
+   },
+   {
+    "email": "riley@example.com",
+    "id": "0000000000000000000010360members",
+    "name": "Riley",
+    "role": "supervisor",
+    "scope": {
+     "branchIds": [],
+     "sites": [
+      {
+       "id": "0000000000000000010035properties",
+       "name": "1 Main St"
+      },
+      {
+       "id": "0000000000000000010037properties",
+       "name": "2 Main St"
+      }
+     ]
+    },
+    "status": "active"
+   },
+   {
+    "email": "sam@example.com",
+    "id": "0000000000000000000010370members",
+    "name": "Sam",
+    "role": "office",
+    "scope": null,
+    "status": "active"
+   }
+  ],
+  "open": true,
+  "sites": [
+   {
+    "client": "Northwind Offices",
+    "id": "0000000000000000010035properties",
+    "name": "1 Main St"
+   },
+   {
+    "client": "Northwind Offices",
+    "id": "0000000000000000010037properties",
+    "name": "2 Main St"
+   }
+  ],
+  "unreleased": false,
+  "why": null
+ },
+ "branches:list": {
+  "branches": [
+   {
+    "id": "000000000000000000010316branches",
+    "main": true,
+    "name": "Austin"
+   },
+   {
+    "id": "000000000000000000010318branches",
+    "main": false,
+    "name": "Dallas"
+   }
+  ],
+  "canEdit": true,
+  "canPlace": true,
+  "company": {
+   "name": "Cobalt Cleaning",
+   "supplies": true,
+   "timezone": "America/Chicago"
+  },
+  "limited": false,
+  "open": true,
+  "sites": []
+ },
+ "branches:of": {
+  "canPlace": true,
+  "choices": [
+   {
+    "id": "000000000000000000010316branches",
+    "name": "Austin"
+   },
+   {
+    "id": "000000000000000000010318branches",
+    "name": "Dallas"
+   }
+  ],
+  "chosen": [
+   "000000000000000000010316branches"
+  ],
+  "words": "Austin"
+ },
+ "members:list": [
+  {
+   "areas": null,
+   "email": "owner-c@example.com",
+   "id": "0000000000000000000010001members",
+   "limited": false,
+   "name": "owner-c",
+   "role": "owner",
+   "status": "active",
+   "workflowPowers": [
+    "view",
+    "draft",
+    "test",
+    "publish",
+    "control",
+    "resume",
+    "delete"
+   ],
+   "workflowPowersSet": false
+  },
+  {
+   "areas": null,
+   "email": "morgan@example.com",
+   "id": "0000000000000000000010353members",
+   "limited": true,
+   "name": "Morgan",
+   "role": "manager",
+   "status": "active",
+   "workflowPowers": [
+    "view",
+    "draft",
+    "test",
+    "control"
+   ],
+   "workflowPowersSet": false
+  },
+  {
+   "areas": null,
+   "email": "riley@example.com",
+   "id": "0000000000000000000010360members",
+   "limited": true,
+   "name": "Riley",
+   "role": "supervisor",
+   "status": "active",
+   "workflowPowers": [],
+   "workflowPowersSet": false
+  },
+  {
+   "areas": null,
+   "email": "sam@example.com",
+   "id": "0000000000000000000010370members",
+   "limited": false,
+   "name": "Sam",
+   "role": "office",
+   "status": "active",
+   "workflowPowers": [],
+   "workflowPowersSet": false
+  }
+ ],
+ "supervisor": {
+  "branches:list": {
+   "branches": [],
+   "canEdit": false,
+   "canPlace": false,
+   "company": {
+    "name": "Cobalt Cleaning",
+    "supplies": true,
+    "timezone": "America/Chicago"
+   },
+   "limited": true,
+   "open": true,
+   "sites": [
+    {
+     "id": "0000000000000000010035properties",
+     "name": "1 Main St"
+    },
+    {
+     "id": "0000000000000000010037properties",
+     "name": "2 Main St"
+    }
+   ]
+  },
+  "commercialFacilities:board": {
+   "allowed": true,
+   "canManage": true,
+   "companyTimezone": "America/Chicago",
+   "days": [
+    "2027-03-28",
+    "2027-03-29",
+    "2027-03-30",
+    "2027-03-31",
+    "2027-04-01",
+    "2027-04-02",
+    "2027-04-03"
+   ],
+   "more": 0,
+   "rows": [
+    {
+     "alerted": false,
+     "city": "Austin",
+     "client": "Northwind Offices",
+     "covered": 0,
+     "customerId": "00000000000000000010031customers",
+     "firstShort": 1806361200000,
+     "hasTeam": true,
+     "name": "1 Main St",
+     "next": {
+      "endsAt": 1806368400000,
+      "startsAt": 1806361200000
+     },
+     "planned": true,
+     "propertyId": "0000000000000000010035properties",
+     "regulars": 1,
+     "shifts": 3,
+     "short": 3,
+     "supervisor": null,
+     "timezone": "America/Chicago",
+     "waiting": 0,
+     "week": [
+      {
+       "date": "2027-03-29",
+       "endsAt": 1806368400000,
+       "jobId": "0000000000000000000000010069jobs",
+       "offersOut": 1,
+       "open": 2,
+       "people": [
+        {
+         "cleanerId": "000000000000000000010021cleaners",
+         "name": "Ana",
+         "stage": "offered"
+        }
+       ],
+       "required": 2,
+       "startsAt": 1806361200000
+      },
+      {
+       "date": "2027-03-31",
+       "endsAt": 1806541200000,
+       "jobId": "0000000000000000000000010078jobs",
+       "offersOut": 0,
+       "open": 2,
+       "people": [],
+       "required": 2,
+       "startsAt": 1806534000000
+      },
+      {
+       "date": "2027-04-02",
+       "endsAt": 1806719400000,
+       "jobId": "0000000000000000000000010087jobs",
+       "offersOut": 0,
+       "open": 2,
+       "people": [],
+       "required": 2,
+       "startsAt": 1806706800000
+      }
+     ]
+    },
+    {
+     "alerted": false,
+     "city": "Austin",
+     "client": "Northwind Offices",
+     "covered": 0,
+     "customerId": "00000000000000000010031customers",
+     "firstShort": 1806361200000,
+     "hasTeam": false,
+     "name": "2 Main St",
+     "next": {
+      "endsAt": 1806368400000,
+      "startsAt": 1806361200000
+     },
+     "planned": true,
+     "propertyId": "0000000000000000010037properties",
+     "regulars": 0,
+     "shifts": 3,
+     "short": 3,
+     "supervisor": null,
+     "timezone": "America/Chicago",
+     "waiting": 0,
+     "week": [
+      {
+       "date": "2027-03-29",
+       "endsAt": 1806368400000,
+       "jobId": "0000000000000000000000010194jobs",
+       "offersOut": 0,
+       "open": 2,
+       "people": [],
+       "required": 2,
+       "startsAt": 1806361200000
+      },
+      {
+       "date": "2027-03-31",
+       "endsAt": 1806541200000,
+       "jobId": "0000000000000000000000010203jobs",
+       "offersOut": 0,
+       "open": 2,
+       "people": [],
+       "required": 2,
+       "startsAt": 1806534000000
+      },
+      {
+       "date": "2027-04-02",
+       "endsAt": 1806719400000,
+       "jobId": "0000000000000000000000010212jobs",
+       "offersOut": 0,
+       "open": 2,
+       "people": [],
+       "required": 2,
+       "startsAt": 1806706800000
+      }
+     ]
+    }
+   ]
+  },
+  "commercialFacilities:view": {
+   "address": "1 Main St, Austin",
+   "alertHours": 4,
+   "allowed": true,
+   "billingContact": null,
+   "canEditDetails": false,
+   "canManage": true,
+   "closures": [],
+   "companyTimezone": "America/Chicago",
+   "contract": {
+    "setupId": "0000000000000010051serviceSetups",
+    "siteKey": "hq",
+    "status": "active",
+    "title": "Northwind Offices · office cleaning proposal"
+   },
+   "entryRules": null,
+   "equipment": null,
+   "files": [],
+   "managerContact": null,
+   "name": "1 Main St",
+   "options": {
+    "cleaners": [
+     {
+      "id": "000000000000000000010021cleaners",
+      "name": "Ana"
+     },
+     {
+      "id": "000000000000000000010026cleaners",
+      "name": "Bo"
+     },
+     {
+      "id": "000000000000000000010326cleaners",
+      "name": "Dee"
+     }
+    ],
+    "contacts": [],
+    "crews": [],
+    "members": [
+     {
+      "id": "0000000000000000000010001members",
+      "name": "owner-c"
+     },
+     {
+      "id": "0000000000000000000010353members",
+      "name": "Morgan"
+     },
+     {
+      "id": "0000000000000000000010360members",
+      "name": "Riley"
+     },
+     {
+      "id": "0000000000000000000010370members",
+      "name": "Sam"
+     }
+    ]
+   },
+   "plans": [
+    {
+     "id": "000000000000010066recurringPlans",
+     "label": "3× a week (Mon, Wed, Fri), 6:00 PM",
+     "status": "active"
+    }
+   ],
+   "requiredSkills": [],
+   "revision": 1,
+   "safety": null,
+   "shifts": [
+    {
+     "accepted": 0,
+     "alertedAt": null,
+     "closed": null,
+     "cover": "uncovered",
+     "crew": [
+      {
+       "assignmentId": "000000000000000010378assignments",
+       "cleanerId": "000000000000000000010021cleaners",
+       "hours": null,
+       "name": "Ana",
+       "role": "lead",
+       "site": "regular",
+       "stage": "offered"
+      }
+     ],
+     "endsAt": 1806368400000,
+     "jobId": "0000000000000000000000010069jobs",
+     "offersOut": 1,
+     "open": 2,
+     "outside": null,
+     "planId": "000000000000010066recurringPlans",
+     "required": 2,
+     "reviewedAt": null,
+     "startsAt": 1806361200000,
+     "status": "scheduled"
+    },
+    {
+     "accepted": 0,
+     "alertedAt": null,
+     "closed": null,
+     "cover": "uncovered",
+     "crew": [],
+     "endsAt": 1806541200000,
+     "jobId": "0000000000000000000000010078jobs",
+     "offersOut": 0,
+     "open": 2,
+     "outside": null,
+     "planId": "000000000000010066recurringPlans",
+     "required": 2,
+     "reviewedAt": null,
+     "startsAt": 1806534000000,
+     "status": "scheduled"
+    },
+    {
+     "accepted": 0,
+     "alertedAt": null,
+     "closed": null,
+     "cover": "uncovered",
+     "crew": [],
+     "endsAt": 1806719400000,
+     "jobId": "0000000000000000000000010087jobs",
+     "offersOut": 0,
+     "open": 2,
+     "outside": null,
+     "planId": "000000000000010066recurringPlans",
+     "required": 2,
+     "reviewedAt": null,
+     "startsAt": 1806706800000,
+     "status": "scheduled"
+    },
+    {
+     "accepted": 0,
+     "alertedAt": null,
+     "closed": null,
+     "cover": "uncovered",
+     "crew": [],
+     "endsAt": 1806973200000,
+     "jobId": "0000000000000000000000010100jobs",
+     "offersOut": 0,
+     "open": 2,
+     "outside": null,
+     "planId": "000000000000010066recurringPlans",
+     "required": 2,
+     "reviewedAt": null,
+     "startsAt": 1806966000000,
+     "status": "scheduled"
+    },
+    {
+     "accepted": 0,
+     "alertedAt": null,
+     "closed": null,
+     "cover": "uncovered",
+     "crew": [],
+     "endsAt": 1807146000000,
+     "jobId": "0000000000000000000000010109jobs",
+     "offersOut": 0,
+     "open": 2,
+     "outside": null,
+     "planId": "000000000000010066recurringPlans",
+     "required": 2,
+     "reviewedAt": null,
+     "startsAt": 1807138800000,
+     "status": "scheduled"
+    },
+    {
+     "accepted": 0,
+     "alertedAt": null,
+     "closed": null,
+     "cover": "uncovered",
+     "crew": [],
+     "endsAt": 1807318800000,
+     "jobId": "0000000000000000000000010118jobs",
+     "offersOut": 0,
+     "open": 2,
+     "outside": null,
+     "planId": "000000000000010066recurringPlans",
+     "required": 2,
+     "reviewedAt": null,
+     "startsAt": 1807311600000,
+     "status": "scheduled"
+    }
+   ],
+   "storage": null,
+   "supervisor": null,
+   "teams": [
+    {
+     "backup": [
+      {
+       "id": "000000000000000000010026cleaners",
+       "name": "Bo",
+       "problem": null
+      }
+     ],
+     "backupIds": [
+      "000000000000000000010026cleaners"
+     ],
+     "crewId": null,
+     "planId": null,
+     "regular": [
+      {
+       "id": "000000000000000000010021cleaners",
+       "name": "Ana",
+       "problem": null
+      }
+     ],
+     "regularIds": [
+      "000000000000000000010021cleaners"
+     ]
+    }
+   ],
+   "timezone": "America/Chicago",
+   "week": {
+    "from": 1806210000000,
+    "to": 1806814800000
+   }
+  },
+  "commercialFacilities:replacements": {
+   "candidates": [],
+   "unavailable": [
+    {
+     "name": "Ana",
+     "reason": "has no service area set"
+    },
+    {
+     "name": "Bo",
+     "reason": "has no service area set"
+    }
+   ]
+  },
+  "commercialContracts:forSetup": {
+   "_id": "0000000000010052serviceContracts",
+   "changes": [],
+   "owed": [
+    {
+     "_id": "0000000000010222scopeObligations",
+     "dueDate": "2027-04-02",
+     "period": "2027-04",
+     "reason": null,
+     "siteKey": "annex",
+     "state": "scheduled",
+     "task": "Detail floors",
+     "words": "On a visit"
+    },
+    {
+     "_id": "0000000000010097scopeObligations",
+     "dueDate": "2027-04-02",
+     "period": "2027-04",
+     "reason": null,
+     "siteKey": "hq",
+     "state": "scheduled",
+     "task": "Detail floors",
+     "words": "On a visit"
+    },
+    {
+     "_id": "0000000000010223scopeObligations",
+     "dueDate": "2027-04-02",
+     "period": "2027-Q2",
+     "reason": null,
+     "siteKey": "annex",
+     "state": "scheduled",
+     "task": "Extract carpet",
+     "words": "On a visit"
+    },
+    {
+     "_id": "0000000000010098scopeObligations",
+     "dueDate": "2027-04-02",
+     "period": "2027-Q2",
+     "reason": null,
+     "siteKey": "hq",
+     "state": "scheduled",
+     "task": "Extract carpet",
+     "words": "On a visit"
+    }
+   ],
+   "role": "office",
+   "sites": [
+    {
+     "key": "hq",
+     "label": "HQ",
+     "started": true,
+     "tasks": [
+      {
+       "id": "trash",
+       "instruction": null,
+       "minutes": null,
+       "quantity": null,
+       "recurrence": {
+        "kind": "every_visit"
+       },
+       "requiresPhoto": false,
+       "supplies": null,
+       "task": "Empty trash",
+       "unit": null,
+       "when": "Every visit",
+       "zone": "Offices"
+      },
+      {
+       "id": "restrooms",
+       "instruction": null,
+       "minutes": null,
+       "quantity": null,
+       "recurrence": {
+        "kind": "every_visit"
+       },
+       "requiresPhoto": true,
+       "supplies": null,
+       "task": "Clean restrooms",
+       "unit": null,
+       "when": "Every visit",
+       "zone": "Restrooms"
+      },
+      {
+       "id": "dust",
+       "instruction": null,
+       "minutes": null,
+       "quantity": null,
+       "recurrence": {
+        "days": [
+         1,
+         5
+        ],
+        "kind": "weekdays"
+       },
+       "requiresPhoto": false,
+       "supplies": null,
+       "task": "Dust surfaces",
+       "unit": null,
+       "when": "Monday and Friday",
+       "zone": null
+      },
+      {
+       "id": "glass",
+       "instruction": "Lobby doors first",
+       "minutes": null,
+       "quantity": null,
+       "recurrence": {
+        "days": [
+         3
+        ],
+        "kind": "weekdays"
+       },
+       "requiresPhoto": false,
+       "supplies": null,
+       "task": "Clean glass",
+       "unit": null,
+       "when": "Wednesday",
+       "zone": null
+      },
+      {
+       "id": "floors",
+       "instruction": null,
+       "minutes": 60,
+       "quantity": null,
+       "recurrence": {
+        "kind": "first_of_month",
+        "weekday": 5
+       },
+       "requiresPhoto": false,
+       "supplies": null,
+       "task": "Detail floors",
+       "unit": null,
+       "when": "First Friday of each month",
+       "zone": null
+      },
+      {
+       "id": "carpet",
+       "instruction": null,
+       "minutes": 120,
+       "quantity": null,
+       "recurrence": {
+        "kind": "first_of_quarter",
+        "weekday": 5
+       },
+       "requiresPhoto": false,
+       "supplies": null,
+       "task": "Extract carpet",
+       "unit": null,
+       "when": "First Friday of each quarter",
+       "zone": null
+      }
+     ],
+     "visits": [
+      {
+       "date": "2027-03-29",
+       "exception": null,
+       "jobId": "0000000000000000000000010069jobs",
+       "state": "scheduled",
+       "tasks": [
+        {
+         "label": "Empty trash",
+         "state": "pending"
+        },
+        {
+         "label": "Clean restrooms",
+         "state": "pending"
+        },
+        {
+         "label": "Dust surfaces",
+         "state": "pending"
+        }
+       ]
+      },
+      {
+       "date": "2027-03-31",
+       "exception": null,
+       "jobId": "0000000000000000000000010078jobs",
+       "state": "scheduled",
+       "tasks": [
+        {
+         "label": "Empty trash",
+         "state": "pending"
+        },
+        {
+         "label": "Clean restrooms",
+         "state": "pending"
+        },
+        {
+         "label": "Clean glass",
+         "state": "pending"
+        }
+       ]
+      },
+      {
+       "date": "2027-04-02",
+       "exception": null,
+       "jobId": "0000000000000000000000010087jobs",
+       "state": "scheduled",
+       "tasks": [
+        {
+         "label": "Empty trash",
+         "state": "pending"
+        },
+        {
+         "label": "Clean restrooms",
+         "state": "pending"
+        },
+        {
+         "label": "Dust surfaces",
+         "state": "pending"
+        },
+        {
+         "label": "Detail floors",
+         "state": "pending"
+        },
+        {
+         "label": "Extract carpet",
+         "state": "pending"
+        }
+       ]
+      },
+      {
+       "date": "2027-04-05",
+       "exception": null,
+       "jobId": "0000000000000000000000010100jobs",
+       "state": "scheduled",
+       "tasks": [
+        {
+         "label": "Empty trash",
+         "state": "pending"
+        },
+        {
+         "label": "Clean restrooms",
+         "state": "pending"
+        },
+        {
+         "label": "Dust surfaces",
+         "state": "pending"
+        }
+       ]
+      },
+      {
+       "date": "2027-04-07",
+       "exception": null,
+       "jobId": "0000000000000000000000010109jobs",
+       "state": "scheduled",
+       "tasks": [
+        {
+         "label": "Empty trash",
+         "state": "pending"
+        },
+        {
+         "label": "Clean restrooms",
+         "state": "pending"
+        },
+        {
+         "label": "Clean glass",
+         "state": "pending"
+        }
+       ]
+      },
+      {
+       "date": "2027-04-09",
+       "exception": null,
+       "jobId": "0000000000000000000000010118jobs",
+       "state": "scheduled",
+       "tasks": [
+        {
+         "label": "Empty trash",
+         "state": "pending"
+        },
+        {
+         "label": "Clean restrooms",
+         "state": "pending"
+        },
+        {
+         "label": "Dust surfaces",
+         "state": "pending"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "key": "annex",
+     "label": "ANNEX",
+     "started": true,
+     "tasks": [
+      {
+       "id": "trash",
+       "instruction": null,
+       "minutes": null,
+       "quantity": null,
+       "recurrence": {
+        "kind": "every_visit"
+       },
+       "requiresPhoto": false,
+       "supplies": null,
+       "task": "Empty trash",
+       "unit": null,
+       "when": "Every visit",
+       "zone": "Offices"
+      },
+      {
+       "id": "restrooms",
+       "instruction": null,
+       "minutes": null,
+       "quantity": null,
+       "recurrence": {
+        "kind": "every_visit"
+       },
+       "requiresPhoto": true,
+       "supplies": null,
+       "task": "Clean restrooms",
+       "unit": null,
+       "when": "Every visit",
+       "zone": "Restrooms"
+      },
+      {
+       "id": "dust",
+       "instruction": null,
+       "minutes": null,
+       "quantity": null,
+       "recurrence": {
+        "days": [
+         1,
+         5
+        ],
+        "kind": "weekdays"
+       },
+       "requiresPhoto": false,
+       "supplies": null,
+       "task": "Dust surfaces",
+       "unit": null,
+       "when": "Monday and Friday",
+       "zone": null
+      },
+      {
+       "id": "glass",
+       "instruction": "Lobby doors first",
+       "minutes": null,
+       "quantity": null,
+       "recurrence": {
+        "days": [
+         3
+        ],
+        "kind": "weekdays"
+       },
+       "requiresPhoto": false,
+       "supplies": null,
+       "task": "Clean glass",
+       "unit": null,
+       "when": "Wednesday",
+       "zone": null
+      },
+      {
+       "id": "floors",
+       "instruction": null,
+       "minutes": 60,
+       "quantity": null,
+       "recurrence": {
+        "kind": "first_of_month",
+        "weekday": 5
+       },
+       "requiresPhoto": false,
+       "supplies": null,
+       "task": "Detail floors",
+       "unit": null,
+       "when": "First Friday of each month",
+       "zone": null
+      },
+      {
+       "id": "carpet",
+       "instruction": null,
+       "minutes": 120,
+       "quantity": null,
+       "recurrence": {
+        "kind": "first_of_quarter",
+        "weekday": 5
+       },
+       "requiresPhoto": false,
+       "supplies": null,
+       "task": "Extract carpet",
+       "unit": null,
+       "when": "First Friday of each quarter",
+       "zone": null
+      }
+     ],
+     "visits": [
+      {
+       "date": "2027-03-29",
+       "exception": null,
+       "jobId": "0000000000000000000000010194jobs",
+       "state": "scheduled",
+       "tasks": [
+        {
+         "label": "Empty trash",
+         "state": "pending"
+        },
+        {
+         "label": "Clean restrooms",
+         "state": "pending"
+        },
+        {
+         "label": "Dust surfaces",
+         "state": "pending"
+        }
+       ]
+      },
+      {
+       "date": "2027-03-31",
+       "exception": null,
+       "jobId": "0000000000000000000000010203jobs",
+       "state": "scheduled",
+       "tasks": [
+        {
+         "label": "Empty trash",
+         "state": "pending"
+        },
+        {
+         "label": "Clean restrooms",
+         "state": "pending"
+        },
+        {
+         "label": "Clean glass",
+         "state": "pending"
+        }
+       ]
+      },
+      {
+       "date": "2027-04-02",
+       "exception": null,
+       "jobId": "0000000000000000000000010212jobs",
+       "state": "scheduled",
+       "tasks": [
+        {
+         "label": "Empty trash",
+         "state": "pending"
+        },
+        {
+         "label": "Clean restrooms",
+         "state": "pending"
+        },
+        {
+         "label": "Dust surfaces",
+         "state": "pending"
+        },
+        {
+         "label": "Detail floors",
+         "state": "pending"
+        },
+        {
+         "label": "Extract carpet",
+         "state": "pending"
+        }
+       ]
+      },
+      {
+       "date": "2027-04-05",
+       "exception": null,
+       "jobId": "0000000000000000000000010225jobs",
+       "state": "scheduled",
+       "tasks": [
+        {
+         "label": "Empty trash",
+         "state": "pending"
+        },
+        {
+         "label": "Clean restrooms",
+         "state": "pending"
+        },
+        {
+         "label": "Dust surfaces",
+         "state": "pending"
+        }
+       ]
+      },
+      {
+       "date": "2027-04-07",
+       "exception": null,
+       "jobId": "0000000000000000000000010234jobs",
+       "state": "scheduled",
+       "tasks": [
+        {
+         "label": "Empty trash",
+         "state": "pending"
+        },
+        {
+         "label": "Clean restrooms",
+         "state": "pending"
+        },
+        {
+         "label": "Clean glass",
+         "state": "pending"
+        }
+       ]
+      },
+      {
+       "date": "2027-04-09",
+       "exception": null,
+       "jobId": "0000000000000000000000010243jobs",
+       "state": "scheduled",
+       "tasks": [
+        {
+         "label": "Empty trash",
+         "state": "pending"
+        },
+        {
+         "label": "Clean restrooms",
+         "state": "pending"
+        },
+        {
+         "label": "Dust surfaces",
+         "state": "pending"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "status": "active",
+   "version": 1
+  },
+  "commercialContracts:month": {
+   "days": [
+    {
+     "date": "2027-03-29",
+     "exception": null,
+     "jobId": "0000000000000000000000010069jobs",
+     "minutes": 120,
+     "planned": false,
+     "tasks": [
+      {
+       "id": "trash",
+       "label": "Empty trash",
+       "state": "pending"
+      },
+      {
+       "id": "restrooms",
+       "label": "Clean restrooms",
+       "state": "pending"
+      },
+      {
+       "id": "dust",
+       "label": "Dust surfaces",
+       "state": "pending"
+      }
+     ]
+    },
+    {
+     "date": "2027-03-31",
+     "exception": null,
+     "jobId": "0000000000000000000000010078jobs",
+     "minutes": 120,
+     "planned": false,
+     "tasks": [
+      {
+       "id": "trash",
+       "label": "Empty trash",
+       "state": "pending"
+      },
+      {
+       "id": "restrooms",
+       "label": "Clean restrooms",
+       "state": "pending"
+      },
+      {
+       "id": "glass",
+       "label": "Clean glass",
+       "state": "pending"
+      }
+     ]
+    }
+   ],
+   "made": true
+  },
+  "commercialInspections:forProperty": {
+   "allowed": true,
+   "canManage": true,
+   "timezone": "America/Chicago",
+   "visits": []
+  },
+  "commercialSupplies:overview": {
+   "allowed": true,
+   "canManage": false,
+   "items": [],
+   "low": [],
+   "more": false,
+   "owner": false,
+   "places": [
+    {
+     "client": null,
+     "customerId": null,
+     "low": 0,
+     "name": "Storeroom",
+     "propertyId": null,
+     "tracked": 0
+    }
+   ]
+  },
+  "commercialSupplies:forPlace": {
+   "allowed": true,
+   "canManage": false,
+   "equipment": [],
+   "moves": [],
+   "name": "1 Main St",
+   "owner": false,
+   "rows": []
+  },
+  "commercialWorkOrders:list": {
+   "allowed": true,
+   "canManage": true,
+   "me": "0000000000000000000010360members",
+   "members": [
+    {
+     "id": "0000000000000000000010001members",
+     "name": "owner-c"
+    },
+    {
+     "id": "0000000000000000000010353members",
+     "name": "Morgan"
+    },
+    {
+     "id": "0000000000000000000010360members",
+     "name": "Riley"
+    },
+    {
+     "id": "0000000000000000000010370members",
+     "name": "Sam"
+    }
+   ],
+   "notOwn": true,
+   "rows": []
+  }
+ }
+}

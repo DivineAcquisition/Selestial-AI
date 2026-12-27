@@ -99,6 +99,7 @@ export function Offers({ jobId, found, first = 8 }: { jobId: Id<"jobs">; found: 
   const { busy, error, run } = useRun();
   const [asking, setAsking] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  const [told, setTold] = useState<string | null>(null);
   if (found === undefined) return <p className="py-2 text-sm text-muted-foreground">Checking who is free…</p>;
   if (found === null) return null;
   const shown = all ? found.candidates : found.candidates.slice(0, first);
@@ -126,7 +127,8 @@ export function Offers({ jobId, found, first = 8 }: { jobId: Id<"jobs">; found: 
                 aria-label={`Offer this shift to ${row.name}`}
                 onClick={() => {
                   setAsking(row.cleanerId);
-                  void run(() => ask({ companyId, jobId, cleanerId: row.cleanerId }));
+                  setTold(null);
+                  void run(async () => setTold((await ask({ companyId, jobId, cleanerId: row.cleanerId })).needsManager));
                 }}
               >
                 Offer
@@ -143,6 +145,11 @@ export function Offers({ jobId, found, first = 8 }: { jobId: Id<"jobs">; found: 
         </Button>
       ) : null}
       {found.unavailable.length && (all || found.candidates.length <= first) ? <p className="text-xs text-muted-foreground">{found.unavailable.map((row) => `${row.name} ${row.reason}`).join(". ")}.</p> : null}
+      {told ? (
+        <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+          {told}
+        </p>
+      ) : null}
       <FormError message={error} />
     </div>
   );

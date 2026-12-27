@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { BranchLine } from "@/components/app/branch-switch";
 import { AgreementsForRecord } from "@/components/app/agreements/record";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
@@ -331,6 +332,7 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
               {PROPERTY_KIND_LABELS[p.kind]}
               {p.status === "archived" ? " · archived" : ""}
             </p>
+            <BranchLine record={{ kind: "site", id: p.id }} />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">

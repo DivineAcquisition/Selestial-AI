@@ -17,6 +17,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { agentPortrait } from "@/components/app/agent";
+import { useOptionalCompany } from "@/components/app/company";
 import { isLocked, lockLabel, useUpgrade, type AgentAccess } from "@/components/app/billing/entitlements";
 import { useHelp } from "@/components/app/help/context";
 import { BadgeCount, badgeWords, companyRows, current, GROUP_ICON, ITEM_ICON, linked, NavBadge, NotBuilt, overviewOf, type BusinessOption, type CompanyRow } from "@/components/app/sidebar-parts";
@@ -26,7 +27,7 @@ import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { overlayCollisionPadding } from "@/components/ui/selection/tokens";
 import { agentBadge, approvalsBadge, tabBadge, type SidebarFacts } from "@/lib/app/badges";
 import { DEPARTMENTS, HOME_ITEMS, type AgentId, type AgentNav, type Badge, type NavItem, type NavItemId } from "@/lib/app/navigation";
-import { agentsIn, disclosedTabs, hrefFor } from "@/lib/app/navigation-helpers";
+import { agentsIn, disclosedTabs, forLimited, hrefFor } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
 type Active = { item: NavItemId | null; agent: AgentId | null; tab: string | null };
@@ -272,6 +273,7 @@ export function SidebarRail({
   helpAttention: number;
   scroller: React.RefObject<HTMLDivElement | null>;
 }) {
+  const limited = useOptionalCompany()?.limited;
   const help = useHelp();
   const built = (items: readonly NavItem[]) => items.filter((item) => hrefFor(item) !== null);
   const list = "grid justify-items-center gap-0.5";
@@ -292,7 +294,7 @@ export function SidebarRail({
             </ul>
             {DEPARTMENTS.map((department) => (
               <ul key={department.id} aria-label={`${department.label} agents`} className={cn(list, "mx-3 border-t border-border pt-2")}>
-                {agentsIn(department.id).map((agent) => (
+                {forLimited(agentsIn(department.id), limited).map((agent) => (
                   <li key={agent.id}>
                     <RailAgent agent={agent} active={active} facts={facts} access={agentAccess === undefined ? undefined : agentAccess === "loading" ? "loading" : (agentAccess.find((row) => row.agent === agent.id) ?? null)} />
                   </li>

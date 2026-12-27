@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../../convex/_generated/api";
 import { useConfirm } from "@/components/ui/fields/confirm";
+import { BranchesPanel, roleOptions, useBranchSetup } from "./branches";
 import { WorkflowAccess } from "./workflow-access";
 
 const ROLE_WORDS: Record<string, string> = {
@@ -20,6 +21,7 @@ const ROLE_WORDS: Record<string, string> = {
   manager: "Operations and approvals. No people, authority or billing changes.",
   office: "Works customers, visits and tasks, and the tasks handed to a person.",
 };
+const SUPERVISOR_WORDS = "Runs the buildings they are given: shifts, crews, inspections and supplies. No prices, billing or settings.";
 
 export function PeopleAccess() {
   const { companyId, role } = useCompany();
@@ -29,6 +31,7 @@ export function PeopleAccess() {
   const { busy, error, run } = useRun();
   const { ask, element: confirmDialog } = useConfirm();
   const owner = role === "owner";
+  const setup = useBranchSetup();
   return (
     <div className="grid gap-5">
       {confirmDialog}
@@ -47,7 +50,7 @@ export function PeopleAccess() {
                 <span className="flex flex-wrap items-center gap-2">
                   {owner && member.role !== "owner" ? (
                     <>
-                      <Select value={member.role} onValueChange={(next) => void run(() => setRole({ companyId, memberId: member.id, role: (next ?? "") as "manager" | "office" }))} options={[{ value: "manager", label: "Manager" }, { value: "office", label: "Office" }]} className="w-auto min-w-32 py-1.5" disabled={busy} aria-label={`Role for ${member.name}`} />
+                      <Select value={member.role} onValueChange={(next) => void run(() => setRole({ companyId, memberId: member.id, role: (next ?? "") as "manager" | "office" | "supervisor" }))} options={roleOptions(setup, member.role)} className="w-auto min-w-32 py-1.5" disabled={busy} aria-label={`Role for ${member.name}`} />
                       <Button
                         size="sm"
                         variant="ghost"
@@ -88,10 +91,11 @@ export function PeopleAccess() {
         {!owner ? <p className="mt-3 text-xs text-muted-foreground">Only the Owner invites people, changes roles and removes access.</p> : <p className="mt-3 text-xs text-muted-foreground">The Owner cannot be removed or demoted here.</p>}
         {owner ? <Invitations /> : null}
       </Panel>
+      <BranchesPanel />
       <WorkflowAccess />
       <Panel title="What each role can do">
         <dl className="grid gap-3 text-sm sm:grid-cols-3">
-          {Object.entries(ROLE_WORDS).map(([name, words]) => (
+          {Object.entries({ ...ROLE_WORDS, ...(setup?.open ? { supervisor: SUPERVISOR_WORDS } : {}) }).map(([name, words]) => (
             <div key={name}>
               <dt className="font-medium capitalize text-strong">{name}</dt>
               <dd className="text-xs leading-relaxed text-muted-foreground">{words}</dd>

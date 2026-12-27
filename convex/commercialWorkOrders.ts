@@ -16,7 +16,7 @@ import { amount, applyMove, KEY, moveByKey, openRestock, round, stockAt } from "
 import { countWords } from "./lib/commercial/units";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { isManager } from "./lib/roles";
+import { isManager, runsBuildings } from "./lib/roles";
 import { liveTaskByKey, openTask, setTaskState } from "./lib/taskState";
 import { optionalText, text } from "./lib/text";
 
@@ -60,6 +60,7 @@ async function view(ctx: Ctx, order: Order) {
     decision: order.decision ? { by: (await name(order.decision.by))!, at: order.decision.at, note: order.decision.note ?? null } : null,
     outcome: order.outcome ?? null,
     askedBy: (await name(order.createdBy))!,
+    askedById: order.createdBy,
     createdAt: order.createdAt,
     history,
     revision: order.revision,
@@ -68,6 +69,7 @@ async function view(ctx: Ctx, order: Order) {
 
 /** Open work orders first, then the ones closed lately. For one site, or all of them. */
 export const list = companyQuery({
+  supervisor: true,
   args: { propertyId: v.optional(v.id("properties")) },
   handler: async (ctx, args) => {
     const property = args.propertyId ? await owned(ctx, args.propertyId) : null;
@@ -99,7 +101,7 @@ export const list = companyQuery({
         .withIndex("by_company", (q) => q.eq("companyId", ctx.companyId))
         .take(200)
     ).filter((member) => member.status === "active");
-    return { allowed: true as const, canManage: isManager(ctx.role), me: ctx.member._id, rows, members: members.map((member) => ({ id: member._id, name: member.name })) };
+    return { allowed: true as const, canManage: runsBuildings(ctx.role), /** Can't decide on their own. */ notOwn: ctx.role === "supervisor", me: ctx.member._id, rows, members: members.map((member) => ({ id: member._id, name: member.name })) };
   },
 });
 
@@ -124,6 +126,7 @@ const fresh = (order: Order, revision: number) => {
 
 /** Asks for something. A restock already asked for is found, not asked for again. */
 export const create = companyMutation({
+  supervisor: true,
   fullPlan: true,
   args: {
     propertyId: v.union(v.id("properties"), v.null()),
@@ -202,11 +205,14 @@ export const create = companyMutation({
 });
 
 export const decide = managerMutation({
+  supervisor: true,
   fullPlan: true,
   args: { orderId: v.id("workOrders"), revision: v.number(), approve: v.boolean(), assigneeId: v.union(v.id("members"), v.null()), dueAt: v.union(v.number(), v.null()), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const order = await owned(ctx, args.orderId);
     fresh(order, args.revision);
+    // Someone who runs a building can't approve what they asked for themselves.
+    if (ctx.role === "supervisor" && order.createdBy === ctx.member._id) throw userError("You asked for this one, so an Owner, a Manager or another Supervisor decides.", "not_allowed");
     if (order.state !== "requested") throw userError(`This work order is already ${STATE_WORDS[order.state].toLowerCase()}.`);
     const note = optionalText(args.note, "The note", 500);
     if (!args.approve && !note) throw userError("Say why, so the person who asked knows.");
@@ -223,6 +229,7 @@ export const decide = managerMutation({
 
 /** Puts what arrived on record at the site. A part delivery leaves the rest open; the last one closes the work order. */
 export const receive = companyMutation({
+  supervisor: true,
   fullPlan: true,
   args: { orderId: v.id("workOrders"), lines: v.array(v.object({ itemId: v.id("supplyItems"), quantity: v.number() })), key: v.string() },
   handler: async (ctx, args) => {
@@ -254,6 +261,7 @@ export const receive = companyMutation({
 
 /** Closes it with what happened. A restock can be closed short; a repair can put its equipment back to work. */
 export const finish = companyMutation({
+  supervisor: true,
   fullPlan: true,
   args: { orderId: v.id("workOrders"), revision: v.number(), outcome: v.string(), equipmentWorks: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
@@ -272,6 +280,7 @@ export const finish = companyMutation({
 });
 
 export const cancel = companyMutation({
+  supervisor: true,
   fullPlan: true,
   args: { orderId: v.id("workOrders"), revision: v.number(), reason: v.string() },
   handler: async (ctx, args) => {

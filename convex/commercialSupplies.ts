@@ -41,6 +41,7 @@ async function stockRow(ctx: Ctx, stock: Stock, item: Doc<"supplyItems">) {
 
 /** Everything kept: the list of supplies, where each is, and what is low. */
 export const overview = companyQuery({
+  supervisor: true,
   args: {},
   handler: async (ctx) => {
     const verdict = await commercialVerdict(ctx, ctx.company, "commercial_supplies");
@@ -79,6 +80,7 @@ export const overview = companyQuery({
 
 /** One site, or the storeroom: what is there, its equipment and the last changes. */
 export const forPlace = companyQuery({
+  supervisor: true,
   args: { propertyId: place },
   handler: async (ctx, args) => {
     const property = await siteOf(ctx, args.propertyId);
@@ -205,6 +207,7 @@ const checkKey = (key: string) => {
 
 /** A delivery, a use, or a count of what is really there. */
 export const record = companyMutation({
+  supervisor: true,
   fullPlan: true,
   args: { stockId: v.id("siteSupplies"), kind: v.union(v.literal("receive"), v.literal("use"), v.literal("count")), quantity: v.number(), note: v.optional(v.string()), key: v.string() },
   handler: async (ctx, args) => {
@@ -221,6 +224,7 @@ export const record = companyMutation({
 
 /** Moves stock between places: one leaves, the other arrives, and nothing is bought. */
 export const transfer = companyMutation({
+  supervisor: true,
   fullPlan: true,
   args: { stockId: v.id("siteSupplies"), to: place, quantity: v.number(), note: v.optional(v.string()), key: v.string() },
   handler: async (ctx, args) => {

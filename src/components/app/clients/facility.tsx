@@ -450,7 +450,7 @@ export function FloorPlans({ view, propertyId }: { view: View; propertyId: Prope
                   {file.name} · {file.words}
                 </span>
               )}
-              {view.canManage ? (
+              {view.canEditDetails ? (
                 <Button
                   size="xs"
                   variant="ghost"
@@ -466,7 +466,7 @@ export function FloorPlans({ view, propertyId }: { view: View; propertyId: Prope
       ) : (
         <p className="text-sm text-muted-foreground">None on file. Only your office sees these.</p>
       )}
-      {view.canManage ? (
+      {view.canEditDetails ? (
         <>
           <input ref={input} type="file" accept="application/pdf,image/*" className="sr-only" tabIndex={-1} aria-label="Choose a floor plan" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void upload(file); }} />
           <Button className="mt-3" size="sm" variant="outline" loading={busy} onClick={() => input.current?.click()}>
@@ -524,7 +524,7 @@ export function CrewCard({ view, propertyId }: { view: View; propertyId: Propert
 export function RunningCard({ view, propertyId }: { view: View; propertyId: PropertyId }) {
   const [editing, setEditing] = useState(false);
   return (
-    <Card title="Running this building" action={view.canManage ? <EditButton label="Edit how this building runs" onPress={() => setEditing(true)} /> : undefined}>
+    <Card title="Running this building" action={view.canEditDetails ? <EditButton label="Edit how this building runs" onPress={() => setEditing(true)} /> : undefined}>
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
         <Line label="Entry rules">{view.entryRules}</Line>
         <Line label="Safety">{view.safety}</Line>

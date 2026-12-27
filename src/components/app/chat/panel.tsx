@@ -12,7 +12,7 @@ import { DocumentWorkspace } from "@/components/app/chat/workspace";
 import { PlanWorkspace } from "@/components/app/plans/plan-workspace";
 import { AgentSwitcher, useAgentChat } from "@/components/app/agent-chat/panel";
 import { SelestialOrb } from "@/components/app/agent-chat/orb";
-import { canManage, useCompany } from "@/components/app/company";
+import { canManage, useCompany, useOptionalCompany } from "@/components/app/company";
 import { LogoCircle } from "@/components/brand/logo";
 import { ArrowUpRight, Plus, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -24,7 +24,8 @@ const onChatPage = (pathname: string) => pathname === "/app/chat" || pathname.st
 export function AskButton() {
   const { panelOpen, openPanel, closePanel, launcher } = useChat();
   const pathname = usePathname();
-  if (onChatPage(pathname)) return null;
+  const limited = useOptionalCompany()?.limited;
+  if (limited || onChatPage(pathname)) return null;
   return (
     <button
       ref={launcher}

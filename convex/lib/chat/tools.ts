@@ -129,7 +129,8 @@ export type ChatTool = {
   run: (ctx: ToolCtx, args: Record<string, unknown>) => Promise<Outcome>;
 };
 
-const ROLE_RANK: Record<Role, number> = { office: 0, manager: 1, owner: 2 };
+/** A Supervisor is no more than Office here, and is refused before any of this by the company builders. */
+const ROLE_RANK: Record<Role, number> = { supervisor: 0, office: 0, manager: 1, owner: 2 };
 export const roleAllows = (role: Role, minimum: Role) => ROLE_RANK[role] >= ROLE_RANK[minimum];
 
 const refused = (why: string, data?: Record<string, unknown>): Outcome => ({ status: "refused", why, data });

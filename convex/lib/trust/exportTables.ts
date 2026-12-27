@@ -441,6 +441,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "siteMonths", index: "by_company_contract" },
   { table: "siteInspections", index: "by_company_property" },
   { table: "clientReports", index: "by_company_contract" },
+  { table: "branches", index: "by_company" },
   { table: "supplyItems", index: "by_company_name" },
   { table: "siteSupplies", index: "by_place" },
   { table: "supplyMoves", index: "by_company_key" },

@@ -20,7 +20,7 @@ export const LIMITS = { title: 160, summary: 600, body: 60_000, collections: 40,
 // ── Who may do what ─────────────────────────────────────────────────────────────────────────────
 
 const ACCESS_RANK: Record<AccessLevel, number> = { everyone: 0, managers: 1, owner: 2 };
-const ROLE_RANK: Record<Role, number> = { office: 0, manager: 1, owner: 2 };
+const ROLE_RANK: Record<Role, number> = { supervisor: 0, office: 0, manager: 1, owner: 2 };
 
 export function canRead(role: Role, access: AccessLevel): boolean {
   return ROLE_RANK[role] >= ACCESS_RANK[access];

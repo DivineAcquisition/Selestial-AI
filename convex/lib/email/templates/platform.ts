@@ -306,10 +306,10 @@ export function inboxReconnectEmail(input: Recipient & {
 
 // ── Member invitation ────────────────────────────────────────────────────────────────────────────
 
-const INVITE_ROLE = { manager: "Manager", office: "Office" } as const;
+const INVITE_ROLE = { manager: "Manager", office: "Office", supervisor: "Supervisor" } as const;
 
 /** The invitation to join a company. The only secret in it is the token inside the link. */
-export function memberInvitationEmail(input: { origin?: string | null; companyName: string; inviterName: string; role: "manager" | "office"; url: string; expiresAt: number; timezone?: string }): Email & { subject: string } {
+export function memberInvitationEmail(input: { origin?: string | null; companyName: string; inviterName: string; role: "manager" | "office" | "supervisor"; url: string; expiresAt: number; timezone?: string }): Email & { subject: string } {
   const company = oneLine(input.companyName);
   const inviter = oneLine(input.inviterName);
   const role = INVITE_ROLE[input.role];

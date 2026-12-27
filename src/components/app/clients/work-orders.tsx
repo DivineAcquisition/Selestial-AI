@@ -261,7 +261,7 @@ export function WorkOrders({ propertyId, items, places = [] }: { propertyId?: Id
               {order.outcome ? <p className="text-muted-foreground">{order.outcome}</p> : order.state === "declined" && order.decision?.note ? <p className="text-muted-foreground">Declined: {order.decision.note}</p> : null}
               {order.state === "requested" || order.state === "approved" ? (
                 <span className="flex flex-wrap gap-2">
-                  {order.state === "requested" && data.canManage ? (
+                  {order.state === "requested" && data.canManage && !(data.notOwn && order.askedById === data.me) ? (
                     <Button size="sm" variant="primary" aria-label={`Decide on work order ${order.number}`} onClick={() => setDialog({ kind: "decide", order })}>
                       Decide
                     </Button>
