@@ -25,6 +25,8 @@ import { ActionCard } from "./booking-actions";
 import { CadencePicker } from "./cadence-picker";
 import { CustomerSection } from "./customer-section";
 import { Chip, fieldClass, FormSection, ReadyLine, SummaryRow } from "./kit";
+import { Ticket } from "./look";
+import { Stepper, type Step } from "./steps";
 import { ScopeBuilder } from "./scope-builder";
 import { servicesFor } from "./service-section";
 import type { DraftData, Working } from "./use-draft";
@@ -119,9 +121,21 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
   };
   const str = working.segment === "str";
 
+  const count = proposal.sites.length;
+  const steps: Step[] = [
+    { id: "customer", label: "Who", question: "Who is it for?", value: customer?.name ?? null, done: doneFor("customer") },
+    { id: "sites", label: "Where", question: str ? "Which properties?" : "Which sites?", value: count ? `${count} ${str ? (count === 1 ? "property" : "properties") : count === 1 ? "site" : "sites"}` : null, done: count > 0 && doneFor("sites") },
+    { id: "assessment", label: "Walk", question: "Walk it, or price it now?", done: doneFor("assessment") },
+    { id: "plan", label: "Work", question: "What gets done, and how often?", done: count > 0 && doneFor("sites") },
+    { id: "pricing", label: "Price", question: "What does it cost?", done: count > 0 && doneFor("sites") },
+    { id: "terms", label: "Terms", question: "On what terms?", done: doneFor("terms") },
+    { id: "review", label: "Send", question: "Check it, then send it.", done: false },
+  ];
+
   return (
-    <div className="grid grid-cols-1 gap-6 @4xl/main:grid-cols-12">
-      <div className="grid min-w-0 gap-5 @4xl/main:col-span-8">
+    <Stepper label="Proposal sections" steps={steps} ready={summary !== undefined}>
+    <div className="grid grid-cols-1 gap-6 @4xl/main:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)] @4xl/main:gap-8">
+      <div className="min-w-0">
         <CustomerSection n={1} data={data} working={working} update={update} setBody={setBody} done={doneFor("customer")} companyId={companyId} />
 
         <FormSection n={2} id="sites" title={str ? "Properties" : "Sites"} lead={`Each ${str ? "property" : "site"} on this proposal, with its address.`} done={doneFor("sites")}>
@@ -430,12 +444,13 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
           <FormError message={error} />
         </FormSection>
       </div>
-      <aside className="min-w-0 @4xl/main:col-span-4" aria-label="Proposal summary">
+      <aside className="min-w-0" aria-label="Proposal summary">
         <div className="@4xl/main:sticky @4xl/main:top-app-sticky @4xl/main:max-h-app-sticky @4xl/main:overflow-y-auto">
           <ProposalSummary preview={preview} />
         </div>
       </aside>
     </div>
+    </Stepper>
   );
 }
 
@@ -443,14 +458,16 @@ function ProposalSummary({ preview }: { preview: Preview | undefined }) {
   if (!preview) return <Skeleton className="h-80 rounded-2xl" />;
   const { content, proposal } = preview;
   return (
-    <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_8px_30px_-16px_color-mix(in_oklab,var(--color-brand-500)_40%,transparent)]">
-      <div className="bg-gradient-to-br from-[#5c2fdb] via-brand-500 to-[#7a4df7] px-5 py-4 text-white">
-        <p className="text-xs font-semibold opacity-90">Live proposal</p>
-        <p className="mt-1 text-sm">{content.client.name}</p>
-        <p className="mt-2 font-heading text-2xl tabular-nums">{content.totals.fixedMonthlyEstimateCents !== null ? `~${money(content.totals.fixedMonthlyEstimateCents)}/mo` : content.totals.anyVariable ? "Per turnover" : "—"}</p>
-        <p className="text-xs opacity-85">{content.totals.fixedMonthlyEstimateCents !== null ? "Estimate from the real number of visits; invoiced for visits done" : "No monthly total is promised"}</p>
-      </div>
-      <div className="grid gap-4 px-5 py-4">
+    <Ticket
+      top={
+        <>
+          <p className="text-sm font-medium text-muted-foreground">{content.client.name}</p>
+          <p className="mt-0.5 font-heading text-[2.4rem] leading-[1.08] font-semibold tracking-[-0.05em] text-strong tabular-nums">{content.totals.fixedMonthlyEstimateCents !== null ? `~${money(content.totals.fixedMonthlyEstimateCents)}/mo` : content.totals.anyVariable ? "Per turnover" : "—"}</p>
+          <p className="text-sm text-muted-foreground">{content.totals.fixedMonthlyEstimateCents !== null ? "Estimate from the real number of visits; invoiced for visits done" : "No monthly total is promised"}</p>
+        </>
+      }
+    >
+      <div className="grid gap-4">
         <dl className="grid gap-1.5">
           {content.sites.map((site) => (
             <SummaryRow key={site.key} label={`${site.label}${site.cadence ? ` · ${site.cadence}` : ""}`} value={site.priceCents !== null ? `${money(site.priceCents)}/${site.perTurnover ? "turnover" : "visit"}` : "Unresolved"} muted={site.priceCents === null} />
@@ -474,7 +491,7 @@ function ProposalSummary({ preview }: { preview: Preview | undefined }) {
           <p className="rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">Ready to save and send.</p>
         )}
       </div>
-    </section>
+    </Ticket>
   );
 }
 

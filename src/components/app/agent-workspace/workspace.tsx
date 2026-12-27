@@ -2,7 +2,7 @@
 
 import { usePaginatedQuery, useQuery } from "convex/react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowLeft, HistoryIcon, ListChecks, Settings2 } from "@/components/icons";
 import { LiveStatus } from "@/components/motion/live";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOnline } from "@/lib/app/use-online";
 import { whenLabel } from "@/lib/app/format";
+import { recordHref } from "@/lib/app/record-link";
 import { workspaceHref } from "@/lib/app/sales-workspace";
 import { linkTo } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,7 @@ import { ChatBoundary } from "../chat/boundary";
 import { useCompany } from "../company";
 import { AgentFacts, AgentProfileHeader } from "../agent-profile";
 import { Modal } from "../modal";
+import { NewInquiryButton } from "../screens/sales-agent/new-inquiry";
 import { useNow } from "../use-now";
 import { ViewWorkflows } from "../workflows/view-workflows";
 import { domains } from "./domains";
@@ -111,6 +113,7 @@ export default function AgentWorkspace({ agent, children }: { agent: Released; c
 function Desk({ agent, id, root, records }: { records: boolean; agent: Released; id: Thread | null; root: string }) {
   const { companyId, role } = useCompany();
   const online = useOnline();
+  const router = useRouter();
   const { register, close, drafts, rememberThread } = useAgentChat();
   const operations = root + "?view=operations";
   const agents = useQuery(api.agentChat.agents, { companyId, agent });
@@ -222,6 +225,7 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
   const props = { agent, activity: info.activity, composer, ask, create: () => setModal("application"), operations };
   // The agent's home opens on its profile; a conversation or a record keeps a one-line header so the work has the room.
   const resting = !id && !records;
+  const ownHome = resting && agent === "sales";
   const state = (
     <span role="status">
       <LiveStatus value={status}>
@@ -261,7 +265,8 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
   );
   return (
     <div className="@container/desk min-w-0">
-      {resting ? (
+      {/* Sales opens on its own headline (screens/sales-agent/home.tsx), with the same status and buttons beside it. */}
+      {ownHome ? null : resting ? (
         <AgentProfileHeader agent={agent} title={info.name} heading="p" lead={info.responsibility} status={state} actions={controls}>
           <AgentFacts agent={agent} />
         </AgentProfileHeader>
@@ -291,7 +296,19 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
       ) : null}
       {resting ? (
         Domain ? (
-          <Domain {...props} preview={false} />
+          <Domain
+            {...props}
+            preview={false}
+            controls={
+              ownHome ? (
+                <>
+                  {state}
+                  <NewInquiryButton onCreated={(opportunity) => router.push(recordHref("opportunity", opportunity))} />
+                  {controls}
+                </>
+              ) : undefined
+            }
+          />
         ) : (
           <RecruiterBrief {...props} />
         )

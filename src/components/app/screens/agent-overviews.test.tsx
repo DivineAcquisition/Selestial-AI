@@ -1,5 +1,5 @@
 /**
- * Sales, Dispatch and Retention overviews in Recruiter's four parts: Needs you, Working on, Completed (the
+ * Sales's home (docs/sales/02-pages.md), and Dispatch and Retention overviews in Recruiter's four parts: Needs you, Working on, Completed (the
  * last 7 days) and Ask, with setup blockers above Needs you and every card opening its record. Quality,
  * Care and Marketing are covered in their own screen tests. With VISUAL_OUT set, each overview is also written
  * there as HTML, to be looked at with the built styles.
@@ -63,19 +63,24 @@ describe("Sales overview", () => {
     measures,
   };
 
-  it("answers Needs you, Working on, Completed and Ask, in that order, with setup gaps above Needs you", () => {
+  it("leads with what was booked this week and who needs a person, with everything else behind a door", () => {
     answers = { "salesInquiries:overview": overview, "salesInquiries:readiness": [{ key: "services", ok: false, label: "Services", detail: "No published service yet." }], "salesActions:waiting": { firstBatch: { decided: true, at: 1 }, pending: [] } };
     const markup = page(<SalesOverviewScreen />);
     keep("overview-sales", markup);
     const words = text(markup);
-    const { needs, working, done, ask, at } = parts(words, "Sales");
-    expect(words.indexOf("Before Sales can do all of its work")).toBeLessThan(at[0]);
-    expect(needs).toContain("No opportunity is waiting on a person.");
-    expect(working).toContain("Follow-ups due");
-    // Completed holds only the last 7 days: Dana's booking from two days ago, not Lee's from twenty.
-    expect(done).toContain("Dana Whitfield");
-    expect(done).not.toContain("Lee Chen");
-    for (const request of ["Show the pipeline", "Ask which opportunities are waiting on me"]) expect(ask).toContain(request);
+    // The week's bookings lead, then who needs a person, then a door to everything else.
+    expect(words).toContain("1 job booked.");
+    const order = ["1 job booked.", "Nothing needs you", "Ask Sales", "Pipeline 4 jobs on the go, 1 quote out", "Follow-ups 3 reminders due in the next day"].map((mark) => words.lastIndexOf(mark));
+    expect(order.every((at) => at >= 0), JSON.stringify(order)).toBe(true);
+    expect([...order].sort((one, two) => one - two)).toEqual(order);
+    // What is missing is on its own door, flagged.
+    expect(words).toContain("Set up Services");
+    expect(words).toContain("1 to fix");
+    // Only the last 7 days: Dana's booking from two days ago, not Lee's from twenty.
+    expect(words).toContain("Dana Whitfield");
+    expect(words).not.toContain("Lee Chen");
+    expect(words).toContain("No crew yet");
+    for (const request of ["Show the pipeline", "Ask which opportunities are waiting on me"]) expect(words).toContain(request);
   });
 
   it("offers chat requests only where the chat is there to take them", () => {

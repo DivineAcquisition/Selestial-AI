@@ -1,7 +1,7 @@
 # Getting-started lessons: review notes
 
 For Selestial staff. The customer-facing index and transcripts are in `lessons/`; how the videos are made is in
-`videos/lessons/README.md`. Six of ten so far:
+`videos/lessons/README.md`. Eight of ten so far:
 
 | Lessons | Recorded | State |
 |---|---|---|
@@ -9,6 +9,12 @@ For Selestial staff. The customer-facing index and transcripts are in `lessons/`
 | 1, again | December 26, 2026 | Live. Setup was redesigned on December 25; the Owner asked for this one to replace version 2, which was deleted |
 | 3 and 4 | December 25, 2026 | Live. The Owner asked for this the same day. Guides 3 and 4 were drafts until then |
 | 5 and 6 | December 26, 2026 | Live. The Owner asked for this the same day. Guides 5 and 6 were drafts until then |
+| 7 and 8 | December 27, 2026 | Live. The Owner asked for this the same day. Guides 7 and 8 are new |
+
+**Lessons 4 and 6 are live but show older screens.** On December 26, after they were recorded, Cleaners (#448) and Approvals (#440) were
+redesigned. Lesson 4 says "Ready for assignments: zero" and opens a cleaner's Readiness; Cleaners now opens on "1 can work." with a new
+panel for each person. Lesson 6 shows "Hold to approve" in a list; Approvals is now a desk of cards that starts with **Decide**. What both
+teach still holds, but the steps don't match. They need recording again.
 
 ## Where they are
 
@@ -21,8 +27,10 @@ For Selestial staff. The customer-facing index and transcripts are in `lessons/`
   and `public/tutorials/setup-cleaners/v1/`. Owners see them on Clients, Move to Selestial, Cleaners, Home, Help and the public guides.
 - **Lessons 5 and 6:** in `convex/lib/tutorials/setup.ts`, published, as guides 5 and 6. Files: `public/tutorials/setup-communication/v1/`
   and `public/tutorials/setup-agents/v1/`. Owners see them on Email & texting, Connected apps, texting setup, Agent permissions, Home and Help.
-- Lessons 7 to 10 will wait for review in `convex/lib/tutorials/lessons.ts`, which shows them at `/staff/tutorials` only.
-- If staff ever set the *state* of a guide by hand, that choice wins over the release: check `/staff/tutorials` shows 3 to 6 as Published.
+- **Lessons 7 and 8:** in `convex/lib/tutorials/setup.ts`, published, as guides 7 and 8. Files: `public/tutorials/setup-booking-form/v1/` and
+  `public/tutorials/setup-first-booking/v1/`. Owners see them on Booking Forms, Internal Booking, Home and Help.
+- Lessons 9 and 10 will wait for review in `convex/lib/tutorials/lessons.ts`, which shows them at `/staff/tutorials` only.
+- If staff ever set the *state* of a guide by hand, that choice wins over the release: check `/staff/tutorials` shows 3 to 8 as Published.
 - If staff ever set a media version by hand for either guide, `/staff/tutorials` shows "(set here)". Choose
   **Use the release's media** there, or owners keep seeing that older address.
 
@@ -62,6 +70,14 @@ For Selestial staff. The customer-facing index and transcripts are in `lessons/`
   approval without a live AI run, so the lesson follows a reminder Recruiter had prepared by itself for Maya. It is approved on
   camera. The app refuses to send it, because texting isn't set up, and the lesson teaches that result. Nothing was sent.
 
+- **Lessons 7 and 8** were recorded on main as of December 26 (e1fdf9ea), after the redesigns above. Both use the booking form setup drafted in lesson 1.
+- **Lesson 7, done off camera:** after the form was published on the recording copy, one request was sent through its public page as Dana
+  Whitfield, a made-up customer. The narration says so. Services' two unpublished drafts were removed from the form, not deleted.
+- **Lesson 7, settings of the recording copy:** booking links use `https://link.selestial.io`, as they do live, and the page's server was allowed to
+  reach the local backend, which it refuses without https. The test opens in the same tab instead of a new one. Nothing was published outside the copy.
+- **Lesson 8:** "I asked, and it's three bedrooms" and "Dana calls back, and says yes" are part of the story. No call or message was made. The quote, the
+  booking, the visit and the closed request are real records on the recording copy.
+
 ## Checked in the app
 
 | Claim | How it was checked |
@@ -90,9 +106,24 @@ For Selestial staff. The customer-facing index and transcripts are in `lessons/`
 | Asking more applies at once; asking less shows a preview to confirm | Both tried. The preview is described, not shown |
 | Care acknowledges a client's request without asking, unless changed | Care's permissions on a company that changed nothing |
 | Pausing keeps the settings; Resume brings the agent back | Agent permissions, before and after |
+| "Publish (3 to fix)": a booking address and two unpublished services | The form's own Publish checklist, before and after |
+| With no ZIP codes set, every ZIP code is accepted | The checklist's own note |
+| A test booking makes no client and no task | Home and Clients after the test, and `sendRequest` in the code |
+| The form's estimate is $243.75: $195 plus a $48.75 first-clean reset | The checkout page, and later the Live quote with First-clean price |
+| The last page didn't say whether the clean was booked | "Ask for a clean every two weeks.", shown after sending |
+| Customers keep seeing the published version until the Owner publishes again | The publish dialog, and "Customers see v1" in the form |
+| A real request makes a client and a task on Home, and no visit | Clients, Home and the calendar |
+| Dana was already in Clients, once, with nothing booked | Clients, searched by name |
+| Regular price $195; First-clean price $243.75 | The Live quote, before and after |
+| One cleaner is free on Thu, Jan 7 at 9:00 AM | The booking's Schedule step (Maya works Thursdays, and in 78704) |
+| Save quote books nothing, holds no time and sends nothing | The card's own words, and `saveQuoteFromDraft` in the code |
+| After confirming, "No crew is free at that time" counts the booking just made | The same page before and after, with one cleaner and no other visit that day |
+| Dana's clean is on the calendar once: Thu, Jan 7, 9:00 AM, $243.75, nobody assigned | The calendar week and the visit's own details |
+| Booking the clean doesn't close the request | Home, after confirming |
 | Publishing the service doesn't open online booking | The publish dialog; afterwards the service card says "On a booking form that isn't published" |
 
-For lessons 7 to 10: the Standard clean is now $195 for the example home. "First visit" adds 25% ($243.75), and every two
+For lessons 9 and 10: Dana Whitfield (2207 Alder Creek Ln, 78704, 3 bedrooms, 2 bathrooms) is booked once for Thu, Jan 7, 9:00 AM to 1:40 PM, at $243.75,
+with no cleaner. Maya is free then. Dana chose "One time"; every two weeks would be $175.50. The Standard clean is now $195 for the example home. "First visit" adds 25% ($243.75), and every two
 weeks takes 10% off. Priya Raman (1408 Elm Hollow Dr, 3 bedrooms, 2 bathrooms, $195, Tue Jan 5 at 9:00 AM) and Maya Torres
 (Mon, Tue, Thu, 8 to 5; 78701 and 78704; 45%) are on record. Any quote, booking or plan shown later has to agree with these.
 After lesson 6: Priya has asked by email what every two weeks would cost, and hasn't been answered. Marcus asked what to do before
@@ -111,6 +142,25 @@ Services, import and Cleaners screens have not changed since the recording.
    rule was 60 to 120 seconds. Owners can skip around in the player.
 
 ## Product points noticed while recording
+
+From lessons 7 and 8:
+
+- **After a customer sends a request, the page invites them to ask for one.** Setup writes its opening line ("Ask for a clean every two weeks.") into the
+  "Request received" title and text, which only show after sending (`convex/configure.ts`, `requestTitle`). Every company set up with that
+  answer has it. Lesson 7 teaches owners to change it.
+- **A form that asks for an estimate still promises a price.** It says "Prices below are for this property" and "Review and reserve", and its last step is
+  called "Confirmed". Its What happens next says "The team arrives inside the window you picked".
+- **Pets and getting in are asked twice:** once by the service, once by the form's own starting questions.
+- **A booking request never reaches the Pipeline,** which says a deal lands there from "your booking form". It's only a task on Home, and the task says
+  "Sales is working on this" while its next action is for a person.
+- **What the customer typed isn't carried over.** The home's size and how the crew gets in must be entered again in Internal Booking.
+- **A new customer defaults to Regular price** in Internal Booking, $48.75 less than the form told them.
+- **A confirmed booking looks blocked.** The page counts its own visit and says "No crew is free at that time: pick another time". An owner could book twice.
+- **Nothing closes the loop.** After booking, the quote still says "Held until" with **Continue to booking**, the request stays open on Home, and the form still
+  shows "Request sent" and 0 booked.
+- A screen reader hears "Remove undefined" on a form's unpublished service.
+
+From lessons 1 to 6:
 
 - **"Ready" for business email doesn't mean agents can email.** Email & texting says Business email is Ready and shows the addresses, but
   every agent email is refused with "Email needs the address messages are sent from" until the Owner fills in "Emails are sent from", far

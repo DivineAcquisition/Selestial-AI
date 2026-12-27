@@ -9,13 +9,14 @@ import { useMutation, useQuery } from "convex/react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
-import { HowItWorks, PlaybookHistory, PlaybookSections, SectionIntro, StepFact, WorkflowSteps, type WorkflowStep } from "@/components/app/agentic";
+import { HowItWorks, PlaybookHistory, PlaybookSections, SectionIntro, StepFact, type PlaybookFlow, type PlaybookSection, type WorkflowStep } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { RoleList } from "@/components/app/recruiter-setup/role-list";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { HiringInboxPanel, RecruitingRules } from "@/components/app/settings/recruiting";
 import { useUnsavedWarning } from "@/components/app/settings/save-bar";
-import { PageHeader, Panel } from "@/components/app/shell";
+import { BriefcaseBusiness, ClipboardList, HistoryIcon, Mail, MessageCircleQuestion, Workflow as WorkflowIcon } from "@/components/icons";
+import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,91 +34,92 @@ export function HiringSetupScreen() {
   // Google sends the Owner back with ?mailbox=<outcome>; open the inbox section so they see the result.
   const params = useSearchParams();
   const initial = params.get("mailbox") ? "inbox" : undefined;
+  const sent = useWhatRecruiterSends();
+  const sections: PlaybookSection[] = [
+    { id: "communication", label: "What Recruiter sends", flows: sent.flows, content: sent.flows.length ? undefined : <Skeleton className="h-64 rounded-[1.75rem]" /> },
+    {
+      id: "roles",
+      label: "Roles",
+      icon: BriefcaseBusiness,
+      detail: "The roles you hire for, and what you need next",
+      content: (
+        <div className="grid gap-3">
+          <SectionIntro>The roles Recruiter hires for. Each has its own application form and approved details.</SectionIntro>
+          <RoleList />
+          <HiringNeedsScreen embedded />
+        </div>
+      ),
+    },
+    {
+      id: "faq",
+      label: "Hiring answers",
+      icon: MessageCircleQuestion,
+      detail: "What a reply to an applicant may say",
+      content: (
+        <div className="grid gap-3">
+          <SectionIntro>With a role&apos;s approved details, these are all a reply to an applicant may say.</SectionIntro>
+          <HiringFaq />
+        </div>
+      ),
+    },
+    {
+      id: "rules",
+      label: "Application & messages",
+      icon: ClipboardList,
+      detail: "Reminder times, limits and sending hours",
+      group: "detailed",
+      content: (
+        <div className="grid gap-4">
+          <SectionIntro>The application, reminder times and limits, channels and sending hours.</SectionIntro>
+          <RecruitingRules inbox={false} />
+          <Services />
+        </div>
+      ),
+    },
+    {
+      id: "inbox",
+      label: "Hiring inbox",
+      icon: Mail,
+      detail: "Where it reads hiring mail, and nowhere else",
+      group: "detailed",
+      content: (
+        <div className="grid gap-4">
+          <SectionIntro>Where Recruiter reads hiring mail, job-board forwarding, and its recent reads. Recruiter never opens mail outside the boundary you choose.</SectionIntro>
+          <Discovery />
+          <HiringInboxPanel />
+          <JobBoardForwarding />
+          <RecentReads />
+        </div>
+      ),
+    },
+    { id: "workflows", label: "Workflows", icon: WorkflowIcon, detail: "Your own rules for reminding applicants", group: "detailed", content: <ApplicationReminders /> },
+    {
+      id: "history",
+      label: "Change history",
+      icon: HistoryIcon,
+      detail: "Who changed what, and when",
+      group: "detailed",
+      content: (
+        <div className="grid gap-4">
+          <SectionIntro>Who saved Recruiter&apos;s rules, and when.</SectionIntro>
+          <PlaybookHistory agent="recruiter" />
+        </div>
+      ),
+    },
+  ];
   return (
-    <>
-      <PageHeader title="Playbook" lead="How Recruiter handles hiring for you, and what always comes back to you." />
-      <div className="grid gap-5">
+    <PlaybookSections
+      label="Recruiter's Playbook"
+      initial={initial}
+      sections={sections}
+      notice={sent.notice}
+      how={
         <HowItWorks
           does={["Reads hiring mail only inside the boundary you set for each inbox", "Files applications and sends application links, when you allow it", "Reminds applicants and answers routine questions from your approved answers"]}
-          comesToYou={["Who to interview, offer or decline: always your decision", "Pay, and anything your approved answers don't cover", "Anything unclear: a missing address, a possible duplicate, a flagged message"]}
+          comesToYou={["Who to interview, offer or decline: Recruiter never sends a hiring decision by itself", "Pay, and anything your approved answers don't cover", "Anything unclear: a missing address, a possible duplicate, a flagged message"]}
         />
-        <PlaybookSections
-          label="Recruiter's Playbook"
-          initial={initial}
-          sections={[
-            {
-              id: "roles",
-              label: "Roles",
-              content: (
-                <div className="grid gap-3">
-                  <SectionIntro title="Open roles">The roles Recruiter hires for. Each has its own application form and approved details.</SectionIntro>
-                  <RoleList />
-                  <HiringNeedsScreen embedded />
-                </div>
-              ),
-            },
-            {
-              id: "communication",
-              label: "What Recruiter sends",
-              content: <Automation />,
-            },
-            {
-              id: "faq",
-              label: "Hiring answers",
-              content: (
-                <div className="grid gap-3">
-                  <SectionIntro title="Hiring answers">With a role&apos;s approved details, these are all a reply to an applicant may say.</SectionIntro>
-                  <HiringFaq />
-                </div>
-              ),
-            },
-            {
-              id: "rules",
-              label: "Application & messages",
-              group: "detailed",
-              content: (
-                <div className="grid gap-4">
-                  <SectionIntro title="Application & messages">The application, reminder times and limits, channels and sending hours.</SectionIntro>
-                  <RecruitingRules inbox={false} />
-                  <Services />
-                </div>
-              ),
-            },
-            {
-              id: "inbox",
-              label: "Hiring inbox",
-              group: "detailed",
-              content: (
-                <div className="grid gap-4">
-                  <SectionIntro title="Hiring inbox">Where Recruiter reads hiring mail, job-board forwarding, and its recent reads. Recruiter never opens mail outside the boundary you choose.</SectionIntro>
-                  <Discovery />
-                  <HiringInboxPanel />
-                  <JobBoardForwarding />
-                  <RecentReads />
-                </div>
-              ),
-            },
-            {
-              id: "workflows",
-              label: "Workflows",
-              group: "detailed",
-              content: <ApplicationReminders />,
-            },
-            {
-              id: "history",
-              label: "Change history",
-              group: "detailed",
-              content: (
-                <div className="grid gap-4">
-                  <SectionIntro title="Change history">Who saved Recruiter&apos;s rules, and when.</SectionIntro>
-                  <PlaybookHistory agent="recruiter" />
-                </div>
-              ),
-            },
-          ]}
-        />
-      </div>
-    </>
+      }
+    />
   );
 }
 
@@ -290,23 +292,24 @@ function RecentReads() {
  * (a permission level underneath, so Agent Controls shows the same thing). The decisions between them are
  * fixed: they are always a person's.
  */
-function Automation() {
+function useWhatRecruiterSends(): { flows: PlaybookFlow[]; notice: React.ReactNode } {
   const { companyId, role } = useCompany();
   const list = useQuery(api.recruiterAutomation.list, { companyId });
   const set = useMutation(api.recruiterAutomation.set);
   const { busy, error, run } = useRun();
-  if (!list) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!list) return { flows: [], notice: null };
   const items = new Map(list.items.map((item) => [item.key as string, item]));
   const owner = role === "owner";
 
-  const message = (key: string, title: string): WorkflowStep | null => {
+  const message = (key: string, title: string, when: string): WorkflowStep | null => {
     const item = items.get(key);
     if (!item) return null;
     const labelId = `auto-${item.key}`;
     return {
       id: item.key,
-      kind: "agent",
+      kind: "message",
       title,
+      when,
       summary: item.on ? "Sends by itself" : "Recruiter prepares it; you send it with one click",
       flag: item.on ? { label: "On", tone: "changed" } : { label: "Ask me first", tone: "info" },
       details: (
@@ -330,46 +333,57 @@ function Automation() {
     };
   };
 
-  const steps = [
+  const line = (steps: (WorkflowStep | null)[]) => steps.filter((step): step is WorkflowStep => step !== null);
+  const note = list.paused ? "Recruiter is paused, so nothing goes by itself whatever these say." : undefined;
+  const flows: PlaybookFlow[] = [
     {
-      id: "arrives",
-      kind: "trigger",
-      title: "An application or a question about work arrives",
-      summary: "In the hiring inbox, or through your application form",
-      fixed: "Recruiter reads only hiring mail inside the boundary you set under Hiring inbox, and writes to applicants only about recruiting.",
+      id: "applying",
+      label: "Someone applies",
+      title: "When someone wants to work for you",
+      note,
+      steps: line([
+        {
+          id: "arrives",
+          kind: "trigger",
+          title: "They write or apply",
+          when: "First",
+          summary: "An application or a question about work arrives in the hiring inbox, or through your application form.",
+          fixed: "Recruiter reads only hiring mail inside the boundary you set under Hiring inbox, and writes to applicants only about recruiting.",
+        },
+        message("inquiry_replies", "Reply to their question", "If they asked"),
+        message("application_links", "Send the application link", "Then"),
+        message("reminders", "Remind them to finish", "If they stop"),
+        {
+          id: "review",
+          kind: "person",
+          title: "You decide who moves forward",
+          when: "Always",
+          summary: "Screening and interviews are your decision.",
+          fixed: "Recruiter prepares the application, flags anything unclear and suggests next steps. Who is interviewed is always a person's decision; nothing about it is sent by itself.",
+        },
+      ]),
     },
-    message("application_links", "Send the application link"),
-    message("inquiry_replies", "Reply to people asking about work"),
-    message("reminders", "Remind applicants who haven't finished"),
     {
-      id: "review",
-      kind: "person",
-      title: "You decide who moves forward",
-      summary: "Screening and interviews are your decision",
-      fixed: "Recruiter prepares the application, flags anything unclear and suggests next steps. Who is interviewed is always a person's decision; nothing about it is sent by itself.",
+      id: "interviewing",
+      label: "Interviews",
+      title: "Once you pick someone",
+      note,
+      steps: line([
+        { id: "picked", kind: "trigger", title: "You book the interview", when: "First", summary: "Who is interviewed is always your decision." },
+        message("interview_reminders", "Remind them of it", "Before it"),
+        message("routine_answers", "Answer routine questions", "Any time"),
+        {
+          id: "decision",
+          kind: "person",
+          title: "You make the offer or decline",
+          when: "Always",
+          summary: "Always yours: Recruiter never sends a hiring decision by itself.",
+          fixed: "Offers, pay and declines are approved and sent by a person. Recruiter can prepare the words; it never sends a hiring decision by itself.",
+        },
+      ]),
     },
-    message("interview_reminders", "Remind applicants of booked interviews"),
-    message("routine_answers", "Answer routine questions, at any step"),
-    {
-      id: "decision",
-      kind: "person",
-      title: "You make the offer or decline",
-      summary: "Always yours: Recruiter never sends a hiring decision by itself",
-      fixed: "Offers, pay and declines are approved and sent by a person. Recruiter can prepare the words; it never sends a hiring decision by itself.",
-    },
-  ].filter(Boolean) as WorkflowStep[];
-
-  return (
-    <div className="grid gap-3">
-      <SectionIntro title="What Recruiter sends">Each message is either sent by itself or prepared for you to send. Open a step to see when it runs and what stops it.</SectionIntro>
-      {list.paused ? <p className="rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-strong">Recruiter is paused, so nothing goes by itself whatever these say.</p> : null}
-      <FormError message={error} />
-      <Panel>
-        <WorkflowSteps steps={steps} label="What Recruiter sends, in order" />
-      </Panel>
-      <p className="text-xs text-muted-foreground">Reminder times, limits and sending hours are under Application &amp; messages.</p>
-    </div>
-  );
+  ];
+  return { flows, notice: error ? <FormError message={error} /> : null };
 }
 
 /** The Owner's own answers, which with a role's approved details are all a drafted reply may say. */
