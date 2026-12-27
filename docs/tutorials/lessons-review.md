@@ -9,13 +9,12 @@ For Selestial staff. The customer-facing index and transcripts are in `lessons/`
 | 1, again | December 26, 2026 | Live. Setup was redesigned on December 25; the Owner asked for this one to replace version 2, which was deleted |
 | 3 and 4 | December 25, 2026 | Live. The Owner asked for this the same day. Guides 3 and 4 were drafts until then |
 | 5 and 6 | December 26, 2026 | Live. The Owner asked for this the same day. Guides 5 and 6 were drafts until then |
-| 4 and 6, again | December 27, 2026 | Waiting for review, as version 2. Version 1 is still what owners see |
+| 4 and 6, again | December 27, 2026 | Live. The Owner asked for these to replace version 1 of both, which was deleted |
 | 7 and 8 | December 27, 2026 | Live. The Owner asked for this the same day. Guides 7 and 8 are new |
 
-**Lessons 4 and 6 were recorded again on December 27, and version 2 of each waits for the Owner's go-ahead.** On December 26 Cleaners (#448)
-and Approvals (#440) were redesigned, so the live version 1 of both shows older screens. Version 2 follows the new ones: Cleaners answers "who
-can work", a person's page has Paperwork, Schedule and Pay, and Approvals is a desk of cards. The written steps of guides 4 and 6 already use
-the new labels; the transcript in `setup.ts` stays with version 1 until version 2 goes live.
+**Why lessons 4 and 6 were recorded again.** On December 26 Cleaners (#448) and Approvals (#440) were redesigned, and version 1 showed the older
+screens. Version 2 follows the new ones: Cleaners answers "who can work", a person's page has Paperwork, Schedule and Pay, and Approvals is a
+desk of cards.
 
 ## Where they are
 
@@ -25,13 +24,11 @@ the new labels; the transcript in `setup.ts` stays with version 1 until version 
   server remembers it (`members.welcomeVideoAt`). Until December 26 only the browser did, for each company and video version, so it came back
   on another device, in a private window, for a second company and after every re-recording.
 - **Lessons 3 and 4:** in `convex/lib/tutorials/setup.ts`, published, as guides 3 and 4. Files: `public/tutorials/setup-clients/v1/`
-  and `public/tutorials/setup-cleaners/v1/`. Owners see them on Clients, Move to Selestial, Cleaners, Home, Help and the public guides.
+  and `public/tutorials/setup-cleaners/v2/`. Owners see them on Clients, Move to Selestial, Cleaners, Home, Help and the public guides.
 - **Lessons 5 and 6:** in `convex/lib/tutorials/setup.ts`, published, as guides 5 and 6. Files: `public/tutorials/setup-communication/v1/`
-  and `public/tutorials/setup-agents/v1/`. Owners see them on Email & texting, Connected apps, texting setup, Agent permissions, Home and Help.
+  and `public/tutorials/setup-agents/v2/`. Owners see them on Email & texting, Connected apps, texting setup, Agent permissions, Home and Help.
 - **Lessons 7 and 8:** in `convex/lib/tutorials/setup.ts`, published, as guides 7 and 8. Files: `public/tutorials/setup-booking-form/v1/` and
   `public/tutorials/setup-first-booking/v1/`. Owners see them on Booking Forms, Internal Booking, Home and Help.
-- **Lessons 4 and 6, version 2:** in `convex/lib/tutorials/lessons.ts`, shown at `/staff/tutorials` only. Files: `public/tutorials/setup-cleaners/v2/`
-  and `public/tutorials/setup-agents/v2/`.
 - Lessons 9 and 10 will wait for review in `convex/lib/tutorials/lessons.ts`, which shows them at `/staff/tutorials` only.
 - If staff ever set the *state* of a guide by hand, that choice wins over the release: check `/staff/tutorials` shows 3 to 8 as Published.
 - If staff ever set a media version by hand for either guide, `/staff/tutorials` shows "(set here)". Choose
