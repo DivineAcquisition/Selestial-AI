@@ -422,7 +422,7 @@ function OnTheLine({ children }: { children: ReactNode }) {
 
 const pick = (on: boolean) =>
   cn(
-    "relative grid w-full rounded-3xl border-2 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none",
+    "relative grid w-full rounded-2xl border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none",
     on ? "border-brand-500 bg-state-selected" : "border-border bg-card hover:border-brand-500/50",
   );
 function Picked() {
@@ -437,15 +437,15 @@ function KindScreen({ answers, set }: Edit) {
   return (
     <>
       <StepHeading id="step-heading" eyebrow="Recruiter setup, your next hire" title="Who do you need?" lead="One role to start. You can add more later." />
-      <ul className="mx-auto grid w-full max-w-4xl grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4" role="radiogroup" aria-label="Who do you need?">
+      <ul className="mx-auto grid w-full max-w-3xl grid-cols-2 gap-2 md:grid-cols-4" role="radiogroup" aria-label="Who do you need?">
         {KINDS.map((row) => {
           const on = answers.kind === row.kind;
           return (
             <li key={row.kind} role="presentation">
-              <button type="button" role="radio" aria-checked={on} onClick={() => set({ kind: row.kind, title: row.title })} className={cn(pick(on), "justify-items-center gap-3 px-3 pt-6 pb-4 sm:pt-8 sm:pb-6", on ? "text-brand-600 dark:text-brand-300" : "text-muted-foreground/70")}>
-                {on ? <Picked /> : null}
-                <KindDrawing kind={row.art} className="w-24 max-w-full sm:w-32" />
-                <span className="text-center text-[15px] leading-tight font-semibold text-strong sm:text-lg">{row.label}</span>
+              <button type="button" role="radio" aria-checked={on} onClick={() => set({ kind: row.kind, title: row.title })} className={cn(pick(on), "flex min-h-14 items-center gap-2.5 px-3 py-2 text-left sm:gap-3 sm:px-4", on ? "text-brand-600 dark:text-brand-300" : "text-muted-foreground/70")}>
+                <KindDrawing kind={row.art} className="w-9 shrink-0 sm:w-11" />
+                <span className="min-w-0 flex-1 text-sm leading-tight font-semibold text-strong sm:text-base">{row.label}</span>
+                {on ? <Check className="size-4 shrink-0 text-brand-500" aria-hidden /> : null}
               </button>
             </li>
           );
@@ -524,11 +524,11 @@ function TermsScreen({ answers, set }: Edit) {
           return (
             <li key={row.value} role="presentation">
               {/* An amount means something else on other terms, so it isn't carried over. */}
-              <button type="button" role="radio" aria-checked={on} onClick={() => set({ engagement: row.value, ...(on ? {} : { rate: "" }) })} className={cn(pick(on), "gap-4 overflow-hidden pt-6 pb-5 text-center")}>
+              <button type="button" role="radio" aria-checked={on} onClick={() => set({ engagement: row.value, ...(on ? {} : { rate: "" }) })} className={cn(pick(on), "h-full content-start gap-2 overflow-hidden pt-4 pb-4 text-center")}>
                 {on ? <Picked /> : null}
-                <TermsDrawing kind={row.value} className="w-full overflow-hidden" />
+                <TermsDrawing kind={row.value} className="mx-auto w-40 max-w-full overflow-hidden sm:w-48" />
                 <span className="px-4">
-                  <span className="block text-lg leading-tight font-semibold text-strong">{row.label}</span>
+                  <span className="block text-base leading-tight font-semibold text-strong">{row.label}</span>
                   <span className="mt-1 block text-sm text-muted-foreground">{row.hint}</span>
                 </span>
               </button>

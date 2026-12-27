@@ -20,25 +20,20 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { Building, BuildingScene, BuildingThumb, onWay, Through, WAY, WayPanel, wayPaint, wayPress } from "./look";
+import { Building, BuildingThumb, onWay, Through, WAY, WayPanel, wayPaint, wayPress } from "./look";
 import { HowItWent, WithSales } from "./outcome";
 import { ACCOUNTS_PATH, callHref, CALLS_PATH, plural, PROSPECTOR_PATH, safeLink, type Brief, type StartedCalls } from "./shared";
 
 type Row = StartedCalls["today"][number];
 
-/** Whether it is a fair time to ring there, on the picture. */
-function When({ when }: { when: Row["when"] }) {
-  return <span className={cn("absolute top-3 left-3 rounded-full px-2.5 py-1 text-sm font-semibold", when.now ? "bg-[#147d5e] text-white" : "bg-white text-[#17102b]")}>{when.words}</span>;
-}
-
 function CallCard({ row, first }: { row: Row; first: boolean }) {
   return (
     <li className="min-w-0">
       <Link href={callHref(row.id)} aria-label={`Call ${row.name}`} className={cn("group flex h-full min-w-0 items-center gap-4 rounded-[1.5rem] border bg-card p-3.5 shadow-(--elevation-xs) transition-[border-color,transform] hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none @2xl/main:flex-col @2xl/main:items-stretch @2xl/main:gap-0 @2xl/main:overflow-hidden @2xl/main:p-0", first ? "border-[#147d5e] ring-2 ring-[#147d5e]" : "border-border")}>
-        <BuildingThumb target={row.target} size="lg" className="@2xl/main:hidden" />
-        <BuildingScene target={row.target} className="hidden h-44 shrink-0 @2xl/main:flex">
-          <When when={row.when} />
-        </BuildingScene>
+        <span className="flex items-center justify-between gap-3 @2xl/main:w-full @2xl/main:p-4.5 @2xl/main:pb-0">
+          <BuildingThumb target={row.target} size="lg" />
+          <span className={cn("hidden rounded-full px-2.5 py-1 text-sm font-semibold @2xl/main:inline", row.when.now ? "bg-[#d3f3e6] text-[#0c6049] dark:bg-[#12392f] dark:text-[#6fdcb8]" : "bg-muted text-muted-foreground")}>{row.when.words}</span>
+        </span>
         <span className="min-w-0 flex-1 @2xl/main:flex @2xl/main:flex-col @2xl/main:p-4.5">
           <span className="block truncate text-lg leading-tight font-semibold tracking-[-0.025em] text-strong">{row.name}</span>
           <span className="mt-1 hidden truncate text-sm text-foreground @2xl/main:block">{row.person ? `Ask for ${row.person}` : (row.place ?? "No name yet")}</span>
@@ -158,7 +153,7 @@ export function CallList() {
 export function NobodyYet({ way, done, missing, next }: { way: "call" | "visit"; done: number; missing: string | null; next?: string | null }) {
   return (
     <WayPanel way={way} className="grid min-h-60 content-between gap-5 p-6 sm:p-8">
-      <Building target={way === "call" ? "dental" : "fitness"} className="absolute right-4 bottom-0 -z-10 h-40 opacity-95 max-sm:h-28 sm:right-10 sm:h-52" />
+      <Building target={way === "call" ? "dental" : "fitness"} className="absolute right-4 bottom-0 -z-10 h-24 opacity-90 max-sm:h-20 sm:right-10 sm:h-32" />
       <div className="max-w-sm text-base leading-relaxed">
         <p>{done ? `${plural(done, way === "call" ? "business" : "door", way === "call" ? "businesses" : "doors")} done.${next ? "" : " Tomorrow's list is ready in the morning."}` : way === "call" ? "Prospector lists a business here when it fits and has a phone number." : "Prospector lists a business here when it fits and has a street address."}</p>
         {next ? <p className="mt-2">{next}</p> : null}
@@ -302,8 +297,8 @@ export function CallOne({ id }: { id: string }) {
     <div className="grid min-w-0 gap-6">
       {head}
       <div className="grid min-w-0 gap-4 @3xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] @3xl/main:gap-5">
-        <WayPanel way="call" label={`Call ${brief.name}`} className="flex min-h-88 flex-col p-6 @3xl/main:min-h-[27rem] @3xl/main:p-8">
-          <Building target={brief.target} className="absolute right-3 bottom-0 -z-10 h-44 @3xl/main:right-7 @3xl/main:h-64" />
+        <WayPanel way="call" label={`Call ${brief.name}`} className="flex min-h-72 flex-col p-6 @3xl/main:min-h-[22rem] @3xl/main:p-8">
+          <Building target={brief.target} className="absolute right-3 bottom-0 -z-10 h-24 opacity-90 @3xl/main:right-7 @3xl/main:h-36" />
           <p className="text-base font-medium text-white/90">Ask for</p>
           <h1 className="mt-1 font-heading text-[2.4rem] leading-[1.02] font-semibold tracking-[-0.045em] text-balance @3xl/main:text-[3.2rem]">{brief.askFor.name}</h1>
           <p className="mt-2 text-base text-white/95">{[brief.askFor.title, brief.name].filter(Boolean).join(", ")}</p>

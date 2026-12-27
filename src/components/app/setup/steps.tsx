@@ -375,7 +375,7 @@ function KindsScreen({ form, onFact, fromSite }: { form: Form; onFact: (key: Fac
       <StepHeading id="step-heading" eyebrow="Step 2 · Your company" title="What do you clean?" lead="Choose everything you do." />
       {fromPage && !chosen.length && !(Array.isArray(fromSite) && fromSite.length) ? <Suggested words={shortly("services.categories", [fromPage])} where="the page you came from" onUse={() => choose([fromPage])} /> : null}
       {Array.isArray(fromSite) && fromSite.length && !chosen.length ? <FromSite words={shortly("services.categories", fromSite)} onUse={() => onFact("services.categories", fromSite)} /> : null}
-      <ul className="mx-auto grid w-full max-w-4xl grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3" aria-label="What do you clean?">
+      <ul className="mx-auto grid w-full max-w-3xl grid-cols-2 gap-2 md:grid-cols-3" aria-label="What do you clean?">
         {CATEGORY_CHOICES.map((choice) => {
           const on = chosen.includes(choice.value);
           return (
@@ -386,17 +386,13 @@ function KindsScreen({ form, onFact, fromSite }: { form: Form; onFact: (key: Fac
                 aria-checked={on}
                 onClick={() => choose(on ? chosen.filter((value) => value !== choice.value) : [...chosen, choice.value])}
                 className={cn(
-                  "relative grid w-full justify-items-center gap-3 rounded-3xl border-2 px-3 pt-6 pb-4 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none sm:pt-8 sm:pb-6",
+                  "flex min-h-14 w-full items-center gap-2.5 rounded-2xl border px-3 py-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none sm:gap-3 sm:px-4",
                   on ? "border-brand-500 bg-state-selected text-brand-600 dark:text-brand-300" : "border-border bg-card text-muted-foreground/70 hover:border-brand-500/50",
                 )}
               >
-                {on ? (
-                  <span className="absolute top-2.5 right-2.5 grid size-6 place-items-center rounded-full bg-brand-500 text-white" aria-hidden>
-                    <Check className="size-3.5" />
-                  </span>
-                ) : null}
-                <KindDrawing kind={choice.value} className="w-24 max-w-full sm:w-36" />
-                <span className="text-center text-[15px] leading-tight font-semibold text-strong sm:text-lg">{choice.label}</span>
+                <KindDrawing kind={choice.value} className="w-9 shrink-0 sm:w-11" />
+                <span className="min-w-0 flex-1 text-sm leading-tight font-semibold text-strong sm:text-base">{choice.label}</span>
+                {on ? <Check className="size-4 shrink-0 text-brand-500" aria-hidden /> : null}
               </button>
             </li>
           );

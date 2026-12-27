@@ -27,8 +27,8 @@ export type EmailWay = { count: number; words: string; press: { label: string; h
 function WayCard({ way, count, words, target, press }: { way: Way; count: number; words: string; target: string; press: EmailWay["press"] }) {
   const { label, icon: Icon } = WAY[way];
   return (
-    <WayPanel way={way} label={label} className="flex min-h-60 min-w-0 flex-col p-5 @3xl/main:min-h-[25rem] @3xl/main:p-6 @5xl/main:p-7">
-      <Building target={target} className={cn("absolute -right-2 bottom-0 -z-10 h-40 @3xl/main:right-4 @3xl/main:bottom-24 @3xl/main:h-40 @5xl/main:h-52", way === "email" && "h-44 @5xl/main:h-60", way === "visit" && "h-32 @3xl/main:h-28 @5xl/main:h-40")} />
+    <WayPanel way={way} label={label} className="flex min-h-52 min-w-0 flex-col p-5 @3xl/main:min-h-[20rem] @3xl/main:p-6 @5xl/main:p-7">
+      <Building target={target} className="absolute right-3 bottom-0 -z-10 h-24 opacity-90 @3xl/main:right-5 @3xl/main:bottom-[5.75rem] @3xl/main:h-24 @5xl/main:h-28" />
       <h3 className="flex items-center gap-2.5 text-lg font-semibold">
         <Icon className="size-6" aria-hidden /> {label}
       </h3>
