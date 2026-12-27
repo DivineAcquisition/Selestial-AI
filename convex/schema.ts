@@ -50,6 +50,7 @@ import { commercialTables } from "./lib/commercial/schema";
 import { setupTables } from "./lib/setup/schema";
 import { activationTables } from "./lib/activation/schema";
 import { acquisitionTables } from "./lib/acquisition/schema";
+import { ghlTrackingTables } from "./lib/ghlTracking/schema";
 import { prospectTables } from "./lib/prospects/schema";
 import { sequenceTables } from "./lib/demo/sequence/schema";
 import { growthTables } from "./lib/growth/schema";
@@ -418,6 +419,7 @@ export default defineSchema({
   ...platformTables,
   // ── Selestial's own acquisition records and Meta delivery (convex/lib/acquisition/schema.ts) ─────────
   ...acquisitionTables,
+  ...ghlTrackingTables,
   // ── Selestial's own prospects: the user-acquisition pipeline (convex/lib/prospects/schema.ts) ─────────
   ...testingTables,
   ...prospectTables,

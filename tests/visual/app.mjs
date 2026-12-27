@@ -171,6 +171,28 @@ const SCREENS = [
   ["performance-agents", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=agents"],
   // The reference company has no agent work in November, so the busy page is drawn from invented counts.
   ["performance-agents-busy", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=agents&variant=busy"],
+  // Marketing, from its home to its results (tests/visual/marketing-fixture.ts; docs/marketing/03-pages.md).
+  ["marketing-home", "/app/agents/marketing", "marketing-home"],
+  ["marketing-empty", "/app/agents/marketing", "marketing-empty"],
+  ["marketing-operations", "/app/agents/marketing", "marketing-operations", "view=operations"],
+  ["marketing-campaigns", "/app/agents/marketing/campaigns", "marketing-campaigns"],
+  ["marketing-offers", "/app/agents/marketing/campaigns", "marketing-campaigns", "view=offers"],
+  ["marketing-new", "/app/agents/marketing/campaigns", "marketing-campaigns", "view=new"],
+  ["marketing-sentence", "/app/agents/marketing/campaigns/camp00move", "marketing-review", "stage=start"],
+  ["marketing-draft", "/app/agents/marketing/campaigns/camp0office", "marketing-draft"],
+  ["marketing-picture", "/app/agents/marketing/campaigns/camp00move", "marketing-review", "stage=creative"],
+  ["marketing-where", "/app/agents/marketing/campaigns/camp0office", "marketing-draft", "stage=channel"],
+  ["marketing-review", "/app/agents/marketing/campaigns/camp00move", "marketing-review"],
+  ["marketing-launch", "/app/agents/marketing/campaigns/camp0weekly", "marketing-launch"],
+  ["marketing-running", "/app/agents/marketing/campaigns/camp00deep", "marketing-running"],
+  ["marketing-google", "/app/agents/marketing/campaigns/camp00deep", "marketing-limit", "stage=launch"],
+  ["marketing-limit", "/app/agents/marketing/campaigns/camp00deep", "marketing-limit", "stage=limit"],
+  ["marketing-results", "/app/agents/marketing/results", "marketing-results"],
+  ["marketing-sources", "/app/agents/marketing/results", "marketing-sources", "view=sources"],
+  ["marketing-studio", "/app/agents/marketing/content-creative", "marketing-studio"],
+  ["marketing-compose", "/app/agents/marketing/content-creative", "marketing-studio", "view=compose"],
+  ["marketing-posts", "/app/agents/marketing/content-creative", "marketing-studio", "view=plan"],
+  ["marketing-month", "/app/agents/marketing/content-creative", "marketing-studio", "view=plan&act=posts-month"],
   // Prospector campaigns (tests/fixtures/prospectorScreens.json, the test backend's answers at each stage).
   ["prospector-first", "/app/agents/prospector", "prospector-first"],
   ["prospector-example", "/app/agents/prospector/example", "prospector-example"],
@@ -182,6 +204,18 @@ const SCREENS = [
   ["prospector-running", "/app/agents/prospector/campaigns/c", "prospector-running"],
   ["prospector-results", "/app/agents/prospector", "prospector-results"],
   ["prospector-overview", "/app/agents/prospector", "prospector-overview"],
+  ["prospector-today", "/app/agents/prospector", "prospector-today"],
+  ["prospector-new", "/app/agents/prospector/campaigns/c", "prospector-new"],
+  ["prospector-compose", "/app/agents/prospector/campaigns/c", "prospector-compose"],
+  ["prospector-replies", "/app/agents/prospector/campaigns/c", "prospector-replies"],
+  ["prospector-calls", "/app/agents/prospector/calls", "prospector-calls"],
+  ["prospector-nobody", "/app/agents/prospector/calls", "prospector-nobody"],
+  ["prospector-call", "/app/agents/prospector/calls/c", "prospector-call"],
+  ["prospector-call-quiet", "/app/agents/prospector/calls/c", "prospector-call-quiet"],
+  ["prospector-visits", "/app/agents/prospector/visits", "prospector-visits"],
+  ["prospector-visits-later", "/app/agents/prospector/visits", "prospector-visits-later"],
+  ["prospector-door", "/app/agents/prospector/visits/c", "prospector-door"],
+  ["prospector-playbook", "/app/agents/prospector/strategy", "prospector-playbook"],
   ["prospector-visit", "/c/visit/visual", "prospector-visit"],
   ["prospector-manage", "/c/visit/manage/visual", "prospector-manage"],
   // Commercial cleaning (tests/fixtures/commercialScreens.json, the test backend's answers at each step).
@@ -350,6 +384,11 @@ const ACTS = {
     await page.getByLabel("Message Selestial").fill("Cover Thursday and find me two more cleaners");
     await page.waitForTimeout(150);
     await page.clock.runFor(1200);
+  },
+  "posts-month": async (page) => {
+    await page.getByRole("tab", { name: "Month", exact: true }).click();
+    await page.getByRole("button", { name: /^Thu, Dec 17/ }).click();
+    await page.waitForTimeout(150);
   },
   "palette-typed": async (page) => {
     await ACTS.palette(page);

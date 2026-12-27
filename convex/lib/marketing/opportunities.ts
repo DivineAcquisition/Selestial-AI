@@ -25,13 +25,14 @@ export type Opportunity = {
   tone: "opportunity" | "caution";
 };
 
-export type CapacityRead = { days: number; fits: number; tight: number; full: number };
+/** `ahead` is each day that was asked about, in order, for a screen that draws them. */
+export type CapacityRead = { days: number; fits: number; tight: number; full: number; ahead?: { at: number; room: "fits" | "tight" | "full" }[] };
 
 /** Ten days ahead at 10:00 on the company's clock, for a three-hour visit by one cleaner. */
 export async function capacityAhead(ctx: QueryCtx, company: Doc<"companies">, now: number): Promise<CapacityRead> {
   const tomorrow10 = startOfLocalDay(now, company.timezone) + 10 * 60 * 60 * 1000;
   const days = await nearbyDays(ctx, company, tomorrow10, 180, 1, 10);
-  return { days: days.length, fits: days.filter((d) => d.state === "fits").length, tight: days.filter((d) => d.state === "tight").length, full: days.filter((d) => d.state === "full" || d.state === "closed").length };
+  return { days: days.length, fits: days.filter((d) => d.state === "fits").length, tight: days.filter((d) => d.state === "tight").length, full: days.filter((d) => d.state === "full" || d.state === "closed").length, ahead: days.map((d) => ({ at: d.startsAt, room: d.state === "fits" || d.state === "tight" ? d.state : ("full" as const) })) };
 }
 
 export type JobFacts = { completed: number; recurring: number; revenueCents: number; byService: Map<string, { count: number; revenueCents: number }>; byZip: Map<string, number> };

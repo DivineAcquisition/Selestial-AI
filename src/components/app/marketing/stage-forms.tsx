@@ -3,14 +3,16 @@
 /**
  * One editor per campaign stage. Each holds what is on screen until it is saved; a save goes to the version
  * being worked on, and a version waiting for approval or approved is never changed: the save starts a new draft
- * (the server decides, and says so). Limits are the platforms' own and are counted as you type.
+ * (the server decides, and says so). Limits are the platforms' own and are counted as you type. What is typed also shows
+ * in the ad beside the form at once (`LiveAd`), before it is saved.
  */
 import { useMutation, usePaginatedQuery } from "convex/react";
-import { useMemo, useState } from "react";
+import Link from "next/link";
+import { createContext, useContext, useMemo, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
-import { AlertTriangle, CheckCircle2, Save } from "@/components/icons";
+import { AlertTriangle, ArrowRight, Check, CheckCircle2, Save, Upload } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox, ChoiceChips, Select } from "@/components/ui/selection";
 import { centsFrom } from "@/lib/app/format";
@@ -20,9 +22,14 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { BUDGET_LIMITS, GOOGLE_LIMITS, META_LIMITS } from "../../../../convex/lib/marketing/stages";
 import { CHANNEL_WORDS, CHANNELS, GOAL_WORDS, GOALS, META_CTA_WORDS, META_CTAS, OFFER_KINDS, OFFER_WORDS, SERVICE_KIND_WORDS, SERVICE_KINDS, type Stage, type Stages } from "../../../../convex/lib/marketing/spec";
-import { dollars, type CampaignDetail } from "./shared";
+import type { Ad } from "./look";
+import { dollars, MARKETING_PATH, type CampaignDetail } from "./shared";
 
 type Current = NonNullable<CampaignDetail["current"]>;
+
+/** What the forms tell the page around them: what is typed now, for the ad beside the form, and where to go next. */
+export type LiveChange = { [S in Stage]?: Stages[S] } & { picture?: Ad["picture"] };
+export const LiveAd = createContext<{ typed: (change: LiveChange) => void; next: { label: string; go: () => void } | null } | null>(null);
 
 // ── Small fields ───────────────────────────────────────────────────────────────────────────────────
 
@@ -117,32 +124,37 @@ function useStageSave<S extends Stage>(campaignId: Id<"marketingCampaigns">, cur
   const { busy, error, run } = useRun();
   const [value, setValue] = useState<Stages[S]>(() => structuredClone(current.stages[stage]));
   const [saved, setSaved] = useState<string | null>(null);
+  const live = useContext(LiveAd);
   const dirty = JSON.stringify(value) !== JSON.stringify(current.stages[stage]);
   const submit = () =>
     run(async () => {
       const result = await save({ companyId, campaignId, versionId: current.id, revision: current.revision, edit: { stage, value } as never });
       setSaved(result.newVersion ? `Saved as version ${result.number}. The version before it is kept as it was.` : "Saved.");
+      return true;
     });
   const set = (patch: Partial<Stages[S]>) => {
     setSaved(null);
-    setValue((before) => ({ ...before, ...patch }));
+    const next = { ...value, ...patch };
+    setValue(next);
+    live?.typed({ [stage]: next } as LiveChange);
   };
   return { value, set, dirty, busy, error, saved, submit };
 }
 
-function StageShell({ children, dirty, busy, error, saved, onSave, canEdit, locked, problems }: { children: React.ReactNode; dirty: boolean; busy: boolean; error: string | null; saved: string | null; onSave: () => void; canEdit: boolean; locked: string | null; problems: { level: "block" | "warn"; words: string }[] }) {
+function StageShell({ children, dirty, busy, error, saved, onSave, canEdit, locked, problems }: { children: React.ReactNode; dirty: boolean; busy: boolean; error: string | null; saved: string | null; onSave: () => Promise<unknown>; canEdit: boolean; locked: string | null; problems: { level: "block" | "warn"; words: string }[] }) {
+  const next = useContext(LiveAd)?.next ?? null;
   return (
     <form
-      className="grid gap-4"
+      className="grid gap-5"
       onSubmit={(event) => {
         event.preventDefault();
-        if (dirty) onSave();
+        if (dirty) void onSave();
       }}
     >
       {problems.length ? (
         <ul className="grid gap-1.5" aria-label="What this stage still needs">
           {problems.map((p) => (
-            <li key={p.words} className={cn("flex items-start gap-2 rounded-lg border px-3 py-2 text-sm", p.level === "block" ? "border-warning/40 bg-warning/5 text-strong" : "border-border bg-muted/40 text-muted-foreground")}>
+            <li key={p.words} className={cn("flex items-start gap-2 rounded-2xl px-3.5 py-2.5 text-sm", p.level === "block" ? "bg-warning/10 text-strong" : "bg-muted/60 text-muted-foreground")}>
               <AlertTriangle className={cn("mt-0.5 size-4 shrink-0", p.level === "block" ? "text-warning-foreground" : "text-muted-foreground")} aria-hidden />
               <span>
                 <span className="font-medium">{p.level === "block" ? "Needed before approval: " : "Worth checking: "}</span>
@@ -161,11 +173,27 @@ function StageShell({ children, dirty, busy, error, saved, onSave, canEdit, lock
       </fieldset>
       <FormError message={error} />
       {canEdit ? (
-        <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-3 border-t border-border bg-card/95 px-4 py-3 backdrop-blur sm:-mx-5 sm:px-5">
-          <Button type="submit" disabled={!dirty} loading={busy}>
-            <Save className="size-4" aria-hidden /> Save this stage
+        <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-2.5 border-t border-line-subtle bg-card/95 px-4 py-3.5 backdrop-blur sm:-mx-6 sm:px-6">
+          {next ? (
+            <Button
+              type="button"
+              size="lg"
+              variant="primary"
+              loading={busy}
+              className="max-sm:flex-1"
+              onClick={async () => {
+                // Nothing typed is lost by moving on: it is saved first, and a save that fails stays here and says why.
+                if (!dirty || (await onSave()) === true) next.go();
+              }}
+            >
+              {dirty ? "Save, then " : "Next: "}
+              {next.label} <ArrowRight className="size-4" aria-hidden />
+            </Button>
+          ) : null}
+          <Button type="submit" size="lg" variant={next ? "outline" : "primary"} disabled={!dirty} loading={busy}>
+            <Save className="size-4" aria-hidden /> Save
           </Button>
-          <span className="text-xs text-muted-foreground" aria-live="polite">
+          <span className="text-sm text-muted-foreground max-sm:basis-full" aria-live="polite">
             {saved ?? (dirty ? (locked ? `${locked} Saving starts a new draft version.` : "Not saved yet.") : locked ? locked : "All saved.")}
           </span>
         </div>
@@ -184,7 +212,7 @@ export function GoalStage(props: StageProps) {
   const s = useStageSave(props.campaignId, props.current, "goal");
   const v = s.value;
   return (
-    <StageShell {...props} dirty={s.dirty} busy={s.busy} error={s.error} saved={s.saved} onSave={() => void s.submit()}>
+    <StageShell {...props} dirty={s.dirty} busy={s.busy} error={s.error} saved={s.saved} onSave={s.submit}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Goal" hint="Yours to choose. Marketing never picks one for you.">
           <Select value={v.goal ?? null} onValueChange={(goal) => s.set({ goal: goal ?? undefined })} options={GOALS.map((g) => ({ value: g, label: GOAL_WORDS[g] }))} placeholder="Choose a goal" />
@@ -218,7 +246,7 @@ export function AudienceStage(props: StageProps) {
   const [zipKey, setZipKey] = useState(0);
   const outside = props.detail.serviceAreas.length ? v.postalCodes.filter((zip) => !props.detail.serviceAreas.includes(zip)) : [];
   return (
-    <StageShell {...props} dirty={s.dirty} busy={s.busy} error={s.error} saved={s.saved} onSave={() => void s.submit()}>
+    <StageShell {...props} dirty={s.dirty} busy={s.busy} error={s.error} saved={s.saved} onSave={s.submit}>
       <div className="grid gap-1.5">
         <CommaField key={zipKey} label="ZIP codes" hint={`${v.postalCodes.length} chosen. Ads should reach only people you can clean for.`} value={v.postalCodes} onChange={(postalCodes) => s.set({ postalCodes })} />
         {props.detail.serviceAreas.length ? (
@@ -256,7 +284,7 @@ export function OfferStage(props: StageProps) {
   const s = useStageSave(props.campaignId, props.current, "offer");
   const v = s.value;
   return (
-    <StageShell {...props} dirty={s.dirty} busy={s.busy} error={s.error} saved={s.saved} onSave={() => void s.submit()}>
+    <StageShell {...props} dirty={s.dirty} busy={s.busy} error={s.error} saved={s.saved} onSave={s.submit}>
       <Field label="Offer" hint="Checked against the discount limits in Marketing's Playbook before approval.">
         <Select value={v.kind ?? null} onValueChange={(kind) => s.set({ kind: kind ?? undefined })} options={OFFER_KINDS.map((k) => ({ value: k, label: OFFER_WORDS[k] }))} placeholder="Choose an offer" />
       </Field>
@@ -302,7 +330,7 @@ export function ChannelStage(props: StageProps) {
   const daily = v.dailyBudgetCents;
   const days = v.startOn && v.endOn ? Math.max(0, Math.round((Date.parse(v.endOn) - Date.parse(v.startOn)) / 86_400_000) + 1) : null;
   return (
-    <StageShell {...props} dirty={s.dirty} busy={s.busy} error={s.error} saved={s.saved} onSave={() => void s.submit()}>
+    <StageShell {...props} dirty={s.dirty} busy={s.busy} error={s.error} saved={s.saved} onSave={s.submit}>
       <Field label="Channel" hint="One per campaign. Duplicate the campaign to run the same offer on another channel, with its own tracking and results.">
         <Select value={v.channel ?? null} onValueChange={(channel) => s.set({ channel: channel ?? undefined })} options={CHANNELS.map((c) => ({ value: c, label: CHANNEL_WORDS[c] }))} placeholder="Choose a channel" />
       </Field>
@@ -342,47 +370,59 @@ export function ChannelStage(props: StageProps) {
 
 type LibraryAsset = { assetId: string; kind: string; origin: string; realWork: boolean; label: string; url: string | null; marketingPermission: unknown; adApproval: { state: string } | null };
 
-function AssetPicker({ chosen, onChange }: { chosen: string[]; onChange: (next: string[]) => void }) {
+/** The wall of pictures an ad may use. The first one chosen is the one shown in the ad beside it. */
+function AssetPicker({ chosen, onChange }: { chosen: string[]; onChange: (next: string[], first: LibraryAsset | null) => void }) {
   const { companyId } = useCompany();
   const library = usePaginatedQuery(api.creative.library, { companyId }, { initialNumItems: 48 });
   const assets = library.results as LibraryAsset[];
-  if (library.status === "LoadingFirstPage") return <p className="text-xs text-muted-foreground">Loading Creative Studio…</p>;
-  if (!assets.length) return <p className="text-xs text-muted-foreground">No assets yet. Add real job photos or video in Creative Studio, then choose them here.</p>;
+  if (library.status === "LoadingFirstPage") return <p className="text-sm text-muted-foreground">Loading Creative Studio…</p>;
+  const pick = (next: string[]) => onChange(next, assets.find((asset) => asset.assetId === next[0]) ?? null);
   return (
-    <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+    <ul className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-3">
       {assets.map((asset) => {
         const on = chosen.includes(asset.assetId);
         const real = asset.realWork && asset.origin !== "generated";
         const blocked = asset.adApproval?.state === "not_for_ads";
+        const permission = real && !asset.marketingPermission;
         return (
           <li key={asset.assetId}>
-            <label className={cn("grid cursor-pointer gap-1.5 overflow-hidden rounded-xl border bg-background p-1.5 text-xs", on ? "border-brand-500 ring-1 ring-brand-500/40" : "border-border", blocked && "opacity-60")}>
-              <span className="relative aspect-square overflow-hidden rounded-lg bg-muted">
+            <label className={cn("group relative block cursor-pointer overflow-hidden rounded-[1.35rem] bg-muted focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-brand-500", on && "ring-4 ring-brand-500 ring-offset-2 ring-offset-card", blocked && "cursor-not-allowed opacity-60")}>
+              <span className="block aspect-square">
                 {asset.url && asset.kind !== "video" ? (
                   // eslint-disable-next-line @next/next/no-img-element -- stored files, sized by the card
                   <img src={asset.url} alt={asset.label} className="size-full object-cover" />
                 ) : (
-                  <span className="flex size-full items-center justify-center text-muted-foreground">{asset.kind === "video" ? "Video" : "No preview"}</span>
+                  <span className="flex size-full items-center justify-center text-sm text-muted-foreground">{asset.kind === "video" ? "Video" : "No preview"}</span>
                 )}
-                <span className={cn("absolute top-1 left-1 rounded-full border px-1.5 py-px text-2xs font-semibold", asset.origin === "generated" ? "border-brand-500/40 bg-brand-950/80 text-brand-300" : real ? "border-success/40 bg-background/90 text-success-foreground" : "border-border bg-background/90 text-muted-foreground")}>{asset.origin === "generated" ? "AI generated" : real ? "Real work" : asset.kind === "logo" ? "Logo" : "Composed"}</span>
               </span>
-              <span className="flex items-start gap-1.5">
-                <Checkbox checked={on} disabled={blocked} onCheckedChange={(next) => onChange(next ? [...chosen, asset.assetId] : chosen.filter((id) => id !== asset.assetId))} aria-label={`Use ${asset.label}`} />
-                <span className="min-w-0">
-                  <span className="block truncate font-medium text-strong">{asset.label}</span>
-                  <span className="block text-muted-foreground">{blocked ? "Marked not for ads" : asset.adApproval?.state === "approved" ? "Approved for ads" : real && !asset.marketingPermission ? "Needs permission" : "Not reviewed for ads"}</span>
-                </span>
+              <span className="absolute top-2.5 left-2.5 rounded-full bg-white/95 px-2 py-0.5 text-2xs font-semibold text-[#2a1a55]">{asset.origin === "generated" ? "AI generated" : real ? "Real work" : asset.kind === "logo" ? "Logo" : "Composed"}</span>
+              <span aria-hidden className={cn("absolute top-2.5 right-2.5 grid size-7 place-items-center rounded-full", on ? "bg-brand-500 text-white" : "bg-white/85 text-transparent ring-1 ring-black/10")}>
+                <Check className="size-4" />
+              </span>
+              <span className="sr-only">
+                <Checkbox checked={on} disabled={blocked} onCheckedChange={(next) => pick(next ? [...chosen, asset.assetId] : chosen.filter((id) => id !== asset.assetId))} aria-label={`Use ${asset.label}`} />
+              </span>
+              <span className="block bg-card px-3 py-2 text-xs">
+                <span className="block truncate text-sm font-medium text-strong">{asset.label}</span>
+                <span className={permission && !blocked ? "text-warning-foreground" : "text-muted-foreground"}>{blocked ? "Marked not for ads" : asset.adApproval?.state === "approved" ? "Approved for ads" : permission ? "Needs permission" : "Not reviewed for ads"}</span>
               </span>
             </label>
           </li>
         );
       })}
+      <li>
+        <Link href={`${MARKETING_PATH}/content-creative`} className="grid h-full min-h-36 place-content-center justify-items-center gap-2 rounded-[1.35rem] bg-brand-soft p-4 text-center text-sm font-semibold text-brand-300 hover:brightness-97 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+          <Upload className="size-6" aria-hidden />
+          {assets.length ? "Add a photo" : "No pictures yet. Add photos of your real work."}
+        </Link>
+      </li>
     </ul>
   );
 }
 
 export function CreativeStage(props: StageProps) {
   const s = useStageSave(props.campaignId, props.current, "creative");
+  const live = useContext(LiveAd);
   const v = s.value;
   const channel = props.current.stages.channel.channel;
   const meta = channel === "meta_lead_form" || channel === "meta_to_booking";
@@ -390,7 +430,7 @@ export function CreativeStage(props: StageProps) {
   const leadForm = channel === "meta_lead_form";
   const form = v.leadForm ?? { intro: "", questions: [], privacyUrl: "", thankYou: "" };
   return (
-    <StageShell {...props} dirty={s.dirty} busy={s.busy} error={s.error} saved={s.saved} onSave={() => void s.submit()}>
+    <StageShell {...props} dirty={s.dirty} busy={s.busy} error={s.error} saved={s.saved} onSave={s.submit}>
       {!channel ? <p className="rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-strong">Choose a channel first: what the ad needs depends on where it runs.</p> : null}
       {channel === "google_lsa" ? <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">Local Services Ads have no copy to write. Google builds them from your business profile, reviews and verification.</p> : null}
       {meta || channel === "organic" ? (
@@ -448,7 +488,13 @@ export function CreativeStage(props: StageProps) {
         <div className="grid gap-1.5 text-sm">
           <span className="font-medium text-strong">Images and video from Creative Studio</span>
           <span className="text-xs text-muted-foreground">Real work and generated images are labelled differently, and a real job photo needs the customer&apos;s permission before an ad can use it.</span>
-          <AssetPicker chosen={v.assetIds} onChange={(assetIds) => s.set({ assetIds })} />
+          <AssetPicker
+            chosen={v.assetIds}
+            onChange={(assetIds, first) => {
+              s.set({ assetIds });
+              live?.typed({ picture: first?.url ? { url: first.url, label: first.label, generated: first.origin === "generated", video: first.kind === "video" } : null });
+            }}
+          />
         </div>
       ) : null}
     </StageShell>
@@ -474,7 +520,7 @@ export function TrackingStage(props: StageProps) {
     }
   }, [url, v.source, v.medium, props.detail.campaign.trackingCode]);
   return (
-    <StageShell {...props} dirty={s.dirty} busy={s.busy} error={s.error} saved={s.saved} onSave={() => void s.submit()}>
+    <StageShell {...props} dirty={s.dirty} busy={s.busy} error={s.error} saved={s.saved} onSave={s.submit}>
       <p className="text-sm text-muted-foreground">
         Bookings and inquiries are matched to this campaign only by its tracking code, <code className="font-mono text-strong">{props.detail.campaign.trackingCode}</code>, so nothing is counted twice or guessed.
       </p>

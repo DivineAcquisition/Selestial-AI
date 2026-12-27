@@ -73,7 +73,7 @@ Prospector has its own onboarding. General Selestial onboarding never authorizes
    - Queues one bounded `first_batch` run.
    - Asked twice, it does nothing new.
 
-## Adjust strategy
+## Adjust strategy (the Playbook; pages in `06-calls-and-visits.md`)
 
 `adjustStrategy` takes the whole strategy and compares it with what is saved (`widenings`).
 
