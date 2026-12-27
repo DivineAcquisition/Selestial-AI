@@ -57,7 +57,7 @@ Other checks:
    - `APP_ORIGIN=https://app.selestial.io`. Without it, notices go without buttons or images, and
      member invitations aren't emailed.
    - `LINK_ORIGIN=https://link.selestial.io`.
-   - `NOTIFY_EMAIL_FROM=Selestial <notify@notify.selestial.io>`.
+   - `NOTIFY_EMAIL_FROM=Selestial <notify@updates.selestial.io>` (since December 26; never an address on the root domain).
    - `COMPANY_EMAIL_FROM=<chosen address>@mail.selestial.io`. Optional: otherwise
      `RECRUITER_EMAIL_FROM` is used.
    - `PLATFORM_REPLY_TO=<a monitored Selestial inbox>`. Optional: otherwise `support@selestial.io`.
@@ -82,14 +82,25 @@ Other checks:
 
 ## Why Selestial's email reached spam: checked December 26, 2026
 
-The Owner's onboarding email went to spam. The public DNS records were read that day. The message itself was not seen, so
-its headers ("Show original" in Gmail: SPF, DKIM, DMARC) still have to confirm which of these applied to it.
+The Owner's onboarding email ("... is set up on Selestial", December 26) went to spam. Resend's record of it shows why. It came
+from **`notify@selestial.io`, the root domain, not `notify@notify.selestial.io`** as go-live step 2 says. The root also sent the 14-day
+email sequence (`malik@selestial.io`): 1,662 emails in 30 days, 660 of them on December 8 after almost none before, with 2.5% bounced.
+And until December 26 the root had no working DMARC. Mail providers judge both kinds of email together.
+
+**Fixed December 26, on the Owner's go-ahead:** `NOTIFY_EMAIL_FROM` on the live backend (stoic-gazelle-731) is now
+`Selestial <notify@updates.selestial.io>`. That name is verified and isn't shared with campaigns or HighLevel. It was
+`Selestial <notify@selestial.io>`. Campaigns should leave the root as well:
+`grow.selestial.io` is verified in Resend for them (December 26). Since that day all 14 emails of the
+14-day sequence send from `malik@grow.selestial.io`, with replies to `malik@selestial.io`. Resend only allows edits while it is paused.
+Its 14 templates live in Resend, not here. On December 27 their footers were changed from "Selestial LLC · 7404 Executive Pl" to the
+name and address in `convex/lib/email/platformIdentity.ts`, and their hidden preview text no longer matches the page colour. When
+either of those two facts changes in the code, change the templates too, then publish them.
 
 | Found | What it affects | Fix |
 |---|---|---|
-| **Two `_dmarc.selestial.io` TXT records** (`v=DMARC1; p=none;` twice). With two, mail providers act as if there is none | Everything without a DMARC record of its own: sign-in codes (Clerk, `@selestial.io`), `auth.`, `updates.`, `mail.`, `reply.`, and people's own `@selestial.io` mail | At GoDaddy, delete one of the two. Go-live step 1 above; still open since November |
-| **Two keys at `resend._domainkey.mail.selestial.io`.** A provider may check a signature against the wrong one and call it forged | Every company's business email from `mail.selestial.io` | In Resend, open `mail.selestial.io` and compare. Keep the value shown there; delete the other |
-| **HighLevel sends from the same names.** `notify.` and `mail.` still carry Mailgun's MX and LeadConnector's SPF, so campaigns sent there share their reputation with sign-up and account email | Welcome email and every notice (`notify.`), company email (`mail.`) | Give HighLevel a sending name of its own, or remove its records once nothing sends from it (`docs/growth/02-ghl-cutover.md`) |
+| **Two `_dmarc.selestial.io` TXT records** (`v=DMARC1; p=none;` twice). With two, mail providers act as if there is none | Everything without a DMARC record of its own: sign-in codes (Clerk, `@selestial.io`), `auth.`, `updates.`, `mail.`, `reply.`, and people's own `@selestial.io` mail | Done by the Owner on December 26: one record is left |
+| **Two keys at `resend._domainkey.mail.selestial.io`.** A provider may check a signature against the wrong one and call it forged | Every company's business email from `mail.selestial.io` | Done by the Owner on December 26: only Resend's current key is left |
+| **HighLevel sent from the same names.** `notify.` and `mail.` carried Mailgun's MX and LeadConnector's SPF, so campaigns sent there shared their reputation with sign-up and account email | Welcome email and every notice (`notify.`), company email (`mail.`) | Done: a lookup on December 27 found none of those records left, and the Owner confirmed HighLevel no longer sends email. Resend's own records on both names are in place |
 | **Notices had no Reply-To**, and mail to `notify@` went to HighLevel's servers | Every notice | Fixed in code: replies go to `support@selestial.io` |
 | **Hidden preview text in the page's own colour**, a known spam signal | Every email built with the kit | Fixed in code. SpamAssassin's score for the welcome email's words and layout went from 0.7 to 0.0 (5.0 is spam) |
 
