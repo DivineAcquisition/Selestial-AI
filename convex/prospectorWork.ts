@@ -26,20 +26,18 @@ import { authorityFor } from "./lib/authority";
 import { activeSuppressions, blockingSuppression } from "./lib/compliance/permissions";
 import { readProfile } from "./lib/compliance/profile";
 import { recordEvent } from "./lib/events";
-import { unseal, seal } from "./lib/recruiter/secrets";
 import { agentState, outreachState } from "./lib/prospector/access";
 import { prospectingArea } from "./lib/prospector/area";
 import { openCharge, recordProviderCost, releaseStale, settleCharge } from "./lib/prospector/credits";
-import { choosePerson, eligibility, mapVerification, needsVerification, originOf, roleFromTitle, rolesFor, splitName, titlesFor } from "./lib/prospector/contacts";
+import { choosePerson, eligibility, mapVerification, needsVerification, originOf, roleFromTitle, rolesFor, splitName } from "./lib/prospector/contacts";
 import { checkFit, domainOf, knownRecords, nameKeyOf, WEBMAIL, type Verdict } from "./lib/prospector/fit";
 import { mailboxView, outreachMailboxOf } from "./lib/prospector/mailbox";
 import { openSequenceOf, prepareFirstEmail, type Prepared } from "./lib/prospector/outreach";
 import { activeRateCard, priceOf } from "./lib/billing/rateCards";
 import { approvalCurrent, judge, prepareCampaignEmail } from "./lib/prospector/campaigns";
-import { apolloDiscover, apolloEnrichCompany, apolloPeople, apolloSelestialAuth, apolloToken, type ApolloAuth } from "./lib/prospector/providers/apollo";
 import { dataAxleDiscover } from "./lib/prospector/providers/dataAxle";
 import { hunterDiscover, hunterDomainSearch, hunterEmailFinder, hunterEnrichCompany, hunterPersonEnrich, hunterVerify } from "./lib/prospector/providers/hunter";
-import { apolloLinked, connectionOf, noteProviderState, PROVIDER_INFO, providerViews, sourcesFor, type ProviderView } from "./lib/prospector/providers/index";
+import { noteProviderState, PROVIDER_INFO, providerViews, sourcesFor, type ProviderView } from "./lib/prospector/providers/index";
 import { providerFetch } from "./lib/prospector/providers/transport";
 import type { CompanyDetails, DiscoverAnswer, EnrichAnswer, Failure, FinderAnswer, FoundCompany, FoundPerson, PeopleAnswer, PersonAnswer, VerifyAnswer } from "./lib/prospector/providers/types";
 import { readSite, type SiteRead } from "./lib/prospector/research";
@@ -58,10 +56,6 @@ const CARRY_AFTER_MS = DAY;
 type Run = Doc<"prospectorRuns">;
 type Org = Doc<"prospectorOrganizations">;
 type Settings = Doc<"prospectorSettings">;
-/** Sources that look up a business or its people by domain. */
-type Searcher = "hunter" | "apollo";
-/** Sources that find businesses: the searchers, and Data Axle's places. */
-type Finder = Searcher | "data_axle";
 
 type Place = { city?: string; state: string };
 type ContactJob = {
@@ -69,7 +63,6 @@ type ContactJob = {
   domain: string | null;
   needPerson: boolean;
   readSite: boolean;
-  titles: string[];
   published: boolean;
   /** A person the company's list named without an address: looked up by name at the domain first (Hunter's Email Finder). */
   seek?: { contactId: Id<"prospectorContacts">; firstName: string; lastName: string };
@@ -78,14 +71,11 @@ type ContactJob = {
 };
 
 type Plan =
-  | { kind: "discover"; providers: Finder[]; places: Place[]; queries: { target: string; keywords: string[] }[]; limit: number }
-  | { kind: "enrich"; provider: Searcher; items: { orgId: Id<"prospectorOrganizations">; domain: string; attempt: number }[] }
-  | { kind: "contacts"; providers: Searcher[]; mode: Settings["mode"]; items: ContactJob[] }
+  | { kind: "discover"; providers: Provider[]; places: Place[]; queries: { target: string; keywords: string[] }[]; limit: number }
+  | { kind: "enrich"; items: { orgId: Id<"prospectorOrganizations">; domain: string; attempt: number }[] }
+  | { kind: "contacts"; lookup: boolean; mode: Settings["mode"]; items: ContactJob[] }
   | { kind: "verify"; items: { orgId: Id<"prospectorOrganizations">; contactId: Id<"prospectorContacts">; email: string }[] }
   | { kind: "continue" };
-
-const searcher = (provider: Provider): provider is Searcher => provider === "hunter" || provider === "apollo";
-const finder = (provider: Provider): provider is Finder => searcher(provider) || provider === "data_axle";
 
 // ── Small helpers ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -152,6 +142,9 @@ function keywordsFor(target: string, settings: Settings): string[] {
   const key = target.startsWith("custom:") ? target.slice(7) : target;
   return settings.customSegments.find((row) => row.key === key)?.keywords ?? [];
 }
+
+/** Hunter looks up a business and its people by domain; Data Axle only finds places. */
+const hunterUsable = (views: readonly ProviderView[]) => sourcesFor(views, "contacts").some((view) => view.provider === "hunter");
 
 function noSourceWords(views: readonly ProviderView[]): string {
   const states = views.filter((view) => view.capabilities.includes("discovery")).map((view) => `${view.name}: ${view.stateWords.toLowerCase()}`);
@@ -248,7 +241,7 @@ async function findStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, s
     return { kind: "continue" };
   }
   const views = await providerViews(ctx, company._id, settings.sources);
-  const sources = sourcesFor(views, "discovery").map((view) => view.provider).filter(finder);
+  const sources = sourcesFor(views, "discovery").map((view) => view.provider);
   const places = await placesFor(ctx, company);
   if (!sources.length || !places.length) {
     const why = !sources.length ? noSourceWords(views) : "Add your business address in Settings › Business so Prospector knows which towns to look in.";
@@ -317,17 +310,17 @@ async function fitStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, se
   }
   const input = await fitInputs(ctx, company, settings);
   const views = await providerViews(ctx, company._id, settings.sources);
-  const enricher = sourcesFor(views, "discovery").map((view) => view.provider).find(searcher) ?? null;
+  const canEnrich = hunterUsable(views);
   const enrich: { orgId: Id<"prospectorOrganizations">; domain: string; attempt: number }[] = [];
   for (const org of orgs) {
     const verdict = checkFit(org, await locationsOf(ctx, org._id), input);
-    if (verdict.verdict === "unknown" && org.domain && enricher && (org.enrichAttempts ?? 0) < 2) {
+    if (verdict.verdict === "unknown" && org.domain && canEnrich && (org.enrichAttempts ?? 0) < 2) {
       enrich.push({ orgId: org._id, domain: org.domain, attempt: org.enrichAttempts ?? 0 });
       continue;
     }
     await applyVerdict(ctx, run, org, verdict, now);
   }
-  if (enrich.length && enricher) return { kind: "enrich", provider: enricher, items: enrich.slice(0, CHUNK.enrich) };
+  if (enrich.length) return { kind: "enrich", items: enrich.slice(0, CHUNK.enrich) };
   return { kind: "continue" };
 }
 
@@ -343,8 +336,7 @@ async function contactsStep(ctx: MutationCtx, run: Run, company: Doc<"companies"
   // keeps only the addresses a business states itself and what was uploaded, and asks no data source.
   const lookup = await authorityFor(ctx, company._id, "prospector.find_contacts", now);
   const lookupsAllowed = lookup.kind === "level" && lookup.level !== "off";
-  const providers = lookupsAllowed ? sourcesFor(views, "contacts").map((view) => view.provider).filter(searcher) : [];
-  const hunterOn = providers.includes("hunter");
+  const hunterOn = lookupsAllowed && hunterUsable(views);
   const items: ContactJob[] = [];
   for (const org of orgs) {
     const contacts = await ctx.db
@@ -368,14 +360,13 @@ async function contactsStep(ctx: MutationCtx, run: Run, company: Doc<"companies"
       domain: org.domain ?? null,
       needPerson: !named,
       readSite,
-      titles: titlesFor(rolesFor(org.target, settings.roles)),
       published: usable.length > 0,
       ...(seekRow && seekName ? { seek: { contactId: seekRow._id, ...seekName } } : {}),
       ...(identifyRow ? { identify: { contactId: identifyRow._id, email: identifyRow.email! } } : {}),
     });
   }
   if (!items.length) return { kind: "continue" };
-  return { kind: "contacts", providers, mode: settings.mode, items };
+  return { kind: "contacts", lookup: hunterOn, mode: settings.mode, items };
 }
 
 /** The contacts to try at a business, best first: a buyer's role, then an address someone stated. */
@@ -576,14 +567,14 @@ async function skipRest(ctx: MutationCtx, run: Run, words: string): Promise<void
 
 const addressArg = v.object({ line1: v.optional(v.string()), city: v.optional(v.string()), state: v.optional(v.string()), postalCode: v.optional(v.string()), country: v.optional(v.string()), lat: v.optional(v.number()), lng: v.optional(v.number()) });
 const companyValidator = v.object({ name: v.string(), domain: v.string(), ref: v.optional(v.string()), address: v.optional(addressArg), phone: v.optional(v.string()), employees: v.optional(v.number()) });
-/** A discovery call's usage: on the company's own account (no credits), or Selestial's (its cost kept for margins). */
-const discoveryCallValidator = v.object({ key: v.string(), provider: providerValidator, units: v.number(), funding: v.optional(v.union(v.literal("company"), v.literal("platform"))), costMicros: v.optional(v.number()) });
+/** A metered discovery call's usage on Selestial's account, with its cost kept for margins. */
+const discoveryCallValidator = v.object({ key: v.string(), provider: providerValidator, units: v.number(), costMicros: v.optional(v.number()) });
 
 export const saveDiscovered = internalMutation({
   args: {
     runId: v.id("prospectorRuns"),
     batches: v.array(v.object({ target: v.string(), provider: providerValidator, companies: v.array(companyValidator) })),
-    companyCalls: v.array(discoveryCallValidator),
+    platformCalls: v.array(discoveryCallValidator),
   },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
@@ -642,11 +633,9 @@ export const saveDiscovered = internalMutation({
       });
       added += 1;
     }
-    // Usage of each discovery call. The company's own Apollo account: its Apollo usage, and no Selestial Credits.
-    // Selestial's own accounts: no credits either (finding is never charged), but Selestial's cost is kept for margins.
-    for (const call of args.companyCalls) {
-      if (call.funding === "platform") await platformReceipt(ctx, run, { key: call.key, provider: call.provider, operation: "company_search", providerUnits: call.units, costMicros: call.costMicros, note: `Searched with Selestial's ${PROVIDER_INFO[call.provider].name} account; finding businesses isn't charged.` });
-      else await companyReceipt(ctx, run, { key: call.key, provider: call.provider, operation: "company_search", providerUnits: call.units, note: "Searched with your Apollo account." });
+    // Usage of each discovery call: no credits (finding is never charged), but Selestial's cost is kept for margins.
+    for (const call of args.platformCalls) {
+      await platformReceipt(ctx, run, { key: call.key, provider: call.provider, operation: "company_search", providerUnits: call.units, costMicros: call.costMicros, note: `Searched with Selestial's ${PROVIDER_INFO[call.provider].name} account; finding businesses isn't charged.` });
     }
     await ctx.db.patch(run._id, { discoveredAt: now, counts: { ...run.counts, found: run.counts.found + added } });
     const fresh = (await ctx.db.get(run._id))!;
@@ -709,37 +698,6 @@ async function platformReceipt(ctx: MutationCtx, run: Run, input: { key: string;
   if (input.costMicros !== undefined) await recordProviderCost(ctx, run.companyId, monthOf(company, now), input.costMicros);
 }
 
-async function companyReceipt(ctx: MutationCtx, run: Run, input: { key: string; provider: Provider; operation: Doc<"prospectorReceipts">["operation"]; providerUnits: number; note: string; organizationId?: Id<"prospectorOrganizations">; contactId?: Id<"prospectorContacts"> }) {
-  const company = await ctx.db.get(run.companyId);
-  if (!company) return;
-  const existing = await ctx.db
-    .query("prospectorReceipts")
-    .withIndex("by_company_key", (q) => q.eq("companyId", run.companyId).eq("key", input.key))
-    .first();
-  if (existing) return;
-  const now = Date.now();
-  await ctx.db.insert("prospectorReceipts", {
-    companyId: run.companyId,
-    key: input.key,
-    task: "prospector_account_research",
-    units: 0,
-    month: monthOf(company, now),
-    provider: input.provider,
-    funding: "company",
-    ...(input.operation ? { operation: input.operation } : {}),
-    runId: run._id,
-    ...(input.organizationId ? { organizationId: input.organizationId } : {}),
-    ...(input.contactId ? { contactId: input.contactId } : {}),
-    status: "free",
-    reservedCredits: 0,
-    credits: 0,
-    providerUnits: input.providerUnits,
-    note: input.note,
-    at: now,
-    settledAt: now,
-  });
-}
-
 /** Opens a paid step's charge for an action: the cap, the plan and the price are all checked here. */
 export const openPaid = internalMutation({
   args: {
@@ -747,8 +705,6 @@ export const openPaid = internalMutation({
     key: v.string(),
     task: v.union(v.literal("prospector_account_research"), v.literal("prospector_email_lookup"), v.literal("prospector_email_verification")),
     operation: v.union(v.literal("company_enrich"), v.literal("domain_search"), v.literal("email_finder"), v.literal("email_verifier"), v.literal("people_enrich")),
-    /** Selestial's own account that makes the call. Absent: Hunter. */
-    provider: v.optional(v.union(v.literal("hunter"), v.literal("apollo"))),
     organizationId: v.optional(v.id("prospectorOrganizations")),
     contactId: v.optional(v.id("prospectorContacts")),
   },
@@ -774,7 +730,7 @@ export const openPaid = internalMutation({
       key: args.key,
       task: args.task,
       units: 1,
-      provider: args.provider ?? "hunter",
+      provider: "hunter",
       funding: "platform",
       operation: args.operation,
       runId: run._id,
@@ -850,7 +806,6 @@ export const applyEnrich = internalMutation({
     const outcome = await applyVerdict(ctx, run, updated, verdict, now);
     // Research is charged only when it found a business worth approaching; the provider's cost is recorded either way.
     if (args.receiptId) await settleCharge(ctx, args.receiptId, { done: true, completedUnits: outcome === "suitable" ? 1 : 0, providerUnits: answer.providerUnits, costMicros: answer.costMicros, note: outcome === "suitable" ? "Researched: suitable." : "Researched: set aside, not charged." });
-    else await companyReceipt(ctx, run, { key: `enrich:${org._id}:${attempts}`, provider: args.provider, operation: "company_enrich", providerUnits: answer.providerUnits, note: "Looked up with your Apollo account.", organizationId: org._id });
     return {};
   },
 });
@@ -966,8 +921,6 @@ export const applyContacts = internalMutation({
     if (args.receiptId) {
       if (people && people.kind !== "failure") await settleCharge(ctx, args.receiptId, { done: true, completedUnits: chosen ? 1 : 0, providerUnits: people.providerUnits, costMicros: people.costMicros, note: chosen ? "Found a person in a buying role." : "Nobody in a buying role found; not charged." });
       else await settleCharge(ctx, args.receiptId, { done: false, note: people?.kind === "failure" ? people.words : "Not looked up." });
-    } else if (args.provider === "apollo" && people && people.kind !== "failure") {
-      await companyReceipt(ctx, run, { key: `people:${org._id}:${run._id}`, provider: "apollo", operation: "people_enrich", providerUnits: people.providerUnits, note: "Looked up with your Apollo account.", organizationId: org._id });
     }
     if (people?.kind === "failure" && args.provider) {
       await noteProviderState(ctx, run.companyId, args.provider, people.state, people.words);
@@ -1182,88 +1135,8 @@ export const yieldRun = internalMutation({
   },
 });
 
-// ── The company's own Apollo account ────────────────────────────────────────────────────────────────
-
-export const apolloCredential = internalQuery({
-  args: { companyId: v.id("companies") },
-  handler: async (ctx, args) => {
-    const provider = await connectionOf(ctx, args.companyId, "apollo");
-    // A passing problem a call ran into leaves the account connected; the planner waits it out (providerViews).
-    if (!provider || !apolloLinked(provider)) return null;
-    const row = await ctx.db
-      .query("prospectorProviderCredentials")
-      .withIndex("by_provider", (q) => q.eq("providerId", provider._id))
-      .first();
-    if (!row) return null;
-    return { providerId: provider._id, sealedAccessToken: row.sealedAccessToken, sealedRefreshToken: row.sealedRefreshToken ?? null, expiresAt: row.expiresAt ?? null };
-  },
-});
-
-export const storeApolloTokens = internalMutation({
-  args: { companyId: v.id("companies"), providerId: v.id("prospectorProviders"), sealedAccessToken: v.string(), sealedRefreshToken: v.optional(v.string()), scopes: v.array(v.string()), expiresAt: v.optional(v.number()) },
-  handler: async (ctx, args) => {
-    const provider = await ctx.db.get(args.providerId);
-    if (!provider || provider.companyId !== args.companyId) return null;
-    const old = await ctx.db
-      .query("prospectorProviderCredentials")
-      .withIndex("by_provider", (q) => q.eq("providerId", provider._id))
-      .take(5);
-    for (const row of old) await ctx.db.delete(row._id);
-    await ctx.db.insert("prospectorProviderCredentials", { companyId: args.companyId, providerId: provider._id, sealedAccessToken: args.sealedAccessToken, ...(args.sealedRefreshToken ? { sealedRefreshToken: args.sealedRefreshToken } : {}), scopes: args.scopes, ...(args.expiresAt ? { expiresAt: args.expiresAt } : {}), createdAt: Date.now() });
-    return null;
-  },
-});
-
-export const apolloBound = (companyId: Id<"companies">) => `prospector:apollo:${companyId}`;
-
-/**
- * The company's Apollo token, refreshed when it is about to lapse. When it can't be used, the failure that stopped it,
- * with its own state (so a passing problem at Apollo's token endpoint isn't recorded as a lapsed connection).
- */
-async function apolloAccess(ctx: ActionCtx, companyId: Id<"companies">): Promise<string | Failure> {
-  const row = await ctx.runQuery(internal.prospectorWork.apolloCredential, { companyId });
-  if (!row) return unavailable("apollo");
-  const bound = apolloBound(companyId);
-  if (row.expiresAt === null || row.expiresAt > Date.now() + 10 * MINUTE) return (await unseal(row.sealedAccessToken, bound)) ?? unavailable("apollo");
-  const refresh = row.sealedRefreshToken ? await unseal(row.sealedRefreshToken, bound) : null;
-  if (!refresh) {
-    const lapsed: Failure = { kind: "failure", state: "missing_permission", words: "Apollo's connection lapsed. Reconnect Apollo from Prospector's data sources.", retry: false };
-    await ctx.runMutation(internal.prospectorWork.noteProvider, { companyId, provider: "apollo", state: lapsed.state, problem: lapsed.words });
-    return lapsed;
-  }
-  const answer = await apolloToken({ grant: "refresh_token", refreshToken: refresh });
-  if (!answer.ok) {
-    await ctx.runMutation(internal.prospectorWork.noteProvider, { companyId, provider: "apollo", state: answer.failure.state, problem: answer.failure.words });
-    return answer.failure;
-  }
-  const sealedAccessToken = await seal(answer.tokens.accessToken, bound);
-  const sealedRefreshToken = answer.tokens.refreshToken ? await seal(answer.tokens.refreshToken, bound) : null;
-  if (!sealedAccessToken) return unavailable("apollo");
-  await ctx.runMutation(internal.prospectorWork.storeApolloTokens, { companyId, providerId: row.providerId, sealedAccessToken, ...(sealedRefreshToken ? { sealedRefreshToken } : {}), scopes: answer.tokens.scopes, ...(answer.tokens.expiresAt ? { expiresAt: answer.tokens.expiresAt } : {}) });
-  return answer.tokens.accessToken;
-}
-
-type Apollo = { auth: ApolloAuth; funding: "company" | "platform" };
-
-/** How Apollo is reached for this company: its own connected account first, otherwise Selestial's (decision 10). */
-async function apolloFor(ctx: ActionCtx, companyId: Id<"companies">): Promise<Apollo | Failure> {
-  // A company that connected its own account is never moved onto Selestial's without telling: while that connection
-  // stands, its problems (a passing outage, a refresh that failed) are its own, and the work waits for them.
-  const linked = await ctx.runQuery(internal.prospectorWork.apolloCredential, { companyId });
-  if (linked) {
-    const token = await apolloAccess(ctx, companyId);
-    return typeof token === "string" ? { auth: { kind: "oauth", token }, funding: "company" } : token;
-  }
-  const key = apolloSelestialAuth();
-  return key ? { auth: key, funding: "platform" } : unavailable("apollo");
-}
-
-const isApollo = (apollo: Apollo | Failure | null | undefined): apollo is Apollo => !!apollo && "auth" in apollo;
-const onSelestial = (apollo: Apollo | Failure | null | undefined): apollo is Apollo => isApollo(apollo) && apollo.funding === "platform";
-
 // ── The worker ────────────────────────────────────────────────────────────────────────────────────────
 
-const unavailable = (provider: Finder): Failure => ({ kind: "failure", state: "missing_permission", words: `${PROVIDER_INFO[provider].name} can't be used right now.`, retry: false });
 const fetcher = (url: string, init: RequestInit) => providerFetch(url, init, 10_000);
 
 /** Holds the credits with Autumn for a paid step. A refusal releases the receipt and says why. */
@@ -1277,22 +1150,17 @@ async function hold(ctx: ActionCtx, opened: { receiptId: Id<"prospectorReceipts"
 
 async function discover(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: Id<"companies">, plan: Extract<Plan, { kind: "discover" }>): Promise<string | null> {
   const batches: { target: string; provider: Provider; companies: FoundCompany[] }[] = [];
-  const companyCalls: { key: string; provider: Provider; units: number; funding: "company" | "platform"; costMicros?: number }[] = [];
+  const platformCalls: { key: string; provider: Provider; units: number; costMicros?: number }[] = [];
   // Ask for more than the batch needs: the fit checks set some aside.
   const each = Math.max(5, Math.min(100, Math.ceil((plan.limit * 2) / Math.max(1, plan.queries.length))));
-  let apollo: Apollo | Failure | undefined;
   let lastFailure: Failure | null = null;
   for (const query of plan.queries) {
     for (const provider of plan.providers) {
       let answer: DiscoverAnswer;
       const input = { places: plan.places, keywords: query.keywords, limit: each };
-      if (provider === "apollo") {
-        apollo = apollo === undefined ? await apolloFor(ctx, companyId) : apollo;
-        answer = isApollo(apollo) ? await apolloDiscover(apollo.auth, input) : apollo;
-        if (answer.kind === "ok" && isApollo(apollo)) companyCalls.push({ key: `discover:${runId}:${query.target}:apollo`, provider, units: answer.providerUnits ?? 1, funding: apollo.funding, ...(answer.costMicros !== undefined ? { costMicros: answer.costMicros } : {}) });
-      } else if (provider === "data_axle") {
+      if (provider === "data_axle") {
         answer = await dataAxleDiscover(input);
-        if (answer.kind === "ok") companyCalls.push({ key: `discover:${runId}:${query.target}:data_axle`, provider, units: answer.providerUnits ?? answer.companies.length, funding: "platform", ...(answer.costMicros !== undefined ? { costMicros: answer.costMicros } : {}) });
+        if (answer.kind === "ok") platformCalls.push({ key: `discover:${runId}:${query.target}:data_axle`, provider, units: answer.providerUnits ?? answer.companies.length, ...(answer.costMicros !== undefined ? { costMicros: answer.costMicros } : {}) });
       } else answer = await hunterDiscover(input);
       if (answer.kind === "ok") {
         batches.push({ target: query.target, provider, companies: answer.companies.slice(0, 100) });
@@ -1303,47 +1171,36 @@ async function discover(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: 
     }
   }
   if (!batches.length && lastFailure?.retry) return lastFailure.words;
-  await ctx.runMutation(internal.prospectorWork.saveDiscovered, { runId, batches, companyCalls });
+  await ctx.runMutation(internal.prospectorWork.saveDiscovered, { runId, batches, platformCalls });
   return null;
 }
 
-async function enrich(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: Id<"companies">, plan: Extract<Plan, { kind: "enrich" }>): Promise<string | null> {
-  const apollo = plan.provider === "apollo" ? await apolloFor(ctx, companyId) : null;
+async function enrich(ctx: ActionCtx, runId: Id<"prospectorRuns">, plan: Extract<Plan, { kind: "enrich" }>): Promise<string | null> {
   for (const item of plan.items) {
-    let answer: EnrichAnswer;
-    let receiptId: Id<"prospectorReceipts"> | undefined;
-    // Selestial's own account (Hunter, or Apollo without a company connection) is metered in credits.
-    const paid = plan.provider === "hunter" || onSelestial(apollo);
-    if (paid) {
-      const opened = await ctx.runMutation(internal.prospectorWork.openPaid, { runId, key: `enrich:${item.orgId}:${item.attempt}`, task: "prospector_account_research", operation: "company_enrich", provider: plan.provider, organizationId: item.orgId });
-      if (!opened.ok) return opened.reason;
-      if (opened.repeated) {
-        // An earlier attempt's answer was lost. It is not paid for twice; the next attempt asks again.
-        await ctx.runMutation(internal.prospectorWork.applyEnrich, { runId, orgId: item.orgId, provider: plan.provider, answer: null });
-        continue;
-      }
-      const refused = await hold(ctx, opened);
-      if (refused) return refused;
-      receiptId = opened.receiptId;
-      answer = plan.provider === "hunter" ? await hunterEnrichCompany(item.domain) : await apolloEnrichCompany((apollo as Apollo).auth, item.domain);
-    } else {
-      answer = isApollo(apollo) ? await apolloEnrichCompany(apollo.auth, item.domain) : (apollo ?? unavailable("apollo"));
+    const opened = await ctx.runMutation(internal.prospectorWork.openPaid, { runId, key: `enrich:${item.orgId}:${item.attempt}`, task: "prospector_account_research", operation: "company_enrich", organizationId: item.orgId });
+    if (!opened.ok) return opened.reason;
+    if (opened.repeated) {
+      // An earlier attempt's answer was lost. It is not paid for twice; the next attempt asks again.
+      await ctx.runMutation(internal.prospectorWork.applyEnrich, { runId, orgId: item.orgId, provider: "hunter", answer: null });
+      continue;
     }
-    const applied = await ctx.runMutation(internal.prospectorWork.applyEnrich, { runId, orgId: item.orgId, provider: plan.provider, ...(receiptId ? { receiptId } : {}), answer });
+    const refused = await hold(ctx, opened);
+    if (refused) return refused;
+    const answer = await hunterEnrichCompany(item.domain);
+    const applied = await ctx.runMutation(internal.prospectorWork.applyEnrich, { runId, orgId: item.orgId, provider: "hunter", receiptId: opened.receiptId, answer });
     if (applied.block) return applied.block;
   }
   return null;
 }
 
 async function contacts(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: Id<"companies">, plan: Extract<Plan, { kind: "contacts" }>): Promise<string | null> {
-  let apollo: Apollo | Failure | undefined;
   let blocked: string | null = null;
   for (const item of plan.items) {
     // Once a lookup is refused or a source is down, the rest wait for the batch to go on: none is given up on.
     if (blocked) break;
     const site = item.readSite && item.domain ? await readSite(fetcher, item.domain) : null;
     let people: PeopleAnswer | null = null;
-    let provider: Searcher | undefined;
+    let provider: "hunter" | undefined;
     let receiptId: Id<"prospectorReceipts"> | undefined;
     // The lookup couldn't be made now (the monthly limit, billing, a source that is down): the business stays
     // suitable and is looked up when the batch goes on, rather than being recorded as having nobody to write to.
@@ -1375,39 +1232,23 @@ async function contacts(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: 
     // Broader outreach is light: an address the business publishes is enough. Focused looks for the buyer by name.
     const published = (site?.ok ? site.emails.length : 0) > 0 || item.published || foundByName;
     const look = !deferred && !foundByName && item.needPerson && item.domain && !(plan.mode === "broader" && published);
-    if (look) {
-      for (const source of plan.providers) {
-        if (source === "apollo") apollo = apollo === undefined ? await apolloFor(ctx, companyId) : apollo;
-        if (source === "hunter" || (source === "apollo" && onSelestial(apollo))) {
-          const opened = await ctx.runMutation(internal.prospectorWork.openPaid, { runId, key: source === "hunter" ? `lookup:${item.orgId}` : `lookup:${item.orgId}:apollo`, task: "prospector_email_lookup", operation: source === "hunter" ? "domain_search" : "people_enrich", provider: source, organizationId: item.orgId });
-          if (!opened.ok) {
-            blocked = opened.reason;
-            deferred = true;
-            break;
-          }
-          if (opened.repeated) break;
-          const refused = await hold(ctx, opened);
-          if (refused) {
-            blocked = refused;
-            deferred = true;
-            break;
-          }
-          receiptId = opened.receiptId;
-          people = source === "hunter" ? await hunterDomainSearch(item.domain!) : await apolloPeople((apollo as Apollo).auth, item.domain!, item.titles);
-        } else {
-          people = isApollo(apollo) ? await apolloPeople(apollo.auth, item.domain!, item.titles) : (apollo ?? unavailable("apollo"));
-        }
-        provider = source;
-        if (people.kind !== "failure") break;
-        if (receiptId) {
+    if (look && plan.lookup) {
+      const opened = await ctx.runMutation(internal.prospectorWork.openPaid, { runId, key: `lookup:${item.orgId}`, task: "prospector_email_lookup", operation: "domain_search", organizationId: item.orgId });
+      const refused = opened.ok ? (opened.repeated ? null : await hold(ctx, opened)) : opened.reason;
+      if (refused) {
+        blocked = refused;
+        deferred = true;
+      } else if (opened.ok && !opened.repeated) {
+        provider = "hunter";
+        people = await hunterDomainSearch(item.domain!);
+        if (people.kind === "failure") {
           // Released as failed: nothing was charged, and the next try at this lookup opens it again.
-          await ctx.runMutation(internal.prospectorWork.releasePaid, { receiptId, note: people.words });
-          receiptId = undefined;
-        }
-        await ctx.runMutation(internal.prospectorWork.noteProvider, { companyId, provider: source, state: people.state, problem: people.words });
+          await ctx.runMutation(internal.prospectorWork.releasePaid, { receiptId: opened.receiptId, note: people.words });
+          await ctx.runMutation(internal.prospectorWork.noteProvider, { companyId, provider: "hunter", state: people.state, problem: people.words });
+          // A passing reason: tried again later, not given up on.
+          if (people.retry) deferred = true;
+        } else receiptId = opened.receiptId;
       }
-      // Every source failed, and the last for a passing reason: tried again later, not given up on.
-      if (people?.kind === "failure" && people.retry) deferred = true;
     }
     const applied: { block?: string } = await ctx.runMutation(internal.prospectorWork.applyContacts, { runId, orgId: item.orgId, site, people, ...(provider ? { provider } : {}), ...(receiptId ? { receiptId } : {}), ...(deferred ? { deferred: true, reason: blocked ?? undefined } : {}) });
     if (applied.block) blocked = applied.block;
@@ -1425,7 +1266,7 @@ async function paidLookup(
   input: { key: string; task: "prospector_email_lookup" | "prospector_account_research"; operation: "email_finder" | "people_enrich"; orgId: Id<"prospectorOrganizations">; contactId: Id<"prospectorContacts"> },
   make: (receiptId: Id<"prospectorReceipts">) => Promise<{ found: boolean; block?: string }>,
 ): Promise<{ found: boolean; blocked?: string }> {
-  const opened = await ctx.runMutation(internal.prospectorWork.openPaid, { runId, key: input.key, task: input.task, operation: input.operation, provider: "hunter", organizationId: input.orgId, contactId: input.contactId });
+  const opened = await ctx.runMutation(internal.prospectorWork.openPaid, { runId, key: input.key, task: input.task, operation: input.operation, organizationId: input.orgId, contactId: input.contactId });
   if (!opened.ok) return { found: false, blocked: opened.reason };
   if (opened.repeated) return { found: false };
   const refused = await hold(ctx, opened);
@@ -1463,7 +1304,7 @@ export const advance = internalAction({
         blocked = await discover(ctx, args.runId, companyId, plan);
         break;
       case "enrich":
-        blocked = await enrich(ctx, args.runId, companyId, plan);
+        blocked = await enrich(ctx, args.runId, plan);
         break;
       case "contacts":
         blocked = await contacts(ctx, args.runId, companyId, plan);

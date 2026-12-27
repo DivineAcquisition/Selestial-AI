@@ -49,7 +49,6 @@ export const ENTITLED_MODULES: Readonly<Record<string, Requirement>> = {
   // Walkthrough hours are set for Prospector's links (docs/prospector/05-campaigns.md).
   salesWalkthroughs: { agent: "prospector" },
   prospectorImports: { agent: "prospector" },
-  prospectorProviders: { agent: "prospector" },
   creative: { feature: "creative_studio" },
   commercialBids: { feature: "commercial_estimating" },
   commercialReading: { feature: "commercial_estimating" },

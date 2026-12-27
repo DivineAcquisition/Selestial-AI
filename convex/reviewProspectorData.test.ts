@@ -57,7 +57,7 @@ async function answers(s: S, change: Record<string, unknown> = {}) {
     postalAddress: saved.postalAddress,
     sources: saved.sources,
     ...change,
-  } as unknown as Record<string, unknown> & { limits: Record<string, number>; sources: { hunter: boolean; apollo: boolean; dataAxle: boolean }; serviceIds: Id<"services">[] };
+  } as unknown as Record<string, unknown> & { limits: Record<string, number>; sources: { hunter: boolean; dataAxle: boolean }; serviceIds: Id<"services">[] };
 }
 
 async function confirm(s: S, change: Record<string, unknown> = {}) {
@@ -88,10 +88,6 @@ function withOutage(fx: Fixtures, match: (url: URL) => boolean, status = 503) {
       if (state.failing) {
         fx.calls.push(`${(init.method ?? "GET").toUpperCase()} ${url.hostname}${url.pathname}`);
         return new Response(JSON.stringify({ errors: [{ id: "fixture", details: "fixture outage" }] }), { status, headers: { "content-type": "application/json" } });
-      }
-      if (url.hostname === "api.apollo.io") {
-        fx.calls.push(`${(init.method ?? "GET").toUpperCase()} ${url.hostname}${url.pathname}`);
-        return new Response(JSON.stringify({ organizations: [], people: [] }), { status: 200, headers: { "content-type": "application/json" } });
       }
     }
     return base(input, init);
@@ -267,67 +263,31 @@ describe("Prospector research: paid lookups after a stop", () => {
   });
 });
 
-describe("Prospector and the company's own Apollo account", () => {
-  const KEY = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i + 7)));
-  const ENV = { APOLLO_CLIENT_ID: "apollo-client-test", APOLLO_CLIENT_SECRET: "apollo-secret-not-real", MAILBOX_TOKEN_KEY: KEY, CONVEX_SITE_URL: "https://deployment.convex.site.test", APP_ORIGIN: "https://app.selestial.test", APOLLO_PARTNER_USE: "approved" };
+describe("Prospector's data sources", () => {
   let t: T;
-  let fx: Fixtures;
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(MONDAY_10AM);
     t = start();
-    fx = fixtures();
-    setProspectorTransportForTests(prospectorTransport(fx));
-    for (const [key, value] of Object.entries(ENV)) vi.stubEnv(key, value);
+    setProspectorTransportForTests(prospectorTransport(fixtures()));
   });
   afterEach(async () => {
     await drainScheduled(t);
     setProspectorTransportForTests(null);
     vi.unstubAllEnvs();
-    vi.useRealTimers();
   });
 
-  async function connectApollo(s: S) {
-    await s.as.mutation(api.prospector.start, { companyId: s.companyId });
-    const { url } = await s.as.mutation(api.prospectorProviders.startApollo, { companyId: s.companyId });
-    const state = new URLSearchParams(url.slice(url.indexOf("?") + 1)).get("state")!;
-    const back = await t.fetch(`/oauth/apollo/callback?state=${encodeURIComponent(state)}&code=fixture-code`, { method: "GET" });
-    expect(back.headers.get("location")).toMatch(/result=connected$/);
-  }
-
-  // P2-127. Before the repair: one temporary Apollo error replaced "connected" for good, so the company's Apollo
-  // account was unused until it was reconnected.
-  it("searches Apollo again after a passing outage, without reconnecting", async () => {
+  // P2-128. Before the repair: turning a source on wasn't a widening, so a Manager could switch on a paid source.
+  it("lets only the Owner turn a source on, and drops a removed one a screen loaded earlier still sends", async () => {
     const s = await setup(t);
-    await connectApollo(s);
-    const outage = withOutage(fx, (url) => url.hostname === "api.apollo.io");
-    const { runId } = await confirm(s, { sources: { hunter: false, apollo: true, dataAxle: false } });
-    expect((await settle(t, runId)).blockedReason).toMatch(/Apollo isn't answering right now/);
-    const searches = () => fx.calls.filter((call) => call === "POST api.apollo.io/api/v1/mixed_companies/search").length;
-    const before = searches();
-    expect(before).toBeGreaterThan(0);
-
-    outage.failing = false;
-    vi.setSystemTime(MONDAY_10AM + 7 * 60 * 60 * 1000);
-    await t.mutation(internal.prospectorWork.sweep, {});
-    await settle(t, runId);
-    expect(searches()).toBeGreaterThan(before);
-  });
-
-  // P2-128. Before the repair: turning a source on wasn't a widening, so a Manager could switch on the company's
-  // Apollo account, which spends its own Apollo credits.
-  it("lets only the Owner turn on the company's Apollo account as a source", async () => {
-    const s = await setup(t);
-    await connectApollo(s);
     await confirm(s);
     const manager = await addMember(t, s.as, s.companyId, "manager-review", "manager");
-    // Apollo is on by default (decision 10); the Owner turns it off, which only narrows, and a manager may not turn it back on.
-    const base = { ...(await answers(s)), sources: { hunter: true, apollo: false, dataAxle: true } };
+    const base = { ...(await answers(s)), sources: { hunter: true, dataAxle: false } };
     await s.as.mutation(api.prospector.adjustStrategy, base as never);
-    expect((await s.as.query(api.prospector.onboarding, { companyId: s.companyId })).settings!.sources.apollo).toBe(false);
-    await manager.mutation(api.prospector.adjustStrategy, { ...base, sources: { ...base.sources, apollo: true } } as never).catch(() => null);
-    const after = await s.as.query(api.prospector.onboarding, { companyId: s.companyId });
-    expect(after.settings!.sources.apollo).toBe(false);
+    const sources = async () => (await s.as.query(api.prospector.onboarding, { companyId: s.companyId })).settings!.sources;
+    expect(await sources()).toEqual({ hunter: true, apollo: false, dataAxle: false });
+    await manager.mutation(api.prospector.adjustStrategy, { ...base, sources: { ...base.sources, dataAxle: true } } as never).catch(() => null);
+    expect((await sources()).dataAxle).toBe(false);
+    expect(await s.as.mutation(api.prospector.adjustStrategy, { ...base, sources: { ...base.sources, apollo: true } } as never)).toMatchObject({ applied: true });
+    expect((await sources()).apollo).toBe(false);
   });
 });
 
