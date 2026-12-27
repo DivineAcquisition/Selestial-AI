@@ -211,7 +211,7 @@ export const READABLE = [
   "billingAllowances", "billingDunning", "connectorConnections", "controlChanges", "costGovernorMonths", "earlyOffers", "enterpriseContracts",
   "foundingClaims", "foundingPartnerGrants", "googleBusy", "googleConnections", "googleTravel", "highlevelConnections", "inboxSavedReplies",
   "incidents", "internalCompanyMarks", "invitations", "limitSelections", "lockdownCompanies", "mailboxConnections", "marketingConnections",
-  "marketingPublishConnections", "marketingSetups", "mediaAllowances", "memberHours", "members", "messagingTopUps", "planLimitExemptions",
+  "marketingMetaAdsConnections", "marketingPublishConnections", "marketingSetups", "mediaAllowances", "memberHours", "members", "messagingTopUps", "planLimitExemptions",
   "prospectorSettings", "qualityConnections", "quickbooksConnections", "quoConnections", "recruiterSetups", "squareConnections", "stripeAccounts",
   "subcontractors", "supportGrants", "suppressions", "teamSetups", "waitlistEntries", "walkthroughSchedules",
 ] as const;
@@ -229,7 +229,7 @@ export const WHOLE = [
 
 export const HIDDEN_WHOLE = [
   "apiKeys", "applicantImports", "applicationForms", "clientImportRuns", "dataExports", "googleAdDrafts", "hiringNeeds", "historyImports",
-  "integrationConnections", "marketingCampaigns", "marketingContentItems", "migrations", "objectives", "payReleaseBatches", "prospectorCampaigns",
+  "integrationConnections", "marketingCampaigns", "marketingContentItems", "marketingLaunches", "migrations", "objectives", "payReleaseBatches", "prospectorCampaigns",
   "prospectorImports", "prospectorOrganizations", "standingGrants", "webhookEndpoints",
 ] as const;
 
@@ -248,7 +248,8 @@ export const HIDDEN = [
   "impactCoverage", "impactDaily", "inboxRuns", "integrationRequests", "interviewSlots", "interviews", "jobberActions", "jobberFindings",
   "jobberInvites", "jobberRecords", "jobberSyncRuns", "jobberWebhookEvents", "knowledgeErasures", "knowledgeEvalQuestions", "knowledgeExtractions",
   "knowledgeReviews", "learningCases", "learningCorrections", "learningEvaluations", "learningReplays", "mailboxCredentials", "marketingActions",
-  "marketingAdAuthorizations", "marketingCampaignVersions", "marketingHandoffs", "marketingImports", "marketingResearch", "marketingResults",
+  "marketingAdAccounts", "marketingAdAuthorizations", "marketingCampaignVersions", "marketingHandoffs", "marketingImports",
+  "marketingLaunchVersions", "marketingLeadDeliveries", "marketingMetaDrafts", "marketingResearch", "marketingResults",
   "marketingReviews", "marketingRuns", "marketingTouches", "mcpCalls", "mediaJobs", "messagingAttention", "messagingCharges", "metaEvents",
   "migrationFiles", "migrationImportRuns", "migrationLinks", "migrationRecords", "migrationRows", "migrationRuns", "migrationSourceReports",
   "numberSearches", "oauthStates", "objectiveDeliverables", "objectiveEvents", "objectiveRevisions", "objectiveStepStates", "outcomeRecords",

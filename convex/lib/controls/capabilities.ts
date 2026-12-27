@@ -149,7 +149,7 @@ Object.assign(CAPABILITIES, {
   "marketing.hand_off": ready([], { note: "A record the receiving agent's people see. Marketing never changes another agent's records." }),
   "marketing.schedule_post": ready(["marketing_publishing"], { note: "Only a post you approved, exactly as approved. Facebook Pages and Instagram need Meta publishing connected; Google Business Profile needs Google Business connected. Anywhere else, you post it yourself." }),
   "marketing.publish_post": ready(["marketing_publishing"], { note: "Only a post you approved, exactly as approved. It shows as published only once the platform confirms it, with its link." }),
-  "marketing.create_paused_campaign": ready(["google_ads"], { note: "Google Search campaigns only for now. Created paused: nothing runs or spends until it is turned on, which is its own permission. Meta campaigns are still launched by you from the launch package." }),
+  "marketing.create_paused_campaign": ready(["google_ads"], { note: "Google Search campaigns, and ads on Facebook and Instagram once Meta is connected for running ads. Created paused: nothing runs or spends until it is turned on, which is its own permission." }),
   "marketing.pause_paid_campaign": ready(["google_ads"], { note: "Only campaigns Selestial created. Stop Advertising on the Marketing Overview pauses every one of them at once, whatever this is set to." }),
   "marketing.activate_paid_campaign": ready(["google_ads"], {
     measures: "The campaign's daily budget. It also needs your ad-spend authorization for that campaign, which sets its daily, monthly and total limits and its dates.",

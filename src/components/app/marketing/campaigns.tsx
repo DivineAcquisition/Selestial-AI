@@ -15,7 +15,7 @@ import { useCompany } from "@/components/app/company";
 import { FormError, TextInput, useRun } from "@/components/app/form";
 import { Door, Doors, Headline } from "@/components/app/one-answer";
 import { useNow } from "@/components/app/use-now";
-import { ArrowRight, BarChart3, FolderClosed, Plus, PriceTagIcon } from "@/components/icons";
+import { ArrowRight, BarChart3, FolderClosed, Plus, PriceTagIcon, Rocket } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
@@ -248,9 +248,14 @@ export function CampaignsScreen() {
               ))}
             </div>
             {canWork ? (
-              <Button variant="primary" onClick={() => setView("new")} className="max-sm:h-11">
-                <Plus className="size-4" aria-hidden /> New campaign
-              </Button>
+              <>
+                <Button variant="primary" render={<Link href={`${MARKETING_PATH}/launch`} />} className="max-sm:h-11">
+                  <Rocket className="size-4" aria-hidden /> Launch or reuse
+                </Button>
+                <Button variant="outline" onClick={() => setView("new")} className="max-sm:h-11">
+                  <Plus className="size-4" aria-hidden /> New campaign
+                </Button>
+              </>
             ) : null}
           </>
         }

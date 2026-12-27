@@ -21,6 +21,7 @@ import type { QueryCtx } from "../../_generated/server";
 import { activeRateCard, priceOf } from "../billing/rateCards";
 import { googleApp, GOOGLE_CALLBACK_PATH } from "../google/oauth";
 import { metaApp } from "../marketing/meta";
+import { metaPaidRelease, PAID_SCOPES } from "../marketing/metaAds";
 import { PUBLISH_SCOPES } from "../marketing/metaPages";
 import { apolloPlatformStatus, APOLLO_SCOPES } from "../prospector/providers/apollo";
 import { hunterStatus } from "../prospector/providers/hunter";
@@ -151,9 +152,23 @@ async function googleItem(ctx: Ctx, company: Doc<"companies">, feature: "busines
   return { ...base, state: "configured", words: "Available. Not connected yet.", responsible: "owner", missing: "Connecting it in Settings.", repair, lastCheckedAt: null };
 }
 
-function metaAdsItem(): ReadinessItem {
-  // A granted page-publishing scope never enables advertising; Selestial has no Meta ads write integration.
-  return { key: "meta_ads", label: "Meta paid campaigns", state: "unavailable", words: "Selestial doesn't create or run Meta ads. Approved campaigns come with a launch package you launch yourself in Meta.", responsible: "selestial", missing: "A Meta Marketing API write integration and Meta's review for ads management.", affects: [], repair: { label: "Open campaigns", href: "/app/agents/marketing/campaigns" }, lastCheckedAt: null, retest: false };
+async function metaAdsItem(ctx: Ctx, company: Doc<"companies">, env: Env): Promise<ReadinessItem> {
+  // Its own connection and switch: a granted reading or page-publishing scope never enables advertising.
+  const base = { key: "meta_ads" as const, label: "Meta paid campaigns", affects: ["marketing.create_paused_campaign", "marketing.activate_paid_campaign", "marketing.resume_paid_campaign", "marketing.pause_paid_campaign", "marketing.adjust_budget"], retest: true };
+  const repair = { label: "Open Launch ads", href: "/app/agents/marketing/launch" };
+  const release = metaPaidRelease(env);
+  if (release === "off" || !metaApp()) return { ...base, state: "unavailable", words: "Running ads on Facebook and Instagram through Selestial isn't open yet. Approved campaigns come with a launch package you launch yourself in Meta.", responsible: "selestial", missing: "Meta's review of Selestial for ads_management, and Selestial switching it on (META_PAID_ADS).", affects: [], repair: { label: "Open campaigns", href: "/app/agents/marketing/campaigns" }, lastCheckedAt: null, retest: false };
+  const row = await ctx.db
+    .query("marketingMetaAdsConnections")
+    .withIndex("by_company_status", (q) => q.eq("companyId", company._id).eq("status", "connected"))
+    .first();
+  if (row) return release === "on" ? { ...base, state: "successful", words: "Connected for running ads.", responsible: null, missing: null, repair: null, lastCheckedAt: row.updatedAt } : { ...base, state: "pending", words: "Connected. Campaigns can be made paused; turning them on isn't open yet.", responsible: "selestial", missing: "Selestial opening spending on Meta (META_PAID_ADS=on).", repair: null, lastCheckedAt: row.updatedAt };
+  const lapsed = await ctx.db
+    .query("marketingMetaAdsConnections")
+    .withIndex("by_company_status", (q) => q.eq("companyId", company._id).eq("status", "needs_attention"))
+    .first();
+  if (lapsed) return { ...base, state: "revoked", words: lapsed.problem ?? "Meta's access needs connecting again.", responsible: "owner", missing: "Connecting Meta again.", repair, lastCheckedAt: lapsed.updatedAt };
+  return { ...base, state: "configured", words: "Available. Not connected yet.", responsible: "owner", missing: "Connecting Meta for running ads.", repair, lastCheckedAt: null };
 }
 
 async function mcpItem(ctx: Ctx, company: Doc<"companies">, env: Env): Promise<ReadinessItem> {
@@ -199,7 +214,7 @@ export async function readinessReport(ctx: Ctx, company: Doc<"companies">, env: 
     await metaPublishingItem(ctx, company),
     await googleItem(ctx, company, "business_profile", env),
     await googleItem(ctx, company, "ads", env),
-    metaAdsItem(),
+    await metaAdsItem(ctx, company, env),
     await mcpItem(ctx, company, env),
   ];
 }
@@ -226,11 +241,20 @@ export function applications(): Application[] {
     {
       vendor: "Meta (app review: page publishing)",
       requested: [...PUBLISH_SCOPES],
-      useCase: "A cleaning company connects its Facebook Page (and linked Instagram account) so Selestial publishes posts the Owner approved, exactly as approved. No ads management is requested.",
+      useCase: "A cleaning company connects its Facebook Page (and linked Instagram account) so Selestial publishes posts the Owner approved, exactly as approved. Advertising is a separate request, with its own consent.",
       callbackPath: "/oauth/meta/pages/callback",
       demoSteps: ["Connect a Facebook Page from Marketing → Content.", "Approve a post; publish it; show the post on the Page and its link in Selestial."],
       evidence: ["Screen recording of the publish flow", "Privacy policy URL", "Data deletion callback or instructions"],
       pendingDecision: "Meta's app review decides on pages_manage_posts and instagram_content_publish.",
+    },
+    {
+      vendor: "Meta (app review: running ads)",
+      requested: [...PAID_SCOPES],
+      useCase: "A cleaning company's Owner connects their own Meta ad account and Page. Selestial creates the campaign the Owner approved, paused, turns it on only after the Owner separately authorizes the exact budget and dates, pauses it on request, and passes leads from the Owner's own instant form to that company's sales inbox.",
+      callbackPath: "/oauth/meta/ads/callback",
+      demoSteps: ["Open Marketing → Launch ads and say what work you want.", "Connect Meta; show the consent screen, then choose the ad account and Page.", "Approve the ads; show the campaign paused in Ads Manager.", "Send a test lead from an instant form; show it arrive as a test.", "Authorize spending; show it on in Ads Manager; press Stop advertising and show it paused."],
+      evidence: ["Screen recording of each permission in use", "Privacy policy URL", "Business Verification", "Data deletion callback or instructions", "The leadgen webhook at /webhooks/meta/leads verified in the app"],
+      pendingDecision: "Meta's app review decides on Advanced Access for ads_management, pages_manage_ads, pages_manage_metadata and leads_retrieval.",
     },
     {
       vendor: "Apollo (partner access)",

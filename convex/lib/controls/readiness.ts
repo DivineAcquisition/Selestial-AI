@@ -14,6 +14,7 @@
  *
  * Missing data is never readiness: a check that cannot be made counts as not ready.
  */
+import { platformReady } from "../marketing/execution";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { agentVerdict } from "../billing/access";
@@ -56,6 +57,8 @@ export type Facts = {
   outreachInbox: { ok: boolean; words: string };
   prospectingIdentity: boolean;
   marketingPublishing: boolean;
+  /** The paid Meta connection, and Selestial having opened it. */
+  metaAds: boolean;
 };
 
 /** Everything the checks need, read once per request. */
@@ -104,6 +107,7 @@ export async function factsFor(ctx: QueryCtx, company: Doc<"companies">, now: nu
         ? { ok: false, words: `${outreachInboxes[0].address} needs reconnecting before Prospector can send from it.` }
         : { ok: false, words: "No inbox is connected for Outreach, so Prospector can research and prepare but not send." },
     prospectingIdentity: Boolean(prospector?.senderName?.trim() && prospector.postalAddress?.trim()),
+    metaAds: (await platformReady(ctx, company._id, "meta", false)) === null,
     marketingPublishing:
       (await google("business_profile")) ||
       (
@@ -133,6 +137,8 @@ export function checkNeed(need: Need, facts: Facts): Check {
     case "pricing":
       return { need, ok: facts.pricing, words: facts.pricing ? "published prices" : "No service has published prices yet, so nothing can be quoted from your rules.", ...(facts.pricing ? {} : { next: { label: "Publish your services and prices", href: "/app/services" } }) };
     case "google_ads":
+      // Any ad account Selestial can run campaigns in. Each campaign's own checks name the one it needs.
+      if (facts.metaAds && !facts.google.ads) return { need, ok: true, words: "Meta, for running ads" };
       return { need, ok: facts.google.ads, words: facts.google.ads ? "Google Ads" : "Google Ads isn't connected.", ...(facts.google.ads ? {} : { next: { label: "Connect Google Ads", href: "/app/settings/integrations?tool=ads" } }) };
     case "outreach_inbox":
       return { need, ok: facts.outreachInbox.ok, words: facts.outreachInbox.words, ...(facts.outreachInbox.ok ? {} : { next: { label: "Connect an outreach inbox", href: "/app/settings/integrations?tool=inbox" } }) };

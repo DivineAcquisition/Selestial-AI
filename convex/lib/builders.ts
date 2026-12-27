@@ -1114,6 +1114,27 @@ async function refusedWebhook(ctx: ActionCtx, request: Request): Promise<void> {
 }
 
 /**
+ * The one-time check a provider makes when its webhook is set up (Meta's hub.challenge). `secretEnv` names the setting
+ * that holds the value typed into the provider's own console.
+ */
+export function webhookHandshake(def: { secretEnv: string }): PublicHttpAction {
+  return httpAction(async (_ctx, request) => {
+    const params = new URL(request.url).searchParams;
+    const wanted = process.env[def.secretEnv]?.trim();
+    const challenge = params.get("hub.challenge") ?? "";
+    // Only Meta, told this value when the webhook was set up, may have its number repeated back. Nothing is read or changed.
+    if (!wanted || wanted.length < 16 || params.get("hub.mode") !== "subscribe" || !sameText(wanted, params.get("hub.verify_token") ?? "") || !/^[\w-]{1,200}$/.test(challenge)) return new Response(null, { status: 403 });
+    return new Response(challenge, { status: 200, headers: { "Content-Type": "text/plain", "Cache-Control": "no-store" } });
+  });
+}
+/** Compares two texts without the time it takes saying how much of them matched. */
+function sameText(a: string, b: string): boolean {
+  let different = a.length ^ b.length;
+  for (let i = 0; i < a.length; i += 1) different |= a.charCodeAt(i) ^ (b.charCodeAt(i % (b.length || 1)) || 0);
+  return different === 0;
+}
+
+/**
  * A GET endpoint a provider sends a person's browser back to after they agreed to something (OAuth).
  * The handler gets only the query parameters and answers with a redirect; it carries no session and must
  * prove who started the request from the state it was given.

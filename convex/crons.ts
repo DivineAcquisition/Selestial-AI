@@ -118,6 +118,8 @@ crons.interval("gohighlevel trial funnel tracking", { minutes: 5 }, internal.ghl
 // when its ad-spend authorization ends or its emergency stop or limits trip (docs/marketing/02-execution.md).
 crons.interval("marketing reads reported results", { hours: 6 }, internal.marketingReviews.readSweep, {});
 crons.weekly("marketing weekly campaign reviews", { dayOfWeek: "monday", hourUTC: 14, minuteUTC: 23 }, internal.marketingReviews.weeklySweep, {});
+// Leads from Meta instant forms whose answers couldn't be fetched yet are tried again; a Meta ad change that stopped reporting is looked up.
+crons.interval("marketing settles Meta leads and ad changes", { minutes: 5 }, internal.marketingMetaAds.sweep, {});
 crons.interval("marketing publishes scheduled posts and enforces ad-spend limits", { minutes: 5 }, internal.marketingExecution.sweep, {});
 // Prospector: a research batch whose worker vanished, or that waited on a source or a limit, goes on; open charges a vanished worker left are released.
 crons.interval("prospector research batches recover", { minutes: 10 }, internal.prospectorWork.sweep, {});

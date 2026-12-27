@@ -44,7 +44,7 @@ describe("provider readiness", () => {
     const r = await s.report();
     expect(r.grok_research).toMatchObject({ state: "unavailable", responsible: "selestial", missing: expect.stringMatching(/GROK_RESEARCH=on|XAI_API_KEY/) });
     expect(r.gmail_outreach).toMatchObject({ state: "unavailable", missing: expect.stringMatching(/GOOGLE_CLIENT_ID/) });
-    expect(r.meta_ads).toMatchObject({ state: "unavailable", missing: expect.stringMatching(/write integration/), retest: false });
+    expect(r.meta_ads).toMatchObject({ state: "unavailable", missing: expect.stringMatching(/META_PAID_ADS/), retest: false });
     expect(r.mcp_server.state).toBe("unavailable");
     for (const item of Object.values(r)) expect(JSON.stringify(item)).not.toMatch(/sk_|xai-|secret=/i);
   });
@@ -112,6 +112,7 @@ describe("provider readiness", () => {
     const google = applications().find((a) => a.vendor.startsWith("Google"))!;
     for (const scope of GMAIL_SCOPES) expect(google.requested).toContain(scope);
     expect(applications().find((a) => a.vendor.startsWith("Meta"))!.requested).toEqual([...PUBLISH_SCOPES]);
-    expect(JSON.stringify(applications())).not.toMatch(/ads_management/);
+    // Posting and advertising are two requests with two consents: the first never asks for the second.
+    expect(JSON.stringify(applications().filter((a) => a.vendor !== "Meta (app review: running ads)"))).not.toMatch(/ads_management/);
   });
 });

@@ -17,7 +17,7 @@ import { FormError, useRun } from "@/components/app/form";
 import { Door, Doors, Headline, onViolet, onVioletQuiet, VioletPanel } from "@/components/app/one-answer";
 import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { AlertTriangle, CalendarIcon, ChevronRight, CheckCircle2, Lightbulb, Megaphone, Palette, Sparkles, Users } from "@/components/icons";
+import { AlertTriangle, CalendarIcon, ChevronRight, CheckCircle2, Lightbulb, Megaphone, Palette, Rocket, Sparkles, Users } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { longDay, whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
@@ -87,7 +87,12 @@ function Lead({ overview, canWork, busy, start, onWhy }: { overview: MarketingOv
         <p className="mt-2.5 max-w-xl text-base leading-relaxed text-white/88">{why}</p>
         <div className="mt-5 flex flex-wrap gap-2">
           {canWork && !(caution && room === 0) ? (
-            <button type="button" disabled={busy} onClick={() => void start(card?.start ?? {})} className={onViolet}>
+            <Link href={`${MARKETING_PATH}/launch`} className={onViolet}>
+              Launch ads
+            </Link>
+          ) : null}
+          {canWork && !(caution && room === 0) ? (
+            <button type="button" disabled={busy} onClick={() => void start(card?.start ?? {})} className={onVioletQuiet}>
               Make the ad
             </button>
           ) : null}
@@ -283,6 +288,7 @@ export function MarketingHome({ overview, canWork, actions, heading, children }:
   const all = c.draft + c.in_review + c.approved + c.launched + c.ended + c.archived;
   const title = room > 0 ? `Room on ${plural(room, "day")} this week.` : overview.ahead?.length ? "The week is full." : all ? `${plural(c.launched, "ad")} launched.` : "No ads yet.";
   const { planned, approved, posted } = overview.content;
+  const launches = useQuery(api.marketingLaunches.home, { companyId });
   const canPublish = execution ? Object.values(execution.targets).some((target) => target.ok) : null;
   const door = (id: Part) => ({ onPress: () => setPart((current) => (current === id ? null : id)), expanded: part === id, current: part === id });
   const ideas = overview.opportunities.length;
@@ -320,6 +326,7 @@ export function MarketingHome({ overview, canWork, actions, heading, children }:
       {children}
 
       <Doors label="More from Marketing" className="@2xl/main:grid-cols-2 @5xl/main:grid-cols-3">
+        <Door icon={Rocket} title="Launch ads" href={`${MARKETING_PATH}/launch`} detail={launches?.launches.some((l) => l.state === "on") ? `${launches.launches.filter((l) => l.state === "on").length} on now` : launches?.launches.length ? "Carry on, or plan new ones" : "Say what you want more of"} flag={launches?.launches.some((l) => l.state === "attention") ? "Needs you" : null} />
         <Door icon={Megaphone} title="Campaigns" href={`${MARKETING_PATH}/campaigns`} detail={all ? [c.launched ? `${c.launched} launched` : null, c.approved ? `${c.approved} ready` : null, c.draft ? plural(c.draft, "draft") : null, c.in_review ? `${c.in_review} waiting` : null].filter(Boolean).join(", ") || "None on the go" : "Nothing yet"} />
         <Door icon={CalendarIcon} title="Posts this month" href={`${MARKETING_PATH}/content-creative?view=plan&month=${overview.content.month}`} detail={planned + approved + posted ? `${planned} planned, ${approved} approved, ${posted} posted` : "None planned"} flag={canPublish === false && planned + approved > 0 ? "Not connected" : null} />
         <Door icon={Palette} title="Creative Studio" href={`${MARKETING_PATH}/content-creative`} detail="Your photos, and what ads may use" />

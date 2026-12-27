@@ -51,7 +51,7 @@ import { parseCalEvent, verifyCalSignature } from "./lib/demo/booking";
 import { ghlSecretHash, parseGhlEvent } from "./lib/demo/ghl";
 import { iclosedSecretOk, parseIclosedEvent } from "./lib/demo/iclosed";
 import { signatureValid } from "./lib/finance/release";
-import { apiRoute, oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute } from "./lib/builders";
+import { apiRoute, oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute, webhookHandshake } from "./lib/builders";
 import { evidenceRequestValid } from "./lib/texting/evidence";
 import { siteOrigin } from "./lib/dispatch/links";
 import { exchangeCode, googleApp } from "./lib/recruiter/gmail";
@@ -82,6 +82,8 @@ import { parseInvoiceEvent } from "./lib/billing/lock";
 import { verifySignature } from "./lib/quo/api";
 import { fileRequestValid as supportFileRequestValid, opensInline } from "./lib/support/attachments";
 import { fileResponse } from "./lib/files/intake";
+import { metaApp } from "./lib/marketing/meta";
+import { leadNotices, signedByMeta } from "./lib/marketing/metaAds";
 import { checkRoute as checkSandboxAi, recordRoute as recordSandboxAi } from "./sandboxAi";
 
 const http = httpRouter();
@@ -795,6 +797,31 @@ http.route({
   path: "/oauth/meta/pages/callback",
   method: "GET",
   handler: oauthCallback({ handler: (ctx, params) => ctx.runAction(internal.marketingPublishing.callback, { state: params.get("state"), code: params.get("code"), error: params.get("error") }) }),
+});
+
+/** Running ads on Facebook and Instagram: its own consent and its own path, apart from results and posts (convex/marketingMetaAds.ts). */
+http.route({
+  path: "/oauth/meta/ads/callback",
+  method: "GET",
+  handler: oauthCallback({ handler: (ctx, params) => ctx.runAction(internal.marketingMetaAds.callback, { state: params.get("state"), code: params.get("code"), error: params.get("error") }) }),
+});
+
+/** Leads from a Meta instant form. The notice names the lead; its answers are fetched afterwards with the company's own access. */
+http.route({ path: "/webhooks/meta/leads", method: "GET", handler: webhookHandshake({ secretEnv: "META_WEBHOOK_VERIFY_TOKEN" }) });
+http.route({
+  path: "/webhooks/meta/leads",
+  method: "POST",
+  handler: providerWebhook({
+    verify: async (request, body) => {
+      const app = metaApp();
+      return app !== null && signedByMeta(app, body, request.headers.get("x-hub-signature-256"));
+    },
+    handler: async (ctx, body) => {
+      const notices = leadNotices(body);
+      if (!notices) return 400;
+      if (notices.length) await ctx.runMutation(internal.marketingMetaAds.leadsArrived, { notices });
+    },
+  }),
 });
 
 /** Calendar push: the channel id and token are checked against the stored channel; anything else is ignored. */

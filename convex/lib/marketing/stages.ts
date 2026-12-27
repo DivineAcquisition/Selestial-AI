@@ -195,7 +195,7 @@ export function stageProblems(stages: Stages, ctx: RuleContext): Problem[] {
   if (!channel) add("channel", "block", "Choose where it runs.");
   if (channel && channel !== "meta_lead_form" && channel !== "google_lsa" && channel !== "organic" && !https(plan.destinationUrl)) add("channel", "block", "Add the https page people land on: your booking page or a page on your website.");
   if (paid && channel !== "google_lsa") {
-    if (plan.dailyBudgetCents === undefined) add("channel", "block", "Plan a daily budget. You set it yourself in the ad account; Selestial never does.");
+    if (plan.dailyBudgetCents === undefined) add("channel", "block", "Plan a daily budget. Planning one authorizes no spending.");
     else if (plan.dailyBudgetCents < BUDGET_LIMITS.minDailyCents || plan.dailyBudgetCents > BUDGET_LIMITS.maxDailyCents) add("channel", "block", `Plan a daily budget between ${money(BUDGET_LIMITS.minDailyCents)} and ${money(BUDGET_LIMITS.maxDailyCents)}.`);
   }
   if (plan.startOn && plan.endOn && plan.endOn < plan.startOn) add("channel", "block", "The end date is before the start date.");

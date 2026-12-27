@@ -606,6 +606,12 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("marketingConnections", "The Meta ad account connection, with its sealed token."),
   del("marketingImports", "Results and lead imports."),
   del("marketingAdAuthorizations", "Ad-spend authorizations."),
+  del("marketingLaunches", "Launch plans across channels, and their approvals."),
+  del("marketingLaunchVersions", "Earlier versions of launch plans."),
+  del("marketingMetaDrafts", "The Meta ad objects Selestial made, by id."),
+  del("marketingAdAccounts", "What each connected ad account said about itself."),
+  del("marketingLeadDeliveries", "Which Meta leads arrived. The inquiries themselves are Sales'."),
+  del("marketingMetaAdsConnections", "The Meta advertising connection, with its sealed token."),
   del("marketingActions", "Marketing's published posts and campaign changes, as recorded."),
   del("marketingPublishConnections", "The Meta publishing connection, with its sealed token."),
   // Care (convex/lib/clientCare/schema.ts).
