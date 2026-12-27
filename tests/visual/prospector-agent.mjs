@@ -1,0 +1,194 @@
+/**
+ * Prospector's pages in a real browser: `node tests/visual/prospector-agent.mjs [screenshot-dir]`
+ * (docs/prospector/06-calls-and-visits.md). The records come from the test backend's own answers and every change is only
+ * written to window.__calls: nobody is emailed, called or visited, and no map service is asked.
+ */
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { base, browser, close } from "./app-server.mjs";
+
+const shots = process.argv[2];
+if (shots) mkdirSync(shots, { recursive: true });
+const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "../fixtures");
+const touches = JSON.parse(readFileSync(path.join(fixtures, "prospectorTouches.json"), "utf8"));
+const NOW = touches.recordedAt;
+const ROOT = "/app/agents/prospector";
+const results = [];
+
+async function check(name, { screen, address = ROOT, query = "", width = 1440, height = 900 }, run) {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 600, isMobile: width < 600, timezoneId: "America/Chicago" });
+  await context.clock.install({ time: NOW });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  const outside = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  page.on("request", (request) => (new URL(request.url()).origin === new URL(base).origin || request.url().startsWith("data:") ? undefined : outside.push(request.url())));
+  try {
+    await page.goto(`${base}${address}?screen=${screen}${query}`, { waitUntil: "networkidle" });
+    await run(page);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth > 1), false, "wider than the screen");
+    assert.deepEqual(errors, [], "the page reported errors");
+    assert.deepEqual(outside.filter((url) => /google|census|maps/.test(url)), [], "a map service was asked");
+    results.push([true, name]);
+  } catch (error) {
+    results.push([false, `${name}\n     ${String(error?.message ?? error).split("\n").slice(0, 14).join("\n     ")}`]);
+  }
+  if (shots) await page.screenshot({ path: path.join(shots, `${name.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}.png`), fullPage: true }).catch(() => undefined);
+  await context.close();
+}
+const calls = (page, name) => page.evaluate((wanted) => (window.__calls ?? []).filter((call) => call.name === wanted).map((call) => call.args), name);
+const recorded = (page) => calls(page, "prospectorTouches:record");
+const { call, visit } = touches.prepared;
+const CALL = { screen: "prospector-call", address: `${ROOT}/calls/${call.id}` };
+const DOOR = { screen: "prospector-door", address: `${ROOT}/visits/${visit.id}` };
+const PHONE = { width: 390, height: 844 };
+
+const list = [
+  ["home: each way says how many and where its press goes, and a list can be added", { screen: "prospector-today" }, async (page) => {
+    await page.getByRole("heading", { name: "Who should we win today?" }).waitFor();
+    assert.match(await page.getByRole("link", { name: "Start calling" }).getAttribute("href"), /\/calls\/.+/);
+    assert.equal(await page.getByRole("link", { name: "See the route" }).getAttribute("href"), `${ROOT}/visits`);
+    assert.match(await page.getByRole("link", { name: "See who wrote back" }).getAttribute("href"), /\/campaigns\//);
+    await page.getByRole("button", { name: /Add your own list/ }).click();
+    await page.getByText("Choose a CSV file").waitFor();
+  }],
+  ["draft: the words of the sentence change the campaign, and Start approves exactly what is shown", { screen: "prospector-compose", address: `${ROOT}/campaigns/c` }, async (page) => {
+    await page.getByRole("heading", { level: 1, name: "Say who. I'll write to them." }).waitFor();
+    await page.getByRole("button", { name: /^Kinds of business/ }).click();
+    await page.getByRole("group", { name: "Kinds of business" }).getByRole("button", { name: "Dental practices" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    assert.deepEqual((await calls(page, "prospectorCampaigns:saveWho")).at(-1).targets.sort(), ["dental", "office"]);
+    await page.getByRole("button", { name: /^Offer:/ }).click();
+    await page.getByText("A quote", { exact: true }).click();
+    assert.equal((await calls(page, "prospectorCampaigns:saveAsk")).at(-1).ask, "quote");
+    await page.getByRole("button", { name: /^Next email/ }).click();
+    await page.getByText("Jordan Reyes").first().waitFor();
+    assert.equal((await calls(page, "prospectorCampaigns:launch")).length, 0);
+    await page.getByRole("button", { name: "Start with 2 businesses" }).click();
+    assert.equal((await calls(page, "prospectorCampaigns:launch")).length, 1);
+    assert.ok((await calls(page, "prospectorCampaigns:launch"))[0].hash, "started without the version it approves");
+  }],
+  ["draft: with nobody found it can't start, and says only what is in the way", { screen: "prospector-new", address: `${ROOT}/campaigns/c`, ...PHONE }, async (page) => {
+    await page.getByText("Nobody found yet").waitFor();
+    assert.equal(await page.getByRole("button", { name: /^Start (with|emailing)/ }).isDisabled(), true);
+    await page.getByText("Sending from your mailbox").waitFor();
+    assert.equal(await page.getByText("Verifying email addresses").count(), 0, "listed something that is already ready");
+    assert.match(await page.getByRole("link", { name: "Find them" }).getAttribute("href"), /step=who/);
+  }],
+  ["read it: the email is edited, the offer is changed and the other one opens", { screen: "prospector-review", address: `${ROOT}/campaigns/c`, query: "&step=ask" }, async (page) => {
+    await page.getByRole("heading", { name: "Here's what Avery gets." }).waitFor();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByLabel("Subject").fill("Cleaning for Cedar Suites");
+    await page.getByRole("button", { name: "Save edit" }).click();
+    assert.equal((await calls(page, "prospectorCampaigns:editDraft"))[0].subject, "Cleaning for Cedar Suites");
+    await page.getByRole("button", { name: /Tell Prospector/ }).click();
+    await page.getByLabel("Anything Prospector should keep in mind?").fill("Mention we work evenings");
+    await page.getByRole("button", { name: "Write them this way" }).click();
+    assert.equal((await calls(page, "prospectorCampaigns:saveAsk")).at(-1).guidance, "Mention we work evenings");
+    await page.getByRole("button", { name: /Read the other one/ }).click();
+    await page.getByRole("button", { name: /Maple Offices/ }).click();
+    await page.getByRole("heading", { name: "Here's what Jordan gets." }).waitFor();
+    assert.equal((await calls(page, "prospectorCampaigns:launch")).length, 0, "reading started the campaign");
+  }],
+  ["running: who wrote back leads, each number opens its records, and Pause pauses", { screen: "prospector-replies", address: `${ROOT}/campaigns/c` }, async (page) => {
+    await page.getByRole("heading", { name: "3 people wrote back." }).waitFor();
+    await page.getByRole("button", { name: /3\s*replied/ }).click();
+    await page.getByRole("dialog").getByText("Rivergate Law").waitFor();
+    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("button", { name: /Every number/ }).click();
+    await page.getByText("Opens aren't counted").waitFor();
+    await page.getByRole("button", { name: "Pause" }).click();
+    assert.equal((await calls(page, "prospectorCampaigns:pause")).length, 1);
+  }],
+  ["calls: the list, who asked to be called back, and who never is", { screen: "prospector-calls", address: `${ROOT}/calls` }, async (page) => {
+    await page.getByRole("heading", { level: 1, name: "6 people to call." }).waitFor();
+    await page.getByRole("button", { name: /Call back later/ }).click();
+    await page.getByRole("link", { name: /Congress Suites/ }).waitFor();
+    await page.getByRole("button", { name: /Don't call/ }).click();
+    await page.getByRole("link", { name: "Old Mill Offices" }).waitFor();
+  }],
+  ["a call: the number dials from the person's own phone, and no answer is one press", { ...CALL, ...PHONE }, async (page) => {
+    await page.getByRole("heading", { level: 1, name: call.askFor.name }).waitFor();
+    assert.equal(await page.getByRole("link", { name: /^Call 512/ }).getAttribute("href"), `tel:${call.phone.dial}`);
+    await page.getByRole("button", { name: /^No answer/ }).click();
+    assert.deepEqual((await recorded(page)).map((args) => [args.kind, args.outcome, args.organizationId]), [["call", "no_answer", call.id]]);
+  }],
+  ["a call: a walkthrough asks who and when, says email needs their yes, and goes to Sales", CALL, async (page) => {
+    await page.getByRole("button", { name: /^Wants a walkthrough/ }).click();
+    assert.equal((await recorded(page)).length, 0, "sent before anything was written");
+    await page.getByLabel("When suits them?").fill("Thursday morning");
+    await page.getByLabel("What did they say?").fill("Two floors, evenings");
+    await page.getByRole("button", { name: "Send to Sales" }).click();
+    await page.getByRole("heading", { name: `${call.name} is with Sales.` }).waitFor();
+    const [args] = await recorded(page);
+    assert.deepEqual([args.outcome, args.person.when, args.person.emailOk, args.note], ["walkthrough", "Thursday morning", false, "Two floors, evenings"]);
+    assert.equal(await page.getByRole("link", { name: "Pick the time" }).getAttribute("href"), "/app/agents/sales/pipeline?open=opp1");
+  }],
+  ["a call: a call back keeps the day and time where the company is", CALL, async (page) => {
+    await page.getByRole("button", { name: /^Call back later/ }).click();
+    await page.getByRole("group", { name: "Day" }).getByRole("button").nth(2).click();
+    await page.getByLabel("Time").fill("14:30");
+    await page.getByRole("button", { name: "Save the day" }).click();
+    // Thursday March 4, 2027, 2:30 PM in Chicago.
+    assert.deepEqual((await recorded(page)).map((args) => args.callBackAt), [Date.UTC(2027, 2, 4, 20, 30)]);
+  }],
+  ["a call: not interested says what it means before it is saved", CALL, async (page) => {
+    await page.getByRole("button", { name: /^Not interested/ }).click();
+    await page.getByText("goes on your do-not-contact list").waitFor();
+    assert.equal((await recorded(page)).length, 0);
+    await page.getByRole("button", { name: "Never contact them" }).click();
+    assert.deepEqual((await recorded(page)).map((args) => args.outcome), ["not_interested"]);
+  }],
+  ["visits: the trip is kept when it starts, and its stops can be changed", { screen: "prospector-visits", address: `${ROOT}/visits` }, async (page) => {
+    await page.getByRole("heading", { level: 1, name: "5 doors, one trip." }).waitFor();
+    await page.getByRole("img", { name: /5 stops in order: Congress Suites/ }).waitFor();
+    assert.match(await page.getByRole("link", { name: "Open the whole trip in Google Maps" }).getAttribute("href"), /destination=.*Colorado.*waypoints=/);
+    await page.getByRole("button", { name: "Change stops" }).click();
+    await page.getByRole("button", { name: "Take Pulse Gym off the trip" }).click();
+    assert.equal((await calls(page, "prospectorTouches:planTrip")).at(-1).organizationIds.length, 4);
+    await page.getByRole("button", { name: "Add Maple Offices to the trip" }).click();
+    assert.equal((await calls(page, "prospectorTouches:planTrip")).at(-1).organizationIds.length, 6);
+    await page.getByRole("button", { name: "Done changing" }).click();
+    await page.getByRole("button", { name: /^Start with/ }).click();
+    assert.equal((await calls(page, "prospectorTouches:planTrip")).at(-1).organizationIds.length, 5);
+  }],
+  ["a door: what was seen goes with the walkthrough, on a phone", { ...DOOR, ...PHONE }, async (page) => {
+    await page.getByRole("heading", { level: 1, name: "Pulse Gym" }).waitFor();
+    assert.match(await page.getByRole("link", { name: "Directions" }).getAttribute("href"), /google\.com\/maps\/dir.*512%20Colorado/);
+    await page.getByRole("button", { name: "Locker rooms" }).click();
+    await page.getByRole("button", { name: /^Wants a walkthrough/ }).click();
+    await page.getByLabel("Their email").fill("ruben@pulse.example");
+    await page.getByRole("checkbox", { name: "They said you can email them" }).click();
+    await page.getByRole("button", { name: "Send to Sales" }).click();
+    await page.getByRole("heading", { name: "Pulse Gym is with Sales." }).waitFor();
+    const [args] = await recorded(page);
+    assert.deepEqual([args.kind, args.noticed, args.person.email, args.person.emailOk], ["visit", ["Locker rooms"], "ruben@pulse.example", true]);
+  }],
+  ["an office member sees the call but can't save how it went", { ...CALL, query: "&role=office" }, async (page) => {
+    await page.getByText("An Owner or manager saves how it went").waitFor();
+    assert.equal(await page.getByRole("button", { name: /^No answer/ }).isDisabled(), true);
+  }],
+  ["Playbook: each way has its own steps, and a change shows the way to save it", { screen: "prospector-playbook", address: `${ROOT}/strategy` }, async (page) => {
+    await page.getByRole("heading", { level: 1, name: "From a stranger to a walkthrough" }).waitFor();
+    await page.locator("label").filter({ hasText: /^Visit$/ }).click();
+    await page.getByRole("heading", { level: 1, name: "From a street to a walkthrough" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Save changes" }).count(), 0);
+    await page.getByRole("tab", { name: /Monthly limit/ }).click();
+    await page.getByLabel("Monthly credit limit").fill("500");
+    await page.getByLabel("Monthly credit limit").blur();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    assert.equal((await calls(page, "prospector:adjustStrategy")).at(-1).limits.monthlyCreditCap, 500);
+  }],
+];
+
+const queue = process.env.ONLY ? list.filter(([name]) => new RegExp(process.env.ONLY, "i").test(name)) : [...list];
+await Promise.all([0, 1, 2, 3].map(async () => { for (let item = queue.shift(); item; item = queue.shift()) await check(...item); }));
+await close();
+for (const [ok, name] of results) console.log(`${ok ? "ok  " : "FAIL"} ${name}`);
+const failed = results.filter(([ok]) => !ok).length;
+console.log(`${results.length - failed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

@@ -169,7 +169,7 @@ export function safeReturnPath(value: string | null | undefined): string | null 
 
 const noSubscribe = () => () => undefined;
 
-function ReturnBanner() {
+export function ReturnBanner() {
   const search = useSyncExternalStore(
     noSubscribe,
     () => window.location.search,

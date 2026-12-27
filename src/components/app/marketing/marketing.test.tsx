@@ -9,6 +9,7 @@ import { CompanyProvider, type Role } from "@/components/app/company";
 import type { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { STARTING_PLAYBOOK } from "../../../../convex/lib/marketing/drafter";
+import { marketingCampaign } from "../../../../tests/visual/marketing-fixture";
 import type { CampaignList, ContentPlan, MarketingOverview, ResultsView, SetupView } from "./shared";
 
 // ── Convex and Next, replaced by what each test hands them ──────────────────────────────────────────
@@ -66,6 +67,7 @@ const emptyOverview = {
   counts: { draft: 0, in_review: 0, approved: 0, launched: 0, ended: 0, archived: 0 },
   campaigns: [],
   opportunities: [],
+  ahead: null,
   missing: ["No published services yet. Publish your services so campaigns can name real prices."],
   reviews: [],
   runs: [],
@@ -93,6 +95,7 @@ const launched = {
   trackingCode: "sel-abc123",
   launchedAt: Date.UTC(2026, 10, 20),
   endedAt: null,
+  ad: null,
   platform,
   funnel: {
     reported: { spendCents: 42_000, impressions: 18_000, clicks: 410, platformLeads: 9, days: 12, sources: ["manual" as const], firstDay: "2026-11-20", lastDay: "2026-12-01" },
@@ -109,8 +112,8 @@ const results = { view: "campaigns" as const, targets: { costPerBookedCents: 15_
 const plan = {
   month: "2026-12",
   items: [
-    { id: "item1" as Id<"marketingContentItems">, day: "2026-12-08", channel: "facebook" as const, channelWords: "Facebook", format: "text" as const, pillar: "local" as const, pillarWords: "Local", title: "Insured team", caption: "We are fully insured and bonded.", assets: [], needs: [], state: "draft" as const, origin: "agent" as const, campaignId: null, revision: 0, approvedAt: null, postedAt: null, postedUrl: null, published: [], scheduledFor: null, problems: ["“insured” isn't a claim you confirmed in Marketing's Playbook."] },
-    { id: "item2" as Id<"marketingContentItems">, day: "2026-12-10", channel: "instagram" as const, channelWords: "Instagram", format: "photo" as const, pillar: "proof" as const, pillarWords: "Real results", title: "Kitchen this week", caption: "A kitchen we cleaned this week.", assets: [{ id: "asset1", label: "Kitchen after", kind: "image", generated: false, real: true, archived: false, notForAds: false, approved: true, permission: true }], needs: [], state: "approved" as const, origin: "person" as const, campaignId: null, revision: 2, approvedAt: Date.UTC(2026, 11, 1), postedAt: null, postedUrl: null, published: [], scheduledFor: null, problems: [] },
+    { id: "item1" as Id<"marketingContentItems">, picture: null, day: "2026-12-08", channel: "facebook" as const, channelWords: "Facebook", format: "text" as const, pillar: "local" as const, pillarWords: "Local", title: "Insured team", caption: "We are fully insured and bonded.", assets: [], needs: [], state: "draft" as const, origin: "agent" as const, campaignId: null, revision: 0, approvedAt: null, postedAt: null, postedUrl: null, published: [], scheduledFor: null, problems: ["“insured” isn't a claim you confirmed in Marketing's Playbook."] },
+    { id: "item2" as Id<"marketingContentItems">, picture: null, day: "2026-12-10", channel: "instagram" as const, channelWords: "Instagram", format: "photo" as const, pillar: "proof" as const, pillarWords: "Real results", title: "Kitchen this week", caption: "A kitchen we cleaned this week.", assets: [{ id: "asset1", label: "Kitchen after", kind: "image", generated: false, real: true, archived: false, notForAds: false, approved: true, permission: true }], needs: [], state: "approved" as const, origin: "person" as const, campaignId: null, revision: 2, approvedAt: Date.UTC(2026, 11, 1), postedAt: null, postedUrl: null, published: [], scheduledFor: null, problems: [] },
   ],
   run: null,
   months: ["2026-12", "2027-01", "2027-02"],
@@ -143,9 +146,12 @@ describe("Marketing screens", () => {
     expect(words).toContain("Ask Marketing");
     expect(words.match(/More/g)?.length ?? 0).toBeLessThanOrEqual(1);
     for (const view of ["Overview", "Activity", "Performance", "Controls"]) expect(words).toContain(view);
-    expect(words.match(/No posts planned this month/g)).toHaveLength(1);
-    expect(words).toContain("No campaigns yet");
-    expect(words).toContain("No published services yet");
+    expect(words).toContain("No ads yet.");
+    expect(words).toContain("Posts this month None planned");
+    expect(words).toContain("Campaigns Nothing yet");
+    // The sample ad is named as one, and what is missing is a press away beside it.
+    expect(words).toContain("An example. Yours uses your own words and photos.");
+    expect(words).toContain("What it needs");
     expect(words).not.toMatch(/\$\d/);
     // The old order put permission and knowledge cards and a second avatar above the title.
     expect(words.indexOf("Marketing")).toBeLessThan(words.indexOf("Needs you"));
@@ -158,14 +164,13 @@ describe("Marketing screens", () => {
     const page = render("owner", <MarketingOverviewScreen />);
     snapshot("overview-two-drafts", page);
     const words = text(page);
-    const needs = words.slice(words.indexOf("Needs you"));
-    expect(needs.startsWith("Needs you 2 campaign drafts")).toBe(true);
-    expect(needs).toContain("View drafts");
+    const needs = words.slice(words.indexOf("2 ads to finish"));
+    expect(needs.startsWith("2 ads to finish")).toBe(true);
     expect(needs).toContain("Spring deep cleans");
     expect(needs).toContain("Move-out specials");
     expect(page).toContain('href="/app/agents/marketing/campaigns/draft3"');
-    for (const label of ["Drafts", "Awaiting approval", "Ready to launch", "Launched"]) expect(words).toContain(label);
-    expect(words).not.toContain("waiting for your approval");
+    expect(words).toContain("Campaigns 2 drafts");
+    expect(words).not.toContain("Waiting for your yes");
   });
 
   it("lifts a campaign waiting for approval above the drafts, and says where approved work can go beside launching", () => {
@@ -173,23 +178,23 @@ describe("Marketing screens", () => {
     const ready = { ...draft(5, "Recurring plan push"), state: "approved", stateWords: "Approved" };
     data["marketing:overview"] = { ...emptyOverview, setup: { done: true, claims: 1 }, counts: { ...emptyOverview.counts, draft: 2, in_review: 1, approved: 1 }, campaigns: [waiting, ready, draft(3, "Spring deep cleans"), draft(2, "Move-out specials")] } as never;
     const words = text(render("owner", <MarketingOverviewScreen />));
-    const review = words.indexOf("1 campaign waiting for your approval");
-    const launch = words.indexOf("1 campaign ready for you to launch");
-    const drafts = words.indexOf("2 campaign drafts");
+    const needs = words.slice(words.indexOf("1 ad waiting for your yes"));
+    expect(needs.startsWith("1 ad waiting for your yes")).toBe(true);
+    const [review, launch, drafts] = ["Holiday gift cards", "Recurring plan push", "Spring deep cleans"].map((name) => needs.indexOf(name));
     expect(review).toBeGreaterThan(-1);
-    expect(review).toBeLessThan(launch);
-    expect(launch).toBeLessThan(drafts);
-    expect(words.slice(launch, drafts)).toMatch(/ad-spend authorization from the Owner/);
+    expect(review).toBeLessThan(launch!);
+    expect(launch).toBeLessThan(drafts!);
+    expect(needs).toMatch(/You launch it\. An ad runs only from an ad account you connected, inside an ad-spend authorization from the Owner/);
   });
 
   it("says a missing publishing connection beside the posts, while planning stays available", () => {
     data["marketing:overview"] = { ...emptyOverview, setup: { done: true, claims: 1 } };
     data["marketingExecution:overview"] = { targets: { facebook: { ok: false, why: "No Facebook Page is connected for publishing.", label: "Facebook" }, instagram: { ok: false, why: "", label: "Instagram" }, google_business: { ok: false, why: "", label: "Google Business Profile" } }, steps: [], running: [], spending: false, authorizations: 0 };
     const words = text(render("owner", <MarketingOverviewScreen />));
-    const posts = words.slice(words.indexOf("Posts this month"), words.indexOf("Worth marketing now"));
+    const posts = words.slice(words.indexOf("Posts this month"));
     expect(posts).toContain("Publishing isn't connected");
     expect(posts).toContain("Planning and drafting still work");
-    expect(posts).toContain("Plan this month's posts");
+    expect(posts).toContain("Connect a page");
   });
 
   it("keeps Marketing's run traces in Activity and the results in Performance", () => {
@@ -200,11 +205,11 @@ describe("Marketing screens", () => {
     const performance = text(render("owner", <MarketingOverviewScreen />));
     expect(performance).toContain("Campaign results");
     expect(performance).toContain("Lead sources");
-    expect(performance).not.toContain("Needs you");
+    expect(performance).not.toContain("No ads yet.");
   });
 
   it("lists campaigns with Selestial's status and the platform's report apart, and offers no launch button", () => {
-    const row = { id: campaignId, name: "Move-out cleans · Meta", goal: "more_bookings" as const, goalWords: "More booked cleanings", channel: "meta_to_booking" as const, channelWords: "Meta ads to your booking page", state: "launched" as const, stateWords: "Launched by you", platform, trackingCode: "sel-abc123", version: { number: 2, state: "approved" as const, origin: "person" as const }, approved: true, launchedAt: Date.UTC(2026, 10, 20), updatedAt: Date.UTC(2026, 11, 1), offer: null };
+    const row = { id: campaignId, name: "Move-out cleans · Meta", goal: "more_bookings" as const, goalWords: "More booked cleanings", channel: "meta_to_booking" as const, channelWords: "Meta ads to your booking page", state: "launched" as const, stateWords: "Launched by you", platform, trackingCode: "sel-abc123", version: { number: 2, state: "approved" as const, origin: "person" as const }, approved: true, launchedAt: Date.UTC(2026, 10, 20), updatedAt: Date.UTC(2026, 11, 1), offer: null, ad: null };
     data["marketing:campaigns"] = { campaigns: [row], canEdit: true, access: ok } satisfies CampaignList;
     const html = render("owner", <CampaignsScreen />);
     snapshot("campaigns", html);
@@ -315,6 +320,68 @@ describe("Marketing screens", () => {
     expect(html).toContain('aria-label="Remove 2026-12-02 (Imported file)"');
     expect(html).not.toContain('aria-label="Remove 2026-12-03');
     expect(mutate).not.toHaveBeenCalled();
+  });
+});
+
+describe("one ad and what it led to", () => {
+  const now = Date.UTC(2026, 11, 14, 15, 0);
+  const open = (which: string, role: Role = "owner", change: Record<string, unknown> = {}) => {
+    data["marketing:campaign"] = { ...marketingCampaign(which, now), ...change };
+    return render(role, <CampaignBuilder campaignId={campaignId} />);
+  };
+  beforeEach(() => {
+    data = {};
+    search = new URLSearchParams();
+    mutate.mockClear();
+  });
+
+  it("says a draft in one sentence, with what is missing as the next press and no number made up", () => {
+    const words = text(open("draft"));
+    expect(words).toContain("Get me commercial and office accounts from office cleaning in Evanston");
+    expect(words).toContain("Offer choose an offer");
+    expect(words).toContain("for choose a budget");
+    expect(words).toContain("Finish it: the offer");
+    expect(words).toContain("3 things left before you can say yes. Nothing runs or spends until you say so.");
+    expect(words).not.toMatch(/\$\d/);
+  });
+
+  it("asks for a yes, says what was checked, and never says approving launches or spends", () => {
+    const words = text(open("review"));
+    expect(words).toContain("Happy with this ad?");
+    expect(words).toContain("$15 a day, once you start it");
+    expect(words).toContain("It launches nothing and spends nothing.");
+    expect(words).toContain("The offer and terms are ones Sales will honor");
+    // Something still to fix: the yes can't be pressed, and the part that needs work says so.
+    const blocked = open("review", "owner", { problems: [{ stage: "creative", level: "block", words: "“Bonded” isn't a claim you confirmed." }] });
+    expect(text(blocked)).toContain("Almost ready.");
+    expect(text(blocked)).not.toContain("Says only what you've confirmed");
+    expect(blocked.split("</button>").find((part) => part.endsWith("Yes, it&#x27;s good"))).toContain("disabled");
+    // Office reads it and has nothing to press.
+    expect(text(open("review", "office", { canEdit: false }))).not.toContain("Yes, it's good");
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("names where each number on a running ad comes from: the platform, or the company's own records", () => {
+    const words = text(open("running"));
+    expect(words).toContain("Keep it running.");
+    expect(words).toContain("Saw it Reported 4,120");
+    expect(words).toContain("Clicked Reported 186");
+    expect(words).toContain("Asked Your records 21");
+    expect(words).toContain("Booked Your records 9");
+  });
+
+  it("names a best ad only when one is clearly ahead, and calls spend unknown rather than zero", () => {
+    data["marketingResults:results"] = { ...results, campaigns: [launched, { ...launched, id: "campaign2" as Id<"marketingCampaigns">, name: "Deep cleans" }] };
+    expect(text(render("owner", <ResultsScreen />))).toContain("Your ads booked 8 jobs.");
+    data["marketing:overview"] = { ...emptyOverview, setup: { done: true, claims: 1 } };
+    data["marketingResults:totals"] = { campaigns: [{ id: campaignId, launchedAt: now, spendCents: null, inquiries: 1, booked: 1, completed: 0, revenueCents: 0, costPerBookedCents: null }], spendCents: null, booked: 1, completed: 0, revenueCents: 0, since: now };
+    expect(text(render("owner", <MarketingOverviewScreen />))).toContain("Spent on ads Not known No spend reported yet");
+    // Someone who can't manage Marketing sees the jobs and no money.
+    data["marketing:overview"] = { ...emptyOverview, canEdit: false };
+    const office = text(render("office", <MarketingOverviewScreen />));
+    expect(office).toContain("Jobs booked 1");
+    expect(office).not.toContain("Spent on ads");
+    expect(office).not.toContain("Earned so far");
   });
 });
 
@@ -450,7 +517,7 @@ describe("the content plan in Creative Studio", () => {
 
   it("publishes only what was approved: a flagged draft can't be approved, an approved post can be published or marked posted", () => {
     data["marketingContent:plan"] = plan;
-    const html = render("owner", <ContentPlanView assets={[]} month="2026-12" onMonth={() => undefined} />);
+    const html = render("owner", <ContentPlanView assets={[]} month="2026-12" onMonth={() => undefined} look="all" />);
     snapshot("content-plan", html);
     const words = text(html);
     expect(words).toContain("Approve a post, then publish it to a place you connected");

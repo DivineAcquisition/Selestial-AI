@@ -92,6 +92,13 @@ import { bookingData, draftId as bookingDraftId } from "../fixtures/salesBooking
 import { InternalBookingScreen } from "@/components/app/sales/internal-booking-screen";
 import { BookingFormsHome } from "@/components/app/booking/home";
 import { bookingDrafts, salesAnswers } from "./sales-fixture";
+import { marketingAnswers } from "./marketing-fixture";
+import { MarketingHome } from "@/components/app/marketing/home";
+import { MarketingOverviewScreen } from "@/components/app/marketing/overview";
+import { CampaignsScreen } from "@/components/app/marketing/campaigns";
+import { CampaignBuilder } from "@/components/app/marketing/builder";
+import { ResultsScreen } from "@/components/app/marketing/results";
+import { CreativeStudio } from "@/components/app/creative/studio";
 import qualityAnswers from "../fixtures/qualityScreens.json";
 import careAnswers from "../fixtures/careScreens.json";
 import { QualityReviewsScreen } from "@/components/app/screens/quality/reviews";
@@ -113,7 +120,11 @@ import { ProspectorExample } from "@/components/app/prospector/example";
 import { ProspectorGuide } from "@/components/app/prospector/guide";
 import { WalkthroughHoursScreen } from "@/components/app/prospector/walkthrough-hours";
 import { ManagePage, VisitPage } from "@/components/prospector/visit-page";
+import { CallScreen, CallsScreen } from "@/components/app/prospector/calls";
+import { DoorScreen, VisitsScreen } from "@/components/app/prospector/visits";
+import { ProspectorStrategyScreen } from "@/components/app/prospector/strategy";
 import prospectorAnswers from "../fixtures/prospectorScreens.json";
+import touchAnswers from "../fixtures/prospectorTouches.json";
 import { SalesWorkspace } from "@/components/app/sales/workspace";
 import { SetupDetail } from "@/components/app/sales/setup-detail";
 import { AssessPage } from "@/components/public/assess-page";
@@ -187,9 +198,41 @@ if (performanceVariant === "owner") Object.assign((window as HarnessWindow).__an
 // (tests/fixtures/prospectorScreens.json, written by convex/prospectorCampaigns.test.ts with PROSPECTOR_SCREENS_OUT).
 const PROSPECTOR_STAGES: Record<string, keyof typeof prospectorAnswers> = { "prospector-first": "first", "prospector-hours": "hours", "prospector-which": "setup", "prospector-review": "review", "prospector-running": "running", "prospector-results": "results", "prospector-visit": "visit", "prospector-manage": "manage" };
 if (PROSPECTOR_STAGES[screen]) Object.assign((window as HarnessWindow).__answers!, prospectorAnswers[PROSPECTOR_STAGES[screen]] as Record<string, unknown>);
+// Calls, visits, the home and the Playbook, as the test backend answered them (convex/prospectorTouches.test.ts with
+// PROSPECTOR_TOUCHES_OUT). `prospector-replies` is the running campaign with replies put in by hand, to draw them.
+if (screen.startsWith("prospector-")) {
+  const { prepared, later, first } = touchAnswers as unknown as { first: Record<string, unknown>; later: Record<string, unknown>; prepared: Record<string, unknown> };
+  const answers = (window as HarnessWindow).__answers!;
+  if (!["prospector-first"].includes(screen)) Object.assign(answers, first);
+  if (screen === "prospector-today" || screen === "prospector-replies") Object.assign(answers, prospectorAnswers.results as Record<string, unknown>);
+  if (screen === "prospector-compose") Object.assign(answers, prospectorAnswers.review as Record<string, unknown>);
+  if (screen === "prospector-new") {
+    const setup = prospectorAnswers.setup as Record<string, unknown>;
+    Object.assign(answers, setup, { "prospectorCampaigns:drafts": { emails: [], preview: null }, "prospectorCampaigns:audience": { ...(setup["prospectorCampaigns:audience"] as object), chosen: 0, counts: { ready: 0, needs_research: 0, duplicate: 0, excluded: 0, unverifiable: 0 }, rows: [] } });
+  }
+  if (screen === "prospector-call") answers["prospectorTouches:prepare"] = prepared.call;
+  if (screen === "prospector-call-quiet") answers["prospectorTouches:prepare"] = prepared.callQuiet;
+  if (screen === "prospector-door") answers["prospectorTouches:prepare"] = prepared.visit;
+  if (screen === "prospector-visits-later") Object.assign(answers, later);
+  if (screen === "prospector-nobody") Object.assign(answers, { "prospectorTouches:calls": { ...(first["prospectorTouches:calls"] as object), today: [], more: [], later: [], past: [], never: [], noNumber: 3 } });
+  if (screen === "prospector-replies") {
+    const campaign = structuredClone(answers["prospectorCampaigns:campaign"]) as { name: string; results: { key: string; count: number; records: { organizationId: string; name: string; at: number; detail: string }[] }[] };
+    const at = touchAnswers.recordedAt;
+    const people = [["law", "Rivergate Law", "Sam Doyle", "office", "What would weekly cost?", "prospector", "replied", "Replied"], ["dental", "Brightside Dental", "Pat Lee", "dental", "Can you come Thursday?", "sales", "handed_off", "With Sales"], ["shop", "Corner Market", "Leo Marsh", "retail", "Not right now, thanks.", "prospector", "finished", "Not now"]] as const;
+    for (const row of campaign.results) {
+      if (row.key === "enrolled" || row.key === "first_sent") row.count = 24;
+      if (row.key === "follow_ups_sent") row.count = 11;
+      if (row.key === "replies") Object.assign(row, { count: 3, records: people.map(([id, name]) => ({ organizationId: id, name, at, detail: "Re: Office cleaning" })) });
+      if (row.key === "walkthrough_requests") row.count = 2;
+    }
+    Object.assign(answers, { "prospectorCampaigns:campaign": campaign, "prospectorAccounts:conversations": { started: true, rows: people.map(([id, organization, contact, target, excerpt, owner, stage, stageWords]) => ({ id: `m-${id}`, organizationId: id, organization, target, contact, from: null, at, category: "pricing", categoryWords: "Wants pricing", excerpt, stage, stageWords, owner, what: null, waitingForYou: false })) } });
+  }
+}
 // Commercial cleaning, from the walkthrough to the contract, as the test backend answered it
 // (tests/fixtures/commercialScreens.json, written by convex/commercial.test.ts with COMMERCIAL_SCREENS_OUT).
 const COMMERCIAL_STAGES: Record<string, "walkthrough" | "proposal" | "client" | "contract"> = { "commercial-walkthrough": "walkthrough", "commercial-proposal": "proposal", "commercial-launch": "proposal", "commercial-client": "client", "commercial-contract": "contract" };
+// Marketing's own pages, made up here (./marketing-fixture.ts).
+if (screen.startsWith("marketing-")) Object.assign((window as HarnessWindow).__answers!, marketingAnswers(Date.UTC(2026, 11, 14, 15, 0), screen));
 // One customer opened from the board: record addresses only take ids shaped like real ones.
 if (screen === "sales-customer" || screen === "sales-deal") {
   const list = (window as HarnessWindow).__answers!["pipeline:list"] as { opportunities: { _id: string; agent: boolean }[] };
@@ -322,6 +365,11 @@ function UpgradeDialogScreen() {
 }
 
 /** Sales's home as its address opens it, without the chat. */
+/** Marketing's home as its address shows it, without the chat that sits in the middle of it. */
+function MarketingHomeAlone() {
+  return <MarketingHome overview={marketingAnswers(Date.UTC(2026, 11, 14, 15, 0), screen)["marketing:overview"] as never} canWork />;
+}
+
 function SalesHomeAlone() {
   const answers = salesAnswers(Date.UTC(2026, 11, 14, 15, 0));
   return <SalesHome overview={answers["salesInquiries:overview"] as never} readiness={answers["salesInquiries:readiness"] as never} now={Date.UTC(2026, 11, 14, 15, 0)} onOpen={() => undefined} />;
@@ -468,6 +516,18 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "commercial-building-launch": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,
   "commercial-contract": () => <SetupDetail setupId={commercialAnswers.setupId as never} />,
   "prospector-first": () => <ProspectorHome />,
+  "prospector-today": () => <ProspectorHome />,
+  "prospector-compose": () => <CampaignScreen id={prospectorCampaign as never} />,
+  "prospector-new": () => <CampaignScreen id={prospectorCampaign as never} />,
+  "prospector-replies": () => <CampaignScreen id={prospectorCampaign as never} />,
+  "prospector-calls": () => <CallsScreen />,
+  "prospector-nobody": () => <CallsScreen />,
+  "prospector-call": () => <CallScreen id={touchAnswers.prepared.call.id} />,
+  "prospector-call-quiet": () => <CallScreen id={touchAnswers.prepared.callQuiet.id} />,
+  "prospector-visits": () => <VisitsScreen />,
+  "prospector-visits-later": () => <VisitsScreen />,
+  "prospector-door": () => <DoorScreen id={touchAnswers.prepared.visit.id} />,
+  "prospector-playbook": () => <ProspectorStrategyScreen />,
   "prospector-hours": () => <WalkthroughHoursScreen />,
   "prospector-which": () => <CampaignScreen id={prospectorCampaign as never} />,
   "prospector-review": () => <CampaignScreen id={prospectorCampaign as never} />,
@@ -564,6 +624,18 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "playbook-care": () => <CareSetupScreen />,
   "playbook-recruiter": () => <HiringSetupScreen />,
   "playbook-marketing": () => <MarketingSetupScreen />,
+  "marketing-home": () => <MarketingHomeAlone />,
+  "marketing-empty": () => <MarketingHomeAlone />,
+  "marketing-operations": () => <MarketingOverviewScreen />,
+  "marketing-campaigns": () => <CampaignsScreen />,
+  "marketing-draft": () => <CampaignBuilder campaignId={"camp0office" as never} />,
+  "marketing-review": () => <CampaignBuilder campaignId={"camp00move" as never} />,
+  "marketing-launch": () => <CampaignBuilder campaignId={"camp0weekly" as never} />,
+  "marketing-running": () => <CampaignBuilder campaignId={"camp00deep" as never} />,
+  "marketing-limit": () => <CampaignBuilder campaignId={"camp00deep" as never} />,
+  "marketing-results": () => <ResultsScreen />,
+  "marketing-sources": () => <ResultsScreen />,
+  "marketing-studio": () => <CreativeStudio />,
 };
 
 // Performance is drawn from a New York company's records (tests/fixtures/performanceScreens.json); everything else is in Chicago.
@@ -587,7 +659,10 @@ function SiteButtons() {
 
 // An agent's home reads the address (a thread, a filter): the harness's own parameters are taken off it first.
 // The preview's test booking has no server here: it starts with no session, so the draft is drawn on its own.
-(window as Window & { __afterCall?: Record<string, unknown> }).__afterCall = { "bookingExperiences:startTest": () => ({ token: null }) };
+(window as Window & { __afterCall?: Record<string, unknown> }).__afterCall = {
+  "bookingExperiences:startTest": () => ({ token: null }),
+  "prospectorTouches:record": (_answers: unknown, args: { outcome: string }) => ({ opportunityId: args.outcome === "walkthrough" ? "opp1" : null, againAt: null }),
+};
 if (screen === "agent-home") window.history.replaceState(null, "", window.location.pathname);
 
 /** The header, the sidebar and Home read one count, as gate.tsx gives it them. */

@@ -127,7 +127,7 @@ export function PublishPost({ open, itemId, onClose }: { open: boolean; itemId: 
   );
 }
 
-/** Creative Studio › Publishing: where posts can go, and what went out. */
+/** Creative Studio › Posts › Where they go: where posts can go, and what went out. */
 export function PublishingView() {
   const { companyId, timezone } = useCompany();
   const params = useSearchParams();

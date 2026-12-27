@@ -1,0 +1,1047 @@
+{
+  "recordedAt": 1803916800000,
+  "first": {
+    "prospectorTouches:today": {
+      "accounts": 9,
+      "call": {
+        "count": 6,
+        "first": {
+          "id": "000010031prospectorOrganizations",
+          "name": "Corner Market",
+          "target": "retail"
+        },
+        "noNumber": 1
+      },
+      "email": {
+        "ready": 4
+      },
+      "replies": 1,
+      "started": true,
+      "visit": {
+        "count": 5,
+        "first": {
+          "id": "000010039prospectorOrganizations",
+          "name": "Congress Suites",
+          "target": "office"
+        },
+        "noStreet": 0,
+        "planned": false
+      }
+    },
+    "prospectorTouches:calls": {
+      "canManage": true,
+      "done": 0,
+      "later": [
+        {
+          "at": 1804176000000,
+          "id": "000010039prospectorOrganizations",
+          "name": "Congress Suites",
+          "target": "office"
+        }
+      ],
+      "more": [],
+      "never": [
+        {
+          "id": "000010040prospectorOrganizations",
+          "name": "Old Mill Offices",
+          "why": "Told your team they aren't interested, on a call."
+        }
+      ],
+      "noNumber": 1,
+      "past": [],
+      "started": true,
+      "today": [
+        {
+          "id": "000010031prospectorOrganizations",
+          "name": "Corner Market",
+          "person": "Leo Marsh",
+          "phone": {
+            "dial": "+15125550171",
+            "shown": "512 555 0171"
+          },
+          "place": "Austin, TX",
+          "target": "retail",
+          "title": "Store manager",
+          "tries": 0,
+          "when": {
+            "now": true,
+            "words": "Now"
+          },
+          "why": "Asked you to call back"
+        },
+        {
+          "id": "000010026prospectorOrganizations",
+          "name": "Rivergate Law",
+          "person": "Sam Doyle",
+          "phone": {
+            "dial": "+15125550118",
+            "shown": "512 555 0118"
+          },
+          "place": "Austin, TX",
+          "target": "office",
+          "title": "Office manager",
+          "tries": 0,
+          "when": {
+            "now": true,
+            "words": "Now"
+          },
+          "why": "Wrote back: wants pricing"
+        },
+        {
+          "id": "000010022prospectorOrganizations",
+          "name": "Brightside Dental",
+          "person": "Pat Lee",
+          "phone": {
+            "dial": "+15125550142",
+            "shown": "512 555 0142"
+          },
+          "place": "Austin, TX",
+          "target": "dental",
+          "title": "Practice owner",
+          "tries": 0,
+          "when": {
+            "now": true,
+            "words": "Now"
+          },
+          "why": "Emailed Friday, Feb 26, no reply"
+        },
+        {
+          "id": "000010033prospectorOrganizations",
+          "name": "Little Oaks",
+          "person": "Nia Brooks",
+          "phone": {
+            "dial": "+15125550160",
+            "shown": "512 555 0160"
+          },
+          "place": "Austin, TX",
+          "target": "childcare",
+          "title": "Director",
+          "tries": 0,
+          "when": {
+            "now": true,
+            "words": "Now"
+          },
+          "why": "No email address found"
+        },
+        {
+          "id": "000010037prospectorOrganizations",
+          "name": "Maple Offices",
+          "person": null,
+          "phone": {
+            "dial": "+15125550190",
+            "shown": "512 555 0190"
+          },
+          "place": "Austin, TX",
+          "target": "office",
+          "title": null,
+          "tries": 0,
+          "when": {
+            "now": true,
+            "words": "Now"
+          },
+          "why": "No email address found"
+        },
+        {
+          "id": "000010035prospectorOrganizations",
+          "name": "Pulse Gym",
+          "person": "Ruben Ortiz",
+          "phone": {
+            "dial": "+15125550133",
+            "shown": "512 555 0133"
+          },
+          "place": "Austin, TX",
+          "target": "fitness",
+          "title": "General manager",
+          "tries": 0,
+          "when": {
+            "now": true,
+            "words": "Now"
+          },
+          "why": "No email address found"
+        }
+      ]
+    },
+    "prospectorTouches:visits": {
+      "canManage": true,
+      "done": 0,
+      "nearby": [
+        {
+          "id": "000010037prospectorOrganizations",
+          "miles": 0.2,
+          "name": "Maple Offices",
+          "point": {
+            "lat": 30.2738,
+            "lng": -97.7421
+          },
+          "street": "1100 Guadalupe St",
+          "target": "office",
+          "town": "Austin, TX 78701",
+          "why": "Not contacted yet"
+        },
+        {
+          "id": "000010022prospectorOrganizations",
+          "miles": 0.3,
+          "name": "Brightside Dental",
+          "point": {
+            "lat": 30.2665,
+            "lng": -97.7431
+          },
+          "street": "418 Congress Ave",
+          "target": "dental",
+          "town": "Austin, TX 78701",
+          "why": "Emailed Friday, Feb 26"
+        },
+        {
+          "id": "000010038prospectorOrganizations",
+          "miles": 1.7,
+          "name": "Harbor Storage",
+          "point": {
+            "lat": 30.2605,
+            "lng": -97.7158
+          },
+          "street": "2400 E 6th St",
+          "target": "warehouse",
+          "town": "Austin, TX 78701",
+          "why": "Not contacted yet"
+        }
+      ],
+      "noStreet": 0,
+      "past": [],
+      "planned": false,
+      "started": true,
+      "stops": [
+        {
+          "id": "000010039prospectorOrganizations",
+          "miles": null,
+          "name": "Congress Suites",
+          "point": {
+            "lat": 30.2712,
+            "lng": -97.7416
+          },
+          "street": "816 Congress Ave",
+          "target": "office",
+          "town": "Austin, TX 78701",
+          "why": "Not contacted yet"
+        },
+        {
+          "id": "000010033prospectorOrganizations",
+          "miles": 0.1,
+          "name": "Little Oaks",
+          "point": {
+            "lat": 30.2719,
+            "lng": -97.7429
+          },
+          "street": "912 Guadalupe St",
+          "target": "childcare",
+          "town": "Austin, TX 78701",
+          "why": "Not contacted yet"
+        },
+        {
+          "id": "000010031prospectorOrganizations",
+          "miles": 0.1,
+          "name": "Corner Market",
+          "point": {
+            "lat": 30.2701,
+            "lng": -97.7441
+          },
+          "street": "700 Lavaca St",
+          "target": "retail",
+          "town": "Austin, TX 78701",
+          "why": "Called Thursday, Feb 25"
+        },
+        {
+          "id": "000010026prospectorOrganizations",
+          "miles": 0.2,
+          "name": "Rivergate Law",
+          "point": {
+            "lat": 30.2688,
+            "lng": -97.7462
+          },
+          "street": "301 W 6th St",
+          "target": "office",
+          "town": "Austin, TX 78701",
+          "why": "Wrote back"
+        },
+        {
+          "id": "000010035prospectorOrganizations",
+          "miles": 0.1,
+          "name": "Pulse Gym",
+          "point": {
+            "lat": 30.2676,
+            "lng": -97.7446
+          },
+          "street": "512 Colorado St",
+          "target": "fitness",
+          "town": "Austin, TX 78701",
+          "why": "Not contacted yet"
+        }
+      ]
+    },
+    "prospector:onboarding": {
+      "canManage": true,
+      "essentials": [
+        {
+          "href": "/app/settings/business",
+          "key": "area",
+          "ok": true,
+          "words": "Your service area: 4 ZIP codes."
+        },
+        {
+          "key": "targets",
+          "ok": true,
+          "words": "6 industries chosen."
+        },
+        {
+          "href": "/app/services",
+          "key": "services",
+          "ok": true,
+          "words": "1 published service to offer."
+        },
+        {
+          "key": "identity",
+          "ok": true,
+          "words": "Emails are signed Harbor Clean Co. and carry 100 Congress Ave, Austin, TX 78701."
+        }
+      ],
+      "isOwner": true,
+      "levels": {
+        "prospector.app_action": {
+          "level": "execute",
+          "words": "Act automatically"
+        },
+        "prospector.find_contacts": {
+          "level": "execute",
+          "words": "Act automatically"
+        },
+        "prospector.hand_off": {
+          "level": "execute",
+          "words": "Act automatically"
+        },
+        "prospector.reply_and_qualify": {
+          "level": "propose",
+          "words": "Ask me first"
+        },
+        "prospector.research_accounts": {
+          "level": "execute",
+          "words": "Act automatically"
+        },
+        "prospector.send_follow_up": {
+          "level": "propose",
+          "words": "Ask me first"
+        },
+        "prospector.send_outreach": {
+          "level": "propose",
+          "words": "Ask me first"
+        }
+      },
+      "modes": [
+        {
+          "key": "focused",
+          "label": "Focused research",
+          "summary": "About 10 to 25 well-researched accounts a week, each email written from verified facts. You review Prospector's first email; once you approve it, the rest go within your limits and you're told what went."
+        },
+        {
+          "key": "broader",
+          "label": "Broader outreach",
+          "summary": "More accounts with lighter research. You review Prospector's first email; once you approve it, the rest go within your limits and you're told what went."
+        }
+      ],
+      "outreachInbox": null,
+      "providers": [
+        {
+          "account": null,
+          "capabilities": [
+            "discovery",
+            "contacts",
+            "verification"
+          ],
+          "connectable": false,
+          "enabled": true,
+          "funding": "platform",
+          "name": "Hunter",
+          "provider": "hunter",
+          "state": "not_configured",
+          "stateWords": "Not configured",
+          "usable": false,
+          "words": "Selestial's Hunter account isn't set up on this deployment."
+        },
+        {
+          "account": null,
+          "capabilities": [
+            "discovery",
+            "contacts"
+          ],
+          "connectable": false,
+          "enabled": false,
+          "funding": "platform",
+          "name": "Apollo",
+          "provider": "apollo",
+          "state": "not_configured",
+          "stateWords": "Not configured",
+          "usable": false,
+          "words": "Selestial's Apollo account isn't set up on this deployment."
+        },
+        {
+          "account": null,
+          "capabilities": [
+            "discovery"
+          ],
+          "connectable": false,
+          "enabled": false,
+          "funding": "platform",
+          "name": "Data Axle",
+          "provider": "data_axle",
+          "state": "not_configured",
+          "stateWords": "Not configured",
+          "usable": false,
+          "words": "Data Axle needs a licensing agreement before Selestial can offer it. Nothing is called until then."
+        }
+      ],
+      "segments": [
+        {
+          "blurb": "Companies that run buildings for owners and choose their vendors.",
+          "key": "property_management",
+          "label": "Property managers"
+        },
+        {
+          "blurb": "Multifamily communities and their common areas.",
+          "key": "multifamily",
+          "label": "Apartment communities"
+        },
+        {
+          "blurb": "Offices and professional buildings.",
+          "key": "office",
+          "label": "Offices"
+        },
+        {
+          "blurb": "Gyms, fitness studios and climbing walls.",
+          "key": "fitness",
+          "label": "Gyms and studios"
+        },
+        {
+          "blurb": "Dining rooms, front of house and restrooms. Kitchen work only if you publish it.",
+          "key": "restaurant",
+          "label": "Restaurants and cafés"
+        },
+        {
+          "blurb": "Stores, showrooms and shopping centers.",
+          "key": "retail",
+          "label": "Retail and shopping centers"
+        },
+        {
+          "blurb": "Warehouses, distribution centers and their offices and break rooms.",
+          "key": "warehouse",
+          "label": "Warehouses and distribution"
+        },
+        {
+          "blurb": "Light industrial sites, workshops and other commercial facilities.",
+          "key": "industrial",
+          "label": "Industrial and other facilities"
+        },
+        {
+          "blurb": "Hotels, inns and event spaces.",
+          "key": "hospitality",
+          "label": "Hotels and hospitality"
+        },
+        {
+          "blurb": "Clinics and practices. Medical-grade cleaning only if you publish it.",
+          "key": "medical",
+          "label": "Medical offices"
+        },
+        {
+          "blurb": "Private schools, learning centers and community buildings.",
+          "key": "education",
+          "label": "Schools and community buildings"
+        },
+        {
+          "blurb": "Vacation-rental managers and operators with several homes.",
+          "key": "vacation_rental",
+          "label": "Short-term rental operators"
+        },
+        {
+          "blurb": "Dentists, orthodontists and oral surgeons. Clinical-area cleaning only if you publish it.",
+          "key": "dental",
+          "label": "Dental practices"
+        },
+        {
+          "blurb": "Daycare centers, preschools and early-learning centers.",
+          "key": "childcare",
+          "label": "Daycare and childcare"
+        },
+        {
+          "blurb": "Car, truck and equipment dealerships: showrooms, offices and service lounges.",
+          "key": "dealership",
+          "label": "Dealerships"
+        },
+        {
+          "blurb": "Churches, synagogues, mosques and temples, and their halls and offices.",
+          "key": "worship",
+          "label": "Places of worship"
+        },
+        {
+          "blurb": "Shared offices and flexible workspaces with members in and out all day.",
+          "key": "coworking",
+          "label": "Coworking spaces"
+        }
+      ],
+      "sentence": "Prospector will research offices, dental practices, gyms and studios, retail and shopping centers, daycare and childcare and warehouses and distribution within your service area and approach the people who buy cleaning there, using your approved business details, offering Office cleaning. You review Prospector's first email; once you approve it, the rest go within your limits and you're told what went.",
+      "settings": {
+        "claims": [],
+        "confirmedAt": null,
+        "customSegments": [],
+        "excludedPostalCodes": [],
+        "limits": {
+          "coolDownDays": 90,
+          "dailyNew": 15,
+          "dailyNewAfterRamp": 30,
+          "firstBatch": 20,
+          "followUpDays": [
+            3,
+            7
+          ],
+          "followUps": 2,
+          "monthlyCreditCap": 1000,
+          "sendEndHour": 17,
+          "sendStartHour": 8
+        },
+        "maxEmployees": null,
+        "minEmployees": null,
+        "mode": "focused",
+        "outreachPausedUntil": null,
+        "postalAddress": "100 Congress Ave, Austin, TX 78701",
+        "prefilled": [],
+        "roles": [],
+        "senderName": "Harbor Clean Co.",
+        "serviceIds": [
+          "000000000000000000010013services"
+        ],
+        "sources": {
+          "apollo": false,
+          "dataAxle": false,
+          "hunter": true
+        },
+        "targets": [
+          "office",
+          "dental",
+          "fitness",
+          "retail",
+          "childcare",
+          "warehouse"
+        ]
+      },
+      "status": "active",
+      "suggestions": {
+        "area": {
+          "excluded": 0,
+          "radii": 0,
+          "words": "Your service area: 4 ZIP codes.",
+          "zips": 4
+        },
+        "claims": [],
+        "from": [
+          "targets",
+          "services",
+          "senderName",
+          "area"
+        ],
+        "postalAddress": null,
+        "senderName": "Harbor Clean Co.",
+        "services": [
+          {
+            "category": "commercial",
+            "commercial": true,
+            "id": "000000000000000000010013services",
+            "name": "Office cleaning"
+          }
+        ],
+        "targets": [
+          "office",
+          "retail",
+          "fitness"
+        ]
+      },
+      "workspace": {
+        "ok": true
+      }
+    },
+    "prospector:overview": {
+      "agent": {
+        "ok": true
+      },
+      "blockers": [
+        {
+          "href": "/app/settings/integrations",
+          "key": "mailbox",
+          "words": "No outreach mailbox. Emails are prepared and wait until you connect one in Settings › Integrations."
+        }
+      ],
+      "budget": {
+        "byTask": {},
+        "cap": 1000,
+        "month": "2027-03",
+        "remaining": 1000,
+        "reserved": 0,
+        "used": 0
+      },
+      "limits": {
+        "coolDownDays": 90,
+        "dailyNew": 15,
+        "dailyNewAfterRamp": 30,
+        "firstBatch": 20,
+        "followUpDays": [
+          3,
+          7
+        ],
+        "followUps": 2,
+        "monthlyCreditCap": 1000,
+        "sendEndHour": 17,
+        "sendStartHour": 8
+      },
+      "mode": {
+        "key": "focused",
+        "label": "Focused research",
+        "summary": "About 10 to 25 well-researched accounts a week, each email written from verified facts. You review Prospector's first email; once you approve it, the rest go within your limits and you're told what went."
+      },
+      "objective": "Prospector will research offices, dental practices, gyms and studios, retail and shopping centers, daycare and childcare and warehouses and distribution within your service area and approach the people who buy cleaning there, using your approved business details, offering Office cleaning. You review Prospector's first email; once you approve it, the rest go within your limits and you're told what went.",
+      "outcomes": {
+        "active": 8,
+        "capped": false,
+        "discovered": 9,
+        "handedOff": 0,
+        "qualifiedReplies": 0,
+        "suitable": 0,
+        "walkthroughs": 0
+      },
+      "outreach": {
+        "ok": true
+      },
+      "outreachPausedUntil": null,
+      "run": null,
+      "sending": {
+        "awaitingApproval": 0,
+        "firstReview": {
+          "approvalId": null,
+          "state": "none"
+        },
+        "following": 2,
+        "mailbox": {
+          "address": null,
+          "ok": false,
+          "state": "none",
+          "words": "No outreach mailbox. Emails are prepared and wait until you connect one in Settings › Integrations."
+        },
+        "scheduled": 0,
+        "today": null
+      },
+      "stages": {
+        "contacted": {
+          "count": 2,
+          "label": "Contacted"
+        },
+        "do_not_contact": {
+          "count": 1,
+          "label": "Do not contact"
+        },
+        "finished": {
+          "count": 0,
+          "label": "No reply"
+        },
+        "handed_off": {
+          "count": 0,
+          "label": "With Sales"
+        },
+        "new": {
+          "count": 0,
+          "label": "Found"
+        },
+        "ready": {
+          "count": 4,
+          "label": "Ready to contact"
+        },
+        "replied": {
+          "count": 1,
+          "label": "Replied"
+        },
+        "researched": {
+          "count": 1,
+          "label": "Researched"
+        },
+        "set_aside": {
+          "count": 0,
+          "label": "Set aside"
+        },
+        "suitable": {
+          "count": 0,
+          "label": "Suitable"
+        }
+      },
+      "started": true,
+      "status": "active",
+      "targets": [
+        {
+          "key": "office",
+          "label": "Offices"
+        },
+        {
+          "key": "dental",
+          "label": "Dental practices"
+        },
+        {
+          "key": "fitness",
+          "label": "Gyms and studios"
+        },
+        {
+          "key": "retail",
+          "label": "Retail and shopping centers"
+        },
+        {
+          "key": "childcare",
+          "label": "Daycare and childcare"
+        },
+        {
+          "key": "warehouse",
+          "label": "Warehouses and distribution"
+        }
+      ],
+      "workspace": {
+        "ok": true
+      }
+    },
+    "salesWalkthroughs:get": {
+      "canManage": true,
+      "members": [
+        {
+          "id": "0000000000000000000010001members",
+          "name": "Sam Ortega",
+          "role": "owner"
+        }
+      ],
+      "openNextTwoWeeks": 0,
+      "ready": {
+        "ok": false,
+        "why": "Walkthrough hours aren't set, so a link can only take a walkthrough request."
+      },
+      "saved": false,
+      "schedule": {
+        "bufferMinutes": 15,
+        "durationMinutes": 45,
+        "enabled": true,
+        "exceptions": [],
+        "horizonDays": 14,
+        "hours": [
+          {
+            "end": 1020,
+            "start": 540,
+            "weekday": 1
+          },
+          {
+            "end": 1020,
+            "start": 540,
+            "weekday": 2
+          },
+          {
+            "end": 1020,
+            "start": 540,
+            "weekday": 3
+          },
+          {
+            "end": 1020,
+            "start": 540,
+            "weekday": 4
+          },
+          {
+            "end": 1020,
+            "start": 540,
+            "weekday": 5
+          }
+        ],
+        "memberId": "0000000000000000000010001members",
+        "minNoticeHours": 24
+      },
+      "timezone": "America/Chicago"
+    }
+  },
+  "prepared": {
+    "call": {
+      "address": {
+        "street": "301 W 6th St",
+        "town": "Austin, TX 78701"
+      },
+      "againAt": 1804089660000,
+      "askFor": {
+        "known": true,
+        "name": "Sam Doyle",
+        "title": "Office manager"
+      },
+      "before": [],
+      "blocked": null,
+      "callBackAt": null,
+      "email": "sam@rivergate.example",
+      "emailedAt": 1803571200000,
+      "good": [],
+      "id": "000010026prospectorOrganizations",
+      "look": [
+        "Floors",
+        "Restrooms",
+        "Glass front",
+        "Cleaner's sign-in"
+      ],
+      "name": "Rivergate Law",
+      "opportunityId": null,
+      "phone": {
+        "dial": "+15125550118",
+        "shown": "512 555 0118"
+      },
+      "reply": {
+        "at": 1803574800000,
+        "words": "Wants pricing"
+      },
+      "say": "Hi Sam, this is Sam with Harbor Clean Co. Thanks for writing back to us. We do office cleaning here in Austin. Who looks after yours now?",
+      "stageWords": "Replied",
+      "target": "office",
+      "targetWords": "Offices",
+      "tries": 0,
+      "website": null,
+      "when": {
+        "now": true,
+        "words": "Now"
+      }
+    },
+    "callQuiet": {
+      "address": {
+        "street": "418 Congress Ave",
+        "town": "Austin, TX 78701"
+      },
+      "againAt": 1804089660000,
+      "askFor": {
+        "known": true,
+        "name": "Pat Lee",
+        "title": "Practice owner"
+      },
+      "before": [],
+      "blocked": null,
+      "callBackAt": null,
+      "email": "pat@brightside.example",
+      "emailedAt": 1803657600000,
+      "good": [
+        {
+          "id": "00000000000010041prospectorFacts",
+          "source": "Their website",
+          "topic": "hours",
+          "words": "Closed on Fridays."
+        },
+        {
+          "id": "00000000000010042prospectorFacts",
+          "source": "Their website",
+          "topic": "size",
+          "words": "4 treatment rooms."
+        }
+      ],
+      "id": "000010022prospectorOrganizations",
+      "look": [
+        "Waiting room",
+        "Treatment rooms",
+        "Restrooms",
+        "Cleaner's sign-in"
+      ],
+      "name": "Brightside Dental",
+      "opportunityId": null,
+      "phone": {
+        "dial": "+15125550142",
+        "shown": "512 555 0142"
+      },
+      "reply": null,
+      "say": "Hi Pat, this is Sam with Harbor Clean Co. We emailed you on Friday. We do office cleaning here in Austin. Who looks after yours now?",
+      "stageWords": "Contacted",
+      "target": "dental",
+      "targetWords": "Dental practices",
+      "tries": 0,
+      "website": "https://brightside.example",
+      "when": {
+        "now": true,
+        "words": "Now"
+      }
+    },
+    "visit": {
+      "address": {
+        "street": "512 Colorado St",
+        "town": "Austin, TX 78701"
+      },
+      "againAt": 1804089660000,
+      "askFor": {
+        "known": true,
+        "name": "Ruben Ortiz",
+        "title": "General manager"
+      },
+      "before": [],
+      "blocked": null,
+      "callBackAt": null,
+      "email": null,
+      "emailedAt": null,
+      "good": [
+        {
+          "id": "00000000000010043prospectorFacts",
+          "source": "Their website",
+          "topic": "hours",
+          "words": "Opens at 5 AM on weekdays."
+        }
+      ],
+      "id": "000010035prospectorOrganizations",
+      "look": [
+        "Floors and mats",
+        "Locker rooms",
+        "Glass front",
+        "Cleaner's sign-in"
+      ],
+      "name": "Pulse Gym",
+      "opportunityId": null,
+      "phone": {
+        "dial": "+15125550133",
+        "shown": "512 555 0133"
+      },
+      "reply": null,
+      "say": "Hi, I'm Sam from Harbor Clean Co. We do office cleaning here in Austin. Is Ruben Ortiz in?",
+      "stageWords": "Ready to contact",
+      "target": "fitness",
+      "targetWords": "Gyms and studios",
+      "tries": 0,
+      "website": null,
+      "when": {
+        "now": true,
+        "words": "Now"
+      }
+    }
+  },
+  "later": {
+    "prospectorTouches:visits": {
+      "canManage": true,
+      "done": 1,
+      "nearby": [
+        {
+          "id": "000010037prospectorOrganizations",
+          "miles": 0.2,
+          "name": "Maple Offices",
+          "point": {
+            "lat": 30.2738,
+            "lng": -97.7421
+          },
+          "street": "1100 Guadalupe St",
+          "target": "office",
+          "town": "Austin, TX 78701",
+          "why": "Not contacted yet"
+        },
+        {
+          "id": "000010022prospectorOrganizations",
+          "miles": 0.3,
+          "name": "Brightside Dental",
+          "point": {
+            "lat": 30.2665,
+            "lng": -97.7431
+          },
+          "street": "418 Congress Ave",
+          "target": "dental",
+          "town": "Austin, TX 78701",
+          "why": "Emailed Friday, Feb 26"
+        },
+        {
+          "id": "000010038prospectorOrganizations",
+          "miles": 1.7,
+          "name": "Harbor Storage",
+          "point": {
+            "lat": 30.2605,
+            "lng": -97.7158
+          },
+          "street": "2400 E 6th St",
+          "target": "warehouse",
+          "town": "Austin, TX 78701",
+          "why": "Not contacted yet"
+        }
+      ],
+      "noStreet": 0,
+      "past": [
+        {
+          "at": 1803916800001,
+          "by": "Sam Ortega",
+          "callBackAt": null,
+          "id": "000000000010045prospectorTouches",
+          "name": "Barton Studio",
+          "note": "Front desk took it.",
+          "opportunityId": null,
+          "organizationId": "000010044prospectorOrganizations",
+          "outcome": "flyer",
+          "target": "fitness",
+          "words": "Left a flyer"
+        }
+      ],
+      "planned": false,
+      "started": true,
+      "stops": [
+        {
+          "id": "000010039prospectorOrganizations",
+          "miles": null,
+          "name": "Congress Suites",
+          "point": {
+            "lat": 30.2712,
+            "lng": -97.7416
+          },
+          "street": "816 Congress Ave",
+          "target": "office",
+          "town": "Austin, TX 78701",
+          "why": "Not contacted yet"
+        },
+        {
+          "id": "000010033prospectorOrganizations",
+          "miles": 0.1,
+          "name": "Little Oaks",
+          "point": {
+            "lat": 30.2719,
+            "lng": -97.7429
+          },
+          "street": "912 Guadalupe St",
+          "target": "childcare",
+          "town": "Austin, TX 78701",
+          "why": "Not contacted yet"
+        },
+        {
+          "id": "000010031prospectorOrganizations",
+          "miles": 0.1,
+          "name": "Corner Market",
+          "point": {
+            "lat": 30.2701,
+            "lng": -97.7441
+          },
+          "street": "700 Lavaca St",
+          "target": "retail",
+          "town": "Austin, TX 78701",
+          "why": "Called Thursday, Feb 25"
+        },
+        {
+          "id": "000010026prospectorOrganizations",
+          "miles": 0.2,
+          "name": "Rivergate Law",
+          "point": {
+            "lat": 30.2688,
+            "lng": -97.7462
+          },
+          "street": "301 W 6th St",
+          "target": "office",
+          "town": "Austin, TX 78701",
+          "why": "Wrote back"
+        },
+        {
+          "id": "000010035prospectorOrganizations",
+          "miles": 0.1,
+          "name": "Pulse Gym",
+          "point": {
+            "lat": 30.2676,
+            "lng": -97.7446
+          },
+          "street": "512 Colorado St",
+          "target": "fitness",
+          "town": "Austin, TX 78701",
+          "why": "Not contacted yet"
+        }
+      ]
+    }
+  }
+}

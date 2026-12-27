@@ -22,6 +22,8 @@ import { adsDeveloperToken } from "./lib/google/platform";
 import { agentState, requireAgent, requireWorkspace, workspaceState } from "./lib/marketing/access";
 import { currentMeta } from "./lib/marketing/connections";
 import { CSV_LIMITS, parseResultsCsv } from "./lib/marketing/csv";
+import { adFace } from "./lib/marketing/face";
+import { versionOf } from "./lib/marketing/campaigns";
 import { measure, readFunnel, type Measure } from "./lib/marketing/funnel";
 import { metaApp } from "./lib/marketing/meta";
 import { CHANNEL_WORDS, PLATFORM_STATUS_WORDS, PLATFORM_STATUSES, type Channel } from "./lib/marketing/spec";
@@ -46,8 +48,42 @@ async function campaignResult(ctx: QueryCtx, campaign: Doc<"marketingCampaigns">
     endedAt: campaign.endedAt ?? null,
     platform: { ...campaign.platform, words: PLATFORM_STATUS_WORDS[campaign.platform.status] },
     funnel,
+    ad: await adFace(ctx, campaign.companyId, await versionOf(ctx, campaign, campaign.approvedVersionId ?? campaign.currentVersionId)),
   };
 }
+
+/**
+ * What the ads a person launched led to so far, in one line for Marketing's home and Campaigns. Each booking is credited to one
+ * campaign, so the counts can be added. Spend is what the platforms reported; the rest is matched in the company's own
+ * records. They are returned apart and never netted against each other.
+ */
+export const totals = companyQuery({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const launched = await ctx.db
+      .query("marketingCampaigns")
+      .withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", "launched"))
+      .order("desc")
+      .take(20);
+    const campaigns: { id: Id<"marketingCampaigns">; launchedAt: number | null; spendCents: number | null; inquiries: number; booked: number; completed: number; revenueCents: number; costPerBookedCents: number | null }[] = [];
+    for (const row of launched) {
+      const f = row.launch ? measure({ ...(await readFunnel(ctx, ctx.companyId, row._id)), launchedAt: row.launch.at, now }) : null;
+      campaigns.push({ id: row._id, launchedAt: row.launch?.at ?? null, spendCents: f?.reported.days ? f.reported.spendCents : null, inquiries: f?.matched.inquiries ?? 0, booked: f?.matched.booked ?? 0, completed: f?.matched.completed ?? 0, revenueCents: f?.matched.revenueCents ?? 0, costPerBookedCents: f?.costPerBookedCents ?? null });
+    }
+    const reported = campaigns.filter((c) => c.spendCents !== null);
+    const sum = (of: (c: (typeof campaigns)[number]) => number) => campaigns.reduce((total, c) => total + of(c), 0);
+    return {
+      campaigns,
+      /** Null when no platform, file or person has reported spend: unknown, not zero. */
+      spendCents: reported.length ? sum((c) => c.spendCents ?? 0) : null,
+      booked: sum((c) => c.booked),
+      completed: sum((c) => c.completed),
+      revenueCents: sum((c) => c.revenueCents),
+      since: campaigns.reduce<number | null>((first, c) => (c.launchedAt !== null && (first === null || c.launchedAt < first) ? c.launchedAt : first), null),
+    };
+  },
+});
 
 /** Where visitors and inquiries came from over the last 90 days, from the company's own booking pages and Sales. */
 export async function sources(ctx: QueryCtx, companyId: Doc<"companies">["_id"], now: number) {

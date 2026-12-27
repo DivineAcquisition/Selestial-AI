@@ -177,6 +177,32 @@ describe("Marketing content, assets and results", () => {
     // Another company reads nothing of it.
     const other = await setup(t, "owner-r", "Rival Co");
     expect((await other.as.query(api.marketingResults.results, { companyId: other.companyId })).campaigns).toEqual([]);
+    // The one-line totals count the same records. Spend nobody reported is unknown, never zero.
+    expect(await s.as.query(api.marketingResults.totals, { companyId: s.companyId })).toMatchObject({ campaigns: [{ id: campaignId, inquiries: 1, spendCents: null }], spendCents: null, booked: 0, revenueCents: 0 });
+    expect(await other.as.query(api.marketingResults.totals, { companyId: other.companyId })).toMatchObject({ campaigns: [], since: null });
+  });
+
+  it("shows a campaign as its ad: its own first words, and the first of its own pictures that can be shown", async () => {
+    const s = await setup(t);
+    const other = await setup(t, "owner-face", "Rival Co");
+    const theirs = await asset(other, { origin: "original", label: "Their kitchen", permission: true });
+    const archived = await asset(s, { origin: "original", label: "Old kitchen", permission: true });
+    const drawn = await asset(s, { origin: "generated", label: "Kitchen drawing" });
+    const campaignId = await s.as.mutation(api.marketing.createCampaign, { companyId: s.companyId, goal: "more_bookings", channel: "meta_to_booking" });
+    await t.run(async (ctx) => {
+      await ctx.db.patch(archived, { archivedAt: Date.now() });
+      const campaign = (await ctx.db.get(campaignId))!;
+      const version = (await ctx.db.get(campaign.currentVersionId!))!;
+      // Another company's picture, named here by mistake or on purpose, is never handed out.
+      await ctx.db.patch(version._id, { stages: { ...version.stages, creative: { ...version.stages.creative, primaryTexts: ["Come home to clean."], headlines: ["Deep cleans"], cta: "BOOK_NOW", assetIds: [theirs, archived, drawn] } } });
+    });
+    const face = { text: "Come home to clean.", headline: "Deep cleans", button: "Book now", picture: { label: "Kitchen drawing", generated: true, video: false } };
+    const list = await s.as.query(api.marketing.campaigns, { companyId: s.companyId });
+    expect(list.campaigns[0]!.ad).toMatchObject(face);
+    expect((await s.as.query(api.marketing.campaign, { companyId: s.companyId, campaignId })).ad).toMatchObject(face);
+    const overview = await s.as.query(api.marketing.overview, { companyId: s.companyId });
+    expect(overview.campaigns[0]!.ad).toMatchObject(face);
+    expect(overview.ahead).toHaveLength(10);
   });
 });
 

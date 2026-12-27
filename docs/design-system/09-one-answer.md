@@ -11,7 +11,8 @@ For a page with a lot in it. `src/components/app/one-answer.tsx`.
 
 Rules: say the least that decides whether to open something; put the rest one press away; never drop a fact, a control or a
 permission to make a page look simpler. Used by Cleaners (`docs/cleaners/03-pages.md`), buildings
-(`docs/commercial/04-pages.md`), Sales (`docs/sales/02-pages.md`) and every agent's Playbook.
+(`docs/commercial/04-pages.md`), Sales (`docs/sales/02-pages.md`), Marketing
+(`docs/marketing/03-pages.md`), Prospector (`docs/prospector/06-calls-and-visits.md`) and every agent's Playbook.
 
 ## Playbooks
 

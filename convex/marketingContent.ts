@@ -17,6 +17,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { agentState, requireWorkspace, workspaceState } from "./lib/marketing/access";
 import { claimProblems, type ClaimProblem } from "./lib/marketing/claims";
 import { drafterConfigured } from "./lib/marketing/drafter";
+import { firstPicture } from "./lib/marketing/face";
 import { setupOf } from "./lib/marketing/records";
 import { plannableMonths } from "./lib/marketing/runs";
 import { CONTENT_CHANNEL_WORDS, CONTENT_CHANNELS, CONTENT_FORMATS, CONTENT_PILLAR_WORDS, CONTENT_PILLARS } from "./lib/marketing/spec";
@@ -89,6 +90,8 @@ export const plan = companyQuery({
         title: row.title,
         caption: row.caption,
         assets,
+        /** What the post would show: its first picture, when it has one that can be shown now. */
+        picture: await firstPicture(ctx, ctx.companyId, row.assetIds),
         needs: row.needs,
         state: row.state,
         origin: row.origin,
