@@ -452,6 +452,13 @@ async function capture({ name, address, screen, extra, theme, size, viewport }) 
         .filter((element) => !element.matches(":disabled, [role='checkbox'], [role='switch']") && element.getAttribute("aria-disabled") !== "true" && !element.hasAttribute("data-disabled"))
         .map((element) => element.outerHTML.slice(0, 200));
     });
+    // Reading stays open: a door and a step still show what is behind them.
+    const step = page.locator("[data-read-only-records] ol [role='button']").first();
+    if (await step.count()) {
+      await step.click();
+      if ((await step.getAttribute("aria-expanded")) !== "true") errors.push("a step in the read-only view can't be read");
+      await step.click();
+    } else errors.push("the read-only view has no step to read");
     if (live.length) errors.push(`read-only view has ${live.length} live control(s): ${live.slice(0, 5).join(", ")}`);
     // Controls drawn as ARIA widgets aren't disabled by the fieldset: a click on one must change nothing.
     const widget = page.locator("[data-read-only-records] [role='checkbox'], [data-read-only-records] [role='switch']").first();

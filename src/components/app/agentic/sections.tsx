@@ -15,6 +15,7 @@ import { ChevronLeft, FileText, Settings2 as SlidersHorizontal, type LucideIcon 
 import { cn } from "@/lib/utils";
 
 import { DoorBody, doorClass, Headline } from "../one-answer";
+import { OpenButton } from "../open-button";
 import { FlowPicker, WorkflowTimeline, type PlaybookFlow } from "./timeline";
 
 export type PlaybookSection = {
@@ -55,7 +56,7 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
   const [more, setMore] = useState(false);
   const base = useId();
   const root = useRef<HTMLDivElement>(null);
-  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const tabs = useRef<(HTMLElement | null)[]>([]);
   const refocus = useRef<string | null>(null);
   const signature = sections.map((section) => [section.id, ...(section.aliases ?? [])].join("/")).join("|");
 
@@ -123,12 +124,11 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
     const selected = section.id === current?.id;
     const door = atHome && !selected;
     return (
-      <button
+      <OpenButton
         key={section.id}
         ref={(node) => {
           tabs.current[index] = node;
         }}
-        type="button"
         role="tab"
         id={`${base}-tab-${section.id}`}
         aria-selected={selected}
@@ -155,13 +155,12 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
             {section.badge ? <span className="text-xs font-normal text-muted-foreground">{section.badge}</span> : null}
           </>
         )}
-      </button>
+      </OpenButton>
     );
   };
   const moreId = `${base}-more`;
   const moreButton = folded ? (
-    <button
-      type="button"
+    <OpenButton
       aria-expanded={showMore}
       aria-controls={moreId}
       disabled={inside}
@@ -175,7 +174,7 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
           <SlidersHorizontal aria-hidden className="size-3.5" /> More settings
         </>
       )}
-    </button>
+    </OpenButton>
   ) : null;
 
   return (
@@ -186,9 +185,9 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
           atHome ? (
             "Playbook"
           ) : (
-            <button type="button" onClick={() => choose(home.id, true)} className="-ml-1 inline-flex min-h-8 items-center gap-1 rounded-lg pr-2 hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+            <OpenButton onClick={() => choose(home.id, true)} className="-ml-1 inline-flex min-h-8 items-center gap-1 rounded-lg pr-2 hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
               <ChevronLeft aria-hidden className="size-4" /> Playbook
-            </button>
+            </OpenButton>
           )
         }
         title={atHome ? (flow?.title ?? home?.label) : current?.label}

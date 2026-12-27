@@ -25,3 +25,17 @@ to each part of the rules, everyday ones first. The finer parts are behind one d
   Dispatch's line is read from the same definition its full cover sequence draws (`src/lib/app/dispatch-flows.ts`).
 - The parts are tabs whichever way they are drawn: arrow keys, Home and End move between them, they stay mounted, and the open one is
   in the address. `aliases` keeps an older link working.
+
+## Opening is not changing
+
+A press that only opens something to read is an `OpenButton` (`src/components/app/open-button.tsx`); `Door`, the Playbook's tabs and its
+steps already are. An agent's earlier records are shown read only inside a disabled fieldset, which would otherwise lock these too
+and leave everything behind a door unreadable. A press that saves, sends or starts anything stays a `Button`.
+
+## No page is only a drawing
+
+- `node tests/visual/press-everything.mjs [name-pattern]` presses every control on every drawn page, each on a fresh page, and
+  fails if one changes nothing, calls nothing and goes nowhere, or a link has no address. `PRESS_PART=1/2` splits it. It presses
+  what is on the page as it opens; what a press opens is checked by `tests/interaction` and the agents' own checks.
+- `convex/redesignedPages.test.ts` checks what the pages' actions save, for the ones no other test runs.
+- A new page: look first for the page it would be a view of. Two pages never show the same thing.

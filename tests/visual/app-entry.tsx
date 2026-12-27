@@ -26,8 +26,6 @@ import { Recovery } from "@/components/app/recovery";
 import { SPOT_ART } from "@/components/brand/illustrations";
 import { EmptyState } from "@/components/app/agentic/empty";
 import { EffectiveAccess } from "@/components/staff/effective-access";
-import { ComingSoonAgentPage } from "@/components/app/coming-soon/agent-page";
-import { COMING_SOON } from "@/lib/app/coming-soon";
 import { ExperienceBuilder } from "@/components/app/booking/builder";
 import { ClientsScreen } from "@/components/app/clients/directory";
 import { ClientProfileScreen } from "@/components/app/clients/profile";
@@ -474,7 +472,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "notices-low": () => <div className="-mx-4 grid gap-3 sm:-mx-6"><CreditsNotice pathname="/app" /><div className="grid max-w-xl gap-3 px-4 sm:px-6"><PageHeader title="Recruiter" /><FreeUpgrade state={recruiterFree as never} owner busy={false} onStart={() => undefined} onStartRegular={() => undefined} /></div></div>,
   "locked-upgrade": () => <AgentLockGate><p>Retention</p></AgentLockGate>,
   "locked-waitlist": () => <AgentLockGate><p>Quality</p></AgentLockGate>,
-  "locked-coming-soon": () => <AgentLockGate><ComingSoonAgentPage agent={COMING_SOON.prospector!} /></AgentLockGate>,
+  "locked-coming-soon": () => <AgentLockGate><PageHeader title="Prospector" lead="Its earlier records." /></AgentLockGate>,
   "locked-needs-plan": () => <AgentLockGate><p>Sales</p></AgentLockGate>,
   "upgrade-dialog": () => <UpgradeDialogScreen />,
   "read-only": () => <ReadOnlyScreen />,

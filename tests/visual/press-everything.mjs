@@ -26,7 +26,7 @@ const QUIET = [
   // These samples are drawn on their own, with nothing behind them to close or to buy (app-entry.tsx).
   /^(Return to Usage|Upgrade to Recruiter)$/,
 ];
-const PRESSABLE = 'button:not([disabled]):not([aria-disabled="true"]), [role="button"]:not([aria-disabled="true"]), summary, [role="tab"], [role="switch"], [role="checkbox"], [role="radio"]';
+const PRESSABLE = 'button:not(:disabled):not([aria-disabled="true"]), [role="button"]:not([aria-disabled="true"]), summary, [role="tab"], [role="switch"], [role="checkbox"], [role="radio"]';
 
 async function open(row) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, timezoneId: "America/Chicago", permissions: ["clipboard-read", "clipboard-write"] });
@@ -70,8 +70,10 @@ const controls = (page) =>
     // With a window open over the page, only what is in the window can be pressed.
     const windows = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].filter((node) => node.getClientRects().length > 0 && !node.closest("[data-agent-chat]"));
     const inPage = (node) => (windows.length ? windows.at(-1).contains(node) : node.closest("main") || !document.querySelector("main"));
+    // Records shown read only: the choices in them are held on purpose, and only what opens something can be pressed.
+    const held = (node) => node.closest("[data-read-only-records]") && /^(checkbox|switch|radio)$/.test(node.getAttribute("role") ?? "");
     const chosen = (node) => ["aria-selected", "aria-pressed"].some((name) => node.getAttribute(name) === "true") || node.getAttribute("aria-current") !== null || (node.getAttribute("role") === "radio" && node.getAttribute("aria-checked") === "true");
-    return [...document.querySelectorAll(selector)].map((node, index) => ({ node, index })).filter(({ node }) => inPage(node) && node.checkVisibility({ visibilityProperty: true })).map(({ node, index }) => ({ index, name: (node.getAttribute("aria-label") || node.textContent || document.getElementById(node.getAttribute("aria-labelledby") ?? "")?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 70), selected: chosen(node) }));
+    return [...document.querySelectorAll(selector)].map((node, index) => ({ node, index })).filter(({ node }) => inPage(node) && !held(node) && node.checkVisibility({ visibilityProperty: true })).map(({ node, index }) => ({ index, name: (node.getAttribute("aria-label") || node.textContent || document.getElementById(node.getAttribute("aria-labelledby") ?? "")?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 70), selected: chosen(node) }));
   }, PRESSABLE);
 
 /** Each finding is said as it is found, so a run that is stopped still leaves what it saw. */
@@ -109,7 +111,8 @@ async function screen(row) {
         await page.clock.runFor(1600);
         await page.waitForTimeout(1500);
         await page.mouse.up();
-      } else await target.click({ timeout: 2500 });
+      } else if (await target.evaluate((node) => Boolean(node.closest("label") && node.closest(".sr-only")))) await target.locator("xpath=ancestor::label[1]").click({ timeout: 2500 });
+      else await target.click({ timeout: 2500 });
       await page.clock.runFor(350).catch(() => undefined);
       await page.waitForTimeout(90);
       const after = await page.evaluate(() => ({ url: location.href, calls: (window.__calls ?? []).length, seen: window.__seen })).catch(() => ({ moved: true }));
