@@ -16,6 +16,7 @@ import { FormError, useRun } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AGREEMENTS_ROOT, isoDay, PROVENANCE } from "@/lib/app/agreements";
+import { chatLink } from "@/lib/app/chat/links";
 import { cn } from "@/lib/utils";
 import { useRetryKey } from "@/lib/app/retry-key";
 
@@ -76,7 +77,7 @@ export function AgreementDetail({ agreementId }: { agreementId: string }) {
       const sent = await send({ companyId, text, clientKey: chatKey.key(text), page: `/app/agreements/${detail.id}` });
       await adopt({ companyId, agreementId, conversationId: sent.conversationId });
       chatKey.done();
-      router.push(`/app/chat/${sent.conversationId}`);
+      router.push(chatLink({ kind: "general", id: sent.conversationId }));
     });
 
   return (
@@ -108,7 +109,7 @@ export function AgreementDetail({ agreementId }: { agreementId: string }) {
           ) : null}
           {detail.capabilities.archiveExport ? <GoogleDocExport agreementId={agreementId} version={viewing ?? detail.currentVersion} /> : null}
           {detail.conversation?.id ? (
-            <Link href={`/app/chat/${detail.conversation.id}`} className="inline-flex h-8 items-center rounded-lg border border-border bg-card px-2.5 text-sm font-medium text-strong hover:bg-muted">
+            <Link href={chatLink({ kind: "general", id: detail.conversation.id })} className="inline-flex h-8 items-center rounded-lg border border-border bg-card px-2.5 text-sm font-medium text-strong hover:bg-muted">
               Open the chat
             </Link>
           ) : detail.capabilities.canEdit ? (

@@ -17,7 +17,7 @@ import { heading, MARK, row } from "@/components/app/nav-row";
 import { companyRows, current, GROUP_ICON, ITEM_ICON, linked, NavBadge, NotBuilt, overviewOf, type BusinessOption } from "@/components/app/sidebar-parts";
 import { SidebarRail } from "@/components/app/sidebar-rail";
 import { useSidebarStore } from "@/components/app/sidebar-state";
-import { Check, ChevronDown, ChevronRight, Sparkles } from "@/components/icons";
+import { Check, ChevronDown, ChevronRight } from "@/components/icons";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { agentBadge, approvalsBadge, tabBadge, type SidebarFacts } from "@/lib/app/badges";
 import { DEPARTMENTS, FOOTER_ITEMS, HOME_ITEMS, NAV_GROUPS, PERSISTENT_ITEMS, SHARED_ITEMS, type AgentId, type AgentNav, type Badge, type DepartmentId, type NavItem, type NavItemId, type Role } from "@/lib/app/navigation";
@@ -298,34 +298,6 @@ function GroupRow({ group, items, active, onNavigate }: { group: (typeof NAV_GRO
   );
 }
 
-/**
- * Chat, beside Inbox in the company-wide items. The name opens the conversation workspace; the separate arrow only shows and
- * hides previous chats, and never starts a new one. The list itself comes from the live record.
- */
-function ChatRow({ item, active, onNavigate, sessions }: { item: NavItem; active: boolean; onNavigate?: () => void; sessions?: (onNavigate?: () => void) => React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const panel = useId();
-  const href = hrefFor(item) ?? item.path;
-  return (
-    <li>
-      <div className={cn("flex items-center gap-0.5 rounded-lg", active && current)}>
-        <Link href={href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={cn(row, "flex-1", active ? "text-state-selected-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500" : linked)}>
-          <span className={MARK}>
-            <Sparkles className={cn("size-[18px]", active && "text-state-selected-ink")} aria-hidden />
-          </span>
-          <span className="min-w-0 flex-1 truncate">{item.label}</span>
-        </Link>
-        {sessions ? <Disclosure open={open} controls={panel} label="Previous chats" onToggle={() => setOpen((before) => !before)} /> : null}
-      </div>
-      {open && sessions ? (
-        <div id={panel} className={cn("mt-0.5 mb-1.5 py-0.5", GUIDE, INSET)}>
-          {sessions(onNavigate)}
-        </div>
-      ) : null}
-    </li>
-  );
-}
-
 // ── Business selector ───────────────────────────────────────────────────────────────────────────────
 
 /** The active cleaning company. Choosing another changes the whole workspace and its data. */
@@ -498,7 +470,6 @@ export function Sidebar({
   role,
   facts,
   onNavigate,
-  chatSessions,
   helpAttention = 0,
   recruiterOnly = false,
   agentAccess,
@@ -513,8 +484,6 @@ export function Sidebar({
   /** The record's facts behind the badges. Undefined while loading: no badge is shown, never a guessed one. */
   facts?: SidebarFacts;
   onNavigate?: () => void;
-  /** Previous chats under Chat, drawn by the caller from the live record. */
-  chatSessions?: (onNavigate?: () => void) => React.ReactNode;
   /** Help & Support requests that need this person: a reply not yet read, or a question waiting on them. */
   helpAttention?: number;
   /** The plan opens Recruiter alone: start on Team, and say which agents need Operate. */
@@ -569,11 +538,9 @@ export function Sidebar({
         <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-3 pt-3 pb-3">
           <ul className="grid gap-0.5" aria-label="Company-wide">
             {shown(PERSISTENT_ITEMS).map((item) =>
-              item.id === "chat" ? (
-                <ChatRow key={item.id} item={item} active={active.item === item.id} onNavigate={onNavigate} sessions={chatSessions} />
-              ) : (
+              (
                 <li key={item.id}>
-                  {/* Reports and anything else reached from Home highlight Home. */}
+                  {/* Reports and anything else reached from Home highlight Home. Chat keeps its own list of conversations on its page. */}
                   <ItemRow item={item} active={active.item === item.id || (item.id === "home" && HOME_ITEMS.some((home) => home.id === active.item))} badge={item.id === "approvals" ? approvalsBadge(facts) : null} onNavigate={onNavigate} />
                 </li>
               ),

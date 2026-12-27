@@ -6,6 +6,8 @@
  *
  * Starters prefill the composer. They are never sent on the person's behalf.
  */
+import type { Agent } from "../../../../convex/lib/statuses";
+
 export type PageStarters = { label: string; starters: readonly string[] };
 
 const ROOT = "/app";
@@ -44,3 +46,15 @@ export function startersFor(path: string | null | undefined): PageStarters | nul
   }
   return null;
 }
+
+/** What each agent is good for, as first messages to try with it. */
+export const AGENT_STARTERS: Record<Agent, string[]> = {
+  sales: ["Which leads have gone quiet?", "Draft a follow-up for my oldest open quote", "What's in my pipeline this week?"],
+  recruiter: ["Who applied this week?", "Which applicants are waiting on me?", "Score the newest applicants"],
+  dispatch: ["Which visits tomorrow have no cleaner?", "Who can cover a call-out this afternoon?", "Any visits running late today?"],
+  retention: ["Which customers are going quiet?", "Show open retention cases", "Who should I check in with this week?"],
+  quality: ["Review yesterday's completed visits", "Show pass rates by cleaner", "Which visits are missing photos?"],
+  "customer-care": ["What care requests are open?", "Any complaints that need me?", "Summarize today's customer messages"],
+  marketing: ["Draft three posts for this week", "What campaigns are running?", "Ideas for a spring promotion"],
+  prospector: ["Show suitable accounts", "Which accounts still need research?", "Who looks like the best fit?"],
+};

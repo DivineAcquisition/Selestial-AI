@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/retention", 
 
 const { RunBlock, nowDoing, toolWords } = await import("./run");
 const { Shown } = await import("./display");
-const { agentForPath } = await import("./panel");
+const { agentForPath } = await import("../agent-dock");
 
 type Run = Parameters<typeof RunBlock>[0]["run"];
 
@@ -42,7 +42,7 @@ const RUN: Run = {
       ],
     }),
     step({ kind: "model", text: "", asked: ["Sending a check-in"] }),
-    step({ tool: "send_check_in", decision: "proposed", why: "Ask me first", words: { title: "Sending a check-in", detail: "Waiting for your approval", inputFacts: [], resultFacts: [] }, approval: { id: "a1" as never, status: "pending", summary: "Text Dana Ortiz: “Hi Dana, it's been a while. Want us to get you back on the calendar?”" } }),
+    step({ tool: "send_check_in", decision: "proposed", why: "Ask me first", words: { title: "Sending a check-in", detail: "Waiting for your approval", inputFacts: [], resultFacts: [] }, approval: { id: "a1" as never, status: "pending", carriedOut: null, summary: "Text Dana Ortiz: “Hi Dana, it's been a while. Want us to get you back on the calendar?”" } }),
   ],
 };
 

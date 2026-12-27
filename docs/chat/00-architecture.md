@@ -8,6 +8,9 @@ specialists that carry out work; chat uses their tools only when it actually nee
 What chat may talk about is wide. What chat may *do* is exactly the tool registry below. When an action
 has no tool, chat says what blocks it and does not pretend.
 
+> The screens moved into one Chat for Selestial AI and every agent on December 27, 2026: [03-one-chat.md](03-one-chat.md).
+> This page is the engine behind conversations with Selestial AI, which did not change.
+
 ## Where it lives
 
 | Piece | File |
@@ -22,7 +25,7 @@ has no tool, chat says what blocks it and does not pretend.
 | System prompt and how context is marked as data | `convex/lib/chat/prompt.ts` |
 | Pricing calculator and arithmetic | `convex/lib/chat/pricing.ts`, `convex/lib/chat/calc.ts` |
 | Navigation entry | `src/lib/app/navigation.ts` (`SHARED_ITEMS`, `CHAT_PAGES`) |
-| Screens | `src/components/app/chat/*`, pages under `src/app/(product)/app/chat` and `/app/chats` |
+| Screens | `src/components/app/chat/hub/*`, pages under `src/app/(product)/app/chat` |
 
 ## Three layers, kept apart
 

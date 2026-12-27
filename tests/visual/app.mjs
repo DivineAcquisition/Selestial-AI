@@ -422,7 +422,7 @@ const ACTS = {
     await page.waitForTimeout(350);
   },
   ask: async (page) => {
-    await page.getByLabel("Message Selestial").fill("Cover Thursday and find me two more cleaners");
+    await page.locator("[data-chat-composer] textarea").fill("Cover Thursday and find me two more cleaners");
     await page.waitForTimeout(150);
     await page.clock.runFor(1200);
   },

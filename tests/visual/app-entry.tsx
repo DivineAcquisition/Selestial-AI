@@ -38,9 +38,8 @@ import { YearRing } from "@/components/art/year-ring";
 import { DetailProvider } from "@/components/app/detail-panel";
 import { HelpProvider } from "@/components/app/help/context";
 import { CommandPaletteProvider } from "@/components/app/command-palette";
-import { AskButton, ChatPanel } from "@/components/app/chat/panel";
+import { AskButton, ChatSheets } from "@/components/app/chat/panel";
 import { ChatProvider } from "@/components/app/chat/chat-context";
-import { AgentChatPanel, AgentChatProvider } from "@/components/app/agent-chat/panel";
 import { NavOwnerProvider } from "@/components/app/nav-owner";
 import { TutorialHost } from "@/components/app/tutorials/host";
 import { PageHeader } from "@/components/app/layout";
@@ -49,7 +48,8 @@ import { ConversationsScreen } from "@/components/app/screens/inbox";
 import { OverviewScreen } from "@/components/app/screens/overview";
 import { IntegrationsScreen } from "@/components/app/screens/integrations";
 import { ScheduleBoard } from "@/components/app/screens/schedule";
-import { ChatScreen } from "@/components/app/chat/chat-screen";
+import { ChatFrame } from "@/components/app/chat/hub/frame";
+import { NewChat } from "@/components/app/chat/hub/screens";
 import { PipelineScreen } from "@/components/app/sales/pipeline-screen";
 import { DispatchScheduleScreen } from "@/components/app/screens/dispatch/schedule";
 import { DispatchBoardScreen } from "@/components/app/screens/dispatch/board";
@@ -603,7 +603,11 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "schedule-lanes": () => <DispatchScheduleScreen />,
   "schedule-board": () => <ScheduleBoard initial="tomorrow" />,
   integrations: () => <IntegrationsScreen />,
-  chat: () => <ChatScreen conversationId={null} />,
+  chat: () => (
+    <ChatFrame>
+      <NewChat />
+    </ChatFrame>
+  ),
   pipeline: () => <PipelineScreen />,
   "dispatch-board": () => <DispatchBoardScreen />,
   "recruiter-applicants": () => <ApplicantsScreen />,
@@ -755,14 +759,13 @@ createRoot(document.getElementById("root")!).render(
       <ChatProvider userId="user_visual" companyId="company_visual">
       <HelpProvider>
         <DetailProvider>
-        <AgentChatProvider>
           <SidebarStateProvider userId="user_visual" companyId="company_visual">
             <CommandPaletteProvider>
             <Decisions>
             {(decisionCount) => <AppShell
               company={company.name}
               decisionCount={decisionCount}
-              panel={params.get("dock") ? <><ChatPanel /><AgentChatPanel /></> : undefined}
+              panel={params.get("dock") ? <ChatSheets /> : undefined}
               assistant={params.get("dock") ? <AskButton /> : undefined}
               dock={params.get("dock") ? <AgentChatDock /> : undefined}
               sidebar={(close) => (
@@ -784,7 +787,6 @@ createRoot(document.getElementById("root")!).render(
             </Decisions>
             </CommandPaletteProvider>
           </SidebarStateProvider>
-        </AgentChatProvider>
         </DetailProvider>
       </HelpProvider>
       </ChatProvider>

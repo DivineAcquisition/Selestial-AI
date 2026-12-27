@@ -12,7 +12,7 @@ import { Lock } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useAgentChat } from "@/components/app/agent-chat/panel";
+import { ChatContextValue } from "@/components/app/chat/chat-context";
 import { agentById } from "@/lib/app/navigation-helpers";
 import { usePathname } from "next/navigation";
 import {
@@ -473,7 +473,7 @@ export function UpgradeDialog({
 export function AgentLockGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const agent = agentForPath(pathname);
-  const { support } = useAgentChat();
+  const support = useContext(ChatContextValue)?.support ?? false;
   const entitlements = useEntitlements();
   const { companyId } = useCompany();
   const [viewing, setViewing] = useState<string | null>(null);
