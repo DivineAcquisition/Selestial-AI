@@ -1,20 +1,16 @@
 "use client";
 
 /**
- * "See an example": a worked campaign built from fixtures, so an Owner can see what Prospector does before spending
+ * The example in "How a campaign works" (guide.tsx): a worked campaign built from fixtures, so an Owner can see what Prospector does before spending
  * anything. It reads and writes no records, searches nothing and sends nothing; every business, person and address on
  * it is made up and says so.
  */
-import Link from "next/link";
 import { useState } from "react";
 
-import { AgentAvatar, eyebrow } from "@/components/app/agent";
-import { PageHeader, Panel } from "@/components/app/shell";
-import { ArrowRight, Info, Mail } from "@/components/icons";
+import { Info } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 
-import { PROSPECTOR_LEAD, PROSPECTOR_PATH } from "./shared";
+import { BuildingThumb } from "./look";
 
 export const EXAMPLE = {
   name: "Baltimore dental offices",
@@ -50,69 +46,28 @@ This is a business offer. Don't want these emails? https://app.selestial.example
   },
 } as const;
 
-export function ProspectorExample() {
-  const [open, setOpen] = useState(false);
+/** The first part of "How a campaign works" (guide.tsx): one made-up business, what is known, and the email it gets. */
+export function ExampleCampaign() {
   const e = EXAMPLE;
+  const [open, setOpen] = useState(false);
   return (
-    <>
-      <PageHeader title="Example campaign" lead={PROSPECTOR_LEAD} crumbs={[{ label: "Prospector", href: PROSPECTOR_PATH }, { label: "Example" }]} />
-      <div className="grid gap-5">
-        <p className="flex items-start gap-2 rounded-xl border border-brand-500/30 bg-brand-500/8 px-3.5 py-2.5 text-sm text-foreground">
-          <Info className="mt-0.5 size-4 shrink-0" aria-hidden /> An example. Every business, person and address here is made up. Nothing was searched, no credits were used and nothing is sent.
-        </p>
-        <section className="relative overflow-hidden rounded-2xl border border-border bg-card" aria-label="Example campaign">
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_12%,transparent),transparent_70%)]" />
-          <div className="relative flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-start gap-3">
-              <AgentAvatar agent="prospector" size="md" />
-              <div className="min-w-0">
-                <p className={eyebrow}>Example</p>
-                <h2 className="mt-1 font-heading text-xl text-strong">
-                  {e.name} · {e.status}
-                </h2>
-                <p className="mt-1 text-sm text-foreground">
-                  {e.selected} businesses selected. {e.verified} verified. {e.needContact} need a contact. {e.excluded} excluded.
-                </p>
-                <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
-                  <Mail className="size-4" aria-hidden /> {e.sender}
-                </p>
-              </div>
-            </div>
-            <Button size="lg" onClick={() => setOpen(true)} aria-expanded={open}>
-              Review first email <ArrowRight className="size-4" aria-hidden />
-            </Button>
-          </div>
-        </section>
-
-        {open ? (
-          <Panel title="The first email">
-            <div className="grid gap-3">
-              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
-                <dt className="text-muted-foreground">To</dt>
-                <dd className="text-foreground">{e.email.to}</dd>
-                <dt className="text-muted-foreground">From</dt>
-                <dd className="text-foreground">{e.sender}</dd>
-                <dt className="text-muted-foreground">Subject</dt>
-                <dd className="text-strong">{e.email.subject}</dd>
-              </dl>
-              <pre className="whitespace-pre-wrap break-words rounded-xl border border-border bg-background/70 p-3.5 font-sans text-sm leading-relaxed text-foreground">{e.email.body}</pre>
-              <p className="text-sm text-muted-foreground">
-                Why this email: the opening uses one fact from the practice&apos;s own website, with its source and date. Everything else comes from your published services and confirmed claims. The link is made by Selestial for this one thread; it carries no personal details.
-              </p>
-            </div>
-          </Panel>
-        ) : null}
-
-        <Panel title="The businesses">
-          <ul className="grid gap-2">
+    <section aria-label="Example campaign" className="grid min-w-0 gap-4">
+      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <Info className="mt-0.5 size-4 shrink-0" aria-hidden /> An example. Every business, person and address here is made up. Nothing was searched, no credits were used and nothing is sent.
+      </p>
+      <div className="grid min-w-0 items-start gap-4 @4xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <div className="rounded-[1.5rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
+          <p className="font-heading text-xl font-semibold tracking-[-0.03em] text-strong">{e.name}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {e.selected} businesses selected. {e.verified} verified. {e.needContact} need a contact. {e.excluded} excluded.
+          </p>
+          <ul className="mt-3 grid divide-y divide-border">
             {e.rows.map((row) => (
-              <li key={row.name} className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-border bg-background/60 px-3.5 py-3">
-                <div className="min-w-0">
-                  <p className="font-medium text-strong">{row.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {row.place} · {row.buyer}
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">{row.why}</p>
+              <li key={row.name} className="flex min-w-0 items-center gap-3 py-3">
+                <BuildingThumb target="dental" size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-base font-semibold text-strong">{row.name}</p>
+                  <p className="text-sm text-muted-foreground">{row.why}</p>
                 </div>
                 <Badge variant={row.state === "Verified" ? "success" : row.state === "Excluded" ? "outline" : "warning"} size="sm">
                   {row.state}
@@ -120,15 +75,18 @@ export function ProspectorExample() {
               </li>
             ))}
           </ul>
-        </Panel>
-
-        <div className="flex flex-wrap gap-2">
-          <Button render={<Link href={PROSPECTOR_PATH} />}>Start your own</Button>
-          <Button variant="ghost" render={<Link href={`${PROSPECTOR_PATH}/guide`} />}>
-            Read the guide
-          </Button>
+        </div>
+        <div className="rounded-[1.5rem] border border-border bg-card p-4 shadow-(--elevation-sm) sm:p-6">
+          <p className="text-sm text-muted-foreground">To {e.email.to}</p>
+          <p className="text-sm text-muted-foreground">From {e.sender}</p>
+          <p className="mt-3 font-heading text-xl leading-tight font-semibold tracking-[-0.03em] text-strong">{e.email.subject}</p>
+          <p className="mt-3 text-base leading-relaxed whitespace-pre-line text-foreground [overflow-wrap:anywhere]">{e.email.body}</p>
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-3 min-h-9 text-sm font-semibold text-brand-300 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+            Why this email?
+          </button>
+          {open ? <p className="mt-1 text-sm text-muted-foreground">The opening uses one fact from the practice&apos;s own website, with its source and date. Everything else comes from your published services and confirmed claims. The link is made by Selestial for this one thread; it carries no personal details.</p> : null}
         </div>
       </div>
-    </>
+    </section>
   );
 }

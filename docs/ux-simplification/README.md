@@ -12,7 +12,7 @@ open. Read it before continuing the work, so nothing finished is done twice.
 |---|---|---|
 | **Daily work** | What needs the owner, what agents are doing, what finished, the next action | Agent overviews, Inbox, Calendar (unchanged in this pass) |
 | **Guided changes** | Goal → what is already known → short questions → editable preview → review of consequences → save, approve or publish | The everyday sections of each Playbook; chat-led builders (Recruiter setup, Agreements, Services) |
-| **Detailed controls** | Timing and limits, conditions and exceptions, permissions, per-workflow overrides, version history, connection diagnostics | The "Detailed controls" group of each Playbook, always labelled and set apart |
+| **More settings** | Timing and limits, conditions and exceptions, permissions, per-workflow overrides, version history, connection diagnostics | The "More settings" group of each Playbook, always labelled and set apart |
 
 ## Shared components
 
@@ -20,7 +20,7 @@ All of these live in `src/components/app/agentic`, with their pure logic in `src
 
 | Component | What it does | Rules it keeps |
 |---|---|---|
-| `PlaybookSections` | Everyday sections first, then a "Detailed controls" divider and the detailed sections. The open section is in the address (`#id`), works with Back, and supports arrow, Home and End keys. Hidden sections stay mounted, so an edit in progress is not lost. | Old anchor deep links (`#inbox`, `#roles`, `#associations`) still open their section. |
+| `PlaybookSections` | Everyday sections first, then a "More settings" divider and the detailed sections. The open section is in the address (`#id`), works with Back, and supports arrow, Home and End keys. Hidden sections stay mounted, so an edit in progress is not lost. | Old anchor deep links (`#inbox`, `#roles`, `#associations`) still open their section. |
 | `HowItWorks` | Two short lists: what the agent does, and what always comes to the owner. | |
 | `WorkflowSteps`, `StepFact`, `StopConditions`, `MessagePreview` | A workflow as a vertical sequence of steps, one open at a time. | Steps the code fixes carry a "Fixed" chip and an explanation, never a control. A preview is labelled "nothing is sent from here". |
 | `ChangeReview` | What changes (before and after), what it affects, who hears about it, the cost, and what needs approval. | An unknown cost reads "Not known yet", never $0. It adds no approval step. |
@@ -72,7 +72,7 @@ would add a library and licence review for no gain.
 **Retention, Quality, Care, Marketing**
 - **Retention:** policies first; one save covers every section; the guarantee shows "Not set", never an
   invented one.
-- **Quality:** connection upkeep and conversation linking are under Detailed controls, apart from policy.
+- **Quality:** connection upkeep and conversation linking are under More settings, apart from policy.
   The "Always a person" list is kept in full.
 - **Care:** request types show where each kind is routed (traced from `convex/lib/clientCare/workflows.ts`).
   Operating hours show their origin, Business & hours. Added stale-save protection and a change review.
@@ -100,7 +100,7 @@ would add a library and licence review for no gain.
   Retention, Quality, Care, Dispatch (rules and policy) and Recruiter. A save that changed nothing
   keeps nothing.
 - The table is included in the company data export and in company deletion.
-- A "Change history" section under Detailed controls on those six Playbooks shows each save:
+- A "Change history" section under More settings on those six Playbooks shows each save:
   - who saved and when
   - each changed setting, before and after, in the Playbook's own words ("Customer link open for
     (days): 10 → 12"), compared field by field, with bookkeeping such as revision left out

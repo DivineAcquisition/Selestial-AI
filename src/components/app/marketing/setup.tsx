@@ -311,7 +311,7 @@ function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: b
           ]}
         />
         {canEdit ? (
-          <SaveBar
+          <SaveBar quiet
             canEdit
             dirty={dirty}
             saving={busy}

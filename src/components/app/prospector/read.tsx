@@ -318,7 +318,7 @@ export function ReadIt({ campaign, onBack, onNext }: { campaign: CampaignView; o
           {!campaign.walkthroughs.ok && campaign.ask !== "quote" ? (
             <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
               <Info className="size-4 shrink-0" aria-hidden /> {campaign.walkthroughs.why}{" "}
-              <Link className="font-medium text-brand-300 hover:underline" href={withReturn(`${PROSPECTOR_PATH}/walkthroughs`, back)}>
+              <Link className="font-medium text-brand-300 hover:underline" href={withReturn(`${PROSPECTOR_PATH}/strategy?part=hours`, back)}>
                 Set up walkthroughs
               </Link>
             </p>

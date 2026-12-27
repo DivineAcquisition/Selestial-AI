@@ -309,7 +309,7 @@ export function QualityPlaybookScreen() {
     { id: "rules", label: "Timing & evidence", icon: Clock, group: "detailed", detail: data ? `The crew has ${data.settings.cleanerAnswerHours} hours to answer` : "How long each thing waits", content: <Panel title="Your rules">{data ? <Rules data={data} /> : <Skeleton className="h-64 rounded-xl" />}</Panel> },
     { id: "sources", label: "Evidence sources", icon: CameraIcon, group: "detailed", detail: "Photos, calls and texts it can read", badge: sourceGaps ? `${sourceGaps} to fix` : undefined, attention: true, content: sources },
     { id: "connections", label: "Connections", icon: Link2, group: "detailed", detail: "Quo and HighLevel", content: connections },
-    { id: "associations", label: "Conversations to link", icon: MessagesSquare, group: "detailed", detail: toLink && toLink.length ? "Match each one to its visit" : "None waiting", badge: toLink && toLink.length ? String(toLink.length) : undefined, attention: true, content: <Panel title="Conversations to link" flush><LinkQueue /></Panel> },
+    { id: "associations", label: "Conversations to link", icon: MessagesSquare, group: "detailed", detail: toLink && toLink.length ? "Match each one to its visit" : "None waiting", badge: toLink && toLink.length ? `${toLink.length} to link` : undefined, attention: true, content: <Panel title="Conversations to link" flush><LinkQueue /></Panel> },
     { id: "history", label: "Change history", icon: HistoryIcon, group: "detailed", detail: "Who changed what, and when", content: <Panel title="Change history"><PlaybookHistory agent="quality" /></Panel> },
   ];
 

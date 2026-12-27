@@ -507,7 +507,7 @@ describe("Recruiter's screens", () => {
     fill();
     const page = html(<HiringSetupScreen />);
     keep("hiring-setup", page);
-    for (const text of ["The roles Recruiter hires for", "Where Recruiter looks for hiring mail", "A hiring inbox", "A Gmail label", "Find hiring emails in my business inbox", "It may miss an inquiry", "Recruiter doesn&#x27;t create labels", "Recent reads", "4 looked at · 2 opened · 1 possibly hiring-related", "Send the application link", "Ask me first", "You decide who moves forward", "You make the offer or decline", "never sends a hiring decision by itself", "Hiring answers", "Detailed controls", "Supplies: we provide all supplies.", "Services Recruiter uses"]) expect(page, text).toContain(text);
+    for (const text of ["The roles Recruiter hires for", "Where Recruiter looks for hiring mail", "A hiring inbox", "A Gmail label", "Find hiring emails in my business inbox", "It may miss an inquiry", "Recruiter doesn&#x27;t create labels", "Recent reads", "4 looked at · 2 opened · 1 possibly hiring-related", "Send the application link", "Ask me first", "You decide who moves forward", "You make the offer or decline", "never sends a hiring decision by itself", "Hiring answers", "More settings", "Supplies: we provide all supplies.", "Services Recruiter uses"]) expect(page, text).toContain(text);
     expect(page).toContain("Gmail&#x27;s read permission covers your whole mailbox");
   });
 });

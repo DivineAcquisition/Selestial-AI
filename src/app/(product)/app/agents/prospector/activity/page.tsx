@@ -1,15 +1,7 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
+import { redirect } from "next/navigation";
 
-import { ProspectorActivityScreen } from "@/components/app/prospector/activity";
-
-export const metadata: Metadata = { title: "Activity · Prospector" };
-
-/** Prospector is released (docs/prospector/04-launch.md). */
-export default function Page() {
-  return (
-    <Suspense>
-      <ProspectorActivityScreen />
-    </Suspense>
-  );
+/** Activity is a view of Prospector's own page, as it is for every agent. An open account is kept. */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const { account } = await searchParams;
+  redirect(`/app/agents/prospector?view=activity${typeof account === "string" ? `&account=${encodeURIComponent(account)}` : ""}`);
 }

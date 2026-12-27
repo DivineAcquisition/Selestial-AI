@@ -6,7 +6,7 @@
  *
  * Layout (docs/ux-simplification/README.md): a short "what it does / what comes to you" summary, then the
  * everyday sections (follow-ups as readable workflows, voice and approved answers, pricing and booking),
- * then "Detailed controls" (timing and limits, who Sales handles, permissions, connections). Every
+ * then "More settings" (timing and limits, who Sales handles, permissions, connections). Every
  * editable value is a field of `salesInquiries.savePlaybook`; message previews come from the same
  * templates the agent sends (convex/lib/sales/words.ts) with a sample customer.
  *
@@ -437,7 +437,7 @@ function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness,
         />
       ) : null}
       {can ? (
-        <SaveBar canEdit dirty={draft.dirty} saving={busy} error={error} notice={notice} problems={problems} stale={draft.stale} staleMessage="Someone saved the Playbook after you started editing. Your edits are kept. Discard them to see the latest version." saveLabel="Save the Playbook" onSave={() => void submit()} onDiscard={() => { setError(null); draft.reset(); }} />
+        <SaveBar quiet canEdit dirty={draft.dirty} saving={busy} error={error} notice={notice} problems={problems} stale={draft.stale} staleMessage="Someone saved the Playbook after you started editing. Your edits are kept. Discard them to see the latest version." saveLabel="Save the Playbook" onSave={() => void submit()} onDiscard={() => { setError(null); draft.reset(); }} />
       ) : (
         <p className="text-sm text-muted-foreground">Only the Owner changes the Playbook.</p>
       )}

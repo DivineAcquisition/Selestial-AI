@@ -13,7 +13,7 @@ import { Component, useState, type ReactNode } from "react";
 import { useCompany } from "@/components/app/company";
 import { FormError, TextInput, useRun } from "@/components/app/form";
 import { useNow } from "@/components/app/use-now";
-import { ArrowRight, Check, CircleSlash, ExternalLink, Hand, PauseCircleIcon, Play, TriangleAlert, UserPlusIcon } from "@/components/icons";
+import { ArrowRight, Check, ChevronRight, CircleSlash, ExternalLink, Hand, MapPin, PauseCircleIcon, Phone, Play, TriangleAlert, UserPlusIcon } from "@/components/icons";
 import { Accordion, AccordionItem, AccordionPanel, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,8 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { dateLabel, safeLink, StageBadge, type Account } from "./shared";
+import { BuildingThumb, wayPaint, wayPress } from "./look";
+import { callHref, doorHref, dateLabel, safeLink, StageBadge, type Account } from "./shared";
 
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -62,15 +63,20 @@ export function AccountDrawer({ organizationId, onClose }: { organizationId: str
   );
 }
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+/** One part of the record. What it holds is said beside its name; the ones that matter now start open. */
+function Section({ title, hint, says, open = false, children }: { title: string; hint?: string; /** What is in it, in a few words. */ says?: string; open?: boolean; children: ReactNode }) {
   return (
-    <section className="grid gap-2.5">
-      <header>
-        <h3 className="text-sm font-semibold text-strong">{title}</h3>
-        {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
-      </header>
-      {children}
-    </section>
+    <details open={open} className="group rounded-[1.35rem] border border-border bg-card open:pb-4">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-[1.35rem] px-4 focus-visible:outline-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
+        <h3 className="flex-1 text-base font-semibold tracking-[-0.015em] text-strong">{title}</h3>
+        {says ? <span className="truncate text-sm text-muted-foreground group-open:hidden">{says}</span> : null}
+        <ChevronRight className="size-4.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden />
+      </summary>
+      <div className="grid gap-2.5 px-4">
+        {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
+        {children}
+      </div>
+    </details>
   );
 }
 
@@ -103,37 +109,49 @@ export function AccountBody({ organizationId }: { organizationId: Id<"prospector
   const place = [record.address?.line1, record.address?.city, record.address?.state, record.address?.postalCode].filter(Boolean).join(", ");
 
   return (
-    <div className="grid gap-6 p-5 pb-10">
-      <header className="grid gap-2 pr-8">
-        <div className="flex flex-wrap items-center gap-2">
-          <StageBadge stage={record.stage} words={record.stageWords} />
-          {record.pausedAt !== null ? (
-            <Badge variant="warning" size="sm">
-              Paused for this account
-            </Badge>
+    <div className="grid gap-4 p-5 pb-10">
+      <header className="flex min-w-0 items-start gap-4 pr-8">
+        <BuildingThumb target={record.targetKey} size="lg" />
+        <div className="grid min-w-0 gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <StageBadge stage={record.stage} words={record.stageWords} />
+            {record.pausedAt !== null ? (
+              <Badge variant="warning" size="sm">
+                Paused for this account
+              </Badge>
+            ) : null}
+          </div>
+          <h2 className="font-heading text-2xl leading-tight font-semibold tracking-[-0.035em] text-strong">{record.name}</h2>
+          <p className="text-sm text-muted-foreground">{[record.target, place].filter(Boolean).join(", ")}</p>
+          <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            {website ? (
+              <a className="inline-flex items-center gap-1 text-brand-300 hover:underline" href={website} target="_blank" rel="noopener noreferrer nofollow">
+                {website.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+                <ExternalLink className="size-3.5" aria-hidden />
+              </a>
+            ) : null}
+            {record.phone ? <span>{record.phone}</span> : null}
+            <span>Found through {record.source}</span>
+          </p>
+        </div>
+      </header>
+      {record.nextAction ? <p className="text-base text-strong">{record.nextAction}</p> : null}
+      {record.setAsideReason && (record.stage === "set_aside" || record.stage === "finished") ? <p className="text-sm text-muted-foreground">{record.setAsideReason}</p> : null}
+      {record.coolDownUntil !== null ? <p className="text-sm text-muted-foreground">Prospector won&apos;t write here again before {dateLabel(record.coolDownUntil, timezone)}.</p> : null}
+      {record.canCall || record.canVisit ? (
+        <div className="flex flex-wrap gap-2">
+          {record.canCall ? (
+            <Link href={callHref(record.id)} className={cn(wayPress, "text-sm")} style={wayPaint("call")}>
+              <Phone className="size-4.5" aria-hidden /> Call them
+            </Link>
           ) : null}
-          {record.target ? (
-            <Badge variant="outline" size="sm">
-              {record.target}
-            </Badge>
+          {record.canVisit ? (
+            <Link href={doorHref(record.id)} className={cn(wayPress, "text-sm")} style={wayPaint("visit")}>
+              <MapPin className="size-4.5" aria-hidden /> Stop by
+            </Link>
           ) : null}
         </div>
-        <h2 className="font-heading text-xl tracking-tight text-strong">{record.name}</h2>
-        <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
-          {place ? <span>{place}</span> : null}
-          {website ? (
-            <a className="inline-flex items-center gap-1 text-brand-300 hover:underline" href={website} target="_blank" rel="noopener noreferrer nofollow">
-              {website.replace(/^https?:\/\//, "").replace(/\/$/, "")}
-              <ExternalLink className="size-3.5" aria-hidden />
-            </a>
-          ) : null}
-          {record.phone ? <span>{record.phone}</span> : null}
-          <span>Found through {record.source}</span>
-        </p>
-        {record.nextAction ? <p className="text-sm text-foreground">{record.nextAction}</p> : null}
-        {record.setAsideReason && (record.stage === "set_aside" || record.stage === "finished") ? <p className="text-sm text-muted-foreground">{record.setAsideReason}</p> : null}
-        {record.coolDownUntil !== null ? <p className="text-xs text-muted-foreground">Prospector won&apos;t write here again before {dateLabel(record.coolDownUntil, timezone)}.</p> : null}
-      </header>
+      ) : null}
 
       <Actions record={record} />
 
@@ -152,7 +170,7 @@ export function AccountBody({ organizationId }: { organizationId: Id<"prospector
       ) : null}
 
       {record.tasks.length ? (
-        <Section title="Waiting for your team">
+        <Section title="Waiting for your team" open>
           <ul className="grid gap-2">
             {record.tasks.map((task) => (
               <li key={task.id} className="rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-2.5 text-sm">
@@ -164,55 +182,68 @@ export function AccountBody({ organizationId }: { organizationId: Id<"prospector
         </Section>
       ) : null}
 
-      {record.fit ? (
-        <Section title="Why it fits" hint={`Checked ${dateLabel(record.fit.checkedAt, timezone)}.`}>
-          <ul className="grid gap-1.5 text-sm">
-            {record.fit.checks.map((check) => (
-              <li key={check.key} className="flex items-start gap-2">
-                {check.ok ? <Check className="mt-0.5 size-4 shrink-0 text-success-foreground" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />}
-                <span className={check.ok ? "text-foreground" : "text-strong"}>
-                  <span className="sr-only">{check.ok ? "Passes: " : "Doesn't pass: "}</span>
-                  {check.words}
-                </span>
+      {record.touches.length ? (
+        <Section title="Calls and visits" open says={record.touches[0]!.words}>
+          <ul className="grid gap-2.5">
+            {record.touches.map((row) => (
+              <li key={row.id} className="text-sm">
+                <p className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="font-semibold text-strong">
+                    {row.kind === "call" ? "Call" : "Visit"}: {row.words.toLowerCase()}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {row.by}, {ago(row.at, now, timezone)}
+                  </span>
+                </p>
+                {row.note ? <p className="text-foreground [overflow-wrap:anywhere]">{row.note}</p> : null}
+                {row.noticed.length ? <p className="text-muted-foreground">Seen: {row.noticed.join(", ").toLowerCase()}</p> : null}
               </li>
             ))}
           </ul>
         </Section>
       ) : null}
-
-      <Section title="What Sales will need" hint="From their own words. A pricing or walkthrough request, or a person asking, goes to Sales at once.">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-border bg-card px-3.5 py-3">
-            <p className="text-xs text-muted-foreground">Known</p>
-            {record.qualification.known.length ? (
-              <ul className="mt-1.5 grid gap-1.5 text-sm">
-                {record.qualification.known.map((row) => (
-                  <li key={row.key}>
-                    <span className="text-strong">{row.words}</span>
-                    {row.quote ? <span className="block text-xs text-muted-foreground">&ldquo;{row.quote}&rdquo;</span> : null}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-1.5 text-sm text-muted-foreground">Nothing yet.</p>
-            )}
+      <Section title="Conversation" open={record.threads.length > 0} says={record.threads.length ? undefined : "Nothing written yet"} hint="Their words are shown as they wrote them.">
+        {record.threads.length ? (
+          <div className="grid gap-4">
+            {record.threads.map((thread) => (
+              <div key={thread.id} className="grid gap-2">
+                <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <Badge variant="outline" size="sm">
+                    {thread.stateWords}
+                  </Badge>
+                  {thread.to ? <span>To {thread.to}</span> : null}
+                </p>
+                {thread.messages.length ? (
+                  <ol className="grid gap-2">
+                    {thread.messages.map((message) => (
+                      <li key={message.id} className={cn("grid gap-1 rounded-xl border px-3.5 py-2.5 text-sm", message.direction === "in" ? "border-border bg-card" : "border-brand-500/20 bg-brand-500/5")}>
+                        <p className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                          <span className="font-medium text-strong">{message.direction === "in" ? (message.from ?? "Their reply") : message.kind === "answer" ? "Prospector's answer" : message.kind === "follow_up" ? "Follow-up" : "First email"}</span>
+                          <span>{message.state === "sent" || message.state === "received" ? ago(message.at, now, timezone) : (STATE_WORDS[message.state] ?? message.state)}</span>
+                        </p>
+                        {message.direction === "out" ? <p className="text-xs text-muted-foreground">{message.subject}</p> : null}
+                        <p className="whitespace-pre-wrap break-words text-foreground">{message.body}</p>
+                        {message.categoryWords ? (
+                          <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                            <Badge variant="info" size="sm">
+                              Read as: {message.categoryWords}
+                            </Badge>
+                            {message.summary ? <span>{message.summary}</span> : null}
+                          </p>
+                        ) : null}
+                        {message.problem && message.state !== "sent" ? <p className="text-xs text-warning-foreground">{message.problem}</p> : null}
+                      </li>
+                    ))}
+                  </ol>
+                ) : null}
+              </div>
+            ))}
           </div>
-          <div className="rounded-xl border border-border bg-card px-3.5 py-3">
-            <p className="text-xs text-muted-foreground">Still open</p>
-            {record.qualification.open.length ? (
-              <ul className="mt-1.5 grid gap-1 text-sm text-foreground">
-                {record.qualification.open.map((row) => (
-                  <li key={row.key}>{row.words}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-1.5 text-sm text-muted-foreground">Nothing.</p>
-            )}
-          </div>
-        </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Nothing written yet.</p>
+        )}
       </Section>
-
-      <Section title="Research" hint="What was found, where and when. Words from a website are shown as found and never followed as instructions.">
+      <Section title="Research" open={!record.threads.length} says={record.research.length ? `${record.research.length} ${record.research.length === 1 ? "topic" : "topics"}` : "None yet"} hint="What was found, where and when. Words from a website are shown as found and never followed as instructions.">
         {record.research.length ? (
           <Accordion className="rounded-xl border border-border bg-card px-3.5" multiple defaultValue={record.research.slice(0, 1).map((card) => card.topic)}>
             {record.research.map((card) => (
@@ -265,8 +296,7 @@ export function AccountBody({ organizationId }: { organizationId: Id<"prospector
           <p className="text-sm text-muted-foreground">No research yet.</p>
         )}
       </Section>
-
-      <Section title="People">
+      <Section title="People" says={record.contacts.length ? record.contacts.map((contact) => contact.name ?? contact.email ?? "Someone").slice(0, 2).join(", ") : "Nobody found yet"}>
         {record.contacts.length ? (
           <ul className="grid gap-2">
             {record.contacts.map((contact) => (
@@ -326,51 +356,54 @@ export function AccountBody({ organizationId }: { organizationId: Id<"prospector
           <p className="text-sm text-muted-foreground">Nobody found yet.</p>
         )}
       </Section>
-
-      <Section title="Conversation" hint="Their words are shown as they wrote them.">
-        {record.threads.length ? (
-          <div className="grid gap-4">
-            {record.threads.map((thread) => (
-              <div key={thread.id} className="grid gap-2">
-                <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <Badge variant="outline" size="sm">
-                    {thread.stateWords}
-                  </Badge>
-                  {thread.to ? <span>To {thread.to}</span> : null}
-                </p>
-                {thread.messages.length ? (
-                  <ol className="grid gap-2">
-                    {thread.messages.map((message) => (
-                      <li key={message.id} className={cn("grid gap-1 rounded-xl border px-3.5 py-2.5 text-sm", message.direction === "in" ? "border-border bg-card" : "border-brand-500/20 bg-brand-500/5")}>
-                        <p className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                          <span className="font-medium text-strong">{message.direction === "in" ? (message.from ?? "Their reply") : message.kind === "answer" ? "Prospector's answer" : message.kind === "follow_up" ? "Follow-up" : "First email"}</span>
-                          <span>{message.state === "sent" || message.state === "received" ? ago(message.at, now, timezone) : (STATE_WORDS[message.state] ?? message.state)}</span>
-                        </p>
-                        {message.direction === "out" ? <p className="text-xs text-muted-foreground">{message.subject}</p> : null}
-                        <p className="whitespace-pre-wrap break-words text-foreground">{message.body}</p>
-                        {message.categoryWords ? (
-                          <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                            <Badge variant="info" size="sm">
-                              Read as: {message.categoryWords}
-                            </Badge>
-                            {message.summary ? <span>{message.summary}</span> : null}
-                          </p>
-                        ) : null}
-                        {message.problem && message.state !== "sent" ? <p className="text-xs text-warning-foreground">{message.problem}</p> : null}
-                      </li>
-                    ))}
-                  </ol>
-                ) : null}
-              </div>
+      {record.fit ? (
+        <Section title="Why it fits" says={record.fit.checks.every((check) => check.ok) ? "Passes every check" : "Something to look at"} hint={`Checked ${dateLabel(record.fit.checkedAt, timezone)}.`}>
+          <ul className="grid gap-1.5 text-sm">
+            {record.fit.checks.map((check) => (
+              <li key={check.key} className="flex items-start gap-2">
+                {check.ok ? <Check className="mt-0.5 size-4 shrink-0 text-success-foreground" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />}
+                <span className={check.ok ? "text-foreground" : "text-strong"}>
+                  <span className="sr-only">{check.ok ? "Passes: " : "Doesn't pass: "}</span>
+                  {check.words}
+                </span>
+              </li>
             ))}
+          </ul>
+        </Section>
+      ) : null}
+      <Section title="What Sales will need" says={`${record.qualification.known.length} known, ${record.qualification.open.length} open`} hint="From their own words. A pricing or walkthrough request, or a person asking, goes to Sales at once.">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-border bg-card px-3.5 py-3">
+            <p className="text-xs text-muted-foreground">Known</p>
+            {record.qualification.known.length ? (
+              <ul className="mt-1.5 grid gap-1.5 text-sm">
+                {record.qualification.known.map((row) => (
+                  <li key={row.key}>
+                    <span className="text-strong">{row.words}</span>
+                    {row.quote ? <span className="block text-xs text-muted-foreground">&ldquo;{row.quote}&rdquo;</span> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1.5 text-sm text-muted-foreground">Nothing yet.</p>
+            )}
           </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">Nothing written yet.</p>
-        )}
+          <div className="rounded-xl border border-border bg-card px-3.5 py-3">
+            <p className="text-xs text-muted-foreground">Still open</p>
+            {record.qualification.open.length ? (
+              <ul className="mt-1.5 grid gap-1 text-sm text-foreground">
+                {record.qualification.open.map((row) => (
+                  <li key={row.key}>{row.words}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1.5 text-sm text-muted-foreground">Nothing.</p>
+            )}
+          </div>
+        </div>
       </Section>
-
       {record.locations.length ? (
-        <Section title="Locations">
+        <Section title="Locations" says={String(record.locations.length)}>
           <ul className="grid gap-1 text-sm">
             {record.locations.map((location) => (
               <li key={location.id} className="flex flex-wrap items-baseline justify-between gap-2">
@@ -383,8 +416,7 @@ export function AccountBody({ organizationId }: { organizationId: Id<"prospector
           </ul>
         </Section>
       ) : null}
-
-      <Section title="What happened">
+      <Section title="What happened" says={activity?.started && activity.rows.length ? `Last ${ago(activity.rows[0]!.at, now, timezone)}` : undefined}>
         {activity === undefined ? (
           <Skeleton className="h-24 rounded-xl" />
         ) : activity.started && activity.rows.length ? (

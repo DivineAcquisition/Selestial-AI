@@ -99,6 +99,15 @@ describe("Prospector", () => {
     delete process.env.HUNTER_PLATFORM_USE;
   });
 
+  it("keeps the onboarding's answers as a draft, and refuses once Prospector is working", async () => {
+    const s = await setup(t);
+    await s.as.mutation(api.prospector.saveDraft, await answers(s, { targets: ["medical"], senderName: "Avery at Juniper" }));
+    expect(await s.as.query(api.prospector.onboarding, { companyId: s.companyId })).toMatchObject({ status: "draft", settings: { targets: ["medical"], senderName: "Avery at Juniper" } });
+    const later = await answers(s);
+    await t.run(async (ctx) => ctx.db.patch((await ctx.db.query("prospectorSettings").first())!._id, { status: "active" }));
+    expect(await refusal(s.as.mutation(api.prospector.saveDraft, later))).toMatch(/already working/);
+  });
+
   it("prefills onboarding from the company's records and authorizes nothing until the Owner confirms", async () => {
     const s = await setup(t);
     const office = await addMember(t, s.as, s.companyId, "office-p", "office");

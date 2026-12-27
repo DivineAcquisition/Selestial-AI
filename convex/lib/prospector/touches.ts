@@ -432,8 +432,12 @@ export async function visitList(ctx: QueryCtx | MutationCtx, company: Doc<"compa
   return { stops, planned: kept.length > 0, nearby, noStreet };
 }
 
-// ── What was done ────────────────────────────────────────────────────────────────────────
+// ── What was done today ─────────────────────────────────────────────────────────────────────
 
+/**
+ * The newest calls or visits. The pages read them on each account and in Activity now; this stays for one release, because
+ * the site already open in a browser reads it while the new one is published (docs/foundation/06-deployments.md).
+ */
 export async function recentTouches(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, kind: TouchKind, limit = 60) {
   const rows = await ctx.db
     .query("prospectorTouches")
@@ -461,6 +465,20 @@ const visitsSince = (ctx: QueryCtx | MutationCtx, company: Doc<"companies">, now
 /** How many businesses were called or visited today, so "Call 3 of 6" keeps counting as the list shortens. */
 export async function doneToday(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, kind: TouchKind, now: number): Promise<number> {
   return new Set((await touchesToday(ctx, company, kind, now)).map((row) => row.organizationId)).size;
+}
+
+/** The calls and visits made to one business, and whether a page to make another would open. For its account. */
+export async function byHandOf(ctx: QueryCtx, organizationId: Id<"prospectorOrganizations">) {
+  const org = (await ctx.db.get(organizationId))!;
+  const rows = await ctx.db
+    .query("prospectorTouches")
+    .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
+    .order("desc")
+    .take(20);
+  const touches = [];
+  for (const row of rows) touches.push({ id: row._id, kind: row.kind, words: OUTCOME_WORDS[row.outcome], note: row.note ?? null, noticed: row.noticed ?? [], by: (await ctx.db.get(row.memberId))?.name ?? "Your team", at: row.at });
+  const open = org.owner === "prospector" && org.stage !== "do_not_contact" && !org.customerId;
+  return { touches, canCall: open && phoneOf(org.phone) !== null, canVisit: open && hasDoor(org), callBackAt: org.byHand?.callBackAt ?? null };
 }
 
 // ── One business, for the call or the door ───────────────────────────────────────────────────

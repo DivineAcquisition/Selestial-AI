@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import { Building, onWay, WAY, WayPanel, type Way } from "./look";
-import { plural, PROSPECTOR_PATH } from "./shared";
+import { ACCOUNTS_PATH, callHref, CALLS_PATH, plural, PROSPECTOR_PATH, VISITS_PATH } from "./shared";
 import { UploadList } from "./upload";
 
 export type EmailWay = { count: number; words: string; press: { label: string; href?: string; onPress?: () => void; busy?: boolean } | null };
@@ -64,12 +64,12 @@ export function WaysToday({ email, actions }: { email: EmailWay; actions?: React
         <>
           <div className="grid min-w-0 gap-4 @3xl/main:grid-cols-3 @5xl/main:grid-cols-[1.12fr_1fr_1fr]">
             <WayCard way="email" target="office" {...email} />
-            <WayCard way="call" target="dental" count={today.call.count} words={today.call.count ? "worth a call" : today.call.noNumber ? "with a phone number" : "to call yet"} press={{ label: today.call.count ? "Start calling" : "See calls", href: today.call.first ? `${PROSPECTOR_PATH}/calls/${today.call.first.id}` : `${PROSPECTOR_PATH}/calls` }} />
-            <WayCard way="visit" target="fitness" count={today.visit.count} words={today.visit.count > 1 ? (today.visit.planned ? "on today's trip" : "close together") : today.visit.count ? "door to knock on" : "doors yet"} press={{ label: today.visit.count ? "See the route" : "See visits", href: `${PROSPECTOR_PATH}/visits` }} />
+            <WayCard way="call" target="dental" count={today.call.count} words={today.call.count ? "worth a call" : today.call.noNumber ? "with a phone number" : "to call yet"} press={{ label: today.call.count ? "Start calling" : "See calls", href: today.call.first ? callHref(today.call.first.id) : CALLS_PATH }} />
+            <WayCard way="visit" target="fitness" count={today.visit.count} words={today.visit.count > 1 ? (today.visit.planned ? "on today's trip" : "close together") : today.visit.count ? "door to knock on" : "doors yet"} press={{ label: today.visit.count ? "See the route" : "See visits", href: VISITS_PATH }} />
           </div>
           <Doors label="More from Prospector" className="@2xl/main:grid-cols-2 @5xl/main:grid-cols-3">
             <Door icon={MessagesSquare} title={today.replies ? plural(today.replies, "reply", "replies") : "Replies"} detail={today.replies ? "Waiting for someone to pick it up" : "None waiting"} href={`${PROSPECTOR_PATH}/conversations`} flag={today.replies ? "New" : null} />
-            <Door icon={Building2} title={`${today.accounts >= 1000 ? "1,000+" : today.accounts.toLocaleString()} ${today.accounts === 1 ? "business" : "businesses"}`} detail="Everything found about each" href={`${PROSPECTOR_PATH}/accounts`} />
+            <Door icon={Building2} title={`${today.accounts >= 1000 ? "1,000+" : today.accounts.toLocaleString()} ${today.accounts === 1 ? "business" : "businesses"}`} detail="Everything found about each" href={ACCOUNTS_PATH} />
             <Door icon={Upload} title="Add your own list" detail="A spreadsheet of businesses" onPress={() => setAdding(!adding)} expanded={adding} current={adding} />
           </Doors>
           {adding ? (

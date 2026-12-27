@@ -24,6 +24,7 @@ export function SaveBar({
   stale = false,
   staleMessage = "Someone else saved changes here after you started editing. Your edits are kept below. Discard them to see the latest version.",
   saveLabel = "Save changes",
+  quiet = false,
   onSave,
   onDiscard,
 }: {
@@ -36,11 +37,27 @@ export function SaveBar({
   stale?: boolean;
   staleMessage?: string;
   saveLabel?: string;
+  /** One line while there is nothing to save, on a page that is mostly read (a Playbook). */
+  quiet?: boolean;
   onSave: () => void;
   onDiscard: () => void;
 }) {
   if (!canEdit) return null;
   const blocked = problems.length > 0 || stale;
+  // Nothing to save, nothing to say: one quiet line, so a page doesn't end in a bar with two dead buttons.
+  if (quiet && !dirty && !saving && !error && !stale)
+    return (
+      <p role="status" aria-live="polite" className="px-1 text-sm text-muted-foreground">
+        {notice ? (
+          <span className="inline-flex items-center gap-1.5 text-success">
+            <CheckCircle2 aria-hidden className="size-4" />
+            {notice}
+          </span>
+        ) : (
+          "All changes saved."
+        )}
+      </p>
+    );
   return (
     // Sticky only while there is something to save; the agent chat button rises above it meanwhile.
     <StickyBar active={dirty} className={cn("grid gap-2 rounded-2xl border bg-card px-4 py-3 transition-shadow sm:px-5", dirty ? "border-brand-500/40 shadow-lg shadow-black/5" : "border-border")}>
