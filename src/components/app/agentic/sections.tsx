@@ -2,14 +2,14 @@
 
 /**
  * One layout for every agent's Playbook (docs/design-system/09-one-answer.md): what the agent does as a line of steps, then
- * a door to each part of its rules, the everyday ones first and "Detailed controls" set apart. A door's part opens on its
- * own, with the rest one press away in a row above it.
+ * a door to each part of its rules people change most. The finer parts wait behind one more door, "More settings", which says
+ * what is in it and whether something there needs a person. A door's part opens on its own, with the others in a row above it.
  *
  * The parts are tabs whichever way they are drawn, so the arrow keys, Home and End move between them. They stay mounted, so
  * an edit in progress in one is not lost by looking at another. The open one is in the address (`#section`), so it can be
  * linked to, survives a reload and works with Back.
  */
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { ChevronLeft, FileText, Settings2 as SlidersHorizontal, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -22,7 +22,7 @@ export type PlaybookSection = {
   /** Other names an address may use for it, such as something inside it that is linked to. */
   aliases?: readonly string[];
   label: string;
-  /** Everyday sections lead; detailed ones sit under "Detailed controls". */
+  /** Everyday sections are doors; detailed ones sit behind "More settings". */
   group?: "everyday" | "detailed";
   icon?: LucideIcon;
   /** What it says right now, or what is behind it, on its door. */
@@ -52,9 +52,11 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
   const first = initial && ids.includes(initial) ? initial : (ids[0] ?? "");
   const [active, setActive] = useState<string>(first);
   const [flowId, setFlowId] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
   const base = useId();
   const root = useRef<HTMLDivElement>(null);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const refocus = useRef<string | null>(null);
   const signature = sections.map((section) => [section.id, ...(section.aliases ?? [])].join("/")).join("|");
 
   useEffect(() => {
@@ -69,14 +71,23 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
     return () => window.removeEventListener("hashchange", sync);
   }, [signature, first]);
 
+  useLayoutEffect(() => {
+    if (refocus.current === null) return;
+    tabs.current[signature.split("|").findIndex((names) => names.split("/")[0] === refocus.current)]?.focus();
+    refocus.current = null;
+  });
+
   const choose = (id: string, focus = false) => {
     // A door low on the page opens at the top of its part, and so does the way back.
     if (window.scrollY > 0 && (id === ids[0]) !== (active === ids[0])) window.requestAnimationFrame(() => root.current?.scrollIntoView({ block: "start" }));
     setActive(id);
+    // Back on the Playbook's own page, the finer parts are put away again.
+    if (id === ids[0]) setMore(false);
     // pushState keeps Back working between sections without scrolling to an anchor.
     if (typeof window !== "undefined" && window.location.hash !== `#${id}`) window.history.pushState(null, "", `#${id}`);
     const node = tabs.current[ids.indexOf(id)];
-    if (focus) node?.focus();
+    // A part behind "More settings" shows with the next paint, so focus follows it there.
+    if (focus) refocus.current = id;
     // On a phone the strip scrolls sideways: keep the chosen tab in view. Nothing moves where the tabs wrap.
     const strip = node?.closest('[role="tablist"]');
     if (node && strip && strip.scrollWidth > strip.clientWidth) node.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -86,6 +97,12 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
   const detailed = sections.filter((section) => section.group === "detailed");
   const current = sections.find((section) => section.id === active) ?? sections[0];
   const ordered = [...everyday, ...detailed];
+  // One finer part is a door like the rest; two or more wait behind "More settings", which opens by itself when one of
+  // them is reached another way: by keyboard, a link or Back.
+  const folded = detailed.length > 1;
+  const inside = detailed.some((section) => section.id === current?.id);
+  const showMore = !folded || more || inside;
+  const needs = detailed.find((section) => section.attention && typeof section.badge === "string");
 
   const onKey = (event: React.KeyboardEvent, id: string) => {
     const at = ordered.findIndex((section) => section.id === id);
@@ -141,11 +158,25 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
       </button>
     );
   };
-  const detailedLabel = (
-    <span className="inline-flex shrink-0 items-center gap-1.5 type-meta font-medium text-fg-tertiary">
-      <SlidersHorizontal aria-hidden className="size-3.5" /> Detailed controls
-    </span>
-  );
+  const moreId = `${base}-more`;
+  const moreButton = folded ? (
+    <button
+      type="button"
+      aria-expanded={showMore}
+      aria-controls={moreId}
+      disabled={inside}
+      onClick={() => setMore(!more)}
+      className={atHome ? cn(doorClass(more), "disabled:opacity-100") : "inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3.5 type-nav whitespace-nowrap text-muted-foreground hover:bg-state-hover hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500 disabled:hidden"}
+    >
+      {atHome ? (
+        <DoorBody icon={SlidersHorizontal} title="More settings" detail={detailed.map((section) => section.label).join(", ")} flag={needs ? (needs.badge as string) : null} expanded={showMore} />
+      ) : (
+        <>
+          <SlidersHorizontal aria-hidden className="size-3.5" /> More settings
+        </>
+      )}
+    </button>
+  ) : null;
 
   return (
     <div ref={root} className={cn("flex min-w-0 scroll-mt-24 flex-col", className)}>
@@ -185,15 +216,13 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
             : "order-3 mb-4 flex min-w-0 items-center gap-x-1 gap-y-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_88%,transparent)] sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden"
         }
       >
-        <div role="presentation" className={atHome ? doorRows(everyday.length - 1) : "contents"}>
+        <div role="presentation" className={atHome ? doorRows(everyday.length - 1 + (folded ? 1 : detailed.length)) : "contents"}>
           {everyday.map(tab)}
+          {folded ? moreButton : detailed.map(tab)}
         </div>
-        {detailed.length ? (
-          <div role="presentation" className={atHome ? "grid gap-3" : "flex shrink-0 items-center gap-1 sm:min-w-0 sm:shrink sm:flex-wrap"}>
-            {atHome ? <span className="mt-3 px-1">{detailedLabel}</span> : <><span aria-hidden className="mx-1 hidden h-5 w-px shrink-0 bg-border sm:block" /><span className="px-1">{detailedLabel}</span></>}
-            <div role="presentation" className={atHome ? doorRows(detailed.length) : "contents"}>
-              {detailed.map(tab)}
-            </div>
+        {folded ? (
+          <div role="presentation" id={moreId} hidden={!showMore} className={showMore ? (atHome ? doorRows(detailed.length) : "contents") : undefined}>
+            {detailed.map(tab)}
           </div>
         ) : null}
       </div>

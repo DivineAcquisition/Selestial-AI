@@ -116,12 +116,11 @@ import { performanceAnswers, type PerformanceVariant } from "./performance-fixtu
 import { PerformanceScreen } from "@/components/app/performance/performance-screen";
 import { ProspectorHome } from "@/components/app/prospector/home";
 import { CampaignScreen } from "@/components/app/prospector/campaign";
-import { ProspectorExample } from "@/components/app/prospector/example";
 import { ProspectorGuide } from "@/components/app/prospector/guide";
 import { WalkthroughHoursScreen } from "@/components/app/prospector/walkthrough-hours";
 import { ManagePage, VisitPage } from "@/components/prospector/visit-page";
-import { CallScreen, CallsScreen } from "@/components/app/prospector/calls";
-import { DoorScreen, VisitsScreen } from "@/components/app/prospector/visits";
+import { ProspectorAccountsScreen } from "@/components/app/prospector/accounts";
+import { ProspectorConversationsScreen } from "@/components/app/prospector/conversations";
 import { ProspectorStrategyScreen } from "@/components/app/prospector/strategy";
 import prospectorAnswers from "../fixtures/prospectorScreens.json";
 import touchAnswers from "../fixtures/prospectorTouches.json";
@@ -204,7 +203,7 @@ if (screen.startsWith("prospector-")) {
   const { prepared, later, first } = touchAnswers as unknown as { first: Record<string, unknown>; later: Record<string, unknown>; prepared: Record<string, unknown> };
   const answers = (window as HarnessWindow).__answers!;
   if (!["prospector-first"].includes(screen)) Object.assign(answers, first);
-  if (screen === "prospector-today" || screen === "prospector-replies") Object.assign(answers, prospectorAnswers.results as Record<string, unknown>);
+  if (screen === "prospector-today" || screen === "prospector-replies" || screen === "prospector-conversations") Object.assign(answers, prospectorAnswers.results as Record<string, unknown>);
   if (screen === "prospector-compose") Object.assign(answers, prospectorAnswers.review as Record<string, unknown>);
   if (screen === "prospector-new") {
     const setup = prospectorAnswers.setup as Record<string, unknown>;
@@ -215,7 +214,7 @@ if (screen.startsWith("prospector-")) {
   if (screen === "prospector-door") answers["prospectorTouches:prepare"] = prepared.visit;
   if (screen === "prospector-visits-later") Object.assign(answers, later);
   if (screen === "prospector-nobody") Object.assign(answers, { "prospectorTouches:calls": { ...(first["prospectorTouches:calls"] as object), today: [], more: [], later: [], past: [], never: [], noNumber: 3 } });
-  if (screen === "prospector-replies") {
+  if (screen === "prospector-replies" || screen === "prospector-conversations") {
     const campaign = structuredClone(answers["prospectorCampaigns:campaign"]) as { name: string; results: { key: string; count: number; records: { organizationId: string; name: string; at: number; detail: string }[] }[] };
     const at = touchAnswers.recordedAt;
     const people = [["law", "Rivergate Law", "Sam Doyle", "office", "What would weekly cost?", "prospector", "replied", "Replied"], ["dental", "Brightside Dental", "Pat Lee", "dental", "Can you come Thursday?", "sales", "handed_off", "With Sales"], ["shop", "Corner Market", "Leo Marsh", "retail", "Not right now, thanks.", "prospector", "finished", "Not now"]] as const;
@@ -520,13 +519,15 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "prospector-compose": () => <CampaignScreen id={prospectorCampaign as never} />,
   "prospector-new": () => <CampaignScreen id={prospectorCampaign as never} />,
   "prospector-replies": () => <CampaignScreen id={prospectorCampaign as never} />,
-  "prospector-calls": () => <CallsScreen />,
-  "prospector-nobody": () => <CallsScreen />,
-  "prospector-call": () => <CallScreen id={touchAnswers.prepared.call.id} />,
-  "prospector-call-quiet": () => <CallScreen id={touchAnswers.prepared.callQuiet.id} />,
-  "prospector-visits": () => <VisitsScreen />,
-  "prospector-visits-later": () => <VisitsScreen />,
-  "prospector-door": () => <DoorScreen id={touchAnswers.prepared.visit.id} />,
+  "prospector-calls": () => <ProspectorAccountsScreen />,
+  "prospector-nobody": () => <ProspectorAccountsScreen />,
+  "prospector-call": () => <ProspectorAccountsScreen />,
+  "prospector-call-quiet": () => <ProspectorAccountsScreen />,
+  "prospector-visits": () => <ProspectorAccountsScreen />,
+  "prospector-visits-later": () => <ProspectorAccountsScreen />,
+  "prospector-door": () => <ProspectorAccountsScreen />,
+  "prospector-accounts": () => <ProspectorAccountsScreen />,
+  "prospector-conversations": () => <ProspectorConversationsScreen />,
   "prospector-playbook": () => <ProspectorStrategyScreen />,
   "prospector-hours": () => <WalkthroughHoursScreen />,
   "prospector-which": () => <CampaignScreen id={prospectorCampaign as never} />,
@@ -534,7 +535,6 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "prospector-running": () => <CampaignScreen id={prospectorCampaign as never} />,
   "prospector-results": () => <ProspectorHome />,
   "prospector-overview": () => <AgentLockGate><ProspectorHome /></AgentLockGate>,
-  "prospector-example": () => <ProspectorExample />,
   "prospector-guide": () => <ProspectorGuide />,
   performance: () => <PerformanceScreen />,
   approvals: () => <DecisionsScreen />,

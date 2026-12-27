@@ -1,10 +1,6 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { VisitsScreen } from "@/components/app/prospector/visits";
-
-export const metadata: Metadata = { title: "Visits · Prospector" };
-
-/** Who is worth a visit today (docs/prospector/06-calls-and-visits.md). */
+/** Visits are a view of Accounts, the one list of businesses (docs/prospector/06-calls-and-visits.md). */
 export default function Page() {
-  return <VisitsScreen />;
+  redirect("/app/agents/prospector/accounts?view=visit");
 }

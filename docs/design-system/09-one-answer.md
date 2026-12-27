@@ -18,7 +18,7 @@ permission to make a page look simpler. Used by Cleaners (`docs/cleaners/03-page
 
 `src/components/app/agentic/sections.tsx` and `timeline.tsx`. A Playbook opens on what the agent does, as a line of steps on
 violet; a yellow hand is where it comes to a person. Pressing a step opens its message, its wait and what stops it. Under it, a door
-to each part of the rules, everyday ones first, then "Detailed controls". An open part has the others in a row above it.
+to each part of the rules, everyday ones first, then "More settings". An open part has the others in a row above it.
 
 - A step comes from the company's own settings and permissions, or from what the code always does. Never add one that isn't true:
   Dispatch's line is read from the same definition its full cover sequence draws (`src/lib/app/dispatch-flows.ts`).

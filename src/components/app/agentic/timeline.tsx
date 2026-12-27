@@ -35,15 +35,12 @@ const COLUMNS: Record<number, string> = {
   6: "@3xl/line:grid-cols-6",
 };
 
-/** The step worth opening first: the first one with something to read or change. */
-const firstWorth = (steps: readonly WorkflowStep[]) => steps.find((step) => step.details)?.id ?? null;
-
 export function WorkflowTimeline({ flow, className }: { flow: PlaybookFlow; className?: string }) {
-  const [picked, setPicked] = useState<string | null | undefined>(undefined);
+  const [picked, setPicked] = useState<string | null>(null);
   const base = useId();
   const { steps } = flow;
-  // Until someone chooses, the first step with something behind it is open. A step that is taken away closes.
-  const openId = picked === undefined ? firstWorth(steps) : steps.some((step) => step.id === picked) ? picked : null;
+  // The line reads on its own: a step opens only when it is pressed. A step that is taken away closes.
+  const openId = steps.some((step) => step.id === picked) ? picked : null;
   const opened = steps.find((step) => step.id === openId) ?? null;
   return (
     <VioletPanel label={flow.title} className={cn("@container/line p-4 sm:p-6 @3xl/main:p-8", className)}>
@@ -96,6 +93,8 @@ export function WorkflowTimeline({ flow, className }: { flow: PlaybookFlow; clas
           {opened.details}
           {opened.fixed ? <p className="max-w-3xl text-sm text-muted-foreground">{opened.fixed}</p> : null}
         </div>
+      ) : steps.some((step) => step.details || step.summary) ? (
+        <p className="mt-4 text-sm text-white/85 @3xl/line:text-center">Press a step to read it or change it.</p>
       ) : null}
       {flow.action ? <div className="mt-4 flex flex-wrap gap-2">{flow.action}</div> : null}
     </VioletPanel>

@@ -29,6 +29,7 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
+import { ProspectorActivity, ProspectorPerformance } from "./activity";
 import { ProspectorOverviewScreen } from "./overview";
 import { ReadinessList } from "./readiness";
 import { plural, PROSPECTOR_LEAD, PROSPECTOR_PATH } from "./shared";
@@ -53,6 +54,8 @@ export function ProspectorHome() {
         name="Prospector"
         lead={PROSPECTOR_LEAD}
         briefing={false}
+        activity={<ProspectorActivity />}
+        performance={<ProspectorPerformance />}
         overview={
           <div className="grid gap-5" aria-busy="true" aria-label="Loading Prospector">
             <Skeleton className="h-56 rounded-2xl" />
@@ -105,6 +108,8 @@ function FirstUse({ home }: { home: Home }) {
       name="Prospector"
       lead={PROSPECTOR_LEAD}
       briefing={false}
+      activity={<ProspectorActivity />}
+      performance={<ProspectorPerformance />}
       primary={
         home.canManage ? (
           <Button variant="primary" loading={busy} onClick={() => void start("find")} className="max-sm:h-11">
@@ -127,7 +132,7 @@ function FirstUse({ home }: { home: Home }) {
                 <Button variant="outline" disabled={busy} onClick={() => void start("upload")} className="max-sm:h-11">
                   <Upload className="size-4" aria-hidden /> Import my list
                 </Button>
-                <Button variant="ghost" render={<Link href={`${PROSPECTOR_PATH}/example`} />} className="max-sm:h-11">
+                <Button variant="ghost" render={<Link href={`${PROSPECTOR_PATH}/guide`} />} className="max-sm:h-11">
                   <Eye className="size-4" aria-hidden /> See an example
                 </Button>
               </div>
@@ -135,10 +140,7 @@ function FirstUse({ home }: { home: Home }) {
               <p className="text-sm text-muted-foreground">An Owner or manager can start outreach. You can look at an example meanwhile.</p>
             )}
             <p className="text-sm text-muted-foreground">
-              Nothing is sent while you set up. You choose who is emailed, read the first email, and approve it before anything goes. An example costs no credits.{" "}
-              <Link className="font-medium text-brand-300 hover:underline" href={`${PROSPECTOR_PATH}/guide`}>
-                Send your first campaign: the guide
-              </Link>
+              Nothing is sent while you set up. You choose who is emailed, read the first email, and approve it before anything goes. The example costs no credits.
             </p>
           </div>
         </section>
@@ -190,6 +192,8 @@ function WithCampaigns({ home }: { home: Home }) {
       name="Prospector"
       lead={PROSPECTOR_LEAD}
       briefing={false}
+      activity={<ProspectorActivity />}
+      performance={<ProspectorPerformance />}
       status={lead.status === "archived" ? undefined : { label: `${status.label}: ${lead.name}`, tone: toneOfBadge(status.tone) }}
       overview={
         <div className="grid min-w-0 gap-6">

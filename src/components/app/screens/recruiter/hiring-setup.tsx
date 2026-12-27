@@ -2,7 +2,7 @@
 
 /**
  * Recruiter's Playbook. Everyday first: the roles, what Recruiter sends at each step of an application, and
- * the answers it may give. Detailed controls after: application and message rules (timing, limits,
+ * the answers it may give. Behind "More settings": application and message rules (timing, limits,
  * channels) and the hiring inbox with its diagnostics. Hiring decisions are always the Owner's.
  */
 import { useMutation, useQuery } from "convex/react";

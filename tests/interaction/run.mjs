@@ -257,12 +257,15 @@ await check("sections: arrow keys, Home and End move between sections, focus fol
   // Only the selected tab is in the Tab order; Tab moves into its panel.
   same(await page.locator('[role="tab"][tabindex="0"]').count(), 1, "tabs in the Tab order");
   await page.keyboard.press("Tab");
-  same(await page.evaluate(() => document.activeElement?.getAttribute("role")), "tabpanel", "Tab from the tab list goes to the open panel");
+  same(await page.evaluate(() => document.activeElement?.textContent?.startsWith("More settings")), true, "Tab from the tab list reaches More settings");
+  await page.keyboard.press("Tab");
+  same(await page.evaluate(() => document.activeElement?.getAttribute("role")), "tabpanel", "and then the open panel");
 });
 
 await check("sections: Back and Forward return to the sections visited, including the first one", async (page) => {
   await open(page, "sales");
   await page.getByRole("tab", { name: /^Pricing & booking/ }).click();
+  await page.getByRole("button", { name: "More settings" }).click();
   await page.getByRole("tab", { name: /^Permissions/ }).click();
   await isSelected(page, "Permissions", "after two clicks");
   await page.goBack();
@@ -306,10 +309,8 @@ await check("sections: an edit in one section is kept while looking at another",
 await check("workflow: a step opens and closes from the keyboard and says so to a screen reader", async (page) => {
   await open(page, "sales");
   const step = page.getByRole("button", { name: /Reminder 1/ }).first();
-  same(await step.getAttribute("aria-expanded"), "true", "the first step with something to change is open at first");
+  same(await step.getAttribute("aria-expanded"), "false", "every step is closed at first");
   await step.focus();
-  await page.keyboard.press("Space");
-  same(await step.getAttribute("aria-expanded"), "false", "after closing it");
   await page.keyboard.press("Enter");
   same(await step.getAttribute("aria-expanded"), "true", "after Enter");
   const panel = page.locator(`[id="${await step.getAttribute("aria-controls")}"]`);
@@ -437,7 +438,7 @@ await check(
 
 await check("save: a changed wait shows what changes, and Save sends exactly the edited Playbook once", async (page) => {
   await open(page, "sales");
-  same(await page.getByRole("button", { name: "Save the Playbook" }).isDisabled(), true, "Save before any edit");
+  same(await page.getByRole("button", { name: "Save the Playbook" }).count(), 0, "a Save button before any edit");
   await openStep(page, /Reminder 1/);
   const wait = page.getByRole("textbox", { name: /reminder 1: wait/ }).first();
   const before = await wait.inputValue();
@@ -458,7 +459,7 @@ await check("save: a changed wait shows what changes, and Save sends exactly the
   same(changed[0].at, 0, "the reminder changed");
   same(changed[0].to - changed[0].from, changed[0].from / Number(before), "the wait grew by one unit (hours per unit shown)");
   for (const key of ["voice", "eligibility", "discounts", "booking", "escalation"]) same(sent[0].args.settings[key] !== undefined, true, `${key} sent`);
-  same(await page.getByRole("button", { name: "Save the Playbook" }).isDisabled(), true, "Save after saving");
+  same(await page.getByRole("button", { name: "Save the Playbook" }).count(), 0, "a Save button after saving");
 });
 
 await check("save: a failed save says so, keeps the edits, and a second press sends one more call, not two", async (page) => {
@@ -492,6 +493,7 @@ await check("save: Discard returns every field to what is saved, and sends nothi
 await check("save: a manager sees the Playbook and cannot save it", async (page) => {
   await page.goto(`${base}?screen=retention&role=manager`);
   await page.getByRole("tablist").waitFor();
+  await page.getByRole("button", { name: "More settings" }).click();
   await page.getByRole("tab", { name: /^Change history/ }).click();
   truthy(await page.getByText("Only the Owner sees who changed the Playbook.").isVisible(), "a manager is told who sees the history");
 });
@@ -1707,6 +1709,7 @@ for (const [screen, mutation] of Object.entries(SAVES)) {
     });
     let toggled = null;
     for (const id of everyday) {
+      if (!(await page.locator(`[id="${id}"]`).isVisible())) await page.getByRole("button", { name: "More settings" }).click();
       await page.locator(`[id="${id}"]`).click();
       const control = page.locator('[role="tabpanel"]:not([hidden])').locator('[role="switch"]:not([disabled]):not([aria-disabled="true"]), [role="checkbox"]:not([disabled]):not([aria-disabled="true"]), input[type="checkbox"]:not([disabled])').first();
       if (await control.count()) {
@@ -1776,6 +1779,7 @@ await check("marketing Playbook without a plan: every section still opens to rea
   await page.getByRole("tab", { name: /^Goals & focus/ }).click();
   same(await page.getByRole("group", { name: "Goals" }).getByRole("checkbox").first().isDisabled(), true, "a goal choice");
   for (const name of [/^Voice & claims/, /^Research/, /^Limits & targets/, /^Change history/]) {
+    if (!(await page.getByRole("tab", { name }).count())) await page.getByRole("button", { name: "More settings" }).click();
     await page.getByRole("tab", { name }).click();
     await isSelected(page, (await page.getByRole("tab", { name }).evaluate((node) => node.querySelector("[data-door-title]")?.textContent)) ?? "", `after clicking ${name}`);
   }
