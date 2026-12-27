@@ -88,7 +88,7 @@ describe("Tutorial publication", () => {
 
     // An owner cannot change publication; staff functions do not even admit they exist.
     expect(await refusal(as.mutation(api.tutorials.setState, { tutorialId: "spreadsheet-prepare-clients", state: "published" }))).toBe(NOT_FOUND);
-  });
+  }, 20_000); // the first test in this file also loads the whole backend
 
   it("records use without file contents, and flags a tutorial reported as changed", async () => {
     const t = start();
