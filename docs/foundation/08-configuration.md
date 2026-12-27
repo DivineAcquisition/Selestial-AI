@@ -308,6 +308,7 @@ the code has a safe default.
 | `GOOGLE_ADS_DEVELOPER_TOKEN`, `GOOGLE_ADS_API_VERSION` | Google Ads API | Secret / Config | Prod |
 | `HIGHLEVEL_CLIENT_ID`, `HIGHLEVEL_CLIENT_SECRET`, `HIGHLEVEL_INSTALL_URL`, `HIGHLEVEL_API_VERSION`, `HIGHLEVEL_REDIRECT_URI` | HighLevel marketplace app (each company installs it) | Secret for the secret | Prod |
 | `GHL_PRIVATE_INTEGRATION_TOKEN`, `GHL_LOCATION_ID` | Selestial's **own** HighLevel sub-account, for its prospects | Secret / Config | Prod only |
+| `GHL_TRACKING_TOKEN`, `GHL_TRACKING_LOCATION_ID` | Funnel tracking into the Selestial Trial pipeline (`docs/marketing/ghl-funnel-tracking.md`) | Secret / Config | Prod only |
 | `JOBBER_CLIENT_ID`, `JOBBER_CLIENT_SECRET` | Jobber OAuth app | Secret for the secret | Prod |
 | `ICLOSED_API_KEY`, `ICLOSED_WEBHOOK_SECRET` | Selestial's own call bookings (iClosed) | Secret | Prod only |
 | `HUNTER_API_KEY`, `HUNTER_PLATFORM_USE`, `HUNTER_CREDIT_COST_MICROS` | Prospector's data source (Hunter). No paid call until `HUNTER_PLATFORM_USE=approved`; Key health reads the free account endpoint for plan and credits left | Secret (the key) | Prod only |
