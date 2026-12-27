@@ -111,8 +111,8 @@ export function BookingFormsHome() {
             </ul>
           )}
           <Doors label="More for booking forms" className="@2xl/main:grid-cols-2">
-            <Door icon={ClipboardList} title="Bookings from your forms" detail="Who started one, and where each stands" flag={overview.needsAttention > 0 ? `${overview.needsAttention} need a person` : null} onPress={() => setSessions(!showSessions)} expanded={showSessions} current={showSessions} />
-            <Door icon={Settings2} title="Rules for every form" detail="Your address, times, deposits and agreements" href={panel === "rules" ? ROOT : `${ROOT}?panel=rules`} current={panel === "rules"} />
+            <Door icon={ClipboardList} title="Recent bookings" detail="From your forms, and where each stands" flag={overview.needsAttention > 0 ? `${overview.needsAttention} need a person` : null} onPress={() => setSessions(!showSessions)} expanded={showSessions} current={showSessions} />
+            <Door icon={Settings2} title="Booking rules" detail="For every form: address, times, deposits, agreements" href={panel === "rules" ? ROOT : `${ROOT}?panel=rules`} current={panel === "rules"} />
           </Doors>
           {showSessions ? <Sessions /> : null}
         </>

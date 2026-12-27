@@ -256,7 +256,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
           </button>
           {role === "owner" ? (
             <button type="button" onClick={() => setModal("publish")} disabled={save.kind === "saving"} className={buttonVariants({ variant: "primary", size: "sm" })}>
-              <Rocket aria-hidden /> Make it live{blockers.length ? ` (${blockers.length} to fix)` : ""}
+              <Rocket aria-hidden /> Publish{blockers.length ? ` (${blockers.length} to fix)` : ""}
             </button>
           ) : null}
         </div>
@@ -623,7 +623,7 @@ function PublishModal({ open, onClose, experienceId, revision, items, dirty, sta
   const router = useRouter();
   const blockers = items.filter((i) => i.severity === "blocker");
   return (
-    <Modal open={open} onClose={onClose} title="Make this form live" description="Customers see the published version. Bookings already under way keep their words; prices, times and rules are checked again for them.">
+    <Modal open={open} onClose={onClose} title="Publish this experience" description="Customers see the published version. Bookings already under way keep their words; prices, times and rules are checked again for them.">
       <div className="space-y-4">
         {done ? <Notice tone="success" title={`Version ${done} is live.`}>New visitors see it now.</Notice> : null}
         {dirty ? <Notice tone="warning" title="Wait for your changes to save">The draft is still saving.</Notice> : null}
