@@ -49,6 +49,11 @@ const SCREENS = [
   ["recruiter-applicants", "/app/agents/recruiter/applicants", "recruiter-applicants"],
   ["sales-quotes", "/app/agents/sales/quotes-proposals", "sales-quotes"],
   ["cleaners", "/app/cleaners", "cleaners"],
+  // The same people as a week, who is free at a time, one person beside the list, and onboarding as a track.
+  ["cleaners-week", "/app/cleaners", "cleaners", "view=week"],
+  ["cleaners-free", "/app/cleaners", "cleaners", "avail=2026-12-17,09:00,13:00"],
+  ["cleaners-open", "/app/cleaners", "cleaners", "open=cleanerjo1"],
+  ["cleaners-onboarding", "/app/cleaners/onboarding", "cleaners-onboarding"],
   ["calendar", "/app/calendar", "calendar"],
   ["finance", "/app/finance", "finance"],
   ["recruiter-interviews", "/app/agents/recruiter/interviews", "recruiter-interviews"],
@@ -71,6 +76,8 @@ const SCREENS = [
   ["booking-builder", "/app/agents/sales/booking-forms/experience_1", "booking-builder"],
   ["client-profile", "/app/clients/customer_hannah/overview", "client-profile", "dock=1"],
   ["cleaner-profile", "/app/cleaners/cleaner_jo/overview", "cleaner-profile"],
+  ["cleaner-paperwork", "/app/cleaners/cleaner_jo/onboarding", "cleaner-profile", "section=onboarding"],
+  ["cleaner-schedule", "/app/cleaners/cleaner_jo/availability", "cleaner-profile", "section=availability"],
   ["cleaner-activity", "/app/cleaners/cleaner_jo/activity", "cleaner-profile", "section=activity"],
   ["controls", "/app/settings", "controls"],
   ["controls-dialog", "/app/settings", "controls", "dialog=1"],
@@ -178,18 +185,24 @@ const SCREENS = [
   // Expand's commercial screens, not released (tests/fixtures/expandScreens.json).
   ["expand-supplies", "/app/clients/supplies", "expand-supplies"],
   ["expand-ask", "/app/clients/supplies", "expand-supplies", "act=ask-work-order"],
-  ["expand-site", "/app/clients/visual/properties/visual", "expand-site", "act=show-supplies"],
+  ["expand-site", "/app/clients/visual/properties/visual", "expand-site", "part=access&act=show-supplies"],
   ["expand-portal-access", "/app/clients/visual", "expand-portal-access", "act=portal-access"],
   ["expand-commitments", "/app/agents/sales/setups/visual", "expand-commitments", "act=show-commitments"],
   ["expand-times", "/app/agents/sales/setups/visual", "expand-commitments", "act=edit-commitments"],
   ["expand-portfolio", "/app/clients/portfolio", "expand-portfolio"],
   ["expand-portal", "/c/facility/visual", "expand-portal"],
-  ["commercial-inspect", "/app/clients/visual/properties/visual", "commercial-building", "act=inspect"],
+  ["commercial-inspect", "/app/clients/visual/properties/visual", "commercial-building", "part=shifts&act=inspect"],
   // Buildings (tests/fixtures/facilityScreens.json).
-  ["commercial-buildings", "/app/clients/buildings", "commercial-buildings"],
+  ["commercial-buildings", "/app/buildings", "commercial-buildings"],
+  ["commercial-buildings-shift", "/app/buildings", "commercial-buildings", "act=board-shift"],
+  ["commercial-buildings-list", "/app/buildings", "commercial-buildings", "view=list"],
   ["commercial-building", "/app/clients/visual/properties/visual", "commercial-building"],
-  ["commercial-cover", "/app/clients/visual/properties/visual", "commercial-building", "act=building-cover"],
-  ["commercial-team", "/app/clients/visual/properties/visual", "commercial-building", "act=building-team"],
+  ["commercial-cover", "/app/clients/visual/properties/visual", "commercial-building", "part=shifts&act=building-cover"],
+  ["commercial-team", "/app/clients/visual/properties/visual", "commercial-building", "part=crew&act=building-team"],
+  ["commercial-work", "/app/clients/visual/properties/visual", "commercial-building", "part=work"],
+  ["commercial-access", "/app/clients/visual/properties/visual", "commercial-building", "part=access"],
+  ["commercial-agreed", "/app/clients/visual/properties/visual", "commercial-building", "part=contract"],
+  ["commercial-details", "/app/clients/visual/properties/visual", "commercial-building", "part=details"],
   ["commercial-building-launch", "/app/clients/visual/properties/visual", "commercial-building-launch"],
 ].filter(([name]) => !only.length || only.some((pick) => name.startsWith(pick)));
 // The usual run: the sizes operators use. VISUAL_SIZES=all adds the design system's twelve-viewport sweep (phones,
@@ -274,6 +287,10 @@ const ACTS = {
     await page.getByRole("button", { name: "Find someone" }).first().click();
     await page.getByRole("list", { name: "Who could cover" }).waitFor();
   },
+  "board-shift": async (page) => {
+    await page.locator('main [data-shift="open"]:visible, main li button:visible[aria-expanded]').first().click();
+    await page.getByRole("list", { name: "Who could cover" }).waitFor();
+  },
   "building-team": async (page) => {
     await page.getByRole("button", { name: "Edit the regular crew" }).click();
     await page.getByRole("dialog").getByText("Regulars, asked first").waitFor();
@@ -281,11 +298,12 @@ const ACTS = {
   },
   "bid-tasks": async (page) => {
     const bid = page.getByRole("region", { name: "Bid" });
+    await bid.getByRole("button", { name: /^Labor/ }).click();
     await bid.getByText("Task by task").click();
     await bid.getByRole("button", { name: /from the walkthrough and scope/ }).click();
     await bid.getByText("enter how much one person cleans in an hour").waitFor();
     if (await bid.getByRole("radiogroup", { name: "Price to use" }).count()) throw new Error("A bid with an unknown speed showed a price.");
-    if (await bid.getByRole("button", { name: "Use this price" }).isEnabled()) throw new Error("A bid with an unknown speed could be used.");
+    if (await bid.getByRole("button", { name: "Put it on the proposal" }).isEnabled()) throw new Error("A bid with an unknown speed could be used.");
   },
   week: async (page) => {
     await page.getByRole("tab", { name: "7 days" }).click();

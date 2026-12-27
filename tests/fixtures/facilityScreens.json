@@ -217,7 +217,17 @@
  },
  "commercialFacilities:board": {
   "allowed": true,
+  "canManage": true,
   "companyTimezone": "America/Chicago",
+  "days": [
+   "2027-03-01",
+   "2027-03-02",
+   "2027-03-03",
+   "2027-03-04",
+   "2027-03-05",
+   "2027-03-06",
+   "2027-03-07"
+  ],
   "more": 0,
   "rows": [
    {
@@ -240,7 +250,25 @@
     "short": 1,
     "supervisor": "owner-a",
     "timezone": "America/Chicago",
-    "waiting": 0
+    "waiting": 0,
+    "week": [
+     {
+      "date": "2027-03-02",
+      "endsAt": 1804010400000,
+      "jobId": "0000000000000000000000010058jobs",
+      "offersOut": 0,
+      "open": 1,
+      "people": [
+       {
+        "cleanerId": "000000000000000000010018cleaners",
+        "name": "Lena",
+        "stage": "accepted"
+       }
+      ],
+      "required": 2,
+      "startsAt": 1804003200000
+     }
+    ]
    },
    {
     "alerted": false,
@@ -262,7 +290,25 @@
     "short": 0,
     "supervisor": null,
     "timezone": "America/Chicago",
-    "waiting": 0
+    "waiting": 0,
+    "week": [
+     {
+      "date": "2027-03-02",
+      "endsAt": 1804010400000,
+      "jobId": "0000000000000000000000010066jobs",
+      "offersOut": 0,
+      "open": 0,
+      "people": [
+       {
+        "cleanerId": "000000000000000000010028cleaners",
+        "name": "Rosa",
+        "stage": "accepted"
+       }
+      ],
+      "required": 1,
+      "startsAt": 1804003200000
+     }
+    ]
    }
   ]
  },
@@ -279,6 +325,7 @@
    }
   ],
   "companyTimezone": "America/Chicago",
+  "contract": null,
   "entryRules": "Sign in at the front desk. Doors lock at 9 PM.",
   "equipment": "Client's floor machine; bring our own vacuum",
   "files": [],
@@ -304,6 +351,10 @@
     {
      "id": "0000000000000000000010001members",
      "name": "owner-a"
+    },
+    {
+     "id": "0000000000000000000010138members",
+     "name": "office-week"
     }
    ]
   },

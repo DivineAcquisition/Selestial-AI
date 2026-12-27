@@ -4,7 +4,7 @@ Phase 5. **Built and tested, not released.** Four features, all for Expand only 
 
 | Feature | What it is | Where |
 | --- | --- | --- |
-| `commercial_supplies` | Site stock, a storeroom, equipment and work orders | Clients › Supplies, and each commercial site |
+| `commercial_supplies` | Site stock, a storeroom, equipment and work orders | Clients › Supplies, and each building's Getting in page |
 | `commercial_portal` | A private page for a client's contact | `/c/facility/…`; access is given on the client's Overview |
 | `commercial_commitments` | Response and resolution times from the contract | The contract's page |
 | `commercial_portfolio` | Sites beside each other for a month | Clients › Portfolio |

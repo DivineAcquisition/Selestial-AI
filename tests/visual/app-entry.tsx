@@ -57,6 +57,7 @@ import { DispatchBoardScreen } from "@/components/app/screens/dispatch/board";
 import { ApplicantsScreen } from "@/components/app/screens/recruiter/applicants";
 import { QuotesProposalsScreen } from "@/components/app/sales/quotes-screen";
 import { CleanersScreen } from "@/components/app/cleaners/directory";
+import { OnboardingHome } from "@/components/app/cleaners/onboarding-home";
 import { CalendarScreen } from "@/components/app/calendar/screen";
 import { FinanceScreen } from "@/components/app/finance/finance-screen";
 import { InterviewsScreen } from "@/components/app/screens/recruiter/interviews";
@@ -185,11 +186,44 @@ if (PROSPECTOR_STAGES[screen]) Object.assign((window as HarnessWindow).__answers
 const COMMERCIAL_STAGES: Record<string, "walkthrough" | "proposal" | "client" | "contract"> = { "commercial-walkthrough": "walkthrough", "commercial-proposal": "proposal", "commercial-launch": "proposal", "commercial-client": "client", "commercial-contract": "contract" };
 if (COMMERCIAL_STAGES[screen]) Object.assign((window as HarnessWindow).__answers!, commercialAnswers[COMMERCIAL_STAGES[screen]] as Record<string, unknown>);
 if (screen === "commercial-launch") Object.assign((window as HarnessWindow).__answers!, { "commercialBids:list": { allowed: false, why: "Commercial bid estimates isn't part of the Launch plan.", appliedId: null, visitsPerWeek: 3, walkthrough: null, bids: [] }, "sales:draft": { ...commercialAnswers.proposal["sales:draft"], commercial: { scope: false, bids: true } } });
+/** The recorded board with more buildings on it, made up here: a full week, a place asked for, two still open, a second shift in a day. */
+function buildingsWeek(board: { days: string[]; rows: { week: object[] }[] }) {
+  const [north, harbor] = board.rows;
+  const at = (day: number, hour: number) => Date.parse(`${board.days[day]}T00:00:00-06:00`) + hour * 3_600_000;
+  const shift = (day: number, from: number, to: number, who: string, required = 0) => {
+    const people = who.split(",").filter(Boolean).map((name) => ({ cleanerId: name, name: name.replace("?", ""), stage: name.endsWith("?") ? "offered" : "accepted" }));
+    const on = people.filter((row) => row.stage === "accepted").length;
+    const places = Math.max(required, people.length);
+    return { jobId: `${who}${day}${from}`, date: board.days[day], startsAt: at(day, from), endsAt: at(day, to), required: places, open: places - on, offersOut: people.length - on, people };
+  };
+  const building = (from: object, name: string, id: string, week: ReturnType<typeof shift>[]) => {
+    const short = week.filter((row) => row.open > row.offersOut);
+    return { ...from, name, propertyId: id, week, shifts: week.length, covered: week.filter((row) => row.open === 0).length, waiting: week.filter((row) => row.open > 0 && row.open <= row.offersOut).length, short: short.length, firstShort: short[0]?.startsAt ?? null, next: week[0] ? { startsAt: week[0].startsAt, endsAt: week[0].endsAt } : null };
+  };
+  return {
+    ...board,
+    rows: [
+      building(north, "Northwind HQ", "b1", [shift(0, 18, 20, "Lena Voss,Rosa Mendez"), shift(1, 18, 20, "Lena Voss", 2), shift(2, 18, 20, "Lena Voss,Rosa Mendez"), shift(4, 18, 20.67, "", 2)]),
+      building(harbor, "Harbor Clinic", "b2", [shift(0, 19, 22, "Rosa Mendez,Ana Ruiz"), shift(2, 19, 22, "Rosa Mendez,Ana Ruiz"), shift(4, 19, 22, "Rosa Mendez,Mia Kerr?")]),
+      building(harbor, "Pulse Gym", "b3", [0, 1, 2, 3].map((day) => shift(day, 21, 24, "Bea Thompson"))),
+      building(harbor, "First Mutual", "b4", [shift(1, 18.5, 21, "Mia Kerr"), shift(3, 6, 8, "Mia Kerr"), shift(3, 18.5, 21, "Mia Kerr"), shift(5, 9, 12, "Mia Kerr")]),
+      building(harbor, "Lakeside School District Office", "b5", [0, 1, 2, 3, 4].map((day) => shift(day, 24, 28, "Jo Park"))),
+    ],
+  };
+}
+
 // Buildings, from convex/commercialFacilities.test.ts with FACILITY_SCREENS_OUT.
 if (screen.startsWith("commercial-building")) Object.assign((window as HarnessWindow).__answers!, facilityAnswers as Record<string, unknown>);
 // A contract's money, report, renewal and inspections, from convex/commercialMoney.test.ts with CONTRACT_SCREENS_OUT.
 if (screen === "commercial-money" || screen === "commercial-contracts") Object.assign((window as HarnessWindow).__answers!, contractAnswers as Record<string, unknown>);
-if (screen === "commercial-building") Object.assign((window as HarnessWindow).__answers!, { "commercialInspections:forProperty": contractAnswers["commercialInspections:forProperty"], "commercialInspections:forJob": contractAnswers["commercialInspections:forJob"] });
+if (screen === "commercial-building") {
+  Object.assign((window as HarnessWindow).__answers!, { "commercialInspections:forProperty": contractAnswers["commercialInspections:forProperty"], "commercialInspections:forJob": contractAnswers["commercialInspections:forJob"] });
+  // The contract behind it, so its tasks and calendar are the ones the contract test recorded.
+  const answers = (window as HarnessWindow).__answers!;
+  Object.assign(answers, commercialAnswers.contract);
+  Object.assign(answers, { "commercialFacilities:view": { ...facilityAnswers["commercialFacilities:view"], contract: { setupId: commercialAnswers.setupId, siteKey: "hq", title: "Nightly cleaning, Northwind HQ", status: "active" } } });
+}
+if (screen === "commercial-buildings") Object.assign((window as HarnessWindow).__answers!, { "commercialFacilities:board": buildingsWeek(facilityAnswers["commercialFacilities:board"] as never) });
 // Expand's unreleased commercial screens, from convex/commercialExpand.test.ts with EXPAND_SCREENS_OUT.
 if (screen.startsWith("expand-")) {
   const base = screen === "expand-commitments" ? contractAnswers : screen === "expand-site" || screen === "expand-portal-access" ? facilityAnswers : {};
@@ -441,6 +475,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "recruiter-applicants": () => <ApplicantsScreen />,
   "sales-quotes": () => <QuotesProposalsScreen />,
   cleaners: () => <CleanersScreen />,
+  "cleaners-onboarding": () => <OnboardingHome />,
   calendar: () => <CalendarScreen />,
   finance: () => <FinanceScreen />,
   "recruiter-interviews": () => <InterviewsScreen />,
@@ -484,7 +519,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "booking-builder": () => <ExperienceBuilder experienceId={"experience_1" as never} />,
   clients: () => <ClientsScreen />,
   "client-profile": () => <ClientProfileScreen customerId="customer_hannah" tab="overview" propertyId={null} />,
-  "cleaner-profile": () => <CleanerProfileScreen cleanerId="cleaner_jo" section={params.get("section") === "activity" ? "activity" : "overview"} />,
+  "cleaner-profile": () => <CleanerProfileScreen cleanerId="cleaner_jo" section={(params.get("section") ?? "overview") as "overview"} />,
   controls: () => <Controls />,
   // The drawings with little to show yet (docs/design-system/06-threads.md): a finished run, a client's first weeks, a period with no quotes.
   "quiet-drawings": () => {

@@ -1,12 +1,13 @@
 "use client";
 
 /**
- * Cleaners: a compact operational overview, what needs attention, and a searchable directory of the
- * workforce as cards or a table. Opening a person keeps the search, filters and view: everything is in the
+ * Cleaners (docs/cleaners/03-pages.md): one answer first, how many can work, or who is free on a day. Under it the same
+ * people as shelves, as a week or as a table. Opening a person keeps the search, filters and view: everything is in the
  * address. Every number says what it counts, and every attention item opens the record behind it.
  */
 import { useQuery } from "convex/react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useId, useMemo, useState } from "react";
 
 import { AskAbout, EmptyState, StatusPill } from "@/components/app/agentic";
@@ -15,25 +16,27 @@ import { canManage, useCompany } from "@/components/app/company";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { useDetail } from "@/components/app/detail-panel";
 import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
-import { PageHeader } from "@/components/app/shell";
+import { Headline } from "@/components/app/one-answer";
 import { useNow } from "@/components/app/use-now";
-import { CalendarIcon, Check, ChevronDown, Clock, Eye, FunnelIcon, Hand, Plus, Sparkles, TriangleAlert, Upload, UserPlusIcon, Users, X } from "@/components/icons";
+import { ChevronDown, Eye, FunnelIcon, Hand, Plus, Sparkles, TriangleAlert, Upload, UserPlusIcon, Users, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
-import { clock, dayName, localDate, zonedInstant } from "@/lib/app/format";
+import { clock, dayName, zonedInstant } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { AddCleanerDialog } from "./add";
-import { Avatar, Chips, ENGAGEMENT_SHORT, Progress, ReadinessLine, StatusBadge, STATUS_WORDS, type EngagementStatus } from "./bits";
+import { Avatar, ENGAGEMENT_SHORT, ReadinessLine, StatusBadge, STATUS_WORDS, type EngagementStatus } from "./bits";
 import { CleanerRecord } from "./drawer";
 import { InviteCleanerDialog } from "./invite";
 import { CleanersNav } from "./local-nav";
 import { InviteManyDialog } from "./onboarding-review";
-import { CLEANERS_PATH, useDirectoryState, type DirectoryState } from "./state";
+import { FreeBar, NeedsYou, parseAvail, Shelves } from "./shelves";
+import { useWeekView, WeekBoard } from "./week";
+import { CLEANERS_PATH, isSection, profilePath, useDirectoryState, type DirectoryState } from "./state";
 import { SetupHelpCard } from "@/components/app/tutorials/setup-help";
 
 export type Directory = FunctionReturnType<typeof api.workforce.directory>;
@@ -44,46 +47,35 @@ const plural = (count: number, one: string, many = `${one}s`) => `${count} ${cou
 
 // ── Overview ───────────────────────────────────────────────────────────────────────────────────────
 
-const TILES = [
-  { key: "ready", label: "Ready for assignments", focus: "ready", tone: "text-success-foreground bg-success/10", Icon: Check },
-  { key: "onboarding", label: "Onboarding in progress", focus: "onboarding", tone: "text-info-foreground bg-info/10", Icon: Clock },
-  { key: "attention", label: "Needs attention", focus: "attention", tone: "text-warning-foreground bg-warning/12", Icon: TriangleAlert },
-  { key: "working", label: "Working today", focus: "working", tone: "text-brand-300 bg-brand-500/10", Icon: CalendarIcon },
+const QUICK = [
+  { key: "ready", label: "Ready" },
+  { key: "onboarding", label: "Onboarding" },
+  { key: "attention", label: "Needs attention" },
+  { key: "working", label: "Working today" },
 ] as const;
 
-function Overview({ overview, active, onFocus }: { overview: Directory["overview"]; active?: string; onFocus: (focus: string | undefined) => void }) {
-  // One ruled strip rather than four tall cards: each cell still filters the directory, and its definition
-  // stays one hover (or one screen-reader phrase) away.
+/** The four counts as presses. Each narrows the list, and says what it counts. */
+function Quick({ overview, active, onFocus }: { overview: Directory["overview"]; active?: string; onFocus: (focus: string | undefined) => void }) {
   return (
-    <section aria-label="Workforce overview" className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line-subtle bg-line-subtle shadow-(--elevation-xs) @3xl/main:grid-cols-4">
-      {TILES.map(({ key, label, focus, tone, Icon }) => {
-        const tile = overview[key];
-        const on = active === focus;
+    <div role="group" aria-label="Show only" className="flex flex-wrap gap-2">
+      {QUICK.map(({ key, label }) => {
+        const on = active === key;
         return (
           <button
             key={key}
             type="button"
             aria-pressed={on}
-            title={tile.definition}
-            onClick={() => onFocus(on ? undefined : focus)}
-            className={cn(
-              "grid min-w-0 content-start gap-2 bg-card px-4 py-3 text-left transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500",
-              on ? "bg-brand-soft shadow-[inset_0_-2px_0_var(--color-brand-500)]" : "hover:bg-state-hover",
-            )}
+            title={overview[key].definition}
+            onClick={() => onFocus(on ? undefined : key)}
+            className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 max-sm:min-h-11", on ? "border-brand-500 bg-brand-soft text-brand-300" : "border-border bg-card text-strong hover:bg-state-hover")}
           >
-            <span className="flex min-w-0 items-center gap-2">
-              <span className={cn("grid size-6 shrink-0 place-items-center rounded-md", tone)}>
-                <Icon className="size-3.5" aria-hidden />
-              </span>
-              <span className="min-w-0 text-xs font-medium text-fg-secondary">{label}</span>
-              {on ? <span className="ms-auto shrink-0 rounded-full bg-brand-500 px-1.5 py-px text-2xs font-semibold text-white">Filtering</span> : null}
-            </span>
-            <span className="text-2xl leading-none font-semibold tabular-nums text-strong">{tile.count}</span>
-            <span className="sr-only">{tile.definition}</span>
+            {label}
+            <span className="tabular-nums text-muted-foreground">{overview[key].count}</span>
+            <span className="sr-only">{overview[key].definition}</span>
           </button>
         );
       })}
-    </section>
+    </div>
   );
 }
 
@@ -99,19 +91,6 @@ function AttentionPanel({ items, rows, onOpen }: { items: Attention[]; rows: Row
   const [all, setAll] = useState(false);
   const openJob = useDetail();
   const byId = useMemo(() => new Map(rows.map((row) => [row.cleanerId as string, row])), [rows]);
-  if (items.length === 0) {
-    return (
-      <section className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-4 sm:px-5">
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-success/10 text-success-foreground">
-          <Check className="size-4" aria-hidden />
-        </span>
-        <div>
-          <h2 className="text-sm font-semibold text-strong">Nothing needs your attention</h2>
-          <p className="text-xs text-muted-foreground">No submissions to review, missing requirements, expiring documents, conflicts or availability to confirm.</p>
-        </div>
-      </section>
-    );
-  }
   const shown = all ? items : items.slice(0, 5);
   return (
     <section aria-labelledby="attention-title" className="rounded-2xl border border-border bg-card">
@@ -197,12 +176,6 @@ function matches(row: Row, state: DirectoryState, attentionIds: Set<string>, ava
   return true;
 }
 
-function parseAvail(value: string | undefined): { date: string; from: string; to: string } | null {
-  const parts = value?.split(",") ?? [];
-  if (parts.length !== 3 || !/^\d{4}-\d{2}-\d{2}$/.test(parts[0]) || !/^\d{2}:\d{2}$/.test(parts[1]) || !/^\d{2}:\d{2}$/.test(parts[2])) return null;
-  return { date: parts[0], from: parts[1], to: parts[2] };
-}
-
 /** A filter in the cleaners filter bar: compact, with "Any" as the way back to no filter. */
 function FilterSelect({ label, value, onChange, options }: { label: string; value: string | undefined; onChange: (value: string | undefined) => void; options: { value: string; label: string }[] }) {
   const id = useId();
@@ -214,116 +187,13 @@ function FilterSelect({ label, value, onChange, options }: { label: string; valu
   );
 }
 
-function AvailabilityPicker({ value, timezone, now, onApply }: { value: string | undefined; timezone: string; now: number; onApply: (value: string | undefined) => void }) {
-  const current = parseAvail(value);
-  const [date, setDate] = useState(current?.date ?? (now ? localDate(now, timezone) : ""));
-  const [from, setFrom] = useState(current?.from ?? "13:00");
-  const [to, setTo] = useState(current?.to ?? "17:00");
-  const valid = zonedInstant(date, from, timezone) !== null && zonedInstant(date, to, timezone) !== null && from < to;
-  return (
-    <div className="grid gap-3 rounded-xl border border-border bg-muted/30 p-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end">
-      <label className="grid gap-1 text-xs font-medium text-muted-foreground">
-        Date
-        <input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2.5 text-base sm:text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500/30 placeholder:text-placeholder" />
-      </label>
-      <label className="grid gap-1 text-xs font-medium text-muted-foreground">
-        From
-        <input type="time" value={from} onChange={(event) => setFrom(event.target.value)} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2.5 text-base sm:text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500/30 placeholder:text-placeholder" />
-      </label>
-      <label className="grid gap-1 text-xs font-medium text-muted-foreground">
-        To
-        <input type="time" value={to} onChange={(event) => setTo(event.target.value)} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2.5 text-base sm:text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500/30 placeholder:text-placeholder" />
-      </label>
-      <div className="flex gap-2">
-        <Button variant="primary" size="sm" disabled={!valid} onClick={() => onApply(`${date},${from},${to}`)}>
-          Show who is free
-        </Button>
-        {value ? (
-          <Button variant="ghost" size="sm" onClick={() => onApply(undefined)}>
-            Clear
-          </Button>
-        ) : null}
-      </div>
-      <p className="text-2xs text-muted-foreground sm:col-span-4">Times are on the company&apos;s clock. Free means active, with hours given for the whole window, no time away, no date exception and no other work then. Skills and areas are checked per job in Dispatch.</p>
-    </div>
-  );
-}
-
-// ── Cards and table ────────────────────────────────────────────────────────────────────────────────
-
-function NextLine({ row, timezone }: { row: Row; timezone: string }) {
-  if (row.next) {
-    return (
-      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <CalendarIcon className="size-3.5 shrink-0" aria-hidden />
-        <span className="truncate">
-          Next: <span className="font-medium text-strong">{dayName(row.next.startsAt, timezone)} {clock(row.next.startsAt, timezone)}</span>
-        </span>
-      </span>
-    );
-  }
-  return (
-    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-      <Clock className="size-3.5 shrink-0" aria-hidden />
-      <span className="truncate">{row.week}</span>
-    </span>
-  );
-}
+// ── Table ────────────────────────────────────────────────────────────────────────────────
 
 function readinessDetail(row: Row): string | null {
   if (row.readiness.state === "blocked") return `Missing: ${row.readiness.blockers.slice(0, 2).join(", ").toLowerCase()}${row.readiness.blockers.length > 2 ? ` +${row.readiness.blockers.length - 2}` : ""}`;
   if (row.readiness.state === "onboarding") return row.readiness.nextStep ? `Next: ${row.readiness.nextStep.toLowerCase()}` : null;
   if (row.readiness.state === "not_active") return `${STATUS_WORDS[row.status as EngagementStatus]}`;
   return null;
-}
-
-function CleanerCard({ row, timezone, onOpen, freeReason, selected = false }: { row: Row; timezone: string; onOpen: () => void; freeReason?: string | null; selected?: boolean }) {
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-current={selected || undefined}
-        className={cn("group flex h-full w-full flex-col gap-3 rounded-2xl border bg-card p-4", selected ? "border-brand-500 bg-brand-500/5" : "border-border", "text-left transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-brand-500/40 hover:shadow-[0_8px_24px_-16px_rgba(33,26,53,0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none motion-reduce:hover:translate-y-0")}
-      >
-        <span className="flex items-start gap-3">
-          <Avatar name={row.name} initials={row.initials} photoUrl={row.photoUrl} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-semibold text-strong">{row.name}</span>
-            <span className="block truncate text-xs text-muted-foreground">
-              {ENGAGEMENT_SHORT[row.engagement]}
-              {row.subcontractor ? ` · ${row.subcontractor.name}` : ""}
-            </span>
-          </span>
-          <StatusBadge status={row.status as EngagementStatus} />
-        </span>
-        <ReadinessLine state={row.readiness.state} detail={readinessDetail(row)} />
-        {row.status === "onboarding" && row.readiness.progress.total > 0 ? <Progress met={row.readiness.progress.met} total={row.readiness.progress.total} /> : null}
-        <span className="grid gap-1.5">
-          {row.serviceAreas.length > 0 ? <Chips items={row.serviceAreas} label="Service areas" /> : <span className="text-xs text-muted-foreground">No service areas set</span>}
-          <Chips items={row.skills} label="Skills" tone="brand" />
-        </span>
-        <span className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3">
-          <NextLine row={row} timezone={timezone} />
-          <span className="flex shrink-0 items-center gap-1.5">
-            {row.crews.slice(0, 1).map((crew) => (
-              <span key={crew.crewId} className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">
-                <Users className="size-3" aria-hidden />
-                {crew.name}
-              </span>
-            ))}
-            {row.attention > 0 ? (
-              <span className="inline-flex items-center gap-1 rounded-md bg-warning/12 px-1.5 py-0.5 text-2xs font-semibold text-warning-foreground" aria-label={`${plural(row.attention, "item")} need attention`}>
-                <TriangleAlert className="size-3" aria-hidden />
-                {row.attention}
-              </span>
-            ) : null}
-          </span>
-        </span>
-        {freeReason ? <span className="text-xs text-muted-foreground">{freeReason}</span> : null}
-      </button>
-    </li>
-  );
 }
 
 function CleanerTable({ rows, timezone, onOpen, openId = null }: { rows: Row[]; timezone: string; onOpen: (row: Row) => void; openId?: string | null }) {
@@ -405,9 +275,10 @@ const FOCUS_WORDS: Record<string, string> = { ready: "Ready for assignments", on
 export function CleanersScreen() {
   const { companyId, timezone, role } = useCompany();
   const now = useNow();
+  const router = useRouter();
   const [state, update] = useDirectoryState();
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [availOpen, setAvailOpen] = useState(false);
+  const [needsOpen, setNeedsOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [invitingOne, setInvitingOne] = useState(false);
@@ -421,10 +292,19 @@ export function CleanersScreen() {
   const attentionIds = useMemo(() => new Set((data?.attention ?? []).map((item) => item.cleanerId as string)), [data]);
   const filtering = state.avail ? availability : null;
   const rows = useMemo(() => (data ? data.rows.filter((row) => matches(row, state, attentionIds, filtering)) : []), [data, state, attentionIds, filtering]);
-  const view = state.view === "table" ? "table" : "cards";
+  const view = state.view === "table" || state.view === "week" ? state.view : "people";
+  const week = useWeekView(view === "week", now);
+  const shownIds = useMemo(() => new Set(rows.map((row) => row.cleanerId as string)), [rows]);
+  const freeRows = useMemo(() => (availability && data ? data.rows.filter((row) => availability.get(row.cleanerId)?.available) : null), [availability, data]);
+  const reviewIds = useMemo(() => new Set((data?.attention ?? []).filter((item) => item.kind === "review_waiting").map((item) => item.cleanerId as string)), [data]);
   // `?open=<person>` opens them beside the directory; `?cleaner=` is the older name, still read.
   const record = useOpenRecord({ legacy: "cleaner", panelKeys: ["section"] });
   const open = (cleanerId: string, section?: string) => {
+    // Under a long list on a phone the person would be far below; there they open as their own page.
+    if (window.matchMedia("(max-width: 767px)").matches) {
+      router.push(profilePath(cleanerId, isSection(section) ? section : undefined));
+      return;
+    }
     record.open(cleanerId);
     if (section && section !== "overview") update({ section });
   };
@@ -444,12 +324,14 @@ export function CleanersScreen() {
 
   return (
     <>
-      <PageHeader
-        title="Cleaners"
-        lead="Who is ready to work, who is free for a job, who needs attention and why. Dispatch, Recruiter and Chat read these same records."
+      <Headline
+        over="Cleaners"
+        title={view === "week" ? week.title : !data ? "Cleaners" : data.overview.total === 0 ? "Nobody here yet." : data.overview.ready.count === 0 ? "Nobody can work yet." : `${data.overview.ready.count} can work.`}
         actions={
           <>
-            <AskAbout prompt="Who is free and ready to work this week, and who needs attention?" />
+            <span className="max-sm:hidden">
+              <AskAbout prompt="Who is free and ready to work this week, and who needs attention?" />
+            </span>
             {manager ? (
               <>
                 <AddMenu
@@ -475,24 +357,22 @@ export function CleanersScreen() {
 
       {!data ? (
         <div className="grid gap-5" aria-busy="true" aria-label="Loading the workforce">
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {Array.from({ length: 4 }, (_, index) => (
-              <Skeleton key={index} className="h-32 rounded-2xl" />
-            ))}
-          </div>
-          <Skeleton className="h-40 rounded-2xl" />
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <Skeleton className="h-20 rounded-[1.75rem]" />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-6">
             {Array.from({ length: 6 }, (_, index) => (
-              <Skeleton key={index} className="h-52 rounded-2xl" />
+              <Skeleton key={index} className="h-40 rounded-[1.35rem]" />
             ))}
           </div>
+          <Skeleton className="h-20 rounded-[1.35rem]" />
         </div>
       ) : data.overview.total === 0 && !state.ended ? (
         <EmptyWorkforce manager={manager} onAdd={() => setInvitingOne(true)} />
       ) : (
         <div className="grid gap-5">
-          <Overview overview={data.overview} active={state.focus} onFocus={(focus) => update({ focus })} />
-          <AttentionPanel items={data.attention} rows={data.rows} onOpen={open} />
+          {view === "week" ? null : <FreeBar key={state.avail ?? "none"} value={state.avail} now={now} free={freeRows} moreOpen={filtersOpen} onMore={() => setFiltersOpen(!filtersOpen)} onApply={(value) => update({ avail: value })} />}
+          <NeedsYou items={data.attention} rows={data.rows} open={needsOpen} onToggle={() => setNeedsOpen(!needsOpen)}>
+            <AttentionPanel items={data.attention} rows={data.rows} onOpen={open} />
+          </NeedsYou>
 
           <RecordSplit
             openId={record.openId}
@@ -500,17 +380,9 @@ export function CleanersScreen() {
             onClose={record.close}
             record={record.openId ? <CleanerRecord cleanerId={record.openId} section={state.section} onSection={(section) => update({ section })} /> : null}
             list={
-              <section aria-labelledby="directory-title" className="grid gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 id="directory-title" className="font-heading text-base tracking-tight text-strong">
-                    Directory
-                    <span className="ml-2 text-sm font-normal text-muted-foreground" aria-live="polite">
-                      {rows.length === data.rows.length ? plural(rows.length, "person", "people") : `${rows.length} of ${data.rows.length}`}
-                    </span>
-                  </h2>
-                </div>
-
+              <section aria-label="Everyone" className="grid gap-4">
                 <ListToolbar
+                  views={<LayoutToggle label="Show cleaners as" value={view} options={[{ id: "people", label: "People" }, { id: "week", label: "Week" }, { id: "table", label: "Table" }]} onChange={(option) => update({ view: option === "people" ? undefined : option })} />}
                   search={<ListSearch label="Search cleaners" placeholder="Search by name, skill, area, crew or subcontractor" value={state.q ?? ""} onChange={(q) => update({ q: q || undefined })} className="sm:max-w-80" />}
                   filters={
                     <>
@@ -518,17 +390,14 @@ export function CleanersScreen() {
                         <FunnelIcon aria-hidden />
                         Filters{filterCount ? ` · ${filterCount}` : ""}
                       </Button>
-                      <Button variant="outline" size="sm" aria-expanded={availOpen} onClick={() => setAvailOpen(!availOpen)}>
-                        <CalendarIcon aria-hidden />
-                        Free at a time
-                      </Button>
                     </>
                   }
-                  layout={<LayoutToggle label="Show cleaners as" value={view} options={[{ id: "cards", label: "Cards" }, { id: "table", label: "Table" }]} onChange={(option) => update({ view: option === "cards" ? undefined : "table" })} />}
                 />
 
                 {filtersOpen ? (
-                  <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/30 p-3 sm:grid-cols-4 xl:grid-cols-8">
+                  <div className="grid gap-4 rounded-[1.35rem] border border-border bg-muted/30 p-4">
+                  <Quick overview={data.overview} active={state.focus} onFocus={(focus) => update({ focus })} />
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     <FilterSelect label="Worker type" value={state.type} onChange={(type) => update({ type })} options={TYPE_OPTIONS} />
                     <FilterSelect label="Engagement" value={state.status} onChange={(status) => update({ status })} options={STATUS_OPTIONS} />
                     <FilterSelect label="Readiness" value={state.ready} onChange={(ready) => update({ ready })} options={READY_OPTIONS} />
@@ -538,9 +407,8 @@ export function CleanersScreen() {
                     <FilterSelect label="Skill" value={state.skill} onChange={(skill) => update({ skill })} options={data.filters.skills.map((value) => ({ value, label: value }))} />
                     <FilterSelect label="Subcontractor" value={state.sub} onChange={(sub) => update({ sub })} options={data.filters.subcontractors.map((row) => ({ value: row.id, label: row.name }))} />
                   </div>
+                  </div>
                 ) : null}
-                {availOpen ? <AvailabilityPicker value={state.avail} timezone={timezone} now={now} onApply={(value) => update({ avail: value })} /> : null}
-
                 {chips.length > 0 ? (
                   <div className="flex flex-wrap items-center gap-1.5">
                     {chips.map((chip) => (
@@ -556,18 +424,16 @@ export function CleanersScreen() {
                 ) : null}
 
                 {avail && free === undefined ? <Skeleton className="h-10 rounded-xl" /> : null}
-                {rows.length === 0 ? (
+                {view === "week" ? (
+                  <WeekBoard view={week} only={shownIds} onOpenPerson={open} />
+                ) : rows.length === 0 ? (
                   avail ? (
                     <EmptyState art="calendar" title="Nobody is free then" detail="No active cleaner has given hours for that whole window without time away or other work. Try a shorter window or another day." />
                   ) : (
                     <NoMatches who="nobody" detail="Try fewer filters, or search for part of a name." onClear={() => update({ q: undefined, focus: undefined, ...Object.fromEntries(chips.map((chip) => [chip.key, undefined])) })} />
                   )
-                ) : view === "cards" ? (
-                  <ul className={cn("grid gap-3", record.openId ? "@6xl/main:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4")}>
-                    {rows.map((row) => (
-                      <CleanerCard key={row.cleanerId} row={row} timezone={timezone} onOpen={() => open(row.cleanerId)} selected={record.openId === row.cleanerId} />
-                    ))}
-                  </ul>
+                ) : view === "people" ? (
+                  <Shelves rows={rows} reviewIds={reviewIds} now={now} openId={record.openId} narrowed={chips.length > 0 || Boolean(state.q)} onOpen={open} />
                 ) : (
                   <CleanerTable rows={rows} timezone={timezone} onOpen={(row) => open(row.cleanerId)} openId={record.openId} />
                 )}
@@ -576,11 +442,11 @@ export function CleanersScreen() {
                 <p className="text-xs text-muted-foreground">
                   {state.ended ? (
                     <button type="button" className="font-medium text-brand-300 underline-offset-4 hover:underline" onClick={() => update({ ended: undefined })}>
-                      Hide ended engagements
+                      Hide former cleaners
                     </button>
                   ) : (
                     <>
-                      Ended engagements are kept with their history.{" "}
+                      Former cleaners are kept with their history.{" "}
                       <button type="button" className="font-medium text-brand-300 underline-offset-4 hover:underline" onClick={() => update({ ended: "1" })}>
                         Show them
                       </button>

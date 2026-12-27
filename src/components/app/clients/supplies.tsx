@@ -452,7 +452,7 @@ export function SuppliesScreen() {
                     .filter((row) => row.propertyId !== null)
                     .map((row) => (
                       <li key={row.propertyId}>
-                        <Link href={`${CLIENTS_PATH}/${row.customerId}/properties/${row.propertyId}`} className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 hover:bg-overlay/[0.03]">
+                        <Link href={`${CLIENTS_PATH}/${row.customerId}/properties/${row.propertyId}?part=access`} className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 hover:bg-overlay/[0.03]">
                           <span className="min-w-0">
                             <span className="block font-medium text-strong">{row.name}</span>
                             <span className="block text-xs text-muted-foreground">{row.client}</span>

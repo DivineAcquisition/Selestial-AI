@@ -50,6 +50,10 @@ export function ClientProfileScreen({ customerId, tab, propertyId }: { customerI
   const profile = useQuery(api.clients.profile, { companyId, customerId: customerId as Id<"customers"> });
   const back = useSyncExternalStore(noSubscription, directoryHref, () => CLIENTS_PATH);
   useOfferChatContext(profile ? [{ table: "customers", id: profile.id }, ...(propertyId ? [{ table: "properties" as const, id: propertyId }] : [])] : null);
+  // A building's page is about the building: it names its client itself, and its own way back.
+  const property = propertyId ? profile?.properties.find((row) => row.id === propertyId) : undefined;
+  const building = tab === "properties" && (property?.kind === "office" || property?.kind === "commercial");
+  if (profile && building) return <PropertiesTab profile={profile} propertyId={propertyId} />;
   return (
     <div className="grid gap-5">
       <Link href={back} className="inline-flex w-fit items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">

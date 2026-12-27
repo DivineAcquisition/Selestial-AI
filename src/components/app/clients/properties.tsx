@@ -26,7 +26,8 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { addressInput, AddressInputs, emptyAddress, type AddressValue } from "./add-client";
 import { Card, money, PropertyKindIcon, StaffingLine } from "./bits";
-import { FacilityLoading, FacilityLocked, FacilityShifts, FacilitySide, useFacility } from "./facility";
+import { BuildingPage } from "./building";
+import { FacilityLoading, FacilityLocked, useFacility } from "./facility";
 import { SiteInspections } from "./inspections";
 import { SiteSupplies } from "./supplies";
 import { ActionMenu } from "./menu";
@@ -99,6 +100,215 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
   const d = p.details as Record<string, unknown>;
   const str = p.kind === "short_term_rental";
   const site = p.kind === "office" || p.kind === "commercial";
+  // Each card once, so a building's page and every other property's page show the same thing.
+  const cards = {
+    site: (
+      <Card title={str ? "The rental" : site ? "The site" : "The home"}>
+        <dl className="grid gap-3 text-sm sm:grid-cols-3">
+          {str ? (
+            <>
+              <Fact label="Beds to make" value={d.beds} />
+              <Fact label="Guests" value={d.maxGuests} />
+              <Fact label="Laundry" value={d.laundry === "on_site" ? "On site" : d.laundry === "off_site" ? "Off site" : d.laundry === "none" ? "None" : undefined} />
+              <Fact label="Checkout" value={d.checkoutTime} />
+              <Fact label="Check-in" value={d.checkinTime} />
+              <Fact label="Turnover window" value={d.checkoutTime && d.checkinTime ? `${d.checkoutTime}–${d.checkinTime}` : undefined} />
+              <Fact label="Supplies and restocking" value={d.supplies} wide />
+            </>
+          ) : site ? (
+            <>
+              <Fact label="Size" value={d.squareFeet ? `${Number(d.squareFeet).toLocaleString()} sq ft` : undefined} />
+              <Fact label="Floors" value={d.floors} />
+              <Fact label="People on site" value={d.occupants} />
+              <Fact label="Service days" value={Array.isArray(d.serviceDays) && d.serviceDays.length ? (d.serviceDays as number[]).map((x) => DAYS[x]).join(", ") : undefined} />
+              <Fact label="Service window" value={d.serviceWindow ? `${(d.serviceWindow as { from: string }).from}–${(d.serviceWindow as { to: string }).to}` : undefined} />
+            </>
+          ) : (
+            <>
+              <Fact label="Bedrooms" value={d.bedrooms} />
+              <Fact label="Bathrooms" value={d.bathrooms !== undefined ? `${d.bathrooms}${d.halfBaths ? ` + ${d.halfBaths} half` : ""}` : undefined} />
+              <Fact label="Size" value={d.squareFeet ? `${Number(d.squareFeet).toLocaleString()} sq ft` : undefined} />
+              <Fact label="Floors" value={d.floors} />
+              <Fact label="Pets" value={d.pets} />
+            </>
+          )}
+        </dl>
+        {site && Array.isArray(d.taskSchedule) && d.taskSchedule.length ? (
+          <div className="mt-4">
+            <p className="text-xs text-muted-foreground">Task schedule</p>
+            <ul className="mt-1 grid gap-1 text-sm sm:grid-cols-2">
+              {(d.taskSchedule as { task: string; frequency: string }[]).map((row) => (
+                <li key={row.task} className="flex justify-between gap-2 rounded-lg bg-muted/40 px-2.5 py-1.5">
+                  <span className="text-strong">{row.task}</span>
+                  <span className="text-muted-foreground">{row.frequency}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </Card>
+    ),
+    recent: (
+      <Card title="Recent visits">
+        {detail.history.length ? (
+          <ul className="grid gap-2">
+            {detail.history.map((v) => (
+              <VisitRow key={v.id} visit={v} timezone={timezone} showProperty={false} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">No visits yet.</p>
+        )}
+      </Card>
+    ),
+    work: detail.work.length ? (
+        <Card title="Open work here">
+          <ul className="grid gap-2">
+            {detail.work.map((card) => (
+              <AgentCard key={card.id} card={card} timezone={timezone} />
+            ))}
+          </ul>
+        </Card>
+      ) : null,
+    quality: (
+      <Card title="Quality">
+        <QualityOnProperty propertyId={p.id as Id<"properties">} />
+      </Card>
+    ),
+    agreements: (
+      <Card>
+        <AgreementsForRecord table="properties" id={p.id} title="Agreements for this property" />
+      </Card>
+    ),
+    access: (
+      <Card title="Getting in">
+        <dl className="grid gap-3 text-sm">
+          <div>
+            <dt className="flex items-center gap-1 text-xs text-muted-foreground">
+              <Lock aria-hidden className="size-3" /> Access instructions
+            </dt>
+            <dd className="whitespace-pre-line text-strong">{p.accessInstructions ?? (p.hasAccessInstructions ? "On file. Owners and Managers can see them; a cleaner sees them on an accepted visit." : "None recorded")}</dd>
+          </div>
+          <Fact label="Parking and where to go" value={p.parking} />
+          <div>
+            <dt className="text-xs text-muted-foreground">Site contact</dt>
+            <dd className="text-strong">{detail.siteContacts.length ? detail.siteContacts.map((c) => `${c.name}${c.phone ? ` · ${c.phone}` : ""}`).join("; ") : "None. The primary contact is used."}</dd>
+          </div>
+        </dl>
+      </Card>
+    ),
+    notes: (
+      <Card title="Notes">
+        <dl className="grid gap-3 text-sm">
+          <div>
+            <dt className="text-xs text-muted-foreground">For the crew</dt>
+            <dd className="whitespace-pre-line text-strong">{p.crewNotes ?? "None"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">What the client asked for</dt>
+            <dd className="whitespace-pre-line text-strong">{p.clientNotes ?? "None"}</dd>
+          </div>
+          {detail.canManage ? (
+            <div className="rounded-lg bg-muted/50 px-2.5 py-2">
+              <dt className="text-xs text-muted-foreground">Office only (Owners and Managers)</dt>
+              <dd className="whitespace-pre-line text-strong">{p.officeNotes ?? "None"}</dd>
+            </div>
+          ) : null}
+        </dl>
+      </Card>
+    ),
+    service: (
+      <Card title="Service here">
+        {detail.plans.length ? (
+          <ul className="grid gap-2 text-sm">
+            {detail.plans.map((plan) => (
+              <li key={plan.id} className="rounded-xl border border-border px-3 py-2">
+                <p className="font-medium text-strong">{plan.service}</p>
+                <p className="text-xs text-muted-foreground">
+                  {plan.kind === "standing" ? "Standing arrangement" : plan.cadence ? CADENCE_LABELS[plan.cadence] : "Recurring"} · {plan.state === "active" ? "running" : plan.state === "setup" ? "being set up" : plan.state}
+                  {plan.priceCents !== null ? ` · ${money(plan.priceCents)}` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">No plan here.</p>
+        )}
+        {detail.prices.length ? (
+          <div className="mt-3">
+            <p className="text-xs text-muted-foreground">This property&apos;s own prices</p>
+            <ul className="mt-1 grid gap-1 text-sm">
+              {detail.prices.map((row) => (
+                <li key={row.id}>
+                  <Link href={`/app/services/${row.serviceId}`} className="text-strong underline-offset-4 hover:underline">
+                    {row.service}: {money(row.baseCents)} base
+                  </Link>
+                  {row.untilWords ? <span className="text-xs text-muted-foreground"> · {row.untilWords}</span> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </Card>
+    ),
+  };
+  const menu = (
+    <ActionMenu
+      label="More for this property"
+      className="h-8 border border-border"
+      actions={[
+        { label: "Edit details", onSelect: () => setDialog("edit") },
+        { label: "Change the address", onSelect: () => setDialog("address") },
+        ...(detail.canManage && p.status === "active" ? [{ label: "Archive the property", danger: true, onSelect: () =>
+                void ask({
+                  title: `Archive ${p.name}?`,
+                  body: "It is no longer offered for new visits. Its history is kept.",
+                  confirmLabel: "Archive the property",
+                  cancelLabel: "Keep it active",
+                  action: async () => {
+                    await archive({ companyId, propertyId: p.id, expectedRevision: p.revision });
+                    router.push(clientPath(profile.id, "properties"));
+                  },
+                }),
+            }] : []),
+      ]}
+    />
+  );
+  const dialogs = (
+    <>
+      <Modal open={dialog === "edit"} onClose={() => setDialog(null)} title={`Edit ${p.name}`} description="What the client sees, what the crew is told, and what stays in the office are kept apart.">
+        <PropertyForm profile={profile} property={p} onDone={() => setDialog(null)} />
+      </Modal>
+      <Modal open={dialog === "address"} onClose={() => setDialog(null)} title="Change the address" description="Booked visits go to the new address. See what is affected before you save.">
+        <AddressChange detail={detail} onDone={() => setDialog(null)} />
+      </Modal>
+      <Modal open={dialog === "book"} onClose={() => setDialog(null)} title={str ? "Book a turnover" : "Book a visit"} description="Priced from Services, with this property's own price if it has one.">
+        <NewVisitForm initial={{ customerId: profile.id, propertyId: p.id }} onDone={() => setDialog(null)} />
+      </Modal>
+    </>
+  );
+  if (site && facility?.allowed)
+    return (
+      <>
+        {confirmDialog}
+        <BuildingPage
+          profile={profile}
+          property={p}
+          siteContacts={detail.siteContacts}
+          view={facility}
+          cards={cards}
+          menu={menu}
+          note={
+            <>
+              <FormError message={error} />
+              {busy ? <p className="text-sm text-muted-foreground">Archiving…</p> : null}
+            </>
+          }
+          onBook={p.status === "active" ? () => setDialog("book") : undefined}
+        />
+        {dialogs}
+      </>
+    );
   return (
     <div className="grid gap-5">
       {confirmDialog}
@@ -129,26 +339,7 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
               Book {str ? "a turnover" : "a visit"}
             </Button>
           ) : null}
-          <ActionMenu
-            label="More for this property"
-            className="h-8 border border-border"
-            actions={[
-              { label: "Edit details", onSelect: () => setDialog("edit") },
-              { label: "Change the address", onSelect: () => setDialog("address") },
-              ...(detail.canManage && p.status === "active" ? [{ label: "Archive the property", danger: true, onSelect: () =>
-                      void ask({
-                        title: `Archive ${p.name}?`,
-                        body: "It is no longer offered for new visits. Its history is kept.",
-                        confirmLabel: "Archive the property",
-                        cancelLabel: "Keep it active",
-                        action: async () => {
-                          await archive({ companyId, propertyId: p.id, expectedRevision: p.revision });
-                          router.push(clientPath(profile.id, "properties"));
-                        },
-                      }),
-                  }] : []),
-            ]}
-          />
+          {menu}
         </div>
       </div>
       <FormError message={error} />
@@ -156,56 +347,12 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
 
       <div className="grid gap-5 @4xl/main:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div className="grid min-w-0 content-start gap-5">
-          <Card title={str ? "The rental" : site ? "The site" : "The home"}>
-            <dl className="grid gap-3 text-sm sm:grid-cols-3">
-              {str ? (
-                <>
-                  <Fact label="Beds to make" value={d.beds} />
-                  <Fact label="Guests" value={d.maxGuests} />
-                  <Fact label="Laundry" value={d.laundry === "on_site" ? "On site" : d.laundry === "off_site" ? "Off site" : d.laundry === "none" ? "None" : undefined} />
-                  <Fact label="Checkout" value={d.checkoutTime} />
-                  <Fact label="Check-in" value={d.checkinTime} />
-                  <Fact label="Turnover window" value={d.checkoutTime && d.checkinTime ? `${d.checkoutTime}–${d.checkinTime}` : undefined} />
-                  <Fact label="Supplies and restocking" value={d.supplies} wide />
-                </>
-              ) : site ? (
-                <>
-                  <Fact label="Size" value={d.squareFeet ? `${Number(d.squareFeet).toLocaleString()} sq ft` : undefined} />
-                  <Fact label="Floors" value={d.floors} />
-                  <Fact label="People on site" value={d.occupants} />
-                  <Fact label="Service days" value={Array.isArray(d.serviceDays) && d.serviceDays.length ? (d.serviceDays as number[]).map((x) => DAYS[x]).join(", ") : undefined} />
-                  <Fact label="Service window" value={d.serviceWindow ? `${(d.serviceWindow as { from: string }).from}–${(d.serviceWindow as { to: string }).to}` : undefined} />
-                </>
-              ) : (
-                <>
-                  <Fact label="Bedrooms" value={d.bedrooms} />
-                  <Fact label="Bathrooms" value={d.bathrooms !== undefined ? `${d.bathrooms}${d.halfBaths ? ` + ${d.halfBaths} half` : ""}` : undefined} />
-                  <Fact label="Size" value={d.squareFeet ? `${Number(d.squareFeet).toLocaleString()} sq ft` : undefined} />
-                  <Fact label="Floors" value={d.floors} />
-                  <Fact label="Pets" value={d.pets} />
-                </>
-              )}
-            </dl>
-            {site && Array.isArray(d.taskSchedule) && d.taskSchedule.length ? (
-              <div className="mt-4">
-                <p className="text-xs text-muted-foreground">Task schedule</p>
-                <ul className="mt-1 grid gap-1 text-sm sm:grid-cols-2">
-                  {(d.taskSchedule as { task: string; frequency: string }[]).map((row) => (
-                    <li key={row.task} className="flex justify-between gap-2 rounded-lg bg-muted/40 px-2.5 py-1.5">
-                      <span className="text-strong">{row.task}</span>
-                      <span className="text-muted-foreground">{row.frequency}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </Card>
+          {cards.site}
           {site && facility === undefined ? <FacilityLoading /> : null}
-          {facility?.allowed ? <FacilityShifts view={facility} /> : null}
           {site ? <SiteInspections propertyId={p.id as Id<"properties">} /> : null}
           {site ? <SiteSupplies propertyId={p.id as Id<"properties">} /> : null}
           {facility && !facility.allowed ? <FacilityLocked why={facility.why} /> : null}
-          {site && (facility === undefined || facility?.allowed) ? null : <Card title="Upcoming">
+          {site && facility === undefined ? null : <Card title="Upcoming">
             {detail.upcoming.length ? (
               <ul className="grid gap-2">
                 {detail.upcoming.map((v) => (
@@ -216,111 +363,18 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
               <p className="text-sm text-muted-foreground">Nothing booked here.</p>
             )}
           </Card>}
-          <Card title="Recent visits">
-            {detail.history.length ? (
-              <ul className="grid gap-2">
-                {detail.history.map((v) => (
-                  <VisitRow key={v.id} visit={v} timezone={timezone} showProperty={false} />
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted-foreground">No visits yet.</p>
-            )}
-          </Card>
-          {detail.work.length ? (
-            <Card title="Open work here">
-              <ul className="grid gap-2">
-                {detail.work.map((card) => (
-                  <AgentCard key={card.id} card={card} timezone={timezone} />
-                ))}
-              </ul>
-            </Card>
-          ) : null}
-          <Card title="Quality">
-            <QualityOnProperty propertyId={p.id as Id<"properties">} />
-          </Card>
-          <Card>
-            <AgreementsForRecord table="properties" id={p.id} title="Agreements for this property" />
-          </Card>
+          {cards.recent}
+          {cards.work}
+          {cards.quality}
+          {cards.agreements}
         </div>
         <div className="grid min-w-0 content-start gap-5">
-          {facility?.allowed ? <FacilitySide view={facility} propertyId={p.id as Id<"properties">} /> : null}
-          <Card title="Getting in">
-            <dl className="grid gap-3 text-sm">
-              <div>
-                <dt className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <Lock aria-hidden className="size-3" /> Access instructions
-                </dt>
-                <dd className="whitespace-pre-line text-strong">{p.accessInstructions ?? (p.hasAccessInstructions ? "On file. Owners and Managers can see them; a cleaner sees them on an accepted visit." : "None recorded")}</dd>
-              </div>
-              <Fact label="Parking and where to go" value={p.parking} />
-              <div>
-                <dt className="text-xs text-muted-foreground">Site contact</dt>
-                <dd className="text-strong">{detail.siteContacts.length ? detail.siteContacts.map((c) => `${c.name}${c.phone ? ` · ${c.phone}` : ""}`).join("; ") : "None. The primary contact is used."}</dd>
-              </div>
-            </dl>
-          </Card>
-          <Card title="Notes">
-            <dl className="grid gap-3 text-sm">
-              <div>
-                <dt className="text-xs text-muted-foreground">For the crew</dt>
-                <dd className="whitespace-pre-line text-strong">{p.crewNotes ?? "None"}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">What the client asked for</dt>
-                <dd className="whitespace-pre-line text-strong">{p.clientNotes ?? "None"}</dd>
-              </div>
-              {detail.canManage ? (
-                <div className="rounded-lg bg-muted/50 px-2.5 py-2">
-                  <dt className="text-xs text-muted-foreground">Office only (Owners and Managers)</dt>
-                  <dd className="whitespace-pre-line text-strong">{p.officeNotes ?? "None"}</dd>
-                </div>
-              ) : null}
-            </dl>
-          </Card>
-          <Card title="Service here">
-            {detail.plans.length ? (
-              <ul className="grid gap-2 text-sm">
-                {detail.plans.map((plan) => (
-                  <li key={plan.id} className="rounded-xl border border-border px-3 py-2">
-                    <p className="font-medium text-strong">{plan.service}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {plan.kind === "standing" ? "Standing arrangement" : plan.cadence ? CADENCE_LABELS[plan.cadence] : "Recurring"} · {plan.state === "active" ? "running" : plan.state === "setup" ? "being set up" : plan.state}
-                      {plan.priceCents !== null ? ` · ${money(plan.priceCents)}` : ""}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted-foreground">No plan here.</p>
-            )}
-            {detail.prices.length ? (
-              <div className="mt-3">
-                <p className="text-xs text-muted-foreground">This property&apos;s own prices</p>
-                <ul className="mt-1 grid gap-1 text-sm">
-                  {detail.prices.map((row) => (
-                    <li key={row.id}>
-                      <Link href={`/app/services/${row.serviceId}`} className="text-strong underline-offset-4 hover:underline">
-                        {row.service}: {money(row.baseCents)} base
-                      </Link>
-                      {row.untilWords ? <span className="text-xs text-muted-foreground"> · {row.untilWords}</span> : null}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </Card>
+          {cards.access}
+          {cards.notes}
+          {cards.service}
         </div>
       </div>
-      <Modal open={dialog === "edit"} onClose={() => setDialog(null)} title={`Edit ${p.name}`} description="What the client sees, what the crew is told, and what stays in the office are kept apart.">
-        <PropertyForm profile={profile} property={p} onDone={() => setDialog(null)} />
-      </Modal>
-      <Modal open={dialog === "address"} onClose={() => setDialog(null)} title="Change the address" description="Booked visits go to the new address. See what is affected before you save.">
-        <AddressChange detail={detail} onDone={() => setDialog(null)} />
-      </Modal>
-      <Modal open={dialog === "book"} onClose={() => setDialog(null)} title={str ? "Book a turnover" : "Book a visit"} description="Priced from Services, with this property's own price if it has one.">
-        <NewVisitForm initial={{ customerId: profile.id, propertyId: p.id }} onDone={() => setDialog(null)} />
-      </Modal>
+      {dialogs}
     </div>
   );
 }

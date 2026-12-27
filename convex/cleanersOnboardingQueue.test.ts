@@ -49,6 +49,10 @@ describe("onboarding progress", () => {
     expect(byName["Cam Lee"]).toMatchObject({ group: "changes_requested", reason: "Please read the section on keys again.", remindable: true });
     expect(byName["Rosa Diaz"]).toMatchObject({ group: "cleaner_action", remindable: true, officeTasks: ["Review and sign your agreement"] });
     expect(byName["Rosa Diaz"].progress.total).toBeGreaterThan(0);
+    // The track draws every step, in the order and state their own page shows.
+    expect(byName["Rosa Diaz"].steps).toHaveLength(byName["Rosa Diaz"].progress.total);
+    expect(byName["Cam Lee"].steps.find((step) => step.title === byName["Cam Lee"].nextStep)?.state).toBe("needs_changes");
+    expect(byName["Ben Ortiz"].steps.some((step) => step.state === "office_review")).toBe(true);
     // Pay-only: Dee can be offered standard work; payment and commercial work are listed apart.
     expect(byName["Dee Hall"]).toMatchObject({ eligibleForWork: true, issues: { allWork: [], service: [{ label: "Insurance certificate", services: ["commercial"] }] } });
     expect(byName["Dee Hall"].issues.payOnly).toContain("How you get paid");
