@@ -217,6 +217,34 @@ const list = [
     await page.getByRole("button", { name: "Save changes" }).click();
     assert.equal((await calls(page, "prospector:adjustStrategy")).at(-1).limits.monthlyCreditCap, 500);
   }],
+  ["Playbook: kinds are pressed on and off, the others are one press away, and a line opens its setting", { screen: "prospector-playbook", address: `${ROOT}/strategy`, query: "#who", ...PHONE }, async (page) => {
+    assert.equal(await page.getByRole("checkbox", { name: "Property managers" }).count(), 0);
+    await page.getByRole("button", { name: "11 more kinds" }).click();
+    await page.getByRole("checkbox", { name: "Property managers" }).click();
+    await page.getByRole("checkbox", { name: "Offices", exact: true }).click();
+    // Taken off, it stays where it was, so it can be put back.
+    await page.getByRole("button", { name: "Show only the ones chosen" }).click();
+    assert.equal(await page.getByRole("checkbox", { name: "Offices", exact: true }).getAttribute("aria-checked"), "false");
+    await page.getByText("Size", { exact: true }).click();
+    await page.getByLabel("Smallest business, in employees").fill("10");
+    await page.getByLabel("Smallest business, in employees").blur();
+    await page.getByText("10 people or more").waitFor();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    const sent = (await calls(page, "prospector:adjustStrategy")).at(-1);
+    assert.ok(sent.targets.includes("property_management") && !sent.targets.includes("office"));
+    assert.equal(sent.minEmployees, 10);
+  }],
+  ["setup: nothing starts until it is read back, agreed to and confirmed", { screen: "prospector-setup", address: `${ROOT}/strategy` }, async (page) => {
+    await page.getByRole("button", { name: "Read it back" }).click();
+    await page.getByText("What you are agreeing to").waitFor();
+    assert.equal((await calls(page, "prospector:confirm")).length, 0);
+    const confirm = page.getByRole("button", { name: "Confirm and start" });
+    assert.ok(await confirm.isDisabled());
+    if (process.argv[2]) await page.screenshot({ path: `${process.argv[2]}/setup-review.png`, fullPage: true });
+    await page.getByRole("checkbox", { name: /I authorize Prospector/ }).click();
+    await confirm.click();
+    assert.equal((await calls(page, "prospector:confirm")).at(-1).acknowledged, true);
+  }],
 ];
 
 const queue = process.env.ONLY ? list.filter(([name]) => new RegExp(process.env.ONLY, "i").test(name)) : [...list];
