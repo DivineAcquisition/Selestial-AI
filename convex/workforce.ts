@@ -19,13 +19,15 @@ import { companyCleaners, companyFacts, DIRECTORY_CAP, initialsOf, readinessOf }
 import { engagementValidator } from "./lib/cleaners/schema";
 import { whoIsFree } from "./lib/cleaners/free";
 import { commitmentsBetween, companyTime, nameCommitments } from "./lib/cleaners/schedule";
+import { dayAnswer } from "./lib/cleaners/week";
 import { cleanersSettings, DAY } from "./lib/cleaners/settings";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isManager, isOwner } from "./lib/roles";
 import { tags } from "./lib/text";
 import { clock, dayName } from "./lib/time";
-import { addLocalDays, startOfLocalDay } from "./lib/time";
+import { addLocalDays, atLocalMinute, startOfLocalDay } from "./lib/time";
+import { localParts } from "./lib/availability";
 import { fileUrl } from "./lib/files/intake";
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -181,6 +183,8 @@ export const directory = companyQuery({
         workingToday,
         attention: items.length,
         hasPhone: Boolean(cleaner.phone),
+        /** Something is open that they do themselves, so a reminder has something to say. Sending checks again. */
+        remindable: isManager(ctx.role) && (cleaner.status === "onboarding" || cleaner.status === "ready") && Boolean(cleaner.phone || cleaner.email) && ready.requirements.some((view) => !view.met && view.cleanerCompletes && (view.state === "not_started" || view.state === "needs_changes" || view.state === "expired")),
         createdAt: cleaner.createdAt,
       });
     }
@@ -206,6 +210,65 @@ export const directory = companyQuery({
       },
       capped: cleaners.length >= DIRECTORY_CAP,
     };
+  },
+});
+
+/**
+ * Seven days from `from`, person by person: working, asked, free, away, a clash, or no hours given (lib/cleaners/week.ts).
+ * Active people only. `ready` says whether they can be offered work at all: free time alone never makes someone ready.
+ */
+export const week = companyQuery({
+  args: { from: v.number(), asOf: v.number() },
+  handler: async (ctx, args) => {
+    const company = ctx.company;
+    const tz = company.timezone;
+    const first = startOfLocalDay(args.from, tz);
+    const starts = Array.from({ length: 8 }, (_, index) => addLocalDays(first, index, tz));
+    const weekdays = starts.slice(0, 7).map((start) => localParts(start + DAY / 2, tz).weekday);
+    const cleaners = (await companyCleaners(ctx, ctx.companyId)).filter((row) => row.status === "ready");
+    const facts = await companyFacts(ctx, company);
+    const commitments = await commitmentsBetween(ctx, company, first, starts[7], "later");
+    const time = await companyTime(ctx, company, first);
+    const names = new Map<string, string | null>();
+    // The same few start and end times repeat across a team, so each is worked out once a day.
+    const minutes = new Map<string, number>();
+    const minuteAt = (day: number, minute: number) => {
+      const key = `${day}:${minute}`;
+      const known = minutes.get(key) ?? atLocalMinute(starts[day], minute, tz);
+      minutes.set(key, known);
+      return known;
+    };
+    const rows = [];
+    for (const cleaner of cleaners) {
+      const windows = (facts.windows.get(cleaner._id) ?? []).map((row) => ({ weekday: row.weekday, startMinute: row.startMinute, endMinute: row.endMinute }));
+      const held = commitments.get(cleaner._id) ?? [];
+      const own = time.get(cleaner._id) ?? { absences: [], extraAvailable: [] };
+      let conflicts = conflictsOf({ commitments: held, absences: own.absences, windows, extraAvailable: own.extraAvailable, timezone: tz });
+      if (conflicts.length > 0) {
+        await nameCommitments(ctx, company, held, names);
+        conflicts = conflictsOf({ commitments: held, absences: own.absences, windows, extraAvailable: own.extraAvailable, timezone: tz });
+      }
+      const ready = readinessOf(cleaner, facts, company, args.asOf);
+      rows.push({
+        cleanerId: cleaner._id,
+        name: cleaner.name,
+        initials: initialsOf(cleaner.name),
+        photoUrl: await photoUrl(ctx, cleaner),
+        ready: ready.eligible,
+        days: weekdays.map((weekday, index) =>
+          dayAnswer({
+            day: { startsAt: starts[index], endsAt: starts[index + 1] },
+            hours: windows.filter((row) => row.weekday === weekday).map((row) => ({ startsAt: minuteAt(index, row.startMinute), endsAt: minuteAt(index, row.endMinute) })),
+            extraAvailable: own.extraAvailable,
+            absences: own.absences,
+            held,
+            conflicts,
+          }),
+        ),
+      });
+    }
+    rows.sort((a, b) => a.name.localeCompare(b.name));
+    return { days: starts.slice(0, 7), rows, capped: cleaners.length >= DIRECTORY_CAP };
   },
 });
 

@@ -17,7 +17,7 @@ each month beside its bid, renewals).
 ## Rules
 
 **Inspections**
-- Only the tasks due on that visit are listed. Each is Pass, Issue, Couldn't check or Doesn't apply, and finishing needs an answer for each.
+- They are on the building's page, behind Shifts. Only the tasks due on that visit are listed. Each is Pass, Issue, Couldn't check or Doesn't apply, and finishing needs an answer for each.
 - An issue needs words, a person and a date. A finished inspection isn't edited.
 - How often to inspect is set in Quality › Standards, at any level. Any started visit can also be inspected.
 

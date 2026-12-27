@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { BuildingsScreen } from "@/components/app/clients/buildings";
-
-export const metadata: Metadata = { title: "Buildings" };
-
+/** Buildings has its own place in the sidebar and its own address. */
 export default function Page() {
-  return <BuildingsScreen />;
+  redirect("/app/buildings");
 }

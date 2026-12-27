@@ -108,9 +108,19 @@ describe("commercial cleaning", () => {
       expect(may).toContain("Detail floors");
       expect(may).not.toContain("Extract carpet");
       await settle(t);
+      // The month as a calendar: the visits made, then the ones still to be made, by the same rule.
+      const april = await as.query(api.commercialContracts.month, { companyId, contractId: contract._id, siteKey: "hq", month: "2027-04" });
+      expect(april.days.map((day) => day.date).slice(0, 3)).toEqual(["2027-04-02", "2027-04-05", "2027-04-07"]);
+      expect(april.days.every((day) => day.planned === false)).toBe(true);
+      expect(april.days[0]).toMatchObject({ minutes: 210, tasks: [{ id: "trash" }, { id: "restrooms" }, { id: "dust" }, { id: "floors" }, { id: "carpet" }] });
+      const july = await as.query(api.commercialContracts.month, { companyId, contractId: contract._id, siteKey: "hq", month: "2027-07" });
+      expect(july.days.every((day) => day.planned && day.jobId === null)).toBe(true);
+      expect(july.days.find((day) => day.date === "2027-07-02")!.tasks.map((task) => task.label)).toEqual(["Empty trash", "Clean restrooms", "Dust surfaces", "Detail floors", "Extract carpet"]);
+      expect(july.days.find((day) => day.date === "2027-07-09")!.tasks.map((task) => task.label)).toEqual(["Empty trash", "Clean restrooms", "Dust surfaces"]);
+      expect(await refusal(as.query(api.commercialContracts.month, { companyId, contractId: contract._id, siteKey: "hq", month: "April" }))).toBe("Choose a month.");
       const manager = (await as.query(api.commercialContracts.forSetup, { companyId, setupId }))!;
       await as.mutation(api.commercialContracts.proposeAmendment, { companyId, contractId: manager._id, siteKey: "hq", rows: SCOPE.filter((row) => !row.extra).map((row) => (row.id === "glass" ? { ...row, recurrence: { kind: "weekdays" as const, days: [5] } } : row)), effectiveFrom: "2027-04-12", reason: "The client asked for Fridays" });
-      stages.contract = { "proposals:setup": await as.query(api.proposals.setup, { companyId, setupId }), "commercialContracts:forSetup": await as.query(api.commercialContracts.forSetup, { companyId, setupId }) };
+      stages.contract = { "proposals:setup": await as.query(api.proposals.setup, { companyId, setupId }), "commercialContracts:forSetup": await as.query(api.commercialContracts.forSetup, { companyId, setupId }), "commercialContracts:month": april };
       const out = process.env.COMMERCIAL_SCREENS_OUT;
       if (out) writeFileSync(out, `${JSON.stringify({ recordedAt: Date.now(), draftId, setupId, ...stages }, null, 2)}\n`);
     });

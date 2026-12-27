@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import recorded from "../../../../tests/fixtures/facilityScreens.json";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { shiftTime } from "@/lib/app/shifts";
-import { FacilityLocked, FacilityShifts, FacilitySide } from "./facility";
+import { FacilityLocked, FacilityShifts, Closures, CrewCard, FloorPlans, RunningCard } from "./facility";
 
 vi.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => vi.fn(), useAction: () => vi.fn() }));
 vi.mock("@/components/app/company", () => ({ useCompany: () => ({ companyId: "company_test" }) }));
@@ -36,7 +36,7 @@ describe("a building's page", () => {
 
   it("gives the office the facts and none of the controls", () => {
     const office = { ...view, canManage: false, options: null };
-    const html = renderToStaticMarkup(<><FacilityShifts view={office} /><FacilitySide view={office} propertyId={propertyId} /></>);
+    const html = renderToStaticMarkup(<><FacilityShifts view={office} /><CrewCard view={office} propertyId={propertyId} /><RunningCard view={office} propertyId={propertyId} /><Closures view={office} propertyId={propertyId} /><FloorPlans view={office} propertyId={propertyId} /></>);
     expect(html).toContain("Closet by the freight elevator");
     expect(html).not.toMatch(/Find someone|Can&#x27;t come|Add a closure|Add a floor plan|>Edit</);
   });

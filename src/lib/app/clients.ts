@@ -23,6 +23,8 @@ export const isRecordId = (value: string | undefined | null): value is string =>
 export const clientPath = (customerId: string, tab?: TabId) => `${CLIENTS_PATH}/${customerId}${tab && tab !== "overview" ? `/${tab}` : ""}`;
 
 /** One property, inside its client: /app/clients/<id>/properties/<propertyId>. */
+/** The week of offices and commercial sites. One building's own page stays at its property's address. */
+export const BUILDINGS_PATH = "/app/buildings";
 export const propertyPath = (customerId: string, propertyId: string) => `${CLIENTS_PATH}/${customerId}/properties/${propertyId}`;
 
 /** The Services tab's switch. Each is a view over existing records. */

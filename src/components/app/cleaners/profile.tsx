@@ -17,7 +17,7 @@ import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/
 import { Modal } from "@/components/app/modal";
 import { QualityOnCleaner } from "@/components/app/screens/quality/context";
 import { useNow } from "@/components/app/use-now";
-import { type LucideIcon, ArrowRight, CalendarIcon, Check, ChevronDown, Clock, Hand, HistoryIcon, Mail, MapPin, MessageSquareText, PenLine, Plus, Sparkles, TriangleAlert, User, Users } from "@/components/icons";
+import { type LucideIcon, CalendarIcon, Check, ChevronDown, Clock, Hand, HistoryIcon, Mail, MapPin, MessageSquareText, PenLine, Plus, Sparkles, TriangleAlert, User } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,12 +27,12 @@ import { cn } from "@/lib/utils";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { Avatar, Chips, EFFECT_WORDS, ENGAGEMENT_WORDS, Progress, ReadinessLine, RequirementBadge, StatusBadge, type EngagementStatus } from "./bits";
+import { Chips, EFFECT_WORDS, Progress, ReadinessLine, RequirementBadge } from "./bits";
 import { ConfirmHoursDialog, ExceptionDialog, RemoveButton, TimeAwayDialog, WeekDialog } from "./availability-edit";
 import { PerformanceSection } from "./performance";
 import { FollowUpsCard, PortalAccessCard, RequirementActions, SkillClaims } from "./onboarding-review";
 import { GuidedStatusCard } from "./guided-status";
-import { profilePath, SECTIONS, type SectionId } from "./state";
+import { SECTIONS, type SectionId } from "./state";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { DurationField, EmailInput, ListInput, numberProblem, PhoneInput, zipProblem } from "@/components/ui/fields";
 import { useSkillSuggestions } from "@/components/app/skill-suggestions";
@@ -54,39 +54,6 @@ export function useProfile(cleanerId: string | null) {
 }
 
 // ── Header ─────────────────────────────────────────────────────────────────────────────────────────
-
-export function ProfileHeader({ profile, compact = false }: { profile: Profile; compact?: boolean }) {
-  return (
-    <div className="flex items-start gap-4">
-      <Avatar name={profile.name} initials={profile.initials} photoUrl={profile.photoUrl} size={compact ? "lg" : "xl"} />
-      <div className="min-w-0 flex-1">
-        <h1 className={cn("font-heading tracking-tight text-strong", compact ? "text-xl" : "text-2xl")}>{profile.name}</h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          {ENGAGEMENT_WORDS[profile.engagement]}
-          {profile.subcontractor ? (
-            <>
-              {" "}
-              through <span className="font-medium text-strong">{profile.subcontractor.name}</span>
-            </>
-          ) : null}
-        </p>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <StatusBadge status={profile.status as EngagementStatus} size="default" />
-          {profile.crews
-            .filter((crew) => crew.current && crew.kind === "permanent")
-            .map((crew) => (
-              <Badge key={crew.crewId} variant="outline">
-                <Users aria-hidden />
-                {crew.name}
-                {crew.role === "lead" ? " · lead" : ""}
-              </Badge>
-            ))}
-          {profile.rehireRestricted ? <Badge variant="warning">Rehire restricted</Badge> : null}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 /** Readiness at a glance: the state, the exact unmet requirements, and onboarding progress. */
 export function ReadinessCard({ profile, onSection }: { profile: Profile; onSection?: (section: SectionId) => void }) {
@@ -486,7 +453,7 @@ function Fact({ icon: Icon, label, children }: { icon: LucideIcon; label: string
   );
 }
 
-function AttentionList({ profile, onSection }: { profile: Profile; onSection?: (section: SectionId) => void }) {
+export function AttentionList({ profile, onSection }: { profile: Profile; onSection?: (section: SectionId) => void }) {
   const openJob = useDetail();
   if (profile.attention.length === 0) return null;
   return (
@@ -524,48 +491,12 @@ function AttentionList({ profile, onSection }: { profile: Profile; onSection?: (
   );
 }
 
-export function OverviewSection({ profile, onSection }: { profile: Profile; onSection?: (section: SectionId) => void }) {
+/** What is not behind a door of its own: quality on their work, how to reach them, and the company they work through. */
+export function DetailsCards({ profile }: { profile: Profile }) {
   const { timezone, role } = useCompany();
   const now = useNow();
-  const openJob = useDetail();
   return (
-    <div className="grid gap-4 @4xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-      <div className="grid content-start gap-4">
-        <ReadinessCard profile={profile} onSection={onSection} />
-        {profile.attention.length > 0 ? (
-          <Card title="Needs attention">
-            <AttentionList profile={profile} onSection={onSection} />
-          </Card>
-        ) : null}
-        <Card title="Coming up" action={onSection ? <SectionLink onClick={() => onSection("availability")}>Availability & jobs</SectionLink> : null}>
-          {profile.upcoming.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No offers or accepted jobs in the next three weeks.</p>
-          ) : (
-            <ul className="grid gap-2">
-              {profile.upcoming.slice(0, 4).map((row) => (
-                <li key={row.assignmentId}>
-                  <button type="button" onClick={() => openJob({ kind: "job", id: row.jobId as Id<"jobs"> })} className="flex w-full items-center gap-3 rounded-xl border border-border px-3 py-2 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
-                    <span className="grid w-12 shrink-0 text-center">
-                      <span className="text-xs font-medium text-muted-foreground uppercase">{new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short" }).format(new Date(row.startsAt))}</span>
-                      <span className="font-heading text-lg leading-tight text-strong">{new Intl.DateTimeFormat("en-US", { timeZone: timezone, day: "numeric" }).format(new Date(row.startsAt))}</span>
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-strong">{row.label.split(",")[0]}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {clock(row.startsAt, timezone)} – {clock(row.endsAt, timezone)} · {row.status === "accepted" ? "Accepted" : "Offered, waiting for an answer"}
-                      </span>
-                      {row.conflict ? <span className="mt-0.5 block text-xs font-medium text-destructive-foreground">Conflict: {row.conflict}</span> : null}
-                    </span>
-                    <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
-      <div className="grid content-start gap-4">
-        <FollowUpsCard profile={profile} />
+      <div className="grid items-start gap-4 @3xl:grid-cols-2">
         {canManage(role) ? (
           <Card title="Quality">
             <QualityOnCleaner cleanerId={profile.cleanerId} />
@@ -612,16 +543,6 @@ export function OverviewSection({ profile, onSection }: { profile: Profile; onSe
           </Card>
         ) : null}
       </div>
-    </div>
-  );
-}
-
-function SectionLink({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} className="inline-flex items-center gap-1 text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
-      {children}
-      <ArrowRight className="size-3.5" aria-hidden />
-    </button>
   );
 }
 
@@ -1102,12 +1023,12 @@ export function ActivitySection({ cleanerId }: { cleanerId: Id<"cleaners"> }) {
 }
 
 
-export function SectionBody({ section, profile, onSection }: { section: SectionId; profile: Profile; onSection?: (section: SectionId) => void }) {
+export function SectionBody({ section, profile }: { section: SectionId; profile: Profile }) {
   // Sections lay out by the room they have, so the same section reads well in the drawer and on the page.
-  return <div className="@container">{sectionOf(section, profile, onSection)}</div>;
+  return <div className="@container">{sectionOf(section, profile)}</div>;
 }
 
-function sectionOf(section: SectionId, profile: Profile, onSection?: (section: SectionId) => void) {
+function sectionOf(section: SectionId, profile: Profile) {
   switch (section) {
     case "availability":
       return <AvailabilitySection profile={profile} />;
@@ -1122,33 +1043,6 @@ function sectionOf(section: SectionId, profile: Profile, onSection?: (section: S
     case "activity":
       return <ActivitySection cleanerId={profile.cleanerId} />;
     default:
-      return <OverviewSection profile={profile} onSection={onSection} />;
+      return <DetailsCards profile={profile} />;
   }
-}
-
-/** The section tabs. On the page they are links, so each section has its own address. */
-export function SectionTabs({ cleanerId, active, onSection }: { cleanerId: string; active: SectionId; onSection?: (section: SectionId) => void }) {
-  return (
-    <nav aria-label="Profile sections" className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0">
-      <ul className="flex min-w-max gap-1 border-b border-border">
-        {SECTIONS.map((section) => {
-          const on = section.id === active;
-          const className = cn("inline-flex h-10 items-center border-b-2 px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", on ? "border-brand-500 text-strong" : "border-transparent text-muted-foreground hover:text-strong");
-          return (
-            <li key={section.id}>
-              {onSection ? (
-                <button type="button" aria-current={on ? "page" : undefined} onClick={() => onSection(section.id)} className={className}>
-                  {section.label}
-                </button>
-              ) : (
-                <Link href={profilePath(cleanerId, section.id)} aria-current={on ? "page" : undefined} className={className}>
-                  {section.label}
-                </Link>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
-  );
 }
