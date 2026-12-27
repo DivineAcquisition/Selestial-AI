@@ -90,6 +90,7 @@ import { api } from "../../convex/_generated/api";
 import playbookAnswers from "../fixtures/playbookScreens.json";
 import { bookingData, draftId as bookingDraftId } from "../fixtures/salesBooking";
 import { InternalBookingScreen } from "@/components/app/sales/internal-booking-screen";
+import { BookingFormsHome } from "@/components/app/booking/home";
 import { bookingDrafts, salesAnswers } from "./sales-fixture";
 import qualityAnswers from "../fixtures/qualityScreens.json";
 import careAnswers from "../fixtures/careScreens.json";
@@ -521,6 +522,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "care-requests": () => <CareRequestsScreen />,
   "care-follow-ups": () => <CareFollowUpsScreen />,
   inbox: () => <ConversationsScreen />,
+  "booking-forms": () => <BookingFormsHome />,
   "booking-builder": () => <ExperienceBuilder experienceId={"experience_1" as never} />,
   clients: () => <ClientsScreen />,
   "client-profile": () => <ClientProfileScreen customerId="customer_hannah" tab="overview" propertyId={null} />,
