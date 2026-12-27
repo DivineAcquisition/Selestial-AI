@@ -215,7 +215,8 @@ async function queuedByCampaign(ctx: QueryCtx | MutationCtx, org: Org): Promise<
   return false;
 }
 
-async function pool(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">): Promise<Org[]> {
+/** Every business in an open stage, the most recently updated first in each. Read once where both lists are shown. */
+export async function pool(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">): Promise<Org[]> {
   const found = await Promise.all(
     OPEN_STAGES.map((stage) =>
       ctx.db
@@ -258,8 +259,8 @@ function thereWords(org: Org, company: Doc<"companies">, now: number): { now: bo
 const placeWords = (org: Org) => [org.address?.city, org.address?.state].filter(Boolean).join(", ") || null;
 
 /** Who to call today, best first: call backs that are due, replies, emails with no answer, no address, then the rest. */
-export async function callList(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, settings: Settings, now: number): Promise<{ today: CallRow[]; more: CallRow[]; later: { id: Id<"prospectorOrganizations">; name: string; target: string | null; at: number }[]; noNumber: number }> {
-  const orgs = await pool(ctx, company._id);
+export async function callList(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, settings: Settings, now: number, read?: Org[]): Promise<{ today: CallRow[]; more: CallRow[]; later: { id: Id<"prospectorOrganizations">; name: string; target: string | null; at: number }[]; noNumber: number }> {
+  const orgs = read ?? (await pool(ctx, company._id));
   const zone = company.timezone;
   const endOfToday = now + (24 * 60 - localClock(now, zone).minutes) * 60_000;
   const later: { id: Id<"prospectorOrganizations">; name: string; target: string | null; at: number }[] = [];
@@ -377,8 +378,8 @@ export type Stop = { id: Id<"prospectorOrganizations">; name: string; target: st
 const hasDoor = (org: Org) => Boolean(org.address?.line1?.trim() && (org.address.city?.trim() || org.address.postalCode?.trim()));
 
 /** Today's trip: the stops a person kept, or a few close together to start from, and what else is near them. */
-export async function visitList(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, settings: Settings, now: number) {
-  const orgs = await pool(ctx, company._id);
+export async function visitList(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, settings: Settings, now: number, read?: Org[]) {
+  const orgs = read ?? (await pool(ctx, company._id));
   const zone = company.timezone;
   let noStreet = 0;
   const doors: Org[] = [];

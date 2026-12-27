@@ -13,8 +13,7 @@
         "noNumber": 1
       },
       "email": {
-        "ready": 4,
-        "target": "fitness"
+        "ready": 4
       },
       "replies": 1,
       "started": true,

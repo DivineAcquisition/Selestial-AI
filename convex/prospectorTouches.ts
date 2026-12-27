@@ -12,7 +12,7 @@ import { entitledBuilders } from "./lib/builders";
 import { byMember, recordEvent } from "./lib/events";
 import { geocodeUS } from "./lib/geocode";
 import { settingsOf } from "./lib/prospector/settings";
-import { brief, callList, doneToday, planTripAs, recentTouches, recordTouchAs, touchKindValidator, touchOutcomeValidator, visitList } from "./lib/prospector/touches";
+import { brief, callList, doneToday, planTripAs, pool, recentTouches, recordTouchAs, touchKindValidator, touchOutcomeValidator, visitList } from "./lib/prospector/touches";
 
 const { companyQuery, managerMutation } = entitledBuilders({ agent: "prospector" });
 
@@ -25,29 +25,25 @@ export const today = companyQuery({
     const settings = await settingsOf(ctx, ctx.companyId);
     if (!settings) return { started: false as const };
     const now = Date.now();
-    const [calls, visits, ready, replied, all] = await Promise.all([
-      callList(ctx, ctx.company, settings, now),
-      visitList(ctx, ctx.company, settings, now),
-      ...(["ready", "replied"] as const).map((stage) =>
-        ctx.db
-          .query("prospectorOrganizations")
-          .withIndex("by_company_stage", (q) => q.eq("companyId", ctx.companyId).eq("stage", stage))
-          .take(500),
-      ),
+    const orgs = await pool(ctx, ctx.companyId);
+    const [calls, visits, all] = await Promise.all([
+      callList(ctx, ctx.company, settings, now, orgs),
+      visitList(ctx, ctx.company, settings, now, orgs),
       ctx.db
         .query("prospectorOrganizations")
         .withIndex("by_company_updated", (q) => q.eq("companyId", ctx.companyId))
         .order("desc")
         .take(1000),
-    ] as const);
+    ]);
+    const mine = (stage: "ready" | "replied") => orgs.filter((org) => org.stage === stage && org.owner === "prospector" && org.pausedAt === undefined);
     const first = calls.today[0] ?? null;
     return {
       started: true as const,
-      email: { ready: ready!.filter((org) => org.owner === "prospector" && org.pausedAt === undefined).length, target: ready![0]?.target ?? null },
+      email: { ready: mine("ready").length },
       call: { count: calls.today.length, first: first ? { id: first.id, name: first.name, target: first.target } : null, noNumber: calls.noNumber },
       visit: { count: visits.stops.length, planned: visits.planned, first: visits.stops[0] ? { id: visits.stops[0].id, name: visits.stops[0].name, target: visits.stops[0].target } : null, noStreet: visits.noStreet },
-      replies: replied!.filter((org) => org.owner === "prospector").length,
-      accounts: all!.length,
+      replies: mine("replied").length,
+      accounts: all.length,
     };
   },
 });
