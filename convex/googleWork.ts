@@ -29,7 +29,7 @@ import { keywordJobEnded } from "./marketingResearch";
 import { marketingJobEnded } from "./lib/marketing/execution";
 
 const STUCK_MS = 15 * 60 * 1000;
-const READS: Doc<"googleJobs">["kind"][] = ["calendar_sync", "lsa_poll", "knowledge_import", "marketing_results", "marketing_keywords", "applicant_file"];
+const READS: Doc<"googleJobs">["kind"][] = ["calendar_sync", "lsa_poll", "knowledge_import", "marketing_results", "marketing_keywords", "marketing_account", "marketing_observe", "applicant_file"];
 /** Writes other people see: a public review reply, an ad going live, a conversion reported. Held while Selestial has suspended the company's outbound activity. */
 // Marketing's campaign changes (marketing_ads) are not held here: a pause must go through even then, and its
 // claim (convex/marketingExecution.ts) refuses anything else for a suspended company at the moment it runs.

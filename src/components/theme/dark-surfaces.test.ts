@@ -27,6 +27,7 @@ const MEANT: Record<string, number> = {
   "app/marketing/builder.tsx": 1,
   "app/marketing/campaigns.tsx": 2,
   "app/marketing/home.tsx": 2,
+  "app/marketing/launch-ads/parts.tsx": 3,
   "app/marketing/look.tsx": 3,
   "app/one-answer.tsx": 2,
   "app/presenter/recording.tsx": 2,

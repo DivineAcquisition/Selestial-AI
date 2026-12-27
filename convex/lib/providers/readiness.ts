@@ -226,7 +226,7 @@ export function applications(): Application[] {
     {
       vendor: "Meta (app review: page publishing)",
       requested: [...PUBLISH_SCOPES],
-      useCase: "A cleaning company connects its Facebook Page (and linked Instagram account) so Selestial publishes posts the Owner approved, exactly as approved. No ads management is requested.",
+      useCase: "A cleaning company connects its Facebook Page (and linked Instagram account) so Selestial publishes posts the Owner approved, exactly as approved. Advertising is a separate request, with its own consent.",
       callbackPath: "/oauth/meta/pages/callback",
       demoSteps: ["Connect a Facebook Page from Marketing → Content.", "Approve a post; publish it; show the post on the Page and its link in Selestial."],
       evidence: ["Screen recording of the publish flow", "Privacy policy URL", "Data deletion callback or instructions"],

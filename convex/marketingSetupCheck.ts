@@ -28,7 +28,7 @@ import { appLeadSubscription } from "./lib/marketing/metaLeads";
 
 type Check = { ok: true; detail: string } | { ok: false; detail: string };
 const SECRETS = ["OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "META_MARKETING_APP_ID", "META_MARKETING_APP_SECRET", "META_APP_ID", "META_APP_SECRET", WEBHOOK_TOKEN, "GOOGLE_ADS_DEVELOPER_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "MAILBOX_TOKEN_KEY"] as const;
-const VALUES = ["BILLING_RATE_CARD", "MARKETING_MODEL", "META_MARKETING_GRAPH_VERSION", "GOOGLE_ADS_API_VERSION", "CONVEX_SITE_URL", "APP_ORIGIN", ...Object.values(GRANT_SWITCH), ...Object.values(GRANT_LOGIN_CONFIG), "META_MARKETING_LOGIN_CONFIG_REPORTING"] as const;
+const VALUES = ["BILLING_RATE_CARD", "MARKETING_MODEL", "META_MARKETING_GRAPH_VERSION", "GOOGLE_ADS_API_VERSION", "CONVEX_SITE_URL", "APP_ORIGIN", ...Object.values(GRANT_SWITCH), ...Object.values(GRANT_LOGIN_CONFIG), "META_MARKETING_LOGIN_CONFIG_REPORTING", "AD_LAUNCHES"] as const;
 
 /** ok: seen to work. missing: a setting or a step of Selestial's. failing: tried and refused. unproven: nothing has shown it yet. off: switched off on purpose. */
 type StepState = "ok" | "missing" | "failing" | "unproven" | "off";

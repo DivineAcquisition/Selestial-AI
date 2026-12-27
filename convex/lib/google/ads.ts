@@ -140,7 +140,51 @@ export async function suggestGeoTargets(token: string, developerToken: string, n
   return out;
 }
 
-export type CampaignPlan = { name: string; dailyBudgetMicros: number; keywords: string[]; matchType: "PHRASE" | "EXACT"; headlines: string[]; descriptions: string[]; finalUrl: string; geoTargets: string[] };
+/**
+ * One exact Google place for each ZIP code or city, or the reason there isn't one. Used for campaigns Marketing makes:
+ * a term is never swapped for a county, a region, or a town of the same name in another state. "Towson, MD" says which
+ * state; "Towson" alone is accepted only when Google knows one city of that name.
+ */
+export async function exactGeoTargets(token: string, developerToken: string, names: string[], countryCode = "US", fetcher?: Fetch): Promise<{ found: GeoMatch[]; missing: { term: string; why: string }[] }> {
+  const found: GeoMatch[] = [];
+  const missing: { term: string; why: string }[] = [];
+  const flat = (value: string) => value.trim().toLowerCase();
+  const asked = names.map((term) => {
+    const [, name, state] = /^(.*?)(?:,\s*([A-Za-z]{2}))?$/.exec(term.trim())!;
+    return { term, name: name.trim(), state: state?.toUpperCase() ?? null };
+  });
+  for (let i = 0; i < asked.length; i += 25) {
+    const batch = asked.slice(i, i + 25);
+    const body = await googleCall<{ geoTargetConstantSuggestions?: { searchTerm?: string; geoTargetConstant?: { resourceName?: string; name?: string; canonicalName?: string; targetType?: string; status?: string } }[] }>(`${base()}/geoTargetConstants:suggest`, token, {
+      method: "POST",
+      headers: headers(developerToken),
+      body: { locale: "en", countryCode, locationNames: { names: batch.map((a) => a.name) } },
+      fetcher,
+    });
+    for (const { term, name, state } of batch) {
+      const zip = /^\d{5}$/.test(name);
+      const same = (body.geoTargetConstantSuggestions ?? [])
+        .map((s) => s.geoTargetConstant)
+        .filter((g) => g?.resourceName && (g.status ?? "ENABLED") === "ENABLED" && flat(g.name ?? "") === flat(name) && (zip ? g.targetType === "Postal Code" : g.targetType === "City"));
+      const inState = state ? same.filter((g) => flat((g!.canonicalName ?? "").split(",").at(-2) ?? "") === flat(STATE_NAMES[state] ?? state)) : same;
+      if (inState.length === 1) found.push({ term, resourceName: inState[0]!.resourceName!, name: inState[0]!.canonicalName ?? inState[0]!.name ?? term, targetType: inState[0]!.targetType ?? "" });
+      else missing.push({ term, why: inState.length > 1 ? `Google knows more than one ${name}. Add its state, like "${name}, MD".` : `Google Ads has no exact ${zip ? "ZIP code" : "city"} called ${term}.` });
+    }
+  }
+  return { found, missing };
+}
+
+export const STATE_NAMES: Record<string, string> = { AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming" };
+
+export type CampaignPlan = { name: string; dailyBudgetMicros: number; keywords: string[]; matchType: "PHRASE" | "EXACT"; headlines: string[]; descriptions: string[]; finalUrl: string; geoTargets: string[];
+  /** Campaign-level negative keywords, phrase match. */
+  negativeKeywords?: string[];
+  /** YYYY-MM-DD in the ad account's time zone: the first and last day it may run. */
+  startOn?: string;
+  endOn?: string;
+  /** A campaign total budget instead of a daily average. Google requires the end date with it. */
+  totalBudgetMicros?: number;
+};
 
 /**
  * Everything one search campaign needs, as one atomic GoogleAdsService.Mutate: a budget, the campaign (PAUSED),
@@ -153,7 +197,7 @@ export function campaignOperations(account: string, plan: CampaignPlan): Record<
   const campaign = `customers/${id}/campaigns/-2`;
   const adGroup = `customers/${id}/adGroups/-3`;
   return [
-    { campaignBudgetOperation: { create: { resourceName: budget, name: `${plan.name} budget`, amountMicros: String(plan.dailyBudgetMicros), deliveryMethod: "STANDARD", explicitlyShared: false } } },
+    { campaignBudgetOperation: { create: { resourceName: budget, name: `${plan.name} budget`, ...(plan.totalBudgetMicros ? { period: "CUSTOM_PERIOD", totalAmountMicros: String(plan.totalBudgetMicros) } : { amountMicros: String(plan.dailyBudgetMicros) }), deliveryMethod: "STANDARD", explicitlyShared: false } } },
     {
       campaignOperation: {
         create: {
@@ -167,6 +211,9 @@ export function campaignOperations(account: string, plan: CampaignPlan): Record<
           networkSettings: { targetGoogleSearch: true, targetSearchNetwork: false, targetContentNetwork: false, targetPartnerSearchNetwork: false },
           geoTargetTypeSetting: { positiveGeoTargetType: "PRESENCE" },
           containsEuPoliticalAdvertising: "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING",
+          // Whole days on the account's clock (Campaign.start_date_time and end_date_time, v26).
+          ...(plan.startOn ? { startDateTime: `${plan.startOn} 00:00:00` } : {}),
+          ...(plan.endOn ? { endDateTime: `${plan.endOn} 23:59:59` } : {}),
         },
       },
     },
@@ -174,6 +221,7 @@ export function campaignOperations(account: string, plan: CampaignPlan): Record<
     ...plan.keywords.map((text) => ({ adGroupCriterionOperation: { create: { adGroup, status: "ENABLED", keyword: { text, matchType: plan.matchType } } } })),
     { adGroupAdOperation: { create: { adGroup, status: "ENABLED", ad: { finalUrls: [plan.finalUrl], responsiveSearchAd: { headlines: plan.headlines.map((text) => ({ text })), descriptions: plan.descriptions.map((text) => ({ text })) } } } } },
     ...plan.geoTargets.map((geoTargetConstant) => ({ campaignCriterionOperation: { create: { campaign, location: { geoTargetConstant } } } })),
+    ...(plan.negativeKeywords ?? []).map((text) => ({ campaignCriterionOperation: { create: { campaign, negative: true, keyword: { text, matchType: "PHRASE" } } } })),
   ];
 }
 
@@ -233,4 +281,76 @@ export async function campaignBudget(token: string, developerToken: string, acco
 export async function setBudgetAmount(token: string, developerToken: string, account: string, budgetResource: string, amountMicros: number, loginCustomerId?: string | null, fetcher?: Fetch): Promise<void> {
   if (!/^customers\/\d+\/campaignBudgets\/\d+$/.test(budgetResource)) throw new GoogleError("invalid", "That is not a campaign budget.");
   await googleCall(`${base()}/customers/${customerId(account)}/campaignBudgets:mutate`, token, { method: "POST", headers: headers(developerToken, loginCustomerId), body: { operations: [{ update: { resourceName: budgetResource, amountMicros: String(amountMicros) }, updateMask: "amount_micros" }] }, fetcher });
+}
+
+/** Removes a campaign Selestial made that never ran, after another took its place. Removing it twice changes nothing. */
+export async function removeCampaign(token: string, developerToken: string, account: string, resourceName: string, loginCustomerId?: string | null, fetcher?: Fetch): Promise<void> {
+  if (!/^customers\/\d+\/campaigns\/\d+$/.test(resourceName)) throw new GoogleError("invalid", "That is not a campaign.");
+  await googleCall(`${base()}/customers/${customerId(account)}/campaigns:mutate`, token, { method: "POST", headers: headers(developerToken, loginCustomerId), body: { operations: [{ remove: resourceName }] }, fetcher });
+}
+
+export type LiveCampaign = {
+  status: string;
+  primaryStatus: string;
+  reasons: string[];
+  dailyMicros: number | null;
+  totalMicros: number | null;
+  shared: boolean;
+  startOn: string | null;
+  endOn: string | null;
+  searchPartners: boolean;
+  display: boolean;
+  presenceOnly: boolean;
+  geoTargets: string[];
+  negatives: string[];
+  excludedPlaces: number;
+  keywords: { text: string; match: string }[];
+  ads: { finalUrls: string[]; headlines: string[]; descriptions: string[]; status: string; approval: string; review: string }[];
+};
+
+/** One campaign read back in full: its settings, budget, places, keywords, negatives and ads as Google Ads has them now. */
+export async function readCampaign(token: string, developerToken: string, account: string, resourceName: string, loginCustomerId?: string | null, fetcher?: Fetch): Promise<LiveCampaign | null> {
+  const where = `campaign.resource_name = '${quoted(resourceName)}'`;
+  const ask = <T>(query: string) => search<T>(token, developerToken, account, query, loginCustomerId, fetcher);
+  const [head, criteria, keywords, ads] = await Promise.all([
+    ask<{ campaign?: { status?: string; primaryStatus?: string; primaryStatusReasons?: string[]; startDateTime?: string; endDateTime?: string; networkSettings?: { targetSearchNetwork?: boolean; targetContentNetwork?: boolean }; geoTargetTypeSetting?: { positiveGeoTargetType?: string } }; campaignBudget?: { amountMicros?: string; totalAmountMicros?: string; explicitlyShared?: boolean } }>(`SELECT campaign.status, campaign.primary_status, campaign.primary_status_reasons, campaign.start_date_time, campaign.end_date_time, campaign.network_settings.target_search_network, campaign.network_settings.target_content_network, campaign.geo_target_type_setting.positive_geo_target_type, campaign_budget.amount_micros, campaign_budget.total_amount_micros, campaign_budget.explicitly_shared FROM campaign WHERE ${where}`),
+    ask<{ campaignCriterion?: { type?: string; negative?: boolean; keyword?: { text?: string }; location?: { geoTargetConstant?: string } } }>(`SELECT campaign_criterion.type, campaign_criterion.negative, campaign_criterion.keyword.text, campaign_criterion.location.geo_target_constant FROM campaign_criterion WHERE ${where} AND campaign_criterion.type IN ('LOCATION', 'KEYWORD')`),
+    ask<{ adGroupCriterion?: { keyword?: { text?: string; matchType?: string } } }>(`SELECT ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type FROM ad_group_criterion WHERE ${where} AND ad_group_criterion.type = 'KEYWORD' AND ad_group_criterion.negative = FALSE AND ad_group_criterion.status = 'ENABLED'`),
+    ask<{ adGroupAd?: { status?: string; policySummary?: { approvalStatus?: string; reviewStatus?: string }; ad?: { finalUrls?: string[]; responsiveSearchAd?: { headlines?: { text?: string }[]; descriptions?: { text?: string }[] } } } }>(`SELECT ad_group_ad.status, ad_group_ad.policy_summary.approval_status, ad_group_ad.policy_summary.review_status, ad_group_ad.ad.final_urls, ad_group_ad.ad.responsive_search_ad.headlines, ad_group_ad.ad.responsive_search_ad.descriptions FROM ad_group_ad WHERE ${where} AND ad_group_ad.status != 'REMOVED'`),
+  ]);
+  const row = head[0];
+  if (!row?.campaign) return null;
+  const places = criteria.filter((c) => c.campaignCriterion?.type === "LOCATION");
+  const micros = (value?: string) => (value && Number(value) > 0 ? Number(value) : null);
+  const texts = (values?: { text?: string }[]) => (values ?? []).map((v) => v.text ?? "").filter(Boolean);
+  return {
+    status: row.campaign.status ?? "UNKNOWN",
+    primaryStatus: row.campaign.primaryStatus ?? "UNKNOWN",
+    reasons: row.campaign.primaryStatusReasons ?? [],
+    dailyMicros: micros(row.campaignBudget?.amountMicros),
+    totalMicros: micros(row.campaignBudget?.totalAmountMicros),
+    shared: row.campaignBudget?.explicitlyShared === true,
+    startOn: row.campaign.startDateTime?.slice(0, 10) ?? null,
+    // With no end date Google answers a day in 2037.
+    endOn: row.campaign.endDateTime && row.campaign.endDateTime < "2037" ? row.campaign.endDateTime.slice(0, 10) : null,
+    searchPartners: row.campaign.networkSettings?.targetSearchNetwork === true,
+    display: row.campaign.networkSettings?.targetContentNetwork === true,
+    presenceOnly: row.campaign.geoTargetTypeSetting?.positiveGeoTargetType === "PRESENCE",
+    geoTargets: places.filter((c) => !c.campaignCriterion!.negative).map((c) => c.campaignCriterion!.location?.geoTargetConstant ?? "").filter(Boolean),
+    excludedPlaces: places.filter((c) => c.campaignCriterion!.negative).length,
+    negatives: criteria.filter((c) => c.campaignCriterion?.type === "KEYWORD" && c.campaignCriterion.negative).map((c) => c.campaignCriterion!.keyword?.text ?? "").filter(Boolean),
+    keywords: keywords.map((k) => ({ text: k.adGroupCriterion?.keyword?.text ?? "", match: k.adGroupCriterion?.keyword?.matchType ?? "" })),
+    ads: ads.map((a) => ({ finalUrls: a.adGroupAd?.ad?.finalUrls ?? [], headlines: texts(a.adGroupAd?.ad?.responsiveSearchAd?.headlines), descriptions: texts(a.adGroupAd?.ad?.responsiveSearchAd?.descriptions), status: a.adGroupAd?.status ?? "UNKNOWN", approval: a.adGroupAd?.policySummary?.approvalStatus ?? "UNKNOWN", review: a.adGroupAd?.policySummary?.reviewStatus ?? "UNKNOWN" })),
+  };
+}
+
+/** What an ad account says about itself. Billing is read from its billing setups; when Google doesn't say, it is unknown. */
+export async function accountFacts(token: string, developerToken: string, account: string, loginCustomerId?: string | null, fetcher?: Fetch): Promise<{ name: string; currency: string | null; timezone: string | null; status: string; manager: boolean; test: boolean; billing: "ready" | "missing" | "unknown" }> {
+  const rows = await search<{ customer?: { descriptiveName?: string; currencyCode?: string; timeZone?: string; status?: string; manager?: boolean; testAccount?: boolean } }>(token, developerToken, account, "SELECT customer.descriptive_name, customer.currency_code, customer.time_zone, customer.status, customer.manager, customer.test_account FROM customer LIMIT 1", loginCustomerId, fetcher);
+  const row = rows[0]?.customer;
+  if (!row) throw new GoogleError("not_found", "Google Ads did not return this account.");
+  // An account paid by card may list no setup, so an empty answer proves nothing.
+  const setups = await search<{ billingSetup?: { status?: string } }>(token, developerToken, account, "SELECT billing_setup.status FROM billing_setup", loginCustomerId, fetcher).catch(() => null);
+  const billing = setups?.some((s) => s.billingSetup?.status === "APPROVED") ? "ready" : setups?.length && setups.every((s) => s.billingSetup?.status === "CANCELLED") ? "missing" : "unknown";
+  return { name: row.descriptiveName ?? "", currency: row.currencyCode ?? null, timezone: row.timeZone ?? null, status: row.status ?? "UNKNOWN", manager: row.manager === true, test: row.testAccount === true, billing };
 }

@@ -108,3 +108,24 @@ export function parseMetaLeads(text: string): { leads: MetaLead[]; problems: str
   }
   return { leads, problems, read: leads.length };
 }
+
+/** A lead's answers as Meta sends them for one form, read the same way as a row of its downloaded file. */
+export function leadFromFields(lead: { id: string; createdAt: number | null; fields: { name: string; values: string[] }[] }): MetaLead {
+  const get = (names: string[], max = 160) => clean(lead.fields.find((f) => names.includes(norm(f.name)))?.values[0] ?? "", max);
+  const known = new Set(Object.values(KNOWN).flat());
+  const emailRaw = get(KNOWN.email, 200).toLowerCase();
+  const phoneRaw = get(KNOWN.phone, 40).replace(/^p:/i, "");
+  const count = phoneRaw.replace(/\D/g, "").length;
+  return {
+    id: lead.id,
+    createdAt: lead.createdAt,
+    name: get(KNOWN.fullName) || [get(KNOWN.firstName, 80), get(KNOWN.lastName, 80)].filter(Boolean).join(" "),
+    ...(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw) ? { email: emailRaw } : {}),
+    ...(count >= 7 && count <= 15 ? { phone: phoneRaw } : {}),
+    ...(get(KNOWN.postalCode, 12) ? { postalCode: get(KNOWN.postalCode, 12) } : {}),
+    ...(get(KNOWN.city, 80) ? { city: get(KNOWN.city, 80) } : {}),
+    answers: lead.fields.filter((f) => !known.has(norm(f.name)) && !META_COLUMNS.has(norm(f.name))).map((f) => ({ question: clean(f.name.replace(/_/g, " ").replace(/\?$/, ""), 120), answer: clean(f.values.join(", "), 300) })).filter((a) => a.answer).slice(0, 10),
+  };
+}
+/** Meta fills its own test leads with these words. They are never a person. */
+export const looksLikeTest = (lead: { fields: { values: string[] }[] }) => lead.fields.some((f) => f.values.some((v) => /^<?test lead: dummy data/i.test(v.trim()) || /^test@(?:fb|meta)\.com$/i.test(v.trim())));

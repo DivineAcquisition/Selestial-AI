@@ -8,7 +8,7 @@
  */
 import { v } from "convex/values";
 
-import { endCampaignSpending, supersedeAuthorizations } from "./marketingSpend";
+import { endCampaignSpending } from "./marketingSpend";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -20,6 +20,7 @@ import { agentState, requireWorkspace, switchedOn, workspaceState } from "./lib/
 import { currentMeta } from "./lib/marketing/connections";
 import { editableVersion, ownedCampaign, problemsFor, startVersion, versionOf, versionsOf } from "./lib/marketing/campaigns";
 import { drafterConfigured, STARTING_PLAYBOOK } from "./lib/marketing/drafter";
+import { approveVersion } from "./lib/marketing/approve";
 import { adFace } from "./lib/marketing/face";
 import { measure, readFunnel } from "./lib/marketing/funnel";
 import { launchPackage, type LaunchPackage } from "./lib/marketing/launch";
@@ -590,15 +591,7 @@ export const approve = managerMutation({
     if (version.state === "approved") return null;
     if (version.state === "superseded") throw userError("This version was replaced. Approve the current one.");
     refuseBlocked(await blockingFor(ctx, ctx.company, version), "approve it");
-    const now = Date.now();
-    const previous = await versionOf(ctx, row, row.approvedVersionId);
-    if (previous && previous._id !== version._id) await ctx.db.patch(previous._id, { state: "superseded", updatedAt: now });
-    await ctx.db.patch(version._id, { state: "approved", approvedBy: ctx.member._id, approvedAt: now, updatedAt: now });
-    const live = row.state === "launched" || row.state === "ended";
-    await ctx.db.patch(row._id, { approvedVersionId: version._id, approvedBy: ctx.member._id, approvedAt: now, ...(live ? {} : { state: "approved" as const }), updatedAt: now });
-    // A new version is a material change: spending authorized for the old one covers nothing now.
-    await supersedeAuthorizations(ctx, row._id, version._id, byMember(ctx));
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "marketing.campaign_approved", actor: byMember(ctx), subject: { table: "marketingCampaigns", id: row._id }, data: { version: version.number, channel: version.stages.channel.channel ?? null } });
+    await approveVersion(ctx, row, version, ctx.member._id);
     return null;
   },
 });

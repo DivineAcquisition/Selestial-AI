@@ -30,6 +30,7 @@ export const ENTITLED_MODULES: Readonly<Record<string, Requirement>> = {
   marketingConversions: { agent: "marketing" },
   marketingContent: { agent: "marketing" },
   marketingExecution: { agent: "marketing" },
+  marketingLaunches: { agent: "marketing" },
   marketingLeadDelivery: { agent: "marketing" },
   marketingLeads: { agent: "marketing" },
   marketingMeta: { agent: "marketing" },

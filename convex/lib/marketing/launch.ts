@@ -9,6 +9,7 @@
  * Field names follow Meta Ads Manager and Google Ads as of December 2026. The Google Ads Editor file follows
  * Editor's documented column names and has not been tried in Editor from this work: the guide says to check it.
  */
+import { taggedUrl, trackedLink } from "./instructions";
 import { CHANNEL_WORDS, META_CTA_WORDS, OFFER_WORDS, platformOf, SERVICE_KIND_WORDS, type Channel, type Stages } from "./spec";
 
 export type PackageField = { label: string; value: string; copy: boolean; note?: string };
@@ -41,22 +42,6 @@ export type PackageInput = {
 const money = (cents: number | undefined) => (cents === undefined ? "Not planned" : `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`);
 const joined = (values: readonly string[], empty = "None") => (values.length ? values.join(", ") : empty);
 
-/** A destination with the tracking parameters added, keeping anything already in its address. Null for a bad address. */
-export function taggedUrl(url: string, utm: { source: string; medium: string; campaign: string; content?: string }): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "https:") return null;
-  parsed.searchParams.set("utm_source", utm.source || "unknown");
-  parsed.searchParams.set("utm_medium", utm.medium || "unknown");
-  parsed.searchParams.set("utm_campaign", utm.campaign);
-  if (utm.content) parsed.searchParams.set("utm_content", utm.content);
-  return parsed.toString();
-}
-
 /** One CSV cell, quoted when it has to be. A leading formula character is neutralized so a spreadsheet never runs it. */
 export function csvCell(value: string | number): string {
   let text = String(value);
@@ -77,7 +62,7 @@ function metaPackage(input: PackageInput): LaunchPackage {
   const { campaign, version } = input;
   const s = version.stages;
   const leadForm = campaign.channel === "meta_lead_form";
-  const url = s.channel.destinationUrl ? taggedUrl(s.channel.destinationUrl, { source: s.tracking.source, medium: s.tracking.medium, campaign: campaign.trackingCode, content: "ad1" }) : null;
+  const url = trackedLink(s, campaign.trackingCode);
   const where = [s.audience.postalCodes.length ? `ZIP codes: ${s.audience.postalCodes.join(", ")}` : "", s.audience.cities.length ? `Cities: ${s.audience.cities.join("; ")}${s.audience.radiusMiles ? ` (+${s.audience.radiusMiles} mi)` : ""}` : ""].filter(Boolean).join("\n");
   const assetLabels = input.assets.filter((a) => s.creative.assetIds.includes(a.id));
   const sections: PackageSection[] = [
@@ -170,7 +155,7 @@ function metaPackage(input: PackageInput): LaunchPackage {
 function googlePackage(input: PackageInput): LaunchPackage {
   const { campaign, version } = input;
   const s = version.stages;
-  const url = s.channel.destinationUrl ? taggedUrl(s.channel.destinationUrl, { source: s.tracking.source, medium: s.tracking.medium, campaign: campaign.trackingCode, content: "rsa1" }) : null;
+  const url = trackedLink(s, campaign.trackingCode);
   const match = s.creative.keywordMatch ?? "phrase";
   const keyword = (k: string) => (match === "exact" ? `[${k}]` : `"${k}"`);
   const adGroup = `${SERVICE_KIND_WORDS[s.goal.serviceKind ?? "residential_one_time"]}`;
@@ -297,7 +282,7 @@ function lsaPackage(input: PackageInput): LaunchPackage {
 function organicPackage(input: PackageInput): LaunchPackage {
   const { campaign, version } = input;
   const s = version.stages;
-  const url = s.channel.destinationUrl ? taggedUrl(s.channel.destinationUrl, { source: s.tracking.source, medium: s.tracking.medium, campaign: campaign.trackingCode }) : null;
+  const url = trackedLink(s, campaign.trackingCode);
   const sections: PackageSection[] = [
     {
       title: "Post",
@@ -373,4 +358,4 @@ export function launchPackage(input: PackageInput): LaunchPackage {
   }
 }
 
-export { platformOf };
+export { platformOf, taggedUrl };
