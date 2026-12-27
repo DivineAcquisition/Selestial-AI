@@ -71,7 +71,7 @@ export function InviteCleanerDialog({ onClose, onDone, onAddManually }: { onClos
             <TextInput value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} autoComplete="off" autoFocus required />
           </Field>
           <Field label="How they work with you">
-            <SelectionCards type="single" columns={2} name="invite-engagement" value={form.engagement} onValueChange={(engagement) => setForm({ ...form, engagement })} options={TYPES} />
+            <SelectionCards compact type="single" columns={2} name="invite-engagement" value={form.engagement} onValueChange={(engagement) => setForm({ ...form, engagement })} options={TYPES} />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Mobile phone" hint="The link goes by text when there is a number.">

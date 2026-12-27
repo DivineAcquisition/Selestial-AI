@@ -153,7 +153,7 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
       steps: [
         found,
         { id: "first", kind: "message", title: "First email", when: `${limits.dailyNew} a day`, summary: "To an address that was checked", details: <p>Weekdays, {hoursWords(limits.sendStartHour, limits.sendEndHour)} where they are. The Owner approves a campaign&apos;s first email before anything goes.</p> },
-        ...(limits.followUps ? [{ id: "follow", kind: "message" as const, title: limits.followUps === 1 ? "Follow-up" : `${limits.followUps} follow-ups`, when: `${limits.followUpDays.join(" and ")} days later`, summary: "Only if nobody has replied", details: <p>Business days, each counted from the email before it. Any reply, from anyone there, stops them. So does a call back or a visit where someone was met.</p> }] : []),
+        ...(limits.followUps ? [{ id: "follow", kind: "message" as const, title: limits.followUps === 1 ? "Follow-up" : `${limits.followUps} follow-ups`, when: `${limits.followUpDays.join(", then ")} business days`, summary: "Only if nobody has replied", details: <p>Business days, each counted from the email before it. Any reply, from anyone there, stops them. So does a call back or a visit where someone was met.</p> }] : []),
         { id: "yours", kind: "person" as const, title: "Your call", summary: "If they stay quiet", details: <p>A day after an email with no answer, it joins your call list. You call from your own phone.</p> },
         sales,
       ],

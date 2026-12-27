@@ -202,7 +202,7 @@ function MethodPicker({ value, onPick, disabled }: { value: PricingMethod; onPic
   const shown = [...COMMON_METHODS, ...others.filter((m) => more || m === value)];
   return (
     <div className="grid grid-cols-1 gap-2">
-      <SelectionCards
+      <SelectionCards compact
         type="single"
         aria-label="Pricing method"
         value={value}

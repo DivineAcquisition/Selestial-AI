@@ -228,7 +228,7 @@ function ChooseLocation({ claim }: { claim: string }) {
         </p>
         {!choices.forThisCompany ? <p className="text-muted-foreground">This install was started from a different Selestial company. Switch to that company to choose its sub-account.</p> : null}
         {choices.alreadyConnected ? <p className="text-muted-foreground">This company already has a HighLevel sub-account. Choosing only works for that same sub-account; to use another, disconnect the current one first.</p> : null}
-        <SelectionCards
+        <SelectionCards compact
           type="single"
           aria-label="HighLevel sub-account"
           name="highlevel-location"
@@ -376,7 +376,7 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
       {checked ? <WritesPanel can={can} opportunities={setup.opportunities} appointments={setup.appointments} /> : null}
 
       <Panel title="History">
-        <SelectionCards
+        <SelectionCards compact
           type="single"
           aria-label="History to read"
           value={setup.history}

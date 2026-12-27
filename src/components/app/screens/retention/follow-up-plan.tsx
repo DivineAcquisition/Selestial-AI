@@ -74,7 +74,7 @@ function Card({ plan }: { plan: Plan }) {
             >
               <fieldset className="grid gap-2">
                 <legend className="mb-1 font-medium text-strong">What to offer them</legend>
-                <SelectionCards type="single" columns={2} aria-label="What to offer them" value={form.cadence ?? "open"} onValueChange={(next) => setForm({ ...form, cadence: next === "open" ? null : (next as Cadence) })} options={CADENCE} />
+                <SelectionCards compact type="single" columns={2} aria-label="What to offer them" value={form.cadence ?? "open"} onValueChange={(next) => setForm({ ...form, cadence: next === "open" ? null : (next as Cadence) })} options={CADENCE} />
               </fieldset>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Reach out this long after the last visit">
