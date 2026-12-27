@@ -24,9 +24,9 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
+import { ProspectorActivity, ProspectorPerformance } from "./activity";
 import { ProspectorOnboarding } from "./onboarding";
-import { Figure, Note, plural, PROSPECTOR_LEAD, PROSPECTOR_PATH, StepList, type StartedOverview } from "./shared";
-import { UploadList } from "./upload";
+import { Note, plural, PROSPECTOR_LEAD, StepList, type StartedOverview } from "./shared";
 
 /**
  * The first-email review (decision 7): nothing is sent until the Owner approves one of Prospector's first emails;
@@ -58,8 +58,6 @@ function header(o: StartedOverview): { state: string; tone: "warning" | "success
   return { state: "Watching for replies", tone: "info" };
 }
 
-const STAGE_ORDER = ["new", "suitable", "researched", "ready", "contacted", "replied", "handed_off", "finished", "set_aside", "do_not_contact"] as const;
-
 /** `before`: what goes above the Overview (the company's campaigns, for one set up before campaigns). */
 export function ProspectorOverviewScreen({ before }: { before?: React.ReactNode } = {}) {
   const { companyId } = useCompany();
@@ -71,6 +69,8 @@ export function ProspectorOverviewScreen({ before }: { before?: React.ReactNode 
         name="Prospector"
         lead={PROSPECTOR_LEAD}
         briefing={false}
+      activity={<ProspectorActivity />}
+      performance={<ProspectorPerformance />}
         overview={
           <div className="grid gap-5" aria-busy="true" aria-label="Loading Prospector">
             <Skeleton className="h-40 rounded-2xl" />
@@ -105,6 +105,8 @@ function Started({ overview: o, before }: { overview: StartedOverview; before?: 
       name="Prospector"
       lead={PROSPECTOR_LEAD}
       briefing={false}
+      activity={<ProspectorActivity />}
+      performance={<ProspectorPerformance />}
       status={{ label: h.state, tone: toneOfBadge(h.tone) }}
       paused={paused}
       primary={
@@ -125,21 +127,12 @@ function Started({ overview: o, before }: { overview: StartedOverview; before?: 
           </Button>
         ) : null
       }
-      more={[{ label: "Adjust strategy", href: `${PROSPECTOR_PATH}/strategy` }]}
-      overview={
+            overview={
       <>
       <FormError message={error} />
       <div className="grid gap-5">
         {before}
         <OperationsBriefing lines={[o.objective, ...(!o.agent.ok ? [o.agent.reason] : [])]} chips={[{ key: "mode", label: o.mode.label, ok: null }]} />
-
-        <section aria-label="Outcomes" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Figure label="Qualified positive replies" value={o.outcomes.qualifiedReplies} />
-          <Figure label="Walkthroughs booked" value={o.outcomes.walkthroughs} hint="Booked by Sales, with a time." />
-          <Figure label="Handed to Sales" value={o.outcomes.handedOff} />
-          <Figure label="Suitable accounts" value={o.outcomes.suitable} hint={`Of ${plural(o.outcomes.discovered, "business", "businesses")} found${o.outcomes.capped ? " (latest 1,000)" : ""}.`} />
-        </section>
-        <p className="-mt-2 text-xs text-muted-foreground">Revenue from these accounts is tracked by Sales once they become customers. It isn&apos;t counted as Prospector&apos;s.</p>
 
         {o.blockers.length ? (
           <div className="grid gap-2" aria-label="What is in the way">
@@ -171,31 +164,6 @@ function Started({ overview: o, before }: { overview: StartedOverview; before?: 
           </Panel>
 
           <div className="grid content-start gap-5">
-            <Panel title="Budget this month">
-              <div className="grid gap-3">
-                <dl className="grid grid-cols-3 gap-3 text-sm">
-                  <div>
-                    <dt className="text-xs text-muted-foreground">Used</dt>
-                    <dd className="font-heading text-xl tabular-nums text-strong">{o.budget.used.toLocaleString()}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">Held</dt>
-                    <dd className="font-heading text-xl tabular-nums text-strong">{o.budget.reserved.toLocaleString()}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">Left</dt>
-                    <dd className="font-heading text-xl tabular-nums text-strong">{o.budget.remaining.toLocaleString()}</dd>
-                  </div>
-                </dl>
-                <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-                  <div className="h-full rounded-full bg-brand-500/70" style={{ width: `${o.budget.cap ? Math.min(100, ((o.budget.used + o.budget.reserved) / o.budget.cap) * 100) : 0}%` }} />
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Of a {plural(o.budget.cap, "credit")} monthly limit. Held credits are set aside for work in progress and released if it isn&apos;t used. Your own connected accounts and uploaded lists cost none.
-                </p>
-              </div>
-            </Panel>
-
             <Panel title="Outreach">
               <div className="grid gap-3">
                 <p className="flex items-start gap-2 text-sm">
@@ -274,24 +242,6 @@ function Started({ overview: o, before }: { overview: StartedOverview; before?: 
           </div>
         </div>
 
-        <Panel title="Accounts by stage">
-          <ul className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2 lg:grid-cols-5">
-            {STAGE_ORDER.map((stage) => {
-              const row = o.stages[stage];
-              if (!row) return null;
-              return (
-                <li key={stage} className={cn("flex items-baseline justify-between gap-3", row.count === 0 && "text-muted-foreground")}>
-                  <span>{row.label}</span>
-                  <span className="tabular-nums text-strong">{row.count.toLocaleString()}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </Panel>
-
-        <Panel title="Add businesses from a list">
-          <UploadList canManage={canManage} />
-        </Panel>
       </div>
       </>
       }

@@ -43,15 +43,15 @@ async function check(name, { screen, address = ROOT, query = "", width = 1440, h
 const calls = (page, name) => page.evaluate((wanted) => (window.__calls ?? []).filter((call) => call.name === wanted).map((call) => call.args), name);
 const recorded = (page) => calls(page, "prospectorTouches:record");
 const { call, visit } = touches.prepared;
-const CALL = { screen: "prospector-call", address: `${ROOT}/calls/${call.id}` };
-const DOOR = { screen: "prospector-door", address: `${ROOT}/visits/${visit.id}` };
+const CALL = { screen: "prospector-call", address: `${ROOT}/accounts`, query: `&view=call&account=${call.id}` };
+const DOOR = { screen: "prospector-door", address: `${ROOT}/accounts`, query: `&view=visit&account=${visit.id}` };
 const PHONE = { width: 390, height: 844 };
 
 const list = [
   ["home: each way says how many and where its press goes, and a list can be added", { screen: "prospector-today" }, async (page) => {
     await page.getByRole("heading", { name: "Who should we win today?" }).waitFor();
-    assert.match(await page.getByRole("link", { name: "Start calling" }).getAttribute("href"), /\/calls\/.+/);
-    assert.equal(await page.getByRole("link", { name: "See the route" }).getAttribute("href"), `${ROOT}/visits`);
+    assert.match(await page.getByRole("link", { name: "Start calling" }).getAttribute("href"), /\/accounts\?view=call&account=.+/);
+    assert.equal(await page.getByRole("link", { name: "See the route" }).getAttribute("href"), `${ROOT}/accounts?view=visit`);
     assert.match(await page.getByRole("link", { name: "See who wrote back" }).getAttribute("href"), /\/campaigns\//);
     await page.getByRole("button", { name: /Add your own list/ }).click();
     await page.getByText("Choose a CSV file").waitFor();
@@ -104,12 +104,10 @@ const list = [
     await page.getByRole("button", { name: "Pause" }).click();
     assert.equal((await calls(page, "prospectorCampaigns:pause")).length, 1);
   }],
-  ["calls: the list, who asked to be called back, and who never is", { screen: "prospector-calls", address: `${ROOT}/calls` }, async (page) => {
+  ["accounts, to call: the list and who asked to be called back", { screen: "prospector-calls", address: `${ROOT}/accounts`, query: "&view=call" }, async (page) => {
     await page.getByRole("heading", { level: 1, name: "6 people to call." }).waitFor();
     await page.getByRole("button", { name: /Call back later/ }).click();
     await page.getByRole("link", { name: /Congress Suites/ }).waitFor();
-    await page.getByRole("button", { name: /Don't call/ }).click();
-    await page.getByRole("link", { name: "Old Mill Offices" }).waitFor();
   }],
   ["a call: the number dials from the person's own phone, and no answer is one press", { ...CALL, ...PHONE }, async (page) => {
     await page.getByRole("heading", { level: 1, name: call.askFor.name }).waitFor();
@@ -143,7 +141,7 @@ const list = [
     await page.getByRole("button", { name: "Never contact them" }).click();
     assert.deepEqual((await recorded(page)).map((args) => args.outcome), ["not_interested"]);
   }],
-  ["visits: the trip is kept when it starts, and its stops can be changed", { screen: "prospector-visits", address: `${ROOT}/visits` }, async (page) => {
+  ["accounts, to visit: the trip is kept when it starts, and its stops can be changed", { screen: "prospector-visits", address: `${ROOT}/accounts`, query: "&view=visit" }, async (page) => {
     await page.getByRole("heading", { level: 1, name: "5 doors, one trip." }).waitFor();
     await page.getByRole("img", { name: /5 stops in order: Congress Suites/ }).waitFor();
     assert.match(await page.getByRole("link", { name: "Open the whole trip in Google Maps" }).getAttribute("href"), /destination=.*Colorado.*waypoints=/);
@@ -168,16 +166,52 @@ const list = [
     const [args] = await recorded(page);
     assert.deepEqual([args.kind, args.noticed, args.person.email, args.person.emailOk], ["visit", ["Locker rooms"], "ruben@pulse.example", true]);
   }],
-  ["an office member sees the call but can't save how it went", { ...CALL, query: "&role=office" }, async (page) => {
+  ["an office member sees the call but can't save how it went", { ...CALL, query: `${CALL.query}&role=office` }, async (page) => {
     await page.getByText("An Owner or manager saves how it went").waitFor();
     assert.equal(await page.getByRole("button", { name: /^No answer/ }).isDisabled(), true);
+  }],
+  ["accounts: one list, its views, and an account opens with what can be done from it", { screen: "prospector-accounts", address: `${ROOT}/accounts` }, async (page) => {
+    await page.getByRole("heading", { level: 1, name: /businesses\.$/ }).waitFor();
+    const views = page.getByRole("navigation", { name: "Which businesses" });
+    assert.equal(await views.getByRole("link", { name: /^Replied/ }).getAttribute("href"), `${ROOT}/conversations`);
+    assert.match(await views.getByRole("link", { name: /^Call/ }).getAttribute("href"), /view=call$/);
+    await page.getByRole("button", { name: /Brightside Dental/ }).click();
+    const record = page.getByRole("dialog");
+    assert.match(await record.getByRole("link", { name: "Call them" }).getAttribute("href"), /view=call&account=/);
+    await record.getByText("Research", { exact: true }).click();
+    await record.getByRole("button", { name: /Pause for this account/ }).click();
+    assert.equal((await calls(page, "prospectorAccounts:pauseAccount")).length, 1);
+  }],
+  ["what happened and what came of it are views of the one Prospector page", { screen: "prospector-today", query: "&view=performance" }, async (page) => {
+    await page.getByRole("button", { name: /Week by week/ }).click();
+    await page.getByRole("columnheader", { name: "Week of" }).waitFor();
+    await page.getByRole("navigation", { name: "Prospector views" }).getByRole("link", { name: "Activity" }).waitFor();
+  }],
+  ["conversations: the ones waiting on a person lead, and one opens its account", { screen: "prospector-conversations", address: `${ROOT}/conversations`, ...PHONE }, async (page) => {
+    await page.getByRole("heading", { level: 1, name: "1 person is waiting on you." }).waitFor();
+    assert.equal(await page.getByRole("list", { name: "Waiting on you" }).getByRole("listitem").count(), 1);
+    assert.match(await page.getByRole("link", { name: /What would weekly cost/ }).getAttribute("href"), /conversations\?account=law/);
+  }],
+  ["pace is set on its own screen, and nothing there starts the campaign", { screen: "prospector-review", address: `${ROOT}/campaigns/c`, query: "&step=when" }, async (page) => {
+    await page.getByLabel("New businesses a day").fill("10");
+    assert.equal(await page.getByRole("button", { name: /start outreach|^Start/i }).filter({ hasNotText: "Pace" }).count(), 0, "a second place to start");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    assert.equal((await calls(page, "prospectorCampaigns:saveWhen"))[0].schedule.dailyNew, 10);
+    assert.equal((await calls(page, "prospectorCampaigns:launch")).length, 0);
+  }],
+  ["walkthrough hours: days and one set of hours, saved together", { screen: "prospector-hours", address: `${ROOT}/strategy`, query: "&part=hours", ...PHONE }, async (page) => {
+    await page.getByRole("button", { name: "Walkthroughs on Friday" }).click();
+    await page.getByLabel("Every day from").fill("10:00");
+    await page.getByRole("button", { name: "Save the hours" }).click();
+    const [args] = await calls(page, "salesWalkthroughs:save");
+    assert.deepEqual(args.hours.map((row) => [row.weekday, row.start]), [1, 2, 3, 4].map((day) => [day, 600]));
   }],
   ["Playbook: each way has its own steps, and a change shows the way to save it", { screen: "prospector-playbook", address: `${ROOT}/strategy` }, async (page) => {
     await page.getByRole("heading", { level: 1, name: "From a stranger to a walkthrough" }).waitFor();
     await page.locator("label").filter({ hasText: /^Visit$/ }).click();
     await page.getByRole("heading", { level: 1, name: "From a street to a walkthrough" }).waitFor();
     assert.equal(await page.getByRole("button", { name: "Save changes" }).count(), 0);
-    await page.getByRole("tab", { name: /Monthly limit/ }).click();
+    await page.getByRole("tab", { name: /Pace and limit/ }).click();
     await page.getByLabel("Monthly credit limit").fill("500");
     await page.getByLabel("Monthly credit limit").blur();
     await page.getByRole("button", { name: "Save changes" }).click();

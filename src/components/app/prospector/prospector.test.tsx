@@ -26,10 +26,10 @@ const { ProspectorStrategyScreen } = await import("./strategy");
 const { ProspectorAccountsScreen } = await import("./accounts");
 const { AccountBody } = await import("./account");
 const { ProspectorConversationsScreen } = await import("./conversations");
-const { ProspectorActivityScreen } = await import("./activity");
+const { ProspectorActivity, ProspectorPerformance } = await import("./activity");
 const { CampaignScreen } = await import("./campaign");
-const { CallScreen, CallsScreen } = await import("./calls");
-const { DoorScreen, VisitsScreen } = await import("./visits");
+const { CallList, CallOne } = await import("./calls");
+const { VisitList, VisitOne } = await import("./visits");
 const { ProspectorHome } = await import("./home");
 
 const companyId = "company1" as Id<"companies">;
@@ -179,19 +179,18 @@ describe("Prospector onboarding", () => {
 });
 
 describe("Prospector Overview", () => {
-  it("leads with the objective, the outcomes that count, the real steps and what is in the way", () => {
+  it("leads with the objective, the real steps and what is in the way, and repeats no number that has its own view", () => {
     data = { "prospector:overview": started };
     const page = text(snapshot("overview", render("owner", <ProspectorOverviewScreen />)));
     expect(page).toContain(started.objective);
-    for (const label of ["Qualified positive replies", "Walkthroughs booked", "Handed to Sales", "Suitable accounts"]) expect(page).toContain(label);
-    expect(page).toContain("It isn't counted as Prospector's");
+    // Results are in Performance, stages in Accounts, credits in the Playbook, the list upload on the home's own door.
+    for (const label of ["Qualified positive replies", "Accounts by stage", "Budget this month", "Uploads cost no credits"]) expect(page).not.toContain(label);
     expect(page).toContain("Found 5 businesses in your area.");
     expect(page).toContain("No email verification source is available yet.");
     expect(page).toContain("Waiting");
     expect(page).toContain("Find more");
     // Pause and Adjust strategy are in the header's More menu, which opens in a popup (agent-operations/layout.tsx).
     expect(page).toMatch(/Find more More Overview Activity Performance Controls/);
-    expect(page).toContain("Uploads cost no credits");
     // Sending: the company's own mailbox, today's limit and what is queued.
     expect(page).toContain("Sending from outreach@juniper-cleaning.example, your own mailbox.");
     expect(page).toContain("3 of 15 new businesses");
@@ -340,13 +339,17 @@ const account = {
   ],
   tasks: [{ id: "t1", title: "Maple Offices: Jordan Reyes referred someone else", nextAction: "Read the reply and decide whether Prospector should write to sam.ortiz@maple-offices.example.", dueAt: at }],
   can: { pause: true, resume: false, handOff: true, exclude: true, writeTo: [{ id: "c2", email: "sam.ortiz@maple-offices.example" }] },
+  touches: [{ id: "h1", kind: "call", words: "No answer", note: "Try before nine.", noticed: [], by: "Sam Ortega", at }],
+  canCall: true,
+  canVisit: false,
+  callBackAt: null,
 } as unknown as Account;
 
 describe("Prospector Accounts", () => {
   it("lists each account with where it stands, who it writes to and what is next", () => {
     data = { "prospectorAccounts:accounts": accounts };
     const page = text(snapshot("accounts", render("owner", <ProspectorAccountsScreen />)));
-    for (const words of ["Working on", "With Sales", "Maple Offices", "Jordan Reyes, Facilities Manager · Verified", "Cedar Suites", "Paused", "pointed to sam.ortiz@maple-offices.example"]) expect(page).toContain(words);
+    for (const words of ["Working on", "With Sales", "Maple Offices", "Jordan Reyes, Austin, TX", "Cedar Suites", "Paused", "pointed to sam.ortiz@maple-offices.example"]) expect(page).toContain(words);
     expect(mutate).not.toHaveBeenCalled();
   });
 
@@ -363,11 +366,14 @@ describe("Prospector Accounts", () => {
     for (const words of ["Jordan Reyes", "Valid", "sam.ortiz@maple-offices.example", "Named in a reply", "Not verified", "Read as: Referral", "I'm not the right person.", "Still open", "Timing", "referred someone else"]) expect(page).toContain(words);
     for (const words of ["Hand to Sales", "Write to sam.ortiz@maple-offices.example", "Pause for this account", "Don't contact"]) expect(page).toContain(words);
     expect(page).toContain("Prospector: Maple Offices replied: referral.");
+    // What the team did by hand is on the same record, and a call can be made from it. There is no street, so no visit.
+    for (const words of ["Call: no answer", "Try before nine.", "Call them"]) expect(page).toContain(words);
+    expect(page).not.toContain("Stop by");
     expect(mutate).not.toHaveBeenCalled();
   });
 
   it("gives office staff the record and no actions, and says when Sales has the account", () => {
-    const withSales = { ...account, owner: "sales", stage: "handed_off", stageWords: "With Sales", handedOffAt: at, opportunity: { id: "opp1", title: "Maple Offices", stage: "qualifying", stageWords: "Qualifying" }, can: { pause: false, resume: false, handOff: false, exclude: false, writeTo: [] } };
+    const withSales = { ...account, owner: "sales", stage: "handed_off", stageWords: "With Sales", handedOffAt: at, opportunity: { id: "opp1", title: "Maple Offices", stage: "qualifying", stageWords: "Qualifying" }, can: { pause: false, resume: false, handOff: false, exclude: false, writeTo: [] }, canCall: false };
     data = { "prospectorAccounts:account": withSales, "prospectorActivity:activity": { started: true, rows: [], partial: false } };
     const page = text(render("office", <AccountBody organizationId={orgId} />));
     expect(page).toContain("Sales has this account (Qualifying)");
@@ -406,9 +412,9 @@ describe("Prospector Conversations and Activity", () => {
       },
       "prospectorActivity:activity": { started: true, rows: [{ id: "e1", type: "prospector.handed_off", at, who: "Prospector", words: "Maple Offices was handed to Sales.", organizationId: orgId }], partial: false },
     };
-    const html = snapshot("activity", render("owner", <ProspectorActivityScreen />));
+    const html = snapshot("activity", render("owner", <><ProspectorPerformance /><ProspectorActivity /></>));
     const page = text(html);
-    for (const words of ["Qualified positive replies", "2 of 20 first emails (10%)", "3 of 20 first emails (15%)", "Walkthroughs booked", "Week of", "Mar 1", "Sourced by Prospector", "Sales: Won", "Whether and why they become customers is Sales' to report", "isn't counted as Prospector's", "Prospector: Maple Offices was handed to Sales."]) expect(page).toContain(words);
+    for (const words of ["qualified positive replies", "2 of 20 first emails (10%)", "3 of 20 first emails (15%)", "1 walkthrough booked.", "Week by week", "Sourced by Prospector", "Sales: Won", "Whether and why they become customers is Sales' to report", "and so is revenue", "Maple Offices was handed to Sales."]) expect(page).toContain(words);
     expect(html).toContain('href="/app/agents/sales/pipeline?open=opp1"');
     expect(page).not.toMatch(/revenue (from|by) Prospector/i);
   });
@@ -417,15 +423,15 @@ describe("Prospector Conversations and Activity", () => {
 describe("before the answers arrive, and when there are none", () => {
   it("draws every page while it loads", () => {
     data = {};
-    for (const page of [<ProspectorHome key="h" />, <CampaignScreen key="c" id="c1" />, <CallsScreen key="l" />, <CallScreen key="k" id="o1" />, <VisitsScreen key="v" />, <DoorScreen key="d" id="o1" />]) expect(render("owner", page)).toContain('aria-busy="true"');
+    for (const page of [<ProspectorHome key="h" />, <CampaignScreen key="c" id="c1" />, <ProspectorAccountsScreen key="a" />, <ProspectorConversationsScreen key="t" />, <CallList key="l" />, <CallOne key="k" id="o1" />, <VisitList key="v" />, <VisitOne key="d" id="o1" />]) expect(render("owner", page)).toContain('aria-busy="true"');
   });
 
   it("says when Prospector isn't set up, and when a business isn't this company's", () => {
-    data = { "prospectorTouches:calls": { started: false }, "prospectorTouches:visits": { started: false }, "prospectorTouches:prepare": null };
-    expect(text(render("owner", <CallsScreen />))).toContain("Prospector isn't set up yet");
-    expect(text(render("owner", <VisitsScreen />))).toContain("Prospector isn't set up yet");
-    expect(text(render("owner", <CallScreen id="o1" />))).toContain("This business isn't in Prospector");
-    expect(text(render("owner", <DoorScreen id="o1" />))).toContain("This business isn't in Prospector");
+    data = { "prospectorAccounts:accounts": { started: false }, "prospectorAccounts:conversations": { started: false }, "prospectorTouches:prepare": null };
+    expect(text(render("owner", <ProspectorAccountsScreen />))).toContain("Prospector isn't set up yet");
+    expect(text(render("owner", <ProspectorConversationsScreen />))).toContain("Prospector isn't set up yet");
+    expect(text(render("owner", <CallOne id="o1" />))).toContain("This business isn't in Prospector");
+    expect(text(render("owner", <VisitOne id="o1" />))).toContain("This business isn't in Prospector");
     expect(mutate).not.toHaveBeenCalled();
   });
 });

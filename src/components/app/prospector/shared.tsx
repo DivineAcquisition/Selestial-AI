@@ -5,8 +5,10 @@
  * only ever what the work recorded: a step is running, done with what it did, blocked with why, or skipped. There
  * is no percentage, and nothing is shown ahead of the work.
  */
+import { PageHeader } from "@/components/app/shell";
 import { StatusPill, VARIANT_TONE } from "@/components/app/agentic/status";
 import type { FunctionReturnType } from "convex/server";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 
@@ -16,6 +18,12 @@ import { cn } from "@/lib/utils";
 import type { api } from "../../../../convex/_generated/api";
 
 export const PROSPECTOR_PATH = "/app/agents/prospector";
+/** The one list of businesses. Calls and visits are views of it (accounts.tsx). */
+export const ACCOUNTS_PATH = `${PROSPECTOR_PATH}/accounts`;
+export const CALLS_PATH = `${ACCOUNTS_PATH}?view=call`;
+export const VISITS_PATH = `${ACCOUNTS_PATH}?view=visit`;
+export const callHref = (id: string) => `${CALLS_PATH}&account=${id}`;
+export const doorHref = (id: string) => `${VISITS_PATH}&account=${id}`;
 export const PROSPECTOR_LEAD = "Your AI commercial acquisition agent";
 
 export type Onboarding = FunctionReturnType<typeof api.prospector.onboarding>;
@@ -130,5 +138,19 @@ export function Note({ tone = "info", children, action }: { tone?: "info" | "war
       </p>
       {action}
     </div>
+  );
+}
+
+export function NotSetUp({ title }: { title: string }) {
+  return (
+    <>
+      <PageHeader title={title} crumbs={[{ label: "Prospector", href: PROSPECTOR_PATH }, { label: title }]} />
+      <p className="rounded-2xl border border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">
+        Prospector isn&apos;t set up yet.{" "}
+        <Link className="font-medium text-brand-300 hover:underline" href={PROSPECTOR_PATH}>
+          Set it up
+        </Link>
+      </p>
+    </>
   );
 }

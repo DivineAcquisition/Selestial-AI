@@ -1,10 +1,7 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { WalkthroughHoursScreen } from "@/components/app/prospector/walkthrough-hours";
-
-export const metadata: Metadata = { title: "Walkthrough hours · Prospector" };
-
-/** "Set up walkthroughs": when prospects may book a walkthrough from a Prospector email's link. */
-export default function Page() {
-  return <WalkthroughHoursScreen />;
+/** Walkthrough hours are a part of the Playbook. Where to go back to after saving is kept. */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const back = (await searchParams).return;
+  redirect(`/app/agents/prospector/strategy?part=hours${typeof back === "string" ? `&return=${encodeURIComponent(back)}` : ""}`);
 }

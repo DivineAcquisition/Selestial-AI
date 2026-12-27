@@ -12,9 +12,17 @@ call except what the person writes down.
 | A draft campaign (`compose.tsx`) | `…/campaigns/[id]` | Say who. I'll write to them. The whole campaign on one page; each word and number opens its setting. |
 | Read it (`read.tsx`) | `…/campaigns/[id]?step=ask` | Here's what Avery gets. The email at full size, the offer, a word to Prospector, and the others. |
 | A running campaign (`campaign.tsx`) | `…/campaigns/[id]` | Who wrote back? Then the replies; pace, email, every number and settings are doors. |
-| Calls, a call (`calls.tsx`) | `…/calls`, `…/calls/[id]` | Who to call. Then: who to ask for, the number, what to say, what is known, how it went. |
-| Visits, a door (`visits.tsx`) | `…/visits`, `…/visits/[id]` | Which doors, in what order. Then: who to ask for, what to open with, what to look for, what happened. |
-| Playbook (`strategy.tsx`) | `…/strategy` | From a stranger to a walkthrough, by each way. Then a door to each part of the strategy. |
+| Accounts (`accounts.tsx`) | `…/accounts` | Every business and where it stands. Who to call, who to visit and who replied are views of this list. |
+| Accounts, to call (`calls.tsx`) | `…/accounts?view=call`, `&account=<id>` for one | Who to call. Then: who to ask for, the number, what to say, what is known, how it went. |
+| Accounts, to visit (`visits.tsx`) | `…/accounts?view=visit`, `&account=<id>` for one | Which doors, in what order. Then: who to ask for, what to open with, what to look for, what happened. |
+| Conversations (`conversations.tsx`) | `…/conversations` | Who is waiting on you. What moves on its own is under it. |
+| Playbook (`strategy.tsx`) | `…/strategy` | From a stranger to a walkthrough, by each way. Then a door to each part, walkthrough hours and the monthly limit among them. |
+| Activity, Performance (`activity.tsx`) | `…/prospector?view=activity`, `?view=performance` | What happened; what came of it. Views of the agent's own page, as every agent has. |
+| How a campaign works (`guide.tsx`) | `…/guide` | One made-up campaign, then the steps. |
+
+**One page for each thing** (December 27, 2026). `/calls`, `/visits`, `/activity`, `/example` and `/walkthroughs` were second
+pages for something another page already had; each now redirects into that page. Before adding a page here, look for the one
+it would be a view of.
 
 The setup screens for who, which and when are as they were (`campaign-setup.tsx`), one press behind the one page. The
 start on the one page is the same `launch` as before: only the Owner has it, and it carries the hash of exactly what is

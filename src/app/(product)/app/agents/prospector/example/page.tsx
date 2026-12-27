@@ -1,10 +1,6 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { ProspectorExample } from "@/components/app/prospector/example";
-
-export const metadata: Metadata = { title: "Example campaign · Prospector" };
-
-/** A worked example built from fixtures: no credits, no search, nothing sent. */
+/** The example is the first part of "How a campaign works". */
 export default function Page() {
-  return <ProspectorExample />;
+  redirect("/app/agents/prospector/guide");
 }

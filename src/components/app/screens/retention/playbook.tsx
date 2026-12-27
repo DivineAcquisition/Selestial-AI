@@ -255,7 +255,7 @@ export function RetentionPlaybookScreen() {
         {data?.canEdit && rules.draft.dirty ? <ChangeReview changes={changes} affects={["Cases and customer links from now on"]} inFlight="Open cases keep their current deadlines." communication={[]} approvals={[]} /> : null}
         {data ? (
           data.canEdit ? (
-            <SaveBar
+            <SaveBar quiet
               canEdit
               dirty={rules.draft.dirty}
               saving={busy}
