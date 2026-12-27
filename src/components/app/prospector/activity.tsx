@@ -43,7 +43,7 @@ export function ProspectorActivity() {
   const { openId, open, close } = useAccountParam();
   const activity = useStableQuery(api.prospectorActivity.activity, { companyId });
   return (
-    <Panel title="Everything that happened">
+    <Panel title="Business by business">
       {activity === undefined ? (
         <Skeleton className="h-48 rounded-xl" />
       ) : activity.started && activity.rows.length ? (

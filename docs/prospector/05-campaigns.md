@@ -103,7 +103,7 @@ has no approved rate. Edits (`editDraft`) are held to the same checks. Follow-up
 - **Opening the page** changes only a view count, after the page has rendered in a browser; a prefetch or a mail
   scanner creates nothing, marks no interest, holds no time and stops no outreach. The page shows the company's name
   and services, never the recipient's details, so a forward shows nothing private.
-- **Walkthrough hours** (`/app/agents/prospector/walkthroughs`, `salesWalkthroughs.ts`): who goes, length, buffer,
+- **Walkthrough hours** (Playbook › Walkthrough hours, `/app/agents/prospector/strategy?part=hours`, `salesWalkthroughs.ts`): who goes, length, buffer,
   notice, how far ahead, hours by weekday, days off. Open times exclude scheduled assessments and held requests;
   `requireOpen` rechecks a time in the same transaction that holds it, so one time is booked once.
 - **No open times** (or no hours): the page takes a walkthrough request instead. **Quote request**: the same form
@@ -125,9 +125,7 @@ has no approved rate. Edits (`editDraft`) are held to the same checks. Follow-up
 | --- | --- |
 | `/app/agents/prospector` | `home.tsx`: an empty account sees Start outreach, Import my list, See an example. Existing campaigns show one next step (Continue setup, Review first email, Fix sending, Resume outreach, View campaign), the list, and "What works right now". Accounts confirmed before campaigns keep their Overview with the campaign list above it. |
 | `/app/agents/prospector/campaigns/[id]` | `campaign-setup.tsx` (Who, Which, Ask, When; resumes at the saved step; separate Save draft, Find businesses, Prepare emails, Approve & start outreach) and `campaign.tsx` (daily view: status, sender, today's allowance, next send from the real queue, Pause/Resume, one main action, counts that open their records, the funnel, settings in a drawer). |
-| `/app/agents/prospector/example` | A fixture campaign, labelled as an example: nothing searched, charged or sent. |
 | `/app/agents/prospector/guide` | "Send your first campaign". |
-| `/app/agents/prospector/walkthroughs` | Walkthrough hours. |
 | `/c/visit/[token]`, `/c/visit/manage/[token]` | The public pages. `noindex`, `no-referrer`. |
 
 ### 2.7 Chat (`convex/lib/chat/prospectorTools.ts`)

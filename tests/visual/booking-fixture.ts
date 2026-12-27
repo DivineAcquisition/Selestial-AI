@@ -14,7 +14,7 @@ export const bookingAnswers = (now: number): Record<string, unknown> => ({
     draft: defaultDefinition("residential"),
     url: "https://book.example.test/harbor/homes",
     items: [{ severity: "warning", message: "Card payments aren’t connected, so customers book without paying.", fix: "stripe", link: null }],
-    versions: [{ version: 3, publishedAt: now - 9 * 86_400_000, publishedBy: { id: "member_1", name: "Rae Owner" }, note: null, restoredFrom: null, current: true }],
+    versions: [{ version: 3, publishedAt: now - 9 * 86_400_000, publishedBy: "Rae Owner", note: null, restoredFrom: null, current: true }],
     services: [],
     settings: { handle: "harbor", profile: { displayName: "Harbor Clean Co.", brandColor: "#0f6b6b", accentColor: "#0f6b6b", phone: "(312) 555-0100", email: "hello@example.test", logoUrl: null }, scheduling: { mode: "request", noticeHours: 24, horizonDays: 60, holdMinutes: 15 }, paymentPolicies: [], agreements: [], revision: 2 },
     heroUrl: null,
