@@ -58,7 +58,7 @@ export function StepPhone({ step, title, subtitle, button, company, color, choic
     ),
   };
   return (
-    <span aria-hidden className={cn("block shrink-0 bg-[#1b1233] shadow-[0_18px_28px_-18px_rgb(43_24_102/.6)]", className)} style={{ width, padding: width * 0.026, borderRadius: width * 0.13, outline: active ? "3px solid var(--color-brand-500)" : undefined, outlineOffset: active ? 2 : undefined }}>
+    <span aria-hidden data-fixed-colors className={cn("block shrink-0 bg-[#1b1233] shadow-[0_18px_28px_-18px_rgb(43_24_102/.6)]", className)} style={{ width, padding: width * 0.026, borderRadius: width * 0.13, outline: active ? "3px solid var(--color-brand-500)" : undefined, outlineOffset: active ? 2 : undefined }}>
       <span className="block overflow-hidden bg-white" style={{ height: (TALL * width * 0.948) / WIDE, borderRadius: width * 0.107 }}>
         <span className="block origin-top-left px-4 pt-4 text-left text-[#17102b]" style={{ width: WIDE, height: TALL, transform: `scale(${(width * 0.948) / WIDE})` } as CSSProperties}>
           <span className="flex items-center gap-2">

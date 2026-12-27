@@ -157,7 +157,7 @@ export function TripSketch({ stops, className }: { stops: readonly { id: string;
           );
         })}
       </svg>
-      <figcaption className="absolute right-3 bottom-3 rounded-full bg-white/92 px-2.5 py-1 text-xs font-medium text-[#3b2a78]">A sketch, not a street map</figcaption>
+      <figcaption className="absolute right-3 bottom-3 rounded-full bg-white/92 px-2.5 py-1 text-xs font-medium text-[#3b2a78] dark:bg-[#15131f]/92 dark:text-[#dacbff]">A sketch, not a street map</figcaption>
     </figure>
   );
 }
@@ -174,10 +174,10 @@ const Tree = ({ x, y, k, c }: { x: number; y: number; k: number; c: string }) =>
 
 export function Street({ target, children, className }: { target: string | null; children?: ReactNode; className?: string }) {
   return (
-    <div className={cn("relative isolate flex flex-col overflow-hidden rounded-[1.75rem] bg-[linear-gradient(180deg,#8ec4ff,#d8ecff_74%)]", className)}>
-      <span aria-hidden className="absolute top-[9%] right-[8%] -z-10 size-12 rounded-full bg-[#fff0b8] @3xl/main:size-14" />
-      <span aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-[14%] bg-[#5a7cb6]" />
-      <div className="relative z-10 p-5 text-[#0f2f63] sm:p-7">{children}</div>
+    <div className={cn("relative isolate flex flex-col overflow-hidden rounded-[1.75rem] bg-[linear-gradient(180deg,#8ec4ff,#d8ecff_74%)] dark:bg-[linear-gradient(180deg,#131a3d,#2c3f78_74%)]", className)}>
+      <span aria-hidden className="absolute top-[9%] right-[8%] -z-10 size-12 rounded-full bg-[#fff0b8] dark:bg-[#e9e4ff] @3xl/main:size-14" />
+      <span aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-[14%] bg-[#5a7cb6] dark:bg-[#1c2850]" />
+      <div className="relative z-10 p-5 text-[#0f2f63] sm:p-7 dark:text-[#e3ecff]">{children}</div>
       <div aria-hidden className="relative mt-auto h-32 @3xl/main:h-44">
         <svg viewBox="0 0 600 300" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 size-full overflow-visible">
           <Tree x={66} y={244} k={1.12} c="#2fae7e" />

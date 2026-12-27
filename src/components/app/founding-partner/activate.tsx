@@ -36,7 +36,7 @@ const REFUSED: Record<Exclude<Activation["status"], "activating" | "active">, { 
 };
 
 function Card({ tone = "plain", title, children }: { tone?: "plain" | "good" | "wait" | "warn"; title: string; children: React.ReactNode }) {
-  const ring = tone === "good" ? "border-success/40 bg-success/5" : tone === "wait" ? "border-[#6838ef]/30 bg-[#f3efff]" : tone === "warn" ? "border-warning/50 bg-warning/10" : "border-border bg-card";
+  const ring = tone === "good" ? "border-success/40 bg-success/5" : tone === "wait" ? "border-[#6838ef]/30 bg-[#f3efff] dark:bg-brand-subtle" : tone === "warn" ? "border-warning/50 bg-warning/10" : "border-border bg-card";
   return (
     <section role="status" className={`rounded-2xl border p-6 ${ring}`}>
       <h2 className="font-heading text-xl tracking-tight text-strong">{title}</h2>
@@ -206,7 +206,7 @@ export function FoundingPartnerActivation() {
   }
 
   return (
-    <div className={setupRequired ? "min-h-screen bg-[#fbfaff]" : undefined}>
+    <div className={setupRequired ? "min-h-screen bg-[#fbfaff] dark:bg-background" : undefined}>
       {/* During setup this page is full screen, so it carries its own header; in the workspace the shell has one. */}
       {setupRequired ? (
         <header className="border-b border-border bg-background px-5 py-4 sm:px-8">

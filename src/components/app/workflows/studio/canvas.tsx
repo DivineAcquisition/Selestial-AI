@@ -27,8 +27,8 @@ const STEP_ICON = { trigger: Zap, message: MessageSquareText, wait: Clock, branc
 /** The chip's shape and fill say what kind of step it is before its words are read: what starts it is solid, a choice is a cut corner, a person is outlined. */
 const STEP_CHIP: Record<StepIcon, string> = {
   trigger: "rounded-full bg-brand-500 text-white",
-  message: "rounded-lg bg-brand-subtle text-brand-500",
-  agent: "rounded-full bg-brand-subtle text-brand-500",
+  message: "rounded-lg bg-brand-subtle text-brand-500 dark:text-brand-300",
+  agent: "rounded-full bg-brand-subtle text-brand-500 dark:text-brand-300",
   branch: "rounded-sm rounded-tr-2xl rounded-bl-2xl bg-info/12 text-info-foreground",
   person: "rounded-full border-2 border-strong/70 text-strong",
   wait: "rounded-lg bg-muted text-strong",
@@ -70,7 +70,7 @@ function AddButton({ spot, label, className }: { spot: Spot; label: string; clas
         event.stopPropagation();
         add(spot, event.currentTarget);
       }}
-      className={cn("nodrag nopan inline-grid size-5.5 cursor-pointer place-items-center rounded-full border border-brand-soft bg-card text-brand-500 shadow-sm transition-colors hover:border-brand-500 hover:bg-brand-subtle0 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500", className)}
+      className={cn("nodrag nopan inline-grid size-5.5 cursor-pointer place-items-center rounded-full border border-brand-soft bg-card text-brand-500 dark:text-brand-300 shadow-sm transition-colors hover:border-brand-500 hover:bg-brand-500 hover:text-white dark:hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500", className)}
     >
       <Plus aria-hidden className="size-3" />
     </button>
@@ -98,7 +98,7 @@ const Card = memo(function Card({ id, data, selected }: NodeProps<CardNode>) {
           <span className="truncate">{data.eyebrow}</span>
           {data.locked ? <Lock aria-hidden className="size-3 shrink-0" /> : null}
           {data.changed ? <span className="ms-auto shrink-0 rounded bg-brand-subtle px-1 font-medium text-brand-600">Changed</span> : null}
-          {data.run === "been" ? <CheckCircle2 aria-hidden className="ms-auto size-3.5 shrink-0 text-success" /> : data.run === "here" ? <CircleDot aria-hidden className="ms-auto size-3.5 shrink-0 text-brand-500" /> : null}
+          {data.run === "been" ? <CheckCircle2 aria-hidden className="ms-auto size-3.5 shrink-0 text-success" /> : data.run === "here" ? <CircleDot aria-hidden className="ms-auto size-3.5 shrink-0 text-brand-500 dark:text-brand-300" /> : null}
         </span>
         <span className="truncate text-[13px] leading-5 font-semibold text-strong">{data.title}</span>
         <span className={cn("line-clamp-2 text-xs leading-4", data.mark?.tone === "problem" ? "text-destructive-foreground" : data.mark ? "text-warning-foreground" : "text-muted-foreground")}>
@@ -115,7 +115,7 @@ const Card = memo(function Card({ id, data, selected }: NodeProps<CardNode>) {
           }}
           aria-expanded={!data.folded}
           aria-label={data.folded ? `Show the ${data.folds} steps under “${data.title}”` : `Fold away the ${data.folds} steps under “${data.title}”`}
-          className="nodrag nopan absolute top-full right-3 z-10 inline-flex h-5 -translate-y-1/2 cursor-pointer items-center gap-0.5 rounded-full border border-border bg-card px-1.5 text-[11px] font-medium text-muted-foreground hover:border-brand-soft hover:text-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500"
+          className="nodrag nopan absolute top-full right-3 z-10 inline-flex h-5 -translate-y-1/2 cursor-pointer items-center gap-0.5 rounded-full border border-border bg-card px-1.5 text-[11px] font-medium text-muted-foreground hover:border-brand-soft hover:text-brand-500 dark:hover:text-brand-300 focus-visible:outline-2 focus-visible:outline-brand-500"
         >
           {data.folded ? `${data.folds} hidden` : null}
           {data.folded ? <ChevronDown aria-hidden className="size-3" /> : <ChevronUpIcon aria-hidden className="size-3" />}

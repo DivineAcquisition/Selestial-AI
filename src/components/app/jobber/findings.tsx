@@ -54,8 +54,8 @@ function ActionLine({ action, offers, canPrepare, findingKey, onError }: { actio
   if (action.preparedId)
     return (
       <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Sparkles className="size-3.5 text-brand-500" aria-hidden />
-        Prepared. <Link href="/app/settings/jobber?tab=actions" className="font-medium text-brand-500 hover:underline">See it under Actions</Link>
+        <Sparkles className="size-3.5 text-brand-500 dark:text-brand-300" aria-hidden />
+        Prepared. <Link href="/app/settings/jobber?tab=actions" className="font-medium text-brand-500 dark:text-brand-300 hover:underline">See it under Actions</Link>
       </p>
     );
   const offer = offers[action.kind];
@@ -112,7 +112,7 @@ export function FindingsPanel() {
   return (
     <div className="grid gap-4">
       <p className="flex items-start gap-2 rounded-xl border border-border bg-[#f8f9fc] p-3 text-xs text-muted-foreground dark:bg-muted/30">
-        <Info className="mt-0.5 size-3.5 shrink-0 text-brand-500" aria-hidden />
+        <Info className="mt-0.5 size-3.5 shrink-0 text-brand-500 dark:text-brand-300" aria-hidden />
         Agents point things out from your Jobber records. A finding never contacts anyone by itself: anything an agent prepares is listed under Actions, within your Agent permissions. Jobber doesn&rsquo;t share its messages with Selestial, so each card says what it can&rsquo;t know.
       </p>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show findings for">

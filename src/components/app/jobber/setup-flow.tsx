@@ -52,7 +52,7 @@ function Steps({ at }: { at: number }) {
   return (
     <ol className="mb-5 flex flex-wrap gap-x-4 gap-y-2" aria-label="Setup steps">
       {STEPS.map((label, index) => (
-        <li key={label} className={cn("flex items-center gap-2 text-xs font-medium", index === at ? "text-strong" : index < at ? "text-brand-500" : "text-muted-foreground")} aria-current={index === at ? "step" : undefined}>
+        <li key={label} className={cn("flex items-center gap-2 text-xs font-medium", index === at ? "text-strong" : index < at ? "text-brand-500 dark:text-brand-300" : "text-muted-foreground")} aria-current={index === at ? "step" : undefined}>
           <span className={cn("grid size-5 place-items-center rounded-full text-2xs", index < at ? "bg-brand-500 text-white" : index === at ? "bg-secondary text-secondary-foreground ring-1 ring-brand-500/40" : "bg-muted text-muted-foreground")}>{index < at ? <Check className="size-3" aria-hidden /> : index + 1}</span>
           <span className={cn(index !== at && "hidden sm:inline")}>{label}</span>
         </li>
@@ -113,7 +113,7 @@ export function SetupFlow({ status }: { status: JobberStatus }) {
     <div>
       <Steps at={at} />
       {at === 0 ? (
-        <section className={cn(card, "relative overflow-hidden bg-[radial-gradient(120%_140%_at_0%_0%,#eee8ff,transparent_55%),var(--card)]")}>
+        <section className={cn(card, "relative overflow-hidden bg-[radial-gradient(120%_140%_at_0%_0%,var(--brand-soft),transparent_55%),var(--card)]")}>
           <div className="flex items-center gap-3">
             <IntegrationMark id="jobber" size="md" />
             <div>
@@ -130,7 +130,7 @@ export function SetupFlow({ status }: { status: JobberStatus }) {
             ].map(([title, body]) => (
               <li key={title} className="rounded-xl border border-border/80 bg-background/70 p-3">
                 <p className="flex items-center gap-1.5 font-medium text-strong">
-                  <ShieldCheck className="size-4 text-brand-500" aria-hidden />
+                  <ShieldCheck className="size-4 text-brand-500 dark:text-brand-300" aria-hidden />
                   {title}
                 </p>
                 <p className="mt-0.5 text-xs text-muted-foreground">{body}</p>
@@ -178,8 +178,8 @@ export function SetupFlow({ status }: { status: JobberStatus }) {
         <section className={card}>
           <h2 className="font-heading text-lg tracking-tight text-strong">Is this your business?</h2>
           <p className="mt-1 text-sm text-muted-foreground">Jobber confirmed which account you signed in to.</p>
-          <div className="mt-4 flex items-center gap-3 rounded-xl border border-brand-500/30 bg-[#eee8ff]/60 p-4">
-            <span className="grid size-10 place-items-center rounded-xl bg-white text-brand-500 shadow-sm">
+          <div className="mt-4 flex items-center gap-3 rounded-xl border border-brand-500/30 bg-brand-soft/60 p-4">
+            <span className="grid size-10 place-items-center rounded-xl bg-card text-brand-500 dark:text-brand-300 shadow-sm">
               <Building2 className="size-5" aria-hidden />
             </span>
             <div>
@@ -197,7 +197,7 @@ export function SetupFlow({ status }: { status: JobberStatus }) {
           <h2 className="font-heading text-lg tracking-tight text-strong">What should come over?</h2>
           <p className="mt-1 text-sm text-muted-foreground">The last 12 months and everything upcoming. Clients and their properties always come, because everything else belongs to them.</p>
           <div className="mt-4 grid gap-2">
-            <div className={cn(choice, "cursor-default border-brand-500/30 bg-[#f8f9fc]")}>
+            <div className={cn(choice, "cursor-default border-brand-500/30 bg-surface-canvas")}>
               <Checkbox on />
               <span>
                 <span className="block text-sm font-medium text-strong">Clients and properties</span>
@@ -205,7 +205,7 @@ export function SetupFlow({ status }: { status: JobberStatus }) {
               </span>
             </div>
             {KIND_CHOICES.map((item) => (
-              <button key={item.id} type="button" role="checkbox" aria-checked={kinds.includes(item.id)} onClick={() => toggleKind(item.id)} className={cn(choice, kinds.includes(item.id) ? "border-brand-500/40 bg-[#eee8ff]/40" : "border-border hover:bg-muted/50")}>
+              <button key={item.id} type="button" role="checkbox" aria-checked={kinds.includes(item.id)} onClick={() => toggleKind(item.id)} className={cn(choice, kinds.includes(item.id) ? "border-brand-500/40 bg-brand-soft/40" : "border-border hover:bg-muted/50")}>
                 <Checkbox on={kinds.includes(item.id)} />
                 <span>
                   <span className="block text-sm font-medium text-strong">{item.label}</span>
@@ -228,7 +228,7 @@ export function SetupFlow({ status }: { status: JobberStatus }) {
               const missing = agent.needs.every((k) => !kinds.includes(k));
               const on = agents.includes(agent.id) && !missing;
               return (
-                <button key={agent.id} type="button" role="checkbox" aria-checked={on} disabled={missing} onClick={() => toggleAgent(agent.id)} className={cn(choice, on ? "border-brand-500/40 bg-[#eee8ff]/40" : "border-border hover:bg-muted/50", missing && "cursor-not-allowed opacity-60")}>
+                <button key={agent.id} type="button" role="checkbox" aria-checked={on} disabled={missing} onClick={() => toggleAgent(agent.id)} className={cn(choice, on ? "border-brand-500/40 bg-brand-soft/40" : "border-border hover:bg-muted/50", missing && "cursor-not-allowed opacity-60")}>
                   <Checkbox on={on} />
                   <AgentAvatar agent={agent.avatar} size="sm" />
                   <span className="min-w-0">
@@ -243,11 +243,11 @@ export function SetupFlow({ status }: { status: JobberStatus }) {
             <p className="font-medium text-strong">How much they may do</p>
             <ul className="mt-2 grid gap-1.5 text-xs">
               <li className="flex items-center gap-2 text-strong">
-                <Check className="size-3.5 text-brand-500" aria-hidden />
+                <Check className="size-3.5 text-brand-500 dark:text-brand-300" aria-hidden />
                 Read your records and point out what needs you
               </li>
               <li className="flex items-center gap-2 text-strong">
-                <Check className="size-3.5 text-brand-500" aria-hidden />
+                <Check className="size-3.5 text-brand-500 dark:text-brand-300" aria-hidden />
                 Follow up on new open quotes by Selestial text or email: off until you turn it on
               </li>
               <li className="flex items-center gap-2 text-muted-foreground">
@@ -289,7 +289,7 @@ export function SetupFlow({ status }: { status: JobberStatus }) {
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">This runs in the background. Large accounts can take a while; you can leave this page.</p>
           {!status.planReady ? (
             <p className="mx-auto mt-4 max-w-md rounded-xl border border-warning/40 bg-warning/8 p-3 text-sm text-strong">
-              Keeping Jobber in sync is part of Operate. <a href="/app/settings/billing" className="font-medium text-brand-500 underline-offset-4 hover:underline">Choose Operate in Plan &amp; Usage</a> to start.
+              Keeping Jobber in sync is part of Operate. <a href="/app/settings/billing" className="font-medium text-brand-500 dark:text-brand-300 underline-offset-4 hover:underline">Choose Operate in Plan &amp; Usage</a> to start.
             </p>
           ) : null}
           <div className="mt-5 flex flex-wrap items-center justify-center gap-3">

@@ -53,6 +53,20 @@ async function answerSignup(page, person) {
   expect(await page.getByRole("button", { name: "Create account" }).isDisabled(), "An account could be created without agreeing to the Terms and Privacy Policy.");
   await page.getByLabel(/I agree to Selestial/).check();
 }
+/**
+ * The mobile number and its texted code, when the instance asks for them (Phone: required). A development instance texts
+ * nobody at 555-0100 to 555-0199 and takes the fixed code. Each new person needs a number of their own.
+ */
+let numbers = 0;
+async function confirmPhone(page) {
+  await settle(page, () => location.pathname === "/auth/verify" || location.pathname === "/auth/phone", "the email to be confirmed");
+  if (new URL(page.url()).pathname !== "/auth/phone") return;
+  const area = 201 + (parseInt(run, 36) % 700);
+  await page.getByLabel("Mobile number").fill(`+1${area}55501${String(numbers++).padStart(2, "0")}`);
+  await page.getByRole("button", { name: "Text me a code" }).click();
+  await page.getByLabel("Code").fill(CODE);
+  await page.getByRole("button", { name: "Confirm phone" }).click();
+}
 const heading = (page) => page.locator("h1").first().innerText();
 const notice = (page) => page.locator('form [role="alert"], form [role="status"]').filter({ hasText: /\S/ });
 const shot = async (page, name) => {
@@ -499,6 +513,7 @@ try {
       await signupPage.getByText("That code is not right").waitFor({ timeout: 20000 });
       await signupPage.getByLabel("Code").fill(CODE);
       await signupPage.getByRole("button", { name: "Confirm email" }).click();
+      await confirmPhone(signupPage);
       await settle(signupPage, () => location.pathname === "/auth/verify", "the confirmation");
       await signupPage.getByRole("heading", { name: "You’re in." }).waitFor({ timeout: 15000 });
       await shot(signupPage, "18-verified");
@@ -532,6 +547,7 @@ try {
       expect(path(page).includes("next=%2Finvite%2F"), "The invitation was lost at the code screen.");
       await page.getByLabel("Code").fill(CODE);
       await page.getByRole("button", { name: "Confirm email" }).click();
+      await confirmPhone(page);
       await settle(page, () => location.pathname === "/auth/verify", "the confirmation");
       await page.getByRole("button", { name: "Go to my invitation" }).click();
       await settle(page, () => location.pathname.startsWith("/invite/"), "the invitation");

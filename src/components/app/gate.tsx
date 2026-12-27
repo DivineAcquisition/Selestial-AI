@@ -102,7 +102,7 @@ const SETUP_PATH = SETUP_PAGES[0].path;
 function LeaveAccount() {
   if (tutorialDemoEnabled()) {
     return (
-      <Link href="/" className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
+      <Link href="/" className="font-medium text-[#5126c7] dark:text-brand-300 underline-offset-4 hover:underline">
         Sign out
       </Link>
     );
@@ -196,12 +196,12 @@ export function Onboarding() {
     >
       {hasInvitations ? (
         <div className="mb-6 grid gap-2">
-          <p className="text-center text-sm font-medium text-[#211a35]">You have been invited</p>
+          <p className="text-center text-sm font-medium text-strong">You have been invited</p>
           {invitations?.map((invitation) => (
-            <div key={invitation.companyId} className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-white px-4 py-3">
+            <div key={invitation.companyId} className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3">
               <span className="min-w-0 text-sm">
-                <span className="block truncate font-medium text-[#211a35]">{invitation.companyName}</span>
-                <span className="text-[#667085] capitalize">as {invitation.role}</span>
+                <span className="block truncate font-medium text-strong">{invitation.companyName}</span>
+                <span className="text-[#667085] dark:text-muted-foreground capitalize">as {invitation.role}</span>
               </span>
               <Button
                 variant="primary"
@@ -238,7 +238,7 @@ export function Onboarding() {
       >
         <TextField label="Company name" name="organization" value={companyName} onChange={(event) => { setTouched(true); setName(event.target.value); }} required maxLength={160} autoComplete="organization" autoFocus={!hasInvitations} />
         <div className="grid gap-1.5">
-          <label htmlFor="company-timezone" className="text-sm font-medium text-[#211a35]">
+          <label htmlFor="company-timezone" className="text-sm font-medium text-strong">
             Time zone
           </label>
           <TimeZonePicker id="company-timezone" value={timezone} onChange={setTimezone} describedBy="company-timezone-hint" />
@@ -246,21 +246,21 @@ export function Onboarding() {
             {zoneHint(timezone)}
           </p>
         </div>
-        <details className="text-sm text-[#3d3654]" open={referredByLink || undefined}>
-          <summary className="cursor-pointer text-xs font-medium text-[#5126c7]">{referredByLink ? "Your partner referral is saved" : "Referred by a Selestial Partner?"}</summary>
+        <details className="text-sm text-[#3d3654] dark:text-foreground" open={referredByLink || undefined}>
+          <summary className="cursor-pointer text-xs font-medium text-[#5126c7] dark:text-brand-300">{referredByLink ? "Your partner referral is saved" : "Referred by a Selestial Partner?"}</summary>
           <div className="mt-2">
             <TextField label="Partner code (optional)" name="partner-code" value={partnerCode} onChange={(event) => setPartnerCode(event.target.value)} maxLength={40} autoComplete="off" />
           </div>
         </details>
-        <label className="flex items-start gap-2.5 text-sm text-[#3d3654]">
+        <label className="flex items-start gap-2.5 text-sm text-[#3d3654] dark:text-foreground">
           <Checkbox checked={agreed} onCheckedChange={(checked) => setAgreed(checked)} required className="mt-0.5 shrink-0" />
           <span>
             I accept the{" "}
-            <a href="/terms" target="_blank" rel="noreferrer" className="font-medium text-[#5126c7] underline underline-offset-2">
+            <a href="/terms" target="_blank" rel="noreferrer" className="font-medium text-[#5126c7] dark:text-brand-300 underline underline-offset-2">
               {terms.title}
             </a>{" "}
             for this company, and have read the{" "}
-            <a href="/privacy" target="_blank" rel="noreferrer" className="font-medium text-[#5126c7] underline underline-offset-2">
+            <a href="/privacy" target="_blank" rel="noreferrer" className="font-medium text-[#5126c7] dark:text-brand-300 underline underline-offset-2">
               Privacy notice
             </a>
             .
@@ -618,7 +618,7 @@ function SessionNotAccepted() {
       <p role="alert" className="my-3 text-sm text-muted-foreground">You’re signed in, but your workspace didn’t accept the session. Trying again usually fixes it. If it doesn’t, sign in again and you’ll come back to this page.</p>
       <div className="flex items-center justify-center gap-4">
         <button type="button" className="min-h-11 rounded-xl bg-brand-500 px-4 text-sm font-medium text-white" onClick={() => window.location.reload()}>Try again</button>
-        <button type="button" disabled={leaving} className="font-medium text-[#5126c7] underline-offset-4 hover:underline disabled:opacity-60" onClick={signInAgain}>
+        <button type="button" disabled={leaving} className="font-medium text-[#5126c7] dark:text-brand-300 underline-offset-4 hover:underline disabled:opacity-60" onClick={signInAgain}>
           {leaving ? "Signing out…" : "Sign in again"}
         </button>
       </div>

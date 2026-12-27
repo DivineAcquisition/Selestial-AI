@@ -23,7 +23,7 @@ export function LiveRun({ steps, agent = "dispatch" }: { steps: RunStep[]; agent
           <span aria-hidden className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2" style={{ backgroundColor: colour }} />
           <span className="relative inline-flex rounded-full bg-card" style={{ boxShadow: `0 0 0 3px ${colour}` }}>
             <AgentAvatar agent={agent} size="lg" />
-            <span aria-hidden className="absolute -right-1 -bottom-1 grid size-6 place-items-center rounded-full border-2 border-card bg-success text-white">
+            <span aria-hidden className="absolute -right-1 -bottom-1 grid size-6 place-items-center rounded-full border-2 border-card bg-success text-white dark:text-background">
               <Check className="size-3.5" />
             </span>
           </span>
