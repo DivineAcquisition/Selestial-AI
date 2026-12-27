@@ -61,6 +61,19 @@ no backfill. `fromConversationId` is known only for work handed over from now on
 - Records attached to a message are checked again by the server and named from the record (`convex/lib/chat/context.ts`).
   Hiring records need the Recruiting area, which the earlier check for Selestial AI didn't ask for.
 
+## First questions (`convex/lib/chat/openers.ts`)
+
+A new chat suggests up to four questions, and every one is written by the server from the company's records as they are now:
+the quote that has waited six days, the visit nobody has, the invoice that is late. There is no stock list, so two companies
+never see the same ones, and a question goes away when its record is settled.
+
+- Selestial AI takes the most pressing question from each part of the business, starting with the page the person came from
+  (`src/lib/app/chat/topic.ts`). An agent is asked only about its own work.
+- Only what this person may open is read or named: approvals for Owners and Managers, money owed for the Owner, hiring for
+  people with Recruiting, and never a hint of a restricted Quality case.
+- With nothing on, a question names the company's own service, or asks the agent how it would begin.
+- Nothing is shown while they load. Choosing one fills the message box and sends nothing.
+
 ## What stays outside Chat
 
 - **Inbox**: customers and cleaners. None of it is read here.

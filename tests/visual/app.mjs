@@ -38,6 +38,7 @@ const SCREENS = [
   ["schedule-board", "/app/departments/operations", "schedule-board"],
   ["integrations", "/app/settings/integrations", "integrations"],
   ["chat", "/app/chat", "chat"],
+  ["chat-dispatch", "/app/chat", "chat", "to=dispatch"],
   ["ask", "/app/chat", "chat", "act=ask"],
   ["live-run", "/app/clients", "live-run"],
   ["quiet-drawings", "/app/clients", "quiet-drawings"],

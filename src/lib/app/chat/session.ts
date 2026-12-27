@@ -114,15 +114,6 @@ export function toolWords(tool: string, status: StepStatus): string {
   return status === "running" ? words.working : words.done;
 }
 
-export const STARTERS: readonly string[] = [
-  "Help me price a recurring cleaning service.",
-  "Draft a customer service agreement.",
-  "What needs my attention this week?",
-  "Review tomorrow's staffing gaps.",
-  "Build a cleaner onboarding checklist.",
-  "Help me respond to this customer.",
-];
-
 export const money = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export function newClientKey(): string {

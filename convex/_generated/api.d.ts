@@ -437,6 +437,7 @@ import type * as lib_chat_localDay from "../lib/chat/localDay.js";
 import type * as lib_chat_marketingTools from "../lib/chat/marketingTools.js";
 import type * as lib_chat_model from "../lib/chat/model.js";
 import type * as lib_chat_objectiveTools from "../lib/chat/objectiveTools.js";
+import type * as lib_chat_openers from "../lib/chat/openers.js";
 import type * as lib_chat_operationsTools from "../lib/chat/operationsTools.js";
 import type * as lib_chat_origin from "../lib/chat/origin.js";
 import type * as lib_chat_pipelineTools from "../lib/chat/pipelineTools.js";
@@ -1923,6 +1924,7 @@ declare const fullApi: ApiFromModules<{
   "lib/chat/marketingTools": typeof lib_chat_marketingTools;
   "lib/chat/model": typeof lib_chat_model;
   "lib/chat/objectiveTools": typeof lib_chat_objectiveTools;
+  "lib/chat/openers": typeof lib_chat_openers;
   "lib/chat/operationsTools": typeof lib_chat_operationsTools;
   "lib/chat/origin": typeof lib_chat_origin;
   "lib/chat/pipelineTools": typeof lib_chat_pipelineTools;
