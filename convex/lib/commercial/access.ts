@@ -7,7 +7,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { featureVerdict, planEnded, planRequired, verifiedPlan } from "../billing/access";
 
-export type CommercialFeature = "commercial_estimating" | "commercial_contracts" | "commercial_facilities";
+export type CommercialFeature = "commercial_estimating" | "commercial_contracts" | "commercial_facilities" | "commercial_quality" | "commercial_billing";
 
 export async function commercialVerdict(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, feature: CommercialFeature): Promise<{ ok: true } | { ok: false; words: string }> {
   const verdict = featureVerdict(company, feature);

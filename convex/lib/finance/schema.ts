@@ -384,6 +384,8 @@ export const financeTables = {
     coveredLines: v.optional(v.array(v.object({ lineId: v.string(), jobId: v.id("jobs") }))),
     /** The plan and calendar month (YYYY-MM) a monthly invoice was drafted for. */
     monthly: v.optional(v.object({ planId: v.id("recurringPlans"), month: v.string() })),
+    /** A fixed monthly fee: the contract and calendar month it bills (convex/lib/commercial/feeDrafts.ts). It lists no visits. */
+    contractFee: v.optional(v.object({ contractId: v.id("serviceContracts"), period: v.string(), feeVersion: v.number(), /** Which site each line bills, and the amount the fee came to when it was drafted. */ lines: v.array(v.object({ lineId: v.string(), siteKey: v.optional(v.string()), cents: v.number() })) })),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

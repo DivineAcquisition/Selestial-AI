@@ -50,6 +50,9 @@ export const ENTITLED_MODULES: Readonly<Record<string, Requirement>> = {
   commercialHandoff: { feature: "commercial_estimating" },
   commercialContracts: { feature: "commercial_contracts" },
   commercialFacilities: { feature: "commercial_facilities" },
+  commercialInspections: { feature: "commercial_quality" },
+  commercialReports: { feature: "commercial_quality" },
+  commercialBilling: { feature: "commercial_billing" },
 };
 
 /** Module name prefixes that belong to a gated agent: a new module with one of these names must be listed above. */

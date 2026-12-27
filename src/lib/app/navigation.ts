@@ -473,6 +473,7 @@ export const CLEANER_PAGES: readonly { path: string; label: string; purpose: str
 /** Pages inside Clients. The directory links to them. */
 export const CLIENT_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/clients/[id]/[[...section]]`, label: "Client", purpose: "One client: Overview, Properties (and each property at its own address), Services, Conversations, Documents and Billing." },
+  { path: `${APP_ROOT}/clients/contracts`, label: "Contracts", purpose: "Service contracts with commercial clients, the ones ending soonest first: their sites, how they are billed (for the Owner) and what was decided about renewing." },
 ];
 
 /** Pages that belong to Chat: one conversation, and the searchable history of every chat. They have no sidebar entry of their own. */

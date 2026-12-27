@@ -435,6 +435,8 @@ export function comparisonGroups(states: Partial<Record<CorePlanId, ReleaseState
         featureRow("commercial_estimating", "Price a building from people and hours, or task by task, and see the margin before you send it."),
         featureRow("commercial_contracts", "The tasks a client agreed to, on the right visits, with monthly and quarterly work tracked."),
         featureRow("commercial_facilities", "A regular crew and backups for each building, and a warning before a shift that is still short."),
+        featureRow("commercial_quality", "Check a visit against the work that was due, follow each issue to a fix, and send the client a monthly report."),
+        featureRow("commercial_billing", "One monthly fee drafted for you, hours and costs beside the bid, and reminders before a contract ends."),
         platform("invoicing", "Customer invoicing and payment collection"),
         platform("agreements", "Agreements and document management"),
         featureRow("template_governance", "Control which agreement templates your team may use and who approves changes."),

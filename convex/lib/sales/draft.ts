@@ -46,7 +46,9 @@ export type ProposalDraft = {
   sites: ProposalSiteDraft[];
   options?: { id: string; label: string; description?: string; siteServiceKeys?: Record<string, string> }[];
   terms: {
-    invoiceFrequency?: "per_visit" | "weekly" | "monthly";
+    invoiceFrequency?: "per_visit" | "weekly" | "monthly" | "fixed_monthly";
+    /** Only with invoiceFrequency "fixed_monthly". `cents` is one price for every site; without it, each site's monthly price is added up. */
+    fixedMonthly?: { timing?: "start" | "end"; partMonth?: "days" | "full"; cents?: number };
     netDays?: number;
     contractTermMonths?: number;
     startPlan?: string;

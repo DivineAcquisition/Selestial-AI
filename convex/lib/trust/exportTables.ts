@@ -434,6 +434,12 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "serviceContracts", index: "by_company_status" },
   { table: "contractVersions", index: "by_company_contract" },
   { table: "scopeObligations", index: "by_company_contract" },
+  { table: "contractFees", index: "by_company_contract" },
+  { table: "feePeriods", index: "by_company_contract" },
+  { table: "contractRenewals", index: "by_company_end" },
+  { table: "siteMonths", index: "by_company_contract" },
+  { table: "siteInspections", index: "by_company_property" },
+  { table: "clientReports", index: "by_company_contract" },
   { table: "facilities", index: "by_company_property" },
   { table: "facilityAlerts", index: "by_company_job" },
   // The Sales agent (convex/lib/sales/agentSchema.ts).

@@ -117,7 +117,7 @@ export function Templates() {
   );
 }
 
-type Clause = { key: string; version: number; title: string; body: string; flags?: string[]; when?: string; unless?: string };
+type Clause = { key: string; version: number; title: string; body: string; flags?: string[]; when?: string; unless?: string; replacedBy?: string };
 type Extra = { key: string; label: string; type: "text" | "longtext" | "money" | "date" | "int" | "bool" | "choice" | "list"; group: string; ask: string; choices?: string[] };
 
 /** One company template: its clauses, variables, versions, approval, review evidence and defaults. */
@@ -180,7 +180,7 @@ function TemplateForm({ template, templateId, savedHere, onSaved }: { template: 
                 ) : null}
               </div>
               <TextArea aria-label={`Text of ${clause.title}`} rows={4} value={clause.body} disabled={!editable} onChange={(event) => edit(index, { body: event.target.value })} />
-              <p className="text-xs text-muted-foreground">Key {clause.key} · clause version {clause.version}{clause.when ? ` · only when ${clause.when} is set` : ""}{clause.unless ? ` · only when ${clause.unless} is no` : ""}. Use {"{{field}}"} to insert an answer.</p>
+              <p className="text-xs text-muted-foreground">Key {clause.key} · clause version {clause.version}{clause.when ? ` · only when ${clause.when} is set` : ""}{clause.unless ? ` · only when ${clause.unless} is no` : ""}{clause.replacedBy ? ` · left out when ${clause.replacedBy} is set` : ""}. Use {"{{field}}"} to insert an answer.</p>
             </li>
           ))}
         </ol>

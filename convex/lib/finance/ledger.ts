@@ -46,6 +46,18 @@ export async function liveInvoiceForJob(ctx: QueryCtx | MutationCtx, job: Pick<D
   return (await invoicesCovering(ctx, job)).find((invoice) => invoice.status !== "void") ?? null;
 }
 
+/**
+ * Whether a contract's fixed monthly fee already pays for this visit. Its price is then only what the crew's pay is worked
+ * out from, and it is never invoiced, before or after the month's invoice exists.
+ */
+export async function paidByFee(ctx: QueryCtx | MutationCtx, job: Pick<Doc<"jobs">, "_id" | "companyId">): Promise<boolean> {
+  const visit = await ctx.db
+    .query("planVisits")
+    .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
+    .first();
+  return visit ? (await ctx.db.get(visit.planId))?.billing === "fixed_monthly" : false;
+}
+
 /** Monthly invoices, void ones included, that list this visit. Only invoices made after the visit existed can. */
 export async function invoicesCovering(ctx: QueryCtx | MutationCtx, job: Pick<Doc<"jobs">, "_id" | "_creationTime" | "companyId" | "customerId">): Promise<Doc<"invoices">[]> {
   const since = await ctx.db

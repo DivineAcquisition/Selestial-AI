@@ -69,7 +69,7 @@ export function SetupDetail({ setupId }: { setupId: Id<"serviceSetups"> }) {
         </Panel>
         <Panel title="Billing">
           <ul className="grid gap-2">
-            <ReadyLine label="Invoice terms" state={setup.billing === "done" ? "done" : "waiting"} detail={data.content ? `${data.content.terms.invoiceFrequency}${data.content.terms.netDays !== null ? `, due in ${data.content.terms.netDays} days` : ""}.` : null} />
+            <ReadyLine label="Invoice terms" state={setup.billing === "done" ? "done" : "waiting"} detail={data.content ? `${data.content.terms.invoiceFrequency}${data.content.terms.netDays !== null ? (data.content.terms.fixedFee ? ` Each invoice is due in ${data.content.terms.netDays} days` : `, due in ${data.content.terms.netDays} days`) : ""}.` : null} />
           </ul>
           <div className="mt-3">
             <Button size="sm" variant={setup.billing === "done" ? "outline" : "primary"} onClick={() => run(async () => (await mark({ companyId, setupId, step: "billing", done: setup.billing !== "done" }), "Billing updated."))}>
@@ -89,7 +89,7 @@ export function SetupDetail({ setupId }: { setupId: Id<"serviceSetups"> }) {
                   <div>
                     <p className="font-medium text-strong">{site.label}</p>
                     <p className="text-xs text-muted-foreground">
-                      {site.cadence ?? ""} · {site.priceCents !== null ? `${money(site.priceCents)} per ${site.perTurnover ? "turnover" : "visit"}` : ""}
+                      {site.cadence ?? ""} · {data.content?.terms.fixedFee ? "in the monthly fee" : site.priceCents !== null ? `${money(site.priceCents)} per ${site.perTurnover ? "turnover" : "visit"}` : ""}
                     </p>
                   </div>
                   {site.plan ? (

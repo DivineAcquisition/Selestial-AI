@@ -389,7 +389,7 @@ export const continuity = companyQuery({
         service: pausedNow ? `Paused${plan.pausedUntil ? ` until ${plan.pausedUntil}` : " until resumed"}` : plan.recurring ? "Running" : "Standing arrangement",
         servicePaused: pausedNow,
         // Billing is stated separately from service, always.
-        billing: plan.billing === "monthly_consolidated" ? "Billed monthly for completed visits. Not paused by a service pause." : "Billed per visit, after it happens. Not paused by a service pause.",
+        billing: plan.billing === "fixed_monthly" ? "One fixed monthly fee. Not changed by a service pause; the Owner reviews each month's draft." : plan.billing === "monthly_consolidated" ? "Billed monthly for completed visits. Not paused by a service pause." : "Billed per visit, after it happens. Not paused by a service pause.",
         nextVisitAt: next?.startsAt ?? null,
         nextVisit: next ? whenWords(next.startsAt, tz) : plan.recurring ? (pausedNow ? "None while paused" : "None booked") : "Booked one by one",
         mismatches,

@@ -24,7 +24,7 @@ export type ProposalDoc = {
     monthlyVisits: number | null;
   }[];
   options: { id: string; label: string; description: string | null; sites: { key: string; serviceName: string | null; priceCents: number | null }[] }[];
-  terms: { invoiceFrequency: string; netDays: number | null; contractTerm: string; startPlan: string | null; startTogether: boolean; rushTerms: string | null; restockPolicy: string | null };
+  terms: { invoiceFrequency: string; fixedFee?: { cents: number; split: { siteKey: string; cents: number }[] | null }; netDays: number | null; contractTerm: string; startPlan: string | null; startTogether: boolean; rushTerms: string | null; restockPolicy: string | null };
   totals: { initialCents: number; fixedMonthlyEstimateCents: number | null; anyVariable: boolean };
   attachments: { label: string; url: string }[];
 };
@@ -32,6 +32,7 @@ export type ProposalDoc = {
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
 
 export function ProposalDocument({ doc, company, version, expiresAt, selectedOption, onSelectOption }: { doc: ProposalDoc; company: string; version: number | null; expiresAt: number | null; selectedOption?: string; onSelectOption?: (id: string) => void }) {
+  const fee = doc.terms.fixedFee;
   return (
     <article className="flex flex-col gap-5 text-sm text-foreground">
       <header className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-600 via-brand-500 to-[#8b6cff] p-5 text-white print:bg-none print:p-0 print:text-black">
@@ -46,7 +47,12 @@ export function ProposalDocument({ doc, company, version, expiresAt, selectedOpt
             <dt className="text-xs opacity-80">{doc.sites.length === 1 ? "Site" : "Sites"}</dt>
             <dd className="text-lg font-semibold">{doc.sites.length}</dd>
           </div>
-          {doc.totals.fixedMonthlyEstimateCents !== null ? (
+          {fee ? (
+            <div>
+              <dt className="text-xs opacity-80">Monthly fee</dt>
+              <dd className="text-lg font-semibold">{usd(fee.cents)}</dd>
+            </div>
+          ) : doc.totals.fixedMonthlyEstimateCents !== null ? (
             <div>
               <dt className="text-xs opacity-80">Estimated monthly{doc.totals.anyVariable ? " (scheduled sites)" : ""}</dt>
               <dd className="text-lg font-semibold">{usd(doc.totals.fixedMonthlyEstimateCents)}</dd>
@@ -76,12 +82,19 @@ export function ProposalDocument({ doc, company, version, expiresAt, selectedOpt
                   {site.cadenceRate ? ` (${site.cadenceRate})` : ""}
                 </p>
               </div>
-              <div className="text-right">
-                <p className="text-lg font-semibold tabular-nums">{site.priceCents !== null ? usd(site.priceCents) : "To be confirmed"}</p>
-                <p className="text-xs text-muted-foreground">per {site.perTurnover ? "turnover" : "visit"}</p>
-              </div>
+              {fee ? (
+                <div className="text-right">
+                  <p className="text-lg font-semibold tabular-nums">{fee.split ? usd(fee.split.find((row) => row.siteKey === site.key)?.cents ?? 0) : "Included"}</p>
+                  <p className="text-xs text-muted-foreground">{fee.split ? "a month" : "in the monthly fee"}</p>
+                </div>
+              ) : (
+                <div className="text-right">
+                  <p className="text-lg font-semibold tabular-nums">{site.priceCents !== null ? usd(site.priceCents) : "To be confirmed"}</p>
+                  <p className="text-xs text-muted-foreground">per {site.perTurnover ? "turnover" : "visit"}</p>
+                </div>
+              )}
             </div>
-            {site.monthlyEstimateCents !== null && site.monthlyVisits !== null ? (
+            {!fee && site.monthlyEstimateCents !== null && site.monthlyVisits !== null ? (
               <p className="mt-2 text-xs text-muted-foreground">
                 About {usd(site.monthlyEstimateCents)} a month on average ({site.monthlyVisits} visits a month averaged over a year). Each month is invoiced for the visits actually done.
               </p>
@@ -174,9 +187,9 @@ export function ProposalDocument({ doc, company, version, expiresAt, selectedOpt
         <dl className="mt-2 grid gap-1">
           <div className="flex justify-between gap-2">
             <dt className="text-muted-foreground">Billing</dt>
-            <dd className="text-right">
+            <dd className={cn("text-right", fee ? "max-w-[70%]" : "")}>
               {doc.terms.invoiceFrequency}
-              {doc.terms.netDays !== null ? `, due in ${doc.terms.netDays} days` : ""}
+              {doc.terms.netDays !== null ? (fee ? ` Each invoice is due in ${doc.terms.netDays} days.` : `, due in ${doc.terms.netDays} days`) : ""}
             </dd>
           </div>
           <div className="flex justify-between gap-2">
