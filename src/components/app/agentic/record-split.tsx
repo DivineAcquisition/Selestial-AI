@@ -9,7 +9,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Component, useCallback, useEffect, useRef, type ReactNode } from "react";
 
-import { Check, LinkIcon, X } from "@/components/icons";
+import { Check, LinkIcon, X, ChevronLeft } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { isUnavailable } from "@/components/app/recovery";
 import { openIdFrom, recordHref, withOpen, type RecordKind } from "@/lib/app/record-link";
@@ -96,18 +96,34 @@ class RecordGuard extends Component<{ children: ReactNode; onClose: () => void }
  * their own columns, such as a case's evidence. The record is drawn in its own size container
  * (`@container/record`), so its layout follows the panel's width, not the window's.
  */
-export function RecordSplit({ openId, label, list, record, onClose, wide = false }: { openId: string | null; label: string; list: ReactNode; record: ReactNode; onClose: () => void; wide?: boolean }) {
+export function RecordSplit({ openId, label, list, record, onClose, wide = false, back }: { openId: string | null; label: string; list: ReactNode; record: ReactNode; onClose: () => void; wide?: boolean; /** The list's name, for a record that takes the whole page and leads back to it, such as "Pipeline". */ back?: string }) {
   const aside = useRef<HTMLElement>(null);
   useEffect(() => {
     const node = aside.current;
-    if (!openId || !node) return;
+    if (!openId || !node || back) return;
     // Under the list (a narrow screen), bring the record into view; beside it, it already is.
     const { top } = node.getBoundingClientRect();
     if (top > window.innerHeight * 0.8 || top < 0) {
       const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       node.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
     }
-  }, [openId]);
+  }, [openId, back]);
+  if (openId && back)
+    return (
+      <section aria-label={label} data-testid="record-panel" className="min-w-0">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <button type="button" onClick={onClose} className="-ml-1 inline-flex min-h-9 items-center gap-1 rounded-lg pr-2 text-sm font-medium text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+            <ChevronLeft aria-hidden className="size-4" /> {back}
+          </button>
+          <CopyRecordLink />
+        </div>
+        <div className="@container/record min-w-0 [overflow-wrap:anywhere]">
+          <RecordGuard key={openId} onClose={onClose}>
+            {record}
+          </RecordGuard>
+        </div>
+      </section>
+    );
   return (
     <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-5", openId ? (wide ? "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" : "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(22rem,30rem)]") : "")}>
       <div className="min-w-0">{list}</div>

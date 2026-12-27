@@ -5,13 +5,15 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { ChecklistEditor, PlaybookHistory, PlaybookSections, StepFact, WorkflowSteps, WorkflowView, type WorkflowStep } from "@/components/app/agentic";
+import { ChecklistEditor, HowItWorks, PlaybookHistory, PlaybookSections, StepFact, WorkflowSteps, WorkflowView, type PlaybookFlow, type WorkflowStep } from "@/components/app/agentic";
+import { onVioletQuiet } from "@/components/app/one-answer";
+import { CalendarCheckIcon, Hand, HistoryIcon, Link2, MessagesSquare, ShieldCheck, Users, Workflow as WorkflowIcon, type LucideIcon } from "@/components/icons";
 import { checklistProblems, checklistSummary, flattenChecklist, groupChecklist, minutesWords, type ChecklistSection } from "@/lib/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { PermissionRow, type Action } from "@/components/app/screens/agent-permissions";
 import { useUnsavedWarning } from "@/components/app/settings/save-bar";
-import { PageHeader, Panel } from "@/components/app/shell";
+import { Panel } from "@/components/app/shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -35,6 +37,7 @@ const SECTIONS = [
   { id: "permissions", label: "Permissions" },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
+const SECTION_ICON: Record<SectionId, LucideIcon> = { assignment: Users, coverage: ShieldCheck, "day-of": CalendarCheckIcon, communication: MessagesSquare, permissions: Hand };
 
 /** Which Dispatch permissions each section shows next to its settings. */
 const SECTION_ACTIONS: Record<SectionId, string[]> = {
@@ -216,18 +219,22 @@ function NumbersForm({ section, policy, settings, canEdit, coverLevels }: { sect
 }
 
 /** What Dispatch does when a cleaner hasn't checked in, as the sequence it runs. Reads the values being edited. */
-function NoCheckInLadder({ contact, alert, noShow }: { contact: string; alert: string; noShow: string }) {
+function noCheckInSteps({ contact, alert, noShow }: { contact: string; alert: string; noShow: string }): WorkflowStep[] {
   const after = (text: string) => (Number(text) > 0 ? `${minutesWords(Number(text))} after the arrival window opens` : "Enter a time below");
-  const steps: WorkflowStep[] = [
-    { id: "window", kind: "trigger", title: "Arrival window opens, no check-in", summary: "Dispatch watches every visit that has started its window.", fixed: "Starts on its own for every scheduled visit." },
-    { id: "ask", kind: "message", title: "Text the cleaner", summary: after(contact), details: <StepFact label="What it says">Asks them to check in, send an ETA, or say they can’t come. See Communication for the exact words.</StepFact> },
-    { id: "alert", kind: "person", title: "A person is alerted", summary: after(alert), details: <StepFact label="What happens">A task to call the cleaner. It is not a no-show yet.</StepFact> },
-    { id: "no-show", kind: "end", title: "A no-show can be declared", summary: after(noShow), details: <StepFact label="Who decides">Dispatch declares it only if its permission below allows it and the cleaner was reached. Otherwise a person confirms.</StepFact> },
+  const when = (text: string) => (Number(text) > 0 ? `After ${minutesWords(Number(text))}` : undefined);
+  return [
+    { id: "window", kind: "trigger", title: "Arrival window opens, no check-in", when: "First", summary: "Dispatch watches every visit that has started its window.", fixed: "Starts on its own for every scheduled visit." },
+    { id: "ask", kind: "message", title: "Text the cleaner", when: when(contact), summary: after(contact), details: <StepFact label="What it says">Asks them to check in, send an ETA, or say they can’t come. See Communication for the exact words.</StepFact> },
+    { id: "alert", kind: "person", title: "A person is alerted", when: when(alert), summary: after(alert), details: <StepFact label="What happens">A task to call the cleaner. It is not a no-show yet.</StepFact> },
+    { id: "no-show", kind: "end", title: "A no-show can be declared", when: when(noShow), summary: after(noShow), details: <StepFact label="Who decides">Dispatch declares it only if its permission below allows it and the cleaner was reached. Otherwise a person confirms.</StepFact> },
   ];
+}
+
+function NoCheckInLadder(props: { contact: string; alert: string; noShow: string }) {
   return (
     <div className="rounded-xl border border-border bg-background p-3">
       <p className="mb-2 text-sm font-medium text-strong">When a cleaner hasn’t checked in</p>
-      <WorkflowSteps steps={steps} label="No check-in sequence" />
+      <WorkflowSteps steps={noCheckInSteps(props)} label="No check-in sequence" />
     </div>
   );
 }
@@ -255,6 +262,18 @@ function CoverSequence({ minutes, saved, broadcastEnabled, broadcastSize, levels
       {rule ? <p className="mt-2 text-xs text-muted-foreground">Includes your published callout workflow (revision {rule.revision}). Change it under Workflows.</p> : null}
     </div>
   );
+}
+
+/**
+ * The way a drop-out usually goes, as a line of steps, from the same definition the cover sequence draws in full: who is
+ * found, the offer, and where it comes to a person. Every other way forward is in the sequence itself, under Coverage.
+ */
+const COVER_LINE = ["lost", "find", "approve", "offer", "care", "you"];
+const COVER_WHEN: Record<string, string> = { lost: "First", find: "At once", approve: "Then", offer: "Next", care: "Once covered", you: "If nobody can" };
+function coverLine(policy: Policy, levels: CoverInputs["levels"]): WorkflowStep[] {
+  const rule = policy.coverRule ? { withinHours: policy.coverRule.withinHours ?? null, maxAttempts: policy.coverRule.maxAttempts ?? null, careUpdate: policy.coverRule.careUpdate === true } : null;
+  const flow = coverFlow({ backupOfferWindowMinutes: policy.backupOfferWindowMinutes, broadcastEnabled: policy.broadcastEnabled, broadcastSize: policy.broadcastSize, levels, rule });
+  return COVER_LINE.flatMap((id) => flow.steps.filter((step) => step.id === id)).map((step) => ({ ...step, when: COVER_WHEN[step.id] }));
 }
 
 /** Preferred, offered and confirmed are different things; the screen says which is which. */
@@ -537,20 +556,35 @@ export function PlaybookScreen() {
     );
   };
 
+  const flows: PlaybookFlow[] = ready
+    ? [
+        { id: "cover", label: "A cleaner drops out", title: "When a cleaner drops out", steps: coverLine(policy, coverLevels), note: policy.coverRule ? <>Includes your published callout workflow (revision {policy.coverRule.revision}). <a href="#workflows">Open Workflows</a></> : undefined, action: <a href="#coverage" className={onVioletQuiet}>Every way it can go</a> },
+        { id: "check-in", label: "No check-in", title: "When a cleaner hasn’t checked in", steps: noCheckInSteps({ contact: String(policy.contactAfterMinutes), alert: String(policy.alertAfterMinutes), noShow: String(policy.noShowAfterMinutes) }), action: <a href="#day-of" className={onVioletQuiet}>Change these times</a> },
+      ]
+    : [];
+  const DETAIL: Record<SectionId, string> = {
+    assignment: ready ? `${minutesWords(settings.offerWindowMinutes)} to answer an offer, staffed ${settings.lookAheadDays} days ahead` : "Who is asked, and for how long",
+    coverage: ready ? `${minutesWords(policy.backupOfferWindowMinutes)} to answer a cover offer` : "What happens when someone drops out",
+    "day-of": "Check-in times and checklists by service",
+    communication: "Every text a cleaner receives",
+    permissions: "What Dispatch may do without asking",
+  };
   return (
-    <>
-      <PageHeader title="Playbook" lead="How Dispatch staffs your visits, covers gaps and runs the day of service, and what it may do without you." />
-      <div className="grid items-start gap-5 @4xl/main:grid-cols-[minmax(0,1fr)_20rem]">
-        <PlaybookSections
-          label="Dispatch Playbook"
-          sections={[
-            ...SECTIONS.map((section) => ({ id: section.id, label: section.label, group: section.id === "permissions" ? ("detailed" as const) : ("everyday" as const), content: body(section.id) })),
-            { id: "workflows", label: "Workflows", group: "detailed" as const, content: <CalloutWorkflow /> },
-            { id: "history", label: "Change history", group: "detailed" as const, content: <Panel title="Change history"><PlaybookHistory agent="dispatch" /></Panel> },
-          ]}
+    <PlaybookSections
+      label="Dispatch Playbook"
+      how={
+        <HowItWorks
+          does={["Offers each visit to the cleaners who fit it, and staffs days ahead", "Finds cover when a confirmed cleaner drops out", "Watches check-ins and texts a cleaner who hasn’t arrived"]}
+          comesToYou={["A visit nobody can take", "A cleaner who still hasn’t checked in", "Anything its permissions leave to a person"]}
         />
-        {policy ? <Health policy={policy} /> : null}
-      </div>
-    </>
+      }
+      sections={[
+        { id: "steps", label: "Step by step", flows, content: ready ? undefined : <Skeleton className="h-64 rounded-[1.75rem]" /> },
+        ...SECTIONS.map((section) => ({ id: section.id, label: section.label, icon: SECTION_ICON[section.id], detail: DETAIL[section.id], group: section.id === "permissions" ? ("detailed" as const) : ("everyday" as const), content: body(section.id) })),
+        { id: "reach", label: "Connections", icon: Link2, detail: "What Dispatch can reach right now", group: "detailed" as const, content: policy ? <Health policy={policy} /> : <Skeleton className="h-40 rounded-2xl" /> },
+        { id: "workflows", label: "Workflows", icon: WorkflowIcon, detail: "Your own rules for a callout", group: "detailed" as const, content: <CalloutWorkflow /> },
+        { id: "history", label: "Change history", icon: HistoryIcon, detail: "Who changed what, and when", group: "detailed" as const, content: <Panel title="Change history"><PlaybookHistory agent="dispatch" /></Panel> },
+      ]}
+    />
   );
 }

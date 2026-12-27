@@ -21,6 +21,8 @@ export type WorkflowStep = {
   kind: StepKind;
   /** Plain words: "Quote sent", "Reminder 1", "Comes to you". */
   title: string;
+  /** When it happens, in two or three words, over the title on a timeline: "After 2 days". */
+  when?: string;
   /** One line shown while closed: "2 days after the quote", "Only if the customer hasn't answered". */
   summary?: React.ReactNode;
   /** Set when the implementation decides this step; the text says why, in the owner's terms. */

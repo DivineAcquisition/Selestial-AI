@@ -37,6 +37,9 @@ All of these live in `src/components/app/agentic`, with their pure logic in `src
 system. shadcn AI Elements and React Flow were not needed: the sequences are linear, and a node canvas
 would add a library and licence review for no gain.
 
+> December 27, 2026: every Playbook now opens on its steps, with a door to each section below
+> (docs/design-system/09-one-answer.md, "Playbooks"). The sections, their addresses and their saves are the ones listed here.
+
 ## Done
 
 **Navigation and copy**

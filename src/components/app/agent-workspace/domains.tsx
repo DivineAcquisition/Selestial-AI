@@ -14,11 +14,13 @@ import { addLocalDays, localDayStart, whenLabel } from "@/lib/app/format";
 import { api } from "../../../../convex/_generated/api";
 import { useCompany } from "../company";
 import { useNow } from "../use-now";
+import { useRecordLink } from "../agentic/record-split";
+import { SalesHome } from "../screens/sales-agent/home";
 import { Briefing, type BriefProps, type Entry } from "./briefing";
 
 const Details = lazy(() => import("./details"));
 type Row = Entry & { subject?: Subject };
-type Props = BriefProps & { preview: boolean };
+type Props = BriefProps & { preview: boolean; /** The agent's status and its buttons, for a home with its own headline. */ controls?: React.ReactNode };
 type Work = {
   label: string;
   summary: string;
@@ -117,11 +119,33 @@ function Records({ data, ...props }: Props & { data?: Work }) {
   );
 }
 
+const FOLLOW_UP_PROMPT = "Review open estimates from last week. Show eligible recipients and exclusions, and draft a follow-up for my review without sending.";
+
 function Sales(props: Props) {
   const { companyId } = useCompany();
   const now = useNow();
   const data = useStableQuery(api.salesInquiries.overview, now ? { companyId, asOf: now } : "skip");
+  const readiness = useStableQuery(api.salesInquiries.readiness, props.preview ? "skip" : { companyId });
+  const open = useRecordLink("opportunity");
   if (!data) return <Records {...props} />;
+  if (!props.preview)
+    return (
+      <SalesHome overview={data} readiness={readiness} now={now} onOpen={open} actions={props.controls}>
+        <section aria-label="Ask Sales" className="grid gap-2.5">
+          {props.composer}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => props.ask(FOLLOW_UP_PROMPT)}>
+              <Sparkles aria-hidden />
+              Draft follow-ups
+            </Button>
+            <Button size="sm" variant="outline" render={<Link href={linkTo("sales") + "?work=records"} />}>
+              <ListChecks aria-hidden />
+              Review opportunities
+            </Button>
+          </div>
+        </section>
+      </SalesHome>
+    );
   const decisions = data.attention.map((row) => ({
     subject: { kind: "opportunity" as const, id: row.opportunityId },
     title: row.customer,
@@ -137,7 +161,7 @@ function Sales(props: Props) {
         label: "Review opportunities",
         summary:
           quantity(data.counts.followUpsDue, "follow-up") + " due in the next day · " + quantity(data.counts.quotesWithCustomer, "quote") + " with customers",
-        prompt: "Review open estimates from last week. Show eligible recipients and exclusions, and draft a follow-up for my review without sending.",
+        prompt: FOLLOW_UP_PROMPT,
         next: "Draft follow-ups",
         handoff: "Open pipeline",
         address: linkTo("sales.pipeline")!,

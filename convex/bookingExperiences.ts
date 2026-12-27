@@ -140,6 +140,8 @@ export const overview = companyQuery({
         mode: row.draft.behavior.mode,
         brandColor: row.draft.theme.useCompanyBrand ? settings.profile.brandColor : row.draft.theme.brandColor,
         services: row.draft.services.offered.filter((s) => !s.hidden).length,
+        /** The first thing a customer reads on it, for its picture in the list. */
+        first: row.draft.steps[0]?.copy ?? null,
       });
     }
     const attention = await ctx.db
@@ -149,6 +151,7 @@ export const overview = companyQuery({
     return {
       handle: settings.handle ?? null,
       linkBase: `${siteOrigin()}/b/`,
+      companyName: settings.profile.displayName,
       experiences,
       needsAttention: attention.length,
       plan: verifiedPlan(ctx.company),

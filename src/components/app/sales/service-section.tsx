@@ -76,7 +76,7 @@ function Scope({ spec }: { spec: Spec }) {
   );
 }
 
-export function ServiceSection({ n, data, working, setBody, summary, done }: { n: number; data: DraftData; working: Working; setBody: (change: (body: DraftBody) => DraftBody) => void; summary: Summary | undefined; done: boolean }) {
+export function ServiceSection({ n, before, data, working, setBody, summary, done }: { n: number; /** Asked first in the section: one visit, or a repeating job. */ before?: React.ReactNode; data: DraftData; working: Working; setBody: (change: (body: DraftBody) => DraftBody) => void; summary: Summary | undefined; done: boolean }) {
   const catalog = servicesFor(data.catalog, working.segment);
   const body = working.body;
   const spec = data.catalog.find((s) => s.key === body.service?.key)?.spec ?? null;
@@ -89,6 +89,7 @@ export function ServiceSection({ n, data, working, setBody, summary, done }: { n
   const own = (input: ServiceChoice["input"], of: Spec) => (fromProperty ? withoutSampleSize(input, of) : input);
   return (
     <FormSection n={n} id="service" title="Service & scope" lead={recurring ? "The visit that repeats, and what the first visit includes." : "What the customer is booking. Prices come from Services."} done={done}>
+      {before}
       <ServicePicker name="service" catalog={catalog} choice={body.service} fromProperty={fromProperty} onChoose={(service) => setBody((b) => ({ ...b, service }))} />
       {spec && body.service ? (
         <>

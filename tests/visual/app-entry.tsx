@@ -78,10 +78,20 @@ import { Field } from "@/components/app/form";
 
 import { PlaybookScreen as DispatchPlaybookScreen } from "@/components/app/screens/dispatch/playbook";
 import { QualityPlaybookScreen } from "@/components/app/screens/quality/playbook";
+import { SalesOverviewScreen } from "@/components/app/screens/sales-agent/overview";
+import { SalesHome } from "@/components/app/screens/sales-agent/home";
 import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbook";
+import { RetentionPlaybookScreen } from "@/components/app/screens/retention/playbook";
+import { CareSetupScreen } from "@/components/app/screens/care/setup";
+import { HiringSetupScreen } from "@/components/app/screens/recruiter/hiring-setup";
+import { MarketingSetupScreen } from "@/components/app/marketing/setup";
 
 import { api } from "../../convex/_generated/api";
 import playbookAnswers from "../fixtures/playbookScreens.json";
+import { bookingData, draftId as bookingDraftId } from "../fixtures/salesBooking";
+import { InternalBookingScreen } from "@/components/app/sales/internal-booking-screen";
+import { BookingFormsHome } from "@/components/app/booking/home";
+import { bookingDrafts, salesAnswers } from "./sales-fixture";
 import qualityAnswers from "../fixtures/qualityScreens.json";
 import careAnswers from "../fixtures/careScreens.json";
 import { QualityReviewsScreen } from "@/components/app/screens/quality/reviews";
@@ -139,7 +149,7 @@ const careQueries = {
   "clientCare:setup": careAnswers.setup,
   "clientCare:detail": careAnswers.details.reschedule,
 };
-(window as HarnessWindow).__answers = { ...playbookAnswers, ...qualityQueries, ...careQueries, "quality:playbook": qualityAnswers.playbook, "qualityComms:associations": qualityAnswers.associations, ...answers };
+(window as HarnessWindow).__answers = { ...playbookAnswers, ...qualityQueries, ...careQueries, ...salesAnswers(Date.UTC(2026, 11, 14, 15, 0)), "sales:bookingDrafts": bookingDrafts(Date.UTC(2026, 11, 14, 15, 0)), "quality:playbook": qualityAnswers.playbook, "qualityComms:associations": qualityAnswers.associations, ...answers };
 (window as HarnessWindow).__calls = [];
 
 const params = new URLSearchParams(window.location.search);
@@ -178,6 +188,17 @@ if (PROSPECTOR_STAGES[screen]) Object.assign((window as HarnessWindow).__answers
 // Commercial cleaning, from the walkthrough to the contract, as the test backend answered it
 // (tests/fixtures/commercialScreens.json, written by convex/commercial.test.ts with COMMERCIAL_SCREENS_OUT).
 const COMMERCIAL_STAGES: Record<string, "walkthrough" | "proposal" | "client" | "contract"> = { "commercial-walkthrough": "walkthrough", "commercial-proposal": "proposal", "commercial-launch": "proposal", "commercial-client": "client", "commercial-contract": "contract" };
+// One customer opened from the board: record addresses only take ids shaped like real ones.
+if (screen === "sales-customer" || screen === "sales-deal") {
+  const list = (window as HarnessWindow).__answers!["pipeline:list"] as { opportunities: { _id: string; agent: boolean }[] };
+  const [first, ...rest] = list.opportunities;
+  (window as HarnessWindow).__answers!["pipeline:list"] = { ...list, opportunities: [{ ...first, _id: "opp00000001", agent: screen === "sales-customer" }, ...rest] };
+}
+if (screen === "booking-steps") {
+  const sample = bookingData();
+  sample["sales:draft"].draft.body.schedule = { ...sample["sales:draft"].draft.body.schedule, date: "2026-12-16" } as never;
+  Object.assign((window as HarnessWindow).__answers!, sample, { "sales:price": { ...sample["sales:price"], startsAt: Date.UTC(2026, 11, 16, 15) } });
+}
 if (COMMERCIAL_STAGES[screen]) Object.assign((window as HarnessWindow).__answers!, commercialAnswers[COMMERCIAL_STAGES[screen]] as Record<string, unknown>);
 if (screen === "commercial-launch") Object.assign((window as HarnessWindow).__answers!, { "commercialBids:list": { allowed: false, why: "Commercial bid estimates isn't part of the Launch plan.", appliedId: null, visitsPerWeek: 3, walkthrough: null, bids: [] }, "sales:draft": { ...commercialAnswers.proposal["sales:draft"], commercial: { scope: false, bids: true } } });
 /** The recorded board with more buildings on it, made up here: a full week, a place asked for, two still open, a second shift in a day. */
@@ -293,6 +314,12 @@ function UpgradeDialogScreen() {
     if (retention) open(retention as never);
   }, [open]);
   return <OverviewScreen />;
+}
+
+/** Sales's home as its address opens it, without the chat. */
+function SalesHomeAlone() {
+  const answers = salesAnswers(Date.UTC(2026, 11, 14, 15, 0));
+  return <SalesHome overview={answers["salesInquiries:overview"] as never} readiness={answers["salesInquiries:readiness"] as never} now={Date.UTC(2026, 11, 14, 15, 0)} onOpen={() => undefined} />;
 }
 
 /** A locked agent's earlier records, opened from its locked page the way a person would. */
@@ -495,6 +522,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "care-requests": () => <CareRequestsScreen />,
   "care-follow-ups": () => <CareFollowUpsScreen />,
   inbox: () => <ConversationsScreen />,
+  "booking-forms": () => <BookingFormsHome />,
   "booking-builder": () => <ExperienceBuilder experienceId={"experience_1" as never} />,
   clients: () => <ClientsScreen />,
   "client-profile": () => <ClientProfileScreen customerId="customer_hannah" tab="overview" propertyId={null} />,
@@ -516,9 +544,19 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   },
   "live-run": () => <div className="mx-auto w-full max-w-md rounded-2xl border border-border bg-card p-5"><LiveRun steps={LIVE_RUN as never} /></div>,
   run: () => <RunDetail runId={"run_1" as never} />,
+  "sales-customer": () => <PipelineScreen />,
+  "sales-deal": () => <PipelineScreen />,
+  "booking-steps": () => <SalesWorkspace draftId={bookingDraftId} />,
+  "sales-booking": () => <InternalBookingScreen />,
+  "sales-home": () => <SalesHomeAlone />,
+  "sales-operations": () => <SalesOverviewScreen />,
   "playbook-sales": () => <SalesPlaybookScreen />,
   "playbook-dispatch": () => <DispatchPlaybookScreen />,
   "playbook-quality": () => <QualityPlaybookScreen />,
+  "playbook-retention": () => <RetentionPlaybookScreen />,
+  "playbook-care": () => <CareSetupScreen />,
+  "playbook-recruiter": () => <HiringSetupScreen />,
+  "playbook-marketing": () => <MarketingSetupScreen />,
 };
 
 // Performance is drawn from a New York company's records (tests/fixtures/performanceScreens.json); everything else is in Chicago.

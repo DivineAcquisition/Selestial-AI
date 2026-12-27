@@ -1,3 +1,4 @@
+import { salesAnswers } from "../visual/sales-fixture";
 import { useSyncExternalStore } from "react";
 import { ChatProvider } from "@/components/app/chat/chat-context";
 import { AgentChatLauncher, AgentChatProvider } from "@/components/app/agent-chat/panel";
@@ -34,6 +35,7 @@ export function prepareWorkspace() {
     }
   });
   const now = Date.now();
+  const sales = salesAnswers(now);
   const finding = (person: string, i: number) => ({
     name: person,
     reported: [],
@@ -132,11 +134,12 @@ export function prepareWorkspace() {
       problems: [],
     },
     "salesInquiries:overview": {
+      ...sales["salesInquiries:overview"],
       openQuotes: [],
-      counts: { followUpsDue: 1, quotesWithCustomer: 2 },
-      attention: [{ customer: "Dana Reed", opportunityId: "record123", nextAction: { what: "Review estimate", dueAt: now } }],
-      recentBookings: [],
+      attention: [{ ...sales["salesInquiries:overview"].attention[0], customer: "Dana Reed", opportunityId: "record123", nextAction: { what: "Review estimate", by: "owner", dueAt: now } }],
     },
+    "salesInquiries:readiness": sales["salesInquiries:readiness"],
+    "salesActions:waiting": { ...sales["salesActions:waiting"], pending: [] },
     "dispatchViews:board": {
       jobs: [
         {

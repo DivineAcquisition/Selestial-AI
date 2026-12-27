@@ -18,13 +18,14 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { ChangeReview, HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, SectionIntro, StepFact, StopConditions, WorkflowSteps, type PlaybookSection, type WorkflowStep } from "@/components/app/agentic";
+import { ChangeReview, HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, StepFact, StopConditions, type PlaybookFlow, type PlaybookSection, type WorkflowStep } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { PermissionRow, levelLabel, type Action } from "@/components/app/screens/agent-permissions";
 import { SaveBar, useSavedDraft, useUnsavedWarning } from "@/components/app/settings/save-bar";
-import { PageHeader, Panel } from "@/components/app/shell";
-import { Plus, Trash2 } from "@/components/icons";
+import { onVioletQuiet } from "@/components/app/one-answer";
+import { Panel } from "@/components/app/shell";
+import { Clock, Hand, HistoryIcon, Link2, MessagesSquare, Plus, Trash2, Users, Wallet, Workflow as WorkflowIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { ListInput, MoneyField, NumberField } from "@/components/ui/fields";
 import { Checkbox, CheckboxRow, Select, SelectionCards } from "@/components/ui/selection";
@@ -124,32 +125,30 @@ export function SalesPlaybookScreen() {
   const followUpAction = mine.find((action) => action.key === FOLLOW_UP) ?? null;
   const gaps = (readiness ?? []).filter((row) => !row.ok).length;
 
+  const how = (
+    <HowItWorks
+      does={["Answers new inquiries by text or email and asks only what it needs to price", "Sends quotes from your published services and follows up on your timing", "Holds a time and requests the booking once your requirements are met"]}
+      comesToYou={["Anything it has no approved answer for", "Prices outside your discount band or above your review amount", "Damage, complaints, refunds and anything legal", "An opportunity after its last reminder goes unanswered"]}
+      status={
+        gaps > 0 ? (
+          <p className="text-sm text-warning-foreground">
+            {gaps} connection{gaps === 1 ? " needs" : "s need"} attention.{" "}
+            <a href="#connections" className="font-medium underline underline-offset-4">
+              See what&apos;s missing
+            </a>
+          </p>
+        ) : null
+      }
+    />
+  );
   return (
-    <>
-      <PageHeader title="Playbook" lead="How Sales handles inquiries, quotes and bookings for you." />
-      <div className="grid gap-5" aria-busy={playbook === undefined || permissions === undefined}>
-        <HowItWorks
-          does={["Answers new inquiries by text or email and asks only what it needs to price", "Sends quotes from your published services and follows up on your timing", "Holds a time and requests the booking once your requirements are met"]}
-          comesToYou={["Anything it has no approved answer for", "Prices outside your discount band or above your review amount", "Damage, complaints, refunds and anything legal", "An opportunity after its last reminder goes unanswered"]}
-          status={
-            gaps > 0 ? (
-              <p className="text-sm text-warning-foreground">
-                {gaps} connection{gaps === 1 ? " needs" : "s need"} attention.{" "}
-                <a href="#connections" className="font-medium underline underline-offset-4">
-                  See what&apos;s missing
-                </a>
-              </p>
-            ) : null
-          }
-        />
-        {playbook && playbook.settings.proposedAnswers.length > 0 ? <ProposedAnswers proposals={playbook.settings.proposedAnswers} canEdit={playbook.canEdit} /> : null}
-        {playbook === undefined ? <Skeleton className="h-96 rounded-2xl" /> : <Editor playbook={playbook} permissions={mine} permissionsLoaded={permissions !== undefined} followUp={followUpAction} readiness={readiness ?? null} canEditPermissions={role === "owner"} />}
-      </div>
-    </>
+    <div className="grid gap-5" aria-busy={playbook === undefined || permissions === undefined}>
+      {playbook === undefined ? <Skeleton className="h-96 rounded-2xl" /> : <Editor playbook={playbook} permissions={mine} permissionsLoaded={permissions !== undefined} followUp={followUpAction} readiness={readiness ?? null} canEditPermissions={role === "owner"} how={how} />}
+    </div>
   );
 }
 
-function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness, canEditPermissions }: { playbook: Playbook; permissions: Action[]; permissionsLoaded: boolean; followUp: Action | null; readiness: FunctionReturnType<typeof api.salesInquiries.readiness> | null; canEditPermissions: boolean }) {
+function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness, canEditPermissions, how }: { playbook: Playbook; permissions: Action[]; permissionsLoaded: boolean; followUp: Action | null; readiness: FunctionReturnType<typeof api.salesInquiries.readiness> | null; canEditPermissions: boolean; how: React.ReactNode }) {
   const { companyId, name: companyName } = useCompany();
   const save = useMutation(api.salesInquiries.savePlaybook);
   const { busy, error, run, setError } = useRun();
@@ -206,16 +205,8 @@ function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness,
       setNotice("Saved. Sales uses it from its next step.");
     });
 
-  const sequences = (
-    <div className="grid gap-4">
-      <SectionIntro title="Follow-ups">Each sequence starts when Sales is waiting on the customer and ends the moment they answer. Open a step to change its timing or read the message.</SectionIntro>
-      <div className="grid gap-4 xl:grid-cols-3">
-        {SEQUENCES.map((sequence) => (
-          <Sequence key={sequence.key} sequence={sequence} hours={settings.followUp[sequence.key]} disabled={!can} voice={voice} followUp={followUp} rule={sequence.key === "quoteHours" ? playbook.quoteRule : null} onChange={(next) => patch("followUp", { ...settings.followUp, [sequence.key]: next })} />
-        ))}
-      </div>
-      <p className="text-xs text-muted-foreground">Reminders wait for your quiet hours to end, and go on the channel the customer used.</p>
-    </div>
+  const flows = SEQUENCES.map((sequence) =>
+    sequenceFlow({ sequence, hours: settings.followUp[sequence.key], disabled: !can, voice, followUp, rule: sequence.key === "quoteHours" ? playbook.quoteRule : null, onChange: (next) => patch("followUp", { ...settings.followUp, [sequence.key]: next }) }),
   );
 
   const voiceSection = (
@@ -397,22 +388,45 @@ function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness,
     </Panel>
   );
 
+  const waiting = settings.proposedAnswers.length;
+  const deposit = settings.booking.deposit;
+  const missing = (readiness ?? []).filter((row) => !row.ok);
   const sections: PlaybookSection[] = [
-    { id: "follow-ups", label: "Follow-ups", content: sequences, badge: changes.some((l) => SEQUENCES.some((s) => s.key === l.key)) ? "Changed" : undefined },
-    { id: "voice", label: "Voice & answers", content: voiceSection, badge: settings.answers.length ? String(settings.answers.length) : undefined },
-    { id: "pricing", label: "Pricing & booking", content: pricing },
-    { id: "timing", label: "Timing & limits", group: "detailed", content: timing },
-    { id: "handles", label: "Who Sales handles", group: "detailed", content: handles },
-    { id: "permissions", label: "Permissions", group: "detailed", content: permissionSection },
-    { id: "connections", label: "Connections", group: "detailed", badge: readiness && readiness.some((r) => !r.ok) ? `${readiness.filter((r) => !r.ok).length} to fix` : undefined, content: <Panel title="What Sales is connected to">{readiness ? <ReadinessPanel rows={readiness} /> : <Skeleton className="h-24 rounded-xl" />}</Panel> },
-    { id: "workflows", label: "Workflows", group: "detailed", content: <QuoteWorkflow /> },
-    { id: "history", label: "Change history", group: "detailed", content: <Panel title="Change history"><PlaybookHistory agent="sales" /></Panel> },
+    { id: "follow-ups", label: "Follow-ups", flows, badge: changes.some((l) => SEQUENCES.some((s) => s.key === l.key)) ? "Changed" : undefined },
+    {
+      id: "voice",
+      aliases: ["proposed"],
+      label: "Voice & answers",
+      icon: MessagesSquare,
+      detail: `${TONES.find((tone) => tone.id === settings.voice.tone)?.label ?? "Warm"}${settings.voice.signature?.trim() ? `, signed ${settings.voice.signature.trim()}` : ""}. ${settings.answers.length === 0 ? "No answers approved yet" : `${settings.answers.length} approved answer${settings.answers.length === 1 ? "" : "s"}`}`,
+      content: (
+        <div className="grid gap-4">
+          {waiting > 0 ? <ProposedAnswers proposals={settings.proposedAnswers} canEdit={can} /> : null}
+          {voiceSection}
+        </div>
+      ),
+      badge: waiting > 0 ? `${waiting} to review` : settings.answers.length ? String(settings.answers.length) : undefined,
+      attention: waiting > 0,
+    },
+    {
+      id: "pricing",
+      label: "Pricing & booking",
+      icon: Wallet,
+      detail: `${deposit.kind === "none" ? "No deposit" : deposit.kind === "percent" ? `${deposit.percent}% deposit` : `$${form.depositAmount || "0"} deposit`}, ${settings.booking.agreementRequired ? "a signed agreement first" : "no agreement needed"}`,
+      content: pricing,
+    },
+    { id: "timing", label: "Timing & limits", icon: Clock, group: "detailed", detail: `Quotes stay open ${settings.quotes.validDays} days`, content: timing },
+    { id: "handles", label: "Who Sales handles", icon: Users, group: "detailed", detail: settings.eligibility.kinds.map((kind) => KINDS.find((row) => row.id === kind)?.label ?? kind).join(", ") || "None chosen", content: handles },
+    { id: "permissions", label: "Permissions", icon: Hand, group: "detailed", detail: "What Sales may do without asking", content: permissionSection },
+    { id: "connections", label: "Connections", icon: Link2, group: "detailed", detail: !readiness ? "Checking" : missing.length ? missing.map((row) => row.label).join(", ") : "Everything is connected", badge: missing.length ? `${missing.length} to fix` : undefined, attention: true, content: <Panel title="What Sales is connected to">{readiness ? <ReadinessPanel rows={readiness} /> : <Skeleton className="h-24 rounded-xl" />}</Panel> },
+    { id: "workflows", label: "Workflows", icon: WorkflowIcon, group: "detailed", detail: "Your own rules for following up a quote", content: <QuoteWorkflow /> },
+    { id: "history", label: "Change history", icon: HistoryIcon, group: "detailed", detail: "Who changed what, and when", content: <Panel title="Change history"><PlaybookHistory agent="sales" /></Panel> },
   ];
 
   return (
     <div className="grid gap-5">
       {leave}
-      <PlaybookSections sections={sections} label="Sales Playbook" />
+      <PlaybookSections sections={sections} label="Sales Playbook" how={how} />
       {can && draft.dirty ? (
         <ChangeReview
           changes={changes}
@@ -431,31 +445,36 @@ function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness,
   );
 }
 
-/** One reminder sequence as a readable workflow: what starts it, each reminder, and where it ends. */
-function Sequence({ sequence, hours, disabled, voice, followUp, rule, onChange }: { sequence: (typeof SEQUENCES)[number]; hours: number[]; disabled: boolean; voice: Voice; followUp: Action | null; rule: Playbook["quoteRule"]; onChange: (next: number[]) => void }) {
+/** One reminder sequence as a line of steps: what starts it, each reminder, and where it ends. */
+function sequenceFlow({ sequence, hours, disabled, voice, followUp, rule, onChange }: { sequence: (typeof SEQUENCES)[number]; hours: number[]; disabled: boolean; voice: Voice; followUp: Action | null; rule: Playbook["quoteRule"]; onChange: (next: number[]) => void }): PlaybookFlow {
   const timeline = sequenceTimeline(hours);
   const problem = sequenceProblem(hours);
   const preview = sequence.preview(voice);
   const who = followUp ? (followUp.level === "off" ? "Off: Sales doesn’t send reminders. You’ll see them as tasks." : `${levelLabel(followUp.level)}.`) : "Set under Permissions.";
   const steps: WorkflowStep[] = [
-    { id: "start", kind: "trigger", title: sequence.start, summary: sequence.trigger, fixed: "Sales starts this sequence itself the moment it sends that message." },
+    { id: "start", kind: "trigger", title: sequence.start, when: "First", summary: sequence.trigger, fixed: "Sales starts this sequence itself the moment it sends that message." },
     ...timeline.map((row, index): WorkflowStep => ({
       id: `r${index}`,
       kind: "message",
       title: `Reminder ${row.attempt}`,
+      when: `${hoursWords(row.waitHours)} later`,
       summary: `${hoursWords(row.waitHours)} after the ${index === 0 ? sequence.startNoun : "previous reminder"} · about ${hoursWords(row.earliestHours)} in`,
       flag: problem?.index === index ? { label: "Fix the wait", tone: "attention" } : undefined,
       details: (
         <>
-          <WaitEditor hours={row.waitHours} disabled={disabled} label={`${sequence.title}, reminder ${row.attempt}: wait`} problem={problem?.index === index ? problem.message : null} onChange={(next) => onChange(hours.map((value, at) => (at === index ? next : value)))} />
-          <MessagePreview channel="sms" linkLabel="quote link" body={preview} note="With a sample customer. Each real reminder is written when it’s due, from the customer’s own quote and details." />
-          <StopConditions conditions={sequence.stops} />
-          <StepFact label="Who’s involved">
-            {who}{" "}
-            <a href="#permissions" className="text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
-              Change
-            </a>
-          </StepFact>
+          <div className="grid items-start gap-5 @3xl/line:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] @3xl/line:gap-8">
+            <MessagePreview channel="sms" linkLabel="quote link" body={preview} note="With a sample customer. Each real reminder is written when it’s due, from the customer’s own quote and details." />
+            <div className="grid gap-4">
+              <WaitEditor hours={row.waitHours} disabled={disabled} label={`${sequence.title}, reminder ${row.attempt}: wait`} problem={problem?.index === index ? problem.message : null} onChange={(next) => onChange(hours.map((value, at) => (at === index ? next : value)))} />
+              <StopConditions conditions={sequence.stops} />
+              <StepFact label="Who’s involved">
+                {who}{" "}
+                <a href="#permissions" className="text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
+                  Change
+                </a>
+              </StepFact>
+            </div>
+          </div>
           {!disabled ? (
             <div>
               <Button type="button" size="xs" variant="ghost" onClick={() => onChange(hours.filter((_, at) => at !== index))}>
@@ -470,32 +489,29 @@ function Sequence({ sequence, hours, disabled, voice, followUp, rule, onChange }
       id: "end",
       kind: hours.length ? "person" : "end",
       title: hours.length ? "Comes to you" : "Waits for the customer",
+      when: "Then",
       summary: hours.length ? "If the last reminder goes unanswered, you decide what happens next." : "No reminders. The opportunity waits with the customer.",
       fixed: "Sales never restarts a sequence by itself.",
     },
   ];
-  return (
-    <section aria-label={sequence.title} className="grid content-start gap-2 rounded-2xl border border-border bg-card p-3.5">
-      <h3 className="px-1 text-sm font-semibold text-strong">{sequence.title}</h3>
-      {rule ? (
-        <p className="rounded-xl border border-info/40 bg-info/10 px-3 py-2 text-xs leading-relaxed text-strong">
-          {rule.allKinds ? "Every quote follows" : `Quotes for ${rule.kinds} follow`} your published workflow (revision {rule.revision}): {rule.steps.toLowerCase()}.{" "}
-          {rule.allKinds ? "This timing is used again only if Workflows are switched off." : "This timing is for quotes on other kinds of work."}{" "}
-          <a href="#workflows" className="font-medium text-brand-300 underline-offset-4 hover:underline">
-            Open Workflows
-          </a>
-        </p>
-      ) : null}
-      <WorkflowSteps steps={steps} label={`${sequence.title} sequence`} />
-      {!disabled && hours.length < SEQUENCE_LIMITS.reminders ? (
-        <div className="pl-12">
-          <Button type="button" size="xs" variant="outline" onClick={() => onChange([...hours, nextReminderHours(hours)])}>
-            <Plus aria-hidden /> Add a reminder
-          </Button>
-        </div>
-      ) : null}
-    </section>
-  );
+  return {
+    id: sequence.key,
+    label: sequence.start === "Sales asks for details" ? "Missing details" : sequence.start,
+    title: sequence.title,
+    steps,
+    note: rule ? (
+      <>
+        {rule.allKinds ? "Every quote follows" : `Quotes for ${rule.kinds} follow`} your published workflow (revision {rule.revision}): {rule.steps.toLowerCase()}.{" "}
+        {rule.allKinds ? "This timing is used again only if Workflows are switched off." : "This timing is for quotes on other kinds of work."} <a href="#workflows">Open Workflows</a>
+      </>
+    ) : undefined,
+    action:
+      !disabled && hours.length < SEQUENCE_LIMITS.reminders ? (
+        <button type="button" className={onVioletQuiet} onClick={() => onChange([...hours, nextReminderHours(hours)])}>
+          <Plus aria-hidden className="size-4" /> Add a reminder
+        </button>
+      ) : undefined,
+  };
 }
 
 /** A wait as a number and a unit; stored in whole hours. */
@@ -510,7 +526,7 @@ function WaitEditor({ hours, disabled, label, problem, onChange }: { hours: numb
           const value = Number(text.replace(/[^\d]/g, ""));
           if (value > 0) onChange(joinHours(value, unit));
         }} />
-        <Select value={unit} disabled={disabled} density="compact" aria-label="Unit" options={[{ value: "hours", label: "hours" }, { value: "days", label: "days" }]} onValueChange={(next) => {
+        <Select value={unit} disabled={disabled} density="compact" aria-label="Unit" className="w-28" options={[{ value: "hours", label: "hours" }, { value: "days", label: "days" }]} onValueChange={(next) => {
           const nextUnit = (next === "days" ? "days" : "hours") as WaitUnit;
           setUnit(nextUnit);
           onChange(joinHours(Math.max(1, Math.round(amount)), nextUnit));
