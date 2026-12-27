@@ -150,7 +150,7 @@ export const forClient = companyQuery({
         statusWords: PLAN_WORDS[plan.status],
         cadence: current ? cadenceLabel(current.cadence as Cadence) : null,
         visitCents: current?.visitPriceCents ?? null,
-        billing: plan.billing === "monthly_consolidated" ? "One invoice a month" : "Invoiced per visit",
+        billing: plan.billing === "fixed_monthly" ? "Part of a fixed monthly fee" : plan.billing === "monthly_consolidated" ? "One invoice a month" : "Invoiced per visit",
         startDate: plan.startDate,
         endDate: plan.endDate ?? null,
         bookedThrough: plan.generatedThrough ?? null,

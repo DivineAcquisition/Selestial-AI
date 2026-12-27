@@ -16,7 +16,7 @@ import { variablesOf, type Clause } from "./clauses";
 import type { Ctx, ReadCtx } from "./store";
 import { VARIABLE_BY_KEY } from "./variables";
 
-type ClauseInput = { key: string; version: number; title: string; body: string; flags?: string[]; when?: string; unless?: string };
+type ClauseInput = { key: string; version: number; title: string; body: string; flags?: string[]; when?: string; unless?: string; replacedBy?: string };
 type ExtraInput = { key: string; label: string; type: "text" | "longtext" | "money" | "date" | "int" | "bool" | "choice" | "list"; group: string; ask: string; choices?: string[] };
 
 export async function loadTemplate(ctx: Ctx | ReadCtx, templateId: string): Promise<Doc<"agreementTemplates">> {
@@ -55,7 +55,7 @@ export function checkClauses(clauses: ClauseInput[], extra: ExtraInput[]): void 
     if (!clause.title.trim() || !clause.body.trim()) throw userError("A clause needs a title and text.");
     if (clause.body.length > 6000) throw userError(`The clause "${clause.title}" is too long.`);
     for (const name of variablesOf(clause.body)) if (!defined.has(name)) throw userError(`The clause "${clause.title}" uses {{${name}}}, which is not a known field. Define it as a custom variable (x_...) first.`);
-    for (const gate of [clause.when, clause.unless]) if (gate && !defined.has(gate)) throw userError(`The clause "${clause.title}" depends on an unknown field ${gate}.`);
+    for (const gate of [clause.when, clause.unless, clause.replacedBy]) if (gate && !defined.has(gate)) throw userError(`The clause "${clause.title}" depends on an unknown field ${gate}.`);
   }
 }
 
@@ -76,7 +76,7 @@ export async function createTemplate(ctx: Ctx, input: { title: string; docType: 
 }
 
 export function toInput(clause: Clause): ClauseInput {
-  return { key: clause.key, version: clause.version, title: clause.title, body: clause.body, flags: clause.flags ? [...clause.flags] : undefined, when: clause.when, unless: clause.unless };
+  return { key: clause.key, version: clause.version, title: clause.title, body: clause.body, flags: clause.flags ? [...clause.flags] : undefined, when: clause.when, unless: clause.unless, replacedBy: clause.replacedBy };
 }
 
 /** A new version from the version the editor was looking at. Approval and any review evidence belong to the old text. */

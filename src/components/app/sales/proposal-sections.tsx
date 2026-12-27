@@ -19,6 +19,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { DraftBody, ProposalDraft, ProposalSiteDraft } from "../../../../convex/lib/sales/draft";
 import { visitsPerWeek } from "../../../../convex/lib/sales/cadence";
+import { FixedFeeTerms } from "./fixed-fee-terms";
 import { BidPanel } from "./bid-panel";
 import { ActionCard } from "./booking-actions";
 import { CadencePicker } from "./cadence-picker";
@@ -350,7 +351,7 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium text-strong">Invoicing</span>
-              <Select value={proposal.terms.invoiceFrequency ?? ""} onValueChange={(next) => setProposal((p) => ({ ...p, terms: { ...p.terms, invoiceFrequency: (next || undefined) as ProposalDraft["terms"]["invoiceFrequency"] } }))} options={[{ value: "per_visit", label: "After each visit" }, { value: "weekly", label: "Weekly" }, { value: "monthly", label: "Monthly" }]} emptyLabel="Choose" placeholder="Choose" />
+              <Select value={proposal.terms.invoiceFrequency ?? ""} onValueChange={(next) => setProposal((p) => ({ ...p, terms: { ...p.terms, invoiceFrequency: (next || undefined) as ProposalDraft["terms"]["invoiceFrequency"] } }))} options={[{ value: "per_visit", label: "After each visit" }, { value: "weekly", label: "Weekly" }, { value: "monthly", label: "Monthly, for the visits done" }, ...((!str && data.commercial?.fixedFee) || proposal.terms.invoiceFrequency === "fixed_monthly" ? [{ value: "fixed_monthly", label: "One fixed monthly fee" }] : [])]} emptyLabel="Choose" placeholder="Choose" />
             </label>
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium text-strong">Payment due (days)</span>
@@ -361,6 +362,7 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
               <input type="number" min={0} max={60} className={fieldClass()} placeholder="0 = month to month" value={proposal.terms.contractTermMonths ?? ""} onChange={(e) => setProposal((p) => ({ ...p, terms: { ...p.terms, contractTermMonths: e.target.value === "" ? undefined : Number(e.target.value) } }))} />
             </label>
           </div>
+          {proposal.terms.invoiceFrequency === "fixed_monthly" ? <FixedFeeTerms sites={proposal.sites.length} value={proposal.terms.fixedMonthly ?? {}} onChange={(fixedMonthly) => setProposal((p) => ({ ...p, terms: { ...p.terms, fixedMonthly } }))} /> : null}
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium text-strong">How service starts</span>
             <textarea className={fieldClass("min-h-16 py-2")} placeholder="For example: a walkthrough with your facilities lead, then the first visit the following Monday." value={proposal.terms.startPlan ?? ""} onChange={(e) => setProposal((p) => ({ ...p, terms: { ...p.terms, startPlan: e.target.value } }))} />

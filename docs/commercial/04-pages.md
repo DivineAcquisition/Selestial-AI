@@ -24,7 +24,7 @@ place to fill, or else the next one, and up to three people who could take it. U
 
 | Door | Address | What is behind it |
 | --- | --- | --- |
-| Shifts | `?part=shifts` | The next 14 days with callouts and cover, closed days, recent visits |
+| Shifts | `?part=shifts` | The next 14 days with callouts and cover, inspections, closed days, recent visits |
 | Crew | `?part=crew` | Regulars and backups, for the building or one schedule |
 | What gets done | `?part=work` | The contract's calendar, owed work and changes; without a contract, the site's own task list |
 | Getting in | `?part=access` | Access instructions, parking, entry rules, storage, equipment, safety, who is warned |

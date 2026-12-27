@@ -20,7 +20,9 @@ import { owned } from "./lib/access";
 import { requestApproval } from "./lib/approvalQueue";
 import { coverageFor } from "./lib/agreements/coverage";
 import { createAgreement } from "./lib/agreements/store";
-import { ensureContract } from "./lib/commercial/contracts";
+import { commercialVerdict } from "./lib/commercial/access";
+import { contractOfSetup, ensureContract } from "./lib/commercial/contracts";
+import { feeWords } from "./lib/commercial/fees";
 import { recurrenceWords } from "./lib/commercial/scope";
 import { assertSiteRoom } from "./lib/commercial/sites";
 import { companyMutation, companyQuery, salesLinkMutation, salesLinkQuery, type MemberAccess } from "./lib/builders";
@@ -500,10 +502,16 @@ export const prepareAgreement = companyMutation({
       return accepted?.ok ? { name: accepted.serviceName, priceCents: accepted.priceCents } : { name: s.service?.name ?? null, priceCents: s.priceCents };
     };
     const docType = proposalDocType(proposal.template);
+    const fee = content.terms.fixedFee;
     // Each site states everything the client accepted for it: the rate, any one-time initial charge, and the monthly
     // figure as the estimate it is (platform review P3-012: the initial charge was left out, and the estimate was
     // written as a fixed monthly bill though every visit is invoiced as done).
     const sites = content.sites.map((s) => {
+      if (fee) {
+        const share = fee.split?.find((row) => row.siteKey === s.key);
+        const words = `${s.label}${s.address ? ` (${s.address})` : ""}: ${rate(s).name ?? ""}, ${s.cadence ?? ""}, included in the fixed monthly fee${share && fee.split!.length > 1 ? ` (${formatCents(share.cents)} of it)` : ""}`;
+        return s.initialCharge ? `${words}; ${s.initialCharge.label}: ${formatCents(s.initialCharge.cents)}, charged once` : words;
+      }
       const parts = [`${s.label}${s.address ? ` (${s.address})` : ""}: ${rate(s).name ?? ""}, ${s.cadence ?? ""}, ${rate(s).priceCents !== null ? formatCents(rate(s).priceCents!) : "rate to confirm"} per ${s.perTurnover ? "turnover" : "visit"}`];
       if (s.initialCharge) parts.push(`${s.initialCharge.label}: ${formatCents(s.initialCharge.cents)}, charged once`);
       if (!response?.optionId && s.monthlyEstimateCents) parts.push(`about ${formatCents(s.monthlyEstimateCents)} a month on average (an estimate; ${content.terms.invoiceFrequency.toLowerCase()})`);
@@ -522,7 +530,8 @@ export const prepareAgreement = companyMutation({
     terms.termMonths = months ? Number(months[1]) : 0;
     const single = content.sites.length === 1 ? content.sites[0]! : null;
     const singleRate = single ? rate(single).priceCents : null;
-    if (singleRate) terms.pricePerVisitCents = singleRate;
+    if (fee) terms.fixedMonthlyFee = feeWords(fee).replace(/\.$/, "");
+    else if (singleRate) terms.pricePerVisitCents = singleRate;
     if (response?.signer) terms.counterpartySigner = `${response.signer.name}${response.signer.title ? `, ${response.signer.title}` : ""}`;
     const links: { table: "customers" | "properties"; id: string }[] = [{ table: "customers", id: proposal.customerId }, ...content.sites.filter((s) => s.propertyId).slice(0, 5).map((s) => ({ table: "properties" as const, id: s.propertyId! }))];
     const agreementId = await createAgreement(ctx as never, { docType, links, terms, origin: "manual", note: `From proposal version ${row.version}, accepted` } as never);
@@ -587,13 +596,17 @@ export const activateSite = companyMutation({
     const accepted = acceptedSite(content, optionId, info);
     if (!accepted.ok) throw userError(accepted.problem);
     if (!cadence || !accepted.versionId || !accepted.serviceKey || accepted.priceCents === null) throw userError("This site has no cadence or rate in the accepted proposal.");
+    if (content.terms.fixedFee && !(await contractOfSetup(ctx, row._id))) {
+      const verdict = await commercialVerdict(ctx, ctx.company, "commercial_billing");
+      if (!verdict.ok) throw userError(`${verdict.words} The accepted proposal bills one fixed monthly fee, so service can't start until it can be billed that way.`, "plan");
+    }
     if (content.template !== "str") await assertSiteRoom(ctx, ctx.company, site.propertyId);
     const contract = await ensureContract(ctx, ctx.company, row, content, todayIn(ctx.company.timezone));
     const planId = await createPlan(ctx, ctx.company, {
       customerId: row.customerId,
       propertyId: site.propertyId,
       setupId: row._id,
-      ...(contract && info.internal.scopeTasks?.length ? { contract: { id: contract._id, siteKey: site.key } } : {}),
+      ...(contract && (info.internal.scopeTasks?.length || content.terms.fixedFee) ? { contract: { id: contract._id, siteKey: site.key } } : {}),
       startDate: args.startDate,
       arrivalMinute: args.arrivalMinute,
       arrivalWindowMinutes: 60,
@@ -604,7 +617,8 @@ export const activateSite = companyMutation({
       versionId: accepted.versionId as Id<"serviceVersions">,
       quoteInput: (accepted.input ?? {}) as never,
       visitPriceCents: accepted.priceCents,
-      billing: content.terms.invoiceFrequency.includes("monthly") ? "monthly_consolidated" : "per_visit",
+      // A fixed fee is billed from the contract (lib/commercial/feeDrafts.ts), never from its visits.
+      billing: content.terms.fixedFee ? "fixed_monthly" : content.terms.invoiceFrequency.includes("monthly") ? "monthly_consolidated" : "per_visit",
       createdBy: ctx.member._id,
     });
     const now = Date.now();

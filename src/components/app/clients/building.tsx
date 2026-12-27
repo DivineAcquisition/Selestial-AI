@@ -26,6 +26,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { Card } from "./bits";
 import { BuildingMark, firstName, initialsOf, Offers, useFound } from "./cover";
 import { Closures, CrewCard, FacilityShifts, FloorPlans, RunningCard, type View } from "./facility";
+import { SiteInspections } from "./inspections";
 import type { PropertyRow } from "./parts";
 import type { Profile } from "./profile";
 
@@ -151,6 +152,7 @@ export function BuildingPage({ profile, property, siteContacts, view, cards, men
           <div className="grid items-start gap-5 @4xl/main:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <FacilityShifts view={view} />
             <div className="grid gap-5">
+              <SiteInspections propertyId={id} />
               <Closures view={view} propertyId={id} />
               {cards.recent}
             </div>

@@ -127,6 +127,8 @@ import { AssessPage } from "@/components/public/assess-page";
 import { ProposalPage } from "@/components/public/proposal-page";
 import commercialAnswers from "../fixtures/commercialScreens.json";
 import facilityAnswers from "../fixtures/facilityScreens.json";
+import contractAnswers from "../fixtures/contractScreens.json";
+import { ContractsScreen } from "@/components/app/clients/contracts";
 import { BuildingsScreen } from "@/components/app/clients/buildings";
 import { HomeScreen } from "@/components/app/screens/home";
 
@@ -238,7 +240,10 @@ function buildingsWeek(board: { days: string[]; rows: { week: object[] }[] }) {
 
 // Buildings, from convex/commercialFacilities.test.ts with FACILITY_SCREENS_OUT.
 if (screen.startsWith("commercial-building")) Object.assign((window as HarnessWindow).__answers!, facilityAnswers as Record<string, unknown>);
+// A contract's money, report, renewal and inspections, from convex/commercialMoney.test.ts with CONTRACT_SCREENS_OUT.
+if (screen === "commercial-money" || screen === "commercial-contracts") Object.assign((window as HarnessWindow).__answers!, contractAnswers as Record<string, unknown>);
 if (screen === "commercial-building") {
+  Object.assign((window as HarnessWindow).__answers!, { "commercialInspections:forProperty": contractAnswers["commercialInspections:forProperty"], "commercialInspections:forJob": contractAnswers["commercialInspections:forJob"] });
   // The contract behind it, so its tasks and calendar are the ones the contract test recorded.
   const answers = (window as HarnessWindow).__answers!;
   Object.assign(answers, commercialAnswers.contract);
@@ -470,6 +475,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   home: () => <HomeScreen />,
   "commercial-proposal": () => <SalesWorkspace draftId={commercialAnswers.draftId as never} />,
   "commercial-launch": () => <SalesWorkspace draftId={commercialAnswers.draftId as never} />,
+  "commercial-money": () => <SetupDetail setupId={contractAnswers.setupId as never} />,
+  "commercial-contracts": () => <ContractsScreen />,
   "commercial-buildings": () => <BuildingsScreen />,
   "commercial-building": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,
   "commercial-building-launch": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,

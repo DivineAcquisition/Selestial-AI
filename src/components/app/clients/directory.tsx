@@ -23,7 +23,7 @@ import { FunnelIcon, Plus, Search, Upload, X } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BUILDINGS_PATH, CADENCE_LABELS, clientPath, propertyPath, RESIDENTIAL_VIEWS, VIEWS, type DirectoryView } from "@/lib/app/clients";
+import { BUILDINGS_PATH, CADENCE_LABELS, clientPath, CLIENTS_PATH, propertyPath, RESIDENTIAL_VIEWS, VIEWS, type DirectoryView } from "@/lib/app/clients";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -86,6 +86,11 @@ export function ClientsScreen() {
           {(overview?.counts.commercial ?? 0) + (overview?.counts.office ?? 0) > 0 ? (
             <Link href={BUILDINGS_PATH} className={buttonVariants({ variant: "outline" })}>
               Buildings
+            </Link>
+          ) : null}
+          {(overview?.counts.commercial ?? 0) + (overview?.counts.office ?? 0) > 0 ? (
+            <Link href={`${CLIENTS_PATH}/contracts`} className={buttonVariants({ variant: "outline" })}>
+              Contracts
             </Link>
           ) : null}
           <ActionMenu

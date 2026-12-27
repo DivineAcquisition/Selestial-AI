@@ -82,7 +82,8 @@ export const PLAN_STATUS = ["pending", "active", "paused", "ended"] as const;
 export type PlanStatus = (typeof PLAN_STATUS)[number];
 export const VISIT_STATES = ["scheduled", "skipped", "moved", "exception", "cancelled"] as const;
 export type VisitState = (typeof VISIT_STATES)[number];
-export const PLAN_BILLING = ["per_visit", "monthly_consolidated"] as const;
+/** fixed_monthly: the contract's fee pays for its visits (lib/commercial/fees.ts), so none of them is invoiced itself. */
+export const PLAN_BILLING = ["per_visit", "monthly_consolidated", "fixed_monthly"] as const;
 
 export const PROPOSAL_TEMPLATES = ["commercial", "office", "str"] as const;
 export type ProposalTemplate = (typeof PROPOSAL_TEMPLATES)[number];

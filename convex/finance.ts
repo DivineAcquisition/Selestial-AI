@@ -19,7 +19,7 @@ import { requireFinance } from "./lib/finance/authority";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { findings } from "./lib/finance/findings";
 import { amountRequested, depositOutstanding, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
-import { emptyTotals, invoiceRows, liveInvoiceForJob, recompute, REFUND_COUNTS, REFUND_IN_FLIGHT } from "./lib/finance/ledger";
+import { emptyTotals, invoiceRows, liveInvoiceForJob, paidByFee, recompute, REFUND_COUNTS, REFUND_IN_FLIGHT } from "./lib/finance/ledger";
 import { cleanLines, dollars, LIMITS, linesTotal, percentLabel } from "./lib/finance/money";
 import { newPublicId, payLinksConfigured, payToken, payUrl } from "./lib/finance/payLinks";
 import { invoiceLineValidator, MANUAL_METHODS, paymentMethodValidator, type InvoiceLine, type PaymentMethod } from "./lib/finance/schema";
@@ -219,6 +219,7 @@ async function uninvoicedJobs(ctx: QueryCtx, companyId: Id<"companies">, now: nu
     // A correction visit is at no charge to the customer: its price is only the basis the crew is paid from.
     if (job.recovery) continue;
     // Its own invoice, or a monthly plan invoice that lists it: either way it is already billed.
+    if (await paidByFee(ctx, job)) continue;
     if (!(await liveInvoiceForJob(ctx, job))) out.push(job);
   }
   return out;
@@ -848,6 +849,7 @@ export const createInvoice = ownerMutation({
       const live = await liveInvoiceForJob(ctx, job);
       // One invoice per visit: asking again opens the one that exists, including a monthly plan invoice that lists this visit.
       if (live) return { invoiceId: live._id, existing: true };
+      if (await paidByFee(ctx, job)) throw userError("This visit is part of a fixed monthly fee, so it isn't invoiced on its own. Start an invoice for the customer for work outside the contract.");
       if (job.status === "cancelled") throw userError("This visit was cancelled. Start an invoice for the customer instead if something is still owed.");
       customerId = job.customerId;
       propertyId = job.propertyId;

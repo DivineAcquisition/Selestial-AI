@@ -198,6 +198,9 @@ counted and never limited yet. See `docs/commercial/00-architecture.md`.
 `commercial_facilities` (a building's crew, closures and shift coverage, `docs/commercial/03-buildings.md`) is on Operate and
 Expand too. Everyone in the company reads it; Owners and Managers change it.
 
+`commercial_quality` (site inspections, client reports) and `commercial_billing` (fixed monthly fees, contract margins, renewals;
+`docs/commercial/04-quality-money-renewals.md`) are on Operate and Expand. Fees and margins are the Owner's only.
+
 ## Not verified yet
 
 - The screens were checked in the visual harness (made-up records, mocked Convex), not against a deployment.

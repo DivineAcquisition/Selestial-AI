@@ -30,14 +30,16 @@ export async function contractOfSetup(ctx: Ctx, setupId: Id<"serviceSetups">): P
 export async function ensureContract(ctx: MutationCtx, company: Doc<"companies">, setup: Doc<"serviceSetups">, content: ProposalContent, today: string): Promise<Doc<"serviceContracts"> | null> {
   const existing = await contractOfSetup(ctx, setup._id);
   if (existing) return existing;
+  const fee = content.terms.fixedFee;
   const sites = setup.sites.flatMap((site) => {
     const tasks = content.sites.find((s) => s.key === site.key)?.internal.scopeTasks;
-    return tasks?.length ? [{ key: site.key, propertyId: site.propertyId, label: site.label, tasks }] : [];
+    return tasks?.length || fee ? [{ key: site.key, propertyId: site.propertyId, label: site.label, tasks: tasks ?? [] }] : [];
   });
-  if (!sites.length || !(await commercialVerdict(ctx, company, "commercial_contracts")).ok) return null;
+  if (!sites.length || !(await commercialVerdict(ctx, company, fee ? "commercial_billing" : "commercial_contracts")).ok) return null;
   const now = Date.now();
   const contractId = await ctx.db.insert("serviceContracts", { companyId: setup.companyId, customerId: setup.customerId, setupId: setup._id, proposalId: setup.proposalId, proposalVersion: setup.version, title: content.title, status: "pending", timezone: company.timezone, currentVersion: 1, createdAt: now, updatedAt: now });
   await ctx.db.insert("contractVersions", { companyId: setup.companyId, contractId, version: 1, effectiveFrom: today, state: "active", sites, createdAt: now });
+  if (fee) await ctx.db.insert("contractFees", { companyId: setup.companyId, contractId, version: 1, cents: fee.cents, timing: fee.timing, partMonth: fee.partMonth, ...(fee.split ? { split: fee.split } : {}), from: "0000-01", agreed: `Proposal version ${setup.version}, accepted`, createdAt: now });
   await recordEvent(ctx, { companyId: setup.companyId, type: "service_contract.created", actor: { kind: "system" }, subject: { table: "serviceContracts", id: contractId }, data: { setupId: setup._id, sites: sites.length } });
   return (await ctx.db.get(contractId))!;
 }
@@ -75,7 +77,8 @@ const owedRow = (ctx: Ctx, contractId: Id<"serviceContracts">, siteKey: string, 
 export async function visitScope(ctx: Ctx, plan: Doc<"recurringPlans">, date: string, schedule: { cadence: Cadence; from: string }): Promise<VisitScope | null> {
   if (!plan.contractId || !plan.contractSiteKey) return null;
   const tasks = scopeAt(await activeVersions(ctx, plan.contractId), plan.contractSiteKey, date);
-  if (!tasks) return null;
+  // A contract for a fixed fee alone has no dated tasks: its visits keep the service's own checklist.
+  if (!tasks?.length) return null;
   const items: ChecklistSeed[] = [];
   const owed: VisitScope["owed"] = [];
   for (const due of dueOn(tasks, date, schedule) as DueTask[]) {

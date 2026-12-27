@@ -12,7 +12,7 @@ import { owned } from "./lib/access";
 import { areaBuilders } from "./lib/builders";
 import { requireFinance } from "./lib/finance/authority";
 import { amountRequested, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
-import { invoiceRows, liveInvoiceForJob, REFUND_COUNTS } from "./lib/finance/ledger";
+import { invoiceRows, liveInvoiceForJob, paidByFee, REFUND_COUNTS } from "./lib/finance/ledger";
 import { localDateKey, settingsOf, settingsRow } from "./lib/finance/settings";
 
 /** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
@@ -77,7 +77,8 @@ export const summary = ownerQuery({
       if (job.status === "cancelled" || job.skipped || job.recovery) continue;
       // Billed is what Finance says is billed: a live invoice of its own or a monthly invoice that lists it, never the
       // oldest one found, which can be void (platform review P3-026).
-      if (await liveInvoiceForJob(ctx, job)) continue;
+      // A fixed monthly fee pays for it: the fee's own invoice is what is owed.
+      if ((await liveInvoiceForJob(ctx, job)) || (await paidByFee(ctx, job))) continue;
       if (job.status === "completed") {
         notInvoicedCount += 1;
         notInvoiced += job.priceCents ?? 0;

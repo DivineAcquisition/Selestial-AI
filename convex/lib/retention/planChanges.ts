@@ -59,7 +59,7 @@ export type PlanView = {
   cadence: string;
   visitPriceCents: number | null;
   /** How this plan's visits are billed. Neither kind charges anything automatically. */
-  billing: "per_visit" | "monthly_consolidated" | "by_invoice";
+  billing: "per_visit" | "monthly_consolidated" | "fixed_monthly" | "by_invoice";
   pausedFrom: string | null;
   pausedUntil: string | null;
   endsOn: string | null;
@@ -127,7 +127,7 @@ export async function previewPlanChange(ctx: Ctx, company: Doc<"companies">, pla
   const line = (job: Doc<"jobs">) => ({ jobId: job._id, startsAt: job.startsAt, day: localParts(job.startsAt, tz).day, when: `${dayName(job.startsAt, tz)} at ${clock(job.startsAt, tz)}`, service: job.serviceSnapshot?.name ?? job.serviceType });
   const billing = await openBilling(ctx, company._id, plan.customerId);
   const owed = billing.invoices === 0 ? "There are no open invoices." : amounts ? `${billing.invoices} open ${billing.invoices === 1 ? "invoice" : "invoices"} (${money(billing.dueCents)}) ${billing.invoices === 1 ? "stays" : "stay"} due.` : `${billing.invoices} open ${billing.invoices === 1 ? "invoice stays" : "invoices stay"} due.`;
-  const perVisit = plan.billing === "monthly_consolidated" ? "Visits are billed once a month, for the visits that were completed." : "Each visit is billed after it happens.";
+  const perVisit = plan.billing === "fixed_monthly" ? "Service is billed as one fixed monthly fee. Changing visits doesn't change the fee: the Owner reviews each month's draft." : plan.billing === "monthly_consolidated" ? "Visits are billed once a month, for the visits that were completed." : "Each visit is billed after it happens.";
   const credits = "No prepaid cleaning credits or memberships are held for this service, so none are affected.";
   const base = { change: input.change, title: CHANGE_WORDS[input.change], needsPerson: NEEDS_PERSON.includes(input.change), from: null as string | null, until: null as string | null };
   const none = (blocked: string): Preview => ({ ...base, blocked, visits: [], consequences: [], shown: [] });

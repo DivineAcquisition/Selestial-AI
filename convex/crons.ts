@@ -172,6 +172,7 @@ crons.interval("proposals past their expiry", { hours: 1 }, internal.proposals.s
 // Walkthrough readings and dictated notes whose worker stopped: closed, their credits released, their recording deleted.
 crons.interval("walkthrough readings that stopped", { minutes: 15 }, internal.commercialReading.sweep, {});
 crons.interval("building shifts that are close and still short", { minutes: 15 }, internal.commercialFacilities.sweep, {});
+crons.interval("contract fees and renewals that are due", { hours: 6 }, internal.commercialBilling.sweep, {});
 crons.interval("bid calculator numbers nobody continued", { hours: 1 }, internal.commercialHandoff.sweep, {});
 crons.interval("sales follow-up reminders", { minutes: 30 }, internal.pipeline.sweep, {});
 // The Sales agent: runs that never finished, overdue next steps, expired quotes, and reminders whose timer was lost.

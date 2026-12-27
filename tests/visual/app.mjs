@@ -216,6 +216,11 @@ const SCREENS = [
   ["commercial-launch", "/app/agents/sales/book/visual", "commercial-launch"],
   ["commercial-client", "/c/proposal/visual", "commercial-client"],
   ["commercial-contract", "/app/agents/sales/setups/visual", "commercial-contract"],
+  // A contract with a fixed fee (tests/fixtures/contractScreens.json).
+  ["commercial-money", "/app/agents/sales/setups/visual", "commercial-money"],
+  ["commercial-report", "/app/agents/sales/setups/visual", "commercial-money", "act=client-report"],
+  ["commercial-contracts", "/app/clients/contracts", "commercial-contracts"],
+  ["commercial-inspect", "/app/clients/visual/properties/visual", "commercial-building", "part=shifts&act=inspect"],
   // Buildings (tests/fixtures/facilityScreens.json).
   ["commercial-buildings", "/app/buildings", "commercial-buildings"],
   ["commercial-buildings-shift", "/app/buildings", "commercial-buildings", "act=board-shift"],
@@ -285,6 +290,16 @@ const step = (id) => async (page) => {
   await page.waitForTimeout(300);
 };
 const ACTS = {
+  "client-report": async (page) => {
+    await page.getByRole("button", { name: "Prepare a report" }).click();
+    await page.getByText("Service report for April 2027").waitFor();
+  },
+  inspect: async (page) => {
+    await page.getByRole("button", { name: /^(Inspect the visit|Continue)/ }).first().click();
+    await page.getByRole("button", { name: "Issue" }).nth(1).click();
+    await page.getByText("Who puts the issue right").waitFor();
+    await page.waitForTimeout(400);
+  },
   "step-schedule": step("schedule"),
   "step-customer": step("customer"),
   "step-review": step("review"),

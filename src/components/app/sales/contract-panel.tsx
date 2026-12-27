@@ -15,6 +15,9 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { weekdayOf } from "../../../../convex/lib/sales/cadence";
 import type { ScopeRow } from "../../../../convex/lib/commercial/scope";
+import { ClientReport } from "./client-report";
+import { ContractMoney } from "./contract-money";
+import { ContractRenewal } from "./contract-renewal";
 import { Chip, fieldClass } from "./kit";
 import { ScopeBuilder } from "./scope-builder";
 import { ScopeCalendar } from "./scope-calendar";
@@ -232,6 +235,7 @@ export function ContractPanel({ setupId, siteKey }: { setupId: Id<"serviceSetups
       {contract.sites.filter((site) => mine(site.key)).map((site) => (
         <Panel
           key={site.key}
+          className={site.tasks.length ? undefined : "hidden"}
           title={`What gets done · ${site.label}`}
           action={
             manager && site.started && amending !== site.key ? (
@@ -294,6 +298,14 @@ export function ContractPanel({ setupId, siteKey }: { setupId: Id<"serviceSetups
             ))}
           </ul>
         </Panel>
+      ) : null}
+      {/* Money, the report and the term are the whole contract's, so they stay on its own page. */}
+      {siteKey === undefined && contract.sites.some((site) => site.started) ? (
+        <>
+          {contract.role === "owner" ? <ContractMoney contractId={contract._id} /> : null}
+          {manager ? <ClientReport contractId={contract._id} /> : null}
+          <ContractRenewal contractId={contract._id} />
+        </>
       ) : null}
     </div>
   );

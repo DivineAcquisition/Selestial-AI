@@ -10,11 +10,12 @@
  *  - STR turnovers are priced per turnover and are not scheduled by accepting: each turnover is booked
  *    from a real request with its own capacity check, so no monthly total is promised.
  */
+import { feeWords, type FixedFee } from "../commercial/fees";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { isStructured, neverDue, readScope, recurrenceWords, type ScopeTask } from "../commercial/scope";
 import { cadenceLabel, cadenceProblem, cadenceRate, pricingSchedule, visitsPerWeek, type Cadence } from "./cadence";
-import type { DraftBody, ProposalSiteDraft } from "./draft";
+import type { DraftBody, ProposalDraft, ProposalSiteDraft } from "./draft";
 import { priceChoice } from "./pricing";
 import type { ProposalTemplate } from "./schema";
 import { scheduleFacts } from "../services/engine";
@@ -82,7 +83,7 @@ export type SiteContent = {
   monthlyVisits: number | null;
   assessment: string | null;
   /** For the office and crew, never shown to the customer. */
-  internal: { accessNotes: string | null; privateDetails: { label: string; value: string }[]; versionId: string | null; input: Record<string, unknown> | null; durationMinutes: number | null; crew: number | null; cadence: Cadence | null; /** Tasks ready for shifts, with their ids. Absent when the list has no exact days. */ scopeTasks?: ScopeTask[] };
+  internal: { accessNotes: string | null; privateDetails: { label: string; value: string }[]; versionId: string | null; input: Record<string, unknown> | null; durationMinutes: number | null; crew: number | null; cadence: Cadence | null; /** Tasks ready for shifts, with their ids. Absent when the list has no exact days. */ scopeTasks?: ScopeTask[]; /** The bid its price came from. */ bidId?: string };
 };
 
 export type ProposalContent = {
@@ -95,6 +96,8 @@ export type ProposalContent = {
   options: { id: string; label: string; description: string | null; sites: { key: string; serviceName: string | null; priceCents: number | null; internal?: { serviceKey: string | null; versionId: string | null; input: Record<string, unknown> | null; durationMinutes: number | null; crew: number | null } }[] }[];
   terms: {
     invoiceFrequency: string;
+    /** One fixed price a month in place of a price for each visit. Absent on every other proposal. */
+    fixedFee?: FixedFee;
     netDays: number | null;
     contractTerm: string;
     startPlan: string | null;
@@ -109,7 +112,7 @@ export type ProposalContent = {
   customRates: boolean;
 };
 
-const INVOICE_WORDS = { per_visit: "Invoiced after each visit", weekly: "Invoiced weekly for the visits done", monthly: "Invoiced monthly for the visits done" } as const;
+const INVOICE_WORDS = { fixed_monthly: "One fixed monthly fee",  per_visit: "Invoiced after each visit", weekly: "Invoiced weekly for the visits done", monthly: "Invoiced monthly for the visits done" } as const;
 
 function valueWords(field: TemplateField, value: string | number | boolean | undefined): string | null {
   if (value === undefined || value === "" || value === null) return null;
@@ -187,7 +190,7 @@ async function siteContent(ctx: QueryCtx, company: Doc<"companies">, template: P
     monthlyEstimateCents,
     monthlyVisits,
     assessment: site.assessment ?? null,
-    internal: { accessNotes: site.accessNotes?.trim() || null, privateDetails, versionId: priced ? priced.versionId : null, input: priced ? (priced.input as Record<string, unknown>) : null, durationMinutes: bid ? bid.shiftMinutes : priced ? Math.max(15, priced.quote.time.elapsedMinutes) : null, crew: bid ? bid.people : priced ? priced.quote.time.crewSize : null, cadence, ...(structured ? { scopeTasks: readScope(rows).tasks } : {}) },
+    internal: { accessNotes: site.accessNotes?.trim() || null, privateDetails, versionId: priced ? priced.versionId : null, input: priced ? (priced.input as Record<string, unknown>) : null, durationMinutes: bid ? bid.shiftMinutes : priced ? Math.max(15, priced.quote.time.elapsedMinutes) : null, crew: bid ? bid.people : priced ? priced.quote.time.crewSize : null, cadence, ...(structured ? { scopeTasks: readScope(rows).tasks } : {}), ...(bid && site.bidId ? { bidId: site.bidId } : {}) },
   };
 }
 
@@ -196,6 +199,22 @@ async function chosenBid(ctx: QueryCtx, company: Doc<"companies">, site: Proposa
   const id = site.bidId ? ctx.db.normalizeId("bidEstimates", site.bidId) : null;
   const bid = id ? await ctx.db.get(id) : null;
   return bid && bid.companyId === company._id && bid.siteKey === site.key ? (bid.decision ?? null) : null;
+}
+
+/** The fixed monthly fee a draft asks for, or what is still missing from it. Nothing about it is assumed. */
+function monthlyFee(template: ProposalTemplate, draft: ProposalDraft, sites: SiteContent[], hasOptions: boolean, unresolved: string[]): FixedFee | null {
+  const terms = draft.terms.fixedMonthly ?? {};
+  const whole = terms.cents;
+  const before = unresolved.length;
+  if (template === "str" || sites.some((site) => site.perTurnover)) unresolved.push("A fixed monthly fee is for offices and commercial sites");
+  if (!terms.timing) unresolved.push("Choose whether the monthly fee is invoiced at the start or the end of the month");
+  if (!terms.partMonth) unresolved.push("Choose how a part month is billed");
+  if (hasOptions) unresolved.push("Remove the alternatives, or bill by the visit: a fixed fee can't change with the option the client picks");
+  if (whole !== undefined && (!Number.isSafeInteger(whole) || whole <= 0)) unresolved.push("Enter the monthly fee as an amount above zero");
+  if (whole === undefined) for (const site of sites) if (!site.monthlyEstimateCents) unresolved.push(`${site.label}: no monthly price yet, so the fee can't be added up`);
+  if (unresolved.length > before || !sites.length) return null;
+  const split = whole === undefined ? sites.map((site) => ({ siteKey: site.key, cents: site.monthlyEstimateCents! })) : sites.length === 1 ? [{ siteKey: sites[0]!.key, cents: whole }] : null;
+  return { cents: whole ?? split!.reduce((sum, row) => sum + row.cents, 0), timing: terms.timing!, partMonth: terms.partMonth!, split };
 }
 
 export async function buildContent(ctx: QueryCtx, company: Doc<"companies">, template: ProposalTemplate, customer: Doc<"customers"> | null, body: DraftBody): Promise<ProposalContent> {
@@ -233,6 +252,7 @@ export async function buildContent(ctx: QueryCtx, company: Doc<"companies">, tem
   if (!draft.sites.length) unresolved.push("No sites yet");
   const fixed = sites.filter((s) => s.monthlyEstimateCents !== null);
   const months = draft.terms.contractTermMonths;
+  const fixedFee = draft.terms.invoiceFrequency === "fixed_monthly" ? monthlyFee(template, draft, sites, options.length > 0, unresolved) : null;
   return {
     template,
     title: `${customer?.name ?? "Client"} · ${template === "office" ? "office cleaning" : template === "str" ? "short-term rental turnovers" : "commercial cleaning"} proposal`,
@@ -241,7 +261,8 @@ export async function buildContent(ctx: QueryCtx, company: Doc<"companies">, tem
     sites,
     options,
     terms: {
-      invoiceFrequency: INVOICE_WORDS[draft.terms.invoiceFrequency ?? "monthly"],
+      invoiceFrequency: fixedFee ? feeWords(fixedFee) : INVOICE_WORDS[draft.terms.invoiceFrequency ?? "monthly"],
+      ...(fixedFee ? { fixedFee } : {}),
       netDays: draft.terms.netDays ?? null,
       contractTerm: !months ? "Month to month" : `${months} month${months === 1 ? "" : "s"}`,
       startPlan: draft.terms.startPlan?.trim() || null,

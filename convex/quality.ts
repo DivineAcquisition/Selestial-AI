@@ -24,6 +24,7 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { ACTIONS } from "./lib/permissionCatalog";
 import { isOwner } from "./lib/roles";
+import { markChecked } from "./lib/quality/checks";
 import { addEntry, closeCase, entriesOf, markSerious, maySee, maySeeStatements, moveCase, openCase, preserveJobEvidence } from "./lib/quality/cases";
 import { communicationSources } from "./lib/quality/comms/capabilities";
 import { correctionsOf, invalidateCorrections, proposeCorrection, syncCorrection, verifyCorrection } from "./lib/quality/corrections";
@@ -281,9 +282,7 @@ export const recordCheck = managerMutation({
     const r = await owned(ctx, args.reviewId);
     const note = args.note.trim();
     if (note.length < 5) throw userError("Say what you checked.");
-    const results = r.results.map((x) => (x.requirementId === args.requirementId && (x.outcome === "unverifiable" || x.outcome === "missing") ? { ...x, outcome: "met" as const, detail: `Checked by a person: ${note.slice(0, 300)}` } : x));
-    const required = results.filter((x) => x.level === "required" && x.outcome !== "not_applicable" && x.outcome !== "waived");
-    await ctx.db.patch(r._id, { results, completeness: { ...r.completeness, met: required.filter((x) => x.outcome === "met").length, missing: required.filter((x) => x.outcome === "missing").length, unverifiable: required.filter((x) => x.outcome === "unverifiable").length }, updatedAt: Date.now() });
+    await markChecked(ctx, r, (x) => x.requirementId === args.requirementId, note);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "quality_review.checked", actor: member(ctx), subject: { table: "qualityReviews", id: r._id }, data: { requirementId: args.requirementId } });
     return null;
   },

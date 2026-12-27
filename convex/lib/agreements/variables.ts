@@ -55,6 +55,7 @@ def("terminationNoticeDays", "Termination notice (days)", "int", "term", "How ma
 
 // ── Money ────────────────────────────────────────────────────────────────────────────────────────
 def("pricePerVisitCents", "Price per visit", "money", "pricing", "What is the price per visit?");
+def("fixedMonthlyFee", "Fixed monthly fee", "text", "pricing", "If one fixed fee covers each month, what is it and when is it invoiced?", { help: "For example: $2,000.00 a month, invoiced at the start of each month." });
 def("monthlyTotalCents", "Monthly total", "money", "pricing", "What is the total per month, if billed monthly?");
 def("depositCents", "Deposit", "money", "pricing", "Is a deposit required, and how much?");
 def("paymentDueDays", "Payment due (days)", "int", "pricing", "How many days after an invoice is payment due?");
