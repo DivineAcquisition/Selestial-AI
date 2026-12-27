@@ -16,6 +16,10 @@ export function dispatchSettings(company: Pick<Doc<"companies">, "dispatch">): D
   return company.dispatch ?? DISPATCH_DEFAULTS;
 }
 
+const DAY = 86_400_000;
+/** When Dispatch starts looking for a cleaner for a visit: the company's own number of days before it. */
+export const opensAt = (company: Pick<Doc<"companies">, "dispatch">, job: Pick<Doc<"jobs">, "startsAt">): number => job.startsAt - dispatchSettings(company).lookAheadDays * DAY;
+
 const WORDS: Record<keyof DispatchSettings, string> = {
   offerWindowMinutes: "The time a cleaner has to answer",
   travelBufferMinutes: "The time kept between two jobs",

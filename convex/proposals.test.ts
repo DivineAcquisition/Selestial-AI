@@ -88,6 +88,8 @@ describe("proposals", () => {
       expect(await refusal(t.mutation(api.assessments.linkRecord, { token, findings: { notes: "Two floors" }, finish: true, name: "Sam" }))).toMatch(/Still to record/);
       await t.mutation(api.assessments.linkRecord, { token, findings: { area: 12_000, notes: "Two floors, badge entry" }, finish: true, name: "Sam" });
       let draft = await manager.query(api.sales.draft, { companyId, draftId });
+      // The walkthrough is done, so nobody is still told to go to it.
+      expect(await t.run(async (ctx) => (await ctx.db.query("tasks").collect()).filter((row) => row.key === `assessment:${assessmentId}`).map((row) => [row.status, row.outcome]))).toEqual([["done", "The findings were recorded by Sam (assessor link)."]]);
       await manager.mutation(api.assessments.applyToSite, { companyId, assessmentId, revision: draft.draft.revision });
       preview = await manager.query(api.proposals.preview, { companyId, draftId });
       // 12,000 sq ft × $0.10 = $1,200 per visit; three visits a week ≈ 13.04 a month.

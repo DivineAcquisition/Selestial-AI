@@ -40,7 +40,8 @@ no fictional company, and presenter functions are "Not found." there.
 
 Every outside service is **off** on the sandbox until a Founder turns its host on. The backend's fetch refuses any
 host not listed in `SANDBOX_ALLOWED_HOSTS`, a comma-separated list of exact host names (no wildcards, schemes or
-paths; anything else is ignored). The Health panel lists each integration and the hosts it needs:
+paths; anything else is ignored). The one exception is the published keys of the sandbox's own sign-in service, which
+confirming a sign-in reads. The Health panel lists each integration and the hosts it needs:
 
 | Integration | Hosts |
 | --- | --- |

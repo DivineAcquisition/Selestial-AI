@@ -74,6 +74,13 @@ credits) and today's spend is under the company's $20. Otherwise the workflow do
 run is opened. The kill switches stop both. The runtime's calls carry their run on the context and are not affected;
 queries are not affected either, so pages show levels as before.
 
+### A visit booked far ahead
+
+A plan or contract books weeks of visits at once. A visit booked further ahead than the company has Dispatch look
+(`lookAheadDays`, 7 unless the Owner changes it) starts no run when it is booked. Dispatch's fifteen-minute check starts
+its one run once the visit is within that many days, and only if it still needs a cleaner (`runForVisitInRange` in
+`triggers/events.ts`). Nobody could be asked before then, and each finished run costs the company a credit.
+
 ### What the older checks finish (`runtime/unfinished.ts`)
 
 A run looks at a record once. One that fails is tried again (`runtime/recover.ts`). When it ends without the work done (it

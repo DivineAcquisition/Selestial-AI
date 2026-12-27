@@ -23,6 +23,7 @@ export function profileAnswers(now: number): Record<string, unknown> {
     },
     "clients:summary": {
       upcoming: [next], nextVisit: next,
+      recurring: { active: 0, other: 0 },
       plans: [{ id: "plan_1", kind: "recurring", state: "active", cadence: "every_2_weeks", service: "Standard clean", property: "107 Birch Street", propertyId: "property_birch", priceCents: 16500, nextAt: next.startsAt, pausedUntil: null }],
       handling: [{ id: "task_cover", agent: "dispatch", agentName: "Dispatch", agentWorking: true, title: "Find a second cleaner for Wednesday", owner: "Dispatch", state: "In progress", next: "Check who is free Wednesday morning", blocker: null, trigger: null, dueAt: now + DAY, createdAt: now - HOUR, about: { table: "jobs", id: "job_next" }, approvalId: null }],
       attention: [{ kind: "schedule", title: "Standard clean at 107 Birch Street is not fully staffed", detail: "1 of 2 cleaners accepted. Dispatch is finding a cleaner.", at: next.startsAt, action: "Open the visit", ref: { kind: "job", id: "job_next" } }],

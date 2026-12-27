@@ -81,18 +81,34 @@ export function callCents(host: string, model: string, measured: boolean, inputT
   return Math.max(1, Math.ceil(value / 10_000));
 }
 
+/**
+ * The most a call may cost, set aside until its real cost is known: what it asks for at four characters a token, and every
+ * token it may write (a picture in the request counts as text, up to a limit). Without it, calls started together all passed the check before any of them was counted
+ * (December 27, 2026: $11 went on a $5 day).
+ */
+const mayCost = (call: { host: string; model: string; maxTokens: number | null; bodyLength: number }) => (call.maxTokens === null ? UNMEASURED_CALL_CENTS : callCents(call.host, call.model, true, Math.min(Math.ceil(call.bodyLength / 4), 50_000), call.maxTokens));
+
 export const check = internalMutation({
-  args: { model: v.string(), maxTokens: v.union(v.number(), v.null()) },
-  handler: async (ctx, args) => verdict(ctx, args),
+  args: { host: v.string(), model: v.string(), maxTokens: v.union(v.number(), v.null()), bodyLength: v.number() },
+  handler: async (ctx, args) => {
+    const answer = await verdict(ctx, args);
+    if (!answer.ok) return answer;
+    const now = Date.now();
+    const hold = await ctx.db.insert("sandboxAiSpend", { at: now, day: dayOf(now), month: monthOf(now), host: args.host.slice(0, 100), model: args.model.slice(0, 100), measured: false, inputTokens: 0, outputTokens: 0, cents: mayCost(args) });
+    return { ok: true as const, hold };
+  },
 });
 
 export const record = internalMutation({
-  args: { host: v.string(), model: v.string(), measured: v.boolean(), inputTokens: v.number(), outputTokens: v.number() },
+  args: { hold: v.optional(v.string()), host: v.string(), model: v.string(), measured: v.boolean(), inputTokens: v.number(), outputTokens: v.number() },
   handler: async (ctx, args) => {
     if (sandboxEnvironment().state !== "sandbox") return null;
     const now = Date.now();
     const cents = callCents(args.host, args.model, args.measured, args.inputTokens, args.outputTokens);
-    await ctx.db.insert("sandboxAiSpend", { at: now, day: dayOf(now), month: monthOf(now), host: args.host.slice(0, 100), model: args.model.slice(0, 100), measured: args.measured, inputTokens: Math.max(0, Math.round(args.inputTokens)), outputTokens: Math.max(0, Math.round(args.outputTokens)), cents });
+    const spend = { host: args.host.slice(0, 100), model: args.model.slice(0, 100), measured: args.measured, inputTokens: Math.max(0, Math.round(args.inputTokens)), outputTokens: Math.max(0, Math.round(args.outputTokens)), cents };
+    const holdId = args.hold ? ctx.db.normalizeId("sandboxAiSpend", args.hold) : null;
+    if (holdId && (await ctx.db.get(holdId))) await ctx.db.patch(holdId, spend);
+    else await ctx.db.insert("sandboxAiSpend", { at: now, day: dayOf(now), month: monthOf(now), ...spend });
     // Reaching the month's cap pauses live AI outright, so a Founder decides before anything more is spent.
     const settings = await settingsRow(ctx);
     if (settings && !settings.paused && (await spentCents(ctx, "by_month", monthOf(now))) >= settings.monthlyCents) {
@@ -109,14 +125,14 @@ const sandboxOnly = () => sandboxEnvironment().state === "sandbox";
 export const checkRoute = sharedSecretRoute({
   secretEnv: "SANDBOX_AI_SECRET",
   open: sandboxOnly,
-  handler: (ctx, body) => ctx.runMutation(internal.sandboxAi.check, { model: typeof body?.model === "string" ? body.model.slice(0, 100) : "unknown", maxTokens: typeof body?.maxTokens === "number" ? body.maxTokens : null }),
+  handler: (ctx, body) => ctx.runMutation(internal.sandboxAi.check, { host: String(body?.host ?? "unknown"), bodyLength: number(body?.bodyLength), model: typeof body?.model === "string" ? body.model.slice(0, 100) : "unknown", maxTokens: typeof body?.maxTokens === "number" ? body.maxTokens : null }),
 });
 
 export const recordRoute = sharedSecretRoute({
   secretEnv: "SANDBOX_AI_SECRET",
   open: sandboxOnly,
   handler: async (ctx, body) => {
-    await ctx.runMutation(internal.sandboxAi.record, { host: String(body?.host ?? "unknown"), model: String(body?.model ?? "unknown"), measured: body?.measured === true, inputTokens: number(body?.inputTokens), outputTokens: number(body?.outputTokens) });
+    await ctx.runMutation(internal.sandboxAi.record, { ...(typeof body?.hold === "string" ? { hold: body.hold } : {}), host: String(body?.host ?? "unknown"), model: String(body?.model ?? "unknown"), measured: body?.measured === true, inputTokens: number(body?.inputTokens), outputTokens: number(body?.outputTokens) });
     return { ok: true };
   },
 });

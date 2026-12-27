@@ -47,6 +47,12 @@ function rowsOf(site: Site): ScopeRow[] {
   }));
 }
 
+/** What moving the work did to the visit's length. A crew that already has the visit agreed to its hours. */
+function roomWords(longer: { minutes: number; booked: boolean } | null): string {
+  if (!longer) return "";
+  return longer.booked ? ` It needs about ${longer.minutes} more minutes. Someone was already asked or booked for that visit, so its time didn't change: move the visit if they need longer.` : ` That visit is now ${longer.minutes} minutes longer.`;
+}
+
 function Decide({ owed, site, onDone }: { owed: Owed; site: Site | undefined; onDone: (words: string) => void }) {
   const { companyId } = useCompany();
   const decide = useMutation(api.commercialContracts.decideOwed);
@@ -57,7 +63,7 @@ function Decide({ owed, site, onDone }: { owed: Owed; site: Site | undefined; on
   const run = (kind: "move" | "waive") => {
     setError(null);
     decide({ companyId, obligationId: owed._id, reason, decision: kind === "move" ? { kind, jobId: jobId as Id<"jobs"> } : { kind } })
-      .then(() => onDone(kind === "move" ? `${owed.task} is on another visit.` : `${owed.task} isn't owed for ${period(owed.period)}.`))
+      .then((result) => onDone(kind === "move" ? `${owed.task} is on another visit.${roomWords(result.longer)}` : `${owed.task} isn't owed for ${period(owed.period)}.`))
       .catch((caught: unknown) => setError(messageOf(caught)));
   };
   return (
@@ -211,6 +217,7 @@ export function ContractPanel({ setupId, siteKey }: { setupId: Id<"serviceSetups
   const manager = contract.role !== "office";
   const mine = (key: string) => siteKey === undefined || key === siteKey;
   const waiting = contract.changes.filter((change) => change.state === "proposed" && mine(change.siteKey));
+  const agreed = contract.changes.filter((change) => change.upcoming && mine(change.siteKey));
   const owed = contract.owed.filter((row) => mine(row.siteKey));
   const done = (words: string) => {
     setSaid(words);
@@ -246,6 +253,11 @@ export function ContractPanel({ setupId, siteKey }: { setupId: Id<"serviceSetups
             ) : undefined
           }
         >
+          {agreed.filter((change) => change.siteKey === site.key).map((change) => (
+            <p key={change.version} className="mb-3 text-sm text-muted-foreground">
+              <span className="font-medium text-strong">Changes from {day(change.effectiveFrom)}</span> · {change.reason.replace(/[.\s]+$/, "")}. The calendar shows it from that day; the list beside it is what applies today.
+            </p>
+          ))}
           {site.started ? (
             <SiteMonth contract={contract} site={site} />
           ) : (

@@ -40,8 +40,12 @@ Contracts use `recurringPlans`, because accepted proposals already do.
 - **The first exact day makes the list the whole scope.** The service's own tasks are added to it then, so none is dropped
   from the proposal or the checklist.
 - **A plan can't drop a day the contract has work on.** The change is refused and names the tasks.
+- **One list of work, everywhere.** The agreement prints the accepted tasks with their days, and the crew's offer and visit
+  page name that day's tasks, as the checklist does. When the checklist changes, so do they. A standard "not included" line
+  is left out where the client's own list has that work.
 - **Owed work doesn't move by itself.** If the first Friday is closed, a person moves the task or records that the client
-  agreed to skip it.
+  agreed to skip it. Moving it makes that visit longer by its minutes, unless someone was already asked or booked for it:
+  then the hours they agreed to stay, and the person moving it is told. Deciding closes its to-do.
 - **A change to the scope is a new version.** The Owner approves it with how the client agreed. Booked visits keep their
   time and crew; the agreement, finished visits and invoices are not touched.
 - **Costs stay inside.** Bids are for Owners and Managers. `customerCopy` drops everything under `internal`.

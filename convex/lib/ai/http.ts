@@ -3,6 +3,7 @@
  * limit, a size limit and bounded retries. A model's output can never choose a URL to fetch: anything a
  * provider returns as a link is checked against the same list before it is downloaded.
  */
+import { sandboxRefusal } from "../presenter/sandboxAi";
 import { aiError, kindForStatus } from "./errors";
 import { PROVIDER_HOSTS, type Provider } from "./registry";
 
@@ -51,6 +52,8 @@ export async function providerFetch(provider: Provider, url: string, init: Reque
     } catch (error) {
       if ((error as { kind?: string }).kind) throw error;
       if (outer?.aborted) throw aiError("cancelled");
+      const refused = sandboxRefusal(error);
+      if (refused) throw aiError("business_refusal", refused);
       // Aborted by our own timer, or the connection dropped. For a request that is not idempotent the
       // provider may have received it: that is uncertain, not a failure to retry.
       const timedOut = controller.signal.aborted;

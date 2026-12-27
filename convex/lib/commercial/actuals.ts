@@ -14,7 +14,7 @@ import { localParts } from "../availability";
 import { todayIn } from "../sales/plans";
 import { compareActual, computeBid, type BidInput } from "./bid";
 import { siteStockCosts } from "./supplies";
-import { amountFor, firstDay, lastDay } from "./fees";
+import { amountFor, daysCovered, firstDay, lastDay } from "./fees";
 import { feeFor, feesOf, type SiteService } from "./feeDrafts";
 import type { ProposalContent } from "../sales/proposalContent";
 
@@ -142,7 +142,11 @@ export async function siteMonth(ctx: QueryCtx, company: Doc<"companies">, contra
   const personHours = done.length && withoutTime === 0 ? Math.round((netMinutes / 60) * 100) / 100 : done.length ? null : 0;
   const bidHours = result ? Math.round(result.personHoursPerVisit * done.length * 100) / 100 : null;
   // Costs the bid said would be nothing need no saying again.
-  const bidOther = bid ? [bid.input.costs.suppliesCents, bid.input.costs.equipmentCents, bid.input.costs.travelCents, bid.input.costs.subcontractCents] : [];
+  // The bid's costs are for a whole month. A site that started or ended in this one is held to its part of it.
+  const covered = daysCovered(month, site.service);
+  const part = (cents: number | null) => (cents === null || !covered ? cents : Math.round((cents * covered.days) / covered.of));
+  const costs = bid ? { supplies: part(bid.input.costs.suppliesCents), equipment: part(bid.input.costs.equipmentCents), travel: part(bid.input.costs.travelCents), subcontract: part(bid.input.costs.subcontractCents) } : null;
+  const bidOther = costs ? [costs.supplies, costs.equipment, costs.travel, costs.subcontract] : [];
   const costsKnown = expenses.length > 0 || stock.moved || said !== null || (bid !== null && bidOther.every((cents) => cents === 0));
   const waiting = [
     ...(pending ? ["The fee covers more than one site and hasn't been divided."] : []),
@@ -168,8 +172,8 @@ export async function siteMonth(ctx: QueryCtx, company: Doc<"companies">, contra
     visits: { scheduled: jobs.length, done: done.length, without: visits.filter((row) => row.state === "exception" || row.state === "skipped").length },
     hours: { actual: personHours, recorded: Math.round((netMinutes / 60) * 100) / 100, missing: withoutTime, bid: bidHours },
     pay: { cents: payUnknown && !payCents ? null : payCents, unknown: payUnknown },
-    supplies: { cents: costsKnown && !stock.unpriced ? suppliesCents : null, bidCents: bid?.input.costs.suppliesCents ?? null },
-    other: { cents: costsKnown ? otherCents : null, bidCents: bid ? sum(bid.input.costs.equipmentCents, bid.input.costs.travelCents, bid.input.costs.subcontractCents) : null },
+    supplies: { cents: costsKnown && !stock.unpriced ? suppliesCents : null, bidCents: costs?.supplies ?? null },
+    other: { cents: costsKnown ? otherCents : null, bidCents: costs ? sum(costs.equipment, costs.travel, costs.subcontract) : null },
     costsConfirmed: said !== null,
     laborRateCents: result?.loadedHourlyCents ?? null,
     money: { pending, scheduledCents, earnedCents, ...money },

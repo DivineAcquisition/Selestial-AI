@@ -58,6 +58,13 @@ describe("integrations on the sandbox", () => {
     expect(sandboxIntegrationStates().integrations.find((row) => row.key === "google")?.state).toBe("off");
   });
 
+  it("reads its own sign-in service's public keys, and nothing else there", async () => {
+    const target = { fetch: (async () => new Response("ok")) as unknown as typeof fetch };
+    installFirewall(target);
+    await expect(target.fetch("https://sandbox-clerk.example.com/.well-known/jwks.json")).resolves.toBeInstanceOf(Response);
+    for (const url of ["https://sandbox-clerk.example.com/v1/client", "https://other-clerk.example.com/.well-known/jwks.json", "https://sandbox-clerk.example.com/.well-known/jwks.json?x=1"]) await expect(target.fetch(url)).rejects.toThrow(SANDBOX_NO_NETWORK);
+  });
+
   it("simulate billing until Autumn's host is listed, and then use only a test key", () => {
     expect(simulatesBilling()).toBe(true);
     expect(autumnConfig()).toEqual({ secretKey: "am_sk_test_presenter_demo", env: "sandbox" });

@@ -102,7 +102,7 @@ export function AssessPage({ token }: { token: string }) {
     <Page company={view.company} title={`Walkthrough: ${view.client}`}>
       <Card>
         <p className="text-sm">{view.address}</p>
-        {view.scheduledAt ? <p className="text-xs text-muted-foreground">{new Date(view.scheduledAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</p> : null}
+        {view.completedAt ?? view.scheduledAt ? <p className="text-xs text-muted-foreground">{new Date((view.completedAt ?? view.scheduledAt)!).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</p> : null}
         {view.siteContact ? (
           <p className="text-xs text-muted-foreground">
             Meet {view.siteContact.name}

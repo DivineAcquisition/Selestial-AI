@@ -177,3 +177,25 @@ export function neverDue(tasks: readonly ScopeTask[], cadence: Cadence): string[
     .filter(({ recurrence: r }) => (r.kind === "weekdays" && r.days.some((day) => !comes.has(day))) || ((r.kind === "first_of_month" || r.kind === "first_of_quarter") && !comes.has(r.weekday)) || (r.kind === "dates" && r.dates.some((date) => !comes.has(weekday(date)))))
     .map((task) => task.task);
 }
+
+const FILLER = new Set(["and", "the", "for", "with", "all", "any", "from", "not", "our", "your"]);
+/** The words that matter, cut short so "extraction" meets "extract" and "windows" meets "window". */
+const roots = (words: string) => [...new Set((words.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((word) => !FILLER.has(word)).map((word) => word.slice(0, 5)))];
+
+/**
+ * The service's standard "not included" list, without what this scope does include. A service that never extracts carpet
+ * says so on every proposal; a client whose scope has "Extract carpet" must not read that it is left out.
+ */
+export function stillExcluded(excluded: readonly string[], tasks: readonly string[]): string[] {
+  const included = tasks.map((task) => new Set(roots(task)));
+  return excluded.filter((item) => {
+    const words = roots(item);
+    return !words.length || !included.some((task) => words.every((word) => task.has(word)));
+  });
+}
+
+/** A contract visit in words the crew reads: what the service is, that day's own tasks, and what isn't part of it. */
+export function visitWords(spec: { name: string; summary: string; excluded: readonly string[] }, items: readonly { section?: string; label: string }[]): string {
+  const excluded = stillExcluded(spec.excluded, items.map((item) => item.label));
+  return `${spec.summary || spec.name}${items.map((item) => `\n- ${item.section ? `${item.section}: ` : ""}${item.label}`).join("")}${excluded.length ? `\nNot included: ${excluded.join("; ")}.` : ""}`.slice(0, 2000);
+}

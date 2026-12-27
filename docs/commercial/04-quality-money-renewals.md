@@ -46,7 +46,7 @@ each month beside its bid, renewals).
 **A month beside its bid** (Owner only)
 - Scheduled, earned, invoiced and collected are separate. A fixed fee is earned once its month is over.
 - Hours come from the crew's own record. Labor is counted at the bid's hourly cost, so it compares with the bid. Recorded pay is shown beside it.
-- Costs are recorded expenses linked to the property or one of its visits.
+- Costs are recorded expenses linked to the property or one of its visits. In a month a site started or ended in, the bid's own costs are its part of the month.
 - No margin shows while a time record is missing, no costs are recorded, the fee is undivided or the month isn't over. Each reason is listed. The Owner can say
   that nothing else was spent.
 

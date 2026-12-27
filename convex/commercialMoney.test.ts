@@ -189,7 +189,8 @@ describe("a commercial contract's money and term", () => {
       expect(march.bid).toMatchObject({ name: "Three evenings", monthlyCents: 200_000, marginPercent: 30 });
       expect(march.visits).toMatchObject({ scheduled: 2, done: 2 });
       expect(march.hours).toEqual({ actual: null, recorded: 5, missing: 2, bid: 8 });
-      expect(march.supplies.cents).toBeNull();
+      // Service covered 3 of March's 31 days, so its supplies are held to that part of the bid's $152 a month.
+      expect(march.supplies).toEqual({ cents: null, bidCents: 1_471 });
       expect(march.result).toBeNull();
       expect(march.waiting).toEqual(["2 records of cleaners' time are missing or still open.", "No supplies or other costs are recorded for this site this month."]);
       expect(march.money).toEqual({ pending: false, scheduledCents: 30_770, earnedCents: 30_770, draftedCents: 0, invoicedCents: 0, collectedCents: 0 });
@@ -212,6 +213,8 @@ describe("a commercial contract's money and term", () => {
       });
       expect((await site()).money).toMatchObject({ draftedCents: 0, invoicedCents: 30_770, collectedCents: 10_000 });
 
+      // The client's page counts the contract's own schedule among their plans.
+      expect((await s.as.query(api.clients.summary, { companyId: s.companyId, customerId: s.customerId })).recurring).toEqual({ active: 1, other: 0 });
       const manager = await addMember(s.t, s.as, s.companyId, "manager-c", "manager");
       await refusal(manager.query(api.commercialBilling.month, { companyId: s.companyId, contractId, month: "2027-03" }));
       const list = await manager.query(api.commercialBilling.contracts, { companyId: s.companyId });
