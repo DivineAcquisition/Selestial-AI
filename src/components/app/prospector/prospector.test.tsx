@@ -148,14 +148,15 @@ describe("Prospector onboarding", () => {
   it("prefills from the company's records and authorizes nothing by rendering", () => {
     data = { "prospector:overview": { started: false, status: "not_started", workspace: { ok: true } }, "prospector:onboarding": onboarding() };
     const page = text(snapshot("onboarding", render("owner", <ProspectorOverviewScreen />)));
-    expect(page).toContain("Your AI commercial acquisition agent");
-    expect(page).toContain("Nothing is researched or sent until you confirm below");
+    expect(page).toContain("Who should it win for you?");
+    expect(page).toContain("Nothing is researched or sent until you read it back and confirm.");
+    expect(page).toContain("Only confirming on this page does.");
     expect(page).toContain("From your company's records");
     expect(page).toContain("Office cleaning");
     // A residential service can't be offered to businesses.
-    expect(page).toContain("A residential service. Prospector approaches businesses, so it isn't offered.");
+    expect(page).toContain("Not offered, because it is for homes: Home cleaning.");
     // No claims confirmed: none are made.
-    expect(page).toContain("No claims are confirmed yet, so emails make none");
+    expect(page).toContain("Emails say nothing like “insured” or “green” until you confirm it");
     // The real progress steps, listed without numbers of done or percentages.
     expect(page).toContain("Verifying email addresses");
     expect(page).not.toMatch(/\d+%/);
@@ -174,7 +175,7 @@ describe("Prospector onboarding", () => {
     data = { "prospector:overview": { started: false, status: "not_started", workspace: { ok: false } }, "prospector:onboarding": onboarding({ workspace: { ok: false, code: "plan", reason: "Prospector is included in Operate. Your accounts and lists stay readable." } as Onboarding["workspace"] }) };
     const page = text(render("owner", <ProspectorOverviewScreen />));
     expect(page).toContain("Prospector is included in Operate");
-    expect(page).not.toContain("Your strategy");
+    expect(page).not.toContain("What it may offer");
   });
 });
 
@@ -265,14 +266,14 @@ describe("Adjust strategy", () => {
     data = { "prospector:onboarding": active };
     const html = snapshot("strategy", render("owner", <ProspectorStrategyScreen />));
     const page = text(html);
-    for (const words of ["Who to write to", "Pace", "Follow-ups", "ZIP codes to leave out", "Smallest business", "Where it finds businesses", "Awaiting access", "Not configured", "Agent Controls", "Widening is shown to you first"]) expect(page).toContain(words);
+    for (const words of ["Who to write to", "New businesses a day", "Time between emails", "Before writing again", "ZIP codes to leave out", "Smallest business", "Your own uploaded lists always work", "Awaiting access", "Not configured", "Agent Controls", "Widening is shown to you first"]) expect(page).toContain(words);
     expect(html).toContain('value="78702"');
   });
 
   it("shows onboarding instead until the Owner has confirmed", () => {
     data = { "prospector:onboarding": onboarding({ status: "draft" }) };
     const page = text(render("owner", <ProspectorStrategyScreen />));
-    expect(page).toContain("Nothing is researched or sent until you confirm below");
+    expect(page).toContain("Nothing is researched or sent until you read it back and confirm.");
   });
 });
 
