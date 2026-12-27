@@ -191,6 +191,8 @@ if (screen === "plan-moments") window.sessionStorage.setItem("selestial.upgrade-
 if (screen === "plan-team" || screen === "plan-upgrade" || screen === "plan-downgrade" || screen === "plan-topup") Object.assign((window as HarnessWindow).__answers!, planChangeScreens[screen]);
 if (screen in moveDownScreens) Object.assign((window as HarnessWindow).__answers!, moveDownScreens[screen as keyof typeof moveDownScreens]);
 if (screen.startsWith("plan-moves")) Object.assign((window as HarnessWindow).__answers!, { "earlyOffer:mine": { kind: "none" } });
+// A new chat to Dispatch suggests questions about its own work.
+if (screen === "chat" && params.get("to") === "dispatch") Object.assign((window as HarnessWindow).__answers!, { "chat:openers": ["Who can cover Lena Ortiz's visit tomorrow at 9:00 AM?", "Which of the 2 visits without a full crew should we fill first?", "Walk me through tomorrow's 6 visits."] });
 if (screen === "settings-overview" && params.get("shows")) {
   const done = params.get("shows") === "done";
   Object.assign((window as HarnessWindow).__answers!, {

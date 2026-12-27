@@ -18,13 +18,15 @@ import { DOC_TYPE_BY_KEY } from "./lib/agreements/catalog";
 import { CHAT_MODELS, chatModelOption, MAKER_NAMES, chatModelState, DEFAULT_CHAT_MODEL, type ChatModelOption } from "./lib/ai/chatModels";
 import { settingFor } from "./lib/ai/media";
 import { checkedContext } from "./lib/chat/context";
-import { chatLink } from "./lib/chat/links";
+import { chatLink, SELESTIAL } from "./lib/chat/links";
+import { openersFor, TOPICS } from "./lib/chat/openers";
 import type { ContextRef } from "./lib/chat/schema";
 import { isLive, lastSeq, latestRun, monthlyRunAllowance, monthOf, ownConversation, usageRow } from "./lib/chat/state";
 import { decideStep as decide } from "./lib/chat/steps";
 import { searchTextFor, titleFrom } from "./lib/chat/titles";
 import { notFound, userError } from "./lib/errors";
 import { allow } from "./lib/rateLimit";
+import { agentValidator, literals } from "./lib/statuses";
 import { text as requiredText } from "./lib/text";
 import { freshUpload } from "./lib/uploads";
 import { requireAdmitted } from "./lib/files/intake";
@@ -556,6 +558,12 @@ export const setModel = companyMutation({
     await ctx.db.patch(conversation._id, { modelKey: model.key === DEFAULT_CHAT_MODEL ? undefined : model.key });
     return null;
   },
+});
+
+/** What this person could ask first, written from the company's records as they are now (lib/chat/openers.ts). */
+export const openers = companyQuery({
+  args: { who: v.union(v.literal(SELESTIAL), agentValidator), topic: v.optional(literals(TOPICS)), asOf: v.number() },
+  handler: (ctx, args): Promise<string[]> => openersFor(ctx, args),
 });
 
 export const usage = companyQuery({
