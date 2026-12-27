@@ -630,7 +630,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("prospectorFacts", "What research found about those businesses, with its sources."),
   del("prospectorRuns", "Prospector's research batches and their progress."),
   del("prospectorProviders", "The company's data sources and their states."),
-  del("prospectorProviderCredentials", "The company's own Apollo connection, with its sealed tokens. A credential never outlives its company."),
+  del("prospectorProviderCredentials", "An Apollo connection, which Selestial no longer offers, with its sealed tokens. A credential never outlives its company."),
   del("prospectorOAuthStates", "One-time states for connecting a data source."),
   del("prospectorImports", "Uploaded lists: file names, counts and why rows were skipped."),
   del("prospectorSequences", "Outreach threads: which contact, which approach, and when the next email was due."),

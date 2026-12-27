@@ -2,7 +2,7 @@
  * Prospector, from onboarding to the first email waiting for the Owner (docs/prospector/02-architecture.md).
  *
  * Every provider and website here is a fixture on a `.example` domain (tests/prospectorFixtures.ts): no test reaches
- * Hunter, Apollo, a real website or a real person. Billing runs against the Autumn stand-in and the test rate card.
+ * Hunter, a real website or a real person. Billing runs against the Autumn stand-in and the test rate card.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -417,90 +417,8 @@ describe("Prospector", () => {
   });
 });
 
-describe("Prospector · the company's own Apollo account", () => {
-  const KEY = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i + 7)));
-  const ENV = { APOLLO_CLIENT_ID: "apollo-client-test", APOLLO_CLIENT_SECRET: "apollo-secret-not-real", MAILBOX_TOKEN_KEY: KEY, CONVEX_SITE_URL: "https://deployment.convex.site.test", APP_ORIGIN: "https://app.selestial.test" };
-  let t: T;
-  let fx: Fixtures;
-  beforeEach(() => {
-    t = start();
-    fx = fixtures();
-    setProspectorTransportForTests(prospectorTransport(fx));
-    Object.assign(process.env, ENV);
-  });
-  afterEach(async () => {
-    await drainScheduled(t);
-    setProspectorTransportForTests(null);
-    for (const key of [...Object.keys(ENV), "APOLLO_PARTNER_USE"]) delete process.env[key];
-  });
-  const stateOf = (url: string) => new URLSearchParams(url.slice(url.indexOf("?") + 1)).get("state")!;
-  const callback = (query: string) => t.fetch(`/oauth/apollo/callback?${query}`, { method: "GET" });
-
-  it("keeps a lapsed connection ended when Selestial's own Apollo account later hits a passing problem", async () => {
-    const s = await company(t, "owner-lapsed", "Juniper Commercial Cleaning");
-    const { apolloLinked, connectionOf, noteProviderState } = await import("./lib/prospector/providers/index");
-    await t.run((ctx) => ctx.db.insert("prospectorProviders", { companyId: s.companyId, provider: "apollo", funding: "company", state: "missing_permission", problem: "Apollo no longer lets Selestial search. Reconnect Apollo.", connectedAt: Date.now() - 86_400_000, updatedAt: Date.now() - 3_600_000 }));
-    // Selestial's account, now carrying Apollo work, runs into its quota: that is noted, but the company's ended
-    // connection must not read as connected again, nor lose the words that say how to fix it.
-    await t.run((ctx) => noteProviderState(ctx, s.companyId, "apollo", "quota_exhausted", "Selestial's Apollo quota is reached."));
-    const row = (await t.run((ctx) => connectionOf(ctx, s.companyId, "apollo")))!;
-    expect(row).toMatchObject({ state: "missing_permission", problem: "Apollo no longer lets Selestial search. Reconnect Apollo." });
-    expect(apolloLinked(row)).toBe(false);
-  });
-
-  it("connects only once Apollo approved Selestial, keeps the tokens sealed, and uses a state once, for the Owner", async () => {
-    const s = await setup(t);
-    await s.as.mutation(api.prospector.start, { companyId: s.companyId });
-    // Configured but not yet approved by Apollo: the honest state, and nothing can be started.
-    expect(await refusal(s.as.mutation(api.prospectorProviders.startApollo, { companyId: s.companyId }))).toContain("Waiting for Apollo to approve");
-    process.env.APOLLO_PARTNER_USE = "approved";
-    const manager = await addMember(t, s.as, s.companyId, "manager-a", "manager");
-    expect(await refusal(manager.mutation(api.prospectorProviders.startApollo, { companyId: s.companyId }))).toBe("Not allowed.");
-
-    const { url } = await s.as.mutation(api.prospectorProviders.startApollo, { companyId: s.companyId });
-    expect(url.startsWith("https://app.apollo.io/#/oauth/authorize?")).toBe(true);
-    const query = new URLSearchParams(url.slice(url.indexOf("?") + 1));
-    expect(query.get("redirect_uri")).toBe("https://deployment.convex.site.test/oauth/apollo/callback");
-    expect(query.get("scope")).toBe("mixed_companies_search organizations_enrich mixed_people_api_search people_match");
-    const state = stateOf(url);
-
-    const back = await callback(`state=${encodeURIComponent(state)}&code=fixture-code`);
-    expect(back.status).toBe(302);
-    expect(back.headers.get("location")).toBe("https://app.selestial.test/app/agents/prospector/strategy?provider=apollo&result=connected");
-    expect(fx.calls).toContain("POST app.apollo.io/api/v1/oauth/token");
-    const stored = await t.run(async (ctx) => ctx.db.query("prospectorProviderCredentials").collect());
-    expect(stored).toHaveLength(1);
-    // Sealed to this company: neither token is stored as itself.
-    expect(JSON.stringify(stored)).not.toContain("fixture-access");
-    expect(JSON.stringify(stored)).not.toContain("fixture-refresh");
-    const view = await s.as.query(api.prospector.onboarding, { companyId: s.companyId });
-    const apollo = view.providers.find((row) => row.provider === "apollo")!;
-    // Apollo is on by default (Selestial provides it, decision 10); a connected account of the company's own is used
-    // in its place, on the company's Apollo credits. Turning Apollo off stays the Owner's choice in the strategy.
-    expect(apollo).toMatchObject({ state: "connected", stateWords: "Connected", funding: "company", enabled: true, usable: true });
-    expect(view.settings!.sources.apollo).toBe(true);
-
-    // The same state again, a declined consent and a bad code: nothing more is stored.
-    expect((await callback(`state=${encodeURIComponent(state)}&code=fixture-code`)).headers.get("location")).toMatch(/result=expired$/);
-    const declined = await s.as.mutation(api.prospectorProviders.startApollo, { companyId: s.companyId });
-    expect((await callback(`state=${encodeURIComponent(stateOf(declined.url))}&error=access_denied`)).headers.get("location")).toMatch(/result=declined$/);
-    const wrong = await s.as.mutation(api.prospectorProviders.startApollo, { companyId: s.companyId });
-    expect((await callback(`state=${encodeURIComponent(stateOf(wrong.url))}&code=not-the-code`)).headers.get("location")).toMatch(/result=failed$/);
-    expect((await callback("state=made-up&code=fixture-code")).headers.get("location")).toMatch(/result=failed$/);
-    expect(await t.run(async (ctx) => (await ctx.db.query("prospectorProviderCredentials").collect()).length)).toBe(1);
-
-    // Disconnecting deletes the tokens at once and turns the source off.
-    await s.as.mutation(api.prospectorProviders.disconnectApollo, { companyId: s.companyId });
-    expect(await t.run(async (ctx) => (await ctx.db.query("prospectorProviderCredentials").collect()).length)).toBe(0);
-    const after = await s.as.query(api.prospector.onboarding, { companyId: s.companyId });
-    // Back to Selestial's own account, which isn't set up on this test deployment; the company may connect again.
-    expect(after.providers.find((row) => row.provider === "apollo")!).toMatchObject({ state: "not_configured", funding: "platform", connectable: true });
-    expect(after.settings!.sources.apollo).toBe(true);
-  });
-});
-
 describe("Prospector · the data sources Selestial provides", () => {
-  const ENV_KEYS = ["APOLLO_API_KEY", "APOLLO_PLATFORM_USE", "APOLLO_CREDIT_COST_MICROS", "DATA_AXLE_API_TOKEN", "DATA_AXLE_PLATFORM_USE", "DATA_AXLE_RECORD_COST_MICROS"];
+  const ENV_KEYS = ["APOLLO_API_KEY", "APOLLO_PLATFORM_USE", "DATA_AXLE_API_TOKEN", "DATA_AXLE_PLATFORM_USE", "DATA_AXLE_RECORD_COST_MICROS"];
   let t: T;
   let fx: Fixtures;
   beforeEach(() => {
@@ -514,8 +432,9 @@ describe("Prospector · the data sources Selestial provides", () => {
     for (const key of ENV_KEYS) delete process.env[key];
   });
 
-  it("calls neither Apollo nor Data Axle until Selestial's use of each is approved, and says so", async () => {
-    process.env.APOLLO_API_KEY = "apollo-fixture-key";
+  it("calls Data Axle only once Selestial's use of it is approved, and never Apollo, which was removed", async () => {
+    // Settings left over from before Apollo was removed change nothing.
+    Object.assign(process.env, { APOLLO_API_KEY: "apollo-fixture-key", APOLLO_PLATFORM_USE: "approved" });
     process.env.DATA_AXLE_API_TOKEN = "data-axle-fixture-token";
     const s = await setup(t);
     fx.discover = [{ domain: "maple-offices.example", organization: "Maple Offices" }];
@@ -525,51 +444,9 @@ describe("Prospector · the data sources Selestial provides", () => {
     expect(run.status).toBe("blocked");
     expect(fx.calls.some((call) => call.includes("apollo.io") || call.includes("data-axle.com"))).toBe(false);
     const view = await s.as.query(api.prospector.onboarding, { companyId: s.companyId });
-    expect(view.providers.find((row) => row.provider === "apollo")).toMatchObject({ state: "awaiting_access", funding: "platform", usable: false });
-    expect(view.providers.find((row) => row.provider === "data_axle")).toMatchObject({ state: "awaiting_access", funding: "platform", usable: false });
-  });
-
-  it("with Selestial's Apollo account: finds and researches inside the company's limit, and keeps Selestial's cost", async () => {
-    Object.assign(process.env, { APOLLO_API_KEY: "apollo-fixture-key", APOLLO_PLATFORM_USE: "approved", APOLLO_CREDIT_COST_MICROS: "20000" });
-    const s = await setup(t);
-    fx.discover = [
-      { domain: "maple-offices.example", organization: "Maple Offices" },
-      { domain: "denver-co.example", organization: "Denver Co" },
-    ];
-    fx.companies = {
-      "maple-offices.example": { name: "Maple Offices", street: "200 Lamar Blvd", city: "Austin", state: "TX", postalCode: "78701", employees: 40 },
-      "denver-co.example": { name: "Denver Co", city: "Denver", state: "CO", postalCode: "80202" },
-    };
-    fx.people = { "maple-offices.example": [{ first: "Jordan", last: "Reyes", email: "jordan.reyes@maple-offices.example", position: "Facilities Manager" }] };
-    fx.sites["maple-offices.example"] = { home: page("Maple Offices", "Office space downtown.") };
-
-    const { runId } = await confirm(s);
-    const run = await settle(t, runId);
-    expect(run.counts).toMatchObject({ found: 2, suitable: 1, setAside: 1, contacts: 1, verified: 0 });
-    // Selestial's key, in the header; never a company token, and never Hunter.
-    expect(fx.apolloAuth.length).toBeGreaterThan(0);
-    expect(fx.apolloAuth.every((kind) => kind === "key")).toBe(true);
-    expect(fx.calls.some((call) => call.includes("hunter.io"))).toBe(false);
-
-    const maple = (await orgNamed(t, s.companyId, "Maple Offices"))!;
-    expect(maple.stage).toBe("researched");
-    // Apollo doesn't verify addresses, and nothing is written to an unverified one.
-    expect(maple.nextAction).toMatch(/verification source/);
-    const contact = (await t.run(async (ctx) => (await ctx.db.query("prospectorContacts").collect()).find((row) => row.organizationId === maple._id)))!;
-    expect(contact).toMatchObject({ email: "jordan.reyes@maple-offices.example", role: "facilities_manager" });
-
-    const receipts = await t.run((ctx) => ctx.db.query("prospectorReceipts").collect());
-    expect(receipts.every((r) => r.provider === "apollo" && r.funding === "platform" && r.status !== "pending")).toBe(true);
-    // Finding businesses is never charged, but Selestial's cost is kept.
-    const searches = receipts.filter((r) => r.operation === "company_search");
-    expect(searches.length).toBeGreaterThan(0);
-    expect(searches.every((r) => r.credits === 0 && r.costMicros === 20000)).toBe(true);
-    // Research charged only for the suitable business; the lookup that found someone charged.
-    const credits = (task: string) => receipts.filter((r) => r.task === task).reduce((n, r) => n + r.credits, 0);
-    expect(credits("prospector_account_research")).toBe(2);
-    expect(credits("prospector_email_lookup")).toBe(2);
-    const overview = await s.as.query(api.prospector.overview, { companyId: s.companyId });
-    expect(overview.started && overview.budget).toMatchObject({ used: 4, reserved: 0 });
+    expect(view.providers.map((row) => row.provider)).toEqual(["hunter", "data_axle"]);
+    expect(view.settings!.sources.apollo).toBe(false);
+    expect(view.providers.find((row) => row.provider === "data_axle")).toMatchObject({ state: "awaiting_access", usable: false });
   });
 
   it("with Selestial's Data Axle licence: keeps local places without a website, groups a chain's branches, and charges nothing to find them", async () => {

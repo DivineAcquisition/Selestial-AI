@@ -557,7 +557,7 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   actionLinks: "Each row is half of a cleaner's link; a copy of it must never leave the record.",
   applicantLinks: "Each row is half of an applicant's link; a copy of it must never leave the record.",
   billingWebhooks: "Delivery references for Autumn's notices to Selestial; the plan and balances they point to are exported as billingAccounts.",
-  prospectorProviderCredentials: "Sealed tokens for the company's own Apollo account; they open that account, so a copy must never leave. The connection itself is exported.",
+  prospectorProviderCredentials: "Sealed tokens from an Apollo connection, which Selestial no longer offers; they would open that account, so a copy must never leave. The connection itself is exported.",
   prospectorOAuthStates: "One-time states for connecting a data source, as hashes: half of a connection link, useless after fifteen minutes.",
   mailboxCredentials: "A sealed authorization to read and send from the company's mailbox; it opens the mailbox, so a copy must never leave. The connection itself is exported.",
   oauthStates: "Ten-minute, single-use records of a mailbox sign-in in progress; nothing in them is about the business.",
