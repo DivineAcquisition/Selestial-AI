@@ -14,6 +14,7 @@ import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/
 import { Check, CheckCircle2, Copy, Download, ExternalLink, Rocket } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/selection";
+import { useCopy } from "@/lib/app/clipboard";
 import { longDay } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
@@ -52,7 +53,7 @@ const press = "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-3.5 
 
 /** One thing to carry across: what it is, its value, and Copy. Copying ticks it; it can be ticked by hand too. */
 function CopyRow({ label, value, note, done, next, onDone }: { label: string; value: string; note?: string; done: boolean; next: boolean; onDone: () => void }) {
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const { state, copy } = useCopy(1800);
   return (
     <li className={cn("flex min-w-0 items-start gap-3 rounded-[1.35rem] border bg-card p-3 sm:gap-4 sm:p-4", next ? "border-brand-500 ring-2 ring-brand-500/45" : "border-border")}>
       <span aria-hidden className={cn("mt-1.5 grid size-7 shrink-0 place-items-center rounded-full", done ? "bg-[#19916b] text-white" : next ? "ring-2 ring-brand-500 ring-inset" : "ring-2 ring-line-strong ring-inset")}>
@@ -71,14 +72,7 @@ function CopyRow({ label, value, note, done, next, onDone }: { label: string; va
         aria-label={`${done ? "Copy again" : "Copy"}: ${label}`}
         className={cn(press, next ? "ui-btn-primary bg-brand-500 text-white" : "bg-brand-soft text-brand-300")}
         onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(value);
-            setState("copied");
-            onDone();
-          } catch {
-            setState("failed");
-          }
-          window.setTimeout(() => setState("idle"), 1800);
+          if (await copy(value)) onDone();
         }}
       >
         <Copy className="size-4" aria-hidden />
