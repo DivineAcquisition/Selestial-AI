@@ -142,6 +142,7 @@ import { SupervisorWorkspace } from "@/components/app/supervisor";
 import { BranchSwitch } from "@/components/app/branch-switch";
 import { BuildingsScreen } from "@/components/app/clients/buildings";
 import { HomeScreen } from "@/components/app/screens/home";
+import { Onboarding } from "@/components/app/gate";
 
 // The live run scenario (app.mjs) adds this step through the page.
 (window as Window & { __nextRunStep?: unknown }).__nextRunStep = nextRunStep;
@@ -704,6 +705,7 @@ function Decisions({ children }: { children: (count: number) => React.ReactNode 
 
 createRoot(document.getElementById("root")!).render(
   screen === "site-buttons" ? <SiteButtons /> :
+  screen === "company-form" ? <Onboarding /> :
   // The public pages a Prospector email links to: outside the operator application, as a prospect sees them.
   screen === "commercial-walkthrough" ? <AssessPage token="visual" /> :
   screen === "commercial-client" ? <ProposalPage token="visual" /> :

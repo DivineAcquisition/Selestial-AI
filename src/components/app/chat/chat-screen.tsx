@@ -26,7 +26,7 @@ function CompanyKnowledge() {
     <section aria-label="Company knowledge" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4">
       <div className="min-w-0">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-strong">
-          <Brain className="size-4 text-brand-500" aria-hidden /> Company knowledge
+          <Brain className="size-4 text-brand-500 dark:text-brand-300" aria-hidden /> Company knowledge
         </h2>
         <p className="mt-1 text-xs text-muted-foreground">
           Chat answers from approved entries and cites them. Say &ldquo;remember this for the company&rdquo; to draft a new one; it is used once an Owner or Manager approves it.

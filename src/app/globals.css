@@ -1736,6 +1736,8 @@
 
 .dark {
   color-scheme: dark;
+  /* An agent's own colours turn deep here (components/app/agent-panel.tsx). */
+  --agent-day: 0%;
   --brand: #6838ef;
   --brand-rgb: 104, 56, 239;
   --brand-deep: #5126c7;
@@ -3058,6 +3060,29 @@ html[data-calm="true"] .work-hero-halo-on {
 .auth-input:disabled {
   background: #f1f3f8;
   color: #667085;
+}
+
+/* The company form (/app, before there is a company) sits in the sign-in frame but follows the workspace's theme. */
+:root.dark:has([data-site-glass]) .auth-screen .icon-gradient:disabled:not([aria-busy="true"]) {
+  background: #2c2150;
+  color: #a99ccb;
+}
+:root.dark:has([data-site-glass]) .auth-screen .auth-input {
+  border-color: var(--field-border);
+  background: var(--field-bg);
+  color: var(--strong);
+}
+:root.dark:has([data-site-glass]) .auth-screen .auth-input::placeholder {
+  color: var(--placeholder);
+}
+:root.dark:has([data-site-glass]) .auth-screen .auth-input:hover {
+  border-color: var(--field-border-hover);
+}
+:root.dark:has([data-site-glass]) .auth-screen .auth-input:focus-visible {
+  border-color: var(--line-focus);
+}
+:root.dark:has([data-site-glass]) .auth-screen .auth-input[aria-invalid="true"] {
+  border-color: var(--destructive);
 }
 
 /*

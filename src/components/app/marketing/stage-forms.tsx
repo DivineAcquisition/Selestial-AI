@@ -395,8 +395,8 @@ function AssetPicker({ chosen, onChange }: { chosen: string[]; onChange: (next: 
                   <span className="flex size-full items-center justify-center text-sm text-muted-foreground">{asset.kind === "video" ? "Video" : "No preview"}</span>
                 )}
               </span>
-              <span className="absolute top-2.5 left-2.5 rounded-full bg-white/95 px-2 py-0.5 text-2xs font-semibold text-[#2a1a55]">{asset.origin === "generated" ? "AI generated" : real ? "Real work" : asset.kind === "logo" ? "Logo" : "Composed"}</span>
-              <span aria-hidden className={cn("absolute top-2.5 right-2.5 grid size-7 place-items-center rounded-full", on ? "bg-brand-500 text-white" : "bg-white/85 text-transparent ring-1 ring-black/10")}>
+              <span className="absolute top-2.5 left-2.5 rounded-full bg-white px-2 py-0.5 text-2xs font-semibold text-[#2a1a55] dark:bg-[#1d1833] dark:text-[#ece6ff]">{asset.origin === "generated" ? "AI generated" : real ? "Real work" : asset.kind === "logo" ? "Logo" : "Composed"}</span>
+              <span aria-hidden className={cn("absolute top-2.5 right-2.5 grid size-7 place-items-center rounded-full", on ? "bg-brand-500 text-white" : "bg-white/85 text-transparent ring-1 ring-black/10 dark:bg-[#1d1833]/85 dark:ring-white/30")}>
                 <Check className="size-4" />
               </span>
               <span className="sr-only">

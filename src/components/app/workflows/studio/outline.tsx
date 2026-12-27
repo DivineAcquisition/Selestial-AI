@@ -137,7 +137,7 @@ function RowButton({ number, icon, eyebrow, title, detail, mark, locked, changed
         run === "not" && "opacity-50",
       )}
     >
-      <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-subtle text-brand-500">
+      <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-subtle text-brand-500 dark:text-brand-300">
         <Icon className="size-4" />
       </span>
       <span className="grid min-w-0 gap-px">

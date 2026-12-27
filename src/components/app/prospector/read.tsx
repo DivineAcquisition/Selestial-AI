@@ -58,7 +58,7 @@ export function EmailPaper({ email, target, large, className }: { email: Draft; 
           {marked ? (
             <>
               {letter!.slice(0, letter!.indexOf(marked))}
-              <mark className="box-decoration-clone rounded-md bg-[#fff0b8] px-1 py-0.5 text-[#3d2f00]">{marked}</mark>
+              <mark className="box-decoration-clone rounded-md bg-[#fff0b8] px-1 py-0.5 text-[#3d2f00] dark:bg-[#4a3a12] dark:text-[#ffe9a8]">{marked}</mark>
               <Linked text={letter!.slice(letter!.indexOf(marked) + marked.length).trimEnd()} />
             </>
           ) : (

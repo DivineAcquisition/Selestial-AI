@@ -42,12 +42,12 @@ function WhoAnswers({ thread, me, agent }: { thread: Thread; me: Id<"members"> |
   const part = "inline-flex min-h-9 items-center gap-2 rounded-full pe-3.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-current disabled:opacity-60";
   return (
     <div className="grid shrink-0 justify-items-end gap-1">
-      <div role="group" aria-label="Who answers" className="inline-flex items-center rounded-full bg-white/55 p-1 text-[#1d1533]">
-        <button type="button" aria-pressed={agents} disabled={busy || agents} onClick={() => void run(() => back({ companyId, conversationId }))} className={cn(part, "ps-1 disabled:opacity-100", agents && "bg-white shadow-sm")}>
+      <div role="group" aria-label="Who answers" className="inline-flex items-center rounded-full bg-white/55 p-1 text-[#1d1533] dark:bg-black/30 dark:text-strong">
+        <button type="button" aria-pressed={agents} disabled={busy || agents} onClick={() => void run(() => back({ companyId, conversationId }))} className={cn(part, "ps-1 disabled:opacity-100", agents && "bg-white shadow-sm dark:bg-white/18")}>
           <AgentAvatar agent={agent} size="sm" />
           Agents
         </button>
-        <button type="button" aria-pressed={mine} disabled={busy || mine} onClick={() => void run(() => takeOver({ companyId, conversationId }))} className={cn(part, "ps-3.5 disabled:opacity-100", mine && "bg-white shadow-sm")}>
+        <button type="button" aria-pressed={mine} disabled={busy || mine} onClick={() => void run(() => takeOver({ companyId, conversationId }))} className={cn(part, "ps-3.5 disabled:opacity-100", mine && "bg-white shadow-sm dark:bg-white/18")}>
           Me
         </button>
       </div>
@@ -68,10 +68,10 @@ export function ThreadHeader({ thread, me, now, onBack, onDetails, detailsOpen }
   const known = thread.people.length > 0;
   const agent = agentHere(thread);
   return (
-    // In the agent's own colours, which stay light in both themes, so every word on them takes their ink.
+    // In the agent's own colours, light or deep with the theme, so every word on them takes their ink.
     <header data-thread-agent={agent} className="shrink-0 px-3 py-3 sm:px-5" style={agentWash(agent)}>
       <div className="flex items-center gap-2 @lg/thread:gap-3">
-        <Button variant="ghost" size="icon-sm" className="-ms-2 text-current hover:bg-white/40 @3xl/main:hidden" onClick={onBack} aria-label="Back to conversations">
+        <Button variant="ghost" size="icon-sm" className="-ms-2 text-current hover:bg-white/40 dark:hover:bg-white/10 @3xl/main:hidden" onClick={onBack} aria-label="Back to conversations">
           <ArrowLeft />
         </Button>
         <span className="shrink-0 rounded-full bg-card @max-sm/thread:hidden">
@@ -89,7 +89,7 @@ export function ThreadHeader({ thread, me, now, onBack, onDetails, detailsOpen }
           </p>
         </div>
         {thread.here.length > 0 ? (
-          <span className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white/60 px-2 py-0.5 text-2xs font-medium @2xl/thread:inline-flex" title={thread.here.map((h) => h.name).join(", ")}>
+          <span className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white/60 dark:bg-black/30 px-2 py-0.5 text-2xs font-medium @2xl/thread:inline-flex" title={thread.here.map((h) => h.name).join(", ")}>
             <span aria-hidden className="size-1.5 rounded-full bg-success" />
             {thread.here.length === 1 ? `${thread.here[0]!.name} is here` : `${thread.here.length} teammates here`}
           </span>
@@ -122,7 +122,7 @@ export function ThreadHeader({ thread, me, now, onBack, onDetails, detailsOpen }
               />
             </>
           )}
-          <Button variant="ghost" size="icon-sm" className="text-current hover:bg-white/40 @[68rem]/main:hidden" onClick={onDetails} aria-label="Details" aria-expanded={detailsOpen}>
+          <Button variant="ghost" size="icon-sm" className="text-current hover:bg-white/40 dark:hover:bg-white/10 @[68rem]/main:hidden" onClick={onDetails} aria-label="Details" aria-expanded={detailsOpen}>
             <PanelLeftIcon className="rotate-180" />
           </Button>
         </div>

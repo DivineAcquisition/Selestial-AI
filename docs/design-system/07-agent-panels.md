@@ -11,7 +11,7 @@ and run `node scripts/agents/build.mjs`, which writes the cut-outs, the round on
 - The panel is always there. With nothing to say it says that ("Everyone's covered today.", "Nobody's applied yet.").
 - One action at most, and it is the next thing to do.
 - What a page used to open with (counts, filters, layouts) is one press away, and a link that arrives narrowed opens the filters.
-- The colours are the portrait's and stay light in both themes, so text on a panel uses the panel's own ink, never a theme colour.
+- The colours are the portrait's: light with dark ink in the light theme, the same hue deep with light ink in the dark one (`night` in `agent-panel.tsx`). Text on a panel uses the panel's own ink (inherited, or `agentSoft`), never a theme colour.
 
 | Screen | Says | Under it |
 |---|---|---|

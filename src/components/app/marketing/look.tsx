@@ -37,7 +37,7 @@ export function AdPicture({ picture, room, quiet, className }: { picture: Pictur
         // eslint-disable-next-line @next/next/no-img-element -- stored files and small drawings, sized by the box
         <img src={picture?.url ?? `/art/rooms/${room}.svg`} alt={picture && !quiet ? picture.label : ""} className="size-full object-cover" loading="lazy" />
       )}
-      {tag ? <span className="absolute bottom-2 left-2 rounded-full bg-white/95 px-2 py-0.5 text-2xs font-semibold text-[#2a1a55]">{tag}</span> : null}
+      {tag ? <span className="absolute bottom-2 left-2 rounded-full bg-white px-2 py-0.5 text-2xs font-semibold text-[#2a1a55] dark:bg-[#1d1833] dark:text-[#ece6ff]">{tag}</span> : null}
     </span>
   );
 }
@@ -47,7 +47,7 @@ export function AdThumb({ picture, room, size = "md", className }: { picture: Pi
   return <AdPicture quiet picture={picture} room={room} className={cn("shrink-0", THUMB[size], className)} />;
 }
 
-const nothing = (words: string) => <span className="text-[#746c8a] italic">{words}</span>;
+const nothing = (words: string) => <span className="text-[#6b6381] italic">{words}</span>;
 
 /** White in both themes: it is a picture of someone else's app, not a card of ours. */
 const frame = "w-full max-w-[21.5rem] overflow-hidden rounded-[1.4rem] bg-white text-left text-[#17102b] shadow-[0_26px_46px_-26px_rgb(20_8_70/.65),0_0_0_1px_rgb(60_35_140/.08)]";
@@ -57,7 +57,7 @@ function SocialAd({ name, ad, room, sponsored }: { name: string; ad: Ad; room: R
   return (
     <>
       <span className="flex items-center gap-2.5 px-4 pt-3.5 pb-2.5">
-        <span aria-hidden className="grid size-9 place-items-center rounded-full bg-[#0f8a7a] text-sm font-bold text-white">
+        <span aria-hidden className="grid size-9 place-items-center rounded-full bg-[#0d7d6f] text-sm font-bold text-white">
           {name.slice(0, 1).toUpperCase()}
         </span>
         <span className="min-w-0 leading-tight">
@@ -100,7 +100,7 @@ export function AdPreview({ channel, ad, room, className, caption = true }: { ch
   const kind = channel === "google_search" ? "Google Search" : channel === "google_lsa" ? "Google Local Services" : channel === "organic" ? "Post" : "Facebook and Instagram";
   return (
     <figure className={cn("grid w-full justify-items-center gap-2.5", className)}>
-      <span data-ad-preview={channel ?? "none"} className={frame}>
+      <span data-fixed-colors data-ad-preview={channel ?? "none"} className={frame}>
         {channel === "google_lsa" ? (
           <span className="block p-5 text-sm leading-snug">Google builds this ad from your business profile, your reviews and its own checks. There are no words to write.</span>
         ) : channel === "google_search" ? (
@@ -121,12 +121,12 @@ export function AdStage({ children, className }: { children: ReactNode; classNam
 
 /** Where a campaign stands, in the words the person acts on. The platform's own word is never used here. */
 export const STANDING: Record<CampaignRow["state"], { words: string; tone: string; press: string }> = {
-  in_review: { words: "Waiting for your yes", tone: "bg-[#fff0d2] text-[#7a4600]", press: "Read it" },
-  approved: { words: "Ready to launch", tone: "bg-[#efe9ff] text-[#4f26c6]", press: "Launch" },
-  draft: { words: "Draft", tone: "bg-[#efecf6] text-[#544c69]", press: "Finish" },
-  launched: { words: "Launched by you", tone: "bg-[#dcf5e9] text-[#0b6a50]", press: "Open" },
-  ended: { words: "Ended", tone: "bg-[#efecf6] text-[#544c69]", press: "Open" },
-  archived: { words: "Archived", tone: "bg-[#efecf6] text-[#544c69]", press: "Open" },
+  in_review: { words: "Waiting for your yes", tone: "bg-[#fff0d2] text-[#7a4600] dark:bg-[#40301a] dark:text-[#ffd79a]", press: "Read it" },
+  approved: { words: "Ready to launch", tone: "bg-[#efe9ff] text-[#4f26c6] dark:bg-[#33265f] dark:text-[#dacbff]", press: "Launch" },
+  draft: { words: "Draft", tone: "bg-[#efecf6] text-[#544c69] dark:bg-[#2a273b] dark:text-[#cdc7dc]", press: "Finish" },
+  launched: { words: "Launched by you", tone: "bg-[#dcf5e9] text-[#0b6a50] dark:bg-[#15382f] dark:text-[#7fe0ba]", press: "Open" },
+  ended: { words: "Ended", tone: "bg-[#efecf6] text-[#544c69] dark:bg-[#2a273b] dark:text-[#cdc7dc]", press: "Open" },
+  archived: { words: "Archived", tone: "bg-[#efecf6] text-[#544c69] dark:bg-[#2a273b] dark:text-[#cdc7dc]", press: "Open" },
 };
 export function Standing({ state, className }: { state: CampaignRow["state"]; className?: string }) {
   const look = STANDING[state];

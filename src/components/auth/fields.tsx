@@ -16,7 +16,7 @@ export function TextField({ label, error, hint, trailing, ...props }: InputProps
   return (
     <div className="grid gap-1.5">
       <div className="flex items-baseline justify-between gap-3">
-        <label htmlFor={id} className="text-sm font-medium text-[#211a35]">
+        <label htmlFor={id} className="text-sm font-medium text-strong">
           {label}
         </label>
         {trailing}
@@ -28,7 +28,7 @@ export function TextField({ label, error, hint, trailing, ...props }: InputProps
         </p>
       ) : null}
       {error ? (
-        <p id={`${id}-error`} role="alert" className="flex items-start gap-1.5 text-xs font-medium text-red-700">
+        <p id={`${id}-error`} role="alert" className="flex items-start gap-1.5 text-xs font-medium text-red-700 dark:text-destructive-foreground">
           <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
           {error}
         </p>
@@ -45,7 +45,7 @@ export function PasswordField({ label, error, hint, trailing, ...props }: InputP
   return (
     <div className="grid gap-1.5">
       <div className="flex items-baseline justify-between gap-3">
-        <label htmlFor={id} className="text-sm font-medium text-[#211a35]">
+        <label htmlFor={id} className="text-sm font-medium text-strong">
           {label}
         </label>
         {trailing}
@@ -57,7 +57,7 @@ export function PasswordField({ label, error, hint, trailing, ...props }: InputP
           onClick={() => setShown((value) => !value)}
           aria-pressed={shown}
           aria-controls={id}
-          className="absolute inset-y-1 right-1 flex w-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-[#f1f3f8] hover:text-[#211a35] focus-visible:outline-2 focus-visible:outline-[#6838ef]"
+          className="absolute inset-y-1 right-1 flex w-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-[#6838ef]"
         >
           {shown ? <EyeOffIcon className="size-[18px]" aria-hidden /> : <Eye className="size-[18px]" aria-hidden />}
           <span className="sr-only">{shown ? "Hide password" : "Show password"}</span>
@@ -69,7 +69,7 @@ export function PasswordField({ label, error, hint, trailing, ...props }: InputP
         </div>
       ) : null}
       {error ? (
-        <p id={`${id}-error`} role="alert" className="flex items-start gap-1.5 text-xs font-medium text-red-700">
+        <p id={`${id}-error`} role="alert" className="flex items-start gap-1.5 text-xs font-medium text-red-700 dark:text-destructive-foreground">
           <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
           {error}
         </p>
@@ -145,7 +145,7 @@ export function Requirements({ rows, extra }: { rows: Requirement[]; extra?: str
   return (
     <ul className="grid gap-1">
       {rows.map((row) => (
-        <li key={row.key} className={cn("flex items-center gap-1.5", row.met ? "text-emerald-700" : "text-muted-foreground")}>
+        <li key={row.key} className={cn("flex items-center gap-1.5", row.met ? "text-emerald-700 dark:text-success-foreground" : "text-muted-foreground")}>
           <span className={cn("flex size-3.5 shrink-0 items-center justify-center rounded-full border", row.met ? "border-emerald-600 bg-emerald-600 text-white" : "border-[#b9c0cf]")} aria-hidden>
             {row.met ? <Check className="size-2.5" /> : null}
           </span>
@@ -166,7 +166,7 @@ export function Requirements({ rows, extra }: { rows: Requirement[]; extra?: str
  */
 export function ConsentField({ checked, onChange, disabled }: { checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean }) {
   const id = useId();
-  const link = "rounded font-medium text-[#5126c7] underline underline-offset-4 hover:text-[#3f1ca3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
+  const link = "rounded font-medium text-[#5126c7] underline underline-offset-4 hover:text-[#3f1ca3] dark:text-brand-300 dark:hover:text-brand-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
   return (
     <div className="flex items-start gap-2.5 py-1">
       <Checkbox
@@ -177,7 +177,7 @@ export function ConsentField({ checked, onChange, disabled }: { checked: boolean
         onCheckedChange={(checked) => onChange(checked)}
         required
         className="mt-0.5 shrink-0 border-[#b9c0cf] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]" />
-      <label htmlFor={id} className="cursor-pointer text-sm leading-relaxed text-[#475467]">
+      <label htmlFor={id} className="cursor-pointer text-sm leading-relaxed text-[#475467] dark:text-muted-foreground">
         I agree to Selestial&rsquo;s{" "}
         <a href="/terms" target="_blank" rel="noopener" className={link}>
           Terms of Service
@@ -216,7 +216,7 @@ export function QuietButton({ children, onClick, disabled, type = "button", plai
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className={plain ? "auth-plain flex min-h-11 w-full items-center justify-center rounded-lg text-sm font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline" : "auth-second flex h-11 w-full items-center justify-center gap-2 glass-button rounded-lg px-4 text-[15px] font-medium text-[#211a35] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:text-muted-foreground"}
+      className={plain ? "auth-plain flex min-h-11 w-full items-center justify-center rounded-lg text-sm font-medium text-[#5126c7] dark:text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline" : "auth-second flex h-11 w-full items-center justify-center gap-2 glass-button rounded-lg px-4 text-[15px] font-medium text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:text-muted-foreground"}
     >
       {children}
     </button>
@@ -225,7 +225,7 @@ export function QuietButton({ children, onClick, disabled, type = "button", plai
 
 /** The result of a submission. It is announced to screen readers, and has an icon as well as a colour. */
 export function Notice({ tone, children, title }: { tone: "error" | "success" | "info"; children: React.ReactNode; title?: string }) {
-  const look = { error: "border-red-200 bg-red-50 text-red-800", success: "border-emerald-200 bg-emerald-50 text-emerald-800", info: "border-[#d9cfff] bg-[#eee8ff] text-[#3f1d9e]" }[tone];
+  const look = { error: "border-red-200 bg-red-50 text-red-800 dark:border-destructive/40 dark:bg-destructive/10 dark:text-destructive-foreground", success: "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-success/40 dark:bg-success/10 dark:text-success-foreground", info: "border-[#d9cfff] bg-[#eee8ff] text-[#3f1d9e] dark:border-border dark:bg-brand-soft dark:text-brand-200" }[tone];
   const Icon = tone === "success" ? CircleCheckIcon : AlertTriangle;
   return (
     <div role={tone === "error" ? "alert" : "status"} aria-live={tone === "error" ? "assertive" : "polite"} className={cn("flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm leading-relaxed", look)}>

@@ -305,7 +305,7 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
           )}
         >
           <ShapeIcon shape={shape} selected={isSelected} />
-          {many ? <span aria-hidden className="absolute -bottom-1 -left-1 grid h-4 min-w-4 place-items-center rounded-full bg-brand-950 px-1 text-2xs font-semibold text-white">{stack.visits.length}</span> : null}
+          {many ? <span aria-hidden className="absolute -bottom-1 -left-1 grid h-4 min-w-4 place-items-center rounded-full bg-[#1b0e45] px-1 text-2xs font-semibold text-white">{stack.visits.length}</span> : null}
           {quality && quality.short !== "–" ? (
             <span aria-hidden className="absolute -top-1 -right-1 grid size-4 place-items-center rounded-full border border-white text-[9px] font-bold text-white" style={{ background: TONE_FILL[quality.tone] }}>
               {quality.short}

@@ -161,7 +161,7 @@ function Board({ week, rows, day, cell, onDay, onCell, onOpenPerson }: { week: W
                     aria-pressed={cell?.cleanerId === row.cleanerId && cell.day === index}
                     aria-label={spoken(row, answer, week.days[index], timezone)}
                     onClick={() => onCell({ cleanerId: row.cleanerId, day: index })}
-                    className={cn("h-13 w-full truncate rounded-2xl px-1 text-sm font-semibold transition-[filter] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 aria-pressed:outline-2 aria-pressed:outline-offset-2 aria-pressed:outline-brand-500", LOOK[answer.state], !row.ready && answer.state === "free" && "opacity-55")}
+                    className={cn("h-13 w-full truncate rounded-2xl px-1 text-sm font-semibold transition-[filter] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 aria-pressed:outline-2 aria-pressed:outline-offset-2 aria-pressed:outline-brand-500", LOOK[answer.state], !row.ready && answer.state === "free" && "opacity-75")}
                   >
                     {cellWords(answer, timezone)}
                   </button>

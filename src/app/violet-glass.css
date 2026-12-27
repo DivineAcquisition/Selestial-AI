@@ -99,7 +99,7 @@
   --primary-shadow: inset 0 1px 0 rgb(255 255 255 / 0.34), inset 0 -1px 0 rgb(49 18 137 / 0.28), 0 1px 2px rgb(49 18 137 / 0.16), 0 6px 14px -7px rgb(104 56 239 / 0.62);
 }
 
-:root.dark:has([data-app-text][data-operator]) {
+:root.dark:has([data-app-text][data-operator], [data-site-glass]) {
   --surface-primary: #15131f;
   --surface-secondary: #1d1b2a;
   --surface-tertiary: #262338;
@@ -128,6 +128,8 @@
   --card-foreground: #f6f4ff;
   --popover-foreground: #f6f4ff;
   --muted-foreground: #b6b0c6;
+  /* Red words, on a selected row too (4.6:1 there). */
+  --destructive-foreground: #ff9292;
   --color-silver: #b6b0c6;
   --color-dim: #a29cb4;
   --placeholder: #9a94ad;
