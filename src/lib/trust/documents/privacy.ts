@@ -495,10 +495,10 @@ const CONNECTED_SECTION: DocumentText["sections"][number] = {
       list: [
         "Google: Gmail (reading and sending email in the inboxes the company connects), Calendar (adding visits and interviews to the chosen calendar, and seeing when chosen calendars are busy), Drive and Sheets (only the files and folders someone picks), Business Profile (reviews, replies and posts) and Google Ads (leads, results and campaigns, and, if the Owner turns it on, telling Google Ads which leads became booked visits).",
         "HighLevel and Quo: contacts, texts, emails and calls, including call transcripts where the company has them.",
-        "Jobber: the clients, properties, jobs and other records the company brings in or keeps in step.",
         "QuickBooks Online: which company is connected. We do not read or write its books yet.",
       ],
     },
+    { p: "A company that moves to us from other software or a spreadsheet can also bring in its own records, such as clients, properties, visits and cleaners." },
     { p: "We store the access keys for these accounts encrypted, and an Owner can disconnect an account at any time. When an agent works on what an account shares, such as an application that arrives in a hiring inbox, AI and automated decisions applies." },
     { p: `${FACTS.product}'s use and transfer of information received from Google APIs follows the Google API Services User Data Policy, including its Limited Use requirements.` },
   ],

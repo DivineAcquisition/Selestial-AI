@@ -7,6 +7,7 @@ import { DOCUMENT_KINDS, DOCUMENT_VERSIONS, inForce, versionById } from "../../.
 import { CHAT_MODELS } from "../../../../convex/lib/ai/chatModels";
 import { REGISTRY } from "../../../../convex/lib/ai/registry";
 import { SEED } from "../../../../convex/lib/trust/seed";
+import { BUILT } from "../../../../convex/lib/integrations";
 import { eventJson } from "../../../../convex/lib/marketing/metaDataset";
 import { CONVERSION_STAGES } from "../../../../convex/lib/marketing/schema";
 import { ACTIONS, initialLevel } from "../../../../convex/lib/permissionCatalog";
@@ -146,6 +147,10 @@ describe("the public documents", () => {
     const used = Object.values(REGISTRY).filter((entry) => entry.implemented).flatMap((entry) => [entry.primary, ...entry.fallbacks].map((row) => row.provider));
     for (const name of [...used, ...CHAT_MODELS.map((model) => model.maker)]) expect(ai, name).toContain(NAMES[name]);
     for (const provider of SEED.providers.filter((row) => row.status !== "planned")) expect(all, provider.key).toContain(provider.name.split(" (")[0].replace(" Maps Platform", ""));
+    // The accounts it names are the ones a company can connect (convex/lib/integrations.ts), and not a system a company moves from, such as Jobber.
+    const words: Record<string, string> = { stripe: "Stripe", square: "Square", gmail: "Gmail", "texting-number": "Telnyx", quo: "Quo", highlevel: "HighLevel", "google-drive": "Drive", "google-calendar": "Calendar", "google-business-profile": "Business Profile", "google-ads": "Google Ads", "google-local-services-ads": "Google Ads", "google-sheets": "Sheets", "quickbooks-online": "QuickBooks Online" };
+    for (const id of BUILT) expect(all, id).toContain(words[id] ?? `no words for ${id}`);
+    expect(all).not.toMatch(/jobber|housecall|bookingkoala/i);
     // The same words on what agents may start out doing as the Security Overview.
     expect(ai).toContain("answer a client's question from their own records, acknowledge a request, acknowledge a complaint, and send the payment link for an existing invoice");
     // New: payments and connected accounts. The other sections differ only in the corrected lines.
