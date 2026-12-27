@@ -1,0 +1,422 @@
+{
+ "propertyId": "0000000000000000010016properties",
+ "customerId": "00000000000000000010011customers",
+ "clients:profile": {
+  "archivedAt": null,
+  "archivedReason": null,
+  "canManage": true,
+  "canSeeBilling": true,
+  "categories": [
+   {
+    "label": "Commercial",
+    "view": "commercial"
+   },
+   {
+    "label": "Office",
+    "view": "office"
+   }
+  ],
+  "communication": {
+   "preferredChannel": null
+  },
+  "contacts": [],
+  "conversationHeld": null,
+  "createdAt": 1803902400001,
+  "email": null,
+  "id": "00000000000000000010011customers",
+  "kind": "home",
+  "name": "Dana Whitfield",
+  "owner": null,
+  "phone": null,
+  "preferences": null,
+  "privateNotes": null,
+  "properties": [
+   {
+    "accessInstructions": null,
+    "address": {
+     "city": "Austin",
+     "line1": "12 Elm St",
+     "postalCode": "78701",
+     "region": "TX"
+    },
+    "clientNotes": null,
+    "createdAt": 1803902400001,
+    "crewNotes": null,
+    "customerId": "00000000000000000010011customers",
+    "details": {},
+    "hasAccessInstructions": false,
+    "id": "0000000000000000010016properties",
+    "kind": "office",
+    "label": "Northwind HQ",
+    "name": "Northwind HQ",
+    "officeNotes": null,
+    "parking": null,
+    "revision": 1,
+    "siteContactId": null,
+    "status": "active",
+    "timezone": null
+   },
+   {
+    "accessInstructions": null,
+    "address": {
+     "city": "Austin",
+     "line1": "9 Bay St",
+     "postalCode": "78701",
+     "region": "TX"
+    },
+    "clientNotes": null,
+    "createdAt": 1803902400001,
+    "crewNotes": null,
+    "customerId": "00000000000000000010011customers",
+    "details": {},
+    "hasAccessInstructions": false,
+    "id": "0000000000000000010052properties",
+    "kind": "commercial",
+    "label": "Harbor Clinic",
+    "name": "Harbor Clinic",
+    "officeNotes": null,
+    "parking": null,
+    "revision": 1,
+    "siteContactId": null,
+    "status": "active",
+    "timezone": null
+   }
+  ],
+  "relationship": "active",
+  "relationshipAt": null,
+  "relationshipNote": null,
+  "relationshipWords": "Active client",
+  "revision": 1,
+  "role": "owner",
+  "source": "manual",
+  "status": "active",
+  "type": "person",
+  "updatedAt": 1803902400001
+ },
+ "clientProperties:detail": {
+  "canManage": true,
+  "client": {
+   "id": "00000000000000000010011customers",
+   "name": "Dana Whitfield",
+   "status": "active"
+  },
+  "companyTimezone": "America/Chicago",
+  "history": [],
+  "plans": [],
+  "prices": [],
+  "property": {
+   "accessInstructions": null,
+   "address": {
+    "city": "Austin",
+    "line1": "12 Elm St",
+    "postalCode": "78701",
+    "region": "TX"
+   },
+   "clientNotes": null,
+   "createdAt": 1803902400001,
+   "crewNotes": null,
+   "customerId": "00000000000000000010011customers",
+   "details": {},
+   "hasAccessInstructions": false,
+   "id": "0000000000000000010016properties",
+   "kind": "office",
+   "label": "Northwind HQ",
+   "name": "Northwind HQ",
+   "officeNotes": null,
+   "parking": null,
+   "revision": 1,
+   "siteContactId": null,
+   "status": "active",
+   "timezone": null
+  },
+  "siteContacts": [],
+  "upcoming": [
+   {
+    "arrivalWindowMinutes": 0,
+    "cancelReason": null,
+    "endsAt": 1804010400000,
+    "id": "0000000000000000000000010058jobs",
+    "outcome": "Booked",
+    "planId": null,
+    "priceCents": 16000,
+    "property": "Northwind HQ",
+    "propertyId": "0000000000000000010016properties",
+    "scope": "3 bed, 2 bath standard clean",
+    "service": "standard",
+    "skipped": false,
+    "staffing": {
+     "handling": "Dispatch needs a decision about the crew.",
+     "state": "partial",
+     "words": "1 of 2 cleaners accepted"
+    },
+    "startsAt": 1804003200000,
+    "status": "scheduled"
+   },
+   {
+    "arrivalWindowMinutes": 0,
+    "cancelReason": null,
+    "endsAt": 1804615200000,
+    "id": "0000000000000000000000010074jobs",
+    "outcome": "Booked",
+    "planId": null,
+    "priceCents": 16000,
+    "property": "Northwind HQ",
+    "propertyId": "0000000000000000010016properties",
+    "scope": "3 bed, 2 bath standard clean",
+    "service": "standard",
+    "skipped": false,
+    "staffing": {
+     "handling": "Dispatch is finding a cleaner.",
+     "state": "none",
+     "words": "No cleaner yet"
+    },
+    "startsAt": 1804608000000,
+    "status": "scheduled"
+   }
+  ],
+  "work": [
+   {
+    "about": {
+     "id": "0000000000000000000000010058jobs",
+     "table": "jobs"
+    },
+    "agent": "dispatch",
+    "agentName": "Dispatch",
+    "agentWorking": false,
+    "approvalId": "00000000000000000010093approvals",
+    "blocker": "Waiting for approval: Mia is free then, works in 78701, has the skills this visit needs and has no other visits that day. Nobody else is eligible. 0 of 2 places are accepted.",
+    "createdAt": 1803902400001,
+    "dueAt": 1803988800001,
+    "id": "000000000000000000000010060tasks",
+    "next": "Offer Dana Whitfield's standard visit on Tue, Mar 2, 10:00 AM to Mia",
+    "owner": "Dispatch",
+    "state": "Needs approval",
+    "title": "Cover the standard visit for Dana Whitfield on Tue, Mar 2, 10:00 AM",
+    "trigger": null
+   },
+   {
+    "about": {
+     "id": "0000000000000000000000010074jobs",
+     "table": "jobs"
+    },
+    "agent": "dispatch",
+    "agentName": "Dispatch",
+    "agentWorking": true,
+    "approvalId": null,
+    "blocker": null,
+    "createdAt": 1803902400001,
+    "dueAt": 1804003200000,
+    "id": "000000000000000000000010076tasks",
+    "next": "Find a cleaner once the visit is within 7 days",
+    "owner": "Dispatch",
+    "state": "In progress",
+    "title": "Cover the standard visit for Dana Whitfield on Tue, Mar 9, 10:00 AM",
+    "trigger": null
+   }
+  ]
+ },
+ "commercialFacilities:board": {
+  "allowed": true,
+  "companyTimezone": "America/Chicago",
+  "more": 0,
+  "rows": [
+   {
+    "alerted": true,
+    "city": "Austin",
+    "client": "Dana Whitfield",
+    "covered": 0,
+    "customerId": "00000000000000000010011customers",
+    "firstShort": 1804003200000,
+    "hasTeam": true,
+    "name": "Northwind HQ",
+    "next": {
+     "endsAt": 1804010400000,
+     "startsAt": 1804003200000
+    },
+    "planned": false,
+    "propertyId": "0000000000000000010016properties",
+    "regulars": 1,
+    "shifts": 1,
+    "short": 1,
+    "supervisor": "owner-a",
+    "timezone": "America/Chicago",
+    "waiting": 0
+   },
+   {
+    "alerted": false,
+    "city": "Austin",
+    "client": "Dana Whitfield",
+    "covered": 1,
+    "customerId": "00000000000000000010011customers",
+    "firstShort": null,
+    "hasTeam": true,
+    "name": "Harbor Clinic",
+    "next": {
+     "endsAt": 1804010400000,
+     "startsAt": 1804003200000
+    },
+    "planned": false,
+    "propertyId": "0000000000000000010052properties",
+    "regulars": 1,
+    "shifts": 1,
+    "short": 0,
+    "supervisor": null,
+    "timezone": "America/Chicago",
+    "waiting": 0
+   }
+  ]
+ },
+ "commercialFacilities:view": {
+  "alertHours": 30,
+  "allowed": true,
+  "billingContact": null,
+  "canManage": true,
+  "closures": [
+   {
+    "from": "2027-03-09",
+    "reason": "Inventory day",
+    "to": "2027-03-09"
+   }
+  ],
+  "companyTimezone": "America/Chicago",
+  "entryRules": "Sign in at the front desk. Doors lock at 9 PM.",
+  "equipment": "Client's floor machine; bring our own vacuum",
+  "files": [],
+  "managerContact": null,
+  "options": {
+   "cleaners": [
+    {
+     "id": "000000000000000000010018cleaners",
+     "name": "Lena"
+    },
+    {
+     "id": "000000000000000000010038cleaners",
+     "name": "Mia"
+    },
+    {
+     "id": "000000000000000000010028cleaners",
+     "name": "Rosa"
+    }
+   ],
+   "contacts": [],
+   "crews": [],
+   "members": [
+    {
+     "id": "0000000000000000000010001members",
+     "name": "owner-a"
+    }
+   ]
+  },
+  "plans": [],
+  "requiredSkills": [
+   "floor care"
+  ],
+  "revision": 1,
+  "safety": "Server room is off limits",
+  "shifts": [
+   {
+    "accepted": 1,
+    "alertedAt": 1803902400001,
+    "closed": null,
+    "cover": "short",
+    "crew": [
+     {
+      "assignmentId": "000000000000000010084assignments",
+      "cleanerId": "000000000000000000010018cleaners",
+      "hours": null,
+      "name": "Lena",
+      "role": "lead",
+      "site": "regular",
+      "stage": "accepted"
+     }
+    ],
+    "endsAt": 1804010400000,
+    "jobId": "0000000000000000000000010058jobs",
+    "offersOut": 0,
+    "open": 1,
+    "outside": null,
+    "planId": null,
+    "required": 2,
+    "reviewedAt": null,
+    "startsAt": 1804003200000,
+    "status": "scheduled"
+   },
+   {
+    "accepted": 0,
+    "alertedAt": null,
+    "closed": "Inventory day",
+    "cover": "uncovered",
+    "crew": [],
+    "endsAt": 1804615200000,
+    "jobId": "0000000000000000000000010074jobs",
+    "offersOut": 0,
+    "open": 1,
+    "outside": null,
+    "planId": null,
+    "required": 1,
+    "reviewedAt": null,
+    "startsAt": 1804608000000,
+    "status": "scheduled"
+   }
+  ],
+  "storage": "Closet by the freight elevator",
+  "supervisor": {
+   "id": "0000000000000000000010001members",
+   "name": "owner-a"
+  },
+  "teams": [
+   {
+    "backup": [
+     {
+      "id": "000000000000000000010028cleaners",
+      "name": "Rosa",
+      "problem": "Needs: floor care"
+     }
+    ],
+    "backupIds": [
+     "000000000000000000010028cleaners"
+    ],
+    "crewId": null,
+    "planId": null,
+    "regular": [
+     {
+      "id": "000000000000000000010018cleaners",
+      "name": "Lena",
+      "problem": null
+     }
+    ],
+    "regularIds": [
+     "000000000000000000010018cleaners"
+    ]
+   }
+  ],
+  "timezone": "America/Chicago",
+  "week": {
+   "from": 1803794400000,
+   "to": 1804399200000
+  }
+ },
+ "commercialFacilities:replacements": {
+  "candidates": [
+   {
+    "cleanerId": "000000000000000000010038cleaners",
+    "hours": null,
+    "name": "Mia",
+    "payCents": 8000,
+    "reasons": [
+     "is free then",
+     "works in 78701",
+     "has the skills this visit needs",
+     "has no other visits that day"
+    ],
+    "site": null
+   }
+  ],
+  "unavailable": [
+   {
+    "name": "Rosa",
+    "reason": "does not have a skill the job needs: floor care"
+   }
+  ]
+ }
+}

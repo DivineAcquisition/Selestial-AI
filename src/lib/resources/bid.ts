@@ -1,6 +1,7 @@
 /**
  * The commercial bid calculator: one month of a contract, priced by the product's own calculator (convex/lib/chat/pricing.ts),
- * the same function the house price calculator uses. Runs in the visitor's browser and sends nothing.
+ * the same function the house price calculator uses. Runs in the visitor's browser and sends
+ * nothing. "Continue this bid in Selestial" is the one exception, and only when pressed (src/app/resources/bid-actions.ts).
  */
 import { pricing } from "../../../convex/lib/chat/pricing";
 import { dollars, plainHours, readForm, shortDollars, type Spec } from "./numbers";

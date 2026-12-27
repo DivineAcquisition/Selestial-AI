@@ -14,6 +14,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { Actor } from "../events";
+import { atSiteClock } from "../commercial/facilities";
 import { messageByKey, originOf, queueMessage } from "../messaging/outbox";
 import { checkSend } from "../messaging/policy";
 import { sendablePhone } from "../messaging/provider";
@@ -86,7 +87,7 @@ export async function sendChecklistLink(ctx: MutationCtx, visit: Visit, actor: A
     .take(300);
   if (items.length === 0) return null;
   const link = (await liveLink(ctx, assignment, "checklist")) ?? (await issueLink(ctx, { assignment, purpose: "checklist", expiresAt: focusExpiry(company, job), actor }));
-  return queueMessage(ctx, { companyId: company._id, purpose: "checklist_link", cleaner, jobId: job._id, assignmentId: assignment._id, link, body: checklistSms({ company, job, items: items.length }), dedupeKey: claimed.key, actor });
+  return queueMessage(ctx, { companyId: company._id, purpose: "checklist_link", cleaner, jobId: job._id, assignmentId: assignment._id, link, body: checklistSms({ company: await atSiteClock(ctx, company, job), job, items: items.length }), dedupeKey: claimed.key, actor });
 }
 
 /** Whether the company asks for this kind of photo at all. */
@@ -145,7 +146,7 @@ export async function reissueFocusLinks(ctx: MutationCtx, visit: Visit, old: Doc
         .query("checklistItems")
         .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
         .take(300);
-      body = checklistSms({ company, job, items: items.length });
+      body = checklistSms({ company: await atSiteClock(ctx, company, job), job, items: items.length });
     } else if (kind === "after") body = afterPhotosSms({ company, count: policy.afterPhotosRequired });
     else body = assignment.checkIn ? beforePhotosSms({ company, count: policy.beforePhotosRequired }) : beforePhotoLinkSms({ company, count: policy.beforePhotosRequired });
     const purpose = link.purpose === "checklist" ? "checklist_link" : kind === "after" ? "after_photos" : "before_photos";

@@ -45,6 +45,7 @@ export async function keptByARecord(ctx: QueryCtx | MutationCtx, storageId: Id<"
     () => ctx.db.query("supportAttachments").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
     () => ctx.db.query("marketingResearch").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
     () => ctx.db.query("knowledgeSources").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
+    () => ctx.db.query("walkthroughReadings").withIndex("by_recording", (q) => q.eq("recording", storageId)).first(),
     () => ctx.db.query("inboxMedia").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
   ];
   for (const check of checks) if (await check()) return true;
@@ -61,7 +62,7 @@ export type StoredFile = { _id: Id<"_storage">; _creationTime: number; contentTy
 export async function freshUpload(ctx: MutationCtx, storageId: Id<"_storage">): Promise<StoredFile | null> {
   const file = await ctx.db.system.get(storageId);
   if (!file || Date.now() - file._creationTime > FRESH_MS) return null;
-  // Some attachments live inline (walkthrough photos, cleaner profiles, requirement files).
+  // Some attachments live inline (walkthrough photos, floor plans, cleaner profiles, requirement files).
   // Their intake record reserves the bytes even without a separate attachment row.
   // Keep this separate from keptByARecord so the owning feature can still remove its own file.
   const admitted = await ctx.db.query("fileChecks").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first();

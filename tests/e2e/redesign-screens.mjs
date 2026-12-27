@@ -296,7 +296,7 @@ try {
 
   await report.check("Cleaners: ?open= opens the person beside the directory, under it when narrow", async () => {
     const before = errors.length;
-    await recordOpens({ path: `/app/cleaners?open=${records.cleaner}`, label: "Cleaner", find: `Robin Example ${run}`, list: 'section[aria-labelledby="directory-title"]' });
+    await recordOpens({ path: `/app/cleaners?open=${records.cleaner}`, label: "Cleaner", find: `Robin Example ${run}`, list: 'section[aria-label="Everyone"]' });
     expect(errors.length === before, `Page errors: ${errors.slice(before).join(" | ")}`);
   });
 
@@ -384,7 +384,7 @@ try {
   // StatusPill load at every width without scrolling sideways, and a status badge is an icon and words.
   const LOOKS = [
     { name: "Clients", path: "/app/clients", statuses: ["Prospect", "Active", "Paused", "Former"] },
-    { name: "Cleaners", path: "/app/cleaners", statuses: ["Onboarding", "Active", "Paused", "Ready", "Not ready", "Not taking work"] },
+    { name: "Cleaners", path: "/app/cleaners?view=table", statuses: ["Onboarding", "Active", "Paused", "Ready", "Not ready", "Not taking work"] },
     { name: "Services", path: "/app/services" },
     { name: "Agreements", path: "/app/agreements/all" },
     { name: "Knowledge", path: "/app/knowledge" },

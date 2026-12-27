@@ -93,6 +93,7 @@ export function teamState(name: string, answers: Record<string, unknown>) {
     each((agent) => agent.lines.forEach((line) => (line.title = "Reschedule Maximiliana-Konstantina Papadopoulou-Featherstonehaugh’s post-construction clean at 1184 Northwest Winnetka Boulevard")));
     answers["overview:decisions"] = (answers["overview:decisions"] as (typeof decisions)[number][]).map((row) => ({ ...row, title: `${row.title} for Maximiliana-Konstantina Papadopoulou-Featherstonehaugh at 1184 Northwest Winnetka Boulevard` }));
   }
+  if (name === "desk") answers["overview:decisions"] = desk;
   if (name === "many") {
     const [first] = answers["overview:decisions"] as (typeof decisions)[number][];
     answers["overview:decisions"] = Array.from({ length: 14 }, (_, n) => ({ ...first!, ref: { kind: "approval", id: id("decision", 20 + n) }, title: `Offer visit ${n + 1} to Grace Kim`, deadline: NOW + (n - 1) * HOUR }));
@@ -140,6 +141,7 @@ const decision = (n: number, agent: string, agentName: string, department: strin
   run: [],
   reasons: recommended ? { skip: [{ code: "not_now", label: "Not now" }] } : null,
   oneByOne: false,
+  shows: null as unknown,
 });
 
 const decisions = [
@@ -149,6 +151,18 @@ const decisions = [
   ]),
   decision(2, "sales", "Sales", "Growth", "Approve a first-visit discount", "Priya Shah asked for a lower first visit before starting biweekly service.", "Take 15% off the first visit only.", 26, [{ label: "Quote", value: "$164 per visit" }]),
   decision(3, "recruiter", "Recruiter", "Team", "Decide on Jordan Ellis", "Jordan passed screening and the interview. References are in.", null, 50),
+];
+
+/** Approvals with every kind of thing an agent can put on the desk (`state=desk`). */
+const deskOf = (n: number, agent: string, agentName: string, title: string, authorizes: string, hours: number, shows: unknown) => ({ ...decision(n, agent, agentName, "Growth", title, "Maria asked by text this morning. The price is from your published services.", title, hours), ref: { kind: "approval", id: `decision${String(n).padStart(6, "0")}` }, authorizes, shows });
+const desk = [
+  deskOf(31, "sales", "Sales", "Reply to Maria about the fridge", "Sending this text to Maria, once.", 3, { kind: "message", channel: "text", to: "Maria Reyes", subject: null, body: "Hi Maria! Yes, we do. It’s $35 extra. Shall I add it to Friday?", asked: "Do you do inside the fridge?" }),
+  deskOf(32, "sales", "Sales", "Approve Erin’s first-visit price", "Using this price for the first visit only.", 8, { kind: "price", who: "Erin Lane", what: "First visit", totalCents: 16500, wasCents: 18500, per: null }),
+  deskOf(33, "recruiter", "Recruiter", "Ask Dana to choose an interview time", "One email with a page of open times, then the confirmation and one reminder.", 30, { kind: "interview", who: "Dana Cole", times: [NOW + 26 * HOUR, NOW + 28 * HOUR, NOW + 50 * HOUR, NOW + 53 * HOUR] }),
+  deskOf(34, "dispatch", "Dispatch", "Offer Thursday to Priya", "One offer to Priya by text. The visit moves only if she accepts.", 5, { kind: "visit", cleaner: "Priya Shah", customer: "Hannah Morales", service: "Deep clean", startsAt: NOW + 27 * HOUR, endsAt: NOW + 30 * HOUR, payCents: 7500, answerMinutes: 120 }),
+  deskOf(35, "recruiter", "Recruiter", "Send Jordan’s offer", "Sending this offer to Jordan. Your agreement and onboarding come after.", 40, { kind: "offer", who: "Jordan Ellis", role: "Cleaner", pay: "$25.00 an hour", engagement: "contractor" }),
+  deskOf(36, "prospector", "Prospector", "Send the first email to Cedar Dental", "Sending this one email from your mailbox.", 44, { kind: "message", channel: "email", to: "pat@cedardental.example.com", subject: "Evening cleaning near Cedar Dental", body: "Hi Pat,\n\nWe clean offices near Cedar Dental and have two evening crews free. Would a quick walkthrough help?\n\nRae, Harbor Clean Co.", asked: null }),
+  { ...decision(3, "recruiter", "Recruiter", "Team", "Decide on Jordan Ellis", "Jordan passed screening and the interview. References are in.", null, 50), shows: null },
 ];
 
 const visit = (n: number, hour: number, customer: string, place: string, service: string, state: string, cleaner: string | null, crew: string[], required = 1) => ({
@@ -374,6 +388,7 @@ const cleaner = (id: string, name: string, status: string, state: string, extra:
   workingToday: state === "ready",
   attention: state === "blocked" ? 1 : 0,
   hasPhone: true,
+  remindable: state === "onboarding" || state === "blocked",
   createdAt: NOW - 90 * 24 * HOUR,
   ...extra,
 });
@@ -383,15 +398,72 @@ const cleanerRows = [
   cleaner("k3", "Chris Lee", "onboarding", "onboarding", { week: "No weekly hours yet" }),
   cleaner("k4", "Dee Morgan", "ready", "blocked", { engagement: "contractor", engagementWords: "Independent contractor" }),
   cleaner("k5", "Eli Park", "paused", "not_active"),
+  cleaner("k6", "Jo Park", "ready", "ready", { workingToday: false, attention: 1 }),
+  cleaner("k7", "Lena Voss", "ready", "ready", { next: null, workingToday: false }),
+  cleaner("k8", "Mia Kerr", "ready", "ready", { next: null, workingToday: false, week: "Every day" }),
+  cleaner("k9", "Rosa Mendez", "ready", "ready", { engagement: "contractor", engagementWords: "Independent contractor", workingToday: false }),
 ];
 const tile = (count: number, definition: string) => ({ count, definition });
 const cleanerDirectory = {
-  overview: { total: 5, ready: tile(2, "Ready for assignments today."), onboarding: tile(1, "Still finishing onboarding."), attention: tile(1, "Something needs you."), working: tile(2, "Have a visit today.") },
+  overview: { total: 9, ready: tile(6, "Ready for assignments today."), onboarding: tile(1, "Still finishing onboarding."), attention: tile(1, "Something needs you."), working: tile(2, "Have a visit today.") },
   attention: [{ id: "at1", cleanerId: "k4", cleanerName: "Dee Morgan", kind: "missing_requirements", severity: "decide", title: "Dee Morgan can't take visits yet", detail: "Background check, signed agreement and payout account are missing.", section: "onboarding", evidence: [{ label: "Background check", requirementKey: "background" }] }],
   rows: cleanerRows,
   filters: { stages: [{ key: "id", label: "Photo ID" }], crews: [{ id: "cr1", name: "North team" }], areas: ["21201", "21211"], skills: ["Deep clean", "Move-out"], subcontractors: [] },
   capped: false,
 };
+
+/** One person's week on the board: "9-13" is a visit, "?9-13" an offer, "free", "away", "off", or "!9-13" a clash. */
+const boardWeek = (id: string, plan: string[]) => {
+  const row = cleanerRows.find((entry) => entry.cleanerId === id)!;
+  return {
+    cleanerId: id,
+    name: row.name,
+    initials: row.initials,
+    photoUrl: null,
+    ready: row.readiness.state === "ready",
+    days: plan.map((word, index) => {
+      const start = NOW - 9 * HOUR + index * 24 * HOUR;
+      const span = /^([!?]?)(\d+)-(\d+)$/.exec(word);
+      const visit = span ? { jobId: `j${id}${index}`, startsAt: start + Number(span[2]) * HOUR, endsAt: start + Number(span[3]) * HOUR, status: span[1] === "?" ? "offered" : "accepted" } : null;
+      return {
+        state: span ? { "": "working", "?": "asked", "!": "clash" }[span[1]] : word,
+        visits: visit ? [visit] : [],
+        open: word === "free" ? [{ startsAt: start + 8 * HOUR, endsAt: start + 17 * HOUR }] : [],
+        clash: span?.[1] === "!" ? { jobId: visit!.jobId, startsAt: visit!.startsAt, endsAt: visit!.endsAt, label: "Office clean for Lakeview Dental, Thursday 9:00 AM", reason: "overlaps another accepted job (Deep clean for Priya Shah, Thursday 11:15 AM)" } : null,
+      };
+    }),
+  };
+};
+const cleanerWeek = {
+  days: Array.from({ length: 7 }, (_, index) => NOW - 9 * HOUR + index * 24 * HOUR),
+  rows: [
+    boardWeek("k1", ["off", "9-13", "free", "9-13", "free", "off", "off"]),
+    boardWeek("k2", ["10-14", "10-14", "?9-13", "free", "free", "off", "off"]),
+    boardWeek("k4", ["free", "free", "free", "free", "free", "off", "off"]),
+    boardWeek("k6", ["free", "free", "9-13", "!9-12", "free", "off", "off"]),
+    boardWeek("k7", ["13-17", "free", "13-17", "free", "13-17", "off", "off"]),
+    boardWeek("k8", ["free", "free", "free", "free", "free", "free", "free"]),
+    boardWeek("k9", ["away", "away", "13-17", "13-17", "free", "13-17", "off"]),
+  ],
+  capped: false,
+};
+const cleanerFree = cleanerRows.map((row) => ({ cleanerId: row.cleanerId, available: ["k2", "k7", "k8"].includes(row.cleanerId), reason: ["k2", "k7", "k8"].includes(row.cleanerId) ? null : row.status === "ready" ? "already has work then" : "is not active" }));
+
+// Cleaners › Onboarding: one person at each point a manager can meet them.
+const STEP_TITLES = ["Your details", "Photo ID", "Agreement", "Background check", "How you get paid", "Before your first job"];
+const onboardingRow = (id: string, name: string, group: string, states: string[], extra: Record<string, unknown> = {}) => {
+  const done = states.filter((state) => state === "done").length;
+  const at = states.findIndex((state) => state !== "done");
+  return { cleanerId: id, name, engagement: "Independent contractor", status: "onboarding", group, progress: { done, total: states.length }, steps: states.map((state, index) => ({ id: `s${index}`, title: STEP_TITLES[index], state })), nextStep: at < 0 ? null : STEP_TITLES[at], reason: group === "office_review" ? "They finished it; a person checks it before it counts." : group === "complete" ? "Every step is done. Make the engagement active when you're ready." : "They complete it from their link.", officeTasks: [], lastActivity: NOW - 26 * HOUR, issues: { allWork: at < 0 ? [] : [STEP_TITLES[at]], service: [], payOnly: states[4] === "done" ? [] : ["How you get paid"] }, eligibleForWork: at < 0, remindable: group === "cleaner_action" || group === "changes_requested", ...extra };
+};
+const onboardingRows = [
+  onboardingRow("o1", "Dee Morgan", "office_review", ["done", "done", "done", "office_review", "todo", "todo"]),
+  onboardingRow("o2", "Theo James", "complete", ["done", "done", "done", "done", "done", "done"]),
+  onboardingRow("o3", "Chris Lee", "cleaner_action", ["done", "todo", "todo", "todo", "todo", "todo"], { officeTasks: ["Review and sign your agreement"] }),
+  onboardingRow("o4", "Priya Nair", "changes_requested", ["done", "needs_changes", "done", "todo", "todo", "todo"], { reason: "The photo is too dark to read. Please take it again." }),
+  onboardingRow("o5", "Sam Ortiz", "cleaner_action", ["todo", "todo", "todo", "todo", "todo", "todo"]),
+];
+const onboardingGroups = [["office_review", "Office review", "Something they sent is waiting for a person."], ["changes_requested", "Changes requested", "The office sent a step back."], ["cleaner_action", "Cleaner action", "Steps the cleaner completes from their link."], ["complete", "Complete", "Every step is done."]].map(([group, title, body]) => ({ group, title, body, count: onboardingRows.filter((row) => row.group === group).length }));
 
 // Calendar: one Monday in Chicago. Invented visits, interviews and a deadline, for layout only.
 const at = (hour: number, minute = 0) => NOW + (hour - 9) * HOUR + minute * 60_000;
@@ -505,6 +577,9 @@ export const answers: Record<string, unknown> = {
   "financeMessages:queue": { waiting: [], recent: [], remindersOn: true, checkedAt: NOW },
   "calendar:range": calendarRange,
   "workforce:directory": cleanerDirectory,
+  "workforce:week": cleanerWeek,
+  "workforce:availableIn": cleanerFree,
+  "onboardingQueue:queue": { rows: onboardingRows, groups: onboardingGroups, active: 4, capped: false, mayRemind: true },
   "sales:quotes": quotes,
   "sales:drafts": [],
   "proposals:list": proposals,
@@ -888,6 +963,7 @@ function hostedBack(state: string, extra: Record<string, unknown> = {}, top: Rec
 export const hostedScreens = {
   "hosted-review": hostedPlan("awaiting_confirmation", "ready"),
   "hosted-review-no-card": hostedPlan("awaiting_confirmation", "ready", { card: { status: "none", details: null }, change: { ...upgradeIntent.change, fromName: null, fromMonthlyCents: null }, preview: { ...upgradeIntent.preview, dueNowCents: 34_900, lines: [{ label: "Operate", cents: 34_900 }] } }, { hosted: { ...autumnPage, kind: "first_plan", page: "stripe_checkout" } }),
+  "hosted-review-trial": hostedPlan("awaiting_confirmation", "ready", { trialDays: 7, card: { status: "none", details: null }, change: { ...upgradeIntent.change, fromName: null, fromMonthlyCents: null }, preview: { ...upgradeIntent.preview, dueNowCents: 0, lines: [{ label: "Operate", cents: 0 }] } }, { hosted: { ...autumnPage, kind: "first_plan", page: null, startsHere: true } }),
   "hosted-card-needed": hostedPlan("card_needed", "card_needed", { card: { status: "none", details: null }, url: "https://checkout.stripe.com/c/setup/cs_test_example", problem: "Add a card to start your plan. We place a $1.00 hold to check it and release it right away. You aren't charged for it." }),
   "hosted-checking-card": hostedPlan("checking_card", "card_needed", { cardCheck: { status: "pending", strict: false, authExpiresAt: null } }),
   "hosted-page-open": hostedPlan("payment_needed", "page_open", { url: PAGE }),
@@ -897,6 +973,7 @@ export const hostedScreens = {
   "hosted-back-support": hostedBack("paid_pending", { withSupport: true }),
   "hosted-back-done": hostedBack("fulfilled", { planActive: true }),
   "hosted-back-trial": hostedBack("fulfilled", { planActive: true, trialEndsAt: RENEWS }),
+  "hosted-back-trial-starting": hostedBack("checking", { page: null, startsHere: true }),
   "hosted-back-closed": hostedBack("failed", { stage: "failed", closed: "expired", note: "The secure payment page closed before a payment was made. Nothing was charged. Start again whenever you're ready." }),
   "hosted-back-declined": hostedBack("failed", { stage: "failed", note: "Your card was declined for a $1.00 check, so the plan wasn't started. Nothing was charged. Update your card in Plan & Usage › Billing, then try again." }),
   "hosted-credits": creditCheckout("awaiting_confirmation", "ready", {}, { hosted: { ...autumnPage, kind: "credits" }, withSupport: false }),

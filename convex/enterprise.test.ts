@@ -8,6 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { plannedCatalog } from "../billing/catalog.plan";
 import { addMember, company, NOW, person, refusal, start, staffWith, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
@@ -85,6 +86,10 @@ describe("Enterprise contracts", () => {
     expect(made).toMatchObject({ plan_id: contract.autumnPlanId, group: "selestial", price: { amount: 1250, interval: "month" } });
     expect(made.items).toContainEqual({ feature_id: "selestial_credits", included: 40_000, reset: { interval: "month" } });
     for (const agent of AGENT_IDS) expect(made.items).toContainEqual({ feature_id: `agent_${agent.replace(/-/g, "_")}` });
+    // Only features the reviewed catalog has: Autumn refuses a plan that names any other. The commercial features are Selestial's own.
+    const known = plannedCatalog({ SELESTIAL_OPERATE_CREDITS: "5000" }).features.map((feature) => feature.id);
+    expect(known.filter((id) => id.startsWith("feature_commercial"))).toEqual([]);
+    for (const item of made.items) expect(known).toContain(item.feature_id);
     expect(billing.state.calls.some((call) => call.path === "/v1/billing.attach")).toBe(false);
     // The Owner sees the offer; nothing has changed yet.
     expect(await s.as.query(api.enterprise.mine, { companyId: s.companyId })).toMatchObject({ active: null, offer: { monthlyCents: 1_250_00, includedCredits: 40_000, open: true } });

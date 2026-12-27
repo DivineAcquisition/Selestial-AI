@@ -9,6 +9,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { needsOneByOne, reasonsFor, type DecisionReasons } from "./lib/approvalReasons";
+import { deskItem, type DeskItem } from "./lib/deskPreview";
 import { companyQuery, type MemberAccess } from "./lib/builders";
 import { agentVerdict } from "./lib/billing/access";
 import { AGENT_PROFILES, departmentOf, DEPARTMENTS } from "./lib/departments";
@@ -336,6 +337,8 @@ export type Decision = {
   reasons: DecisionReasons | null;
   /** Prices, refunds above the limit and hiring outcomes: decided one at a time, never in bulk. */
   oneByOne: boolean;
+  /** The message, price, visit, interview or offer itself, when the proposal has one. */
+  shows: DeskItem | null;
 };
 
 async function runFor(ctx: Ctx, agent: Agent, about: Doc<"tasks">["about"], asOf: number): Promise<RunStep[]> {
@@ -372,6 +375,7 @@ export const decisions = companyQuery({
         run: await runFor(ctx, approval.agent, approval.about, args.asOf),
         reasons: reasonsFor(approval),
         oneByOne: needsOneByOne(approval),
+        shows: await deskItem(ctx, approval, args.asOf),
         objective: await objectiveFor(ctx, approval.objective?.objectiveId),
       });
     }
@@ -393,6 +397,7 @@ export const decisions = companyQuery({
         run: await runFor(ctx, task.agent, task.about, args.asOf),
         reasons: null,
         oneByOne: false,
+        shows: null,
         objective: null,
       });
     }

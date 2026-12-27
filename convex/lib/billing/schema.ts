@@ -415,6 +415,8 @@ export const billingTables = {
         kind: literals(HOSTED_KINDS),
         /** Whose page Autumn said it would be when the total was shown. */
         offered: v.optional(v.union(v.literal("stripe_checkout"), v.literal("autumn_checkout"))),
+        /** A free trial with nothing due today: reviewed here and started on the checked card, with no second page (lib/billing/hosted.ts trialStartsHere). */
+        startsHere: v.optional(v.boolean()),
         /** When Autumn was first asked for the page. Its closing time counts from here, so a request sent again is identical. */
         sentAt: v.optional(v.number()),
         destination: v.optional(v.union(v.literal("stripe_checkout"), v.literal("stripe_invoice"), v.literal("autumn_checkout"))),

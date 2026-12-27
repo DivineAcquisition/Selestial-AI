@@ -41,17 +41,31 @@ export function overlaps(a: Span, b: Span): boolean {
 }
 
 /**
- * True when the whole span sits inside one of the cleaner's weekly windows. A span that crosses midnight
- * on the company's clock is not covered by any window: windows are per day. A span that ends exactly at
- * midnight ends on its own day, at minute 1440, as a window may (platform review P2-045).
+ * True when the cleaner said they can work the whole span. Windows are per day, so a shift that crosses midnight on the
+ * company's clock needs both: one that runs to midnight, and one from midnight on the next day. A span that ends
+ * exactly at midnight ends on its own day, at minute 1440, as a window may (platform review P2-045).
  */
 export function withinWeeklyWindows(windows: WeeklyWindow[], span: Span, timezone: string): boolean {
-  const start = localParts(span.startsAt, timezone);
-  const end = localParts(span.endsAt, timezone);
-  const atMidnight = end.minute === 0 && end.day !== start.day && localParts(span.endsAt - 1, timezone).day === start.day;
-  if (start.day !== end.day && !atMidnight) return false;
-  const endMinute = atMidnight ? 1440 : end.minute;
-  return windows.some((window) => window.weekday === start.weekday && window.startMinute <= start.minute && endMinute <= window.endMinute);
+  let at = span.startsAt;
+  // A job is at most a day long, so it touches at most three days.
+  for (let days = 0; days < 4; days += 1) {
+    const start = localParts(at, timezone);
+    const end = localParts(span.endsAt, timezone);
+    const last = end.day === start.day || localParts(Math.max(at, span.endsAt - 1), timezone).day === start.day;
+    const endMinute = last && end.day === start.day ? end.minute : 1440;
+    if (!windows.some((window) => window.weekday === start.weekday && window.startMinute <= start.minute && endMinute <= window.endMinute)) return false;
+    if (last) return true;
+    at = nextMidnight(at, start, timezone);
+  }
+  return false;
+}
+
+/** When the next local day begins. On a day the clocks change, it is not 24 hours after this one did. */
+function nextMidnight(at: number, start: { minute: number; day: string }, timezone: string): number {
+  let next = at - (at % 60_000) + (1440 - start.minute) * 60_000;
+  const landed = localParts(next, timezone);
+  if (landed.minute !== 0) next += (landed.day === start.day ? 1440 - landed.minute : -landed.minute) * 60_000;
+  return next;
 }
 
 export type AvailabilityAnswer = { available: true } | { available: false; reason: "outside_hours" | "time_off" | "already_booked" };

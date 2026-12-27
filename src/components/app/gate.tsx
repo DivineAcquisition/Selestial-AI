@@ -9,7 +9,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ConnectionNotice } from "@/components/app/connection-notice";
-import { LiveChatPanel, LiveChatProvider } from "@/components/app/live-chat/live-chat";
 import { LockedGate, PaymentWarning } from "@/components/app/billing/locked";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
 import { CreditsNotice } from "@/components/app/billing/credits-notice";
@@ -28,6 +27,7 @@ import { UnhandledFailures } from "@/components/app/unhandled-failures";
 import { TutorialHost } from "@/components/app/tutorials/host";
 import { DetailProvider } from "@/components/app/detail-panel";
 import { useRun } from "@/components/app/form";
+import { rememberCleanKind } from "@/lib/app/clean-suggestion";
 import { missingSetup, NotSetUp } from "@/components/app/not-set-up";
 import { NotificationBell } from "@/components/app/activation/bell";
 import { AgentChatPanel, AgentChatProvider } from "@/components/app/agent-chat/panel";
@@ -393,7 +393,6 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
         <HelpProvider enabled={!support}>
         <DetailProvider>
         <AgentChatProvider key={userId + ":" + companyId} support={!!support}>
-        <LiveChatProvider enabled={role === "owner" && !support}>
           <SidebarStateProvider userId={userId} companyId={companyId}>
             <CommandPaletteProvider>
             <AppShell
@@ -411,7 +410,6 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
                     <ChatPanel />
                     <AgentChatPanel />
                     <HelpPanel />
-                    <LiveChatPanel />
                     {presenting ? <PresenterConsole /> : null}
                     {sandboxMember ? <SandboxConsole /> : null}
                   </>
@@ -423,7 +421,6 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
             </AppShell>
             </CommandPaletteProvider>
           </SidebarStateProvider>
-        </LiveChatProvider>
         </AgentChatProvider>
         </DetailProvider>
         </HelpProvider>
@@ -712,6 +709,8 @@ function DemoSignedIn({ children }: { children: React.ReactNode }) {
 
 /** Everything under /app passes through here: set up, signed in, accepted by the record, and inside a company. */
 export function AppGate({ children }: { children: React.ReactNode }) {
+  // Noted before sign-up moves on: the page they came from was about one kind of cleaning (src/lib/app/clean-suggestion.ts).
+  useEffect(() => rememberCleanKind(window.location.search), []);
   const missing = missingSetup();
   if (missing.length > 0) {
     return <NotSetUp title="We’ll be right back" body="Selestial isn’t available right now. Please try again in a few minutes." />;

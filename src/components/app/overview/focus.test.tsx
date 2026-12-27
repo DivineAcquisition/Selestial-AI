@@ -14,7 +14,7 @@ vi.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => a
 
 const NOW = Date.UTC(2026, 11, 14, 15);
 const HOUR = 3_600_000;
-const decision = (id: string, over: Partial<Decision> = {}): Decision => ({ ref: { kind: "approval", id: id as Id<"approvals"> }, agent: "dispatch", agentName: "Dispatch", department: "Operations", title: "Jo can’t make Thursday", situation: "Priya is free and knows the house. She lives nearby.", recommended: null, authorizes: "Dispatch texts Priya one offer at $75.", ifWaiting: "The visit stays uncovered.", deadline: NOW + HOUR, context: [], objective: null, canDecide: true, carriesOut: true, run: [], reasons: null, oneByOne: false, ...over });
+const decision = (id: string, over: Partial<Decision> = {}): Decision => ({ ref: { kind: "approval", id: id as Id<"approvals"> }, agent: "dispatch", agentName: "Dispatch", department: "Operations", title: "Jo can’t make Thursday", situation: "Priya is free and knows the house. She lives nearby.", recommended: null, authorizes: "Dispatch texts Priya one offer at $75.", ifWaiting: "The visit stays uncovered.", deadline: NOW + HOUR, context: [], objective: null, canDecide: true, carriesOut: true, run: [], reasons: null, oneByOne: false, shows: null, ...over });
 const noop = () => undefined;
 const focus = (decisions: Decision[]) => renderToStaticMarkup(<DecisionFocus decisions={decisions} now={NOW} timezone="America/Chicago" onApprove={noop} onOpen={noop} />);
 

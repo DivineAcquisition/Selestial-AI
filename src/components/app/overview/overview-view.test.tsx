@@ -83,6 +83,7 @@ const decision: Decision = {
   run: [],
   reasons: null,
   oneByOne: false,
+  shows: null,
 };
 const indicators = {
   jobs: { total: 2, completed: 0, inProgress: 1, upcoming: 1 },

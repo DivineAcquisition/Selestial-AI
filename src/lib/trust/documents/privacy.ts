@@ -330,7 +330,7 @@ export const PRIVACY_2026_12_22_B = withFullAddress(PRIVACY_2026_12_22, "privacy
 export const PRIVACY_2026_12_24 = underOperator(PRIVACY_2026_12_22_B, "privacy-2026-12-24");
 
 /**
- * Version of December 25, 2026: live chat with Selestial (docs/support/01-live-chat.md), in the words the Owner
+ * Version of December 25, 2026: live chat with Selestial (Crisp, removed the next day), in the words the Owner
  * approved that day: what is kept, and that Crisp provides it. Every other word is the 2026-12-24 text.
  */
 export const PRIVACY_2026_12_25: DocumentText = {
@@ -355,3 +355,6 @@ export const PRIVACY_2026_12_25: DocumentText = {
     return section;
   }),
 };
+
+/** Live chat with Crisp was removed on December 26, 2026: the 2026-12-24 words again, exactly. */
+export const PRIVACY_2026_12_26: DocumentText = { ...PRIVACY_2026_12_24, versionId: "privacy-2026-12-26" };

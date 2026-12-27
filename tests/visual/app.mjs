@@ -32,6 +32,9 @@ const SCREENS = [
   ["palette-typed", "/app", "home", "dock=1&act=palette-typed"],
   ["palette-free", "/app", "home", "dock=1&act=palette-free"],
   ["approvals", "/app/approvals", "approvals"],
+  // Every kind of thing an agent can put on the desk, and an empty desk.
+  ["approvals-desk", "/app/approvals", "approvals", "state=desk"],
+  ["approvals-clear", "/app/approvals", "approvals", "state=clear"],
   ["schedule-board", "/app/departments/operations", "schedule-board"],
   ["integrations", "/app/settings/integrations", "integrations"],
   ["chat", "/app/chat", "chat"],
@@ -46,6 +49,11 @@ const SCREENS = [
   ["recruiter-applicants", "/app/agents/recruiter/applicants", "recruiter-applicants"],
   ["sales-quotes", "/app/agents/sales/quotes-proposals", "sales-quotes"],
   ["cleaners", "/app/cleaners", "cleaners"],
+  // The same people as a week, who is free at a time, one person beside the list, and onboarding as a track.
+  ["cleaners-week", "/app/cleaners", "cleaners", "view=week"],
+  ["cleaners-free", "/app/cleaners", "cleaners", "avail=2026-12-17,09:00,13:00"],
+  ["cleaners-open", "/app/cleaners", "cleaners", "open=cleanerjo1"],
+  ["cleaners-onboarding", "/app/cleaners/onboarding", "cleaners-onboarding"],
   ["calendar", "/app/calendar", "calendar"],
   ["finance", "/app/finance", "finance"],
   ["recruiter-interviews", "/app/agents/recruiter/interviews", "recruiter-interviews"],
@@ -68,6 +76,8 @@ const SCREENS = [
   ["booking-builder", "/app/agents/sales/booking-forms/experience_1", "booking-builder"],
   ["client-profile", "/app/clients/customer_hannah/overview", "client-profile", "dock=1"],
   ["cleaner-profile", "/app/cleaners/cleaner_jo/overview", "cleaner-profile"],
+  ["cleaner-paperwork", "/app/cleaners/cleaner_jo/onboarding", "cleaner-profile", "section=onboarding"],
+  ["cleaner-schedule", "/app/cleaners/cleaner_jo/availability", "cleaner-profile", "section=availability"],
   ["cleaner-activity", "/app/cleaners/cleaner_jo/activity", "cleaner-profile", "section=activity"],
   ["controls", "/app/settings", "controls"],
   ["controls-dialog", "/app/settings", "controls", "dialog=1"],
@@ -105,8 +115,8 @@ const SCREENS = [
   ["plan-topup", "/app/settings/billing", "plan-topup"],
   // Buy AI credits, in place from Usage, at each point a purchase can be in.
   ...["plan-moves", "plan-moves-blocked", "plan-move-scheduled", "plan-move-early"].map((name) => [name, "/app/settings/billing", name, "tab=plan"]),
-  ...["hosted-review", "hosted-review-no-card", "hosted-card-needed", "hosted-checking-card", "hosted-page-open", "hosted-funds-review"].map((name) => [name, "/app/settings/billing", name, "tab=plan"]),
-  ...["hosted-back-open", "hosted-back-paid", "hosted-back-support", "hosted-back-done", "hosted-back-trial", "hosted-back-closed", "hosted-back-declined"].map((name) => [name, "/app/settings/billing", name, "billing=returned&purchase=intent0upgrade"]),
+  ...["hosted-review", "hosted-review-no-card", "hosted-review-trial", "hosted-card-needed", "hosted-checking-card", "hosted-page-open", "hosted-funds-review"].map((name) => [name, "/app/settings/billing", name, "tab=plan"]),
+  ...["hosted-back-open", "hosted-back-paid", "hosted-back-support", "hosted-back-done", "hosted-back-trial", "hosted-back-trial-starting", "hosted-back-closed", "hosted-back-declined"].map((name) => [name, "/app/settings/billing", name, "billing=returned&purchase=intent0upgrade"]),
   ...["hosted-credits", "hosted-credits-open"].map((name) => [name, "/app/settings/billing", name, "tab=usage"]),
   ["checkout-ready", "/app/settings/billing", "checkout-ready", "tab=usage"],
   ["checkout-preparing", "/app/settings/billing", "checkout-preparing", "tab=usage"],
@@ -160,6 +170,20 @@ const SCREENS = [
   ["prospector-overview", "/app/agents/prospector", "prospector-overview"],
   ["prospector-visit", "/c/visit/visual", "prospector-visit"],
   ["prospector-manage", "/c/visit/manage/visual", "prospector-manage"],
+  // Commercial cleaning (tests/fixtures/commercialScreens.json, the test backend's answers at each step).
+  ["commercial-walkthrough", "/c/assess/visual", "commercial-walkthrough"],
+  ["commercial-proposal", "/app/agents/sales/book/visual", "commercial-proposal"],
+  // The bid task by task, started from the walkthrough's counts, with the speeds still to enter.
+  ["commercial-tasks", "/app/agents/sales/book/visual", "commercial-proposal", "act=bid-tasks"],
+  ["commercial-launch", "/app/agents/sales/book/visual", "commercial-launch"],
+  ["commercial-client", "/c/proposal/visual", "commercial-client"],
+  ["commercial-contract", "/app/agents/sales/setups/visual", "commercial-contract"],
+  // Buildings (tests/fixtures/facilityScreens.json).
+  ["commercial-buildings", "/app/clients/buildings", "commercial-buildings"],
+  ["commercial-building", "/app/clients/visual/properties/visual", "commercial-building"],
+  ["commercial-cover", "/app/clients/visual/properties/visual", "commercial-building", "act=building-cover"],
+  ["commercial-team", "/app/clients/visual/properties/visual", "commercial-building", "act=building-team"],
+  ["commercial-building-launch", "/app/clients/visual/properties/visual", "commercial-building-launch"],
 ].filter(([name]) => !only.length || only.some((pick) => name.startsWith(pick)));
 // The usual run: the sizes operators use. VISUAL_SIZES=all adds the design system's twelve-viewport sweep (phones,
 // tablets, laptops and a wide desk), each checked for overflow and control alignment like the usual five.
@@ -211,6 +235,23 @@ const MEASURE = {
 
 /** What a person does before the picture is taken (`act=` on a screen). */
 const ACTS = {
+  "building-cover": async (page) => {
+    await page.getByRole("button", { name: "Find someone" }).first().click();
+    await page.getByRole("list", { name: "Who could cover" }).waitFor();
+  },
+  "building-team": async (page) => {
+    await page.getByRole("button", { name: "Edit the regular crew" }).click();
+    await page.getByRole("dialog").getByText("Regulars, asked first").waitFor();
+    await page.waitForTimeout(400);
+  },
+  "bid-tasks": async (page) => {
+    const bid = page.getByRole("region", { name: "Bid" });
+    await bid.getByText("Task by task").click();
+    await bid.getByRole("button", { name: /from the walkthrough and scope/ }).click();
+    await bid.getByText("enter how much one person cleans in an hour").waitFor();
+    if (await bid.getByRole("radiogroup", { name: "Price to use" }).count()) throw new Error("A bid with an unknown speed showed a price.");
+    if (await bid.getByRole("button", { name: "Use this price" }).isEnabled()) throw new Error("A bid with an unknown speed could be used.");
+  },
   week: async (page) => {
     await page.getByRole("tab", { name: "7 days" }).click();
     await page.waitForTimeout(150);
@@ -258,8 +299,8 @@ const captures = SCREENS.flatMap(([name, address, screen, extra]) =>
 );
 async function capture({ name, address, screen, extra, theme, size, viewport }) {
   // The Inbox's records are in the company's own time zone (Chicago), as an operator there sees them.
-  const context = await browser.newContext({ viewport, deviceScaleFactor: Number(process.env.VISUAL_SCALE) || 1, ...(screen === "inbox" || screen.startsWith("prospector") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
-  await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("prospector") ? PROSPECTOR_NOW : NOW });
+  const context = await browser.newContext({ viewport, deviceScaleFactor: Number(process.env.VISUAL_SCALE) || 1, ...(screen === "inbox" || screen.startsWith("prospector") || screen.startsWith("commercial") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
+  await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("prospector") || screen.startsWith("commercial") ? PROSPECTOR_NOW : NOW });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));

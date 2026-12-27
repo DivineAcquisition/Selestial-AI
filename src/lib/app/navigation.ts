@@ -402,6 +402,7 @@ export const HELP_PAGES: readonly { path: string; label: string; purpose: string
 export const SALES_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/agents/sales/new`, label: "New booking or proposal", purpose: "Starts a workspace draft from Internal Booking, Quotes & Proposals, a customer, Calendar or Dispatch, with what they know filled in." },
   { path: `${APP_ROOT}/agents/sales/book/[draftId]`, label: "Booking workspace", purpose: "Book one-time or recurring service (under Internal Booking), or prepare a commercial, office or short-term rental proposal (under Quotes & Proposals)." },
+  { path: `${APP_ROOT}/agents/sales/bid`, label: "Continue your bid", purpose: "A bid worked out on the public calculator, shown to confirm before it becomes a proposal draft." },
   { path: `${APP_ROOT}/agents/sales/setups/[setupId]`, label: "Service setup", purpose: "After a proposal is accepted: the agreement, billing, and each site's access and start." },
   { path: `${APP_ROOT}/agents/sales/plans/[planId]`, label: "Recurring plan", purpose: "One recurring plan: upcoming visits, staffing, billing, agreement, exceptions and history, and changes to a visit or the series." },
 ];
@@ -462,6 +463,7 @@ export const CLEANER_PAGES: readonly { path: string; label: string; purpose: str
 /** Pages inside Clients. The directory links to them. */
 export const CLIENT_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/clients/[id]/[[...section]]`, label: "Client", purpose: "One client: Overview, Properties (and each property at its own address), Services, Conversations, Documents and Billing." },
+  { path: `${APP_ROOT}/clients/buildings`, label: "Buildings", purpose: "Offices and commercial sites under recurring service: each one's next shift, the week's cover and who answers for it. Opens the property's own page." },
 ];
 
 /** Pages that belong to Chat: one conversation, and the searchable history of every chat. They have no sidebar entry of their own. */

@@ -274,6 +274,28 @@ describe("a plan bought from setup", () => {
     expect(attaches()).toHaveLength(1);
   });
 
+  it("the free trial from setup with hosted checkout on: one card page, the $1.00 hold, then the build, and no second checkout", async () => {
+    vi.stubEnv("BILLING_HOSTED_CHECKOUT", "first_plan,recruiter_start,upgrade,credits,messaging");
+    delete process.env.FREE_TRIAL;
+    const t = start();
+    await launchOnSale(t);
+    const owner = await newOwner(t, { stripe, card: false });
+    await answer(owner, "sales", ["retention"]);
+    await buyFromSetup(t, owner);
+    await soon(t, 20);
+    const purchase = () => owner.as.query(api.setup.purchase, { companyId: owner.companyId });
+    expect(await purchase()).toMatchObject({ state: "card", hosted: true, url: "https://checkout.stripe.test/setup" });
+    stripe.addCard(owner.customerId!, { last4: "4242", expMonth: 4, expYear: 2031 });
+    billing.seed(owner.companyId, { plan: null, cardOnFile: true });
+    await sync(t, owner.companyId);
+    await soon(t, 90);
+    expect((await setupRow(t, owner.companyId)).attempt).toMatchObject({ state: "built" });
+    expect([...stripe.state.platform.holds.values()].map((hold) => hold.status)).toEqual(["canceled"]);
+    expect(attaches().map((call) => call.body.redirect_mode)).toEqual(["if_required"]);
+    expect(billing.state.pages).toHaveLength(0);
+    expect(billing.customerFor(`company_${owner.companyId}`).invoices).toEqual([]);
+  });
+
   it("a plan page opened in Plan & Usage is never taken for setup's own", async () => {
     vi.stubEnv("BILLING_HOSTED_CHECKOUT", "first_plan,upgrade");
     const t = start();

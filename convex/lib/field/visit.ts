@@ -8,6 +8,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { facilityOf, shiftWords } from "../commercial/facilities";
 import { requiredCrew } from "../dispatch/crew";
 import { jobAssignments } from "../dispatch/facts";
 import { handOff } from "../dispatch/handoffs";
@@ -79,6 +80,7 @@ export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; 
   const policy = dispatchPolicy(company);
   const property = await ctx.db.get(jobDoc.propertyId);
   const customer = await ctx.db.get(jobDoc.customerId);
+  const facility = await facilityOf(ctx, jobDoc.companyId, jobDoc.propertyId);
   const crewRows = (await jobAssignments(ctx, jobDoc)).filter((row) => row.status === "accepted");
   const names = new Map<string, string>();
   for (const row of crewRows) names.set(row.cleanerId, firstName((await ctx.db.get(row.cleanerId))?.name ?? "A cleaner"));
@@ -105,8 +107,7 @@ export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; 
     scope: assignment.scope,
     // The visit's instructions carry the way in (access notes and answers), so a focused link leaves them out too.
     instructions: focused ? null : (jobDoc.instructions ?? null),
-    when: arrivalWords(jobDoc, tz),
-    duration: durationWords(jobDoc),
+    ...(await shiftWords(ctx, company, jobDoc)),
     mustFinishBy: jobDoc.hardDeadlineAt ? whenWords(jobDoc.hardDeadlineAt, tz) : null,
     place: placeLines(jobDoc.placeDetails ?? property?.details),
     startsAt: jobDoc.startsAt,
@@ -118,6 +119,8 @@ export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; 
     /** What the customer sent from their visit link about getting in. */
     customerAccess: focused ? null : (jobDoc.customerAccess?.text ?? null),
     parking: property?.parking ?? null,
+    /** What the building asks of anyone working there (convex/commercialFacilities.ts). Never a code. */
+    site: focused || !facility ? null : { entryRules: facility.entryRules ?? null, storage: facility.storage ?? null, equipment: facility.equipment ?? null, safety: facility.safety ?? null },
     crewNotes: focused ? null : (property?.crewNotes ?? null),
     role: roleWords(assignment.role, crew),
     /** On a team, the lead submits the visit's checklist with everyone; each cleaner records their own time. */
@@ -131,7 +134,7 @@ export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; 
     completion: assignment.completion ?? null,
     // The office's note when it sent the report back, until this cleaner reports again.
     returned: !assignment.completion && jobDoc.completionReturn ? jobDoc.completionReturn : null,
-    checklist: items.map((item) => ({ id: item._id, section: item.section ?? null, label: item.label, requiresPhoto: item.requiresPhoto, state: item.state, skipReason: item.skipReason ?? null, by: item.byCleanerId ? (names.get(item.byCleanerId) ?? "A cleaner") : null, at: item.at ?? null })),
+    checklist: items.map((item) => ({ id: item._id, section: item.section ?? null, label: item.label, instruction: item.instruction ?? null, requiresPhoto: item.requiresPhoto, state: item.state, skipReason: item.skipReason ?? null, by: item.byCleanerId ? (names.get(item.byCleanerId) ?? "A cleaner") : null, at: item.at ?? null })),
     photos,
     required: { before: policy.beforePhotosRequired, after: policy.afterPhotosRequired },
     /** Requests and reports, with whether a person has decided. A request alone changes no scope and no price. */

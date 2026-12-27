@@ -43,7 +43,8 @@ The addresses in the brief matched what people type, so none was changed.
 - **Checklists:** `src/lib/resources/checklists.ts` takes the tasks, photo marks and exclusions from the product's own
   starting services (`convex/lib/services/templates.ts`) on the server and adds what "done" looks like.
 - **Plan:** `src/lib/resources/call-out.ts`.
-- **Bid:** `src/lib/resources/bid.ts`, one month through the same `pricing()`.
+- **Bid:** `src/lib/resources/bid.ts`, one month through the same `pricing()`. "Continue this bid in Selestial" sends the
+  numbers only when pressed (docs/commercial/02-getting-started.md).
 - **Interview:** `src/lib/resources/interview.ts`. Every question passes the product's fair-hiring check
   (`convex/lib/recruiter/fairness.ts`) in a test.
 - **Follow-up:** `src/lib/resources/follow-up.ts`. The first two reminders are the product's own starting days, held by a test.

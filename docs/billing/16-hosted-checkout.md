@@ -109,6 +109,27 @@ on Selestial's Stripe account, released and never captured, and never counted as
   (`followUp`). The plan has already started, so a decline only tells the Owner. Only a change of the card *on file* can be
   seen: a one-off card typed on Stripe's hosted invoice can't be, which is true today too.
 
+### One page for a free trial (December 26, 2026)
+
+A trial of Launch or Operate used to take the same two visits. The first live one showed what that meant: Stripe's card
+page at 13:30:24 UTC, the $1.00 hold placed and released at 13:30:52, then at 13:30:55 a second, full Stripe Checkout for
+$0.00. Autumn's guide says a customer with a card on file goes to Autumn's own confirm page for `always`. In production it
+was Stripe Checkout, it asked for a card again, and the trial was put on that second card instead of the checked one.
+
+So a trial with nothing due today has one page now (`trialStartsHere` in `convex/lib/billing/hosted.ts`):
+
+1. The review in Selestial shows $0.00 today, the first charge and its date, and the $1.00 check.
+2. Stripe's card page, only if there is no card.
+3. The $1.00 hold, placed and released. A declined card starts nothing.
+4. `attach` with `redirect_mode: "if_required"`, which starts the trial on the checked card.
+
+- "Your trial has started" still needs the plan on Autumn's record. If it never shows, staff are told, as for any purchase.
+- **Not yet seen in production:** that `if_required` skips the page for a trial. The guide says it does. If Autumn answers
+  with a page all the same, the Owner is sent to it, as before. `billingHosted:monitor` counts both: `trialsHere`, and
+  `trialsSentToPage`, which should be 0.
+- Anything due today (a first plan without a trial, a Recruiter start, an upgrade) keeps its page to confirm on.
+- A trial already past its review when this shipped finishes on the page it was promised.
+
 ## 6. Decisions for Malik
 
 1. **A paid plan whose second card fails its check.** Built: the plan stays, the Owner is told to update the card.

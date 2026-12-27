@@ -12,7 +12,7 @@
  *   - the drift check refuses a push that would remove a plan or feature, change a live price, or send sandbox
  *     test values with a live key. Changing a price is a new plan id or a new version, never an edit in place.
  */
-import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, CREDIT_PACKS, EARLY_OFFER, FOUNDING_PARTNER, PLAN_FEATURES, PLANS, RECRUITER_FREE, RECRUITER_INTRO, type PlanId } from "../convex/lib/billing/catalog";
+import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, AUTUMN_FEATURES, CREDIT_PACKS, EARLY_OFFER, FOUNDING_PARTNER, PLAN_FEATURES, PLANS, RECRUITER_FREE, RECRUITER_INTRO, type PlanId } from "../convex/lib/billing/catalog";
 
 /**
  * Bump when the planned catalog changes. Recorded in docs/billing/08-audit-2026-12.md with what changed.
@@ -75,7 +75,7 @@ export function plannedCatalog(env: Record<string, string | undefined> = process
     // The prepaid messaging balance, in units of $0.0001. One-off grants only: never reset with monthly credits.
     { id: AUTUMN.messaging, name: "Messaging balance", type: "metered" },
     ...AGENT_IDS.map((agent) => ({ id: agentFeature(agent), name: `${AGENT_CATALOG[agent].name} agent`, type: "boolean" as const })),
-    ...(Object.keys(PLAN_FEATURES) as (keyof typeof PLAN_FEATURES)[]).map((id) => ({ id: `feature_${id}`, name: PLAN_FEATURES[id].name, type: "boolean" as const })),
+    ...AUTUMN_FEATURES.map((id) => ({ id: `feature_${id}`, name: PLAN_FEATURES[id].name, type: "boolean" as const })),
     ...RETIRED_FEATURES,
   ];
 
@@ -89,7 +89,7 @@ export function plannedCatalog(env: Record<string, string | undefined> = process
       // Included monthly credits, reset each billing period, no rollover.
       { featureId: AUTUMN.credits, included, reset: "month" },
       ...AGENT_IDS.filter((agent) => AGENT_CATALOG[agent].plans.includes(plan) || (variant?.extraAgents ?? []).includes(agent)).map((agent) => ({ featureId: agentFeature(agent) })),
-      ...(Object.keys(PLAN_FEATURES) as (keyof typeof PLAN_FEATURES)[]).filter((key) => (PLAN_FEATURES[key].plans as readonly PlanId[]).includes(plan)).map((key) => ({ featureId: `feature_${key}` })),
+      ...AUTUMN_FEATURES.filter((key) => (PLAN_FEATURES[key].plans as readonly PlanId[]).includes(plan)).map((key) => ({ featureId: `feature_${key}` })),
       // Expand's live version names the retired Team Coordinator flag; it stays so the item is not dropped.
       ...(plan === "expand" ? [{ featureId: "agent_team_coordinator" }] : []),
     ],
