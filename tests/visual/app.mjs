@@ -84,6 +84,14 @@ const SCREENS = [
   ["home-office", "/app", "home", "role=office"],
   ["site-buttons", "/", "site-buttons"],
   ["run", "/app/agents/runs/run_1", "run"],
+  ["sales-home", "/app/agents/sales", "sales-home"],
+  ["sales-booking", "/app/agents/sales/internal-booking", "sales-booking"],
+  ["booking-steps", "/app/agents/sales/book/visual", "booking-steps", "act=step-schedule"],
+  ["booking-who", "/app/agents/sales/book/visual", "booking-steps", "act=step-customer"],
+  ["booking-send", "/app/agents/sales/book/visual", "booking-steps", "act=step-review"],
+  ["sales-operations", "/app/agents/sales", "sales-operations", "view=operations"],
+  ["sales-customer", "/app/agents/sales/pipeline", "sales-customer", "open=opp00000001"],
+  ["sales-deal", "/app/agents/sales/pipeline", "sales-deal", "open=opp00000001"],
   ["playbook-sales", "/app/agents/sales", "playbook-sales"],
   ["playbook-dispatch", "/app/agents/dispatch", "playbook-dispatch"],
   ["playbook-quality", "/app/agents/quality", "playbook-quality"],
@@ -179,6 +187,8 @@ const SCREENS = [
   ["commercial-walkthrough", "/c/assess/visual", "commercial-walkthrough"],
   ["commercial-proposal", "/app/agents/sales/book/visual", "commercial-proposal"],
   // The bid task by task, started from the walkthrough's counts, with the speeds still to enter.
+  ["commercial-price", "/app/agents/sales/book/visual", "commercial-proposal", "act=step-pricing"],
+  ["commercial-scope", "/app/agents/sales/book/visual", "commercial-proposal", "act=step-plan"],
   ["commercial-tasks", "/app/agents/sales/book/visual", "commercial-proposal", "act=bid-tasks"],
   ["commercial-launch", "/app/agents/sales/book/visual", "commercial-launch"],
   ["commercial-client", "/c/proposal/visual", "commercial-client"],
@@ -245,7 +255,18 @@ const MEASURE = {
 };
 
 /** What a person does before the picture is taken (`act=` on a screen). */
+/** Opens one step of a booking or a proposal, as its link does. */
+const step = (id) => async (page) => {
+  await page.evaluate((hash) => (window.location.hash = hash), id);
+  await page.locator(`section#${id}:not([hidden])`).waitFor();
+  await page.waitForTimeout(300);
+};
 const ACTS = {
+  "step-schedule": step("schedule"),
+  "step-customer": step("customer"),
+  "step-review": step("review"),
+  "step-pricing": step("pricing"),
+  "step-plan": step("plan"),
   "playbook-voice": async (page) => {
     await page.getByRole("tab", { name: /^Pricing & booking/ }).click();
     await page.waitForTimeout(150);
@@ -264,6 +285,7 @@ const ACTS = {
     await page.waitForTimeout(400);
   },
   "bid-tasks": async (page) => {
+    await step("pricing")(page);
     const bid = page.getByRole("region", { name: "Bid" });
     await bid.getByRole("button", { name: /^Labor/ }).click();
     await bid.getByText("Task by task").click();

@@ -63,6 +63,55 @@ function CalendarPreview({ cadence, firstDate, endDate, hours }: { cadence: Cade
   );
 }
 
+/** The next days the company works, and its arrival times, to press. A day or time further out is a field below. */
+function Pick({ data, date, minute, onDate, onMinute, times }: { data: DraftData; date: string | undefined; minute: number | undefined; onDate: (date: string) => void; onMinute: (minute: number) => void; times: number[] }) {
+  const first = today(data.timezone);
+  const closed = (day: string) => data.hours.length > 0 && !data.hours.some((hour) => hour.weekday === new Date(`${day}T12:00:00Z`).getUTCDay());
+  const days = Array.from({ length: 7 }, (_, index) => addDays(first, index));
+  const shown = date && !days.includes(date) ? [date, ...days.slice(0, 6)].sort() : days;
+  const hourly = times.filter((time) => time % 60 === 0);
+  const slots = minute !== undefined && !hourly.includes(minute) ? [...hourly, minute].sort((one, two) => one - two) : hourly;
+  return (
+    <div className="grid gap-4">
+      <div role="group" aria-label="Day" className="grid grid-cols-4 gap-2 @xl/main:grid-cols-7">
+        {shown.map((day) => {
+          const on = day === date;
+          const off = closed(day);
+          const at = new Date(`${day}T12:00:00Z`);
+          const words = (options: Intl.DateTimeFormatOptions) => at.toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
+          return (
+            <button
+              key={day}
+              type="button"
+              aria-pressed={on}
+              aria-label={`${words({ weekday: "long", month: "long", day: "numeric" })}${off ? ", closed" : ""}`}
+              onClick={() => onDate(day)}
+              className={cn(
+                "rounded-[1.25rem] px-1 py-3 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none",
+                on ? "bg-[linear-gradient(176deg,#7a4df7,#5729d2)] text-white shadow-[0_16px_24px_-16px_rgb(90_43_220/.8)]" : off ? "bg-muted text-muted-foreground" : "bg-card text-strong ring-1 ring-border ring-inset hover:ring-brand-500/60",
+              )}
+            >
+              <span className={cn("block text-sm", on ? "text-white/85" : "text-muted-foreground")}>{day === first ? "Today" : words({ weekday: "short" })}</span>
+              <span className="block font-heading text-2xl leading-tight font-semibold tracking-[-0.04em] tabular-nums">{words({ day: "numeric" })}</span>
+              <span className={cn("block text-xs", on ? "text-white/85" : "text-muted-foreground")}>{off ? "Closed" : words({ month: "short" })}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div role="group" aria-label="Arrival time" className="grid grid-cols-3 gap-2 @xl/main:grid-cols-4 @5xl/main:grid-cols-6">
+        {slots.map((time) => {
+          const on = time === minute;
+          return (
+            <button key={time} type="button" aria-pressed={on} onClick={() => onMinute(time)} className={cn("min-h-12 rounded-2xl text-base font-semibold tracking-[-0.02em] tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none", on ? "bg-brand-soft text-brand-pressed shadow-[inset_0_0_0_2.5px_var(--color-brand-500)] dark:text-brand-200" : "bg-card text-strong ring-1 ring-border ring-inset hover:ring-brand-500/60")}>
+              {minutesToTime(time)}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function ScheduleSection({ n, data, working, setBody, summary, done, companyId }: { n: number; data: DraftData; working: Working; setBody: (change: (body: DraftBody) => DraftBody) => void; summary: Summary | undefined; done: boolean; companyId: Id<"companies"> }) {
   const body = working.body;
   const schedule = body.schedule ?? {};
@@ -78,6 +127,19 @@ export function ScheduleSection({ n, data, working, setBody, summary, done, comp
   return (
     <FormSection n={n} id="schedule" title={recurring ? "Schedule & cadence" : "Schedule"} lead={`Times are on the company's clock (${data.timezone.replace(/_/g, " ")}).`} done={done}>
       {recurring ? <CadencePicker cadence={cadence} onChange={setCadence} anchorDate={schedule.date} /> : null}
+
+      <Pick data={data} date={schedule.date} minute={schedule.arrivalMinute} times={times} onDate={(date) => setSchedule({ date })} onMinute={(arrivalMinute) => setSchedule({ arrivalMinute })} />
+
+      {capacity ? (
+        <div role="status" className={cn("flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm", capacity.state === "fits" ? "border-success/30 bg-success/6" : capacity.state === "tight" ? "border-warning/30 bg-warning/8" : capacity.state === "unknown" ? "border-border bg-muted/30" : "border-destructive/30 bg-destructive/6")}>
+          {capacity.state === "full" || capacity.state === "closed" ? <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive-foreground" /> : null}
+          <span>
+            <span className="font-medium text-strong">{capacity.state === "fits" ? "Crew available" : capacity.state === "tight" ? "Last crew available" : capacity.state === "full" ? "No crew free" : capacity.state === "closed" ? "Not bookable" : "Capacity not checked"}</span>
+            <span className="block text-xs text-muted-foreground">{capacity.why}</span>
+            {capacity.calendarNote ? <span className="block text-xs text-warning-foreground">{capacity.calendarNote}</span> : null}
+          </span>
+        </div>
+      ) : null}
 
       <div className="grid gap-3 @2xl/main:grid-cols-3">
         <label className="grid gap-1.5 text-sm">
@@ -108,17 +170,6 @@ export function ScheduleSection({ n, data, working, setBody, summary, done, comp
           <span className="block text-xs text-muted-foreground">The customer hasn’t confirmed this time. The booking request carries it as a proposal; it is not confirmed until a time is held.</span>
         </span>
       </label>
-
-      {capacity ? (
-        <div role="status" className={cn("flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm", capacity.state === "fits" ? "border-success/30 bg-success/6" : capacity.state === "tight" ? "border-warning/30 bg-warning/8" : capacity.state === "unknown" ? "border-border bg-muted/30" : "border-destructive/30 bg-destructive/6")}>
-          {capacity.state === "full" || capacity.state === "closed" ? <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive-foreground" /> : null}
-          <span>
-            <span className="font-medium text-strong">{capacity.state === "fits" ? "Crew available" : capacity.state === "tight" ? "Last crew available" : capacity.state === "full" ? "No crew free" : capacity.state === "closed" ? "Not bookable" : "Capacity not checked"}</span>
-            <span className="block text-xs text-muted-foreground">{capacity.why}</span>
-            {capacity.calendarNote ? <span className="block text-xs text-warning-foreground">{capacity.calendarNote}</span> : null}
-          </span>
-        </div>
-      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Preferred cleaner" hint="A preference, not an assignment. Dispatch asks this cleaner first, and the visit is covered only when someone accepts.">

@@ -148,7 +148,7 @@ export const overview = companyQuery({
       const job = booking?.jobId ? await ctx.db.get(booking.jobId) : null;
       const assignments = job ? await ctx.db.query("assignments").withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id)).take(20) : [];
       // The booking and the crew are two different facts. A visit with nobody accepted yet says so.
-      recentBookings.push({ opportunityId: row._id, customer: customer?.name ?? "A customer", startsAt: booking?.slot.startsAt ?? null, priceCents: booking ? (booking.first?.priceCents ?? booking.priceCents) : null, bookingId: row.bookingId ?? null, recurring: booking?.kind === "recurring", wonAt: row.wonAt ?? row.updatedAt, crew: assignments.some((a) => a.status === "accepted") ? ("accepted" as const) : assignments.some((a) => a.status === "offered") ? ("offered" as const) : ("not_yet" as const) });
+      recentBookings.push({ opportunityId: row._id, customer: customer?.name ?? "A customer", startsAt: booking?.slot.startsAt ?? null, priceCents: booking ? (booking.first?.priceCents ?? booking.priceCents) : null, bookingId: row.bookingId ?? null, recurring: booking?.kind === "recurring", service: job?.serviceSnapshot?.name ?? job?.serviceType ?? null, wonAt: row.wonAt ?? row.updatedAt, crew: assignments.some((a) => a.status === "accepted") ? ("accepted" as const) : assignments.some((a) => a.status === "offered") ? ("offered" as const) : ("not_yet" as const) });
     }
 
     const actions = await ctx.db
@@ -213,6 +213,8 @@ export const overview = companyQuery({
       // Reuse the pipeline cards already loaded above. Only the expanded row reads message details.
       openQuotes: cards.filter((card) => card.stage === "quote_sent").slice(0, 50).map(({ opportunityId, customer, stageWords, followUpAt }) => ({ opportunityId, customer, stageWords, followUpAt })),
       recentBookings,
+      /** Bookings confirmed in the last seven days, counted before the list above is cut short. */
+      bookedThisWeek: won.filter((row) => (row.wonAt ?? row.updatedAt) > args.asOf - 7 * DAY).length,
       recentActions,
       measures: {
         days: PERIOD_DAYS,

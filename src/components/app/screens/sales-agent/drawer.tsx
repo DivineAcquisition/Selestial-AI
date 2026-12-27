@@ -14,28 +14,30 @@ import { useChat, useOfferChatContext } from "@/components/app/chat/chat-context
 import { useCompany } from "@/components/app/company";
 import { AddressField } from "@/components/app/address-field";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
-import { AlertTriangle, CalendarCheckIcon, ChatIcon, Hand, Loader2, RotateCcw, SendIcon, Sparkles } from "@/components/icons";
+import { DoorBody, doorClass, onViolet, VioletPanel } from "@/components/app/one-answer";
+import { Mark, Parts, Ticket } from "@/components/app/sales/look";
+import { AlertTriangle, CalendarCheckIcon, ChatIcon, ChevronLeft, ClipboardList, Clock, FileText, Hand, Loader2, MessagesSquare, RotateCcw, SendIcon, Sparkles, type LucideIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clientKey, usd } from "@/lib/app/finance";
-import { ago, clock, dayName, localDate, whenLabel, zonedInstant } from "@/lib/app/format";
+import { ago, clock, dayName, localDate, until, whenLabel, zonedInstant } from "@/lib/app/format";
 import { useReportFailure } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { ActionCard, AttentionBadge, BookingChecklist, FollowUpTimeline, LOST_WORDS, NextStep, OpenLink, QualificationChecklist, QUOTE_STATE, QuotePreview, RunTimeline, StageBadge, Thread, type ChecklistRow, type Detail, type Stage } from "./shared";
+import { ActionCard, BookingChecklist, FollowUpTimeline, LOST_WORDS, OpenLink, plural, QualificationChecklist, QUOTE_STATE, QuotePreview, RunTimeline, Thread, type ChecklistRow, type Detail, type Stage } from "./shared";
 import { SegmentedControl, Select } from "@/components/ui/selection";
 
 const TABS = [
-  { id: "summary", label: "Summary" },
   { id: "conversation", label: "Conversation" },
   { id: "quote", label: "Quote" },
   { id: "booking", label: "Booking" },
-  { id: "activity", label: "Activity" },
+  { id: "summary", label: "What Sales knows" },
+  { id: "activity", label: "Reminders and history" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -766,7 +768,8 @@ function Body({ opportunityId, now, initial }: { opportunityId: string; now: num
   const work = useMutation(api.salesInquiries.work);
   const { openPanel } = useChat();
   const { busy, error, run } = useRun();
-  const [tab, setTab] = useState<TabId | null>(null);
+  // Nothing chosen yet: the part this page was asked to open, or the overview. `null` is the overview, chosen.
+  const [tab, setTab] = useState<TabId | null | undefined>(undefined);
   // Chat is offered the customer this opportunity is about.
   useOfferChatContext(detail ? [{ table: "salesOpportunities", id: opportunityId }, ...(detail.customer ? [{ table: "customers" as const, id: detail.customer.customerId }] : [])] : null);
 
@@ -781,98 +784,203 @@ function Body({ opportunityId, now, initial }: { opportunityId: string; now: num
   }
   const card = detail.card;
   const open = card.stage !== "won" && card.stage !== "closed_lost";
-  // Open on what matters now: the booking once a quote is accepted, the quote once there is one.
-  const active: TabId = tab ?? initial ?? (card.stage === "booking_pending" || card.stage === "won" ? "booking" : card.stage === "quote_ready" || card.stage === "quote_sent" ? "quote" : "summary");
+  const active: TabId | null = tab === undefined ? (initial ?? null) : tab;
+  const at = STEP_OF[card.stage];
+  const missing = detail.checklist.filter((row) => row.phase === "quote" && row.state !== "known").length;
+  const known = detail.checklist.filter((row) => row.state === "known").length;
+  const lastMessage = detail.thread[detail.thread.length - 1];
+  const reminder = detail.followUps.filter((row) => row.status === "scheduled").sort((one, two) => one.dueAt - two.dueAt)[0];
+  const left = detail.booking?.items.filter((item) => item.state !== "done" && item.state !== "not_required") ?? [];
+  const held = detail.actions.filter((action) => action.status === "awaiting_approval" || action.status === "prepared").length;
+  const next = open ? nextPress(detail) : null;
+  const doors: Record<TabId, { icon: LucideIcon; detail: string; flag?: string | null }> = {
+    conversation: { icon: MessagesSquare, detail: lastMessage ? `${lastMessage.direction === "inbound" ? "They" : lastMessage.author} said: “${lastMessage.body.replace(/\s+/g, " ").slice(0, 80)}”` : "Nothing written yet", flag: open && lastMessage?.direction === "inbound" ? "New" : null },
+    quote: { icon: FileText, detail: card.quote ? `${usd(card.quote.totalCents)} ${card.quote.per}. ${QUOTE_STATE[card.quote.status]?.label ?? "On record"}` : missing ? `Needs ${plural(missing, "more answer")} first` : "Not priced yet", flag: card.quote?.status === "awaiting_approval" ? "Yours to approve" : null },
+    booking: { icon: CalendarCheckIcon, detail: !detail.booking ? "Starts when they say yes" : left.length ? `Left: ${left.map((item) => item.label.toLowerCase()).join(", ")}` : "Everything is in place" },
+    summary: { icon: ClipboardList, detail: `${plural(known, "thing")} on record`, flag: missing ? `${missing} missing` : null },
+    activity: { icon: Clock, detail: reminder ? `Next reminder ${whenLabel(reminder.dueAt, now, timezone)}` : detail.actions.length ? `${plural(detail.actions.length, "step")} by Sales, no reminder planned` : "No reminder planned", flag: held ? `${held} to approve` : null },
+  };
+  const tabs = TABS.map((item, index) => {
+    const selected = active === item.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        role="tab"
+        id={`sales-tab-${item.id}`}
+        aria-selected={selected}
+        aria-controls={`sales-panel-${item.id}`}
+        tabIndex={selected || (active === null && index === 0) ? 0 : -1}
+        onClick={() => setTab(item.id)}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+          const to = TABS[(index + (event.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
+          setTab(to.id);
+          document.getElementById(`sales-tab-${to.id}`)?.focus();
+        }}
+        className={
+          active === null
+            ? doorClass()
+            : cn("inline-flex min-h-10 shrink-0 items-center rounded-xl px-3.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-500", selected ? "bg-brand-soft font-semibold text-brand-pressed dark:text-brand-200" : "text-muted-foreground hover:bg-state-hover hover:text-strong")
+        }
+      >
+        {active === null ? <DoorBody icon={doors[item.id].icon} title={item.label} detail={doors[item.id].detail} flag={doors[item.id].flag} /> : item.label}
+      </button>
+    );
+  });
   return (
-    <div className="grid gap-4 p-5 sm:p-6">
-      <header className="grid gap-2 pr-8">
+    <div className="grid min-w-0 gap-4 p-1 @max-md/record:gap-3.5">
+      <header className="flex flex-wrap items-center gap-x-3.5 gap-y-3 pr-8 @3xl/record:pr-0">
+        <Mark name={card.customer} segment={detail.kind === "residential" ? "residential" : "commercial"} size="lg" />
+        <div className="min-w-0 flex-[1_1_12rem]">
+          <h2 className="truncate font-heading text-2xl leading-tight font-semibold tracking-[-0.035em] text-strong">{card.customer}</h2>
+          <p className="text-sm text-muted-foreground">
+            {detail.serviceName ?? detail.kindWords} · {detail.source?.words ?? card.sourceWords} · by {card.channel === "sms" ? "text" : "email"}
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
-          <StageBadge stage={card.stage} words={card.stageWords} />
-          <AttentionBadge attention={card.attention} words={card.attentionWords} />
-          {detail.queued && !detail.working ? <span className="text-xs text-muted-foreground">Sales is about to look at this</span> : null}
-        </div>
-        <h2 className="font-heading text-2xl tracking-tight text-strong">{card.customer}</h2>
-        <p className="text-sm text-muted-foreground">
-          {detail.serviceName ?? detail.kindWords} · {detail.source?.words ?? card.sourceWords} · by {card.channel === "sms" ? "text" : "email"}
-          {card.quote ? ` · ${usd(card.quote.totalCents)} ${card.quote.per}` : ""}
-        </p>
-      </header>
-
-      {detail.outcome && card.stage === "closed_lost" ? (
-        <p className="rounded-xl border border-border bg-muted/40 px-3.5 py-3 text-sm text-strong">
-          Closed without a booking{detail.outcome.reason ? `: ${LOST_WORDS[detail.outcome.reason] ?? detail.outcome.reason}` : ""}.{detail.outcome.note ? ` “${detail.outcome.note}”` : ""}
-        </p>
-      ) : null}
-
-      {open ? (
-        <div className={cn("rounded-xl border px-3.5 py-3", detail.takeover ? "border-warning/40 bg-warning/10" : "border-brand-500/30 bg-brand-500/5")}>
-          <p className={eyebrow}>{detail.takeover ? "You have this conversation" : "Next step"}</p>
-          {detail.takeover ? <p className="mt-1 text-sm text-strong">{detail.takeover.by} took over {ago(detail.takeover.at, now, timezone)}. Sales sends nothing and plans nothing until it is handed back.</p> : null}
-          <div className="mt-1">{card.nextAction ? <NextStep next={card.nextAction} now={now} /> : <p className="text-sm text-muted-foreground">No next step is recorded.</p>}</div>
-          <div className="mt-2.5 flex flex-wrap items-center gap-2">
-            {detail.takeover ? (
-              <Button size="xs" variant="primary" loading={busy} onClick={() => void run(() => handBack({ companyId, opportunityId: card.opportunityId }))}>
-                <RotateCcw aria-hidden />
-                Hand back to Sales
+          {open && !detail.takeover ? (
+            <>
+              <Button size="sm" variant="outline" loading={busy} onClick={() => void run(() => takeOver({ companyId, opportunityId: card.opportunityId }))}>
+                <Hand aria-hidden />
+                Take over
               </Button>
-            ) : (
-              <>
-                <Button size="xs" variant="outline" loading={busy} onClick={() => void run(() => takeOver({ companyId, opportunityId: card.opportunityId }))}>
-                  <Hand aria-hidden />
-                  Take over
-                </Button>
-                <Button size="xs" variant="ghost" disabled={busy || detail.working} onClick={() => void run(() => work({ companyId, opportunityId: card.opportunityId }))}>
-                  {detail.working ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : <Sparkles aria-hidden />}
-                  {detail.working ? "Sales is working" : "Have Sales look now"}
-                </Button>
-              </>
-            )}
-            <Button size="xs" variant="ghost" onClick={() => openPanel()}>
-              <ChatIcon aria-hidden />
-              Ask Chat about this
-            </Button>
-          </div>
-          <FormError message={error} />
-        </div>
-      ) : (
-        <div>
-          <Button size="xs" variant="ghost" onClick={() => openPanel()}>
+              <Button size="sm" variant="ghost" disabled={busy || detail.working} onClick={() => void run(() => work({ companyId, opportunityId: card.opportunityId }))}>
+                {detail.working ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : <Sparkles aria-hidden />}
+                {detail.working ? "Sales is working" : "Have Sales look now"}
+              </Button>
+            </>
+          ) : null}
+          <Button size="sm" variant="ghost" onClick={() => openPanel()}>
             <ChatIcon aria-hidden />
             Ask Chat about this
           </Button>
         </div>
-      )}
+      </header>
+      <FormError message={error} />
 
-      <div role="tablist" aria-label="Opportunity sections" className="flex gap-1 overflow-x-auto border-b border-border">
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            id={`sales-tab-${item.id}`}
-            aria-selected={active === item.id}
-            aria-controls={`sales-panel-${item.id}`}
-            tabIndex={active === item.id ? 0 : -1}
-            onClick={() => setTab(item.id)}
-            onKeyDown={(event) => {
-              if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-              const index = TABS.findIndex((row) => row.id === active);
-              const next = TABS[(index + (event.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
-              setTab(next.id);
-              document.getElementById(`sales-tab-${next.id}`)?.focus();
-            }}
-            className={cn("-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-500", active === item.id ? "border-brand-500 text-strong" : "border-transparent text-muted-foreground hover:text-strong")}
-          >
-            {item.label}
-            {item.id === "conversation" && detail.thread.length > 0 ? <span className="ml-1 text-xs text-muted-foreground">{detail.thread.length}</span> : null}
+      {active === null ? (
+        <VioletPanel className="p-5 @xl/record:p-7">
+          <div className="grid items-center gap-6 @3xl/record:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)] @3xl/record:gap-10">
+            <div className="min-w-0">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-white/85">
+                {detail.takeover ? `${detail.takeover.by} took over ${ago(detail.takeover.at, now, timezone)}` : card.stageWords}
+                {card.attention !== "none" && !detail.takeover ? <span className="rounded-full bg-white/18 px-2 py-0.5 text-xs font-semibold text-white ring-1 ring-white/25 ring-inset">{card.attentionWords}</span> : null}
+              </p>
+              <p className="mt-1.5 font-heading text-[2rem] leading-[1.06] font-semibold tracking-[-0.045em] text-balance @3xl/record:text-[2.9rem]">{standing(detail)}</p>
+              {detail.takeover ? <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/85">Sales sends nothing and plans nothing until it is handed back.</p> : null}
+              {card.stage === "closed_lost" && detail.outcome ? (
+                <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/85">
+                  {detail.outcome.reason ? `${LOST_WORDS[detail.outcome.reason] ?? detail.outcome.reason}.` : "No reason was recorded."}
+                  {detail.outcome.note ? ` “${detail.outcome.note}”` : ""}
+                </p>
+              ) : (
+                <Parts onViolet label="How far along" parts={STEPS} done={at} current={open ? at : undefined} className="mt-6 max-w-xl" />
+              )}
+              {open && card.nextAction ? (
+                <p className="mt-5 text-sm leading-relaxed text-white/90">
+                  <span className="font-semibold text-white">{card.nextAction.by === "owner" ? "Yours next" : card.nextAction.by === "sales" ? "Sales next" : "Waiting on them"}:</span> {card.nextAction.what}
+                  {card.nextAction.by !== "customer" ? `, ${until(card.nextAction.dueAt, now).text}` : ""}
+                </p>
+              ) : null}
+              {detail.queued && !detail.working ? <p className="mt-2 text-sm text-white/80">Sales is about to look at this.</p> : null}
+              {detail.takeover ? (
+                <button type="button" disabled={busy} className={cn(onViolet, "mt-5")} onClick={() => void run(() => handBack({ companyId, opportunityId: card.opportunityId }))}>
+                  <RotateCcw aria-hidden className="size-4" /> Hand back to Sales
+                </button>
+              ) : null}
+            </div>
+            {card.quote ? (
+              <Ticket
+                className="[--field-bg:var(--card)]"
+                top={
+                  <>
+                    <p className="text-sm text-muted-foreground">{detail.serviceName ?? detail.kindWords}</p>
+                    <p className="font-heading text-[2.6rem] leading-tight font-semibold tracking-[-0.055em] text-strong tabular-nums">{usd(card.quote.totalCents)}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {card.quote.per}. {QUOTE_STATE[card.quote.status]?.label ?? "On record"}
+                    </p>
+                  </>
+                }
+              >
+                {next ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="primary" className="flex-1" onClick={() => setTab(next.tab)}>
+                      {next.label}
+                    </Button>
+                    {next.tab !== "conversation" ? (
+                      <Button variant="secondary" onClick={() => setTab("conversation")}>
+                        Write to them
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : (
+                  <Button variant="secondary" className="w-full" onClick={() => setTab("quote")}>
+                    See the quote
+                  </Button>
+                )}
+              </Ticket>
+            ) : next ? (
+              <button type="button" className={cn(onViolet, "min-h-12 justify-self-start px-5 text-base @3xl/record:justify-self-end")} onClick={() => setTab(next.tab)}>
+                {next.label}
+              </button>
+            ) : null}
+          </div>
+        </VioletPanel>
+      ) : null}
+
+      {active !== null ? (
+        <div className="flex min-w-0 items-center gap-1">
+          <button type="button" onClick={() => setTab(null)} className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl px-2 text-sm font-medium text-muted-foreground hover:bg-state-hover hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+            <ChevronLeft aria-hidden className="size-4" /> Overview
           </button>
-        ))}
-      </div>
-      <div role="tabpanel" id={`sales-panel-${active}`} aria-labelledby={`sales-tab-${active}`}>
-        {active === "summary" ? <Summary detail={detail} now={now} /> : active === "conversation" ? <Conversation detail={detail} now={now} /> : active === "quote" ? <QuoteTab detail={detail} now={now} /> : active === "booking" ? <Booking detail={detail} now={now} /> : <Activity detail={detail} now={now} />}
-      </div>
+          <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
+          <div role="tablist" aria-label="Opportunity sections" className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {tabs}
+          </div>
+        </div>
+      ) : (
+        <div role="tablist" aria-label="Opportunity sections" className="grid gap-3 @xl/record:grid-cols-2 @4xl/record:grid-cols-3">
+          {tabs}
+        </div>
+      )}
+      {active !== null ? (
+        <div role="tabpanel" id={`sales-panel-${active}`} aria-labelledby={`sales-tab-${active}`} className="max-w-3xl">
+          {active === "summary" ? <Summary detail={detail} now={now} /> : active === "conversation" ? <Conversation detail={detail} now={now} /> : active === "quote" ? <QuoteTab detail={detail} now={now} /> : active === "booking" ? <Booking detail={detail} now={now} /> : <Activity detail={detail} now={now} />}
+        </div>
+      ) : null}
     </div>
   );
+}
+
+/** The road from a first message to a booking, and where each stage stands on it. Deferred keeps the place it was at. */
+const STEPS = ["Asked", "Details", "Quote", "Booking", "Booked"] as const;
+const STEP_OF: Record<Stage, number> = { new: 1, qualifying: 1, quote_ready: 2, quote_sent: 2, booking_pending: 3, won: 5, deferred: 1, closed_lost: 0 };
+
+/** Where it stands, in a few words worked out from the record. */
+function standing(detail: Detail): string {
+  const { card } = detail;
+  if (detail.takeover) return "This one is with a person.";
+  if (card.stage === "won") return "Booked.";
+  if (card.stage === "closed_lost") return "Closed without a booking.";
+  if (card.stage === "deferred") return "On hold for now.";
+  if (card.stage === "booking_pending") return "They said yes.";
+  if (card.quote?.status === "awaiting_approval") return "The quote needs your approval.";
+  if (card.stage === "quote_sent") return "Waiting on a yes.";
+  if (card.stage === "quote_ready") return "Ready to quote.";
+  if (card.nextAction?.by === "customer") return "Waiting on their answer.";
+  return card.stage === "new" ? "Just asked." : "Finding out what they need.";
+}
+
+/** The one thing worth pressing now, and the part that holds it. */
+function nextPress(detail: Detail): { label: string; tab: TabId } | null {
+  const { card } = detail;
+  if (card.stage === "booking_pending") return { label: "Finish the booking", tab: "booking" };
+  if (card.quote?.status === "awaiting_approval") return { label: "Review the quote", tab: "quote" };
+  if (card.stage === "quote_sent") return { label: "They said yes", tab: "quote" };
+  if (card.quote) return { label: "Open the quote", tab: "quote" };
+  if (detail.thread.length) return { label: "Read the conversation", tab: "conversation" };
+  return { label: "See what they asked", tab: "summary" };
 }
 
 /** One opportunity drawn in place, for a list that opens it beside itself (Sales › Pipeline). */
@@ -892,7 +1000,9 @@ export function OpportunityDrawer({ opportunityId, now, onClose, tab }: { opport
         <ScrollArea className="min-h-0 flex-1">
           {opportunityId ? (
             <Boundary key={opportunityId}>
-              <Body opportunityId={opportunityId} now={now} initial={tab} />
+              <div className="@container/record p-4 sm:p-5">
+                <Body opportunityId={opportunityId} now={now} initial={tab} />
+              </div>
             </Boundary>
           ) : null}
         </ScrollArea>
