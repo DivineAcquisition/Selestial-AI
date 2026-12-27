@@ -23,7 +23,7 @@ import { FunnelIcon, Plus, Search, Upload, X } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BUILDINGS_PATH, CADENCE_LABELS, clientPath, propertyPath, RESIDENTIAL_VIEWS, VIEWS, type DirectoryView } from "@/lib/app/clients";
+import { BUILDINGS_PATH, CADENCE_LABELS, clientPath, CLIENTS_PATH, propertyPath, RESIDENTIAL_VIEWS, VIEWS, type DirectoryView } from "@/lib/app/clients";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
