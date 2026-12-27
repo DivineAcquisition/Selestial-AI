@@ -11,6 +11,8 @@ import { internalMutation, type MutationCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { requestApproval } from "./lib/approvalQueue";
 import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders";
+import { activeVersions, scopeAt } from "./lib/commercial/contracts";
+import { neverDue } from "./lib/commercial/scope";
 import { coverageOf } from "./lib/dispatch/crew";
 import { userError } from "./lib/errors";
 import { refreshClient } from "./lib/clients/directory";
@@ -242,6 +244,11 @@ export const changeFuture = companyMutation({
     const cadence = (args.cadence ?? current.cadence) as Cadence;
     const problem = cadenceProblem(cadence);
     if (problem) throw userError(problem);
+    // Work promised on a day the crew would no longer come would never be done, and nobody would be told.
+    if (plan.contractId && plan.contractSiteKey) {
+      const lost = neverDue(scopeAt(await activeVersions(ctx, plan.contractId), plan.contractSiteKey, args.effectiveFrom) ?? [], cadence);
+      if (lost.length) throw userError(`The client's contract has work on days the crew would no longer come: ${lost.join(", ")}. Change the scope of work first.`);
+    }
     if (args.arrivalMinute !== undefined && (!Number.isInteger(args.arrivalMinute) || args.arrivalMinute < 0 || args.arrivalMinute >= 24 * 60)) throw userError("Choose an arrival time in the day.");
     const priced = await priceChoice(ctx, ctx.company, { key: args.serviceKey ?? current.serviceKey, input: args.quoteInput ?? current.quoteInput }, { schedule: pricingSchedule(cadence) }, null);
     if (!priced || priced.quote.totalCents === null || priced.quote.outcome === "incomplete" || priced.quote.outcome === "walkthrough") throw userError("The new service can't be priced from its answers. Check them in Services.");

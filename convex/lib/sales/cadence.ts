@@ -101,6 +101,22 @@ export function cadenceLabel(cadence: Cadence): string {
   }
 }
 
+/** Visits a week, averaged over a year. For bidding: scheduling and billing count real dates. */
+export function visitsPerWeek(cadence: Cadence): number {
+  switch (cadence.kind) {
+    case "weekly":
+      return cadence.weekdays.length;
+    case "every_2_weeks":
+      return 1 / 2;
+    case "every_4_weeks":
+      return 1 / 4;
+    case "monthly":
+      return 12 / 52;
+    case "twice_monthly":
+      return 24 / 52;
+  }
+}
+
 /** Visits in a typical week or month, for words only. Billing never uses it: it counts real dates. */
 export function cadenceRate(cadence: Cadence): string {
   switch (cadence.kind) {

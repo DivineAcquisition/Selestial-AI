@@ -306,6 +306,7 @@ export function Checklist({ detail, locked }: { detail: Detail; locked: boolean 
               <div className="flex items-start justify-between gap-3">
                 <div className="flex flex-col">
                   <span className={`text-sm font-medium ${item.state === "skipped" ? "line-through" : ""}`}>{item.label}</span>
+                  {item.instruction ? <span className="text-xs text-muted-foreground">{item.instruction}</span> : null}
                   {item.state === "done" ? <span className="text-xs text-muted-foreground">Done by {item.by}</span> : null}
                   {item.state === "skipped" ? (
                     <span className="text-xs text-muted-foreground">

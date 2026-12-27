@@ -133,8 +133,21 @@ export const PLAN_FEATURES = {
   team_governance: { name: "Advanced team and location governance", plans: ["expand"], built: false },
   /** Image and video generation: Marketing's work, so on Operate and Expand with Marketing (the Owner's decision of December 5, 2026). */
   creative_studio: { name: "Creative Studio", plans: ["operate", "expand"], built: true },
+  /**
+   * Commercial cleaning (the Owner's brief and decisions of December 26, 2026). Every full plan keeps commercial clients,
+   * walkthroughs, proposals with their task list, agreements and recurring service; these two add to them.
+   */
+  commercial_estimating: { name: "Commercial bid estimates", plans: ["operate", "expand"], built: true },
+  commercial_contracts: { name: "Contract scope and shift checklists", plans: ["operate", "expand"], built: true },
 } as const satisfies Record<string, { name: string; plans: readonly PlanId[]; built: boolean }>;
 export type PlanFeature = keyof typeof PLAN_FEATURES;
+
+/**
+ * The features Autumn's catalog has, as `feature_<key>` (billing/catalog.plan.ts). Autumn refuses a plan that names one it
+ * doesn't have, so a feature that isn't here is never sent: not in an Enterprise contract's plan, not in a planned push.
+ * A company still gets it, because access is decided from its plan here (lib/billing/access.ts), not from Autumn's list.
+ */
+export const AUTUMN_FEATURES = ["client_triage", "customer_portal", "custom_domain", "advanced_workflows", "advanced_approvals", "template_governance", "team_governance", "creative_studio"] as const satisfies readonly PlanFeature[];
 
 /**
  * Each plan's price and its one-line description in the app. Expand's price is internal: it bills a company already on

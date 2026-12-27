@@ -45,10 +45,12 @@ export const ENTITLED_MODULES: Readonly<Record<string, Requirement>> = {
   prospectorImports: { agent: "prospector" },
   prospectorProviders: { agent: "prospector" },
   creative: { feature: "creative_studio" },
+  commercialBids: { feature: "commercial_estimating" },
+  commercialContracts: { feature: "commercial_contracts" },
 };
 
 /** Module name prefixes that belong to a gated agent: a new module with one of these names must be listed above. */
-export const ENTITLED_PREFIXES = ["retention", "clientCare", "quality", "marketing", "googleAds", "prospector", "creative"] as const;
+export const ENTITLED_PREFIXES = ["retention", "clientCare", "quality", "marketing", "googleAds", "prospector", "creative", "commercial"] as const;
 
 /** Modules with one of those prefixes that register no company write of the agent's own (links, background work, checks). */
 export const ENTITLED_PREFIX_EXCEPTIONS: Readonly<Record<string, string>> = {

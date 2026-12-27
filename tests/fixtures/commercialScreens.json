@@ -1,0 +1,1665 @@
+{
+  "recordedAt": 1806591600000,
+  "draftId": "000000000000000010037salesDrafts",
+  "setupId": "0000000000000010053serviceSetups",
+  "walkthrough": {
+    "assessments:linkView": {
+      "_id": "000000000000000010039assessments",
+      "address": "1 Main St, Austin",
+      "assessor": null,
+      "client": "Northwind Offices",
+      "company": "Cobalt Cleaning",
+      "completedAt": null,
+      "completedBy": null,
+      "durationMinutes": 60,
+      "findings": {},
+      "photos": [],
+      "pricingReviewedAt": null,
+      "required": [
+        {
+          "key": "area",
+          "kind": "number",
+          "label": "Measured area (sq ft)",
+          "options": [],
+          "why": "The price is by area."
+        },
+        {
+          "key": "c:grossArea",
+          "kind": "number",
+          "label": "Whole building or suite (sq ft)",
+          "options": [],
+          "why": "Optional. Used for the bid."
+        },
+        {
+          "key": "c:cleanableArea",
+          "kind": "number",
+          "label": "Area you'll clean (sq ft)",
+          "options": [],
+          "why": "Optional. Used for the bid."
+        },
+        {
+          "key": "c:carpetArea",
+          "kind": "number",
+          "label": "Of that, carpet (sq ft)",
+          "options": [],
+          "why": "Optional. Used for the bid."
+        },
+        {
+          "key": "c:offices",
+          "kind": "number",
+          "label": "Offices",
+          "options": [],
+          "why": "Optional. Used for the bid."
+        },
+        {
+          "key": "c:workstations",
+          "kind": "number",
+          "label": "Workstations",
+          "options": [],
+          "why": "Optional. Used for the bid."
+        },
+        {
+          "key": "c:restrooms",
+          "kind": "number",
+          "label": "Restrooms",
+          "options": [],
+          "why": "Optional. Used for the bid."
+        },
+        {
+          "key": "c:fixtures",
+          "kind": "number",
+          "label": "Toilets, urinals and sinks",
+          "options": [],
+          "why": "Optional. Used for the bid."
+        },
+        {
+          "key": "c:trash",
+          "kind": "number",
+          "label": "Trash and recycling bins",
+          "options": [],
+          "why": "Optional. Used for the bid."
+        },
+        {
+          "key": "c:window",
+          "kind": "text",
+          "label": "Days and hours the crew can be inside",
+          "options": [],
+          "why": "Optional. Leave out door codes and alarm codes."
+        },
+        {
+          "key": "c:consumables",
+          "kind": "choice",
+          "label": "Who supplies paper, soap and liners?",
+          "options": [
+            "We do",
+            "The client does",
+            "Not agreed yet"
+          ],
+          "why": "Optional. Used for the bid."
+        },
+        {
+          "key": "c:equipment",
+          "kind": "text",
+          "label": "Equipment and skills needed",
+          "options": [],
+          "why": "Optional. Used for the bid."
+        },
+        {
+          "key": "c:exclusions",
+          "kind": "text",
+          "label": "Not included",
+          "options": [],
+          "why": "Optional. Used for the bid."
+        },
+        {
+          "key": "notes",
+          "kind": "text",
+          "label": "Anything else the crew or pricing should know",
+          "options": [],
+          "why": "Free notes."
+        }
+      ],
+      "scheduledAt": 1803988800000,
+      "siteContact": null,
+      "siteKey": "hq",
+      "status": "scheduled"
+    }
+  },
+  "proposal": {
+    "sales:draft": {
+      "canOverrideCoverage": true,
+      "catalog": [
+        {
+          "category": "commercial",
+          "key": "office-cleaning",
+          "name": "Office cleaning",
+          "spec": {
+            "addOns": [],
+            "category": "commercial",
+            "excluded": [
+              "Window exteriors"
+            ],
+            "illustrative": false,
+            "included": [
+              {
+                "id": "generic",
+                "label": "General tidy",
+                "requiresPhoto": false,
+                "section": "Every visit"
+              }
+            ],
+            "modifiers": {
+              "afterHours": {
+                "adjustment": {
+                  "kind": "percent",
+                  "value": 0
+                },
+                "enabled": false
+              },
+              "area": {
+                "enabled": false,
+                "outside": "standard",
+                "zones": []
+              },
+              "condition": {
+                "enabled": false,
+                "levels": [
+                  {
+                    "id": "standard",
+                    "label": "Maintained",
+                    "pricePercent": 0,
+                    "requiresWalkthrough": false,
+                    "timePercent": 0
+                  },
+                  {
+                    "id": "heavy",
+                    "label": "Needs extra work",
+                    "pricePercent": 25,
+                    "requiresWalkthrough": false,
+                    "timePercent": 25
+                  },
+                  {
+                    "id": "severe",
+                    "label": "Severe build-up",
+                    "pricePercent": 0,
+                    "requiresWalkthrough": true,
+                    "timePercent": 0
+                  }
+                ]
+              },
+              "demand": {
+                "busyDay": {
+                  "enabled": false,
+                  "percent": 0,
+                  "thresholdPercent": 85
+                },
+                "capPercent": 0,
+                "enabled": false,
+                "endsOn": null,
+                "peakDays": []
+              },
+              "discounts": {
+                "maxTotalPercent": 30,
+                "stacking": "best_only"
+              },
+              "firstClean": {
+                "enabled": false,
+                "price": {
+                  "kind": "percent",
+                  "value": 0
+                },
+                "timePercent": 0
+              },
+              "minimumCents": null,
+              "promotions": [],
+              "recurring": {
+                "enabled": false,
+                "options": []
+              },
+              "rounding": {
+                "mode": "nearest",
+                "stepCents": 0
+              },
+              "rush": {
+                "adjustment": {
+                  "kind": "percent",
+                  "value": 0
+                },
+                "enabled": false
+              }
+            },
+            "name": "Office cleaning",
+            "pricing": {
+              "laborMinutesPer1000": 30,
+              "method": "per_area",
+              "rateMillicents": 10000,
+              "unit": "sq_ft",
+              "walkthroughAbove": 20000
+            },
+            "questions": [],
+            "requirements": [],
+            "str": null,
+            "summary": "Nightly office cleaning.",
+            "team": {
+              "arrivalWindowMinutes": 0,
+              "crewSize": 1,
+              "maxCrew": 4,
+              "maxVisitMinutes": 360,
+              "skills": []
+            },
+            "teamNotes": "",
+            "visitWord": "visit",
+            "walkthroughNotes": []
+          },
+          "version": 1
+        }
+      ],
+      "commercial": {
+        "bids": true,
+        "scope": true
+      },
+      "coverage": {
+        "excludedAreas": [],
+        "radii": [],
+        "serviceAreas": []
+      },
+      "createdBy": "owner-c",
+      "customer": {
+        "_creationTime": 1803902400001.0186,
+        "_id": "00000000000000000010031customers",
+        "companyId": "00000000000000000010000companies",
+        "createdAt": 1803902400001,
+        "email": "ops@northwind.example",
+        "kind": "commercial",
+        "name": "Northwind Offices",
+        "phoneKey": "",
+        "relationship": "active",
+        "revision": 1,
+        "source": "manual",
+        "status": "active",
+        "updatedAt": 1803902400001
+      },
+      "draft": {
+        "_creationTime": 1803902400001.0244,
+        "_id": "000000000000000010037salesDrafts",
+        "body": {
+          "proposal": {
+            "sites": [
+              {
+                "assessment": "completed",
+                "bidId": "00000000000000010044bidEstimates",
+                "cadence": {
+                  "kind": "weekly",
+                  "weekdays": [
+                    1,
+                    3,
+                    5
+                  ]
+                },
+                "customRateCents": 15385,
+                "customReason": "Priced from the bid \"Three evenings\": $2,000.00 a month over 13 visits.",
+                "input": {
+                  "answers": {},
+                  "area": 12000
+                },
+                "key": "hq",
+                "label": "HQ",
+                "matrix": [
+                  {
+                    "frequency": "each_visit",
+                    "id": "trash",
+                    "recurrence": {
+                      "kind": "every_visit"
+                    },
+                    "task": "Empty trash",
+                    "zone": "Offices"
+                  },
+                  {
+                    "frequency": "each_visit",
+                    "id": "restrooms",
+                    "recurrence": {
+                      "kind": "every_visit"
+                    },
+                    "requiresPhoto": true,
+                    "task": "Clean restrooms",
+                    "zone": "Restrooms"
+                  },
+                  {
+                    "frequency": "weekly",
+                    "id": "dust",
+                    "recurrence": {
+                      "days": [
+                        1,
+                        5
+                      ],
+                      "kind": "weekdays"
+                    },
+                    "task": "Dust surfaces"
+                  },
+                  {
+                    "frequency": "weekly",
+                    "id": "glass",
+                    "instruction": "Lobby doors first",
+                    "recurrence": {
+                      "days": [
+                        3
+                      ],
+                      "kind": "weekdays"
+                    },
+                    "task": "Clean glass"
+                  },
+                  {
+                    "frequency": "monthly",
+                    "id": "floors",
+                    "minutes": 60,
+                    "recurrence": {
+                      "kind": "first_of_month",
+                      "weekday": 5
+                    },
+                    "task": "Detail floors"
+                  },
+                  {
+                    "frequency": "quarterly",
+                    "id": "carpet",
+                    "minutes": 120,
+                    "recurrence": {
+                      "kind": "first_of_quarter",
+                      "weekday": 5
+                    },
+                    "task": "Extract carpet"
+                  },
+                  {
+                    "extra": true,
+                    "frequency": "custom",
+                    "id": "windows",
+                    "task": "Exterior windows"
+                  }
+                ],
+                "propertyId": "0000000000000000010035properties",
+                "serviceKey": "office-cleaning",
+                "walkthrough": {
+                  "cleanableArea": 9500,
+                  "fixtures": 12
+                }
+              }
+            ],
+            "terms": {
+              "contractTermMonths": 12,
+              "invoiceFrequency": "monthly",
+              "netDays": 30
+            }
+          }
+        },
+        "bookingKind": "one_time",
+        "companyId": "00000000000000000010000companies",
+        "createdAt": 1803902400001,
+        "createdBy": "0000000000000000000010001members",
+        "customerId": "00000000000000000010031customers",
+        "mode": "proposal",
+        "revision": 5,
+        "segment": "office",
+        "status": "open",
+        "updatedAt": 1803902400001,
+        "updatedBy": "0000000000000000000010001members"
+      },
+      "hours": [],
+      "opportunity": null,
+      "properties": [
+        {
+          "_creationTime": 1803902400001.0225,
+          "_id": "0000000000000000010035properties",
+          "address": {
+            "city": "Austin",
+            "line1": "1 Main St",
+            "postalCode": "78701",
+            "region": "TX"
+          },
+          "companyId": "00000000000000000010000companies",
+          "createdAt": 1803902400001,
+          "customerId": "00000000000000000010031customers",
+          "kind": "commercial",
+          "revision": 1,
+          "status": "active",
+          "updatedAt": 1803902400001
+        }
+      ],
+      "role": "owner",
+      "serviceAreas": [],
+      "timezone": "America/Chicago",
+      "updatedBy": "owner-c"
+    },
+    "sales:price": {
+      "mode": "proposal",
+      "needs": [],
+      "sitePrices": {
+        "hq": {
+          "cents": 120000,
+          "lines": [
+            {
+              "amountCents": 120000,
+              "label": "Base price"
+            }
+          ],
+          "name": "Office cleaning",
+          "outcome": "firm",
+          "per": "visit",
+          "reasons": []
+        }
+      }
+    },
+    "commercialBids:list": {
+      "allowed": true,
+      "appliedId": "00000000000000010044bidEstimates",
+      "bids": [
+        {
+          "_id": "00000000000000010046bidEstimates",
+          "createdAt": 1803902400001,
+          "decision": null,
+          "input": {
+            "costs": {
+              "equipmentCents": 0,
+              "overheadCents": 10000,
+              "subcontractCents": 0,
+              "suppliesCents": 15200,
+              "travelCents": 0
+            },
+            "labor": {
+              "hoursPerVisit": 2,
+              "mode": "quick",
+              "people": 2
+            },
+            "rate": {
+              "kind": "loaded",
+              "loadedHourlyCents": 2400
+            },
+            "roundToCents": 500,
+            "targetMarginPercent": 30,
+            "visitsPerWeek": 5
+          },
+          "name": "Five evenings",
+          "rateSource": null,
+          "result": {
+            "coveringOverhead": {
+              "afterOverheadCents": 100300,
+              "afterOverheadPercent": 30.1,
+              "marginPercent": 33.1,
+              "priceCents": 333500,
+              "profitCents": 110300,
+              "rawCents": 333143
+            },
+            "directCents": 223200,
+            "laborCents": 208000,
+            "loadedHourlyCents": 2400,
+            "longestShiftHours": 2,
+            "missing": [],
+            "onDirect": {
+              "afterOverheadCents": 85800,
+              "afterOverheadPercent": 26.9,
+              "marginPercent": 30,
+              "priceCents": 319000,
+              "profitCents": 95800,
+              "rawCents": 318858
+            },
+            "overheadCents": 10000,
+            "personHoursPerMonth": 86.66666666666666,
+            "personHoursPerVisit": 4,
+            "regularShiftHours": 2,
+            "shiftHours": 2,
+            "tasks": [],
+            "visitsPerMonth": 21.666666666666664
+          },
+          "revision": 2
+        },
+        {
+          "_id": "00000000000000010044bidEstimates",
+          "createdAt": 1803902400001,
+          "decision": {
+            "at": 1803902400001,
+            "basis": "direct",
+            "by": "0000000000000000000010001members",
+            "monthlyCents": 200000,
+            "people": 2,
+            "perVisitCents": 15385,
+            "shiftMinutes": 120,
+            "visitsPerMonth": 13
+          },
+          "input": {
+            "costs": {
+              "equipmentCents": 0,
+              "overheadCents": 10000,
+              "subcontractCents": 0,
+              "suppliesCents": 15200,
+              "travelCents": 0
+            },
+            "labor": {
+              "hoursPerVisit": 2,
+              "mode": "quick",
+              "people": 2
+            },
+            "rate": {
+              "kind": "loaded",
+              "loadedHourlyCents": 2400
+            },
+            "roundToCents": 500,
+            "targetMarginPercent": 30,
+            "visitsPerWeek": 3
+          },
+          "name": "Three evenings",
+          "rateSource": null,
+          "result": {
+            "coveringOverhead": {
+              "afterOverheadCents": 64500,
+              "afterOverheadPercent": 30.1,
+              "marginPercent": 34.7,
+              "priceCents": 214500,
+              "profitCents": 74500,
+              "rawCents": 214286
+            },
+            "directCents": 140000,
+            "laborCents": 124800,
+            "loadedHourlyCents": 2400,
+            "longestShiftHours": 2,
+            "missing": [],
+            "onDirect": {
+              "afterOverheadCents": 50000,
+              "afterOverheadPercent": 25,
+              "marginPercent": 30,
+              "priceCents": 200000,
+              "profitCents": 60000,
+              "rawCents": 200000
+            },
+            "overheadCents": 10000,
+            "personHoursPerMonth": 52,
+            "personHoursPerVisit": 4,
+            "regularShiftHours": 2,
+            "shiftHours": 2,
+            "tasks": [],
+            "visitsPerMonth": 13
+          },
+          "revision": 1
+        }
+      ],
+      "visitsPerWeek": 3,
+      "walkthrough": {
+        "cleanableArea": 9500,
+        "fixtures": 12
+      },
+      "why": null
+    },
+    "proposals:preview": {
+      "canApproveRates": true,
+      "content": {
+        "attachments": [],
+        "client": {
+          "email": "ops@northwind.example",
+          "name": "Northwind Offices"
+        },
+        "customRates": true,
+        "expiresInDays": 30,
+        "intro": "Thank you for the opportunity to care for your site. Here is our recommended plan.",
+        "options": [],
+        "sites": [
+          {
+            "address": "1 Main St, Austin, TX 78701",
+            "assessment": "completed",
+            "cadence": "3× a week (Mon, Wed, Fri)",
+            "cadenceRate": "3 visits a week",
+            "customReason": "Priced from the bid \"Three evenings\": $2,000.00 a month over 13 visits.",
+            "details": [],
+            "excluded": [
+              "Window exteriors"
+            ],
+            "initialCharge": null,
+            "internal": {
+              "accessNotes": null,
+              "cadence": {
+                "kind": "weekly",
+                "weekdays": [
+                  1,
+                  3,
+                  5
+                ]
+              },
+              "crew": 2,
+              "durationMinutes": 120,
+              "input": {
+                "answers": {},
+                "area": 12000,
+                "postalCode": "78701",
+                "schedule": "every_7_days"
+              },
+              "privateDetails": [],
+              "scopeTasks": [
+                {
+                  "id": "trash",
+                  "instruction": null,
+                  "minutes": null,
+                  "quantity": null,
+                  "recurrence": {
+                    "kind": "every_visit"
+                  },
+                  "requiresPhoto": false,
+                  "supplies": null,
+                  "task": "Empty trash",
+                  "unit": null,
+                  "zone": "Offices"
+                },
+                {
+                  "id": "restrooms",
+                  "instruction": null,
+                  "minutes": null,
+                  "quantity": null,
+                  "recurrence": {
+                    "kind": "every_visit"
+                  },
+                  "requiresPhoto": true,
+                  "supplies": null,
+                  "task": "Clean restrooms",
+                  "unit": null,
+                  "zone": "Restrooms"
+                },
+                {
+                  "id": "dust",
+                  "instruction": null,
+                  "minutes": null,
+                  "quantity": null,
+                  "recurrence": {
+                    "days": [
+                      1,
+                      5
+                    ],
+                    "kind": "weekdays"
+                  },
+                  "requiresPhoto": false,
+                  "supplies": null,
+                  "task": "Dust surfaces",
+                  "unit": null,
+                  "zone": null
+                },
+                {
+                  "id": "glass",
+                  "instruction": "Lobby doors first",
+                  "minutes": null,
+                  "quantity": null,
+                  "recurrence": {
+                    "days": [
+                      3
+                    ],
+                    "kind": "weekdays"
+                  },
+                  "requiresPhoto": false,
+                  "supplies": null,
+                  "task": "Clean glass",
+                  "unit": null,
+                  "zone": null
+                },
+                {
+                  "id": "floors",
+                  "instruction": null,
+                  "minutes": 60,
+                  "quantity": null,
+                  "recurrence": {
+                    "kind": "first_of_month",
+                    "weekday": 5
+                  },
+                  "requiresPhoto": false,
+                  "supplies": null,
+                  "task": "Detail floors",
+                  "unit": null,
+                  "zone": null
+                },
+                {
+                  "id": "carpet",
+                  "instruction": null,
+                  "minutes": 120,
+                  "quantity": null,
+                  "recurrence": {
+                    "kind": "first_of_quarter",
+                    "weekday": 5
+                  },
+                  "requiresPhoto": false,
+                  "supplies": null,
+                  "task": "Extract carpet",
+                  "unit": null,
+                  "zone": null
+                }
+              ],
+              "versionId": "00000000000010015serviceVersions"
+            },
+            "key": "hq",
+            "label": "HQ",
+            "matrix": [
+              {
+                "frequency": "Every visit",
+                "note": null,
+                "task": "Empty trash",
+                "zone": "Offices"
+              },
+              {
+                "frequency": "Every visit",
+                "note": null,
+                "task": "Clean restrooms",
+                "zone": "Restrooms"
+              },
+              {
+                "frequency": "Monday and Friday",
+                "note": null,
+                "task": "Dust surfaces"
+              },
+              {
+                "frequency": "Wednesday",
+                "note": null,
+                "task": "Clean glass"
+              },
+              {
+                "frequency": "First Friday of each month",
+                "note": null,
+                "task": "Detail floors"
+              },
+              {
+                "frequency": "First Friday of each quarter",
+                "note": null,
+                "task": "Extract carpet"
+              },
+              {
+                "extra": true,
+                "frequency": "Quoted separately",
+                "note": null,
+                "task": "Exterior windows"
+              }
+            ],
+            "monthlyEstimateCents": 200000,
+            "monthlyVisits": 13,
+            "outcome": "firm",
+            "perTurnover": false,
+            "priceBasis": "custom",
+            "priceCents": 15385,
+            "propertyId": "0000000000000000010035properties",
+            "referenceCents": 120000,
+            "scope": [],
+            "service": {
+              "key": "office-cleaning",
+              "name": "Office cleaning",
+              "version": 1
+            }
+          }
+        ],
+        "template": "office",
+        "terms": {
+          "contractTerm": "12 months",
+          "invoiceFrequency": "Invoiced monthly for the visits done",
+          "netDays": 30,
+          "restockPolicy": null,
+          "rushTerms": null,
+          "startPlan": null,
+          "startTogether": false
+        },
+        "title": "Northwind Offices · office cleaning proposal",
+        "totals": {
+          "anyVariable": false,
+          "fixedMonthlyEstimateCents": 200000,
+          "initialCents": 0
+        },
+        "unresolved": []
+      },
+      "fields": [
+        {
+          "customer": true,
+          "key": "workstations",
+          "kind": "number",
+          "label": "Workstations"
+        },
+        {
+          "customer": true,
+          "key": "restrooms",
+          "kind": "number",
+          "label": "Restrooms"
+        },
+        {
+          "customer": true,
+          "key": "kitchens",
+          "kind": "number",
+          "label": "Kitchens / break rooms"
+        },
+        {
+          "customer": true,
+          "key": "meetingRooms",
+          "kind": "number",
+          "label": "Meeting rooms"
+        },
+        {
+          "customer": true,
+          "key": "measuredArea",
+          "kind": "number",
+          "label": "Measured area",
+          "unit": "sq ft"
+        },
+        {
+          "customer": false,
+          "key": "afterHoursAccess",
+          "kind": "text",
+          "label": "After-hours access"
+        },
+        {
+          "choices": [
+            "Supplied by us, billed separately",
+            "Supplied by the client",
+            "Included"
+          ],
+          "customer": true,
+          "key": "consumables",
+          "kind": "choice",
+          "label": "Consumables (paper, soap, liners)"
+        },
+        {
+          "customer": true,
+          "key": "serviceWindow",
+          "kind": "text",
+          "label": "Service window"
+        }
+      ],
+      "proposal": null
+    },
+    "assessments:forDraft": [
+      {
+        "_id": "000000000000000010039assessments",
+        "address": "1 Main St, Austin",
+        "assessor": null,
+        "client": "Northwind Offices",
+        "completedAt": 1803902400001,
+        "completedBy": "owner-c",
+        "durationMinutes": 60,
+        "findings": {
+          "area": 12000,
+          "c:cleanableArea": 9500,
+          "c:fixtures": 12
+        },
+        "link": null,
+        "photos": [],
+        "pricingReviewedAt": 1803902400001,
+        "required": [
+          {
+            "key": "area",
+            "kind": "number",
+            "label": "Measured area (sq ft)",
+            "options": [],
+            "why": "The price is by area."
+          },
+          {
+            "key": "c:grossArea",
+            "kind": "number",
+            "label": "Whole building or suite (sq ft)",
+            "options": [],
+            "why": "Optional. Used for the bid."
+          },
+          {
+            "key": "c:cleanableArea",
+            "kind": "number",
+            "label": "Area you'll clean (sq ft)",
+            "options": [],
+            "why": "Optional. Used for the bid."
+          },
+          {
+            "key": "c:carpetArea",
+            "kind": "number",
+            "label": "Of that, carpet (sq ft)",
+            "options": [],
+            "why": "Optional. Used for the bid."
+          },
+          {
+            "key": "c:offices",
+            "kind": "number",
+            "label": "Offices",
+            "options": [],
+            "why": "Optional. Used for the bid."
+          },
+          {
+            "key": "c:workstations",
+            "kind": "number",
+            "label": "Workstations",
+            "options": [],
+            "why": "Optional. Used for the bid."
+          },
+          {
+            "key": "c:restrooms",
+            "kind": "number",
+            "label": "Restrooms",
+            "options": [],
+            "why": "Optional. Used for the bid."
+          },
+          {
+            "key": "c:fixtures",
+            "kind": "number",
+            "label": "Toilets, urinals and sinks",
+            "options": [],
+            "why": "Optional. Used for the bid."
+          },
+          {
+            "key": "c:trash",
+            "kind": "number",
+            "label": "Trash and recycling bins",
+            "options": [],
+            "why": "Optional. Used for the bid."
+          },
+          {
+            "key": "c:window",
+            "kind": "text",
+            "label": "Days and hours the crew can be inside",
+            "options": [],
+            "why": "Optional. Leave out door codes and alarm codes."
+          },
+          {
+            "key": "c:consumables",
+            "kind": "choice",
+            "label": "Who supplies paper, soap and liners?",
+            "options": [
+              "We do",
+              "The client does",
+              "Not agreed yet"
+            ],
+            "why": "Optional. Used for the bid."
+          },
+          {
+            "key": "c:equipment",
+            "kind": "text",
+            "label": "Equipment and skills needed",
+            "options": [],
+            "why": "Optional. Used for the bid."
+          },
+          {
+            "key": "c:exclusions",
+            "kind": "text",
+            "label": "Not included",
+            "options": [],
+            "why": "Optional. Used for the bid."
+          },
+          {
+            "key": "notes",
+            "kind": "text",
+            "label": "Anything else the crew or pricing should know",
+            "options": [],
+            "why": "Free notes."
+          }
+        ],
+        "scheduledAt": 1803988800000,
+        "siteContact": null,
+        "siteKey": "hq",
+        "status": "completed"
+      }
+    ]
+  },
+  "client": {
+    "proposals:publicView": {
+      "company": "Cobalt Cleaning",
+      "content": {
+        "attachments": [],
+        "client": {
+          "email": "ops@northwind.example",
+          "name": "Northwind Offices"
+        },
+        "customRates": true,
+        "expiresInDays": 30,
+        "intro": "Thank you for the opportunity to care for your site. Here is our recommended plan.",
+        "options": [],
+        "sites": [
+          {
+            "address": "1 Main St, Austin, TX 78701",
+            "assessment": "completed",
+            "cadence": "3× a week (Mon, Wed, Fri)",
+            "cadenceRate": "3 visits a week",
+            "details": [],
+            "excluded": [
+              "Window exteriors"
+            ],
+            "initialCharge": null,
+            "key": "hq",
+            "label": "HQ",
+            "matrix": [
+              {
+                "frequency": "Every visit",
+                "note": null,
+                "task": "Empty trash",
+                "zone": "Offices"
+              },
+              {
+                "frequency": "Every visit",
+                "note": null,
+                "task": "Clean restrooms",
+                "zone": "Restrooms"
+              },
+              {
+                "frequency": "Monday and Friday",
+                "note": null,
+                "task": "Dust surfaces"
+              },
+              {
+                "frequency": "Wednesday",
+                "note": null,
+                "task": "Clean glass"
+              },
+              {
+                "frequency": "First Friday of each month",
+                "note": null,
+                "task": "Detail floors"
+              },
+              {
+                "frequency": "First Friday of each quarter",
+                "note": null,
+                "task": "Extract carpet"
+              },
+              {
+                "extra": true,
+                "frequency": "Quoted separately",
+                "note": null,
+                "task": "Exterior windows"
+              }
+            ],
+            "monthlyEstimateCents": 200000,
+            "monthlyVisits": 13,
+            "outcome": "firm",
+            "perTurnover": false,
+            "priceBasis": "custom",
+            "priceCents": 15385,
+            "propertyId": "0000000000000000010035properties",
+            "scope": [],
+            "service": {
+              "key": "office-cleaning",
+              "name": "Office cleaning",
+              "version": 1
+            }
+          }
+        ],
+        "template": "office",
+        "terms": {
+          "contractTerm": "12 months",
+          "invoiceFrequency": "Invoiced monthly for the visits done",
+          "netDays": 30,
+          "restockPolicy": null,
+          "rushTerms": null,
+          "startPlan": null,
+          "startTogether": false
+        },
+        "title": "Northwind Offices · office cleaning proposal",
+        "totals": {
+          "anyVariable": false,
+          "fixedMonthlyEstimateCents": 200000,
+          "initialCents": 0
+        },
+        "unresolved": []
+      },
+      "expiresAt": 1806494400001,
+      "hash": "cda21c45c1c8e0fc34468edfed323a200ff3ea83e14ebccd1d1e8e3980ab3080",
+      "lastResponse": null,
+      "status": "sent",
+      "version": 1
+    }
+  },
+  "contract": {
+    "proposals:setup": {
+      "acceptedBy": {
+        "at": 1803902400001,
+        "name": "Jo Park",
+        "signer": null,
+        "title": null
+      },
+      "acceptedOption": null,
+      "agreement": {
+        "_id": "0000000000000000010058agreements",
+        "title": "Office / Janitorial Cleaning",
+        "workflow": "signed"
+      },
+      "content": {
+        "attachments": [],
+        "client": {
+          "email": "ops@northwind.example",
+          "name": "Northwind Offices"
+        },
+        "customRates": true,
+        "expiresInDays": 30,
+        "intro": "Thank you for the opportunity to care for your site. Here is our recommended plan.",
+        "options": [],
+        "sites": [
+          {
+            "address": "1 Main St, Austin, TX 78701",
+            "assessment": "completed",
+            "cadence": "3× a week (Mon, Wed, Fri)",
+            "cadenceRate": "3 visits a week",
+            "customReason": "Priced from the bid \"Three evenings\": $2,000.00 a month over 13 visits.",
+            "details": [],
+            "excluded": [
+              "Window exteriors"
+            ],
+            "initialCharge": null,
+            "internal": {
+              "accessNotes": null,
+              "cadence": {
+                "kind": "weekly",
+                "weekdays": [
+                  1,
+                  3,
+                  5
+                ]
+              },
+              "crew": 2,
+              "durationMinutes": 120,
+              "input": {
+                "answers": {},
+                "area": 12000,
+                "postalCode": "78701",
+                "schedule": "every_7_days"
+              },
+              "privateDetails": [],
+              "scopeTasks": [
+                {
+                  "id": "trash",
+                  "instruction": null,
+                  "minutes": null,
+                  "quantity": null,
+                  "recurrence": {
+                    "kind": "every_visit"
+                  },
+                  "requiresPhoto": false,
+                  "supplies": null,
+                  "task": "Empty trash",
+                  "unit": null,
+                  "zone": "Offices"
+                },
+                {
+                  "id": "restrooms",
+                  "instruction": null,
+                  "minutes": null,
+                  "quantity": null,
+                  "recurrence": {
+                    "kind": "every_visit"
+                  },
+                  "requiresPhoto": true,
+                  "supplies": null,
+                  "task": "Clean restrooms",
+                  "unit": null,
+                  "zone": "Restrooms"
+                },
+                {
+                  "id": "dust",
+                  "instruction": null,
+                  "minutes": null,
+                  "quantity": null,
+                  "recurrence": {
+                    "days": [
+                      1,
+                      5
+                    ],
+                    "kind": "weekdays"
+                  },
+                  "requiresPhoto": false,
+                  "supplies": null,
+                  "task": "Dust surfaces",
+                  "unit": null,
+                  "zone": null
+                },
+                {
+                  "id": "glass",
+                  "instruction": "Lobby doors first",
+                  "minutes": null,
+                  "quantity": null,
+                  "recurrence": {
+                    "days": [
+                      3
+                    ],
+                    "kind": "weekdays"
+                  },
+                  "requiresPhoto": false,
+                  "supplies": null,
+                  "task": "Clean glass",
+                  "unit": null,
+                  "zone": null
+                },
+                {
+                  "id": "floors",
+                  "instruction": null,
+                  "minutes": 60,
+                  "quantity": null,
+                  "recurrence": {
+                    "kind": "first_of_month",
+                    "weekday": 5
+                  },
+                  "requiresPhoto": false,
+                  "supplies": null,
+                  "task": "Detail floors",
+                  "unit": null,
+                  "zone": null
+                },
+                {
+                  "id": "carpet",
+                  "instruction": null,
+                  "minutes": 120,
+                  "quantity": null,
+                  "recurrence": {
+                    "kind": "first_of_quarter",
+                    "weekday": 5
+                  },
+                  "requiresPhoto": false,
+                  "supplies": null,
+                  "task": "Extract carpet",
+                  "unit": null,
+                  "zone": null
+                }
+              ],
+              "versionId": "00000000000010015serviceVersions"
+            },
+            "key": "hq",
+            "label": "HQ",
+            "matrix": [
+              {
+                "frequency": "Every visit",
+                "note": null,
+                "task": "Empty trash",
+                "zone": "Offices"
+              },
+              {
+                "frequency": "Every visit",
+                "note": null,
+                "task": "Clean restrooms",
+                "zone": "Restrooms"
+              },
+              {
+                "frequency": "Monday and Friday",
+                "note": null,
+                "task": "Dust surfaces"
+              },
+              {
+                "frequency": "Wednesday",
+                "note": null,
+                "task": "Clean glass"
+              },
+              {
+                "frequency": "First Friday of each month",
+                "note": null,
+                "task": "Detail floors"
+              },
+              {
+                "frequency": "First Friday of each quarter",
+                "note": null,
+                "task": "Extract carpet"
+              },
+              {
+                "extra": true,
+                "frequency": "Quoted separately",
+                "note": null,
+                "task": "Exterior windows"
+              }
+            ],
+            "monthlyEstimateCents": 200000,
+            "monthlyVisits": 13,
+            "outcome": "firm",
+            "perTurnover": false,
+            "priceBasis": "custom",
+            "priceCents": 15385,
+            "propertyId": "0000000000000000010035properties",
+            "referenceCents": 120000,
+            "scope": [],
+            "service": {
+              "key": "office-cleaning",
+              "name": "Office cleaning",
+              "version": 1
+            }
+          }
+        ],
+        "template": "office",
+        "terms": {
+          "contractTerm": "12 months",
+          "invoiceFrequency": "Invoiced monthly for the visits done",
+          "netDays": 30,
+          "restockPolicy": null,
+          "rushTerms": null,
+          "startPlan": null,
+          "startTogether": false
+        },
+        "title": "Northwind Offices · office cleaning proposal",
+        "totals": {
+          "anyVariable": false,
+          "fixedMonthlyEstimateCents": 200000,
+          "initialCents": 0
+        },
+        "unresolved": []
+      },
+      "proposal": {
+        "_id": "00000000000000000010047proposals",
+        "template": "office",
+        "title": "Northwind Offices · office cleaning proposal"
+      },
+      "setup": {
+        "_creationTime": 1803902400001.04,
+        "_id": "0000000000000010053serviceSetups",
+        "agreement": "in_progress",
+        "agreementId": "0000000000000000010058agreements",
+        "billing": "done",
+        "companyId": "00000000000000000010000companies",
+        "createdAt": 1803902400001,
+        "customerId": "00000000000000000010031customers",
+        "proposalId": "00000000000000000010047proposals",
+        "sites": [
+          {
+            "access": "done",
+            "activatedAt": 1803902400001,
+            "key": "hq",
+            "label": "HQ",
+            "planId": "000000000000010065recurringPlans",
+            "propertyId": "0000000000000000010035properties",
+            "schedule": "done"
+          }
+        ],
+        "startTogether": false,
+        "status": "active",
+        "updatedAt": 1803902400001,
+        "version": 1
+      },
+      "sites": [
+        {
+          "access": "done",
+          "activatedAt": 1803902400001,
+          "blockers": [],
+          "cadence": "3× a week (Mon, Wed, Fri)",
+          "key": "hq",
+          "label": "HQ",
+          "perTurnover": false,
+          "plan": {
+            "_id": "000000000000010065recurringPlans",
+            "status": "active"
+          },
+          "planId": "000000000000010065recurringPlans",
+          "priceCents": 15385,
+          "propertyId": "0000000000000000010035properties",
+          "ready": true,
+          "schedule": "done",
+          "serviceName": "Office cleaning"
+        }
+      ]
+    },
+    "commercialContracts:forSetup": {
+      "_id": "0000000000010054serviceContracts",
+      "changes": [
+        {
+          "clientAgreed": null,
+          "effectiveFrom": "2027-04-12",
+          "reason": "The client asked for Fridays",
+          "siteKey": "hq",
+          "state": "proposed",
+          "version": 2
+        }
+      ],
+      "owed": [
+        {
+          "_id": "0000000000010096scopeObligations",
+          "dueDate": "2027-04-02",
+          "period": "2027-04",
+          "reason": null,
+          "siteKey": "hq",
+          "state": "scheduled",
+          "task": "Detail floors",
+          "words": "On a visit"
+        },
+        {
+          "_id": "0000000000010097scopeObligations",
+          "dueDate": "2027-04-02",
+          "period": "2027-Q2",
+          "reason": null,
+          "siteKey": "hq",
+          "state": "scheduled",
+          "task": "Extract carpet",
+          "words": "On a visit"
+        },
+        {
+          "_id": "0000000000010235scopeObligations",
+          "dueDate": "2027-05-07",
+          "period": "2027-05",
+          "reason": null,
+          "siteKey": "hq",
+          "state": "scheduled",
+          "task": "Detail floors",
+          "words": "On a visit"
+        }
+      ],
+      "role": "owner",
+      "sites": [
+        {
+          "key": "hq",
+          "label": "HQ",
+          "started": true,
+          "tasks": [
+            {
+              "id": "trash",
+              "instruction": null,
+              "minutes": null,
+              "quantity": null,
+              "recurrence": {
+                "kind": "every_visit"
+              },
+              "requiresPhoto": false,
+              "supplies": null,
+              "task": "Empty trash",
+              "unit": null,
+              "when": "Every visit",
+              "zone": "Offices"
+            },
+            {
+              "id": "restrooms",
+              "instruction": null,
+              "minutes": null,
+              "quantity": null,
+              "recurrence": {
+                "kind": "every_visit"
+              },
+              "requiresPhoto": true,
+              "supplies": null,
+              "task": "Clean restrooms",
+              "unit": null,
+              "when": "Every visit",
+              "zone": "Restrooms"
+            },
+            {
+              "id": "dust",
+              "instruction": null,
+              "minutes": null,
+              "quantity": null,
+              "recurrence": {
+                "days": [
+                  1,
+                  5
+                ],
+                "kind": "weekdays"
+              },
+              "requiresPhoto": false,
+              "supplies": null,
+              "task": "Dust surfaces",
+              "unit": null,
+              "when": "Monday and Friday",
+              "zone": null
+            },
+            {
+              "id": "glass",
+              "instruction": "Lobby doors first",
+              "minutes": null,
+              "quantity": null,
+              "recurrence": {
+                "days": [
+                  3
+                ],
+                "kind": "weekdays"
+              },
+              "requiresPhoto": false,
+              "supplies": null,
+              "task": "Clean glass",
+              "unit": null,
+              "when": "Wednesday",
+              "zone": null
+            },
+            {
+              "id": "floors",
+              "instruction": null,
+              "minutes": 60,
+              "quantity": null,
+              "recurrence": {
+                "kind": "first_of_month",
+                "weekday": 5
+              },
+              "requiresPhoto": false,
+              "supplies": null,
+              "task": "Detail floors",
+              "unit": null,
+              "when": "First Friday of each month",
+              "zone": null
+            },
+            {
+              "id": "carpet",
+              "instruction": null,
+              "minutes": 120,
+              "quantity": null,
+              "recurrence": {
+                "kind": "first_of_quarter",
+                "weekday": 5
+              },
+              "requiresPhoto": false,
+              "supplies": null,
+              "task": "Extract carpet",
+              "unit": null,
+              "when": "First Friday of each quarter",
+              "zone": null
+            }
+          ],
+          "visits": [
+            {
+              "date": "2027-04-02",
+              "exception": null,
+              "jobId": "0000000000000000000000010086jobs",
+              "state": "scheduled",
+              "tasks": [
+                {
+                  "label": "Empty trash",
+                  "state": "pending"
+                },
+                {
+                  "label": "Clean restrooms",
+                  "state": "pending"
+                },
+                {
+                  "label": "Dust surfaces",
+                  "state": "pending"
+                },
+                {
+                  "label": "Detail floors",
+                  "state": "pending"
+                },
+                {
+                  "label": "Extract carpet",
+                  "state": "pending"
+                }
+              ]
+            },
+            {
+              "date": "2027-04-05",
+              "exception": null,
+              "jobId": "0000000000000000000000010099jobs",
+              "state": "scheduled",
+              "tasks": [
+                {
+                  "label": "Empty trash",
+                  "state": "pending"
+                },
+                {
+                  "label": "Clean restrooms",
+                  "state": "pending"
+                },
+                {
+                  "label": "Dust surfaces",
+                  "state": "pending"
+                }
+              ]
+            },
+            {
+              "date": "2027-04-07",
+              "exception": null,
+              "jobId": "0000000000000000000000010108jobs",
+              "state": "scheduled",
+              "tasks": [
+                {
+                  "label": "Empty trash",
+                  "state": "pending"
+                },
+                {
+                  "label": "Clean restrooms",
+                  "state": "pending"
+                },
+                {
+                  "label": "Clean glass",
+                  "state": "pending"
+                }
+              ]
+            },
+            {
+              "date": "2027-04-09",
+              "exception": null,
+              "jobId": "0000000000000000000000010117jobs",
+              "state": "scheduled",
+              "tasks": [
+                {
+                  "label": "Empty trash",
+                  "state": "pending"
+                },
+                {
+                  "label": "Clean restrooms",
+                  "state": "pending"
+                },
+                {
+                  "label": "Dust surfaces",
+                  "state": "pending"
+                }
+              ]
+            },
+            {
+              "date": "2027-04-12",
+              "exception": null,
+              "jobId": "0000000000000000000000010126jobs",
+              "state": "scheduled",
+              "tasks": [
+                {
+                  "label": "Empty trash",
+                  "state": "pending"
+                },
+                {
+                  "label": "Clean restrooms",
+                  "state": "pending"
+                },
+                {
+                  "label": "Dust surfaces",
+                  "state": "pending"
+                }
+              ]
+            },
+            {
+              "date": "2027-04-14",
+              "exception": null,
+              "jobId": "0000000000000000000000010135jobs",
+              "state": "scheduled",
+              "tasks": [
+                {
+                  "label": "Empty trash",
+                  "state": "pending"
+                },
+                {
+                  "label": "Clean restrooms",
+                  "state": "pending"
+                },
+                {
+                  "label": "Clean glass",
+                  "state": "pending"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "status": "active",
+      "version": 1
+    }
+  }
+}

@@ -298,6 +298,9 @@ export const salesTables = {
     propertyId: v.id("properties"),
     bookingId: v.optional(v.id("bookings")),
     setupId: v.optional(v.id("serviceSetups")),
+    /** The service contract whose scope its visits carry, and the site in it (convex/lib/commercial/contracts.ts). */
+    contractId: v.optional(v.id("serviceContracts")),
+    contractSiteKey: v.optional(v.string()),
     status: literals(PLAN_STATUS),
     currentVersion: v.number(),
     timezone: v.string(),

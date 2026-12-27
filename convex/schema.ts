@@ -46,6 +46,7 @@ import { businessSettingsValidator, serviceSnapshotValidator } from "./lib/setti
 import { salesSettingsValidator } from "./lib/sales/agentSchema";
 import { quoteRuleValidator } from "./lib/sales/quoteRule";
 import { salesTables } from "./lib/sales/schema";
+import { commercialTables } from "./lib/commercial/schema";
 import { setupTables } from "./lib/setup/schema";
 import { activationTables } from "./lib/activation/schema";
 import { acquisitionTables } from "./lib/acquisition/schema";
@@ -1459,6 +1460,10 @@ export default defineSchema({
     order: v.number(),
     section: v.optional(v.string()),
     label: v.string(),
+    /** For the crew, from the contract's scope. */
+    instruction: v.optional(v.string()),
+    /** The task in the client's contract this item is for (convex/lib/commercial/scope.ts). */
+    scopeTaskId: v.optional(v.string()),
     requiresPhoto: v.boolean(),
     state: v.union(v.literal("pending"), v.literal("done"), v.literal("skipped")),
     skipReason: v.optional(v.string()),
@@ -1641,6 +1646,7 @@ export default defineSchema({
 
   // ── Sales: the booking and proposal workspace and what it commits the company to (convex/lib/sales) ─
   ...salesTables,
+  ...commercialTables,
   ...notifyTables,
   ...setupTables,
   // ── Activation: the first batch of agent work an Owner starts, and the in-app notification inbox ──

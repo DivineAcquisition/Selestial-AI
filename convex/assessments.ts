@@ -25,6 +25,24 @@ import { freshUpload } from "./lib/uploads";
 
 type Finding = { key: string; label: string; kind: "number" | "choice" | "yes_no" | "text"; options: string[]; why: string };
 
+/** What a commercial bid is worked out from. Each is optional: what nobody counted stays unknown. */
+const COUNT_WHY = "Optional. Used for the bid.";
+const COMMERCIAL_COUNTS: Finding[] = [
+  { key: "c:grossArea", label: "Whole building or suite (sq ft)", kind: "number", options: [], why: COUNT_WHY },
+  { key: "c:cleanableArea", label: "Area you'll clean (sq ft)", kind: "number", options: [], why: COUNT_WHY },
+  { key: "c:carpetArea", label: "Of that, carpet (sq ft)", kind: "number", options: [], why: COUNT_WHY },
+  { key: "c:offices", label: "Offices", kind: "number", options: [], why: COUNT_WHY },
+  { key: "c:workstations", label: "Workstations", kind: "number", options: [], why: COUNT_WHY },
+  { key: "c:restrooms", label: "Restrooms", kind: "number", options: [], why: COUNT_WHY },
+  { key: "c:fixtures", label: "Toilets, urinals and sinks", kind: "number", options: [], why: COUNT_WHY },
+  { key: "c:trash", label: "Trash and recycling bins", kind: "number", options: [], why: COUNT_WHY },
+  { key: "c:window", label: "Days and hours the crew can be inside", kind: "text", options: [], why: "Optional. Leave out door codes and alarm codes." },
+  { key: "c:consumables", label: "Who supplies paper, soap and liners?", kind: "choice", options: ["We do", "The client does", "Not agreed yet"], why: COUNT_WHY },
+  { key: "c:equipment", label: "Equipment and skills needed", kind: "text", options: [], why: COUNT_WHY },
+  { key: "c:exclusions", label: "Not included", kind: "text", options: [], why: COUNT_WHY },
+];
+const optionalFinding = (key: string) => key === "notes" || key.startsWith("note:") || key.startsWith("c:");
+
 /** What the assessor must record, from the service's own rules. */
 export async function requiredFindingsFor(ctx: QueryCtx, companyId: Id<"companies">, serviceKey: string | undefined): Promise<Finding[]> {
   const out: Finding[] = [];
@@ -39,6 +57,7 @@ export async function requiredFindingsFor(ctx: QueryCtx, companyId: Id<"companie
   }
   if (spec.modifiers.condition.enabled) out.push({ key: "condition", label: "Condition", kind: "choice", options: spec.modifiers.condition.levels.map((l) => l.label), why: "Condition changes the price." });
   for (const q of spec.questions) if (q.required || q.walkthroughIf) out.push({ key: `q:${q.id}`, label: q.label, kind: q.kind, options: q.options, why: q.walkthroughIf ? "This answer decides whether a firm price is possible." : "The service requires it." });
+  if (spec.category === "commercial") out.push(...COMMERCIAL_COUNTS);
   for (const note of spec.walkthroughNotes.slice(0, 8)) out.push({ key: `note:${out.length}`, label: note, kind: "text", options: [], why: "The service asks the assessor to check this." });
   out.push({ key: "notes", label: "Anything else the crew or pricing should know", kind: "text", options: [], why: "Free notes." });
   return out;
@@ -183,7 +202,7 @@ function cleanFindings(required: string[], findings: Record<string, string | num
 async function complete(ctx: MutationCtx, row: Doc<"assessments">, findings: Record<string, string | number | boolean>, by: string, actor: Actor, finish: boolean) {
   if (row.status === "completed" || row.status === "cancelled") throw userError(`This walkthrough is already ${row.status}.`);
   const clean = { ...((row.findings ?? {}) as Record<string, string | number | boolean>), ...cleanFindings(row.requiredFindings, findings) };
-  const missing = row.requiredFindings.filter((key) => key !== "notes" && !key.startsWith("note:") && clean[key] === undefined);
+  const missing = row.requiredFindings.filter((key) => !optionalFinding(key) && clean[key] === undefined);
   if (finish && missing.length) throw userError(`Still to record: ${missing.length} required finding${missing.length === 1 ? "" : "s"}.`);
   await ctx.db.patch(row._id, { findings: clean, ...(finish ? { status: "completed" as const, completedAt: Date.now(), completedBy: by } : {}), updatedAt: Date.now() });
   if (finish) {
@@ -240,7 +259,8 @@ export async function applyFindings(ctx: MutationCtx, row: Doc<"assessments">, r
   for (const [key, value] of Object.entries(findings)) if (key.startsWith("q:")) answers[key.slice(2)] = value;
   input.answers = answers;
   const notes = typeof findings.notes === "string" ? findings.notes : undefined;
-  const sites = body.proposal!.sites.map((s) => (s.key === site.key ? { ...s, input: input as never, ...(notes && !s.accessNotes ? { accessNotes: notes.slice(0, 1000) } : {}) } : s));
+  const counts = Object.fromEntries(Object.entries(findings).filter(([key]) => key.startsWith("c:")).map(([key, value]) => [key.slice(2), value]));
+  const sites = body.proposal!.sites.map((s) => (s.key === site.key ? { ...s, input: input as never, ...(Object.keys(counts).length ? { walkthrough: counts } : {}), ...(notes && !s.accessNotes ? { accessNotes: notes.slice(0, 1000) } : {}) } : s));
   await ctx.db.patch(draft._id, { body: { ...body, proposal: { ...body.proposal!, sites } }, revision: draft.revision + 1, updatedAt: Date.now(), updatedBy: memberId });
   await ctx.db.patch(row._id, { pricingReviewedAt: Date.now() });
   return { revision: draft.revision + 1, applied: Object.keys(findings).filter((k) => k === "area" || k === "bedrooms" || k === "bathrooms" || k === "condition" || k.startsWith("q:")) };

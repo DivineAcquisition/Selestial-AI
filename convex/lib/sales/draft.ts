@@ -10,6 +10,7 @@ import type { DetailKey, PropertyDetails } from "../properties/requirements";
 import { missingWords } from "../properties/requirements";
 import type { QuoteInput } from "../services/engine";
 import { userError } from "../errors";
+import type { ScopeRow } from "../commercial/scope";
 import { cadenceProblem, type Cadence } from "./cadence";
 import type { PaymentPolicy, Segment } from "./schema";
 
@@ -30,8 +31,12 @@ export type ProposalSiteDraft = {
   initialChargeCents?: number;
   initialChargeLabel?: string;
   details?: Record<string, string | number | boolean>;
-  /** Office: tasks and how often each happens. */
-  matrix?: { task: string; frequency: "each_visit" | "weekly" | "monthly" | "quarterly" | "custom"; note?: string }[];
+  /** Tasks and how often each happens. A row may also say exactly which days, where and how (lib/commercial/scope.ts). */
+  matrix?: ScopeRow[];
+  /** The bid whose price was chosen (convex/commercialBids.ts). Checked against the saved bid wherever it is used. */
+  bidId?: string;
+  /** What the walkthrough counted, kept for the bid. */
+  walkthrough?: Record<string, string | number | boolean>;
   assessment?: "not_needed" | "needed" | "requested" | "completed";
   accessNotes?: string;
 };

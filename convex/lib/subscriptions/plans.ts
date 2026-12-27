@@ -432,6 +432,8 @@ export function comparisonGroups(states: Partial<Record<CorePlanId, ReleaseState
         platform("clients", "Client management"),
         platform("services", "Services and pricing"),
         platform("estimates", "Estimates and proposals"),
+        featureRow("commercial_estimating", "Price a building from people and hours, or task by task, and see the margin before you send it."),
+        featureRow("commercial_contracts", "The tasks a client agreed to, on the right visits, with monthly and quarterly work tracked."),
         platform("invoicing", "Customer invoicing and payment collection"),
         platform("agreements", "Agreements and document management"),
         featureRow("template_governance", "Control which agreement templates your team may use and who approves changes."),
