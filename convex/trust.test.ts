@@ -13,7 +13,7 @@ import { SELESTIAL_POSTAL_ADDRESS } from "./lib/email/platformIdentity";
 import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
 import { publicQueryViolations, trustChangeLogViolations } from "./lib/guard";
 import { DOCUMENT_VERSIONS } from "./lib/trust/documents";
-import { SEED, SEED_APPROVAL_NOTE, SEED_PUBLIC_SNAPSHOT } from "./lib/trust/seed";
+import { SEED, SEED_APPROVAL_NOTE, SEED_PUBLIC_SNAPSHOT, SEED_REVIEWED_ON } from "./lib/trust/seed";
 
 const claim = {
   key: "links-scoped",
@@ -54,8 +54,9 @@ describe("the trust registry", () => {
       expect(provider.agreementRef, provider.key).toBeNull();
     }
     const live = SEED.providers.filter((row) => row.status !== "planned").map((row) => row.key);
-    expect(live).toEqual(["clerk", "convex", "vercel", "resend"]);
-    expect(SEED.providers.find((row) => row.key === "resend")?.status).toBe("connected_not_live");
+    expect(live).toEqual(["clerk", "convex", "vercel", "resend", "telnyx", "anthropic", "openrouter", "openai", "google-ai", "elevenlabs", "stripe", "autumn", "square", "google-maps", "us-census", "hunter", "cloudflare", "cal-com", "highlevel", "wistia"]);
+    // What nobody has seen working in production says so.
+    expect(SEED.providers.filter((row) => row.status === "connected_not_live").map((row) => row.key)).toEqual(["elevenlabs", "square"]);
     // Every public claim is verified.
     for (const row of SEED.claims) if (row.public) expect(row.status, row.key).toBe("implemented_verified");
     // The owner made this commitment on 2026-11-16; it is backed by that decision and the Privacy notice.
@@ -65,6 +66,28 @@ describe("the trust registry", () => {
     for (const row of SEED.claims.filter((item) => item.status === "implemented_verified")) {
       for (const file of row.evidence.match(/convex\/[\w/.]+\.ts/g) ?? []) expect(() => readFileSync(path.join(process.cwd(), file)), `${row.key}: ${file}`).not.toThrow();
     }
+  });
+
+  it("brings an old record's providers up to date once, logged, and leaves alone what staff reviewed since", async () => {
+    const { t, admin } = await staffSetup();
+    const rows = () => t.run((ctx) => ctx.db.query("trustProviders").collect());
+    const old = { purpose: "Invitation email", dataHandled: "The invited person's email address.", locations: null, agreementRef: null, policyUrl: null, status: "connected_not_live" as const, reviewStatus: "verified" as const, reviewedOn: SEED_REVIEWED_ON };
+    // As production has held it since November: four providers, one of them reviewed by staff this month.
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("trustProviders").collect()) if (!["clerk", "convex", "vercel"].includes(row.key)) await ctx.db.delete(row._id);
+      await ctx.db.insert("trustProviders", { key: "resend", name: "Resend", ...old });
+      await ctx.db.insert("trustProviders", { key: "stripe", name: "Stripe", ...old, reviewedOn: "2026-12-20" });
+      await ctx.db.insert("trustClaims", { key: "ai-no-provider", area: "ai", text: "No AI model provider is connected.", evidence: "x", status: "implemented_verified", reviewedOn: SEED_REVIEWED_ON, public: false });
+    });
+    const out = await t.mutation(internal.trust.updateProviders, {});
+    expect(out).toMatchObject({ corrected: ["resend"], leftAlone: ["stripe"] });
+    expect(out.added).toContain("anthropic");
+    expect((await rows()).find((row) => row.key === "resend")).toMatchObject({ status: "in_use", reviewedOn: "2026-12-27" });
+    expect((await rows()).find((row) => row.key === "stripe")).toMatchObject({ purpose: "Invitation email" });
+    expect((await admin.query(api.trust.admin, {})).claims.map((row) => row.key)).not.toContain("ai-no-provider");
+    const shown = (await t.query(api.trust.publicSnapshot, {})).providers.map((row) => row.key);
+    expect(shown).toEqual(expect.arrayContaining(["anthropic", "openai", "autumn", "hunter"]));
+    expect(await t.mutation(internal.trust.updateProviders, {})).toMatchObject({ added: [], corrected: [] });
   });
 
   it("completes the mailing address once, logged, and leaves every other setting and any other address alone", async () => {
@@ -117,7 +140,7 @@ describe("the trust registry", () => {
       contacts: { security: "security@selestial.io", privacy: null, support: "support@selestial.io" },
       securityTxtExpiresOn: SEED.settings.securityTxtExpiresOn,
     });
-    expect(snapshot.providers.map((row) => row.key).sort()).toEqual(["clerk", "convex", "resend", "vercel"]);
+    expect(snapshot.providers.map((row) => row.key).sort()).toEqual(SEED.providers.filter((row) => row.status !== "planned").map((row) => row.key).sort());
     expect(snapshot.claims.map((row) => row.key).sort()).toEqual(["access-company-members", "audit-append-only", "links-scoped", "messaging-permission-checks", "no-sale-of-data", "permissions-per-action"]);
     expect(snapshot.publications.map((row) => row.documentId)).not.toContain("cookies-2026-11-16");
     const words = JSON.stringify(snapshot);
@@ -146,7 +169,7 @@ describe("the trust registry", () => {
 
     await admin.mutation(api.trust.updateSettings, { contacts: { ...SEED.settings.contacts, support: "help@selestial.io" }, note: "New support inbox." });
     await admin.mutation(api.trust.upsertClaim, { ...claim, evidence: "convex/linkAudit.test.ts and more", note: "Evidence and wording." });
-    const provider = SEED.providers.find((row) => row.key === "resend")!;
+    const provider = SEED.providers.find((row) => row.key === "elevenlabs")!;
     await admin.mutation(api.trust.upsertProvider, { ...provider, publicNote: provider.publicNote, status: "in_use", agreementRef: "Signed terms on file", note: "Email turned on." });
     await admin.mutation(api.trust.removeProvider, { key: "meta-pixel", note: "Not going ahead." });
     await admin.mutation(api.trust.setPublication, { documentId: "terms-2026-11-16", status: "withdrawn", note: "Replaced soon." });
@@ -157,7 +180,7 @@ describe("the trust registry", () => {
     expect(claimChange).toMatchObject({ table: "trustClaims", key: "links-scoped", fields: [{ field: "text", after: claim.text }], internalFieldsChanged: ["evidence"] });
     // Staff-only values are named, never copied into the log.
     expect(JSON.stringify(claimChange)).not.toContain("and more");
-    expect(upserted).toMatchObject({ table: "trustProviders", key: "resend", fields: [{ field: "status", before: "connected_not_live", after: "in_use" }], internalFieldsChanged: ["agreementRef"] });
+    expect(upserted).toMatchObject({ table: "trustProviders", key: "elevenlabs", fields: [{ field: "status", before: "connected_not_live", after: "in_use" }], internalFieldsChanged: ["agreementRef"] });
     expect(JSON.stringify(upserted)).not.toContain("Signed terms");
     expect(removed).toMatchObject({ table: "trustProviders", key: "meta-pixel", action: "removed", note: "Not going ahead." });
     expect(removed.fields.find((row) => row.field === "name")).toEqual({ field: "name", before: "Meta Pixel", after: null });
