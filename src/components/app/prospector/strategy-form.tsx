@@ -390,7 +390,7 @@ export function StrategyFields({
 
           {has("mode") ? (
             <Setting title="How it researches" value={mode?.label} hint="Either way every address is checked, every opt-out is honored, and you review the first email.">
-              <SelectionCards
+              <SelectionCards compact
                 type="single"
                 columns={2}
                 // What both share is said once, above.
