@@ -153,6 +153,12 @@ describe("launching ads, with simulated ad platforms", () => {
     expect(on()).toBe(0);
     await sound(page, "stopped");
     await shot(page, "10-stopped");
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await shot(page, "10-stopped-dark");
+    await page.goto(`${new URL(page.url()).pathname}?step=plan`);
+    await page.locator('[data-preview="google_search"]').waitFor();
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await shot(page, "04-plan-dark");
     expect(j.problems).toEqual([]);
   });
 

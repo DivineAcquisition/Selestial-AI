@@ -83,15 +83,13 @@ export function LiveScreen({ launch, onStep, timezone }: { launch: Launch; onSte
         </p>
         <ul className="mt-5 grid gap-2.5 @2xl/main:grid-cols-2">
           {launch.channels.map((c) => (
-            <li key={c.campaignId} data-live={c.channel} className="rounded-2xl bg-white p-4 text-[#17102b]">
+            <li key={c.campaignId} data-live={c.channel} className="rounded-2xl bg-card p-4 text-strong">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-base font-semibold">{c.name}</span>
-                <span className="rounded-full bg-white">
-                  <ChannelStanding channel={c} />
-                </span>
+                <ChannelStanding channel={c} />
               </div>
-              <p className="mt-1.5 text-sm text-[#4d4563] [overflow-wrap:anywhere]">{c.words}</p>
-              <p className="mt-1.5 text-xs text-[#665e7c]">
+              <p className="mt-1.5 text-sm text-foreground [overflow-wrap:anywhere]">{c.words}</p>
+              <p className="mt-1.5 text-xs text-muted-foreground">
                 {dollars(c.runningDailyCents ?? c.dailyCents)} a day{c.seenAt && now ? `. Last seen ${whenLabel(c.seenAt, now, timezone).toLowerCase()}` : ""}
               </p>
             </li>
