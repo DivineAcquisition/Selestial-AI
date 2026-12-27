@@ -21,7 +21,7 @@ function mail(a, b, n, seed = 0) { for (let i = 0; i < n; i++) { const t = a + (
 
 function scenes() {
 captions(); set($("#alarm"), { o: 0 });
-for (const p of [map, found]) { const b = p.node.getBoundingClientRect(), f = $("iframe", p.el); f.style.left = -b.left + "px"; f.style.top = -b.top + "px"; } // the page settles after its fonts load
+for (const [p, a, b] of [[map, 14, 20], [found, 32, 38]]) hook((t) => { if (t < a || t > b) return; const f = $("iframe", p.el), r = p.node.getBoundingClientRect(), k = -r.left + "px" + -r.top; if (f.dataset.k !== k) { f.dataset.k = k; f.style.left = -r.left + "px"; f.style.top = -r.top + "px"; } }); // the page can settle late, when its fonts arrive
 
 /* ---------- 0–4.2 s: who this is for ---------- */
 set(me, { ...FULL, ...at1, drop: 0 }); to(me, .01, 4.1, { s: 1.07, x: -36, y: -52 }, "linear");
