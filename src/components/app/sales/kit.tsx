@@ -3,6 +3,8 @@
 import { BroomIcon, CalendarIcon, Check, ClipboardList, ListChecks, MapPin, PriceTagIcon, ScrollTextIcon, SendIcon, User, Wallet, type LucideIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+
+import { StepFoot, useStepped } from "./steps";
 import { focusWithin, markBase, markOff, markOn, restingSurface, selectedSurface } from "@/components/ui/selection/tokens";
 
 /**
@@ -25,6 +27,27 @@ const SECTION_ICONS: Record<string, LucideIcon> = {
 
 export function FormSection({ n, id, title, lead, done, children, aside }: { n: number; id: string; title: string; lead?: string; done?: boolean; children: React.ReactNode; aside?: React.ReactNode }) {
   const Icon = SECTION_ICONS[id];
+  const stepped = useStepped();
+  if (stepped)
+    return (
+      <section id={id} hidden={stepped.active !== id} aria-labelledby={`${id}-title`} className="min-w-0 scroll-mt-48">
+        <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <h2 id={`${id}-title`} className="font-heading text-[2rem] leading-[1.06] font-semibold tracking-[-0.045em] text-balance text-strong @3xl/main:text-[2.6rem]">
+              <span className="sr-only">Step {n}: </span>
+              {stepped.questionOf(id) ?? title}
+              {done ? <span className="sr-only"> (complete)</span> : null}
+            </h2>
+            {lead ? <p className="mt-1.5 text-sm text-muted-foreground">{lead}</p> : null}
+          </div>
+          {aside}
+        </header>
+        <div className="grid gap-5">
+          {children}
+          <StepFoot />
+        </div>
+      </section>
+    );
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-28 rounded-2xl border border-border bg-card shadow-[0_1px_2px_0_rgb(15_23_42/0.04)] transition-shadow focus-within:shadow-[0_8px_28px_-16px_color-mix(in_oklab,var(--color-brand-500)_45%,transparent)] motion-reduce:transition-none">
       <header className="flex items-start gap-3 px-4 pt-4 pb-3 sm:px-5">

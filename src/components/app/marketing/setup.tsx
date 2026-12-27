@@ -11,12 +11,13 @@ import { InputNotice } from "@/lib/app/request-error";
 import { useMutation } from "convex/react";
 import { useState } from "react";
 
-import { HowItWorks, PlaybookHistory, PlaybookSections } from "@/components/app/agentic";
+import { HowItWorks, PlaybookHistory, PlaybookSections, type PlaybookFlow } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { SaveBar, useUnsavedWarning } from "@/components/app/settings/save-bar";
-import { PageHeader, Panel } from "@/components/app/shell";
-import { CheckCircle2, Plus, ShieldCheck, Trash2 } from "@/components/icons";
+import { Headline } from "@/components/app/one-answer";
+import { Panel } from "@/components/app/shell";
+import { CheckCircle2, Gauge, HistoryIcon, Megaphone, Plus, Search, ShieldCheck, Target, Trash2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { ChoiceChips, Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -79,7 +80,7 @@ export function MarketingSetupScreen() {
   if (!view) {
     return (
       <>
-        <PageHeader title="Marketing's Playbook" />
+        <Headline over="Playbook" title="From your goal to a live campaign" />
         <div className="grid gap-4" aria-busy="true" aria-label="Loading Marketing's Playbook">
           <Skeleton className="h-72 rounded-2xl" />
           <Skeleton className="h-48 rounded-2xl" />
@@ -88,6 +89,23 @@ export function MarketingSetupScreen() {
     );
   }
   return <SetupForm key={view.setup?.revision ?? "new"} view={view} savedHere={savedHere} onSaved={() => setSavedHere(true)} />;
+}
+
+/** How a campaign gets made, from what is set here (convex/marketing.ts, convex/marketingReviews.ts). */
+function campaignFlow(form: Form): PlaybookFlow {
+  const cap = [form.maxDollarOff.trim() ? `$${form.maxDollarOff} off` : null, form.maxPercentOff.trim() ? `${form.maxPercentOff}% off` : null].filter(Boolean).join(" or ");
+  return {
+    id: "campaign",
+    label: "A campaign",
+    title: "From your goal to a live campaign",
+    steps: [
+      { id: "goal", kind: "trigger", when: "First", title: "You set a goal", summary: form.goals.length ? `Now: ${form.goals.map((goal) => GOAL_WORDS[goal]).join(", ")}.` : "No goal is chosen yet. Choose one under Goals & focus.", details: <a href="#goals" className="justify-self-start text-sm font-medium text-brand-300 underline-offset-4 hover:underline">Open Goals &amp; focus</a> },
+      { id: "draft", kind: "agent", when: "Then", title: "Marketing drafts it", summary: "The plan, the offer and the words, in your voice and from your own services and areas." },
+      { id: "check", kind: "agent", when: "Every draft", title: "Limits and claims are checked", summary: cap ? `Never more than ${cap}, and only claims you confirmed.` : "Against your discount limits, and only claims you confirmed." },
+      { id: "approve", kind: "person", when: "Before it goes", title: "You approve it", summary: "Every post and campaign step, unless you let Marketing act in Agent Controls.", fixed: "Ads spend only inside an ad-spend authorization the Owner gives." },
+      { id: "review", kind: "agent", when: "Each week", title: "It reviews the results", summary: "Each launched campaign, against your own records." },
+    ],
+  };
 }
 
 function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: boolean; onSaved: () => void }) {
@@ -229,12 +247,7 @@ function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: b
 
   return (
     <>
-      <PageHeader title="Playbook" lead="What every campaign and draft starts from. Filled in from your records where it could be; nothing here is used until you save it." />
       <div className="grid gap-5">
-        <HowItWorks
-          does={["Prepares campaigns, offers and content from what you set here", "Checks every draft against your discount limits and confirmed claims", "Reviews launched campaigns each week against your records"]}
-          comesToYou={["Every post and campaign step, unless you let Marketing act in Agent Controls", "Every dollar: ads spend only inside an ad-spend authorization the Owner gives", "Any claim an ad makes, confirmed by you in your own words"]}
-        />
         {!view.access.ok ? <p className="rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">{view.access.reason}</p> : null}
         {view.setup?.confirmedAt ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -251,12 +264,21 @@ function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: b
 
         <PlaybookSections
           label="Marketing's Playbook"
+          how={
+            <HowItWorks
+              does={["Prepares campaigns, offers and content from what you set here", "Checks every draft against your discount limits and confirmed claims", "Reviews launched campaigns each week against your records"]}
+              comesToYou={["Every post and campaign step, unless you let Marketing act in Agent Controls", "Every dollar: ads spend only inside an ad-spend authorization the Owner gives", "Any claim an ad makes, confirmed by you in your own words"]}
+            />
+          }
           sections={[
-            { id: "goals", label: "Goals & focus", badge: form.goals.length ? undefined : "Needs a goal", content: <Editable canEdit={canEdit}>{panels.want}{panels.where}</Editable> },
-            { id: "voice", label: "Voice & claims", content: <Editable canEdit={canEdit}>{panels.voice}<Claims view={view} canEdit={canEdit} /></Editable> },
+            { id: "steps", label: "Step by step", flows: [campaignFlow(form)] },
+            { id: "goals", label: "Goals & focus", icon: Target, detail: form.goals.length ? form.goals.map((goal) => GOAL_WORDS[goal]).join(", ") : "What you want, and where", badge: form.goals.length ? undefined : "Needs a goal", attention: true, content: <Editable canEdit={canEdit}>{panels.want}{panels.where}</Editable> },
+            { id: "voice", label: "Voice & claims", icon: Megaphone, detail: "How ads sound, and what they may say", content: <Editable canEdit={canEdit}>{panels.voice}<Claims view={view} canEdit={canEdit} /></Editable> },
             {
               id: "research",
               label: "Research",
+              icon: Search,
+              detail: "What Marketing can use, and what has worked",
               content: (
                 <div className="grid gap-4">
                   <MarketingResearch />
@@ -273,10 +295,12 @@ function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: b
                 </div>
               ),
             },
-            { id: "limits", label: "Limits & targets", group: "detailed", content: <Editable canEdit={canEdit}>{panels.limits}</Editable> },
+            { id: "limits", label: "Limits & targets", icon: Gauge, detail: form.monthlyBudget.trim() ? `$${form.monthlyBudget} a month` : "Budget, discounts and cost targets", group: "detailed", content: <Editable canEdit={canEdit}>{panels.limits}</Editable> },
             {
               id: "history",
               label: "Change history",
+              icon: HistoryIcon,
+              detail: "Who changed what, and when",
               group: "detailed",
               content: (
                 <Panel title="Change history">

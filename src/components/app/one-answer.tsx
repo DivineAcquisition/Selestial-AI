@@ -10,12 +10,12 @@ import { ChevronRight, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 /** The page's answer, in a short sentence, with where the reader is above it. */
-export function Headline({ over, title, actions, className }: { over: ReactNode; title: ReactNode; actions?: ReactNode; className?: string }) {
+export function Headline({ over, title, actions, heading: Title = "h1", className }: { over: ReactNode; title: ReactNode; actions?: ReactNode; /** h2 where another title already names the page. */ heading?: "h1" | "h2"; className?: string }) {
   return (
     <header className={cn("mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3", className)}>
       <div className="min-w-0 flex-[1_1_16rem]">
         <p className="text-sm font-medium text-muted-foreground">{over}</p>
-        <h1 className="mt-1 font-heading text-[2.1rem] leading-[1.04] font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[3rem]">{title}</h1>
+        <Title className="mt-1 font-heading text-[2.1rem] leading-[1.04] font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[3rem]">{title}</Title>
       </div>
       {actions ? <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div> : null}
     </header>
@@ -42,19 +42,21 @@ export const onVioletQuiet =
 
 export type DoorProps = { icon: LucideIcon; title: string; detail: ReactNode; href?: string; onPress?: () => void; /** A few words when something behind it needs a person. */ flag?: string | null; aside?: ReactNode; expanded?: boolean; current?: boolean };
 
-/** One way in: what it is, what it says right now, and whether something behind it needs a person. */
-export function Door({ icon: Icon, title, detail, href, onPress, flag, aside, expanded, current }: DoorProps) {
-  const className = cn(
+/** How a door looks, whatever presses it: a link, a button, or a tab (agentic/sections.tsx). */
+export const doorClass = (current?: boolean) =>
+  cn(
     "group flex h-full w-full min-w-0 items-center gap-3.5 rounded-[1.35rem] border bg-card p-3.5 text-left shadow-(--elevation-xs) transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-brand-500/45 hover:shadow-[0_14px_28px_-20px_rgb(43_24_102/.55)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:p-4",
     current ? "border-brand-500" : "border-border",
   );
-  const body = (
+
+export function DoorBody({ icon: Icon, title, detail, flag, aside, expanded }: Pick<DoorProps, "icon" | "title" | "detail" | "flag" | "aside" | "expanded">) {
+  return (
     <>
       <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand-300">
         <Icon className="size-5" aria-hidden />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-base leading-tight font-semibold tracking-[-0.015em] text-strong">{title}</span>
+        <span data-door-title className="block text-base leading-tight font-semibold tracking-[-0.015em] text-strong">{title}</span>
         <span className="mt-0.5 line-clamp-2 text-sm leading-snug text-muted-foreground">{detail}</span>
         {flag ? <span className="mt-1.5 inline-block rounded-full bg-warning/15 px-2 py-0.5 text-xs font-semibold text-warning-foreground sm:hidden">{flag}</span> : null}
       </span>
@@ -63,6 +65,12 @@ export function Door({ icon: Icon, title, detail, href, onPress, flag, aside, ex
       <ChevronRight className={cn("size-4.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", expanded === undefined ? "group-hover:translate-x-0.5" : expanded && "rotate-90")} aria-hidden />
     </>
   );
+}
+
+/** One way in: what it is, what it says right now, and whether something behind it needs a person. */
+export function Door({ icon, title, detail, href, onPress, flag, aside, expanded, current }: DoorProps) {
+  const className = doorClass(current);
+  const body = <DoorBody icon={icon} title={title} detail={detail} flag={flag} aside={aside} expanded={expanded} />;
   if (href)
     return (
       <Link href={href} className={className}>

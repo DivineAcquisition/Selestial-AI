@@ -1,0 +1,139 @@
+/**
+ * The Sales pages in a real browser: `node tests/visual/sales.mjs [screenshot-dir]` (docs/sales/02-pages.md). Every record is
+ * made up and every change is only written to window.__calls: no company, customer or provider is reached.
+ */
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+
+import { base, browser, close } from "./app-server.mjs";
+
+const shots = process.argv[2];
+if (shots) mkdirSync(shots, { recursive: true });
+const NOW = Date.UTC(2026, 11, 14, 15, 0);
+const results = [];
+
+async function check(name, { screen, address = "/app/agents/sales", query = "", width = 1440, height = 900 }, run) {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 600, isMobile: width < 600, timezoneId: "America/Chicago" });
+  await context.clock.install({ time: NOW });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  try {
+    await page.goto(`${base}${address}?screen=${screen}${query}`, { waitUntil: "networkidle" });
+    await run(page);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth > 1), false, "wider than the screen");
+    assert.deepEqual(errors, [], "the page reported errors");
+    results.push([true, name]);
+  } catch (error) {
+    results.push([false, `${name}\n     ${String(error?.message ?? error).split("\n").slice(0, 14).join("\n     ")}`]);
+  }
+  if (shots) await page.screenshot({ path: path.join(shots, `${name.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}.png`), fullPage: true }).catch(() => undefined);
+  await context.close();
+}
+const calls = (page, name) => page.evaluate((wanted) => (window.__calls ?? []).filter((call) => call.name === wanted).map((call) => call.args), name);
+const STEPS = { screen: "booking-steps", address: "/app/agents/sales/book/visual" };
+
+const list = [
+  ["home: a reply Sales is holding opens in its line, is edited there, and goes once", { screen: "sales-home" }, async (page) => {
+    await page.getByRole("heading", { level: 1, name: "3 jobs booked." }).waitFor();
+    await page.getByRole("button", { name: /^Priya Shah/ }).click();
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByRole("textbox", { name: "Message to Priya Shah" }).fill("Thursdays work. 9 AM?");
+    await page.getByRole("button", { name: "Send my edit" }).click();
+    assert.deepEqual((await calls(page, "salesActions:decide")).map((args) => [args.decision, args.body]), [["send", "Thursdays work. 9 AM?"]]);
+  }],
+  ["home: the last 30 days, what Sales did and the set-up open from their doors", { screen: "sales-home" }, async (page) => {
+    await page.getByRole("button", { name: /^Last 30 days/ }).click();
+    await page.getByText("Median time to first reply").waitFor();
+    await page.getByText("They do not say what Sales caused").waitFor();
+    await page.getByRole("button", { name: /^Set up/ }).click();
+    await page.getByRole("link", { name: "Set up" }).waitFor();
+    assert.equal(await page.getByText("Median time to first reply").count(), 0);
+  }],
+  ["pipeline: a deal moves by its menu, a lost one asks why, and lost deals have their own door", { screen: "pipeline", address: "/app/agents/sales/pipeline" }, async (page) => {
+    await page.getByRole("heading", { level: 1, name: "$4,364 waiting on a yes." }).waitFor();
+    await page.getByRole("button", { name: "More for Dana Reed" }).click();
+    await page.getByRole("menuitem", { name: "Move to Quote" }).click();
+    assert.deepEqual((await calls(page, "pipeline:update")).map((args) => args.stage), ["quoting"]);
+    await page.getByRole("button", { name: "More for Dana Reed" }).click();
+    await page.getByRole("menuitem", { name: "Move to Lost" }).click();
+    await page.getByRole("dialog", { name: "Why was the deal lost?" }).or(page.getByRole("alertdialog", { name: "Why was the deal lost?" })).waitFor();
+    assert.equal((await calls(page, "pipeline:update")).length, 1, "a lost deal was moved before its reason was given");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: /^Lost/ }).click();
+    await page.getByRole("region", { name: "Lost deals" }).getByText("Elm Street duplex").first().waitFor();
+  }],
+  ["pipeline: Find a deal narrows every stage, and clearing brings them back", { screen: "pipeline", address: "/app/agents/sales/pipeline" }, async (page) => {
+    await page.getByRole("button", { name: /^Find a deal/ }).click();
+    await page.getByRole("searchbox", { name: "Search deals" }).fill("northwind");
+    await page.getByRole("button", { name: "Northwind Offices", exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Priya Shah", exact: true }).count(), 0);
+    await page.getByRole("searchbox", { name: "Search deals" }).fill("");
+    await page.getByRole("button", { name: "Priya Shah", exact: true }).waitFor();
+  }],
+  ["phone: the pipeline shows one stage at a time", { screen: "pipeline", address: "/app/agents/sales/pipeline", width: 390, height: 844 }, async (page) => {
+    const stages = page.getByRole("group", { name: "Stage to show" });
+    assert.equal(await stages.getByRole("button", { name: /Quote/ }).getAttribute("aria-pressed"), "true");
+    await stages.getByRole("button", { name: /New/ }).click();
+    await page.getByRole("button", { name: "Lakeview Dental Group", exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Priya Shah", exact: true }).isVisible(), false);
+  }],
+  ["customer: They said yes opens the quote, Overview leads back, and Pipeline leads to the board", { screen: "sales-customer", address: "/app/agents/sales/pipeline", query: "&open=opp00000001" }, async (page) => {
+    await page.getByText("Waiting on a yes.").waitFor();
+    await page.getByRole("button", { name: "They said yes" }).click();
+    assert.equal(await page.getByRole("tab", { name: "Quote", exact: true }).getAttribute("aria-selected"), "true");
+    await page.getByRole("button", { name: "Overview" }).click();
+    await page.getByRole("tab", { name: /^Conversation/ }).click();
+    await page.getByRole("tabpanel").getByText("Can you do Thursdays instead?").waitFor();
+    await page.getByRole("button", { name: "Pipeline", exact: true }).click();
+    await page.getByRole("heading", { level: 1, name: "$4,364 waiting on a yes." }).waitFor();
+  }],
+  ["booking: one step at a time, in the address, with nothing lost and Back returning", STEPS, async (page) => {
+    const shown = () => page.evaluate(() => [...document.querySelectorAll("section[id]")].filter((node) => !node.hidden && ["customer", "service", "schedule", "payment", "review"].includes(node.id)).map((node) => node.id));
+    await page.getByRole("navigation", { name: "Booking sections" }).getByRole("link", { name: /^When/ }).click();
+    await page.getByRole("heading", { name: /When should we come\?/ }).waitFor();
+    assert.deepEqual(await shown(), ["schedule"]);
+    await page.getByRole("group", { name: "Day" }).getByRole("button", { name: /December 18/ }).click();
+    await page.getByRole("group", { name: "Arrival time" }).getByRole("button", { name: "2:00 PM", exact: true }).click();
+    await page.getByRole("link", { name: /^Next: pay/ }).click();
+    await page.getByRole("heading", { name: /How will they pay\?/ }).waitFor();
+    await page.goBack();
+    await page.getByRole("heading", { name: /When should we come\?/ }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "2:00 PM", exact: true }).getAttribute("aria-pressed"), "true", "the time chosen was lost");
+    // What the summary says is missing opens the step it belongs to.
+    await page.getByRole("complementary", { name: "Live summary" }).getByRole("link", { name: /Add an email or mobile/ }).click();
+    await page.getByRole("heading", { name: /Who is it for\?/ }).waitFor();
+    assert.deepEqual(await shown(), ["customer"]);
+  }],
+  ["Internal Booking: two presses on New booking ask for one draft", { screen: "sales-booking", address: "/app/agents/sales/internal-booking" }, async (page) => {
+    await page.getByRole("heading", { level: 1, name: "Who’s calling?" }).waitFor();
+    assert.equal((await calls(page, "sales:startDraft")).length, 0, "opening the page made a draft");
+    await page.getByRole("button", { name: "New booking", exact: true }).evaluate((button) => { button.click(); button.click(); });
+    // The same key each time, so the server gives back the one draft (convex/sales.ts startDraft).
+    assert.equal(new Set((await calls(page, "sales:startDraft")).map((args) => args.clientKey)).size, 1);
+  }],
+  ["quotes: the price that ends first comes first, and a status narrows the rest", { screen: "sales-quotes", address: "/app/agents/sales/quotes-proposals" }, async (page) => {
+    const tickets = page.getByRole("list", { name: "Waiting on a yes" }).getByRole("listitem");
+    assert.match(await tickets.first().innerText(), /5 days left/);
+    await page.getByRole("radio", { name: /^Expired/ }).check({ force: true });
+    await page.getByText("Rosa Diaz").waitFor();
+    assert.equal(await page.getByText("Ivy Chen").count(), 0);
+  }],
+  ["forms: a step's phone opens its words, and what is typed shows on it", { screen: "booking-builder", address: "/app/agents/sales/booking-forms/experience_1" }, async (page) => {
+    const steps = page.getByRole("navigation", { name: "Steps" });
+    await steps.getByRole("button", { name: /^Checkout/ }).click();
+    const headline = page.getByRole("textbox", { name: "Headline" });
+    await headline.fill("Nearly there.");
+    await steps.getByText("Nearly there.").waitFor();
+  }],
+];
+
+const queue = [...list];
+await Promise.all(Array.from({ length: Math.max(1, Number(process.env.VISUAL_WORKERS) || 2) }, async () => { for (let job = queue.shift(); job; job = queue.shift()) await check(...job); }));
+await close();
+for (const [ok, name] of results) console.log(`${ok ? "ok  " : "FAIL"} ${name}`);
+const failed = results.filter(([ok]) => !ok).length;
+console.log(failed ? `${failed} of ${results.length} failed.` : `All ${results.length} passed.`);
+if (failed) process.exitCode = 1;

@@ -38,7 +38,7 @@ function keep(name: string, markup: string) {
   if (out) writeFileSync(`${out}/playbook-${name}.html`, markup);
 }
 
-/** Everyday tabs first, then "Detailed controls", then the detailed tabs; one panel showing, the rest hidden. */
+/** Everyday parts first, then "Detailed controls", then the detailed parts; one panel showing, the rest hidden. */
 function expectLayout(markup: string, everyday: string[], detailed: string[]) {
   const words = text(markup);
   const order = [...everyday, "Detailed controls", ...detailed].map((label) => words.indexOf(label));
@@ -56,7 +56,8 @@ describe("the Sales Playbook", () => {
     keep("sales", page);
     expectLayout(page, ["Follow-ups", "Voice & answers", "Pricing & booking"], ["Timing & limits", "Who Sales handles", "Permissions", "Connections", "Workflows", "Change history"]);
     const words = text(page);
-    for (const line of ["What it does for you", "What always comes to you", "After a quote is sent", "When details are missing", "After a quote is accepted", "Quote sent", "Reminder 1"]) expect(words, line).toContain(line);
+    for (const line of ["What it does for you", "What always comes to you", "After a quote is sent", "Missing details", "Quote accepted", "Quote sent", "Reminder 1"]) expect(words, line).toContain(line);
+    for (const line of ["After a quote is sent", "When details are missing", "After a quote is accepted"]) expect(page, line).toContain(`aria-label="${line}, step by step"`);
     const followUp = (answers["salesInquiries:playbook"] as { settings: { followUp: Record<string, number[]> } }).settings.followUp;
     // Each stored reminder is one step, no more.
     const reminders = Object.values(followUp).reduce((sum, hours) => sum + hours.length, 0);
@@ -75,7 +76,7 @@ describe("the Dispatch Playbook", () => {
   it("shows each checklist as rooms with their tasks and photo counts, from the stored items", () => {
     const page = html(<DispatchPlaybookScreen />);
     keep("dispatch", page);
-    expectLayout(page, ["Assignment Rules", "Coverage & Escalations", "Day-of Requirements", "Communication"], ["Permissions", "Workflows", "Change history"]);
+    expectLayout(page, ["Step by step", "Assignment Rules", "Coverage & Escalations", "Day-of Requirements", "Communication"], ["Permissions", "Connections", "Workflows", "Change history"]);
     const words = text(page);
     for (const line of ["Move-out clean", "Kitchen", "Bathroom", "Wipe counters", "Scrub tub and shower"]) expect(words, line).toContain(line);
     expect(words).toContain("3 rooms · 4 tasks · 2 with a photo");

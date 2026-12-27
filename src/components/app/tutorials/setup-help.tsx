@@ -91,7 +91,7 @@ function useClosed(companyId: string): [boolean, () => void] {
 }
 
 /**
- * The six setup guides in order, each with its real length and whether its task is done in this company.
+ * The published setup guides in order, each with its real length and whether its task is done in this company.
  * `compact` is the Home version: closable, and gone once every task is done.
  */
 export function GettingStarted({ placement, compact = false }: { placement: Placement; compact?: boolean }) {
