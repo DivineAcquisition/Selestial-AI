@@ -10,6 +10,7 @@ import type { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { STARTING_PLAYBOOK } from "../../../../convex/lib/marketing/drafter";
 import { marketingCampaign } from "../../../../tests/visual/marketing-fixture";
+import { metaCampaign, metaCampaigns, metaDeliveries, metaForms, metaOverview, type MetaScene } from "../../../../tests/visual/meta-fixture";
 import type { CampaignList, ContentPlan, MarketingOverview, ResultsView, SetupView } from "./shared";
 
 // ── Convex and Next, replaced by what each test hands them ──────────────────────────────────────────
@@ -38,6 +39,8 @@ const { ContentPlanView } = await import("../creative/content-plan");
 const { CampaignReviews } = await import("./reviews");
 const { MarketingResearch } = await import("./research");
 const { CampaignBuilder } = await import("./builder");
+const { setupPlan } = await import("./meta-card");
+const { RunInMeta } = await import("./meta-launch");
 
 const companyId = "company1" as Id<"companies">;
 function render(role: Role, node: React.ReactNode) {
@@ -273,6 +276,9 @@ describe("Marketing screens", () => {
       canImport: true,
     } satisfies FunctionReturnType<typeof api.marketingResults.connections>;
     data["marketingResults:connections"] = view;
+    const lost = metaOverview(Date.UTC(2026, 11, 7), "working");
+    lost.capabilities[0] = { ...lost.capabilities[0], state: "revoked", words: "Access lost", blocker: view.meta.problem, next: { label: "Reconnect", action: "reconnect" } };
+    data["marketingMetaAccess:overview"] = lost;
     const html = render("owner", <ResultsScreen />);
     snapshot("results-connections", html);
     const words = text(html);
@@ -280,18 +286,94 @@ describe("Marketing screens", () => {
     expect(words).toContain("Reading never changes anything in your ad accounts.");
     expect(words).toContain("Meta didn't grant permission to read ads (ads_read), so nothing was kept.");
     expect(words).toContain("Connected, read only");
-    expect(words).toContain("Needs attention");
+    expect(words).toContain("Meta needs you to sign in again.");
     expect(words).toContain("The Owner reconnects Meta.");
     expect(words).toContain("Read only access");
     expect(words).toContain("Import leads from a Meta instant form");
     expect(words).toContain("none is assumed");
     expect(words).not.toMatch(/Launch|Publish|Turn on|Activate/);
     data["marketingResults:connections"] = { ...view, meta: { ...view.meta, status: null, accounts: [], accountId: null, problem: null, person: null }, canConnect: false, canRead: false, canImport: false };
+    data["marketingMetaAccess:overview"] = { ...metaOverview(Date.UTC(2026, 11, 7), "new"), canConnect: false, canManage: false };
     const office = text(render("office", <ResultsScreen />));
     expect(office).toContain("Asks Meta only for permission to read ads (ads_read).");
-    expect(office).not.toContain("Connect Meta");
+    expect(office).not.toContain("Connect an ad account");
+    expect(office).not.toContain("Connect a Page");
+    expect(office).toContain("The Owner does this part.");
     expect(office).not.toContain("Connect in Connected apps");
     expect(office).not.toContain("Import leads");
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("puts one Meta step first, in order, and never calls a step done that isn't", () => {
+    const at = Date.UTC(2026, 11, 7);
+    const plan = (scene: MetaScene, change: (o: ReturnType<typeof metaOverview>) => void = () => undefined, list = metaCampaigns(at, scene)) => {
+      const o = metaOverview(at, scene);
+      change(o);
+      return setupPlan(o.capabilities, metaForms(at, scene), list);
+    };
+    expect(plan("new")).toMatchObject({ current: 0, title: "Connect your ad account.", button: { connect: "reporting" }, done: [false, false, false, false, false] });
+    expect(plan("forms", undefined, metaCampaigns(at, "new"))).toMatchObject({ current: 1, title: "Choose the campaigns to follow.", done: [true, false, false, false, false] });
+    expect(plan("forms", (o) => Object.assign(o.capabilities[1], { asset: null, state: "configured" }))).toMatchObject({ current: 1, button: { connect: "leads" } });
+    expect(plan("forms")).toMatchObject({ current: 2, title: "Say what your form is for.", done: [true, true, false, false, false] });
+    expect(plan("working", (o) => Object.assign(o.capabilities[1], { state: "awaiting_test" }))).toMatchObject({ current: 3, title: "Send one test lead.", done: [true, true, true, false, false] });
+    // A lead that got stuck later isn't "send a test".
+    expect(plan("working")).toMatchObject({ title: "Some leads need you." });
+    expect(plan("working", (o) => Object.assign(o.capabilities[1], { state: "active", blocker: null }))).toMatchObject({ title: "Meta is set up.", done: [true, true, true, true, true] });
+    expect(plan("lost")).toMatchObject({ title: "Meta needs you to sign in again.", button: { connect: "leads" } });
+    // Lead delivery not offered: reporting alone finishes, says so, and mapping and testing are not ticked.
+    expect(plan("forms", (o) => Object.assign(o.capabilities[1], { asset: null, state: "unavailable" }))).toMatchObject({ title: "Your results are connected.", done: [true, true, false, false, true] });
+    expect(plan("off").button).toBeNull();
+  });
+
+  it("shows Office everything about forms and campaigns, and lets them change none of it", () => {
+    const at = Date.UTC(2026, 11, 7);
+    data["marketingLeadDelivery:forms"] = { ...metaForms(at, "forms"), canEdit: false, canBringHistory: false };
+    data["marketingLeadDelivery:deliveries"] = { ...metaDeliveries(at, "working"), canRetry: false };
+    search = new URLSearchParams("view=forms");
+    const html = render("office", <ResultsScreen />);
+    const forms = text(html);
+    expect(forms).toContain("What each question means");
+    expect(forms).toContain("An Owner or Manager changes this.");
+    for (const word of ["Send its leads to Sales", "Try again", "Bring in earlier leads"]) expect(forms).not.toContain(word);
+    expect(html).not.toMatch(/<\/svg> Check again/);
+    data["marketingAdCampaigns:list"] = { ...metaCampaigns(at, "working"), canEdit: false };
+    search = new URLSearchParams("view=campaigns-meta");
+    const list = text(render("office", <ResultsScreen />));
+    expect(list).toContain("An Owner or Manager chooses what to follow.");
+    expect(list).not.toContain("Read now");
+    data["marketingAdCampaigns:detail"] = { ...metaCampaign(at), canEdit: false };
+    search = new URLSearchParams("view=campaigns-meta&campaign=camp00home");
+    const one = render("office", <ResultsScreen />);
+    expect(text(one)).toContain("3 new customers, $900 collected.");
+    expect(one).not.toContain('aria-label="More for Baltimore recurring homes"');
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("says a figure isn't known, and why, instead of showing a zero, and never turns another currency into dollars", () => {
+    const d = metaCampaign(Date.UTC(2026, 11, 7));
+    data["marketingAdCampaigns:detail"] = { ...d, reported: { ...d.reported, currency: "CAD" }, figures: d.figures.map((f) => (f.name === "roas" ? { ...f, value: null, why: "The ad account is in CAD and payments are in USD. They aren't mixed." } : f)) } satisfies typeof d;
+    search = new URLSearchParams("view=campaigns-meta&campaign=camp00home");
+    const words = text(render("owner", <ResultsScreen />));
+    expect(words).toContain("300.00 CAD");
+    expect(words).toContain("Not known yet");
+    expect(words).toContain("They aren't mixed.");
+    expect(words).not.toMatch(/Spent \$/);
+  });
+
+  it("shows no Meta controls on a campaign where Selestial doesn't run them, and never says paused before Meta does", () => {
+    const run = { execution: null, authorization: null, history: [], steps: [], findings: [], capacity: null, numbers: {} };
+    data["marketingExecution:campaign"] = run;
+    data["marketingMetaAds:operations"] = null;
+    data["marketingMetaAds:preview"] = { offered: false, simulated: false, isOwner: true, forms: [], problem: "Selestial doesn't run Meta campaigns yet.", view: null, key: null };
+    const panel = () => render("owner", <RunInMeta campaignId={campaignId} approved lead={false} onLimit={() => undefined} />);
+    expect(panel()).toBe("");
+    data["marketingExecution:campaign"] = { ...run, execution: { platform: "meta", state: "active", dailyCents: 2000, versionId: "v1", everRan: true, updatedAt: 1 } };
+    data["marketingMetaAds:operations"] = { state: "active", pause: "unconfirmed", adsManager: "https://adsmanager.facebook.com/", ids: null, log: [] };
+    const words = text(panel());
+    expect(words).toContain("Meta hasn't confirmed the pause.");
+    expect(words).toContain("It may still be spending.");
+    expect(words).toContain("Ask again to pause");
+    expect(words).toContain("See it in Ads Manager");
     expect(mutate).not.toHaveBeenCalled();
   });
 

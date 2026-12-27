@@ -23,14 +23,22 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import { ConnectionsView } from "./connections";
 import { AdThumb, roomFor } from "./look";
+import { MetaCampaignsView } from "./meta-campaigns";
+import { FeedbackView } from "./meta-feedback";
+import { FormsView } from "./meta-forms";
 import { BasisTag, CampaignStatePill, campaignPath, dollars, MARKETING_PATH, OpenLink, PlatformPill, type ResultsView } from "./shared";
 
 const VIEWS = [
   { id: "campaigns", label: "Your ads" },
+  { id: "campaigns-meta", label: "Meta campaigns" },
   { id: "sources", label: "Sources" },
   { id: "connections", label: "Ad accounts" },
 ] as const;
-type View = (typeof VIEWS)[number]["id"];
+/** Opened from Ad accounts, and shown as part of it. */
+const UNDER_ACCOUNTS = { forms: "Lead forms", feedback: "Tell Meta what worked" } as const;
+type View = (typeof VIEWS)[number]["id"] | keyof typeof UNDER_ACCOUNTS;
+const isView = (raw: string | null): raw is View => raw !== null && (Object.hasOwn(UNDER_ACCOUNTS, raw) || VIEWS.some((v) => v.id === raw));
+const TITLES: Partial<Record<View, string>> = { connections: "Ad accounts", "campaigns-meta": "Meta campaigns", ...UNDER_ACCOUNTS };
 
 const SOURCE_WORDS: Record<string, string> = { google: "Google Ads", meta: "Meta", import: "an imported file", manual: "entered by hand" };
 const number = (n: number) => n.toLocaleString("en-US");
@@ -40,25 +48,28 @@ function useView(): [View, (view: View) => void] {
   const pathname = usePathname();
   const params = useSearchParams();
   const raw = params.get("view");
-  const view: View = raw === "sources" || raw === "connections" ? raw : "campaigns";
+  const view: View = isView(raw) ? raw : "campaigns";
   return [view, (next) => router.replace(next === "campaigns" ? pathname : `${pathname}?view=${next}`, { scroll: false })];
 }
 
 export function ResultsScreen() {
   const { companyId } = useCompany();
   const [view, setView] = useView();
-  const data = useStableQuery(api.marketingResults.results, view === "connections" ? "skip" : { companyId, view });
-  const ready = view !== "connections" && data?.view === view ? data : null;
+  const campaign = useSearchParams().get("campaign");
+  const own = view === "campaigns" || view === "sources" ? view : null;
+  const data = useStableQuery(api.marketingResults.results, own ? { companyId, view: own } : "skip");
+  const ready = own && data?.view === own ? data : null;
+  const shown = view in UNDER_ACCOUNTS ? "connections" : view;
   return (
     <>
       <Headline
         over={view === "sources" ? "Results, the last 90 days" : "Results"}
-        title={view === "connections" ? "Ad accounts" : !ready ? "Results" : view === "sources" ? sourcesTitle(ready) : adsTitle(ready)}
+        title={TITLES[view] ?? (!ready ? "Results" : view === "sources" ? sourcesTitle(ready) : adsTitle(ready))}
         className="mb-6"
         actions={
           <div role="tablist" aria-label="Results views" className={cn(trayGroup, "max-w-full overflow-x-auto")}>
             {VIEWS.map((option) => (
-              <button key={option.id} type="button" role="tab" aria-selected={view === option.id} onClick={() => setView(option.id)} className={cn("inline-flex h-10 items-center rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 text-sm font-medium whitespace-nowrap sm:h-9", view === option.id ? trayOn : "text-muted-foreground hover:text-strong")}>
+              <button key={option.id} type="button" role="tab" aria-selected={shown === option.id} onClick={() => setView(option.id)} className={cn("inline-flex h-10 items-center rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 text-sm font-medium whitespace-nowrap sm:h-9", shown === option.id ? trayOn : "text-muted-foreground hover:text-strong")}>
                 {option.label}
               </button>
             ))}
@@ -68,6 +79,12 @@ export function ResultsScreen() {
       <div className="grid min-w-0 gap-5">
         {view === "connections" ? (
           <ConnectionsView />
+        ) : view === "campaigns-meta" ? (
+          <MetaCampaignsView campaign={campaign} />
+        ) : view === "forms" ? (
+          <FormsView />
+        ) : view === "feedback" ? (
+          <FeedbackView />
         ) : !ready ? (
           <div className="grid gap-4" aria-busy="true" aria-label="Loading results">
             <Skeleton className="h-80 rounded-[1.75rem]" />
@@ -136,7 +153,7 @@ function Campaigns({ data }: { data: ResultsView }) {
     return (
       <>
         <Targets targets={data.targets} />
-        <EmptyState art="megaphone" title="No launched campaigns yet" detail="Results start once you launch an approved campaign yourself and record it here. Bookings and inquiries that carry its tracking code are matched from your own records; spend and clicks come from the ad platform once it is connected for reading, or from what you enter." action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>Go to Campaigns</OpenLink>} />
+        <EmptyState art="megaphone" title="No launched campaigns yet" detail="Results start once you launch an approved campaign yourself and record it here. Bookings and inquiries that carry its tracking code are matched from your own records; spend and clicks come from the ad platform once it is connected for reading, or from what you enter." action={<span className="flex flex-wrap justify-center gap-x-5 gap-y-2"><OpenLink href={`${MARKETING_PATH}/campaigns`}>Go to Campaigns</OpenLink><OpenLink href={`${MARKETING_PATH}/results?view=connections`}>Already advertising on Facebook? Connect it</OpenLink></span>} />
       </>
     );
   const rows = ranked(data.campaigns);

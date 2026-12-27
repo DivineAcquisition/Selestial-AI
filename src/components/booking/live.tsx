@@ -6,12 +6,12 @@
  * this browser, under this company and experience, and in a link's fragment, never in a query string.
  */
 import { ConvexProvider, ConvexReactClient, useQuery } from "convex/react";
-import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 
 import { convexUrl } from "@/lib/app/config";
 
 import { api } from "../../../convex/_generated/api";
-import { signBookingAgreement, startBooking, type Attribution } from "../../app/b/actions";
+import { noteBookingReturn, signBookingAgreement, startBooking, type Attribution } from "../../app/b/actions";
 import { BookingSurface, useSessionActions } from "./renderer";
 
 let client: ConvexReactClient | null = null;
@@ -111,6 +111,8 @@ function attributionNow(): Attribution {
     ...(params.get("utm_content") ? { content: params.get("utm_content")!.slice(0, 80) } : {}),
     // Which ad click brought the visitor, never the click id itself.
     ...(clickKind(params) ? { clickKind: clickKind(params)! } : {}),
+    // The ad platform's own campaign number, when the ad's link carries it. It names a campaign, never a person.
+    ...(/^\d{10,25}$/.test(params.get("utm_id") ?? "") ? { platformId: params.get("utm_id")! } : {}),
   };
 }
 
@@ -128,6 +130,15 @@ export function LiveBooking({ handle, slug }: { handle: string; slug: string }) 
   useEffect(() => {
     if (view?.ended) writeToken(key, null);
   }, [view, key]);
+
+  // Back through a campaign link with a booking already open: noted beside where the booking first came from, once per visit.
+  const noted = useRef(false);
+  useEffect(() => {
+    if (noted.current || !token || !view || view.ended) return;
+    noted.current = true;
+    const back = attributionNow();
+    if (back.source || back.campaign || back.platformId) void noteBookingReturn({ token, attribution: back });
+  }, [token, view]);
 
   const server = useMemo(
     () => ({

@@ -28,6 +28,7 @@ const { companyQuery, ownerMutation } = entitledBuilders({ agent: "marketing" })
 const STATE_LIFE = 10 * 60 * 1000;
 export const PENDING_LIFE = 15 * 60 * 1000;
 const binding = (id: Id<"marketingConnections">) => `marketing-meta:${id}`;
+const siteNow = () => process.env.CONVEX_SITE_URL?.trim().replace(/\/+$/, "") ?? "";
 const RESULTS_PATH = "/app/agents/marketing/results";
 /** A connection that ends: no longer read, its access thrown away. */
 const ENDED = { status: "disconnected" as const, sealedToken: undefined, confirmHash: undefined, pendingUntil: undefined, adAccounts: [] };
@@ -48,7 +49,7 @@ export const startConnect = ownerMutation({
     if (!app || !redirectUri || !(await secretsConfigured())) throw userError("Connecting Meta isn't available on this deployment yet. Enter results by hand or import a CSV from Ads Manager.");
     const state = await randomToken();
     const now = Date.now();
-    const connectionId = await ctx.db.insert("marketingConnections", { companyId: ctx.companyId, provider: "meta", status: "connecting", stateHash: await hashToken(state), stateExpiresAt: now + STATE_LIFE, ...(returnOrigin(args.returnTo) ? { returnOrigin: returnOrigin(args.returnTo)! } : {}), scopes: [], adAccounts: [], connectedBy: ctx.member._id, createdAt: now, updatedAt: now });
+    const connectionId = await ctx.db.insert("marketingConnections", { companyId: ctx.companyId, provider: "meta", status: "connecting", stateHash: await hashToken(state), stateExpiresAt: now + STATE_LIFE, ...(returnOrigin(args.returnTo) ? { returnOrigin: returnOrigin(args.returnTo)! } : {}), appId: app.appId, site: siteNow(), scopes: [], adAccounts: [], connectedBy: ctx.member._id, createdAt: now, updatedAt: now });
     // A sign-in that never comes back (a closed tab, a second Connect click) stops waiting with its state.
     await ctx.scheduler.runAfter(STATE_LIFE, internal.marketingMeta.expireStart, { connectionId });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "marketing.meta_connect_started", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
@@ -64,6 +65,8 @@ export const takeState = internalMutation({
     if (!row) return { kind: "unknown" as const };
     await ctx.db.patch(row._id, { stateHash: undefined, updatedAt: Date.now() });
     if (row.status !== "connecting" || (row.stateExpiresAt ?? 0) <= Date.now()) return { kind: "expired" as const, returnOrigin: row.returnOrigin ?? null };
+    // Started for another Meta app or another deployment: the code would be exchanged in the wrong place.
+    if ((row.appId !== undefined && row.appId !== metaApp()?.appId) || (row.site !== undefined && row.site !== siteNow())) return { kind: "expired" as const, returnOrigin: row.returnOrigin ?? null };
     const member = row.connectedBy ? await ctx.db.get(row.connectedBy) : null;
     if (!member || member.companyId !== row.companyId || member.status !== "active" || member.role !== "owner") return { kind: "expired" as const, returnOrigin: row.returnOrigin ?? null };
     return { kind: "ok" as const, connectionId: row._id, returnOrigin: row.returnOrigin ?? null };
@@ -72,7 +75,7 @@ export const takeState = internalMutation({
 
 /** Meta answered: the access waits, sealed to this connection, until the Owner who started confirms it in the app. */
 export const holdPending = internalMutation({
-  args: { connectionId: v.id("marketingConnections"), sealedToken: v.string(), expiresAt: v.union(v.number(), v.null()), scopes: v.array(v.string()), person: v.object({ id: v.string(), name: v.string() }), accounts: v.array(v.object({ id: v.string(), name: v.string(), currency: v.optional(v.string()) })), confirmHash: v.string() },
+  args: { connectionId: v.id("marketingConnections"), sealedToken: v.string(), expiresAt: v.union(v.number(), v.null()), scopes: v.array(v.string()), person: v.object({ id: v.string(), name: v.string() }), accounts: v.array(v.object({ id: v.string(), name: v.string(), currency: v.optional(v.string()), timezone: v.optional(v.string()), business: v.optional(v.string()), status: v.optional(v.string()) })), confirmHash: v.string() },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.connectionId);
     if (!row || row.status !== "connecting" || row.confirmHash) return false;
@@ -106,7 +109,10 @@ export const callback = internalAction({
   args: { state: v.union(v.string(), v.null()), code: v.union(v.string(), v.null()), error: v.union(v.string(), v.null()) },
   handler: async (ctx, args): Promise<string> => {
     if (!args.state || args.state.length > 200) return afterMeta("failed");
-    const taken = await ctx.runMutation(internal.marketingMeta.takeState, { stateHash: await hashToken(args.state) });
+    const stateHash = await hashToken(args.state);
+    const taken = await ctx.runMutation(internal.marketingMeta.takeState, { stateHash });
+    // Not a sign-in for reading results: one for leads, conversions or campaigns comes back to the same address, told apart by its state.
+    if (taken.kind === "unknown") return ctx.runAction(internal.marketingMetaAccess.callback, { stateHash, code: args.code, error: args.error });
     if (taken.kind !== "ok") return afterMeta("expired", taken.kind === "expired" ? taken.returnOrigin : null);
     const app = metaApp();
     const redirectUri = metaRedirectUri();
@@ -159,6 +165,8 @@ export const confirmConnect = ownerMutation({
     for (const old of await liveMeta(ctx, ctx.companyId)) if (old._id !== row._id) await ctx.db.patch(old._id, { ...ENDED, updatedAt: now });
     await ctx.db.patch(row._id, { status: "connected", accountId: account.id, confirmHash: undefined, pendingUntil: undefined, problem: undefined, updatedAt: now });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "marketing.meta_connected", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { scopes: row.scopes.join(",") } });
+    // Which campaigns exist and what they reported: this is also what proves the connection works, an empty account included.
+    if (agentState(ctx.company).ok && (await switchedOn(ctx, ctx.companyId, "marketing.read_results"))) await ctx.scheduler.runAfter(0, internal.marketingAdCampaigns.sync, { connectionId: row._id });
     // Its first read, as after a launch is recorded (marketing.markLaunched): only while Marketing may work and reading results is on.
     const reads = agentState(ctx.company).ok && (await switchedOn(ctx, ctx.companyId, "marketing.read_results")) ? await queueReads(ctx, ctx.company, { requestedBy: ctx.member._id }) : null;
     return { connected: true, account: account.name || account.id, reading: reads?.meta ?? 0 };
@@ -181,7 +189,11 @@ export const chooseAccount = ownerMutation({
     const row = await currentMeta(ctx, ctx.companyId);
     if (!row || (row.status !== "connected" && row.status !== "needs_attention")) throw userError("Meta isn't connected.");
     if (!row.adAccounts.some((a) => a.id === args.accountId)) throw userError("Choose one of the ad accounts Meta listed.");
-    await ctx.db.patch(row._id, { accountId: args.accountId, updatedAt: Date.now() });
+    // Another account has to prove itself. What was read from the one before stays, under its own account.
+    if (row.accountId !== args.accountId) {
+      await ctx.db.patch(row._id, { accountId: args.accountId, provenAt: undefined, syncedAt: undefined, syncProblem: undefined, updatedAt: Date.now() });
+      if (row.status === "connected" && agentState(ctx.company).ok && (await switchedOn(ctx, ctx.companyId, "marketing.read_results"))) await ctx.scheduler.runAfter(0, internal.marketingAdCampaigns.sync, { connectionId: row._id });
+    }
     return null;
   },
 });

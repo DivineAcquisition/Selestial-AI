@@ -39,7 +39,7 @@ function why(error: unknown): string {
   return "That didn't go through. Please try again.";
 }
 
-export type Attribution = { source: string; medium: string; campaign: string; referrer: string; landing: string; content?: string; clickKind?: "gclid" | "gbraid" | "wbraid" | "fbclid" };
+export type Attribution = { source: string; medium: string; campaign: string; referrer: string; landing: string; content?: string; clickKind?: "gclid" | "gbraid" | "wbraid" | "fbclid"; platformId?: string };
 
 export async function startBooking(input: { handle: string; slug: string; postalCode: string; attribution: Attribution }): Promise<{ ok: true; token: string } | { ok: false; why: string }> {
   const c = client();
@@ -52,6 +52,14 @@ export async function startBooking(input: { handle: string; slug: string; postal
   } catch (error) {
     return { ok: false, why: why(error) };
   }
+}
+
+/** A visitor with a booking already open came back through a campaign link. Nothing waits for it, and it never fails their booking. */
+export async function noteBookingReturn(input: { token: string; attribution: Attribution }): Promise<void> {
+  const c = client();
+  if (!c) return;
+  const { key } = await visitor(c.secret);
+  await c.client.mutation(api.bookingPublic.returned, { secret: c.secret, token: input.token, attribution: input.attribution, visitorKey: key }).catch(() => undefined);
 }
 
 export async function signBookingAgreement(input: { token: string; signerName: string; drawn?: string; contentHash: string }): Promise<{ ok: true } | { ok: false; why: string }> {

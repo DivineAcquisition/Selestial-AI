@@ -18,7 +18,9 @@ import { authorityFor } from "../authority";
 import { reportAction } from "../controls/report";
 import { recordEvent, type Actor } from "../events";
 import { rank } from "../permissionCatalog";
-import { agentState } from "./access";
+import { switchedOnHere } from "./metaCapabilities";
+import { liveGrant } from "./metaGrants";
+import { agentState, workspaceState } from "./access";
 import { dailyRows, measure, readFunnel } from "./funnel";
 import { capacityPlan, freeCleanerHours } from "./capacity";
 import { diagnose, metricsOf, raiseBlocked } from "./metrics";
@@ -111,11 +113,13 @@ export async function firstPhotoUrl(ctx: Ctx, item: Doc<"marketingContentItems">
 export async function campaignFacts(ctx: Ctx, campaign: Doc<"marketingCampaigns">, company: Doc<"companies">, now: number) {
   const { rows, records } = await readFunnel(ctx, campaign.companyId, campaign._id);
   const measured = measure({ rows, records, launchedAt: campaign.launch?.at ?? null, now });
-  const google = dailyRows(rows.filter((row) => row.source === "google"));
+  // Spending is judged only on what the platform the campaign runs on reported, never on a file or a hand entry.
+  const platform = campaign.execution?.platform ?? "google";
+  const google = dailyRows(rows.filter((row) => row.source === platform));
   const month = new Date(now).toLocaleDateString("en-CA", { timeZone: company.timezone }).slice(0, 7);
   const readAt = (await ctx.db
     .query("marketingResults")
-    .withIndex("by_campaign_source_day", (q) => q.eq("companyId", campaign.companyId).eq("campaignId", campaign._id).eq("source", "google"))
+    .withIndex("by_campaign_source_day", (q) => q.eq("companyId", campaign.companyId).eq("campaignId", campaign._id).eq("source", platform))
     .order("desc")
     .first())?.updatedAt ?? null;
   const funnel = { spendCents: google.length ? measured.reported.spendCents : null, leads: measured.matched.inquiries, bookings: measured.matched.booked, revenueCents: measured.matched.revenueCents };
@@ -161,6 +165,20 @@ export function stampOf(kind: MarketingActionKind, input: { item?: Doc<"marketin
   return `${c._id}:${c.approvedVersionId ?? ""}:${c.execution?.state ?? "none"}:${c.execution?.dailyCents ?? 0}`;
 }
 
+/**
+ * Why a Meta campaign step can't happen, or null. Pausing is never refused here. Anything else needs the deployment to offer
+ * it and the ad account to be the one the campaign was made in.
+ */
+async function metaStepProblem(ctx: Ctx, input: Pick<StepInput, "kind" | "metaPlan">, campaign: Doc<"marketingCampaigns">): Promise<string | null> {
+  if (input.kind === "pause") return null;
+  const grant = await liveGrant(ctx, campaign.companyId, "ads");
+  if (!switchedOnHere("ads") && !grant?.simulated) return "Selestial runs Google Search campaigns only for now. Launch this one yourself from its launch package.";
+  if (!grant || grant.status !== "connected" || !grant.assetId) return "No Meta ad account is connected for running campaigns.";
+  const accountId = input.kind === "create_paused" ? input.metaPlan?.accountId : campaign.execution?.meta?.accountId;
+  if (accountId !== grant.assetId) return "This campaign belongs to a different Meta ad account than the one connected now.";
+  return null;
+}
+
 export type StepInput = {
   companyId: Id<"companies">;
   kind: MarketingActionKind;
@@ -169,6 +187,8 @@ export type StepInput = {
   targets?: PublishTarget[];
   scheduledFor?: number;
   dailyCents?: number;
+  /** Making a Meta campaign: what the Owner saw and chose (convex/marketingMetaAds.ts). */
+  metaPlan?: Step["metaPlan"];
   reason: string;
   metrics?: string;
   expected?: string;
@@ -180,7 +200,7 @@ export type StepInput = {
 type Checked = { ok: true; item?: Doc<"marketingContentItems">; campaign?: Doc<"marketingCampaigns">; previous?: string; next: string; summary: string; authorizes: string; targets?: PublishTarget[]; dailyCents?: number } | { ok: false; why: string };
 
 /** Everything a step rests on, checked against the records as they are now. The same check at every stage. */
-export async function checkStep(ctx: Ctx, input: Pick<StepInput, "companyId" | "kind" | "campaignId" | "contentItemId" | "targets" | "scheduledFor" | "dailyCents"> & { byPerson?: boolean; ownSince?: number }, now: number): Promise<Checked> {
+export async function checkStep(ctx: Ctx, input: Pick<StepInput, "companyId" | "kind" | "campaignId" | "contentItemId" | "targets" | "scheduledFor" | "dailyCents" | "metaPlan"> & { byPerson?: boolean; ownSince?: number }, now: number): Promise<Checked> {
   const company = await ctx.db.get(input.companyId);
   if (!company) return { ok: false, why: "The company no longer exists." };
   // Pausing stops spending, so nothing stands in its way. Otherwise a suspended company does nothing, and a paused
@@ -215,17 +235,24 @@ export async function checkStep(ctx: Ctx, input: Pick<StepInput, "companyId" | "
   if (!campaign.approvedVersionId) return { ok: false, why: "The campaign has no approved version." };
   const version = await ctx.db.get(campaign.approvedVersionId);
   if (!version) return { ok: false, why: "The approved version is missing." };
-  if (version.stages.channel.channel !== "google_search") return { ok: false, why: "Selestial runs Google Search campaigns only for now. Launch this one yourself from its launch package." };
-  if (!(await googleConnected(ctx, input.companyId, "ads"))) return { ok: false, why: "Google Ads isn't connected." };
   const ex = campaign.execution;
+  const meta = ex?.platform === "meta" || input.metaPlan !== undefined;
+  if (meta) {
+    const why = await metaStepProblem(ctx, input, campaign);
+    if (why) return { ok: false, why };
+  } else {
+    if (version.stages.channel.channel !== "google_search") return { ok: false, why: "Selestial runs Google Search campaigns only for now. Launch this one yourself from its launch package." };
+    if (!(await googleConnected(ctx, input.companyId, "ads"))) return { ok: false, why: "Google Ads isn't connected." };
+  }
+  const where = meta ? "Meta" : "Google Ads";
   const name = campaign.name;
   switch (input.kind) {
     case "create_paused": {
-      if (ex && ex.state !== "failed") return { ok: false, why: "Selestial already created this campaign in Google Ads." };
+      if (ex && ex.state !== "failed") return { ok: false, why: `Selestial already created this campaign in ${where}.` };
       if (campaign.state !== "approved" || campaign.launch) return { ok: false, why: "Only an approved campaign that hasn't been launched can be created." };
       const daily = version.stages.channel.dailyBudgetCents;
       if (!daily) return { ok: false, why: "The approved version has no daily budget." };
-      return { ok: true, campaign, dailyCents: daily, next: `Paused in Google Ads at ${money(daily)} a day`, summary: `Create "${name}" in Google Ads, paused`, authorizes: `Creating the campaign as approved (version ${version.number}) in Google Ads, PAUSED, with a ${money(daily)} daily budget. It does not run or spend until it is turned on, which is a separate decision.` };
+      return { ok: true, campaign, dailyCents: daily, next: `Paused in ${where} at ${money(daily)} a day`, summary: `Create "${name}" in ${where}, paused`, authorizes: `Creating the campaign as approved (version ${version.number}) in ${where}, PAUSED, with a ${money(daily)} daily budget. It does not run or spend until it is turned on, which is a separate decision.` };
     }
     case "activate":
     case "resume": {
@@ -233,18 +260,18 @@ export async function checkStep(ctx: Ctx, input: Pick<StepInput, "companyId" | "
       if (input.kind === "activate" && ex.everRan) return { ok: false, why: "This campaign has run before: turning it back on is resuming it." };
       if (input.kind === "resume" && !ex.everRan) return { ok: false, why: "This campaign has never run: turning it on is activating it." };
       if (input.kind === "resume" && ex.pausedBy !== "marketing") return { ok: false, why: ex.pausedBy === "person" ? "A person paused this campaign. Only a person turns it back on." : "Stop Advertising or its emergency stop paused this campaign. Only the Owner turns it back on, after authorizing again." };
-      return { ok: true, campaign, dailyCents: ex.dailyCents, previous: "Paused", next: `Running at ${money(ex.dailyCents)} a day`, summary: `Turn on "${name}" at ${money(ex.dailyCents)} a day`, authorizes: `Turning the campaign on in Google Ads at ${money(ex.dailyCents)} a day, within its ad-spend authorization. It spends from then on until it is paused or the authorization ends.` };
+      return { ok: true, campaign, dailyCents: ex.dailyCents, previous: "Paused", next: `Running at ${money(ex.dailyCents)} a day`, summary: `Turn on "${name}" at ${money(ex.dailyCents)} a day`, authorizes: `Turning the campaign on in ${where} at ${money(ex.dailyCents)} a day, within its ad-spend authorization. It spends from then on until it is paused or the authorization ends.` };
     }
     case "pause": {
       if (!ex || ex.state !== "active") return { ok: false, why: "Only a running campaign Selestial created can be paused." };
-      return { ok: true, campaign, dailyCents: ex.dailyCents, previous: `Running at ${money(ex.dailyCents)} a day`, next: "Paused", summary: `Pause "${name}"`, authorizes: "Pausing the campaign in Google Ads. It stops spending. Nothing else changes." };
+      return { ok: true, campaign, dailyCents: ex.dailyCents, previous: `Running at ${money(ex.dailyCents)} a day`, next: "Paused", summary: `Pause "${name}"`, authorizes: `Pausing the campaign in ${where}. It stops spending. Nothing else changes.` };
     }
     case "adjust_budget": {
       if (!ex || (ex.state !== "active" && ex.state !== "paused")) return { ok: false, why: "Only a campaign Selestial created can have its budget changed." };
       const daily = input.dailyCents;
       if (daily === undefined || !Number.isInteger(daily) || daily < 100) return { ok: false, why: "Give the new daily budget in whole cents, at least $1." };
       if (daily === ex.dailyCents) return { ok: false, why: "That is already the daily budget." };
-      return { ok: true, campaign, dailyCents: daily, previous: `${money(ex.dailyCents)} a day`, next: `${money(daily)} a day`, summary: `Change "${name}" from ${money(ex.dailyCents)} to ${money(daily)} a day`, authorizes: `Changing the campaign's daily budget in Google Ads from ${money(ex.dailyCents)} to ${money(daily)}, within its ad-spend authorization.` };
+      return { ok: true, campaign, dailyCents: daily, previous: `${money(ex.dailyCents)} a day`, next: `${money(daily)} a day`, summary: `Change "${name}" from ${money(ex.dailyCents)} to ${money(daily)} a day`, authorizes: `Changing the campaign's daily budget in ${where} from ${money(ex.dailyCents)} to ${money(daily)}, within its ad-spend authorization.` };
     }
   }
   return { ok: false, why: "That isn't something Marketing does." };
@@ -289,7 +316,7 @@ export async function prepareStep(ctx: MutationCtx, input: StepInput): Promise<P
     if (!verdict.ok) return { ok: false, why: verdict.why };
   }
   const stamp = stampOf(input.kind, checked);
-  const key = input.kind === "publish_post" ? `publish:${stamp}:${checked.targets!.join(",")}` : `${input.kind}:${stamp}:${checked.dailyCents ?? ""}`;
+  const key = input.kind === "publish_post" ? `publish:${stamp}:${checked.targets!.join(",")}` : `${input.kind}:${stamp}:${checked.dailyCents ?? ""}${input.metaPlan ? `:${input.metaPlan.key}` : ""}`;
   const existing = await ctx.db
     .query("marketingActions")
     .withIndex("by_company_key", (q) => q.eq("companyId", input.companyId).eq("key", key))
@@ -306,6 +333,7 @@ export async function prepareStep(ctx: MutationCtx, input: StepInput): Promise<P
     stamp,
     ...(checked.targets ? { targets: checked.targets } : {}),
     ...(checked.dailyCents !== undefined ? { dailyCents: checked.dailyCents } : {}),
+    ...(input.metaPlan ? { metaPlan: input.metaPlan } : {}),
     ...(checked.previous ? { previous: checked.previous } : {}),
     next: checked.next,
     reason: input.reason.slice(0, 2000),
@@ -413,7 +441,7 @@ export async function afterMarketingDecision(ctx: MutationCtx, approval: Doc<"ap
   await ctx.db.patch(step._id, { authority: { ...step.authority, ...(decider ? { decidedBy: decider } : {}), ...(authorizationId ? { authorizationId } : {}) }, updatedAt: now });
   await start(ctx, (await ctx.db.get(step._id))!);
   await recordEvent(ctx, { companyId: step.companyId, type: "marketing.step_approved", actor: decidedBy, subject: { table: "companies", id: step.companyId }, data: { kind: step.kind, actionId: step._id } });
-  return carried(ctx, approval, { ok: true, detail: step.kind === "publish_post" ? "Approved. It shows as published once the platform confirms it, with its link." : "Approved. It's being sent to Google Ads, and shows as done once Google confirms." });
+  return carried(ctx, approval, { ok: true, detail: step.kind === "publish_post" ? "Approved. It shows as published once the platform confirms it, with its link." : `Approved. It's being sent to ${checked.ok && checked.campaign?.execution?.platform === "meta" ? "Meta" : "Google Ads"}, and shows as done once ${checked.ok && checked.campaign?.execution?.platform === "meta" ? "Meta" : "Google"} confirms.` });
 }
 
 export async function afterMarketingExpiry(ctx: MutationCtx, approval: Doc<"approvals">) {
@@ -452,10 +480,15 @@ export async function afterMarketingDraft(ctx: MutationCtx, draft: Doc<"googleAd
 /** Whether a running campaign's emergency stop has tripped, from what Google last reported. */
 export async function emergencyFor(ctx: Ctx, campaign: Doc<"marketingCampaigns">, now: number): Promise<string | null> {
   if (campaign.execution?.state !== "active") return null;
+  const company = (await ctx.db.get(campaign.companyId))!;
+  if (campaign.execution.platform === "meta") {
+    // Asked for while the access to do it is still there.
+    if (!workspaceState(company).ok) return "Your plan doesn't include Marketing any more.";
+    if (!switchedOnHere("ads") && !(await liveGrant(ctx, campaign.companyId, "ads"))?.simulated) return "Selestial stopped running Meta campaigns.";
+  }
   const auth = await activeAuthorization(ctx, campaign);
   if (!auth) return "Its ad-spend authorization is no longer active.";
   if (now >= auth.terms.endsAt) return "Its ad-spend authorization has ended.";
-  const company = (await ctx.db.get(campaign.companyId))!;
   const facts = await campaignFacts(ctx, campaign, company, now);
   if (facts.spentTotalCents !== null && facts.spentTotalCents >= auth.terms.totalCents) return "It reached the total spend you authorized.";
   if (facts.spentMonthCents !== null && facts.spentMonthCents >= auth.terms.monthlyCents) return "It reached this month's spend limit.";

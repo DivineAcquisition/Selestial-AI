@@ -1,7 +1,7 @@
 /**
  * Leads from a Meta instant form, imported from the file an Owner or Manager downloads from Meta. Each lead becomes
- * one inquiry through Sales' own intake (lib/sales/intake.ts `fileInquiry`), once per Meta lead id, so Sales works
- * it like any other inquiry and the campaign counts it once. A lead is credited to the campaign its own Meta campaign
+ * one inquiry through the same step as a lead Meta delivers itself (lib/marketing/leadIntake.ts), once per Meta lead id, so Sales
+ * works it like any other inquiry and the campaign counts it once. A lead is credited to the campaign its own Meta campaign
  * id was launched as; the campaign the file was imported from takes only the leads that name none of them. Nothing
  * about permission to text or email is assumed from the file: Meta's form consent isn't recorded here.
  */
@@ -13,10 +13,10 @@ import { entitledBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { requireWorkspace } from "./lib/marketing/access";
+import { fileMetaLead } from "./lib/marketing/leadIntake";
 import { LEAD_LIMITS, parseMetaLeads } from "./lib/marketing/leads";
 import { campaignsLaunchedAs } from "./lib/marketing/records";
 import { SERVICE_KINDS } from "./lib/sales/agentSchema";
-import { fileInquiry } from "./lib/sales/intake";
 import { literals } from "./lib/statuses";
 
 const { managerMutation } = entitledBuilders({ agent: "marketing" });
@@ -49,22 +49,20 @@ export const importLeads = managerMutation({
     for (const lead of parsed.leads) {
       const campaign = (await launchedAs(lead.campaignId)) ?? chosen;
       if (campaign) matched += 1;
-      const inquiry = [
-        `A lead from a Meta instant form${lead.formName ? ` ("${lead.formName}")` : ""}${lead.campaignName ? `, campaign "${lead.campaignName}"` : ""}. Imported from Meta's leads file; no permission to text or email was recorded with it.`,
-        ...lead.answers.map((a) => `${a.question}: ${a.answer}`),
-        lead.postalCode ? `ZIP: ${lead.postalCode}` : "",
-        lead.city ? `City: ${lead.city}` : "",
-      ]
-        .filter(Boolean)
-        .join("\n");
-      const out = await fileInquiry(ctx, ctx.company, {
-        contact: { name: lead.name, ...(lead.email ? { email: lead.email } : {}), ...(lead.phone ? { phone: lead.phone } : {}) },
+      const out = await fileMetaLead(ctx, ctx.company, {
+        leadId: lead.id,
+        how: "import",
+        name: lead.name,
+        ...(lead.email ? { email: lead.email } : {}),
+        ...(lead.phone ? { phone: lead.phone } : {}),
+        ...(lead.postalCode ? { postalCode: lead.postalCode } : {}),
+        ...(lead.city ? { city: lead.city } : {}),
+        answers: lead.answers,
         kind: args.kind,
-        source: { kind: "import", externalId: lead.id, medium: "meta_lead_form", ...(campaign ? { campaign: campaign.trackingCode } : lead.campaignName ? { campaign: lead.campaignName } : {}) },
-        inquiry,
+        ...(lead.formName ? { formName: lead.formName } : {}),
+        campaign,
+        ...(lead.campaignName ? { campaignName: lead.campaignName } : {}),
         receivedAt: lead.createdAt !== null && lead.createdAt <= now ? lead.createdAt : now,
-        channel: lead.email ? "email" : "sms",
-        dedupeKey: `meta-lead:${lead.id}`,
         actor: byMember(ctx),
       });
       if (out.created) added += 1;

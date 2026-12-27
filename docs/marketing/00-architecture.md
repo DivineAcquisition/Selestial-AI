@@ -99,7 +99,7 @@ another agent's records.
 | Plans | Marketing is on **Operate and Expand**. Creative Studio is on both too, because it is Marketing's work. |
 | Credits | A new rate card, `2026-12a`: the `2026-11d` rates unchanged, plus `campaign_generation` at **10 credits** (one campaign's content, or one month's content plan). Put in force by setting `BILLING_RATE_CARD=2026-12a`. |
 | Google write code | Kept, walled off from Marketing, and enforced by a test. Superseded on December 18, 2026: reached only through `marketingExecution.ts` (see 02-execution.md). |
-| Meta | The adapter is built (read-only, unverified), with a manual and CSV fallback that works today. |
+| Meta | The reader is built (unverified), with a manual and CSV fallback that works today. Leads, feedback and paid campaigns are separate and off by default: `04-meta-ads.md`. |
 | Research | Reuse research briefs. Use the company's own records. Use Meta Ad Library longevity, clearly labeled. Use Google keyword ideas, Google reviews, a website and booking-page check, and Owner uploads. |
 | Approval | Owners and Managers approve campaigns and content. Office can read. |
 | Tracking | Capture UTM parameters and click ids on booking pages and intake. |
@@ -213,7 +213,8 @@ company can make.
 - 20 research actions per company per day.
 
 **Meta lead files for Sales.** Meta instant-form leads are imported from the CSV a person downloads from Meta. Selestial
-does not read leads from Meta: that needs `leads_retrieval`, which Marketing doesn't request. Each lead becomes one
+can also receive them from Meta itself, behind its own switch and sign-in (`04-meta-ads.md`); both use the same key, so a lead
+that comes both ways is one inquiry. Each lead becomes one
 inquiry through `fileInquiry` (dedupe key `meta-lead:<id>`), with the form's answers in the inquiry text. It is
 matched to a campaign by its own Meta campaign id, as recorded at launch, and counted for that campaign by its
 tracking code. That holds when the file is imported from a campaign's page too: the campaign it was imported from

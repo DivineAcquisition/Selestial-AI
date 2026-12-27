@@ -3,7 +3,8 @@
 /**
  * Running an approved Google Search campaign through Selestial (docs/marketing/02-execution.md), on the campaign's
  * Launch page: create it paused, the Owner's ad-spend authorization, turning it on, its budget, pausing, the numbers
- * and the change log. Plus Stop Advertising for the Overview.
+ * and the change log. The limit, the pause and the log serve Meta campaigns too (marketing/meta-launch.tsx). Plus Stop
+ * Advertising for the Overview.
  *
  * Every button calls a function that checks the step again on the server. Hiding a button here protects nothing: the
  * server decides who may do what. A campaign shows as running only once Google Ads confirmed it.
@@ -37,10 +38,15 @@ const NA = "Not available";
 const money = (cents: number | null | undefined) => (cents === null || cents === undefined ? NA : `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`);
 const pct = (rate: number | null | undefined) => (rate === null || rate === undefined ? NA : `${(rate * 100).toFixed(2)}%`);
 const count = (n: number | null | undefined) => (n === null || n === undefined ? NA : String(n));
+/** The channels Selestial can run a campaign on, so there may be something to pause, a limit and a log. */
+const RUNS = new Set(["google_search", "meta_lead_form", "meta_to_booking"]);
+const runs = (channel: string | null) => channel !== null && RUNS.has(channel);
+/** The platform's name, from what was made there. */
+const placeOf = (data: Pick<Execution, "execution"> | null | undefined) => (data?.execution?.platform === "meta" ? "Meta" : "Google Ads");
 const STATE_WORDS: Record<string, string> = { creating: "Being created in Google Ads", paused: "Paused in Google Ads", active: "Running in Google Ads", failed: "Couldn't be created" };
 const PAUSED_WORDS: Record<string, string> = { marketing: "Marketing paused it", person: "Someone on your team paused it", stop_advertising: "Stop Advertising paused it", emergency: "Paused automatically: a limit was reached or the authorization ended" };
 const STEP_WORDS: Record<string, string> = { publish_post: "Publish a post", create_paused: "Create, paused", activate: "Turn on", resume: "Turn back on", pause: "Pause", adjust_budget: "Change the daily budget" };
-const STEP_STATE: Record<string, string> = { awaiting_approval: "Waiting for approval", scheduled: "Scheduled", queued: "Starting", running: "Under way", done: "Done", failed: "Didn't happen", cancelled: "Cancelled", uncertain: "Checking with Google" };
+const STEP_STATE: Record<string, string> = { awaiting_approval: "Waiting for approval", scheduled: "Scheduled", queued: "Starting", running: "Under way", done: "Done", failed: "Didn't happen", cancelled: "Cancelled", uncertain: "Checking with the platform" };
 const OPERATION_WORDS: Record<Operation, string> = { activate: "Turn it on", resume: "Turn it back on after Marketing paused it", adjust_budget: "Change the daily budget within the range" };
 
 const manages = (role: string) => role === "owner" || role === "manager";
@@ -136,7 +142,7 @@ export function RunInGoogleAds({ campaignId, approved, onLimit }: { campaignId: 
 /** Pause, on the results page, for an ad Selestial runs. Nothing where there is nothing to pause. */
 export function PauseAd({ campaignId, channel }: { campaignId: Id<"marketingCampaigns">; channel: string | null }) {
   const { companyId, role } = useCompany();
-  const data = useQuery(api.marketingExecution.campaign, channel === "google_search" ? { companyId, campaignId } : "skip");
+  const data = useQuery(api.marketingExecution.campaign, runs(channel) ? { companyId, campaignId } : "skip");
   const pause = useMutation(api.marketingExecution.pauseCampaign);
   const { busy, error, run } = useRun();
   if (data?.execution?.state !== "active" || !manages(role)) return null;
@@ -253,7 +259,7 @@ function LimitForm({ campaignId, name, data, owner, timezone, onDone }: { campai
         <Dial value={daily} onChange={setDaily} disabled={!owner || busy} />
         <div className="grid min-w-0 content-start gap-4">
           <div>
-            <p className="text-sm font-medium text-muted-foreground">{name}, on Google</p>
+            <p className="text-sm font-medium text-muted-foreground">{name}, on {placeOf(data) === "Meta" ? "Meta" : "Google"}</p>
             <h2 className="mt-1 font-heading text-[2.1rem] leading-[1.04] font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[3rem]">{owner ? "You set the limit." : "The Owner sets the limit."}</h2>
           </div>
           <div className="grid gap-4 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) @md/main:grid-cols-2 sm:p-5">
@@ -306,7 +312,7 @@ function LimitForm({ campaignId, name, data, owner, timezone, onDone }: { campai
             ) : (
               <p className="text-sm font-medium text-strong">{endDay ? "Checking these terms…" : "Choose the day it stops, and the exact terms show here."}</p>
             )}
-            <p className="mt-1.5 text-sm text-muted-foreground">Google Ads may spend up to these amounts on this ad. Stop it any time.</p>
+            <p className="mt-1.5 text-sm text-muted-foreground">{placeOf(data)} may spend up to these amounts on this ad. Stop it any time.{placeOf(data) === "Meta" ? " Meta can go over the daily amount on one day and under it on another, and Selestial reads spending every few hours, so a limit can be passed before it is seen." : ""}</p>
           </div>
           <HoldButton
             label="Hold to allow this"
@@ -365,8 +371,8 @@ function LimitForm({ campaignId, name, data, owner, timezone, onDone }: { campai
 function Numbers({ data }: { data: Execution }) {
   const n = data.numbers;
   const rows: [string, string, string?][] = [
-    ["Spend", money(n.spendCents), "From Google Ads"],
-    ["Leads reported by Google", count(n.reportedLeads)],
+    ["Spend", money(n.spendCents), `From ${placeOf(data)}`],
+    [`Leads reported by ${placeOf(data) === "Meta" ? "Meta" : "Google"}`, count(n.reportedLeads)],
     ["Leads Selestial confirmed", count(n.confirmedLeads)],
     ["Bookings", count(n.confirmedBookings)],
     ["Cost per lead (reported)", money(n.reported.costPerLeadCents)],
@@ -420,13 +426,13 @@ function Findings({ data }: { data: Execution }) {
   );
 }
 
-/** Every step taken on this ad in Google, for the results page. */
+/** Every step Selestial took on this ad in the platform, for the results page. */
 export function ChangeLog({ campaignId, channel, timezone }: { campaignId: Id<"marketingCampaigns">; channel: string | null; timezone: string }) {
   const { companyId } = useCompany();
-  const data = useQuery(api.marketingExecution.campaign, channel === "google_search" ? { companyId, campaignId } : "skip");
+  const data = useQuery(api.marketingExecution.campaign, runs(channel) ? { companyId, campaignId } : "skip");
   return (
     <div className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-6">
-      {data?.steps.length ? <Steps steps={data.steps} timezone={timezone} /> : <p className="text-sm text-muted-foreground">{channel === "google_search" && data === undefined ? "Loading…" : "Selestial has changed nothing on this ad. You run it in the ad platform, and what you change there isn't recorded here."}</p>}
+      {data?.steps.length ? <Steps steps={data.steps} timezone={timezone} /> : <p className="text-sm text-muted-foreground">{runs(channel) && data === undefined ? "Loading…" : "Selestial has changed nothing on this ad. You run it in the ad platform, and what you change there isn't recorded here."}</p>}
     </div>
   );
 }

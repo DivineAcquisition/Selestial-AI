@@ -725,6 +725,65 @@ describe("a deposit through Finance and Stripe", () => {
   });
 });
 
+describe("a visitor from a followed ad", () => {
+  /** A campaign that already ran in Meta, followed here (convex/marketingAdCampaigns.ts), by its number, its code and the word in its links. */
+  const followed = (s: Setup, code: string, externalCampaignId: string, alias?: string) =>
+    s.t.run(async (ctx) => {
+      const member = (await ctx.db.query("members").collect())[0];
+      return ctx.db.insert("marketingCampaigns", { companyId: s.companyId, name: `Campaign ${code}`, channel: "meta_to_booking", trackingCode: code, state: "launched", launch: { at: NOW, by: member._id, version: 0, externalCampaignId, externalAdSetIds: [], externalAdIds: [] }, platform: { status: "active", source: "meta" }, ...(alias ? { alias } : {}), createdAt: NOW, updatedAt: NOW });
+    });
+  const commercial = homeSpec({ ...blankSpec("commercial"), name: "Office cleaning", summary: "Offices.", category: "commercial", pricing: { method: "custom_quote", fromCents: 25000, laborMinutes: null } });
+  const arrive = async (s: Setup, over: Record<string, unknown>, visitorKey: string) => {
+    const got = await s.as.query(api.bookingExperiences.get, { companyId: s.companyId, experienceId: s.experienceId });
+    const started = await s.t.mutation(api.bookingPublic.start, { secret: SECRET, handle: "alpha-clean", slug: got.experience.slug, postalCode: "78701", attribution: { source: "instagram", medium: "paid_social", campaign: "", referrer: "", landing: "/b", ...over } as never, visitorKey });
+    return started.token!;
+  };
+  const touches = (s: Setup) => s.t.run((ctx) => ctx.db.query("marketingTouches").collect());
+
+  it("is credited by code, by Meta's own campaign number or by the word in an existing link, and to nobody otherwise", async () => {
+    const s = await setup({ kind: "commercial", spec: commercial });
+    await publish(s.as, s.companyId, s.experienceId);
+    const offices = await followed(s, "sel-offic2", "900000000000202", "office-walkthroughs");
+    await arrive(s, { campaign: "SEL-offic2" }, "v1");
+    await arrive(s, { campaign: "something else", platformId: "900000000000202" }, "v2");
+    await arrive(s, { campaign: "900000000000202" }, "v3");
+    await arrive(s, { campaign: "Office-Walkthroughs" }, "v4");
+    await arrive(s, { campaign: "office" }, "v5");
+    await arrive(s, { campaign: "", platformId: "4105550123456" }, "v6");
+    expect((await touches(s)).map((x) => x.campaignId)).toEqual([offices, offices, offices, offices]);
+    // The platform's number names a campaign and is not kept; anything that looks like a phone number isn't either.
+    const sessions = await s.t.run((ctx) => ctx.db.query("bookingSessions").collect());
+    expect(JSON.stringify(sessions)).not.toMatch(/900000000000202|4105550123456/);
+  });
+
+  it("keeps the first campaign through a refresh, notes a later one beside it, and counts a walkthrough as a request, not a booking", async () => {
+    const s = await setup({ kind: "commercial", spec: commercial });
+    await publish(s.as, s.companyId, s.experienceId);
+    const offices = await followed(s, "sel-offic2", "900000000000202");
+    const other = await followed(s, "sel-other3", "900000000000203");
+    const token = await arrive(s, { campaign: "sel-offic2" }, "v1");
+    const back = (campaign: string) => s.t.mutation(api.bookingPublic.returned, { secret: SECRET, token, attribution: { source: "instagram", medium: "paid_social", campaign, referrer: "", landing: "/b" }, visitorKey: "v1" });
+    await back("sel-offic2");
+    expect((await touches(s))[0].last).toBeUndefined();
+    await back("sel-other3");
+    await back("sel-other3");
+    expect(await touches(s)).toMatchObject([{ campaignId: offices, last: { campaignId: other } }]);
+    await contact(s.t, token);
+    await s.t.mutation(api.bookingSessions.selectService, { token, serviceKey: s.serviceKey, addOns: [], answers: {} });
+    await s.t.mutation(api.bookingSessions.setDetails, { token, address: { line1: "500 Main St", city: "Austin", region: "TX", postalCode: "78701" }, answers: { facility_type: "Office", operating_hours: "8 to 6 weekdays" } });
+    await s.t.mutation(api.bookingSessions.sendRequest, { token });
+    const [session] = await s.t.run((ctx) => ctx.db.query("bookingSessions").collect());
+    expect(session.attribution).toMatchObject({ source: "instagram", campaign: "sel-offic2" });
+    expect(session.lastAttribution).toMatchObject({ campaign: "sel-other3" });
+    const d = await s.as.query(api.marketingAdCampaigns.detail, { companyId: s.companyId, campaignId: offices });
+    expect(d.outcomes).toMatchObject({ visits: 1, asked: 1, requested: 1, booked: 0, collectedCents: 0 });
+    expect(d.returned).toBe(1);
+    // Finished: a later link changes nothing.
+    await back("sel-offic2");
+    expect((await s.t.run((ctx) => ctx.db.query("bookingSessions").collect()))[0].lastAttribution!.campaign).toBe("sel-other3");
+  });
+});
+
 describe("requests and other kinds", () => {
   it("sends a commercial walkthrough request to Sales without a visit, a hold or a payment", async () => {
     const commercial = homeSpec({ ...blankSpec("commercial"), name: "Office cleaning", summary: "Offices.", category: "commercial", pricing: { method: "custom_quote", fromCents: 25000, laborMinutes: null } });

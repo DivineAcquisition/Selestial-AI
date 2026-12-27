@@ -108,7 +108,9 @@ describe("the weekly review and what it suggests", () => {
     // The campaign launched today is too early to judge, so it gets no review.
     expect(reviews).toHaveLength(1);
     expect(reviews[0]).toMatchObject({ campaignId, verdict: "improve", state: "open", metrics: { spendCents: 15000, inquiries: 5, qualified: 0 }, suggestedHandoff: { to: "sales" } });
-    expect(reviews[0].findings.map((f) => f.basis)).toEqual(["reported", "record"]);
+    // What the platform reported, what the records matched, and where people are getting stuck: nobody has answered these inquiries.
+    expect(reviews[0].findings.map((f) => f.basis)).toEqual(["reported", "record", "record"]);
+    expect(reviews[0].findings[2].statement).toMatch(/haven't had a reply\. Answer the ones waiting before spending more/);
     const runs = (await t.run((ctx) => ctx.db.query("marketingRuns").collect())).filter((r) => r.kind === "weekly_review");
     expect(runs).toEqual([expect.objectContaining({ state: "complete", origin: "automatic", result: "2 campaigns reviewed: 1 to improve, 1 too early to tell." })]);
     const notices = (await t.run((ctx) => ctx.db.query("memberNotices").collect())).filter((n) => n.agent === "marketing" && n.headline.startsWith("Marketing's weekly review"));
