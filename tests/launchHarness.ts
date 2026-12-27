@@ -30,6 +30,7 @@ export const LAUNCH_ENV: Record<string, string> = {
   META_MARKETING_APP_ID: "1234567890",
   META_MARKETING_APP_SECRET: "meta-secret-not-real",
   META_WEBHOOK_VERIFY_TOKEN: "a-long-verify-value-1",
+  AD_LAUNCHES: "on",
   META_PAID_ADS: "on",
 };
 export const TIMEZONE = "America/New_York";
@@ -38,7 +39,7 @@ export const ZIPS = ["21201", "21202", "21209", "21210", "21211", "21212", "2121
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 
 export type Maple = Awaited<ReturnType<typeof maple>>;
-type Options = { subject?: string; name?: string; google?: number; meta?: boolean; photo?: boolean; plan?: "launch" | "operate" | "expand"; cleaners?: number; ads?: FakeAds };
+type Options = { subject?: string; name?: string; google?: number; meta?: boolean; photo?: boolean; plan?: "essentials" | "operate" | "expand"; cleaners?: number; ads?: FakeAds };
 
 export async function maple(t: T, options: Options = {}) {
   const ads = options.ads ?? fakeAds();

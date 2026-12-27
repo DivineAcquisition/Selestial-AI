@@ -2,6 +2,7 @@
 
 /** Marketing › Launch ads, first screen: what work the owner wants, in their words, or an earlier launch to carry on or plan again. */
 import { useMutation } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -94,10 +95,7 @@ export function LaunchHome() {
   );
 }
 
-type Row = NonNullable<ReturnType<typeof useHome>>["launches"][number];
-function useHome() {
-  return useStableQuery(api.marketingLaunches.home, { companyId: useCompany().companyId });
-}
+type Row = FunctionReturnType<typeof api.marketingLaunches.home>["launches"][number];
 function Earlier({ rows, onReuse, busy }: { rows: Row[]; onReuse?: (id: Row["id"]) => void; busy?: boolean }) {
   if (!rows.length) return null;
   return (

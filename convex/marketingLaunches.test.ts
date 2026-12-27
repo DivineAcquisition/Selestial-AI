@@ -13,6 +13,8 @@ import { addMember, dispatchPlace, refusal, start, type T } from "../tests/harne
 import { approve, at, authorize, change, connectMeta, draft, editBy, later, LAUNCH_ENV, maple, postLead, sweep, view, work, type Maple } from "../tests/launchHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { mockChat } from "./lib/chat/model";
+import { PAID_SCOPES } from "./lib/marketing/metaAds";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -278,6 +280,46 @@ describe("Scenario 2: Meta only, commercial walkthroughs", () => {
     expect((await view(s, id)).results!.unmatched).toBe(1);
   });
 
+  it("connects through Meta's own page: one use, the same Owner confirms, and missing permissions connect nothing", async () => {
+    const s = await open();
+    const id = await draft(s, "Commercial walkthroughs from Facebook, $20 a day for 10 days starting today");
+    const begin = async () => new URL((await s.as.mutation(api.marketingMetaAds.startConnect, { companyId: s.companyId, launchId: id })).url).searchParams;
+    const back = async (query: string) => new URL((await t.fetch(`/oauth/meta/ads/callback?${query}`, { redirect: "manual" })).headers.get("location")!);
+    const status = async () => (await s.as.query(api.marketingMetaAds.connection, { companyId: s.companyId })).status;
+    const asked = await begin();
+    expect(asked.get("redirect_uri")).toBe("https://deployment.convex.site.test/oauth/meta/ads/callback");
+    expect(asked.get("scope")).toBe(PAID_SCOPES.join(","));
+    // Closing Meta's page, or leaving a needed permission off, connects nothing.
+    expect((await back(`state=${asked.get("state")}&error=access_denied`)).searchParams.get("meta")).toBe("declined");
+    s.ads.meta.withheld = ["ads_management"];
+    expect((await back(`state=${(await begin()).get("state")}&code=abc`)).searchParams.get("meta")).toBe("no_permission");
+    s.ads.meta.withheld = [];
+    const state = (await begin()).get("state");
+    const returned = await back(`state=${state}&code=abc`);
+    expect(returned.pathname).toBe(`/app/agents/marketing/launch/${id}`);
+    expect(returned.searchParams.get("meta")).toBe("confirm");
+    const token = returned.searchParams.get("pending")!;
+    // The same return can't be used twice, and nothing is connected until the Owner says which account.
+    expect((await back(`state=${state}&code=abc`)).searchParams.get("meta")).toBe("expired");
+    expect(await status()).toBe("not_connected");
+    const manager = await addMember(t, s.as, s.companyId, "manager-c", "manager");
+    expect(await manager.query(api.marketingMetaAds.pending, { companyId: s.companyId, token })).toBeNull();
+    await refusal(manager.mutation(api.marketingMetaAds.confirmConnect, { companyId: s.companyId, token, accountId: "700800900", pageId: "555" }));
+    expect(await refusal(s.as.mutation(api.marketingMetaAds.confirmConnect, { companyId: s.companyId, token, accountId: "999", pageId: "555" }))).toMatch(/ones Meta listed/);
+    await s.as.mutation(api.marketingMetaAds.confirmConnect, { companyId: s.companyId, token, accountId: "700800900", pageId: "555" });
+    await work(t);
+    expect(await status()).toBe("connected");
+    const v = await view(s, id);
+    expect(v.channels[0].account).toMatchObject({ id: "700800900" });
+    expect(v.channels[0].ready.prepare, JSON.stringify(v.channels[0].checks)).toBe(true);
+    // Connecting made nothing and allowed nothing, and the token is nowhere a screen can read.
+    expect(s.ads.madeOf("campaigns")).toEqual([]);
+    expect(await auths()).toEqual([]);
+    expect(JSON.stringify([v, await s.as.query(api.marketingMetaAds.connection, { companyId: s.companyId }), await t.run((ctx) => ctx.db.query("events").collect())])).not.toMatch(/user-token|page-token/);
+    await s.as.mutation(api.marketingMetaAds.disconnect, { companyId: s.companyId });
+    expect(await status()).toBe("not_connected");
+  });
+
   it("sends people to the tracked walkthrough page, and says when Meta rejects the ad", async () => {
     const s = await withMeta();
     const id = await draft(s, "Commercial walkthroughs from Facebook, $20 a day for 10 days starting today");
@@ -306,6 +348,23 @@ describe("Scenario 2: Meta only, commercial walkthroughs", () => {
     expect(at(v, "meta_to_booking").checks.find((c) => c.id === "photo")).toMatchObject({ state: "blocked", words: expect.stringMatching(/Google Search needs none/) });
     expect(await refusal(approve(s, id))).toMatch(/need a photo/);
     expect(s.ads.writes()).toEqual([]);
+  });
+
+  it("the whole feature is closed until AD_LAUNCHES is on, and closing it again stops a waiting start, never a stop", async () => {
+    const s = await open();
+    vi.stubEnv("AD_LAUNCHES", "yes");
+    expect(await refusal(s.as.mutation(api.marketingLaunches.start, { companyId: s.companyId, request: REQUEST }))).toMatch(/isn't open yet/);
+    expect(await s.as.query(api.marketingLaunches.home, { companyId: s.companyId })).toMatchObject({ open: false, can: { edit: false }, reason: expect.stringMatching(/isn't open yet/) });
+    vi.stubEnv("AD_LAUNCHES", "on");
+    const id = await draft(s, `${REQUEST} Start tomorrow.`);
+    await approve(s, id);
+    await authorize(s, id);
+    expect(at(await view(s, id), "google_search").state).toBe("scheduled");
+    vi.stubEnv("AD_LAUNCHES", "off");
+    await later(t, 2 * DAY);
+    expect([...s.ads.google.campaigns.values()].map((c) => c.status)).toEqual(["PAUSED"]);
+    await s.as.mutation(api.marketingLaunches.stop, { companyId: s.companyId, launchId: id });
+    expect((await auths()).every((a) => a.state !== "active")).toBe(true);
   });
 
   it("stays closed until Selestial opens it: off makes nothing, paused_only never spends", async () => {
@@ -437,7 +496,7 @@ describe("Scenario 5: when something fails", () => {
     await authorize(s, id);
     await sweep(t);
     let v = await view(s, id);
-    expect(v.attention).toMatchObject({ kind: "partial", words: expect.stringMatching(/Facebook and Instagram couldn't start.*Google Search.*paused/) });
+    expect(v.attention).toMatchObject({ kind: "partial", words: expect.stringMatching(/Facebook and Instagram couldn't start.*Google Search won't run alone until you decide/) });
     expect([...s.ads.google.campaigns.values()][0].status).toBe("PAUSED");
     expect(s.ads.madeOf("campaigns")[0].fields.status).toBe("PAUSED");
     expect((await auths()).every((a) => a.state !== "active")).toBe(true);
@@ -614,6 +673,32 @@ describe("Scenario 5: when something fails", () => {
 });
 
 describe("Scenario 6: who may do what", () => {
+  it("Chat plans and changes the same draft the screens open, and has no way to approve or allow spending", async () => {
+    const s = await open();
+    vi.stubEnv("CHAT_MODEL", "mock");
+    let id = "";
+    const say = async (text: string, name: string, input: Record<string, unknown>) => {
+      mockChat.script = [{ toolCalls: [{ name, input }] }, { text: "Done." }];
+      const sent = await s.as.mutation(api.chat.send, { companyId: s.companyId, text, clientKey: `launch-${name}`, ...(id ? { conversationId: id } : {}) });
+      id = sent.conversationId as string;
+      await work(t);
+      const seen = await s.as.query(api.chat.thread, { companyId: s.companyId, conversationId: id });
+      return (Object.values(seen.steps) as { tool: string; status: string; summary: string | null }[]).filter((step) => step.tool === name).at(-1)!;
+    };
+    mockChat.seen = [];
+    expect(await say(REQUEST, "prepare_ad_launch", { request: REQUEST })).toMatchObject({ status: "proposed", summary: "Planned: $420 over 14 days on Google Search" });
+    const [draftRow] = await t.run((ctx) => ctx.db.query("marketingLaunches").collect());
+    expect((await view(s, draftRow._id)).plan.totalCents).toBe(42_000);
+    await say("Change the total to $280", "revise_ad_launch", { change: "Change the total to $280" });
+    expect((await view(s, draftRow._id)).plan.totalCents).toBe(28_000);
+    // "Yes, launch it" in Chat reaches nothing that spends.
+    expect(await say("Yes, launch it and spend the money", "launch_campaign", { name: "Spring" })).toMatchObject({ status: "unavailable" });
+    expect(await t.run((ctx) => ctx.db.query("marketingLaunches").collect())).toHaveLength(1);
+    expect(mockChat.seen.flatMap((x) => x.tools).filter((name) => /authorize|approve.*(ad|launch|spend)/.test(name))).toEqual([]);
+    expect(await auths()).toEqual([]);
+    expect(s.ads.writes()).toEqual([]);
+  });
+
   it("one company can't read, change, approve, spend on or stop another's launch", async () => {
     const s = await open();
     const other = await maple(t, { subject: "owner-b", name: "Other Cleaning", google: 0 });

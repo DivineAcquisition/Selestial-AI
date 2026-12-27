@@ -18,7 +18,7 @@ import { authorityFor } from "../authority";
 import { reportAction } from "../controls/report";
 import { recordEvent, type Actor } from "../events";
 import { rank } from "../permissionCatalog";
-import { agentState } from "./access";
+import { agentState, launchesOpen } from "./access";
 import { dailyRows, measure, readFunnel } from "./funnel";
 import { capacityPlan, freeCleanerHours } from "./capacity";
 import { adPlatformOf, instructionsFor, PLATFORM_NAME, type Instructions } from "./instructions";
@@ -312,6 +312,8 @@ export async function checkStep(ctx: Ctx, input: Pick<StepInput, "companyId" | "
   // A pause is never refused for a switch or a lapsed permission: it is tried, and says so if it couldn't be confirmed.
   const unreachable = input.kind === "pause" ? null : await platformReady(ctx, input.companyId, ex?.platform ?? platform, SPENDS.includes(input.kind));
   if (unreachable) return { ok: false, why: unreachable };
+  // A campaign from Launch ads needs the switch open at every step, a scheduled start's own moment included.
+  if (input.kind !== "pause" && campaign.launchId && !launchesOpen()) return { ok: false, why: "Launching ads from Selestial isn't open right now." };
   const where = PLATFORM_NAME[ex?.platform ?? platform];
   const name = campaign.name;
   switch (input.kind) {

@@ -15,7 +15,7 @@ import { fileUrl } from "../files/intake";
 import { linkOrigin } from "../dispatch/links";
 import { hashToken } from "../recruiter/secrets";
 import { businessSettingsOf } from "../settings/business";
-import { agentState, requireWorkspace } from "./access";
+import { agentState, requireLaunches } from "./access";
 import { amountQuestion, GOAL_FOR, readRequest, type Edit } from "./brief";
 import { editableVersion, problemsFor, versionOf } from "./campaigns";
 import { freeCleanerHours, servicesThatFit } from "./capacity";
@@ -127,7 +127,7 @@ const asksFor = (kind: ServiceKind, destination: LaunchBrief["destination"]) => 
 
 /** A saved draft from the owner's words and the company's records. Free, and nothing leaves Selestial. */
 export async function startLaunch(ctx: Acting, input: { request: string; kind?: ServiceKind; origin: Launch["origin"] }): Promise<Id<"marketingLaunches">> {
-  requireWorkspace(ctx.company);
+  requireLaunches(ctx.company);
   const now = Date.now();
   const today = dayIn(now, ctx.company.timezone);
   const request = line(input.request, 1000);
@@ -315,7 +315,7 @@ export type LaunchEdit = Edit | { op: "target"; channel: Channel; target: AdTarg
  * wrote them. An approved plan that changes needs approving again; nothing already prepared is touched until then.
  */
 export async function editLaunch(ctx: Acting, launch: Launch, edits: LaunchEdit[], note?: string): Promise<{ changes: LaunchChange[]; version: number }> {
-  requireWorkspace(ctx.company);
+  requireLaunches(ctx.company);
   let channels = await channelsOf(ctx, launch);
   requireEditable(launch, channels);
   if (!edits.length) throw userError("Say what to change.");

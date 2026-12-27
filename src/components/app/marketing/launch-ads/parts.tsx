@@ -329,6 +329,7 @@ export function MetaAccount({ launch, channel, editing }: { launch: Launch; chan
   const start = useMutation(api.marketingMetaAds.startConnect);
   const test = useMutation(api.marketingMetaAds.testLeadPath);
   const { busy, error, run } = useRun();
+  const disconnect = useMutation(api.marketingMetaAds.disconnect);
   const [sent, setSent] = useState(false);
   if (!connection) return null;
   const connect = () =>
@@ -395,6 +396,11 @@ export function MetaAccount({ launch, channel, editing }: { launch: Launch; chan
             </p>
           </div>
         </>
+      ) : null}
+      {connection.canConnect ? (
+        <button type="button" disabled={busy} onClick={() => void run(() => disconnect({ companyId }))} className="min-h-9 justify-self-start text-sm font-medium text-muted-foreground underline-offset-2 hover:text-strong hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 max-sm:min-h-11 sm:col-span-2">
+          Disconnect Meta
+        </button>
       ) : null}
       <FormError message={error} />
     </div>

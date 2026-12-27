@@ -12,7 +12,6 @@ import path from "node:path";
 import type { Page } from "playwright";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fakeAds } from "../fakeAds";
 import { addMember } from "../harness";
 import { connectMeta, LAUNCH_ENV, maple, postLead, sweep, work, type Maple } from "../launchHarness";
 import { begin, shot, SHOTS, sound, type Journey } from "./journey";

@@ -25,7 +25,7 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { readStoredFile } from "./lib/files/read";
 import { appOrigin, returnOrigin } from "./lib/invitations";
-import { requireWorkspace, workspaceState } from "./lib/marketing/access";
+import { requireLaunches, workspaceState } from "./lib/marketing/access";
 import { afterCreated, paidMetaConnection } from "./lib/marketing/execution";
 import { maskedId, type Instructions, type MetaInstructions } from "./lib/marketing/instructions";
 import { addDays } from "./lib/marketing/launchPlan";
@@ -102,7 +102,7 @@ export const startConnect = ownerMutation({
   fullPlan: true,
   args: { returnTo: v.optional(v.string()), launchId: v.optional(v.id("marketingLaunches")) },
   handler: async (ctx, args) => {
-    requireWorkspace(ctx.company);
+    requireLaunches(ctx.company);
     if (ctx.support) throw userError("Only the Owner can connect an ad account.");
     const app = metaApp();
     const redirectUri = adsRedirectUri();
@@ -201,7 +201,7 @@ export const confirmConnect = ownerMutation({
   fullPlan: true,
   args: { token: v.string(), accountId: v.string(), pageId: v.string() },
   handler: async (ctx, args) => {
-    requireWorkspace(ctx.company);
+    requireLaunches(ctx.company);
     const row = await pendingFor(ctx, args.token);
     if (!row || row.companyId !== ctx.companyId || row.status !== "connecting") throw userError("That Meta sign-in isn't waiting any more, so nothing was connected. Please start again.");
     if (ctx.support || row.connectedBy !== ctx.member._id) throw userError("Only the Owner who started can finish connecting. Nothing was connected.");

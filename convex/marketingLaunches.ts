@@ -16,7 +16,7 @@ import { entitledBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { enqueue } from "./lib/google/jobs";
-import { workspaceState, requireWorkspace } from "./lib/marketing/access";
+import { launchesOpen, launchState, requireLaunches } from "./lib/marketing/access";
 import { approveVersion } from "./lib/marketing/approve";
 import { EDIT_EXAMPLES, readEdit } from "./lib/marketing/brief";
 import { freeCleanerHours, servicesThatFit } from "./lib/marketing/capacity";
@@ -109,7 +109,7 @@ export const restore = managerMutation({
   fullPlan: true,
   args: { launchId: v.id("marketingLaunches"), number: v.number() },
   handler: async (ctx, args) => {
-    requireWorkspace(ctx.company);
+    requireLaunches(ctx.company);
     await restoreLaunch(ctx, await ownedLaunch(ctx, args.launchId), args.number);
     return null;
   },
@@ -120,7 +120,7 @@ export const reuse = managerMutation({
   fullPlan: true,
   args: { launchId: v.id("marketingLaunches") },
   handler: async (ctx, args) => {
-    requireWorkspace(ctx.company);
+    requireLaunches(ctx.company);
     const old = await ownedLaunch(ctx, args.launchId);
     const id = await startLaunch(ctx, { request: old.request || workWords(old.brief.serviceKind), kind: old.brief.serviceKind, origin: "reuse" });
     const channels = await channelsOf(ctx, old);
@@ -222,7 +222,7 @@ export const approve = ownerMutation({
   fullPlan: true,
   args: { launchId: v.id("marketingLaunches"), key: v.string() },
   handler: async (ctx, args) => {
-    requireWorkspace(ctx.company);
+    requireLaunches(ctx.company);
     if (ctx.support) throw userError("Only the Owner approves ads.");
     const launch = await ownedLaunch(ctx, args.launchId);
     if (launch.state !== "open") throw userError("This launch has ended. Reuse it to plan it again.");
@@ -267,6 +267,7 @@ export const prepareAgain = ownerMutation({
   fullPlan: true,
   args: { launchId: v.id("marketingLaunches"), campaignId: v.id("marketingCampaigns") },
   handler: async (ctx, args) => {
+    requireLaunches(ctx.company);
     const launch = await ownedLaunch(ctx, args.launchId);
     await requireApproved(ctx, launch);
     if (!launch.channels.some((c) => c.campaignId === args.campaignId)) throw userError("Not found.", "not_found");
@@ -333,7 +334,7 @@ export const authorize = ownerMutation({
   fullPlan: true,
   args: { launchId: v.id("marketingLaunches"), key: v.string(), summary: v.string() },
   handler: async (ctx, args) => {
-    requireWorkspace(ctx.company);
+    requireLaunches(ctx.company);
     if (ctx.support) throw userError("Only the Owner authorizes ad spending.");
     const launch = await ownedLaunch(ctx, args.launchId);
     if (launch.state !== "open") throw userError("This launch has ended.");
@@ -431,7 +432,7 @@ export const stepSettled = internalMutation({
       return null;
     }
     const others = launch.channels.filter((c) => c.campaignId !== campaign._id).map((c) => channelName(c.channel)).join(" and ");
-    await ctx.db.patch(launch._id, { attention: { kind: "partial", words: `${channelName(campaign.channel!)} couldn't start, so ${others} won't run alone until you decide. ${step.result ?? ""} If ${others} was on for a few minutes, it may have spent a little.`.slice(0, 600), at: Date.now() } });
+    await ctx.db.patch(launch._id, { attention: { kind: "partial", words: `${channelName(campaign.channel!)} couldn't start, so ${others} won't run alone until you decide. ${step.result ? `${step.result.replace(/[.\s]+$/, "")}. ` : ""}If ${others} was on for a few minutes, it may have spent a little.`.slice(0, 600), at: Date.now() } });
     await stopLaunch(ctx, launch, { kind: "system" }, `${channelName(campaign.channel!)} couldn't start.`, "protective");
     await noticeInApp(ctx, { companyId: launch.companyId, kind: "needs_information", agent: "marketing", headline: `${launch.name}: only one place could start`, summary: `${channelName(campaign.channel!)} couldn't start. ${others} is paused until you decide.`, target: { table: "marketingLaunches", id: launch._id, label: "Decide", href: `${PATH}/${launch._id}` }, key: `launch-partial:${step._id}` });
     return null;
@@ -456,6 +457,7 @@ export const continueWith = ownerMutation({
   fullPlan: true,
   args: { launchId: v.id("marketingLaunches"), campaignId: v.id("marketingCampaigns") },
   handler: async (ctx, args) => {
+    requireLaunches(ctx.company);
     const launch = await ownedLaunch(ctx, args.launchId);
     const channels = await channelsOf(ctx, launch);
     const kept = channels.find((c) => c.campaign._id === args.campaignId);
@@ -479,6 +481,7 @@ export const changeBudget = ownerMutation({
   fullPlan: true,
   args: { launchId: v.id("marketingLaunches"), rows: v.array(v.object({ campaignId: v.id("marketingCampaigns"), fromCents: v.number(), toCents: v.number() })) },
   handler: async (ctx, args) => {
+    requireLaunches(ctx.company);
     if (ctx.support) throw userError("Only the Owner authorizes ad spending.");
     const launch = await ownedLaunch(ctx, args.launchId);
     if (launch.brief.hardLimit) throw userError("These ads run on a total each platform enforces, so there is no daily amount to change. Reuse the launch with a new total.");
@@ -734,8 +737,8 @@ export const get = companyQuery({
       leadsGo: launch.brief.destination.kind === "instant_form" || views.some((x) => x.channel === "meta_lead_form") ? "Sales as new inquiries" : launch.brief.destination.kind === "website" ? `whoever answers at ${launch.brief.destination.label}` : "Sales",
       history: versions.map((x) => ({ number: x.number, note: x.note, changes: x.changes, by: names.get(x.by) ?? "Someone", at: x.createdAt })),
       steps: steps.sort((a, b) => b.at - a.at).slice(0, 12),
-      can: { edit: isManager(ctx.role) && workspaceState(ctx.company).ok, decide: isOwner(ctx.role) && !ctx.support && workspaceState(ctx.company).ok },
-      reason: ((s) => (s.ok ? null : s.reason))(workspaceState(ctx.company)),
+      can: { edit: isManager(ctx.role) && launchState(ctx.company).ok, decide: isOwner(ctx.role) && !ctx.support && launchState(ctx.company).ok },
+      reason: ((s) => (s.ok ? null : s.reason))(launchState(ctx.company)),
     };
   },
 });
@@ -754,7 +757,7 @@ export const home = companyQuery({
     }
     const pages: Record<string, boolean> = {};
     for (const kind of SERVICE_KINDS) pages[kind] = (await pageFor(ctx, ctx.companyId, kind)) !== null;
-    return { launches: out, pages, meta: metaPaidRelease(), can: { edit: isManager(ctx.role) && workspaceState(ctx.company).ok, decide: isOwner(ctx.role) && !ctx.support }, reason: ((s) => (s.ok ? null : s.reason))(workspaceState(ctx.company)) };
+    return { launches: out, pages, meta: metaPaidRelease(), can: { edit: isManager(ctx.role) && launchState(ctx.company).ok, decide: isOwner(ctx.role) && !ctx.support }, open: launchesOpen(), reason: ((s) => (s.ok ? null : s.reason))(launchState(ctx.company)) };
   },
 });
 

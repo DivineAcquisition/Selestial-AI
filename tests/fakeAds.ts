@@ -51,6 +51,8 @@ export function fakeAds() {
     feedback: null as string | null,
     daily: [] as { campaign: string; day: string; spend: string; impressions: number; clicks: number; leads: number }[],
     revoked: false,
+    /** Permissions the person left off on Meta's own page. */
+    withheld: [] as string[],
   };
   const madeOf = (kind: "campaigns" | "adsets" | "adcreatives" | "ads") => [...meta.objects.values()].filter((o) => o.kind === kind);
   const effective = (ad: Json) => {
@@ -125,7 +127,7 @@ export function fakeAds() {
     if (path === "/search") return { data: meta.places.filter((x) => x.name.toLowerCase().startsWith(get("q").toLowerCase()) && JSON.parse(get("location_types")).includes(x.type)) };
     if (path === "/oauth/access_token") return { access_token: "user-token", expires_in: 5_000_000 };
     if (path === "/me") return { id: "1", name: "Dana Meta" };
-    if (path === "/me/permissions") return { data: ["ads_management", "pages_show_list", "pages_read_engagement", "pages_manage_ads", "pages_manage_metadata", "leads_retrieval"].map((permission) => ({ permission, status: "granted" })) };
+    if (path === "/me/permissions") return { data: ["ads_management", "pages_show_list", "pages_read_engagement", "pages_manage_ads", "pages_manage_metadata", "leads_retrieval"].map((permission) => ({ permission, status: meta.withheld.includes(permission) ? "declined" : "granted" })) };
     if (path === "/me/adaccounts") return { data: [{ account_id: "700800900", name: meta.account.name }] };
     if (path === "/me/accounts") return { data: [{ id: meta.page, name: "Maple Cleaning", instagram_business_account: { id: "777", username: "maple" } }] };
     if (path === `/${meta.page}` && method === "GET") return { access_token: "page-token" };

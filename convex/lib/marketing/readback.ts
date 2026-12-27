@@ -4,7 +4,7 @@
  * `applied` lists what was seen in the account, so a screen says "excluded" or "tracked" only when it is.
  */
 import type { LiveCampaign } from "../google/ads";
-import { usd } from "./launchPlan";
+import { dayWords, usd } from "./launchPlan";
 import type { GoogleInstructions, MetaInstructions } from "./instructions";
 import type { MetaLive } from "./metaAds";
 import type { Delivery } from "./schema";
@@ -28,7 +28,7 @@ export function compareGoogle(plan: GooglePlan, live: LiveCampaign, today: strin
   else ok.push(`Budget ${usd(amount)} ${per}`);
   if (live.shared) out.push("Budget: it is shared with other campaigns in the account.");
   if (plan.endOn && live.endOn !== plan.endOn) out.push(`Last day: you approved ${plan.endOn}, Google Ads has ${live.endOn ?? "none"}.`);
-  else if (plan.endOn) ok.push(`Ends ${plan.endOn}`);
+  else if (plan.endOn) ok.push(`Ends ${dayWords(plan.endOn)}`);
   // A first day that has come no longer changes when it can run.
   if (plan.startOn && plan.startOn > today && live.startOn !== plan.startOn) out.push(`First day: you approved ${plan.startOn}, Google Ads has ${live.startOn ?? "none"}.`);
   if (!same(plan.geoTargets, live.geoTargets)) out.push("Places: the areas in Google Ads aren't the ones you approved.");
@@ -82,7 +82,7 @@ export function compareMeta(plan: MetaInstructions, live: MetaLive, expect: { st
   if (live.campaign.objective !== (plan.destination.kind === "instant_form" ? "OUTCOME_LEADS" : "OUTCOME_TRAFFIC")) out.push("Goal: Meta has a different objective.");
   if (live.adSet.campaignId !== live.campaign.id || live.ad.adSetId !== live.adSet.id) out.push("The ad isn't inside the campaign you approved.");
   if (expect.endAt !== null && live.adSet.endAt !== expect.endAt) out.push(`Last day: Meta has ${live.adSet.endAt === null ? "none" : "a different one"}.`);
-  else if (plan.endOn) ok.push(`Ends ${plan.endOn}`);
+  else if (plan.endOn) ok.push(`Ends ${dayWords(plan.endOn)}`);
   if (expect.startAt !== null && expect.startAt > expect.now && live.adSet.startAt !== expect.startAt) out.push("First day: Meta has a different one.");
   if (!same(expect.places.zips, live.adSet.zips) || !same(expect.places.cities.map((c) => c.key), live.adSet.cities) || live.adSet.otherPlaces) out.push("Places: the areas in Meta aren't the ones you approved.");
   else ok.push(`${live.adSet.zips.length + live.adSet.cities.length} place${live.adSet.zips.length + live.adSet.cities.length === 1 ? "" : "s"}`);

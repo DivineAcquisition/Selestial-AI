@@ -567,7 +567,7 @@ export const observed = internalMutation({
     const seen = args.delivery === "eligible" && (await campaignFacts(ctx, campaign, (await ctx.db.get(campaign.companyId))!, now)).impressions > 0;
     const delivery = seen ? "delivering" : args.delivery;
     const busy = (await ctx.db.query("marketingActions").withIndex("by_campaign", (q) => q.eq("companyId", campaign.companyId).eq("campaignId", campaign._id)).order("desc").take(20)).some((step) => step.state === "running" || step.state === "queued");
-    const next = { ...ex, observed: { delivery, words: seen ? "Showing, as reported." : args.words, at: now }, ...(args.resultsRead ? { resultsReadAt: now } : {}), updatedAt: now };
+    const next = { ...ex, observed: { delivery, words: seen ? `${PLATFORM_NAME[ex.platform]} reported that people saw it.` : args.words, at: now }, ...(args.resultsRead ? { resultsReadAt: now } : {}), updatedAt: now };
     if (!busy && ex.state === "active" && !args.running) Object.assign(next, { state: "paused", pausedBy: ex.pauseCause ?? "person", pauseWantedAt: undefined, pauseCause: undefined, pauseWhy: undefined, pauseToldAt: undefined });
     if (!busy && ex.state === "paused" && args.running) Object.assign(next, { state: "active", everRan: true, pausedBy: undefined });
     await ctx.db.patch(campaign._id, { execution: next });

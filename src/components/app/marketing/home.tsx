@@ -69,7 +69,7 @@ function Week({ days, timezone }: { days: Day[]; timezone: string }) {
 }
 
 /** The one thing worth doing, from the records: the schedule first, then what sells, then building the first ad. */
-function Lead({ overview, canWork, busy, start, onWhy }: { overview: MarketingOverview; canWork: boolean; busy: boolean; start: Start; onWhy: () => void }) {
+function Lead({ overview, canWork, launching, busy, start, onWhy }: { overview: MarketingOverview; canWork: boolean; launching: boolean; busy: boolean; start: Start; onWhy: () => void }) {
   const { timezone } = useCompany();
   const week = overview.ahead?.slice(0, 7) ?? [];
   const card = overview.opportunities.find((row) => row.id === "open_capacity") ?? overview.opportunities.find((row) => row.start) ?? null;
@@ -86,13 +86,13 @@ function Lead({ overview, canWork, busy, start, onWhy }: { overview: MarketingOv
         <h2 className={cn("font-heading text-[1.7rem] leading-[1.08] font-semibold tracking-[-0.04em] text-balance @2xl/main:text-[2.3rem]", week.length && "mt-7")}>{ask}</h2>
         <p className="mt-2.5 max-w-xl text-base leading-relaxed text-white/88">{why}</p>
         <div className="mt-5 flex flex-wrap gap-2">
-          {canWork && !(caution && room === 0) ? (
+          {canWork && launching && !(caution && room === 0) ? (
             <Link href={`${MARKETING_PATH}/launch`} className={onViolet}>
               Launch ads
             </Link>
           ) : null}
           {canWork && !(caution && room === 0) ? (
-            <button type="button" disabled={busy} onClick={() => void start(card?.start ?? {})} className={onVioletQuiet}>
+            <button type="button" disabled={busy} onClick={() => void start(card?.start ?? {})} className={launching ? onVioletQuiet : onViolet}>
               Make the ad
             </button>
           ) : null}
@@ -302,7 +302,7 @@ export function MarketingHome({ overview, canWork, actions, heading, children }:
       <div className="min-w-0">
         <Headline heading={heading} className="mb-5" over={`Marketing, the next 7 days${isPaused(overview.access.agent) ? ". Paused" : ""}`} title={title} actions={actions} />
         <FormError message={error} />
-        <Lead overview={overview} canWork={canWork} busy={busy} start={start} onWhy={why} />
+        <Lead launching={launches?.open ?? false} overview={overview} canWork={canWork} busy={busy} start={start} onWhy={why} />
       </div>
 
       <StopAdvertising />
@@ -326,7 +326,7 @@ export function MarketingHome({ overview, canWork, actions, heading, children }:
       {children}
 
       <Doors label="More from Marketing" className="@2xl/main:grid-cols-2 @5xl/main:grid-cols-3">
-        <Door icon={Rocket} title="Launch ads" href={`${MARKETING_PATH}/launch`} detail={launches?.launches.some((l) => l.state === "on") ? `${launches.launches.filter((l) => l.state === "on").length} on now` : launches?.launches.length ? "Carry on, or plan new ones" : "Say what you want more of"} flag={launches?.launches.some((l) => l.state === "attention") ? "Needs you" : null} />
+        {launches?.open || launches?.launches.length ? <Door icon={Rocket} title="Launch ads" href={`${MARKETING_PATH}/launch`} detail={launches?.launches.some((l) => l.state === "on") ? `${launches.launches.filter((l) => l.state === "on").length} on now` : launches?.launches.length ? "Carry on, or plan new ones" : "Say what you want more of"} flag={launches?.launches.some((l) => l.state === "attention") ? "Needs you" : null} /> : null}
         <Door icon={Megaphone} title="Campaigns" href={`${MARKETING_PATH}/campaigns`} detail={all ? [c.launched ? `${c.launched} launched` : null, c.approved ? `${c.approved} ready` : null, c.draft ? plural(c.draft, "draft") : null, c.in_review ? `${c.in_review} waiting` : null].filter(Boolean).join(", ") || "None on the go" : "Nothing yet"} />
         <Door icon={CalendarIcon} title="Posts this month" href={`${MARKETING_PATH}/content-creative?view=plan&month=${overview.content.month}`} detail={planned + approved + posted ? `${planned} planned, ${approved} approved, ${posted} posted` : "None planned"} flag={canPublish === false && planned + approved > 0 ? "Not connected" : null} />
         <Door icon={Palette} title="Creative Studio" href={`${MARKETING_PATH}/content-creative`} detail="Your photos, and what ads may use" />

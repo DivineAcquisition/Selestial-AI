@@ -17,7 +17,7 @@ Eight distinctions hold everywhere, in the data and on the screens:
 
 | Not the same | How it is kept apart |
 |---|---|
-| A plan and a launch | A campaign is `approved` in Selestial. It becomes `launched` only when a person says they launched it in Meta or Google and gives the ids. Selestial never launches anything. An ad platform campaign id belongs to one campaign of a company: recording one another campaign already has is refused. |
+| A plan and a launch | A campaign is `approved` in Selestial. It becomes `launched` only when a person says they launched it in Meta or Google and gives the ids. Selestial launches only through the approved and authorized path in `02-execution.md` and `04-launch.md`. An ad platform campaign id belongs to one campaign of a company: recording one another campaign already has is refused. |
 | Selestial's status and the platform's | `state` (draft, in review, approved, launched, ended, archived) is Selestial's. `platform` (not connected, not found, active, paused, ended, with when and from where) is only what Meta or Google last reported. Neither is inferred from the other. |
 | What a platform reports and what Selestial matched | Spend, impressions, clicks and platform conversions are "reported by Meta/Google". Inquiries, bookings, completed jobs and revenue are "matched in Selestial" from the company's own records. The two columns are never added together. |
 | A record and a guess | A booking is credited to a campaign only when the booking's own attribution names the campaign's tracking code. There is no fuzzy matching, and nothing is credited twice. |
@@ -213,7 +213,7 @@ company can make.
 - 20 research actions per company per day.
 
 **Meta lead files for Sales.** Meta instant-form leads are imported from the CSV a person downloads from Meta. Selestial
-does not read leads from Meta: that needs `leads_retrieval`, which Marketing doesn't request. Each lead becomes one
+reads leads from Meta only for instant-form ads it made itself (`04-launch.md`); this file is for every other ad. Each lead becomes one
 inquiry through `fileInquiry` (dedupe key `meta-lead:<id>`), with the form's answers in the inquiry text. It is
 matched to a campaign by its own Meta campaign id, as recorded at launch, and counted for that campaign by its
 tracking code. That holds when the file is imported from a campaign's page too: the campaign it was imported from

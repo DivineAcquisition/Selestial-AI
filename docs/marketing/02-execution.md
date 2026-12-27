@@ -4,7 +4,7 @@
 launches or spends, but only for what the company authorizes. Marketing may:
 
 - publish approved posts to accounts the company connected
-- create approved Google Search campaigns paused
+- create approved Google Search campaigns paused, and, since December 27, 2026, Meta campaigns too ([`04-launch.md`](./04-launch.md))
 - turn those campaigns on, pause them and change their budgets
 
 Each of these is its own permission in Agent Controls, and spending also needs the Owner's ad-spend authorization.
@@ -22,7 +22,8 @@ The Marketing agent never reads or writes it.
 | Publish to Google Business Profile | `googleExecutors.marketingPost` (`createLocalPost`) | Implemented and tested with the job claim. **Awaiting live verification** with a real location: the v4 localPosts call has not been made against Google. |
 | Create an approved Google Search campaign, paused | `marketingExecution.dispatch` → `googleAds.createDraft` → the existing `ads_campaign` job | Reuses the existing tested path. **Awaiting live verification**, which needs the Google Ads developer token at Basic access. |
 | Turn on, pause, resume, change the daily budget (Google) | `googleExecutors.marketingAds` | Implemented and tested with the claim and Google's confirmation played. **Awaiting live verification.** |
-| Meta ad campaigns (create, run, budget) | none | **Not built.** Marketing never asks Meta for `ads_management`. Meta launches stay manual, from the package. |
+| Meta ad campaigns (create, run, budget) | `marketingMetaAds.ts`, `lib/marketing/metaAds.ts` | Implemented and tested against a stand-in. **Off** until `META_PAID_ADS` is set, and **awaiting Meta app review**. See [`04-launch.md`](./04-launch.md). |
+| One launch across Google and Meta | `marketingLaunches.ts` | Implemented and tested against stand-ins. See [`04-launch.md`](./04-launch.md). |
 | Ad-spend authorization, Stop Advertising, emergency pauses | `marketingSpend.ts`, `lib/marketing/spend.ts`, `marketingExecution.sweep` | Implemented and tested. |
 | Capacity in cleaner-hours, numbers, diagnostics | `lib/marketing/capacity.ts`, `lib/marketing/metrics.ts` | Implemented and tested. |
 | Chat | `lib/chat/marketingTools.ts`: `publish_marketing_post`, `marketing_campaign_step`, `marketing_spend_status`, `marketing_capacity` | Implemented and tested. |
@@ -201,10 +202,10 @@ usual crew size × hours per service, taken from completed jobs. For example, 40
   - authorization terms and verdicts
   - the emergency stop
 - `convex/marketingBoundaries.test.ts` replaces `marketingReadOnly.test.ts`. It checks:
-  - only `marketingExecution.ts` reaches a write path
+  - each write path is reached from the one module it belongs to
   - every worker claims first
   - the read paths stay reads
-  - no Meta campaign or budget code exists
+  - Meta campaign and budget code exists in one adapter, used by one worker
   - the permission rows and their starting levels
   - Chat goes through `prepareStep`
   - Selestial's own acquisition stays apart

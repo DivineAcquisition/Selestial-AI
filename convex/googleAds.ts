@@ -377,7 +377,6 @@ export const campaignCreated = internalMutation({
     const draft = await ctx.db.get(args.draftId);
     if (draft) {
       await ctx.db.patch(draft._id, { state: "created_paused", googleCampaign: args.resourceName, problem: args.note?.slice(0, 500), ...(args.geoTargets ? { geoTargets: args.geoTargets } : {}), ...(args.readback ? { readback: { at: Date.now(), ...args.readback } } : {}), updatedAt: Date.now() });
-      // The paused campaign this one took the place of is gone from the account: its record says so.
       await afterMarketingDraft(ctx, draft, { created: true, resourceName: args.resourceName });
     }
     return null;
