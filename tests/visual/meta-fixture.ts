@@ -16,6 +16,21 @@ type Detail = FunctionReturnType<typeof api.marketingAdCampaigns.detail>;
 type Feedback = FunctionReturnType<typeof api.marketingConversions.status>;
 type Connections = FunctionReturnType<typeof api.marketingResults.connections>;
 
+type Preview = FunctionReturnType<typeof api.marketingMetaAds.preview>;
+
+/** What the Owner reads before Selestial makes a campaign, on a deployment that offers it. */
+export function metaPreview(): Preview {
+  return {
+    offered: true,
+    simulated: false,
+    isOwner: true,
+    forms: [],
+    problem: null,
+    key: "preview-key",
+    view: { account: "Harborview Ads", accountId: "900000000004821", currency: "USD", page: "Harborview Cleaning", campaign: "Free up Saturday · sel-homes7", objective: "Visits to your page", audience: "3 ZIP codes: 21224, 21230, 21231. Adults living or recently there. No other targeting.", dailyCents: 2000, startsOn: "2026-12-20", endsOn: "2027-01-20", message: "Free up your Saturday. We clean; you rest.", headline: "$25 off your first clean", description: "", button: "BOOK_NOW", destination: "https://app.selestial.io/b/harborview/home?utm_campaign=sel-homes7", pictureUrl: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' fill='%23c9b8ff'/%3E%3C/svg%3E", limits: ["Made paused. Nothing runs or spends until you turn it on, which is a separate step.", "Turning it on needs your ad-spend authorization: a daily limit, a monthly limit, a total and an end date."] },
+  };
+}
+
 /** new: nothing connected. forms: the Page is connected and its form isn't mapped. working: all of it. lost: Meta ended the access. off: the deployment offers none of it. */
 export type MetaScene = "new" | "forms" | "working" | "lost" | "off";
 
@@ -161,5 +176,8 @@ export function metaAnswers(now: number, scene: MetaScene): Record<string, unkno
     "marketingMetaAccess:pending": { capability: "leads", asset: "page", person: "Avery Stone", assets: [{ id: "900000000007730", name: "Harborview Cleaning", detail: "Instagram @harborviewcleans", usable: true }, { id: "900000000007731", name: "Avery's bakery", usable: false, why: "You need the Ads task on this Page. A Page admin can give it to you." }] },
     "marketingMeta:pending": { person: "Avery Stone", accounts: [{ id: "900000000004821", name: "Harborview Ads" }, { id: "900000000004822", name: "Old account" }] },
     "sandboxMeta:state": null,
+    "marketingMetaAds:preview": metaPreview(),
+    "marketingMetaAds:operations": null,
+    "marketingExecution:campaign": { execution: null, authorization: null, history: [], steps: [], numbers: {}, findings: [], capacity: null },
   };
 }

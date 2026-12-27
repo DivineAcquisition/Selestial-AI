@@ -139,6 +139,16 @@ const list = [
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "More for Ad results");
   }],
+  ["paid: the Owner reads exactly what will be made, and only that is made, paused", { scene: "paid", query: "" }, async (page) => {
+    await heading(page, "Let Selestial set it up.");
+    await page.getByText("Made paused. Nothing runs or spends until you turn it on").waitFor();
+    assert.equal(await page.getByRole("button", { name: "Turn it on" }).count(), 0, "could be turned on before it was made");
+    const make = page.getByRole("button", { name: "Make it in Meta, paused" });
+    assert.equal(await make.isDisabled(), true, "could be made without saying what the ad is about");
+    await page.getByRole("checkbox", { name: /This ad sells cleaning/ }).click();
+    await make.click();
+    assert.equal((await calls(page, "marketingMetaAds:createPaused"))[0].key, "preview-key");
+  }],
   ["phone: setup fits", { scene: "working", query: CONNECT, phone: true }, async (page) => {
     await heading(page, "Some leads need you.");
   }],

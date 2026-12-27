@@ -743,12 +743,33 @@ export const sweep = internalMutation({
   },
 });
 
+/**
+ * Leads that were held (the Page was disconnected, the plan had lapsed, delivery was switched off) go on by themselves once nothing
+ * holds them. They waited, so a person answers them: nobody is written to on their own days late.
+ */
+async function releaseHeld(ctx: MutationCtx, now: number): Promise<number> {
+  const rows = await ctx.db.query("marketingLeadDeliveries").withIndex("by_state_next", (q) => q.eq("state", "held")).take(500);
+  let released = 0;
+  for (const row of rows) {
+    if (released >= 100) break;
+    const company = await ctx.db.get(row.companyId);
+    if (!company || company.deletedAt || company.closingAt || company.suspendedAt || !workspaceState(company).ok) continue;
+    const grant = (await grantsOnPage(ctx, row.pageId)).find((g) => g.companyId === row.companyId);
+    if (grant?.status !== "connected" || !grant.sealedPageToken || !inUse(await formOf(ctx, row.companyId, row.pageId, row.formId))) continue;
+    await ctx.db.patch(row._id, { state: "queued", how: row.how === "webhook" ? "reconcile" : row.how, attempts: 0, nextAt: undefined, problem: undefined, updatedAt: now });
+    await ctx.scheduler.runAfter(released * 250, internal.marketingLeadDelivery.retrieve, { deliveryId: row._id });
+    released += 1;
+  }
+  return released;
+}
+
 /** Once a day per form in use: Meta's list for the last three days against what arrived, so a missed notice isn't a lost lead. */
 export const reconcileSweep = internalMutation({
   args: {},
   handler: async (ctx) => {
-    if (!switchedOnHere("leads")) return { queued: 0 };
+    if (!switchedOnHere("leads")) return { queued: 0, released: 0 };
     const now = Date.now();
+    const released = await releaseHeld(ctx, now);
     let queued = 0;
     for (const state of ["active", "needs_review"] as const) {
       const due = await ctx.db.query("marketingLeadForms").withIndex("by_state", (q) => q.eq("state", state).lt("reconciledAt", now - 20 * HOUR)).take(50);
@@ -760,7 +781,7 @@ export const reconcileSweep = internalMutation({
         queued += 1;
       }
     }
-    return { queued };
+    return { queued, released };
   },
 });
 

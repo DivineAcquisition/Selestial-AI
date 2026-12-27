@@ -402,6 +402,22 @@ describe("when something goes wrong", () => {
     void formId;
   });
 
+  it("lets held leads go on by themselves once nothing holds them, for a person to answer", async () => {
+    const s = await metaCompany(t);
+    await withForm(s, meta);
+    vi.stubEnv("META_LEAD_CAPTURE", "off");
+    await arrive("444444444444084");
+    await t.mutation(internal.marketingLeadDelivery.reconcileSweep, {});
+    expect(await deliveries(s)).toMatchObject([{ state: "held" }]);
+    vi.stubEnv("META_LEAD_CAPTURE", "on");
+    expect(await t.mutation(internal.marketingLeadDelivery.reconcileSweep, {})).toMatchObject({ released: 1 });
+    await settle(t);
+    expect(await deliveries(s)).toMatchObject([{ state: "done", how: "reconcile" }]);
+    expect(await inquiries(s)).toHaveLength(1);
+    expect(await t.run((ctx) => ctx.db.query("salesRuns").collect())).toEqual([]);
+    expect(await t.mutation(internal.marketingLeadDelivery.reconcileSweep, {})).toMatchObject({ released: 0 });
+  });
+
   it("stops at once when the Owner disconnects, with history kept and no lead read afterwards", async () => {
     const s = await metaCompany(t);
     await withForm(s, meta);

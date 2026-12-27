@@ -403,7 +403,7 @@ function LinkAndSettings({ d, campaignId }: { d: Detail; campaignId: Id<"marketi
           {[
             { label: "Website URL, for a new ad", value: d.link.url },
             { label: "URL parameters, for an ad that already goes to your page", value: d.link.parameters },
-          ].map((row) => (
+          ].flatMap((row) => (row.value ? [{ ...row, value: row.value }] : [])).map((row) => (
             <div key={row.label} className="grid min-w-0 gap-1">
               <dt className="text-sm font-medium text-strong">{row.label}</dt>
               <dd className="flex min-w-0 items-start justify-between gap-3 rounded-xl bg-muted/60 px-3.5 py-2.5">

@@ -12,6 +12,10 @@ ad a customer will see (`src/components/app/marketing/look.tsx`).
 | Creative Studio | `/content-creative` | Which pictures an ad may use | Each picture's permission and controls, every size at once, AI, posts |
 | Posts | `/content-creative?view=plan` | What goes out in the next 7 days | The month, every post, where they go |
 | Results | `/results` | Which ad brings the most jobs | Each ad's two columns, sources, ad accounts |
+| Ad accounts | `/results?view=connections` | The one thing to do next to set Meta up | Six capabilities, each on its own; Google; files |
+| Lead forms | `/results?view=forms` | What each form is for | A test, what arrived, what is stuck, earlier leads |
+| Meta campaigns | `/results?view=campaigns-meta` | Which campaigns are followed | One campaign from cost to collected money, and its people |
+| Tell Meta what worked | `/results?view=feedback` | Whether anything is sent | What, the exact agreement, each event |
 
 ## One campaign
 
@@ -49,5 +53,6 @@ the emergency stop the server already had (`stopAtCostPerLeadCents`, `stopAfterS
 ## Checks
 
 - `node tests/visual/marketing-agent.mjs [dir]`: presses through these pages in a real browser.
+- `node tests/visual/meta-ads.mjs [dir]`: the same for setting up Meta (`04-meta-ads.md`).
 - `node tests/visual/app.mjs <dir> marketing-`: draws each page in both themes, at phone and desktop sizes.
 - `src/components/app/marketing/marketing.test.tsx`, `convex/marketing*.test.ts`.

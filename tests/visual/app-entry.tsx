@@ -91,6 +91,7 @@ import { InternalBookingScreen } from "@/components/app/sales/internal-booking-s
 import { BookingFormsHome } from "@/components/app/booking/home";
 import { bookingDrafts, salesAnswers } from "./sales-fixture";
 import { marketingAnswers } from "./marketing-fixture";
+import { RunInMeta } from "@/components/app/marketing/meta-launch";
 import { metaAnswers, type MetaScene } from "./meta-fixture";
 import { MarketingHome } from "@/components/app/marketing/home";
 import { MarketingOverviewScreen } from "@/components/app/marketing/overview";
@@ -662,6 +663,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "marketing-meta-working": () => <ResultsScreen />,
   "marketing-meta-lost": () => <ResultsScreen />,
   "marketing-meta-off": () => <ResultsScreen />,
+  "marketing-meta-paid": () => <RunInMeta campaignId={"camp00home" as never} approved lead={false} onLimit={() => undefined} />,
   "marketing-studio": () => <CreativeStudio />,
 };
 

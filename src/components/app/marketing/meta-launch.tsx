@@ -121,7 +121,7 @@ export function RunInMeta({ campaignId, approved, lead, onLimit }: { campaignId:
       ) : null}
       <div className="flex flex-wrap gap-2.5">
         {canMake ? (
-          <Button size="lg" variant="primary" className="max-sm:flex-1" disabled={!approved || !preview.key} loading={busy} onClick={() => void run(() => create({ companyId, campaignId, notSpecial, key: preview.key!, ...(formId ? { formId: formId as Id<"marketingLeadForms"> } : {}) }))}>
+          <Button size="lg" variant="primary" className="max-sm:flex-1" disabled={!approved || !notSpecial || !preview.key} loading={busy} onClick={() => void run(() => create({ companyId, campaignId, notSpecial, key: preview.key!, ...(formId ? { formId: formId as Id<"marketingLeadForms"> } : {}) }))}>
             Make it in Meta, paused
           </Button>
         ) : null}
