@@ -358,3 +358,65 @@ export const PRIVACY_2026_12_25: DocumentText = {
 
 /** Live chat with Crisp was removed on December 26, 2026: the 2026-12-24 words again, exactly. */
 export const PRIVACY_2026_12_26: DocumentText = { ...PRIVACY_2026_12_24, versionId: "privacy-2026-12-26" };
+
+/**
+ * Version of December 27, 2026: leads and ad results from Facebook and Instagram, which a cleaning company can connect
+ * (docs/marketing/04-meta-ads.md): what arrives, what it is used for, what a company can choose to send back, how long it is kept and how to have it
+ * deleted. Every other word is the 2026-12-26 text, which stays published as it was.
+ */
+export const PRIVACY_2026_12_27: DocumentText = {
+  ...PRIVACY_2026_12_26,
+  versionId: "privacy-2026-12-27",
+  sections: PRIVACY_2026_12_26.sections.flatMap((section) => {
+    if (section.id === "what-we-collect")
+      return [
+        section,
+        {
+          id: "facebook-and-instagram",
+          heading: "Leads and ad results from Facebook and Instagram",
+          blocks: [
+            {
+              p: `A cleaning company can connect its own Facebook Page and its own Meta ad account to ${FACTS.product}. Meta runs Facebook and Instagram. What we receive this way we handle on that company's behalf, as its service provider:`,
+            },
+            {
+              list: [
+                "When you send that company's lead form on Facebook or Instagram: your answers (such as your name, phone number, email address, ZIP code and the cleaning you want), any box you ticked to give permission and the words beside it, when you sent the form, and the form, ad and campaign it came from.",
+                "From the company's ad account: its campaigns and their totals, such as what was spent and how many times an ad was seen or clicked. These totals do not say who you are.",
+                "From the person at the company who connects it: their name and Meta user number, which Pages, ad accounts and datasets they can use, and an access key from Meta. We store the key encrypted, and delete it when the connection ends.",
+              ],
+            },
+            {
+              p: "We use a lead to bring your request to that company so it can answer you, quote and book the work, to show the company which of its ads led to it, and to avoid recording it twice. Sending a form is not treated as agreement to texts or marketing: we record that permission only if you ticked a box on the form that asks for it.",
+            },
+            {
+              p: "We do not sell these leads, give one company's leads to another, or use them for our own advertising.",
+            },
+            {
+              p: "A company's Owner can choose to tell Meta what became of a lead that came from its form, so its ads can improve. We then send the company's own Meta account the number Meta gave the lead, whether it was qualified, scheduled or paid, when, and the amount paid. We do not send your name, contact details, address or answers. This is off until the Owner turns it on, and we do not do it for someone who is recorded as asking the company not to contact them.",
+            },
+            {
+              p: "Your request is kept with the company's other records, as How long we keep it says. Our separate record that a lead arrived is deleted about 90 days after we finish handling it. Meta keeps its own copy under its own privacy policy.",
+            },
+            {
+              p: `To see, correct or delete a lead you sent, ask the company or use the [Data requests](/privacy/requests) form. If you connected Meta to ${FACTS.product}, you can remove ${FACTS.product} in your Facebook settings: the connections you made then end. If you also ask there for your data to be deleted, we erase your name and Meta user number.`,
+            },
+            {
+              p: "When this version was published, receiving leads from these forms and telling Meta what became of them were built but not switched on for any company.",
+            },
+          ],
+        },
+      ];
+    if (section.id === "sharing")
+      return [
+        {
+          ...section,
+          blocks: section.blocks.map((block) =>
+            "list" in block && block.list
+              ? { ...block, list: block.list.flatMap((item, index) => (index === 1 ? [item, "Meta, only for a cleaning company whose Owner turns it on: what became of a lead that came from that company's own Facebook or Instagram form, as Leads and ad results from Facebook and Instagram explains."] : [item])) }
+              : block,
+          ),
+        },
+      ];
+    return [section];
+  }),
+};
