@@ -89,6 +89,8 @@ export const setupStatus = companyQuery({
     const texting = await ctx.db.query("textingRequests").withIndex("by_company_requested", (q) => q.eq("companyId", ctx.companyId)).order("desc").first();
     const quo = await ctx.db.query("quoConnections").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).first();
     const activation = await ctx.db.query("activations").withIndex("by_company_started", (q) => q.eq("companyId", ctx.companyId)).first();
+    const form = await ctx.db.query("bookingExperiences").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "published")).first();
+    const booking = await ctx.db.query("bookings").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "confirmed")).first();
     const done: Record<string, boolean> = {
       "setup-company": business.serviceAreas.length > 0 || business.hours.length > 0,
       "setup-services": Boolean(liveService),
@@ -96,6 +98,8 @@ export const setupStatus = companyQuery({
       "setup-cleaners": Boolean(cleaner),
       "setup-communication": inboxes.some((row) => row.status === "connected" && row.provider !== "mock") || texting?.status === "active" || quo?.status === "ready",
       "setup-agents": Boolean(activation),
+      "setup-booking-form": Boolean(form),
+      "setup-first-booking": Boolean(booking),
     };
     return SETUP_SERIES.map((tutorial) => ({ id: tutorial.id, done: done[tutorial.id] ?? false }));
   },
