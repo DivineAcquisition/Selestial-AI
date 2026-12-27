@@ -203,7 +203,7 @@ const AGENT_PAGES: DocPage[] = [
     verify: ["The campaign shows as approved, with its launch package ready.", "After you launch it, Results shows figures from your own bookings, with platform-reported figures kept apart."],
     problems: [
       { problem: "Results are empty.", fix: "Without a connected ad account, enter results by hand or import a file." },
-      { problem: "You expected Marketing to post or spend.", fix: "Check Agent Controls (publishing starts on Ask me first, spending on Off), the connection under Creative Studio › Publishing, and, for spending, the campaign's ad-spend authorization on its Launch page." },
+      { problem: "You expected Marketing to post or spend.", fix: "Check Agent Controls (publishing starts on Ask me first, spending on Off), the connection under Creative Studio › Posts › Where they go, and, for spending, the campaign's ad-spend authorization on its Launch page." },
     ],
     openIn: { label: "Open Marketing", href: "/app/agents/marketing" },
     next: null,

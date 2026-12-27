@@ -92,6 +92,13 @@ import { bookingData, draftId as bookingDraftId } from "../fixtures/salesBooking
 import { InternalBookingScreen } from "@/components/app/sales/internal-booking-screen";
 import { BookingFormsHome } from "@/components/app/booking/home";
 import { bookingDrafts, salesAnswers } from "./sales-fixture";
+import { marketingAnswers } from "./marketing-fixture";
+import { MarketingHome } from "@/components/app/marketing/home";
+import { MarketingOverviewScreen } from "@/components/app/marketing/overview";
+import { CampaignsScreen } from "@/components/app/marketing/campaigns";
+import { CampaignBuilder } from "@/components/app/marketing/builder";
+import { ResultsScreen } from "@/components/app/marketing/results";
+import { CreativeStudio } from "@/components/app/creative/studio";
 import qualityAnswers from "../fixtures/qualityScreens.json";
 import careAnswers from "../fixtures/careScreens.json";
 import { QualityReviewsScreen } from "@/components/app/screens/quality/reviews";
@@ -188,6 +195,8 @@ if (PROSPECTOR_STAGES[screen]) Object.assign((window as HarnessWindow).__answers
 // Commercial cleaning, from the walkthrough to the contract, as the test backend answered it
 // (tests/fixtures/commercialScreens.json, written by convex/commercial.test.ts with COMMERCIAL_SCREENS_OUT).
 const COMMERCIAL_STAGES: Record<string, "walkthrough" | "proposal" | "client" | "contract"> = { "commercial-walkthrough": "walkthrough", "commercial-proposal": "proposal", "commercial-launch": "proposal", "commercial-client": "client", "commercial-contract": "contract" };
+// Marketing's own pages, made up here (./marketing-fixture.ts).
+if (screen.startsWith("marketing-")) Object.assign((window as HarnessWindow).__answers!, marketingAnswers(Date.UTC(2026, 11, 14, 15, 0), screen));
 // One customer opened from the board: record addresses only take ids shaped like real ones.
 if (screen === "sales-customer" || screen === "sales-deal") {
   const list = (window as HarnessWindow).__answers!["pipeline:list"] as { opportunities: { _id: string; agent: boolean }[] };
@@ -317,6 +326,11 @@ function UpgradeDialogScreen() {
 }
 
 /** Sales's home as its address opens it, without the chat. */
+/** Marketing's home as its address shows it, without the chat that sits in the middle of it. */
+function MarketingHomeAlone() {
+  return <MarketingHome overview={marketingAnswers(Date.UTC(2026, 11, 14, 15, 0), screen)["marketing:overview"] as never} canWork />;
+}
+
 function SalesHomeAlone() {
   const answers = salesAnswers(Date.UTC(2026, 11, 14, 15, 0));
   return <SalesHome overview={answers["salesInquiries:overview"] as never} readiness={answers["salesInquiries:readiness"] as never} now={Date.UTC(2026, 11, 14, 15, 0)} onOpen={() => undefined} />;
@@ -557,6 +571,18 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "playbook-care": () => <CareSetupScreen />,
   "playbook-recruiter": () => <HiringSetupScreen />,
   "playbook-marketing": () => <MarketingSetupScreen />,
+  "marketing-home": () => <MarketingHomeAlone />,
+  "marketing-empty": () => <MarketingHomeAlone />,
+  "marketing-operations": () => <MarketingOverviewScreen />,
+  "marketing-campaigns": () => <CampaignsScreen />,
+  "marketing-draft": () => <CampaignBuilder campaignId={"camp0office" as never} />,
+  "marketing-review": () => <CampaignBuilder campaignId={"camp00move" as never} />,
+  "marketing-launch": () => <CampaignBuilder campaignId={"camp0weekly" as never} />,
+  "marketing-running": () => <CampaignBuilder campaignId={"camp00deep" as never} />,
+  "marketing-limit": () => <CampaignBuilder campaignId={"camp00deep" as never} />,
+  "marketing-results": () => <ResultsScreen />,
+  "marketing-sources": () => <ResultsScreen />,
+  "marketing-studio": () => <CreativeStudio />,
 };
 
 // Performance is drawn from a New York company's records (tests/fixtures/performanceScreens.json); everything else is in Chicago.

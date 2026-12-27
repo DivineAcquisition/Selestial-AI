@@ -225,7 +225,7 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
   const props = { agent, activity: info.activity, composer, ask, create: () => setModal("application"), operations };
   // The agent's home opens on its profile; a conversation or a record keeps a one-line header so the work has the room.
   const resting = !id && !records;
-  const ownHome = resting && agent === "sales";
+  const ownHome = resting && (agent === "sales" || agent === "marketing");
   const state = (
     <span role="status">
       <LiveStatus value={status}>
@@ -265,7 +265,7 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
   );
   return (
     <div className="@container/desk min-w-0">
-      {/* Sales opens on its own headline (screens/sales-agent/home.tsx), with the same status and buttons beside it. */}
+      {/* Sales and Marketing open on their own headline (screens/sales-agent/home.tsx, marketing/home.tsx), with the same status and buttons beside it. */}
       {ownHome ? null : resting ? (
         <AgentProfileHeader agent={agent} title={info.name} heading="p" lead={info.responsibility} status={state} actions={controls}>
           <AgentFacts agent={agent} />
