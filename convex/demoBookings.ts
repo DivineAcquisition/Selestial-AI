@@ -27,6 +27,7 @@ import { introEligibility, introFor, recruiterCheckoutOn } from "./lib/demo/intr
 import { checkedJourney, journeyArg, type JourneyArg } from "./lib/acquisition/journey";
 import { chainTo, conversionRef, firstVerifiedAt, providerOf } from "./lib/demo/chain";
 import { queueBookingSchedule } from "./lib/demo/schedule";
+import { queueGhlFromBooking } from "./ghlTracking";
 import { bookingDelivered, bookingOutcome, focusChanged, textOffer } from "./lib/demo/sequence/engine";
 import { allowlist } from "./lib/demo/sequence/settings";
 import { publicApiOrigin } from "./lib/environment";
@@ -178,6 +179,7 @@ export const webhookReceived = internalMutation({
     // Selestial's own prospect record and pipeline: the same verified delivery, applied once (lib/prospects/cal.ts).
     if (latest) await fileCalBooking(ctx, latest, { phone: event.answers?.phone ?? null, utm: event.utm, organizerEmail: event.organizer?.email ?? null, webhook: true });
     if (latest) await queueBookingSchedule(ctx, latest);
+    if (latest) await queueGhlFromBooking(ctx, latest, latest.status === "cancelled" ? "cancelled" : "booked");
     // Selestial's own booking emails and Malik's follow-up (convex/demoSequence.ts): a separate decision from the
     // advertising one above, made only here, from a signed delivery.
     if (latest) await bookingDelivered(ctx, latest, { trigger: event.trigger, occurredAt: event.occurredAt ?? null, organizerEmail: event.organizer?.email ?? null, sms: event.answers?.smsOptIn ? event.answers.phone : null });
@@ -249,6 +251,7 @@ export const ghlReceived = internalMutation({
     }
     const latest = await rowFor(ctx, event.uid);
     if (latest) await queueBookingSchedule(ctx, latest);
+    if (latest) await queueGhlFromBooking(ctx, latest, latest.status === "cancelled" ? "cancelled" : "booked");
     return "ok";
   },
 });
@@ -304,6 +307,7 @@ export const iclosedReceived = internalMutation({
     }
     const latest = await rowFor(ctx, event.uid);
     if (latest) await queueBookingSchedule(ctx, latest);
+    if (latest) await queueGhlFromBooking(ctx, latest, latest.status === "cancelled" ? "cancelled" : "booked");
     return null;
   },
 });
@@ -423,6 +427,7 @@ export const confirm = serverMutation({
       const latest = (await ctx.db.get(row._id))!;
       if (!row.touches && touches) await calTouches(ctx, latest);
       await queueBookingSchedule(ctx, latest);
+      await queueGhlFromBooking(ctx, latest, latest.status === "cancelled" ? "cancelled" : "booked");
     }
     const key = newKey();
     await ctx.db.insert("demoBookingKeys", { hash: keyHash(key), kind: "confirm", uid, createdAt: now, expiresAt: now + CONFIRM_KEY_LIFE_MS });
@@ -533,6 +538,7 @@ export const noteConsent = serverMutation({
     const patch = { ...(!found.row.touches && touches ? { touches } : {}), ...(nextMeta ? { meta: nextMeta } : {}) };
     if (Object.keys(patch).length) await ctx.db.patch(found.row._id, { ...patch, updatedAt: now });
     await queueBookingSchedule(ctx, (await ctx.db.get(found.row._id))!);
+    await queueGhlFromBooking(ctx, (await ctx.db.get(found.row._id))!, found.row.status === "cancelled" ? "cancelled" : "booked");
     return { status: "ok" };
   },
 });
@@ -697,6 +703,7 @@ export const markAttended = staffMutation({
     const recorded = (await ctx.db.get(row._id))!;
     await bookingOutcome(ctx, recorded, ctx.staff._id);
     await hostOutcome(ctx, recorded, ctx.staff._id);
+    if (!args.attended && recorded.absence === "attendee") await queueGhlFromBooking(ctx, recorded, "no_show");
     if (row.companyId) await recordEvent(ctx, { companyId: row.companyId, type: args.attended ? "demo.attended" : "demo.no_show", actor: { kind: "system" }, subject: { table: "companies", id: row.companyId }, data: { source: "host" } });
     return null;
   },

@@ -231,6 +231,17 @@ export const KEY_CHECKS: readonly Check[] = [
     },
   },
   {
+    key: "highlevel_tracking",
+    label: "Selestial's own HighLevel (trial funnel tracking)",
+    group: "crm",
+    names: ["GHL_TRACKING_TOKEN", "GHL_TRACKING_LOCATION_ID"],
+    run: async (env, f) => {
+      const [token, location] = [val(env, "GHL_TRACKING_TOKEN"), val(env, "GHL_TRACKING_LOCATION_ID")];
+      if (!token || !location) return missing(["GHL_TRACKING_TOKEN", "GHL_TRACKING_LOCATION_ID"].filter((name) => !val(env, name)));
+      return read(f, "HighLevel", `https://services.leadconnectorhq.com/locations/${encodeURIComponent(location)}`, { Authorization: `Bearer ${token}`, Version: "2021-07-28" });
+    },
+  },
+  {
     key: "highlevel_own",
     label: "Selestial's own HighLevel (prospects)",
     group: "crm",
