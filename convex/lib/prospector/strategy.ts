@@ -51,7 +51,8 @@ export const strategyArgs = {
   limits: limitsValidator,
   senderName: v.string(),
   postalAddress: v.string(),
-  sources: v.object({ hunter: v.boolean(), apollo: v.boolean(), dataAxle: v.boolean() }),
+  /** `apollo` is accepted from a screen loaded before Apollo was removed, and ignored. */
+  sources: v.object({ hunter: v.boolean(), apollo: v.optional(v.boolean()), dataAxle: v.boolean() }),
 };
 
 const line = (value: string, max: number) => value.replace(/\s+/g, " ").trim().slice(0, max);
@@ -102,7 +103,7 @@ export async function cleanStrategy(ctx: Ctx, company: Doc<"companies">, args: O
     limits,
     senderName: line(args.senderName, 80),
     postalAddress: line(args.postalAddress, 200),
-    sources: args.sources,
+    sources: { hunter: args.sources.hunter, apollo: false, dataAxle: args.sources.dataAxle },
   };
 }
 

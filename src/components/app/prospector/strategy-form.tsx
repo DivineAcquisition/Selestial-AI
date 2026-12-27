@@ -36,7 +36,7 @@ export type StrategyDraft = {
   limits: Limits;
   senderName: string;
   postalAddress: string;
-  sources: { hunter: boolean; apollo: boolean; dataAxle: boolean };
+  sources: { hunter: boolean; dataAxle: boolean };
 };
 
 const DEFAULT_LIMITS: Limits = {
@@ -68,7 +68,7 @@ export function draftFrom(onboarding: Onboarding): StrategyDraft {
       limits: { ...saved.limits, followUpDays: [...saved.limits.followUpDays] },
       senderName: saved.senderName,
       postalAddress: saved.postalAddress,
-      sources: { ...saved.sources },
+      sources: { hunter: saved.sources.hunter, dataAxle: saved.sources.dataAxle },
     };
   }
   const s = onboarding.suggestions;
@@ -86,7 +86,7 @@ export function draftFrom(onboarding: Onboarding): StrategyDraft {
     senderName: s.senderName ?? "",
     postalAddress: s.postalAddress ?? "",
     // Selestial provides every source (decision 10); each is used only once it can be, and each can be turned off.
-    sources: { hunter: true, apollo: true, dataAxle: true },
+    sources: { hunter: true, dataAxle: true },
   };
 }
 
@@ -176,7 +176,6 @@ export function StrategyFields({
   draft,
   onChange,
   readOnly = false,
-  sourceAction,
   parts,
   open = [],
   used,
@@ -186,7 +185,6 @@ export function StrategyFields({
   onChange: (next: StrategyDraft) => void;
   readOnly?: boolean;
   /** A control beside a source: connecting or disconnecting the company's own account. */
-  sourceAction?: (view: ProviderView) => React.ReactNode;
   parts: readonly StrategyPart[];
   /** The lines that start open, where there is little else to see. */
   open?: readonly StrategyPart[];
@@ -378,7 +376,7 @@ export function StrategyFields({
           ) : null}
 
           {has("spend") && !has("pace") ? (
-            <Setting title="Credits a month" value={`Up to ${limits.monthlyCreditCap.toLocaleString()}`} hint="Finding businesses and checking addresses use credits. It stops at this limit and says so. Your own lists and connected accounts cost none.">
+            <Setting title="Credits a month" value={`Up to ${limits.monthlyCreditCap.toLocaleString()}`} hint="Finding businesses and checking addresses use credits. It stops at this limit and says so. Your own lists cost none.">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Monthly credit limit" hint={`Up to ${CEILINGS.monthlyCreditCap.toLocaleString()}. 0 means it uses none.`}>
                   {credits}
@@ -403,7 +401,7 @@ export function StrategyFields({
               {has("pace") ? (
                 <>
                   {batch}
-                  <p className={quiet}>Finding businesses and checking addresses use credits, up to {CEILINGS.monthlyCreditCap.toLocaleString()} a month. At 0 it uses none. Credits held for work in progress are given back if they aren&apos;t used. Your own lists and connected accounts cost none.</p>
+                  <p className={quiet}>Finding businesses and checking addresses use credits, up to {CEILINGS.monthlyCreditCap.toLocaleString()} a month. At 0 it uses none. Credits held for work in progress are given back if they aren&apos;t used. Your own lists cost none.</p>
                 </>
               ) : null}
             </Setting>
@@ -415,7 +413,7 @@ export function StrategyFields({
         <div className="grid gap-3">
           <p className={quiet}>Your own uploaded lists always work and cost nothing.</p>
           {onboarding.providers.map((view) => {
-            const key = view.provider === "data_axle" ? "dataAxle" : (view.provider as "hunter" | "apollo");
+            const key = view.provider === "data_axle" ? "dataAxle" : "hunter";
             const ready = view.state === "available" || view.state === "connected";
             return (
               <div key={view.provider} className="rounded-[1.35rem] border border-border bg-card px-4 py-3">
@@ -428,12 +426,11 @@ export function StrategyFields({
                       </Badge>
                     </span>
                   }
-                  description={`${view.words} ${view.funding === "company" ? "Uses your own account." : "Uses Selestial Credits."}`}
+                  description={`${view.words} Uses Selestial Credits.`}
                   checked={draft.sources[key]}
                   onChange={(on) => set({ sources: { ...draft.sources, [key]: on } })}
                   disabled={readOnly || (!ready && !draft.sources[key])}
                 />
-                {sourceAction ? sourceAction(view) : null}
               </div>
             );
           })}

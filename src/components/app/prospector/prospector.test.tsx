@@ -85,9 +85,8 @@ function onboarding(over: Partial<Onboarding> = {}): Onboarding {
     outreachInbox: null,
     levels: {},
     providers: [
-      { provider: "hunter", name: "Hunter", funding: "platform", capabilities: ["discovery", "contacts", "verification"], state: "awaiting_access", stateWords: "Awaiting access", words: "Selestial is waiting for Hunter's approval.", enabled: true, usable: false, account: null, connectable: false },
-      { provider: "apollo", name: "Apollo", funding: "company", capabilities: ["discovery", "contacts"], state: "not_configured", stateWords: "Not configured", words: "Apollo isn't set up on this deployment.", enabled: false, usable: false, account: null, connectable: false },
-      { provider: "data_axle", name: "Data Axle", funding: "platform", capabilities: ["discovery"], state: "not_configured", stateWords: "Not configured", words: "Data Axle needs a licensing agreement before Selestial can offer it. Nothing is called until then.", enabled: false, usable: false, account: null, connectable: false },
+      { provider: "hunter", name: "Hunter", capabilities: ["discovery", "contacts", "verification"], state: "awaiting_access", stateWords: "Awaiting access", words: "Selestial is waiting for Hunter's approval.", enabled: true, usable: false },
+      { provider: "data_axle", name: "Data Axle", capabilities: ["discovery"], state: "not_configured", stateWords: "Not configured", words: "Data Axle needs a licensing agreement before Selestial can offer it. Nothing is called until then.", enabled: false, usable: false },
     ],
     isOwner: true,
     canManage: true,

@@ -368,15 +368,12 @@
       "outreachInbox": null,
       "providers": [
         {
-          "account": null,
           "capabilities": [
             "discovery",
             "contacts",
             "verification"
           ],
-          "connectable": false,
           "enabled": true,
-          "funding": "platform",
           "name": "Hunter",
           "provider": "hunter",
           "state": "not_configured",
@@ -385,29 +382,10 @@
           "words": "Selestial's Hunter account isn't set up on this deployment."
         },
         {
-          "account": null,
-          "capabilities": [
-            "discovery",
-            "contacts"
-          ],
-          "connectable": false,
-          "enabled": false,
-          "funding": "platform",
-          "name": "Apollo",
-          "provider": "apollo",
-          "state": "not_configured",
-          "stateWords": "Not configured",
-          "usable": false,
-          "words": "Selestial's Apollo account isn't set up on this deployment."
-        },
-        {
-          "account": null,
           "capabilities": [
             "discovery"
           ],
-          "connectable": false,
           "enabled": false,
-          "funding": "platform",
           "name": "Data Axle",
           "provider": "data_axle",
           "state": "not_configured",
