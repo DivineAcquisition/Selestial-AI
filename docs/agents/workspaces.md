@@ -1,5 +1,8 @@
 # Agent workspaces · implementation and preservation
 
+> December 27, 2026: conversations and their history left these pages for Chat ([../chat/03-one-chat.md](../chat/03-one-chat.md)).
+> The briefing, records, Operations and controls below are unchanged.
+
 Discovery base `24bd2750` (main, #341), refreshed to `8eab61e4` (#340 and #328) before final verification. No matching overlapping open PR in the GitHub agent search. The registry, sidebar, lock gate and real route files take precedence over the old foundation diagram. No route changes. The named agent link already navigates and its sibling disclosure only toggles. SidebarStateProvider stores expansion per user and business. Shared Home, Chat, Inbox, help, contextual panels, badge facts and upgrade prompts stay in the shell.
 
 ## Checklist

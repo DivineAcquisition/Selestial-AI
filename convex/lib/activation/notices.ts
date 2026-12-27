@@ -26,11 +26,12 @@ async function audience(ctx: MutationCtx, companyId: Id<"companies">): Promise<D
 
 export async function noticeInApp(
   ctx: MutationCtx,
-  input: { companyId: Id<"companies">; kind: NoticeKind; agent?: Agent; headline: string; summary: string; activationId?: Id<"activations">; taskId?: Id<"activationTasks">; target?: RecordRef; key: string },
+  input: { companyId: Id<"companies">; kind: NoticeKind; agent?: Agent; headline: string; summary: string; activationId?: Id<"activations">; taskId?: Id<"activationTasks">; target?: RecordRef; key: string; /** Only these people, when one person owns the work. Whoever isn't an active member any more is left out, and with none left everyone who runs the company hears. */ only?: readonly Id<"members">[] },
 ): Promise<number> {
   let made = 0;
   const now = Date.now();
-  for (const member of await audience(ctx, input.companyId)) {
+  const named = (await Promise.all((input.only ?? []).map((id) => ctx.db.get(id)))).filter((m): m is Doc<"members"> => m !== null && m.companyId === input.companyId && m.status === "active");
+  for (const member of named.length ? named : await audience(ctx, input.companyId)) {
     const dedupeKey = `${input.key}:${member._id}`;
     const existing = await ctx.db
       .query("memberNotices")

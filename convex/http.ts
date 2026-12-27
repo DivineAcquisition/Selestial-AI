@@ -17,13 +17,17 @@
  * POST /webhooks/crm             the Selestial HighLevel app's signed events (/webhooks/highlevel too).
  * POST /webhooks/jobber          Jobber's signed webhooks: a record changed, or an account removed Selestial.
  * GET  /oauth/jobber/callback   where Jobber sends an Owner back after they allowed Selestial to read their clients.
- * GET  /oauth/apollo/callback   where Apollo sends an Owner back after connecting their own Apollo account to Prospector.
  * GET  /oauth/square/callback   where Square sends an Owner back after they authorized their Square account (Finance).
  * POST /webhooks/square         payment, refund and authorization events from connected Square accounts, signed
  *                               with SQUARE_WEBHOOK_SIGNATURE_KEY over the exact notification URL and body.
  * POST /webhooks/google/calendar  Calendar push notifications, checked against each channel's own secret token.
  * POST /webhooks/google/pubsub    Gmail and Business Profile notifications through Pub/Sub, with Google's signed OIDC token.
  * POST /webhooks/google/leads     Google Ads lead form leads, with the company's lead key.
+ * GET  /webhooks/meta/leadgen     Meta's one-time check of the address. Needs META_WEBHOOK_VERIFY_TOKEN.
+ * POST /webhooks/meta/leadgen     a cleaning company's Instant Form leads: signed with the Marketing Meta app's secret over the
+ *                               exact body. The lead is written down, Meta is answered, and it is read from Meta afterwards.
+ * POST /webhooks/meta/deauthorize   a person removed Selestial in Meta: their connections end.
+ * POST /webhooks/meta/data-deletion  a person asked for their Meta data to be deleted. GET shows what was done, by its code.
  * POST /webhooks/pay-release-test  the test payout provider's events (development only). Refused unless
  *                               PAY_RELEASE_TEST_ADAPTER is "on" and signed with PAY_RELEASE_TEST_WEBHOOK_SECRET.
  * POST /notify/unsubscribe       a mail program's own Unsubscribe button on a notice (List-Unsubscribe-Post), with the signed token.
@@ -51,7 +55,10 @@ import { parseCalEvent, verifyCalSignature } from "./lib/demo/booking";
 import { ghlSecretHash, parseGhlEvent } from "./lib/demo/ghl";
 import { iclosedSecretOk, parseIclosedEvent } from "./lib/demo/iclosed";
 import { signatureValid } from "./lib/finance/release";
-import { apiRoute, oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute, webhookHandshake } from "./lib/builders";
+import { apiRoute, oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute, signedPersonRequest, webhookChallenge } from "./lib/builders";
+import { metaApp } from "./lib/marketing/meta";
+import { DEAUTHORIZE_PATH, DELETION_PATH, LEAD_WEBHOOK_PATH, metaAddresses, WEBHOOK_TOKEN } from "./lib/marketing/metaCapabilities";
+import { deletionCode, deletionTime, parseLeadNotices, parseSignedRequest, verificationAnswer, verifyMetaSignature } from "./lib/marketing/metaLeads";
 import { evidenceRequestValid } from "./lib/texting/evidence";
 import { siteOrigin } from "./lib/dispatch/links";
 import { exchangeCode, googleApp } from "./lib/recruiter/gmail";
@@ -61,7 +68,6 @@ import { hashToken, randomToken, seal, unseal } from "./lib/recruiter/secrets";
 import { afterConnect, googleRedirectUri, pendingBinding } from "./recruiterMailbox";
 import { afterGoogle, pendingBinding as googlePendingBinding } from "./google";
 import { jobberCallback } from "./connectors";
-import { apolloCallback } from "./prospectorProviders";
 import { jobberApp } from "./lib/connectors/jobber";
 import { deliveryKey, parseDelivery, verifySignature as verifyJobberSignature } from "./lib/jobber/webhook";
 import { quickbooksCallback } from "./quickbooks";
@@ -82,8 +88,6 @@ import { parseInvoiceEvent } from "./lib/billing/lock";
 import { verifySignature } from "./lib/quo/api";
 import { fileRequestValid as supportFileRequestValid, opensInline } from "./lib/support/attachments";
 import { fileResponse } from "./lib/files/intake";
-import { metaApp } from "./lib/marketing/meta";
-import { leadNotices, signedByMeta } from "./lib/marketing/metaAds";
 import { checkRoute as checkSandboxAi, recordRoute as recordSandboxAi } from "./sandboxAi";
 
 const http = httpRouter();
@@ -685,12 +689,6 @@ http.route({
   handler: oauthCallback({ handler: (ctx, params) => jobberCallback(ctx, params) }),
 });
 
-http.route({
-  path: "/oauth/apollo/callback",
-  method: "GET",
-  handler: oauthCallback({ handler: (ctx, params) => apolloCallback(ctx, params) }),
-});
-
 /**
  * POST /webhooks/jobber  Jobber's webhooks for every connected account (convex/jobberSync.ts). Accepted only
  * with Jobber's X-Jobber-Hmac-SHA256 signature over the exact body, made with the app's client secret. The
@@ -799,30 +797,56 @@ http.route({
   handler: oauthCallback({ handler: (ctx, params) => ctx.runAction(internal.marketingPublishing.callback, { state: params.get("state"), code: params.get("code"), error: params.get("error") }) }),
 });
 
-/** Running ads on Facebook and Instagram: its own consent and its own path, apart from results and posts (convex/marketingMetaAds.ts). */
+/**
+ * Meta Instant Form leads (convex/marketingLeadDelivery.ts). One address for every connected Page. The app's secret signs the
+ * exact body; the notice only says that a lead exists on a Page's form, and which company that is comes from the Page that
+ * company connected. Meta is answered once the notice is written down, and sends again for 36 hours if it isn't.
+ */
+http.route({ path: LEAD_WEBHOOK_PATH, method: "GET", handler: webhookChallenge({ answer: (params) => verificationAnswer(params, process.env[WEBHOOK_TOKEN]) }) });
 http.route({
-  path: "/oauth/meta/ads/callback",
-  method: "GET",
-  handler: oauthCallback({ handler: (ctx, params) => ctx.runAction(internal.marketingMetaAds.callback, { state: params.get("state"), code: params.get("code"), error: params.get("error") }) }),
-});
-
-/** Leads from a Meta instant form. The notice names the lead; its answers are fetched afterwards with the company's own access. */
-http.route({ path: "/webhooks/meta/leads", method: "GET", handler: webhookHandshake({ secretEnv: "META_WEBHOOK_VERIFY_TOKEN" }) });
-http.route({
-  path: "/webhooks/meta/leads",
+  path: LEAD_WEBHOOK_PATH,
   method: "POST",
   handler: providerWebhook({
-    verify: async (request, body) => {
-      const app = metaApp();
-      return app !== null && signedByMeta(app, body, request.headers.get("x-hub-signature-256"));
-    },
+    verify: (request, body) => verifyMetaSignature(metaApp()?.appSecret, body, request.headers.get("x-hub-signature-256")),
     handler: async (ctx, body) => {
-      const notices = leadNotices(body);
-      if (!notices) return 400;
-      if (notices.length) await ctx.runMutation(internal.marketingMetaAds.leadsArrived, { notices });
+      const notices = parseLeadNotices(body);
+      // Signed, but about something else or not readable: accepted, so Meta doesn't keep sending it.
+      if (!notices?.length) return;
+      const out = await ctx.runMutation(internal.marketingLeadDelivery.receive, { notices });
+      if (out.unknown) await ctx.runMutation(internal.operations.webhookFailed, { source: LEAD_WEBHOOK_PATH, detail: `${out.unknown} lead notice(s) arrived for a Facebook Page no company has connected.` });
     },
   }),
 });
+
+/** A person removed Selestial in Meta, or asked for their Meta data to be deleted: their connections end in every company. */
+http.route({
+  path: DEAUTHORIZE_PATH,
+  method: "POST",
+  handler: signedPersonRequest({
+    read: (value) => parseSignedRequest(metaApp()?.appSecret, value),
+    handler: async (ctx, person) => {
+      await ctx.runMutation(internal.marketingMetaAccess.personLeft, { metaUserId: person.userId, erase: false });
+      return null;
+    },
+  }),
+});
+const metaDeletion = signedPersonRequest({
+  read: (value) => parseSignedRequest(metaApp()?.appSecret, value),
+  handler: async (ctx, person) => {
+    await ctx.runMutation(internal.marketingMetaAccess.personLeft, { metaUserId: person.userId, erase: true });
+    const code = await deletionCode(metaApp()!.appSecret, Date.now());
+    return { url: `${metaAddresses()?.dataDeletion ?? ""}?code=${code}`, confirmation_code: code };
+  },
+  status: async (params) => {
+    const secret = metaApp()?.appSecret;
+    const at = secret ? await deletionTime(secret, params.get("code")) : null;
+    return at === null
+      ? "Selestial doesn't recognise this code. Write to the address on selestial.io/privacy and we will check your request."
+      : `Done on ${new Date(at).toISOString().slice(0, 10)}. Selestial removed your name and its access to your Meta account, and ended every Meta connection you had made. Leads and results already in a cleaning company's own records belong to that company; ask them to remove those.`;
+  },
+});
+http.route({ path: DELETION_PATH, method: "POST", handler: metaDeletion });
+http.route({ path: DELETION_PATH, method: "GET", handler: metaDeletion });
 
 /** Calendar push: the channel id and token are checked against the stored channel; anything else is ignored. */
 http.route({

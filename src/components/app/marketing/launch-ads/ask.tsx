@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import type { ServiceKind } from "../../../../../convex/lib/marketing/spec";
 import { dollars } from "../shared";
-import { card, LAUNCH_PATH, MetaReturn } from "./parts";
+import { card, LAUNCH_PATH } from "./parts";
 
 const STARTS: { kind: ServiceKind; label: string; words: string }[] = [
   { kind: "residential_recurring", label: "Recurring homes", words: "I want more recurring home cleaning clients. " },
@@ -57,7 +57,6 @@ export function LaunchHome() {
     );
   return (
     <div className="grid min-w-0 gap-7">
-      <MetaReturn />
       <section aria-labelledby="ask" className="min-w-0">
         <p className="text-sm font-medium text-muted-foreground">Launch ads</p>
         <h1 id="ask" className="mt-1 font-heading text-[2.1rem] leading-[1.04] font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[3rem]">

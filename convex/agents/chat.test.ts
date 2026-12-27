@@ -241,7 +241,7 @@ describe("agent chat", () => {
 
     resetMockAgentLLM([{ toolCalls: [{ name: "t_look", input: {} }] }, { text: "Maya and Sam applied today." }]);
     const handed = (await call("hand_to_agent", { agent: "recruiter", task: "Who applied today?" })) as unknown as { status: string; data: { threadId: string }; link: { href: string } };
-    expect(handed).toMatchObject({ status: "done", link: { href: expect.stringContaining("/app/agents/chat?agent=recruiter&thread=") } });
+    expect(handed).toMatchObject({ status: "done", link: { href: expect.stringMatching(/^\/app\/chat\/agent\/\w+/) } });
     const threadId = handed.data.threadId as Id<"agentThreads">;
     // The chat is the person's own, says Selestial AI wrote the task, and the agent was told so.
     const thread = (await s.as.query(api.agentChat.thread, { companyId: s.companyId, threadId }))!;

@@ -19,7 +19,7 @@ What is simulated on the demo, and only there (`presenterEnvironment().state ===
 - **Provider answers.** Prospector's one network door (`lib/prospector/providers/transport.ts`) answers from
   `lib/presenter/prospectorDemo.ts`: three fictional clinics on `.example` domains in Juniper's service area, with
   Hunter-shaped answers. One address answers "unknown", so Prospector refuses to write to it. Hunter's status reads
-  "Simulated on the presenter demo"; Hunter, Apollo and the clinics' "websites" are never fetched.
+  "Simulated on the presenter demo"; Hunter and the clinics' "websites" are never fetched.
 - **The outreach mailbox.** Connecting Gmail needs Google's consent screen, so the scenario records a simulated
   mailbox on `outreach@juniper-cleaning.example` with no credentials (`convex/presenterProspector.ts`). Sending
   through it writes to the demo outbox and settles **sent, never delivered** (`prospectorSend.simulateSend`).

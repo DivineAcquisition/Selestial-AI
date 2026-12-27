@@ -16,7 +16,7 @@ import type { PlaybookFlow } from "@/components/app/agentic/timeline";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel, ReturnBanner } from "@/components/app/shell";
-import { CalendarIcon, Check, Clock, Lock, MessagesSquare, Plug, Save, Search, Unplug, Users, X } from "@/components/icons";
+import { CalendarIcon, Check, Clock, Lock, MessagesSquare, Save, Search, Users, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStableQuery } from "@/lib/app/stable-query";
@@ -25,16 +25,8 @@ import { api } from "../../../../convex/_generated/api";
 import { hoursWords } from "./compose";
 import { ProspectorOnboarding } from "./onboarding";
 import { ACCOUNTS_PATH, Note, type Onboarding } from "./shared";
-import { argsOf, draftFrom, StrategyFields, type ProviderView, type StrategyDraft, type StrategyPart } from "./strategy-form";
+import { argsOf, draftFrom, StrategyFields, type StrategyDraft, type StrategyPart } from "./strategy-form";
 import { WalkthroughHours, WalkthroughHoursScreen } from "./walkthrough-hours";
-
-/** What Apollo's return to this page means, in words (convex/prospectorProviders.ts afterApollo). */
-const APOLLO_RESULT: Record<string, { tone: "info" | "warning"; words: string }> = {
-  connected: { tone: "info", words: "Your Apollo account is connected. While Apollo is on below, Prospector searches with it instead of Selestial's, and its searches use your Apollo credits." },
-  declined: { tone: "warning", words: "Apollo wasn't connected: access was declined on Apollo's page." },
-  expired: { tone: "warning", words: "That connection link expired, or was started by someone who is no longer the Owner. Start again." },
-  failed: { tone: "warning", words: "Apollo couldn't be connected. Nothing was stored. Try again shortly." },
-};
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /** "Mon to Fri", or the days by name when they don't run together. */
@@ -67,10 +59,7 @@ export function ProspectorStrategyScreen() {
 function Strategy({ onboarding }: { onboarding: Onboarding }) {
   const { companyId } = useCompany();
   const adjust = useMutation(api.prospector.adjustStrategy);
-  const startApollo = useMutation(api.prospectorProviders.startApollo);
-  const disconnectApollo = useMutation(api.prospectorProviders.disconnectApollo);
   const params = useSearchParams();
-  const returned = params.get("provider") === "apollo" ? APOLLO_RESULT[params.get("result") ?? ""] : undefined;
   const { busy, error, run } = useRun();
   const [draft, setDraft] = useState<StrategyDraft>(() => draftFrom(onboarding));
   const [preview, setPreview] = useState<string[] | null>(null);
@@ -86,44 +75,6 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
     setPreview(null);
     setSaved(false);
   };
-  const sourceAction = (view: ProviderView) => {
-    if (view.provider !== "apollo" || !onboarding.isOwner) return null;
-    if (view.state === "connected")
-      return (
-        <div className="mt-2 flex justify-end">
-          <Button
-            size="xs"
-            variant="ghost"
-            loading={busy}
-            onClick={() =>
-              void run(async () => {
-                await disconnectApollo({ companyId });
-              })
-            }
-          >
-            <Unplug className="size-3.5" aria-hidden /> Disconnect Apollo
-          </Button>
-        </div>
-      );
-    if (!view.connectable) return null;
-    return (
-      <div className="mt-2 flex justify-end">
-        <Button
-          size="xs"
-          variant="outline"
-          loading={busy}
-          onClick={() =>
-            void run(async () => {
-              const { url } = await startApollo({ companyId, returnTo: window.location.origin });
-              window.location.assign(url);
-            })
-          }
-        >
-          <Plug className="size-3.5" aria-hidden /> Connect your Apollo account
-        </Button>
-      </div>
-    );
-  };
   const submit = (confirmWidening: boolean) =>
     run(async () => {
       const result = await adjust({ companyId, ...argsOf(draft), ...(confirmWidening ? { confirmWidening: true } : {}) });
@@ -134,7 +85,7 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
     });
 
   const fields = (parts: readonly StrategyPart[], more: { open?: readonly StrategyPart[]; used?: React.ReactNode } = {}) => (
-    <StrategyFields onboarding={onboarding} draft={draft} onChange={change} readOnly={!canEdit} sourceAction={sourceAction} parts={parts} {...more} />
+    <StrategyFields onboarding={onboarding} draft={draft} onChange={change} readOnly={!canEdit} parts={parts} {...more} />
   );
   const label = (key: string) => onboarding.segments.find((row) => row.key === key)?.label ?? draft.customSegments.find((row) => `custom:${row.key}` === key)?.label ?? key;
   const names = (list: string[]) => (list.length ? `${list.slice(0, 2).join(", ")}${list.length > 2 ? ` and ${list.length - 2} more` : ""}` : "None chosen");
@@ -247,14 +198,9 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
       <div className="grid min-w-0 gap-5">
         <PlaybookSections
           sections={sections}
-          initial={returned ? "sources" : params.get("part") === "hours" ? "hours" : undefined}
+          initial={params.get("part") === "hours" ? "hours" : undefined}
           notice={
-            returned || !canEdit ? (
-              <div className="grid gap-3">
-                {returned ? <Note tone={returned.tone}>{returned.words}</Note> : null}
-                {!canEdit ? <Note>Only an Owner or a manager can change Prospector&apos;s strategy, and only the Owner can widen it.</Note> : null}
-              </div>
-            ) : null
+            !canEdit ? <Note>Only an Owner or a manager can change Prospector&apos;s strategy, and only the Owner can widen it.</Note> : null
           }
           how={<HowItWorks more={<Link className="font-medium text-brand-300 hover:underline" href="/app/settings/agents">Agent Controls: what it may do without asking</Link>} does={["Finds businesses in your service area that fit", "Finds who buys cleaning there and checks their address", "Writes, follows up and answers simple questions", "Lists who to call and which doors are close together"]} comesToYou={["The first email, before anything goes", "Every call and every visit", "Anything it isn't sure how to answer", "A wider strategy. Narrowing applies at once. Widening is shown to you first"]} />}
         />

@@ -1,5 +1,5 @@
 /**
- * Marketing › Launch ads (docs/marketing/04-launch.md): one owner goal across channels. Starting a draft from the
+ * Marketing › Launch ads (docs/marketing/07-launch.md): one owner goal across channels. Starting a draft from the
  * owner's words and the company's records, changing it, keeping every version, and saying what is ready and what isn't.
  * The screens, the change box and Chat all use these functions, so none can do what another can't.
  *
@@ -20,11 +20,12 @@ import { amountQuestion, GOAL_FOR, readRequest, type Edit } from "./brief";
 import { editableVersion, problemsFor, versionOf } from "./campaigns";
 import { freeCleanerHours, servicesThatFit } from "./capacity";
 import { composeStages, workWords } from "./compose";
-import { googleAccounts, instructionsOf, paidMetaConnection, platformReady, targetOf } from "./execution";
+import { googleAccounts, instructionsOf, leadFormsOf, metaPageOf, platformReady, targetOf } from "./execution";
 import { measure, readFunnel } from "./funnel";
 import { adPlatformOf, channelName, fingerprintOf, maskedId, type Instructions } from "./instructions";
 import { addDays, dailyFromTotal, dayCount, dayWords, defaultWeights, divide, isDay, planned, planProblems, recommend, usd } from "./launchPlan";
-import { LEAD_SCOPES } from "./metaAds";
+import { switchedOnHere } from "./metaCapabilities";
+import { liveGrant } from "./metaGrants";
 import { capacityAhead } from "./opportunities";
 import { assetFacts, bookingPageUrl, kindsFromServices, servicesOf, setupOf } from "./records";
 import type { AdPlatform, AdTarget, LaunchBrief, LaunchChange } from "./schema";
@@ -194,10 +195,9 @@ export async function startLaunch(ctx: Acting, input: { request: string; kind?: 
   if (!service) notes.push(`You have no published service for ${workWords(kind)}. Publish one in Services, so the ad sells something real.`);
 
   const photos = await adPhotos(ctx, ctx.companyId, 6);
-  const meta = await paidMetaConnection(ctx, ctx.companyId);
   const metaChannel: Channel = read.instantForm ? "meta_lead_form" : "meta_to_booking";
   const asked: Channel[] | null = read.channels.length ? read.channels.map((c) => (c === "google" ? "google_search" : metaChannel)) : null;
-  const recommendation = recommend({ dailyCents, asked, meta: metaChannel, approvedPhotos: photos.length, googleReady: (await platformReady(ctx, ctx.companyId, "google", false)) === null, metaReady: meta !== null, past, commercial: kind === "commercial" || kind === "office" });
+  const recommendation = recommend({ dailyCents, asked, meta: metaChannel, approvedPhotos: photos.length, googleReady: (await platformReady(ctx, ctx.companyId, "google")) === null, metaReady: (await platformReady(ctx, ctx.companyId, "meta")) === null, past, commercial: kind === "commercial" || kind === "office" });
   const brief: LaunchBrief = { goal: GOAL_FOR[kind], serviceKind: kind, serviceKeys: service ? [service.key] : [], ...(read.capacityGoal ? { capacityGoal: read.capacityGoal } : {}), ...(place ? { place } : {}), dailyCents, ...(askedTotalCents ? { askedTotalCents } : {}), startOn, endOn, hardLimit: read.strict && read.amounts.length > 0, destination, questions, notes };
   const name = line(`${SERVICE_KIND_WORDS[kind]}${place ? `, ${place.split(",")[0]}` : ""}`, 80);
   const launchId = await ctx.db.insert("marketingLaunches", { companyId: ctx.companyId, name, request, brief, channels: [], setAside: [], recommendation, locks: [], version: 0, state: "open", origin: input.origin, createdBy: ctx.member._id, createdAt: now, updatedAt: now });
@@ -550,12 +550,12 @@ async function checkTarget(ctx: Ctx & { companyId: Id<"companies"> }, platform: 
     if (!target.accountId || !(await googleAccounts(ctx, ctx.companyId)).some((r) => r.externalId.replace(/-/g, "") === target.accountId)) throw userError("Choose one of the Google Ads accounts you connected.");
     return;
   }
-  const meta = await paidMetaConnection(ctx, ctx.companyId);
-  if (!meta) throw userError("Connect Meta for running ads first.");
-  if (target.accountId && !meta.accounts.some((a) => a.id === target.accountId)) throw userError("Choose one of the Meta ad accounts you connected.");
-  if (target.pageId && !meta.pages.some((p) => p.id === target.pageId)) throw userError("Choose one of the Pages you connected.");
-  if (target.instagramId && !meta.pages.some((p) => p.instagramId === target.instagramId)) throw userError("That Instagram account isn't linked to a Page you connected.");
-  if (target.formId && !meta.forms.some((f) => f.id === target.formId)) throw userError("Choose one of the instant forms published on your Page.");
+  // The ad account and Page are chosen when Meta is connected, in one place for everything Marketing does there.
+  if (target.accountId && (await liveGrant(ctx, ctx.companyId, "ads"))?.assetId !== target.accountId) throw userError("That isn't the Meta ad account you connected. Change it in Ad accounts.");
+  const page = await metaPageOf(ctx, ctx.companyId, false);
+  if (target.pageId && page?.id !== target.pageId) throw userError("That isn't the Page you connected. Change it in Ad accounts.");
+  if (target.instagramId && page?.instagramId !== target.instagramId) throw userError("That Instagram account isn't linked to the Page you connected.");
+  if (target.formId && !(page && (await leadFormsOf(ctx, ctx.companyId, page.id)).some((f) => f.formId === target.formId))) throw userError("Choose one of your forms whose leads already go to Sales.");
 }
 
 /** Goes back to how an earlier version was, as a new version, so nothing in between is lost. */
@@ -593,7 +593,10 @@ export async function plannedInstructions(ctx: Ctx, launch: Launch): Promise<{ c
 // ── Ready for what ───────────────────────────────────────────────────────────────────────────────
 
 /** ok, blocked: it can't go on until this is fixed. unknown: the platform hasn't said, and that is what is shown. */
-export type Check = { id: string; label: string; state: "ok" | "blocked" | "unknown" | "warn"; words: string; stops: "draft" | "prepare" | "spend" | null; fix?: { label: string; href?: string; action?: "connect_meta" | "choose_account" | "choose_form" | "test_form" | "choose_photo" | "check_again" | "edit" } };
+export type Check = { id: string; label: string; state: "ok" | "blocked" | "unknown" | "warn"; words: string; stops: "draft" | "prepare" | "spend" | null; fix?: { label: string; href?: string; action?: "choose_account" | "choose_form" | "choose_photo" | "check_again" | "edit" } };
+/** Where Meta is set up: one place for every permission, and one for the forms (docs/marketing/04-meta-ads.md). */
+const META_SETUP = "/app/agents/marketing/results?view=connections";
+const LEAD_FORMS = "/app/agents/marketing/results?view=forms";
 export type Readiness = { platform: AdPlatform; checks: Check[]; draft: boolean; prepare: boolean; spend: boolean };
 
 /** One channel's checks. Each names what it stops: an unknown never reads as ready, and never hides as a failure. */
@@ -612,16 +615,14 @@ export async function readinessOf(ctx: Ctx, company: Doc<"companies">, launch: L
   add(real.length ? { id: "content", label: "The ad", state: "blocked", words: `${STAGE_WORDS[real[0].stage].label}: ${real[0].words}${real.length > 1 ? ` And ${real.length - 1} more.` : ""}`, stops: "prepare", fix: { label: "Fix it", action: "edit" } } : { id: "content", label: "The ad", state: "ok", words: "The words, claims and area follow your rules.", stops: null });
   if (noPhoto) add({ id: "photo", label: "Photo", state: "blocked", words: "Facebook and Instagram ads need a photo approved for ads. Google Search needs none.", stops: "prepare", fix: { label: "Choose a photo", action: "choose_photo" } });
 
-  const unreachable = await platformReady(ctx, launch.companyId, platform, false);
-  const spending = unreachable ? null : await platformReady(ctx, launch.companyId, platform, true);
-  const connect: Check["fix"] = platform === "google" ? { label: "Connect Google Ads", href: "/app/settings/integrations?tool=ads" } : { label: "Connect Meta", action: "connect_meta" };
+  const unreachable = await platformReady(ctx, launch.companyId, platform);
+  const connect: Check["fix"] = platform === "google" ? { label: "Connect Google Ads", href: "/app/settings/integrations?tool=ads" } : { label: "Set up Meta", href: META_SETUP };
   add(unreachable ? { id: "access", label: platform === "google" ? "Google Ads" : "Meta", state: "blocked", words: unreachable, stops: "prepare", fix: /isn't open yet/.test(unreachable) ? undefined : connect } : { id: "access", label: platform === "google" ? "Google Ads" : "Meta", state: "ok", words: "Connected.", stops: null });
-  if (spending) add({ id: "release", label: "Turning it on", state: "blocked", words: spending, stops: "spend" });
 
   const target = await targetOf(ctx, campaign, platform);
   if (!unreachable) {
     const account = target.accountId ? await ctx.db.query("marketingAdAccounts").withIndex("by_company_account", (q) => q.eq("companyId", launch.companyId).eq("platform", platform).eq("accountId", target.accountId!)).first() : null;
-    if (!target.accountId) add({ id: "account", label: "Ad account", state: "blocked", words: "Choose which ad account it runs in.", stops: "prepare", fix: { label: "Choose", action: "choose_account" } });
+    if (!target.accountId) add({ id: "account", label: "Ad account", state: "blocked", words: "Choose which ad account it runs in.", stops: "prepare", fix: platform === "meta" ? connect : { label: "Choose", action: "choose_account" } });
     else if (account?.standing === "blocked") add({ id: "account", label: "Ad account", state: "blocked", words: account.detail ?? "The ad account can't run ads.", stops: "prepare", fix: { label: "Check again", action: "check_again" } });
     else if (account?.currency && account.currency !== "USD") add({ id: "account", label: "Ad account", state: "blocked", words: `It uses ${account.currency}. Selestial plans budgets in US dollars for now.`, stops: "prepare", fix: { label: "Choose another", action: "choose_account" } });
     else if (account?.standing === "active") add({ id: "account", label: "Ad account", state: "ok", words: `Active${account.currency ? `, in ${account.currency}` : ""}${account.timezone ? `, days on ${account.timezone.replace(/_/g, " ")} time` : ""}.${account.test ? " A test account: its ads never show." : ""}`, stops: null });
@@ -631,18 +632,20 @@ export async function readinessOf(ctx: Ctx, company: Doc<"companies">, launch: L
       const billing = account?.billing ?? "unknown";
       add(billing === "ready" ? { id: "billing", label: "Payment", state: "ok", words: `${platform === "google" ? "Google" : "Meta"} has a payment method on the account and charges you directly.`, stops: null } : billing === "missing" ? { id: "billing", label: "Payment", state: "blocked", words: "The ad account has no working payment method.", stops: "spend", fix: { label: "Open billing", href: platform === "google" ? "https://ads.google.com/aw/billing/summary" : `https://business.facebook.com/billing_hub/payment_settings?asset_id=${target.accountId}` } } : { id: "billing", label: "Payment", state: "unknown", words: `${platform === "google" ? "Google" : "Meta"} doesn't tell Selestial whether a payment method is set up. If none is, the ads won't show.`, stops: null, fix: { label: "Look in the account", href: platform === "google" ? "https://ads.google.com/aw/billing/summary" : `https://business.facebook.com/billing_hub/payment_settings?asset_id=${target.accountId}` } });
     }
-    if (platform === "meta" && !target.pageId) add({ id: "page", label: "Facebook Page", state: "blocked", words: "Choose the Page the ad runs as.", stops: "prepare", fix: { label: "Choose", action: "choose_account" } });
+    if (platform === "meta" && !target.pageId) add({ id: "page", label: "Facebook Page", state: "blocked", words: "No Facebook Page is connected for the ad to run as.", stops: "prepare", fix: connect });
   }
 
   // Where leads go, and whether that is known to work.
   if (channel === "meta_lead_form") {
-    const meta = await paidMetaConnection(ctx, launch.companyId);
-    if (!unreachable && !LEAD_SCOPES.every((s) => meta?.scopes.includes(s))) add({ id: "leads", label: "Leads to Sales", state: "blocked", words: "Meta didn't grant access to leads. Connect it again and leave every permission on.", stops: "prepare", fix: connect });
-    else if (!unreachable && !target.formId) add({ id: "leads", label: "Leads to Sales", state: "blocked", words: meta?.forms.some((f) => f.pageId === target.pageId) ? "Choose which published instant form to use." : "Your Page has no published instant form Selestial can see. Make one in Meta, or send people to your page instead.", stops: "prepare", fix: { label: "Choose a form", action: "choose_form" } });
-    else if (!unreachable) {
-      const works = meta?.leads?.subscribed && meta.leads.pageId === target.pageId && meta.leads.formId === target.formId && meta.leads.testArrivedAt !== undefined;
-      add(works ? { id: "leads", label: "Leads to Sales", state: "ok", words: "A test lead from this form arrived. Real ones go to Sales.", stops: null } : { id: "leads", label: "Leads to Sales", state: "blocked", words: meta?.leads?.testSentAt && !meta.leads.testArrivedAt ? "A test lead was sent and hasn't come back yet." : "Send a test lead first, so you know real ones reach Sales. Nobody is contacted.", stops: "spend", fix: { label: "Send a test lead", action: "test_form" } });
-    }
+    // Forms, their questions and their test leads belong to Lead forms, whoever's ad brought the person.
+    const page = await metaPageOf(ctx, launch.companyId, true);
+    const forms = page ? await leadFormsOf(ctx, launch.companyId, page.id) : [];
+    const form = forms.find((f) => f.formId === target.formId);
+    const open = (label: string): Check["fix"] => ({ label, href: LEAD_FORMS });
+    if (!switchedOnHere("leads") && !(await liveGrant(ctx, launch.companyId, "leads"))?.simulated) add({ id: "leads", label: "Leads to Sales", state: "blocked", words: "Selestial can't receive leads from Meta forms yet. Send people to your page instead.", stops: "prepare" });
+    else if (!page) add({ id: "leads", label: "Leads to Sales", state: "blocked", words: "No Facebook Page is connected for receiving leads.", stops: "prepare", fix: open("Connect the Page") });
+    else if (!form) add({ id: "leads", label: "Leads to Sales", state: "blocked", words: forms.length ? "Choose which instant form to use." : "No published instant form sends its leads to Sales yet. Choose one in Lead forms, or send people to your page instead.", stops: "prepare", fix: forms.length ? { label: "Choose a form", action: "choose_form" } : open("Open Lead forms") });
+    else add(form.provenAt !== undefined ? { id: "leads", label: "Leads to Sales", state: "ok", words: "A lead from this form has arrived. New ones go to Sales.", stops: null } : { id: "leads", label: "Leads to Sales", state: "blocked", words: "Send a test lead first, so you know real ones reach Sales. Nobody is contacted.", stops: "spend", fix: open("Send a test lead") });
   } else {
     const own = (await pageFor(ctx, launch.companyId, launch.brief.serviceKind))?.url ?? (await bookingPageUrl(ctx, launch.companyId));
     const url = version.stages.channel.destinationUrl;

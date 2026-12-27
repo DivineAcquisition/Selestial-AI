@@ -22,6 +22,8 @@ const ICON: Record<string, LucideIcon> = {
   "support-access": ShieldCheck,
 };
 
+export const sectionIcon = (id: string): LucideIcon => ICON[id] ?? Building2;
+
 export function SectionMark({ id, size = "md" }: { id: string; size?: "sm" | "md" | "lg" }) {
   const Icon = ICON[id] ?? Building2;
   return (

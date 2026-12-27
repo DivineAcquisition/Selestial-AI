@@ -1,5 +1,5 @@
 /**
- * Launching ads in a real browser (docs/marketing/04-launch.md, "Sandbox demonstration"): the product's own screens over
+ * Launching ads in a real browser (docs/marketing/07-launch.md, "Sandbox demonstration"): the product's own screens over
  * its own server functions, queue and workers. Google Ads and Meta are the stand-ins in tests/fakeAds.ts, which keep
  * state. SIMULATED: no request leaves the machine, no ad is made and nothing is spent.
  *
@@ -157,7 +157,7 @@ describe("launching ads, with simulated ad platforms", () => {
   });
 
   it("on a phone: a manager plans both places, the Owner launches, and one place failing pauses the other", async () => {
-    await ready({ meta: false });
+    await ready();
     await connectMeta(s);
     await work(j.t);
     await addMember(j.t, s.as, s.companyId, "manager-m", "manager");
@@ -230,12 +230,12 @@ describe("launching ads, with simulated ad platforms", () => {
       await page.getByRole("combobox", { name: /Instant form/ }).click();
       await page.getByRole("option", { name: "Walkthrough request" }).click();
     }
-    await page.getByRole("button", { name: "Send a test lead" }).click();
-    await page.getByText("Sent. Waiting for it to come back.").waitFor();
-    await work(j.t);
-    const [testLead] = [...s.ads.meta.leads.keys()];
-    expect(await postLead(s, { leadgen_id: testLead, form_id: "8801" })).toBe(200);
-    await page.getByText("The test lead arrived.").waitFor();
+    // Forms, and proving one works, live in Lead forms: the check says so and links there.
+    expect(await page.locator("a", { hasText: "Send a test lead" }).getAttribute("href")).toBe("/app/agents/marketing/results?view=forms");
+    const testLead = "440077";
+    s.ads.meta.leads.set(testLead, { id: testLead, created_time: new Date().toISOString(), form_id: "88010", field_data: [{ name: "full_name", values: ["<test lead: dummy data for full_name>"] }] });
+    expect(await postLead(s, { leadgen_id: testLead, form_id: "88010" })).toBe(200);
+    await page.getByText("A lead from this form has arrived.").waitFor();
     // A test never becomes a person to contact.
     expect(await j.t.run(async (ctx) => (await ctx.db.query("salesOpportunities").collect()).length)).toBe(0);
     await sound(page, "the lead path");
@@ -248,8 +248,8 @@ describe("launching ads, with simulated ad platforms", () => {
     await work(j.t);
     expect(on()).toBe(1);
     const adId = s.ads.madeOf("ads")[0].id;
-    s.ads.meta.leads.set("990001", { id: "990001", created_time: new Date().toISOString(), form_id: "8801", ad_id: adId, field_data: [{ name: "full_name", values: ["Robin Vale"] }, { name: "email", values: ["robin@vale.test"] }, { name: "phone_number", values: ["+14105550177"] }] });
-    for (let i = 0; i < 2; i += 1) expect(await postLead(s, { leadgen_id: "990001", form_id: "8801", ad_id: adId })).toBe(200);
+    s.ads.meta.leads.set("990001", { id: "990001", created_time: new Date().toISOString(), form_id: "88010", ad_id: adId, field_data: [{ name: "full_name", values: ["Robin Vale"] }, { name: "email", values: ["robin@vale.test"] }, { name: "phone_number", values: ["+14105550177"] }] });
+    for (let i = 0; i < 2; i += 1) expect(await postLead(s, { leadgen_id: "990001", form_id: "88010", ad_id: adId })).toBe(200);
     expect(await j.t.run(async (ctx) => (await ctx.db.query("salesOpportunities").collect()).length)).toBe(1);
     await page.locator("dt", { hasText: /^Asked$/ }).locator("xpath=following-sibling::dd").filter({ hasText: /^1$/ }).waitFor();
     await sound(page, "a lead in the results");
@@ -258,7 +258,7 @@ describe("launching ads, with simulated ad platforms", () => {
   });
 
   it("an unclear amount is one question with two answers, and Meta not being open doesn't stop Google", async () => {
-    vi.stubEnv("META_PAID_ADS", "off");
+    vi.stubEnv("META_ADS_MANAGEMENT", "off");
     await ready();
     const { page } = await person("owner-a", PHONE);
     await page.goto("/app/agents/marketing/launch");

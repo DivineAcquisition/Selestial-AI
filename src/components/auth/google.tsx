@@ -11,7 +11,7 @@
  */
 import { HandleSSOCallback, useAuth, useSignIn, useSignUp } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ConsentField, Notice, QuietButton, SubmitButton, TextField } from "@/components/auth/fields";
 import { enter, goOn, useNext } from "@/components/auth/flow";
@@ -19,12 +19,13 @@ import { LooseEnd, TeamGathers, YourLine } from "@/components/art/arrive";
 import { AuthLink, AuthShell } from "@/components/auth/shell";
 import { problemOf, type AuthProblem } from "@/lib/auth/errors";
 import { splitName } from "@/lib/auth/password";
+import { asksPhone, onlyPhoneLeft } from "@/lib/auth/phone";
 import { AUTH, withNext, withParam } from "@/lib/auth/routes";
 
 const STRATEGY = "oauth_google";
 
-/** What `/auth/continue` can ask for. Anything else the service wants means setup is unfinished. */
-const ASKABLE = new Set(["legal_accepted", "first_name", "last_name"]);
+/** What `/auth/continue` can ask for, or leave to the phone screen after it. Anything else the service wants means setup is unfinished. */
+const ASKABLE = new Set(["legal_accepted", "first_name", "last_name", "phone_number"]);
 
 /**
  * What is sent to start Google. Both addresses keep the checked destination; creating an account sends
@@ -130,8 +131,9 @@ export function SsoCallbackScreen() {
 }
 
 /**
- * The last step of a first sign-in with Google: agree to the Terms and Privacy Policy (and give a name,
- * if Google did not share one). Nothing is created until the person chooses to.
+ * What a first sign-in with Google still needs: agree to the Terms and Privacy Policy (and give a name,
+ * if Google did not share one). When a phone number is the only thing left, the phone screen takes it from here.
+ * Nothing is created until the person chooses to.
  */
 export function ContinueScreen() {
   const router = useRouter();
@@ -147,6 +149,12 @@ export function ContinueScreen() {
   const pending = Boolean(signUp?.id) && signUp?.status === "missing_requirements";
   const unaskable = missing.filter((field) => !ASKABLE.has(field) && field !== "protect_check");
   const needsName = missing.includes("first_name") || missing.includes("last_name");
+  const stops = asksPhone(signUp) ? 3 : 2;
+  const working = stops === 3 ? "Saving" : "Creating your account";
+  const phoneNext = pending && !busy && onlyPhoneLeft(signUp);
+  useEffect(() => {
+    if (phoneNext) router.replace(withNext(AUTH.phone, next));
+  }, [phoneNext, next, router]);
   const shownName = name ?? [signUp?.firstName, signUp?.lastName].filter(Boolean).join(" ");
 
   async function submit(event: React.FormEvent) {
@@ -160,6 +168,10 @@ export function ContinueScreen() {
     if (error) {
       setProblem(problemOf(error));
       setBusy(false);
+      return;
+    }
+    if (signUp.status !== "complete" && onlyPhoneLeft(signUp)) {
+      router.replace(withNext(AUTH.phone, next));
       return;
     }
     if (signUp.status !== "complete") {
@@ -184,7 +196,7 @@ export function ContinueScreen() {
 
   if (isLoaded && isSignedIn && !entering) {
     return (
-      <AuthShell eyebrow="Create account" title="You are already signed in" art={<YourLine stops={2} at={2} />}>
+      <AuthShell eyebrow="Create account" title="You are already signed in" art={<YourLine stops={stops} at={stops} />}>
         <QuietButton onClick={() => router.replace(withNext(AUTH.callback, next))}>Continue</QuietButton>
       </AuthShell>
     );
@@ -208,7 +220,7 @@ export function ContinueScreen() {
   return (
     <AuthShell
       eyebrow="Create account"
-      title="One last step."
+      title={stops === 3 ? "Nearly there." : "One last step."}
       lead={
         signUp?.emailAddress ? (
           <>
@@ -218,8 +230,8 @@ export function ContinueScreen() {
           "Loading your sign-up."
         )
       }
-      art={<YourLine stops={2} at={entering ? 2 : 1} running={busy} stopped={problem !== null} />}
-      status={entering ? "Opening your workspace" : busy ? "Creating your account" : ""}
+      art={<YourLine stops={stops} at={entering ? stops : 1} running={busy} stopped={problem !== null} />}
+      status={entering ? "Opening your workspace" : busy ? working : ""}
       below={
         <>
           Not you? <AuthLink href={withNext(AUTH.signup, next)}>Use a different account</AuthLink>
@@ -231,8 +243,8 @@ export function ContinueScreen() {
         <ConsentField checked={agreed} onChange={setAgreed} disabled={busy || entering} />
         {problem ? <Notice tone="error">{problem.message}</Notice> : null}
         <div id="clerk-captcha" data-cl-theme="light" data-cl-size="flexible" />
-        <SubmitButton busy={busy || entering} busyLabel={entering ? "Opening your workspace" : "Creating your account"} disabled={!pending || !agreed || (needsName && shownName.trim() === "")}>
-          Create account
+        <SubmitButton busy={busy || entering} busyLabel={entering ? "Opening your workspace" : working} disabled={!pending || !agreed || (needsName && shownName.trim() === "")}>
+          {stops === 3 ? "Continue" : "Create account"}
         </SubmitButton>
       </form>
     </AuthShell>

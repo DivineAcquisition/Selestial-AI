@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Launch ads, third screen: the Owner's two decisions, one after the other (docs/marketing/04-launch.md).
+ * Launch ads, third screen: the Owner's two decisions, one after the other (docs/marketing/07-launch.md).
  *   1. Approve ads and prepare: makes each campaign paused. It can't spend.
  *   2. Authorize spend and launch, or schedule it: allows spending on what was made, in the exact words above the button.
  * A Manager sees the same page and sends it to the Owner.
@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import { AdStage } from "../look";
 import { dollars } from "../shared";
-import { card, ChannelStanding, Checks, GoogleAccount, isMeta, MetaAccount, Preview, type Editing, type Launch, type LaunchChannel, type Step } from "./parts";
+import { card, ChannelStanding, Checks, GoogleAccount, isMeta, MetaChoices, Preview, type Editing, type Launch, type LaunchChannel, type Step } from "./parts";
 import { title } from "./plan";
 
 const MADE = new Set(["paused_ready", "scheduled", "starting", "paused", "changed", "in_review", "eligible", "delivering", "rejected", "ended"]);
@@ -62,7 +62,7 @@ function ChannelCard({ launch, channel, editing, onStep }: { launch: Launch; cha
           ))}
         </ul>
       ) : null}
-      <div ref={accounts}>{can && !launch.ran ? channel.platform === "google" ? <GoogleAccount channel={channel} editing={editing} /> : <MetaAccount launch={launch} channel={channel} editing={editing} /> : null}</div>
+      <div ref={accounts}>{can && !launch.ran ? channel.platform === "google" ? <GoogleAccount channel={channel} editing={editing} /> : <MetaChoices channel={channel} editing={editing} /> : null}</div>
       <Checks channel={channel} can={can} busy={busy || editing.busy} onFix={(action) => (action === "check_again" ? void run(() => checkAgain({ companyId, launchId: launch.id })) : action === "edit" || action === "choose_photo" ? onStep("plan") : accounts.current?.scrollIntoView({ block: "center" }))} />
       {retry || (redo && launch.can.decide) ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -138,7 +138,7 @@ export function ReviewScreen({ launch, editing, onStep, timezone }: { launch: La
               </p>
             ) : (
               <>
-                <p className="text-sm text-foreground">Selestial makes {launch.channels.length > 1 ? "each campaign" : "the campaign"} in your ad account, <b className="font-semibold text-strong">paused</b>, and checks it against this page. It can&apos;t spend.</p>
+                <p className="text-sm text-foreground">Selestial makes {launch.channels.length > 1 ? "each campaign" : "the campaign"} in your ad account, <b className="font-semibold text-strong">paused</b>, and checks it against this page. It can&apos;t spend.{launch.channels.some((c) => isMeta(c.channel)) ? " You are also saying these ads are for your cleaning services, not for jobs, housing, credit or politics." : ""}</p>
                 {launch.approval?.problem ? <p className="rounded-xl bg-warning/10 px-3 py-2 text-sm text-strong">{launch.approval.problem}</p> : null}
                 {can.decide ? (
                   <>

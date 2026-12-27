@@ -22,6 +22,7 @@ import { versionOf } from "./lib/marketing/campaigns";
 import { measure, readFunnel } from "./lib/marketing/funnel";
 import { lessons, suggestHandoff, type LessonInput } from "./lib/marketing/learning";
 import { capacityAhead, recentJobs, type CapacityRead } from "./lib/marketing/opportunities";
+import { outcomesOf, readPeople, signals } from "./lib/marketing/outcomes";
 import { setupOf } from "./lib/marketing/records";
 import { weekOf, weeklyVerdict, type Verdict } from "./lib/marketing/review";
 import type { Step } from "./lib/marketing/schema";
@@ -65,9 +66,12 @@ export async function reviewCampaign(ctx: MutationCtx, company: Doc<"companies">
   if (held && held.state !== "open") return { id: held._id, verdict: held.verdict, recommendation: held.recommendation, created: false };
   const suggestion = suggestHandoff(campaign.name, funnel, { capacity: funnel.matched.booked >= 3 ? await facts.capacity() : null });
   const { reported, matched } = funnel;
+  // Where the people are getting stuck, from the company's own records: slow replies, leads that don't book, links that lost their name.
+  const { people } = await readPeople(ctx, company._id, campaign._id);
+  const seen = signals({ campaignId: campaign._id, spend: { spendCents: reported.spendCents, impressions: reported.impressions, linkClicks: reported.clicks, platformLeads: reported.platformLeads, currency: null }, outcomes: outcomesOf(people), targetMinutes: facts.setup?.speedToLeadMinutes ?? null, stuckLeads: 0, servicesAhead: null });
   const fields = {
     verdict: out.verdict,
-    findings: out.findings.slice(0, 10),
+    findings: [...out.findings, ...seen.map((s) => ({ statement: `${s.says} ${s.do}`, basis: "record" as const }))].slice(0, 10),
     recommendation: out.recommendation.slice(0, 500),
     metrics: { spendCents: reported.spendCents, impressions: reported.impressions, clicks: reported.clicks, platformLeads: reported.platformLeads, inquiries: matched.inquiries, qualified: matched.qualified, booked: matched.booked, completed: matched.completed, revenueCents: matched.revenueCents },
     // A question already sent stays as it was sent.

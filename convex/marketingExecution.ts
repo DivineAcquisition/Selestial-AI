@@ -30,7 +30,6 @@ import { isOwner } from "./lib/roles";
 import { noticeInApp } from "./lib/activation/notices";
 import {
   activeAuthorization,
-  afterCreated,
   campaignFacts,
   checkStep,
   draftOf,
@@ -41,8 +40,6 @@ import {
   levelWords,
   numbersOf,
   capacityFor,
-  paidMetaConnection,
-  pausingMetaConnection,
   platformReady,
   prepareStep,
   publishingConnection,
@@ -57,9 +54,10 @@ import {
 } from "./lib/marketing/execution";
 import { fingerprintOf, PLATFORM_NAME, providerLink, type Instructions } from "./lib/marketing/instructions";
 import { MetaError, metaApp } from "./lib/marketing/meta";
+import { liveGrant } from "./lib/marketing/metaGrants";
 import { instagramPostsSince, pagePostsSince, pageToken, publishToInstagram, publishToPage } from "./lib/marketing/metaPages";
 import { diagnose } from "./lib/marketing/metrics";
-import { AD_PLATFORMS, DELIVERY, PAUSED_BY, PUBLISH_TARGETS, type PublishTarget } from "./lib/marketing/schema";
+import { AD_PLATFORMS, DELIVERY, PAUSED_BY, PUBLISH_TARGETS, type MetaMade, type PublishTarget } from "./lib/marketing/schema";
 import { literals } from "./lib/statuses";
 import type { SpendOperation } from "./lib/marketing/spend";
 import { unseal } from "./lib/recruiter/secrets";
@@ -74,6 +72,9 @@ const PAUSE_AGAIN_MS = 4 * 60 * 1000;
 /** How often a running campaign is looked at: often on its first day, then every two hours. */
 const OBSERVE_FIRST_DAY_MS = 20 * 60 * 1000;
 const OBSERVE_MS = 2 * 60 * 60 * 1000;
+/** A Meta change whose worker went quiet this long ago is looked up like any lost answer. */
+const QUIET_MS = 10 * 60 * 1000;
+export { MAX_ATTEMPTS };
 export const publishBinding = (id: Id<"marketingPublishConnections">) => `marketing-meta-pages:${id}`;
 const targetsValidator = v.array(v.union(...PUBLISH_TARGETS.map((t) => v.literal(t))));
 
@@ -208,14 +209,11 @@ export const dispatch = internalMutation({
       }
       return null;
     }
-    const campaign = step.campaignId ? await ctx.db.get(step.campaignId) : null;
-    const version = campaign?.approvedVersionId ? await ctx.db.get(campaign.approvedVersionId) : null;
-    if ((campaign?.execution?.platform ?? (version?.stages.channel.channel?.startsWith("meta") ? "meta" : "google")) === "meta") {
-      if (step.kind === "create_paused") await createPausedMeta(ctx, step);
-      else {
-        await ctx.db.patch(step._id, { state: "running", updatedAt: now });
-        await ctx.scheduler.runAfter(0, internal.marketingMetaAds.run, { actionId: step._id });
-      }
+    // A Meta campaign goes to its own gated worker (convex/marketingMetaAds.ts), which claims the step like every other.
+    const target = step.campaignId ? await ctx.db.get(step.campaignId) : null;
+    if (step.metaPlan || target?.execution?.platform === "meta") {
+      if (step.kind === "create_paused") await ctx.scheduler.runAfter(0, internal.marketingMetaAds.begin, { actionId: step._id });
+      else await ctx.scheduler.runAfter(0, internal.marketingMetaAds.change, { actionId: step._id });
       return null;
     }
     const connection = await adsConnection(ctx, step.companyId);
@@ -306,46 +304,14 @@ async function createPaused(ctx: MutationCtx, step: Step, connectionId: Id<"goog
   await enqueue(ctx, { companyId: step.companyId, connectionId, kind: "ads_campaign", key: `ads_campaign:${draftId}`, payload: { draftId }, ...(by ? { requestedBy: by } : {}) });
 }
 
-/** The approved version, as the record its Meta objects are written down in, made paused by marketingMetaAds.run. */
-async function createPausedMeta(ctx: MutationCtx, step: Step) {
-  const approved = await approvedInstructions(ctx, step);
-  if (!approved || approved.instructions.platform !== "meta") return;
-  const { campaign, instructions: plan } = approved;
-  const now = Date.now();
-  const earlier = campaign.execution?.metaDraftId ? await ctx.db.get(campaign.execution.metaDraftId) : null;
-  const instructions = fingerprintOf(plan);
-  // The same plan tried before and not finished: carried on under the same name, so nothing Meta already made is made twice.
-  const same = earlier?.state === "failed" && earlier.versionId === campaign.approvedVersionId && earlier.instructions === instructions ? earlier : null;
-  if (same) await ctx.db.patch(same._id, { state: "creating", actionId: step._id, problem: undefined, updatedAt: now });
-  const before = !same && earlier?.metaCampaignId ? earlier._id : undefined;
-  const metaDraftId = same?._id ?? await ctx.db.insert("marketingMetaDrafts", {
-    companyId: step.companyId,
-    campaignId: campaign._id,
-    versionId: campaign.approvedVersionId!,
-    actionId: step._id,
-    // One operation per company, plan version, channel and action: every object it makes carries this in its name.
-    operationKey: `${campaign._id.slice(-6)}${step._id.slice(-8)}`,
-    accountId: plan.accountId,
-    instructions,
-    images: [],
-    state: "creating",
-    ...(before ? { replaces: before } : {}),
-    createdAt: now,
-    updatedAt: now,
-  });
-  await ctx.db.patch(campaign._id, { execution: { platform: "meta", metaDraftId, versionId: campaign.approvedVersionId!, state: "creating", dailyCents: approved.dailyCents, everRan: false, updatedAt: now }, updatedAt: now });
-  await ctx.db.patch(step._id, { state: "running", updatedAt: now });
-  await ctx.scheduler.runAfter(0, internal.marketingMetaAds.run, { actionId: step._id });
-}
-
 // ── Checked again, immediately before the platform ───────────────────────────────────────────────
 
 export type Claim =
   | { ok: false; why: string }
   | { ok: true; kind: "meta"; targets: PublishTarget[]; caption: string; photoUrl: string | null; sealedToken: string; connectionId: Id<"marketingPublishConnections">; pageId: string; instagramId: string | null; since: number; reconcile: boolean }
   | { ok: true; kind: "business"; parent: string; caption: string; photoUrl: string | null; since: number }
-  | { ok: true; kind: "ads"; step: Step["kind"]; accountId: string; resourceName: string; loginCustomerId: string | null; dailyCents: number; draftId: Id<"googleAdDrafts">; managed: boolean }
-  | { ok: true; kind: "meta_ads"; step: Step["kind"]; draftId: Id<"marketingMetaDrafts">; connectionId: Id<"marketingMetaAdsConnections">; sealedToken: string; dailyCents: number; retry: boolean };
+  | { ok: true; kind: "meta_ads"; step: Step["kind"]; grantId: Id<"marketingMetaGrants">; sealedToken: string; simulated: boolean; accountId: string; campaignId: string; adSetId: string; adId: string; dailyCents: number; currentDailyCents: number; endsAt: number | null; managed: { creativeId: string; made: MetaMade } | null }
+  | { ok: true; kind: "ads"; step: Step["kind"]; accountId: string; resourceName: string; loginCustomerId: string | null; dailyCents: number; draftId: Id<"googleAdDrafts">; managed: boolean };
 
 /** Why a step can't go ahead now that Agent Controls changed, or null. A person's or an approved step stands. */
 async function controlsChanged(ctx: MutationCtx, step: Step): Promise<string | null> {
@@ -370,10 +336,6 @@ export const claim = internalMutation({
       } else await settle(ctx, step, "cancelled", why);
       return { ok: false, why };
     };
-    if (step.attempts >= MAX_ATTEMPTS && step.kind === "create_paused") {
-      await gaveUpCreating(ctx, step);
-      return { ok: false, why: "Gave up." };
-    }
     if (step.attempts >= MAX_ATTEMPTS) return stop(`Gave up after ${step.attempts} attempts.`);
     const changed = await controlsChanged(ctx, step);
     if (changed) return stop(changed);
@@ -382,10 +344,11 @@ export const claim = internalMutation({
     const confirmed = new Set((item?.publishing?.results ?? []).filter((r) => r.state === "published" && r.at >= step.createdAt).map((r) => r.target));
     const targets = partTargets(step, args.part).filter((t) => !confirmed.has(t));
     if (step.kind === "publish_post" && !targets.length) return { ok: false, why: "Already published." };
-    if (step.kind === "create_paused") return claimCreation(ctx, step, stop);
-    const checked = await checkStep(ctx, { companyId: step.companyId, kind: step.kind, campaignId: step.campaignId, contentItemId: step.contentItemId, targets: step.kind === "publish_post" ? targets : undefined, dailyCents: step.dailyCents, byPerson: step.authority.level === "person" || step.cause !== undefined, ownSince: step.createdAt }, now);
+    const checked = await checkStep(ctx, { companyId: step.companyId, kind: step.kind, campaignId: step.campaignId, contentItemId: step.contentItemId, targets: step.kind === "publish_post" ? targets : undefined, dailyCents: step.dailyCents, byPerson: step.authority.level === "person" || step.cause !== undefined, ownSince: step.createdAt, again: step.attempts > 0 }, now);
     if (!checked.ok) return stop(checked.why);
-    if (stampOf(step.kind, checked) !== step.stamp) return stop(step.kind === "publish_post" ? "The post was edited after it was approved for publishing." : "The campaign changed after this was prepared.");
+    // Looking up its own lost answer: the campaign was marked as on meanwhile, so its stamp is a different one.
+    const lookingUp = checked.campaign?.execution?.startUnsure === true && step.attempts > 0;
+    if (!lookingUp && stampOf(step.kind, checked) !== step.stamp) return stop(step.kind === "publish_post" ? "The post was edited after it was approved for publishing." : "The campaign changed after this was prepared.");
     if (SPENDS.includes(step.kind)) {
       const { verdict, auth } = await spendCheck(ctx, checked.campaign!, { operation: step.kind as SpendOperation, dailyCents: checked.dailyCents!, currentDailyCents: checked.campaign!.execution?.dailyCents }, now);
       if (!verdict.ok) return stop(verdict.why);
@@ -406,11 +369,16 @@ export const claim = internalMutation({
     }
     const campaign = checked.campaign!;
     if (args.part === "meta_ads") {
-      const connection = await (step.kind === "pause" ? pausingMetaConnection : paidMetaConnection)(ctx, step.companyId);
-      const metaDraft = campaign.execution?.metaDraftId ? await ctx.db.get(campaign.execution.metaDraftId) : null;
-      if (!metaDraft?.metaCampaignId || !metaDraft.metaAdSetId || !metaDraft.metaAdId) return stop("The campaign isn't in Meta.");
-      if (!connection?.sealedToken || !connection.accounts.some((a) => a.id === metaDraft.accountId)) return stop("The Meta ad account isn't connected any more.");
-      return { ok: true, kind: "meta_ads", step: step.kind, draftId: metaDraft._id, connectionId: connection._id, sealedToken: connection.sealedToken, dailyCents: checked.dailyCents!, retry: step.attempts > 0 };
+      const made = campaign.execution?.meta;
+      if (!made?.campaignId || !made.adSetId || !made.adId) return stop("The campaign isn't complete in Meta.");
+      const grant = await liveGrant(ctx, step.companyId, "ads");
+      if (!grant?.sealedToken || grant.assetId !== made.accountId) {
+        // Nothing can be asked of Meta: a pause isn't done, and saying it was would be the dangerous answer.
+        await settle(ctx, step, "failed", step.kind === "pause" ? "Not confirmed: Selestial no longer has access to this ad account. Pause it yourself in Ads Manager." : "The Meta ad account isn't connected any more.");
+        return { ok: false, why: "No access to the ad account." };
+      }
+      const auth = SPENDS.includes(step.kind) ? await activeAuthorization(ctx, campaign) : null;
+      return { ok: true, kind: "meta_ads", step: step.kind, grantId: grant._id, sealedToken: grant.sealedToken, simulated: grant.simulated ?? false, accountId: made.accountId, campaignId: made.campaignId, adSetId: made.adSetId, adId: made.adId, dailyCents: checked.dailyCents!, currentDailyCents: campaign.execution!.dailyCents, endsAt: auth?.terms.endsAt ?? null, managed: made.instructions && made.creativeId ? { creativeId: made.creativeId, made } : null };
     }
     const draft = campaign.execution?.googleDraftId ? await ctx.db.get(campaign.execution.googleDraftId) : null;
     if (!draft?.googleCampaign) return stop("The campaign isn't in Google Ads.");
@@ -419,37 +387,6 @@ export const claim = internalMutation({
     return { ok: true, kind: "ads", step: step.kind, accountId: draft.accountId, resourceName: draft.googleCampaign, loginCustomerId: account.detail ?? null, dailyCents: checked.dailyCents!, draftId: draft._id, managed: draft.exactAreas === true };
   },
 });
-
-/** Meta couldn't be asked, several times: said as not made. Trying again picks up what this one wrote down. */
-async function gaveUpCreating(ctx: MutationCtx, step: Step) {
-  const campaign = step.campaignId ? await ctx.db.get(step.campaignId) : null;
-  const draft = campaign?.execution?.metaDraftId ? await ctx.db.get(campaign.execution.metaDraftId) : null;
-  const problem = `Not created yet: ${step.result ?? "Meta couldn't be reached."} Nothing can show or spend. Try again to carry on from here.`;
-  if (!draft || draft.actionId !== step._id) return settle(ctx, step, "failed", problem);
-  await ctx.db.patch(draft._id, { state: "failed", problem, updatedAt: Date.now() });
-  await afterCreated(ctx, { campaignId: draft.campaignId, actionId: step._id, draftId: draft._id, accountId: draft.accountId, platform: "meta" }, { created: false, problem });
-}
-
-/** Making Meta's objects, again after an answer that was lost: the approved version must still be the one approved. */
-async function claimCreation(ctx: MutationCtx, step: Step, stop: (why: string) => Promise<Claim>): Promise<Claim> {
-  const campaign = step.campaignId ? await ctx.db.get(step.campaignId) : null;
-  const draft = campaign?.execution?.metaDraftId ? await ctx.db.get(campaign.execution.metaDraftId) : null;
-  const refuse = async (why: string) => {
-    if (draft && draft.state === "creating") await ctx.db.patch(draft._id, { state: "failed", problem: why, updatedAt: Date.now() });
-    if (campaign?.execution?.state === "creating") await ctx.db.patch(campaign._id, { execution: { ...campaign.execution, state: "failed", updatedAt: Date.now() } });
-    return stop(why);
-  };
-  if (!campaign || !draft || draft.actionId !== step._id || draft.state !== "creating") return refuse("It isn't waiting to be made any more.");
-  const company = await ctx.db.get(campaign.companyId);
-  if (!company || company.suspendedAt || company.closingAt) return refuse("The company's account is suspended, so nothing is made.");
-  if (campaign.approvedVersionId !== draft.versionId) return refuse("The campaign changed after this was prepared.");
-  const blocked = await platformReady(ctx, step.companyId, "meta", false);
-  if (blocked) return refuse(blocked);
-  const connection = (await paidMetaConnection(ctx, step.companyId))!;
-  if (!connection.sealedToken || !connection.accounts.some((a) => a.id === draft.accountId)) return refuse("The Meta ad account isn't connected any more.");
-  await ctx.db.patch(step._id, { state: "running", attempts: step.attempts + 1, updatedAt: Date.now() });
-  return { ok: true, kind: "meta_ads", step: "create_paused", draftId: draft._id, connectionId: connection._id, sealedToken: connection.sealedToken, dailyCents: campaign.execution!.dailyCents, retry: step.attempts > 0 || draft.createdAt < step.createdAt };
-}
 
 /**
  * The last look before one request that changes an ad account, for a step already claimed. Between the claim and the
@@ -466,7 +403,7 @@ export const stillAllowed = internalMutation({
     if (step.kind === "pause") return { ok: true };
     if (company.suspendedAt || company.closingAt) return { ok: false, why: "The company's account is suspended." };
     if (campaign.approvedVersionId !== campaign.execution.versionId) return { ok: false, why: "Another version was approved meanwhile." };
-    const blocked = await platformReady(ctx, step.companyId, campaign.execution.platform, SPENDS.includes(step.kind));
+    const blocked = await platformReady(ctx, step.companyId, campaign.execution.platform);
     if (blocked) return { ok: false, why: blocked };
     if (SPENDS.includes(step.kind)) {
       const { verdict } = await spendCheck(ctx, campaign, { operation: step.kind as SpendOperation, dailyCents: step.dailyCents!, currentDailyCents: campaign.execution.dailyCents }, Date.now());
@@ -495,44 +432,63 @@ export const targetResult = internalMutation({
   },
 });
 
+type AdChange = { outcome: "done" | "refused" | "uncertain"; /** On now, off now, or nobody can tell. */ on: boolean | null; dailyCents?: number; detail: string; actual?: string; differences?: string[] };
 /**
- * The platform confirmed a change to a campaign, or refused it: the step, the campaign and its record follow.
+ * What an ad platform said about one change, for Google and Meta alike: the step, the campaign and its record follow. A
+ * start whose answer was lost counts as on, so a stop reaches it, and a pause is done only when the platform says so.
  * `differences`: what was found in the account that isn't what was approved, which stops it being turned on.
  */
+export async function applyAdChange(ctx: MutationCtx, step: Step, said: AdChange) {
+  const campaign = step.campaignId ? await ctx.db.get(step.campaignId) : null;
+  if (step.state !== "running") {
+    // Stopped while the request was on its way, and the platform turned it on anyway: it is paused again at once.
+    if (campaign && said.on && step.kind !== "pause") await startedAnyway(ctx, campaign._id, said.dailyCents);
+    return;
+  }
+  const now = Date.now();
+  const ex = campaign?.execution;
+  const starting = step.kind === "activate" || step.kind === "resume";
+  const unsure = said.outcome === "uncertain" && starting && said.on === null;
+  if (campaign && ex && (said.outcome === "done" || said.on !== null || unsure)) {
+    const on = unsure || (said.on ?? ex.state === "active");
+    const where = PLATFORM_NAME[ex.platform];
+    const settled = { pauseWantedAt: undefined, pauseCause: undefined, pauseWhy: undefined, pauseToldAt: undefined };
+    const began = on && !unsure;
+    const daily = said.outcome === "done" ? said.dailyCents : undefined;
+    const plan = daily && ex.meta?.instructions ? (JSON.parse(ex.meta.instructions) as Instructions) : null;
+    await ctx.db.patch(campaign._id, {
+      execution: {
+        ...ex,
+        state: on ? "active" : "paused",
+        startUnsure: unsure || undefined,
+        pausedBy: on ? undefined : step.kind === "pause" ? (step.cause ?? "marketing") : ex.pausedBy,
+        everRan: ex.everRan || began,
+        dailyCents: daily ?? ex.dailyCents,
+        ...(plan?.budget.kind === "daily" ? { meta: { ...ex.meta!, instructions: fingerprintOf({ ...plan, budget: { ...plan.budget, dailyCents: daily } }) } } : {}),
+        ...(on ? {} : settled),
+        ...(starting && on ? { observed: { delivery: "unknown" as const, words: unsure ? `Asked to turn on. ${where} hasn't confirmed it yet, so it may be on.` : `Turned on. ${where} hasn't said yet whether it can show.`, at: now - OBSERVE_MS } } : step.kind === "pause" && !on ? { observed: { delivery: "paused" as const, words: `${where} confirmed it is paused.`, at: now } } : {}),
+        updatedAt: now,
+      },
+      ...(ex.platform === "meta" ? { platform: { status: said.on === null ? ("unknown" as const) : on ? ("active" as const) : ("paused" as const), source: "meta" as const, checkedAt: now, detail: said.detail.slice(0, 200) } } : {}),
+      // It has run from now, not from when it was made paused.
+      ...(began && !ex.everRan && campaign.launch ? { launch: { ...campaign.launch, at: now } } : {}),
+      updatedAt: now,
+    });
+    if (ex.googleDraftId) await ctx.db.patch(ex.googleDraftId, { state: on ? "active" : "created_paused", ...(daily ? { dailyBudgetCents: daily, approvedBudgetCents: daily } : {}), updatedAt: now });
+  }
+  // Just paused: what it spent is read once more, so the Owner sees it and a restart isn't judged on an old figure.
+  if (said.outcome === "done" && step.kind === "pause" && campaign) await observeCampaign(ctx, (await ctx.db.get(campaign._id))!);
+  if (said.differences?.length && campaign) await noteReadback(ctx, campaign._id, { matches: false, differences: said.differences, applied: [] });
+  await settle(ctx, step, said.outcome === "done" ? "done" : said.outcome === "uncertain" ? "uncertain" : "failed", said.detail, said.actual);
+  if (said.on && campaign && !(await activeAuthorization(ctx, campaign))) await systemPause(ctx, campaign._id, "emergency", "Its authorization ended while it was being turned on.", { kind: "system" });
+}
+
+/** Google Ads confirmed a change to a campaign, or refused it. */
 export const adsResult = internalMutation({
   args: { actionId: v.id("marketingActions"), ok: v.boolean(), detail: v.string(), status: v.optional(v.union(v.literal("ENABLED"), v.literal("PAUSED"))), dailyCents: v.optional(v.number()), differences: v.optional(v.array(v.string())) },
   handler: async (ctx, args) => {
     const step = await ctx.db.get(args.actionId);
-    if (!step || step.state !== "running") {
-      // Stopped while the request was on its way, and the platform turned it on anyway: it is paused again at once.
-      if (step?.campaignId && args.ok && args.status === "ENABLED") await startedAnyway(ctx, step.campaignId, args.dailyCents);
-      return null;
-    }
-    const campaign = step.campaignId ? await ctx.db.get(step.campaignId) : null;
-    const now = Date.now();
-    const draft = campaign?.execution ? await draftOf(ctx, campaign.execution) : null;
-    if (args.ok && campaign?.execution) {
-      const ex = campaign.execution;
-      const running = args.status === "ENABLED";
-      const pausedBy = step.kind === "pause" ? (step.cause ?? "marketing") : running ? undefined : ex.pausedBy;
-      const settled = { pauseWantedAt: undefined, pauseCause: undefined, pauseWhy: undefined, pauseToldAt: undefined };
-      await ctx.db.patch(campaign._id, {
-        execution: { ...ex, state: running ? "active" : "paused", pausedBy, everRan: ex.everRan || running, dailyCents: args.dailyCents ?? ex.dailyCents, ...(running ? {} : settled), observed: running ? { delivery: "unknown", words: `Turned on. ${PLATFORM_NAME[ex.platform]} hasn't said yet whether it can show.`, at: now - OBSERVE_MS } : { delivery: "paused", words: `${PLATFORM_NAME[ex.platform]} confirmed it is paused.`, at: now }, updatedAt: now },
-        // It has run from now, not from when it was made paused.
-        ...(running && !ex.everRan && campaign.launch ? { launch: { ...campaign.launch, at: now } } : {}),
-        updatedAt: now,
-      });
-      if (draft?.platform === "google") await ctx.db.patch(draft.row._id, { state: running ? "active" : "created_paused", ...(args.dailyCents ? { dailyBudgetCents: args.dailyCents, approvedBudgetCents: args.dailyCents } : {}), updatedAt: now });
-      if (draft?.platform === "meta") {
-        const plan = JSON.parse(draft.row.instructions) as Instructions;
-        await ctx.db.patch(draft.row._id, { state: running ? "active" : "created_paused", ...(args.dailyCents && plan.budget.kind === "daily" ? { instructions: fingerprintOf({ ...plan, budget: { ...plan.budget, dailyCents: args.dailyCents } }) } : {}), updatedAt: now });
-      }
-    }
-    // Just paused: what it spent is read once more, so the Owner sees it and a restart isn't judged on an old figure.
-    if (args.ok && step.kind === "pause" && step.campaignId) await observeCampaign(ctx, (await ctx.db.get(step.campaignId))!);
-    if (args.differences?.length && draft) await noteReadback(ctx, draft, { matches: false, differences: args.differences, applied: [] });
-    await settle(ctx, step, args.ok ? "done" : "failed", args.detail, args.ok ? `${args.status ?? ""}${args.dailyCents ? ` at $${(args.dailyCents / 100).toFixed(2)} a day` : ""}`.trim() : undefined);
-    if (args.ok && args.status === "ENABLED" && campaign && !(await activeAuthorization(ctx, campaign))) await systemPause(ctx, campaign._id, "emergency", "Its authorization ended while it was being turned on.", { kind: "system" });
+    if (step) await applyAdChange(ctx, step, { outcome: args.ok ? "done" : "refused", on: args.ok && args.status ? args.status === "ENABLED" : null, detail: args.detail, ...(args.dailyCents ? { dailyCents: args.dailyCents } : {}), ...(args.ok ? { actual: `${args.status ?? ""}${args.dailyCents ? ` at $${(args.dailyCents / 100).toFixed(2)} a day` : ""}`.trim() } : {}), ...(args.differences ? { differences: args.differences } : {}) });
     return null;
   },
 });
@@ -544,10 +500,12 @@ async function startedAnyway(ctx: MutationCtx, campaignId: Id<"marketingCampaign
   await systemPause(ctx, campaignId, "stop_advertising", "It was stopped while it was being turned on.", { kind: "system" });
 }
 
-async function noteReadback(ctx: MutationCtx, draft: NonNullable<Awaited<ReturnType<typeof draftOf>>>, readback: { matches: boolean; differences: string[]; applied: string[] }) {
+export async function noteReadback(ctx: MutationCtx, campaignId: Id<"marketingCampaigns">, readback: { matches: boolean; differences: string[]; applied: string[] }) {
+  const campaign = await ctx.db.get(campaignId);
+  const ex = campaign?.execution;
   const kept = { at: Date.now(), matches: readback.matches, differences: readback.differences.slice(0, 12).map((d) => d.slice(0, 300)), applied: readback.applied.slice(0, 20).map((d) => d.slice(0, 120)) };
-  if (draft.platform === "google") await ctx.db.patch(draft.row._id, { readback: kept });
-  else await ctx.db.patch(draft.row._id, { readback: kept });
+  if (ex?.googleDraftId) await ctx.db.patch(ex.googleDraftId, { readback: kept });
+  else if (ex?.meta) await ctx.db.patch(campaignId, { execution: { ...ex, meta: { ...ex.meta, readback: kept } } });
 }
 
 /**
@@ -556,11 +514,11 @@ async function noteReadback(ctx: MutationCtx, draft: NonNullable<Awaited<ReturnT
  * an authorization here is paused again.
  */
 export const observed = internalMutation({
-  args: { campaignId: v.id("marketingCampaigns"), draftId: v.string(), delivery: literals(DELIVERY), words: v.string(), running: v.boolean(), resultsRead: v.optional(v.boolean()), readback: v.optional(v.object({ matches: v.boolean(), differences: v.array(v.string()), applied: v.array(v.string()) })), liveDailyCents: v.optional(v.number()) },
+  args: { campaignId: v.id("marketingCampaigns"), /** The Google Ads draft, or Meta's campaign id: a look at an earlier one is dropped. */ draftId: v.string(), delivery: literals(DELIVERY), words: v.string(), running: v.boolean(), resultsRead: v.optional(v.boolean()), readback: v.optional(v.object({ matches: v.boolean(), differences: v.array(v.string()), applied: v.array(v.string()) })), liveDailyCents: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const campaign = await ctx.db.get(args.campaignId);
     const ex = campaign?.execution;
-    if (!campaign || !ex || (ex.googleDraftId ?? ex.metaDraftId) !== args.draftId || (ex.state !== "active" && ex.state !== "paused")) return null;
+    if (!campaign || !ex || (ex.googleDraftId ?? ex.meta?.campaignId) !== args.draftId || (ex.state !== "active" && ex.state !== "paused")) return null;
     const now = Date.now();
     const where = PLATFORM_NAME[ex.platform];
     // Eligible isn't delivering until someone was reported to have seen it. The reported rows say so.
@@ -568,11 +526,11 @@ export const observed = internalMutation({
     const delivery = seen ? "delivering" : args.delivery;
     const busy = (await ctx.db.query("marketingActions").withIndex("by_campaign", (q) => q.eq("companyId", campaign.companyId).eq("campaignId", campaign._id)).order("desc").take(20)).some((step) => step.state === "running" || step.state === "queued");
     const next = { ...ex, observed: { delivery, words: seen ? `${PLATFORM_NAME[ex.platform]} reported that people saw it.` : args.words, at: now }, ...(args.resultsRead ? { resultsReadAt: now } : {}), updatedAt: now };
-    if (!busy && ex.state === "active" && !args.running) Object.assign(next, { state: "paused", pausedBy: ex.pauseCause ?? "person", pauseWantedAt: undefined, pauseCause: undefined, pauseWhy: undefined, pauseToldAt: undefined });
+    if (!busy && ex.startUnsure && args.running) Object.assign(next, { startUnsure: undefined, everRan: true });
+    if (!busy && ex.state === "active" && !args.running) Object.assign(next, { state: "paused", startUnsure: undefined, pausedBy: ex.pauseCause ?? "person", pauseWantedAt: undefined, pauseCause: undefined, pauseWhy: undefined, pauseToldAt: undefined });
     if (!busy && ex.state === "paused" && args.running) Object.assign(next, { state: "active", everRan: true, pausedBy: undefined });
     await ctx.db.patch(campaign._id, { execution: next });
-    const draft = await draftOf(ctx, ex);
-    if (draft && args.readback) await noteReadback(ctx, draft, args.readback);
+    if (args.readback) await noteReadback(ctx, campaign._id, args.readback);
     const link = { table: "marketingCampaigns", id: campaign._id, label: "Open the campaign", href: `/app/agents/marketing/${campaign.launchId ? `launch/${campaign.launchId}` : `campaigns/${campaign._id}`}` };
     const before = ex.observed?.delivery;
     if ((delivery === "rejected" || delivery === "blocked") && before !== delivery) await noticeInApp(ctx, { companyId: campaign.companyId, kind: "needs_information", agent: "marketing", headline: `${campaign.name} isn't showing`, summary: args.words, target: link, key: `ad-${delivery}:${args.draftId}` });
@@ -660,6 +618,28 @@ export const publishMeta = internalAction({
 
 // ── The sweep: scheduled posts, uncertain answers, ended authorizations, emergency stops ─────────
 
+/** How soon a Meta campaign step nobody could confirm is looked at again. A pause is looked at on every sweep. */
+const META_RECHECK_MS = 4 * 60 * 1000;
+
+/**
+ * A Meta campaign step whose answer was lost: it is read back, and asked for again only if it didn't happen. A pause that
+ * still can't be confirmed is said to be exactly that, with the way to do it by hand, and the campaign stays marked as on
+ * so the next sweep asks again.
+ */
+async function recheckMeta(ctx: MutationCtx, step: Step, now: number) {
+  if (now - step.updatedAt < META_RECHECK_MS) return;
+  if (step.attempts >= MAX_ATTEMPTS) {
+    const campaign = step.campaignId ? await ctx.db.get(step.campaignId) : null;
+    // Trying again picks up what this try already made.
+    if (step.kind === "create_paused" && campaign?.execution?.state === "creating") await ctx.db.patch(campaign._id, { execution: { ...campaign.execution, state: "failed", updatedAt: now }, updatedAt: now });
+    await settle(ctx, step, "failed", step.kind === "pause" ? "Unable to confirm the pause with Meta. Open Ads Manager and check that the campaign is off." : step.kind === "create_paused" ? "Couldn't confirm with Meta what was made. Nothing is on. Check Ads Manager for an unfinished, paused campaign." : "Couldn't confirm with Meta whether this happened. Check Ads Manager.");
+    if (step.kind === "pause" && campaign && campaign.execution?.pauseToldAt === undefined) await noticeInApp(ctx, { companyId: step.companyId, kind: "needs_information", agent: "marketing", headline: `Check that "${campaign.name}" is off`, summary: "Selestial asked Meta to pause it and couldn't confirm it. Look in Ads Manager: it may still be spending.", target: { table: "marketingCampaigns", id: campaign._id, label: campaign.name, href: `/app/agents/marketing/campaigns/${campaign._id}?stage=launch` }, key: `meta-pause-unconfirmed:${step._id}` });
+    return;
+  }
+  await ctx.db.patch(step._id, { state: "queued", updatedAt: now });
+  await ctx.scheduler.runAfter(0, internal.marketingExecution.dispatch, { actionId: step._id });
+}
+
 export const sweep = internalMutation({
   args: {},
   handler: async (ctx) => {
@@ -669,17 +649,11 @@ export const sweep = internalMutation({
     // A post whose answer was lost is looked for, then posted only if it isn't there.
     const uncertain = await ctx.db.query("marketingActions").withIndex("by_state_run", (q) => q.eq("state", "uncertain")).take(50);
     for (const step of uncertain) {
-      // An ad change whose answer was lost: what is in the ad account decides, before anything is asked again.
-      if (step.campaignId && now - step.updatedAt >= 60_000) {
-        if (step.attempts >= MAX_ATTEMPTS && step.kind === "create_paused") await gaveUpCreating(ctx, step);
-        else if (step.attempts >= MAX_ATTEMPTS) await settle(ctx, step, "failed", "Couldn't confirm it with the ad platform. Open the ad account to check before trying again.");
-        else {
-          await ctx.db.patch(step._id, { state: "running", updatedAt: now });
-          await ctx.scheduler.runAfter(0, internal.marketingMetaAds.run, { actionId: step._id });
-        }
+      if (step.kind !== "publish_post") {
+        await recheckMeta(ctx, step, now);
         continue;
       }
-      if (step.kind !== "publish_post" || now - step.updatedAt < UNCERTAIN_RECHECK_MS) continue;
+      if (now - step.updatedAt < UNCERTAIN_RECHECK_MS) continue;
       if (step.attempts >= MAX_ATTEMPTS) {
         await settle(ctx, step, "failed", "Couldn't confirm with the platform whether it was published. Check the account before posting it again.");
         continue;
@@ -687,6 +661,9 @@ export const sweep = internalMutation({
       await ctx.db.patch(step._id, { state: "queued", updatedAt: now });
       await ctx.scheduler.runAfter(0, internal.marketingExecution.dispatch, { actionId: step._id });
     }
+    // A Meta change whose worker stopped reporting isn't known to have happened, or not to have.
+    const quiet = await ctx.db.query("marketingActions").withIndex("by_state_run", (q) => q.eq("state", "running")).take(200);
+    for (const step of quiet) if (step.campaignId && now - step.updatedAt >= QUIET_MS && (await ctx.db.get(step.campaignId))?.execution?.platform === "meta") await ctx.db.patch(step._id, { state: "uncertain", result: "The worker stopped reporting, so it isn't known yet whether this happened.", updatedAt: now });
     // An authorization that ended stops its campaign. Nothing spends past the end date the Owner set.
     const ended = await ctx.db.query("marketingAdAuthorizations").withIndex("by_state_end", (q) => q.eq("state", "active").lte("terms.endsAt", now)).take(50);
     for (const auth of ended) {

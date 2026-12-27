@@ -57,6 +57,16 @@ const SCREENS = [
   ["calendar", "/app/calendar", "calendar"],
   ["finance", "/app/finance", "finance"],
   ["recruiter-interviews", "/app/agents/recruiter/interviews", "recruiter-interviews"],
+  ["settings-overview", "/app/settings", "settings-overview"],
+  ["settings-overview-needs", "/app/settings", "settings-overview", "shows=needs"],
+  ["settings-overview-done", "/app/settings", "settings-overview", "shows=done"],
+  ["settings-overview-office", "/app/settings", "settings-overview", "role=office"],
+  ["plan-tab", "/app/settings/billing", "plan-tab", "tab=plan"],
+  ["plan-tab-launch", "/app/settings/billing", "plan-tab", "tab=plan&shows=launch"],
+  ["plan-tab-none", "/app/settings/billing", "plan-tab", "tab=plan&shows=none"],
+  ["plan-tab-ending", "/app/settings/billing", "plan-tab", "tab=plan&shows=ending"],
+  ["plan-tab-overdue", "/app/settings/billing", "plan-tab", "tab=plan&shows=overdue"],
+  ["plan-tab-trial", "/app/settings/billing", "plan-tab", "tab=plan&shows=trial"],
   ["settings-notifications", "/app/settings/notifications", "settings-notifications"],
   ["settings-activity", "/app/settings/activity", "settings-activity"],
   ["settings-assistants", "/app/settings/assistants", "settings-assistants"],
@@ -84,6 +94,8 @@ const SCREENS = [
   ["controls-dialog", "/app/settings", "controls", "dialog=1"],
   ["home-office", "/app", "home", "role=office"],
   ["site-buttons", "/", "site-buttons"],
+  // A signed-in person with no company yet: the sign-in frame, in the theme they chose.
+  ["company-form", "/app", "company-form"],
   ["run", "/app/agents/runs/run_1", "run"],
   ["sales-home", "/app/agents/sales", "sales-home"],
   ["sales-booking", "/app/agents/sales/internal-booking", "sales-booking"],
@@ -189,6 +201,16 @@ const SCREENS = [
   ["marketing-limit", "/app/agents/marketing/campaigns/camp00deep", "marketing-limit", "stage=limit"],
   ["marketing-results", "/app/agents/marketing/results", "marketing-results"],
   ["marketing-sources", "/app/agents/marketing/results", "marketing-sources", "view=sources"],
+  // Setting up Meta (tests/visual/meta-fixture.ts; docs/marketing/04-meta-ads.md).
+  ["marketing-meta-start", "/app/agents/marketing/results", "marketing-meta-new", "view=connections"],
+  ["marketing-meta-accounts", "/app/agents/marketing/results", "marketing-meta-working", "view=connections"],
+  ["marketing-meta-lost", "/app/agents/marketing/results", "marketing-meta-lost", "view=connections"],
+  ["marketing-meta-page", "/app/agents/marketing/results", "marketing-meta-new", "view=connections&meta=confirm&pending=abc&capability=leads"],
+  ["marketing-meta-map", "/app/agents/marketing/results", "marketing-meta-forms", "view=forms"],
+  ["marketing-meta-forms", "/app/agents/marketing/results", "marketing-meta-working", "view=forms"],
+  ["marketing-meta-campaigns", "/app/agents/marketing/results", "marketing-meta-working", "view=campaigns-meta"],
+  ["marketing-meta-campaign", "/app/agents/marketing/results", "marketing-meta-working", "view=campaigns-meta&campaign=camp00home"],
+  ["marketing-meta-feedback", "/app/agents/marketing/results", "marketing-meta-working", "view=feedback"],
   ["marketing-studio", "/app/agents/marketing/content-creative", "marketing-studio"],
   ["marketing-compose", "/app/agents/marketing/content-creative", "marketing-studio", "view=compose"],
   ["marketing-posts", "/app/agents/marketing/content-creative", "marketing-studio", "view=plan"],
@@ -289,6 +311,8 @@ const SIZES = process.env.VISUAL_SIZES === "all" ? [
   // The two sizes a design review compares, for a quick look between changes.
   ["1440", { width: 1440, height: 900 }],
   ["390", { width: 390, height: 844 }],
+] : process.env.VISUAL_SIZES === "1440" ? [
+  ["1440", { width: 1440, height: 900 }],
 ] : [
   ["1440", { width: 1440, height: 900 }],
   ["1366", { width: 1366, height: 768 }],
@@ -296,7 +320,7 @@ const SIZES = process.env.VISUAL_SIZES === "all" ? [
   ["390", { width: 390, height: 844 }],
   ["320", { width: 320, height: 640 }],
 ];
-const THEMES = ["light", "dark"];
+const THEMES = process.env.VISUAL_THEME ? [process.env.VISUAL_THEME] : ["light", "dark"];
 const PERFORMANCE_SIZES = [
   ["1440", { width: 1440, height: 900 }],
   ["1280", { width: 1280, height: 800 }],
@@ -402,7 +426,7 @@ const ACTS = {
     await page.waitForTimeout(350);
   },
   ask: async (page) => {
-    await page.getByLabel("Message Selestial").fill("Cover Thursday and find me two more cleaners");
+    await page.locator("[data-chat-composer] textarea").fill("Cover Thursday and find me two more cleaners");
     await page.waitForTimeout(150);
     await page.clock.runFor(1200);
   },
@@ -436,6 +460,9 @@ const PROSPECTOR_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/p
 const PERFORMANCE_SWEEP = process.env.PERFORMANCE_SIZES === "all";
 const failures = [];
 const metrics = {};
+// VISUAL_CONTRAST=1: also measures every piece of text against what is behind it (./contrast-audit.mjs).
+const contrast = process.env.VISUAL_CONTRAST === "1" ? {} : null;
+const { audit } = await import("./contrast-audit.mjs");
 // Each picture has a browser context of its own, so a few can be taken at once (VISUAL_WORKERS, three by default).
 const captures = SCREENS.flatMap(([name, address, screen, extra]) =>
   THEMES.flatMap((theme) =>
@@ -540,6 +567,7 @@ async function capture({ name, address, screen, extra, theme, size, viewport }) 
     }, MEASURE);
   }
   const file = `${name}-${theme}-${size}.png`;
+  if (contrast) contrast[`${name}-${theme}-${size}`] = await audit(page);
   await page.screenshot({ path: path.join(shots, file), fullPage: size !== "1366" && !act });
   if (size === "1366" && !act) await page.screenshot({ path: path.join(shots, `${name}-${theme}-${size}-full.png`), fullPage: true });
   if (errors.length) failures.push(`${name} (${theme}, ${size}):\n  ${errors.join("\n  ")}`);
@@ -642,6 +670,7 @@ if (!only.length || only.includes("live")) {
 }
 
 writeFileSync(path.join(shots, "metrics.json"), JSON.stringify(metrics, null, 2));
+if (contrast) writeFileSync(path.join(shots, "contrast.json"), JSON.stringify(contrast, null, 1));
 await close();
 if (failures.length) {
   console.error(`\n${failures.length} screen(s) failed:\n${failures.join("\n")}`);

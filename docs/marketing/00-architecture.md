@@ -17,7 +17,7 @@ Eight distinctions hold everywhere, in the data and on the screens:
 
 | Not the same | How it is kept apart |
 |---|---|
-| A plan and a launch | A campaign is `approved` in Selestial. It becomes `launched` only when a person says they launched it in Meta or Google and gives the ids. Selestial launches only through the approved and authorized path in `02-execution.md` and `04-launch.md`. An ad platform campaign id belongs to one campaign of a company: recording one another campaign already has is refused. |
+| A plan and a launch | A campaign is `approved` in Selestial. It becomes `launched` only when a person says they launched it in Meta or Google and gives the ids. Selestial launches only through the approved and authorized path in `02-execution.md` and `07-launch.md`. An ad platform campaign id belongs to one campaign of a company: recording one another campaign already has is refused. |
 | Selestial's status and the platform's | `state` (draft, in review, approved, launched, ended, archived) is Selestial's. `platform` (not connected, not found, active, paused, ended, with when and from where) is only what Meta or Google last reported. Neither is inferred from the other. |
 | What a platform reports and what Selestial matched | Spend, impressions, clicks and platform conversions are "reported by Meta/Google". Inquiries, bookings, completed jobs and revenue are "matched in Selestial" from the company's own records. The two columns are never added together. |
 | A record and a guess | A booking is credited to a campaign only when the booking's own attribution names the campaign's tracking code. There is no fuzzy matching, and nothing is credited twice. |
@@ -99,7 +99,7 @@ another agent's records.
 | Plans | Marketing is on **Operate and Expand**. Creative Studio is on both too, because it is Marketing's work. |
 | Credits | A new rate card, `2026-12a`: the `2026-11d` rates unchanged, plus `campaign_generation` at **10 credits** (one campaign's content, or one month's content plan). Put in force by setting `BILLING_RATE_CARD=2026-12a`. |
 | Google write code | Kept, walled off from Marketing, and enforced by a test. Superseded on December 18, 2026: reached only through `marketingExecution.ts` (see 02-execution.md). |
-| Meta | The adapter is built (read-only, unverified), with a manual and CSV fallback that works today. |
+| Meta | The reader is built (unverified), with a manual and CSV fallback that works today. Leads, feedback and paid campaigns are separate and off by default: `04-meta-ads.md`. |
 | Research | Reuse research briefs. Use the company's own records. Use Meta Ad Library longevity, clearly labeled. Use Google keyword ideas, Google reviews, a website and booking-page check, and Owner uploads. |
 | Approval | Owners and Managers approve campaigns and content. Office can read. |
 | Tracking | Capture UTM parameters and click ids on booking pages and intake. |
@@ -213,7 +213,8 @@ company can make.
 - 20 research actions per company per day.
 
 **Meta lead files for Sales.** Meta instant-form leads are imported from the CSV a person downloads from Meta. Selestial
-reads leads from Meta only for instant-form ads it made itself (`04-launch.md`); this file is for every other ad. Each lead becomes one
+can also receive them from Meta itself, behind its own switch and sign-in (`04-meta-ads.md`); both use the same key, so a lead
+that comes both ways is one inquiry. Each lead becomes one
 inquiry through `fileInquiry` (dedupe key `meta-lead:<id>`), with the form's answers in the inquiry text. It is
 matched to a campaign by its own Meta campaign id, as recorded at launch, and counted for that campaign by its
 tracking code. That holds when the file is imported from a campaign's page too: the campaign it was imported from

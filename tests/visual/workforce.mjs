@@ -29,7 +29,7 @@ async function open(query = "", { width = 1440, height = 900, touch = false, red
   page.on("console", (message) => message.type() === "error" && !/Failed to load resource/.test(message.text()) && errors.push(message.text()));
   await page.goto(`${base}${address}?screen=${screen}&dock=1${query}`, { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForSelector(screen === "home" ? "[data-agent-chat-launcher]" : "main");
+  await page.waitForSelector(screen === "home" ? "[data-chat-launcher]" : "main");
   return { context, page, errors };
 }
 async function check(name, options, run) {
@@ -104,14 +104,12 @@ const list = [
     await result(page, "done").scrollIntoViewIfNeeded();
     await shot(page, "journey-2-result");
   }],
-  ["keyboard only: Space held approves once, and agent chat gives focus back when it closes", {}, async (page) => {
+  ["keyboard only: Space held approves once, and the corner button leads to Chat", {}, async (page) => {
     const id = await first(page);
-    await page.locator("[data-agent-chat-launcher]").focus();
-    await page.keyboard.press("Enter");
-    await page.waitForSelector("[data-agent-chat-panel]");
-    await page.getByRole("button", { name: "Close agent chat" }).click();
-    await page.waitForSelector("[data-agent-chat-panel]", { state: "detached" });
-    assert.ok(await inside(page, "[data-agent-chat-launcher]"), "focus returns");
+    await page.locator("[data-chat-launcher]").focus();
+    // A link to Chat, named and reachable, that sends nothing. Following it is tests/journey/chat.journey.ts.
+    assert.ok(await inside(page, "[data-chat-launcher]"), "the corner button takes the keyboard");
+    assert.match(await page.locator("[data-chat-launcher]").getAttribute("href"), /^\/app\/chat/);
     await answerWith(page, { carriedOut: null });
     await hold(page, card(page, id).getByRole("button", { name: "Hold to approve" }), " ");
     await result(page, "pending").waitFor();
@@ -190,7 +188,7 @@ const list = [
     assert.ok(Math.min(...heights) >= 43.5, `palette rows are ${Math.min(...heights)}px`);
     await page.keyboard.press("Escape");
     await page.clock.runFor(400);
-    const chat = await page.locator("[data-agent-chat-launcher]").boundingBox();
+    const chat = await page.locator("[data-chat-launcher]").boundingBox();
     assert.ok(Math.min(chat.width, chat.height) >= 44, `the chat button is ${chat.width} by ${chat.height}`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await shot(page, "touch-home");

@@ -39,7 +39,7 @@ export async function switchedOn(ctx: QueryCtx | MutationCtx, companyId: Id<"com
   return authority.kind === "level" && authority.level !== "off";
 }
 
-/** Whether Launch ads is open on this deployment. Only the word "on" opens it (docs/marketing/04-launch.md, "Release switches"). */
+/** Whether Launch ads is open on this deployment. Only the word "on" opens it (docs/marketing/07-launch.md, "Release switches"). */
 export const launchesOpen = (env: Record<string, string | undefined> = process.env): boolean => env.AD_LAUNCHES?.trim().toLowerCase() === "on";
 
 /** Launch ads for this company: the plan, and the switch. Pausing and stopping never ask this. */

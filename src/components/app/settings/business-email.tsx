@@ -170,7 +170,7 @@ function Preview() {
       {view === undefined ? (
         <Skeleton className="h-72" />
       ) : (
-        <div className="grid gap-2 rounded-xl border border-border bg-[#f8f9fc] p-3">
+        <div className="grid gap-2 rounded-xl border border-border bg-surface-canvas p-3">
           <dl className="grid gap-0.5 text-xs">
             <div className="flex gap-2">
               <dt className="w-16 shrink-0 text-muted-foreground">From</dt>
@@ -261,14 +261,14 @@ function Replies({ view, owner }: { view: Overview; owner: boolean }) {
     <Section title="Replies and inbox">
       <fieldset className="grid gap-2" disabled={!owner}>
         <legend className="sr-only">Where replies go</legend>
-        <label className="flex items-start gap-3 rounded-xl border border-border px-4 py-3 has-[:checked]:border-[#6838ef]/50 has-[:checked]:bg-[#eee8ff]/50">
+        <label className="flex items-start gap-3 rounded-xl border border-border px-4 py-3 has-[:checked]:border-[#6838ef]/50 has-[:checked]:bg-brand-soft/50">
           <input type="radio" name="replies" className="mt-1 accent-[#6838ef]" checked={mode === "selestial"} onChange={() => setMode("selestial")} />
           <span className="grid gap-0.5">
             <span className="text-sm font-medium text-strong">Into Selestial (recommended)</span>
             <span className="text-xs text-muted-foreground">Replies come back to your Inbox, on the conversation they belong to, so your agents can follow up and you can take over any time.</span>
           </span>
         </label>
-        <label className="flex items-start gap-3 rounded-xl border border-border px-4 py-3 has-[:checked]:border-[#6838ef]/50 has-[:checked]:bg-[#eee8ff]/50">
+        <label className="flex items-start gap-3 rounded-xl border border-border px-4 py-3 has-[:checked]:border-[#6838ef]/50 has-[:checked]:bg-brand-soft/50">
           <input type="radio" name="replies" className="mt-1 accent-[#6838ef]" checked={mode === "business"} onChange={() => setMode("business")} />
           <span className="grid gap-0.5">
             <span className="text-sm font-medium text-strong">To my own business address</span>
@@ -612,7 +612,7 @@ export function BusinessEmail() {
       <Panel title="Business email" action={<Badge variant={state.tone}>{state.label}</Badge>}>
         <div className="grid gap-5">
           <div className="flex items-start gap-3">
-            <Mail className="mt-0.5 size-5 shrink-0 text-[#6838ef]" aria-hidden />
+            <Mail className="mt-0.5 size-5 shrink-0 text-[#6838ef] dark:text-brand-300" aria-hidden />
             <div className="grid gap-1">
               {view.state === "ready" && view.hiring ? (
                 <p className="text-sm text-strong">

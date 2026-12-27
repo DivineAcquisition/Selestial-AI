@@ -1,5 +1,5 @@
 /**
- * Marketing › Launch ads (docs/marketing/04-launch.md): the functions behind the three screens, the live view and
+ * Marketing › Launch ads (docs/marketing/07-launch.md): the functions behind the three screens, the live view and
  * Chat. What a launch is and how it changes lives in lib/marketing/launches.ts; what reaches an ad platform goes
  * through Marketing's one step queue (lib/marketing/execution.ts prepareStep), like every other step.
  *
@@ -21,13 +21,14 @@ import { approveVersion } from "./lib/marketing/approve";
 import { EDIT_EXAMPLES, readEdit } from "./lib/marketing/brief";
 import { freeCleanerHours, servicesThatFit } from "./lib/marketing/capacity";
 import { workWords } from "./lib/marketing/compose";
-import { activeAuthorization, campaignFacts, draftOf, googleAccounts, paidMetaConnection, platformReady, prepareStep, settle, SPENDS, targetOf } from "./lib/marketing/execution";
+import { activeAuthorization, campaignFacts, draftOf, googleAccounts, leadFormsOf, metaPageOf, platformReady, prepareStep, settle, SPENDS, targetOf } from "./lib/marketing/execution";
 import { adFace } from "./lib/marketing/face";
 import { matchedFrom, readFunnel, reportedFrom, type MatchedRecords } from "./lib/marketing/funnel";
 import { adPlatformOf, channelName, fingerprintOf, maskedId, notSent, PLATFORM_NAME, providerLink } from "./lib/marketing/instructions";
 import { adPhotos, APPROVAL_LIFE_MS, channelsOf, dayIn, editLaunch, hasRun, ownedLaunch, pageFor, plannedInstructions, readinessOf, restoreLaunch, saveVersion, startLaunch, wholeProblems, type Launch, type Readiness, type Told } from "./lib/marketing/launches";
 import { addDays, budgetMeaning, dayCount, dayWords, planned, usd, WATCHING } from "./lib/marketing/launchPlan";
-import { metaPaidRelease } from "./lib/marketing/metaAds";
+import { switchedOnHere } from "./lib/marketing/metaCapabilities";
+import { liveGrant } from "./lib/marketing/metaGrants";
 import { adTargetValidator, type AdPlatform } from "./lib/marketing/schema";
 import { CHANNELS, SERVICE_KIND_WORDS, SERVICE_KINDS } from "./lib/marketing/spec";
 import { termsProblem, termsSummary, type SpendTerms } from "./lib/marketing/spend";
@@ -36,6 +37,7 @@ import { isManager, isOwner } from "./lib/roles";
 import { literals } from "./lib/statuses";
 import { startOfDate } from "./lib/time";
 import { observeCampaign, systemPause } from "./marketingExecution";
+import { launchMetaPlan } from "./marketingMetaAds";
 import { endAuthorizations, insertAuthorization } from "./marketingSpend";
 import { internal } from "./_generated/api";
 
@@ -171,11 +173,11 @@ export const archive = managerMutation({
 async function checkAccounts(ctx: MutationCtx, launch: Launch) {
   for (const { channel, campaign } of await channelsOf(ctx, launch)) {
     const platform = adPlatformOf(channel)!;
-    if (await platformReady(ctx, launch.companyId, platform, false)) continue;
+    if (await platformReady(ctx, launch.companyId, platform)) continue;
     const { accountId } = await targetOf(ctx, campaign, platform);
     if (!accountId) continue;
     if (platform === "meta") {
-      await ctx.scheduler.runAfter(0, internal.marketingMetaAds.refresh, { companyId: launch.companyId, accountId });
+      await ctx.scheduler.runAfter(0, internal.marketingMetaAds.checkAccount, { companyId: launch.companyId });
       continue;
     }
     const account = (await googleAccounts(ctx, launch.companyId)).find((r) => r.externalId.replace(/-/g, "") === accountId);
@@ -210,6 +212,14 @@ export async function sendLaunch(ctx: Parameters<typeof editLaunch>[0], launch: 
   await noticeInApp(ctx, { companyId: launch.companyId, kind: "approval_required", agent: "marketing", headline: `${ctx.member.name} has ads ready for you to review`, summary: `${launch.name}. ${usd(total.totalCents)} planned over ${total.days} days. Nothing is made or spent until the Owner says so.`, target: { table: "marketingLaunches", id: launch._id, label: "Review the ads", href: `${PATH}/${launch._id}?step=review` }, key: `launch-review:${launch._id}:${launch.version}` });
   await recordEvent(ctx, { companyId: launch.companyId, type: "marketing.launch_sent", actor: byMember(ctx), subject: { table: "marketingLaunches", id: launch._id }, data: { version: launch.version } });
   return null;
+}
+
+/** Hands one approved channel to its worker, to be made paused. Meta's takes exactly what was approved with it. */
+async function createChannel(ctx: Parameters<typeof editLaunch>[0] & { member: Doc<"members"> }, campaignId: Id<"marketingCampaigns">, reason: string) {
+  const campaign = (await ctx.db.get(campaignId))!;
+  const meta = campaign.channel && adPlatformOf(campaign.channel) === "meta" ? await launchMetaPlan(ctx, ctx.company, campaign) : null;
+  if (meta && !meta.ok) return meta;
+  return prepareStep(ctx, { companyId: ctx.companyId, kind: "create_paused", campaignId, ...(meta?.ok ? { metaPlan: meta.metaPlan } : {}), reason, by: byMember(ctx), person: { memberId: ctx.member._id, owner: true } });
 }
 
 type PrepareRow = { campaignId: Id<"marketingCampaigns">; ok: boolean; why: string | null };
@@ -251,7 +261,7 @@ export const approve = ownerMutation({
         continue;
       }
       const blocked = ready.checks.find((c) => c.state === "blocked" && c.stops === "prepare");
-      const out = blocked ? { ok: false as const, why: blocked.words } : await prepareStep(ctx, { companyId: ctx.companyId, kind: "create_paused", campaignId: campaign._id, reason: `Approved by the Owner in the launch "${launch.name}".`, by: byMember(ctx), person: { memberId: ctx.member._id, owner: true } });
+      const out = blocked ? { ok: false as const, why: blocked.words } : await createChannel(ctx, campaign._id, `Approved by the Owner in the launch "${launch.name}".`);
       results.push({ campaignId: campaign._id, ok: out.ok, why: out.ok ? null : out.why });
     }
     // Bound to what was frozen: the accounts resolved above are part of it.
@@ -271,7 +281,7 @@ export const prepareAgain = ownerMutation({
     const launch = await ownedLaunch(ctx, args.launchId);
     await requireApproved(ctx, launch);
     if (!launch.channels.some((c) => c.campaignId === args.campaignId)) throw userError("Not found.", "not_found");
-    const out = await prepareStep(ctx, { companyId: ctx.companyId, kind: "create_paused", campaignId: args.campaignId, reason: "Tried again by the Owner.", by: byMember(ctx), person: { memberId: ctx.member._id, owner: true } });
+    const out = await createChannel(ctx, args.campaignId, "Tried again by the Owner.");
     if (!out.ok) throw userError(out.why);
     return null;
   },
@@ -520,9 +530,9 @@ async function channelView(ctx: QueryCtx, launch: Launch, told: Told, ready: Rea
   const steps = await ctx.db.query("marketingActions").withIndex("by_campaign", (q) => q.eq("companyId", launch.companyId).eq("campaignId", campaign._id)).order("desc").take(12);
   const last = steps.find((s) => s.state !== "cancelled" || s.kind !== "activate") ?? null;
   const target = await targetOf(ctx, campaign, platform);
-  const meta = platform === "meta" ? await paidMetaConnection(ctx, launch.companyId) : null;
+  const meta = platform === "meta" ? await liveGrant(ctx, launch.companyId, "ads") : null;
   const google = platform === "google" ? (await googleAccounts(ctx, launch.companyId)).find((r) => r.externalId.replace(/-/g, "") === target.accountId) : null;
-  const page = meta?.pages.find((p) => p.id === target.pageId) ?? null;
+  const page = platform === "meta" ? await metaPageOf(ctx, launch.companyId, channel === "meta_lead_form") : null;
   const current = ex !== null && ex.versionId === campaign.approvedVersionId && campaign.approvedVersionId === version._id;
   let state: ChannelState = ready.prepare ? "draft" : "blocked";
   let words = ready.prepare ? "Nothing has been made yet." : (ready.checks.find((c) => c.state === "blocked")?.words ?? "");
@@ -531,7 +541,7 @@ async function channelView(ctx: QueryCtx, launch: Launch, told: Told, ready: Rea
     const activating = steps.find((s) => (s.kind === "activate" || s.kind === "resume") && ["scheduled", "queued", "running", "uncertain", "awaiting_approval"].includes(s.state));
     const seen = ex.observed;
     if (ex.state === "creating") [state, words] = last?.state === "uncertain" ? ["checking", `${where}'s answer was lost. Selestial is looking for what was made before trying again.`] : ["preparing", `Being made in ${where}, paused. It can't spend.`];
-    else if (ex.state === "failed") [state, words] = ["failed", draft?.row.problem ?? last?.result ?? "It couldn't be made. Nothing can spend."];
+    else if (ex.state === "failed") [state, words] = ["failed", (draft?.platform === "google" ? draft.row.problem : undefined) ?? last?.result ?? "It couldn't be made. Nothing can spend."];
     else if (ex.state === "active" && ex.pauseWantedAt !== undefined) [state, words] = ["pause_pending", `Selestial asked ${where} to pause it and hasn't had that confirmed. It may still be spending.`];
     else if (ex.state === "active") [state, words] = seen && seen.delivery !== "unknown" ? [seen.delivery === "blocked" ? "unknown" : (seen.delivery as ChannelState), seen.words] : ["checking", `Turned on. Waiting for ${where} to say whether it can show.`];
     else if (activating) [state, words] = activating.state === "scheduled" ? ["scheduled", `Starts ${new Date(activating.runAt!).toLocaleString("en-US", { timeZone: (await ctx.db.get(launch.companyId))!.timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Everything is checked again then.`] : activating.state === "uncertain" ? ["checking", `${where}'s answer was lost. Selestial is checking before it asks again.`] : ["starting", `Asking ${where} to turn it on.`];
@@ -555,7 +565,7 @@ async function channelView(ctx: QueryCtx, launch: Launch, told: Told, ready: Rea
     running: ex?.state === "active",
     dailyCents: s.channel.dailyBudgetCents ?? 0,
     runningDailyCents: ex?.dailyCents ?? null,
-    account: target.accountId ? { id: target.accountId, name: (platform === "google" ? google?.label : meta?.accounts.find((a) => a.id === target.accountId)?.name) || PLATFORM_NAME[platform], masked: maskedId(target.accountId) } : null,
+    account: target.accountId ? { id: target.accountId, name: (platform === "google" ? google?.label : meta?.assetName) || PLATFORM_NAME[platform], masked: maskedId(target.accountId) } : null,
     page: page ? { id: page.id, name: page.name, instagramId: page.instagramId ?? null, instagram: page.instagramName ?? null, instagramUsed: target.instagramId !== undefined } : null,
     form: target.formId ? { id: target.formId, name: target.formName ?? "Instant form" } : null,
     ad: await adFace(ctx, launch.companyId, version),
@@ -632,7 +642,7 @@ async function resultsOf(ctx: QueryCtx, launch: Launch, channels: readonly { cha
   const spend = rows.some((r) => r.reported.spendCents !== null) ? rows.reduce((sum, r) => sum + (r.reported.spendCents ?? 0), 0) : null;
   const together = await outcomes(merged, since);
   // Requests from ads that arrived without a campaign's code, or for no campaign here: kept, and said, never spread around.
-  const unmatched = (await ctx.db.query("marketingLeadDeliveries").withIndex("by_company_received", (q) => q.eq("companyId", launch.companyId).gte("receivedAt", since)).take(300)).filter((d) => d.state === "unmatched").length;
+  const unmatched = (await ctx.db.query("marketingLeadDeliveries").withIndex("by_company_received", (q) => q.eq("companyId", launch.companyId).gte("receivedAt", since)).take(300)).filter((d) => d.state === "done" && d.origin !== "organic" && !d.campaignId).length;
   return { channels: rows, together: { spendCents: spend, partial: rows.some((r) => r.reported.spendCents === null), ...together, costPerBookedCents: spend && together.booked ? Math.round(spend / together.booked) : null }, unmatched };
 }
 
@@ -757,7 +767,7 @@ export const home = companyQuery({
     }
     const pages: Record<string, boolean> = {};
     for (const kind of SERVICE_KINDS) pages[kind] = (await pageFor(ctx, ctx.companyId, kind)) !== null;
-    return { launches: out, pages, meta: metaPaidRelease(), can: { edit: isManager(ctx.role) && launchState(ctx.company).ok, decide: isOwner(ctx.role) && !ctx.support }, open: launchesOpen(), reason: ((s) => (s.ok ? null : s.reason))(launchState(ctx.company)) };
+    return { launches: out, pages, meta: switchedOnHere("ads"), can: { edit: isManager(ctx.role) && launchState(ctx.company).ok, decide: isOwner(ctx.role) && !ctx.support }, open: launchesOpen(), reason: ((s) => (s.ok ? null : s.reason))(launchState(ctx.company)) };
   },
 });
 
@@ -765,6 +775,15 @@ export const home = companyQuery({
 export const photos = companyQuery({ args: {}, handler: async (ctx) => adPhotos(ctx, ctx.companyId, 60) });
 
 /** The Google Ads accounts to choose from, for a launch. */
+/** What an ad on Facebook and Instagram may choose here. Its account and Page are set up in Ad accounts, its forms in Lead forms. */
+export const metaChoices = companyQuery({
+  args: {},
+  handler: async (ctx) => {
+    const page = await metaPageOf(ctx, ctx.companyId, false);
+    return { page: page?.name ?? null, instagram: page?.instagramId ? { id: page.instagramId, name: page.instagramName ?? "" } : null, forms: page ? (await leadFormsOf(ctx, ctx.companyId, page.id)).map((f) => ({ id: f.formId, name: f.name })) : [] };
+  },
+});
+
 export const accounts = companyQuery({
   args: {},
   handler: async (ctx) => (await googleAccounts(ctx, ctx.companyId)).map((r) => ({ id: r.externalId.replace(/-/g, ""), name: r.label, masked: maskedId(r.externalId), through: r.detail ? maskedId(r.detail) : null, verified: r.access === "verified" })),

@@ -1114,27 +1114,6 @@ async function refusedWebhook(ctx: ActionCtx, request: Request): Promise<void> {
 }
 
 /**
- * The one-time check a provider makes when its webhook is set up (Meta's hub.challenge). `secretEnv` names the setting
- * that holds the value typed into the provider's own console.
- */
-export function webhookHandshake(def: { secretEnv: string }): PublicHttpAction {
-  return httpAction(async (_ctx, request) => {
-    const params = new URL(request.url).searchParams;
-    const wanted = process.env[def.secretEnv]?.trim();
-    const challenge = params.get("hub.challenge") ?? "";
-    // Only Meta, told this value when the webhook was set up, may have its number repeated back. Nothing is read or changed.
-    if (!wanted || wanted.length < 16 || params.get("hub.mode") !== "subscribe" || !sameText(wanted, params.get("hub.verify_token") ?? "") || !/^[\w-]{1,200}$/.test(challenge)) return new Response(null, { status: 403 });
-    return new Response(challenge, { status: 200, headers: { "Content-Type": "text/plain", "Cache-Control": "no-store" } });
-  });
-}
-/** Compares two texts without the time it takes saying how much of them matched. */
-function sameText(a: string, b: string): boolean {
-  let different = a.length ^ b.length;
-  for (let i = 0; i < a.length; i += 1) different |= a.charCodeAt(i) ^ (b.charCodeAt(i % (b.length || 1)) || 0);
-  return different === 0;
-}
-
-/**
  * A GET endpoint a provider sends a person's browser back to after they agreed to something (OAuth).
  * The handler gets only the query parameters and answers with a redirect; it carries no session and must
  * prove who started the request from the state it was given.
@@ -1146,6 +1125,43 @@ export function oauthCallback(def: { handler: (ctx: ActionCtx, params: URLSearch
     const params = new URL(request.url).searchParams;
     const location = await def.handler(ctx, params);
     return new Response(null, { status: 302, headers: { Location: location, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+  });
+}
+
+/**
+ * A provider's one-time check of a webhook address (Meta's `hub.challenge`): a GET answered with the provider's own challenge,
+ * as plain text, only when `answer` recognises it. Anything else is a plain 403 that says nothing about why.
+ */
+export function webhookChallenge(def: { answer: (params: URLSearchParams) => string | null }): PublicHttpAction {
+  return httpAction(async (ctx, request) => {
+    const moved = await forwardIfMoved(request);
+    if (moved) return moved;
+    const answer = def.answer(new URL(request.url).searchParams);
+    if (answer === null) await refusedWebhook(ctx, request);
+    return new Response(answer, { status: answer === null ? 403 : 200, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+  });
+}
+
+/**
+ * A provider's signed form about one of its own users (Meta's `signed_request`, sent when a person removes the app or asks for
+ * their data to be deleted). `read` proves the signature and says who; without that nothing runs. A GET, where `status` is
+ * given, answers in words about a request already handled.
+ */
+export function signedPersonRequest<T>(def: { read: (value: string | null) => Promise<T | null>; handler: (ctx: ActionCtx, person: T) => Promise<Record<string, string> | null>; status?: (params: URLSearchParams) => Promise<string> }): PublicHttpAction {
+  return httpAction(async (ctx, request) => {
+    const body = request.method === "POST" ? await request.text() : undefined;
+    const moved = await forwardIfMoved(request, body);
+    if (moved) return moved;
+    const quiet = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex" };
+    if (body === undefined) return def.status ? new Response(await def.status(new URL(request.url).searchParams), { status: 200, headers: { ...quiet, "Content-Type": "text/plain; charset=utf-8" } }) : new Response(null, { status: 405 });
+    const person = body.length <= 16 * 1024 ? await def.read(new URLSearchParams(body).get("signed_request")) : null;
+    if (!person) {
+      await refusedWebhook(ctx, request);
+      return new Response(null, { status: 401 });
+    }
+    const answer = await def.handler(ctx, person);
+    await acceptedWebhook(ctx, request);
+    return answer ? new Response(JSON.stringify(answer), { status: 200, headers: { ...quiet, "Content-Type": "application/json" } }) : new Response(null, { status: 200, headers: quiet });
   });
 }
 

@@ -6,13 +6,17 @@ ad a customer will see (`src/components/app/marketing/look.tsx`).
 | Page | Address | It answers | One press away |
 | --- | --- | --- | --- |
 | Home | `/app/agents/marketing` | Which of the next 7 days have room, and the ad that could fill them | Ads waiting on you, money to jobs, campaigns, posts, ideas with their evidence, what Marketing did |
-| Launch ads | `/launch`, `/launch/<id>` | What work do you want more of? Then the ads, then the two decisions, then where they stand ([`04-launch.md`](./04-launch.md)) | Every change in words, the words and searches, earlier versions |
+| Launch ads | `/launch`, `/launch/<id>` | What work do you want more of? Then the ads, then the two decisions, then where they stand ([`07-launch.md`](./07-launch.md)) | Every change in words, the words and searches, earlier versions |
 | Campaigns | `/campaigns` | What needs your yes, or what is running | Offers, results, archived |
 | New campaign | `/campaigns?view=new` | What do you want more of? | |
 | One campaign | `/campaigns/<id>` | Depends on where it is, see below | Its other pages, always at the foot |
 | Creative Studio | `/content-creative` | Which pictures an ad may use | Each picture's permission and controls, every size at once, AI, posts |
 | Posts | `/content-creative?view=plan` | What goes out in the next 7 days | The month, every post, where they go |
 | Results | `/results` | Which ad brings the most jobs | Each ad's two columns, sources, ad accounts |
+| Ad accounts | `/results?view=connections` | The one thing to do next to set Meta up | Six capabilities, each on its own; Google; files |
+| Lead forms | `/results?view=forms` | What each form is for | A test, what arrived, what is stuck, earlier leads |
+| Meta campaigns | `/results?view=campaigns-meta` | Which campaigns are followed | One campaign from cost to collected money, and its people |
+| Tell Meta what worked | `/results?view=feedback` | Whether anything is sent | What, the exact agreement, each event |
 
 ## One campaign
 
@@ -50,5 +54,6 @@ the emergency stop the server already had (`stopAtCostPerLeadCents`, `stopAfterS
 ## Checks
 
 - `node tests/visual/marketing-agent.mjs [dir]`: presses through these pages in a real browser.
+- `node tests/visual/meta-ads.mjs [dir]`: the same for setting up Meta (`04-meta-ads.md`).
 - `node tests/visual/app.mjs <dir> marketing-`: draws each page in both themes, at phone and desktop sizes.
 - `src/components/app/marketing/marketing.test.tsx`, `convex/marketing*.test.ts`.

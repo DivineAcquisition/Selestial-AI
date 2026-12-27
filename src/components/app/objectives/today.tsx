@@ -2,7 +2,6 @@
 
 import { useQuery } from "convex/react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useContext, useState } from "react";
 
 import { ChatContextValue } from "@/components/app/chat/chat-context";
@@ -27,7 +26,6 @@ export function TodayObjectives({ agent }: { agent?: "recruiter" } = {}) {
   const starters = useQuery(api.objectives.starters, manager ? { companyId } : "skip");
   const rows = useQuery(api.objectives.list, manager && starters?.available ? { companyId, limit: 20 } : "skip");
   const chat = useContext(ChatContextValue);
-  const router = useRouter();
   const now = useNow();
   const [text, setText] = useState("");
   if (!manager || !starters?.available) return null;
@@ -35,8 +33,7 @@ export function TodayObjectives({ agent }: { agent?: "recruiter" } = {}) {
   const send = (value: string) => {
     const words = value.trim();
     if (!words) return;
-    if (!agent && starters.via === "chat" && chat) chat.ask(words);
-    else router.push(`/app/agents/chat?agent=recruiter&draft=${encodeURIComponent(words)}`);
+    chat?.openChat({ to: agent ?? (starters.via === "chat" ? undefined : "recruiter"), text: words, about: [] });
     setText("");
   };
 
@@ -69,7 +66,7 @@ export function TodayObjectives({ agent }: { agent?: "recruiter" } = {}) {
           </Button>
         </form>
         {starters.firstRequest && text !== starters.firstRequest ? (
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-[#eee8ff] px-3 py-2 text-sm text-[#211a35]">
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-brand-soft px-3 py-2 text-sm text-strong">
             <span className="min-w-0 flex-1">
               <span className="font-medium">From your setup:</span> &ldquo;{starters.firstRequest}&rdquo;
             </span>

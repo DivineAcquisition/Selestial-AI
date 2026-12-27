@@ -1,6 +1,6 @@
 /**
- * What the chat screens share: the words for each state, where the open chat is remembered, and how a
- * tool is described while it works. Pure functions; no React, no storage access of their own.
+ * What the chat screens share: the words for each state and how a tool is described while it works.
+ * Pure functions; no React.
  */
 
 export type ConversationState = "idle" | "working" | "needs_input" | "awaiting_approval" | "completed" | "failed" | "stopped";
@@ -117,34 +117,6 @@ export const SPECIALIST_NAMES: Record<string, string> = {
 export function toolWords(tool: string, status: StepStatus): string {
   const words = TOOL_WORDS[tool] ?? { working: "Working", done: tool.replace(/_/g, " ") };
   return status === "running" ? words.working : words.done;
-}
-
-/** The chat that is open, remembered per person and per company, so switching company never shows another company's chat. */
-export function chatStorageKey(userId: string, companyId: string): string {
-  return `selestial.chat:${userId}:${companyId}`;
-}
-
-export type StoredChat = { conversationId: string | null; panelOpen: boolean };
-
-export function parseStoredChat(raw: string | null | undefined): StoredChat {
-  try {
-    const value = JSON.parse(raw ?? "") as { conversationId?: unknown; panelOpen?: unknown };
-    return { conversationId: typeof value.conversationId === "string" && /^[a-z0-9]{10,64}$/.test(value.conversationId) ? value.conversationId : null, panelOpen: value.panelOpen === true };
-  } catch {
-    return { conversationId: null, panelOpen: false };
-  }
-}
-
-/** "just now", "5m", "3h", "Tue", "Mar 2". */
-export function shortWhen(at: number, now: number): string {
-  const minutes = Math.round((now - at) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.round(hours / 24);
-  if (days < 7) return new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(new Date(at));
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(new Date(at));
 }
 
 export const STARTERS: readonly string[] = [

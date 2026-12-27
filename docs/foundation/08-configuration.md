@@ -306,9 +306,7 @@ the code has a safe default.
 | `GOOGLE_PUBSUB_TOPIC`, `GOOGLE_PUBSUB_PUSH_SERVICE_ACCOUNT` | Gmail push notifications | Config | Prod |
 | `GOOGLE_MAPS_SERVER_KEY` | Routes API drive times (server key) | Secret | Prod |
 | `GOOGLE_ADS_DEVELOPER_TOKEN`, `GOOGLE_ADS_API_VERSION` | Google Ads API | Secret / Config | Prod |
-| `AD_LAUNCHES` | Opens Marketing › Launch ads when it is `on`. Any other value keeps it closed (`docs/marketing/04-launch.md`) | Config | Off in Prod until the live checks are done |
-| `META_PAID_ADS` | Whether Selestial may create and run ads on Facebook and Instagram: `off` (the default, and any other value), `paused_only` or `on` (`docs/marketing/04-launch.md`) | Config | Off in Prod until Meta's review is granted |
-| `META_WEBHOOK_VERIFY_TOKEN` | What Meta must repeat when it verifies `/webhooks/meta/leads`. At least 16 characters | Secret | Where `META_PAID_ADS` is on |
+| `AD_LAUNCHES` | Opens Marketing › Launch ads when it is `on`. Any other value keeps it closed (`docs/marketing/07-launch.md`) | Config | Off in Prod until the live checks are done |
 | `HIGHLEVEL_CLIENT_ID`, `HIGHLEVEL_CLIENT_SECRET`, `HIGHLEVEL_INSTALL_URL`, `HIGHLEVEL_API_VERSION`, `HIGHLEVEL_REDIRECT_URI` | HighLevel marketplace app (each company installs it) | Secret for the secret | Prod |
 | `GHL_PRIVATE_INTEGRATION_TOKEN`, `GHL_LOCATION_ID` | Selestial's **own** HighLevel sub-account, for its prospects | Secret / Config | Prod only |
 | `GHL_TRACKING_TOKEN`, `GHL_TRACKING_LOCATION_ID` | Funnel tracking into the Selestial Trial pipeline (`docs/marketing/ghl-funnel-tracking.md`) | Secret / Config | Prod only |

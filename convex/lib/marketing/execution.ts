@@ -18,15 +18,16 @@ import { authorityFor } from "../authority";
 import { reportAction } from "../controls/report";
 import { recordEvent, type Actor } from "../events";
 import { rank } from "../permissionCatalog";
-import { agentState, launchesOpen } from "./access";
+import { switchedOnHere } from "./metaCapabilities";
+import { liveGrant } from "./metaGrants";
+import { agentState, launchesOpen, workspaceState } from "./access";
 import { dailyRows, measure, readFunnel } from "./funnel";
 import { capacityPlan, freeCleanerHours } from "./capacity";
 import { adPlatformOf, instructionsFor, PLATFORM_NAME, type Instructions } from "./instructions";
 import { dayCount } from "./launchPlan";
-import { metaPaidRelease, REQUIRED_PAID_SCOPES } from "./metaAds";
 import { diagnose, metricsOf, raiseBlocked } from "./metrics";
 import { bookingPageUrl } from "./records";
-import type { AdPlatform, AdTarget, MarketingActionKind, PublishTarget } from "./schema";
+import type { AdPlatform, AdTarget, MarketingActionKind, MetaMade, PublishTarget } from "./schema";
 import { emergencyStop, spendVerdict, type SpendOperation, type SpendRequest } from "./spend";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -70,19 +71,22 @@ async function googleConnected(ctx: Ctx, companyId: Id<"companies">, feature: "a
   return rows.find((row) => row.status === "connected") ?? null;
 }
 
-/** The company's paid Meta connection, if one is connected (convex/marketingMetaAds.ts). Never the reading or posting one. */
-export async function paidMetaConnection(ctx: Ctx, companyId: Id<"companies">): Promise<Doc<"marketingMetaAdsConnections"> | null> {
-  return ctx.db
-    .query("marketingMetaAdsConnections")
-    .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "connected"))
-    .order("desc")
-    .first();
+/**
+ * The Page an ad comes from: the one the company receives leads on, else (for an ad that opens a page) the one it posts to.
+ * Its linked Instagram account is known only from the posting connection.
+ */
+export async function metaPageOf(ctx: Ctx, companyId: Id<"companies">, forLeads: boolean): Promise<{ id: string; name: string; instagramId?: string; instagramName?: string } | null> {
+  const leads = await liveGrant(ctx, companyId, "leads");
+  const posts = await publishingConnection(ctx, companyId);
+  const known = (id: string) => posts?.pages.find((p) => p.id === id);
+  if (leads?.status === "connected" && leads.assetId) return { id: leads.assetId, name: leads.assetName ?? "", ...(known(leads.assetId)?.instagramId ? { instagramId: known(leads.assetId)!.instagramId, instagramName: known(leads.assetId)!.instagramName } : {}) };
+  const page = !forLeads && posts?.pageId ? known(posts.pageId) : undefined;
+  return page ? { id: page.id, name: page.name, ...(page.instagramId ? { instagramId: page.instagramId, instagramName: page.instagramName } : {}) } : null;
 }
 
-/** The access a pause may use: also one that needs attention, because trying to stop spending never waits for a reconnect. */
-export async function pausingMetaConnection(ctx: Ctx, companyId: Id<"companies">): Promise<Doc<"marketingMetaAdsConnections"> | null> {
-  const lapsed = await ctx.db.query("marketingMetaAdsConnections").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "needs_attention")).order("desc").first();
-  return (await paidMetaConnection(ctx, companyId)) ?? (lapsed?.sealedToken ? lapsed : null);
+/** The Instant Forms on that Page that are published and whose leads go to Sales. */
+export async function leadFormsOf(ctx: Ctx, companyId: Id<"companies">, pageId: string): Promise<Doc<"marketingLeadForms">[]> {
+  return (await ctx.db.query("marketingLeadForms").withIndex("by_company", (q) => q.eq("companyId", companyId).eq("pageId", pageId)).take(100)).filter((f) => f.state === "active" && f.metaStatus.toUpperCase() === "ACTIVE");
 }
 
 /** The Google Ads accounts the Owner chose and Selestial can reach. */
@@ -101,14 +105,16 @@ export async function targetOf(ctx: Ctx, campaign: Doc<"marketingCampaigns">, pl
     const accountId = chosen.accountId && ids.includes(chosen.accountId) ? chosen.accountId : ids.length === 1 ? ids[0] : undefined;
     return accountId ? { accountId } : {};
   }
-  const meta = await paidMetaConnection(ctx, campaign.companyId);
-  if (!meta) return {};
-  const accountId = meta.accounts.find((a) => a.id === chosen.accountId)?.id ?? meta.accountId;
-  const page = meta.pages.find((p) => p.id === chosen.pageId) ?? meta.pages.find((p) => p.id === meta.pageId);
-  const form = meta.forms.find((f) => f.id === chosen.formId && f.pageId === page?.id);
+  const grant = await liveGrant(ctx, campaign.companyId, "ads");
+  // One Meta ad account at a time: the one the Owner chose when they connected it.
+  const accountId = grant?.assetId;
+  const lead = campaign.channel === "meta_lead_form";
+  const page = await metaPageOf(ctx, campaign.companyId, lead);
+  const forms = lead && page ? await leadFormsOf(ctx, campaign.companyId, page.id) : [];
+  const form = forms.find((f) => f.formId === chosen.formId) ?? (forms.length === 1 ? forms[0] : undefined);
   // Instagram is used only when this Page has one and the plan asks for it. Facebook alone is a whole campaign.
   const instagramId = chosen.instagramId && page?.instagramId === chosen.instagramId ? page.instagramId : undefined;
-  return { ...(accountId ? { accountId } : {}), ...(page ? { pageId: page.id } : {}), ...(instagramId ? { instagramId } : {}), ...(form ? { formId: form.id, formName: form.name } : {}) };
+  return { ...(accountId ? { accountId } : {}), ...(page ? { pageId: page.id } : {}), ...(instagramId ? { instagramId } : {}), ...(form ? { formId: form.formId, formName: form.name } : {}) };
 }
 
 /** A version as its platform will be told it: the same answer for the preview, the approval, the queue and the request. */
@@ -120,15 +126,11 @@ export async function instructionsOf(ctx: Ctx, campaign: Doc<"marketingCampaigns
 }
 
 /** Whether the company can reach this ad platform now, and may spend there, or why not. */
-export async function platformReady(ctx: Ctx, companyId: Id<"companies">, platform: AdPlatform, spends: boolean): Promise<string | null> {
+export async function platformReady(ctx: Ctx, companyId: Id<"companies">, platform: AdPlatform): Promise<string | null> {
   if (platform === "google") return (await googleConnected(ctx, companyId, "ads")) ? null : "Google Ads isn't connected.";
-  const release = metaPaidRelease();
-  if (release === "off") return "Running ads on Facebook and Instagram through Selestial isn't open yet. Launch this one yourself from its launch package.";
-  if (spends && release !== "on") return "Selestial can prepare ads on Facebook and Instagram, but turning them on isn't open yet. Nothing can spend.";
-  const meta = await paidMetaConnection(ctx, companyId);
-  if (!meta) return "Meta isn't connected for running ads. That is its own connection, apart from results and posts.";
-  const lacking = REQUIRED_PAID_SCOPES.filter((scope) => !meta.scopes.includes(scope));
-  return lacking.length ? "Meta didn't grant everything running ads needs. Connect it again and leave every permission on." : null;
+  const grant = await liveGrant(ctx, companyId, "ads");
+  if (!switchedOnHere("ads") && !grant?.simulated) return "Running ads on Facebook and Instagram through Selestial isn't open yet. Launch this one yourself from its launch package.";
+  return !grant || grant.status !== "connected" || !grant.assetId ? "No Meta ad account is connected for running campaigns." : null;
 }
 
 /** Which targets this company can publish to right now, and why the others can't be used. */
@@ -225,14 +227,13 @@ export async function spendCheck(ctx: Ctx, campaign: Doc<"marketingCampaigns">, 
 }
 
 type Execution = NonNullable<Doc<"marketingCampaigns">["execution"]>;
-/** The record a campaign was made from: the Google Ads draft, or the Meta objects. */
-export async function draftOf(ctx: Ctx, ex: Execution): Promise<{ platform: "google"; row: Doc<"googleAdDrafts"> } | { platform: "meta"; row: Doc<"marketingMetaDrafts"> } | null> {
+/** The record a campaign was made from: the Google Ads draft, or what was made in Meta. */
+export async function draftOf(ctx: Ctx, ex: Execution): Promise<{ platform: "google"; row: Doc<"googleAdDrafts"> } | { platform: "meta"; row: MetaMade } | null> {
   if (ex.platform === "google") {
     const row = ex.googleDraftId ? await ctx.db.get(ex.googleDraftId) : null;
     return row ? { platform: "google", row } : null;
   }
-  const row = ex.metaDraftId ? await ctx.db.get(ex.metaDraftId) : null;
-  return row ? { platform: "meta", row } : null;
+  return ex.meta ? { platform: "meta", row: ex.meta } : null;
 }
 /** Why what is in the ad account isn't what was approved, as last read back. Null when it matches or was never read. */
 async function readbackProblem(ctx: Ctx, ex: Execution): Promise<string | null> {
@@ -242,7 +243,7 @@ async function readbackProblem(ctx: Ctx, ex: Execution): Promise<string | null> 
 async function totalBudgetOf(ctx: Ctx, ex: Execution): Promise<boolean> {
   const draft = await draftOf(ctx, ex);
   if (draft?.platform === "google") return draft.row.totalBudgetCents !== undefined;
-  return draft?.platform === "meta" ? (JSON.parse(draft.row.instructions) as Instructions).budget.kind === "total" : false;
+  return draft?.row.instructions ? (JSON.parse(draft.row.instructions) as Instructions).budget.kind === "total" : false;
 }
 
 /** What a step was prepared against. Approving or running it after any of this changed does nothing. */
@@ -250,6 +251,13 @@ export function stampOf(kind: MarketingActionKind, input: { item?: Doc<"marketin
   if (kind === "publish_post") return `${input.item!._id}:${input.item!.revision}`;
   const c = input.campaign!;
   return `${c._id}:${c.approvedVersionId ?? ""}:${c.execution?.state ?? "none"}:${c.execution?.dailyCents ?? 0}`;
+}
+
+/** Why a Meta step can't use the account it names, or null: a campaign stays in the ad account it was made in. */
+async function metaAccountProblem(ctx: Ctx, input: Pick<StepInput, "kind" | "metaPlan">, campaign: Doc<"marketingCampaigns">): Promise<string | null> {
+  if (input.kind === "create_paused" && !input.metaPlan) return "Read what will be made in Meta first, then make it from there.";
+  const accountId = input.kind === "create_paused" ? input.metaPlan!.accountId : campaign.execution?.meta?.accountId;
+  return accountId === (await liveGrant(ctx, campaign.companyId, "ads"))?.assetId ? null : "This campaign belongs to a different Meta ad account than the one connected now.";
 }
 
 export type StepInput = {
@@ -260,6 +268,8 @@ export type StepInput = {
   targets?: PublishTarget[];
   scheduledFor?: number;
   dailyCents?: number;
+  /** Making a Meta campaign: what the Owner saw and chose (convex/marketingMetaAds.ts). */
+  metaPlan?: Step["metaPlan"];
   reason: string;
   metrics?: string;
   expected?: string;
@@ -271,7 +281,7 @@ export type StepInput = {
 type Checked = { ok: true; item?: Doc<"marketingContentItems">; campaign?: Doc<"marketingCampaigns">; previous?: string; next: string; summary: string; authorizes: string; targets?: PublishTarget[]; dailyCents?: number } | { ok: false; why: string };
 
 /** Everything a step rests on, checked against the records as they are now. The same check at every stage. */
-export async function checkStep(ctx: Ctx, input: Pick<StepInput, "companyId" | "kind" | "campaignId" | "contentItemId" | "targets" | "scheduledFor" | "dailyCents"> & { byPerson?: boolean; ownSince?: number }, now: number): Promise<Checked> {
+export async function checkStep(ctx: Ctx, input: Pick<StepInput, "companyId" | "kind" | "campaignId" | "contentItemId" | "targets" | "scheduledFor" | "dailyCents" | "metaPlan"> & { byPerson?: boolean; ownSince?: number; again?: boolean }, now: number): Promise<Checked> {
   const company = await ctx.db.get(input.companyId);
   if (!company) return { ok: false, why: "The company no longer exists." };
   // Pausing stops spending, so nothing stands in its way. Otherwise a suspended company does nothing, and a paused
@@ -310,8 +320,12 @@ export async function checkStep(ctx: Ctx, input: Pick<StepInput, "companyId" | "
   if (!platform) return { ok: false, why: "Selestial runs Google Search campaigns, and ads on Facebook and Instagram. Launch this one yourself from its launch package." };
   const ex = campaign.execution;
   // A pause is never refused for a switch or a lapsed permission: it is tried, and says so if it couldn't be confirmed.
-  const unreachable = input.kind === "pause" ? null : await platformReady(ctx, input.companyId, ex?.platform ?? platform, SPENDS.includes(input.kind));
+  const unreachable = input.kind === "pause" ? null : await platformReady(ctx, input.companyId, ex?.platform ?? platform);
   if (unreachable) return { ok: false, why: unreachable };
+  if (input.kind !== "pause" && (ex?.platform ?? platform) === "meta") {
+    const wrong = await metaAccountProblem(ctx, input, campaign);
+    if (wrong) return { ok: false, why: wrong };
+  }
   // A campaign from Launch ads needs the switch open at every step, a scheduled start's own moment included.
   if (input.kind !== "pause" && campaign.launchId && !launchesOpen()) return { ok: false, why: "Launching ads from Selestial isn't open right now." };
   const where = PLATFORM_NAME[ex?.platform ?? platform];
@@ -328,7 +342,9 @@ export async function checkStep(ctx: Ctx, input: Pick<StepInput, "companyId" | "
     }
     case "activate":
     case "resume": {
-      if (!ex || ex.state !== "paused") return { ok: false, why: "Only a paused campaign Selestial created can be turned on." };
+      // Its own earlier try, whose answer Meta never gave: looked at, and asked again only if it didn't happen.
+      const unsure = ex?.startUnsure === true && input.again === true;
+      if (!ex || (ex.state !== "paused" && !unsure)) return { ok: false, why: "Only a paused campaign Selestial created can be turned on." };
       if (input.kind === "activate" && ex.everRan) return { ok: false, why: "This campaign has run before: turning it back on is resuming it." };
       if (input.kind === "resume" && !ex.everRan) return { ok: false, why: "This campaign has never run: turning it on is activating it." };
       if (ex.versionId !== campaign.approvedVersionId) return { ok: false, why: `The approved version isn't the one in ${where}. Create it again, paused, first.` };
@@ -394,7 +410,7 @@ export async function prepareStep(ctx: MutationCtx, input: StepInput): Promise<P
     if (!verdict.ok) return { ok: false, why: verdict.why };
   }
   const stamp = stampOf(input.kind, checked);
-  const key = input.kind === "publish_post" ? `publish:${stamp}:${checked.targets!.join(",")}` : `${input.kind}:${stamp}:${checked.dailyCents ?? ""}`;
+  const key = input.kind === "publish_post" ? `publish:${stamp}:${checked.targets!.join(",")}` : `${input.kind}:${stamp}:${checked.dailyCents ?? ""}${input.metaPlan ? `:${input.metaPlan.key}` : ""}`;
   const existing = await ctx.db
     .query("marketingActions")
     .withIndex("by_company_key", (q) => q.eq("companyId", input.companyId).eq("key", key))
@@ -411,6 +427,7 @@ export async function prepareStep(ctx: MutationCtx, input: StepInput): Promise<P
     stamp,
     ...(checked.targets ? { targets: checked.targets } : {}),
     ...(checked.dailyCents !== undefined ? { dailyCents: checked.dailyCents } : {}),
+    ...(input.metaPlan ? { metaPlan: input.metaPlan } : {}),
     ...(checked.previous ? { previous: checked.previous } : {}),
     next: checked.next,
     reason: input.reason.slice(0, 2000),
@@ -525,7 +542,7 @@ export async function afterMarketingDecision(ctx: MutationCtx, approval: Doc<"ap
   await ctx.db.patch(step._id, { authority: { ...step.authority, ...(decider ? { decidedBy: decider } : {}), ...(authorizationId ? { authorizationId } : {}) }, updatedAt: now });
   await start(ctx, (await ctx.db.get(step._id))!);
   await recordEvent(ctx, { companyId: step.companyId, type: "marketing.step_approved", actor: decidedBy, subject: { table: "companies", id: step.companyId }, data: { kind: step.kind, actionId: step._id } });
-  return carried(ctx, approval, { ok: true, detail: step.kind === "publish_post" ? "Approved. It shows as published once the platform confirms it, with its link." : "Approved. It's being sent to the ad platform, and shows as done once the platform confirms." });
+  return carried(ctx, approval, { ok: true, detail: step.kind === "publish_post" ? "Approved. It shows as published once the platform confirms it, with its link." : `Approved. It's being sent to ${checked.ok && checked.campaign?.execution?.platform === "meta" ? "Meta" : "Google Ads"}, and shows as done once ${checked.ok && checked.campaign?.execution?.platform === "meta" ? "Meta" : "Google"} confirms.` });
 }
 
 export async function afterMarketingExpiry(ctx: MutationCtx, approval: Doc<"approvals">) {
@@ -545,14 +562,14 @@ export async function afterMarketingDraft(ctx: MutationCtx, draft: Doc<"googleAd
 
 export async function afterCreated(
   ctx: MutationCtx,
-  made: { campaignId: Id<"marketingCampaigns">; actionId: Id<"marketingActions">; draftId: Id<"googleAdDrafts"> | Id<"marketingMetaDrafts">; accountId: string; platform: AdPlatform; approvedBy?: Id<"members"> },
+  made: { campaignId: Id<"marketingCampaigns">; actionId: Id<"marketingActions">; draftId: Id<"googleAdDrafts">; accountId: string; platform: AdPlatform; approvedBy?: Id<"members"> },
   outcome: { created: true; externalId: string; adSetIds: string[]; adIds: string[]; actual: string } | { created: false; problem: string },
 ) {
   const campaign = await ctx.db.get(made.campaignId);
   const step = await ctx.db.get(made.actionId);
   const now = Date.now();
   const where = PLATFORM_NAME[made.platform];
-  if (campaign?.execution && (campaign.execution.googleDraftId === made.draftId || campaign.execution.metaDraftId === made.draftId)) {
+  if (campaign?.execution && campaign.execution.googleDraftId === made.draftId) {
     if (outcome.created) {
       const version = campaign.approvedVersionId ? await ctx.db.get(campaign.approvedVersionId) : null;
       const by = step?.authority.decidedBy ?? made.approvedBy ?? campaign.approvedBy;
@@ -572,10 +589,15 @@ export async function afterCreated(
 /** Whether a running campaign's emergency stop has tripped, from what Google last reported. */
 export async function emergencyFor(ctx: Ctx, campaign: Doc<"marketingCampaigns">, now: number): Promise<string | null> {
   if (campaign.execution?.state !== "active") return null;
+  const company = (await ctx.db.get(campaign.companyId))!;
+  if (campaign.execution.platform === "meta") {
+    // Asked for while the access to do it is still there.
+    if (!workspaceState(company).ok) return "Your plan doesn't include Marketing any more.";
+    if (!switchedOnHere("ads") && !(await liveGrant(ctx, campaign.companyId, "ads"))?.simulated) return "Selestial stopped running Meta campaigns.";
+  }
   const auth = await activeAuthorization(ctx, campaign);
   if (!auth) return "Its ad-spend authorization is no longer active.";
   if (now >= auth.terms.endsAt) return "Its ad-spend authorization has ended.";
-  const company = (await ctx.db.get(campaign.companyId))!;
   const facts = await campaignFacts(ctx, campaign, company, now);
   if (facts.spentTotalCents !== null && facts.spentTotalCents >= auth.terms.totalCents) return "It reached the total spend you authorized.";
   if (facts.spentMonthCents !== null && facts.spentMonthCents >= auth.terms.monthlyCents) return "It reached this month's spend limit.";

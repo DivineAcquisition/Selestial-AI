@@ -121,23 +121,58 @@ export async function newTrackingCode(ctx: MutationCtx, companyId: Id<"companies
   throw new Error("Could not make a tracking code.");
 }
 
+const CODE = /^sel-[a-z0-9]{6}$/;
+/** A utm_campaign word an Owner may register for links that already exist. Not one of Selestial's codes, and not a number. */
+export const cleanAlias = (word: string | undefined): string | null => {
+  const alias = word?.trim().toLowerCase().replace(/\s+/g, " ") ?? "";
+  return /^[a-z0-9][\w .:/-]{1,78}$/.test(alias) && !CODE.test(alias) && !/^\d+$/.test(alias) ? alias : null;
+};
+
 /**
- * Records that a booking session or an inquiry named one of the company's campaign codes in its own attribution.
- * Exact match on the code (ignoring case), never a guess from words. One touch per record.
+ * The company's campaign that an address names: by its own tracking code, by the platform's campaign id it was launched
+ * as, or by the word the Owner registered for links that existed before. Each whole and exact, never a guess from words.
  */
-export async function noteTouch(ctx: MutationCtx, input: { companyId: Id<"companies">; campaignWord: string | undefined; kind: "booking_session" | "inquiry"; recordId: string; clickKind?: "gclid" | "gbraid" | "wbraid" | "fbclid"; content?: string; at: number }): Promise<Id<"marketingCampaigns"> | null> {
-  const code = input.campaignWord?.trim().toLowerCase();
-  if (!code || !/^sel-[a-z0-9]{6}$/.test(code)) return null;
-  const campaign = await ctx.db
+export async function campaignNamed(ctx: Ctx, companyId: Id<"companies">, named: { word?: string; platformId?: string }): Promise<Doc<"marketingCampaigns"> | null> {
+  const word = named.word?.trim().toLowerCase();
+  if (word && CODE.test(word))
+    return ctx.db
+      .query("marketingCampaigns")
+      .withIndex("by_company_code", (q) => q.eq("companyId", companyId).eq("trackingCode", word))
+      .first();
+  for (const id of [named.platformId, word]) {
+    if (!id || !/^\d{10,25}$/.test(id)) continue;
+    const [found] = await campaignsLaunchedAs(ctx, companyId, id);
+    if (found) return found;
+  }
+  const alias = cleanAlias(word);
+  if (!alias) return null;
+  const rows = await ctx.db
     .query("marketingCampaigns")
-    .withIndex("by_company_code", (q) => q.eq("companyId", input.companyId).eq("trackingCode", code))
-    .first();
+    .withIndex("by_company_alias", (q) => q.eq("companyId", companyId).eq("alias", alias))
+    .take(2);
+  return rows.length === 1 ? rows[0] : null;
+}
+
+/** Records that a booking session or an inquiry named one of the company's campaigns in its own attribution. One touch per record. */
+export async function noteTouch(ctx: MutationCtx, input: { companyId: Id<"companies">; campaignWord: string | undefined; /** A Meta lead's campaign word is Selestial's own code or Meta's name for the campaign: only the code counts. */ codeOnly?: boolean; platformId?: string; kind: "booking_session" | "inquiry"; recordId: string; clickKind?: "gclid" | "gbraid" | "wbraid" | "fbclid"; content?: string; at: number }): Promise<Id<"marketingCampaigns"> | null> {
+  if (input.codeOnly && !CODE.test(input.campaignWord?.trim().toLowerCase() ?? "")) return null;
+  const campaign = await campaignNamed(ctx, input.companyId, { word: input.campaignWord, platformId: input.platformId });
   if (!campaign) return null;
-  const existing = await ctx.db
-    .query("marketingTouches")
-    .withIndex("by_record", (q) => q.eq("companyId", input.companyId).eq("recordId", input.recordId))
-    .first();
+  const existing = await touchOf(ctx, input.companyId, input.recordId);
   if (existing) return existing.campaignId;
   await ctx.db.insert("marketingTouches", { companyId: input.companyId, campaignId: campaign._id, kind: input.kind, recordId: input.recordId, ...(input.clickKind ? { clickKind: input.clickKind } : {}), ...(input.content ? { content: input.content.slice(0, 80) } : {}), at: input.at });
   return campaign._id;
+}
+
+const touchOf = (ctx: Ctx, companyId: Id<"companies">, recordId: string) =>
+  ctx.db
+    .query("marketingTouches")
+    .withIndex("by_record", (q) => q.eq("companyId", companyId).eq("recordId", recordId))
+    .first();
+
+/** They came back through another campaign's link before finishing. The first keeps the credit; the later one is kept beside it. */
+export async function noteReturn(ctx: MutationCtx, input: { companyId: Id<"companies">; campaignWord: string | undefined; platformId?: string; recordId: string; at: number }): Promise<void> {
+  const campaign = await campaignNamed(ctx, input.companyId, { word: input.campaignWord, platformId: input.platformId });
+  const touch = campaign ? await touchOf(ctx, input.companyId, input.recordId) : null;
+  if (campaign && touch && touch.campaignId !== campaign._id) await ctx.db.patch(touch._id, { last: { campaignId: campaign._id, at: input.at } });
 }

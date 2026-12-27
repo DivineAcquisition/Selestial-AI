@@ -22,19 +22,27 @@
  *  - marketingImports: a results or lead file someone imported, with what was kept and why rows were not.
  *  - marketingLaunches / marketingLaunchVersions: one owner goal across channels: the plan, what changed, and the
  *    Owner's approval and spending confirmation. Each channel is still its own campaign, action and record of spend.
- *  - marketingMetaAdsConnections, marketingMetaDrafts, marketingAdAccounts, marketingLeadDeliveries: paid Meta ads: the
- *    connection, the objects made (each id as Meta returned it), what each ad account says about itself, and the leads.
+ *  - marketingAdAccounts: what each Google or Meta ad account last said about itself.
  *  - marketingAdAuthorizations: the Owner's written ad-spend authorization for one campaign version.
  *  - marketingActions: every external step Marketing takes or proposes (publish, create paused, turn on, pause,
  *    budget), with what changed, from what, why, on whose authority, and what the platform confirmed.
  *  - marketingPublishConnections: a Facebook Page (and its Instagram account) connected for publishing. Separate
  *    from the read-only Meta ad account connection: connecting one never grants the other.
+ *  - marketingMetaGrants: the other three Meta permissions an Owner can give, each on its own: receiving Instant Form leads,
+ *    telling Meta what became of a lead, running paid campaigns (docs/marketing/04-meta-ads.md). One row per sign-in.
+ *  - marketingLeadForms / marketingLeadDeliveries: which form feeds which work, and every lead Meta told us about, once.
+ *  - marketingExternalCampaigns / marketingAdStats: what exists in the connected ad account, and what it reported.
+ *  - marketingConversionEvents: each outcome offered to the company's own dataset, once, and what Meta answered.
+ *  - marketingMetaOperations: every object the gated Meta campaign adapter made or changed, step by step.
  */
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { channelValidator } from "../compliance/schema";
 import { actorValidator } from "../eventShapes";
+import { SERVICE_KINDS as WORK_KINDS } from "../sales/serviceKinds";
 import { agentValidator, literals } from "../statuses";
+import { LEAD_FIELDS } from "./leadMapping";
 import {
   CAMPAIGN_STATES,
   CHANNELS,
@@ -95,6 +103,27 @@ export const adTargetValidator = v.object({
 });
 export type AdTarget = typeof adTargetValidator.type;
 
+/** A campaign Selestial made in Meta: where, each part's id, and for one from a launch, what it is compared with. */
+export const metaMadeValidator = v.object({
+  accountId: v.string(),
+  pageId: v.string(),
+  formId: v.optional(v.string()),
+  campaignId: v.optional(v.string()),
+  creativeId: v.optional(v.string()),
+  adSetId: v.optional(v.string()),
+  adId: v.optional(v.string()),
+  /** From a launch: exactly what was approved (lib/marketing/instructions.ts), and what Meta was seen having. */
+  instructions: v.optional(v.string()),
+  /** Meta's own keys for the named cities. */
+  cities: v.optional(v.array(v.object({ key: v.string(), name: v.string() }))),
+  startAt: v.optional(v.number()),
+  endAt: v.optional(v.number()),
+  readback: v.optional(v.object({ at: v.number(), matches: v.boolean(), differences: v.array(v.string()), applied: v.array(v.string()) })),
+  /** A paused campaign that never ran, which this one takes the place of: archived once this one exists. */
+  replaces: v.optional(v.string()),
+});
+export type MetaMade = typeof metaMadeValidator.type;
+
 export const LAUNCH_DESTINATIONS = ["booking_page", "website", "instant_form"] as const;
 export const launchBriefValidator = v.object({
   goal: literals(GOALS),
@@ -134,6 +163,27 @@ export const spendTermsValidator = v.object({
   stopAtCostPerLeadCents: v.optional(v.number()),
   stopAfterSpendCents: v.optional(v.number()),
 });
+
+/** One ad account a person can read, with what tells one from another. */
+const adAccountValidator = v.object({ id: v.string(), name: v.string(), currency: v.optional(v.string()), timezone: v.optional(v.string()), business: v.optional(v.string()), status: v.optional(v.string()) });
+
+export const grantAssetValidator = v.object({ id: v.string(), name: v.string(), detail: v.optional(v.string()), usable: v.boolean(), why: v.optional(v.string()), currency: v.optional(v.string()) });
+export const formQuestionValidator = v.object({ key: v.string(), label: v.string(), type: v.string() });
+export const formCheckboxValidator = v.object({ key: v.string(), wording: v.string() });
+/** A box on the form that is permission to be texted or emailed, with the exact words beside it. */
+export const formConsentValidator = v.object({ checkboxKey: v.string(), channel: channelValidator, wording: v.string() });
+
+/**
+ * queued: written down, not read yet. reading: being read from Meta. retry: failed for now, tried again at `nextAt`. done: one
+ * inquiry in Sales. test: Meta's test lead, checked and not filed. unassigned: from a form nobody chose. held: can't be read
+ * under the company's plan or connection now. failed: a person decides.
+ */
+export const DELIVERY_STATES = ["queued", "reading", "retry", "done", "test", "unassigned", "held", "failed"] as const;
+export type DeliveryState = (typeof DELIVERY_STATES)[number];
+export const DELIVERY_SOURCES = ["webhook", "backfill", "reconcile"] as const;
+
+export const CONVERSION_STAGES = ["qualified", "scheduled", "paid"] as const;
+export type ConversionStage = (typeof CONVERSION_STAGES)[number];
 
 export const marketingTables = {
   marketingSetups: defineTable({
@@ -204,9 +254,12 @@ export const marketingTables = {
     execution: v.optional(
       v.object({
         platform: literals(AD_PLATFORMS),
-        /** The Google Ads draft, or the record of the Meta objects, it was made from. Exactly one is set. */
+        /** Google: the draft its job created it from. */
         googleDraftId: v.optional(v.id("googleAdDrafts")),
-        metaDraftId: v.optional(v.id("marketingMetaDrafts")),
+        /** Meta: what it was made from, and the ids Meta gave each part (lib/marketing/metaAds.ts). */
+        meta: v.optional(metaMadeValidator),
+        /** Meta's answer to turning it on was lost. It counts as on, so a stop reaches it, until Meta says. */
+        startUnsure: v.optional(v.boolean()),
         versionId: v.id("marketingCampaignVersions"),
         state: v.union(v.literal("creating"), v.literal("paused"), v.literal("active"), v.literal("failed")),
         dailyCents: v.number(),
@@ -232,6 +285,13 @@ export const marketingTables = {
     target: v.optional(adTargetValidator),
     /** What Meta or Google last reported, with when and from where. Never written from Selestial's own status. */
     platform: v.object({ status: literals(PLATFORM_STATUSES), source: v.union(v.literal("google"), v.literal("meta"), v.literal("none")), checkedAt: v.optional(v.number()), detail: v.optional(v.string()) }),
+    /**
+     * A campaign that already ran in the connected ad account, followed here so its leads and bookings are counted
+     * (convex/marketingAdCampaigns.ts). It has no version to edit, and Selestial never changes it.
+     */
+    external: v.optional(v.object({ accountId: v.string(), name: v.string(), objective: v.string(), currency: v.optional(v.string()), linkedAt: v.number(), linkedBy: v.id("members") })),
+    /** The utm_campaign word its existing links already carry, when the Owner says so. Matched whole, never guessed. */
+    alias: v.optional(v.string()),
     /** The campaign this one was duplicated from, for another channel. */
     copiedFrom: v.optional(v.id("marketingCampaigns")),
     createdBy: v.optional(v.id("members")),
@@ -244,6 +304,7 @@ export const marketingTables = {
     .index("by_state_updated", ["state", "updatedAt"])
     /** A launch's ad platform campaign id (digits only, as markLaunched records it): one campaign per id in a company. */
     .index("by_company_external", ["companyId", "launch.externalCampaignId"])
+    .index("by_company_alias", ["companyId", "alias"])
     .index("by_launch", ["companyId", "launchId"])
     /** Pauses not yet confirmed, and campaigns running now, across companies: the sweep reads these. */
     .index("by_pause_wanted", ["execution.pauseWantedAt"])
@@ -296,73 +357,6 @@ export const marketingTables = {
     createdAt: v.number(),
   }).index("by_launch_number", ["companyId", "launchId", "number"]),
 
-  marketingMetaDrafts: defineTable({
-    companyId: v.id("companies"),
-    campaignId: v.id("marketingCampaigns"),
-    versionId: v.id("marketingCampaignVersions"),
-    actionId: v.id("marketingActions"),
-    /** The one name part every object it makes carries, so an answer that was lost is found instead of repeated. */
-    operationKey: v.string(),
-    accountId: v.string(),
-    /** The approved instructions, exactly as they will be sent (lib/marketing/instructions.ts). */
-    instructions: v.string(),
-    /** Each object's Meta id, written down as soon as Meta returned it. */
-    images: v.array(v.object({ assetId: v.string(), hash: v.string() })),
-    /** Meta's own keys for the exact places, and the first and last instant on the ad account's clock, as sent. */
-    places: v.optional(v.object({ zips: v.array(v.string()), cities: v.array(v.object({ key: v.string(), name: v.string() })) })),
-    startAt: v.optional(v.number()),
-    endAt: v.optional(v.number()),
-    metaCampaignId: v.optional(v.string()),
-    metaAdSetId: v.optional(v.string()),
-    metaCreativeId: v.optional(v.string()),
-    metaAdId: v.optional(v.string()),
-    state: v.union(v.literal("creating"), v.literal("created_paused"), v.literal("active"), v.literal("failed"), v.literal("replaced")),
-    /** A paused, never-run campaign this one takes the place of: archived once this one exists. */
-    replaces: v.optional(v.id("marketingMetaDrafts")),
-    problem: v.optional(v.string()),
-    readback: v.optional(v.object({ at: v.number(), matches: v.boolean(), differences: v.array(v.string()), applied: v.array(v.string()) })),
-    createdAt: v.number(),
-    updatedAt: v.number(),
-  })
-    .index("by_campaign", ["companyId", "campaignId"])
-    .index("by_company_ad", ["companyId", "metaAdId"]),
-
-  /**
-   * The paid advertising connection: its own Meta consent and token, apart from reading results (marketingConnections)
-   * and from publishing posts (marketingPublishConnections). Having it authorizes nothing by itself.
-   */
-  marketingMetaAdsConnections: defineTable({
-    companyId: v.id("companies"),
-    status: v.union(v.literal("connecting"), v.literal("connected"), v.literal("needs_attention"), v.literal("disconnected")),
-    stateHash: v.optional(v.string()),
-    stateExpiresAt: v.optional(v.number()),
-    confirmHash: v.optional(v.string()),
-    pendingUntil: v.optional(v.number()),
-    returnOrigin: v.optional(v.string()),
-    /** The draft to come back to after Meta's own screen. */
-    launchId: v.optional(v.id("marketingLaunches")),
-    metaUser: v.optional(v.object({ id: v.string(), name: v.string() })),
-    sealedToken: v.optional(v.string()),
-    tokenExpiresAt: v.optional(v.number()),
-    scopes: v.array(v.string()),
-    accounts: v.array(v.object({ id: v.string(), name: v.string() })),
-    accountId: v.optional(v.string()),
-    pages: v.array(v.object({ id: v.string(), name: v.string(), instagramId: v.optional(v.string()), instagramName: v.optional(v.string()) })),
-    pageId: v.optional(v.string()),
-    /** Published instant forms on the chosen Page, as last listed. */
-    forms: v.array(v.object({ id: v.string(), name: v.string(), pageId: v.string() })),
-    /** Whether Meta says it will tell Selestial about this Page's leads, and the last test lead that really arrived. */
-    leads: v.optional(v.object({ pageId: v.string(), subscribed: v.boolean(), checkedAt: v.number(), formId: v.optional(v.string()), testLeadId: v.optional(v.string()), testSentAt: v.optional(v.number()), testArrivedAt: v.optional(v.number()) })),
-    problem: v.optional(v.string()),
-    connectedBy: v.optional(v.id("members")),
-    createdAt: v.number(),
-    updatedAt: v.number(),
-  })
-    .index("by_company_status", ["companyId", "status"])
-    .index("by_state", ["stateHash"])
-    .index("by_confirm", ["confirmHash"])
-    .index("by_page", ["pageId", "status"]),
-
   /** What an ad account last said about itself: currency, time zone, standing and billing. Unknown stays unknown. */
   marketingAdAccounts: defineTable({
     companyId: v.id("companies"),
@@ -380,27 +374,6 @@ export const marketingTables = {
     queuedAt: v.optional(v.number()),
     checkedAt: v.optional(v.number()),
   }).index("by_company_account", ["companyId", "platform", "accountId"]),
-
-  /** Each lead Meta told Selestial about, once by its own id. The person's answers are kept by Sales, not here. */
-  marketingLeadDeliveries: defineTable({
-    companyId: v.id("companies"),
-    leadId: v.string(),
-    pageId: v.string(),
-    formId: v.optional(v.string()),
-    adId: v.optional(v.string()),
-    campaignId: v.optional(v.id("marketingCampaigns")),
-    opportunityId: v.optional(v.id("salesOpportunities")),
-    via: v.union(v.literal("webhook"), v.literal("read")),
-    /** `test`: Selestial's own or Meta's test lead, never given to Sales. `unmatched`: nobody's campaign here. */
-    state: v.union(v.literal("received"), v.literal("filed"), v.literal("test"), v.literal("unmatched"), v.literal("failed")),
-    attempts: v.number(),
-    problem: v.optional(v.string()),
-    receivedAt: v.number(),
-    updatedAt: v.number(),
-  })
-    .index("by_company_lead", ["companyId", "leadId"])
-    .index("by_state", ["state", "updatedAt"])
-    .index("by_company_received", ["companyId", "receivedAt"]),
 
   marketingCampaignVersions: defineTable({
     companyId: v.id("companies"),
@@ -468,6 +441,8 @@ export const marketingTables = {
     /** Leads or conversions as the platform counted them. Never added to what Selestial matched. */
     platformLeads: v.number(),
     externalCampaignId: v.optional(v.string()),
+    /** The ad account's currency, when the platform said. Absent on rows typed in or imported: the company's own. */
+    currency: v.optional(v.string()),
     importId: v.optional(v.id("marketingImports")),
     enteredBy: v.optional(v.id("members")),
     updatedAt: v.number(),
@@ -484,6 +459,8 @@ export const marketingTables = {
     clickKind: v.optional(v.union(v.literal("gclid"), v.literal("gbraid"), v.literal("wbraid"), v.literal("fbclid"))),
     content: v.optional(v.string()),
     at: v.number(),
+    /** The campaign they came back through later, when it was another one. The first keeps the credit; this is shown beside it. */
+    last: v.optional(v.object({ campaignId: v.id("marketingCampaigns"), at: v.number() })),
   })
     .index("by_campaign", ["companyId", "campaignId", "at"])
     .index("by_record", ["companyId", "recordId"]),
@@ -619,8 +596,17 @@ export const marketingTables = {
     sealedToken: v.optional(v.string()),
     tokenExpiresAt: v.optional(v.number()),
     scopes: v.array(v.string()),
-    adAccounts: v.array(v.object({ id: v.string(), name: v.string(), currency: v.optional(v.string()) })),
+    adAccounts: v.array(adAccountValidator),
     accountId: v.optional(v.string()),
+    /** The Meta app and deployment the sign-in was started for. A callback for another is refused. */
+    appId: v.optional(v.string()),
+    site: v.optional(v.string()),
+    /** The first time the chosen account answered an Insights read, an empty answer included. */
+    provenAt: v.optional(v.number()),
+    /** The whole-account read (convex/marketingAdCampaigns.ts): when it was last queued, last finished, and what stopped it. */
+    syncQueuedAt: v.optional(v.number()),
+    syncedAt: v.optional(v.number()),
+    syncProblem: v.optional(v.string()),
     problem: v.optional(v.string()),
     lastReadAt: v.optional(v.number()),
     /** When a read was last queued, so asking twice in a few minutes reads once. */
@@ -634,7 +620,208 @@ export const marketingTables = {
     .index("by_company_status", ["companyId", "status"])
     .index("by_state", ["stateHash"])
     .index("by_confirm", ["confirmHash"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_meta_user", ["metaUser.id"]),
+
+  marketingMetaGrants: defineTable({
+    companyId: v.id("companies"),
+    capability: v.union(v.literal("leads"), v.literal("conversions"), v.literal("ads")),
+    status: v.union(v.literal("connecting"), v.literal("connected"), v.literal("needs_attention"), v.literal("disconnected")),
+    /** The sign-in, hashed and used once, for one app on one deployment. */
+    stateHash: v.optional(v.string()),
+    stateExpiresAt: v.optional(v.number()),
+    confirmHash: v.optional(v.string()),
+    pendingUntil: v.optional(v.number()),
+    returnOrigin: v.optional(v.string()),
+    appId: v.string(),
+    site: v.string(),
+    metaUser: v.optional(v.object({ id: v.string(), name: v.string() })),
+    /** The person's long-lived token, sealed to this row. */
+    sealedToken: v.optional(v.string()),
+    tokenExpiresAt: v.optional(v.number()),
+    /** Leads: the chosen Page's own token, sealed to this row. It doesn't end with the person's 60 days. */
+    sealedPageToken: v.optional(v.string()),
+    scopes: v.array(v.string()),
+    /** What the person can choose from: Pages, ad accounts or datasets, with why any can't be used. */
+    assets: v.array(grantAssetValidator),
+    assetId: v.optional(v.string()),
+    assetName: v.optional(v.string()),
+    /** Leads: the Page's own notices. `kept` are the notices the app already had, put back when leads stop. */
+    subscription: v.optional(v.object({ state: v.union(v.literal("pending"), v.literal("on"), v.literal("off"), v.literal("failed")), kept: v.array(v.string()), checkedAt: v.optional(v.number()), problem: v.optional(v.string()) })),
+    formsReadAt: v.optional(v.number()),
+    formsProblem: v.optional(v.string()),
+    /** Conversions: which outcomes the Owner chose to send. Only on once the Owner turned sending on after a test. */
+    sending: v.optional(v.object({ on: v.boolean(), stages: v.array(literals(CONVERSION_STAGES)), agreedBy: v.id("members"), agreedAt: v.number() })),
+    provenAt: v.optional(v.number()),
+    lastGoodAt: v.optional(v.number()),
+    problem: v.optional(v.string()),
+    /** Made by the sandbox's Meta simulator, never by Meta (lib/marketing/metaSimulator.ts). */
+    simulated: v.optional(v.boolean()),
+    connectedBy: v.optional(v.id("members")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company", ["companyId", "capability"])
+    .index("by_company_status", ["companyId", "capability", "status"])
+    .index("by_asset", ["capability", "assetId", "status"])
+    .index("by_capability_status", ["capability", "status"])
+    .index("by_state", ["stateHash"])
+    .index("by_confirm", ["confirmHash"])
+    .index("by_meta_user", ["metaUser.id"]),
+
+  marketingLeadForms: defineTable({
+    companyId: v.id("companies"),
+    pageId: v.string(),
+    formId: v.string(),
+    name: v.string(),
+    /** Meta's own word for the form (ACTIVE, ARCHIVED, ...). */
+    metaStatus: v.string(),
+    locale: v.string(),
+    questions: v.array(formQuestionValidator),
+    checkboxes: v.array(formCheckboxValidator),
+    /**
+     * unassigned: found, and nobody chose it: its leads wait. active: its leads go to Sales. needs_review: its questions
+     * changed since the mapping was checked; leads still arrive, and wait for a person. paused: the Owner stopped it.
+     */
+    state: v.union(v.literal("unassigned"), v.literal("active"), v.literal("needs_review"), v.literal("paused")),
+    mapping: v.array(v.object({ key: v.string(), field: literals(LEAD_FIELDS) })),
+    /** The questions as they were when a person checked the mapping. */
+    mappedKey: v.optional(v.string()),
+    kind: v.optional(literals(WORK_KINDS)),
+    ownerMemberId: v.optional(v.id("members")),
+    /** review: a person answers first. sales: the Sales agent may start, under its own rules, when the form shows permission. */
+    followUp: v.union(v.literal("review"), v.literal("sales")),
+    consents: v.array(formConsentValidator),
+    provenAt: v.optional(v.number()),
+    lastLeadAt: v.optional(v.number()),
+    /** When it was last compared with Meta for leads that never arrived. */
+    reconciledAt: v.optional(v.number()),
+    activatedAt: v.optional(v.number()),
+    updatedBy: v.optional(v.id("members")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company", ["companyId", "pageId"])
+    .index("by_form", ["pageId", "formId"])
+    .index("by_state", ["state", "reconciledAt"]),
+
+  marketingLeadDeliveries: defineTable({
+    companyId: v.id("companies"),
+    leadId: v.string(),
+    pageId: v.string(),
+    formId: v.string(),
+    adId: v.optional(v.string()),
+    adSetId: v.optional(v.string()),
+    externalCampaignId: v.optional(v.string()),
+    campaignName: v.optional(v.string()),
+    /** facebook or instagram, as Meta says. */
+    platform: v.optional(v.string()),
+    origin: v.optional(v.union(v.literal("ad"), v.literal("organic"), v.literal("unknown"))),
+    how: literals(DELIVERY_SOURCES),
+    state: literals(DELIVERY_STATES),
+    attempts: v.number(),
+    nextAt: v.optional(v.number()),
+    problem: v.optional(v.string()),
+    /** What a person should look at: no permission, changed questions, no contact details, no matching campaign. */
+    review: v.optional(v.array(v.string())),
+    opportunityId: v.optional(v.id("salesOpportunities")),
+    campaignId: v.optional(v.id("marketingCampaigns")),
+    /** When the person sent the form, when Meta told us, and when it reached Sales. */
+    submittedAt: v.optional(v.number()),
+    receivedAt: v.number(),
+    doneAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_company_lead", ["companyId", "leadId"])
+    .index("by_company_received", ["companyId", "receivedAt"])
+    .index("by_company_state", ["companyId", "state", "receivedAt"])
+    .index("by_company_form", ["companyId", "formId", "receivedAt"])
+    .index("by_opportunity", ["opportunityId"])
+    .index("by_state_next", ["state", "nextAt"]),
+
+  marketingExternalCampaigns: defineTable({
+    companyId: v.id("companies"),
+    platform: v.literal("meta"),
+    accountId: v.string(),
+    externalId: v.string(),
+    name: v.string(),
+    objective: v.string(),
+    status: literals(PLATFORM_STATUSES),
+    delivery: v.string(),
+    startedAt: v.optional(v.number()),
+    stopsAt: v.optional(v.number()),
+    currency: v.optional(v.string()),
+    /** The Owner or a Manager chose not to follow it. */
+    ignored: v.optional(v.boolean()),
+    seenAt: v.number(),
+  })
+    .index("by_company_account", ["companyId", "accountId", "seenAt"])
+    .index("by_company_external", ["companyId", "externalId"]),
+
+  marketingAdStats: defineTable({
+    companyId: v.id("companies"),
+    accountId: v.string(),
+    level: v.union(v.literal("account"), v.literal("campaign"), v.literal("adset"), v.literal("ad")),
+    externalId: v.string(),
+    campaignId: v.optional(v.string()),
+    adSetId: v.optional(v.string()),
+    name: v.string(),
+    /** The day in the ad account's own time zone. */
+    day: v.string(),
+    currency: v.string(),
+    /** Meta's attribution setting for these numbers, as Meta names it. */
+    attribution: v.string(),
+    spendCents: v.number(),
+    impressions: v.number(),
+    linkClicks: v.number(),
+    clicks: v.number(),
+    platformLeads: v.number(),
+    syncedAt: v.number(),
+  })
+    .index("by_entity_day", ["companyId", "level", "externalId", "day"])
+    .index("by_account_level_day", ["companyId", "accountId", "level", "day"])
+    .index("by_campaign_level_day", ["companyId", "campaignId", "level", "day"]),
+
+  marketingConversionEvents: defineTable({
+    companyId: v.id("companies"),
+    grantId: v.id("marketingMetaGrants"),
+    datasetId: v.string(),
+    /** One per outcome, for good: the same id is sent on every attempt, so Meta keeps one. */
+    eventId: v.string(),
+    stage: literals(CONVERSION_STAGES),
+    leadId: v.string(),
+    opportunityId: v.id("salesOpportunities"),
+    paymentId: v.optional(v.id("payments")),
+    occurredAt: v.number(),
+    valueCents: v.optional(v.number()),
+    currency: v.optional(v.string()),
+    state: v.union(v.literal("queued"), v.literal("sending"), v.literal("sent"), v.literal("rejected"), v.literal("skipped")),
+    attempts: v.number(),
+    nextAt: v.optional(v.number()),
+    problem: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_event", ["companyId", "eventId"])
+    .index("by_company_created", ["companyId", "createdAt"])
+    .index("by_state_next", ["state", "nextAt"]),
+
+  marketingMetaOperations: defineTable({
+    companyId: v.id("companies"),
+    campaignId: v.id("marketingCampaigns"),
+    actionId: v.id("marketingActions"),
+    /** What was asked of Meta. A create keeps its key, so asking again after a lost answer finds the first one. */
+    kind: v.union(v.literal("campaign"), v.literal("creative"), v.literal("adset"), v.literal("ad"), v.literal("status"), v.literal("budget"), v.literal("schedule")),
+    key: v.string(),
+    detail: v.string(),
+    state: v.union(v.literal("asked"), v.literal("confirmed"), v.literal("uncertain"), v.literal("failed")),
+    externalId: v.optional(v.string()),
+    problem: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_key", ["companyId", "key"])
+    .index("by_campaign", ["companyId", "campaignId", "createdAt"]),
 
   marketingAdAuthorizations: defineTable({
     companyId: v.id("companies"),
@@ -643,6 +830,8 @@ export const marketingTables = {
     versionId: v.id("marketingCampaignVersions"),
     platform: literals(AD_PLATFORMS),
     accountId: v.string(),
+    /** The ad account's currency the amounts are in. Absent: US dollars. */
+    currency: v.optional(v.string()),
     /** Part of one combined confirmation for a launch across channels. */
     launchId: v.optional(v.id("marketingLaunches")),
     terms: spendTermsValidator,
@@ -683,6 +872,8 @@ export const marketingTables = {
     /** Whose authority it ran on: the level, the approval, the ad-spend authorization. */
     authority: v.object({ level: v.optional(v.string()), approvalId: v.optional(v.id("approvals")), authorizationId: v.optional(v.id("marketingAdAuthorizations")), decidedBy: v.optional(v.id("members")) }),
     requestedBy: actorValidator,
+    /** For a Meta campaign being made: exactly what the Owner saw and said yes to. */
+    metaPlan: v.optional(v.object({ accountId: v.string(), pageId: v.string(), formId: v.optional(v.string()), key: v.string() })),
     /** For a pause: who or what asked for it. A campaign Marketing paused itself is the only kind it may resume. */
     cause: v.optional(literals(PAUSED_BY)),
     state: literals(ACTION_STATES),
@@ -725,7 +916,8 @@ export const marketingTables = {
     .index("by_company_status", ["companyId", "status"])
     .index("by_company", ["companyId"])
     .index("by_state", ["stateHash"])
-    .index("by_confirm", ["confirmHash"]),
+    .index("by_confirm", ["confirmHash"])
+    .index("by_meta_user", ["metaUser.id"]),
 
   marketingImports: defineTable({
     companyId: v.id("companies"),

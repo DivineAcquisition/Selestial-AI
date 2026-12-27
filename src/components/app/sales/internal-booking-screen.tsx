@@ -101,7 +101,7 @@ export function InternalBookingScreen() {
         <div className="mt-5 max-w-2xl @3xl/main:mt-7">
           <label className="relative block">
             <span className="sr-only">Find the customer by name, number or address</span>
-            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 text-brand-500" />
+            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 text-brand-500 dark:text-brand-300" />
             <input
               type="search"
               value={caller}

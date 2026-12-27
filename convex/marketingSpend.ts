@@ -43,8 +43,11 @@ export const authorize = ownerMutation({
     if (!campaign.approvedVersionId) throw userError("Approve the campaign before authorizing its spending.");
     if (campaign.state === "ended" || campaign.state === "archived") throw userError("The campaign has ended.");
     const version = await ctx.db.get(campaign.approvedVersionId);
-    const platform = version?.stages.channel.channel ? adPlatformOf(version.stages.channel.channel) : null;
+    const platform = campaign.execution?.platform ?? (version?.stages.channel.channel ? adPlatformOf(version.stages.channel.channel) : null);
     if (!platform) throw userError("Selestial runs Google Search campaigns, and ads on Facebook and Instagram.");
+    // A Meta campaign can be authorized only once Selestial made it there, paused: the Owner has seen exactly what would spend.
+    if (platform === "meta" && !campaign.execution?.meta?.campaignId) throw userError("Make the campaign in Meta first, paused. Then you allow exactly what is there.");
+    if (campaign.execution?.platform === "meta" && campaign.execution.versionId !== campaign.approvedVersionId) throw userError("The campaign in Meta was made from an earlier version. Make the approved one, paused, first.");
     const problem = termsProblem(args.terms, Date.now());
     if (problem) throw userError(problem);
     const summary = termsSummary(args.terms, ctx.company.timezone);
@@ -65,8 +68,8 @@ export async function insertAuthorization(ctx: MutationCtx, input: { campaign: D
   const platform = campaign.execution?.platform ?? (version?.stages.channel.channel ? adPlatformOf(version.stages.channel.channel) : null);
   if (!platform || !version) throw userError("Approve the campaign before authorizing its spending.");
   // The account it was made in, else the one it would be made in.
-  const accountId = campaign.execution ? campaign.launch?.accountId?.replace(/-/g, "") : (await targetOf(ctx, campaign, platform)).accountId;
-  const blocked = await platformReady(ctx, campaign.companyId, platform, true);
+  const accountId = campaign.execution ? (campaign.execution.meta?.accountId ?? campaign.launch?.accountId?.replace(/-/g, "")) : (await targetOf(ctx, campaign, platform)).accountId;
+  const blocked = await platformReady(ctx, campaign.companyId, platform);
   if (blocked || !accountId) throw userError(blocked ?? (platform === "google" ? "Connect Google Ads and choose its account first." : "Choose the Meta ad account first."));
   await endAuthorizations(ctx, campaign._id, "superseded", by, "Replaced by a new authorization.");
   const id = await ctx.db.insert("marketingAdAuthorizations", {
@@ -75,6 +78,7 @@ export async function insertAuthorization(ctx: MutationCtx, input: { campaign: D
     versionId: version._id,
     platform,
     accountId,
+    currency: "USD",
     ...(input.launchId ? { launchId: input.launchId } : {}),
     terms: { ...terms, operations: [...new Set(terms.operations)] },
     summary: input.summary,

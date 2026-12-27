@@ -212,7 +212,7 @@ export const SURFACES: readonly Surface[] = [
   { what: "Prospector", owner: "prospector", paths: ["/app/agents/prospector"], enforcement: ["agent_work", "agent_steps", "chat_tools"], recruiterPlan: "locked" },
   // Full-platform records: view and export only on the Recruiter plan.
   { what: "Customers, properties, schedule, finance, services, imports", owner: "platform", paths: ["/app/clients", "/app/customers", "/app/records", "/app/schedule", "/app/finance", "/app/services", "/app/migration"], enforcement: ["full_platform_writes", "public_pages"], recruiterPlan: "view_and_export" },
-  { what: "Company Chat and company knowledge", owner: "platform", paths: ["/app/chat", "/app/chats", "/app/knowledge"], enforcement: ["agent_work", "full_platform_writes"], recruiterPlan: "view_and_export" },
+  { what: "Company Chat and company knowledge", owner: "platform", paths: ["/app/chat", "/app/chats", "/app/agents/chat", "/app/knowledge"], enforcement: ["agent_work", "full_platform_writes"], recruiterPlan: "view_and_export" },
 ];
 
 /** The surface a path opens, by its longest matching prefix, or null for a page no surface claims (Home, Inbox). */

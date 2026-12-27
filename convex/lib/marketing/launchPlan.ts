@@ -1,5 +1,5 @@
 /**
- * The money and the days of a launch across channels (docs/marketing/04-launch.md). Pure.
+ * The money and the days of a launch across channels (docs/marketing/07-launch.md). Pure.
  *
  * The owner gives one combined amount. It is divided between the chosen channels, never given to each. Everything is
  * whole cents: a total that doesn't divide evenly is rounded down, so the plan never passes what was asked.
@@ -60,7 +60,7 @@ export function planProblems(input: { rows: readonly Allocation[]; startOn: stri
 
 /**
  * What a budget really means on each platform (provider pages read December 27, 2026, listed in docs/marketing/
- * 04-launch.md). Selestial's own watching is never called a cap.
+ * 07-launch.md). Selestial's own watching is never called a cap.
  */
 export function budgetMeaning(platform: AdPlatform, hardLimit: boolean): string {
   if (platform === "google")

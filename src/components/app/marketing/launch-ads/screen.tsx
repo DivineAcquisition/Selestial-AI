@@ -12,7 +12,7 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { LiveScreen } from "./live";
-import { card, LAUNCH_PATH, MetaReturn, Steps, useLaunchEdit, useStep, type Launch } from "./parts";
+import { card, LAUNCH_PATH, Steps, useLaunchEdit, useStep, type Launch } from "./parts";
 import { PlanScreen, WhatScreen } from "./plan";
 import { ReviewScreen } from "./review";
 
@@ -38,7 +38,6 @@ function Loaded({ launch }: { launch: Launch }) {
   return (
     <>
       <Steps step={step} onStep={setStep} live={live} />
-      <MetaReturn launch={launch} />
       {launch.reason ? <p className={`${card} mb-5 text-sm text-strong`}>{launch.reason}</p> : null}
       {live && step !== "live" ? (
         <p className={`${card} mb-5 flex flex-wrap items-center justify-between gap-3 text-sm`}>

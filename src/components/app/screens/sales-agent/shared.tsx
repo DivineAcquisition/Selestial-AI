@@ -356,12 +356,12 @@ export { QuotePreview } from "@/components/sales/quote-preview";
 
 export const FOLLOW_UP_STATUS: Record<FollowUpRow["status"], { label: string; tone: string }> = {
   scheduled: { label: "Planned", tone: "border-brand-500/50 bg-brand-500 text-white" },
-  sent: { label: "Sent", tone: "border-success/50 bg-success text-white" },
-  proposed: { label: "Waiting for approval", tone: "border-warning/50 bg-warning text-white" },
+  sent: { label: "Sent", tone: "border-success/50 bg-success text-white dark:text-background" },
+  proposed: { label: "Waiting for approval", tone: "border-warning/50 bg-warning text-white dark:text-background" },
   skipped: { label: "Skipped", tone: "border-border bg-muted text-muted-foreground" },
   cancelled: { label: "Cancelled", tone: "border-border bg-muted text-muted-foreground" },
   stopped: { label: "Stopped", tone: "border-border bg-muted text-muted-foreground" },
-  failed: { label: "Did not go through", tone: "border-destructive/50 bg-destructive text-white" },
+  failed: { label: "Did not go through", tone: "border-destructive/50 bg-destructive text-white dark:text-background" },
 };
 
 /** The reminders for one opportunity, newest first: which one in its sequence, when, why it exists, and why it ended. */

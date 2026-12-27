@@ -1,5 +1,5 @@
 /**
- * Stand-ins for Google Ads and Meta's Marketing API, for tests and the launch demonstration (docs/marketing/04-launch.md).
+ * Stand-ins for Google Ads and Meta's Marketing API, for tests and the launch demonstration (docs/marketing/07-launch.md).
  * They keep real state: an object exists only after it was asked for, a status is what was last set, and reading back
  * answers from that state. So a check that passes here passed against what was actually sent. Nothing reaches the network,
  * no ad is made and nothing is spent. Everything they answer is SIMULATED; neither has been compared with the live service.
@@ -17,7 +17,7 @@ export function fakeAds() {
   const trouble: Trouble[] = [];
   /** Runs right before a request is answered: how a test presses Stop while one is on its way. */
   const hooks: { on: RegExp; run: () => Promise<unknown> }[] = [];
-  let next = 9000;
+  let next = 900000;
   const id = () => String((next += 1));
 
   const google = {
@@ -39,11 +39,12 @@ export function fakeAds() {
   };
   const meta = {
     account: { name: "Maple Meta", currency: "USD", zone: "America/New_York", status: 1, funding: "77" as string | null, min: 100 },
-    page: "555",
+    page: "55500",
     places: [...google.places.filter((p) => p.type === "Postal Code").map((p) => ({ key: `US:${p.name}`, name: p.name, type: "zip", region: "Maryland", country_code: "US" })), { key: "2430536", name: "Towson", type: "city", region: "Maryland", country_code: "US" }, { key: "2430000", name: "Baltimore", type: "city", region: "Maryland", country_code: "US" }],
-    images: new Map<string, string>(),
+    /** Meta remembers a create by the key sent with it: the same key again answers with the first one. */
+    keys: new Map<string, string>(),
     objects: new Map<string, { kind: "campaigns" | "adsets" | "adcreatives" | "ads"; id: string; fields: Json }>(),
-    forms: [{ id: "8801", name: "Walkthrough request", status: "ACTIVE" }, { id: "8802", name: "Old form", status: "ARCHIVED" }],
+    forms: [{ id: "88010", name: "Walkthrough request" , status: "ACTIVE" }, { id: "88020", name: "Old form", status: "ARCHIVED" }].map((f) => ({ ...f, locale: "en_US", questions: [{ key: "full_name", label: "Full name", type: "FULL_NAME" }, { key: "email", label: "Email", type: "EMAIL" }, { key: "phone_number", label: "Phone", type: "PHONE" }, { key: "how_big_is_your_office?", label: "How big is your office?", type: "CUSTOM" }] })),
     subscribed: false,
     leads: new Map<string, Json>(),
     /** What Meta says about an ad once its campaign is on. */
@@ -121,22 +122,29 @@ export function fakeAds() {
     return { results: [] };
   }
 
-  function metaAnswer(method: string, path: string, p: Json): unknown {
+  function metaAnswer(method: string, path: string, p: Json, key: string | null): unknown {
     if (meta.revoked) return { __error: { code: 190, message: "The session has been invalidated." } };
     const get = (key: string) => (typeof p[key] === "string" ? (p[key] as string) : "");
     if (path === "/search") return { data: meta.places.filter((x) => x.name.toLowerCase().startsWith(get("q").toLowerCase()) && JSON.parse(get("location_types")).includes(x.type)) };
     if (path === "/oauth/access_token") return { access_token: "user-token", expires_in: 5_000_000 };
     if (path === "/me") return { id: "1", name: "Dana Meta" };
     if (path === "/me/permissions") return { data: ["ads_management", "pages_show_list", "pages_read_engagement", "pages_manage_ads", "pages_manage_metadata", "leads_retrieval"].map((permission) => ({ permission, status: meta.withheld.includes(permission) ? "declined" : "granted" })) };
-    if (path === "/me/adaccounts") return { data: [{ account_id: "700800900", name: meta.account.name }] };
-    if (path === "/me/accounts") return { data: [{ id: meta.page, name: "Maple Cleaning", instagram_business_account: { id: "777", username: "maple" } }] };
-    if (path === `/${meta.page}` && method === "GET") return { access_token: "page-token" };
+    if (path === "/me/adaccounts") return { data: [{ account_id: "700800900", name: meta.account.name, currency: meta.account.currency, timezone_name: meta.account.zone, account_status: meta.account.status }] };
+    if (path === "/me/accounts") return { data: [{ id: meta.page, name: "Maple Cleaning", tasks: ["ADVERTISE", "MANAGE"], instagram_business_account: { id: "77700", username: "maple" } }] };
+    if (path === `/${meta.page}` && method === "GET") return { id: meta.page, access_token: "page-token", tasks: ["ADVERTISE", "MANAGE"] };
     if (path === `/${meta.page}/leadgen_forms`) return { data: meta.forms };
     if (path === `/${meta.page}/subscribed_apps`) {
       if (method === "POST") meta.subscribed = true;
       return method === "POST" ? { success: true } : { data: meta.subscribed ? [{ id: "1234567890", subscribed_fields: ["leadgen"] }] : [] };
     }
+    const child = /^\/(\d+)\/(adsets|ads)$/.exec(path);
+    if (child && meta.objects.has(child[1])) {
+      const sets = madeOf("adsets").filter((o) => o.fields.campaign_id === child[1]);
+      const rows = child[2] === "adsets" ? sets : madeOf("ads").filter((o) => sets.some((set) => set.id === o.fields.adset_id));
+      return { data: rows.map((o) => ({ id: o.id, status: o.fields.status, effective_status: o.kind === "ads" ? effective(o.fields) : o.fields.status, daily_budget: o.fields.daily_budget, end_time: o.fields.end_time })) };
+    }
     const test = /^\/(\d+)\/test_leads$/.exec(path);
+    if (test && method === "GET") return { data: [...meta.leads.values()].filter((l) => l.form_id === test[1] && String(l.id).startsWith("44")).map((l) => ({ id: l.id })) };
     if (test) {
       const leadId = `44${id()}`;
       meta.leads.set(leadId, { id: leadId, created_time: "2027-01-04T15:00:00+0000", form_id: test[1], field_data: [{ name: "full_name", values: ["<test lead: dummy data for full_name>"] }] });
@@ -144,15 +152,12 @@ export function fakeAds() {
     }
     const act = /^\/act_(\d+)(?:\/(\w+))?$/.exec(path);
     if (act && !act[2]) return { name: meta.account.name, currency: meta.account.currency, timezone_name: meta.account.zone, account_status: meta.account.status, ...(meta.account.funding ? { funding_source: meta.account.funding } : {}), min_daily_budget: meta.account.min };
-    if (act?.[2] === "adimages") {
-      const hash = `h${get("bytes").length}${get("bytes").slice(0, 6)}`;
-      meta.images.set(hash, get("bytes"));
-      return { images: { "a.png": { hash } } };
-    }
     if (act?.[2]) {
       const kind = act[2] as "campaigns" | "adsets" | "adcreatives" | "ads";
       if (method === "GET") return { data: madeOf(kind).map((o) => ({ id: o.id, name: o.fields.name })) };
+      if (key && meta.keys.has(key)) return { id: meta.keys.get(key) };
       const made = id();
+      if (key) meta.keys.set(key, made);
       meta.objects.set(made, { kind, id: made, fields: { ...p } });
       return { id: made };
     }
@@ -169,7 +174,7 @@ export function fakeAds() {
       return { success: true };
     }
     const f = object.fields;
-    if (object.kind === "campaigns") return { id: object.id, status: f.status, objective: f.objective };
+    if (object.kind === "campaigns") return { id: object.id, status: f.status, effective_status: f.status, objective: f.objective };
     if (object.kind === "adsets") return { id: object.id, campaign_id: f.campaign_id, status: f.status, daily_budget: f.daily_budget, lifetime_budget: f.lifetime_budget, start_time: f.start_time, end_time: f.end_time, targeting: JSON.parse(String(f.targeting)) };
     if (object.kind === "ads") return { id: object.id, adset_id: f.adset_id, status: f.status, effective_status: effective(f), creative: { id: JSON.parse(String(f.creative)).creative_id }, ...(meta.feedback ? { ad_review_feedback: { global: { POLICY: meta.feedback } } } : {}) };
     return { id: object.id, object_story_spec: JSON.parse(String(f.object_story_spec)) };
@@ -198,13 +203,13 @@ export function fakeAds() {
       if (wrong.how === "refuse") return json(400, { error: { message: wrong.message ?? "Invalid request", code: 100 } });
       if (wrong.how === "forbidden") return json(403, { error: { message: wrong.message ?? "Permission denied", code: 200 } });
     }
-    const answer = isGoogle ? googleAnswer(path, body) : metaAnswer(method, path, body);
+    const answer = isGoogle ? googleAnswer(path, body) : metaAnswer(method, path, body, new Headers(init.headers).get("x-client-idempotent-key"));
     // It reached the platform and was done; only the answer is lost.
     if (wrong?.how === "timeout_after") throw new TypeError("connection reset");
     const error = (answer as { __error?: Json } | null)?.__error;
     return error ? json(400, { error }) : answer === null ? json(404, { error: { message: `not faked: ${said}`, code: 100 } }) : json(200, answer);
   }) as typeof fetch;
 
-  const writes = () => calls.filter((c) => (c.platform === "google" ? /:mutate$/.test(c.path) : c.method === "POST"));
+  const writes = () => calls.filter((c) => (c.platform === "google" ? /:mutate$/.test(c.path) : c.method === "POST" && !/\/(subscribed_apps|test_leads)$/.test(c.path)));
   return { fetch: fetcher, calls, trouble, hooks, google, meta, madeOf, writes, fail: (on: RegExp, how: Failure, times = 1, message?: string) => void trouble.push({ on, how, times, ...(message ? { message } : {}) }), during: (on: RegExp, run: () => Promise<unknown>) => void hooks.push({ on, run }) };
 }

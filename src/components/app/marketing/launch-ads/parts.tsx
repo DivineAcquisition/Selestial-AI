@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * What the Launch ads screens share (docs/marketing/04-launch.md): the three steps, a fact that opens to be changed, the
+ * What the Launch ads screens share (docs/marketing/07-launch.md): the three steps, a fact that opens to be changed, the
  * change box, the previews, and connecting an ad account without leaving the draft. The server holds the draft, checks
  * every change and decides who may do what; nothing here is the only guard.
  */
@@ -322,139 +322,30 @@ export function GoogleAccount({ channel, editing }: { channel: LaunchChannel; ed
   );
 }
 
-/** Connecting Meta for running ads: its own consent, then the account and Page. The draft is where it was afterwards. */
-export function MetaAccount({ launch, channel, editing }: { launch: Launch; channel: LaunchChannel; editing: Editing }) {
+/**
+ * What this ad uses in Meta. The ad account, the Page and the forms are set up once, for everything Marketing does there, in Ad
+ * accounts and Lead forms (../meta-card.tsx, ../meta-forms.tsx); the checks below link there. Here: only what this ad chooses.
+ */
+export function MetaChoices({ channel, editing }: { channel: LaunchChannel; editing: Editing }) {
   const { companyId } = useCompany();
-  const connection = useQuery(api.marketingMetaAds.connection, { companyId });
-  const start = useMutation(api.marketingMetaAds.startConnect);
-  const test = useMutation(api.marketingMetaAds.testLeadPath);
-  const { busy, error, run } = useRun();
-  const disconnect = useMutation(api.marketingMetaAds.disconnect);
-  const [sent, setSent] = useState(false);
-  if (!connection) return null;
-  const connect = () =>
-    void run(async () => {
-      const { url } = await start({ companyId, launchId: launch.id, returnTo: window.location.origin });
-      window.location.assign(url);
-    });
-  if (connection.status !== "connected")
-    return (
-      <div className="grid gap-2">
-        <p className="text-sm text-muted-foreground">{connection.available ? "Meta shows its own page and asks to manage ads. Connecting makes and spends nothing, and your draft stays here." : "Running ads on Facebook and Instagram through Selestial isn't open yet. You can launch on Google now, or use the launch package for this one."}</p>
-        {connection.available && connection.canConnect ? (
-          <Button variant="outline" loading={busy} onClick={connect} className="justify-self-start max-sm:h-11 max-sm:w-full">
-            {connection.status === "needs_attention" ? "Connect Meta again" : "Connect Meta"}
-          </Button>
-        ) : connection.available ? (
-          <p className="text-sm font-medium text-strong">Only the Owner can connect it.</p>
-        ) : null}
-        <FormError message={error} />
-      </div>
-    );
-  const set = (target: { accountId?: string; pageId?: string; instagramId?: string; formId?: string }) => void editing.edit({ op: "target", channel: channel.channel, target });
-  const page = connection.pages.find((p) => p.id === channel.page?.id);
+  const meta = useQuery(api.marketingLaunches.metaChoices, { companyId });
+  if (!meta || !channel.account) return null;
+  const set = (target: { instagramId?: string; formId?: string }) => void editing.edit({ op: "target", channel: channel.channel, target });
   const form = channel.channel === "meta_lead_form";
-  const arrived = connection.leads?.testArrivedAt;
+  if (!meta.instagram && !(form && meta.forms.length)) return null;
   return (
     <div className="grid gap-3.5 sm:grid-cols-2">
-      <Field label="Meta ad account" hint="Meta charges this account directly.">
-        <Select value={channel.account?.id ?? null} disabled={editing.busy} onValueChange={(accountId) => (accountId ? set({ accountId }) : undefined)} options={connection.accounts.map((a) => ({ value: a.id, label: `${a.name || "Ad account"} (${a.masked})` }))} />
-      </Field>
-      <Field label="Runs as this Page">
-        <Select value={channel.page?.id ?? null} disabled={editing.busy} onValueChange={(pageId) => (pageId ? set({ pageId }) : undefined)} options={connection.pages.map((p) => ({ value: p.id, label: p.name }))} />
-      </Field>
-      {page?.instagramId ? (
+      {form && meta.forms.length ? (
+        <Field label="Instant form" hint="Published on your Page in Meta. Selestial uses it as it is.">
+          <Select value={channel.form?.id ?? null} placeholder="Choose one" disabled={editing.busy} onValueChange={(formId) => (formId ? set({ formId }) : undefined)} options={meta.forms.map((f) => ({ value: f.id, label: f.name }))} />
+        </Field>
+      ) : null}
+      {meta.instagram ? (
         <label className="flex min-h-11 items-center gap-2.5 text-sm font-medium text-strong sm:col-span-2">
-          <input type="checkbox" className="size-4.5 accent-brand-500" checked={channel.page?.instagramUsed ?? false} disabled={editing.busy} onChange={(event) => set({ instagramId: event.target.checked ? page.instagramId! : "" })} />
-          Also show it on Instagram as @{page.instagram}
+          <input type="checkbox" className="size-4.5 accent-brand-500" checked={channel.page?.instagramUsed ?? false} disabled={editing.busy} onChange={(event) => set({ instagramId: event.target.checked ? meta.instagram!.id : "" })} />
+          Also show it on Instagram as @{meta.instagram.name}
         </label>
-      ) : (
-        <p className="text-sm text-muted-foreground sm:col-span-2">This Page has no Instagram account linked. The ad runs on Facebook, which is enough.</p>
-      )}
-      {form ? (
-        <>
-          <Field label="Instant form" hint="Published on your Page in Meta. Selestial uses it as it is.">
-            <Select value={channel.form?.id ?? null} placeholder={connection.forms.length ? "Choose one" : "None published"} disabled={editing.busy || !connection.forms.length} onValueChange={(formId) => (formId ? set({ formId }) : undefined)} options={connection.forms.map((f) => ({ value: f.id, label: f.name }))} />
-          </Field>
-          <div className="grid content-end gap-1.5">
-            <Button
-              variant="outline"
-              loading={busy}
-              disabled={!channel.form}
-              className="max-sm:h-11"
-              onClick={() =>
-                void run(async () => {
-                  await test({ companyId, formId: channel.form!.id });
-                  setSent(true);
-                })
-              }
-            >
-              Send a test lead
-            </Button>
-            <p aria-live="polite" className="text-sm text-muted-foreground">
-              {arrived ? "The test lead arrived." : sent || connection.leads?.testSentAt ? "Sent. Waiting for it to come back." : "It proves leads reach Sales. Nobody is contacted."}
-            </p>
-          </div>
-        </>
       ) : null}
-      {connection.canConnect ? (
-        <button type="button" disabled={busy} onClick={() => void run(() => disconnect({ companyId }))} className="min-h-9 justify-self-start text-sm font-medium text-muted-foreground underline-offset-2 hover:text-strong hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 max-sm:min-h-11 sm:col-span-2">
-          Disconnect Meta
-        </button>
-      ) : null}
-      <FormError message={error} />
     </div>
-  );
-}
-
-/** Back from Meta's own page: the Owner who started says which account and Page. Everyone else sees nothing. */
-export function MetaReturn({ launch }: { launch?: Launch }) {
-  const { companyId } = useCompany();
-  const params = useSearchParams();
-  const router = useRouter();
-  const pathname = usePathname();
-  const token = params.get("pending");
-  const outcome = params.get("meta");
-  const pending = useQuery(api.marketingMetaAds.pending, token ? { companyId, token } : "skip");
-  const confirm = useMutation(api.marketingMetaAds.confirmConnect);
-  const { busy, error, run } = useRun();
-  const [chosen, setChosen] = useState<{ accountId?: string; pageId?: string }>({});
-  if (!outcome) return null;
-  const close = () => router.replace(`${pathname}?step=${launch ? "review" : "what"}`);
-  const words: Record<string, string> = { declined: "You closed Meta's page before allowing it. Nothing was connected.", expired: "That took too long, so nothing was connected. Connect Meta again.", no_permission: "Meta didn't grant everything running ads needs. Connect again and leave every permission on.", failed: "Meta couldn't be connected just now. Nothing changed. Try again." };
-  if (outcome !== "confirm")
-    return (
-      <div role="status" className={cn(card, "mb-5 flex flex-wrap items-center justify-between gap-3")}>
-        <p className="text-sm font-medium text-strong">{words[outcome] ?? words.failed}</p>
-        <Button size="sm" variant="outline" onClick={close} className="max-sm:h-11">
-          OK
-        </Button>
-      </div>
-    );
-  if (pending === undefined) return null;
-  if (pending === null) return <p className={cn(card, "mb-5 text-sm")}>That Meta sign-in isn&apos;t waiting any more. Connect Meta again.</p>;
-  const accountId = chosen.accountId ?? (pending.accounts.length === 1 ? pending.accounts[0].id : undefined);
-  const pageId = chosen.pageId ?? (pending.pages.length === 1 ? pending.pages[0].id : undefined);
-  return (
-    <section aria-labelledby="meta-confirm" className={cn(card, "mb-5 grid gap-4 border-brand-500 ring-2 ring-brand-500/40")}>
-      <div>
-        <h2 id="meta-confirm" className="text-lg font-semibold tracking-[-0.02em] text-strong">
-          {pending.person} signed in to Meta
-        </h2>
-        <p className="text-sm text-muted-foreground">Choose what to use for ads. Nothing is made or spent by connecting.</p>
-      </div>
-      <div className="grid gap-3.5 sm:grid-cols-2">
-        <Field label="Ad account">
-          <Select value={accountId ?? null} placeholder="Choose one" onValueChange={(v) => setChosen((c) => ({ ...c, accountId: v ?? undefined }))} options={pending.accounts.map((a) => ({ value: a.id, label: `${a.name || "Ad account"} (${a.masked})` }))} />
-        </Field>
-        <Field label="Facebook Page">
-          <Select value={pageId ?? null} placeholder="Choose one" onValueChange={(v) => setChosen((c) => ({ ...c, pageId: v ?? undefined }))} options={pending.pages.map((p) => ({ value: p.id, label: p.name }))} />
-        </Field>
-      </div>
-      <Button variant="primary" loading={busy} disabled={!accountId || !pageId} className="justify-self-start max-sm:h-11 max-sm:w-full" onClick={() => void run(async () => (await confirm({ companyId, token: token!, accountId: accountId!, pageId: pageId! }), true)).then((ok) => (ok ? close() : undefined))}>
-        Use these
-      </Button>
-      <FormError message={error} />
-    </section>
   );
 }

@@ -710,7 +710,7 @@ export function PresenterStart() {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-muted/50 p-6">
       <div className="w-full max-w-md space-y-4 rounded-xl border border-border bg-card p-6 shadow-sm">
-        <p className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950">Demo workspace</p>
+        <p className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950 dark:bg-amber-900/40 dark:text-amber-100">Demo workspace</p>
         <h1 className="text-xl font-semibold text-strong">Build the presenter demo</h1>
         <p className="text-sm text-muted-foreground">This builds Juniper Cleaning Co., a fictional company, through the real product on this private demo backend. Messages, payments and outside services are simulated. It takes up to a minute.</p>
         <Button variant="primary" loading={busy === "reset"} onClick={() => run("reset", resetDemo)}>

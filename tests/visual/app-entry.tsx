@@ -12,7 +12,8 @@ import { RunDetail } from "@/components/app/agent-runtime/runs";
 import { AgentChatDock } from "@/components/app/agent-dock";
 import { AgentLockGate, UpgradeProvider, useUpgrade } from "@/components/app/billing/entitlements";
 import { TeamOnPlan } from "@/components/app/billing/team-on-plan";
-import { Comparison, CurrentPlan, IntentDialog } from "@/components/app/settings/billing";
+import { Comparison, CurrentPlan, IntentDialog, PlanBilling } from "@/components/app/settings/billing";
+import { SettingsOverview } from "@/components/app/settings/overview";
 import { ContinueAfterUpgrade } from "@/components/app/billing/continue-after-upgrade";
 import { CreditsNotice } from "@/components/app/billing/credits-notice";
 import { EarlyOfferNote } from "@/components/app/billing/early-offer";
@@ -37,9 +38,8 @@ import { YearRing } from "@/components/art/year-ring";
 import { DetailProvider } from "@/components/app/detail-panel";
 import { HelpProvider } from "@/components/app/help/context";
 import { CommandPaletteProvider } from "@/components/app/command-palette";
-import { AskButton, ChatPanel } from "@/components/app/chat/panel";
+import { AskButton, ChatSheets } from "@/components/app/chat/panel";
 import { ChatProvider } from "@/components/app/chat/chat-context";
-import { AgentChatPanel, AgentChatProvider } from "@/components/app/agent-chat/panel";
 import { NavOwnerProvider } from "@/components/app/nav-owner";
 import { TutorialHost } from "@/components/app/tutorials/host";
 import { PageHeader } from "@/components/app/layout";
@@ -48,7 +48,8 @@ import { ConversationsScreen } from "@/components/app/screens/inbox";
 import { OverviewScreen } from "@/components/app/screens/overview";
 import { IntegrationsScreen } from "@/components/app/screens/integrations";
 import { ScheduleBoard } from "@/components/app/screens/schedule";
-import { ChatScreen } from "@/components/app/chat/chat-screen";
+import { ChatFrame } from "@/components/app/chat/hub/frame";
+import { NewChat } from "@/components/app/chat/hub/screens";
 import { PipelineScreen } from "@/components/app/sales/pipeline-screen";
 import { DispatchScheduleScreen } from "@/components/app/screens/dispatch/schedule";
 import { DispatchBoardScreen } from "@/components/app/screens/dispatch/board";
@@ -91,6 +92,8 @@ import { InternalBookingScreen } from "@/components/app/sales/internal-booking-s
 import { BookingFormsHome } from "@/components/app/booking/home";
 import { bookingDrafts, salesAnswers } from "./sales-fixture";
 import { marketingAnswers } from "./marketing-fixture";
+import { RunInMeta } from "@/components/app/marketing/meta-launch";
+import { metaAnswers, type MetaScene } from "./meta-fixture";
 import { MarketingHome } from "@/components/app/marketing/home";
 import { MarketingOverviewScreen } from "@/components/app/marketing/overview";
 import { CampaignsScreen } from "@/components/app/marketing/campaigns";
@@ -140,6 +143,7 @@ import { SupervisorWorkspace } from "@/components/app/supervisor";
 import { BranchSwitch } from "@/components/app/branch-switch";
 import { BuildingsScreen } from "@/components/app/clients/buildings";
 import { HomeScreen } from "@/components/app/screens/home";
+import { Onboarding } from "@/components/app/gate";
 
 // The live run scenario (app.mjs) adds this step through the page.
 (window as Window & { __nextRunStep?: unknown }).__nextRunStep = nextRunStep;
@@ -187,6 +191,38 @@ if (screen === "plan-moments") window.sessionStorage.setItem("selestial.upgrade-
 if (screen === "plan-team" || screen === "plan-upgrade" || screen === "plan-downgrade" || screen === "plan-topup") Object.assign((window as HarnessWindow).__answers!, planChangeScreens[screen]);
 if (screen in moveDownScreens) Object.assign((window as HarnessWindow).__answers!, moveDownScreens[screen as keyof typeof moveDownScreens]);
 if (screen.startsWith("plan-moves")) Object.assign((window as HarnessWindow).__answers!, { "earlyOffer:mine": { kind: "none" } });
+if (screen === "settings-overview" && params.get("shows")) {
+  const done = params.get("shows") === "done";
+  Object.assign((window as HarnessWindow).__answers!, {
+    "settings:business": { revision: 1, name: "Harbor Clean Co.", timezone: "America/Chicago", configured: true, serviceAreas: ["60601"], hours: [], services: [] },
+    "operations:issues": { open: [], resolved: [] },
+    "compliance:readiness": {
+      operations: [
+        done ? { key: "sms", state: "ready", label: "Texting is ready", blockers: [] } : { key: "sms", state: "blocked", label: "Texting isn't ready", blockers: [{ words: "Your texting registration is waiting for your business address." }] },
+        { key: "email", state: "ready", label: "Email is ready", blockers: [] },
+        done ? { key: "agents", state: "ready", label: "Agents are ready", blockers: [] } : { key: "agents", state: "attention", label: "Agents need attention", blockers: [{ words: "Dispatch is paused and sends nothing." }] },
+      ],
+    },
+  });
+}
+// Settings as cards, and Plan & usage in each state a company's own plan can be in.
+if (screen === "plan-tab") {
+  const shown = params.get("shows");
+  const sub = planMomentsData.account.subscription;
+  const later = sub.periodEnd;
+  const account = {
+    ...planMomentsData.account, plan: "operate", credits: { granted: 5_000, used: 1_180, remaining: 3_820, nextResetAt: later },
+    notices: [], invoices: [], syncedAt: later - 20 * 86_400_000, syncProblem: null, card: null, cardCheck: null, controls: { alertPercents: [80], autoTopUp: { enabled: false } },
+    subscription: { ...sub, ...(shown === "ending" ? { endsAt: later } : shown === "overdue" ? { pastDue: true } : shown === "trial" ? { trialEndsAt: later } : {}) },
+  };
+  const base = { ...planMomentsData, env: "live", problem: null, rateCard: null, usage: [], recent: [], topUps: { packs: [], validity: "", consumption: "" }, pendingIntent: null, launchTrialDays: null, holidayOffer: null, operateOffer: null };
+  Object.assign((window as HarnessWindow).__answers!, {
+    "billing:planAndUsage": shown === "none" ? { ...base, plan: null, account: null, moves: [], moveDownBlocked: null } : shown === "launch" ? { ...base, account: { ...account, plan: "essentials" }, moves: [{ plan: "operate", when: "now" }], moveDownBlocked: null } : { ...base, plan: "operate", catalog: { ...planMomentsData.catalog, ...operateMoves.catalog }, account, moves: operateMoves.moves, moveDownBlocked: null },
+    "earlyOffer:mine": shown === "none" ? { kind: "available", placesLeft: 4, places: 25, months: 12, monthlyCents: 19_900, fullCents: 34_900 } : { kind: "none" },
+    "subscriptions:teamOnPlan": (planChangeScreens["plan-team"] as Record<string, unknown>)["subscriptions:teamOnPlan"],
+    "enterprise:mine": null, "cancellation:status": null, "billingIntents:open": [],
+  });
+}
 // Purchases paid on the provider's own page (./app-fixture.ts hostedScreens).
 if (screen in hostedScreens) Object.assign((window as HarnessWindow).__answers!, hostedScreens[screen as keyof typeof hostedScreens]);
 // Buy AI credits at each point a purchase can be in (./app-fixture.ts checkoutScreens).
@@ -240,6 +276,7 @@ if (screen.startsWith("prospector-")) {
 const COMMERCIAL_STAGES: Record<string, "walkthrough" | "proposal" | "client" | "contract"> = { "commercial-walkthrough": "walkthrough", "commercial-proposal": "proposal", "commercial-launch": "proposal", "commercial-client": "client", "commercial-contract": "contract" };
 // Marketing's own pages, made up here (./marketing-fixture.ts).
 if (screen.startsWith("marketing-")) Object.assign((window as HarnessWindow).__answers!, marketingAnswers(Date.UTC(2026, 11, 14, 15, 0), screen));
+if (screen.startsWith("marketing-meta-")) Object.assign((window as HarnessWindow).__answers!, metaAnswers(Date.UTC(2026, 11, 14, 15, 0), screen.slice("marketing-meta-".length) as MetaScene));
 // One customer opened from the board: record addresses only take ids shaped like real ones.
 if (screen === "sales-customer" || screen === "sales-deal") {
   const list = (window as HarnessWindow).__answers!["pipeline:list"] as { opportunities: { _id: string; agent: boolean }[] };
@@ -484,6 +521,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "home-launch": () => <OverviewScreen />,
   "waitlist-joined": () => <AgentLockGate><p>Quality</p></AgentLockGate>,
   "plan-moments": () => <PlanMomentsScreen />,
+  "plan-tab": () => <SettingsLayout><SectionPage id="billing"><PlanBilling /></SectionPage></SettingsLayout>,
+  "settings-overview": () => <SettingsLayout><SettingsOverview /></SettingsLayout>,
   "limit-popup": () => <LimitPopupScreen />,
   "notices-empty": () => <div className="-mx-4 grid gap-3 sm:-mx-6"><PlanScopeNotice pathname="/app/clients" /><CreditsNotice pathname="/app/clients" /><div className="px-4 sm:px-6"><PageHeader title="Clients" /></div></div>,
   "notices-low": () => <div className="-mx-4 grid gap-3 sm:-mx-6"><CreditsNotice pathname="/app" /><div className="grid max-w-xl gap-3 px-4 sm:px-6"><PageHeader title="Recruiter" /><FreeUpgrade state={recruiterFree as never} owner busy={false} onStart={() => undefined} onStartRegular={() => undefined} /></div></div>,
@@ -565,7 +604,11 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "schedule-lanes": () => <DispatchScheduleScreen />,
   "schedule-board": () => <ScheduleBoard initial="tomorrow" />,
   integrations: () => <IntegrationsScreen />,
-  chat: () => <ChatScreen conversationId={null} />,
+  chat: () => (
+    <ChatFrame>
+      <NewChat />
+    </ChatFrame>
+  ),
   pipeline: () => <PipelineScreen />,
   "dispatch-board": () => <DispatchBoardScreen />,
   "recruiter-applicants": () => <ApplicantsScreen />,
@@ -658,6 +701,12 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "marketing-limit": () => <CampaignBuilder campaignId={"camp00deep" as never} />,
   "marketing-results": () => <ResultsScreen />,
   "marketing-sources": () => <ResultsScreen />,
+  "marketing-meta-new": () => <ResultsScreen />,
+  "marketing-meta-forms": () => <ResultsScreen />,
+  "marketing-meta-working": () => <ResultsScreen />,
+  "marketing-meta-lost": () => <ResultsScreen />,
+  "marketing-meta-off": () => <ResultsScreen />,
+  "marketing-meta-paid": () => <RunInMeta campaignId={"camp00home" as never} approved lead={false} onLimit={() => undefined} />,
   "marketing-studio": () => <CreativeStudio />,
 };
 
@@ -695,6 +744,7 @@ function Decisions({ children }: { children: (count: number) => React.ReactNode 
 
 createRoot(document.getElementById("root")!).render(
   screen === "site-buttons" ? <SiteButtons /> :
+  screen === "company-form" ? <Onboarding /> :
   // The public pages a Prospector email links to: outside the operator application, as a prospect sees them.
   screen === "commercial-walkthrough" ? <AssessPage token="visual" /> :
   screen === "commercial-client" ? <ProposalPage token="visual" /> :
@@ -711,14 +761,13 @@ createRoot(document.getElementById("root")!).render(
       <ChatProvider userId="user_visual" companyId="company_visual">
       <HelpProvider>
         <DetailProvider>
-        <AgentChatProvider>
           <SidebarStateProvider userId="user_visual" companyId="company_visual">
             <CommandPaletteProvider>
             <Decisions>
             {(decisionCount) => <AppShell
               company={company.name}
               decisionCount={decisionCount}
-              panel={params.get("dock") ? <><ChatPanel /><AgentChatPanel /></> : undefined}
+              panel={params.get("dock") ? <ChatSheets /> : undefined}
               assistant={params.get("dock") ? <AskButton /> : undefined}
               dock={params.get("dock") ? <AgentChatDock /> : undefined}
               sidebar={(close) => (
@@ -740,7 +789,6 @@ createRoot(document.getElementById("root")!).render(
             </Decisions>
             </CommandPaletteProvider>
           </SidebarStateProvider>
-        </AgentChatProvider>
         </DetailProvider>
       </HelpProvider>
       </ChatProvider>

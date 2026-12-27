@@ -1,12 +1,12 @@
 /**
- * What a platform has, compared with what the Owner approved (docs/marketing/04-launch.md). Pure. Read after a campaign
+ * What a platform has, compared with what the Owner approved (docs/marketing/07-launch.md). Pure. Read after a campaign
  * is made and again right before it is turned on: any difference stops it, and the difference is said in words.
  * `applied` lists what was seen in the account, so a screen says "excluded" or "tracked" only when it is.
  */
 import type { LiveCampaign } from "../google/ads";
 import { dayWords, usd } from "./launchPlan";
 import type { GoogleInstructions, MetaInstructions } from "./instructions";
-import type { MetaLive } from "./metaAds";
+import { objectiveFor, type MetaLive } from "./metaAds";
 import type { Delivery } from "./schema";
 
 export type Readback = { matches: boolean; differences: string[]; applied: string[] };
@@ -69,7 +69,7 @@ export function googleDelivery(live: LiveCampaign | null, impressions: number): 
   return { delivery: "unknown", words: "Google Ads didn't say whether it can show." };
 }
 
-export function compareMeta(plan: MetaInstructions, live: MetaLive, expect: { startAt: number | null; endAt: number | null; imageHash: string; places: MetaPlaces; now: number }): Readback {
+export function compareMeta(plan: MetaInstructions, live: MetaLive, expect: { startAt: number | null; endAt: number | null; cities: readonly { key: string }[]; now: number }): Readback {
   const out: string[] = [];
   const ok: string[] = [];
   const total = plan.budget.kind === "total";
@@ -79,27 +79,24 @@ export function compareMeta(plan: MetaInstructions, live: MetaLive, expect: { st
   if (has !== amount) out.push(`Budget: you approved ${usd(amount)} ${per}, Meta has ${has === null ? "none" : `${usd(has)} ${per}`}.`);
   else ok.push(`Budget ${usd(amount)} ${per}`);
   if (live.campaign.dailyCents !== null || live.campaign.lifetimeCents !== null) out.push("Budget: Meta has one on the campaign as well as the ad set.");
-  if (live.campaign.objective !== (plan.destination.kind === "instant_form" ? "OUTCOME_LEADS" : "OUTCOME_TRAFFIC")) out.push("Goal: Meta has a different objective.");
+  if (live.campaign.objective !== objectiveFor(plan.destination.kind === "instant_form")) out.push("Goal: Meta has a different objective.");
   if (live.adSet.campaignId !== live.campaign.id || live.ad.adSetId !== live.adSet.id) out.push("The ad isn't inside the campaign you approved.");
   if (expect.endAt !== null && live.adSet.endAt !== expect.endAt) out.push(`Last day: Meta has ${live.adSet.endAt === null ? "none" : "a different one"}.`);
   else if (plan.endOn) ok.push(`Ends ${dayWords(plan.endOn)}`);
   if (expect.startAt !== null && expect.startAt > expect.now && live.adSet.startAt !== expect.startAt) out.push("First day: Meta has a different one.");
-  if (!same(expect.places.zips, live.adSet.zips) || !same(expect.places.cities.map((c) => c.key), live.adSet.cities) || live.adSet.otherPlaces) out.push("Places: the areas in Meta aren't the ones you approved.");
+  if (!same(plan.postalCodes.map((zip) => `US:${zip}`), live.adSet.zips) || !same(expect.cities.map((c) => c.key), live.adSet.cities) || live.adSet.otherPlaces) out.push("Places: the areas in Meta aren't the ones you approved.");
   else ok.push(`${live.adSet.zips.length + live.adSet.cities.length} place${live.adSet.zips.length + live.adSet.cities.length === 1 ? "" : "s"}`);
   if (live.ad.creativeId !== live.creative.id) out.push("The ad uses a different creative.");
   const c = live.creative;
   if (c.pageId !== plan.pageId) out.push("Page: the ad runs as a different Facebook Page.");
   if (c.message !== plan.primaryText || c.headline !== plan.headline || (c.description ?? "") !== plan.description || c.cta !== plan.cta) out.push("Words: the ad's text or button isn't what you approved.");
   else ok.push("Your words");
-  if (c.imageHash !== expect.imageHash) out.push("Photo: the ad uses a different one.");
-  else ok.push("Your photo");
   if (plan.destination.kind === "website" ? c.link !== plan.destination.url : c.formId !== plan.destination.formId) out.push(plan.destination.kind === "website" ? "Link: the ad doesn't go to the tracked page you approved." : "Form: the ad opens a different instant form.");
   else ok.push(plan.destination.kind === "website" ? "Tracked link" : "Your instant form");
   if (plan.instagramId && c.instagramId !== plan.instagramId) out.push("Instagram: the ad runs as a different account.");
   if (!same(plan.instagramId ? ["facebook", "instagram"] : ["facebook"], live.adSet.platforms)) out.push("Where it shows: Meta has different places turned on.");
   return done(out, ok);
 }
-export type MetaPlaces = { zips: string[]; cities: { key: string; name: string }[] };
 
 export function metaDelivery(live: MetaLive | null, impressions: number): { delivery: Delivery; words: string } {
   if (!live) return { delivery: "unknown", words: "Meta didn't return this campaign." };

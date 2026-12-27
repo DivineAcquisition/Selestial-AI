@@ -7,9 +7,11 @@
  *    marketing_post and marketing_ads jobs; one other, convex/marketingMetaAds.ts, reaches the paid Meta adapter. Every worker there, and every executor in
  *    googleExecutors.ts, calls `claim` before it asks a platform anything.
  *  - Reading stays reading: meta.ts is GET-only with ads_read, Google reports are queries, website checks are GET.
- *  - Paid Meta ads are built in one adapter (lib/marketing/metaAds.ts) and used by one worker (marketingMetaAds.ts).
- *    Nothing else asks for ads_management, builds a Meta campaign or sets a Meta budget. The worker claims each step,
- *    and looks again right before every request that changes the ad account. It is off until META_PAID_ADS opens it.
+ *  - One file can build or change a Meta campaign, lib/marketing/metaAds.ts, and one module uses it, convex/marketingMetaAds.ts.
+ *    It is off unless the deployment turns it on, every change claims its step first, everything is made paused, and no other
+ *    Marketing code names ads_management or a Meta budget (docs/marketing/04-meta-ads.md).
+ *  - Anything else Marketing sends Meta goes through lib/marketing/metaWrite.ts, whose three users are named here: a Page's lead
+ *    notices, an outcome for the company's own dataset, and that campaign adapter.
  *  - A combined launch adds no second way to spend: the Owner approves and authorizes in two separate Owner-only
  *    functions, and every channel's step still goes through `prepareStep`.
  *  - The permissions: publishing starts on Ask me first, and anything that spends starts on Off and is a money
@@ -25,7 +27,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { ALL_TOOLS } from "./lib/chat/tools";
-import { metaPaidRelease, PAID_SCOPES } from "./lib/marketing/metaAds";
+import { answerAsMeta, SIM } from "./lib/marketing/metaSimulator";
 import { ACTIONS } from "./lib/permissionCatalog";
 
 function files(dir: string, keep: (path: string) => boolean): string[] {
@@ -55,20 +57,21 @@ const MARKETING = [
 const read = (path: string) => readFileSync(path, "utf8");
 const between = (text: string, from: string, to: string) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from) + from.length));
 
-/** The one adapter that makes, turns on and pauses paid Meta campaigns. */
-const PAID_META = "convex/lib/marketing/metaAds.ts";
 /** Write paths, and the one file each may appear in. */
 const WRITES: { pattern: RegExp; only: string[] }[] = [
   { pattern: /\bcreateDraft\b/, only: ["convex/marketingExecution.ts"] },
   { pattern: /from\s+["'][./]*googleAds["']/, only: ["convex/marketingExecution.ts"] },
   { pattern: /\b(publishToPage|publishToInstagram)\(/, only: ["convex/marketingExecution.ts", "convex/lib/marketing/metaPages.ts"] },
   { pattern: /\bpages_manage_posts\b|\binstagram_content_publish\b/, only: ["convex/lib/marketing/metaPages.ts", "convex/marketingPublishing.ts", "convex/lib/marketing/execution.ts", "src/components/app/marketing/publishing.tsx"] },
-  { pattern: /\b(makeCampaign|makeAdSet|makeCreative|makeAd|uploadImage|setStatus|setDaily|subscribeLeads|sendTestLead)\(/, only: ["convex/marketingMetaAds.ts", PAID_META] },
-  { pattern: /\bads_management\b|\bdaily_budget\b|\blifetime_budget\b|act_\$\{[^}]*\}\/(campaigns|adsets|adcreatives|ads)\b/, only: [PAID_META] },
-  { pattern: /\bprepareStep\(/, only: ["convex/lib/marketing/execution.ts", "convex/marketingExecution.ts", "convex/marketingLaunches.ts", "convex/lib/chat/marketingTools.ts"] },
+  { pattern: /\bprepareStep\(/, only: ["convex/lib/marketing/execution.ts", "convex/marketingExecution.ts", "convex/marketingMetaAds.ts", "convex/marketingLaunches.ts", "convex/lib/chat/marketingTools.ts"] },
   { pattern: /insert\("marketingAdAuthorizations"/, only: ["convex/marketingSpend.ts"] },
   { pattern: /"marketing_post"|"marketing_ads"/, only: ["convex/marketingExecution.ts", "convex/lib/marketing/execution.ts"] },
 ];
+/** The gated Meta campaign adapter: the one file that may name these. */
+const META_ADS = "convex/lib/marketing/metaAds.ts";
+/** The sandbox's made-up Meta answers reads about campaigns that don't exist, and takes no change to one. */
+const SIMULATOR = "convex/lib/marketing/metaSimulator.ts";
+const META_ONLY = [/\bads_management\b/, /\bdaily_budget\b/, /\blifetime_budget\b/, /act_\$\{[^}]*\}\/(campaigns|adsets|ads|adcreatives)\b/, /\/(campaigns|adsets|ads|adcreatives)`,\s*params\b/, /special_ad_categories|OUTCOME_LEADS"|"ACTIVE" \| "PAUSED"/];
 /** Never anywhere in Marketing: video publishing, and the older Google Ads screen's functions. */
 const NEVER = [
   /\bpublish_video\b/,
@@ -90,6 +93,7 @@ describe("Marketing's boundaries", () => {
       const text = read(path);
       for (const { pattern, only } of WRITES) if (pattern.test(text) && !only.includes(path)) found.push(`${path}: ${pattern}`);
       for (const pattern of NEVER) if (pattern.test(text)) found.push(`${path}: ${pattern}`);
+      for (const pattern of META_ONLY) if (pattern.test(text) && path !== META_ADS && path !== SIMULATOR) found.push(`${path}: ${pattern}`);
       for (const match of text.matchAll(/(?:api|internal)\.googleAds\.(\w+)/g)) if (!GOOGLE_ADS_READS.has(match[1])) found.push(`${path}: ${match[0]}`);
     }
     expect(found).toEqual([]);
@@ -120,31 +124,6 @@ describe("Marketing's boundaries", () => {
     expect(read("convex/googleWork.ts")).toMatch(/const PUBLIC_WRITES[^\n]*"marketing_post"/);
   });
 
-  it("changes a Meta ad account only after a claim and a last look, always starting paused, and only once opened", () => {
-    const worker = read("convex/marketingMetaAds.ts");
-    const run = between(worker, "export const run = internalAction", "/** How a campaign Selestial runs");
-    expect(run.match(/await ([\w.]+)\(([^,)]*)/)?.slice(1, 3)).toEqual(["ctx.runMutation", "internal.marketingExecution.claim"]);
-    // Turning on and changing a budget look again first. A pause is never held back.
-    for (const call of ['await setStatus(app, token, id, "ACTIVE")', "await setDaily("]) {
-      const at = run.indexOf(call);
-      expect(at, call).toBeGreaterThan(0);
-      expect(run.slice(Math.max(0, at - 90), at), call).toContain("await check();");
-    }
-    const making = between(worker, "async function makePaused", "/** One step on a Meta campaign.");
-    expect(between(making, "const once = async", "const account")).toMatch(/if \(found\) return found;\s+await check\(\);\s+return make\(\);/);
-    for (const call of ["makeCampaign(", "makeAdSet(", "makeCreative(", "makeAd("]) expect(making.split("\n").filter((line) => line.includes(call)).every((line) => line.includes("await once(")), call).toBe(true);
-    expect(making.slice(Math.max(0, making.indexOf("await uploadImage(") - 160), making.indexOf("await uploadImage("))).toContain("await check();");
-    const adapter = read(PAID_META);
-    expect(adapter.match(/\bfetcher\(/g)).toHaveLength(1);
-    expect(adapter).toMatch(/method === "POST" && \(blocksExternal\(\) \|\| environment\(\) === "non_production"\)/);
-    for (const params of ["campaignParams", "adSetParams"]) expect(between(adapter, `export function ${params}`, "\n}"), params).toMatch(/status: "PAUSED"/);
-    expect(between(adapter, "export async function makeAd(", "\n}")).toMatch(/status: "PAUSED"/);
-    expect(metaPaidRelease({})).toBe("off");
-    expect(metaPaidRelease({ META_PAID_ADS: "yes" })).toBe("off");
-    // The three Meta consents stay apart: reading, posting and advertising each ask for their own.
-    for (const scope of ["ads_read", "pages_manage_posts", "instagram_content_publish"]) expect(PAID_SCOPES as readonly string[]).not.toContain(scope);
-  });
-
   it("a launch across channels is two Owner decisions, and drafting, Chat and the workers can make neither", () => {
     const launches = read("convex/marketingLaunches.ts");
     for (const name of ["approve", "authorize", "continueWith", "changeBudget", "prepareAgain"]) expect(launches, name).toMatch(new RegExp(`export const ${name} = ownerMutation\\(`));
@@ -159,6 +138,65 @@ describe("Marketing's boundaries", () => {
     const chat = read("convex/lib/chat/marketingTools.ts");
     expect(chat).toMatch(/import \{ reviseLaunch, sendLaunch, stopLaunch \} from "\.\.\/\.\.\/marketingLaunches";/);
     expect(chat).not.toMatch(/insertAuthorization|approveVersion/);
+  });
+
+  it("sends Meta anything but a read through one door, used by three files for three things", () => {
+    const door = read("convex/lib/marketing/metaWrite.ts");
+    expect(door.match(/\?\? fetch\)\(/g)).toHaveLength(1);
+    const users = MARKETING.filter((path) => /from\s+["']\.[./\w]*metaWrite["']/.test(read(path))).sort();
+    expect(users).toEqual(["convex/lib/marketing/metaAds.ts", "convex/lib/marketing/metaDataset.ts", "convex/lib/marketing/metaLeads.ts"]);
+    // Leads: a Page's own notices, and nothing else.
+    const leads = read("convex/lib/marketing/metaLeads.ts");
+    expect([...leads.matchAll(/graphWrite\([^`]*`([^`]*)`/g)].map((m) => m[1])).toEqual(["/${pageId}/subscribed_apps", "/${pageId}/subscribed_apps", "/${pageId}/subscribed_apps"]);
+    // Outcomes: the company's dataset, never Selestial's own settings, and nothing that says who someone is.
+    const dataset = read("convex/lib/marketing/metaDataset.ts");
+    expect([...dataset.matchAll(/graphWrite<[^>]*>\([^`]*`([^`]*)`/g)].map((m) => m[1])).toEqual(["/${datasetId}/events", "/${datasetId}/events"]);
+    for (const path of MARKETING) expect(read(path), path).not.toMatch(/process\.env\.(NEXT_PUBLIC_)?META_(PIXEL_ID|CONVERSIONS_API_\w+|TEST_EVENT_CODE)|from\s+["'][./]*(lib\/)?meta\/capi["']|metaConversions["']/);
+    expect(dataset.slice(dataset.indexOf("export function eventBody"), dataset.indexOf("export const eventJson"))).not.toMatch(/\b(em|ph|fn|ln|email|phone|name:|notes?|inquiry|answers?)\b/);
+    // And Selestial's own advertising never reads a company's.
+    for (const path of ["convex/metaConversions.ts", "convex/lib/meta/capi.ts"]) expect(read(path), path).not.toMatch(/marketing(MetaGrants|ConversionEvents|LeadForms|LeadDeliveries)|lib\/marketing\//);
+  });
+
+  it("lets the made-up Meta answer only on the sandbox, and make or change no campaign", () => {
+    const simulator = read(SIMULATOR);
+    expect(simulator).toMatch(/internalEnvironment\(\)\.kind !== "sandbox"\) throw/);
+    expect(simulator).not.toMatch(/graphWrite|[^d]fetch\(/);
+    expect(answerAsMeta({ method: "POST", url: `https://graph.facebook.com/v27.0/act_${SIM.account}/campaigns`, body: "name=x" }, 0).status).toBe(403);
+    expect(answerAsMeta({ method: "POST", url: `https://graph.facebook.com/v27.0/${SIM.homeCampaign}`, body: "status=ACTIVE" }, 0).status).toBe(403);
+  });
+
+  it("keeps the Meta campaign adapter off by default, behind the claim, paused, and in one pair of hands", () => {
+    const users = MARKETING.filter((path) => /import \{[^}]*\b(createObject|setStatus|setDailyBudget|setEnd)\b[^}]*\} from\s+["']\.[./\w]*metaAds["']/.test(read(path)));
+    expect(users).toEqual(["convex/marketingMetaAds.ts"]);
+    expect(read("convex/lib/marketing/metaCapabilities.ts")).toMatch(/toLowerCase\(\) === "on"/);
+    const adapter = read(META_ADS);
+    // Every object that can deliver is asked for paused. Only setStatus can say otherwise.
+    expect(adapter.match(/status: "PAUSED"/g)).toHaveLength(3);
+    expect(between(adapter, "export function objectBody", "export const BUILD_ORDER")).not.toMatch(/ACTIVE/);
+    const worker = read("convex/marketingMetaAds.ts");
+    const change = between(worker, "export const change = internalAction", "/** Refused part of the way through");
+    expect(change.match(/await ([\w.]+)\(([^,)]*)/)?.slice(1)).toEqual(["ctx.runMutation", "internal.marketingExecution.claim"]);
+    for (const call of ["setStatus(", "setDailyBudget(", "setEnd("]) expect(change.indexOf(call), call).toBeGreaterThan(change.indexOf("internal.marketingExecution.claim"));
+    // The authorization's end is set in Meta before anything is turned on, and the campaign is turned on last.
+    const on = change.slice(change.indexOf("await setEnd("));
+    expect([...on.matchAll(/setStatus\(app, token, claimed\.(\w+), "ACTIVE"/g)].map((m) => m[1])).toEqual(["adId", "adSetId", "campaignId"]);
+    // Someone may press Stop after the claim: looked at again before the first change, and before the campaign itself.
+    expect(change.indexOf("await allowed();")).toBeLessThan(change.indexOf("await setDailyBudget("));
+    expect(change.slice(change.indexOf('claimed.adSetId, "ACTIVE"'), change.indexOf('claimed.campaignId, "ACTIVE"'))).toContain("await allowed();");
+    // One from a launch is compared with everything its Owner approved before it can be turned on.
+    expect(change.indexOf("compareWith(")).toBeLessThan(change.indexOf('"ACTIVE"'));
+    // Making one never turns it on.
+    expect(between(worker, "export const build = internalAction", "// ── Turning on")).not.toMatch(/"ACTIVE"/);
+    // No other path in the backend reaches it.
+    const elsewhere = files("convex", source).filter((path) => !MARKETING.includes(path) && /lib\/marketing\/metaAds|marketing\/metaWrite|marketingMetaAds\.(begin|build|change)/.test(read(path)) && !path.includes("_generated"));
+    expect(elsewhere).toEqual([]);
+  });
+
+  it("starts no message from a Meta lead: Sales' own run is the only way, and only for a lead that gave permission", () => {
+    const delivery = read("convex/marketingLeadDelivery.ts");
+    expect(delivery).not.toMatch(/queueMessage|sendPlatform|insert\("messages"|messaging\./);
+    expect(delivery.match(/enqueueRun\(/g)).toHaveLength(1);
+    expect(delivery).toMatch(/const mayStart = form\.followUp === "sales" && input\.how === "webhook" && now - receivedAt < FRESH && !stops/);
   });
 
   it("reads Meta with GET requests for ads_read only, and Google with queries and keyword ideas only", () => {

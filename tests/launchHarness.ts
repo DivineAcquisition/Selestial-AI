@@ -9,7 +9,6 @@ import { vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { SCOPE } from "../convex/lib/google/features";
-import { PAID_SCOPES } from "../convex/lib/marketing/metaAds";
 import { seal } from "../convex/lib/recruiter/secrets";
 import { blankSpec } from "../convex/lib/services/spec";
 import { fakeAds, type FakeAds } from "./fakeAds";
@@ -31,7 +30,8 @@ export const LAUNCH_ENV: Record<string, string> = {
   META_MARKETING_APP_SECRET: "meta-secret-not-real",
   META_WEBHOOK_VERIFY_TOKEN: "a-long-verify-value-1",
   AD_LAUNCHES: "on",
-  META_PAID_ADS: "on",
+  META_ADS_MANAGEMENT: "on",
+  META_LEAD_CAPTURE: "on",
 };
 export const TIMEZONE = "America/New_York";
 export const ZIPS = ["21201", "21202", "21209", "21210", "21211", "21212", "21218", "21230", "21231", "21204", "21286"];
@@ -39,7 +39,7 @@ export const ZIPS = ["21201", "21202", "21209", "21210", "21211", "21212", "2121
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 
 export type Maple = Awaited<ReturnType<typeof maple>>;
-type Options = { subject?: string; name?: string; google?: number; meta?: boolean; photo?: boolean; plan?: "essentials" | "operate" | "expand"; cleaners?: number; ads?: FakeAds };
+type Options = { subject?: string; name?: string; google?: number; photo?: boolean; plan?: "essentials" | "operate" | "expand"; cleaners?: number; ads?: FakeAds };
 
 export async function maple(t: T, options: Options = {}) {
   const ads = options.ads ?? fakeAds();
@@ -75,7 +75,6 @@ export async function maple(t: T, options: Options = {}) {
   });
   const s = { t, as, companyId, memberId, serviceKey, handle, ads };
   for (let i = 0; i < (options.google ?? 1); i += 1) await connectGoogle(s, i);
-  if (options.meta) await connectMeta(s);
   return s;
 }
 
@@ -91,13 +90,22 @@ export async function connectGoogle(s: Pick<Maple, "t" | "companyId" | "memberId
   });
 }
 
-export async function connectMeta(s: Pick<Maple, "t" | "companyId" | "memberId">, over: Record<string, unknown> = {}) {
-  const now = Date.now();
-  const id = await s.t.run((ctx) => ctx.db.insert("marketingMetaAdsConnections", { companyId: s.companyId, status: "connected", scopes: [...PAID_SCOPES], accounts: [{ id: "700800900", name: "Maple Meta" }], accountId: "700800900", pages: [{ id: "555", name: "Maple Cleaning", instagramId: "777", instagramName: "maple" }], pageId: "555", forms: [], connectedBy: s.memberId, createdAt: now, updatedAt: now, ...over } as never));
-  const sealedToken = (await seal("user-token-not-real", `marketing-meta-ads:${id}`))!;
-  await s.t.run((ctx) => ctx.db.patch(id, { sealedToken }));
-  await s.t.action(internal.marketingMetaAds.refresh, { companyId: s.companyId });
-  return id;
+/** Through Meta's own sign-in and back, for each permission the Owner gives: the ad account, then the Page and its form. */
+export async function connectMeta(s: Pick<Maple, "t" | "as" | "companyId">, { form = true, proven = false } = {}) {
+  for (const [capability, assetId] of [["ads", "700800900"], ["leads", "55500"]] as const) {
+    const { url } = await s.as.mutation(api.marketingMetaAccess.startConnect, { companyId: s.companyId, capability });
+    const back = await s.t.fetch(`/oauth/meta/callback?state=${new URL(url).searchParams.get("state")}&code=abc`, { method: "GET", redirect: "manual" });
+    const token = new URL(back.headers.get("location")!).searchParams.get("pending");
+    if (!token) throw new Error(`Meta didn't connect ${capability}: ${back.headers.get("location")}`);
+    await s.as.mutation(api.marketingMetaAccess.confirmConnect, { companyId: s.companyId, token, assetId });
+    await work(s.t, 2);
+  }
+  if (!form) return;
+  const { forms } = await s.as.query(api.marketingLeadDelivery.forms, { companyId: s.companyId });
+  const row = forms.find((f) => f.metaId === "88010")!;
+  await s.as.mutation(api.marketingLeadDelivery.saveForm, { companyId: s.companyId, formId: row.id, mapping: row.mapping, kind: "commercial", followUp: "review", consents: [] });
+  if (proven) await s.t.run((ctx) => ctx.db.patch(row.id, { provenAt: Date.now() }));
+  await work(s.t, 2);
 }
 
 /** Lets the real queue and workers run until nothing is waiting: the one-minute Google tick, and everything scheduled now. */
@@ -115,7 +123,7 @@ export async function work(t: T, rounds = 4) {
 /** The five-minute sweep, then its work. */
 export async function sweep(t: T) {
   await t.mutation(internal.marketingExecution.sweep, {});
-  await t.mutation(internal.marketingMetaAds.sweep, {});
+  await t.mutation(internal.marketingLeadDelivery.sweep, {});
   await work(t);
 }
 /** Moves the clock and runs what the clock would. */
@@ -159,8 +167,8 @@ export async function signed(body: string) {
 }
 /** A lead notice as Meta posts it, through the real webhook address. */
 export async function postLead(s: Maple, value: Record<string, string>, signature?: string) {
-  const body = JSON.stringify({ object: "page", entry: [{ id: "555", time: 1, changes: [{ field: "leadgen", value: { page_id: "555", ...value } }] }] });
-  const response = await s.t.fetch("/webhooks/meta/leads", { method: "POST", headers: { "x-hub-signature-256": signature ?? (await signed(body)), "content-type": "application/json" }, body });
+  const body = JSON.stringify({ object: "page", entry: [{ id: "55500", time: 1, changes: [{ field: "leadgen", value: { page_id: "55500", ...value } }] }] });
+  const response = await s.t.fetch("/webhooks/meta/leadgen", { method: "POST", headers: { "x-hub-signature-256": signature ?? (await signed(body)), "content-type": "application/json" }, body });
   await work(s.t);
   return response.status;
 }

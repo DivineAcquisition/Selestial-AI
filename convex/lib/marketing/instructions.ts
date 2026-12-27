@@ -1,5 +1,5 @@
 /**
- * The one translation from an approved campaign version to what an ad platform is told (docs/marketing/04-launch.md).
+ * The one translation from an approved campaign version to what an ad platform is told (docs/marketing/07-launch.md).
  * Pure. The preview, the checks, the manual launch package, the work queue and the request to the platform all start
  * here, so what the Owner approved, what is sent and what is compared afterwards are the same thing.
  *
@@ -143,8 +143,8 @@ export function instructionsFor(input: InstructionInput): { ok: true; instructio
   };
 }
 
-/** The buttons Meta documents for lead ads (Lead Ads guide, read December 27, 2026). */
-export const LEAD_FORM_CTAS: readonly string[] = ["APPLY_NOW", "DOWNLOAD", "GET_QUOTE", "LEARN_MORE", "SIGN_UP", "SUBSCRIBE"];
+/** The buttons Selestial uses on an Instant Form ad: the same ones lib/marketing/metaAds.ts makes. */
+export const LEAD_FORM_CTAS: readonly string[] = ["GET_QUOTE", "LEARN_MORE", "SIGN_UP"];
 
 /** One text for the same instructions however their keys were ordered. */
 export function fingerprintOf(value: unknown): string {
@@ -160,8 +160,8 @@ export function notSent(stages: Stages): string[] {
   if (stages.audience.exclusions.length) out.push(`"${stages.audience.exclusions.join('", "')}": a note for the wording. The ad platform isn't told to exclude it.`);
   if (channel === "google_search") {
     if (stages.creative.callouts.length) out.push("Callouts: not sent. Add them in Google Ads if you want them.");
-    if (stages.audience.radiusMiles) out.push("The distance around a city: not sent to Google. The named places are.");
   }
+  if (stages.audience.radiusMiles) out.push("The distance around a city: not sent. The named places are.");
   if (channel?.startsWith("meta")) {
     const extra = Math.max(0, stages.creative.primaryTexts.length - 1) + Math.max(0, stages.creative.headlines.length - 1) + Math.max(0, stages.creative.assetIds.length - 1);
     if (extra) out.push("Only the first text, headline and photo are used. The others stay in Selestial.");

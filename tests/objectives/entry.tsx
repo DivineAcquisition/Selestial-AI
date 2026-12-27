@@ -37,7 +37,7 @@ const render = SCREENS[screen];
 const host = document.getElementById("root");
 if (!host || !render) throw new Error(`No screen called ${screen}`);
 // Only what these screens use of the chat: putting a request in the composer for the person to read and send.
-const chat = { ask: (text: string) => (w.__asked ??= []).push(text) } as never;
+const chat = { ask: (text: string) => (w.__asked ??= []).push(text), openChat: (input: unknown) => (w.__asked ??= []).push(input as never) } as never;
 createRoot(host).render(
   <CompanyProvider company={{ companyId: "c" as never, name: "Harbor Cleaning", timezone: "America/New_York", role }}>
     <ChatContextValue.Provider value={chat}>{render()}</ChatContextValue.Provider>

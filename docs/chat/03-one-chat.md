@@ -1,0 +1,94 @@
+# One Chat for the whole team (December 27, 2026)
+
+Every conversation with Selestial AI and with each agent happens at `/app/chat`. Before this there were three places: the
+Chat page, a side panel, and agent chat with its own panel and page. An agent's own page also held conversations.
+
+The two engines did not change and were not merged. `convex/chat.ts` runs conversations with Selestial AI, `convex/agentChat.ts`
+runs conversations with an agent. They differ in who may use them, what they may do, their files and their retention. Chat
+reads them side by side and sends to whichever one a conversation belongs to.
+
+## Addresses
+
+Built in one place, `convex/lib/chat/links.ts` (`chatLink`), used by the server for links in results and by every screen.
+
+| Address | What it is |
+|---|---|
+| `/app/chat` | A new conversation. `to` names the recipient, `about` the records, `from` the page to go back to. |
+| `/app/chat/<id>` | One conversation with Selestial AI. Unchanged. |
+| `/app/chat/agent/<id>` | One private conversation with an agent |
+| `/app/chat/updates/<agent>` | What an agent posted on its own, for the people who may use it |
+| `/app/chat?view=history&with=<agent>` | The list, open on a phone, narrowed to one recipient |
+
+| Earlier address | Goes to |
+|---|---|
+| `/app/chats` | the list |
+| `/app/agents/chat?agent=` | a new conversation addressed to that agent |
+| `/app/agents/chat?thread=` | that conversation, or that agent's updates |
+| `/app/agents/chat?draft=` | the words move to the message box and leave the address |
+| `/app/agents/<agent>?thread=` | the same conversation in Chat, with the way back to the agent's page |
+
+Opening any address sends nothing, starts nothing and makes no record. Words a person typed are never in an address.
+
+## The list (`convex/chatHistory.ts`)
+
+`list` merges two tables without copying either. Every row has one place in one total order (last activity, then Selestial AI
+before agents, then newer first), and a cursor is a place in that order. A page on screen is read again to the edge it had,
+so a conversation that moves to the top never drops a row between pages (`convex/lib/chat/history.ts`).
+
+Each read starts from the signed-in member's own index. An agent the person may not use is left out of lists, pins, search
+and counts. `search` looks at titles and agent names in the whole history; for Selestial AI it also looks at the start of
+what the person asked, as it did before. It never searches what was said to an agent, and the box doesn't claim to.
+
+`updates` is separate on purpose: those are the team's. The screen says who reads them and how many. Each person has their own
+read mark. An answer starts a private conversation.
+
+## Schema, all optional and additive
+
+| Table | Added |
+|---|---|
+| `agentThreads` | `pinnedAt`, `titleSource`, `fromConversationId`; index `by_company_member_pinned`; search index `search_title` |
+| `agentThreadMessages` | `contextRefs`, `via` |
+
+A pin and a name live on the conversation itself. It has one owner, so they are private to that member and company. There is
+no backfill. `fromConversationId` is known only for work handed over from now on.
+
+## Sending
+
+- One message box, one recipient, named beside it. Someone else in an existing conversation is a new conversation.
+- Unsent words and files are kept by conversation, in memory, for one person in one company (`src/lib/app/chat/drafts.ts`).
+  Before anything is sent, words follow a change of recipient. Files stay with the recipient they were uploaded for.
+- A message keeps its key until it is sent or changed, wherever the person goes, so trying again finds the first one.
+- Records attached to a message are checked again by the server and named from the record (`convex/lib/chat/context.ts`).
+  Hiring records need the Recruiting area, which the earlier check for Selestial AI didn't ask for.
+
+## What stays outside Chat
+
+- **Inbox**: customers and cleaners. None of it is read here.
+- **Editors with an assistant for the thing on screen**: a service, a workflow, a campaign, hiring setup. They work on that
+  draft only. Their conversations are in Chat's list as Selestial AI's.
+- **An agent's page**: its decisions, records, operations and controls. Its box opens Chat.
+
+An application or an estimate an agent is preparing opens beside the conversation in Chat. The separate "work preview" with a
+step count and a draggable divider is gone: the steps are in the conversation.
+
+## Looks
+
+`src/app/chat.css` and `src/components/app/chat/hub/`. The team arc and the ribbon are identity and never move. Work is said in
+words. While Chat is open the app's sidebar folds to its strip; unfolding it moves the list behind a button, so two lists are
+never side by side.
+
+## Checks
+
+```
+npx vitest run convex/chatHistory.test.ts convex/lib/chat/links.test.ts src/lib/app/chat
+npx vitest run --config tests/journey/vitest.config.ts tests/journey/chat.journey.ts
+JOURNEY_SHOTS=<dir>    keeps the pictures; JOURNEY_WIDTHS=390,1440 narrows them
+```
+
+The journey runs the real screens over the real server functions, with scripted models and no outside network. It is not the
+Next.js app signed in through Clerk, a screen reader or a physical phone.
+
+## Turning it off
+
+Revert the change. The added fields and indexes are optional, and earlier code ignores them, so they can stay. Links written
+to `/app/chat/agent/<id>` while it was on would then not open; the conversations are still at `/app/agents/chat?thread=<id>`.

@@ -1,6 +1,6 @@
 /**
  * The first words of a launch, put together from facts the company already approved: a published service and its
- * starting price, where it works, and claims confirmed in the Playbook (docs/marketing/04-launch.md). Pure, and free:
+ * starting price, where it works, and claims confirmed in the Playbook (docs/marketing/07-launch.md). Pure, and free:
  * no model writes here. With no approved offer it speaks about the service itself. It never adds a promotion, a
  * review, a credential, a price, urgency or open dates of its own.
  */

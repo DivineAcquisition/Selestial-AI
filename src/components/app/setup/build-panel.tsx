@@ -219,7 +219,7 @@ function ClosingPlan({ status }: { status: Status }) {
         <span key={row.title}>
           {row.title}: {row.words}{" "}
           {row.action ? (
-            <Link href={row.action.href} className="font-medium text-brand-500 underline-offset-2 hover:underline">
+            <Link href={row.action.href} className="font-medium text-brand-500 dark:text-brand-300 underline-offset-2 hover:underline">
               {row.action.label}
             </Link>
           ) : null}

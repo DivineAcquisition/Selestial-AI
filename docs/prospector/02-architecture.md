@@ -36,7 +36,7 @@ Prospector runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, t
 | `convex/lib/prospector/schedule.ts` | Recipient time zones, weekday send windows and business-day follow-ups. |
 | `convex/lib/prospector/credits.ts` | Receipts, the monthly cap counter and settlement (see Billing). |
 | `convex/lib/prospector/runs.ts` | Durable runs with idempotency keys, leases and wake-ups. |
-| `convex/lib/prospector/providers/*` | Adapters: Hunter, Apollo, Data Axle, all provided by Selestial (decision 10). One transport, honest states. |
+| `convex/lib/prospector/providers/*` | Adapters: Hunter and Data Axle, both provided by Selestial (decisions 10 and 15). One transport, honest states. |
 | `convex/lib/prospector/strategy.ts` | The strategy's arguments and validation, `previewStrategy` (what a change would widen, without writing), `adjustStrategyAs` and `findMoreAs`. The page and Chat both call these. |
 | `convex/lib/prospector/workspace.ts` | Accounts and one account's record, Conversations, and what a person can do to an account: pause, resume, hand to Sales, don't contact, write to someone a reply pointed to. The screens and Chat both call these. |
 | `convex/lib/prospector/outcomes.ts` | The outcomes Prospector is measured on, and walkthroughs counted only when Sales booked them with a time. |
@@ -46,7 +46,6 @@ Prospector runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, t
 | `convex/prospectorActivity.ts` | Prospector's activity feed and the weekly report. |
 | `convex/prospectorWork.ts` | The worker: `plan` → network → `apply*` → `yieldRun` or `blockRun`, plus the sweep. |
 | `convex/prospectorImports.ts` | Uploaded lists: preview, then import. Idempotent per file. A business listed twice in one file (by website or by name) is one business. An address already held by a contact, listed twice in the file, or on the company's suppression list for marketing email is not added as a contact; its business is still imported. |
-| `convex/prospectorProviders.ts` | Connecting and disconnecting the company's own Apollo account (OAuth), optional. |
 | `convex/prospectorSend.ts` | The send loop: `tick` (cron, every 5 minutes) → `claim` → `deliver` → `settle`. |
 | `convex/prospectorOptOut.ts` | The opt-out page's read and button, and a mail program's one-click POST. |
 | `convex/prospectorInbox.ts` | The narrow reader of the outreach mailbox: `sweep` (cron, every 10 minutes) → `sync` → `triage` (headers only) → `file`. |
@@ -78,7 +77,7 @@ Prospector has its own onboarding. General Selestial onboarding never authorizes
 `adjustStrategy` takes the whole strategy and compares it with what is saved (`widenings`).
 
 - **A change that only narrows or keeps** applies at once, by an Owner or a manager.
-- **A change that widens** comes back as a preview. Widening means: more industries, Broader mode, a higher cap, a faster pace, more follow-ups, a shorter cool-down, longer sending hours, fewer excluded ZIP codes, more services or claims, a wider account size, or a data source turned on (Hunter, the company's own Apollo account or Data Axle). It applies only when the Owner sends it again with `confirmWidening`. A manager is refused.
+- **A change that widens** comes back as a preview. Widening means: more industries, Broader mode, a higher cap, a faster pace, more follow-ups, a shorter cool-down, longer sending hours, fewer excluded ZIP codes, more services or claims, a wider account size, or a data source turned on (Hunter or Data Axle). It applies only when the Owner sends it again with `confirmWidening`. A manager is refused.
 - **A new mode**, changed by the Owner, sets the three outreach permissions the way onboarding does (Act and notify me), except that switching to Focused never raises a level the Owner lowered. A manager's change of mode leaves the levels as they are.
 
 Approval levels, daily allowances and agent pauses stay in Settings › Agent Controls, linked from the page.
@@ -136,17 +135,9 @@ Each data source is an adapter for separate capabilities: discovery, enrichment,
 | Source | Funding | State until configured |
 | --- | --- | --- |
 | Hunter | Selestial's account, inside the company's Prospector cap | Awaiting access until `HUNTER_PLATFORM_USE=approved` (Hunter's written approval for in-product use). Key: `HUNTER_API_KEY`, server side only. |
-| Apollo | Selestial's account (`APOLLO_API_KEY`, sent as `x-api-key`), inside the company's Prospector cap. Optional: the company's own account over OAuth, used in Selestial's place and on the company's Apollo credits | Not configured until `APOLLO_API_KEY` is set. Awaiting access until `APOLLO_PLATFORM_USE=approved` (the reseller agreement for multi-customer use). The company's OAuth connection needs `APOLLO_CLIENT_ID`, `APOLLO_CLIENT_SECRET` and `APOLLO_PARTNER_USE=approved`; its tokens are sealed. |
 | Data Axle | Selestial's licence (`DATA_AXLE_API_TOKEN`, sent as `X-AUTH-TOKEN`), discovery only | Not configured until the token is set. Awaiting access until `DATA_AXLE_PLATFORM_USE=approved`. The request and field mapping (`searchBody`, `placeOf` in `providers/dataAxle.ts`) are unverified and must be checked against the licensed account's documentation first. |
 | Uploaded lists | Free | Always available. |
 
-- **Connecting Apollo** (`convex/prospectorProviders.ts`, Owner only):
-  1. Adjust strategy offers "Connect your Apollo account" once Apollo shows Available.
-  2. `startApollo` keeps only a hash of a one-time state, valid for 15 minutes, in `prospectorOAuthStates`.
-  3. `GET /oauth/apollo/callback` uses that state once, and only for someone who is still the Owner. It exchanges the code on the server and stores the tokens sealed to the company.
-  4. While the company's account is connected and Apollo is on, it is used instead of Selestial's account. Turning Apollo off stays the Owner's choice in the strategy.
-  5. `disconnectApollo` deletes the tokens at once. Apollo stays on, through Selestial's account.
-  6. The sweep deletes expired states a day later.
 - **Hunter's endpoints** (`providers/hunter.ts`; the key goes in the `X-API-KEY` header, never in an address):
 
   | Endpoint | Used for | Charged to the company |
@@ -161,9 +152,9 @@ Each data source is an adapter for separate capabilities: discovery, enrichment,
   | Account (`/v2/account`) | Key health: plan, credits left and renewal date | Free; runs before platform approval |
 
   Each person is looked up by name once (`lookedUpAt`) and enriched once (`enrichedAt`). A person who asked Hunter to remove their data (`451 claimed_email`) is marked do-not-contact and never stored with an address. A name that reads as a desk or team ("Front Desk", "Accounts Payable") is never looked up (`splitName`). `HUNTER_CREDIT_COST_MICROS` records Selestial's cost per Hunter credit.
-- **Passing trouble isn't permanent.** "Temporarily unavailable" and "Quota exhausted" are remembered for six hours. After that, Hunter and Selestial's Apollo and Data Axle accounts are tried again, and a company's Apollo account that was connected is used again without reconnecting. A missing permission, or a disconnect, ends a company's Apollo connection until the Owner connects again; Selestial's account is used meanwhile.
+- **Passing trouble isn't permanent.** "Temporarily unavailable" and "Quota exhausted" are remembered for six hours. After that, Hunter and Data Axle are tried again.
 - **Places and branches.** Data Axle returns physical locations. A place without a website is kept, with its address, and is checked for fit; with no domain, no email can be found, so it stops at research. A second place with the same website as one already found becomes a location of that organization (at most 50), so a business whose headquarters is outside the area is still suitable for a branch inside it (decision 8).
-- **Selestial's cost.** Each call on Selestial's accounts records its cost in micros from `APOLLO_CREDIT_COST_MICROS` or `DATA_AXLE_RECORD_COST_MICROS`. Without them the cost is recorded as unknown, never as zero. Calls on the company's own Apollo account record no Selestial cost.
+- **Selestial's cost.** Each call on Selestial's accounts records its cost in micros from `HUNTER_CREDIT_COST_MICROS` or `DATA_AXLE_RECORD_COST_MICROS`. Without them the cost is recorded as unknown, never as zero.
 - No provider is required. With only uploaded lists, the pipeline runs fit checks and website reading. An address that can't be verified is never written to.
 - There is no unrestricted scraping. The only pages read are a business's own home page and at most one contact page, through the safe fetcher, honouring robots.txt.
 
@@ -198,8 +189,7 @@ These rates are on card `2026-12p`, **approved by the Owner and in force since D
 3. It writes a pending receipt named by an idempotency key.
 4. The worker holds the credits with Autumn, does the work, and settles the receipt once.
    - Only completed units are charged: a business found suitable, a person found, an address answered.
-   - Finding businesses (Apollo, Data Axle, Hunter Discover) is never charged in credits; Selestial's cost is recorded.
-   - Research and lookups on Selestial's Apollo account are charged like Hunter's. On the company's own Apollo account they cost no Selestial Credits.
+   - Finding businesses (Data Axle, Hunter Discover) is never charged in credits; Selestial's cost is recorded.
    - Provider cost is recorded beside the credits, in micros.
 
 ## Outreach
@@ -450,7 +440,7 @@ The full record of what was verified, including Phase 8's end-to-end scenarios, 
 
 ## Data rights
 
-- **Export.** The company export includes every Prospector table. Sealed Apollo tokens, one-time connection states and the thread's reply key are left out. Every email is exported, with the reply key taken out of its words (the opt-out link and the reply address) and its other text fields.
+- **Export.** The company export includes every Prospector table. Sealed tokens and one-time states from an old Apollo connection (decision 15), and the thread's reply key are left out. Every email is exported, with the reply key taken out of its words (the opt-out link and the reply address) and its other text fields.
 - **Company deletion** removes:
   - research, contacts, runs, lists and sequences;
   - the data-source connections and their credentials.
@@ -467,11 +457,7 @@ All configuration is server side; nothing is `NEXT_PUBLIC`.
 - `HUNTER_API_KEY`
 - `HUNTER_PLATFORM_USE`
 - `HUNTER_CREDIT_COST_MICROS`
-- `APOLLO_API_KEY`, `APOLLO_PLATFORM_USE`, `APOLLO_CREDIT_COST_MICROS`
 - `DATA_AXLE_API_TOKEN`, `DATA_AXLE_PLATFORM_USE`, `DATA_AXLE_RECORD_COST_MICROS`, `DATA_AXLE_BASE` (optional, https only)
-- `APOLLO_CLIENT_ID`
-- `APOLLO_CLIENT_SECRET`
-- `APOLLO_PARTNER_USE`
 - `BILLING_RATE_CARD` (set to `2026-12p` once the Owner approves it)
 - The Google OAuth app that Gmail inboxes already use, with permission to send
 - `MAILBOX_TOKEN_KEY`, which seals mailbox tokens (already used by Gmail inboxes)

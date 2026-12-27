@@ -107,7 +107,7 @@ export async function factsFor(ctx: QueryCtx, company: Doc<"companies">, now: nu
         ? { ok: false, words: `${outreachInboxes[0].address} needs reconnecting before Prospector can send from it.` }
         : { ok: false, words: "No inbox is connected for Outreach, so Prospector can research and prepare but not send." },
     prospectingIdentity: Boolean(prospector?.senderName?.trim() && prospector.postalAddress?.trim()),
-    metaAds: (await platformReady(ctx, company._id, "meta", false)) === null,
+    metaAds: (await platformReady(ctx, company._id, "meta")) === null,
     marketingPublishing:
       (await google("business_profile")) ||
       (

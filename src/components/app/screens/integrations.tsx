@@ -202,6 +202,15 @@ function CardAction({ integration, live, requested, onOpen }: { integration: Int
     );
   }
 
+  // Meta is set up in Marketing, each part on its own. What is open there now, and what still waits for Meta, is said there.
+  if (integration.id === "meta-lead-ads")
+    return (
+      <Link href="/app/agents/marketing/results?view=connections" className={secondary}>
+        See what&apos;s ready in Marketing
+        <ArrowRight className="size-3.5" aria-hidden />
+      </Link>
+    );
+
   if (requested) {
     return (
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -308,7 +317,7 @@ function IntegrationCard({ integration, highlight, overview, onOpen }: { integra
         <span className="grid min-w-0 flex-1 gap-0.5">
           <span className="flex min-w-0 items-center justify-between gap-2">
             <span className="truncate text-sm font-medium text-strong">{integration.name}</span>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-brand-500" aria-hidden />
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-brand-500 dark:group-hover:text-brand-300" aria-hidden />
           </span>
           <span className="line-clamp-2 text-xs leading-snug text-muted-foreground">{integration.brief}</span>
           <span className="mt-1 flex min-w-0 items-center justify-between gap-2">
@@ -534,7 +543,7 @@ export function IntegrationsScreen({ embedded = false }: { embedded?: boolean })
         <SheetPopup side="right" className="max-w-xl bg-card">
           <SheetHeader>
             {showManage ? (
-              <button type="button" onClick={() => setManaging(false)} className="mb-2 inline-flex w-fit items-center gap-1 text-xs font-medium text-brand-500 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+              <button type="button" onClick={() => setManaging(false)} className="mb-2 inline-flex w-fit items-center gap-1 text-xs font-medium text-brand-500 dark:text-brand-300 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
                 <ArrowLeft className="size-3.5" aria-hidden />
                 About {opened?.name}
               </button>
