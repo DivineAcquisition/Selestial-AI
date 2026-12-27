@@ -4,20 +4,8 @@ A 49-second vertical reel: the owner explains the Quality agent to camera, and t
 
 He is in front of everything. His picture has two layers, the room and himself without it, so type and cards sit between them.
 
-| File | What it is |
-| --- | --- |
-| `edit.py` | The cut. The same frame ranges for sound and picture; only silences between sentences go. Writes `words.js`, `audio/voice/` and `footage/`. |
-| `film.js`, `style.css` | Every scene. Most moves start on a word: `word("chargebacks")` is the second he says it. |
-| `score.py` | Music and effects under his voice at −14 LUFS, and `captions.srt`. See `../band.py`. |
-| `render.mjs`, `cover.mjs`, `stills.mjs` | The reel, its cover, and contact sheets for review. |
-| `screens/`, `photos/`, `capture/` | The app's screens, drawings for the photos, and how the screens were made. |
-
-`footage/` and `audio/` are the owner's face and voice, so they are not in the repository.
-
-```bash
-python edit.py recording.mp4 matte.mkv voice.wav words.json   # matte: Robust Video Matting; voice: cleaned; words: faster-whisper
-python score.py && node render.mjs reel.mp4
-```
+The cut is `cut.json`, every scene is `film.js`, and the music and captions are `score.py`. The layers, the captions and the tools are in
+[`../speaker/`](../speaker/README.md), shared with [`../prospector-reel/`](../prospector-reel/README.md).
 
 ## The screens
 

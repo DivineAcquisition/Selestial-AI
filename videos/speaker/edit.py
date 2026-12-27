@@ -1,14 +1,12 @@
 """The cut: which parts of the recording are kept, in order, for sound and picture alike.
-python edit.py <recording.mp4> <matte.mkv> <cleaned voice.wav> <words.json, [start, end, word] in the recording's time>
+python edit.py <film folder> <recording.mp4> <matte.mkv> <cleaned voice.wav> <words.json, [start, end, word] in the recording's time>
 Writes audio/voice/take.wav, words.js (words in the film's time), footage/room (jpg) and footage/cut (webp, the speaker without the room).
 footage/ and audio/ stay out of the repository: they are the owner's face and voice."""
 import json, os, subprocess, sys
 import numpy as np, soundfile as sf
 FPS = 60
-# Seconds in the recording. Only silences between sentences are removed; no word is.
-KEEP = [(.60, 4.86), (5.27, 8.90), (9.28, 14.08), (14.46, 18.26), (18.52, 23.74), (24.0, 28.06), (28.18, 31.75), (32.18, 36.34), (36.66, 50.24)]
-KEEP = [(round(a * FPS), round(b * FPS)) for a, b in KEEP]; HOLD = 110  # frames kept after the last word, under the closing card
-FIX = {"rockbot": "Grok bot", "seven": "7", "understand": "understands"}
+CUT = json.load(open(os.path.join(sys.argv[1], "cut.json")))  # keep: [from, to] seconds of the recording, in order; hold: frames kept after the last word; captions: words shown another way; skip: seconds of stumbles left out of the captions
+KEEP = [(round(a * FPS), round(b * FPS)) for a, b in CUT["keep"]]; HOLD = CUT["hold"]; FIX = CUT.get("captions", {})
 def film_time(t):
     at = 0
     for a, b in KEEP:
@@ -16,11 +14,11 @@ def film_time(t):
         at += b - a
     return at / FPS
 if __name__ == "__main__":
-    video, matte, voice, words = sys.argv[1:5]; os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    video, matte, voice, words = map(os.path.abspath, sys.argv[2:6]); os.chdir(sys.argv[1])
     x, r = sf.read(voice); f = int(.008 * r); ramp = np.linspace(0, 1, f); parts = []
     for a, b in KEEP: p = x[a * r // FPS:b * r // FPS].copy(); p[:f] *= ramp; p[-f:] *= ramp[::-1]; parts.append(p)
     os.makedirs("audio/voice", exist_ok=True); y = np.concatenate(parts); sf.write("audio/voice/take.wav", y / np.abs(y).max() * .8, r, subtype="PCM_16")
-    out, W = [], json.load(open(words)); skip = [i for i, w in enumerate(W) if w[2] == "the" and i + 1 < len(W) and W[i - 1][2] == "specific"]  # a stumble, left out of the captions only
+    out, W = [], json.load(open(words)); skip = [i for i, w in enumerate(W) if not any(a / FPS - .3 <= w[0] and a / FPS - .02 <= (w[0] + w[1]) / 2 <= b / FPS + .02 for a, b in KEEP) or any(a <= w[0] < b for a, b in CUT.get("skip", []))]
     for i, (a, b, w) in enumerate(W):
         if i in skip: continue
         k = w.strip(".,").lower(); out.append([round(film_time(a), 2), round(film_time(b), 2), w.replace(w.strip(".,"), FIX.get(k, w.strip(".,")))])
