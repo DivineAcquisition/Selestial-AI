@@ -14,7 +14,6 @@ import { useRouter } from "next/navigation";
 import { Component, createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { AgentAvatar } from "@/components/app/agent";
-import { useAgentChat } from "@/components/app/agent-chat/panel";
 import { useEntitlements } from "@/components/app/billing/entitlements";
 import { useChat } from "@/components/app/chat/chat-context";
 import { mayDo, useCompany } from "@/components/app/company";
@@ -158,7 +157,6 @@ function Body({ onChoose, onClose }: { onChoose: () => void; onClose: () => void
   const company = useCompany();
   const now = useNow();
   const chat = useChat();
-  const agentChat = useAgentChat();
   const entitlements = useEntitlements();
   const list = useId();
   const [query, setQuery] = useState("");
@@ -190,7 +188,7 @@ function Body({ onChoose, onClose }: { onChoose: () => void; onClose: () => void
   for (const row of [...findDestinations(destinations, typed), ...findSettings(viewer, typed)])
     rows.push({ key: row.key, group: "Go to", label: row.label, hint: row.hint, icon: row.agent ? <AgentAvatar agent={row.agent} size="md" className="size-8" /> : <Icon as={row.key.startsWith("settings") ? GearIcon : (ITEM_ICON[row.key as NavItemId] ?? HouseIcon)} />, run: () => go(row.href) });
   // A support session has no chat of its own; the assistant belongs to the company's people.
-  if (!company.limited && !agentChat.support) {
+  if (!company.limited && !chat.support) {
     for (const agent of agentsFor(viewer).filter((each) => each.workflow === "built" && typed.length >= 2 && matchesWords(typed, `chat talk message ask ${each.label}`)).slice(0, 3))
       rows.push({
         key: `chat:${agent.id}`,
@@ -199,8 +197,7 @@ function Body({ onChoose, onClose }: { onChoose: () => void; onClose: () => void
         icon: <Icon as={MessageSquareText} />,
         run: () => {
           onChoose();
-          chat.closePanel();
-          agentChat.openChat(agent.id as Agent, null);
+          chat.openChat({ to: agent.id as Agent });
         },
       });
     if (typed.length >= 3)
@@ -208,11 +205,10 @@ function Body({ onChoose, onClose }: { onChoose: () => void; onClose: () => void
         key: "ask",
         group: "Actions",
         label: `Ask Selestial AI: “${typed.length > 60 ? `${typed.slice(0, 57)}…` : typed}”`,
-        hint: "Puts your words in the message box. You send them.",
+        hint: "Opens Chat with your words in the message box. You send them.",
         icon: <Icon as={Sparkles} />,
         run: () => {
           onChoose();
-          agentChat.close();
           chat.ask(typed);
         },
       });

@@ -11,6 +11,7 @@
  * tool adds no second way to publish or spend, and an unapproved post or version stays blocked here as everywhere.
  */
 import { claimProblems } from "../../lib/marketing/claims";
+import { measure, readFunnel } from "../../lib/marketing/funnel";
 import { setupOf } from "../../lib/marketing/records";
 import { CONTENT_CHANNELS, CONTENT_FORMATS, CONTENT_PILLARS } from "../../lib/marketing/spec";
 import { permissionFor, prepareStep } from "../../lib/marketing/execution";
@@ -20,6 +21,9 @@ import { allowedByRun, defineTool, type AgentTool } from "../runtime/tool";
 const STEP_ACTIONS = ["marketing.publish_post", "marketing.schedule_post", "marketing.create_paused_campaign", "marketing.activate_paid_campaign", "marketing.resume_paid_campaign", "marketing.pause_paid_campaign", "marketing.adjust_budget"] as const;
 
 const dayOn = (at: number, timezone: string) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));
+
+const dayInWords = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric", year: "numeric" }).format(new Date(at));
+const dollars = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export const MARKETING_TOOLS: AgentTool[] = [
   defineTool({
@@ -49,6 +53,67 @@ export const MARKETING_TOOLS: AgentTool[] = [
           queue: queue.map((p) => ({ day: p.day, channel: p.channel, pillar: p.pillar, title: p.title, state: p.state })),
           campaigns: campaigns.map((c) => ({ name: c.name, state: c.state, goal: c.goal ?? null })),
         },
+      };
+    },
+  }),
+  defineTool({
+    name: "read_campaign_results",
+    agent: "marketing",
+    description:
+      "Read what each launched campaign led to since it launched: spend as the ad platform or a person reported it, kept apart from the inquiries, booked jobs and revenue Selestial's own records match to the campaign's tracking code. Shows the person a chart and a breakdown table. Says what isn't known instead of guessing.",
+    risk: "read",
+    input: { type: "object", properties: {} },
+    async execute(ctx) {
+      const recent = await ctx.db
+        .query("marketingCampaigns")
+        .withIndex("by_company_updated", (q) => q.eq("companyId", ctx.company._id))
+        .order("desc")
+        .take(100);
+      const launched = recent.filter((campaign) => campaign.launch).slice(0, 8);
+      if (!launched.length) return { ok: true, summary: "No campaign has launched yet, so there are no results to show.", result: { campaigns: [], missing: ["No campaign has launched yet."] } };
+      const rows: ({ campaign: (typeof launched)[number] } & ReturnType<typeof measure>)[] = [];
+      for (const campaign of launched) rows.push({ campaign, ...measure({ ...(await readFunnel(ctx, ctx.company._id, campaign._id)), launchedAt: campaign.launch!.at, now: ctx.now }) });
+      const period = `${dayInWords(Math.min(...rows.map((row) => row.campaign.launch!.at)), ctx.company.timezone)} to ${dayInWords(ctx.now, ctx.company.timezone)}`;
+      const sum = (of: (row: (typeof rows)[number]) => number) => rows.reduce((total, row) => total + of(row), 0);
+      const reported = rows.filter((row) => row.reported.days > 0).length;
+      const spend = dollars(sum((row) => row.reported.spendCents));
+      const missing = rows.filter((row) => row.reported.days === 0).map((row) => `No spend has been reported for ${row.campaign.name}, so its costs aren't known.`);
+      return {
+        ok: true,
+        summary: `Read results for ${rows.length} launched campaign${rows.length === 1 ? "" : "s"}, ${period}.`,
+        result: {
+          period,
+          campaigns: rows.map((row) => ({
+            name: row.campaign.name,
+            state: row.campaign.state,
+            launched: dayInWords(row.campaign.launch!.at, ctx.company.timezone),
+            reported: row.reported.days ? row.reported : null,
+            matched: row.matched,
+            costPerBookedJob: row.costPerBookedCents === null ? null : dollars(row.costPerBookedCents),
+            judged: row.readiness.judged,
+            why: row.readiness.why,
+            notes: row.notes,
+          })),
+          note: "Reported and matched figures are never added together.",
+          missing,
+        },
+        display: [
+          {
+            kind: "chart",
+            title: "Booked jobs by campaign",
+            unit: "booked",
+            period,
+            source: "Bookings in Selestial matched to each campaign's tracking code. Spend is what the ad platform or your team reported.",
+            points: rows.map((row) => ({ label: row.campaign.name, value: row.matched.booked })),
+            breakdown: {
+              columns: ["Campaign", "Reported spend", "Inquiries", "Booked jobs", "Revenue"],
+              rows: rows.map((row) => [row.campaign.name, row.reported.days ? dollars(row.reported.spendCents) : "Not reported", String(row.matched.inquiries), String(row.matched.booked), dollars(row.matched.revenueCents)]),
+              // A total that leaves a campaign out says so, rather than reading as all of the spend.
+              total: ["Total", reported === 0 ? "Not reported" : reported === rows.length ? spend : `${spend} (${reported} of ${rows.length})`, String(sum((row) => row.matched.inquiries)), String(sum((row) => row.matched.booked)), dollars(sum((row) => row.matched.revenueCents))],
+            },
+            ...(missing.length ? { missing } : {}),
+          },
+        ],
       };
     },
   }),

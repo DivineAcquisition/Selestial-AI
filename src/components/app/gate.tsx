@@ -15,12 +15,10 @@ import { CreditsNotice } from "@/components/app/billing/credits-notice";
 import { CheckoutProvider } from "@/components/app/billing/checkout/provider";
 import { UpgradeProvider } from "@/components/app/billing/entitlements";
 import { ClosingGate } from "@/components/app/closing";
-import { ChatBoundary } from "@/components/app/chat/boundary";
 import { HelpProvider } from "@/components/app/help/context";
 import { HelpPanel } from "@/components/app/help/panel";
 import { ChatProvider } from "@/components/app/chat/chat-context";
-import { AskButton, ChatPanel } from "@/components/app/chat/panel";
-import { SidebarChatList } from "@/components/app/chat/sessions";
+import { AskButton, ChatSheets } from "@/components/app/chat/panel";
 import { CommandPaletteProvider } from "@/components/app/command-palette";
 import { BranchSwitch, BranchView } from "@/components/app/branch-switch";
 import { CompanyProvider, type Role, useCompany } from "@/components/app/company";
@@ -31,7 +29,6 @@ import { useRun } from "@/components/app/form";
 import { rememberCleanKind } from "@/lib/app/clean-suggestion";
 import { missingSetup, NotSetUp } from "@/components/app/not-set-up";
 import { NotificationBell } from "@/components/app/activation/bell";
-import { AgentChatPanel, AgentChatProvider } from "@/components/app/agent-chat/panel";
 import { AgentChatDock } from "@/components/app/agent-dock";
 import { AppShell } from "@/components/app/shell";
 import { useRecordAuth } from "@/components/app/providers";
@@ -278,11 +275,7 @@ function LiveSidebar({ businesses, onSwitch, onNavigate }: { businesses: Busines
   const facts = useQuery(api.overview.sidebar, now ? { companyId, asOf: now } : "skip");
   const help = useQuery(api.supportRequests.overview, { companyId });
   const entitlements = useQuery(api.billing.entitlements, { companyId });
-  return <Sidebar branch={<BranchSwitch />} recruiterOnly={entitlements?.recruiterOnly === true} agentAccess={entitlements === undefined ? "loading" : entitlements.agents} company={name} companyId={companyId} businesses={businesses} onSwitchBusiness={onSwitch} role={role} facts={facts} helpAttention={help?.attention ?? 0} onNavigate={onNavigate} chatSessions={(close) => (
-        <ChatBoundary compact>
-          <SidebarChatList onNavigate={close} />
-        </ChatBoundary>
-      )} />;
+  return <Sidebar branch={<BranchSwitch />} recruiterOnly={entitlements?.recruiterOnly === true} agentAccess={entitlements === undefined ? "loading" : entitlements.agents} company={name} companyId={companyId} businesses={businesses} onSwitchBusiness={onSwitch} role={role} facts={facts} helpAttention={help?.attention ?? 0} onNavigate={onNavigate} />;
 }
 
 /** The Supervisor's workspace, held to the company's two-step rule like any other. */
@@ -400,10 +393,9 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
       <UpgradeProvider>
       <CheckoutProvider>
       <NavOwnerProvider>
-      <ChatProvider userId={userId} companyId={companyId}>
+      <ChatProvider key={userId + ":" + companyId} userId={userId} companyId={companyId} support={!!support}>
         <HelpProvider enabled={!support}>
         <DetailProvider>
-        <AgentChatProvider key={userId + ":" + companyId} support={!!support}>
           <SidebarStateProvider userId={userId} companyId={companyId}>
             <CommandPaletteProvider>
             <AppShell
@@ -418,8 +410,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
               panel={
                 support ? null : (
                   <>
-                    <ChatPanel />
-                    <AgentChatPanel />
+                    <ChatSheets />
                     <HelpPanel />
                     {presenting ? <PresenterConsole /> : null}
                     {sandboxMember ? <SandboxConsole /> : null}
@@ -432,7 +423,6 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
             </AppShell>
             </CommandPaletteProvider>
           </SidebarStateProvider>
-        </AgentChatProvider>
         </DetailProvider>
         </HelpProvider>
       </ChatProvider>

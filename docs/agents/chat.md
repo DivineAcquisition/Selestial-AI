@@ -6,9 +6,9 @@ assistant: there, nobody picks an agent first. Agent chat is for when you know w
 
 ## Where it is
 
-- **The orb in the bottom corner**, on every page. It opens a floating panel on the agent whose pages you are on,
-  or the last one you talked to. A dot on the orb means an agent posted something you haven't read.
-- **`/app/agents/chat`**, full screen: every agent on the left, with what it is doing and its recent chats.
+**In Chat**, since December 27, 2026: `/app/chat/agent/<id>` for a conversation, `/app/chat/updates/<agent>` for what an agent
+posted on its own. See [../chat/03-one-chat.md](../chat/03-one-chat.md). The corner button, "Ask <agent>", an agent's page and
+handoff cards all lead there. There is no separate panel or page.
 
 Owners and Managers can chat. A member whose areas leave out an agent's work (for example Recruiting) doesn't see
 that agent. An agent can chat only once the Owner has switched it on as an agent (Settings → Agents) and it is on
@@ -63,4 +63,4 @@ Company Chat is now **Selestial AI**. It answers questions and does work with it
 - `hand_to_agent` gives one agent a task. It opens a chat between the person and that agent, or continues one named by `threadId`, through the same `startAgentChat` the agent chat uses (`convex/agents/chat/start.ts`). The message reads "Selestial AI: …", the run's trigger is `selestial_ai`, and the agent works under its own gate, levels and approvals. Selestial AI never widens what an agent may do. It is a write for Owners and Managers.
 - `read_agent_chat` reports where a handed task stands: working, waiting on an approval (and for what), or done with the answer and the actions taken.
 
-In the thread, a handoff shows as a live card with the agent's orb, status and answer, and a button that opens that agent's chat. Selestial AI's face is the logo filling the whole circle (`LogoCircle`, `SelestialOrb`). Only one of the two panels is open at a time: the agent switcher starts with Selestial AI, and Selestial AI's panel has a row of agent orbs.
+In the thread, a handoff shows as a live card with the agent's portrait, status and answer, and a link to that same conversation, which links back. Selestial AI's face is the logo filling the whole circle (`LogoCircle`, `SelestialOrb`).

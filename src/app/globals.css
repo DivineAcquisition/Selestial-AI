@@ -7,6 +7,7 @@
 @import "./violet-glass-site.css";
 @import "./evening.css";
 @import "./threads.css";
+@import "./chat.css";
 @plugin "@tailwindcss/typography";
 
 /*

@@ -113,3 +113,10 @@ export function useConvexConnectionState() {
   const connected = useSyncExternalStore(onlineChanges, onlineNow);
   return { isWebSocketConnected: connected, hasInflightRequests: Boolean((window as { __inflight?: boolean }).__inflight) };
 }
+
+/** Several queries under names of the caller's choosing, each answered like useQuery. The same answer is the same object. */
+export function useQueries(queries: Record<string, { query: Ref; args?: unknown }>) {
+  const read = () => harness().__answers;
+  useSyncExternalStore(subscribe, read, read);
+  return Object.fromEntries(Object.entries(queries).map(([key, { query, args }]) => [key, answer(query, args)]));
+}

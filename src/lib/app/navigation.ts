@@ -155,12 +155,12 @@ export const PERSISTENT_ITEMS: readonly NavItem[] = [
     id: "chat",
     label: "Chat",
     section: "persistent",
-    purpose: "The company's general assistant: ask, analyze, draft documents and request supported work, without choosing an agent first.",
+    purpose: "Every conversation with Selestial AI and with each agent: start one, go on with one, and read what agents did on their own.",
     path: `${APP_ROOT}/chat`,
     availability: LIVE,
     minimumRole: "office",
     accessNote: "Each chat is private to the person who started it. What chat may change is checked in Convex against that person's role and each agent's authority.",
-    alsoAt: [`${APP_ROOT}/chats`],
+    alsoAt: [`${APP_ROOT}/chats`, `${APP_ROOT}/agents/chat`],
   },
   { id: "search", label: "Search", section: "persistent", purpose: "Find business records, jobs, conversations and tasks.", path: `${APP_ROOT}/search`, availability: PLANNED, minimumRole: "office" },
 ];
@@ -325,7 +325,6 @@ export const SETTINGS_PAGES: readonly { path: string; label: string; purpose: st
 export const AGENT_RUN_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/agents/runs`, label: "Agent runs", purpose: "Every agent run, newest first: which agent, what started it, what it did and what it cost." },
   { path: `${APP_ROOT}/agents/runs/[runId]`, label: "Agent run", purpose: "One run step by step: each model turn and tool call, the permission gate's decision and why." },
-  { path: `${APP_ROOT}/agents/chat`, label: "Agent chat", purpose: "Talk to each agent directly: it looks things up and acts within your permissions, shows its steps, and asks for approval inline." },
 ];
 
 /** One workflow, open in the builder. Reached from Workflows, a chat that drafted it, and an agent's Playbook. */
@@ -476,10 +475,13 @@ export const CLIENT_PAGES: readonly { path: string; label: string; purpose: stri
   { path: `${APP_ROOT}/clients/portfolio`, label: "Portfolio", purpose: "Expand, once released, for the Owner: commercial sites beside each other by client, site or city for a month." },
 ];
 
-/** Pages that belong to Chat: one conversation, and the searchable history of every chat. They have no sidebar entry of their own. */
+/** Pages that belong to Chat: one conversation of each kind, an agent's shared updates, and the addresses Chat had before. They have no sidebar entry of their own. */
 export const CHAT_PAGES: readonly { path: string; label: string; purpose: string }[] = [
-  { path: `${APP_ROOT}/chat/[id]`, label: "Chat", purpose: "One conversation, with its drafts and actions." },
-  { path: `${APP_ROOT}/chats`, label: "All chats", purpose: "Every chat the person started, searchable and paged." },
+  { path: `${APP_ROOT}/chat/[id]`, label: "Chat", purpose: "One conversation with Selestial AI, with its drafts and actions." },
+  { path: `${APP_ROOT}/chat/agent/[id]`, label: "Chat with an agent", purpose: "One private conversation with an agent: it looks things up and acts within your permissions, shows its steps, and asks for approval inline." },
+  { path: `${APP_ROOT}/chat/updates/[agent]`, label: "Shared updates", purpose: "What one agent did or asked on its own, read by the people who may use it." },
+  { path: `${APP_ROOT}/chats`, label: "All chats (moved)", purpose: "Opens Chat with its list of conversations." },
+  { path: `${APP_ROOT}/agents/chat`, label: "Agent chat (moved)", purpose: "Opens the same agent, conversation or words in Chat." },
 ];
 
 // ── Agents and their work tabs ──────────────────────────────────────────────────────────────────────

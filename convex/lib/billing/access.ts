@@ -15,7 +15,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { autumnConfig, type AutumnEnv } from "./autumn";
-import { AGENT_CATALOG, agentReleased, companyIncludesAgent, PLAN_FEATURES, planIncludesFeature, PLANS, type AgentId, type PlanFeature, type PlanId } from "./catalog";
+import { AGENT_CATALOG, agentReleased, companyIncludesAgent, isFullPlan, PLAN_FEATURES, planIncludesFeature, PLANS, type AgentId, type PlanFeature, type PlanId } from "./catalog";
 import { activeRateCard, priceOf, TASKS, withinSpec, type RateCard, type Task, type Variant } from "./rateCards";
 import type { Block } from "./schema";
 import { DEMO_UNSAFE, presenterEnvironment } from "../presenter/identity";
@@ -101,6 +101,17 @@ export function agentVerdict(company: Pick<Doc<"companies">, "plan"> & Partial<P
   const plan = verifiedPlan(company);
   if (!plan) return no("plan", `${name} needs an active plan.`);
   if (!companyIncludesAgent(plan, company.agentBonuses, agent)) return no("plan", `${name} isn't part of the ${PLANS[plan].name} plan.`);
+  return { ok: true };
+}
+
+/**
+ * Whether a company whose plan is known may use the platform's own AI work (Selestial AI's answers among it), which no agent
+ * covers. Asked when work is charged (executions.ts) and to say so in Chat before anyone writes (convex/chatHistory.ts).
+ */
+export function platformVerdict(company: Pick<Doc<"companies">, "plan">, work: "chat" | "studio" | "services" | "knowledge"): Verdict {
+  const plan = verifiedPlan(company);
+  if (work === "chat" && plan === null) return no("plan", "Company Chat needs an active plan.");
+  if (plan !== null && !isFullPlan(plan)) return no("plan", "This isn't part of the Recruiter plan. Operate includes Company Chat and the rest of the platform.");
   return { ok: true };
 }
 

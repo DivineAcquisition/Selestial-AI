@@ -2,7 +2,6 @@
 
 import { useQuery } from "convex/react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useContext, useState } from "react";
 
 import { ChatContextValue } from "@/components/app/chat/chat-context";
@@ -27,7 +26,6 @@ export function TodayObjectives({ agent }: { agent?: "recruiter" } = {}) {
   const starters = useQuery(api.objectives.starters, manager ? { companyId } : "skip");
   const rows = useQuery(api.objectives.list, manager && starters?.available ? { companyId, limit: 20 } : "skip");
   const chat = useContext(ChatContextValue);
-  const router = useRouter();
   const now = useNow();
   const [text, setText] = useState("");
   if (!manager || !starters?.available) return null;
@@ -35,8 +33,7 @@ export function TodayObjectives({ agent }: { agent?: "recruiter" } = {}) {
   const send = (value: string) => {
     const words = value.trim();
     if (!words) return;
-    if (!agent && starters.via === "chat" && chat) chat.ask(words);
-    else router.push(`/app/agents/chat?agent=recruiter&draft=${encodeURIComponent(words)}`);
+    chat?.openChat({ to: agent ?? (starters.via === "chat" ? undefined : "recruiter"), text: words, about: [] });
     setText("");
   };
 
