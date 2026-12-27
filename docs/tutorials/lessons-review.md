@@ -9,7 +9,7 @@ For Selestial staff. The customer-facing index and transcripts are in `lessons/`
 | 1, again | December 26, 2026 | Live. Setup was redesigned on December 25; the Owner asked for this one to replace version 2, which was deleted |
 | 3 and 4 | December 25, 2026 | Live. The Owner asked for this the same day. Guides 3 and 4 were drafts until then |
 | 5 and 6 | December 26, 2026 | Live. The Owner asked for this the same day. Guides 5 and 6 were drafts until then |
-| 7 and 8 | December 27, 2026 | **Waiting for review.** Staff only, at `/staff/tutorials`. Guides 7 and 8 are new, and drafts |
+| 7 and 8 | December 27, 2026 | Live. The Owner asked for this the same day. Guides 7 and 8 are new |
 
 **Lessons 4 and 6 are live but show older screens.** On December 26, after they were recorded, Cleaners (#448) and Approvals (#440) were
 redesigned. Lesson 4 says "Ready for assignments: zero" and opens a cleaner's Readiness; Cleaners now opens on "1 can work." with a new
@@ -27,12 +27,10 @@ teach still holds, but the steps don't match. They need recording again.
   and `public/tutorials/setup-cleaners/v1/`. Owners see them on Clients, Move to Selestial, Cleaners, Home, Help and the public guides.
 - **Lessons 5 and 6:** in `convex/lib/tutorials/setup.ts`, published, as guides 5 and 6. Files: `public/tutorials/setup-communication/v1/`
   and `public/tutorials/setup-agents/v1/`. Owners see them on Email & texting, Connected apps, texting setup, Agent permissions, Home and Help.
-- **Lessons 7 and 8:** in `convex/lib/tutorials/lessons.ts`, which shows them at `/staff/tutorials` only. Their guides, `setup-booking-form` and
-  `setup-first-booking`, are drafts 7 and 8 in `setup.ts`, with written steps. Files: `public/tutorials/setup-booking-form/v1/` and
-  `public/tutorials/setup-first-booking/v1/`. Going live puts them on Booking Forms, Internal Booking, Home and Help. To do it: move each one's
-  media into its guide, set the guide to published, and take it out of `lessons.ts`.
-- Lessons 9 and 10 will wait for review the same way.
-- If staff ever set the *state* of a guide by hand, that choice wins over the release: check `/staff/tutorials` shows 3 to 6 as Published.
+- **Lessons 7 and 8:** in `convex/lib/tutorials/setup.ts`, published, as guides 7 and 8. Files: `public/tutorials/setup-booking-form/v1/` and
+  `public/tutorials/setup-first-booking/v1/`. Owners see them on Booking Forms, Internal Booking, Home and Help.
+- Lessons 9 and 10 will wait for review in `convex/lib/tutorials/lessons.ts`, which shows them at `/staff/tutorials` only.
+- If staff ever set the *state* of a guide by hand, that choice wins over the release: check `/staff/tutorials` shows 3 to 8 as Published.
 - If staff ever set a media version by hand for either guide, `/staff/tutorials` shows "(set here)". Choose
   **Use the release's media** there, or owners keep seeing that older address.
 
