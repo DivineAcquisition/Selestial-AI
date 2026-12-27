@@ -224,6 +224,8 @@ const SCREENS = [
   ["prospector-visits", "/app/agents/prospector/accounts", "prospector-visits", "view=visit"],
   ["prospector-visits-later", "/app/agents/prospector/accounts", "prospector-visits-later", "view=visit"],
   ["prospector-door", "/app/agents/prospector/accounts", "prospector-door", "view=visit&account=c"],
+  ["prospector-spotted", "/app/agents/prospector/accounts", "prospector-spotted", "view=spotted"],
+  ["prospector-spotted-new", "/app/agents/prospector/accounts", "prospector-spotted-new", "view=spotted"],
   ["prospector-accounts", "/app/agents/prospector/accounts", "prospector-accounts"],
   ["prospector-account", "/app/agents/prospector/accounts", "prospector-accounts", "account=c"],
   ["prospector-conversations", "/app/agents/prospector/conversations", "prospector-conversations"],

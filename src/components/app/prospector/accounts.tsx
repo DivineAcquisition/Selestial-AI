@@ -4,7 +4,7 @@
  * Prospector's Accounts: the one list of businesses (docs/prospector/06-calls-and-visits.md). Who to call and which doors to
  * knock on are views of it, beside the plain filters on where each stands; there is no second list of the same businesses.
  * Opening one from Call or Visit opens what is needed for that; from anywhere else, its record: research, people and
- * thread. People who wrote back are in Conversations, which the row of views links to.
+ * thread. What the watches found on their own is a view too (spotted.tsx). People who wrote back are in Conversations, which the row of views links to.
  */
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -24,22 +24,24 @@ import { api } from "../../../../convex/_generated/api";
 import { AccountDrawer } from "./account";
 import { CallList, CallOne } from "./calls";
 import { BuildingThumb } from "./look";
+import { Spotted } from "./spotted";
 import { ACCOUNTS_PATH, NotSetUp, plural, PROSPECTOR_PATH, StageBadge, useAccountParam } from "./shared";
 import { VisitList, VisitOne } from "./visits";
 
 const FILTERS = ["all", "working", "sales", "set_aside"] as const;
 type Filter = (typeof FILTERS)[number];
-type View = Filter | "call" | "visit";
+type View = Filter | "call" | "visit" | "spotted";
 const VIEWS: { id: View | "replied"; label: string }[] = [
   { id: "all", label: "All" },
   { id: "call", label: "Call" },
   { id: "visit", label: "Visit" },
+  { id: "spotted", label: "Spotted" },
   { id: "replied", label: "Replied" },
   { id: "working", label: "Working on" },
   { id: "sales", label: "With Sales" },
   { id: "set_aside", label: "Set aside" },
 ];
-const viewOf = (value: string | null): View => (value === "call" || value === "visit" || (FILTERS as readonly string[]).includes(value ?? "") ? (value as View) : "all");
+const viewOf = (value: string | null): View => (value === "call" || value === "visit" || value === "spotted" || (FILTERS as readonly string[]).includes(value ?? "") ? (value as View) : "all");
 
 const HEAD: Record<Filter, (n: number) => string> = {
   all: (n) => `${plural(n, "business", "businesses")}.`,
@@ -61,16 +63,17 @@ export function ProspectorAccountsScreen() {
   const { openId, open, close } = useAccountParam();
   const [search, setSearch] = useState("");
   const term = useDeferredValue(search.trim());
-  const filter: Filter = view === "call" || view === "visit" ? "all" : view;
+  const filter: Filter = view === "call" || view === "visit" || view === "spotted" ? "all" : view;
   const result = useStableQuery(api.prospectorAccounts.accounts, { companyId, view: filter, search: term || undefined });
   const today = useStableQuery(api.prospectorTouches.today, { companyId });
+  const watches = useStableQuery(api.prospectorWatches.view, { companyId });
 
   if (result && !result.started) return <NotSetUp title="Accounts" />;
   // One business, from the call list or the trip: the page is that call or that door.
   if (openId && view === "call") return <CallOne id={openId} />;
   if (openId && view === "visit") return <VisitOne id={openId} />;
 
-  const count = (id: View | "replied"): number | undefined => (id === "call" ? (today?.started ? today.call.count : undefined) : id === "visit" ? (today?.started ? today.visit.count : undefined) : result?.started ? result.counts[id] : undefined);
+  const count = (id: View | "replied"): number | undefined => (id === "call" ? (today?.started ? today.call.count : undefined) : id === "visit" ? (today?.started ? today.visit.count : undefined) : id === "spotted" ? (watches?.started ? watches.spotted.length : undefined) : result?.started ? result.counts[id] : undefined);
   const rows = result?.started ? result.rows : [];
   return (
     <div className="grid min-w-0 gap-5">
@@ -97,6 +100,8 @@ export function ProspectorAccountsScreen() {
         <CallList />
       ) : view === "visit" ? (
         <VisitList />
+      ) : view === "spotted" ? (
+        <Spotted />
       ) : (
         <div className="min-w-0">
           <Headline

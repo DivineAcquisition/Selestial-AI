@@ -124,6 +124,7 @@ import { ProspectorConversationsScreen } from "@/components/app/prospector/conve
 import { ProspectorStrategyScreen } from "@/components/app/prospector/strategy";
 import prospectorAnswers from "../fixtures/prospectorScreens.json";
 import touchAnswers from "../fixtures/prospectorTouches.json";
+import { spottedAnswer } from "../fixtures/prospectorSpotted";
 import { SalesWorkspace } from "@/components/app/sales/workspace";
 import { SetupDetail } from "@/components/app/sales/setup-detail";
 import { AssessPage } from "@/components/public/assess-page";
@@ -224,6 +225,8 @@ if (screen.startsWith("prospector-")) {
   if (screen === "prospector-setup") answers["prospector:onboarding"] = { ...(first["prospector:onboarding"] as object), status: "draft" };
   if (screen === "prospector-visits-later") Object.assign(answers, later);
   if (screen === "prospector-nobody") Object.assign(answers, { "prospectorTouches:calls": { ...(first["prospectorTouches:calls"] as object), today: [], more: [], later: [], past: [], never: [], noNumber: 3 } });
+  // What the watches found, made up here (spotted.tsx): running, and before any is turned on.
+  answers["prospectorWatches:view"] = spottedAnswer(touchAnswers.recordedAt, screen === "prospector-spotted");
   if (screen === "prospector-replies" || screen === "prospector-conversations") {
     const campaign = structuredClone(answers["prospectorCampaigns:campaign"]) as { name: string; results: { key: string; count: number; records: { organizationId: string; name: string; at: number; detail: string }[] }[] };
     const at = touchAnswers.recordedAt;
@@ -552,6 +555,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "prospector-visits-later": () => <ProspectorAccountsScreen />,
   "prospector-door": () => <ProspectorAccountsScreen />,
   "prospector-accounts": () => <ProspectorAccountsScreen />,
+  "prospector-spotted": () => <ProspectorAccountsScreen />,
+  "prospector-spotted-new": () => <ProspectorAccountsScreen />,
   "prospector-conversations": () => <ProspectorConversationsScreen />,
   "prospector-playbook": () => <ProspectorStrategyScreen />,
   "prospector-setup": () => <ProspectorStrategyScreen />,

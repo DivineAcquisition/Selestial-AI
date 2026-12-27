@@ -36,7 +36,7 @@ Prospector runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, t
 | `convex/lib/prospector/schedule.ts` | Recipient time zones, weekday send windows and business-day follow-ups. |
 | `convex/lib/prospector/credits.ts` | Receipts, the monthly cap counter and settlement (see Billing). |
 | `convex/lib/prospector/runs.ts` | Durable runs with idempotency keys, leases and wake-ups. |
-| `convex/lib/prospector/providers/*` | Adapters: Hunter and Data Axle, both provided by Selestial (decisions 10 and 15). One transport, honest states. |
+| `convex/lib/prospector/providers/*` | Adapters: Hunter and Data Axle, both provided by Selestial (decisions 10 and 17). One transport, honest states. |
 | `convex/lib/prospector/strategy.ts` | The strategy's arguments and validation, `previewStrategy` (what a change would widen, without writing), `adjustStrategyAs` and `findMoreAs`. The page and Chat both call these. |
 | `convex/lib/prospector/workspace.ts` | Accounts and one account's record, Conversations, and what a person can do to an account: pause, resume, hand to Sales, don't contact, write to someone a reply pointed to. The screens and Chat both call these. |
 | `convex/lib/prospector/outcomes.ts` | The outcomes Prospector is measured on, and walkthroughs counted only when Sales booked them with a time. |
@@ -440,7 +440,7 @@ The full record of what was verified, including Phase 8's end-to-end scenarios, 
 
 ## Data rights
 
-- **Export.** The company export includes every Prospector table. Sealed tokens and one-time states from an old Apollo connection (decision 15), and the thread's reply key are left out. Every email is exported, with the reply key taken out of its words (the opt-out link and the reply address) and its other text fields.
+- **Export.** The company export includes every Prospector table. Sealed tokens and one-time states from an old Apollo connection (decision 17), and the thread's reply key are left out. Every email is exported, with the reply key taken out of its words (the opt-out link and the reply address) and its other text fields.
 - **Company deletion** removes:
   - research, contacts, runs, lists and sequences;
   - the data-source connections and their credentials.
