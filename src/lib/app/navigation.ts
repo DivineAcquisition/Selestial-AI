@@ -472,6 +472,8 @@ export const CLEANER_PAGES: readonly { path: string; label: string; purpose: str
 export const CLIENT_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/clients/[id]/[[...section]]`, label: "Client", purpose: "One client: Overview, Properties (and each property at its own address), Services, Conversations, Documents and Billing." },
   { path: `${APP_ROOT}/clients/contracts`, label: "Contracts", purpose: "Service contracts with commercial clients, the ones ending soonest first: their sites, how they are billed (for the Owner) and what was decided about renewing." },
+  { path: `${APP_ROOT}/clients/supplies`, label: "Supplies and work orders", purpose: "Expand, once released: what is kept at each commercial site and in the storeroom, what is low, and what has been asked for." },
+  { path: `${APP_ROOT}/clients/portfolio`, label: "Portfolio", purpose: "Expand, once released, for the Owner: commercial sites beside each other by client, site or city for a month." },
 ];
 
 /** Pages that belong to Chat: one conversation, and the searchable history of every chat. They have no sidebar entry of their own. */

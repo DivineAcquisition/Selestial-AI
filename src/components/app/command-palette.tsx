@@ -172,7 +172,7 @@ function Body({ onChoose, onClose }: { onChoose: () => void; onClose: () => void
   const looking = searches && typed.length >= 2;
   const clients = looking && found?.for === typed ? found.clients : undefined;
 
-  const viewer = useMemo(() => ({ role: company.role, workflowPowers: company.workflowPowers, access: entitlements?.agents }), [company.role, company.workflowPowers, entitlements]);
+  const viewer = useMemo(() => ({ role: company.role, limited: company.limited, workflowPowers: company.workflowPowers, access: entitlements?.agents }), [company.role, company.limited, company.workflowPowers, entitlements]);
   const destinations = useMemo(() => destinationsFor(viewer, mayDo(company, "view")), [viewer, company]);
 
   const go = (href: string) => {
@@ -190,7 +190,7 @@ function Body({ onChoose, onClose }: { onChoose: () => void; onClose: () => void
   for (const row of [...findDestinations(destinations, typed), ...findSettings(viewer, typed)])
     rows.push({ key: row.key, group: "Go to", label: row.label, hint: row.hint, icon: row.agent ? <AgentAvatar agent={row.agent} size="md" className="size-8" /> : <Icon as={row.key.startsWith("settings") ? GearIcon : (ITEM_ICON[row.key as NavItemId] ?? HouseIcon)} />, run: () => go(row.href) });
   // A support session has no chat of its own; the assistant belongs to the company's people.
-  if (!agentChat.support) {
+  if (!company.limited && !agentChat.support) {
     for (const agent of agentsFor(viewer).filter((each) => each.workflow === "built" && typed.length >= 2 && matchesWords(typed, `chat talk message ask ${each.label}`)).slice(0, 3))
       rows.push({
         key: `chat:${agent.id}`,

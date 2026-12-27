@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { BranchLine } from "@/components/app/branch-switch";
 import { AgreementsForRecord } from "@/components/app/agreements/record";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
@@ -29,6 +30,7 @@ import { Card, money, PropertyKindIcon, StaffingLine } from "./bits";
 import { BuildingPage } from "./building";
 import { FacilityLoading, FacilityLocked, useFacility } from "./facility";
 import { SiteInspections } from "./inspections";
+import { SiteSupplies } from "./supplies";
 import { ActionMenu } from "./menu";
 import { AgentCard, PropertyCard, VisitRow, type PropertyRow } from "./parts";
 import type { Profile } from "./profile";
@@ -330,6 +332,7 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
               {PROPERTY_KIND_LABELS[p.kind]}
               {p.status === "archived" ? " · archived" : ""}
             </p>
+            <BranchLine record={{ kind: "site", id: p.id }} />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -349,6 +352,7 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
           {cards.site}
           {site && facility === undefined ? <FacilityLoading /> : null}
           {site ? <SiteInspections propertyId={p.id as Id<"properties">} /> : null}
+          {site ? <SiteSupplies propertyId={p.id as Id<"properties">} /> : null}
           {facility && !facility.allowed ? <FacilityLocked why={facility.why} /> : null}
           {site && facility === undefined ? null : <Card title="Upcoming">
             {detail.upcoming.length ? (

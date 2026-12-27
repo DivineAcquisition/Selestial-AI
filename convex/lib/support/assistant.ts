@@ -193,7 +193,7 @@ export function entryForLabel(label: string): ModelEntry {
 
 // ── Its instructions ─────────────────────────────────────────────────────────────────────────────
 
-const ROLE_WORDS: Record<Role, string> = { owner: "the Owner", manager: "a Manager", office: "an Office team member" };
+const ROLE_WORDS: Record<Role, string> = { owner: "the Owner", manager: "a Manager", office: "an Office team member", supervisor: "a Supervisor" };
 
 /**
  * The system prompt. Fixed text first; the few facts about this person come last, so the frozen part stays the

@@ -111,8 +111,12 @@ export async function usageOf(ctx: Ctx, companyId: Id<"companies">): Promise<Rec
         .take(2000)
     ).length;
   }
-  // Every company is one operating location until multiple locations are built (PLAN_FEATURES.team_governance).
-  return { office_users: office, active_cleaners: cleaners, locations: 1 };
+  // A company with no branches of its own is one operating location (convex/branches.ts).
+  const branches = await ctx.db
+    .query("branches")
+    .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .take(100);
+  return { office_users: office, active_cleaners: cleaners, locations: Math.max(1, branches.filter((row) => row.status === "active").length) };
 }
 
 /** The words for reaching a limit, with the next plan up where one is on sale. Never a price that isn't public. */

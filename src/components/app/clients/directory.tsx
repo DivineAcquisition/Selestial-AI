@@ -66,6 +66,9 @@ export function ClientsScreen() {
   const [state, update] = useDirectoryState();
   const view = viewOf(state);
   const overview = useQuery(api.clients.overview, { companyId });
+  const commercial = (overview?.counts.commercial ?? 0) + (overview?.counts.office ?? 0) > 0;
+  // Expand's commercial pages. Neither is linked until it is released.
+  const extra = useQuery(api.commercialPortfolio.pages, commercial ? { companyId } : "skip");
   const [adding, setAdding] = useState(false);
   const [booking, setBooking] = useState<{ customerId?: string; propertyId?: string } | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -83,14 +86,24 @@ export function ClientsScreen() {
         actions={
           <>
           <AskAbout prompt="Which clients need my attention this week, and why?" />
-          {(overview?.counts.commercial ?? 0) + (overview?.counts.office ?? 0) > 0 ? (
+          {commercial ? (
             <Link href={BUILDINGS_PATH} className={buttonVariants({ variant: "outline" })}>
               Buildings
             </Link>
           ) : null}
-          {(overview?.counts.commercial ?? 0) + (overview?.counts.office ?? 0) > 0 ? (
+          {commercial ? (
             <Link href={`${CLIENTS_PATH}/contracts`} className={buttonVariants({ variant: "outline" })}>
               Contracts
+            </Link>
+          ) : null}
+          {extra?.supplies ? (
+            <Link href={`${CLIENTS_PATH}/supplies`} className={buttonVariants({ variant: "outline" })}>
+              Supplies
+            </Link>
+          ) : null}
+          {extra?.portfolio ? (
+            <Link href={`${CLIENTS_PATH}/portfolio`} className={buttonVariants({ variant: "outline" })}>
+              Portfolio
             </Link>
           ) : null}
           <ActionMenu

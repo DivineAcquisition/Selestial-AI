@@ -99,7 +99,7 @@ export function firstName(name: string | null | undefined): string | null {
   return first || null;
 }
 
-export const ROLE_WORDS = { owner: "the Owner", manager: "a Manager", office: "an Office member" } as const;
+export const ROLE_WORDS = { owner: "the Owner", manager: "a Manager", office: "an Office member", supervisor: "a Supervisor" } as const;
 export type MemberRole = keyof typeof ROLE_WORDS;
 
 /** The footer of a notification to a member: why they got it and where to change it. */

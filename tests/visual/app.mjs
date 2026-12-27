@@ -236,6 +236,21 @@ const SCREENS = [
   ["commercial-money", "/app/agents/sales/setups/visual", "commercial-money"],
   ["commercial-report", "/app/agents/sales/setups/visual", "commercial-money", "act=client-report"],
   ["commercial-contracts", "/app/clients/contracts", "commercial-contracts"],
+  // Branches and Supervisors, not released (tests/fixtures/branchScreens.json).
+  ["branch-settings", "/app/settings/people", "branch-settings", "act=show-branches"],
+  ["branch-access", "/app/settings/people", "branch-settings", "act=branch-access"],
+  ["branch-client", "/app/clients/visual", "branch-client"],
+  ["branch-supervisor", "/app/buildings", "branch-supervisor"],
+  ["branch-supervisor-site", "/app/clients/visual/properties/visual", "branch-supervisor-site"],
+  // Expand's commercial screens, not released (tests/fixtures/expandScreens.json).
+  ["expand-supplies", "/app/clients/supplies", "expand-supplies"],
+  ["expand-ask", "/app/clients/supplies", "expand-supplies", "act=ask-work-order"],
+  ["expand-site", "/app/clients/visual/properties/visual", "expand-site", "part=access&act=show-supplies"],
+  ["expand-portal-access", "/app/clients/visual", "expand-portal-access", "act=portal-access"],
+  ["expand-commitments", "/app/agents/sales/setups/visual", "expand-commitments", "act=show-commitments"],
+  ["expand-times", "/app/agents/sales/setups/visual", "expand-commitments", "act=edit-commitments"],
+  ["expand-portfolio", "/app/clients/portfolio", "expand-portfolio"],
+  ["expand-portal", "/c/facility/visual", "expand-portal"],
   ["commercial-inspect", "/app/clients/visual/properties/visual", "commercial-building", "part=shifts&act=inspect"],
   // Buildings (tests/fixtures/facilityScreens.json).
   ["commercial-buildings", "/app/buildings", "commercial-buildings"],
@@ -306,6 +321,30 @@ const step = (id) => async (page) => {
   await page.waitForTimeout(300);
 };
 const ACTS = {
+  "show-branches": async (page) => page.getByText("Who works with what").scrollIntoViewIfNeeded(),
+  "branch-access": async (page) => {
+    await page.getByRole("button", { name: "Change what Morgan works with" }).click();
+    await page.getByRole("dialog").waitFor();
+    await page.waitForTimeout(600);
+  },
+  "ask-work-order": async (page) => {
+    await page.getByRole("button", { name: "Ask for something" }).first().click();
+    await page.getByRole("dialog").waitFor();
+    // Past its opening fade, so the picture is of the dialog and not of both.
+    await page.waitForTimeout(600);
+  },
+  "show-supplies": async (page) => page.getByRole("region", { name: "Supplies" }).scrollIntoViewIfNeeded(),
+  "portal-access": async (page) => {
+    await page.getByRole("button", { name: "Give access" }).click();
+    await page.getByRole("dialog").waitFor();
+    // Past its opening fade, so the picture is of the dialog and not of both.
+    await page.waitForTimeout(600);
+  },
+  "show-commitments": async (page) => page.getByText("Response and resolution times").scrollIntoViewIfNeeded(),
+  "edit-commitments": async (page) => {
+    await page.getByRole("button", { name: "Change the times" }).click();
+    await page.getByText("Hours the contract counts").scrollIntoViewIfNeeded();
+  },
   "client-report": async (page) => {
     await page.getByRole("button", { name: "Prepare a report" }).click();
     await page.getByText("Service report for April 2027").waitFor();
@@ -385,6 +424,8 @@ const { NOW } = { NOW: Date.UTC(2026, 11, 14, 15, 0) };
 // Performance's fixture has its own clock: Friday, December 18, 2026, 8:05 AM in New York (./performance-fixture.ts).
 const PERFORMANCE_NOW = Date.UTC(2026, 11, 18, 13, 5);
 // Prospector's fixture keeps the test backend's clock: Monday, March 1, 2027, 10:00 AM in Austin.
+const BRANCH_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/branchScreens.json"), "utf8")).recordedAt;
+const EXPAND_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/expandScreens.json"), "utf8")).recordedAt;
 const PROSPECTOR_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/prospectorScreens.json"), "utf8")).recordedAt;
 // PERFORMANCE_SIZES=all: the dashboard's own sweep (1440, 1280, 1024, 768, 390, 320), both themes at every size.
 const PERFORMANCE_SWEEP = process.env.PERFORMANCE_SIZES === "all";
@@ -401,7 +442,7 @@ const captures = SCREENS.flatMap(([name, address, screen, extra]) =>
 async function capture({ name, address, screen, extra, theme, size, viewport }) {
   // The Inbox's records are in the company's own time zone (Chicago), as an operator there sees them.
   const context = await browser.newContext({ viewport, deviceScaleFactor: Number(process.env.VISUAL_SCALE) || 1, ...(screen === "inbox" || screen.startsWith("prospector") || screen.startsWith("commercial") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
-  await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("prospector") || screen.startsWith("commercial") ? PROSPECTOR_NOW : NOW });
+  await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("branch") ? BRANCH_NOW : screen.startsWith("expand") ? EXPAND_NOW : screen.startsWith("prospector") || screen.startsWith("commercial") ? PROSPECTOR_NOW : NOW });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));

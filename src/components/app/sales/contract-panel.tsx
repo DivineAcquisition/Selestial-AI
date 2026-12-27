@@ -16,6 +16,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { weekdayOf } from "../../../../convex/lib/sales/cadence";
 import type { ScopeRow } from "../../../../convex/lib/commercial/scope";
 import { ClientReport } from "./client-report";
+import { ContractCommitments } from "./contract-commitments";
 import { ContractMoney } from "./contract-money";
 import { ContractRenewal } from "./contract-renewal";
 import { Chip, fieldClass } from "./kit";
@@ -304,6 +305,7 @@ export function ContractPanel({ setupId, siteKey }: { setupId: Id<"serviceSetups
         <>
           {contract.role === "owner" ? <ContractMoney contractId={contract._id} /> : null}
           {manager ? <ClientReport contractId={contract._id} /> : null}
+          <ContractCommitments contractId={contract._id} />
           <ContractRenewal contractId={contract._id} />
         </>
       ) : null}

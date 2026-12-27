@@ -286,6 +286,8 @@ export const thread = companyQuery({
 // ── Talking ──────────────────────────────────────────────────────────────────────────────────────
 
 export const send = companyMutation({
+  // Company Chat reads across every branch, so it isn't open to someone limited to some of them.
+  wholeCompany: true,
   args: {
     threadId: v.optional(v.id("agentThreads")),
     agent: agentValidator,

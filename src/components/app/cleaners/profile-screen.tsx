@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 
+import { BranchLine } from "@/components/app/branch-switch";
 import { ArrowLeft } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -47,6 +48,7 @@ export function CleanerProfileScreen({ cleanerId, section }: { cleanerId: string
       ) : (
         <>
           <PendingRequests cleanerId={profile.cleanerId} />
+          <BranchLine record={{ kind: "cleaner", id: profile.cleanerId }} />
           <PersonOverview profile={profile} onSection={(next) => router.push(profilePath(cleanerId, next))} />
         </>
       )}

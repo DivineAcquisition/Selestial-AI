@@ -1,0 +1,830 @@
+{
+ "recordedAt": 1806687000000,
+ "setupId": "0000000000000010051serviceSetups",
+ "contractId": "0000000000010052serviceContracts",
+ "customerId": "00000000000000000010031customers",
+ "propertyId": "0000000000000000010035properties",
+ "places": {
+  "place:store": {
+   "allowed": true,
+   "canManage": true,
+   "equipment": [],
+   "moves": [
+    {
+     "after": 18,
+     "at": 1803902400001,
+     "by": "owner-c",
+     "id": "000000000000000010335supplyMoves",
+     "item": "Trash liners",
+     "kind": "move_out",
+     "note": null,
+     "quantity": -6,
+     "unit": "case",
+     "what": "Sent on"
+    },
+    {
+     "after": 9,
+     "at": 1803902400001,
+     "by": "owner-c",
+     "id": "000000000000000010333supplyMoves",
+     "item": "Paper towels",
+     "kind": "receive",
+     "note": null,
+     "purchase": "unmatched",
+     "quantity": 9,
+     "unit": "case",
+     "what": "Delivered"
+    },
+    {
+     "after": 24,
+     "at": 1803902400001,
+     "by": "owner-c",
+     "id": "000000000000000010331supplyMoves",
+     "item": "Trash liners",
+     "kind": "receive",
+     "note": null,
+     "purchase": "unmatched",
+     "quantity": 24,
+     "unit": "case",
+     "what": "Delivered"
+    }
+   ],
+   "name": "Storeroom",
+   "owner": true,
+   "rows": [
+    {
+     "id": "00000000000000010332siteSupplies",
+     "itemId": "000000000000000010326supplyItems",
+     "low": false,
+     "name": "Paper towels",
+     "onHand": 9,
+     "reorderAt": 4,
+     "reorderTo": 12,
+     "restock": null,
+     "suppliedBy": "company",
+     "supplier": "Acme Paper",
+     "unit": "case",
+     "wanted": null
+    },
+    {
+     "id": "00000000000000010330siteSupplies",
+     "itemId": "000000000000000010324supplyItems",
+     "low": false,
+     "name": "Trash liners",
+     "onHand": 18,
+     "reorderAt": null,
+     "reorderTo": null,
+     "restock": null,
+     "suppliedBy": "company",
+     "supplier": "Acme Paper",
+     "unit": "case",
+     "wanted": null
+    }
+   ]
+  },
+  "place:hq": {
+   "allowed": true,
+   "canManage": true,
+   "equipment": [
+    {
+     "id": "0000000000000010344siteEquipment",
+     "identifier": "SN-204",
+     "last": {
+      "at": 1803902400001,
+      "by": "0000000000000000000010001members",
+      "text": "Added. Needs repair: Loud bearing"
+     },
+     "name": "Floor scrubber",
+     "revision": 1,
+     "status": "needs_repair",
+     "statusWords": "Needs repair",
+     "suppliedBy": "company"
+    },
+    {
+     "id": "0000000000000010345siteEquipment",
+     "identifier": null,
+     "last": {
+      "at": 1803902400001,
+      "by": "0000000000000000000010001members",
+      "text": "Added. Working"
+     },
+     "name": "Upright vacuum",
+     "revision": 1,
+     "status": "working",
+     "statusWords": "Working",
+     "suppliedBy": "client"
+    }
+   ],
+   "moves": [
+    {
+     "after": 6,
+     "at": 1803902400001,
+     "by": "owner-c",
+     "id": "000000000000000010343supplyMoves",
+     "item": "Hand soap",
+     "kind": "receive",
+     "note": null,
+     "quantity": 6,
+     "unit": "bottle",
+     "what": "Delivered"
+    },
+    {
+     "after": 3,
+     "at": 1803902400001,
+     "by": "owner-c",
+     "id": "000000000000000010341supplyMoves",
+     "item": "Paper towels",
+     "kind": "receive",
+     "note": null,
+     "purchase": "unmatched",
+     "quantity": 3,
+     "unit": "case",
+     "what": "Delivered"
+    },
+    {
+     "after": 1,
+     "at": 1803902400001,
+     "by": "owner-c",
+     "id": "000000000000000010337supplyMoves",
+     "item": "Trash liners",
+     "kind": "use",
+     "note": null,
+     "quantity": -5,
+     "unit": "case",
+     "what": "Used"
+    },
+    {
+     "after": 6,
+     "at": 1803902400001,
+     "by": "owner-c",
+     "id": "000000000000000010336supplyMoves",
+     "item": "Trash liners",
+     "kind": "move_in",
+     "note": null,
+     "quantity": 6,
+     "unit": "case",
+     "what": "Moved in"
+    }
+   ],
+   "name": "Northwind HQ",
+   "owner": true,
+   "rows": [
+    {
+     "id": "00000000000000010334siteSupplies",
+     "itemId": "000000000000000010324supplyItems",
+     "low": true,
+     "name": "Trash liners",
+     "onHand": 1,
+     "reorderAt": 2,
+     "reorderTo": 8,
+     "restock": {
+      "id": "0000000000000000010346workOrders",
+      "number": 1,
+      "state": "requested"
+     },
+     "suppliedBy": "company",
+     "supplier": "Acme Paper",
+     "unit": "case",
+     "wanted": 7
+    },
+    {
+     "id": "00000000000000010342siteSupplies",
+     "itemId": "000000000000000010328supplyItems",
+     "low": false,
+     "name": "Hand soap",
+     "onHand": 6,
+     "reorderAt": 2,
+     "reorderTo": null,
+     "restock": null,
+     "suppliedBy": "client",
+     "supplier": "Acme Paper",
+     "unit": "bottle",
+     "wanted": null
+    },
+    {
+     "id": "00000000000000010340siteSupplies",
+     "itemId": "000000000000000010326supplyItems",
+     "low": false,
+     "name": "Paper towels",
+     "onHand": 3,
+     "reorderAt": 1,
+     "reorderTo": 4,
+     "restock": null,
+     "suppliedBy": "company",
+     "supplier": "Acme Paper",
+     "unit": "case",
+     "wanted": null
+    }
+   ]
+  }
+ },
+ "commercialPortfolio:pages": {
+  "portfolio": true,
+  "supplies": true
+ },
+ "commercialSupplies:overview": {
+  "allowed": true,
+  "canManage": true,
+  "items": [
+   {
+    "archived": false,
+    "id": "000000000000000010328supplyItems",
+    "name": "Hand soap",
+    "supplier": "Acme Paper",
+    "unit": "bottle",
+    "unitCostCents": null
+   },
+   {
+    "archived": false,
+    "id": "000000000000000010326supplyItems",
+    "name": "Paper towels",
+    "supplier": "Acme Paper",
+    "unit": "case",
+    "unitCostCents": 3100
+   },
+   {
+    "archived": false,
+    "id": "000000000000000010324supplyItems",
+    "name": "Trash liners",
+    "supplier": "Acme Paper",
+    "unit": "case",
+    "unitCostCents": 2450
+   }
+  ],
+  "low": [
+   {
+    "customerId": "00000000000000000010031customers",
+    "id": "00000000000000010334siteSupplies",
+    "itemId": "000000000000000010324supplyItems",
+    "low": true,
+    "name": "Trash liners",
+    "onHand": 1,
+    "place": "Northwind HQ",
+    "propertyId": "0000000000000000010035properties",
+    "reorderAt": 2,
+    "reorderTo": 8,
+    "restock": {
+     "id": "0000000000000000010346workOrders",
+     "number": 1,
+     "state": "requested"
+    },
+    "suppliedBy": "company",
+    "supplier": "Acme Paper",
+    "unit": "case",
+    "wanted": 7
+   }
+  ],
+  "more": false,
+  "owner": true,
+  "places": [
+   {
+    "client": null,
+    "customerId": null,
+    "low": 0,
+    "name": "Storeroom",
+    "propertyId": null,
+    "tracked": 2
+   },
+   {
+    "client": "Northwind Offices",
+    "customerId": "00000000000000000010031customers",
+    "low": 1,
+    "name": "Northwind HQ",
+    "propertyId": "0000000000000000010035properties",
+    "tracked": 3
+   }
+  ]
+ },
+ "commercialWorkOrders:list": {
+  "allowed": true,
+  "canManage": true,
+  "me": "0000000000000000000010001members",
+  "members": [
+   {
+    "id": "0000000000000000000010001members",
+    "name": "owner-c"
+   }
+  ],
+  "rows": [
+   {
+    "askedBy": "owner-c",
+    "assignee": null,
+    "createdAt": 1803902400001,
+    "customerId": "00000000000000000010031customers",
+    "decision": null,
+    "details": null,
+    "dueAt": null,
+    "equipmentId": null,
+    "fromClient": false,
+    "history": [
+     {
+      "at": 1803902400001,
+      "by": "owner-c",
+      "text": "Asked for"
+     }
+    ],
+    "id": "0000000000000000010346workOrders",
+    "kind": "restock",
+    "kindWords": "Restock",
+    "lines": [
+     {
+      "itemId": "000000000000000010324supplyItems",
+      "name": "Trash liners",
+      "quantity": 7,
+      "received": 0,
+      "unit": "case"
+     }
+    ],
+    "number": 1,
+    "outcome": null,
+    "place": "Northwind HQ",
+    "propertyId": "0000000000000000010035properties",
+    "revision": 1,
+    "state": "requested",
+    "stateWords": "Waiting for approval",
+    "title": "Restock liners"
+   },
+   {
+    "askedBy": "owner-c",
+    "assignee": null,
+    "createdAt": 1803902400001,
+    "customerId": "00000000000000000010031customers",
+    "decision": {
+     "at": 1803902400001,
+     "by": "owner-c",
+     "note": "Use the dealer"
+    },
+    "details": null,
+    "dueAt": 1807135200000,
+    "equipmentId": "0000000000000010344siteEquipment",
+    "fromClient": false,
+    "history": [
+     {
+      "at": 1803902400001,
+      "by": "owner-c",
+      "text": "Asked for"
+     },
+     {
+      "at": 1803902400001,
+      "by": "owner-c",
+      "text": "Approved: Use the dealer"
+     }
+    ],
+    "id": "0000000000000000010350workOrders",
+    "kind": "repair",
+    "kindWords": "Repair",
+    "lines": [],
+    "number": 2,
+    "outcome": null,
+    "place": "Northwind HQ",
+    "propertyId": "0000000000000000010035properties",
+    "revision": 2,
+    "state": "approved",
+    "stateWords": "Approved",
+    "title": "Repair the floor scrubber"
+   }
+  ]
+ },
+ "commercialPortal:forClient": {
+  "allowed": true,
+  "contacts": [
+   {
+    "id": "000000000000010317clientContacts",
+    "name": "Kim",
+    "onlySites": []
+   }
+  ],
+  "grants": [
+   {
+    "can": {
+     "agreements": true,
+     "invoices": true,
+     "reports": true,
+     "requests": true,
+     "schedule": true
+    },
+    "contactId": "000000000000010317clientContacts",
+    "expiresAt": 1811678400001,
+    "id": "00000000000000010319portalGrants",
+    "last": {
+     "at": 1803902400001,
+     "by": "owner-c",
+     "text": "Opened for 2 sites: visits, reports, agreements, invoices, requests"
+    },
+    "name": "Kim",
+    "revision": 1,
+    "siteIds": [
+     "0000000000000000010035properties",
+     "0000000000000000010037properties"
+    ],
+    "sites": [
+     "Northwind HQ",
+     "2 Main St"
+    ],
+    "state": "open"
+   }
+  ],
+  "linksReady": true,
+  "owner": true,
+  "sites": [
+   {
+    "id": "0000000000000000010035properties",
+    "name": "Northwind HQ"
+   },
+   {
+    "id": "0000000000000000010037properties",
+    "name": "2 Main St"
+   }
+  ]
+ },
+ "commercialPortalPublic:view": {
+  "agreements": [
+   {
+    "id": "0000000000000000010057agreements",
+    "title": "Office / Janitorial Cleaning",
+    "url": null
+   }
+  ],
+  "brand": {
+   "color": "#6838ef",
+   "email": null,
+   "logoUrl": null,
+   "name": "Cobalt Cleaning",
+   "phone": null
+  },
+  "can": {
+   "agreements": true,
+   "invoices": true,
+   "reports": true,
+   "requests": true,
+   "schedule": true
+  },
+  "client": "Northwind Offices",
+  "expiresAt": 1811678400001,
+  "invoices": [
+   {
+    "balanceCents": 400000,
+    "dueAt": 1809172800000,
+    "id": "000000000000000000010374invoices",
+    "issuedAt": 1806580800001,
+    "number": "INV-105",
+    "paid": false,
+    "totalCents": 400000,
+    "url": "https://selestial.io/c/pay/abcdefghijklmnopqrstu1.9h-ic68M1wzsn8MUrNBQv7Zwa07s4PdlGZ_8BxWAusE"
+   },
+   {
+    "balanceCents": 38710,
+    "dueAt": 1809172800000,
+    "id": "000000000000000000010371invoices",
+    "issuedAt": 1806580800001,
+    "number": "INV-104",
+    "paid": false,
+    "totalCents": 38710,
+    "url": "https://selestial.io/c/pay/abcdefghijklmnopqrstu0.EiKX8AJPNYrX-ri8_PaouENDyZx82rx3B9tdtoGwSac"
+   }
+  ],
+  "person": "Kim",
+  "reports": [
+   {
+    "at": 1806580800001,
+    "body": "Service report for March 2027\nPrepared for Northwind Offices by Cobalt Cleaning\n\nHQ\n- Visits: 1 of 2 planned were completed.\n- Tasks on those visits: 3 of 3 marked done.\n- Inspections: none this month.\n\nANNEX\n- Visits: 0 of 2 planned were completed.\n- Inspections: none this month.",
+    "id": "0000000000000010385clientReports",
+    "month": "2027-03",
+    "subject": "March 2027 service report from Cobalt Cleaning"
+   }
+  ],
+  "requests": [
+   {
+    "at": 1806580800000,
+    "id": "000000000000010384portalRequests",
+    "kind": "extra",
+    "mine": true,
+    "open": true,
+    "siteId": "0000000000000000010035properties",
+    "state": "Received",
+    "words": "Could you price a carpet clean for the board room?"
+   },
+   {
+    "at": 1806501600000,
+    "id": "000000000000010367portalRequests",
+    "kind": "issue",
+    "mine": true,
+    "open": false,
+    "siteId": "0000000000000000010035properties",
+    "state": "Resolved",
+    "words": "The lobby glass was streaky on Monday."
+   }
+  ],
+  "schedule": [
+   {
+    "completed": [
+     {
+      "done": 3,
+      "id": "0000000000000000000000010069jobs",
+      "service": "Office cleaning",
+      "startsAt": 1806361200000,
+      "tasks": 3
+     }
+    ],
+    "siteId": "0000000000000000010035properties",
+    "timezone": "America/Chicago",
+    "upcoming": [
+     {
+      "id": "0000000000000000000000010087jobs",
+      "service": "Office cleaning",
+      "startsAt": 1806706800000
+     },
+     {
+      "id": "0000000000000000000000010100jobs",
+      "service": "Office cleaning",
+      "startsAt": 1806966000000
+     },
+     {
+      "id": "0000000000000000000000010109jobs",
+      "service": "Office cleaning",
+      "startsAt": 1807138800000
+     },
+     {
+      "id": "0000000000000000000000010118jobs",
+      "service": "Office cleaning",
+      "startsAt": 1807311600000
+     },
+     {
+      "id": "0000000000000000000000010127jobs",
+      "service": "Office cleaning",
+      "startsAt": 1807570800000
+     },
+     {
+      "id": "0000000000000000000000010136jobs",
+      "service": "Office cleaning",
+      "startsAt": 1807743600000
+     },
+     {
+      "id": "0000000000000000000000010145jobs",
+      "service": "Office cleaning",
+      "startsAt": 1807916400000
+     },
+     {
+      "id": "0000000000000000000000010154jobs",
+      "service": "Office cleaning",
+      "startsAt": 1808175600000
+     },
+     {
+      "id": "0000000000000000000000010163jobs",
+      "service": "Office cleaning",
+      "startsAt": 1808348400000
+     },
+     {
+      "id": "0000000000000000000000010172jobs",
+      "service": "Office cleaning",
+      "startsAt": 1808521200000
+     }
+    ]
+   },
+   {
+    "completed": [],
+    "siteId": "0000000000000000010037properties",
+    "timezone": "America/Chicago",
+    "upcoming": [
+     {
+      "id": "0000000000000000000000010212jobs",
+      "service": "Office cleaning",
+      "startsAt": 1806706800000
+     },
+     {
+      "id": "0000000000000000000000010225jobs",
+      "service": "Office cleaning",
+      "startsAt": 1806966000000
+     },
+     {
+      "id": "0000000000000000000000010234jobs",
+      "service": "Office cleaning",
+      "startsAt": 1807138800000
+     },
+     {
+      "id": "0000000000000000000000010243jobs",
+      "service": "Office cleaning",
+      "startsAt": 1807311600000
+     },
+     {
+      "id": "0000000000000000000000010252jobs",
+      "service": "Office cleaning",
+      "startsAt": 1807570800000
+     },
+     {
+      "id": "0000000000000000000000010261jobs",
+      "service": "Office cleaning",
+      "startsAt": 1807743600000
+     },
+     {
+      "id": "0000000000000000000000010270jobs",
+      "service": "Office cleaning",
+      "startsAt": 1807916400000
+     },
+     {
+      "id": "0000000000000000000000010279jobs",
+      "service": "Office cleaning",
+      "startsAt": 1808175600000
+     },
+     {
+      "id": "0000000000000000000000010288jobs",
+      "service": "Office cleaning",
+      "startsAt": 1808348400000
+     },
+     {
+      "id": "0000000000000000000000010297jobs",
+      "service": "Office cleaning",
+      "startsAt": 1808521200000
+     }
+    ]
+   }
+  ],
+  "sites": [
+   {
+    "address": "1 Main St, Austin",
+    "id": "0000000000000000010035properties",
+    "name": "Northwind HQ"
+   },
+   {
+    "address": "2 Main St, Austin",
+    "id": "0000000000000000010037properties",
+    "name": "2 Main St"
+   }
+  ],
+  "state": "open"
+ },
+ "commercialCommitments:forContract": {
+  "allowed": true,
+  "current": {
+   "agreed": "Exhibit B, section 3",
+   "automaticCounts": false,
+   "calendar": {
+    "days": [
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "endMinute": 1020,
+    "kind": "hours",
+    "startMinute": 480
+   },
+   "ended": false,
+   "pauseForClient": true,
+   "targets": {
+    "normal": {
+     "resolveMinutes": 960,
+     "respondMinutes": 240
+    },
+    "urgent": {
+     "respondMinutes": 60
+    }
+   },
+   "version": 1,
+   "warnMinutes": 60
+  },
+  "owner": true,
+  "requests": [
+   {
+    "closed": false,
+    "id": "0000000000010382commitmentClocks",
+    "log": [
+     {
+      "at": 1806580800000,
+      "text": "The client's request came in"
+     }
+    ],
+    "openedAt": 1806580800000,
+    "requestId": "00000000000000010378careRequests",
+    "resolve": {
+     "due": 1806696000000,
+     "state": "running"
+    },
+    "respond": {
+     "due": 1806598800000,
+     "state": "missed"
+    },
+    "respondedAt": null,
+    "site": "Northwind HQ",
+    "status": "New",
+    "summary": "Asked about extra work in the portal: \"Could you price a carpet clean for the board room?\" (Kim, Northwind HQ)",
+    "urgent": false,
+    "version": 1
+   },
+   {
+    "closed": true,
+    "id": "0000000000010365commitmentClocks",
+    "log": [
+     {
+      "at": 1806501600000,
+      "text": "The client's request came in"
+     },
+     {
+      "at": 1806508800000,
+      "text": "owner-c answered the client: By phone"
+     },
+     {
+      "at": 1806508800000,
+      "text": "Resolved"
+     }
+    ],
+    "openedAt": 1806501600000,
+    "requestId": "00000000000000010361careRequests",
+    "resolve": {
+     "due": 1806613200000,
+     "state": "met"
+    },
+    "respond": {
+     "due": 1806516000000,
+     "state": "met"
+    },
+    "respondedAt": 1806508800000,
+    "site": "Northwind HQ",
+    "status": "Resolved",
+    "summary": "Reported an issue in the portal: \"The lobby glass was streaky on Monday.\" (Kim, Northwind HQ)",
+    "urgent": false,
+    "version": 1
+   }
+  ],
+  "timezone": "America/Chicago"
+ },
+ "commercialPortfolio:sites": {
+  "allowed": true,
+  "contracts": [
+   {
+    "client": "Northwind Offices",
+    "contractId": "0000000000010052serviceContracts",
+    "customerId": "00000000000000000010031customers",
+    "renewal": {
+     "daysLeft": 361,
+     "decided": false
+    },
+    "setupId": "0000000000000010051serviceSetups",
+    "undividedCents": null
+   }
+  ],
+  "first": "2027-03",
+  "month": "2027-03",
+  "more": false,
+  "now": "2027-04",
+  "rows": [
+   {
+    "client": "Northwind Offices",
+    "contractId": "0000000000010052serviceContracts",
+    "customerId": "00000000000000000010031customers",
+    "label": "HQ",
+    "region": "Austin, TX",
+    "setupId": "0000000000000010051serviceSetups",
+    "siteKey": "hq"
+   },
+   {
+    "client": "Northwind Offices",
+    "contractId": "0000000000010052serviceContracts",
+    "customerId": "00000000000000000010031customers",
+    "label": "ANNEX",
+    "region": "Austin, TX",
+    "setupId": "0000000000000010051serviceSetups",
+    "siteKey": "annex"
+   }
+  ]
+ },
+ "commercialPortfolio:site:hq": {
+  "costCents": null,
+  "earnedCents": null,
+  "hours": {
+   "actual": 4,
+   "bid": 4
+  },
+  "inspected": 0,
+  "laborRateCents": 2400,
+  "openIssues": 0,
+  "valueCents": 19355,
+  "visits": {
+   "done": 1,
+   "scheduled": 2
+  },
+  "waiting": [
+   "1 delivery isn't matched to a purchase in Finance."
+  ]
+ },
+ "commercialPortfolio:site:annex": {
+  "costCents": null,
+  "earnedCents": null,
+  "hours": {
+   "actual": 0,
+   "bid": 0
+  },
+  "inspected": 0,
+  "laborRateCents": 2400,
+  "openIssues": 0,
+  "valueCents": 19355,
+  "visits": {
+   "done": 0,
+   "scheduled": 2
+  },
+  "waiting": [
+   "No supplies or other costs are recorded for this site this month."
+  ]
+ }
+}

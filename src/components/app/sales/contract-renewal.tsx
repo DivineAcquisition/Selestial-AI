@@ -43,7 +43,7 @@ function Plan({ contractId, data, view, onDone }: { contractId: Id<"serviceContr
           <TextInput value={days} onChange={(event) => setDays(event.target.value)} inputMode="numeric" />
         </Field>
         <Field label="Who decides">
-          <Select value={owner} onValueChange={(next) => setOwner(next ?? "")} options={[{ value: "", label: "Nobody named" }, ...data.members.map((row) => ({ value: row.id as string, label: row.name }))]} />
+          <Select value={owner} onValueChange={(next) => setOwner(next ?? "")} placeholder="Nobody named" emptyLabel="Nobody named" options={data.members.map((row) => ({ value: row.id as string, label: row.name }))} />
         </Field>
       </div>
       <Field label="Note for the reminder">

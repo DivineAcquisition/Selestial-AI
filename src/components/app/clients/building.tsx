@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { BranchLine } from "@/components/app/branch-switch";
 import { Avatar } from "@/components/app/cleaners/bits";
 import { useCompany } from "@/components/app/company";
 import { Door, Doors, onVioletQuiet, VioletPanel } from "@/components/app/one-answer";
@@ -29,6 +30,7 @@ import { Closures, CrewCard, FacilityShifts, FloorPlans, RunningCard, type View 
 import { SiteInspections } from "./inspections";
 import type { PropertyRow } from "./parts";
 import type { Profile } from "./profile";
+import { SiteSupplies } from "./supplies";
 
 const PARTS = { shifts: "Shifts", crew: "Crew", work: "What gets done", access: "Getting in", contract: "Contract", client: "Client", details: "All details" } as const;
 type Part = keyof typeof PARTS;
@@ -163,7 +165,10 @@ export function BuildingPage({ profile, property, siteContacts, view, cards, men
           view.contract ? <ContractPanel setupId={view.contract.setupId} siteKey={view.contract.siteKey} /> : cards.site
         ) : part === "access" ? (
           <div className="grid items-start gap-5 @4xl/main:grid-cols-2">
-            {cards.access}
+            <div className="grid gap-5">
+              {cards.access}
+              <SiteSupplies propertyId={id} />
+            </div>
             <RunningCard view={view} propertyId={id} />
           </div>
         ) : part === "contract" ? (
@@ -241,6 +246,7 @@ export function BuildingPage({ profile, property, siteContacts, view, cards, men
                 {property.status === "archived" ? " · archived" : ""}
               </span>
             </p>
+            <BranchLine record={{ kind: "site", id: property.id }} />
           </div>
         </div>
         <div className="flex items-center gap-2">

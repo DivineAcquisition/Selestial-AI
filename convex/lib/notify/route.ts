@@ -17,6 +17,7 @@
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { reachOf, tableOfId } from "../branches/scope";
 import { emailProvider } from "../email/provider";
 import { quietUntil } from "../messaging/policy";
 import { roleOf } from "../roles";
@@ -56,9 +57,32 @@ export async function recipientsFor(ctx: MutationCtx, input: NoticeInput): Promi
     .withIndex("by_company", (q) => q.eq("companyId", input.companyId))
     .take(500);
   const active = members.filter((m) => m.status === "active" && !(input.except ?? []).includes(m._id));
-  if (input.only) return active.filter((m) => input.only!.includes(m._id));
+  if (input.only) return within(ctx, input, active.filter((m) => input.only!.includes(m._id)));
   const roles = rolesFor(EVENT_INFO[input.event].audience);
-  return active.filter((m) => roles.includes(roleOf(m.role)) || (input.also ?? []).includes(m._id));
+  return within(ctx, input, active.filter((m) => roles.includes(roleOf(m.role)) || (input.also ?? []).includes(m._id)));
+}
+
+/**
+ * Someone limited to some branches or sites hears only about records that are theirs. A notice about no one record (a weekly
+ * digest, a total) covers the whole company, so it isn't sent to them, unless it is about their own sign-in or access.
+ */
+async function within(ctx: MutationCtx, input: NoticeInput, members: Doc<"members">[]): Promise<Doc<"members">[]> {
+  const out: Doc<"members">[] = [];
+  for (const member of members) {
+    const reach = reachOf(ctx.db, member);
+    if (!reach) {
+      out.push(member);
+      continue;
+    }
+    const table = tableOfId(ctx.db, input.ref);
+    if (table === "members") {
+      if (input.ref === member._id) out.push(member);
+      continue;
+    }
+    const record = table ? await ctx.db.get(input.ref as Id<"jobs">) : null;
+    if (record && (await reach.sees(table!, record as never))) out.push(member);
+  }
+  return out;
 }
 
 /** Plans the notice for everyone it reaches. Returns what was planned and who was left out, and why. */

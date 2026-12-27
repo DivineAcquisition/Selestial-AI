@@ -165,6 +165,7 @@ const timeOnly = (shift: { startsAt: number; endsAt: number }, timezone: string)
 /** One shift, opened from the week: who is on it, and who could take what is open. */
 function ShiftCard({ board, row, shift, onClose }: { board: Board; row: Row; shift: Shift; onClose: () => void }) {
   const openJob = useDetail();
+  const { supervisor } = useCompany();
   const fill = board.canManage && toFill(shift) > 0;
   const found = useFound(fill ? shift.jobId : null);
   const words = { accepted: "accepted", offered: "asked, no answer yet", clocked_in: "clocked in", completed: "reported done" } as const;
@@ -183,9 +184,11 @@ function ShiftCard({ board, row, shift, onClose }: { board: Board; row: Row; shi
       </div>
       {fill ? <Offers jobId={shift.jobId} found={found} first={3} /> : null}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" className="max-sm:h-11" onClick={() => openJob({ kind: "job", id: shift.jobId })}>
+        {supervisor ? null : (
+          <Button size="sm" variant="outline" className="max-sm:h-11" onClick={() => openJob({ kind: "job", id: shift.jobId })}>
           Open the visit
         </Button>
+        )}
         <Button size="sm" variant="ghost" className="max-sm:h-11" render={<Link href={propertyPath(row.customerId, row.propertyId)} />}>
           Open the building
         </Button>
