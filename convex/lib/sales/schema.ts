@@ -320,6 +320,7 @@ export const salesTables = {
   })
     .index("by_company_status", ["companyId", "status"])
     .index("by_company_customer", ["companyId", "customerId"])
+    .index("by_company_property", ["companyId", "propertyId"])
     .index("by_status", ["status", "updatedAt"]),
 
   recurringPlanVersions: defineTable({

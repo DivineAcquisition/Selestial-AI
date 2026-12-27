@@ -6,6 +6,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { atSiteClock } from "../commercial/facilities";
 import { overlaps } from "../availability";
 import { recordEvent, type Actor } from "../events";
 import { queueMessage } from "../messaging/outbox";
@@ -13,7 +14,7 @@ import { assertChange, ASSIGNMENT_CHANGES, type AssignmentStatus, type EndCause 
 import { jobCoverageRequests, settleCoverage } from "./coverage";
 import { requiredCrew, staffing } from "./crew";
 import { sendChecklistLink } from "./focusLinks";
-import { calendarEventsAround, cleanerEvents, exceptionsAround, heldSpans, jobAssignments, jobberAround, standingProblem } from "./facts";
+import { calendarEventsAround, cleanerEvents, exceptionsAround, heldSpans, jobAssignments, jobberAround, jobFacts, standingProblem } from "./facts";
 import { cleanerJobberSpans } from "../jobber/busy";
 import { issueLink, revokeAssignmentLinks } from "./links";
 import { dispatchPolicy } from "./policy";
@@ -73,7 +74,7 @@ export async function tellCleanerEnded(ctx: MutationCtx, before: Doc<"assignment
     cleaner,
     jobId: job._id,
     assignmentId: before._id,
-    body: accepted ? endedSms({ company, job }) : withdrawnSms({ company, job }),
+    body: accepted ? endedSms({ company: await atSiteClock(ctx, company, job), job }) : withdrawnSms({ company: await atSiteClock(ctx, company, job), job }),
     dedupeKey: `${accepted ? "ended" : "withdrawn"}:${before._id}`,
     actor,
   });
@@ -121,6 +122,9 @@ export async function answerOffer(ctx: MutationCtx, assignment: Doc<"assignments
   // a subcontractor relationship that ended stops the acceptance, never a job they already have.
   const standing = await standingProblem(ctx, job, cleaner);
   if (standing) return { status: "refused", code: "not_ready", message: `This cleaner ${standing}, so the offer cannot be accepted.` };
+  // The skills the visit and its building need now: one may have been added, or taken off the cleaner, since the offer.
+  const missing = (await jobFacts(ctx, company, job)).requiredSkills.filter((skill) => !cleaner.skills.includes(skill));
+  if (missing.length) return { status: "refused", code: "not_ready", message: `This cleaner does not have a skill this job needs (${missing.join(", ")}), so the offer cannot be accepted.` };
   const span = { startsAt: job.startsAt, endsAt: job.endsAt };
   const committed = await heldSpans(ctx, job.companyId, cleaner._id, job._id, span, ["accepted"]);
   if (committed.some((other) => overlaps(other, span))) {
@@ -167,7 +171,7 @@ export async function answerOffer(ctx: MutationCtx, assignment: Doc<"assignments
     jobId: job._id,
     assignmentId: assignment._id,
     link: jobLink,
-    body: confirmedSms({ company, job }),
+    body: confirmedSms({ company: await atSiteClock(ctx, company, job), job }),
     dedupeKey: `confirmed:${assignment._id}`,
     actor,
   });
@@ -190,7 +194,7 @@ export async function withdrawOpenOffers(ctx: MutationCtx, company: Doc<"compani
     withdrawn += 1;
     const otherCleaner = await ctx.db.get(other.cleanerId);
     if (otherCleaner?.phone) {
-      await queueMessage(ctx, { companyId: job.companyId, purpose: "offer_withdrawn", cleaner: otherCleaner, jobId: job._id, assignmentId: other._id, body: withdrawnSms({ company, job }), dedupeKey: `withdrawn:${other._id}`, actor });
+      await queueMessage(ctx, { companyId: job.companyId, purpose: "offer_withdrawn", cleaner: otherCleaner, jobId: job._id, assignmentId: other._id, body: withdrawnSms({ company: await atSiteClock(ctx, company, job), job }), dedupeKey: `withdrawn:${other._id}`, actor });
     }
   }
   return withdrawn;

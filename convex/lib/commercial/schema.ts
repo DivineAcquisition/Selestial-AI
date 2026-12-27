@@ -6,6 +6,9 @@
  *  - serviceContracts: one per accepted proposal's setup. It links the terms (proposal version and agreement) to the
  *    sites and their recurring plans. The signed agreement remains the authority for the terms.
  *  - contractVersions: each site's scope from a date. An amendment is a new version; visits before it keep theirs.
+ *  - facilities: what running a building needs beyond its property record: who works there, who is told, what the site asks
+ *    for. The address, access instructions, contacts, visits and quality stay on their own records.
+ *  - facilityAlerts: that people were told a shift was short, once for each time it became short.
  *  - scopeObligations: work owed once a month or quarter, one row for each period, so it is neither lost nor done twice.
  *
  * Schedules, visits, checklists, agreements, invoices and properties stay in their own modules.
@@ -186,6 +189,45 @@ export const commercialTables = {
     .index("by_company_assessment", ["companyId", "assessmentId", "createdAt"])
     .index("by_recording", ["recording"])
     .index("by_status", ["status", "updatedAt"]),
+
+  facilities: defineTable({
+    companyId: v.id("companies"),
+    propertyId: v.id("properties"),
+    revision: v.number(),
+    /** The client's own contacts (clientContacts), by what they are for here. */
+    billingContactId: v.optional(v.id("clientContacts")),
+    managerContactId: v.optional(v.id("clientContacts")),
+    /** Never a code: those go in the property's access instructions, which only Owners, Managers and the accepted crew see. */
+    entryRules: v.optional(v.string()),
+    storage: v.optional(v.string()),
+    equipment: v.optional(v.string()),
+    safety: v.optional(v.string()),
+    /** Skills everyone sent here needs, on top of the service's. Checked when a shift is offered and again when it is accepted. */
+    requiredSkills: v.array(v.string()),
+    /** Dates the building is closed. No recurring visit is booked on them; one already booked is shown for a person to decide. */
+    closures: v.array(v.object({ from: v.string(), to: v.string(), reason: v.string() })),
+    /** Who works here, best first. An entry with a plan is for that plan's shifts only. A preference: every check still applies. */
+    teams: v.array(v.object({ planId: v.optional(v.id("recurringPlans")), crewId: v.optional(v.id("crews")), regularIds: v.array(v.id("cleaners")), backupIds: v.array(v.id("cleaners")) })),
+    /** The person in the company who answers for this building. */
+    supervisorId: v.optional(v.id("members")),
+    /** How long before a shift people are told it is still short. */
+    alertHours: v.number(),
+    files: v.array(v.object({ storageId: v.id("_storage"), name: v.string(), by: v.id("members"), at: v.number() })),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_company_property", ["companyId", "propertyId"]),
+
+  facilityAlerts: defineTable({
+    companyId: v.id("companies"),
+    facilityId: v.id("facilities"),
+    jobId: v.id("jobs"),
+    /** The start it was about: a moved shift is looked at again. */
+    startsAt: v.number(),
+    open: v.number(),
+    at: v.number(),
+    /** Every place was accepted, or the shift was moved or cancelled. */
+    clearedAt: v.optional(v.number()),
+  }).index("by_company_job", ["companyId", "jobId", "at"]),
 
   scopeObligations: defineTable({
     companyId: v.id("companies"),

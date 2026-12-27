@@ -32,6 +32,8 @@ export const NOTICE_EVENT_TYPES = new Set([
   "assignment.no_show_suspected",
   // Under the owner's callout rule, cover could not be found: the owner is alerted with who was asked (convex/lib/dispatch/coverRule.ts).
   "dispatch.cover_alerted",
+  // A building's shift is close and still short (convex/commercialFacilities.ts).
+  "facility.shift_short",
   // A crew's report that the visit is done (or done with something left), from their link.
   "assignment.completion_submitted",
   "billing.past_due",
@@ -177,6 +179,18 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
     case "dispatch.cover_alerted": {
       if (event.subject.table !== "coverageRequests") return;
       await notifyMembers(ctx, { ...base, event: "dispatch_escalation", ref: event.subject.id, key: "cover_unresolved" });
+      return;
+    }
+    case "facility.shift_short": {
+      const alertId = typeof event.data?.alertId === "string" ? ctx.db.normalizeId("facilityAlerts", event.data.alertId) : null;
+      const alert = alertId ? await ctx.db.get(alertId) : null;
+      const facility = alert ? await ctx.db.get(alert.facilityId) : null;
+      if (!alert || !facility) return;
+      // The building's supervisor and the Owners. With no supervisor, everyone who hears about uncovered visits.
+      const members = await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", event.companyId)).take(500);
+      const supervisor = members.find((row) => row._id === facility.supervisorId && row.status === "active");
+      const only = supervisor ? members.filter((row) => row._id === supervisor._id || roleOf(row.role) === "owner").map((row) => row._id) : undefined;
+      await notifyMembers(ctx, { ...base, event: "dispatch_escalation", ref: alert._id, key: "site_short", ...(only ? { only } : {}) });
       return;
     }
     case "assignment.no_check_in_alerted":

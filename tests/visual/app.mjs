@@ -178,6 +178,12 @@ const SCREENS = [
   ["commercial-launch", "/app/agents/sales/book/visual", "commercial-launch"],
   ["commercial-client", "/c/proposal/visual", "commercial-client"],
   ["commercial-contract", "/app/agents/sales/setups/visual", "commercial-contract"],
+  // Buildings (tests/fixtures/facilityScreens.json).
+  ["commercial-buildings", "/app/clients/buildings", "commercial-buildings"],
+  ["commercial-building", "/app/clients/visual/properties/visual", "commercial-building"],
+  ["commercial-cover", "/app/clients/visual/properties/visual", "commercial-building", "act=building-cover"],
+  ["commercial-team", "/app/clients/visual/properties/visual", "commercial-building", "act=building-team"],
+  ["commercial-building-launch", "/app/clients/visual/properties/visual", "commercial-building-launch"],
 ].filter(([name]) => !only.length || only.some((pick) => name.startsWith(pick)));
 // The usual run: the sizes operators use. VISUAL_SIZES=all adds the design system's twelve-viewport sweep (phones,
 // tablets, laptops and a wide desk), each checked for overflow and control alignment like the usual five.
@@ -229,6 +235,15 @@ const MEASURE = {
 
 /** What a person does before the picture is taken (`act=` on a screen). */
 const ACTS = {
+  "building-cover": async (page) => {
+    await page.getByRole("button", { name: "Find someone" }).first().click();
+    await page.getByRole("list", { name: "Who could cover" }).waitFor();
+  },
+  "building-team": async (page) => {
+    await page.getByRole("button", { name: "Edit the regular crew" }).click();
+    await page.getByRole("dialog").getByText("Regulars, asked first").waitFor();
+    await page.waitForTimeout(400);
+  },
   "bid-tasks": async (page) => {
     const bid = page.getByRole("region", { name: "Bid" });
     await bid.getByText("Task by task").click();

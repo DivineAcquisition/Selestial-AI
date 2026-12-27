@@ -5,6 +5,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { atSiteClock } from "../commercial/facilities";
 import { recordEvent, type Actor, type EventData } from "../events";
 import { queueMessage } from "../messaging/outbox";
 import { requiredCrew, staffing } from "./crew";
@@ -108,7 +109,7 @@ export async function placeOffer(
     jobId: job._id,
     assignmentId,
     link,
-    body: offerSms({ company, job, property: await ctx.db.get(job.propertyId), assignment, backup: kind === "backup", moved: options.moved === true }),
+    body: offerSms({ company: await atSiteClock(ctx, company, job), job, property: await ctx.db.get(job.propertyId), assignment, backup: kind === "backup", moved: options.moved === true }),
     dedupeKey: `offer:${assignmentId}`,
     actor,
   });

@@ -12,6 +12,7 @@ import { documentWords, noticeFacts, readyWords } from "../recruiter/onboarding"
 import { roleFacts } from "../recruiter/roleSets";
 import { activationEmail, agentActedEmail, agentApprovalEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, recruiterReadyEmail, securityEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
 import { AGENT_FACES, money, ROLE_WORDS, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
+import { staffing } from "../dispatch/crew";
 import { outcomeWords } from "../dispatch/coverRule";
 import { weeklyDigestData } from "./digest";
 import { actionDef } from "../permissionCatalog";
@@ -786,6 +787,37 @@ async function coverUnresolved(ctx: MutationCtx, ref: string | undefined, c: Con
   });
 }
 
+/** A building's shift is close and still short (convex/commercialFacilities.ts), as it stands when this goes. */
+async function siteShort(ctx: MutationCtx, ref: string | undefined, c: Context): Promise<Built> {
+  const id = ref ? ctx.db.normalizeId("facilityAlerts", ref) : null;
+  const alert = id ? await ctx.db.get(id) : null;
+  const job = alert ? await ctx.db.get(alert.jobId) : null;
+  if (!alert || !job || job.status !== "scheduled" || job.startsAt !== alert.startsAt) return { problem: "The shift is no longer booked at that time." };
+  const [customer, property] = await Promise.all([ctx.db.get(job.customerId), ctx.db.get(job.propertyId)]);
+  const assignments = await ctx.db
+    .query("assignments")
+    .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
+    .take(100);
+  const now = staffing(job, assignments);
+  if (now.open === 0) return { problem: "The shift was covered before this notice went." };
+  const site = property?.label?.trim() || property?.address.line1;
+  return dispatchEscalationEmail({
+    ...c,
+    kind: "unfilled",
+    jobId: job._id,
+    service: job.serviceSnapshot?.name ?? job.serviceType,
+    customerName: customer?.name ?? "the client",
+    area: property ? `${site}, ${property.address.city}` : null,
+    startsAt: job.startsAt,
+    cleanerName: null,
+    tried: [
+      { text: `${now.accepted} of ${now.required} ${now.required === 1 ? "place is" : "places are"} accepted.`, state: now.accepted > 0 ? "done" : "failed" },
+      ...(now.offersOut > 0 ? [{ text: `${now.offersOut} ${now.offersOut === 1 ? "offer is" : "offers are"} out. An offer isn't cover until it is accepted.`, state: "open" as const }] : []),
+    ],
+    need: `Cover ${now.open === 1 ? "the open place" : `the ${now.open} open places`} before ${timeOf(job.startsAt, c.timezone)}. The shift keeps its time; nothing was moved.`,
+  });
+}
+
 /** What Dispatch already did about this visit, from the texts it recorded. */
 async function dispatchEscalation(ctx: MutationCtx, ref: string | undefined, kind: "no_check_in" | "no_show", c: Context): Promise<Built> {
   const id = ref ? ctx.db.normalizeId("assignments", ref) : null;
@@ -990,6 +1022,7 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
     case "inbox_reconnect":
       return inboxReconnect(ctx, notice.ref, facts, c);
     case "dispatch_escalation":
+      if (message.dedupeKey.includes(":site_short:")) return siteShort(ctx, notice.ref, c);
       if (message.dedupeKey.includes(":cover_unresolved:")) return coverUnresolved(ctx, notice.ref, c);
       return dispatchEscalation(ctx, notice.ref, notice.ref && message.dedupeKey.includes(":no_show:") ? "no_show" : "no_check_in", c);
     case "retention_serious":

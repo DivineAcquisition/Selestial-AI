@@ -4,6 +4,7 @@ Commercial cleaning is a service mix inside the one Selestial platform, not a pr
 homes, offices and rentals uses the same clients, proposals, visits, crews and invoices for all of them.
 
 Phase 2 (AI help with walkthroughs, setup, public pages) is in `01-walkthrough-reading.md` and `02-getting-started.md`.
+Phase 3 (building crews, shifts and coverage) is in `03-buildings.md`.
 This page covers phase 1: a walkthrough becomes a priced bid, the accepted scope becomes a contract, and each shift gets
 the tasks due that day. Later phases are listed at the end.
 
@@ -70,6 +71,6 @@ deployment turns them on, which needs the Owner's release approval first.
 ## Not in phase 1
 
 Fixed monthly fees (a bid's price is billed as a rate for each visit until then), alternatives with a different number of
-visits on the client's proposal, facility profiles, inspections, margin against the bid, renewals, and everything on Expand only.
+visits on the client's proposal, inspections, margin against the bid, renewals, and everything on Expand only.
 
 Screens, drawn from the test backend's own answers: [the bid](screens/bid.png), [the client's proposal on a phone](screens/client-phone.png), [the contract](screens/contract.png).

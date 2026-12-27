@@ -7,7 +7,8 @@ import type { Doc } from "../../_generated/dataModel";
 import { clock, dayName } from "../time";
 import { money } from "./pay";
 
-type Company = Pick<Doc<"companies">, "name" | "timezone">;
+/** `zone` is set when the clock is the building's and not the company's (lib/commercial/facilities.ts atSiteClock), so the text names it. */
+type Company = Pick<Doc<"companies">, "name" | "timezone"> & { zone?: string };
 type Job = Pick<Doc<"jobs">, "startsAt" | "endsAt" | "serviceType" | "arrivalWindowMinutes" | "requiredCrew">;
 
 const MINUTE = 60_000;
@@ -25,6 +26,12 @@ export function durationWords(job: Pick<Doc<"jobs">, "startsAt" | "endsAt">): st
   return `about ${hours} ${hours === 1 ? "hour" : "hours"}`;
 }
 
+/** The length, and the day it ends when that is not the day it starts: an overnight shift always says so. */
+export function lengthWords(job: Pick<Doc<"jobs">, "startsAt" | "endsAt">, timezone: string): string {
+  const ends = dayName(job.endsAt, timezone);
+  return ends === dayName(job.startsAt, timezone) || ends !== dayName(job.endsAt - 1, timezone) ? durationWords(job) : `${durationWords(job)}, ends ${ends} at ${clock(job.endsAt, timezone)}`;
+}
+
 export function roleWords(role: Doc<"assignments">["role"], crew: number): string {
   if (crew <= 1) return "Solo job";
   return role === "lead" ? `Lead of ${crew}` : `Support, crew of ${crew}`;
@@ -36,13 +43,14 @@ export function areaWords(property: Pick<Doc<"properties">, "address"> | null): 
 }
 
 const deadline = (at: number, timezone: string) => `${clock(at, timezone)} ${dayName(at, timezone)}`;
+const arrives = (job: Pick<Doc<"jobs">, "startsAt" | "arrivalWindowMinutes">, company: Company) => `${arrivalWords(job, company.timezone)}${company.zone ? ` ${company.zone}` : ""}`;
 
 export function offerSms(input: { company: Company; job: Job; property: Pick<Doc<"properties">, "address"> | null; assignment: Pick<Doc<"assignments">, "payCents" | "respondBy" | "role">; backup: boolean; moved?: boolean }): string {
   const { company, job, assignment } = input;
   const crew = Math.max(1, job.requiredCrew ?? 1);
   return [
     `${company.name}: ${input.moved ? "the job you accepted has moved. Please confirm the new time" : input.backup ? "cover needed" : "job offer"}.`,
-    `${job.serviceType}, ${arrivalWords(job, company.timezone)}, ${durationWords(job)}.`,
+    `${job.serviceType}, ${arrives(job, company)}, ${lengthWords(job, company.timezone)}.`,
     `${areaWords(input.property)}. ${roleWords(assignment.role, crew)}.`,
     `Est. pay ${money(assignment.payCents)}.`,
     `Answer by ${deadline(assignment.respondBy, company.timezone)}: {link}`,
@@ -50,7 +58,7 @@ export function offerSms(input: { company: Company; job: Job; property: Pick<Doc
 }
 
 export function confirmedSms(input: { company: Company; job: Job }): string {
-  return `${input.company.name}: you're confirmed for ${arrivalWords(input.job, input.company.timezone)}. Address, instructions, checklist and check-in are here: {link}`;
+  return `${input.company.name}: you're confirmed for ${arrives(input.job, input.company)}. Address, instructions, checklist and check-in are here: {link}`;
 }
 
 /** The office sent the crew's report back. The note itself is on the page, behind the link, not in the text. */
@@ -60,7 +68,7 @@ export function returnedSms(input: { company: Company }): string {
 
 /** Says when the job is and where to check in. It never says the cleaner is on the way: nobody has confirmed that. */
 export function reminderSms(input: { company: Company; job: Job }): string {
-  return `${input.company.name} reminder: your job is ${arrivalWords(input.job, input.company.timezone)}. Open it to check in when you arrive, or to tell us if you're running late: {link}`;
+  return `${input.company.name} reminder: your job is ${arrives(input.job, input.company)}. Open it to check in when you arrive, or to tell us if you're running late: {link}`;
 }
 
 export function beforePhotosSms(input: { company: Company; count: number }): string {
@@ -70,7 +78,7 @@ export function beforePhotosSms(input: { company: Company; count: number }): str
 
 /** The checklist on its own, texted when the cleaner accepts: each item is ticked off on this page as the work is done. */
 export function checklistSms(input: { company: Company; job: Job; items: number }): string {
-  return `${input.company.name}: your checklist for ${arrivalWords(input.job, input.company.timezone)} (${input.items} ${input.items === 1 ? "item" : "items"}). Tick each one off as you go: {link}`;
+  return `${input.company.name}: your checklist for ${arrives(input.job, input.company)} (${input.items} ${input.items === 1 ? "item" : "items"}). Tick each one off as you go: {link}`;
 }
 
 /** Before photos, texted shortly before arrival (or at check-in, whichever is first). */
@@ -90,9 +98,9 @@ export function checkInNudgeSms(input: { company: Company; job: Job }): string {
 }
 
 export function withdrawnSms(input: { company: Company; job: Job }): string {
-  return `${input.company.name}: the offer for ${arrivalWords(input.job, input.company.timezone)} is no longer open. Nothing for you to do.`;
+  return `${input.company.name}: the offer for ${arrives(input.job, input.company)} is no longer open. Nothing for you to do.`;
 }
 
 export function endedSms(input: { company: Company; job: Job }): string {
-  return `${input.company.name}: you are no longer assigned to the job on ${arrivalWords(input.job, input.company.timezone)}. Your link for it has been closed.`;
+  return `${input.company.name}: you are no longer assigned to the job on ${arrives(input.job, input.company)}. Your link for it has been closed.`;
 }

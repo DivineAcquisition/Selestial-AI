@@ -298,6 +298,8 @@ export const dispatchPolicyValidator = v.object({
   crewPayMode: v.optional(v.union(v.literal("share_of_whole"), v.literal("split_by_crew"))),
   /** Extra pay for the lead of a crew, as a percentage. */
   leadPremiumPercent: v.optional(v.number()),
+  /** Say so when a shift would take a cleaner past this many hours in a week. 0 turns it off. A planning mark, not a payroll rule. */
+  weeklyHoursMark: v.optional(v.number()),
   /** Text the before-photo link after check-in. */
   sendBeforePhotoLink: v.optional(v.boolean()),
 });

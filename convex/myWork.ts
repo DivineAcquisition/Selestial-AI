@@ -13,6 +13,7 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
+import { shiftWords } from "./lib/commercial/facilities";
 import { cleanerMutation, cleanerQuery, signedInMutation, signedInQuery, type CleanerAccess } from "./lib/builders";
 import { answerOffer } from "./lib/dispatch/assignmentState";
 import { requiredCrew } from "./lib/dispatch/crew";
@@ -125,8 +126,7 @@ export const home = cleanerQuery({
         assignmentId: assignment._id,
         backup: assignment.offerKind === "backup",
         serviceType: job.serviceType,
-        when: arrivalWords(job, tz),
-        duration: durationWords(job),
+        ...(await shiftWords(ctx, ctx.company, job)),
         place: placeLines(job.placeDetails),
         // The area only. The street and the way in come after acceptance, as on an offer link.
         area: areaWords(await ctx.db.get(job.propertyId)),
@@ -145,7 +145,7 @@ export const home = cleanerQuery({
         assignmentId: assignment._id,
         serviceType: job.serviceType,
         startsAt: job.startsAt,
-        when: arrivalWords(job, tz),
+        when: (await shiftWords(ctx, ctx.company, job)).when,
         customerFirstName: customer ? firstName(customer.name) : null,
         street: property ? property.address.line1 : null,
         city: property ? property.address.city : null,
@@ -177,7 +177,7 @@ export const home = cleanerQuery({
         id: row._id,
         purpose: row.purpose,
         assignmentId: assignment?._id ?? null,
-        when: job ? arrivalWords(job, tz) : null,
+        when: job ? (await shiftWords(ctx, ctx.company, job)).when : null,
         asks: [...row.evidence.map((item) => item.label), ...row.questions.map((item) => item.text)].slice(0, 6),
         dueAt: row.dueAt,
         dueWords: whenWords(row.dueAt, tz),
@@ -201,7 +201,7 @@ export const home = cleanerQuery({
       const total = summarize(rows);
       time.push({
         assignmentId: assignmentId as Id<"assignments">,
-        when: job ? arrivalWords(job, tz) : null,
+        when: job ? (await shiftWords(ctx, ctx.company, job)).when : null,
         startsAt: job?.startsAt ?? rows[0].startedAt,
         netMinutes: total.netMinutes,
         breakMinutes: total.breakMinutes,
@@ -236,7 +236,7 @@ export const visit = cleanerQuery({
     if (state !== "active" && state !== "submitted") {
       // Past work: when it was and their own time, nothing about the place or the way in.
       const entries = await assignmentEntries(ctx, assignment);
-      return { ...base, detail: null, past: { serviceType: job.serviceType, when: arrivalWords(job, ctx.company.timezone), time: summarize(entries) } };
+      return { ...base, detail: null, past: { serviceType: job.serviceType, when: (await shiftWords(ctx, ctx.company, job)).when, time: summarize(entries) } };
     }
     const detail = await visitDetail(ctx, { company: ctx.company, assignment, job, cleaner, focused: false, asOf: args.asOf });
     return { ...base, detail: { ...detail, guidance: await visitGuidance(ctx, job) }, past: null };

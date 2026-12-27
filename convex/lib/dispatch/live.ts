@@ -7,6 +7,7 @@
  * delay, not silence. A crew reporting completion hands the visit to Quality: it approves nothing and
  * pays nobody.
  */
+import { atSiteClock } from "../commercial/facilities";
 import { qualityOnCompletionReported } from "../quality/hooks";
 import { endByCompletion, startWork, viaOf } from "../field/time";
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -72,7 +73,7 @@ async function queueReminder(ctx: MutationCtx, loaded: Loaded, actor: Actor) {
     jobId: job._id,
     assignmentId: assignment._id,
     link: await liveLink(ctx, assignment, "job"),
-    body: reminderSms({ company, job }),
+    body: reminderSms({ company: await atSiteClock(ctx, company, job), job }),
     dedupeKey: `reminder:${assignment._id}:${job.startsAt}`,
     actor,
   });
@@ -116,7 +117,7 @@ async function remind(ctx: MutationCtx, loaded: Loaded, policy: DispatchPolicy, 
       action: SEND_REMINDER,
       summary: `Send ${cleaner.name} the reminder for the visit on ${whenWords(job.startsAt, company.timezone)}`,
       reason: `The visit starts ${whenWords(job.startsAt, company.timezone)} and your reminder time is ${policy.reminderLeadMinutes} minutes before.`,
-      authorizes: `Dispatch will text ${cleaner.name}: "${reminderSms({ company, job }).replace("{link}", "[their job link]")}"`,
+      authorizes: `Dispatch will text ${cleaner.name}: "${reminderSms({ company: await atSiteClock(ctx, company, job), job }).replace("{link}", "[their job link]")}"`,
       ifWaiting: "No reminder goes out. The visit itself is not affected.",
       proposal: { kind: "send_reminder", assignmentId: assignment._id },
       decideBy: job.startsAt,
@@ -287,7 +288,7 @@ async function vacate(ctx: MutationCtx, loaded: Loaded, cause: "drop" | "no_show
   const deadline = job.hardDeadlineAt ? ` The service must be finished by ${whenWords(job.hardDeadlineAt, company.timezone)}.` : "";
   await openCoverageRequest(ctx, { job, from: assignment, cause, detail: `${reason}${deadline}`.slice(0, 1000), actor });
   if (!dropped && cleaner.phone) {
-    await queueMessage(ctx, { companyId: company._id, purpose: "assignment_ended", cleaner, jobId: job._id, assignmentId: assignment._id, body: endedSms({ company, job }), dedupeKey: `ended:${assignment._id}`, actor: SYSTEM });
+    await queueMessage(ctx, { companyId: company._id, purpose: "assignment_ended", cleaner, jobId: job._id, assignmentId: assignment._id, body: endedSms({ company: await atSiteClock(ctx, company, job), job }), dedupeKey: `ended:${assignment._id}`, actor: SYSTEM });
   }
   for (const key of [noCheckInKey(assignment._id), delayKey(assignment._id)]) {
     const task = await liveTaskByKey(ctx, company._id, key);
@@ -339,7 +340,7 @@ async function watchArrival(ctx: MutationCtx, loaded: Loaded, policy: DispatchPo
     // Asking the cleaner is the first step. Paused means Dispatch sends nothing, and the step is recorded as not taken.
     const paused = company.pausedAgents.includes("dispatch");
     if (!paused) {
-      await queueMessage(ctx, { companyId: company._id, purpose: "check_in_nudge", cleaner, jobId: job._id, assignmentId: assignment._id, link: await liveLink(ctx, assignment, "job"), linkPath: "/delay", body: checkInNudgeSms({ company, job }), dedupeKey: nudgeKey, actor: DISPATCH });
+      await queueMessage(ctx, { companyId: company._id, purpose: "check_in_nudge", cleaner, jobId: job._id, assignmentId: assignment._id, link: await liveLink(ctx, assignment, "job"), linkPath: "/delay", body: checkInNudgeSms({ company: await atSiteClock(ctx, company, job), job }), dedupeKey: nudgeKey, actor: DISPATCH });
     }
     await ctx.db.patch(assignment._id, { contact: { stage: "contacted", contactedAt: now } });
     await recordEvent(ctx, { companyId: company._id, type: "assignment.no_check_in_contacted", actor: DISPATCH, subject: { table: "assignments", id: assignment._id }, data: { jobId: job._id, cleanerId: cleaner._id, textQueued: !paused } });

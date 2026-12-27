@@ -13,6 +13,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { countSends, runsAbout, sendsLeft, workingOn } from "../../agents/runtime/unfinished";
 import { requestApproval } from "../approvalQueue";
+import { hoursWarning, weekMinutes } from "../commercial/facilities";
 import { authorityFor, UNFINISHED } from "../authority";
 import { agentMayAct, planEnded } from "../billing/access";
 import { recordEvent, type Actor } from "../events";
@@ -396,6 +397,10 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
     return "with_person";
   }
 
+  // A person offered this visit by hand to someone Dispatch was still asking about. That proposal has nothing left to
+  // decide, and it must not stand in for the places still open.
+  const onVisit = new Set<string>(assignments.filter((row) => row.status === "offered" || row.status === "accepted").map((row) => row.cleanerId));
+  await closePending(ctx, (await jobApprovals(ctx, job)).filter((row) => row.proposal?.kind === "offer_assignment" && onVisit.has(row.proposal.cleanerId)), "cleaner_on_visit", "This cleaner was already asked about this visit.");
   const approvals = await jobApprovals(ctx, job);
   const pending = approvals.filter((row) => row.status === "pending" && row.proposal?.kind === "offer_assignment");
   if (pending.length > 0 && offers.length + pending.length >= staff.open) {
@@ -532,6 +537,7 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
       const latest = job.startsAt - windowMinutes * MINUTE;
       const decideBy = lateCover ? Math.min(now + windowMinutes * MINUTE, job.endsAt) : latest > now ? Math.min(latest, now + DAY) : job.startsAt;
       const reassigning = action === REASSIGN;
+      const overHours = policy.weeklyHoursMark > 0 ? hoursWarning((await weekMinutes(ctx, company, cleaner._id, job.startsAt, job._id)) + (job.endsAt - job.startsAt) / MINUTE, policy.weeklyHoursMark) : null;
       const summary = `${reassigning ? "Reassign" : backup ? "Offer cover for" : "Offer"} ${visit} to ${cleaner.name}`;
       const lead =
         reassigning ? "The cleaner who had accepted this visit is no longer on it. " : backup ? "A cleaner who had accepted this visit is no longer on it. " : action === SEND_REPLACEMENT ? "An earlier offer for this visit ended without an acceptance. " : "";
@@ -539,7 +545,7 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
         companyId: job.companyId,
         action,
         summary,
-        reason: `${lead}${fitWords(candidate, Math.max(0, eligibleOthers))}${short}`,
+        reason: `${lead}${fitWords(candidate, Math.max(0, eligibleOthers))}${short}${overHours ? ` This would give them ${overHours}.` : ""}`,
         authorizes:
           `Dispatch will offer this visit to ${cleaner.name}: ${job.scope}. Their pay is ${money(payCents)} (${pay.basis}). ` +
           `They get ${windowMinutes} minutes to answer, or until the visit starts if that is sooner. The visit is confirmed only if they accept.`,

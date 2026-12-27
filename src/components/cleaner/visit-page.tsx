@@ -936,6 +936,21 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
             {detail.parking}
           </p>
         ) : null}
+        {(
+          [
+            ["Entry rules", detail.site?.entryRules],
+            ["Storage", detail.site?.storage],
+            ["Equipment", detail.site?.equipment],
+            ["Safety", detail.site?.safety],
+          ] as const
+        ).map(([label, words]) =>
+          words ? (
+            <p key={label} className="text-sm whitespace-pre-line">
+              <span className="text-muted-foreground">{label}: </span>
+              {words}
+            </p>
+          ) : null,
+        )}
       </Card>
       <Card title={`${detail.serviceType} · scope`}>
         <p className="text-sm whitespace-pre-line">{detail.scope}</p>

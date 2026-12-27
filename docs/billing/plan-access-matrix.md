@@ -195,6 +195,9 @@ in Autumn (nothing is subscribed to it).
 Expand. Launch keeps commercial proposals, their task list, agreements and recurring service. Active commercial sites are
 counted and never limited yet. See `docs/commercial/00-architecture.md`.
 
+`commercial_facilities` (a building's crew, closures and shift coverage, `docs/commercial/03-buildings.md`) is on Operate and
+Expand too. Everyone in the company reads it; Owners and Managers change it.
+
 ## Not verified yet
 
 - The screens were checked in the visual harness (made-up records, mocked Convex), not against a deployment.

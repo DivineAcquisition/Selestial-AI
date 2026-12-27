@@ -139,6 +139,7 @@ export const PLAN_FEATURES = {
    */
   commercial_estimating: { name: "Commercial bid estimates", plans: ["operate", "expand"], built: true },
   commercial_contracts: { name: "Contract scope and shift checklists", plans: ["operate", "expand"], built: true },
+  commercial_facilities: { name: "Building crews and shift coverage", plans: ["operate", "expand"], built: true },
 } as const satisfies Record<string, { name: string; plans: readonly PlanId[]; built: boolean }>;
 export type PlanFeature = keyof typeof PLAN_FEATURES;
 

@@ -16,6 +16,7 @@ import { Check, Plus, TriangleAlert, X } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { zonedInstant } from "@/lib/app/format";
+import { overnight, rowOk, rowsOf, windowsOf } from "@/lib/app/week-hours";
 import { cn } from "@/lib/utils";
 
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
@@ -117,11 +118,11 @@ export function WeekDialog({ cleanerId, firstName, windows, onClose }: { cleaner
   const { companyId } = useCompany();
   const save = useMutation(api.availability.setWeek);
   const { busy, error, run } = useRun();
-  const [rows, setRows] = useState(() => windows.map((row) => ({ weekday: row.weekday, from: toClock(row.startMinute), to: toClock(row.endMinute) })));
+  const [rows, setRows] = useState(() => rowsOf(windows).map((row) => ({ weekday: row.weekday, from: toClock(row.startMinute), to: toClock(row.endMinute) })));
   const [saved, setSaved] = useState<Clash[] | null>(null);
   const parsed = rows.map((row) => ({ weekday: row.weekday, startMinute: fromClock(row.from), endMinute: fromClock(row.to) }));
-  const valid = parsed.every((row) => row.startMinute !== null && row.endMinute !== null && row.startMinute < row.endMinute);
-  const next: Window[] = valid ? parsed.map((row) => ({ weekday: row.weekday, startMinute: row.startMinute!, endMinute: row.endMinute! })) : [];
+  const valid = parsed.every((row) => row.startMinute !== null && row.endMinute !== null && rowOk({ startMinute: row.startMinute, endMinute: row.endMinute }));
+  const next: Window[] = valid ? windowsOf(parsed.map((row) => ({ weekday: row.weekday, startMinute: row.startMinute!, endMinute: row.endMinute! }))) : [];
   return (
     <Modal open onClose={onClose} title="Weekly hours" description={`The days and hours ${firstName} said they can work, on the company's clock. Saving replaces the whole week and counts as confirming it.`}>
       {saved ? (
@@ -148,6 +149,7 @@ export function WeekDialog({ cleanerId, firstName, windows, onClose }: { cleaner
                         <TextInput type="time" aria-label={`${DAYS[day]} from`} value={row.from} onChange={(event) => setRows(rows.map((item, index) => (index === row.index ? { ...item, from: event.target.value } : item)))} className="w-32" />
                         <span className="text-xs text-muted-foreground">to</span>
                         <TextInput type="time" aria-label={`${DAYS[day]} to`} value={row.to} onChange={(event) => setRows(rows.map((item, index) => (index === row.index ? { ...item, to: event.target.value } : item)))} className="w-32" />
+                        {parsed[row.index]!.startMinute !== null && parsed[row.index]!.endMinute !== null && overnight({ startMinute: parsed[row.index]!.startMinute!, endMinute: parsed[row.index]!.endMinute! }) ? <span className="text-xs text-muted-foreground">next day</span> : null}
                         <Button variant="ghost" size="xs" aria-label={`Remove these ${DAYS[day]} hours`} onClick={() => setRows(rows.filter((_, index) => index !== row.index))}>
                           <X aria-hidden />
                         </Button>
@@ -164,7 +166,7 @@ export function WeekDialog({ cleanerId, firstName, windows, onClose }: { cleaner
               );
             })}
           </ul>
-          {!valid ? <p className="text-sm text-destructive-foreground">Each window needs a start before its end.</p> : null}
+          {!valid ? <p className="text-sm text-destructive-foreground">Each window needs an end that isn’t the same as its start.</p> : null}
           <ImpactPreview cleanerId={cleanerId} firstName={firstName} change={valid ? { windows: next } : null} />
           <FormError message={error} />
           <div className="flex justify-end gap-2">

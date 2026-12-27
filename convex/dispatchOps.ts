@@ -2,6 +2,7 @@
  * What people do in Dispatch, and the schedule that watches the day of service. Everything a person
  * does here is recorded with who did it. Nothing here is reachable by a cleaner's link.
  */
+import { atSiteClock } from "./lib/commercial/facilities";
 import { v } from "convex/values";
 import { keepVersion } from "./lib/playbookHistory";
 
@@ -313,7 +314,7 @@ export const askCleaner = managerMutation({
       assignmentId: assignment._id,
       link: await liveLink(ctx, assignment, "job"),
       linkPath: "/delay",
-      body: checkInNudgeSms({ company: ctx.company, job }),
+      body: checkInNudgeSms({ company: await atSiteClock(ctx, ctx.company, job), job }),
       dedupeKey,
       actor: byMember(ctx),
     });
@@ -413,7 +414,7 @@ export const reissueLink = managerMutation({
       jobId: job._id,
       assignmentId: assignment._id,
       link,
-      body: purpose === "offer" ? offerSms({ company: ctx.company, job, property: await ctx.db.get(job.propertyId), assignment, backup: assignment.offerKind === "backup" }) : confirmedSms({ company: ctx.company, job }),
+      body: purpose === "offer" ? offerSms({ company: await atSiteClock(ctx, ctx.company, job), job, property: await ctx.db.get(job.propertyId), assignment, backup: assignment.offerKind === "backup" }) : confirmedSms({ company: await atSiteClock(ctx, ctx.company, job), job }),
       dedupeKey: `reissue:${link._id}`,
       actor: byMember(ctx),
     });

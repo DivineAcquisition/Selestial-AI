@@ -12,6 +12,7 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import { useState } from "react";
 
 import { CalendarIcon, Check, ClipboardList, Clock, HouseIcon, Lock, Wallet } from "@/components/icons";
+import { firstRows, overnight, windowsOf } from "@/lib/app/week-hours";
 import { cn } from "@/lib/utils";
 
 import type { FunctionReturnType } from "convex/server";
@@ -263,8 +264,10 @@ function Hours({ view, token }: { view: View; token: string }) {
   const setWeek = useMutation(api.portal.setAvailability);
   const confirm = useMutation(api.portal.confirmAvailability);
   const addAway = useMutation(api.portal.addTimeAway);
-  const initial = Object.fromEntries(ORDER.map((day) => [day, view.availability.windows.find((row) => row.weekday === day) ?? null])) as Record<number, { startMinute: number; endMinute: number } | null>;
-  const [week, setWeekState] = useState(initial);
+  const [{ first, rest }] = useState(() => firstRows(view.availability.windows));
+  const [week, setWeekState] = useState<Record<number, { startMinute: number; endMinute: number } | null>>(first);
+  /** What is saved: each day's row, and any further hours the office added to a day that is still worked. */
+  const weekWindows = () => windowsOf([...ORDER.flatMap((day) => (week[day] ? [{ weekday: day, startMinute: week[day]!.startMinute, endMinute: week[day]!.endMinute }] : [])), ...rest.filter((row) => week[row.weekday])]);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -281,7 +284,12 @@ function Hours({ view, token }: { view: View; token: string }) {
   return (
     <>
       <Card title="The days and hours you can work">
-        <p className="text-sm text-muted-foreground">You are only offered work inside these hours.</p>
+        <p className="text-sm text-muted-foreground">You are only offered work inside these hours. For a night shift, set an end time earlier than the start: it counts as the next day.</p>
+        {rest.filter((row) => week[row.weekday]).map((row) => (
+          <p key={`${row.weekday}-${row.startMinute}`} className="text-sm">
+            Also {DAYS[row.weekday]} {toTime(row.startMinute)}–{toTime(row.endMinute)}. To change this, ask the office.
+          </p>
+        ))}
         {ORDER.map((day) => {
           const window = week[day];
           return (
@@ -295,6 +303,7 @@ function Hours({ view, token }: { view: View; token: string }) {
                   <input type="time" aria-label={`${DAYS[day]} from`} value={toTime(window.startMinute)} onChange={(event) => setWeekState({ ...week, [day]: { ...window, startMinute: toMinute(event.target.value) } })} className="h-11 flex-1 rounded-lg border border-border bg-background px-2 text-base" />
                   <span className="text-muted-foreground">–</span>
                   <input type="time" aria-label={`${DAYS[day]} until`} value={toTime(window.endMinute)} onChange={(event) => setWeekState({ ...week, [day]: { ...window, endMinute: toMinute(event.target.value) } })} className="h-11 flex-1 rounded-lg border border-border bg-background px-2 text-base" />
+                  {overnight(window) ? <span className="text-xs text-muted-foreground">next day</span> : null}
                 </span>
               ) : (
                 <span className="text-sm text-muted-foreground">Not working</span>
@@ -313,7 +322,7 @@ function Hours({ view, token }: { view: View; token: string }) {
           busy={busy === "week"}
           onPress={() =>
             act("week", async () => {
-              const windows = ORDER.flatMap((day) => (week[day] ? [{ weekday: day, ...week[day]! }] : []));
+              const windows = weekWindows();
               const result = await setWeek({ token, windows });
               setImpact(result.impact);
               setSaved("Saved. Thank you.");

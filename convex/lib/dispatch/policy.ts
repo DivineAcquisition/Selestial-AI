@@ -22,6 +22,8 @@ export type DispatchPolicy = {
   crewPayMode: "share_of_whole" | "split_by_crew";
   /** Extra pay for the lead of a crew, as a percentage of what they would otherwise get. */
   leadPremiumPercent: number;
+  /** Hours in a week after which a person is told. 0 is off. */
+  weeklyHoursMark: number;
 };
 
 export const POLICY_DEFAULTS: DispatchPolicy = {
@@ -38,6 +40,7 @@ export const POLICY_DEFAULTS: DispatchPolicy = {
   sendBeforePhotoLink: false,
   crewPayMode: "share_of_whole",
   leadPremiumPercent: 0,
+  weeklyHoursMark: 40,
 };
 
 export const POLICY_LIMITS: Record<Exclude<keyof DispatchPolicy, "broadcastEnabled" | "sendBeforePhotoLink" | "crewPayMode">, { min: number; max: number; label: string }> = {
@@ -51,6 +54,7 @@ export const POLICY_LIMITS: Record<Exclude<keyof DispatchPolicy, "broadcastEnabl
   beforePhotosRequired: { min: 0, max: 20, label: "Before photos required" },
   afterPhotosRequired: { min: 0, max: 20, label: "After photos required" },
   leadPremiumPercent: { min: 0, max: 100, label: "The lead's extra pay" },
+  weeklyHoursMark: { min: 0, max: 168, label: "The weekly hours to warn at" },
 };
 
 /** The crew pay rule in the shape the pay calculation takes. */

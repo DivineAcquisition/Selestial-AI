@@ -2,6 +2,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { Span } from "../availability";
+import { siteStaffing } from "../commercial/facilities";
 import type { CleanerFacts, Ended, JobFacts } from "./eligibility";
 import { nextRole } from "./crew";
 import { CREW_PAY_DEFAULT, payFor, type CrewPay } from "./pay";
@@ -26,10 +27,13 @@ export async function jobFacts(ctx: Db, company: Doc<"companies">, job: Doc<"job
   const property = await ctx.db.get(job.propertyId);
   const plan = job.planId ? await ctx.db.get(job.planId) : null;
   const preferred = [...(job.preferredCleanerIds ?? []), ...(plan?.preferredCleanerIds ?? [])];
+  const site = await siteStaffing(ctx, job);
   return {
     ...(preferred.length ? { preferredCleanerIds: [...new Set(preferred.map(String))] } : {}),
     span: { startsAt: job.startsAt, endsAt: job.endsAt },
-    requiredSkills: job.requiredSkills,
+    requiredSkills: site ? [...new Set([...job.requiredSkills, ...site.skills])] : job.requiredSkills,
+    ...(site && (site.regular.length || site.backup.length) ? { siteTeam: { regular: site.regular, backup: site.backup } } : {}),
+    ...(property?.kind === "office" || property?.kind === "commercial" ? { splitShifts: true } : {}),
     postalCode: property?.address.postalCode.trim().toUpperCase() ?? "",
     timezone: company.timezone,
     travelBufferMinutes: dispatchSettings(company).travelBufferMinutes,
@@ -52,8 +56,8 @@ export async function heldSpans(
   exceptJob: Id<"jobs">,
   around: Span,
   statuses: readonly ("offered" | "accepted")[] = ["offered", "accepted"],
-): Promise<Span[]> {
-  const spans: Span[] = [];
+): Promise<(Span & { propertyId: Id<"properties"> })[]> {
+  const spans: (Span & { propertyId: Id<"properties"> })[] = [];
   for (const status of statuses) {
     const near = await ctx.db
       .query("assignments")
@@ -68,7 +72,7 @@ export async function heldSpans(
     for (const row of [...near, ...unknown]) {
       if (row.jobId === exceptJob) continue;
       const job = await ctx.db.get(row.jobId);
-      if (job && (job.status === "scheduled" || job.status === "in_progress")) spans.push({ startsAt: job.startsAt, endsAt: job.endsAt });
+      if (job && (job.status === "scheduled" || job.status === "in_progress")) spans.push({ startsAt: job.startsAt, endsAt: job.endsAt, propertyId: job.propertyId });
     }
   }
   return spans;
@@ -211,7 +215,7 @@ export async function cleanerFacts(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"clea
     serviceAreas: cleaner.serviceAreas,
     windows: windows.map((row) => ({ weekday: row.weekday, startMinute: row.startMinute, endMinute: row.endMinute })),
     timeOff: timeOff.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt })),
-    held: await heldSpans(ctx, job.companyId, cleaner._id, job._id, { startsAt: job.startsAt, endsAt: job.endsAt }),
+    held: (await heldSpans(ctx, job.companyId, cleaner._id, job._id, { startsAt: job.startsAt, endsAt: job.endsAt })).map(({ propertyId, ...span }) => (propertyId === job.propertyId ? { ...span, samePlace: true } : span)),
     events: [...cleanerEvents(known?.events ?? (await calendarEventsAround(ctx, job)), cleaner._id), ...cleanerJobberSpans(known?.jobber ?? (await jobberAround(ctx, job)), cleaner._id)],
     ...(await jobReadiness(ctx, job, cleaner, known)),
     ...(await (async () => {
