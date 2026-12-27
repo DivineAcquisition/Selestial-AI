@@ -67,29 +67,53 @@ that I work with is going to be a Prospector
 agent. Not only does this agent gathers
 
 18
-00:00:34,240 --> 00:00:37,060
+00:00:34,240 --> 00:00:36,880
 consistent intelligence on buildings
 
 19
-00:00:37,080 --> 00:00:39,180
-but it also sends out email outreach
+00:00:36,900 --> 00:00:39,060
+and new buildings that are going up
 
 20
-00:00:39,200 --> 00:00:40,600
-on my behalf.
+00:00:39,080 --> 00:00:41,300
+that may need cleaning as well,
 
 21
-00:00:40,620 --> 00:00:41,920
-So sometimes you can send anywhere between
+00:00:41,320 --> 00:00:43,420
+but it also sends out email outreach
 
 22
-00:00:41,940 --> 00:00:44,000
-24, depending on how much you ramp it
+00:00:43,440 --> 00:00:44,830
+on my behalf.
 
 23
-00:00:44,020 --> 00:00:46,080
-up, 24 to about 100 emails in a single
+00:00:44,850 --> 00:00:46,150
+So sometimes you can send anywhere between
 
 24
-00:00:46,100 --> 00:00:48,200
-day, So make sure you invest in that
+00:00:46,170 --> 00:00:48,230
+24, depending on how much you ramp it
+
+25
+00:00:48,250 --> 00:00:50,310
+up, 24 to about 100 emails in a single
+
+26
+00:00:50,330 --> 00:00:52,890
+day, specifically to new properties
+
+27
+00:00:52,910 --> 00:00:54,590
+or even existing ones who are actively
+
+28
+00:00:54,610 --> 00:00:56,610
+looking for a cleaning solution for
+
+29
+00:00:56,630 --> 00:00:57,760
+their commercial property.
+
+30
+00:00:57,780 --> 00:00:59,200
+So make sure you invest in that

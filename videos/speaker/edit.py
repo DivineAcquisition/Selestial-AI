@@ -1,7 +1,7 @@
 """The cut: which parts of the recording are kept, in order, for sound and picture alike.
 python edit.py <film folder> <recording.mp4> <matte.mkv> <cleaned voice.wav> <words.json, [start, end, word] in the recording's time>
 Writes audio/voice/take.wav, words.js (words in the film's time), footage/room (jpg) and footage/cut (webp, the speaker without the room).
-footage/ and audio/ stay out of the repository: they are the owner's face and voice."""
+--sound: only the voice and the words. footage/ and audio/ stay out of the repository: they are the owner's face and voice."""
 import json, os, subprocess, sys
 import numpy as np, soundfile as sf
 FPS = 60
@@ -23,6 +23,7 @@ if __name__ == "__main__":
         if i in skip: continue
         k = w.strip(".,").lower(); out.append([round(film_time(a), 2), round(film_time(b), 2), w.replace(w.strip(".,"), FIX.get(k, w.strip(".,")))])
     open("words.js", "w").write("window.WORDS = " + json.dumps(out) + ";\n")
+    if "--sound" in sys.argv: sys.exit()
     last = KEEP[-1][1]; spans = KEEP[:-1] + [(KEEP[-1][0], last + HOLD)]; sel = "+".join(f"between(n\\,{a}\\,{b - 1})" for a, b in spans)
     look = "hflip,hqdn3d=1.6:1.4:3:3,scale=1080:1920:flags=lanczos,unsharp=5:5:.7:5:5:0,eq=contrast=1.05:saturation=1.05:gamma=1.04"
     for d in ("footage/room", "footage/cut"): os.makedirs(d, exist_ok=True)

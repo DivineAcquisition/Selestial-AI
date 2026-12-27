@@ -5,6 +5,7 @@ He is in front of everything. His picture has two layers, the room and himself w
 | File | What it is |
 | --- | --- |
 | `edit.py` | The cut. The same frame ranges for sound and picture, from the film's `cut.json`. Writes `words.js`, `audio/voice/` and `footage/`. |
+| `voice.py` | The studio finish on his voice: one level, a close-microphone tone, quiet between phrases, compressor, de-esser, limiter. |
 | `speaker.js`, `style.css` | His layers, his moves, titles and captions. Most moves start on a word: `word("chargebacks")` is the second he says it. |
 | `captions.py` | `captions.srt`, called by each film's `score.py`. |
 | `render.mjs`, `cover.mjs`, `stills.mjs` | The reel, its cover, and contact sheets for review. |
@@ -12,6 +13,7 @@ He is in front of everything. His picture has two layers, the room and himself w
 `footage/` and `audio/` are the owner's face and voice, so they are not in the repository.
 
 ```bash
+python speaker/voice.py cleaned.wav voice.wav
 python speaker/edit.py quality-reel recording.mp4 matte.mkv voice.wav words.json   # matte: Robust Video Matting; voice: cleaned; words: faster-whisper
 (cd quality-reel && python score.py) && node speaker/render.mjs quality-reel reel.mp4
 ```
