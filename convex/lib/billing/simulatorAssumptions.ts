@@ -57,6 +57,12 @@ export const TASK_COSTS: Partial<Record<Task, TaskCostAssumption>> = {
   hiring_reply_draft: { legacy: [{ tier: "economical", inputTokens: 3_000, outputTokens: 500 }], note: "One draft from approved details." },
   inbox_reply_assist: { legacy: [{ tier: "economical", inputTokens: 3_500, outputTokens: 400 }], note: "One short reply, rewrite or summary from the last messages of one conversation." },
   follow_up_draft: { legacy: [{ tier: "economical", inputTokens: 3_000, outputTokens: 500 }], note: "Hypothetical task: one personalized draft." },
+  walkthrough_reading: {
+    // Notes and four photos of the six allowed. An estimate: no live reading has been measured.
+    legacy: [{ tier: "advanced", inputTokens: 9_000, outputTokens: 2_000 }],
+    routed: { first: [{ tier: "balanced", inputTokens: 9_000, outputTokens: 2_000 }], escalation: { calls: [{ tier: "advanced", inputTokens: 9_000, outputTokens: 2_000 }], share: 0.1 } },
+    note: "One commercial walkthrough's notes and photos.",
+  },
   retention_assessment: { legacy: [{ tier: "economical", inputTokens: 4_000, outputTokens: 800 }], note: "One reading of a customer's words." },
   applicant_document_reading: {
     // Half text files, half PDFs or photos (which stay on the advanced model).

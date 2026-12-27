@@ -6,6 +6,7 @@
  * product), which every page refers to by id instead of restating it. There is no review, rating, customer count or
  * social profile here: none is published, so none is claimed. A price appears only when the pricing page shows it.
  */
+import { servicePagePath, type ServicePage } from "../marketing/service-pages";
 import { AUDIENCE_INFO, type DocPage } from "../../../convex/lib/docs/model";
 import { pagePath } from "../../../convex/lib/docs/catalog";
 import { AGENT_PAGES, agentPagePath, type AgentPage } from "../marketing/agent-pages";
@@ -99,6 +100,12 @@ export function agentPageGraph(agent: AgentPage, origin: string): Json[] {
       { name: agent.name, url },
     ]),
   ];
+}
+
+/** /commercial, /residential, /short-term-rentals: the page and its breadcrumb. No prices and no reviews. */
+export function servicePageGraph(page: ServicePage, origin: string): Json[] {
+  const url = `${origin}${servicePagePath(page.id)}`;
+  return [webPage(url, origin, { name: page.name, description: page.lead }), breadcrumbs([{ name: page.name, url }])];
 }
 
 /** /compare: a page about Selestial, with its breadcrumb. Other products are named in text only, never as entities. */

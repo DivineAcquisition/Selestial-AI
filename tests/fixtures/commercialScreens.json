@@ -1,7 +1,7 @@
 {
   "recordedAt": 1806591600000,
   "draftId": "000000000000000010037salesDrafts",
-  "setupId": "0000000000000010053serviceSetups",
+  "setupId": "0000000000000010057serviceSetups",
   "walkthrough": {
     "assessments:linkView": {
       "_id": "000000000000000010039assessments",
@@ -286,6 +286,7 @@
           "proposal": {
             "sites": [
               {
+                "accessNotes": "About 40 desks upstairs. Maybe 45 with the new team. Client buys the paper and soap.",
                 "assessment": "completed",
                 "bidId": "00000000000000010044bidEstimates",
                 "cadence": {
@@ -452,8 +453,8 @@
       "appliedId": "00000000000000010044bidEstimates",
       "bids": [
         {
-          "_id": "00000000000000010046bidEstimates",
-          "createdAt": 1803902400001,
+          "_id": "00000000000000010050bidEstimates",
+          "createdAt": 1803902400010,
           "decision": null,
           "input": {
             "costs": {
@@ -611,7 +612,7 @@
             ],
             "initialCharge": null,
             "internal": {
-              "accessNotes": null,
+              "accessNotes": "About 40 desks upstairs. Maybe 45 with the new team. Client buys the paper and soap.",
               "cadence": {
                 "kind": "weekly",
                 "weekdays": [
@@ -860,6 +861,70 @@
       ],
       "proposal": null
     },
+    "commercialReading:view": {
+      "allowed": true,
+      "dictate": {
+        "credits": 1,
+        "why": null
+      },
+      "dictation": null,
+      "maxPhotos": 6,
+      "notes": "About 40 desks upstairs. Maybe 45 with the new team. Client buys the paper and soap.",
+      "open": false,
+      "photos": 0,
+      "read": {
+        "credits": 1,
+        "why": null
+      },
+      "reading": {
+        "_id": "0000000010046walkthroughReadings",
+        "problem": null,
+        "skipped": [],
+        "status": "ready",
+        "suggestions": [
+          {
+            "conflict": true,
+            "decided": null,
+            "index": 0,
+            "key": "workstations",
+            "label": "Workstations",
+            "photo": null,
+            "quote": "About 40 desks upstairs",
+            "recorded": null,
+            "source": "notes",
+            "value": 40
+          },
+          {
+            "conflict": true,
+            "decided": null,
+            "index": 1,
+            "key": "workstations",
+            "label": "Workstations",
+            "photo": null,
+            "quote": "Maybe 45 with the new team",
+            "recorded": null,
+            "source": "notes",
+            "value": 45
+          },
+          {
+            "conflict": false,
+            "decided": null,
+            "index": 2,
+            "key": "consumables",
+            "label": "Who supplies paper, soap and liners?",
+            "photo": null,
+            "quote": "Client buys the paper and soap",
+            "recorded": null,
+            "source": "notes",
+            "value": "The client does"
+          }
+        ],
+        "unclear": [
+          "Does the new team count toward the desks?"
+        ]
+      },
+      "why": null
+    },
     "assessments:forDraft": [
       {
         "_id": "000000000000000010039assessments",
@@ -872,7 +937,8 @@
         "findings": {
           "area": 12000,
           "c:cleanableArea": 9500,
-          "c:fixtures": 12
+          "c:fixtures": 12,
+          "notes": "About 40 desks upstairs. Maybe 45 with the new team. Client buys the paper and soap."
         },
         "link": null,
         "photos": [],
@@ -1087,8 +1153,8 @@
         },
         "unresolved": []
       },
-      "expiresAt": 1806494400001,
-      "hash": "cda21c45c1c8e0fc34468edfed323a200ff3ea83e14ebccd1d1e8e3980ab3080",
+      "expiresAt": 1806494400011,
+      "hash": "11ca642205795ba9312e6c6dfa6ee8dfe0e7a4056f4ac1b2c5c8f058ef0b101d",
       "lastResponse": null,
       "status": "sent",
       "version": 1
@@ -1097,14 +1163,14 @@
   "contract": {
     "proposals:setup": {
       "acceptedBy": {
-        "at": 1803902400001,
+        "at": 1803902400011,
         "name": "Jo Park",
         "signer": null,
         "title": null
       },
       "acceptedOption": null,
       "agreement": {
-        "_id": "0000000000000000010058agreements",
+        "_id": "0000000000000000010062agreements",
         "title": "Office / Janitorial Cleaning",
         "workflow": "signed"
       },
@@ -1131,7 +1197,7 @@
             ],
             "initialCharge": null,
             "internal": {
-              "accessNotes": null,
+              "accessNotes": "About 40 desks upstairs. Maybe 45 with the new team. Client buys the paper and soap.",
               "cadence": {
                 "kind": "weekly",
                 "weekdays": [
@@ -1323,50 +1389,50 @@
         "unresolved": []
       },
       "proposal": {
-        "_id": "00000000000000000010047proposals",
+        "_id": "00000000000000000010051proposals",
         "template": "office",
         "title": "Northwind Offices · office cleaning proposal"
       },
       "setup": {
-        "_creationTime": 1803902400001.04,
-        "_id": "0000000000000010053serviceSetups",
+        "_creationTime": 1803902400011.004,
+        "_id": "0000000000000010057serviceSetups",
         "agreement": "in_progress",
-        "agreementId": "0000000000000000010058agreements",
+        "agreementId": "0000000000000000010062agreements",
         "billing": "done",
         "companyId": "00000000000000000010000companies",
-        "createdAt": 1803902400001,
+        "createdAt": 1803902400011,
         "customerId": "00000000000000000010031customers",
-        "proposalId": "00000000000000000010047proposals",
+        "proposalId": "00000000000000000010051proposals",
         "sites": [
           {
             "access": "done",
-            "activatedAt": 1803902400001,
+            "activatedAt": 1803902400011,
             "key": "hq",
             "label": "HQ",
-            "planId": "000000000000010065recurringPlans",
+            "planId": "000000000000010069recurringPlans",
             "propertyId": "0000000000000000010035properties",
             "schedule": "done"
           }
         ],
         "startTogether": false,
         "status": "active",
-        "updatedAt": 1803902400001,
+        "updatedAt": 1803902400011,
         "version": 1
       },
       "sites": [
         {
           "access": "done",
-          "activatedAt": 1803902400001,
+          "activatedAt": 1803902400011,
           "blockers": [],
           "cadence": "3× a week (Mon, Wed, Fri)",
           "key": "hq",
           "label": "HQ",
           "perTurnover": false,
           "plan": {
-            "_id": "000000000000010065recurringPlans",
+            "_id": "000000000000010069recurringPlans",
             "status": "active"
           },
-          "planId": "000000000000010065recurringPlans",
+          "planId": "000000000000010069recurringPlans",
           "priceCents": 15385,
           "propertyId": "0000000000000000010035properties",
           "ready": true,
@@ -1376,7 +1442,7 @@
       ]
     },
     "commercialContracts:forSetup": {
-      "_id": "0000000000010054serviceContracts",
+      "_id": "0000000000010058serviceContracts",
       "changes": [
         {
           "clientAgreed": null,
@@ -1389,7 +1455,7 @@
       ],
       "owed": [
         {
-          "_id": "0000000000010096scopeObligations",
+          "_id": "0000000000010100scopeObligations",
           "dueDate": "2027-04-02",
           "period": "2027-04",
           "reason": null,
@@ -1399,7 +1465,7 @@
           "words": "On a visit"
         },
         {
-          "_id": "0000000000010097scopeObligations",
+          "_id": "0000000000010101scopeObligations",
           "dueDate": "2027-04-02",
           "period": "2027-Q2",
           "reason": null,
@@ -1409,7 +1475,7 @@
           "words": "On a visit"
         },
         {
-          "_id": "0000000000010235scopeObligations",
+          "_id": "0000000000010239scopeObligations",
           "dueDate": "2027-05-07",
           "period": "2027-05",
           "reason": null,
@@ -1530,7 +1596,7 @@
             {
               "date": "2027-04-02",
               "exception": null,
-              "jobId": "0000000000000000000000010086jobs",
+              "jobId": "0000000000000000000000010090jobs",
               "state": "scheduled",
               "tasks": [
                 {
@@ -1558,7 +1624,7 @@
             {
               "date": "2027-04-05",
               "exception": null,
-              "jobId": "0000000000000000000000010099jobs",
+              "jobId": "0000000000000000000000010103jobs",
               "state": "scheduled",
               "tasks": [
                 {
@@ -1578,7 +1644,7 @@
             {
               "date": "2027-04-07",
               "exception": null,
-              "jobId": "0000000000000000000000010108jobs",
+              "jobId": "0000000000000000000000010112jobs",
               "state": "scheduled",
               "tasks": [
                 {
@@ -1598,7 +1664,7 @@
             {
               "date": "2027-04-09",
               "exception": null,
-              "jobId": "0000000000000000000000010117jobs",
+              "jobId": "0000000000000000000000010121jobs",
               "state": "scheduled",
               "tasks": [
                 {
@@ -1618,7 +1684,7 @@
             {
               "date": "2027-04-12",
               "exception": null,
-              "jobId": "0000000000000000000000010126jobs",
+              "jobId": "0000000000000000000000010130jobs",
               "state": "scheduled",
               "tasks": [
                 {
@@ -1638,7 +1704,7 @@
             {
               "date": "2027-04-14",
               "exception": null,
-              "jobId": "0000000000000000000000010135jobs",
+              "jobId": "0000000000000000000000010139jobs",
               "state": "scheduled",
               "tasks": [
                 {

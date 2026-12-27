@@ -27,6 +27,7 @@ import { UnhandledFailures } from "@/components/app/unhandled-failures";
 import { TutorialHost } from "@/components/app/tutorials/host";
 import { DetailProvider } from "@/components/app/detail-panel";
 import { useRun } from "@/components/app/form";
+import { rememberCleanKind } from "@/lib/app/clean-suggestion";
 import { missingSetup, NotSetUp } from "@/components/app/not-set-up";
 import { NotificationBell } from "@/components/app/activation/bell";
 import { AgentChatPanel, AgentChatProvider } from "@/components/app/agent-chat/panel";
@@ -708,6 +709,8 @@ function DemoSignedIn({ children }: { children: React.ReactNode }) {
 
 /** Everything under /app passes through here: set up, signed in, accepted by the record, and inside a company. */
 export function AppGate({ children }: { children: React.ReactNode }) {
+  // Noted before sign-up moves on: the page they came from was about one kind of cleaning (src/lib/app/clean-suggestion.ts).
+  useEffect(() => rememberCleanKind(window.location.search), []);
   const missing = missingSetup();
   if (missing.length > 0) {
     return <NotSetUp title="We’ll be right back" body="Selestial isn’t available right now. Please try again in a few minutes." />;

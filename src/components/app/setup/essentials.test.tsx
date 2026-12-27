@@ -60,3 +60,15 @@ describe("Setup essentials", () => {
     expect(kinds.match(/<button type="button" role="checkbox"/g)).toHaveLength(6);
   });
 });
+
+describe("commercial questions in setup", () => {
+  const kinds = (facts: Record<string, string | string[]>) => renderToStaticMarkup(<EssentialsStep part="kinds" view={{ company: { name: "Bright Homes", timezone: "America/Chicago" }, facts: {} } as never} form={{ ...form, facts } as never} update={() => undefined} website={site as never} />);
+  it("asks only companies that clean offices, and recommends the smallest plan that covers the answers", () => {
+    expect(kinds({ "services.categories": ["residential"] })).not.toContain("Your commercial work");
+    const page = kinds({ "services.categories": ["residential", "commercial"], "commercial.stage": "first", "commercial.needs": ["estimates", "supervisors"] });
+    expect(page).toContain("2 of 7 answered");
+    expect(page).toContain("Operate covers this.");
+    expect(page).toContain("Not available yet: supervisors who see only their sites.");
+    expect(kinds({ "services.categories": ["commercial"], "commercial.stage": "managing" })).toContain("Launch covers this.");
+  });
+});

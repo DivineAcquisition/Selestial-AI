@@ -528,6 +528,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("assessments", "Site assessments, with their photos."),
   del("walkthroughSchedules", "The hours, length and buffer for walkthroughs booked from Prospector's links."),
   del("serviceSetups", "Service setups."),
+  del("walkthroughReadings", "Suggestions and dictated notes from walkthroughs, with any recording not yet deleted."),
   del("bidEstimates", "Bid estimates: labor, costs and margins."),
   del("serviceContracts", "Service contracts; the signed agreements are kept or deleted with agreements."),
   del("contractVersions", "Each contract's scope of work."),

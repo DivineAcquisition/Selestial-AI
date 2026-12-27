@@ -5,7 +5,7 @@
  * edits the form; saving is the flow's (autosave.ts), so every screen saves the same way.
  */
 import { useMutation } from "convex/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { TeamThreads } from "@/components/art/team-threads";
 import { Signature, THREAD } from "@/components/art/threads";
@@ -18,11 +18,13 @@ import { ArrowUpRight, Check, ChevronDown, CircleHelp, Globe, PenLine, Plus } fr
 import { SelectionCard, SelectionCards } from "@/components/ui/selection";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { forgetCleanKind, suggestedCleanKind, type CleanKind } from "@/lib/app/clean-suggestion";
 import { cn } from "@/lib/utils";
 import { timeZoneLabel, timeZoneOptions } from "@/lib/app/timezones";
 
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
+import { COMMERCIAL_QUESTIONS, commercialAdvice } from "../../../../convex/lib/commercial/advice";
 import { activeSecondary } from "../../../../convex/lib/setup/coverage";
 import { CATEGORY_CHOICES, SCALE_CHOICES, TOOL_CHOICES, WORKFORCE_CHOICES, type Choice, type FactKey } from "../../../../convex/lib/setup/facts";
 import { askedWith, contextFor, contextGroups, pricingPath, UNSURE, type Known, type Question } from "../../../../convex/lib/setup/path";
@@ -301,10 +303,14 @@ export function EssentialsStep({ part, view, form, update, website }: { part: Co
 
 /** Something the website said that arrived after its own screen was passed: offered here, used only when pressed. */
 export function FromSite({ words, onUse }: { words: string; onUse: () => void }) {
+  return <Suggested words={words} where="your website" onUse={onUse} />;
+}
+
+function Suggested({ words, where, onUse }: { words: string; where: string; onUse: () => void }) {
   return (
     <button type="button" onClick={onUse} className="mx-auto inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-brand-500/40 bg-state-selected px-4 text-sm font-medium text-strong hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500">
       <Globe className="size-4 shrink-0 text-brand-600" aria-hidden />
-      <span className="truncate">Use {words}, from your website</span>
+      <span className="truncate">Use {words}, from {where}</span>
     </button>
   );
 }
@@ -356,9 +362,18 @@ function PlaceScreen({ view, form, update, onFact, fromSite }: { view: View; for
 
 function KindsScreen({ form, onFact, fromSite }: { form: Form; onFact: (key: FactKey, value: Value) => void; fromSite: Value | null }) {
   const chosen = many(form.facts["services.categories"]);
+  // The page they signed up from was about one kind of cleaning: offered, and used only when pressed.
+  const [fromPage, setFromPage] = useState<CleanKind | null>(null);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- this device's note can only be read after the page loads
+  useEffect(() => setFromPage(suggestedCleanKind()), []);
+  const choose = (next: string[]) => {
+    forgetCleanKind();
+    onFact("services.categories", next);
+  };
   return (
     <>
-      <StepHeading id="step-heading" eyebrow="Step 2 · Your company" title="What do you clean?" />
+      <StepHeading id="step-heading" eyebrow="Step 2 · Your company" title="What do you clean?" lead="Choose everything you do." />
+      {fromPage && !chosen.length && !(Array.isArray(fromSite) && fromSite.length) ? <Suggested words={shortly("services.categories", [fromPage])} where="the page you came from" onUse={() => choose([fromPage])} /> : null}
       {Array.isArray(fromSite) && fromSite.length && !chosen.length ? <FromSite words={shortly("services.categories", fromSite)} onUse={() => onFact("services.categories", fromSite)} /> : null}
       <ul className="mx-auto grid w-full max-w-4xl grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3" aria-label="What do you clean?">
         {CATEGORY_CHOICES.map((choice) => {
@@ -369,7 +384,7 @@ function KindsScreen({ form, onFact, fromSite }: { form: Form; onFact: (key: Fac
                 type="button"
                 role="checkbox"
                 aria-checked={on}
-                onClick={() => onFact("services.categories", on ? chosen.filter((value) => value !== choice.value) : [...chosen, choice.value])}
+                onClick={() => choose(on ? chosen.filter((value) => value !== choice.value) : [...chosen, choice.value])}
                 className={cn(
                   "relative grid w-full justify-items-center gap-3 rounded-3xl border-2 px-3 pt-6 pb-4 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none sm:pt-8 sm:pb-6",
                   on ? "border-brand-500 bg-state-selected text-brand-600 dark:text-brand-300" : "border-border bg-card text-muted-foreground/70 hover:border-brand-500/50",
@@ -387,10 +402,46 @@ function KindsScreen({ form, onFact, fromSite }: { form: Form; onFact: (key: Fac
           );
         })}
       </ul>
-      <div className="mx-auto w-full max-w-4xl">
+      <div className="mx-auto grid w-full max-w-4xl gap-3">
+        {chosen.includes("commercial") ? <CommercialWork form={form} onFact={onFact} /> : null}
         <HowYouWork form={form} onFact={onFact} />
       </div>
     </>
+  );
+}
+
+/** Offices and businesses: a few optional questions, each saved as it's answered, and the smallest plan that covers them. */
+function CommercialWork({ form, onFact }: { form: Form; onFact: (key: FactKey, value: Value) => void }) {
+  const advice = commercialAdvice(form.facts);
+  const known = COMMERCIAL_QUESTIONS.filter(({ key }) => (Array.isArray(form.facts[key]) ? form.facts[key].length : form.facts[key])).length;
+  const join = (rows: string[]) => rows.join(", ").replace(/, ([^,]*)$/, " and $1");
+  return (
+    <details className="group rounded-2xl border border-border bg-card">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+        Your commercial work <span className="text-xs font-normal text-muted-foreground">{known ? `${known} of ${COMMERCIAL_QUESTIONS.length} answered` : "Optional"}</span>
+        <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+      </summary>
+      <div className="grid gap-5 border-t border-border p-4">
+        {COMMERCIAL_QUESTIONS.map((question) => (
+          <fieldset key={question.key} className="grid gap-2">
+            <legend className="mb-1 text-sm font-medium text-strong">{question.title}</legend>
+            {question.many ? (
+              <SelectionCards type="multiple" aria-label={question.title} columns={2} value={many(form.facts[question.key])} onValueChange={(next) => onFact(question.key, next)} options={asOptions([...question.choices])} />
+            ) : (
+              <SelectionCards type="single" aria-label={question.title} columns={2} value={one(form.facts[question.key]) || null} onValueChange={(next) => onFact(question.key, next)} options={asOptions([...question.choices])} />
+            )}
+          </fieldset>
+        ))}
+        {advice.plan ? (
+          <div role="status" className="grid gap-1 rounded-xl bg-muted/50 p-3 text-sm">
+            <p className="font-medium text-strong">{advice.plan} covers this.</p>
+            {advice.reasons.length ? <p className="text-muted-foreground">Operate adds {join(advice.reasons)}. Launch has the walkthroughs, proposals and recurring visits without them.</p> : null}
+            {advice.later.length ? <p className="text-muted-foreground">Not available yet: {join(advice.later)}.</p> : null}
+            {advice.startWith ? <p className="text-muted-foreground">{advice.startWith === "bid" ? "A good first job after setup: walk one building and price it, under Sales › Quotes & Proposals." : "A good first job after setup: bring in your clients and their buildings, under Clients."}</p> : null}
+          </div>
+        ) : null}
+      </div>
+    </details>
   );
 }
 

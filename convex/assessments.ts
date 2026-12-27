@@ -13,6 +13,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { companyMutation, companyQuery, salesLinkMutation, salesLinkQuery, type MemberAccess } from "./lib/builders";
+import { COUNTS, findingKey, MAX_NOTES_CHARS } from "./lib/commercial/walkthrough";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import type { DraftBody, ProposalSiteDraft } from "./lib/sales/draft";
@@ -25,22 +26,8 @@ import { freshUpload } from "./lib/uploads";
 
 type Finding = { key: string; label: string; kind: "number" | "choice" | "yes_no" | "text"; options: string[]; why: string };
 
-/** What a commercial bid is worked out from. Each is optional: what nobody counted stays unknown. */
-const COUNT_WHY = "Optional. Used for the bid.";
-const COMMERCIAL_COUNTS: Finding[] = [
-  { key: "c:grossArea", label: "Whole building or suite (sq ft)", kind: "number", options: [], why: COUNT_WHY },
-  { key: "c:cleanableArea", label: "Area you'll clean (sq ft)", kind: "number", options: [], why: COUNT_WHY },
-  { key: "c:carpetArea", label: "Of that, carpet (sq ft)", kind: "number", options: [], why: COUNT_WHY },
-  { key: "c:offices", label: "Offices", kind: "number", options: [], why: COUNT_WHY },
-  { key: "c:workstations", label: "Workstations", kind: "number", options: [], why: COUNT_WHY },
-  { key: "c:restrooms", label: "Restrooms", kind: "number", options: [], why: COUNT_WHY },
-  { key: "c:fixtures", label: "Toilets, urinals and sinks", kind: "number", options: [], why: COUNT_WHY },
-  { key: "c:trash", label: "Trash and recycling bins", kind: "number", options: [], why: COUNT_WHY },
-  { key: "c:window", label: "Days and hours the crew can be inside", kind: "text", options: [], why: "Optional. Leave out door codes and alarm codes." },
-  { key: "c:consumables", label: "Who supplies paper, soap and liners?", kind: "choice", options: ["We do", "The client does", "Not agreed yet"], why: COUNT_WHY },
-  { key: "c:equipment", label: "Equipment and skills needed", kind: "text", options: [], why: COUNT_WHY },
-  { key: "c:exclusions", label: "Not included", kind: "text", options: [], why: COUNT_WHY },
-];
+/** What a commercial bid is worked out from (lib/commercial/walkthrough.ts). */
+const COMMERCIAL_COUNTS: Finding[] = COUNTS.map((row) => ({ key: findingKey(row.key), label: row.label, kind: row.kind, options: [...row.options], why: row.why }));
 const optionalFinding = (key: string) => key === "notes" || key.startsWith("note:") || key.startsWith("c:");
 
 /** What the assessor must record, from the service's own rules. */
@@ -191,7 +178,7 @@ function cleanFindings(required: string[], findings: Record<string, string | num
   for (const [key, value] of Object.entries(findings)) {
     if (!required.includes(key)) continue;
     if (typeof value === "string") {
-      if (value.trim()) out[key] = value.trim().slice(0, 2000);
+      if (value.trim()) out[key] = value.trim().slice(0, key === "notes" ? MAX_NOTES_CHARS : 2000);
     } else if (typeof value === "number") {
       if (Number.isFinite(value) && value >= 0 && value < 10_000_000) out[key] = value;
     } else out[key] = value;

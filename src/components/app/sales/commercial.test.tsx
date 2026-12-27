@@ -9,6 +9,7 @@ import { AssessPage } from "../../public/assess-page";
 import { ProposalPage } from "../../public/proposal-page";
 import { BidPanel } from "./bid-panel";
 import { ContractPanel } from "./contract-panel";
+import { WalkthroughPanel } from "./walkthrough-panel";
 
 let data: Record<string, unknown> = {};
 vi.mock("convex/react", () => ({ useQuery: (ref: Parameters<typeof getFunctionName>[0]) => data[getFunctionName(ref)], useMutation: () => vi.fn(), useAction: () => vi.fn() }));
@@ -52,6 +53,17 @@ describe("commercial screens", () => {
     expect(html).toContain("Empty trash, Clean restrooms, Dust surfaces, Detail floors, Extract carpet");
     expect(html).toContain("The client asked for Fridays");
     expect(html).toContain("Q2 2027");
+  });
+
+  it("shows where each suggestion came from, and both answers when the notes disagree", () => {
+    data = recorded.proposal;
+    const html = renderToStaticMarkup(<WalkthroughPanel assessmentId={"a1" as Id<"assessments">} />);
+    expect(html).toContain("From the notes: “About 40 desks upstairs”");
+    expect(html.match(/Two answers found/g)).toHaveLength(2);
+    expect(html).toContain("3 to check");
+    expect(html).toContain("1 credit");
+    data = { "commercialReading:view": { ...recorded.proposal["commercialReading:view"], allowed: false, why: "Commercial bid estimates isn't part of the Launch plan.", reading: null } };
+    expect(renderToStaticMarkup(<WalkthroughPanel assessmentId={"a1" as Id<"assessments">} />)).toContain("You can still record every count yourself.");
   });
 
   it("asks the walkthrough for counts without requiring them", () => {

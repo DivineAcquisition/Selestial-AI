@@ -55,6 +55,14 @@ export const FACTS = {
   "tools.other": { label: "Other tools", many: false },
   "contact.phone": { label: "Phone", many: false },
   "contact.email": { label: "Email", many: false },
+  // Asked only of companies that clean offices and businesses (lib/commercial/advice.ts COMMERCIAL_QUESTIONS).
+  "commercial.stage": { label: "Commercial work so far", many: false },
+  "commercial.sites": { label: "Buildings cleaned for clients", many: false },
+  "commercial.branches": { label: "Places crews run from", many: false },
+  "commercial.facilities": { label: "Kinds of buildings", many: true },
+  "commercial.shifts": { label: "When crews work", many: true },
+  "commercial.billing": { label: "How commercial clients are billed", many: true },
+  "commercial.needs": { label: "What would help with commercial work", many: true },
   "company.about": { label: "How you describe the company", many: false },
   "policies.published": { label: "A policy on your website", many: false },
 } as const;
