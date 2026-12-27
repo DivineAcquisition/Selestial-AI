@@ -990,6 +990,8 @@ async function settledBox(locator) {
 /** Drags a palette item onto the canvas, just under a step (or into open space with `at`). */
 async function dropUnder(page, item, under) {
   const canvas = page.getByTestId("builder-canvas");
+  // Both ends of the drag on screen before it starts, as a person needs: the page can't scroll in the middle of one.
+  await canvas.evaluate((node) => node.scrollIntoView({ block: "center" }));
   const target = await settledBox(onCanvas(page, under));
   const box = await canvas.boundingBox();
   if (target.y + target.height + 24 > box.y + box.height) throw new Error(`“${under}” ends too low on the canvas to drop under it`);

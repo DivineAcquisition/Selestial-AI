@@ -204,7 +204,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
   const company = liveView?.company ?? { name: data.settings.profile.displayName, phone: data.settings.profile.phone ?? null, email: data.settings.profile.email ?? null, website: data.settings.profile.website ?? null, logoUrl: data.settings.profile.logoUrl ?? null, brandColor: data.settings.profile.brandColor, accentColor: data.settings.profile.accentColor, timezone: data.inherited.timezone };
 
   const phoneColor = draft.theme.useCompanyBrand ? data.settings.profile.brandColor : draft.theme.brandColor;
-  const offeredNames = draft.services.offered.filter((offered) => !offered.hidden).flatMap((offered) => data.services.find((service) => service.key === offered.key)?.name ?? []);
+  const offeredNames = draft.services.offered.filter((offered) => !offered.hidden).flatMap((offered) => offered.displayName.trim() || (data.services.find((service) => service.key === offered.serviceKey)?.name ?? []));
 
   return (
     <div className="grid gap-4">

@@ -18,6 +18,7 @@ import { Notice } from "@/components/app/services/shared";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { copiedLabel, copyText } from "@/lib/app/clipboard";
+import { openInNewTab } from "@/lib/app/new-tab";
 import { EmptyState } from "@/components/app/agentic";
 import { ActionMenu, type MenuAction } from "@/components/app/clients/menu";
 import { Door, Doors, Headline } from "@/components/app/one-answer";
@@ -133,7 +134,7 @@ function ExperienceCard({ x, company, canDraft }: { x: Experience; company: stri
   const finished = x.confirmed + x.requests;
   const share = x.started ? Math.min(100, Math.round((finished / x.started) * 100)) : 0;
   const more: MenuAction[] = [
-    ...(x.url ? [{ label: "Open the form", onSelect: () => window.open(x.url!, "_blank", "noopener,noreferrer") }] : []),
+    ...(x.url ? [{ label: "Open the form", onSelect: () => void openInNewTab(async () => x.url) }] : []),
     ...(canDraft
       ? [
           {

@@ -52,9 +52,9 @@ export function salesAnswers(now: number) {
       ],
       otherFacts: [], match: { state: "none", candidates: [] }, reach: { ok: true, words: null, code: null, channel: "sms" }, takeover: null, quote: null, draftId: null,
       thread: [
-        { messageId: "m1", direction: "inbound", channel: "sms", author: "Customer", authorKind: "customer", subject: null, body: "Hi, how much for a 3 bedroom every other week?", at: now - 2 * DAY, delivery: null, failure: null },
-        { messageId: "m2", direction: "outbound", channel: "sms", author: "Sales agent", authorKind: "agent", subject: null, body: "Hi Priya, $164 a visit for a standard clean. Your quote is here: [quote link]", at: now - 2 * DAY + HOUR, delivery: "delivered", failure: null },
-        { messageId: "m3", direction: "inbound", channel: "sms", author: "Customer", authorKind: "customer", subject: null, body: "Can you do Thursdays instead?", at: now - HOUR, delivery: null, failure: null },
+        { messageId: "m1", direction: "in", channel: "sms", author: "Customer", authorKind: "customer", subject: null, body: "Hi, how much for a 3 bedroom every other week?", at: now - 2 * DAY, delivery: null, failure: null },
+        { messageId: "m2", direction: "out", channel: "sms", author: "Sales agent", authorKind: "agent", subject: null, body: "Hi Priya, $164 a visit for a standard clean. Your quote is here: [quote link]", at: now - 2 * DAY + HOUR, delivery: null, failure: null },
+        { messageId: "m3", direction: "in", channel: "sms", author: "Customer", authorKind: "customer", subject: null, body: "Can you do Thursdays instead?", at: now - HOUR, delivery: null, failure: null },
       ],
       actions: [action(1, "Priya Shah", "Sent the quote")], followUps: [{ followUpId: "f1", purpose: "quote", purposeWords: "Quote reminder", attempt: 1, maxAttempts: 2, dueAt: now + 2 * DAY, status: "scheduled", reason: "The quote is still with the customer.", stopReason: null, preview: "", doneAt: null }],
       booking: null, runs: [], working: false, queued: false, outcome: null, others: [], canManage: true, measures: { firstResponseMinutes: 2, humanTouches: 1 }, quoteRef: quote,

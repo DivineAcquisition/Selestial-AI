@@ -788,13 +788,14 @@ function Body({ opportunityId, now, initial }: { opportunityId: string; now: num
   const at = STEP_OF[card.stage];
   const missing = detail.checklist.filter((row) => row.phase === "quote" && row.state !== "known").length;
   const known = detail.checklist.filter((row) => row.state === "known").length;
-  const lastMessage = detail.thread[detail.thread.length - 1];
+  // The last thing said to or by the customer: a team note is not part of what they see.
+  const lastMessage = detail.thread.findLast((message) => message.direction !== "note");
   const reminder = detail.followUps.filter((row) => row.status === "scheduled").sort((one, two) => one.dueAt - two.dueAt)[0];
   const left = detail.booking?.items.filter((item) => item.state !== "done" && item.state !== "not_required") ?? [];
   const held = detail.actions.filter((action) => action.status === "awaiting_approval" || action.status === "prepared").length;
   const next = open ? nextPress(detail) : null;
   const doors: Record<TabId, { icon: LucideIcon; detail: string; flag?: string | null }> = {
-    conversation: { icon: MessagesSquare, detail: lastMessage ? `${lastMessage.direction === "inbound" ? "They" : lastMessage.author} said: “${lastMessage.body.replace(/\s+/g, " ").slice(0, 80)}”` : "Nothing written yet", flag: open && lastMessage?.direction === "inbound" ? "New" : null },
+    conversation: { icon: MessagesSquare, detail: lastMessage ? `${lastMessage.direction === "in" ? "They" : lastMessage.author} said: “${lastMessage.body.replace(/\s+/g, " ").slice(0, 80)}”` : "Nothing written yet", flag: open && lastMessage?.direction === "in" ? "New" : null },
     quote: { icon: FileText, detail: card.quote ? `${usd(card.quote.totalCents)} ${card.quote.per}. ${QUOTE_STATE[card.quote.status]?.label ?? "On record"}` : missing ? `Needs ${plural(missing, "more answer")} first` : "Not priced yet", flag: card.quote?.status === "awaiting_approval" ? "Yours to approve" : null },
     booking: { icon: CalendarCheckIcon, detail: !detail.booking ? "Starts when they say yes" : left.length ? `Left: ${left.map((item) => item.label.toLowerCase()).join(", ")}` : "Everything is in place" },
     summary: { icon: ClipboardList, detail: `${plural(known, "thing")} on record`, flag: missing ? `${missing} missing` : null },
