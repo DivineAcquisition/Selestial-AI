@@ -27,6 +27,10 @@ const { ProspectorAccountsScreen } = await import("./accounts");
 const { AccountBody } = await import("./account");
 const { ProspectorConversationsScreen } = await import("./conversations");
 const { ProspectorActivityScreen } = await import("./activity");
+const { CampaignScreen } = await import("./campaign");
+const { CallScreen, CallsScreen } = await import("./calls");
+const { DoorScreen, VisitsScreen } = await import("./visits");
+const { ProspectorHome } = await import("./home");
 
 const companyId = "company1" as Id<"companies">;
 function render(role: Role, node: React.ReactNode) {
@@ -407,5 +411,21 @@ describe("Prospector Conversations and Activity", () => {
     for (const words of ["Qualified positive replies", "2 of 20 first emails (10%)", "3 of 20 first emails (15%)", "Walkthroughs booked", "Week of", "Mar 1", "Sourced by Prospector", "Sales: Won", "Whether and why they become customers is Sales' to report", "isn't counted as Prospector's", "Prospector: Maple Offices was handed to Sales."]) expect(page).toContain(words);
     expect(html).toContain('href="/app/agents/sales/pipeline?open=opp1"');
     expect(page).not.toMatch(/revenue (from|by) Prospector/i);
+  });
+});
+
+describe("before the answers arrive, and when there are none", () => {
+  it("draws every page while it loads", () => {
+    data = {};
+    for (const page of [<ProspectorHome key="h" />, <CampaignScreen key="c" id="c1" />, <CallsScreen key="l" />, <CallScreen key="k" id="o1" />, <VisitsScreen key="v" />, <DoorScreen key="d" id="o1" />]) expect(render("owner", page)).toContain('aria-busy="true"');
+  });
+
+  it("says when Prospector isn't set up, and when a business isn't this company's", () => {
+    data = { "prospectorTouches:calls": { started: false }, "prospectorTouches:visits": { started: false }, "prospectorTouches:prepare": null };
+    expect(text(render("owner", <CallsScreen />))).toContain("Prospector isn't set up yet");
+    expect(text(render("owner", <VisitsScreen />))).toContain("Prospector isn't set up yet");
+    expect(text(render("owner", <CallScreen id="o1" />))).toContain("This business isn't in Prospector");
+    expect(text(render("owner", <DoorScreen id="o1" />))).toContain("This business isn't in Prospector");
+    expect(mutate).not.toHaveBeenCalled();
   });
 });

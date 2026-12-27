@@ -44,7 +44,7 @@ export function CampaignScreen({ id }: { id: string }) {
   if (!campaign) {
     return (
       <>
-        <PageHeader title="Campaign" lead={PROSPECTOR_LEAD} crumbs={crumbs} />
+        <PageHeader title="Campaign" crumbs={crumbs} />
         <div className="grid gap-5" aria-busy="true" aria-label="Loading the campaign">
           <Skeleton className="h-24 rounded-2xl" />
           <Skeleton className="h-96 rounded-2xl" />
