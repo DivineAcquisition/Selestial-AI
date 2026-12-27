@@ -40,8 +40,8 @@ go(14.35, RIGHT);
 
 /* ---------- 27.4–38.5 s: what the agents take on ---------- */
 set(ink, { ...disc(CX, 1000, 0), o: 1 }); go(27.2, { ...FULL, s: 1, x: 0, y: 0 }, .75, "expo"); to(ink, 27.25, .7, disc(CX, 960, 1240), "soft"); to(me, 27.95, .6, { y: 130 }, "soft"); to(me, 28.56, 9.6, { s: 1.04, x: -22, y: 112 }, "linear");
-say(word("use") - .1, 33.0, "AI agents take|the *busywork*", { y: 232, size: 124, at: [word("ai", 2), word("agents", 1), word("get", 1), word("lot"), word("job")] });
-say(word("rely") - .1, 36.5, "Not your|*receptionist_or_VA*", { y: 232, size: 104, at: [word("rely"), word("rely") + .12, word("receptionist") - .1] }); say(word("except") - .05, 38.25, "Except *calls.*", { y: 250, size: 150 });
+say(word("use") - .1, 32.45, "AI agents take|the *busywork*", { y: 232, size: 124, at: [word("ai", 2), word("agents", 1), word("get", 1), word("lot"), word("job")] });
+say(word("rely") - .1, 35.95, "Not your|*receptionist_or_VA*", { y: 232, size: 104, at: [word("rely"), word("rely") + .12, word("receptionist") - .1] }); say(word("except") - .05, 38.25, "Except *calls.*", { y: 250, size: 150 });
 [["sales", "Quotes"], ["sales", "Follow-ups"], ["marketing", "Campaigns"], ["dispatch", "Scheduling"], ["recruiter", "Hiring"], ["customer-care", "Requests"]].forEach(([a, w], i) => { const L = i < 3, e = add(`<div class="li" style="left:${L ? 24 : 724}px;top:${640 + (i % 3) * 128}px;width:332px;height:104px;padding:0 20px;gap:14px;font-size:38px"><img src="${av(a)}">${w}</div>`, mid0), t = word("lot") - .5 + i * .14; set(e, { o: 0, x: L ? -400 : 400 }); to(e, t, .06, { o: 1 }, "linear"); to(e, t, .6, { x: 0 }, "expo"); to(e, 38.05 + (i % 3) * .04, .3, { x: L ? -420 : 420 }, "in"); to(e, 38.6, .01, { o: 0 }, "linear"); });
 
 /* ---------- 38.5–46.8 s: Dispatch ---------- */
