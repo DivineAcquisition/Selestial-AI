@@ -70,7 +70,7 @@ export function TestCompaniesPanel() {
   return (
     <Panel title="Leftover test companies" action={<Badge variant="outline">{ready ? `${ready} to delete` : `${view.deleted} deleted`}</Badge>}>
       <div className="grid gap-4">
-        <p className="text-sm text-muted-foreground">Empty companies from Selestial&rsquo;s own browser tests in November. Only made-up example.com accounts are in them. No customer or staff company is on this list.</p>
+        <p className="text-sm text-muted-foreground">Companies made while testing Selestial: the ones browser tests left in November, and a few made by hand. No customer&rsquo;s company is on this list. One marked &ldquo;Left alone&rdquo; says what to do first; come back here after.</p>
         <ul className="grid gap-1.5 sm:grid-cols-2" aria-label="Test companies">
           {view.companies.map((row) => (
             <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-overlay/[0.03] px-3 py-2 text-sm">

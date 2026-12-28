@@ -102,6 +102,10 @@ Companies › Leftover test companies (`companyDeletion.deleteTests`). The list 
 `convex/lib/trust/companyDeletion.ts` (`OLD_TEST_COMPANIES`); one that holds a real email address, a plan or any records
 is left alone. Each goes through the run above, with its own request and audit record.
 
+Three test companies made by hand are on a second list (`NAMED_TEST_COMPANIES`), named by Selestial's owner on December 28,
+2026. They have real sign-ins, so they are checked for an active plan, clients, cleaners, visits, invoices and payments
+instead. One with an active plan is left alone until the plan is cancelled.
+
 ## Retention table: what a company deletion does to each table
 
 Matches `DELETION_PLAN` in `convex/lib/trust/companyDeletion.ts` (generated from it on November 22, 2026).

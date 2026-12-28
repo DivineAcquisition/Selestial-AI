@@ -914,5 +914,14 @@ export const OLD_TEST_COMPANIES: string[] = [
   "kx77wxvtbdnn9qvrq7sa9fgrxx8janzp", // Shot check mwj08rep
   "kx7bw8xjcjvh59aybhyysnkprs8jbz95", // Shot check mwj09tyc
 ];
+/**
+ * Test companies people at Selestial made by hand, named by Selestial's owner for deletion on December 28, 2026. They have
+ * real sign-ins, so what is checked is different: no active plan, and no client, visit, invoice or payment in them.
+ */
+export const NAMED_TEST_COMPANIES: string[] = [
+  "kx799enyhcjqy9sfed7pac758x8kf2d4", // asdfasdf
+  "kx768vvnkh26xeg8pbpnyx4g898m87jt", // Test OB Recruiter
+  "kx79rz8vasmywc9qemg95j6r5x8mvjqy", // Rose Test Cleaning
+];
 /** What staff type to confirm. */
 export const DELETE_TESTS_PHRASE = "DELETE TEST COMPANIES";

@@ -11,7 +11,7 @@ import { companyIndex, pagingIndex } from "./companyDeletion";
 import { NOT_ALLOWED } from "./lib/errors";
 import { tokenFor } from "./lib/dispatch/links";
 import { checkSend } from "./lib/messaging/policy";
-import { addressHash, DELETED_COMPANY, DELETE_TESTS_PHRASE, DELETION_PLAN, OLD_TEST_COMPANIES, PLACEHOLDER } from "./lib/trust/companyDeletion";
+import { addressHash, DELETED_COMPANY, DELETE_TESTS_PHRASE, DELETION_PLAN, NAMED_TEST_COMPANIES, OLD_TEST_COMPANIES, PLACEHOLDER } from "./lib/trust/companyDeletion";
 import schema from "./schema";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -411,7 +411,9 @@ describe("the deletion clock", () => {
 
 describe("the browser tests' leftover companies", () => {
   const listed = [...OLD_TEST_COMPANIES];
+  const named = [...NAMED_TEST_COMPANIES];
   afterEach(() => {
+    NAMED_TEST_COMPANIES.splice(0, NAMED_TEST_COMPANIES.length, ...named);
     OLD_TEST_COMPANIES.splice(0, OLD_TEST_COMPANIES.length, ...listed);
   });
 
@@ -464,4 +466,27 @@ describe("the browser tests' leftover companies", () => {
     expect(await staff.query(api.companyDeletion.tests, {})).toMatchObject({ deleted: 1, companies: [{ state: "kept" }, { state: "kept" }] });
     // A whole deletion run, every table and its check: about four seconds alone, more on a busy CI machine.
   }, 30_000);
+
+  it("deletes one named by hand only once its plan has ended, and never one with a client in it", async () => {
+    const t = start();
+    const trial = await leftover(t, "owner-trial", "Rose Test Cleaning", "rose@gmail.test");
+    const client = await leftover(t, "owner-client", "Test with a client", "sam@gmail.test");
+    await seedVisit(client.as, client.companyId);
+    NAMED_TEST_COMPANIES.splice(0, NAMED_TEST_COMPANIES.length, trial.companyId, client.companyId);
+    OLD_TEST_COMPANIES.length = 0;
+    await t.run((ctx) => ctx.db.patch(trial.companyId, { plan: "operate" }));
+    await staffWith(t, DESTROYER, ["records.destroy"]);
+    const staff = t.withIdentity(DESTROYER);
+    const before = await staff.query(api.companyDeletion.tests, {});
+    expect(before.companies.map((row) => row.state)).toEqual(["kept", "kept"]);
+    expect(before.companies[0].why).toContain("plan is still active");
+    expect(await staff.mutation(api.companyDeletion.deleteTests, { confirm: DELETE_TESTS_PHRASE })).toEqual({ started: 0, kept: 2 });
+
+    await t.run((ctx) => ctx.db.patch(trial.companyId, { plan: undefined }));
+    expect(await staff.mutation(api.companyDeletion.deleteTests, { confirm: DELETE_TESTS_PHRASE })).toEqual({ started: 1, kept: 1 });
+    await t.run(async (ctx) => {
+      expect((await ctx.db.get(trial.companyId))!.closingAt).toEqual(expect.any(Number));
+      expect((await ctx.db.get(client.companyId))!.closingAt).toBeUndefined();
+    });
+  });
 });

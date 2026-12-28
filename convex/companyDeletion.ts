@@ -47,6 +47,7 @@ import {
   DELETION_PLAN,
   deleteFile,
   KEPT_FOR_OWNER,
+  NAMED_TEST_COMPANIES,
   OLD_TEST_COMPANIES,
   planPatch,
   retentionSummary,
@@ -343,6 +344,13 @@ export const start = staffMutation({
 
 /** Why this company is not an untouched test one after all, or null. Read again in the transaction that deletes it. */
 async function notATest(ctx: QueryCtx | MutationCtx, company: Doc<"companies">): Promise<string | null> {
+  if (NAMED_TEST_COMPANIES.includes(company._id)) {
+    for (const table of ["customers", "cleaners", "jobs", "invoices", "payments"]) {
+      if ((await rowsOf(ctx, table, company._id).take(1)).length) return `It has records (${table}).`;
+    }
+    const open = blocking(await preconditions(ctx, company, []));
+    return open.length ? open.map((row) => row.detail).join(" ") : null;
+  }
   const members = await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", company._id)).take(50);
   if (members.some((row) => row.email !== undefined && row.email !== "" && !row.email.toLowerCase().endsWith("@example.com"))) return "Someone with a real email address is in it.";
   if (company.plan !== undefined) return "It has a plan.";
@@ -359,7 +367,7 @@ export const tests = staffQuery({
   handler: async (ctx) => {
     const out: { id: Id<"companies">; name: string; state: "ready" | "deleting" | "kept"; why: string | null }[] = [];
     let deleted = 0;
-    for (const raw of OLD_TEST_COMPANIES) {
+    for (const raw of [...OLD_TEST_COMPANIES, ...NAMED_TEST_COMPANIES]) {
       const id = ctx.db.normalizeId("companies", raw);
       const company = id ? await ctx.db.get(id) : null;
       if (!company) continue;
@@ -387,7 +395,7 @@ export const deleteTests = staffMutation({
     if (args.confirm.trim() !== DELETE_TESTS_PHRASE) throw userError(`Type ${DELETE_TESTS_PHRASE} to confirm.`);
     let started = 0;
     let kept = 0;
-    for (const raw of OLD_TEST_COMPANIES) {
+    for (const raw of [...OLD_TEST_COMPANIES, ...NAMED_TEST_COMPANIES]) {
       const id = ctx.db.normalizeId("companies", raw);
       const company = id ? await ctx.db.get(id) : null;
       if (!company || company.closingAt !== undefined || company.deletedAt !== undefined) continue;
@@ -396,6 +404,7 @@ export const deleteTests = staffMutation({
         continue;
       }
       const now = Date.now();
+      const named = NAMED_TEST_COMPANIES.includes(company._id);
       const requestId =
         (await openCompanyDeletionRequest(ctx, company._id))?._id ??
         (
@@ -406,10 +415,10 @@ export const deleteTests = staffMutation({
               subtype: "deletion",
               requester: { name: ctx.staff.name, email: ctx.staff.email, relationship: "cleaning_company_customer" },
               businessName: company.name,
-              details: "An empty company Selestial's own browser tests left behind. Deleted by staff.",
+              details: named ? "A test company made by hand at Selestial. Deleted by staff." : "An empty company Selestial's own browser tests left behind. Deleted by staff.",
               companyId: company._id,
               routing: "selestial",
-              verification: { method: "Selestial's own test company: only made-up example.com accounts and no records.", verifiedAt: now, by: ctx.staff._id as string },
+              verification: { method: named ? "Selestial's own test company, on the list its owner gave on December 28, 2026. The staff member deleting it confirmed." : "Selestial's own test company: only made-up example.com accounts and no records.", verifiedAt: now, by: ctx.staff._id as string },
             },
             { by: ctx.staff._id as string, action: "received", detail: "Opened by staff to delete a leftover test company." },
             { quiet: true },
