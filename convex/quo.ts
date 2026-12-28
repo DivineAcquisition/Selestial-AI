@@ -15,6 +15,8 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { bookingSettingsOf } from "./lib/booking/settings";
+import { connectionTestText } from "./lib/quo/testText";
 import { companyQuery, ownerMutation } from "./lib/builders";
 import { normalAddress } from "./lib/compliance/recipients";
 import { addSuppression } from "./lib/compliance/permissions";
@@ -94,6 +96,7 @@ export const connection = companyQuery({
     if (!c) return { state: "not_connected" as const, readiness, canManage: ctx.role === "owner" };
     return {
       state: c.status,
+      testPreview: connectionTestText((await bookingSettingsOf(ctx, ctx.company)).profile.displayName || ctx.company.name),
       canManage: ctx.role === "owner",
       keyHint: `…${c.keyHint}`,
       keySetAt: c.keySetAt,
@@ -454,7 +457,7 @@ export const sendTestText = internalAction({
     const test = found?.connection.test;
     if (!found || !test) return null;
     const company = await ctx.runQuery(internal.quo.companyName, { connectionId: args.connectionId });
-    const sent = await sendMessage(fetch, found.key, { fromNumberId: test.fromNumberId, to: test.to, text: `Selestial test for ${company}: reply to this text with anything to confirm replies reach Selestial. No other texts go out through Quo until setup is finished.` });
+    const sent = await sendMessage(fetch, found.key, { fromNumberId: test.fromNumberId, to: test.to, text: connectionTestText(company) });
     await ctx.runMutation(internal.quo.recordTest, { connectionId: args.connectionId, providerMessageId: sent.ok ? sent.data.id : undefined, problem: sent.ok ? undefined : sent.words, failureKind: sent.ok ? undefined : sent.kind });
     return null;
   },
@@ -465,7 +468,8 @@ export const companyName = internalQuery({
   handler: async (ctx, args) => {
     const c = await ctx.db.get(args.connectionId);
     const company = c ? await ctx.db.get(c.companyId) : null;
-    return company?.name ?? "your company";
+    if (!company) return "Your company";
+    return (await bookingSettingsOf(ctx, company)).profile.displayName || company.name;
   },
 });
 

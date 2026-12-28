@@ -7,6 +7,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 import { BATHROOM_CHOICES, BEDROOM_CHOICES, bathroomFacts, bookingEmailDisclosure } from "../../../convex/lib/booking/logic";
+import { bookingPostalCode } from "../../../convex/lib/booking/area";
 import { copyOf, sectionOn, useBooking } from "./context";
 import { BottomBar, Editable, Field, HomeSizePlan, Notice, Pill, SelectedMark, StepHeading } from "./parts";
 import { Checkbox, RadioButtonGroup } from "@/components/ui/selection";
@@ -47,25 +48,29 @@ export function LocationStep() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editingZip, setEditingZip] = useState(!view?.postalCode);
+  const [requestZip, setRequestZip] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
 
   const submitZip = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!/^[A-Za-z0-9][A-Za-z0-9 -]{2,9}$/.test(zip.trim())) return setError("Enter a valid ZIP code.");
+    const code = bookingPostalCode(zip);
+    if (!code) return setError("Enter a valid ZIP code.");
+    setRequestZip(null);
     setBusy(true);
     setError(null);
-    const result = view ? await actions.setLocation(zip.trim()) : await actions.start(zip.trim());
+    const result = view ? await actions.setLocation(code) : await actions.start(code);
     setBusy(false);
     if (!result.ok) setError(result.why);
     else setEditingZip(false);
   };
 
   const outOfArea = view?.outOfArea === true;
+  const requestOpen = outOfArea && def.behavior.outOfArea === "request" && requestZip === view?.postalCode;
   const contactReady = first.trim() && last.trim() && /.+@.+\..+/.test(email) && phone.replace(/\D/g, "").length === 10;
 
   const submitContact = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!contactReady) return;
+    if (!contactReady || (outOfArea && !requestOpen)) return;
     setBusy(true);
     setError(null);
     const saved = await actions.setContact({ firstName: first, lastName: last, email, phone, textOk: textOk && !!company.texting, ...(textOk && company.texting ? { textVersion: company.texting.version } : {}) });
@@ -95,7 +100,7 @@ export function LocationStep() {
       <div className="bk-card space-y-5 p-5 @2xl:p-6">
         {showZipForm ? (
           <form onSubmit={submitZip} className="space-y-4 bk-rise">
-            <Field id="bk-zip" label="Your ZIP code" help="We check that we serve your area. It does not change the price." error={error}>
+            <Field id="bk-zip" label="Your ZIP code" help="We check your ZIP code against our service area." error={error}>
               <input id="bk-zip" className="bk-input h-14 text-center text-lg" inputMode="numeric" autoComplete="postal-code" maxLength={10} placeholder="12345" value={zip} onChange={(e) => setZip(e.target.value.replace(/[^\w -]/g, ""))} />
             </Field>
             <button type="submit" disabled={busy || zip.trim().length < 3} className="bk-btn h-12 w-full text-base @2xl:h-14 @2xl:text-lg">
@@ -117,8 +122,9 @@ export function LocationStep() {
                 <MapPin className="mt-0.5 h-6 w-6 shrink-0 text-amber-700" aria-hidden weight="duotone" />
                 <div>
                   <Editable id="content:outOfArea" label="the out-of-area message">
-                    <p data-editable-text className="font-semibold text-amber-900">{def.content.outOfAreaTitle}</p>
-                    <p data-editable-text className="text-sm text-amber-800">{def.content.outOfAreaBody}</p>
+                    <p role="alert" className="font-semibold text-amber-900">Online booking is unavailable in {view?.postalCode}.</p>
+                    <p data-editable-text className="text-sm text-amber-900">{def.content.outOfAreaTitle}</p>
+                    {def.behavior.outOfArea === "request" ? <p data-editable-text className="text-sm text-amber-800">{def.content.outOfAreaBody}</p> : null}
                   </Editable>
                 </div>
               </div>
@@ -126,12 +132,14 @@ export function LocationStep() {
               <div className="flex items-start gap-3 rounded-lg bg-[var(--bk-muted)] p-4 text-left">
                 <CheckCircle className="mt-0.5 h-6 w-6 shrink-0 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" />
                 <div>
-                  <p className="font-semibold">Good news — we serve {view?.postalCode}.</p>
+                  <p className="font-semibold">{view?.areaPending ? "We’ll need your full address to check coverage." : `We serve ${view?.postalCode}.`}</p>
                   <p className="text-sm text-[color:var(--bk-muted-text)]">Enter your details and we&apos;ll show the price for your property.</p>
                 </div>
               </div>
             )}
-            {outOfArea && def.behavior.outOfArea === "contact_only" ? (
+            {outOfArea && !requestOpen && def.behavior.outOfArea === "request" ? (
+              <button type="button" onClick={() => setRequestZip(view?.postalCode ?? null)} className="bk-btn-outline h-12 w-full">Ask about future service</button>
+            ) : outOfArea && !requestOpen ? (
               <p className="text-sm text-[color:var(--bk-muted-text)]">{company.phone ? `Call ${company.phone}` : company.email ? `Email ${company.email}` : `Contact ${company.name}`} to ask about service in your area.</p>
             ) : (
               <>
@@ -167,7 +175,7 @@ export function LocationStep() {
                   </label>
                 ) : null}
                 <button type="submit" disabled={!contactReady || busy} className="bk-btn h-12 w-full text-base @2xl:h-14 @2xl:text-lg">
-                  {busy ? "Saving…" : outOfArea ? "Send my details" : "See my price"}
+                  {busy ? "Saving…" : outOfArea ? "Send inquiry only" : "See my price"}
                 </button>
               </>
             )}

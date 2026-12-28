@@ -22,14 +22,14 @@ import { funnel } from "./lib/booking/funnel";
 import { commitBooking, submitRequest } from "./lib/booking/handoff";
 import { BATHROOM_CHOICES } from "./lib/booking/logic";
 import { startBookingPayment } from "./lib/booking/payments";
-import { finishReason, inArea, load, recalc, requestReason, REQUEST_WORDS, view as sessionView, type Loaded } from "./lib/booking/session";
+import { currentArea, finishReason, inArea, load, recalc, requestReason, REQUEST_WORDS, view as sessionView, type Loaded } from "./lib/booking/session";
 import { newToken, tokenHash } from "./lib/booking/tokens";
 import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
 import { stripeConfig } from "./lib/finance/stripe";
 import { liveTaskByKey, openTask } from "./lib/taskState";
-import { normalizePostalCode } from "./lib/settings/business";
+import { bookingPostalCode } from "./lib/booking/area";
 import { settingsRow } from "./lib/booking/settings";
 import { textConsentFor } from "./lib/texting/pages";
 import { email as checkedEmail } from "./lib/text";
@@ -179,18 +179,22 @@ export const setLocation = bookingMutation({
   args: { postalCode: v.string() },
   handler: async (ctx, args) => {
     await beforeChanging(ctx);
-    const postal = normalizePostalCode(args.postalCode);
-    if (!/^[A-Z0-9][A-Z0-9 -]{1,9}[A-Z0-9]$/.test(postal)) throw userError("Enter a valid ZIP code.");
+    const postal = bookingPostalCode(args.postalCode);
+    if (!postal) throw userError("Enter a valid ZIP code.");
     const L = await load(ctx, ctx.session, ctx.company);
     const changed = postal !== ctx.session.postalCode;
-    await ctx.db.patch(ctx.session._id, { postalCode: postal, inArea: inArea(L.business, postal) });
+    const area = inArea(L.business, !changed && ctx.session.address?.postalCode === postal ? ctx.session.address : postal);
+    await ctx.db.patch(ctx.session._id, {
+      postalCode: postal, inArea: area,
+      ...(changed ? { address: undefined, accessNotes: undefined, accessAnswered: undefined, accepted: undefined, acceptanceId: undefined, propertyId: undefined } : {}),
+    });
     // A new area can change the price and who can come, so the reserved time goes.
     if (changed && ctx.session.schedule) {
       await releaseHolds(ctx, ctx.companyId, ctx.session._id);
       await ctx.db.patch(ctx.session._id, { schedule: undefined });
     }
     await recalc(ctx, ctx.session._id);
-    return { inArea: inArea(L.business, postal) };
+    return { inArea: area };
   },
 });
 
@@ -288,6 +292,7 @@ export const selectService = bookingMutation({
   handler: async (ctx, args) => {
     await beforeChanging(ctx);
     const L = await load(ctx, ctx.session, ctx.company);
+    if (!ctx.session.postalCode || currentArea(ctx.session, L) === false) throw userError("Choose a ZIP code in our service area first.");
     const row = L.offered.find((r) => r.service.key === args.serviceKey);
     if (!row) throw userError("That service isn't offered here.");
     const spec = row.spec;
@@ -331,6 +336,7 @@ export const chooseTime = bookingMutation({
   handler: async (ctx, args) => {
     await beforeChanging(ctx);
     const L = await load(ctx, ctx.session, ctx.company);
+    if (!ctx.session.postalCode || currentArea(ctx.session, L) === false) throw userError("Choose a ZIP code in our service area first.");
     const n = need(L, ctx.session);
     if (!n) throw userError("Choose a service first.");
     const tz = ctx.company.timezone;
@@ -381,8 +387,9 @@ export const setDetails = bookingMutation({
   },
   handler: async (ctx, args) => {
     const L = await load(ctx, ctx.session, ctx.company);
-    const postal = normalizePostalCode(args.address.postalCode);
-    if (ctx.session.postalCode && postal !== ctx.session.postalCode) throw userError(`The address must be in ${ctx.session.postalCode}, the ZIP code you started with. Go back to change it.`);
+    const postal = bookingPostalCode(args.address.postalCode);
+    if (!postal || !ctx.session.postalCode) throw userError("Enter a valid ZIP code first.");
+    if (postal !== ctx.session.postalCode) throw userError(`The address must be in ${ctx.session.postalCode}, the ZIP code you started with. Go back to change it.`);
     const address = {
       line1: plain(args.address.line1, "Street address", 120, false),
       ...(args.address.line2?.trim() ? { line2: plain(args.address.line2, "Apartment or unit", 60) } : {}),
@@ -415,6 +422,10 @@ export const setDetails = bookingMutation({
     if (after.answersState === "complete") await reached(ctx, after, "checkout", "details");
     // Paid before the details were given: finishing the details finishes the booking.
     if (after.answersState === "complete" && after.paymentState === "succeeded" && !after.test) await commitBooking(ctx, after._id);
+    if (after.test && after.paymentState === "simulated" && after.answersState === "complete" && !after.blockers.length) {
+      await ctx.db.patch(after._id, { status: "confirmed", confirmationState: "confirmed", confirmedAt: Date.now() });
+      await funnel(ctx, after, "booking_confirmed", { amountCents: after.quote?.grandTotalCents ?? undefined });
+    }
     return { complete: after.answersState === "complete" };
   },
 });
@@ -429,6 +440,7 @@ export const sendRequest = bookingMutation({
     if (!L.eligible.ok) throw userError(L.eligible.why ?? "This company isn't taking online bookings right now.");
     const session = await recalc(ctx, ctx.session._id);
     const reason = session.inArea === false ? "out_of_area" : finishReason(session, L, session.quote ?? null);
+    if (reason === "out_of_area" && L.def.behavior.outOfArea !== "request") throw userError(REQUEST_WORDS.out_of_area);
     if (!reason) throw userError("This booking can be confirmed directly.");
     if (!session.contact) throw userError("Add your name and contact details first.");
     if (reason !== "out_of_area" && session.answersState !== "complete") throw userError("Please finish the details first.");
@@ -487,11 +499,11 @@ export const simulatePayment = bookingMutation({
   handler: async (ctx) => {
     if (!ctx.session.test) throw userError("Only a test booking can skip payment.");
     const session = await recalc(ctx, ctx.session._id);
-    if (!session.quote || session.quote.dueNowCents <= 0) throw userError("Nothing needs to be paid.");
+    if (session.inArea !== true || finishReason(session, await load(ctx, session, ctx.company), session.quote ?? null) || !session.quote || session.quote.dueNowCents <= 0) throw userError("Nothing needs to be paid.");
     await ctx.db.patch(session._id, { paymentState: "simulated" });
     const after = await recalc(ctx, session._id);
     await funnel(ctx, after, "payment_verified", { amountCents: session.quote.dueNowCents });
-    if (!after.blockers.length) {
+    if (!after.blockers.length && after.answersState === "complete") {
       await ctx.db.patch(session._id, { status: "confirmed", confirmationState: "confirmed", confirmedAt: Date.now() });
       await funnel(ctx, after, "booking_confirmed", { amountCents: session.quote.grandTotalCents ?? undefined });
     }

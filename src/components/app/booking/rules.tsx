@@ -202,15 +202,21 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
               ))}
             </div>
           </Disclosure>
-          <p className="text-xs text-muted-foreground">Booking hours and ZIP codes come from Company profile. The arrival window is when the team arrives, not how long the visit takes; a service&apos;s own window is used when it has one.</p>
+          <div className="space-y-1 text-sm text-muted-foreground">
+            <p>{rules.areaCounts.listed ? `Online booking accepts only the ${rules.areaCounts.listed} ZIP codes you listed.` : rules.areaCounts.radii ? "Addresses are checked against your service radius." : "No ZIP list or radius set. All ZIP codes are allowed except exclusions."} {rules.areaCounts.excluded} excluded.</p>
+            <Link href="/app/settings/business" className="font-medium text-brand-300 hover:underline">Review service area and hours</Link>
+          </div>
         </div>
 
         <div className="space-y-4">
           <h3 className="font-medium text-strong">Payment policies</h3>
           <p className="flex items-start gap-2.5 text-sm text-muted-foreground">
-            <IntegrationMark id="stripe" size="sm" />
-            <span>Card payments go to your own Stripe account through Revenue. The rest is collected with a Revenue invoice after the visit.</span>
+            <IntegrationMark id={rules.paymentProvider} size="sm" />
+            <span>{rules.paymentProvider === "square" ? "Square hosted checkout" : "Stripe card form"} · {rules.paymentReady ? "Connected" : "Finish setup in Revenue"}. Customers pay only for a held time on a published instant form. Requests and previews never collect payment.</span>
           </p>
+          {state.scheduling.mode === "request" && state.policies.some((p) => p.kind !== "none") ? (
+            <Notice tone="warning" title="Preferred times skip payment">Choose open times above and set cleaner availability to collect payment when customers book.</Notice>
+          ) : null}
           {state.policies.map((p, i) => (
             <div key={p.id} className="space-y-3 rounded-xl border border-border p-3">
               <div className="flex gap-2">
@@ -296,12 +302,13 @@ function PolicyForms({ policyId, saved, forms, canChange }: { policyId: string; 
   const apply = useMutation(api.bookingExperiences.applyPaymentPolicy);
   const { busy, error, run } = useRun();
   if (!saved) return <p className="text-sm text-muted-foreground">Save the booking rules, then choose which forms use this.</p>;
+  const live = forms.filter((f) => f.published && f.livePolicyId === policyId);
   const using = forms.filter((f) => f.policyId === policyId);
   const others = forms.filter((f) => f.instant && f.policyId !== policyId);
   const unpublished = using.filter((f) => !f.published || f.draftDiffers);
   return (
     <div className="space-y-2 text-sm">
-      <p className={using.length ? "text-muted-foreground" : "font-medium text-warning-foreground"}>{using.length ? `Used by ${using.map((f) => f.name).join(", ")}.` : "No booking form uses this yet, so customers aren't asked to pay this way."}</p>
+      <p className={live.length ? "text-muted-foreground" : "font-medium text-warning-foreground"}>{live.length ? `Published on ${live.map((f) => f.name).join(", ")}.` : "No published booking form uses this policy."}</p>
       {unpublished.length ? (
         <p className="text-muted-foreground">
           Publish to show customers your latest changes:{" "}

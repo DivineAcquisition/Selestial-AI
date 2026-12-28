@@ -15,6 +15,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { bookingSettingsOf } from "../booking/settings";
 import { requestApproval } from "../approvalQueue";
 import { authorityFor, type Authority } from "../authority";
 import type { Channel } from "../compliance/schema";
@@ -127,7 +128,9 @@ export async function staleReason(ctx: Ctx, opportunity: Opp, action: Doc<"sales
 
 export async function voiceOf(ctx: Ctx, company: Doc<"companies">, opportunity: Opp): Promise<Voice> {
   const settings = salesSettings(company);
-  return { company: company.name, tone: settings.voice.tone, signature: settings.voice.signature, firstContact: opportunity.firstResponseAt === undefined, channel: opportunity.agent.channel };
+  // Personalize drafts before review. Quo and the other carriers must deliver the approved text unchanged.
+  const displayName = opportunity.agent.channel === "sms" ? (await bookingSettingsOf(ctx, company)).profile.displayName : null;
+  return { company: displayName || company.name, tone: settings.voice.tone, signature: settings.voice.signature, firstContact: opportunity.firstResponseAt === undefined, channel: opportunity.agent.channel };
 }
 
 export type Sent = { ok: boolean; detail: string };

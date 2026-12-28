@@ -207,7 +207,7 @@ export function DetailsStep() {
     const result = await actions.setDetails({ line1: address.line1, ...(address.line2.trim() ? { line2: address.line2 } : {}), city: address.city, region: address.region, postalCode: address.postalCode }, clean);
     setBusy(false);
     if (!result.ok) return setError(result.why);
-    if (!view.agreement || view.agreement.accepted) next();
+    if (result.complete && (!view.agreement || view.agreement.accepted)) next();
   };
   return (
     <div className="flex flex-1 items-start justify-center px-3 py-8 @3xl:px-4 @3xl:py-12">
@@ -310,16 +310,40 @@ function stripeFor(publishableKey: string, accountId: string) {
   return stripes.get(id)!;
 }
 
+function PaymentHelp() {
+  const { company } = useBooking();
+  return (
+    <Notice tone="warn" title="We couldn’t load your secure checkout">
+      <p>Reload to check this payment. If you already submitted it, check with {company.name} before trying again.</p>
+      <button type="button" className="bk-btn-outline mt-3 h-11 w-full" onClick={() => window.location.reload()}>Reload checkout</button>
+    </Notice>
+  );
+}
+
+function useSlowLoad(waiting: boolean) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = window.setTimeout(() => setSlow(true), 20000);
+    return () => window.clearTimeout(timer);
+  }, [waiting]);
+  return waiting && slow;
+}
+
 function PayForm({ paymentId, amountCents }: { paymentId: string; amountCents: number }) {
   const stripe = useStripe();
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const slow = useSlowLoad(!loaded);
   const elements = useElements();
   const { actions } = useBooking();
   const { busy, problem, checkOnly, submit } = usePaymentConfirmation();
+  if (failed) return <PaymentHelp />;
   return (
     <form
       onSubmit={async (event) => {
         event.preventDefault();
-        if (!stripe || !elements) return;
+        if (!loaded || !stripe || !elements) return;
         await submit(() => {
           const url = new URL(window.location.href);
           url.search = `?payment=${paymentId}`;
@@ -329,11 +353,13 @@ function PayForm({ paymentId, amountCents }: { paymentId: string; amountCents: n
       className="space-y-4"
     >
       <div className="rounded-lg border border-[color:var(--bk-hairline)] bg-white p-4">
-        <PaymentElement options={{ layout: "tabs" }} />
+        {!loaded ? <p role="status">Loading the Stripe card form…</p> : null}
+        <PaymentElement options={{ layout: "tabs" }} onReady={() => setLoaded(true)} onLoadError={() => setFailed(true)} />
+        {slow ? <PaymentHelp /> : null}
       </div>
       {checkOnly && !busy && !problem ? <p role="status" className="my-2 text-sm">Waiting for confirmation. Checking status won’t submit again.</p> : null}
       {problem ? <Notice tone="bad" title={problem} /> : null}
-      <button type="submit" disabled={!stripe || busy} className="bk-btn h-14 w-full text-lg">
+      <button type="submit" disabled={!stripe || !elements || !loaded || busy} className="bk-btn h-14 w-full text-lg">
         {checkOnly ? (busy ? "Checking…" : "Check payment status") : busy ? "Paying…" : `Pay ${moneyExact(amountCents)}`}
       </button>
     </form>
@@ -343,13 +369,15 @@ function PayForm({ paymentId, amountCents }: { paymentId: string; amountCents: n
 function Payment() {
   const { token, view, actions } = useBooking();
   const squareBack = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("square");
-  const [paymentId, setPaymentId] = useState<string | null>(squareBack ?? (view?.payment.paymentId && (view.payment.state === "started" || view.payment.state === "processing") ? view.payment.paymentId : null));
+  const [paymentId, setPaymentId] = useState<string | null>(view?.payment.paymentId && (view.payment.state === "started" || view.payment.state === "processing" || view.payment.state === "succeeded") ? view.payment.paymentId : null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const attempt = useQuery(api.bookingSessions.paymentAttempt, token && paymentId ? { token, paymentId: paymentId as Id<"payments"> } : "skip");
+  const waiting = Boolean(paymentId && (attempt === undefined || attempt?.preparing || attempt?.status === "checking"));
+  const slow = useSlowLoad(waiting);
   const publishableKey = attempt?.publishableKey ?? null;
   const accountId = attempt?.accountId ?? null;
-  const stripe = useMemo(() => (publishableKey && accountId ? stripeFor(publishableKey, accountId) : null), [publishableKey, accountId]);
+  const stripe = useMemo(() => (publishableKey && accountId ? stripeFor(publishableKey, accountId).catch(() => null) : null), [publishableKey, accountId]);
   useEffect(() => {
     if (!paymentId || typeof window === "undefined") return;
     const search = new URLSearchParams(window.location.search);
@@ -371,6 +399,9 @@ function Payment() {
       </div>
     );
   }
+  if (view.payment.state === "succeeded") return <Notice tone="good" title="Payment received">Finishing your booking…</Notice>;
+  if (view.payment.state === "processing") return <Notice tone="info" title="Your payment is processing">Please don’t pay again.</Notice>;
+  const provider = view.payment.provider === "square" ? "Square" : "Stripe";
   if (!view.payment.canPayByCard) return <Notice tone="warn" title="Online payment isn't available right now">Please contact the company to finish your booking.</Notice>;
   if (!paymentId || attempt?.status === "failed" || attempt?.status === "canceled") {
     return (
@@ -388,25 +419,28 @@ function Payment() {
             setBusy(false);
             if (!r.ok) setError(r.why);
             else if (r.paymentId) setPaymentId(r.paymentId);
+            else setError("Reload to check the payment status before continuing.");
           }}
           className="bk-btn h-14 w-full text-lg"
         >
-          {busy ? "Preparing…" : `Continue to pay ${moneyExact(view.quote?.dueNowCents ?? 0)}`}
+          {busy ? "Preparing…" : `Open ${provider} checkout · ${moneyExact(view.quote?.dueNowCents ?? 0)}`}
         </button>
       </div>
     );
   }
-  if (attempt === undefined || attempt?.preparing || attempt?.status === "checking") {
+  if (slow || attempt === null) return <PaymentHelp />;
+  if (waiting) {
     return (
       <div className="space-y-3 py-2" aria-busy="true">
         <div className="h-12 animate-pulse rounded-lg bg-[var(--bk-muted)] motion-reduce:animate-none" />
         <div className="h-12 animate-pulse rounded-lg bg-[var(--bk-muted)] motion-reduce:animate-none" />
-        <p className="text-center text-sm text-[color:var(--bk-muted-text)]">Preparing a secure payment form…</p>
+        <p className="text-center text-sm text-[color:var(--bk-muted-text)]">Preparing {provider} checkout…</p>
       </div>
     );
   }
   if (attempt?.status === "processing") return <Notice tone="info" title="Your payment is processing">This page updates when it clears. You don&apos;t need to pay again.</Notice>;
   if (attempt?.status === "succeeded") return <Notice tone="good" title="Payment received">Finishing your booking…</Notice>;
+  if (attempt && attempt.amountCents !== view.quote?.dueNowCents) return <PaymentHelp />;
   if (attempt?.checkoutUrl !== undefined && attempt?.checkoutUrl !== null && squareBack === paymentId && !attempt.problem) {
     return (
       <Notice tone="info" title="We're checking whether your payment completed">
@@ -428,9 +462,9 @@ function Payment() {
       </div>
     );
   }
-  if (!stripe || !attempt?.clientSecret) return <div className="h-40 animate-pulse rounded-lg bg-[var(--bk-muted)] motion-reduce:animate-none" />;
+  if (!stripe || !attempt?.clientSecret) return <PaymentHelp />;
   return (
-    <Elements stripe={stripe} options={{ clientSecret: attempt.clientSecret, appearance: { theme: "stripe", variables: { colorPrimary: getComputedStyle(document.documentElement).getPropertyValue("--bk-brand") || "#6838ef", borderRadius: "10px" } } }}>
+    <Elements key={paymentId} stripe={stripe} options={{ clientSecret: attempt.clientSecret, appearance: { theme: "stripe", variables: { colorPrimary: getComputedStyle(document.documentElement).getPropertyValue("--bk-brand") || "#6838ef", borderRadius: "10px" } } }}>
       <PayForm key={paymentId} paymentId={paymentId} amountCents={attempt.amountCents} />
     </Elements>
   );
@@ -480,6 +514,10 @@ export function CheckoutStep() {
   if (!view) return null;
   const quote = view.quote;
   const offer = view.offers.find((o) => o.serviceKey === quote?.serviceKey);
+  const extras = (view.selection?.addOns ?? []).flatMap((selected) => {
+    const item = offer?.extras.find((extra) => extra.id === selected.id);
+    return item && !item.included && selected.quantity > 0 ? [`${item.label}${selected.quantity > 1 ? ` × ${selected.quantity}` : ""}`] : [];
+  });
   const pays = view.payment.required;
   const request = view.request;
 
@@ -496,7 +534,7 @@ export function CheckoutStep() {
       <StepHeading id="copy:checkout" title={copy.title} subtitle={request ? (view.requestWords ?? copy.subtitle) : pays && quote ? `${quote.policyWords}. ${quote.balanceTerms}`.trim() : copy.subtitle} size="lg" />
       {view.states.quote === "changed" && quote?.grandTotalCents !== null && quote ? (
         <Notice tone="warn" title={`The price is now ${moneyExact(quote.grandTotalCents!)}`}>
-          Something you changed affects the price. Please accept the new price to continue.
+          Review the new total and payment terms. The amount due now is {moneyExact(quote.dueNowCents)}.
           <button type="button" className="bk-btn mt-3 h-10 w-full" onClick={() => void actions.acceptQuote(quote.inputHash, quote.grandTotalCents!)}>
             Accept {moneyExact(quote.grandTotalCents!)}
           </button>
@@ -559,10 +597,10 @@ export function CheckoutStep() {
               <div className="flex items-baseline justify-between">
                 <div>
                   <div className="flex items-center gap-2">
-                    <Pill tone="solid">{quote.dueNowCents < quote.grandTotalCents ? "Deposit" : "Paid in full"}</Pill>
+                    <Pill tone="solid">{quote.dueNowCents < quote.grandTotalCents ? "Deposit" : "Full payment"}</Pill>
                     <span className="text-base font-bold">Pay now</span>
                   </div>
-                  <p className="mt-0.5 text-xs text-[color:var(--bk-muted-text)]">Charged when you confirm</p>
+                  <p className="mt-0.5 text-xs text-[color:var(--bk-muted-text)]">Charged when you pay</p>
                 </div>
                 <span className="text-2xl font-extrabold tabular-nums text-[color:var(--bk-brand-text)] @3xl:text-3xl">{moneyExact(quote.dueNowCents)}</span>
               </div>
@@ -582,18 +620,19 @@ export function CheckoutStep() {
         </div>
       ) : null}
 
-      {sectionOn(def, "checkout", "included") && offer?.included.length ? (
+      {sectionOn(def, "checkout", "included") && offer && (offer.included.length || offer.excluded.length || extras.length) ? (
         <Editable id="section:included" label="what's included" className="bk-card p-5 text-left">
           <p className="mb-3 flex items-center gap-2 text-base font-semibold">
             <Star className="h-4 w-4 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> What&apos;s included
           </p>
           <div className="grid gap-1.5 text-sm">
-            {offer.included.slice(0, 12).map((item) => (
-              <div key={item} className="flex items-start gap-2">
+            {offer.included.map((item, index) => (
+              <div key={`${index}-${item}`} className="flex items-start gap-2">
                 <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" />
                 <span className="text-[color:var(--bk-muted-text)]">{item}</span>
               </div>
             ))}
+            {extras.length ? <p className="mt-2 text-sm">Selected extras · {extras.join(", ")}</p> : null}
             {offer.excluded.length ? <p className="mt-2 text-xs text-[color:var(--bk-muted-text)]">Not included: {offer.excluded.join("; ")}.</p> : null}
           </div>
         </Editable>
@@ -608,14 +647,16 @@ export function CheckoutStep() {
           {pays ? "Payment details" : request ? "Send your request" : "Confirm your booking"}
         </p>
         <p className="mb-4 mt-1 text-sm text-[color:var(--bk-muted-text)]">{pays && quote ? `Pay ${moneyExact(quote.dueNowCents)} now${quote.balanceCents > 0 ? ` · ${moneyExact(quote.balanceCents)} later` : ""}` : request ? "Nothing is charged." : "Nothing is charged now."}</p>
-        {pays ? (
+        {view.eligible?.ok === false ? (
+          <Notice tone="warn" title={view.eligible.why ?? "Online booking is unavailable right now."} />
+        ) : pays ? (
           <Payment />
         ) : (
           <>
             {!request && view.blockers.length ? <Notice tone="info" title="Before confirming">{view.blockers.join(" ")}</Notice> : null}
             {error ? <div className="mt-3"><Notice tone="bad" title={error} /></div> : null}
             <button type="button" disabled={busy || (!request && view.blockers.length > 0)} onClick={() => void finish()} className="bk-btn mt-3 h-14 w-full text-lg">
-              {busy ? "Sending…" : copy.button || (request ? "Send request" : "Confirm booking")}
+              {busy ? "Sending…" : request ? "Send request" : copy.button || "Confirm booking"}
             </button>
           </>
         )}
@@ -625,7 +666,7 @@ export function CheckoutStep() {
           </span>
           {pays ? (
             <span className="flex items-center gap-1">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Card payment by Stripe
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Secure {view.payment.provider === "square" ? "Square" : "Stripe"} checkout
             </span>
           ) : null}
         </div>

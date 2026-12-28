@@ -87,6 +87,8 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
     if (!policy) block("The chosen payment policy no longer exists in the booking rules.", "booking_rules", "behavior.paymentPolicyId");
     else if (policy.kind !== "none") {
       const online = await onlinePaymentState(ctx, company._id);
+      if (policy.kind === "deposit_fixed" && (policy.cents ?? 0) < online.minCents) block("This deposit is below your payment provider’s minimum. Increase it in booking rules.", "booking_rules", "behavior.paymentPolicyId");
+      if (settings.scheduling.mode === "request") warn("Preferred times are requests and skip payment. Choose open times in booking rules to collect payment at checkout.", "booking_rules");
       if (!online.ready) block(`"${policy.label}" takes a card payment, but online payments through ${online.provider === "square" ? "Square" : "Stripe"} aren't ready in Revenue.`, "finance", "behavior.paymentPolicyId");
     }
   } else if (settings.paymentPolicies.some((p) => p.kind !== "none")) {
@@ -113,11 +115,12 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
 
   // Where and when: the company's own rules, read from Business details.
   const business = businessSettingsOf(company);
-  if (!business.serviceAreas.length) warn("No service ZIP codes are set, so every ZIP code is accepted.", "business");
+  if (!business.serviceAreas.length && !business.radii.length) warn("No service ZIP codes or radius are set. Every ZIP except explicit exclusions is accepted.", "business");
+  if (business.serviceAreas.length && business.radii.length) warn("Online booking accepts only your listed ZIP codes. Your radius still applies to staff bookings.", "business");
   if (!business.hours.length) warn("No booking hours are set, so times are offered Monday to Saturday, 8 AM to 6 PM.", "business");
   if (def.behavior.mode === "instant" && settings.scheduling.mode === "capacity") {
     const supply = await loadSupply(ctx, company, Date.now(), Date.now() + 14 * 24 * 60 * 60_000);
-    if (!hasSupply(supply)) warn("No ready cleaner has said when they work, so customers pick a preferred time and the office confirms it.", "cleaners");
+    if (!hasSupply(supply)) warn("No ready cleaner has said when they work, so customers can only request a time. Payment is skipped until open times are available.", "cleaners");
   }
   return items;
 }

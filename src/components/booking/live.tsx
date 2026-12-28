@@ -59,7 +59,12 @@ function hashToken(): string | null {
   return window.location.hash.startsWith("#bk_") ? window.location.hash.slice(1) : null;
 }
 
+// A blocked storage write must not send the visitor back to the ZIP form in a loop.
+const tabTokens = new Map<string, { token: string | null; at: number }>();
+
 function readToken(key: string, store: "local" | "session" = "local"): string | null {
+  const fallback = tabTokens.get(key);
+  if (fallback) return Date.now() - fallback.at > WEEK ? null : fallback.token;
   try {
     const raw = (store === "local" ? window.localStorage : window.sessionStorage).getItem(key);
     if (!raw) return null;
@@ -76,8 +81,9 @@ function writeToken(key: string, token: string | null, store: "local" | "session
     const s = store === "local" ? window.localStorage : window.sessionStorage;
     if (token) s.setItem(key, JSON.stringify({ token, at: Date.now() }));
     else s.removeItem(key);
+    tabTokens.delete(key);
   } catch {
-    /* Private browsing: the session still works until the tab closes. */
+    tabTokens.set(key, { token, at: Date.now() });
   }
   notify();
 }

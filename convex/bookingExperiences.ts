@@ -272,7 +272,12 @@ export const rules = companyQuery({
   args: {},
   handler: async (ctx) => {
     const settings = await bookingSettingsOf(ctx, ctx.company);
+    const online = await onlinePaymentState(ctx, ctx.companyId);
+    const business = businessSettingsOf(ctx.company);
     return {
+      paymentProvider: online.provider,
+      paymentReady: online.ready,
+      areaCounts: { listed: business.serviceAreas.length, excluded: business.excludedAreas.length, radii: business.radii.length },
       handle: settings.handle ?? null,
       profile: { ...settings.profile, logoUrl: settings.profile.logo ? await fileUrl(ctx, settings.profile.logo) : null },
       scheduling: settings.scheduling,
@@ -281,8 +286,12 @@ export const rules = companyQuery({
       revision: settings.revision,
       limits: SCHEDULING_LIMITS,
       templates: await templateChoices(ctx, ctx.companyId),
-      /** Which payment policy each form's draft uses. A policy no form uses collects nothing. */
-      forms: (await currentExperiences(ctx, ctx.companyId, 100)).map((row) => ({ id: row._id, name: row.name, instant: row.draft.behavior.mode === "instant", policyId: row.draft.behavior.paymentPolicyId, published: row.status === "published", draftDiffers: row.draftDiffers })),
+      // Read the actual version when draft rules differ. Saving a draft never changes a live form.
+      forms: await Promise.all((await currentExperiences(ctx, ctx.companyId, 100)).map(async (row) => {
+        const published = row.status === "published" && row.publishedVersion !== undefined;
+        const live = !published ? null : row.draftDiffers ? (await versionRow(ctx, row, row.publishedVersion!))?.definition : row.draft;
+        return { id: row._id, name: row.name, instant: row.draft.behavior.mode === "instant", policyId: row.draft.behavior.paymentPolicyId, published, livePolicyId: live?.behavior.paymentPolicyId ?? null, draftDiffers: row.draftDiffers };
+      })),
       canChange: ctx.role === "owner",
     };
   },
