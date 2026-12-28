@@ -4,6 +4,7 @@
  * Booking Experiences end to end: owners build and publish, customers book through a private link, and
  * a finished booking becomes the company's records once. Payments go through the fake Stripe.
  */
+import { customerScope } from "./lib/checklist/customerScope";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember, company, dispatchCleaner, finishFileChecks, NOW, refusal, runSteps, start, withoutEmailAddress, type T } from "../tests/harness";
@@ -278,6 +279,10 @@ describe("a residential booking with no payment", () => {
     expect(records.jobs[0]).toMatchObject({ startsAt: slot.startsAt, priceCents: 14000, arrivalWindowMinutes: 60, status: "scheduled" });
     expect(records.jobs[0].instructions).toContain("Key under the mat");
     expect(records.jobs[0].serviceSnapshot).toMatchObject({ priceSource: "quote" });
+    // What the customer can read about it later is the version they booked, and nothing they or the office typed.
+    const booked = await s.t.run((ctx) => customerScope(ctx, records.jobs[0]));
+    expect(booked).toMatchObject({ kind: "list", added: [] });
+    expect(JSON.stringify(booked)).not.toContain("Key under the mat");
     expect(records.customers).toHaveLength(1);
     // The booked customer is a client in Clients, on the same record.
     expect(records.customers[0].source).toBe("booking");

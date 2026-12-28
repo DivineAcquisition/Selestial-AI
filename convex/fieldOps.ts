@@ -14,6 +14,9 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { countBetween, jobsBetween, liveRow } from "./dispatchViews";
 import { owned } from "./lib/access";
+import { missingPair } from "./lib/checklist/areas";
+import { jobAreas } from "./lib/checklist/records";
+import { atSiteClock } from "./lib/commercial/facilities";
 import { companyQuery, managerMutation, ownerMutation, type MemberAccess } from "./lib/builders";
 import { jobChecklist, jobEvidence } from "./lib/dispatch/live";
 import { signedPhotoUrl, signingTime } from "./lib/dispatch/photoLinks";
@@ -143,7 +146,9 @@ export const visit = companyQuery({
     const names = new Map<string, string>();
     for (const member of row.crew) names.set(member.cleanerId, member.name);
     const photos = [];
-    for (const e of evidence) photos.push({ id: e._id, kind: e.kind, url: (await signedPhotoUrl(e._id, at)) ?? (await fileUrl(ctx, e.storageId)), by: names.get(e.cleanerId) ?? "A cleaner", itemId: e.checklistItemId ?? null, uploadedAt: e.uploadedAt });
+    for (const e of evidence) photos.push({ id: e._id, kind: e.kind, url: (await signedPhotoUrl(e._id, at)) ?? (await fileUrl(ctx, e.storageId)), by: names.get(e.cleanerId) ?? "A cleaner", itemId: e.checklistItemId ?? null, areaKey: e.areaKey ?? null, uploadedAt: e.uploadedAt });
+    const areas = await jobAreas(ctx, job);
+    const ofArea = (key: string, kind: "before" | "after") => evidence.filter((e) => e.kind === kind && e.areaKey === key).length;
     const reports = await ctx.db
       .query("jobReports")
       .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id))
@@ -227,8 +232,14 @@ export const visit = companyQuery({
         parking: property?.parking ?? null,
       },
       progress: {
-        checklist: items.map((i) => ({ id: i._id, section: i.section ?? null, label: i.label, state: i.state, skipReason: i.skipReason ?? null, requiresPhoto: i.requiresPhoto, by: i.byCleanerId ? (names.get(i.byCleanerId) ?? "A cleaner") : null, at: i.at ?? null })),
+        checklist: items.map((i) => ({ id: i._id, section: i.section ?? null, areaKey: i.areaKey ?? null, label: i.label, state: i.state, skipReason: i.skipReason ?? null, requiresPhoto: i.requiresPhoto, by: i.byCleanerId ? (names.get(i.byCleanerId) ?? "A cleaner") : null, at: i.at ?? null })),
         checklistVersion: job.checklistTemplate ? { templateId: job.checklistTemplate.templateId, version: job.checklistTemplate.version } : null,
+        /** The office changed this visit's checklist after it was issued, so it is no longer the saved version. */
+        customized: job.checklistCustomized ? { at: job.checklistCustomized.at, by: (await ctx.db.get(job.checklistCustomized.by))?.name ?? null } : null,
+        /** The clock the visit runs on, as the crew's own page says its times. */
+        timezone: (await atSiteClock(ctx, ctx.company, job)).timezone,
+        /** Areas with a rule of their own. An unconfirmed one stays visible here however the crew submitted. */
+        areas: areas.map((area) => ({ key: area.key, name: area.name, photos: area.photos, confirm: area.confirm, before: ofArea(area.key, "before"), after: ofArea(area.key, "after"), missing: area.confirm && area.outcome && area.outcome.status !== "complete" ? null : missingPair(ofArea(area.key, "before"), ofArea(area.key, "after")), outcome: area.outcome ? { status: area.outcome.status, note: area.outcome.note ?? null, by: names.get(area.outcome.byCleanerId) ?? "A cleaner", at: area.outcome.at } : null })),
         photos,
         reports: reports.map((r) => {
           const owner = (r.owner ?? (r.category ? ISSUE_RULES[r.category].owner : undefined)) as IssueOwner | undefined;

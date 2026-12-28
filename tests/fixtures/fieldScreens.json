@@ -56,10 +56,10 @@
      {
       "affectedLaterJobs": [],
       "arrival": "checked_in",
-      "assignmentId": "000000000000000010062assignments",
+      "assignmentId": "000000000000000010072assignments",
       "checkInHasPosition": false,
       "checkedInAt": 1804003500000,
-      "cleanerId": "000000000000000000010016cleaners",
+      "cleanerId": "000000000000000000010022cleaners",
       "completion": null,
       "contactStage": null,
       "hasPhone": true,
@@ -69,7 +69,7 @@
         "attempts": 1,
         "deliveredAt": 1803902400002,
         "failedAt": null,
-        "messageId": "000000000000000000010066messages",
+        "messageId": "000000000000000000010076messages",
         "problem": null,
         "purpose": "offer",
         "queuedAt": 1803902400001,
@@ -80,7 +80,7 @@
         "attempts": 1,
         "deliveredAt": 1803902400008,
         "failedAt": null,
-        "messageId": "000000000000000000010080messages",
+        "messageId": "000000000000000000010090messages",
         "problem": null,
         "purpose": "assignment_confirmed",
         "queuedAt": 1803902400006,
@@ -134,7 +134,7 @@
       "lng": -97.7431,
       "source": "census"
      },
-     "propertyId": "0000000000000000010014properties",
+     "propertyId": "0000000000000000010020properties",
      "propertyLabel": null,
      "stage": "in_progress",
      "street": "12 Elm St",
@@ -148,7 +148,7 @@
     "group": "in_progress",
     "hardDeadlineAt": null,
     "hasLead": true,
-    "jobId": "0000000000000000000000010058jobs",
+    "jobId": "0000000000000000000000010068jobs",
     "noShows": [],
     "offers": [],
     "offersOut": 0,
@@ -156,13 +156,13 @@
     "openReports": [
      {
       "afterSubmission": false,
-      "assignmentId": "000000000000000010062assignments",
+      "assignmentId": "000000000000000010072assignments",
       "canContinue": true,
       "category": "no_access",
       "createdAt": 1804004400000,
       "kind": "condition",
       "owner": "dispatch",
-      "reportId": "0000000000000000010172jobReports",
+      "reportId": "0000000000000000010183jobReports",
       "status": "awaiting_decision",
       "text": "The back bedroom is locked and the customer is not answering",
       "urgency": "soon"
@@ -231,7 +231,7 @@
       "words": "Waiting for the offered cleaner to answer."
      },
      "point": null,
-     "propertyId": "0000000000000000010138properties",
+     "propertyId": "0000000000000000010149properties",
      "propertyLabel": null,
      "stage": "unconfirmed",
      "street": "77 Oak Hollow Dr",
@@ -248,12 +248,12 @@
     "group": "offers_out",
     "hardDeadlineAt": null,
     "hasLead": false,
-    "jobId": "0000000000000000000000010140jobs",
+    "jobId": "0000000000000000000000010151jobs",
     "noShows": [],
     "offers": [
      {
-      "assignmentId": "000000000000000010144assignments",
-      "cleanerId": "000000000000000000010036cleaners",
+      "assignmentId": "000000000000000010155assignments",
+      "cleanerId": "000000000000000000010042cleaners",
       "kind": "initial",
       "name": "Mia",
       "offeredAt": 1803902400013,
@@ -287,7 +287,7 @@
      "nextAction": null,
      "openQuestion": null,
      "status": "waiting",
-     "taskId": "000000000000000000000010142tasks",
+     "taskId": "000000000000000000000010153tasks",
      "withPerson": false
     }
    },
@@ -307,10 +307,10 @@
      {
       "affectedLaterJobs": [],
       "arrival": "not_due",
-      "assignmentId": "000000000000000010112assignments",
+      "assignmentId": "000000000000000010123assignments",
       "checkInHasPosition": null,
       "checkedInAt": null,
-      "cleanerId": "000000000000000000010026cleaners",
+      "cleanerId": "000000000000000000010032cleaners",
       "completion": null,
       "contactStage": null,
       "hasPhone": true,
@@ -327,9 +327,9 @@
     "drops": [],
     "ended": [
      {
-      "assignmentId": "000000000000000010103assignments",
+      "assignmentId": "000000000000000010114assignments",
       "cause": "job_covered",
-      "cleanerId": "000000000000000000010036cleaners",
+      "cleanerId": "000000000000000000010042cleaners",
       "name": "Mia",
       "offeredAt": 1803902400013,
       "reason": null,
@@ -369,7 +369,7 @@
       "lng": -97.7428,
       "source": "census"
      },
-     "propertyId": "0000000000000000010097properties",
+     "propertyId": "0000000000000000010108properties",
      "propertyLabel": null,
      "stage": "confirmed",
      "street": "400 Congress Ave",
@@ -383,7 +383,7 @@
     "group": "fully_staffed",
     "hardDeadlineAt": null,
     "hasLead": false,
-    "jobId": "0000000000000000000000010099jobs",
+    "jobId": "0000000000000000000000010110jobs",
     "noShows": [],
     "offers": [],
     "offersOut": 0,
@@ -407,7 +407,7 @@
      "nextAction": null,
      "openQuestion": null,
      "status": "waiting",
-     "taskId": "000000000000000000000010101tasks",
+     "taskId": "000000000000000000000010112tasks",
      "withPerson": false
     }
    },
@@ -463,7 +463,7 @@
       "lng": -97.7654,
       "source": "census"
      },
-     "propertyId": "0000000000000000010118properties",
+     "propertyId": "0000000000000000010129properties",
      "propertyLabel": null,
      "stage": "unconfirmed",
      "street": "1100 S Lamar Blvd",
@@ -477,12 +477,12 @@
     "group": "offers_out",
     "hardDeadlineAt": null,
     "hasLead": false,
-    "jobId": "0000000000000000000000010120jobs",
+    "jobId": "0000000000000000000000010131jobs",
     "noShows": [],
     "offers": [
      {
-      "assignmentId": "000000000000000010124assignments",
-      "cleanerId": "000000000000000000010036cleaners",
+      "assignmentId": "000000000000000010135assignments",
+      "cleanerId": "000000000000000000010042cleaners",
       "kind": "initial",
       "name": "Mia",
       "offeredAt": 1803902400013,
@@ -516,7 +516,7 @@
      "nextAction": null,
      "openQuestion": null,
      "status": "waiting",
-     "taskId": "000000000000000000000010122tasks",
+     "taskId": "000000000000000000000010133tasks",
      "withPerson": false
     }
    }
@@ -532,9 +532,9 @@
     },
     "at": 1804004400000,
     "described": true,
-    "id": "00000000000000000000010176events",
+    "id": "00000000000000000000010187events",
     "ref": {
-     "id": "0000000000000000000000010058jobs",
+     "id": "0000000000000000000000010068jobs",
      "kind": "job"
     },
     "text": "reported an issue from the visit today at 10:00 AM for Dana Whitfield",
@@ -548,9 +548,9 @@
     },
     "at": 1804004400000,
     "described": true,
-    "id": "00000000000000000000010170events",
+    "id": "00000000000000000000010181events",
     "ref": {
-     "id": "0000000000000000000000010058jobs",
+     "id": "0000000000000000000000010068jobs",
      "kind": "job"
     },
     "text": "recorded the end of Lena's break at the visit today at 10:00 AM for Dana Whitfield",
@@ -564,9 +564,9 @@
     },
     "at": 1804003500001,
     "described": true,
-    "id": "00000000000000000000010168events",
+    "id": "00000000000000000000010179events",
     "ref": {
-     "id": "0000000000000000000000010058jobs",
+     "id": "0000000000000000000000010068jobs",
      "kind": "job"
     },
     "text": "recorded a break for Lena at the visit today at 10:00 AM for Dana Whitfield",
@@ -580,9 +580,9 @@
     },
     "at": 1804003500000,
     "described": true,
-    "id": "00000000000000000000010165events",
+    "id": "00000000000000000000010176events",
     "ref": {
-     "id": "0000000000000000000000010058jobs",
+     "id": "0000000000000000000000010068jobs",
      "kind": "job"
     },
     "text": "updated the checklist on the visit today at 10:00 AM for Dana Whitfield",
@@ -596,9 +596,9 @@
     },
     "at": 1804003500000,
     "described": true,
-    "id": "00000000000000000000010163events",
+    "id": "00000000000000000000010174events",
     "ref": {
-     "id": "0000000000000000000000010058jobs",
+     "id": "0000000000000000000000010068jobs",
      "kind": "job"
     },
     "text": "started the visit today at 10:00 AM for Dana Whitfield",
@@ -612,9 +612,9 @@
     },
     "at": 1804003500000,
     "described": true,
-    "id": "00000000000000000000010162events",
+    "id": "00000000000000000000010173events",
     "ref": {
-     "id": "0000000000000000000000010058jobs",
+     "id": "0000000000000000000000010068jobs",
      "kind": "job"
     },
     "text": "recorded Lena's check-in for the visit today at 10:00 AM for Dana Whitfield",
@@ -628,9 +628,9 @@
     },
     "at": 1804003500000,
     "described": true,
-    "id": "00000000000000000000010161events",
+    "id": "00000000000000000000010172events",
     "ref": {
-     "id": "0000000000000000000000010058jobs",
+     "id": "0000000000000000000000010068jobs",
      "kind": "job"
     },
     "text": "recorded Lena on site for the visit today at 10:00 AM for Dana Whitfield",
@@ -644,9 +644,9 @@
     },
     "at": 1803902400012,
     "described": true,
-    "id": "00000000000000000000010091events",
+    "id": "00000000000000000000010102events",
     "ref": {
-     "id": "0000000000000000000000010058jobs",
+     "id": "0000000000000000000000010068jobs",
      "kind": "job"
     },
     "text": "set the checklist for the visit today at 10:00 AM for Dana Whitfield",
@@ -660,9 +660,9 @@
     },
     "at": 1803902400006,
     "described": true,
-    "id": "00000000000000000000010076events",
+    "id": "00000000000000000000010086events",
     "ref": {
-     "id": "0000000000000000000000010058jobs",
+     "id": "0000000000000000000000010068jobs",
      "kind": "job"
     },
     "text": "recorded that Lena accepted the visit today at 10:00 AM for Dana Whitfield",
@@ -676,9 +676,9 @@
     },
     "at": 1803902400001,
     "described": true,
-    "id": "00000000000000000000010059events",
+    "id": "00000000000000000000010069events",
     "ref": {
-     "id": "0000000000000000000000010058jobs",
+     "id": "0000000000000000000000010068jobs",
      "kind": "job"
     },
     "text": "scheduled the visit today at 10:00 AM for Dana Whitfield",
@@ -692,9 +692,9 @@
     },
     "at": 1803902400001,
     "described": true,
-    "id": "00000000000000000000010063events",
+    "id": "00000000000000000000010073events",
     "ref": {
-     "id": "0000000000000000000000010058jobs",
+     "id": "0000000000000000000000010068jobs",
      "kind": "job"
     },
     "text": "offered the visit today at 10:00 AM for Dana Whitfield to Lena",
@@ -703,11 +703,13 @@
   ],
   "asOf": 1804005600000,
   "progress": {
+   "areas": [],
    "checklist": [
     {
+     "areaKey": null,
      "at": 1804003500000,
      "by": "Lena",
-     "id": "000000000000010088checklistItems",
+     "id": "000000000000010099checklistItems",
      "label": "Kitchen counters",
      "requiresPhoto": false,
      "section": null,
@@ -715,9 +717,10 @@
      "state": "done"
     },
     {
+     "areaKey": null,
      "at": null,
      "by": null,
-     "id": "000000000000010089checklistItems",
+     "id": "000000000000010100checklistItems",
      "label": "Bathroom mirror",
      "requiresPhoto": false,
      "section": null,
@@ -725,9 +728,10 @@
      "state": "pending"
     },
     {
+     "areaKey": null,
      "at": null,
      "by": null,
-     "id": "000000000000010090checklistItems",
+     "id": "000000000000010101checklistItems",
      "label": "Vacuum bedrooms",
      "requiresPhoto": false,
      "section": null,
@@ -736,6 +740,7 @@
     }
    ],
    "checklistVersion": null,
+   "customized": null,
    "photos": [],
    "reports": [
     {
@@ -745,20 +750,20 @@
      "canContinue": true,
      "category": "no_access",
      "decisionNote": null,
-     "id": "0000000000000000010172jobReports",
+     "id": "0000000000000000010183jobReports",
      "kind": "condition",
      "label": "Can't get into the property",
      "owner": "Dispatch",
      "status": "awaiting_decision",
      "statusWords": "Received. Dispatch owns the response; nobody has answered yet.",
-     "taskId": "000000000000000000000010173tasks",
+     "taskId": "000000000000000000000010184tasks",
      "text": "The back bedroom is locked and the customer is not answering",
      "urgency": "soon"
     }
    ],
    "time": [
     {
-     "assignmentId": "000000000000000010062assignments",
+     "assignmentId": "000000000000000010072assignments",
      "breakMinutes": 15,
      "complete": false,
      "corrections": [],
@@ -769,7 +774,7 @@
        "flag": null,
        "hasEndPosition": false,
        "hasStartPosition": false,
-       "id": "000000000000000010160timeEntries",
+       "id": "000000000000000010171timeEntries",
        "kind": "work",
        "startVia": "link",
        "startedAt": 1804003500000
@@ -780,7 +785,7 @@
        "flag": null,
        "hasEndPosition": false,
        "hasStartPosition": false,
-       "id": "000000000000000010167timeEntries",
+       "id": "000000000000000010178timeEntries",
        "kind": "break",
        "startVia": "link",
        "startedAt": 1804003500001
@@ -793,7 +798,8 @@
      "sessions": 1,
      "workMinutes": 0
     }
-   ]
+   ],
+   "timezone": "America/Chicago"
   },
   "quality": {
    "cases": [],
@@ -823,10 +829,10 @@
     {
      "affectedLaterJobs": [],
      "arrival": "checked_in",
-     "assignmentId": "000000000000000010062assignments",
+     "assignmentId": "000000000000000010072assignments",
      "checkInHasPosition": false,
      "checkedInAt": 1804003500000,
-     "cleanerId": "000000000000000000010016cleaners",
+     "cleanerId": "000000000000000000010022cleaners",
      "completion": null,
      "contactStage": null,
      "hasPhone": true,
@@ -836,7 +842,7 @@
        "attempts": 1,
        "deliveredAt": 1803902400002,
        "failedAt": null,
-       "messageId": "000000000000000000010066messages",
+       "messageId": "000000000000000000010076messages",
        "problem": null,
        "purpose": "offer",
        "queuedAt": 1803902400001,
@@ -847,7 +853,7 @@
        "attempts": 1,
        "deliveredAt": 1803902400008,
        "failedAt": null,
-       "messageId": "000000000000000000010080messages",
+       "messageId": "000000000000000000010090messages",
        "problem": null,
        "purpose": "assignment_confirmed",
        "queuedAt": 1803902400006,
@@ -901,7 +907,7 @@
      "lng": -97.7431,
      "source": "census"
     },
-    "propertyId": "0000000000000000010014properties",
+    "propertyId": "0000000000000000010020properties",
     "propertyLabel": null,
     "stage": "in_progress",
     "street": "12 Elm St",
@@ -915,7 +921,7 @@
    "group": "in_progress",
    "hardDeadlineAt": null,
    "hasLead": true,
-   "jobId": "0000000000000000000000010058jobs",
+   "jobId": "0000000000000000000000010068jobs",
    "noShows": [],
    "offers": [],
    "offersOut": 0,
@@ -923,13 +929,13 @@
    "openReports": [
     {
      "afterSubmission": false,
-     "assignmentId": "000000000000000010062assignments",
+     "assignmentId": "000000000000000010072assignments",
      "canContinue": true,
      "category": "no_access",
      "createdAt": 1804004400000,
      "kind": "condition",
      "owner": "dispatch",
-     "reportId": "0000000000000000010172jobReports",
+     "reportId": "0000000000000000010183jobReports",
      "status": "awaiting_decision",
      "text": "The back bedroom is locked and the customer is not answering",
      "urgency": "soon"

@@ -19,6 +19,7 @@ import { addDays } from "../agreements/store";
 import { localParts } from "../availability";
 import type { MemberAccess } from "../builders";
 import { userError } from "../errors";
+import { jobChecklist } from "../checklist/records";
 import { recordEvent, type Actor } from "../events";
 import { priceSummary, type PropertyExtra, type PropertyPrice } from "./engine";
 import type { Spec } from "./spec";
@@ -258,6 +259,8 @@ export async function applyPropertyPrice(ctx: MutationCtx, change: Doc<"serviceC
 }
 
 export const PROPERTY_TASKS_HEADING = "At this property:";
+/** Where the property's own tasks sit on the crew's checklist. */
+export const PROPERTY_TASKS_SECTION = "At this property";
 
 /** A visit's scope with the property's own tasks after it, once, whether the scope was filled in or typed. */
 export function withPropertyTasks(scope: string, tasks: string[]): string {
@@ -277,7 +280,9 @@ export async function addPropertyTasks(ctx: MutationCtx, companyId: Id<"companie
     .order("desc")
     .first();
   let order = (last?.order ?? -1) + 1;
-  for (const label of tasks) await ctx.db.insert("checklistItems", { companyId, jobId, order: order++, section: "At this property", label, requiresPhoto: false, state: "pending" });
+  // Once: a retry finds the property's tasks already there.
+  const there = new Set((await jobChecklist(ctx, { _id: jobId, companyId })).filter((item) => item.section === PROPERTY_TASKS_SECTION).map((item) => item.label));
+  for (const label of tasks.filter((task) => !there.has(task))) await ctx.db.insert("checklistItems", { companyId, jobId, order: order++, section: PROPERTY_TASKS_SECTION, label, requiresPhoto: false, state: "pending" });
 }
 
 /** Ends a property's own price now. From its next visit, the property pays the service's price. */

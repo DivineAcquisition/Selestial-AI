@@ -7,20 +7,25 @@
  * Nothing here claims to work offline. A photo is "Received" only once the server has recorded it; until then it
  * says what it is doing, and a failed one can be sent again without being recorded twice.
  */
-import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
-import { InputNotice } from "@/lib/app/request-error";
+import { Check, Clock, MapPin, Sparkles } from "@/components/icons";
+import { useStill } from "@/components/still";
+import { totalsOf } from "@/lib/app/areas";
+import { cn } from "@/lib/utils";
 
-import type { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { Action, Card, Notice, Page, Problem, problemWords, Row, TextBox, useDraft } from "./shell";
+import { useAct } from "./act";
+import { AreaPhotos, Checklist, ProgressStrip } from "./checklist";
+import { Photos } from "./photos";
+import { Action, Card, Notice, Page, Problem, Row, TextBox, useDraft } from "./shell";
 import { fmt, zoned } from "./time";
-import { useVisitActions, type IssueCategory, type PhotoKind, type Urgency } from "./visit-actions";
+import { useVisitActions, type IssueCategory, type Urgency } from "./visit-actions";
+import type { Detail, VisitData } from "./visit-types";
 
-export type Detail = NonNullable<FunctionReturnType<typeof api.links.job>["detail"]>;
-export type VisitData = { company: string; cleanerFirstName: string; state: string; detail: Detail | null; focus?: { purpose: "job" | "checklist" | "photos"; photoKind: "before" | "after" | null; allowed: string[] } };
+export type { Detail, VisitData };
+export { Checklist, Photos, useAct };
 
 export const CLOSED: Record<string, { title: string; body: string }> = {
   ended: { title: "You are no longer on this job", body: "This link has been closed. If you think that is a mistake, contact the office." },
@@ -28,27 +33,6 @@ export const CLOSED: Record<string, { title: string; body: string }> = {
   job_cancelled: { title: "This job was cancelled", body: "The visit is no longer happening." },
   closed: { title: "This job is closed", body: "Nothing more is needed from you here." },
 };
-
-/** Runs one action, shows why if it is refused, and never runs two at once. */
-export function useAct() {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const act = async (name: string, run: () => Promise<unknown>): Promise<boolean> => {
-    if (busy) return false;
-    setBusy(name);
-    setProblem(null);
-    try {
-      await run();
-      return true;
-    } catch (error) {
-      setProblem(problemWords(error));
-      return false;
-    } finally {
-      setBusy(null);
-    }
-  };
-  return { busy, problem, act, setProblem };
-}
 
 /** The phone's position if the cleaner allows it within a few seconds, taken once for this action. Never tracked. */
 export function position(): Promise<{ lat?: number; lng?: number; accuracyM?: number }> {
@@ -67,134 +51,6 @@ export function position(): Promise<{ lat?: number; lng?: number; accuracyM?: nu
       { enableHighAccuracy: true, timeout: 5000, maximumAge: 60_000 },
     );
   });
-}
-
-// ── Photos ────────────────────────────────────────────────────────────────────────────────────────
-
-type Upload = { key: string; name: string; state: "uploading" | "recording" | "failed"; percent: number; file: File; problem?: string };
-
-/** Sends a file with progress. fetch has none, so this is the one place XMLHttpRequest is used. */
-function sendFile(url: string, file: File, progress: (percent: number) => void): Promise<Id<"_storage">> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", url);
-    xhr.setRequestHeader("Content-Type", file.type || "image/jpeg");
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) progress(Math.round((event.loaded / event.total) * 100));
-    };
-    xhr.onload = () => {
-      if (xhr.status < 200 || xhr.status >= 300) return reject(new InputNotice("The photo didn’t upload. Try again."));
-      try {
-        resolve((JSON.parse(xhr.responseText) as { storageId: Id<"_storage"> }).storageId);
-      } catch {
-        reject(new InputNotice("The photo didn’t upload. Try again."));
-      }
-    };
-    xhr.onerror = () => reject(new InputNotice("The photo didn’t upload: no connection. Try again when you have signal."));
-    xhr.send(file);
-  });
-}
-
-/**
- * Photo upload. Each photo gets a key from the file itself, so a retry after a dropped connection, or choosing
- * the same photo again after reopening the page, is recorded once. A photo shows "Received" only when it comes
- * back from the server.
- */
-export function Photos({ kind, itemId, photos, required, locked, title }: { kind: PhotoKind; itemId?: Id<"checklistItems">; photos: Detail["photos"]["before"]; required?: number; locked: boolean; title: string }) {
-  const actions = useVisitActions();
-  const [uploads, setUploads] = useState<Upload[]>([]);
-  const [removeProblem, setRemoveProblem] = useState<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
-  const patch = (key: string, change: Partial<Upload>) => setUploads((list) => list.map((row) => (row.key === key ? { ...row, ...change } : row)));
-
-  const send = async (entry: Upload) => {
-    setUploads((list) => [...list.filter((row) => row.key !== entry.key), { ...entry, state: "uploading", percent: 0, problem: undefined }]);
-    try {
-      const url = await actions.uploadUrl(kind);
-      const storageId = await sendFile(url, entry.file, (percent) => patch(entry.key, { percent }));
-      patch(entry.key, { state: "recording", percent: 100 });
-      await actions.attach({ storageId, kind, clientKey: entry.key, itemId });
-      setUploads((list) => list.filter((row) => row.key !== entry.key));
-    } catch (error) {
-      patch(entry.key, { state: "failed", problem: problemWords(error) });
-    }
-  };
-
-  const choose = (files: FileList | null) => {
-    for (const file of Array.from(files ?? [])) {
-      void send({ key: `${kind}:${itemId ?? ""}:${file.name}:${file.size}:${file.lastModified}`.slice(0, 80), name: file.name, state: "uploading", percent: 0, file });
-    }
-    if (input.current) input.current.value = "";
-  };
-
-  const short = required ? Math.max(0, required - photos.length) : 0;
-  return (
-    <Card title={title}>
-      {required ? (
-        <p className="text-sm text-muted-foreground" data-testid={`${kind}-count`}>
-          {photos.length} received{short > 0 ? `, ${short} more needed` : ""}
-        </p>
-      ) : null}
-      {photos.length > 0 ? (
-        <ul className="grid grid-cols-3 gap-2">
-          {photos.map((entry) => (
-            <li key={entry.id} className="relative aspect-square overflow-hidden rounded-xl border border-border bg-muted">
-              {/* A stored upload at an address the app does not control, so the image optimizer is not used. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {entry.url ? <img src={entry.url} alt={`${kind} photo by ${entry.by}`} className="h-full w-full object-cover" /> : null}
-              <span className="absolute bottom-1 left-1 rounded-full bg-black/70 px-2 py-0.5 text-[11px] text-white">Received</span>
-              {entry.mine && !locked ? (
-                <button type="button" onClick={() => {
-                    setRemoveProblem(null);
-                    void actions.remove(entry.id).catch((error: unknown) => setRemoveProblem(problemWords(error)));
-                  }} className="absolute top-1 right-1 rounded-full bg-black/70 px-2 py-0.5 text-xs text-white" aria-label="Remove photo">
-                  Remove
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {removeProblem ? (
-        <p role="alert" className="text-sm text-destructive-foreground">
-          {removeProblem}
-        </p>
-      ) : null}
-      {uploads.length > 0 ? (
-        <ul className="flex flex-col gap-1" aria-live="polite">
-          {uploads.map((entry) => (
-            <li key={entry.key} className="flex flex-col gap-1 rounded-lg border border-border px-3 py-2 text-sm" data-testid="upload">
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate">{entry.name}</span>
-                {entry.state === "uploading" ? (
-                  <span className="shrink-0 text-muted-foreground">Sending {entry.percent}%</span>
-                ) : entry.state === "recording" ? (
-                  <span className="shrink-0 text-muted-foreground">Sent, recording…</span>
-                ) : (
-                  <button type="button" className="shrink-0 font-semibold text-brand-600" onClick={() => void send(entry)}>
-                    Not received. Try again
-                  </button>
-                )}
-              </div>
-              {entry.state === "uploading" ? (
-                <div className="h-1 overflow-hidden rounded bg-muted" role="progressbar" aria-valuenow={entry.percent} aria-valuemin={0} aria-valuemax={100} aria-label={`Sending ${entry.name}`}>
-                  <div className="h-full bg-brand-500" style={{ width: `${entry.percent}%` }} />
-                </div>
-              ) : null}
-              {entry.problem ? <span className="text-xs text-red-600">{entry.problem}</span> : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {uploads.length > 0 ? <p className="text-xs text-muted-foreground">Photos need a connection. Keep this page open until each one says Received.</p> : null}
-      {locked ? null : (
-        <label className="flex min-h-12 w-full cursor-pointer items-center justify-center rounded-xl border border-border bg-background px-4 text-base font-semibold active:bg-muted">
-          Add photos
-          <input ref={input} data-testid={`${kind}-input`} type="file" accept="image/*" multiple className="sr-only" onChange={(event) => choose(event.target.files)} />
-        </label>
-      )}
-    </Card>
-  );
 }
 
 // ── Running late ──────────────────────────────────────────────────────────────────────────────────
@@ -276,111 +132,17 @@ export function Delay({ detail }: { detail: Detail }) {
   );
 }
 
-// ── Checklist ─────────────────────────────────────────────────────────────────────────────────────
-
-/**
- * The visit's checklist, as it was copied for this visit. Every item is done, skipped with a reason, or left; the
- * screen's last known state goes with each change, so a teammate's newer answer is reported, never overwritten.
- */
-export function Checklist({ detail, locked }: { detail: Detail; locked: boolean }) {
-  const actions = useVisitActions();
-  const { busy, problem, act } = useAct();
-  const [skipping, setSkipping] = useState<string | null>(null);
-  const [reason, setReason] = useState("");
-  if (detail.checklist.length === 0) {
-    return (
-      <Card title="Checklist">
-        <p className="text-sm text-muted-foreground">No checklist was set for this job. Work from the scope above.</p>
-      </Card>
-    );
-  }
-  const answered = detail.checklist.filter((item) => item.state !== "pending").length;
-  return (
-    <Card title={`Checklist · ${answered} of ${detail.checklist.length}`}>
-      <ul className="flex flex-col divide-y divide-border">
-        {detail.checklist.map((item, index) => {
-          const itemPhotos = detail.photos.item.filter((entry) => entry.itemId === item.id);
-          return (
-            <li key={item.id} className="flex flex-col gap-2 py-3" data-testid={`item-${index}`}>
-              {item.section && detail.checklist[index - 1]?.section !== item.section ? <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{item.section}</p> : null}
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex flex-col">
-                  <span className={`text-sm font-medium ${item.state === "skipped" ? "line-through" : ""}`}>{item.label}</span>
-                  {item.instruction ? <span className="text-xs text-muted-foreground">{item.instruction}</span> : null}
-                  {item.state === "done" ? <span className="text-xs text-muted-foreground">Done by {item.by}</span> : null}
-                  {item.state === "skipped" ? (
-                    <span className="text-xs text-muted-foreground">
-                      Not applicable or skipped by {item.by}: {item.skipReason}
-                    </span>
-                  ) : null}
-                  {item.requiresPhoto && item.state === "pending" ? <span className="text-xs text-muted-foreground">Needs a photo</span> : null}
-                </div>
-                {locked ? null : item.state === "pending" ? (
-                  <div className="flex shrink-0 gap-2">
-                    <button
-                      type="button"
-                      className="min-h-10 rounded-lg border border-border px-3 text-sm"
-                      onClick={() => {
-                        setSkipping(item.id);
-                        setReason("");
-                      }}
-                      data-testid={`skip-${index}`}
-                    >
-                      N/A
-                    </button>
-                    <button type="button" disabled={busy !== null} className="min-h-10 rounded-lg bg-brand-500 px-3 text-sm font-semibold text-white disabled:opacity-50" onClick={() => void act(item.id, () => actions.setItem({ itemId: item.id, state: "done", expected: item.state }))} data-testid={`done-${index}`}>
-                      Done
-                    </button>
-                  </div>
-                ) : (
-                  <button type="button" disabled={busy !== null} className="min-h-10 shrink-0 rounded-lg border border-border px-3 text-sm" onClick={() => void act(item.id, () => actions.setItem({ itemId: item.id, state: "pending", expected: item.state }))}>
-                    Undo
-                  </button>
-                )}
-              </div>
-              {item.requiresPhoto ? <Photos kind="item" itemId={item.id} photos={itemPhotos} locked={locked} title="Photo for this item" /> : null}
-              {skipping === item.id ? (
-                <div className="flex flex-col gap-2">
-                  <TextBox label="Why doesn't this apply, or why is it skipped?" value={reason} onChange={setReason} testId="skip-reason" />
-                  <div className="flex gap-2">
-                    <Action kind="secondary" onPress={() => setSkipping(null)}>
-                      Cancel
-                    </Action>
-                    <Action
-                      busy={busy === item.id}
-                      testId="confirm-skip"
-                      onPress={() =>
-                        void act(item.id, async () => {
-                          await actions.setItem({ itemId: item.id, state: "skipped", skipReason: reason, expected: item.state });
-                          setSkipping(null);
-                        })
-                      }
-                    >
-                      Save
-                    </Action>
-                  </div>
-                </div>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-      <Problem message={problem} />
-    </Card>
-  );
-}
-
 // ── Time ──────────────────────────────────────────────────────────────────────────────────────────
 
-const clock = (at: number) => new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(new Date(at));
+/** On the visit's own clock when the server said it, otherwise the phone's. */
+const clockIn = (timezone: string | undefined) => (at: number) => new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", ...(timezone ? { timeZone: timezone } : {}) }).format(new Date(at));
 const minutesWords = (minutes: number) => (minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`);
 const CORRECTION_STATUS = { pending: "Waiting for the office", approved: "Approved", declined: "Declined", withdrawn: "Withdrawn" } as const;
 
-/** Local date and time inputs for a moment, on the phone's own clock. */
-function localParts(at: number) {
-  const d = new Date(at);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` };
+/** Date and time inputs for a moment, on the clock they are read back on (`zoned`). */
+function localParts(at: number, timeZone: string) {
+  const part = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(at)).map((row) => [row.type, row.value]));
+  return { date: `${part.year}-${part.month}-${part.day}`, time: `${part.hour}:${part.minute}` };
 }
 
 /**
@@ -391,6 +153,7 @@ export function TimeCard({ detail, timezone }: { detail: Detail; timezone?: stri
   const actions = useVisitActions();
   const { busy, problem, act } = useAct();
   const [correcting, setCorrecting] = useState(false);
+  const clock = clockIn(detail.timezone ?? timezone);
   const time = detail.time;
   if (!time || !detail.checkedInAt) return null;
   const work = time.entries.filter((entry) => entry.kind === "work");
@@ -410,14 +173,11 @@ export function TimeCard({ detail, timezone }: { detail: Detail; timezone?: stri
           Check out now if you are still here, or ask the office to correct the time you left.
         </Notice>
       ) : null}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid gap-2">
         {time.openWork ? (
           <>
             <Action kind="secondary" busy={busy === "break"} testId="break" onPress={() => void act("break", () => actions.setBreak(!time.openBreak))}>
               {time.openBreak ? "End break" : "Start break"}
-            </Action>
-            <Action kind="secondary" busy={busy === "out"} testId="check-out" onPress={() => void act("out", async () => actions.checkOut(await position()))}>
-              Check out
             </Action>
           </>
         ) : !submitted ? (
@@ -439,7 +199,7 @@ export function TimeCard({ detail, timezone }: { detail: Detail; timezone?: stri
       {correcting ? (
         <CorrectionForm detail={detail} timezone={timezone} onDone={() => setCorrecting(false)} />
       ) : (
-        <button type="button" className="self-start text-sm font-semibold text-brand-600" onClick={() => setCorrecting(true)} data-testid="ask-correction">
+        <button type="button" className="self-start text-sm font-semibold text-brand-300" onClick={() => setCorrecting(true)} data-testid="ask-correction">
           A time is wrong? Ask the office to correct it
         </button>
       )}
@@ -454,8 +214,10 @@ function CorrectionForm({ detail, timezone, onDone }: { detail: Detail; timezone
   const entries = detail.time?.entries ?? [];
   const [target, setTarget] = useState<string>(entries[0]?.id ?? "missing_work");
   const chosen = entries.find((entry) => entry.id === target) ?? null;
-  const startDefault = localParts(chosen?.startedAt ?? detail.startsAt);
-  const endDefault = localParts(chosen?.endedAt ?? chosen?.startedAt ?? detail.startsAt);
+  const tz = detail.timezone ?? timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const clock = clockIn(tz);
+  const startDefault = localParts(chosen?.startedAt ?? detail.startsAt, tz);
+  const endDefault = localParts(chosen?.endedAt ?? chosen?.startedAt ?? detail.startsAt, tz);
   const [startDate, setStartDate] = useState(startDefault.date);
   const [startTime, setStartTime] = useState(startDefault.time);
   const [endDate, setEndDate] = useState(endDefault.date);
@@ -463,7 +225,6 @@ function CorrectionForm({ detail, timezone, onDone }: { detail: Detail; timezone
   const [changeStart, setChangeStart] = useState(false);
   const [changeEnd, setChangeEnd] = useState(true);
   const [reason, setReason] = useState("");
-  const tz = timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const missing = target === "missing_work" || target === "missing_break";
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
@@ -576,7 +337,7 @@ export function IssueCard({ detail }: { detail: Detail }) {
           <p className="font-semibold">In an emergency</p>
           <p className="whitespace-pre-line text-muted-foreground">{safety.guidance}</p>
           {safety.phone ? (
-            <a href={`tel:${safety.phone.replace(/[^\d+]/g, "")}`} className="mt-1 inline-block font-semibold text-brand-600">
+            <a href={`tel:${safety.phone.replace(/[^\d+]/g, "")}`} className="mt-1 inline-block font-semibold text-brand-300">
               Call {safety.phone}
             </a>
           ) : null}
@@ -617,7 +378,7 @@ export function IssueCard({ detail }: { detail: Detail }) {
           </fieldset>
           {category === "running_late" ? (
             <Notice tone="neutral" title="Send your ETA instead">
-              <Link href={actions.delayHref} className="font-semibold text-brand-600">
+              <Link href={actions.delayHref} className="font-semibold text-brand-300">
                 Running late or can&apos;t make it →
               </Link>
             </Notice>
@@ -731,22 +492,45 @@ export function SuggestCard() {
   );
 }
 
-export function Finish({ detail }: { detail: Detail }) {
+/** Where a cleaner on a focused link adds what that link can't. Nothing here is broader than the link they were sent. */
+function elsewhere(detail: Detail, focus: VisitData["focus"]): string[] {
+  if (!focus || focus.purpose === "job") return [];
+  const codes = new Set((detail.gaps ?? []).map((gap) => gap.code));
+  const out: string[] = [];
+  if (focus.purpose === "checklist" && (codes.has("before") || codes.has("after") || codes.has("area_photos"))) out.push("Before and after photos are added from your job link, or from the photo link we text you.");
+  if (focus.purpose === "photos" && (codes.has("tasks") || codes.has("item_photo") || codes.has("area_outcome"))) out.push("The checklist is worked from your job link, or from the checklist link we texted you.");
+  if (focus.purpose === "photos" && codes.has("before")) out.push("Before photos are added from your job link.");
+  return out;
+}
+
+export function Finish({ detail, focus }: { detail: Detail; focus?: VisitData["focus"] }) {
   const actions = useVisitActions();
   const { busy, problem, act } = useAct();
   const [incomplete, setIncomplete] = useState(false);
   const [note, setNote, clearNote] = useDraft(`finish.${actions.draftKey}`);
   const ready = detail.beforeSubmit.length === 0;
+  const hints = elsewhere(detail, focus);
+  const waiting = detail.crew.filter((member) => !member.you && !member.submitted);
   return (
     <Card title="Finish the job">
       {ready ? (
         <p className="text-sm text-muted-foreground">Everything needed is in. Submit when you are done.</p>
       ) : (
-        <ul className="list-disc pl-5 text-sm text-muted-foreground" data-testid="before-submit">
-          {detail.beforeSubmit.map((gap) => (
-            <li key={gap}>{gap}</li>
+        <>
+          <p className="text-sm font-medium" id="before-submit">
+            Before you can submit
+          </p>
+          <ul aria-labelledby="before-submit" className="list-disc pl-5 text-sm text-muted-foreground" data-testid="before-submit">
+            {detail.beforeSubmit.map((gap) => (
+              <li key={gap}>{gap}</li>
+            ))}
+          </ul>
+          {hints.map((hint) => (
+            <p key={hint} className="text-sm text-muted-foreground" data-testid="finish-elsewhere">
+              {hint}
+            </p>
           ))}
-        </ul>
+        </>
       )}
       {incomplete ? <TextBox label="What could not be finished, and why?" value={note} onChange={setNote} testId="incomplete-note" /> : null}
       <Action
@@ -762,32 +546,139 @@ export function Finish({ detail }: { detail: Detail }) {
       >
         {incomplete ? "Submit as incomplete" : "Submit job"}
       </Action>
-      <button type="button" className="text-sm font-medium text-brand-600" onClick={() => setIncomplete((value) => !value)} data-testid="toggle-incomplete">
+      <button type="button" className="min-h-11 text-sm font-medium text-brand-300" onClick={() => setIncomplete((value) => !value)} data-testid="toggle-incomplete">
         {incomplete ? "Everything was finished after all" : "Something could not be finished"}
       </button>
-      <p className="text-xs text-muted-foreground">Submitting also checks you out if you are still on the clock.</p>
+      <p className="text-xs text-muted-foreground">
+        Submitting also checks you out if you are still on the clock.{waiting.length ? ` ${names(waiting)} ${waiting.length === 1 ? "reports" : "report"} their own part.` : ""}
+      </p>
       <Problem message={problem} />
     </Card>
   );
 }
 
-export function CheckIn({ detail, children }: { detail: Detail; children?: ReactNode }) {
+const names = (crew: Detail["crew"]) => new Intl.ListFormat("en-US").format(crew.map((member) => member.name));
+
+/** What happens now that this cleaner has reported: waiting on a teammate, or with the office. Never an approval or a payment. */
+function Submitted({ data, detail, children }: { data: VisitData; detail: Detail; children?: ReactNode }) {
+  const waiting = detail.crew.filter((member) => !member.you && !member.submitted);
+  if (waiting.length)
+    return (
+      <Notice tone="good" title={`Your part is submitted. Waiting for ${names(waiting)}`} testId="state-submitted">
+        Thanks, {data.cleanerFirstName}. The office reviews the visit once everyone on it has reported. {children}
+      </Notice>
+    );
+  return (
+    <Notice tone="good" title="Submitted for review" testId="state-submitted">
+      Thanks, {data.cleanerFirstName}. {children ?? "The office will review the visit."}
+    </Notice>
+  );
+}
+
+/**
+ * Arriving, and on the full job leaving: the two things a cleaner does on the clock. `clock` adds the check-out, which a
+ * focused link has no part in.
+ */
+export function CheckIn({ detail, clock = false, children }: { detail: Detail; clock?: boolean; children?: ReactNode }) {
   const actions = useVisitActions();
   const { busy, problem, act } = useAct();
-  if (detail.checkedInAt !== null) return <Notice tone="good" title="Checked in" testId="checked-in" />;
+  const still = useStill();
+  const Section = still ? "div" : "section";
+  const Title = still ? "p" : "h2";
+  const arrived = detail.checkedInAt !== null;
+  const button = "min-h-12 w-full rounded-xl px-4 text-base font-semibold text-white disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
   return (
-    <Card title="When you arrive">
-      <Action busy={busy === "check-in"} testId="check-in" onPress={() => void act("check-in", async () => actions.checkIn(await position()))}>
-        Check in
-      </Action>
-      <p className="text-xs text-muted-foreground">Your phone may ask to share your location once, for this check-in. It is not tracked, and check-in works either way.</p>
-      {children}
+    <Section className="grid gap-3 rounded-2xl border border-success/45 bg-success/[0.09] px-5 py-4">
+      <div className="grid gap-1">
+        <Title className="text-sm font-semibold text-strong">{clock ? "Check in and check out" : "Check in"}</Title>
+        <p className="text-xs leading-snug text-success-foreground">
+          {arrived ? (clock ? "Check out when you leave. Submitting the job checks you out too." : "You’re checked in. Submitting the job checks you out.") : "Check in when you arrive. Your phone may ask to share your location once, for this check-in. It is not tracked, and check-in works either way."}
+        </p>
+      </div>
+      {arrived ? (
+        <p className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-success/25 px-4 text-base font-semibold text-success-foreground" data-testid="checked-in">
+          <Check aria-hidden className="size-5" />
+          Checked in at {clockIn(detail.timezone)(detail.checkedInAt!)}
+        </p>
+      ) : (
+        <button type="button" aria-busy={busy === "check-in"} disabled={busy !== null} data-testid="check-in" onClick={() => void act("check-in", async () => actions.checkIn(await position()))} className={cn(button, "bg-[#047857] active:bg-[#065f46]")}>
+          {busy === "check-in" ? "Working…" : "Check in"}
+        </button>
+      )}
+      {clock && arrived && detail.time?.openWork ? (
+        <button type="button" aria-busy={busy === "out"} disabled={busy !== null} data-testid="check-out" onClick={() => void act("out", async () => actions.checkOut(await position()))} className={cn(button, "bg-brand-500 active:bg-brand-600")}>
+          {busy === "out" ? "Working…" : "Check out"}
+        </button>
+      ) : null}
+      {arrived ? null : children}
       <Problem message={problem} />
-    </Card>
+    </Section>
   );
 }
 
 const FOCUS_TITLE = { checklist: "Your checklist", before: "Before photos", after: "After photos" } as const;
+
+/**
+ * The visit's card: a violet band with whose job this is and which service, then the facts. How far the checklist is
+ * closes it (ProgressStrip). `title` says which page this is; the service is the page's one heading.
+ */
+function VisitHeader({ data, detail, title }: { data: VisitData; detail: Detail; title: string }) {
+  // As the page's plain header does: inside a still it is drawn without a landmark or a heading.
+  const still = useStill();
+  const Header = still ? "div" : "header";
+  const Title = still ? "p" : "h1";
+  const address = detail.address;
+  const works = detail.checklist.length > 0;
+  const hello = data.state === "submitted" ? null : detail.checkedInAt === null ? `check in when you arrive${works ? ", then work through every line" : ""}` : works ? "work through every line below" : null;
+  return (
+    <Header>
+      <div className="grid gap-1.5 bg-gradient-to-br from-[#5a2bdc] via-[#6838ef] to-[#8557ff] px-5 py-4 text-white">
+        <p className="text-xs font-semibold text-white/85">
+          <span data-testid="company">{data.company}</span> · {title}
+        </p>
+        <Title className="flex items-start gap-2 text-xl leading-tight font-bold tracking-tight">
+          <Sparkles aria-hidden className="mt-0.5 size-5 shrink-0" />
+          <span className="min-w-0 break-words">{detail.serviceType}</span>
+        </Title>
+        {hello ? (
+          <p className="text-sm leading-snug text-white/90">
+            Hi {data.cleanerFirstName}, {hello}.
+          </p>
+        ) : null}
+      </div>
+      <div className={cn("grid gap-2 border-x border-brand-500/25 bg-card px-5 pt-4 text-sm text-strong", works ? "pb-2" : "rounded-b-2xl border-b pb-4")}>
+        <p className="flex items-start gap-2">
+          <Clock aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" />
+          <span className="min-w-0">
+            <span className="sr-only">When: </span>
+            {detail.when} · {detail.duration}
+          </span>
+        </p>
+        {address ? (
+          <p className="flex items-start gap-2">
+            <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" />
+            <span className="min-w-0 break-words">
+              <span className="sr-only">Where: </span>
+              {`${address.line1}${address.line2 ? `, ${address.line2}` : ""}, ${address.city}`}
+            </span>
+          </p>
+        ) : null}
+        {detail.customerFirstName ? <p className="text-muted-foreground">Customer: {detail.customerFirstName}</p> : null}
+        {detail.place?.length ? <p className="text-xs text-muted-foreground">{detail.place.join(" · ")}</p> : null}
+        {detail.extras?.length ? <p className="text-xs break-words text-muted-foreground">Added to this visit: {detail.extras.join(", ")}</p> : null}
+      </div>
+    </Header>
+  );
+}
+
+/** Whoever opens the page sees the visit first, then how far its checklist is, which stays in view as they work. */
+function VisitPage({ data, detail, title, children }: { data: VisitData; detail: Detail; title: string; children: ReactNode }) {
+  return (
+    <Page company={data.company} title={title} header={<VisitHeader data={data} detail={detail} title={title} />} strip={detail.checklist.length ? <ProgressStrip totals={totalsOf(detail.checklist)} service={detail.serviceType} /> : null}>
+      {children}
+    </Page>
+  );
+}
 
 /**
  * A page for one task, opened from its own text: the checklist, before photos or after photos. It shows when
@@ -798,31 +689,23 @@ function Focused({ data, detail }: { data: VisitData & { focus: NonNullable<Visi
   const submitted = data.state === "submitted";
   const checkedIn = detail.checkedInAt !== null;
   const canFinish = data.focus.allowed.includes("complete");
-  const address = detail.address;
   return (
-    <Page company={data.company} title={FOCUS_TITLE[which]}>
-      {submitted ? (
-        <Notice tone="good" title="Submitted for review" testId="state-submitted">
-          Thanks, {data.cleanerFirstName}. The office will review the visit.
-        </Notice>
-      ) : null}
-      <Card>
-        <Row label="When">{detail.when}</Row>
-        {address ? <Row label="Where">{`${address.line1}${address.line2 ? `, ${address.line2}` : ""}, ${address.city}`}</Row> : null}
-        {detail.place?.length ? <Row label="The place">{detail.place.join(" · ")}</Row> : null}
-      </Card>
-      {submitted ? null : <CheckIn detail={detail} />}
+    <VisitPage data={data} detail={detail} title={FOCUS_TITLE[which]}>
+      {submitted ? <Submitted data={data} detail={detail} /> : <CheckIn detail={detail} />}
       {checkedIn ? (
         which === "checklist" ? (
-          <Checklist detail={detail} locked={submitted} />
+          <Checklist detail={detail} locked={submitted} areaKinds={[]} />
         ) : (
-          <Photos kind={which} photos={detail.photos[which]} required={detail.required[which]} locked={submitted} title={FOCUS_TITLE[which]} />
+          <>
+            <Photos kind={which} photos={detail.photos[which]} required={detail.required[which]} locked={submitted} title={FOCUS_TITLE[which]} />
+            <AreaPhotos detail={detail} kind={which} locked={submitted} />
+          </>
         )
       ) : (
         <Notice tone="neutral" title={which === "checklist" ? "The checklist opens when you check in" : "Photos open when you check in"} testId="focus-locked" />
       )}
-      {checkedIn && canFinish && !submitted ? <Finish detail={detail} /> : null}
-    </Page>
+      {checkedIn && canFinish && !submitted ? <Finish detail={detail} focus={data.focus} /> : null}
+    </VisitPage>
   );
 }
 
@@ -846,7 +729,7 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
   const submitted = data.state === "submitted";
   const checkedIn = detail.checkedInAt !== null;
   const toVisit = (
-    <Link href={actions.visitHref} className="text-sm font-semibold text-brand-600" data-testid="back-to-job">
+    <Link href={actions.visitHref} className="text-sm font-semibold text-brand-300" data-testid="back-to-job">
       ← Back to your job
     </Link>
   );
@@ -868,6 +751,7 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
           <>
             <Photos kind="before" photos={detail.photos.before} required={detail.required.before} locked={submitted} title="Before photos" />
             <Photos kind="after" photos={detail.photos.after} required={detail.required.after} locked={submitted} title="After photos" />
+            <AreaPhotos detail={detail} kind="both" locked={submitted} />
           </>
         ) : (
           <Notice tone="warn" title="Check in first">
@@ -882,7 +766,7 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
   const address = detail.address;
   const mapQuery = address ? encodeURIComponent(`${address.line1}, ${address.city}, ${address.region} ${address.postalCode}`) : "";
   return (
-    <Page company={data.company} title={`Your job${detail.customerFirstName ? ` for ${detail.customerFirstName}` : ""}`}>
+    <VisitPage data={data} detail={detail} title={`Your job${detail.customerFirstName ? ` for ${detail.customerFirstName}` : ""}`}>
       {back}
       {detail.returned && !submitted ? (
         <Notice tone="warn" title="The office sent your report back" testId="report-returned">
@@ -891,15 +775,18 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
         </Notice>
       ) : null}
       {submitted ? (
-        <Notice tone="good" title="Submitted for review" testId="state-submitted">
-          Thanks, {data.cleanerFirstName}. The visit is reviewed next. This is not an approval and does not mean payment has been made. If the office or Quality asks for more photos, add them below.
-        </Notice>
-      ) : null}
+        <Submitted data={data} detail={detail}>
+          This is not an approval and does not mean payment has been made. If the office or Quality asks for more photos, add them below.
+        </Submitted>
+      ) : (
+        <CheckIn detail={detail} clock>
+          <Link href={actions.delayHref} className="text-sm font-semibold text-brand-300" data-testid="to-delay">
+            Running late or can&apos;t make it?
+          </Link>
+        </CheckIn>
+      )}
       <Card>
-        <Row label="When">{detail.when}</Row>
-        <Row label="How long">{detail.duration}</Row>
         {detail.mustFinishBy ? <Row label="Must finish by">{detail.mustFinishBy}</Row> : null}
-        {detail.place?.length ? <Row label="The place">{detail.place.join(" · ")}</Row> : null}
         <Row label="Your role">{detail.role}</Row>
         {detail.estimatedPay ? <Row label="Estimated pay">{detail.estimatedPay}</Row> : null}
         {detail.crew.length > 1 ? <Row label="Crew">{detail.crew.map((member) => `${member.name}${member.you ? " (you)" : ""}`).join(", ")}</Row> : null}
@@ -913,7 +800,7 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
               <br />
               {address.city}, {address.region} {address.postalCode}
             </p>
-            <a className="text-sm font-semibold text-brand-600" href={`https://www.google.com/maps/search/?api=1&query=${mapQuery}`} target="_blank" rel="noreferrer noopener">
+            <a className="text-sm font-semibold text-brand-300" href={`https://www.google.com/maps/search/?api=1&query=${mapQuery}`} target="_blank" rel="noreferrer noopener">
               Open in maps
             </a>
           </>
@@ -978,26 +865,19 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
         </Card>
       ) : null}
 
-      {submitted ? null : (
-        <CheckIn detail={detail}>
-          <Link href={actions.delayHref} className="text-sm font-semibold text-brand-600" data-testid="to-delay">
-            Running late or can&apos;t make it?
-          </Link>
-        </CheckIn>
-      )}
       <TimeCard detail={detail} timezone={timezone} />
 
       {checkedIn ? (
         <>
           <Photos kind="before" photos={detail.photos.before} required={detail.required.before} locked={submitted} title="Before photos" />
-          <Checklist detail={detail} locked={submitted} />
+          <Checklist detail={detail} locked={submitted} areaKinds={["before", "after"]} />
           <Photos kind="after" photos={detail.photos.after} required={detail.required.after} locked={false} title="After photos" />
           {submitted ? null : <Finish detail={detail} />}
         </>
       ) : null}
       <IssueCard detail={detail} />
       <SuggestCard />
-    </Page>
+    </VisitPage>
   );
 }
 

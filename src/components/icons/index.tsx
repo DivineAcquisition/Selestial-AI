@@ -23,7 +23,13 @@ import {
   Briefcase as PhBriefcase,
   Broadcast as PhBroadcast,
   Barbell as PhBarbell,
+  Bathtub as PhBathtub,
   Bed as PhBed,
+  Coffee as PhCoffee,
+  CookingPot as PhCookingPot,
+  Couch as PhCouch,
+  Stairs as PhStairs,
+  Toilet as PhToilet,
   Church as PhChurch,
   GraduationCap as PhGraduationCap,
   Tooth as PhTooth,
@@ -229,6 +235,13 @@ export const BriefcaseBusiness = wrap(PhBriefcase, "BriefcaseBusiness", true);
 export const Building2 = wrap(PhBuildings, "Building2", true);
 export const Barbell = wrap(PhBarbell, "Barbell", true);
 export const Bed = wrap(PhBed, "Bed", true);
+/** Rooms and areas, for a checklist's own cards (src/components/checklists/areas.tsx). */
+export const BathtubIcon = wrap(PhBathtub, "BathtubIcon", true);
+export const CoffeeIcon = wrap(PhCoffee, "CoffeeIcon", true);
+export const CookingPotIcon = wrap(PhCookingPot, "CookingPotIcon", true);
+export const CouchIcon = wrap(PhCouch, "CouchIcon", true);
+export const StairsIcon = wrap(PhStairs, "StairsIcon", true);
+export const ToiletIcon = wrap(PhToilet, "ToiletIcon", true);
 export const Church = wrap(PhChurch, "Church", true);
 export const GraduationCap = wrap(PhGraduationCap, "GraduationCap", true);
 export const Tooth = wrap(PhTooth, "Tooth", true);

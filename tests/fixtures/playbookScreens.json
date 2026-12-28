@@ -4029,6 +4029,7 @@
  },
  "dispatchOps:checklistTemplates": [
   {
+   "areas": [],
    "by": "owner-a",
    "createdAt": 1803902400001,
    "items": [
@@ -4053,11 +4054,13 @@
     }
    ],
    "retired": false,
+   "service": null,
    "serviceType": "Move-out clean",
    "templateId": "00000000010032checklistTemplates",
    "version": 1
   },
   {
+   "areas": [],
    "by": "owner-a",
    "createdAt": 1803902400001,
    "items": [
@@ -4068,6 +4071,11 @@
     }
    ],
    "retired": false,
+   "service": {
+    "category": "residential",
+    "name": "Standard clean",
+    "status": "active"
+   },
    "serviceType": "Standard clean",
    "templateId": "00000000010021checklistTemplates",
    "version": 1

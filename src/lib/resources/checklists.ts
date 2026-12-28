@@ -1,23 +1,30 @@
 /**
- * The four public checklists. The tasks, the photo marks and the "not included" lines are the product's own starting
+ * The public checklists: four for homes, and the office and building ones from the same catalog after them. The tasks, the photo marks and the "not included" lines are the product's own starting
  * scopes (convex/lib/services/templates.ts), so the page can't drift from what a new company starts with. What this file
  * adds is the finish line: what you'd see when the task is done. Built on the server; only the words reach the browser.
  */
 import { TEMPLATES } from "../../../convex/lib/services/templates";
 
-export const CHECKLIST_IDS = ["standard", "deep", "move-out", "rental"] as const;
+export const CHECKLIST_IDS = ["standard", "deep", "move-out", "rental", "office", "shop", "shared-areas"] as const;
 export type ChecklistId = (typeof CHECKLIST_IDS)[number];
 export type Task = { id: string; label: string; done: string; photo: boolean };
-export type Checklist = { id: ChecklistId; name: string; when: string; rooms: { name: string; tasks: Task[] }[]; notIncluded: string[] };
+export type ChecklistGroup = "Homes" | "Offices and buildings";
+export type Checklist = { id: ChecklistId; group: ChecklistGroup; name: string; when: string; rooms: { name: string; tasks: Task[] }[]; notIncluded: string[]; /** Extras a customer can add to this clean, by name. */ addOns: string[] };
 
-const FROM: Record<ChecklistId, { template: string; name: string; when: string }> = {
+const FROM: Record<ChecklistId, { template: string; name: string; when: string; group?: ChecklistGroup }> = {
   standard: { template: "res-standard", name: "Standard", when: "Regular visits to a lived-in home." },
   deep: { template: "res-deep", name: "Deep", when: "A first visit, or a home that needs more than upkeep." },
   "move-out": { template: "res-move", name: "Move-out", when: "An empty home, ready to hand over." },
   rental: { template: "str-turnover", name: "Short-term rental", when: "Between one guest’s checkout and the next check-in." },
+  office: { template: "com-office", name: "Office", when: "Regular evenings or early mornings in a working office.", group: "Offices and buildings" },
+  shop: { template: "com-retail", name: "Shop", when: "Before opening or after closing, with the stock left where it is.", group: "Offices and buildings" },
+  "shared-areas": { template: "com-common", name: "Shared areas", when: "Lobbies, halls and stairs that several tenants use.", group: "Offices and buildings" },
 };
 
-/** What "done" looks like, for every task in the four scopes. A test fails if a task has none. */
+/**
+ * What "done" looks like, for every task in these scopes. A test fails if a task has none. "Lobby: Dust surfaces" is that
+ * task in that area only, where the same words mean something else than they do at home.
+ */
 export const DONE: Record<string, string> = {
   "Wipe counters and backsplash": "No crumbs behind the toaster, no splashes, no streaks when you look across it.",
   "Clean outside of appliances": "No fingerprints on the fridge, oven or dishwasher doors. Handles aren’t sticky.",
@@ -53,7 +60,27 @@ export const DONE: Record<string, string> = {
   "Vacuum floors": "Under the beds too. That’s where the last guest’s things are.",
   "Photograph each room when done": "One photo from the doorway, lights on.",
   "Report damage or missing items": "A photo and one line to the host before you lock up.",
+  "Empty trash and recycling": "Both bins empty, fresh liners in, nothing left beside them.",
+  "Dust and wipe desks (cleared areas)": "Clear space wiped with no streaks. Papers and screens exactly where they were.",
+  "Vacuum carpets": "Edges and under the desks done. No crumbs and no staples.",
+  "Clean and disinfect fixtures": "Cleaned first, then left wet for the time on the label. No ring, no spots on the handles.",
+  "Restock paper and soap from client supply": "Every holder full, every dispenser tried. Write down what’s running low.",
+  "Wipe counters and tables": "No cup rings and no crumbs, chairs pushed back in.",
+  "Clean sink": "Drain clear, no water spots, nothing left in it.",
+  "Wipe outside of appliances": "No fingerprints on the fridge, the microwave or the coffee machine.",
+  "Dust fixtures and shelving (cleared)": "Run a finger along the shelf. It comes up clean, and nothing for sale has moved.",
+  "Vacuum or mop floors": "Corners and under the racks too. Dry before anyone walks on it.",
+  "Spot-clean entry glass": "No handprints, from inside or out, at a child’s height as well.",
+  "Clean mirrors": "No streaks from any angle, no prints at the edges.",
+  "Clean entry glass": "No handprints and no streaks with the light behind it.",
+  "Mop or vacuum floors": "Corners and behind the door too. Mats lifted and put back.",
+  "Lobby: Dust surfaces": "Sills, ledges and mailboxes come up clean on a finger.",
+  "Vacuum or mop": "Every stair and landing, into the corners. Dry before you leave it.",
+  "Wipe handrails": "Top to bottom, both sides. Not sticky anywhere.",
 };
+
+/** The finish line for one task in one area. */
+export const doneWhen = (area: string, label: string): string => DONE[`${area}: ${label}`] ?? DONE[label] ?? "";
 
 /** For every visit, whatever the list. */
 export const LAST_LOOK: { label: string; done: string }[] = [
@@ -64,18 +91,19 @@ export const LAST_LOOK: { label: string; done: string }[] = [
 ];
 
 export const CHECKLISTS: Checklist[] = CHECKLIST_IDS.map((id) => {
-  const { template, name, when } = FROM[id];
+  const { template, name, when, group = "Homes" } = FROM[id];
   const spec = TEMPLATES.find((row) => row.id === template)!.spec;
   const rooms: Checklist["rooms"] = [];
   for (const item of spec.included) {
-    // Every item in these four scopes names its room.
+    // Every item in these scopes names its room.
     const name = item.section ?? "Whole home";
     let room = rooms.find((row) => row.name === name);
     if (!room) {
       room = { name, tasks: [] };
       rooms.push(room);
     }
-    room.tasks.push({ id: `${id}-${item.id}`, label: item.label, done: DONE[item.label] ?? "", photo: item.requiresPhoto });
+    room.tasks.push({ id: `${id}-${item.id}`, label: item.label, done: doneWhen(name, item.label), photo: item.requiresPhoto });
   }
-  return { id, name, when, rooms, notIncluded: [...spec.excluded] };
+  const included = new Set(spec.included.map((item) => item.id));
+  return { id, group, name, when, rooms, notIncluded: [...spec.excluded], addOns: spec.addOns.filter((row) => !row.coversItemId || !included.has(row.coversItemId)).map((row) => row.label) };
 });

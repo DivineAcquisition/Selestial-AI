@@ -133,14 +133,13 @@ try {
   await page.getByTestId("skip-2").click();
   await page.getByTestId("skip-reason").fill("Balcony door is locked");
   await page.getByTestId("confirm-skip").click();
-  await page.getByTestId("item-2").getByText("Skipped by Lena: Balcony door is locked").waitFor();
-  await page.getByTestId("done-1").click();
-  await page.getByText("Add the photo for this item first.").waitFor();
+  await page.getByTestId("item-2").getByText("Skipped: Balcony door is locked").waitFor();
+  const needsPhoto = await page.getByTestId("done-1").isDisabled();
   await page.getByTestId("item-1").getByTestId("item-input").setInputFiles([file("oven.png")]);
   await page.getByTestId("item-1").locator("img").waitFor();
   await page.getByTestId("done-1").click();
   await page.getByTestId("item-1").getByText("Done by Lena").waitFor();
-  check("checklist: done, skipped with a reason, and a photo required before an item can be done", true);
+  check("checklist: done, skipped with a reason, and a photo required before an item can be done", needsPhoto);
 
   await page.getByTestId("kind-addon_request").click();
   await page.getByTestId("report-text").fill("Customer asked for inside the fridge too");

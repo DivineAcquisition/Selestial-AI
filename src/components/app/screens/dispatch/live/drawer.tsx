@@ -16,10 +16,12 @@ import { canManage, useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { FormError, TextInput, useRun } from "@/components/app/form";
 import { useNow } from "@/components/app/use-now";
+import { AreaHeader, ProgressSummary, StateMark } from "@/components/checklists/areas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clock, dayName, durationLabel, localDate, zonedInstant } from "@/lib/app/format";
+import { groupAreas, OUTCOME_WORDS, reviewedWords, totalsOf } from "@/lib/app/areas";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../../convex/_generated/api";
@@ -296,58 +298,86 @@ function VisitTab({ data, now, timezone }: { data: VisitData; now: number; timez
 
 // ── Progress ────────────────────────────────────────────────────────────────────────────────────────
 
-const STATE_MARK: Record<string, { mark: string; words: string; className: string }> = {
-  done: { mark: "✓", words: "Done", className: "text-success-foreground" },
-  skipped: { mark: "N/A", words: "Not applicable", className: "text-muted-foreground" },
-  pending: { mark: "○", words: "Not done", className: "text-muted-foreground" },
-};
-
 function ProgressTab({ data, timezone }: { data: VisitData; timezone: string }) {
   const p = data.progress;
   const row = data.row;
-  const sections = new Map<string, typeof p.checklist>();
-  for (const item of p.checklist) {
-    const key = item.section ?? "";
-    sections.set(key, [...(sections.get(key) ?? []), item]);
-  }
-  const kinds = ["before", "after", "item", "issue"] as const;
+  const clockWords = (at: number) => clock(at, p.timezone ?? timezone);
+  const areas = groupAreas(p.checklist);
+  const rules = p.areas ?? [];
+  // Asked for and not there yet. A skipped task is an answer, so it is never counted here.
+  const missing = p.checklist.filter((item) => item.requiresPhoto && item.state !== "skipped" && !p.photos.some((photo) => photo.itemId === item.id));
+  const areaMissing = rules.filter((area) => area.missing);
+  const unresolved = rules.filter((area) => area.confirm && !area.outcome);
+  const kinds = ["before", "after", "issue"] as const;
   return (
     <div className="grid gap-5">
-      <Section title="Checklist" aside={p.checklistVersion ? <span className="text-2xs text-muted-foreground">Version {p.checklistVersion.version}, kept as it was when the visit was booked</span> : null}>
+      <Section title="Checklist" aside={p.checklistVersion ? <span className="text-2xs text-muted-foreground">{p.customized ? `Started from version ${p.checklistVersion.version}, then changed for this visit${p.customized.by ? ` by ${p.customized.by}` : ""}` : `Version ${p.checklistVersion.version}, kept as it was when the visit was booked`}</span> : p.customized ? <span className="text-2xs text-muted-foreground">Changed for this visit{p.customized.by ? ` by ${p.customized.by}` : ""}</span> : null}>
         {p.checklist.length === 0 ? (
           <p className="text-sm text-muted-foreground">No checklist on this visit.</p>
         ) : (
           <div className="grid gap-3">
-            <p className="text-xs text-muted-foreground">
-              {row.checklist.done} done · {row.checklist.skipped} not applicable · {row.checklist.total - row.checklist.done - row.checklist.skipped} not done, of {row.checklist.total}
-            </p>
-            {[...sections].map(([section, items]) => (
-              <div key={section} className="grid gap-1">
-                {section ? <p className="text-xs font-medium text-strong">{section}</p> : null}
-                <ul className="grid gap-1">
-                  {items.map((item) => {
-                    const look = STATE_MARK[item.state] ?? STATE_MARK.pending!;
-                    return (
-                      <li key={item.id} className="grid grid-cols-[2.25rem_1fr] gap-2 text-sm">
-                        <span className={cn("text-xs font-semibold", look.className)} aria-label={look.words}>
-                          {look.mark}
-                        </span>
-                        <span>
-                          {item.label}
-                          {item.requiresPhoto ? <span className="text-xs text-muted-foreground"> · photo required</span> : null}
-                          {item.skipReason ? <span className="block text-xs text-muted-foreground">Reason: {item.skipReason}</span> : null}
-                          {item.by && item.at ? (
-                            <span className="block text-xs text-muted-foreground">
-                              {item.by}, {clock(item.at, timezone)}
-                            </span>
-                          ) : null}
-                        </span>
-                      </li>
-                    );
-                  })}
+            <ProgressSummary totals={totalsOf(p.checklist)} testId="office-progress" />
+            {unresolved.length ? (
+              <p className="rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-strong" data-testid="areas-unresolved">
+                Not confirmed by the crew lead yet: {unresolved.map((area) => area.name).join(", ")}.
+              </p>
+            ) : null}
+            {missing.length || areaMissing.length ? (
+              <div className="rounded-lg border border-border bg-muted px-3 py-2 text-sm" data-testid="evidence-missing">
+                <p className="font-medium text-strong">Photos still missing</p>
+                <ul className="mt-0.5 list-disc pl-4 text-xs text-muted-foreground">
+                  {missing.slice(0, 12).map((item) => (
+                    <li key={item.id}>{item.label}</li>
+                  ))}
+                  {missing.length > 12 ? <li>{missing.length - 12} more</li> : null}
+                  {areaMissing.map((area) => (
+                    <li key={area.key}>
+                      {area.name}: {area.missing}
+                    </li>
+                  ))}
                 </ul>
               </div>
-            ))}
+            ) : null}
+            {areas.map((area, at) => {
+              const totals = totalsOf(area.rows.map(({ row: item }) => item));
+              const rule = area.id ? rules.find((entry) => entry.key === area.id) : undefined;
+              return (
+                <section key={area.key} aria-labelledby={`office-area-${at}`} className="overflow-hidden rounded-2xl border border-border bg-card" data-testid="office-area">
+                  <AreaHeader id={`office-area-${at}`} name={area.name} over={totals.left === 0 ? "All reviewed" : `${totals.left} left`} count={`${totals.reviewed} of ${totals.total}`} countLabel={reviewedWords(totals)} heading="h4" className="px-3 py-2.5" />
+                  <ul className="divide-y divide-border">
+                    {area.rows.map(({ row: item }) => (
+                      <li key={item.id} data-item={item.id} className="flex items-start gap-2.5 px-3 py-2.5 text-sm">
+                        <StateMark state={item.state} />
+                        <span className="grid min-w-0 flex-1 gap-0.5">
+                          <span className="break-words text-strong">{item.label}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {item.state === "done" ? "Done" : item.state === "skipped" ? "Skipped" : "Not done yet"}
+                            {item.by && item.at ? ` by ${item.by}, ${clockWords(item.at)}` : ""}
+                            {item.requiresPhoto ? " · photo required" : ""}
+                          </span>
+                          {item.skipReason ? <span className="text-xs break-words text-warning-foreground">Reason: {item.skipReason}</span> : null}
+                          <Thumbs photos={p.photos.filter((photo) => photo.itemId === item.id)} of={item.label} clockWords={clockWords} />
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {rule ? (
+                    <div className="grid gap-1.5 border-t border-border bg-muted/50 px-3 py-2.5 text-sm">
+                      {rule.confirm ? (
+                        <p>
+                          <span className="font-medium text-strong">{rule.outcome ? OUTCOME_WORDS[rule.outcome.status] : "Not confirmed yet"}</span>
+                          {rule.outcome ? <span className="text-xs text-muted-foreground">{` · ${rule.outcome.by}, ${clockWords(rule.outcome.at)}${rule.outcome.note ? `: ${rule.outcome.note}` : ""}`}</span> : null}
+                        </p>
+                      ) : null}
+                      <p className="text-xs text-muted-foreground">
+                        This area&apos;s own photos: {rule.before} before, {rule.after} after
+                      </p>
+                      <Thumbs photos={p.photos.filter((photo) => photo.areaKey === rule.key)} of={rule.name} clockWords={clockWords} />
+                    </div>
+                  ) : null}
+                </section>
+              );
+            })}
           </div>
         )}
       </Section>
@@ -358,25 +388,13 @@ function ProgressTab({ data, timezone }: { data: VisitData; timezone: string }) 
           {row.photos.requiredAfter ? ` of ${row.photos.requiredAfter} required` : ""}. Only photos the server received are counted.
         </p>
         {kinds.map((kind) => {
-          const these = p.photos.filter((photo) => photo.kind === kind);
+          // A task's and an area's own photos are beside them above.
+          const these = p.photos.filter((photo) => photo.kind === kind && !photo.areaKey);
           if (!these.length) return null;
           return (
             <div key={kind} className="grid gap-1">
-              <p className="text-xs font-medium text-strong capitalize">{kind === "item" ? "Checklist photos" : kind === "issue" ? "Issue photos" : `${kind} photos`}</p>
-              <ul className="grid grid-cols-3 gap-1.5">
-                {these.map((photo) => (
-                  <li key={photo.id}>
-                    {photo.url ? (
-                      <a href={photo.url} target="_blank" rel="noreferrer" className="block focus-visible:outline-2 focus-visible:outline-brand-500">
-                        {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived storage URLs */}
-                        <img src={photo.url} alt={`${kind} photo by ${photo.by}, ${clock(photo.uploadedAt, timezone)}`} className="aspect-square w-full rounded-md object-cover" loading="lazy" />
-                      </a>
-                    ) : (
-                      <span className="grid aspect-square place-items-center rounded-md bg-muted text-2xs text-muted-foreground">Unavailable</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <p className="text-xs font-medium text-strong capitalize">{kind === "issue" ? "Issue photos" : `${kind} photos`}</p>
+              <Thumbs photos={these} of={null} clockWords={clockWords} />
             </div>
           );
         })}
@@ -390,6 +408,27 @@ function ProgressTab({ data, timezone }: { data: VisitData; timezone: string }) 
         </Section>
       ) : null}
     </div>
+  );
+}
+
+/** Photos as the crew sent them, each opening in full. */
+function Thumbs({ photos, of, clockWords }: { photos: VisitData["progress"]["photos"]; of: string | null; clockWords: (at: number) => string }) {
+  if (!photos.length) return null;
+  return (
+    <ul className="grid grid-cols-3 gap-1.5">
+      {photos.map((photo) => (
+        <li key={photo.id}>
+          {photo.url ? (
+            <a href={photo.url} target="_blank" rel="noreferrer" className="block focus-visible:outline-2 focus-visible:outline-brand-500">
+              {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived storage URLs */}
+              <img src={photo.url} alt={`${of ? `${of}: ` : ""}${photo.kind === "item" ? "task" : photo.kind} photo by ${photo.by}, ${clockWords(photo.uploadedAt)}`} className="aspect-square w-full rounded-md object-cover" loading="lazy" />
+            </a>
+          ) : (
+            <span className="grid aspect-square place-items-center rounded-md bg-muted text-2xs text-muted-foreground">Unavailable</span>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

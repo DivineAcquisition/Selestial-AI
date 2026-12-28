@@ -6,6 +6,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { areaNamed, jobAreas, jobChecklist } from "../checklist/records";
 import { recordEvent, type Actor } from "../events";
 import type { Cadence } from "../sales/cadence";
 import type { ProposalContent } from "../sales/proposalContent";
@@ -63,7 +64,8 @@ export function scopeAt(versions: Doc<"contractVersions">[], siteKey: string, da
 export type ChecklistSeed = { section?: string; label: string; requiresPhoto: boolean; scopeTaskId: string; instruction?: string };
 export type VisitScope = { contractId: Id<"serviceContracts">; siteKey: string; items: ChecklistSeed[]; owed: { task: ScopeTask; period: string; rowId: Id<"scopeObligations"> | null }[] };
 
-const seed = (task: ScopeTask): ChecklistSeed => ({ ...(task.zone ? { section: task.zone } : {}), label: task.quantity ? `${task.task} (${task.quantity}${task.unit ? ` ${task.unit}` : ""})` : task.task, requiresPhoto: task.requiresPhoto, scopeTaskId: task.id, ...(task.instruction ? { instruction: task.instruction } : {}) });
+/** A contract task as the crew is given it. */
+export const seed = (task: ScopeTask): ChecklistSeed => ({ ...(task.zone ? { section: task.zone } : {}), label: task.quantity ? `${task.task} (${task.quantity}${task.unit ? ` ${task.unit}` : ""})` : task.task, requiresPhoto: task.requiresPhoto, scopeTaskId: task.id, ...(task.instruction ? { instruction: task.instruction } : {}) });
 
 const owedRow = (ctx: Ctx, contractId: Id<"serviceContracts">, siteKey: string, taskId: string, period: string) =>
   ctx.db
@@ -127,14 +129,14 @@ export async function recordOwed(ctx: MutationCtx, plan: Doc<"recurringPlans">, 
 
 export async function addItems(ctx: MutationCtx, companyId: Id<"companies">, jobId: Id<"jobs">, items: readonly ChecklistSeed[], startAt = 0): Promise<void> {
   let order = startAt;
-  for (const item of items) await ctx.db.insert("checklistItems", { companyId, jobId, order: order++, ...item, state: "pending" });
+  const areas = await jobAreas(ctx, { _id: jobId, companyId });
+  for (const item of items) {
+    const areaKey = areaNamed(areas, item.section);
+    await ctx.db.insert("checklistItems", { companyId, jobId, order: order++, ...item, state: "pending", ...(areaKey ? { areaKey } : {}) });
+  }
 }
 
-export const itemsOf = (ctx: Ctx, companyId: Id<"companies">, jobId: Id<"jobs">) =>
-  ctx.db
-    .query("checklistItems")
-    .withIndex("by_company_job", (q) => q.eq("companyId", companyId).eq("jobId", jobId))
-    .take(300);
+export const itemsOf = (ctx: Ctx, companyId: Id<"companies">, jobId: Id<"jobs">) => jobChecklist(ctx, { _id: jobId, companyId });
 
 /**
  * Keeps a booked visit's words with its checklist after the checklist changed, for the office and for whoever has an offer

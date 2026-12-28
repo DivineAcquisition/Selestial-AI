@@ -14,6 +14,8 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { serviceTerms } from "../agreements/agents";
+import { missingPair, OUTCOME_WORDS, type AreaOutcome } from "../checklist/areas";
+import { jobAreas } from "../checklist/records";
 import { jobAssignments } from "../dispatch/facts";
 import { jobChecklist, jobEvidence } from "../dispatch/live";
 import { clock, dayName } from "../time";
@@ -35,7 +37,9 @@ export type SectionId = "promise" | "execution" | "communications" | "financial"
 export type Section = { id: SectionId; title: string; items: EvidenceItem[]; gaps: EvidenceGap[] };
 
 export type ChecklistFact = { id: Id<"checklistItems">; label: string; section: string | null; state: "pending" | "done" | "skipped"; skipReason: string | null; requiresPhoto: boolean; photos: number; at: number | null };
-export type PhotoFact = { id: Id<"evidence">; kind: "before" | "after" | "item" | "issue"; checklistItemId: Id<"checklistItems"> | null; uploadedAt: number; cleanerId: Id<"cleaners"> };
+export type PhotoFact = { id: Id<"evidence">; kind: "before" | "after" | "item" | "issue"; checklistItemId: Id<"checklistItems"> | null; areaKey?: string | null; uploadedAt: number; cleanerId: Id<"cleaners"> };
+/** An area of the checklist that asked for its own photos or the crew lead's word. */
+export type AreaFact = { id: Id<"checklistAreas">; key: string; name: string; confirm: boolean; before: number; after: number; outcome: { status: AreaOutcome; note: string | null; at: number } | null };
 export type CrewFact = { assignmentId: Id<"assignments">; cleanerId: Id<"cleaners">; name: string; role: string | null; status: Doc<"assignments">["status"]; checkInAt: number | null; lateReported: boolean; submittedAt: number | null; incomplete: boolean; note: string | null; payCents: number; offerKind: string | null };
 
 /** The structured facts the review engine works from. */
@@ -45,6 +49,8 @@ export type JobFacts = {
   property: Doc<"properties"> | null;
   scope: { included: string[]; excluded: string[] };
   checklist: ChecklistFact[];
+  /** Only where the service's checklist asked for it. Absent or empty on an ordinary visit. */
+  areas?: AreaFact[];
   photos: PhotoFact[];
   crew: CrewFact[];
   reports: { id: Id<"jobReports">; kind: Doc<"jobReports">["kind"]; text: string; status: Doc<"jobReports">["status"]; at: number; cleanerId: Id<"cleaners"> }[];
@@ -95,6 +101,8 @@ export async function jobFacts(ctx: Ctx, job: Doc<"jobs">): Promise<JobFacts> {
   const property = await ctx.db.get(job.propertyId);
   const items = await jobChecklist(ctx, job);
   const photos = await jobEvidence(ctx, job);
+  const areas = await jobAreas(ctx, job);
+  const ofArea = (key: string, kind: "before" | "after") => photos.filter((p) => p.kind === kind && p.areaKey === key).length;
   const assignments = await jobAssignments(ctx, job);
   const crew: CrewFact[] = [];
   for (const a of assignments) {
@@ -130,7 +138,8 @@ export async function jobFacts(ctx: Ctx, job: Doc<"jobs">): Promise<JobFacts> {
     property,
     scope: splitScope(job.scope),
     checklist: items.map((i) => ({ id: i._id, label: i.label, section: i.section ?? null, state: i.state, skipReason: i.skipReason ?? null, requiresPhoto: i.requiresPhoto, photos: photos.filter((p) => p.checklistItemId === i._id).length, at: i.at ?? null })),
-    photos: photos.map((p) => ({ id: p._id, kind: p.kind, checklistItemId: p.checklistItemId ?? null, uploadedAt: p.uploadedAt, cleanerId: p.cleanerId })),
+    areas: areas.map((a) => ({ id: a._id, key: a.key, name: a.name, confirm: a.confirm, before: ofArea(a.key, "before"), after: ofArea(a.key, "after"), outcome: a.outcome ? { status: a.outcome.status, note: a.outcome.note ?? null, at: a.outcome.at } : null })),
+    photos: photos.map((p) => ({ id: p._id, kind: p.kind, checklistItemId: p.checklistItemId ?? null, areaKey: p.areaKey ?? null, uploadedAt: p.uploadedAt, cleanerId: p.cleanerId })),
     crew,
     reports: reports.map((r) => ({ id: r._id, kind: r.kind, text: r.text, status: r.status, at: r.createdAt, cleanerId: r.cleanerId })),
     acknowledgments,
@@ -145,7 +154,9 @@ export function evidenceStamp(facts: JobFacts, comms: number): string {
   const photos = facts.photos.length ? `${facts.photos.length}:${Math.max(...facts.photos.map((p) => p.uploadedAt))}` : "0";
   const crew = facts.crew.map((c) => `${c.assignmentId}:${c.status}:${c.submittedAt ?? 0}:${c.incomplete ? 1 : 0}`).join(",");
   const reports = facts.reports.map((r) => `${r.id}:${r.status}`).join(",");
-  return [facts.job.status, facts.job.completionReportedAt ?? 0, facts.job.completionReturns ?? 0, checklist, photos, crew, reports, comms].join("|");
+  // Only visits with areas of their own carry this part, so no other visit's evidence reads as changed.
+  const areas = (facts.areas ?? []).map((a) => `${a.key}:${a.outcome?.status ?? "-"}:${a.before}:${a.after}`).join(",");
+  return [facts.job.status, facts.job.completionReportedAt ?? 0, facts.job.completionReturns ?? 0, checklist, photos, crew, reports, comms, ...(areas ? [areas] : [])].join("|");
 }
 
 // ── Assembly for people ──────────────────────────────────────────────────────────────────────────
@@ -161,7 +172,7 @@ export async function assembleEvidence(ctx: Ctx, company: Doc<"companies">, job:
   const promise: Section = { id: "promise", title: "What was promised", items: [], gaps: [] };
   promise.items.push({ label: "Service", detail: `${job.serviceSnapshot?.name ?? job.serviceType}${job.serviceSnapshot?.version ? `, service version ${job.serviceSnapshot.version}` : ""}. ${f.scope.included.length} listed ${f.scope.included.length === 1 ? "task" : "tasks"}${f.scope.excluded.length ? `; not included: ${f.scope.excluded.join(", ")}` : ""}.`, basis: "fact", at: job.startsAt, atKind: "scheduled", source: jobSource });
   if (!f.scope.included.length) promise.gaps.push({ state: "not_found", what: "The visit's scope lists no individual tasks, so there is nothing itemised to compare against.", source: jobSource });
-  if (job.checklistTemplate) promise.items.push({ label: "Checklist version", detail: `Copied from checklist template version ${job.checklistTemplate.version}.`, basis: "fact", source: src("checklistTemplates", job.checklistTemplate.templateId, `Checklist v${job.checklistTemplate.version}`) });
+  if (job.checklistTemplate) promise.items.push({ label: "Checklist version", detail: job.checklistCustomized ? `Started from checklist template version ${job.checklistTemplate.version}, then changed for this visit by the office on ${day(job.checklistCustomized.at, tz)}.` : `Copied from checklist template version ${job.checklistTemplate.version}.`, basis: "fact", source: src("checklistTemplates", job.checklistTemplate.templateId, `Checklist v${job.checklistTemplate.version}`) });
   else if (!f.checklist.length) promise.gaps.push({ state: "not_found", what: "This visit has no checklist." });
   const quote = await ctx.db
     .query("serviceQuotes")
@@ -207,6 +218,14 @@ export async function assembleEvidence(ctx: Ctx, company: Doc<"companies">, job:
   const pending = f.checklist.filter((c) => c.state === "pending");
   if (f.checklist.length) execution.items.push({ label: "Checklist", detail: `${done} done, ${skipped.length} skipped, ${pending.length} not marked, of ${f.checklist.length}.`, basis: "fact", source: jobSource });
   for (const s of skipped) execution.items.push({ label: "Skipped", detail: `"${s.label}"${s.skipReason ? `: ${s.skipReason}` : ", with no reason given"}.`, basis: "cleaner_stated", at: s.at ?? undefined, atKind: "recorded", source: src("checklistItems", s.id, s.label) });
+  // A photo that was asked for and isn't there is its own fact: it is never counted as skipped work, or as done.
+  const unpictured = f.checklist.filter((c) => c.requiresPhoto && c.state !== "skipped" && c.photos === 0);
+  if (unpictured.length) execution.gaps.push({ state: "not_found", what: `No photo of ${unpictured.slice(0, 6).map((c) => `"${c.label}"`).join(", ")}${unpictured.length > 6 ? ` and ${unpictured.length - 6} more` : ""}, which the checklist asks for.`, source: jobSource });
+  for (const area of f.areas ?? []) {
+    const missing = area.outcome && area.outcome.status !== "complete" ? null : missingPair(area.before, area.after);
+    if (area.confirm) execution.items.push({ label: "Area", detail: `"${area.name}": ${area.outcome ? `the crew lead marked it ${OUTCOME_WORDS[area.outcome.status].toLowerCase()}${area.outcome.note ? ` ("${area.outcome.note.slice(0, 200)}")` : ""}` : "not confirmed by the crew lead"}. ${area.before} before and ${area.after} after of this area.`, basis: "cleaner_stated", at: area.outcome?.at, atKind: area.outcome ? "recorded" : undefined, source: src("checklistAreas", area.id, area.name) });
+    if (missing) execution.gaps.push({ state: "not_found", what: `"${area.name}" is missing ${missing} of its own.`, source: src("checklistAreas", area.id, area.name) });
+  }
   const byKind = (k: PhotoFact["kind"]) => f.photos.filter((p) => p.kind === k).length;
   execution.items.push({ label: "Photos", detail: f.photos.length ? `${byKind("before")} before, ${byKind("after")} after, ${byKind("item")} of checklist items, ${byKind("issue")} of issues. Times are when each reached Selestial; when they were taken is not recorded.` : "No photos were uploaded.", basis: "fact", source: jobSource });
   if (!f.photos.length) execution.gaps.push({ state: "not_found", what: "No photos are on this visit." });

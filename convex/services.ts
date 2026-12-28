@@ -17,7 +17,8 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { companyQuery, managerMutation, ownerMutation, type MemberAccess } from "./lib/builders";
-import { serviceTemplateKey } from "./lib/dispatch/templates";
+import { rulesFor } from "./lib/checklist/records";
+import { newest, serviceTemplateKey } from "./lib/dispatch/templates";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { isManager, isOwner } from "./lib/roles";
@@ -810,13 +811,25 @@ async function syncChecklist(ctx: MutationCtx, companyId: Id<"companies">, spec:
   const items = spec.included.map((item) => ({ label: item.label, ...(item.section ? { section: item.section } : {}), requiresPhoto: item.requiresPhoto }));
   // Filed under the service itself, never its name (P3-038).
   const key = serviceTemplateKey(ownKey);
-  const latest = await ctx.db
-    .query("checklistTemplates")
-    .withIndex("by_company_service_version", (q) => q.eq("companyId", companyId).eq("serviceKey", key))
-    .order("desc")
-    .first();
-  if (latest && latest.retiredAt === undefined && canonical(latest.items) === canonical(items)) return;
-  await ctx.db.insert("checklistTemplates", { companyId, serviceKey: key, serviceType: spec.name, version: (latest?.version ?? 0) + 1, items, createdBy: memberId, createdAt: Date.now() });
+  const latest = await newest(ctx, companyId, key);
+  // What the service itself last put here. While its scope stays the same, a checklist edited in Dispatch since then
+  // stands: publishing a new price is not a reason to undo someone's checklist.
+  let published = latest;
+  for (let version = latest?.version ?? 0; published?.edited && version > 1; version -= 1) {
+    published = await ctx.db
+      .query("checklistTemplates")
+      .withIndex("by_company_service_version", (q) => q.eq("companyId", companyId).eq("serviceKey", key).eq("version", version - 1))
+      .first();
+  }
+  const plain = (rows: Doc<"checklistTemplates">["items"]) => canonical(rows.map(({ label, section, requiresPhoto }) => ({ label, ...(section ? { section } : {}), requiresPhoto })));
+  if (latest && latest.retiredAt === undefined && ((published && !published.edited && plain(published.items) === canonical(items)) || plain(latest.items) === canonical(items))) return;
+  // An area that asked for its own photos or confirmation still does, wherever the new scope has it by the same name.
+  const areas = rulesFor(latest?.areas, items.map((item) => item.section));
+  const ruled = items.map((item) => {
+    const area = areas.find((row) => row.name.trim().toLowerCase() === item.section?.trim().toLowerCase());
+    return area ? { ...item, areaId: area.id } : item;
+  });
+  await ctx.db.insert("checklistTemplates", { companyId, serviceKey: key, serviceType: spec.name, version: (latest?.version ?? 0) + 1, items: ruled, ...(areas.length ? { areas } : {}), createdBy: memberId, createdAt: Date.now() });
 }
 
 /** The scheduler's half of a scheduled change. It checks everything again; if anything moved, nothing goes live and the Owner is told. */

@@ -457,7 +457,7 @@ function VisitCard({ visit, selected, onSelect, timezone, team }: { visit: Visit
         </Badge>
         {visit.checklist.total ? (
           <span className="text-2xs text-muted-foreground tabular-nums">
-            Checklist {visit.checklist.done + visit.checklist.skipped}/{visit.checklist.total}
+            Checklist {visit.checklist.done + visit.checklist.skipped} of {visit.checklist.total} reviewed{visit.checklist.skipped ? `, ${visit.checklist.skipped} skipped` : ""}
           </span>
         ) : null}
         <QualityBadge state={f.dims.quality.state} />

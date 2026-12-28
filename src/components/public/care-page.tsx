@@ -13,6 +13,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 
+import { AreaIndex, plural, ScopeArea, ScopeNote } from "@/components/checklists/areas";
 import { Action, Card, Loading, Notice, Page, Problem, problemWords, Row, TextBox } from "@/components/cleaner/shell";
 import { cn } from "@/lib/utils";
 
@@ -379,6 +380,39 @@ function Manage({ token, view }: { token: string; view: Active }) {
   );
 }
 
+/** The work booked for this visit, to read. It says what is included, never what was done. */
+function BookedScope({ scope, company }: { scope: NonNullable<NonNullable<Active["visit"]>["scope"]>; company: string }) {
+  if (scope.kind === "summary")
+    return (
+      <>
+        <Card title="What’s booked">
+          <p className="text-sm text-muted-foreground" data-testid="scope-summary">
+            {scope.words}
+          </p>
+        </Card>
+        <ScopeNote tone="added" title="Added to this visit" items={scope.added} heading="h2" />
+      </>
+    );
+  const tasks = scope.areas.reduce((sum, area) => sum + area.tasks.length, 0);
+  return (
+    <section aria-labelledby="booked" className="grid gap-3" data-testid="scope">
+      <div className="px-1">
+        <h2 id="booked" className="text-lg font-semibold tracking-tight">
+          What’s booked
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {plural(tasks, "task")} in {plural(scope.areas.length, "area")}. This is what {company} plans to do on this visit.
+        </p>
+      </div>
+      <ScopeNote tone="added" title="Added to this visit" items={scope.added} />
+      {scope.areas.map((area, index) => (
+        <ScopeArea key={index} index={index + 1} id={`booked-${index + 1}`} name={area.name} tasks={area.tasks} />
+      ))}
+      <ScopeNote tone="excluded" title="Not included" items={scope.excluded} />
+    </section>
+  );
+}
+
 /**
  * One visit, before and after: when the crew arrives, where it stands, how to prepare, a way to tell the crew
  * how to get in, a request to move it, and feedback once it is done. A request to move it is not a change.
@@ -393,79 +427,95 @@ function Visit({ token, view }: { token: string; view: Active }) {
   const [moving, setMoving] = useState(false);
   const visit = view.visit;
   if (!visit) return <Notice tone="neutral" title="This visit is not available">Contact the company.</Notice>;
+  const list = visit.scope?.kind === "list" ? visit.scope : null;
+  // On a phone: the visit, what's booked, then what the customer can do. On a wide page the list is beside the rest.
   return (
-    <>
-      <Card title="Your visit">
-        <Row label="Arrival">{visit.arrival}</Row>
-        <Row label="Crew">{visit.crewSize === 1 ? "One cleaner" : `${visit.crewSize} cleaners`}</Row>
-        <p className="text-sm" data-testid="visit-status">
-          {visit.statusWords}
-        </p>
-      </Card>
-      {visit.status === "scheduled" ? (
-        <Card title="Before we arrive">
-          <p className="text-sm whitespace-pre-line text-muted-foreground">{visit.prep}</p>
+    <div className={cn("grid gap-4", list && "lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] lg:items-start")}>
+      <div className="grid gap-4 lg:col-start-2 lg:row-start-1">
+        <Card title="Your visit">
+          <Row label="Arrival">{visit.arrival}</Row>
+          <Row label="Crew">{visit.crewSize === 1 ? "One cleaner" : `${visit.crewSize} cleaners`}</Row>
+          <p className="text-sm" data-testid="visit-status">
+            {visit.statusWords}
+          </p>
         </Card>
+      </div>
+      {visit.scope ? (
+        <div className={cn("grid gap-4", list && "lg:col-start-1 lg:row-span-2 lg:row-start-1")}>
+          <BookedScope scope={visit.scope} company={view.company.name} />
+        </div>
       ) : null}
-      {visit.canShareAccess ? (
-        <Card title="How does the crew get in?">
-          {visit.accessSentAt && !access.done ? <p className="text-sm text-muted-foreground">We have what you sent. For your privacy it is not shown here. Send it again to replace it.</p> : null}
-          {access.done ? (
-            <Notice tone="good" title={access.done} testId="access-sent" />
-          ) : (
-            <>
-              <TextBox label="Door code, lockbox, where a key is (only the crew and the office see it)" value={text} onChange={setText} />
-              <Problem message={access.problem} />
-              <Action kind="secondary" busy={access.busy} disabled={text.trim().length < 2} onPress={() => void access.act(async () => share({ token, text }))} testId="share-access">
-                Send to the crew
+      <div className={cn("grid gap-4", list && "lg:col-start-2 lg:row-start-2")}>
+        {visit.status === "scheduled" ? (
+          <Card title="Before we arrive">
+            <p className="text-sm whitespace-pre-line text-muted-foreground">{visit.prep}</p>
+          </Card>
+        ) : null}
+        {visit.canShareAccess ? (
+          <Card title="How does the crew get in?">
+            {visit.accessSentAt && !access.done ? <p className="text-sm text-muted-foreground">We have what you sent. For your privacy it is not shown here. Send it again to replace it.</p> : null}
+            {access.done ? (
+              <Notice tone="good" title={access.done} testId="access-sent" />
+            ) : (
+              <>
+                <TextBox label="Door code, lockbox, where a key is (only the crew and the office see it)" value={text} onChange={setText} />
+                <Problem message={access.problem} />
+                <Action kind="secondary" busy={access.busy} disabled={text.trim().length < 2} onPress={() => void access.act(async () => share({ token, text }))} testId="share-access">
+                  Send to the crew
+                </Action>
+              </>
+            )}
+          </Card>
+        ) : null}
+        {visit.reschedule || move.done ? (
+          <Notice tone="neutral" title="Request received" testId="reschedule-sent">
+            {visit.reschedule?.words ?? move.done}
+          </Notice>
+        ) : visit.canReschedule ? (
+          <Card title="Need a different time?">
+            {moving ? (
+              <>
+                <TextBox label="Which days or times would work?" value={preferred} onChange={setPreferred} />
+                <p className="text-xs text-muted-foreground">This asks the company. Your visit stays where it is until they confirm a new time with you.</p>
+                <Problem message={move.problem} />
+                <div className="flex gap-2">
+                  <Action kind="secondary" onPress={() => setMoving(false)}>
+                    Cancel
+                  </Action>
+                  <Action busy={move.busy} disabled={preferred.trim().length < 3} onPress={() => void move.act(async () => reschedule({ token, preferred }))} testId="send-reschedule">
+                    Ask to move it
+                  </Action>
+                </div>
+              </>
+            ) : (
+              <Action kind="secondary" onPress={() => setMoving(true)} testId="reschedule">
+                Ask for a different time
               </Action>
-            </>
-          )}
-        </Card>
-      ) : null}
-      {visit.reschedule || move.done ? (
-        <Notice tone="neutral" title="Request received" testId="reschedule-sent">
-          {visit.reschedule?.words ?? move.done}
-        </Notice>
-      ) : visit.canReschedule ? (
-        <Card title="Need a different time?">
-          {moving ? (
-            <>
-              <TextBox label="Which days or times would work?" value={preferred} onChange={setPreferred} />
-              <p className="text-xs text-muted-foreground">This asks the company. Your visit stays where it is until they confirm a new time with you.</p>
-              <Problem message={move.problem} />
-              <div className="flex gap-2">
-                <Action kind="secondary" onPress={() => setMoving(false)}>
-                  Cancel
-                </Action>
-                <Action busy={move.busy} disabled={preferred.trim().length < 3} onPress={() => void move.act(async () => reschedule({ token, preferred }))} testId="send-reschedule">
-                  Ask to move it
-                </Action>
-              </div>
-            </>
-          ) : (
-            <Action kind="secondary" onPress={() => setMoving(true)} testId="reschedule">
-              Ask for a different time
-            </Action>
-          )}
-        </Card>
-      ) : null}
-      {visit.pay ? (
-        <Card title="Payment">
-          {visit.pay.status === "paid" ? (
-            <p className="text-sm">Paid. Thank you.</p>
-          ) : (
-            <>
-              <Row label="Balance">{visit.pay.balance}</Row>
-              <a href={visit.pay.url} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-brand-500 px-4 text-base font-semibold text-white">
-                View and pay
-              </a>
-            </>
-          )}
-        </Card>
-      ) : null}
-      {visit.canGiveFeedback ? <Feedback token={token} view={{ ...view, purpose: "feedback", feedback: { submitted: visit.feedbackGiven, describedIssue: false, crewKnown: true } }} /> : null}
-    </>
+            )}
+          </Card>
+        ) : null}
+        {visit.pay ? (
+          <Card title="Payment">
+            {visit.pay.status === "paid" ? (
+              <p className="text-sm">Paid. Thank you.</p>
+            ) : (
+              <>
+                <Row label="Balance">{visit.pay.balance}</Row>
+                <a href={visit.pay.url} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-brand-500 px-4 text-base font-semibold text-white">
+                  View and pay
+                </a>
+              </>
+            )}
+          </Card>
+        ) : null}
+        {visit.canGiveFeedback ? <Feedback token={token} view={{ ...view, purpose: "feedback", feedback: { submitted: visit.feedbackGiven, describedIssue: false, crewKnown: true } }} /> : null}
+        {list && list.areas.length > 1 ? (
+          <div className="hidden rounded-2xl border border-border bg-card p-3 lg:sticky lg:top-6 lg:block">
+            <AreaIndex areas={list.areas.map((area, index) => ({ id: `booked-${index + 1}`, name: area.name, count: String(area.tasks.length) }))} label="Areas booked" />
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -503,7 +553,7 @@ export function CarePage({ token }: { token: string }) {
     );
   }
   return (
-    <Page company={view.company.name} title={TITLES[view.purpose]}>
+    <Page company={view.company.name} title={TITLES[view.purpose]} wide={view.visit?.scope?.kind === "list"}>
       <p className="text-sm text-muted-foreground">Hi {view.customerName}. This page is private to you.</p>
       <About view={view} />
       {view.purpose === "visit" ? <Visit token={token} view={view} /> : view.purpose === "feedback" || view.purpose === "issue" ? <Feedback token={token} view={view} /> : view.purpose === "remedy" ? <Remedy token={token} view={view} /> : view.purpose === "confirm" ? <Confirm token={token} view={view} /> : <Manage token={token} view={view} />}

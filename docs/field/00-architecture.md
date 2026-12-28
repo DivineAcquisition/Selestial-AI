@@ -56,9 +56,9 @@ The shared visit layer is `convex/lib/field/visit.ts`. Task links (`convex/links
 (`convex/myWork.ts`) both call it, so both enforce the same checks.
 
 - **Flow:** accept, read the instructions, check in, work through the checklist, add photos, report issues, submit.
-- **Checklist:** snapshotted per visit (`jobs.checklistTemplate` records the template version). "Not
-  applicable" needs a reason. Each change sends the state the client last saw (`expected`). A conflicting
-  edit is refused and names who changed the item, so nothing is silently overwritten.
+- **Checklist:** snapshotted per visit (`jobs.checklistTemplate` records the template version), shown area by
+  area. A skip needs a reason. Each change sends the answer the client last saw (`revision`, `expected`). A
+  conflicting edit is refused and names who changed the item. See `01-checklists.md`.
 - **Photos:** each upload shows its own progress and offers retry. A photo counts only once the server has it
   ("Received"). The page says plainly that a connection is needed; offline use is not supported.
 - **Issues:** there are 8 categories (`convex/lib/field/issues.ts`). Each has one owner and a "meanwhile"

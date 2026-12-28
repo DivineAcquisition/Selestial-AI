@@ -17,6 +17,8 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { localParts } from "./lib/availability";
+import { customerScope, type CustomerScope } from "./lib/checklist/customerScope";
+import { atSiteClock } from "./lib/commercial/facilities";
 import { salesLinkMutation, salesLinkQuery } from "./lib/builders";
 import { readProfile } from "./lib/compliance/profile";
 import { reviewLinkFor } from "./lib/google/reviewLink";
@@ -97,7 +99,9 @@ const DEFAULT_PREP = "Please make sure the crew can get in at the start of the w
  * about getting in is never shown back, only that it arrived.
  */
 async function visitPage(ctx: QueryCtx, company: Doc<"companies">, link: Doc<"retentionLinks">, job: Doc<"jobs">) {
-  const tz = company.timezone;
+  // The building's own clock, as the crew's page says it.
+  const at = await atSiteClock(ctx, company, job);
+  const tz = at.timezone;
   const crew = (
     await ctx.db
       .query("assignments")
@@ -119,10 +123,12 @@ async function visitPage(ctx: QueryCtx, company: Doc<"companies">, link: Doc<"re
   const token = invoice ? await payToken(invoice) : null;
   const rescheduled = link.lastAction === "request_reschedule" ? (link.lastActionAt ?? null) : null;
   return {
-    arrival: arrivalWords(job, tz),
+    arrival: `${arrivalWords(job, tz)}${at.zone ? ` ${at.zone}` : ""}`,
     status,
     statusWords: STATUS_WORDS[status],
     crewSize: Math.max(crew.length, job.requiredCrew ?? 1),
+    // The work they booked, from what they approved. Nothing of a cancelled visit is shown.
+    scope: status === "cancelled" ? null : await customerScope(ctx, job),
     prep: company.fieldOps?.customerPrep?.trim() || DEFAULT_PREP,
     accessSentAt: job.customerAccess?.at ?? null,
     // A request is not a change: the visit stays where it is until the company confirms a new time.
@@ -159,6 +165,8 @@ export const view = salesLinkQuery({
     const property = link.propertyId ? await ctx.db.get(link.propertyId) : null;
     const job = link.jobId ? await ctx.db.get(link.jobId) : null;
     const row = link.caseId ? await ctx.db.get(link.caseId) : null;
+    // A visit's time is said on its building's clock, wherever on the page it is.
+    const siteTz = job ? (await atSiteClock(ctx, company, job)).timezone : tz;
     const base = {
       state: "active" as const,
       purpose: link.purpose,
@@ -166,7 +174,7 @@ export const view = salesLinkQuery({
       customerName: first(customer.name),
       // The property and the service this page is about, shown so the customer can see they have the right one.
       property: property ? { name: propertyName(property), city: property.address.city } : null,
-      service: job ? { name: job.serviceSnapshot?.name ?? job.serviceType, when: whenWords(job.startsAt, tz), day: localParts(job.startsAt, tz).day } : null,
+      service: job ? { name: job.serviceSnapshot?.name ?? job.serviceType, when: whenWords(job.startsAt, siteTz), day: localParts(job.startsAt, siteTz).day } : null,
       expiresAt: link.expiresAt,
       allowed: link.allowed,
       // Everyone is shown the same public review page, whatever they answered.
@@ -180,6 +188,7 @@ export const view = salesLinkQuery({
       status: "scheduled" | "underway" | "finished" | "completed" | "cancelled";
       statusWords: string;
       crewSize: number;
+      scope: CustomerScope | null;
       prep: string;
       accessSentAt: number | null;
       reschedule: { requestedAt: number; words: string } | null;
@@ -193,7 +202,8 @@ export const view = salesLinkQuery({
     // One shape for every kind of link: the part that does not apply is null.
     const page = { ...base, feedback: null as Feedback | null, remedy: null as Remedy | null, confirm: null as Confirm | null, manage: null as Manage | null, visit: null as Visit | null };
     if (link.purpose === "visit") {
-      if (!job || job.companyId !== company._id) return page;
+      // The link names the visit and the customer: both must still agree.
+      if (!job || job.companyId !== company._id || job.customerId !== customer._id) return { ...page, service: null, property: null };
       const visit: Visit = await visitPage(ctx, company, link, job);
       return { ...page, visit };
     }

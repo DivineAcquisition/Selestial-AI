@@ -17,7 +17,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import { ALL_TOOLS, areaBlock, checkInput, roleAllows, specialistBlock, type ChatTool, type Outcome, type ToolCtx as ChatToolCtx } from "../../lib/chat/tools";
 import type { Field } from "../../lib/chat/fields";
 import { featureOn } from "../../lib/ai/media";
-import { jobEvidence } from "../../lib/dispatch/live";
+import { jobChecklist, jobEvidence } from "../../lib/dispatch/live";
 import { AGENT_PROFILES } from "../../lib/departments";
 import { roleOf, type Role } from "../../lib/roles";
 import { AGENTS, type Agent } from "../../lib/statuses";
@@ -274,10 +274,7 @@ const SHARED_WORKSPACE_TOOLS: AgentTool[] = [
       const order = { after: 0, issue: 1, item: 2, before: 3 } as const;
       const photos = (await jobEvidence(ctx, job)).sort((a, b) => order[a.kind] - order[b.kind] || a.uploadedAt - b.uploadedAt);
       if (!photos.length) return { ok: false, why: "No photos were uploaded for this visit." };
-      const items = await ctx.db
-        .query("checklistItems")
-        .withIndex("by_company_job", (q) => q.eq("companyId", ctx.run.companyId).eq("jobId", job._id))
-        .take(60);
+      const items = await jobChecklist(ctx, job);
       const from = Math.min(Math.max(0, Number(input.from ?? 0) || 0), photos.length);
       const shown = photos.slice(from, from + MAX_TOOL_IMAGES);
       if (!shown.length) return { ok: false, why: `This visit has ${photos.length} photo${photos.length === 1 ? "" : "s"}; there are none from number ${from + 1}.` };

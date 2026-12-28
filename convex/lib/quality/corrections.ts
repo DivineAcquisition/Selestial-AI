@@ -16,6 +16,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
+import { jobChecklist, jobEvidence } from "../checklist/records";
 import { recordEvent, type Actor } from "../events";
 import { notifyMembers } from "../notify/route";
 import { actionsOf, correctionCost, correctionSlots, prepareAction, submitAction } from "../retention/actions";
@@ -222,8 +223,8 @@ async function syncCustomer(ctx: MutationCtx, correction: Correction): Promise<b
 export async function verifyCorrection(ctx: MutationCtx, company: Doc<"companies">, correction: Correction, actor: Actor, inspected = false): Promise<Correction> {
   if (correction.state !== "completed" || !correction.correctionJobId) return correction;
   const job = (await ctx.db.get(correction.correctionJobId))!;
-  const photos = await ctx.db.query("evidence").withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id)).take(200);
-  const items = await ctx.db.query("checklistItems").withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id)).take(100);
+  const photos = await jobEvidence(ctx, job);
+  const items = await jobChecklist(ctx, job);
   const unmet: string[] = [];
   const after = photos.filter((p) => p.kind === "after").length;
   if (after < correction.acceptance.afterPhotos) unmet.push(`${after} after ${after === 1 ? "photo" : "photos"}; ${correction.acceptance.afterPhotos} asked for`);

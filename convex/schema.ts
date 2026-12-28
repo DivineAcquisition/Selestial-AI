@@ -969,6 +969,8 @@ export default defineSchema({
     completionReturn: v.optional(v.object({ note: v.string(), at: v.number() })),
     /** The checklist template version this visit's checklist was copied from, if any. */
     checklistTemplate: v.optional(v.object({ templateId: v.id("checklistTemplates"), version: v.number() })),
+    /** The office changed this visit's own checklist after it was issued, so it is no longer that version as saved. */
+    checklistCustomized: v.optional(v.object({ at: v.number(), by: v.id("members") })),
     /** The service plan that booked this visit, and the day of the series it is. */
     planId: v.optional(v.id("servicePlans")),
     planDate: v.optional(v.string()),
@@ -1513,6 +1515,10 @@ export default defineSchema({
     skipReason: v.optional(v.string()),
     byCleanerId: v.optional(v.id("cleaners")),
     at: v.optional(v.number()),
+    /** The area it was issued in, when the checklist gave its areas ids (convex/lib/checklist/areas.ts). */
+    areaKey: v.optional(v.string()),
+    /** Counts every answer, so a screen that shows an older one cannot replace a newer one. */
+    revision: v.optional(v.number()),
   }).index("by_company_job", ["companyId", "jobId", "order"]),
 
   /**
@@ -1525,7 +1531,11 @@ export default defineSchema({
     serviceKey: v.string(),
     serviceType: v.string(),
     version: v.number(),
-    items: v.array(v.object({ label: v.string(), section: v.optional(v.string()), requiresPhoto: v.boolean() })),
+    items: v.array(v.object({ label: v.string(), section: v.optional(v.string()), requiresPhoto: v.boolean(), areaId: v.optional(v.string()) })),
+    /** Areas with a rule of their own: before and after photos of that area, or the crew lead's confirmation. */
+    areas: v.optional(v.array(v.object({ id: v.string(), name: v.string(), photos: v.boolean(), confirm: v.boolean() }))),
+    /** Saved in Dispatch rather than copied from the published service. */
+    edited: v.optional(v.boolean()),
     createdBy: v.id("members"),
     createdAt: v.number(),
     /** Set when a person stopped using it. Visits already made from it keep their items. */
@@ -1540,6 +1550,8 @@ export default defineSchema({
     cleanerId: v.id("cleaners"),
     kind: v.union(v.literal("before"), v.literal("after"), v.literal("item"), v.literal("issue")),
     checklistItemId: v.optional(v.id("checklistItems")),
+    /** The issued area a before or after photo is of. Absent: the visit as a whole. */
+    areaKey: v.optional(v.string()),
     storageId: v.id("_storage"),
     /** Chosen by the phone for each photo, so an upload retried on a bad connection is kept once. */
     clientKey: v.string(),

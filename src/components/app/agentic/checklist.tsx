@@ -10,10 +10,22 @@ import { useId, useState } from "react";
 import { ArrowDown, ArrowUp, CameraIcon, Plus, Trash2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/selection";
-import { CHECKLIST_LIMITS, checklistFromText, groupChecklist, type ChecklistSection } from "@/lib/app/agentic";
+import { CHECKLIST_LIMITS, checklistFromText, groupChecklist, newAreaId, type ChecklistSection } from "@/lib/app/agentic";
 import { cn } from "@/lib/utils";
 
 const input = "h-9 w-full min-w-0 rounded-lg border border-field bg-background px-2.5 text-sm text-strong outline-none placeholder:text-placeholder focus:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/40 disabled:opacity-60";
+
+function AreaSwitch({ label, hint, checked, disabled, name, onChange }: { label: string; hint: string; checked: boolean; disabled?: boolean; name: string; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start justify-between gap-3 py-1 text-sm">
+      <span className="min-w-0">
+        <span className="block font-medium text-strong">{label}</span>
+        <span className="block text-xs leading-relaxed text-muted-foreground">{hint}</span>
+      </span>
+      <Switch checked={checked} disabled={disabled} density="compact" label={`${label}: ${name.trim() || "this room"}`} onChange={onChange} />
+    </label>
+  );
+}
 
 export function ChecklistEditor({ sections, onChange, disabled, roomSuggestions = ["Kitchen", "Bathrooms", "Bedrooms", "Living areas", "Whole home"] }: { sections: ChecklistSection[]; onChange: (next: ChecklistSection[]) => void; disabled?: boolean; roomSuggestions?: readonly string[] }) {
   const [pasting, setPasting] = useState(false);
@@ -35,7 +47,7 @@ export function ChecklistEditor({ sections, onChange, disabled, roomSuggestions 
       {sections.map((section, index) => {
         const roomId = `${base}-room-${index}`;
         return (
-          <fieldset key={index} aria-labelledby={roomId} className="grid gap-2 rounded-xl border border-border bg-background p-3">
+          <fieldset key={section.id ?? index} aria-labelledby={roomId} className="grid gap-2 rounded-xl border border-border bg-background p-3">
             <legend className="sr-only" id={roomId}>
               {section.name.trim() || "General"}
             </legend>
@@ -81,6 +93,26 @@ export function ChecklistEditor({ sections, onChange, disabled, roomSuggestions 
                 );
               })}
             </ul>
+            {section.photos || section.confirm || !disabled ? (
+              <div className="grid gap-1.5 border-t border-border pt-2.5">
+                <AreaSwitch
+                  label="Before and after photos of this room"
+                  hint="The crew adds both for this room. Photos of another room don’t count for it."
+                  checked={Boolean(section.photos || section.confirm)}
+                  disabled={disabled || section.confirm}
+                  name={section.name}
+                  onChange={(photos) => setSection(index, { ...section, id: section.id ?? newAreaId(), photos })}
+                />
+                <AreaSwitch
+                  label="The crew lead confirms this area"
+                  hint="Complete, partial or not done. Complete needs both photos; the others need a note. For large or commercial sites."
+                  checked={Boolean(section.confirm)}
+                  disabled={disabled}
+                  name={section.name}
+                  onChange={(confirm) => setSection(index, { ...section, id: section.id ?? newAreaId(), confirm, photos: confirm || section.photos })}
+                />
+              </div>
+            ) : null}
             {!disabled ? (
               <div>
                 <Button type="button" size="xs" variant="ghost" onClick={() => setSection(index, { ...section, items: [...section.items, { label: "", requiresPhoto: false }] })}>
@@ -93,11 +125,11 @@ export function ChecklistEditor({ sections, onChange, disabled, roomSuggestions 
       })}
       {!disabled ? (
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button type="button" size="xs" variant="outline" onClick={() => onChange([...sections, { name: "", items: [{ label: "", requiresPhoto: false }] }])}>
+          <Button type="button" size="xs" variant="outline" onClick={() => onChange([...sections, { id: newAreaId(), name: "", items: [{ label: "", requiresPhoto: false }] }])}>
             <Plus aria-hidden /> Add a room
           </Button>
           {unused.slice(0, 4).map((name) => (
-            <Button key={name} type="button" size="xs" variant="ghost" onClick={() => onChange([...sections, { name, items: [{ label: "", requiresPhoto: false }] }])}>
+            <Button key={name} type="button" size="xs" variant="ghost" onClick={() => onChange([...sections, { id: newAreaId(), name, items: [{ label: "", requiresPhoto: false }] }])}>
               + {name}
             </Button>
           ))}
