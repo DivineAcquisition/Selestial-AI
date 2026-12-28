@@ -165,7 +165,7 @@ proven by a test or check here), **unverified** (built, not yet proven live), **
 | Export and deletion | Cleaning company | Convex | verified | no | convex/dataRights.ts, convex/dataRights.test.ts (every company table is exported or left out with a reason). Not tested on a very large company. |
 | Selestial subscription charges | Selestial | Stripe, Autumn | verified | yes | convex/billing.ts, convex/lib/billing/autumn.ts |
 | Customer payments to cleaning businesses and cleaner pay | Cleaning company | — | planned | yes | convex/lib/dispatch/pay.ts |
-| AI model providers | Selestial | Anthropic, OpenRouter, OpenAI, Google, ElevenLabs | verified | yes | convex/lib/ai/registry.ts, convex/lib/ai/chatModels.ts; named in privacy-2026-12-28 |
+| AI model providers | Selestial | Anthropic, OpenRouter, OpenAI, Google, ElevenLabs, xAI | verified | yes | convex/lib/ai/registry.ts, convex/lib/ai/chatModels.ts, convex/lib/research/grok.ts; named in privacy-2026-12-28b |
 | Model training on customer data | Selestial | the same | external | no | Selestial trains no model. The providers' own data terms are still to confirm (docs/ai/02-status.md, step 3) |
 | Use of business records across companies | Selestial | — | decision | no | — |
 
@@ -219,7 +219,8 @@ production and no tracking tool is switched on.
    seed runs, the site shows the same seed facts.
    **Providers, checked again December 27, 2026 from the code that calls them.** A record seeded before that still lists four. Run
    `npx convex run trust:updateProviders` once, or Functions › `trust:updateProviders` in the Convex dashboard with no arguments: it adds
-   the missing ones, corrects those nobody has reviewed since November, and names any it left alone. Where each one processes data, and
+   the missing ones, corrects those nobody has reviewed since November, and names any it left alone. xAI was added on December 28, 2026; a
+   record already brought up to date needs it run once more, and gets only xAI. Where each one processes data, and
    its contract, still need a person to check. ElevenLabs and Square stay "set up, not live yet" until someone sees them work in
    production; change that in Staff › Trust.
 2. **Request notifications.** `EMAIL_PROVIDER`, `RESEND_API_KEY` and `EMAIL_FROM` on Convex, and working

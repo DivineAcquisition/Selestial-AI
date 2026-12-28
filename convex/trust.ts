@@ -397,7 +397,7 @@ export const seed = internalMutation({
 });
 
 /**
- * Brings the providers in the record up to SEED (the check of 2026-12-27): adds the missing ones and corrects those still as first
+ * Brings the providers in the record up to SEED (the check of 2026-12-27, and xAI on 2026-12-28): adds the missing ones and corrects those still as first
  * seeded on 2026-11-16. One that staff reviewed since is left alone and named in the answer. Run again, it changes nothing.
  * `npx convex run trust:updateProviders`, or from the Convex dashboard with no arguments.
  */
@@ -405,7 +405,7 @@ export const updateProviders = internalMutation({
   args: {},
   handler: async (ctx) => {
     const by: TrustAuthor = { name: "Owner's request" };
-    const note = "The owner asked on 2026-12-27 to correct the providers from the integrations in the code.";
+    const note = (on: string) => `The owner asked on ${on} to correct the providers from the integrations in the code.`;
     const out = { added: [] as string[], corrected: [] as string[], leftAlone: [] as string[] };
     for (const provider of SEED.providers) {
       if (provider.reviewedOn === SEED_REVIEWED_ON) continue;
@@ -419,7 +419,7 @@ export const updateProviders = internalMutation({
       }
       if (found) await ctx.db.replace(found._id, provider);
       else await ctx.db.insert("trustProviders", provider);
-      await logTrustChange(ctx, { table: "trustProviders", key: provider.key, before: found ? content(found) : null, after: provider, by, note });
+      await logTrustChange(ctx, { table: "trustProviders", key: provider.key, before: found ? content(found) : null, after: provider, by, note: note(provider.reviewedOn) });
       (found ? out.corrected : out.added).push(provider.key);
     }
     // The claim that no AI provider is connected was never public, and is no longer so.
@@ -429,7 +429,7 @@ export const updateProviders = internalMutation({
       .unique();
     if (old) {
       await ctx.db.delete(old._id);
-      await logTrustChange(ctx, { table: "trustClaims", key: old.key, before: content(old), after: null, by, note });
+      await logTrustChange(ctx, { table: "trustClaims", key: old.key, before: content(old), after: null, by, note: note("2026-12-27") });
     }
     return out;
   },

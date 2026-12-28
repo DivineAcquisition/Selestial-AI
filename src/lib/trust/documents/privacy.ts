@@ -529,3 +529,32 @@ export const PRIVACY_2026_12_28: DocumentText = {
     return section.id === "facebook-and-instagram" ? [corrected, CONNECTED_SECTION] : [corrected];
   }),
 };
+
+/** What Prospector's searches send and keep (docs/prospector/07-watches.md), as the owner approved the words on 2026-12-28. */
+const ELEVENLABS_LINE = "ElevenLabs writes out the words of audio recordings a company adds, where that feature is on.";
+const XAI_LINE = "xAI searches the public web and X for a company's agents, for example to find businesses that have just opened or cleaning contracts out for bid. We send it the question, the area to search and the kinds of business the company wants to work for. We tell our agents not to put anyone's personal details in a question, and we block questions that contain an email address or phone number.";
+const X_POSTS_LINE = "Public posts on X that ask for a cleaner, when a company's Owner turns that search on: what the post asked for, the general area, the date if there is one, and a link to the post. We do not keep the name or username of the person who posted. The link still leads to their public post.";
+const AI_COMPANIES = "the AI companies named under AI and automated decisions";
+
+/**
+ * Second version of December 28, 2026: says that xAI searches the web and X for a company's agents, and what is kept from public
+ * posts on X. Every other word is the first 2026-12-28 text, which stays published as it was.
+ */
+export const PRIVACY_2026_12_28_B: DocumentText = {
+  ...PRIVACY_2026_12_28,
+  versionId: "privacy-2026-12-28b",
+  sections: PRIVACY_2026_12_28.sections.map((section) => ({
+    ...section,
+    blocks: section.blocks.map((block) => {
+      if (!("list" in block) || !block.list) return block;
+      return {
+        ...block,
+        list: block.list.flatMap((item) => {
+          if (item === ELEVENLABS_LINE) return [item, XAI_LINE];
+          if (item === BUSINESS_CONTACTS) return [item, X_POSTS_LINE];
+          return [section.id === "sharing" ? item.replace(AI_COMPANIES, `${AI_COMPANIES} (including xAI, which also searches the public web and X for us)`) : item];
+        }),
+      };
+    }),
+  })),
+};
