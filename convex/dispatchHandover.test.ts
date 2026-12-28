@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv, flush, linkFor, setup } from "../tests/dispatchHarness";
-import { dispatchJob, HOUR } from "../tests/harness";
+import { dispatchJob, HOUR, JOB_START } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mockAgentLLM, resetMockAgentLLM } from "./agents/runtime/providers/mock";
@@ -142,6 +142,54 @@ describe("a visit Dispatch's own run left without a cleaner", { timeout: 30_000 
     await s.t.mutation(internal.dispatch.sweep, {});
     await flush(s.t);
     expect(await s.offers()).toEqual(["Lena declined", "Rosa offered"]);
+  });
+});
+
+describe("a visit booked further ahead than Dispatch looks", { timeout: 30_000 }, () => {
+  const DAY = 24 * HOUR;
+  const far = async () => {
+    const s = await setup(["Lena"]);
+    await s.allow("dispatch.request_acceptance", "execute");
+    for (const cleanerId of Object.values(s.cleaners)) await s.as.mutation(api.availability.setWeek, { companyId: s.companyId, cleanerId, windows: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startMinute: 0, endMinute: 1_440 })) });
+    const jobId = await dispatchJob(s.as, s.companyId, s.place, { startsAt: JOB_START + 20 * DAY, endsAt: JOB_START + 20 * DAY + 2 * HOUR });
+    await flush(s.t);
+    const runs = () => s.t.run(async (ctx) => (await ctx.db.query("agentRuns").collect()).filter((row) => row.entityKey === `jobs:${jobId}`));
+    const check = async (at: number) => {
+      vi.setSystemTime(at);
+      await s.t.mutation(internal.dispatch.sweep, {});
+      await flush(s.t);
+    };
+    return { ...s, jobId, runs, check };
+  };
+
+  it("starts Dispatch's run once the visit is near, once, and not when it was booked", async () => {
+    const s = await far();
+    expect(await s.runs()).toHaveLength(0);
+    expect((await s.tasks("open")).map((task) => task.nextAction)).toEqual(["Find a cleaner once the visit is within 7 days"]);
+    await s.check(JOB_START + 12 * DAY);
+    expect(await s.runs()).toHaveLength(0);
+    await s.check(JOB_START + 13 * DAY + HOUR);
+    expect(await s.runs()).toHaveLength(1);
+    // The run did nothing here, so the older check finishes it, as for any visit. No second run starts.
+    for (let i = 1; i < 4; i += 1) await s.check(JOB_START + 13 * DAY + HOUR + i * 15 * 60_000);
+    expect(await s.runs()).toHaveLength(1);
+    expect((await s.job(s.jobId)).assignments).toHaveLength(1);
+  });
+
+  it("starts no run for a visit that already has its cleaner by then", async () => {
+    const s = await far();
+    const assignmentId = await s.as.mutation(api.assignments.offer, { companyId: s.companyId, jobId: s.jobId, cleanerId: s.cleaners.Lena, respondBy: Date.now() + HOUR, payCents: 8_000 });
+    await s.as.mutation(api.assignments.recordAnswer, { companyId: s.companyId, assignmentId, answer: "accepted" });
+    await s.check(JOB_START + 15 * DAY);
+    expect(await s.runs()).toHaveLength(0);
+  });
+
+  it("covers it all the same when the agents' own runs are off", async () => {
+    const s = await far();
+    process.env.AGENT_EVENTS_DEFAULT = "off";
+    await s.check(JOB_START + 13 * DAY + HOUR);
+    expect(await s.runs()).toHaveLength(0);
+    expect((await s.job(s.jobId)).assignments).toMatchObject([{ cleanerId: s.cleaners.Lena, status: "offered" }]);
   });
 });
 

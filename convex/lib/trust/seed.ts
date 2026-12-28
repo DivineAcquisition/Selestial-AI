@@ -59,6 +59,8 @@ export type PolicyPublicationData = {
 export const SEED_REVIEWED_ON = "2026-11-16";
 /** When the providers were checked again, from the code that calls them (docs/foundation/04-trust.md, "Providers"). */
 export const PROVIDERS_REVIEWED_ON = "2026-12-27";
+/** xAI was added when agents began to search with it directly (convex/lib/research/grok.ts). */
+export const XAI_REVIEWED_ON = "2026-12-28";
 /** Midnight UTC on the day the owner approved the first versions. */
 export const SEED_PUBLISHED_AT = Date.UTC(2026, 10, 16);
 export const SEED_APPROVAL_NOTE = "Approved by the owner on 2026-11-16; no outside legal review.";
@@ -145,6 +147,16 @@ const providers: TrustProviderData[] = [
     status: "in_use",
     reviewStatus: "needs_review",
     reviewedOn: PROVIDERS_REVIEWED_ON,
+  },
+  {
+    key: "xai",
+    name: "xAI",
+    purpose: "Searching the public web and X for a company's agents",
+    dataHandled: "The question asked, the area to search and the kinds of business the company wants to work for. Not customer records.",
+    ...NOT_CHECKED,
+    status: "in_use",
+    reviewStatus: "needs_review",
+    reviewedOn: XAI_REVIEWED_ON,
   },
   {
     key: "openai",

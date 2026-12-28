@@ -54,7 +54,7 @@ describe("the trust registry", () => {
       expect(provider.agreementRef, provider.key).toBeNull();
     }
     const live = SEED.providers.filter((row) => row.status !== "planned").map((row) => row.key);
-    expect(live).toEqual(["clerk", "convex", "vercel", "resend", "telnyx", "anthropic", "openrouter", "openai", "google-ai", "elevenlabs", "stripe", "autumn", "square", "google-maps", "us-census", "hunter", "cloudflare", "cal-com", "highlevel", "wistia"]);
+    expect(live).toEqual(["clerk", "convex", "vercel", "resend", "telnyx", "anthropic", "openrouter", "xai", "openai", "google-ai", "elevenlabs", "stripe", "autumn", "square", "google-maps", "us-census", "hunter", "cloudflare", "cal-com", "highlevel", "wistia"]);
     // What nobody has seen working in production says so.
     expect(SEED.providers.filter((row) => row.status === "connected_not_live").map((row) => row.key)).toEqual(["elevenlabs", "square"]);
     // Every public claim is verified.
@@ -81,7 +81,7 @@ describe("the trust registry", () => {
     });
     const out = await t.mutation(internal.trust.updateProviders, {});
     expect(out).toMatchObject({ corrected: ["resend"], leftAlone: ["stripe"] });
-    expect(out.added).toContain("anthropic");
+    expect(out.added).toEqual(expect.arrayContaining(["anthropic", "xai"]));
     expect((await rows()).find((row) => row.key === "resend")).toMatchObject({ status: "in_use", reviewedOn: "2026-12-27" });
     expect((await rows()).find((row) => row.key === "stripe")).toMatchObject({ purpose: "Invitation email" });
     expect((await admin.query(api.trust.admin, {})).claims.map((row) => row.key)).not.toContain("ai-no-provider");

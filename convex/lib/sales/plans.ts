@@ -22,7 +22,7 @@ import { linesTotal } from "../finance/money";
 import { settingsOf, settingsRow } from "../finance/settings";
 import { businessSettingsOf } from "../settings/business";
 import { ACTIVE_ASSIGNMENT } from "../statuses";
-import { openTask } from "../taskState";
+import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { addDays, cadenceDates, dayNumber, localInstant, weekdayOf, type Cadence } from "./cadence";
 import { recordOwed, visitScope } from "../commercial/contracts";
 import { closedOn, facilityOf, siteTimezone } from "../commercial/facilities";
@@ -250,6 +250,14 @@ export async function generateVisits(ctx: MutationCtx, plan: Doc<"recurringPlans
   return made;
 }
 
+/** The to-do about a date with no visit (the building or the company is closed). It ends once that date is decided. */
+export async function closeDateTask(ctx: MutationCtx, visit: Pick<Doc<"planVisits">, "_id" | "companyId">, outcome: string, actor: Actor, to: "done" | "cancelled" = "done"): Promise<void> {
+  for (const key of [`plan.closed:${visit._id}`, `plan-exception:${visit._id}`]) {
+    const task = await liveTaskByKey(ctx, visit.companyId, key);
+    if (task) await setTaskState(ctx, task, to, { outcome, closedAt: Date.now(), withPersonSince: null }, actor);
+  }
+}
+
 /** Cancels one scheduled visit the way Dispatch does: its offers and acceptances end, with the reason. */
 export async function cancelVisitJob(ctx: MutationCtx, job: Doc<"jobs">, reason: string, actor: Actor): Promise<boolean> {
   if (job.status !== "scheduled") return false;
@@ -303,7 +311,11 @@ export async function replaceFrom(ctx: MutationCtx, plan: Doc<"recurringPlans">,
     .query("planVisits")
     .withIndex("by_plan_date", (q) => q.eq("planId", plan._id).gte("date", effectiveFrom))
     .take(200);
-  for (const row of others) if ((row.state === "skipped" && row.exception === "Paused") || row.state === "exception") await ctx.db.patch(row._id, { state: "cancelled", exception: `Replaced: ${reason}`.slice(0, 300), updatedAt: Date.now() });
+  for (const row of others) {
+    if (!(row.state === "skipped" && row.exception === "Paused") && row.state !== "exception") continue;
+    if (row.state === "exception") await closeDateTask(ctx, row, `Replaced: ${reason}`.slice(0, 300), actor, "cancelled");
+    await ctx.db.patch(row._id, { state: "cancelled", exception: `Replaced: ${reason}`.slice(0, 300), updatedAt: Date.now() });
+  }
   const before = addDays(effectiveFrom, -1);
   await ctx.db.patch(plan._id, { generatedThrough: plan.generatedThrough && plan.generatedThrough < before ? plan.generatedThrough : before, updatedAt: Date.now() });
   return replaced;

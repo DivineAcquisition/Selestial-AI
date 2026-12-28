@@ -20,7 +20,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { isOwner } from "./lib/roles";
 import { cadenceValidator } from "./lib/sales/schema";
 import { cadenceLabel, cadenceProblem, cadenceRate, type Cadence } from "./lib/sales/cadence";
-import { cancelVisitJob, draftMonthlyInvoice, futureVisits, generateVisits, isDate, replaceFrom, todayIn, versionFor, versionsOf } from "./lib/sales/plans";
+import { cancelVisitJob, closeDateTask, draftMonthlyInvoice, futureVisits, generateVisits, isDate, replaceFrom, todayIn, versionFor, versionsOf } from "./lib/sales/plans";
 import { priceChoice } from "./lib/sales/pricing";
 import { pricingSchedule } from "./lib/sales/cadence";
 import { quoteInputValidator } from "./lib/services/schema";
@@ -153,6 +153,7 @@ export const skipVisit = companyMutation({
       if (job) await cancelVisitJob(ctx, job, `Skipped: ${reason}`, byMember(ctx));
     }
     await ctx.db.patch(visit._id, { state: "skipped", exception: reason, updatedAt: Date.now() });
+    await closeDateTask(ctx, visit, `Skipped: ${reason}`, byMember(ctx));
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recurring_plan.visit_skipped", actor: byMember(ctx), subject: { table: "recurringPlans", id: plan._id }, data: { date: visit.date } });
     return { effect: plan.billing === "per_visit" ? "Nothing is billed for a skipped visit." : "A skipped visit is left out of the month's invoice." };
   },
@@ -350,6 +351,12 @@ export const end = companyMutation({
       await ctx.db.patch(row.visit._id, { state: "cancelled", exception: "Plan ended", updatedAt: Date.now() });
       cancelled += 1;
     }
+    // Dates that had no visit have nothing left to agree.
+    const undecided = await ctx.db
+      .query("planVisits")
+      .withIndex("by_plan_date", (q) => q.eq("planId", plan._id).gt("date", args.lastDate))
+      .take(200);
+    for (const visit of undecided) if (visit.state === "exception") await closeDateTask(ctx, visit, `Plan ended: ${reason}`, byMember(ctx), "cancelled");
     const ended = args.lastDate <= todayIn(plan.timezone);
     await ctx.db.patch(plan._id, { endDate: args.lastDate, ...(ended ? { status: "ended" as const, endedReason: reason } : {}), updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recurring_plan.ended", actor: byMember(ctx), subject: { table: "recurringPlans", id: plan._id }, data: { lastDate: args.lastDate, cancelled } });

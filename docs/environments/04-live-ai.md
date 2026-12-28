@@ -14,7 +14,8 @@ Founder. The demo never uses live models.
 
 ## Caps
 
-Every model call passes the deployment's own check before it leaves, and is recorded after:
+Every model call passes the deployment's own check before it leaves, which sets aside the most the call may cost. Its real
+cost takes that place once it is back, so calls started together can't pass the caps between them:
 
 | Cap | Default | Most it can be set to |
 | --- | --- | --- |

@@ -11,6 +11,7 @@ import { BUILT } from "../../../../convex/lib/integrations";
 import { eventJson } from "../../../../convex/lib/marketing/metaDataset";
 import { CONVERSION_STAGES } from "../../../../convex/lib/marketing/schema";
 import { ACTIONS, initialLevel } from "../../../../convex/lib/permissionCatalog";
+import { buildRequest, withoutPoster } from "../../../../convex/lib/research/grok";
 import { SESSION_MS } from "../../../../convex/lib/support/catalog";
 import { DOCUMENT_TEXTS, textFor } from "./index";
 
@@ -39,7 +40,7 @@ describe("the public documents", () => {
       expect(addressed, kind).toBe(renamed.replaceAll(short, full));
       const now = text(`${kind}-2026-12-24`);
       // The Privacy Notice has later versions, for live chat and for leads from Meta (below): this names the operator as before.
-      expect(textFor(kind).versionId, kind).toBe(kind === "privacy" || kind === "terms" ? `${kind}-2026-12-28` : `${kind}-2026-12-24`);
+      expect(textFor(kind).versionId, kind).toBe({ privacy: "privacy-2026-12-28b", terms: "terms-2026-12-28" }[kind as string] ?? `${kind}-2026-12-24`);
       expect(text(textFor(kind).versionId), kind).not.toMatch(/Selestial LLC/);
       expect(now, kind).not.toMatch(/Selestial LLC/);
       expect(now, kind).not.toContain(short);
@@ -131,7 +132,7 @@ describe("the public documents", () => {
   });
 
   it("names the companies that run the AI models, how payments work and every provider, and changes nothing else", () => {
-    const now = textFor("privacy");
+    const now = DOCUMENT_TEXTS["privacy-2026-12-28"];
     const before = DOCUMENT_TEXTS["privacy-2026-12-27"];
     expect(now.versionId).toBe("privacy-2026-12-28");
     expect(inForce(versionById("privacy-2026-12-28")!, [])).toBe(true);
@@ -146,7 +147,7 @@ describe("the public documents", () => {
     const NAMES = { anthropic: "Anthropic", openai: "OpenAI", google: "Google", openrouter: "OpenRouter", elevenlabs: "ElevenLabs", xai: "xAI", deepseek: "DeepSeek", moonshot: "Moonshot" } as const;
     const used = Object.values(REGISTRY).filter((entry) => entry.implemented).flatMap((entry) => [entry.primary, ...entry.fallbacks].map((row) => row.provider));
     for (const name of [...used, ...CHAT_MODELS.map((model) => model.maker)]) expect(ai, name).toContain(NAMES[name]);
-    for (const provider of SEED.providers.filter((row) => row.status !== "planned")) expect(all, provider.key).toContain(provider.name.split(" (")[0].replace(" Maps Platform", ""));
+    for (const provider of SEED.providers.filter((row) => row.status !== "planned" && row.key !== "xai")) expect(all, provider.key).toContain(provider.name.split(" (")[0].replace(" Maps Platform", ""));
     // The accounts it names are the ones a company can connect (convex/lib/integrations.ts), and not a system a company moves from, such as Jobber.
     const words: Record<string, string> = { stripe: "Stripe", square: "Square", gmail: "Gmail", "texting-number": "Telnyx", quo: "Quo", highlevel: "HighLevel", "google-drive": "Drive", "google-calendar": "Calendar", "google-business-profile": "Business Profile", "google-ads": "Google Ads", "google-local-services-ads": "Google Ads", "google-sheets": "Sheets", "quickbooks-online": "QuickBooks Online" };
     for (const id of BUILT) expect(all, id).toContain(words[id] ?? `no words for ${id}`);
@@ -158,6 +159,30 @@ describe("the public documents", () => {
     const changed = now.sections.filter((section) => JSON.stringify(section) !== JSON.stringify(before.sections.find((row) => row.id === section.id))).map((section) => section.id);
     expect(changed).toEqual(["what-we-collect", "connected-accounts", "how-we-use", "ai-and-automated-decisions", "payments", "sharing"]);
   });
+  it("says what xAI searches for and what is kept from public X posts, as the code does it, and changes nothing else", () => {
+    const now = textFor("privacy");
+    const before = DOCUMENT_TEXTS["privacy-2026-12-28"];
+    expect(now.versionId).toBe("privacy-2026-12-28b");
+    expect(inForce(versionById("privacy-2026-12-28b")!, [])).toBe(true);
+    const lines = (doc: typeof now, id: string) => doc.sections.find((section) => section.id === id)!.blocks.flatMap((block) => ("list" in block && block.list ? block.list : []));
+    const added = (id: string) => lines(now, id).filter((line) => !lines(before, id).includes(line));
+    // Two new lines, and a few words in the list of providers. Taken out again, the words are the version before.
+    expect(added("ai-and-automated-decisions")).toEqual([expect.stringMatching(/^xAI searches the public web and X/)]);
+    expect(added("what-we-collect")).toEqual([expect.stringMatching(/^Public posts on X that ask for a cleaner/)]);
+    const words = " (including xAI, which also searches the public web and X for us)";
+    expect(added("sharing")).toHaveLength(1);
+    const dropped = [...added("ai-and-automated-decisions"), ...added("what-we-collect")].reduce((all, line) => all.replace(`,${JSON.stringify(line)}`, ""), JSON.stringify(now.sections)).replace(words, "");
+    expect(dropped).toBe(JSON.stringify(before.sections));
+    // The Subprocessors page names it too.
+    expect(SEED.providers.find((row) => row.key === "xai")).toMatchObject({ name: "xAI", status: "in_use" });
+    // What the notice says is what the code does: the request holds the question, the area and the kinds of business, and a post is kept without its author.
+    const body = JSON.stringify(buildRequest({ question: "Businesses that opened. First: offices.", location: "Austin, TX", watch: "openings" }, "grok-4.7", "2026-12-28"));
+    expect(body).toContain("Austin, TX");
+    const kept = JSON.stringify(withoutPoster({ business: "Pat Doe", domain: null, fact: "@patdoe asked for a cleaner.", openedOn: null, publishedOn: "2026-12-20", geography: "Austin, TX", sourceUrl: "https://x.com/patdoe/status/1", sourceTitle: "Pat Doe on X", publisher: "patdoe", basis: "verified", validation: "cited", alsoSeenAt: [], conflict: null, nextAction: "Reply to @patdoe", observedAt: 0 }));
+    expect(kept).not.toMatch(/pat ?doe/i);
+    expect(kept).toContain("https://x.com/i/status/1");
+  });
+
 
   it("says in the Terms how paying works, and changes nothing else", () => {
     const now = textFor("terms");

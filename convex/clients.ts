@@ -295,6 +295,8 @@ export const summary = companyQuery({
       .take(40);
     const upcoming = await Promise.all(upcomingJobs.slice(0, 12).map((job) => visitSummary(ctx, ctx.company, job, nameOf)));
     const plans = (await plansOf(ctx, ctx.companyId, customer._id)).filter((p) => p.state !== "ended");
+    // Recurring service sold through Sales, a contract's included, is its own record (as in the directory and archiving).
+    const recurring = await ctx.db.query("recurringPlans").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id)).take(50);
     const planCards = [];
     for (const plan of plans) {
       const service = await ctx.db.get(plan.serviceId);
@@ -324,7 +326,7 @@ export const summary = companyQuery({
     }
     events.sort((a, b) => b.at - a.at);
     const activity = await describeEvents(ctx, ctx.company, events.slice(0, 15), now);
-    return { upcoming, nextVisit: upcoming[0] ?? null, plans: planCards, handling, attention: attention.slice(0, 8), activity: activity.map((e) => ({ id: e.id, at: e.at, actor: e.actor.label, text: e.text, described: e.described, type: e.type })) };
+    return { upcoming, nextVisit: upcoming[0] ?? null, plans: planCards, recurring: { active: recurring.filter((p) => p.status === "active").length, other: recurring.filter((p) => p.status === "paused").length }, handling, attention: attention.slice(0, 8), activity: activity.map((e) => ({ id: e.id, at: e.at, actor: e.actor.label, text: e.text, described: e.described, type: e.type })) };
   },
 });
 

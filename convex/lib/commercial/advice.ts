@@ -22,11 +22,10 @@ export function commercialAdvice(facts: Readonly<Record<string, Value>>): Advice
   const many = (key: string) => (Array.isArray(facts[key]) ? (facts[key] as readonly string[]) : []);
   const needs = many("commercial.needs");
   const answered = COMMERCIAL_QUESTIONS.some(({ key }) => (Array.isArray(facts[key]) ? facts[key].length > 0 : Boolean(facts[key])));
-  const reasons = [...(needs.includes("estimates") ? ["working out labor and price"] : []), ...(needs.includes("checklists") ? ["a checklist for each visit from the client's scope"] : [])];
+  const reasons = [...(needs.includes("estimates") ? ["working out labor and price"] : []), ...(needs.includes("checklists") ? ["a checklist for each visit from the client's scope"] : []), ...(many("commercial.billing").includes("monthly_fee") ? ["billing the same fee every month"] : [])];
   const later = [
     ...(facts["commercial.branches"] === "2+" ? ["running several locations with their own teams"] : []),
     ...(needs.includes("supervisors") ? ["supervisors who see only their sites"] : []),
-    ...(many("commercial.billing").includes("monthly_fee") ? ["billing the same fee every month"] : []),
   ];
   const stage = facts["commercial.stage"];
   return { plan: !answered ? null : reasons.length ? "Operate" : "Launch", reasons, later, startWith: stage === "first" ? "bid" : stage === "managing" ? "existing" : null };
