@@ -32,6 +32,8 @@ export type BookingActions = {
   /** The policies ticked on the page, all of them each time. */
   acknowledgePolicies: (ids: string[]) => Promise<Result>;
   joinWaitlist: (email: string) => Promise<Result>;
+  /** The box to have the rest charged to today's card, ticked or not, for exactly the words shown. */
+  allowAutopay: (allow: boolean, hash: string) => Promise<Result>;
   confirm: () => Promise<Result>;
   startPayment: () => Promise<Result & { paymentId?: string }>;
   /** Asked just before a card is charged or Square opens: may this attempt still be paid? */

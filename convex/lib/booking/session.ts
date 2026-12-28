@@ -18,6 +18,7 @@ import { settingsOf as financeSettingsOf, settingsRow as financeRow } from "../f
 import { onlinePaymentState } from "../finance/provider";
 import { stripeConfig } from "../finance/stripe";
 import { currentStripeAccount } from "../finance/stripeState";
+import { balanceWords, savedCardAccount, type AutopayOffer } from "../finance/autopay";
 import { businessSettingsOf, type BusinessSettings } from "../settings/business";
 import { ENGINE_VERSION, type QuoteInput } from "../services/engine";
 import { dayFullness } from "../services/operations";
@@ -427,6 +428,17 @@ export async function quoteFor(ctx: Ctx, session: Doc<"bookingSessions">, L: Loa
   return asFinished(session, L, await choiceQuote(ctx, session, L));
 }
 
+/**
+ * The offer to charge the rest to today's card, for this booking as it is priced now, or null. Only where the Owner offers
+ * it on the policy, the company's Stripe account can do it, something is paid today and something is left.
+ */
+export async function autopayOffer(ctx: Ctx, L: Loaded, quote: SessionQuote | null): Promise<AutopayOffer | null> {
+  if (!quote?.policy || quote.outcome !== "firm" || quote.dueNowCents <= 0 || quote.balanceCents <= 0 || L.provider !== "stripe" || !L.canPayByCard) return null;
+  if (!capabilityOn(L.settings, "auto_balance") || !L.settings.paymentPolicies.find((policy) => policy.id === quote.policy!.id)?.offerAutopay) return null;
+  if (!(await savedCardAccount(ctx, L.company._id))) return null;
+  return balanceWords({ company: L.settings.profile.displayName || L.company.name, balanceCents: quote.balanceCents, visits: quote.pair ? 2 : 1 });
+}
+
 /** Whether a policy this page asks to be acknowledged still isn't. */
 export function policiesPending(session: Pick<Doc<"bookingSessions">, "policiesAccepted">, L: Pick<Loaded, "def">): boolean {
   return (L.def.content.policies ?? []).some((policy) => policy.acknowledge && !session.policiesAccepted?.some((row) => row.id === policy.id && row.url === policy.url));
@@ -768,6 +780,7 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   // Prices are for places the company serves. Outside them there is nothing to choose from.
   const offers = stopped ? [] : await offersFor(ctx, session, L);
   const chosen = session.selection ? offers.find((o) => o.serviceKey === session.selection!.serviceKey && (o.pair?.id ?? undefined) === session.selection!.pairId) : undefined;
+  const autopay = !paidFor && session.status === "active" && !request ? await autopayOffer(ctx, L, quote) : null;
   const paidCents = payment?.status === "succeeded" ? payment.amountCents : session.paymentState === "simulated" ? (quote?.dueNowCents ?? 0) : 0;
   // Refunded and closed: nothing is due, and nothing is left to do.
   const outcome =
@@ -891,6 +904,8 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
       paymentId: session.paymentId ?? null,
       problem: payment?.problem ?? null,
     },
+    /** The box to have the rest charged to today's card. Null when it isn't offered. Unticked, the rest is paid by link. */
+    autopay: autopay ? { words: autopay.words, hash: autopay.hash, accepted: session.autopay?.hash === autopay.hash } : null,
     states: {
       answers: session.answersState,
       quote: session.quoteState,

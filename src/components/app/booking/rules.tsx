@@ -24,7 +24,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { CentsField, Disclosure, EmailInput, PhoneInput, StoredNumberField } from "@/components/ui/fields";
 
-type Policy = { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string };
+type Policy = { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string; offerAutopay?: boolean };
 type Agreement = { id: string; label: string; templateId: Id<"agreementTemplates">; standing: Record<string, string | number | boolean> };
 
 const PAY_KINDS: Option<Policy["kind"]>[] = [
@@ -305,6 +305,15 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
                 <p className="text-sm font-medium text-warning-foreground">Saving this changes what customers pay right away on your published forms that use it. Anyone part-way through booking is asked to accept the new amount first. Payments already made stay as they are.</p>
               ) : null}
               <PolicyForms policyId={p.id} saved={rules.paymentPolicies.some((x) => x.id === p.id)} forms={rules.forms} canChange={can} />
+              {(p.kind === "deposit_percent" || p.kind === "deposit_fixed") && state.capabilities.auto_balance ? (
+                <CheckboxRow
+                  checked={p.offerAutopay === true}
+                  onCheckedChange={(on) => set({ policies: state.policies.map((x, j) => (j === i ? { ...x, offerAutopay: on || undefined } : x)) })}
+                  title="Offer to charge the rest to their card"
+                  description="Customers see a box they can tick when they pay the deposit. If they leave it empty, they get a pay link as usual."
+                  bordered
+                />
+              ) : null}
               {p.kind !== "full" ? (
                 <Field label="How the rest is collected" hint="Shown to customers word for word.">
                   <TextInput value={p.balanceTerms} maxLength={200} placeholder="Invoiced after the visit." onChange={(e) => set({ policies: state.policies.map((x, j) => (j === i ? { ...x, balanceTerms: e.target.value } : x)) })} />
@@ -325,6 +334,15 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
             description="A first visit and a second one within the days you set, on one invoice. Both times are held together, and neither is confirmed without the other. Add the offer on a form, under Services."
             bordered
           />
+
+          <CheckboxRow
+            checked={state.capabilities.auto_balance === true}
+            onCheckedChange={(auto_balance) => set({ capabilities: { ...state.capabilities, auto_balance } })}
+            title="Charge the rest after the visit"
+            description="For customers who agree to it when they pay a deposit. Their saved card is charged once, after you review the finished visit. A declined card goes to the pay link. Choose it on each deposit above."
+            bordered
+          />
+          {state.capabilities.auto_balance && !rules.savedCards.ready ? <Notice tone="warning" title="Customers aren't offered this yet">{rules.savedCards.why}</Notice> : null}
 
           <h3 className="pt-2 font-medium text-strong">Booking agreements</h3>
           {rules.templates.length === 0 ? <Notice tone="info" title="No approved customer templates">Approve a customer agreement template in Company Agreements first.</Notice> : null}

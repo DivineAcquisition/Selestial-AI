@@ -27,7 +27,7 @@ import { bathroomsOk, choicesNeeded, ROOM_LIMITS, sizeNeedsRequest, waitlistWord
 import { earliestOn, sameDayOpen, termsAccepted } from "./lib/booking/sameDay";
 import { spacesOf } from "./lib/services/spaces";
 import { checkBookingPayment, startBookingPayment } from "./lib/booking/payments";
-import { choiceQuote, currentArea, finishReason, inArea, load, recalc, requestReason, REQUEST_WORDS, view as sessionView, type Loaded } from "./lib/booking/session";
+import { autopayOffer, choiceQuote, currentArea, finishReason, inArea, load, recalc, requestReason, REQUEST_WORDS, view as sessionView, type Loaded } from "./lib/booking/session";
 import { newToken, tokenHash } from "./lib/booking/tokens";
 import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
@@ -611,6 +611,23 @@ export const acknowledgePolicies = bookingMutation({
     const before = ctx.session.policiesAccepted ?? [];
     const kept = policies.filter((policy) => args.ids.includes(policy.id)).map(({ id, label, url }) => before.find((row) => row.id === id && row.url === url) ?? { id, label, url, at: now });
     await ctx.db.patch(ctx.session._id, { policiesAccepted: kept });
+    await recalc(ctx, ctx.session._id);
+    return { ok: true };
+  },
+});
+
+/** Ticks or unticks the box to have the rest charged to today's card. The words on screen are named, so a changed amount is asked again. */
+export const allowAutopay = bookingMutation({
+  args: { allow: v.boolean(), hash: v.string() },
+  handler: async (ctx, args) => {
+    if (args.allow) {
+      const L = await load(ctx, ctx.session, ctx.company);
+      const offer = await autopayOffer(ctx, L, ctx.session.quote ?? null);
+      if (!offer || offer.hash !== args.hash) throw userError("What you would allow changed. Please read it again.");
+    }
+    // A card form that is already open saves the card or doesn't: it is closed, and the page opens the right one.
+    await beforeChanging(ctx);
+    await ctx.db.patch(ctx.session._id, { autopay: args.allow ? { hash: args.hash, at: Date.now() } : undefined, updatedAt: Date.now() });
     await recalc(ctx, ctx.session._id);
     return { ok: true };
   },

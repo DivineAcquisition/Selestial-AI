@@ -466,6 +466,12 @@ export const financeTables = {
         recordedBy: v.id("members"),
       }),
     ),
+    /**
+     * The customer's own permission this payment uses (paymentAuthorizations). On a payment they make themselves it saves
+     * the card for later; with `automatic`, Selestial charges the saved card and no customer is at the page.
+     */
+    authorizationId: v.optional(v.id("paymentAuthorizations")),
+    automatic: v.optional(v.boolean()),
     /** Why it failed or could not be confirmed, in words for a person. */
     problem: v.optional(v.string()),
     /** Refunds that went through, so the payment shows what is left to refund. */
@@ -495,6 +501,38 @@ export const financeTables = {
     // Payments that were ever disputed, read directly: a company's deletion check found an open dispute only among its
     // first 2,000 payments (platform review P5-012).
     .index("by_company_dispute", ["companyId", "dispute.status"]),
+
+  /**
+   * A customer's permission to charge the card they paid with again, for one booking's balance or one plan
+   * (autopay.ts). Paying a deposit is never this by itself: it is its own box, ticked beside these exact words. Holds
+   * Stripe's ids for the customer and the card on the company's own account, never a card number.
+   */
+  paymentAuthorizations: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    /** What it covers. Nothing else is ever charged with it. */
+    scope: v.union(v.object({ kind: v.literal("booking"), sessionId: v.id("bookingSessions") }), v.object({ kind: v.literal("plan"), sessionId: v.id("bookingSessions"), planId: v.optional(v.id("servicePlans")) })),
+    /** The words the customer ticked, and their hash. */
+    words: v.string(),
+    wordsHash: v.string(),
+    /** The most one charge may be. More than this is asked for with a pay link instead. */
+    maxCents: v.number(),
+    /** pending: the payment that saves the card hasn't arrived. unavailable: Stripe didn't save the card. */
+    status: v.union(v.literal("pending"), v.literal("active"), v.literal("stopped"), v.literal("unavailable")),
+    stripe: v.object({ accountId: v.string(), livemode: v.boolean(), customerId: v.optional(v.string()), paymentMethodId: v.optional(v.string()), methodLabel: v.optional(v.string()) }),
+    grantedAt: v.number(),
+    /** When its next charge should be looked at. Set by a completed visit or a plan's date, cleared once it is settled. */
+    collectAt: v.optional(v.number()),
+    /** The invoice that look is for. */
+    collectInvoiceId: v.optional(v.id("invoices")),
+    stopped: v.optional(v.object({ at: v.number(), by: v.union(v.literal("customer"), v.id("members")) })),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_customer", ["companyId", "customerId"])
+    .index("by_company_session", ["companyId", "scope.sessionId"])
+    .index("by_company_plan", ["companyId", "scope.planId"])
+    .index("by_collect", ["collectAt"]),
 
   /** Money given back on one payment. A Stripe refund follows Stripe's answer; a manual one is recorded. */
   refunds: defineTable({

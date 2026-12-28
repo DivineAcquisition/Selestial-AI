@@ -37,7 +37,8 @@ import { ensureCustomer, ensureProperty } from "./handoff";
 import { funnel } from "./funnel";
 import { matchesAccepted, matchesAcceptedPrice } from "./logic";
 import { termsAccepted } from "./sameDay";
-import { customerName, finishReason, load, policiesPending, quotedRow, type Loaded } from "./session";
+import { grant } from "../finance/autopay";
+import { autopayOffer, customerName, finishReason, load, policiesPending, quotedRow, type Loaded } from "./session";
 import { liveTaskByKey, openTask } from "../taskState";
 
 const MINUTE = 60_000;
@@ -189,6 +190,14 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
     await ctx.db.patch(session._id, { invoiceId });
   }
 
+  // Ticked, for exactly these words: the card is saved with this payment for the rest of this booking and nothing else.
+  const offer = fresh.autopay && online.provider === "stripe" ? await autopayOffer(ctx, L, quote) : null;
+  if (fresh.autopay && offer?.hash !== fresh.autopay.hash) {
+    await ctx.db.patch(session._id, { autopay: undefined });
+    if (offer) return { refused: "The amount charged later changed. Please read and tick it again, or pay without it." };
+  }
+  const authorizationId = offer && fresh.autopay ? await grant(ctx, { companyId: company._id, customerId, scope: { kind: "booking", sessionId: session._id }, offer, account: { accountId: account!.accountId!, livemode: account!.livemode }, at: fresh.autopay.at }) : undefined;
+
   const paymentId =
     online.provider === "square"
       ? await startSquareAttempt(ctx, { invoice, connection: online.connection!, amountCents: quote.dueNowCents, tipCents: 0, clientKey, returnTo: back! })
@@ -202,6 +211,7 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
           status: "awaiting_customer",
           clientKey,
           stripe: { accountId: account!.accountId!, livemode: account!.livemode, createTries: 0 },
+          ...(authorizationId ? { authorizationId } : {}),
           refundedCents: 0,
           createdAt: now,
           updatedAt: now,

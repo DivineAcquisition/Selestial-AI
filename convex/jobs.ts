@@ -28,6 +28,7 @@ import { enqueueRun } from "./lib/retention/runs";
 import { copyVisitPhotos } from "./googleDrive";
 import { onReturned } from "./lib/quality/workflow";
 import { businessSettingsOf, checkArea, checkHours } from "./lib/settings/business";
+import { visitFinished } from "./lib/finance/autopay";
 import { ACTIVE_ASSIGNMENT, assertChange, JOB_CHANGES, jobStatusValidator, type JobStatus } from "./lib/statuses";
 import { liveTaskByKey, setTaskState } from "./lib/taskState";
 import { cents, instant, optionalText, tags, text } from "./lib/text";
@@ -227,6 +228,8 @@ async function change(ctx: MutationCtx & MemberAccess, job: Doc<"jobs">, to: Job
   await recordEvent(ctx, { companyId: ctx.companyId, type: `job.${to}`, actor: byMember(ctx), subject: { table: "jobs", id: job._id }, data: { from: job.status, ...data } });
   // A completed visit is Retention's to follow through: a first service, a correction, or the service after one.
   if (to === "completed") await enqueueRun(ctx, { companyId: ctx.companyId, kind: "service_completed", key: `completed:${job._id}`, jobId: job._id });
+  // What the customer agreed to have charged once the work is done is looked at now (lib/finance/autopay.ts).
+  if (to === "completed") await visitFinished(ctx, (await ctx.db.get(job._id))!);
   // Its photos are final now: they go to the Owner's Drive photos folder, when one is chosen.
   if (to === "completed") await copyVisitPhotos(ctx, job);
 }

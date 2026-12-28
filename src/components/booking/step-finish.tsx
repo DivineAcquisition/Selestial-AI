@@ -352,6 +352,36 @@ function NextSteps({ title = "What happens next" }: { title?: string }) {
   );
 }
 
+/** Whether the rest may be charged to today's card once the work is done. Its own box: paying today never means yes to it. */
+function LaterCharge() {
+  const { view, actions } = useBooking();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const offer = view?.autopay;
+  if (!offer) return null;
+  return (
+    <div className="mb-4 rounded-lg border border-[color:var(--bk-hairline)] bg-white p-3 text-sm">
+      <label className="flex cursor-pointer items-start gap-2">
+        <Checkbox
+          className="mt-0.5 shrink-0"
+          checked={offer.accepted}
+          disabled={busy}
+          onCheckedChange={async (on) => {
+            setBusy(true);
+            setError(null);
+            const result = await actions.allowAutopay(on, offer.hash);
+            setBusy(false);
+            if (!result.ok) setError(result.why);
+          }}
+        />
+        <span>{offer.words}</span>
+      </label>
+      <p className="mt-2 text-xs text-[color:var(--bk-muted-text)]">This is optional. Leave it empty and you get a link to pay the rest yourself.</p>
+      {error ? <p role="alert" className="mt-2 text-sm text-red-700">{error}</p> : null}
+    </div>
+  );
+}
+
 const lengthWords = (minutes: number, crew = 1) => `${Math.round((minutes / 60) * 2) / 2} hours${crew > 1 ? `, ${crew} cleaners` : ""}`;
 
 /** When the team comes: one visit, or each of two with its own service, length and time. */
@@ -598,7 +628,10 @@ export function CheckoutStep() {
             Nothing was charged and your booking isn&apos;t confirmed.
           </Notice>
         ) : pays ? (
-          <Payment />
+          <>
+            <LaterCharge />
+            <Payment />
+          </>
         ) : (
           <>
             {!request && view.blockers.length ? <Notice tone="info" title="Before confirming">{view.blockers.join(" ")}</Notice> : null}

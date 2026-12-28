@@ -519,6 +519,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("bookingExperienceVersions", "Published versions of booking pages."),
   del("bookingSessions", "Customers' booking sessions."),
   del("bookingHolds", "Held booking times."),
+  del("paymentAuthorizations", "Customers' permissions to charge a saved card, with Stripe's ids for it on the company's own account."),
   del("bookingWaitlist", "Email addresses left by people outside the service area."),
   del("bookingImages", "Booking page images, with their files."),
   del("bookingAcceptances", "Customers' acceptance of the company's booking terms; the company's own records, which it had an export of.", ),

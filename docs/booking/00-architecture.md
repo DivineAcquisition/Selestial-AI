@@ -445,3 +445,38 @@ payment stays as recorded, and one task asks the office to agree both times; **C
 
 **When one visit is cancelled**, the other keeps its price, time and crew. One task says the share to credit, what to refund
 if it was already paid, and what is then left. Nothing is credited or refunded by itself.
+
+**Verified by** `convex/bookingPairs.test.ts` and in a browser `tests/booking/pairs.e2e.ts`.
+
+## 13. Charging the rest after the visit
+
+By default the rest of a booking is asked for with the invoice's pay link, as before. A company can also offer to charge it to
+the card the customer pays with: **Charge the rest after the visit** in the booking rules (`capabilities.auto_balance`), then
+**Offer to charge the rest to their card** on a deposit policy (`offerAutopay`). It needs the company's own Stripe account.
+
+**Permission** (`paymentAuthorizations`, `lib/finance/autopay.ts`). Paying a deposit is never permission. The customer ticks a
+box of its own beside exact words: the company, what for, when, and the most it can be. The words are hashed; a changed amount
+unticks it. It is optional, and nothing is lost by leaving it empty. The permission belongs to one company, customer and booking.
+Stripe saves the card with the deposit (`setup_future_usage`) to a customer on the company's account, and Selestial keeps
+Stripe's ids and "Visa ending 4242", never a card number. The customer or the Owner can take it back.
+
+**When.** After a person reviews and closes the finished visit (`jobs.reviewCompletion`), for two visits after both. A visit
+closed without a review isn't charged by itself; the Owner can press **Charge it now** on the invoice. Cancelled work, an open
+concern about the visit, a disputed payment, an uncredited cancelled share, more than the customer agreed to, or a Stripe
+account that changed all leave it to a person.
+
+**Once.** `collect` works out what is owed now, after part payments, credits and refunds, and writes the payment as `processing`
+before Stripe is asked. The pay link, a payment recorded by hand and a second completion all read the same invoice in
+serializable transactions and find nothing left to ask for. A customer who has the pay link open is left to finish. Each invoice
+is charged automatically once. Every try carries the payment's own request key, so a lost answer is asked again and never
+charged again; the hourly sweep and `financeStripe.reconcile` finish what a lost job or notice left.
+
+**A declined card**, or a bank that wants the customer, moves the invoice to its pay link and opens one task. The card isn't
+tried again by itself.
+
+**Real money is off until it is checked.** On a live Stripe account nothing is saved or charged unless the deployment sets
+`BOOKING_AUTOMATIC_CHARGES=live`. Until then live companies' customers see no box and pay by link; test accounts work.
+`BOOKING_CAPABILITIES_OFF` (`pairs`, `plans`, `auto_balance`) stops any of these for every company at once. Turning one off never
+touches a visit, an invoice or a payment that already exists: a balance is then paid by link.
+
+**Verified by** `convex/bookingBalance.test.ts`, against a stand-in for Stripe. Not verified against Stripe itself.

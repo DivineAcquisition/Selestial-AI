@@ -19,6 +19,8 @@ import { requireFinance } from "./lib/finance/authority";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { findings } from "./lib/finance/findings";
 import { amountRequested, depositOutstanding, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
+import { sharesOf } from "./lib/booking/purchase";
+import { savedCardView } from "./lib/finance/autopay";
 import { emptyTotals, invoiceRows, liveInvoiceForJob, paidByFee, recompute, REFUND_COUNTS, REFUND_IN_FLIGHT } from "./lib/finance/ledger";
 import { cleanLines, dollars, LIMITS, linesTotal, percentLabel } from "./lib/finance/money";
 import { newPublicId, payLinksConfigured, payToken, payUrl } from "./lib/finance/payLinks";
@@ -601,6 +603,16 @@ export const invoice = ownerQuery({
       timeline,
       taxSettings: { rateBps: settings.taxRateBps, label: settings.taxLabel },
       termsDueDate: localDateKey(dueAfterDays(now, settings.paymentTermsDays, tz), tz),
+      /** The customer agreed to have the rest charged to the card they paid with (lib/finance/autopay.ts). */
+      savedCard: await savedCardView(ctx, invoice, rows.payments),
+      /** Several visits bought together: each one's share of this invoice, tax included. Empty for one visit. */
+      visits:
+        invoice.bookingSessionId && (invoice.coveredJobIds?.length ?? 0) > 1
+          ? await Promise.all(sharesOf(invoice).map(async (share) => {
+              const visit = await ctx.db.get(share.jobId);
+              return { id: share.jobId, label: visit ? jobLabel(visit, tz) : "A visit", status: visit?.status ?? "cancelled", totalCents: share.totalCents };
+            }))
+          : [],
       taxableServiceIds: settings.taxableServiceIds,
       cardPayments: onlineReady,
       /** Who takes the customer's next online payment on this invoice, and whether they can now. */

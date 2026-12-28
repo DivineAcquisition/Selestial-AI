@@ -75,6 +75,7 @@ export function useSessionActions(token: string | null, server: { start: (postal
   const askForQuote = useMutation(api.bookingSessions.askForQuote);
   const acknowledgePolicies = useMutation(api.bookingSessions.acknowledgePolicies);
   const joinWaitlist = useMutation(api.bookingSessions.joinWaitlist);
+  const allowAutopay = useMutation(api.bookingSessions.allowAutopay);
   const confirm = useMutation(api.bookingSessions.confirm);
   const startPayment = useMutation(api.bookingSessions.startPayment);
   const checkPayment = useMutation(api.bookingSessions.checkPayment);
@@ -131,6 +132,7 @@ export function useSessionActions(token: string | null, server: { start: (postal
       askForQuote: async (ask) => ok(await attempt(() => askForQuote({ token: t, ...ask }), failed)),
       acknowledgePolicies: async (ids) => ok(await attempt(() => acknowledgePolicies({ token: t, ids }))),
       joinWaitlist: async (email) => ok(await attempt(() => joinWaitlist({ token: t, email }))),
+      allowAutopay: async (allow, hash) => ok(await attempt(() => allowAutopay({ token: t, allow, hash }))),
       confirm: async () => {
         const r = await attempt(() => confirm({ token: t }), failed);
         if (!r.ok) return r;
@@ -167,7 +169,7 @@ export function useSessionActions(token: string | null, server: { start: (postal
       updateAccess: async (notes) => ok(await attempt(() => updateAccess({ token: t, notes }))),
       requestChange: async (kind, message) => ok(await attempt(() => requestChange({ token: t, kind, message }))),
     };
-  }, [token, server, setLocation, setContact, setHome, selectService, chooseTime, acceptQuote, setDetails, sendRequest, askForQuote, acknowledgePolicies, joinWaitlist, confirm, startPayment, checkPayment, paymentReturned, simulatePayment, updateAccess, requestChange]);
+  }, [token, server, setLocation, setContact, setHome, selectService, chooseTime, acceptQuote, setDetails, sendRequest, askForQuote, acknowledgePolicies, joinWaitlist, allowAutopay, confirm, startPayment, checkPayment, paymentReturned, simulatePayment, updateAccess, requestChange]);
 }
 
 export type SurfaceProps = {

@@ -38,6 +38,7 @@ import { sha256 } from "./lib/agreements/hash";
 import { siteOrigin } from "./lib/dispatch/links";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
+import { savedCardState } from "./lib/finance/autopay";
 import { onlinePaymentState } from "./lib/finance/provider";
 import { dayStartOf, hasSupply, loadSupply } from "./lib/booking/capacity";
 import { confirmPaidTime } from "./lib/booking/handoff";
@@ -323,6 +324,8 @@ export const rules = companyQuery({
       /** Stripe test mode or Square's sandbox: nothing paid there is real money. */
       paymentTestMode: online.testMode,
       paymentMinCents: online.minCents,
+      /** Whether a customer's card can be saved and charged later, and what stands in the way. */
+      savedCards: await savedCardState(ctx, ctx.companyId),
       areaCounts: { listed: business.serviceAreas.length, excluded: business.excludedAreas.length, radii: business.radii.length },
       handle: settings.handle ?? null,
       profile: { ...settings.profile, logoUrl: settings.profile.logo ? await fileUrl(ctx, settings.profile.logo) : null },

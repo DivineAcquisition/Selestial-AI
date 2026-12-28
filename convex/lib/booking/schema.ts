@@ -34,6 +34,8 @@ export const paymentPolicyValidator = v.object({
   cents: v.optional(v.number()),
   /** How the rest is collected, in the company's words ("Invoiced after the visit"). */
   balanceTerms: v.string(),
+  /** Offer to charge the rest to the card they pay with, once the work is finished and only if they tick it. Absent: a pay link. */
+  offerAutopay: v.optional(v.boolean()),
 });
 export type PaymentPolicy = typeof paymentPolicyValidator.type;
 
@@ -286,6 +288,8 @@ export const bookingTables = {
     followUp: v.optional(chosenTimeValidator),
     /** The policies this customer acknowledged, as they were named and linked, and when. */
     policiesAccepted: v.optional(v.array(v.object({ id: v.string(), label: v.string(), url: v.string(), at: v.number() }))),
+    /** They ticked the box to have the rest charged to today's card: the hash of the exact words, and when (lib/finance/autopay.ts). */
+    autopay: v.optional(v.object({ hash: v.string(), at: v.number() })),
     /** What they wrote when asking for a custom quote. For the office, never for analytics. */
     quoteNotes: v.optional(v.string()),
     /** The same-day words this customer accepted, for that date. Cleared when the date changes. */

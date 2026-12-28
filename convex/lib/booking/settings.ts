@@ -138,13 +138,13 @@ export function normalizePolicy(input: PaymentPolicy): PaymentPolicy {
       const percent = input.percent ?? 0;
       if (!Number.isInteger(percent) || percent < 1 || percent > 99) throw userError("A percentage deposit is a whole number from 1 to 99. Use \"Full payment\" for 100%.");
       if (!balanceTerms) throw userError("Say how the rest is collected, for example \"Invoiced after the visit\".");
-      return { id: input.id, label, kind: "deposit_percent", percent, balanceTerms };
+      return { id: input.id, label, kind: "deposit_percent", percent, balanceTerms, ...(input.offerAutopay ? { offerAutopay: true } : {}) };
     }
     case "deposit_fixed": {
       const cents = input.cents ?? 0;
       if (!Number.isSafeInteger(cents) || cents < 50 || cents > 10_000_00) throw userError("A fixed deposit is from $0.50 to $10,000.");
       if (!balanceTerms) throw userError("Say how the rest is collected, for example \"Invoiced after the visit\".");
-      return { id: input.id, label, kind: "deposit_fixed", cents, balanceTerms };
+      return { id: input.id, label, kind: "deposit_fixed", cents, balanceTerms, ...(input.offerAutopay ? { offerAutopay: true } : {}) };
     }
   }
 }
