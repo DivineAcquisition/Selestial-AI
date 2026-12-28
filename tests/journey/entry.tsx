@@ -3,7 +3,7 @@
  * the address as Next.js would, with sign-in, routing and Convex's socket stood in for (./mocks). A page that fails says
  * so in window.__crash instead of leaving a blank screen that a check could miss.
  */
-import { Component, Suspense, use, useMemo } from "react";
+import { Component, lazy, Suspense, use, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 
 import { AppGate } from "@/components/app/gate";
@@ -83,8 +83,27 @@ class Catch extends Component<{ children: React.ReactNode; at: string }, { error
   }
 }
 
+/** The pages a visitor opens from a link: no sign-in and no app around them, as in src/app/b, src/app/apply and src/app/c. */
+const LiveBooking = lazy(async () => ({ default: (await import("@/components/booking/live")).LiveBooking }));
+const RoleApplyPage = lazy(async () => ({ default: (await import("@/components/applicant/public-apply")).RoleApplyPage }));
+const ApplyPage = lazy(async () => ({ default: (await import("@/components/applicant/apply-page")).ApplyPage }));
+function outside(pathname: string): React.ReactNode {
+  const [kind, first, second] = pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  if (kind === "b" && second) return <LiveBooking handle={first} slug={second} />;
+  if (kind === "apply" && second) return <RoleApplyPage handle={first} slug={second} />;
+  if (kind === "c" && first === "apply" && second) return <ApplyPage token={second} />;
+  return null;
+}
+
 function App() {
   const pathname = usePathname();
+  const visitor = outside(pathname);
+  if (visitor)
+    return (
+      <Catch at={pathname}>
+        <Suspense fallback={<p>Loading…</p>}>{visitor}</Suspense>
+      </Catch>
+    );
   const staff = Object.entries(staffPages).find(([file]) => file.endsWith(`${pathname}/page.tsx`));
   if (staff)
     return (

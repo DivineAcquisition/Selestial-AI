@@ -5,7 +5,7 @@ import { Component, Fragment } from "react";
 import { RotateCcw, TriangleAlert } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
-type Props = { children: React.ReactNode; compact?: boolean; onBack?: () => void };
+type Props = { children: React.ReactNode; compact?: boolean; onBack?: () => void; /** For a suggestion on someone's page: a failure shows nothing there, and Help & Support still opens as usual. */ quiet?: boolean };
 
 function words(error: unknown): { title: string; body: string; missing: boolean } {
   const text = error instanceof Error ? error.message : "";
@@ -23,6 +23,7 @@ export class HelpBoundary extends Component<Props, { error: unknown; attempt: nu
 
   render() {
     if (this.state.error === null) return <Fragment key={this.state.attempt}>{this.props.children}</Fragment>;
+    if (this.props.quiet) return null;
     const said = words(this.state.error);
     return (
       <div role="alert" className={cn("rounded-2xl border border-warning/40 bg-warning/5 text-sm", this.props.compact ? "m-1 p-3" : "my-4 p-5")}>

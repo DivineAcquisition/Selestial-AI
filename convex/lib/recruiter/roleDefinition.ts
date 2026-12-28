@@ -135,7 +135,7 @@ export function needFieldsFor(role: RoleDefinition, companyName: string) {
 
   return {
     title: role.title,
-    responsibilities: `Clean ${kindWords(role.serviceTypes)} for ${companyName} to the company's checklist, ${SHIFT_WORDS[role.shift]}, arrive on time, and report anything unusual at a visit.`,
+    responsibilities: `Clean ${kindWords(role.serviceTypes)} for ${companyName} to the company's checklist, arrive on time, and report anything unusual at a visit.`,
     serviceTypes: role.serviceTypes,
     location: role.location,
     requiredAvailability: availabilityWords(role),

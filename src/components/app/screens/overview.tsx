@@ -3,6 +3,7 @@
 import { IntakeReview } from "@/components/app/intake/review";
 import { MigrationBanner } from "@/components/app/migration/entry";
 import { SetupContinuation } from "@/components/app/setup/checklist";
+import { LaunchHomeStrip } from "@/components/app/setup/launch/strip";
 import { GettingStarted } from "@/components/app/tutorials/setup-help";
 import { useUser } from "@clerk/nextjs";
 import { useConvexConnectionState, useMutation, useQuery } from "convex/react";
@@ -143,7 +144,7 @@ export function OverviewScreen() {
           <IssueCards place="home" />
         </>
       }
-      setup={recruiterOnly ? null : <SetupContinuation />}
+      setup={recruiterOnly ? null : <><LaunchHomeStrip /><SetupContinuation /></>}
       objectives={<TodayObjectives />}
       footer={<ReferInvitation />}
       recruiterOnly={recruiterOnly}

@@ -20,6 +20,8 @@ import { composeNotice } from "./lib/notify/compose";
 import { PROSPECTOR_TOOLS } from "./lib/chat/prospectorTools";
 import { setProspectorTransportForTests } from "./lib/prospector/providers/transport";
 import { seal } from "./lib/recruiter/secrets";
+import { draftRow } from "./lib/prospector/settings";
+import { enqueueRun } from "./lib/prospector/runs";
 import { fakeGoogle } from "../tests/fakeGoogle";
 import { blankSpec } from "./lib/services/spec";
 import { GENERAL_RELEASE_AT, SEGMENT_DEFS, SEGMENTS } from "./lib/prospector/spec";
@@ -213,6 +215,31 @@ describe("Prospector", () => {
     // The Overview tells the same story.
     const overview = await s.as.query(api.prospector.overview, { companyId: s.companyId });
     expect(overview.started && overview.outcomes).toMatchObject({ discovered: 5, suitable: 3, qualifiedReplies: 0, walkthroughs: 0, handedOff: 0 });
+  });
+
+  it("with Hunter, research on its own finds businesses that fit and contacts nobody", async () => {
+    process.env.HUNTER_API_KEY = "hunter-fixture-key";
+    process.env.HUNTER_PLATFORM_USE = "approved";
+    const s = await setup(t);
+    fx.discover = [{ domain: "maple-offices.example", organization: "Maple Offices" }, { domain: "north-clinic.example", organization: "North Clinic" }, { domain: "denver-co.example", organization: "Denver Co" }];
+    fx.companies = {
+      "maple-offices.example": { name: "Maple Offices", street: "200 Lamar Blvd", city: "Austin", state: "TX", postalCode: "78701", employees: 40, industry: "Real Estate" },
+      "north-clinic.example": { name: "North Clinic", city: "Austin", state: "TX", postalCode: "78702", employees: 12 },
+      "denver-co.example": { name: "Denver Co", city: "Denver", state: "CO", postalCode: "80202" },
+    };
+    fx.sites["maple-offices.example"] = { home: page("Maple Offices", "Office space downtown.") };
+    fx.sites["north-clinic.example"] = { home: page("North Clinic", "Primary care.") };
+    const runId = await t.run(async (ctx) => {
+      const company = (await ctx.db.get(s.companyId))!;
+      const member = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", s.companyId)).first())!;
+      const id = await ctx.db.insert("prospectorSettings", await draftRow(ctx, company, Date.now()));
+      await ctx.db.patch(id, { targets: ["office", "medical"], researchApproved: { at: Date.now(), by: member._id } });
+      return (await enqueueRun(ctx, { companyId: s.companyId, kind: "research_batch", key: "launch", startedBy: { kind: "member", memberId: member._id }, limit: 20 })).runId;
+    });
+    const run = await settle(t, runId);
+    expect({ status: run.status, counts: run.counts, result: run.result, blocked: run.blockedReason ?? null }).toMatchObject({ status: "done", counts: { found: 3, suitable: 2, setAside: 1, verified: 0, prepared: 0, sent: 0 } });
+    expect(await t.run((ctx) => ctx.db.query("prospectorSequences").collect())).toHaveLength(0);
+    expect(fx.calls.some((call) => /email-finder|email-verifier|domain-search/.test(call))).toBe(false);
   });
 
   it("with Hunter: finds, researches, verifies and asks before the first email; charges only what found something", async () => {

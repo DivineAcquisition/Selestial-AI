@@ -109,6 +109,16 @@ export async function startBridge(t: T): Promise<Bridge> {
           }
           return json(rows);
         }
+        if (kind === "public") {
+          // A public page's own server: it adds the shared secret and the visitor's key, and the visitor is nobody.
+          const sent = body as { name: string; args: never };
+          try {
+            const value = await bridge.t.mutation(makeFunctionReference<"mutation">(sent.name), { ...(jsonToConvex(sent.args) as object), secret: process.env.PUBLIC_FORM_SECRET, visitorKey: "journey-visitor" } as never);
+            return json({ json: JSON.stringify(convexToJson((value ?? null) as never)) });
+          } catch (error) {
+            return json({ error: noted("mutation", sent.name, error) });
+          }
+        }
         const { name, args } = body as { name: string; args: never };
         bridge.calls.push({ kind, name, args, by: who });
         await bridge.hold.get(name);

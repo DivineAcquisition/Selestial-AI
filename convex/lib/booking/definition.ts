@@ -243,6 +243,11 @@ export const definitionValidator = v.object({
     paymentPolicyId: v.union(v.string(), v.null()),
     /** A booking agreement from the shared booking rules, by id. Null: none required. */
     agreementId: v.union(v.string(), v.null()),
+    /**
+     * The agreement for one service in one state, from the shared booking rules. When there are any, they decide: a
+     * service or a state with none is taken as a request, so nobody books on terms that weren't approved for them.
+     */
+    serviceAgreements: v.optional(v.array(v.object({ serviceKey: v.string(), state: v.string(), agreementId: v.string() }))),
     detailsTiming: literals(DETAILS_TIMING),
     outOfArea: literals(OUT_OF_AREA),
     /** An approved promotion on the offered services that this experience applies, by id. */
@@ -266,7 +271,7 @@ const copy = (title: string, subtitle: string, button = ""): StepCopy => ({ titl
 function stepsFor(kind: ExperienceKind): StepDef[] {
   const request = kind === "commercial";
   return [
-    { id: "location", copy: copy(request ? "Tell us about your facility." : "Book a cleaning in minutes.", "Enter your ZIP code to check that we serve your area. It does not change the price.", "Continue"), sections: [{ id: "promo_banner", hidden: true }, { id: "trust", hidden: false }] },
+    { id: "location", copy: copy(request ? "Tell us about your facility." : "Book a cleaning in minutes.", request ? "Enter your ZIP code to check that we serve your area." : "Enter your ZIP code to check that we serve your area. It does not change the price.", "Continue"), sections: [{ id: "promo_banner", hidden: true }, { id: "trust", hidden: false }] },
     { id: "size", copy: copy(kind === "short_term_rental" ? "How big is the rental?" : kind === "commercial" ? "How large is the space?" : "How big is your home?", "The price on the next step uses this size. Choose the range that matches."), sections: [] },
     {
       id: "service",
@@ -569,6 +574,7 @@ export function normalizeDefinition(input: Definition): Definition {
       customQuoteAboveArea: def.behavior.customQuoteAboveArea,
       paymentPolicyId: def.behavior.paymentPolicyId,
       agreementId: def.behavior.agreementId,
+      ...(def.behavior.serviceAgreements?.length ? { serviceAgreements: def.behavior.serviceAgreements.slice(0, 400).map((row) => ({ serviceKey: plain(row.serviceKey, "A service", 80, false), state: plain(row.state, "A state", 2, false).toUpperCase(), agreementId: plain(row.agreementId, "An agreement", 80, false) })) } : {}),
       detailsTiming: def.behavior.detailsTiming,
       outOfArea: def.behavior.outOfArea,
       promotionId: def.behavior.promotionId ? plain(def.behavior.promotionId, "The promotion", 80) || null : null,

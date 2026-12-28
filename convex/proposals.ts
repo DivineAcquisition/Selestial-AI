@@ -20,6 +20,7 @@ import { owned } from "./lib/access";
 import { requestApproval } from "./lib/approvalQueue";
 import { coverageFor } from "./lib/agreements/coverage";
 import { createAgreement } from "./lib/agreements/store";
+import { approvedStart } from "./lib/agreements/templates";
 import { commercialVerdict } from "./lib/commercial/access";
 import { contractOfSetup, ensureContract } from "./lib/commercial/contracts";
 import { feeWords } from "./lib/commercial/fees";
@@ -559,7 +560,8 @@ export const prepareAgreement = companyMutation({
     else if (singleRate) terms.pricePerVisitCents = singleRate;
     if (response?.signer) terms.counterpartySigner = `${response.signer.name}${response.signer.title ? `, ${response.signer.title}` : ""}`;
     const links: { table: "customers" | "properties"; id: string }[] = [{ table: "customers", id: proposal.customerId }, ...content.sites.filter((s) => s.propertyId).slice(0, 5).map((s) => ({ table: "properties" as const, id: s.propertyId! }))];
-    const agreementId = await createAgreement(ctx as never, { docType, links, terms, origin: "manual", note: `From proposal version ${row.version}, accepted` } as never);
+    const start = await approvedStart(ctx, { docType, propertyIds: links.filter((l) => l.table === "properties").map((l) => l.id as Id<"properties">) });
+    const agreementId = await createAgreement(ctx as never, { docType, links, terms: { ...start?.terms, ...terms }, ...(start ? { kit: start.kit, sourceTemplate: start.sourceTemplate } : {}), origin: start ? "template" : "manual", note: `From proposal version ${row.version}, accepted` } as never);
     // The signer the client named signs; the contract stays with the client.
     if (response?.signer) {
       const agreement = (await ctx.db.get(agreementId))!;

@@ -60,6 +60,8 @@ export function LocationStep() {
     else setEditingZip(false);
   };
 
+  // A page that arranges a visit first has no price to promise.
+  const visitFirst = def.behavior.mode === "walkthrough_request";
   const outOfArea = view?.outOfArea === true;
   const contactReady = first.trim() && last.trim() && /.+@.+\..+/.test(email) && phone.replace(/\D/g, "").length === 10;
 
@@ -95,7 +97,7 @@ export function LocationStep() {
       <div className="bk-card space-y-5 p-5 @2xl:p-6">
         {showZipForm ? (
           <form onSubmit={submitZip} className="space-y-4 bk-rise">
-            <Field id="bk-zip" label="Your ZIP code" help="We check that we serve your area. It does not change the price." error={error}>
+            <Field id="bk-zip" label="Your ZIP code" help={visitFirst ? "We check that we serve your area." : "We check that we serve your area. It does not change the price."} error={error}>
               <input id="bk-zip" className="bk-input h-14 text-center text-lg" inputMode="numeric" autoComplete="postal-code" maxLength={10} placeholder="12345" value={zip} onChange={(e) => setZip(e.target.value.replace(/[^\w -]/g, ""))} />
             </Field>
             <button type="submit" disabled={busy || zip.trim().length < 3} className="bk-btn h-12 w-full text-base @2xl:h-14 @2xl:text-lg">
@@ -127,7 +129,7 @@ export function LocationStep() {
                 <CheckCircle className="mt-0.5 h-6 w-6 shrink-0 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" />
                 <div>
                   <p className="font-semibold">Good news — we serve {view?.postalCode}.</p>
-                  <p className="text-sm text-[color:var(--bk-muted-text)]">Enter your details and we&apos;ll show the price for your property.</p>
+                  <p className="text-sm text-[color:var(--bk-muted-text)]">{visitFirst ? "Enter your details, then tell us what you need cleaned." : "Enter your details and we'll show the price for your property."}</p>
                 </div>
               </div>
             )}
@@ -167,7 +169,7 @@ export function LocationStep() {
                   </label>
                 ) : null}
                 <button type="submit" disabled={!contactReady || busy} className="bk-btn h-12 w-full text-base @2xl:h-14 @2xl:text-lg">
-                  {busy ? "Saving…" : outOfArea ? "Send my details" : "See my price"}
+                  {busy ? "Saving…" : outOfArea ? "Send my details" : visitFirst ? "Continue" : "See my price"}
                 </button>
               </>
             )}

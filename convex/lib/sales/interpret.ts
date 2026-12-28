@@ -47,6 +47,7 @@ const OPT_OUT = { test: (text: string) => OPT_OUT_WORDS.test(text.replace(/[\u20
 
 const SCHEDULE_WORDS: { pattern: RegExp; value: string }[] = [
   { pattern: /\b(bi-?weekly|every (two|2|other) weeks?|every other week|fortnightly|every 14 days)\b/i, value: "every_14_days" },
+  { pattern: /\b(every (four|4) weeks|every 28 days)\b/i, value: "every_28_days" },
   { pattern: /\b(weekly|every week|once a week|each week|every 7 days)\b/i, value: "every_7_days" },
   { pattern: /\b(twice (a|per) month|two times a month|2x (a|per) month)\b/i, value: "twice_per_month" },
   { pattern: /\b(monthly|once a month|every month|each month)\b/i, value: "once_per_month" },

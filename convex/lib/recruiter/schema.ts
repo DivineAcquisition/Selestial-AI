@@ -434,6 +434,10 @@ export const recruiterTables = {
     slug: v.optional(v.string()),
     /** Anyone can apply on the public page while the role is open. Off: only people sent a link can. */
     publicApply: v.optional(v.boolean()),
+    /** The line of work a launch opened this role for (lib/launch/publish/hiring.ts): one role each, whatever its title becomes. */
+    launchLine: v.optional(v.union(v.literal("residential"), v.literal("commercial"))),
+    /** A list of people for later, not a job opening. Everything applicants read says so. */
+    talentPool: v.optional(v.boolean()),
     /** Set when Dispatch's staffing-gap request led a person to open this. The request itself opens nothing. */
     fromTaskId: v.optional(v.id("tasks")),
     /**

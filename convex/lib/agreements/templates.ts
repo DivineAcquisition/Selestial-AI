@@ -9,6 +9,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import { notFound, userError } from "../errors";
 import { recordEvent } from "../events";
+import { stateCode } from "../usStates";
 import { can, mayDraft, requireExpand } from "./access";
 import { docType } from "./catalog";
 import { kitFor, type Kit } from "./compose";
@@ -144,3 +145,27 @@ export async function kitFromTemplate(ctx: Ctx | ReadCtx, template: Doc<"agreeme
 
 export const reviewedVersion = (template: Pick<Doc<"agreementTemplates">, "review" | "currentVersion">) => (template.review && template.review.version === template.currentVersion ? template.review : null);
 export { requireExpand };
+
+/**
+ * What a new customer agreement starts from: the company's approved text for this kind of agreement in the state the work
+ * is in, with its standing terms. Null when nothing is approved for that state: the caller starts from Selestial's
+ * starting text, as before, and a person reviews it. A text approved for another state is never used in its place.
+ */
+export async function approvedStart(ctx: Ctx | ReadCtx, input: { docType: string; propertyId?: Id<"properties"> | null; propertyIds?: Id<"properties">[] }): Promise<{ kit: Kit; terms: Record<string, string | number | boolean | string[]>; sourceTemplate: Doc<"agreements">["sourceTemplate"] } | null> {
+  const states = new Set<string>();
+  for (const id of input.propertyIds ?? (input.propertyId ? [input.propertyId] : [])) {
+    const property = await ctx.db.get(id);
+    if (property && property.companyId === ctx.company._id) states.add(stateCode(property.address.region));
+  }
+  // Sites in more than one state are one contract a person decides on.
+  if (states.size !== 1) return null;
+  const [state] = states;
+  const rows = await ctx.db
+    .query("agreementTemplates")
+    .withIndex("by_company_doctype", (q) => q.eq("companyId", ctx.company._id).eq("docType", input.docType))
+    .take(50);
+  const template = rows.find((row) => row.status === "approved" && row.approvedVersion !== undefined && row.jurisdictions?.includes(state));
+  if (!template) return null;
+  const built = await kitFromTemplate(ctx, template);
+  return { kit: built.kit, terms: { ...(template.standing ?? {}), governingState: state }, sourceTemplate: { kind: "company", key: template.docType, templateId: template._id, version: built.version } };
+}

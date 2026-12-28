@@ -32,6 +32,9 @@ import { unsubscribable } from "./route";
 import { unsubscribeFor } from "./unsubscribe";
 import type { NoticeItem } from "./gather";
 import { waitingMessages } from "../inbox/events";
+import { bookingSettingsOf } from "../booking/settings";
+import { workingSupportAddress } from "../email/support";
+import { liveStandards } from "../quality/live";
 import { OUTCOME_WORDS } from "../retention/cases";
 import { SUPPORT_NAME } from "../support/catalog";
 import { CUSTOMER_STATUS_WORDS, customerStatusOf } from "../support/requestCatalog";
@@ -347,6 +350,56 @@ async function recruiterNotice(ctx: MutationCtx, company: Doc<"companies">, even
  * Prospector's notices. Each opens the account it is about. Read again now: a task someone already closed, or an
  * account Sales no longer has, sends nothing. The business's name is the only thing from outside; nobody's words.
  */
+/** What the Owner's approved standards now check, read as they are when it goes (lib/launch/publish/quality.ts). */
+async function launchQuality(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, c: Context): Promise<Built> {
+  const live = await liveStandards(ctx, company._id);
+  if (!live.length) return { problem: "No standard is live any more, so there was nothing to confirm." };
+  const services = live.filter((row) => row.level === "service");
+  const lineOfStandard = (row: Doc<"qualityStandards">) => (row.template === "office" || row.template === "commercial" ? "commercial" : "residential");
+  const list = (line: "residential" | "commercial") => services.filter((row) => lineOfStandard(row) === line).map((row) => row.name.replace(/ standard$/i, "")).join(", ");
+  const base = live.find((row) => row.level === "company") ?? live[0];
+  const sample = base.requirements.slice(0, 3).map((row) => `${row.level === "required" ? "Must" : "Check"}: ${row.label}`);
+  const launchId = ref ? ctx.db.normalizeId("launches", ref) : null;
+  const open = launchId ? (await ctx.db.query("launchItems").withIndex("by_launch_order", (q) => q.eq("launchId", launchId)).take(300)).filter((row) => row.companyId === company._id && row.kind === "standard" && !["done", "private", "not_on_plan"].includes(row.state)) : [];
+  return alertEmail({
+    ...c,
+    eyebrow: "Quality",
+    subject: "Your cleaning standards are ready for review",
+    heading: "Your cleaning standards are live",
+    body: `Every visit from now on is checked against ${live.length === 1 ? "one standard" : `${live.length} standards`}. Read them and change anything that doesn't match how you work.`,
+    tone: "info",
+    note: "If a visit misses a must, Quality opens a case and brings you what happened and a correction to approve. Nothing goes to the customer without you.",
+    facts: [
+      { label: "Homes", value: list("residential") || "None yet" },
+      { label: "Businesses", value: list("commercial") || "None yet" },
+      ...sample.map((value, i) => ({ label: i ? "" : "Sample inspection", value })),
+      ...(open.length ? [{ label: "Still open", value: open.map((row) => row.title).join(", ") }] : []),
+    ],
+    button: { label: "Open your standards", path: "/app/agents/quality/standards" },
+    reason: "You asked Selestial to publish these standards, and this confirms it once.",
+  });
+}
+
+/** The working support address, read from its own record. An address that stopped being verified announces nothing. */
+async function launchCare(ctx: MutationCtx, company: Doc<"companies">, c: Context): Promise<Built> {
+  const launch = await ctx.db.query("launches").withIndex("by_company", (q) => q.eq("companyId", company._id)).first();
+  const address = await workingSupportAddress(ctx, company, launch?.approved?.decisions.support ?? "selestial");
+  if (!address) return { problem: "The support address isn't verified, so it wasn't announced." };
+  const profile = (await bookingSettingsOf(ctx, company)).profile;
+  return alertEmail({
+    ...c,
+    eyebrow: "Care",
+    subject: "Your customer support email is live",
+    heading: "Your customer support email is live",
+    body: `Use ${address} for customer questions, changes and service concerns. We tested it, and email to it reaches your Inbox.`,
+    tone: "info",
+    note: company.pausedAgents.includes("customer-care") ? "Care is paused, so a person answers for now." : "Care answers clients it recognizes, within your Playbook. Anyone else waits for a person to reply.",
+    facts: [{ label: "Support address", value: address }, { label: "Phone on your pages", value: profile.phone ?? null }, { label: "Email on your pages", value: profile.email ?? null }],
+    button: { label: "Open your inbox", path: "/app/inbox" },
+    reason: "You asked Selestial to set up this address, and this confirms it once.",
+  });
+}
+
 async function prospectorNotice(ctx: MutationCtx, company: Doc<"companies">, event: "prospector_attention" | "prospector_handoff", ref: string | undefined, c: Context): Promise<Built> {
   if (event === "prospector_attention") {
     const id = ref ? ctx.db.normalizeId("tasks", ref) : null;
@@ -1149,6 +1202,10 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
       return activation(ctx, company, "first", notice.ref, c);
     case "activation_summary":
       return activation(ctx, company, "summary", notice.ref, c);
+    case "launch_quality":
+      return launchQuality(ctx, company, notice.ref, c);
+    case "launch_care":
+      return launchCare(ctx, company, c);
     case "recruiter_ready":
       return recruiterReady(ctx, company, member, notice.ref, c, typeof facts?.followUp === "string" ? facts.followUp : null);
     case "service_attention": {
