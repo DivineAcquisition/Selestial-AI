@@ -39,7 +39,7 @@ describe("the public documents", () => {
       expect(addressed, kind).toBe(renamed.replaceAll(short, full));
       const now = text(`${kind}-2026-12-24`);
       // The Privacy Notice has later versions, for live chat and for leads from Meta (below): this names the operator as before.
-      expect(textFor(kind).versionId, kind).toBe(kind === "privacy" ? "privacy-2026-12-28" : `${kind}-2026-12-24`);
+      expect(textFor(kind).versionId, kind).toBe(kind === "privacy" || kind === "terms" ? `${kind}-2026-12-28` : `${kind}-2026-12-24`);
       expect(text(textFor(kind).versionId), kind).not.toMatch(/Selestial LLC/);
       expect(now, kind).not.toMatch(/Selestial LLC/);
       expect(now, kind).not.toContain(short);
@@ -157,6 +157,20 @@ describe("the public documents", () => {
     expect(now.sections.map((section) => section.id).filter((id) => !before.sections.some((section) => section.id === id))).toEqual(["connected-accounts", "payments"]);
     const changed = now.sections.filter((section) => JSON.stringify(section) !== JSON.stringify(before.sections.find((row) => row.id === section.id))).map((section) => section.id);
     expect(changed).toEqual(["what-we-collect", "connected-accounts", "how-we-use", "ai-and-automated-decisions", "payments", "sharing"]);
+  });
+
+  it("says in the Terms how paying works, and changes nothing else", () => {
+    const now = textFor("terms");
+    const before = DOCUMENT_TEXTS["terms-2026-12-24"];
+    expect(now.versionId).toBe("terms-2026-12-28");
+    expect(inForce(versionById("terms-2026-12-28")!, [])).toBe(true);
+    const fees = JSON.stringify(now.sections.find((section) => section.id === "fees"));
+    expect(fees).not.toContain("does not charge through the service today");
+    expect(fees).toContain("Stripe takes the payment");
+    expect(fees).toContain("does not hold it and takes no fee from it");
+    // What was promised before any fee stays promised.
+    expect(fees).toContain("No fee applies until you do.");
+    expect(now.sections.filter((section) => section.id !== "fees")).toEqual(before.sections.filter((section) => section.id !== "fees"));
   });
 
   it("says in the Security Overview what agents may start out doing, as the permission catalog has it, and changes nothing else", () => {

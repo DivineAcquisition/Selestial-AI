@@ -166,17 +166,40 @@ Needs `ads_management` (Advanced access) and `META_ADS_MANAGEMENT=on`. **Leave i
 | `pages_manage_ads` | Required to list the Page's Instant Forms (`leadgen_forms`), so the owner can say what each form's questions mean. In this capability Selestial does not create or change ads. |
 | `leads_retrieval` | We are the CRM the advertiser authorized. When someone submits the advertiser's Instant Form, we read that lead and show it to the advertiser's own staff so they can reply to the request. We don't sell, combine or share leads. |
 
-### Recording script (one per submission, about 3 minutes, English, whole screen)
+### Recording
 
-1. Sign in to Selestial. Open Marketing › Results › Ad accounts. Say what the page is.
-2. Press **Connect an ad account**. Show Meta's sign-in and permission screen in full. Approve.
-3. Choose the ad account. Show **Ad results** turn to Working. Open **Meta campaigns**, follow one, open it, point at spend. *(ads_read)*
-4. Press **Connect a Page**. Show Meta's screen in full. Choose the Page and show its name. *(pages_show_list, pages_read_engagement)*
-5. On **Lead forms**, show **Listening** *(pages_manage_metadata)* and the list of forms *(pages_manage_ads)*. Match the questions and save.
-6. Submit the form from the ad preview on a phone. Show the lead appear, then open it in Sales. *(leads_retrieval)*
-7. Open the menu beside Instant Form leads, press **Disconnect**, and show the message about what stays.
+Meta's rules, read December 28, 2026 (App Review › Submission guide › Screen recordings):
 
-Use a real submission from your own phone in step 6. The testing tool's lead isn't filed as a person, so it doesn't show what a reviewer needs.
+- **No voice.** "Omit audio; our reviewers will not listen to it." Use captions on the screen.
+- 1080p or better, a browser window 1440 wide or less, a large mouse pointer, English.
+- Start **signed out** of Selestial and show signing in. Then show the whole Meta sign-in and permission screen.
+- Show the permission being used: what it brings in and what Selestial does with it. One recording can cover several permissions.
+- It has to be the real app and the real Meta screens. A mock-up or sample data isn't a recording of the app.
+- **Request advanced access** stays grey until Meta has logged one successful call with that permission in the last 30 days. That can take 2 days. Connecting your own ad account makes one.
+
+**For `ads_read` only (about 90 seconds):**
+
+| | Do | Caption |
+| --- | --- | --- |
+| 1 | Signed out, open `https://app.selestial.io/login` and sign in | A cleaning company's owner signs in to Selestial. This sign-in doesn't use Facebook. |
+| 2 | Marketing › Results › Ad accounts | The owner opens Ad accounts to connect their own Meta ad account. |
+| 3 | Press **Connect an ad account** | "Connect an ad account" opens Facebook Login. |
+| 4 | Meta's screens, every one, slowly | The owner reviews the ads_read permission and allows it. |
+| 5 | Choose the ad account, press **Connect, read only** | The owner chooses which ad account Selestial may read. |
+| 6 | Ad results says **Working** | Selestial can now read this account. It cannot change ads or spend money. |
+| 7 | **Meta campaigns**, follow one, open it | ads_read supplies the campaign's name, status, spend, impressions and link clicks. |
+| 8 | Point at Spent, then What it costs you | The owner sees what the campaign cost beside their own inquiries, bookings and payments. |
+
+On the `ads_read` form, tick only **"Provide API access to your ad performance data for use in custom dashboards and data analytics."** Leave the one about sending web events until conversion feedback is on and can be shown.
+
+**For form leads, add:**
+
+9. Press **Connect a Page**. Show Meta's screens in full. Choose the Page and show its name. *(pages_show_list, pages_read_engagement)*
+10. On **Lead forms**, show **Listening** *(pages_manage_metadata)* and the list of forms *(pages_manage_ads)*. Match the questions and save.
+11. Submit the form from the ad preview on a phone. Show the lead appear, then open it in Sales. *(leads_retrieval)*
+12. Open the menu beside Instant Form leads, press **Disconnect**, and show the message about what stays.
+
+Use a real submission from your own phone in step 11. The testing tool's lead isn't filed as a person, so it doesn't show what a reviewer needs.
 
 ### Data handling, for the questionnaire
 
