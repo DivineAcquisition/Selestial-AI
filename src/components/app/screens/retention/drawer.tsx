@@ -435,7 +435,7 @@ function AskRetention({ detail, now, timezone }: { detail: Detail; now: number; 
   const runTool = useMutation(api.retentionAgent.runTool);
   const { busy, error, run } = useRun();
   const [running, setRunning] = useState<string | null>(null);
-  const { openPanel } = useChat();
+  const { openChat } = useChat();
   const offered = useMemo(() => [{ table: "customers" as const, id: detail.card.customerId as string }], [detail.card.customerId]);
   useOfferChatContext(offered);
   const use = (tool: (typeof TOOLS)[number]["id"]) => {
@@ -451,7 +451,7 @@ function AskRetention({ detail, now, timezone }: { detail: Detail; now: number; 
             {tool.label}
           </Button>
         ))}
-        <Button size="xs" variant="ghost" onClick={() => openPanel()} title="Opens Company Chat with this customer attached. Chat works with your permissions.">
+        <Button size="xs" variant="ghost" onClick={() => openChat()} title="Opens Chat with this customer attached. Chat works with your permissions.">
           <ChatIcon aria-hidden />
           Ask Chat about this customer
         </Button>

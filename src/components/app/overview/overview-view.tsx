@@ -280,7 +280,7 @@ function LockedTeam({ locked }: { locked: { agent: { agent: TeamDepartment["agen
               name={agent.name}
               className="w-full"
               badge={
-                <span className="inline-flex items-center rounded-full bg-white/85 px-2 py-1 shadow-sm backdrop-blur dark:bg-black/40">
+                <span className="inline-flex items-center rounded-full bg-white/85 px-2 py-1 shadow-sm dark:bg-[#15131f]/92">
                   <LockMark access={row} />
                 </span>
               }

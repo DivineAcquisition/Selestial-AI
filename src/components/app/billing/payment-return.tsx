@@ -95,7 +95,7 @@ export function PaymentReturn({ purchase, onConfirmed, confirmedText }: { purcha
     );
   const slow = status.sinceMs > SLOW_MS || polling.exhausted;
   return (
-    <section role="status" aria-live="polite" className="rounded-2xl border border-[#e2d9ff] bg-[#f8f9fc] px-4 py-3 sm:px-5">
+    <section role="status" aria-live="polite" className="rounded-2xl border border-[#e2d9ff] dark:border-border bg-surface-canvas px-4 py-3 sm:px-5">
       <p className="flex items-center gap-2 text-sm font-semibold text-strong">
         <span aria-hidden className="live-pulse size-2 rounded-full bg-[#6838ef]" />
         Confirming your payment

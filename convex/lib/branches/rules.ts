@@ -229,7 +229,7 @@ export const WHOLE = [
 
 export const HIDDEN_WHOLE = [
   "apiKeys", "applicantImports", "applicationForms", "clientImportRuns", "dataExports", "googleAdDrafts", "hiringNeeds", "historyImports",
-  "integrationConnections", "marketingCampaigns", "marketingContentItems", "marketingExternalCampaigns", "marketingLeadForms", "marketingMetaGrants", "migrations", "objectives", "payReleaseBatches", "prospectorCampaigns",
+  "integrationConnections", "marketingCampaigns", "marketingContentItems", "marketingExternalCampaigns", "marketingLaunches", "marketingLeadForms", "marketingMetaGrants", "migrations", "objectives", "payReleaseBatches", "prospectorCampaigns",
   "prospectorImports", "prospectorOrganizations", "standingGrants", "webhookEndpoints",
 ] as const;
 
@@ -248,15 +248,15 @@ export const HIDDEN = [
   "impactCoverage", "impactDaily", "inboxRuns", "integrationRequests", "interviewSlots", "interviews", "jobberActions", "jobberFindings",
   "jobberInvites", "jobberRecords", "jobberSyncRuns", "jobberWebhookEvents", "knowledgeErasures", "knowledgeEvalQuestions", "knowledgeExtractions",
   "knowledgeReviews", "learningCases", "learningCorrections", "learningEvaluations", "learningReplays", "mailboxCredentials", "marketingActions",
-  "marketingAdAuthorizations", "marketingAdStats", "marketingCampaignVersions", "marketingConversionEvents", "marketingHandoffs", "marketingImports",
-  "marketingLeadDeliveries", "marketingMetaOperations", "marketingResearch", "marketingResults",
+  "marketingAdAccounts", "marketingAdAuthorizations", "marketingAdStats", "marketingCampaignVersions", "marketingConversionEvents", "marketingHandoffs", "marketingImports",
+  "marketingLaunchVersions", "marketingLeadDeliveries", "marketingMetaOperations", "marketingResearch", "marketingResults",
   "marketingReviews", "marketingRuns", "marketingTouches", "mcpCalls", "mediaJobs", "messagingAttention", "messagingCharges", "metaEvents",
   "migrationFiles", "migrationImportRuns", "migrationLinks", "migrationRecords", "migrationRows", "migrationRuns", "migrationSourceReports",
   "numberSearches", "oauthStates", "objectiveDeliverables", "objectiveEvents", "objectiveRevisions", "objectiveStepStates", "outcomeRecords",
   "partnerCommissions", "partnerReferrals", "payProviderEvents", "payReleaseReminders", "playbookVersions", "portalCodes", "presenterOutbox",
   "presenterRuns", "presenterScenarios", "prospectorContacts", "prospectorDrafts", "prospectorEnrollments", "prospectorExclusions",
   "prospectorFacts", "prospectorLinks", "prospectorLocations", "prospectorMessages", "prospectorOAuthStates", "prospectorProviderCredentials",
-  "prospectorProviders", "prospectorReceipts", "prospectorRuns", "prospectorSequences", "prospectorSpend", "prospectorTouches", "providerChecks", "publicResearchRuns",
+  "prospectorProviders", "prospectorReceipts", "prospectorRuns", "prospectorSequences", "prospectorSpend", "prospectorSpotted", "prospectorTouches", "prospectorWatches", "providerChecks", "publicResearchRuns",
   "qualityCredentials", "qualityImprovements", "quickbooksCredentials", "quickbooksStates", "recruiterFindings", "recruiterFreePlaces",
   "recruiterIntros", "recruiterOnboardings", "recruiterSetupChanges", "researchBriefs", "researchSources", "retentionOffers", "revenueEvents",
   "salesBatches", "screenings", "securityEvents", "serviceImports", "setupWork", "situations", "sourceMessages", "squareOAuthStates",

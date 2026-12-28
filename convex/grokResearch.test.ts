@@ -60,7 +60,7 @@ const grokAnswer = {
 describe("Grok research: the rules", () => {
   it("sends the question and the place only, bounded, with the documented tool shapes", () => {
     const body = buildRequest({ question: "Find recently opened medical offices", location: "Baltimore, MD", domains: ["https://www.baltimorecity.gov/permits"], includeX: true, fromDate: "2026-09-01" }, "grok-4.7");
-    expect(body).toMatchObject({ model: "grok-4.7", max_turns: 2, tools: [{ type: "web_search", filters: { allowed_domains: ["www.baltimorecity.gov"] } }, { type: "x_search", from_date: "2026-09-01" }] });
+    expect(body).toMatchObject({ model: "grok-4.7", max_turns: 5, reasoning: { effort: "low" }, tools: [{ type: "web_search", filters: { allowed_domains: ["www.baltimorecity.gov"] } }, { type: "x_search", from_date: "2026-09-01" }] });
     expect(JSON.stringify(body)).not.toMatch(/@|customer|applicant/i);
   });
 
@@ -71,7 +71,7 @@ describe("Grok research: the rules", () => {
     const rumor = findings.find((f) => f.business === "Fells Point Dental")!;
     expect(rumor).toMatchObject({ basis: "inferred", validation: "citation_missing" });
     expect(rumor.fact).not.toMatch(/410-555|@/);
-    const noSearch = extractFindings({ ...parsed, webCalls: 0 }, NOW).findings;
+    const noSearch = extractFindings({ ...parsed, webCalls: 0, xCalls: 0 }, NOW).findings;
     expect(noSearch.every((f) => f.basis !== "verified")).toBe(true);
     // 10k fresh × $2/M + 2k cached × $0.50/M + 900 × $6/M + 3 searches × $0.005 = $0.0204 + $0.001 + $0.0054 + $0.015.
     expect(providerCostMicros(parsed)).toBe(20_000 + 1_000 + 5_400 + 15_000);

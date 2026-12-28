@@ -188,6 +188,15 @@ export function ownerCard(incident: Doc<"incidents">): OwnerCard | null {
         places: ["home", "first-work"],
         tone: "info",
       };
+    case "setup_build_failed":
+      return {
+        title: "Your workspace still needs to be prepared",
+        affected: "Your plan is active and your answers are saved. There's nothing more to pay.",
+        done: "Selestial's team has been told and is looking into it.",
+        action: { kind: "link", label: "Go back to setup", href: "/app/setup?step=build" },
+        places: ["home", "first-work"],
+        tone: "info",
+      };
     default:
       // Billing settlements, balance attention and platform checks are Selestial's own: no card.
       return null;

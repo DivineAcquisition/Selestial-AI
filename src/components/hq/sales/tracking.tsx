@@ -209,7 +209,7 @@ function FunnelPanel({ funnel, month, onMonth }: { funnel: Funnel; month: string
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1 text-xs text-muted-foreground">
             Month (UTC)
-            <input type="month" value={month} onChange={(e) => e.target.value && onMonth(e.target.value)} className="h-9 rounded-lg border border-border bg-white px-2 text-sm text-strong" />
+            <input type="month" value={month} onChange={(e) => e.target.value && onMonth(e.target.value)} className="h-9 rounded-lg border border-border bg-card px-2 text-sm text-strong" />
           </label>
           <form
             className="flex flex-wrap items-end gap-2"
@@ -222,7 +222,7 @@ function FunnelPanel({ funnel, month, onMonth }: { funnel: Funnel; month: string
           >
             <label className="grid gap-1 text-xs text-muted-foreground">
               Meta ad spend for {month}
-              <input inputMode="decimal" value={spend} onChange={(e) => setSpend(e.target.value)} placeholder={funnel.spend ? money(funnel.spend.cents, funnel.spend.currency) : "$0.00"} className="h-9 w-36 rounded-lg border border-border bg-white px-2 text-sm text-strong" />
+              <input inputMode="decimal" value={spend} onChange={(e) => setSpend(e.target.value)} placeholder={funnel.spend ? money(funnel.spend.cents, funnel.spend.currency) : "$0.00"} className="h-9 w-36 rounded-lg border border-border bg-card px-2 text-sm text-strong" />
             </label>
             <Button size="sm" variant="secondary" type="submit" loading={busy} disabled={!spend.trim()}>
               Save spend

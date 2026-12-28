@@ -7,6 +7,9 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { agentValidator } from "../statuses";
+import { WATCH_KINDS } from "./grok";
+
+export const watchKindValidator = v.union(...WATCH_KINDS.map((kind) => v.literal(kind)));
 
 export const findingValidator = v.object({
   business: v.string(),
@@ -23,6 +26,7 @@ export const findingValidator = v.object({
   alsoSeenAt: v.array(v.string()),
   conflict: v.union(v.string(), v.null()),
   nextAction: v.string(),
+  deadline: v.optional(v.union(v.string(), v.null())),
   observedAt: v.number(),
 });
 
@@ -36,6 +40,10 @@ export const researchTables = {
     question: v.string(),
     location: v.string(),
     options: v.object({ domains: v.array(v.string()), excludeDomains: v.array(v.string()), includeX: v.boolean(), fromDate: v.optional(v.string()), toDate: v.optional(v.string()) }),
+    /** The watch this look belongs to (lib/prospector/watches.ts). Absent when an agent asked. */
+    watch: v.optional(watchKindValidator),
+    /** Prospector's receipt for it, counted in its monthly limit. Absent when an agent asked. */
+    receiptId: v.optional(v.id("prospectorReceipts")),
     cacheKey: v.string(),
     /** held: not run, with why (no key, switched off, the plan or spending controls). */
     state: v.union(v.literal("queued"), v.literal("running"), v.literal("done"), v.literal("failed"), v.literal("unavailable"), v.literal("held")),

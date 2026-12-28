@@ -483,7 +483,7 @@ export function CalendarScreen() {
           <Button variant="ghost" size="icon-sm" className="hidden @7xl/main:inline-flex" aria-label={railOpen ? "Hide Needs attention" : "Show Needs attention"} aria-pressed={railOpen} onClick={() => setRailOpen((before) => !before)}>
             <PanelLeftIcon className="rotate-180" aria-hidden />
           </Button>
-          <Button variant="outline" size="sm" onClick={() => chat.openPanel()} title="Opens Company Chat, told which dates you are looking at. It answers from the Calendar with your permissions.">
+          <Button variant="outline" size="sm" onClick={() => chat.openChat()} title="Opens Chat, told which dates you are looking at. It answers from the Calendar with your permissions.">
             <Sparkles aria-hidden />
             Ask Selestial
           </Button>

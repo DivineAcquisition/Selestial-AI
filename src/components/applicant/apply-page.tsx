@@ -6,8 +6,10 @@ import { useEffect, useState } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Action, Loading, Notice, problemWords } from "@/components/cleaner/shell";
-import { InputNotice } from "@/lib/app/request-error";
+import { failureKind, InputNotice } from "@/lib/app/request-error";
 
+import { noteApplicationFailure } from "../../app/apply/actions";
+import { WATCHED_KINDS } from "../../../convex/lib/failures";
 import type { Field, Section } from "../../../convex/lib/recruiter/form";
 import { ApplicationForm, ApplyFrame } from "./form/application-form";
 import type { Answer, Answers } from "./form/fields";
@@ -75,6 +77,9 @@ export function ApplyPage({ token }: { token: string }) {
       return true;
     } catch (error) {
       setProblem(problemWords(error));
+      const kind = failureKind(error);
+      // Saving or sending failed on Selestial's side: staff are told which kind, and nothing the applicant wrote.
+      if ((name === "submit" || name === "save") && WATCHED_KINDS.has(kind)) void noteApplicationFailure({ token, kind }).catch(() => undefined);
       return false;
     } finally {
       setBusy(null);

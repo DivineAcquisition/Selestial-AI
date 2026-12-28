@@ -56,7 +56,7 @@ function Row({ item, onPick, draggable }: { item: PaletteItem; onPick: (item: Pa
   const Icon = item.blocked ? Lock : ICON[item.icon];
   const inside = (
     <>
-      <span aria-hidden className={cn("mt-px grid size-7 shrink-0 place-items-center rounded-md", item.blocked ? "bg-muted text-muted-foreground" : "bg-brand-subtle text-brand-500")}>
+      <span aria-hidden className={cn("mt-px grid size-7 shrink-0 place-items-center rounded-md", item.blocked ? "bg-muted text-muted-foreground" : "bg-brand-subtle text-brand-500 dark:text-brand-300")}>
         <Icon className="size-3.5" />
       </span>
       <span className="grid min-w-0 gap-px">

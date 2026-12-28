@@ -351,7 +351,7 @@ export function BriefPanel({ view, applicationId, onSource, now, timezone }: { v
       {chat ? (
         <div className="grid gap-2 rounded-2xl border border-border bg-card p-4 sm:p-5">
           <h3 className="flex items-center gap-1.5 font-heading text-base tracking-tight text-strong">
-            <MessageCircleQuestion className="size-4 text-[#6838ef]" aria-hidden /> Ask Recruiter about this applicant
+            <MessageCircleQuestion className="size-4 text-[#6838ef] dark:text-brand-300" aria-hidden /> Ask Recruiter about this applicant
           </h3>
           <p className="text-xs text-muted-foreground">Opens Chat with this applicant attached and the question ready for you to send. Chat reads the same brief and changes it only when you confirm.</p>
           <div className="flex flex-wrap gap-1.5">
@@ -408,7 +408,7 @@ function SourceChips({ sources, onSource }: { sources: Source[]; onSource: (docu
             key={index}
             type="button"
             onClick={() => onSource(source.documentId as Id<"applicantDocuments">, source)}
-            className="inline-flex items-center gap-1 rounded-md bg-[#eee8ff] px-1.5 py-0.5 text-2xs text-[#5126c7] hover:bg-[#e4dbff] focus-visible:outline-2 focus-visible:outline-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
+            className="inline-flex items-center gap-1 rounded-md bg-[#eee8ff] px-1.5 py-0.5 text-2xs text-[#5126c7] hover:bg-[#e4dbff] focus-visible:outline-2 focus-visible:outline-brand-500 dark:bg-brand-500/15 dark:hover:bg-brand-500/25 dark:text-brand-300"
           >
             <FileText className="size-3" aria-hidden />
             {source.fileName}

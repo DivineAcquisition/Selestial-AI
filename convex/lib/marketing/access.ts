@@ -12,6 +12,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { authorityFor } from "../authority";
 import { agentVerdict } from "../billing/access";
 import { userError } from "../errors";
+import { launchMode } from "./release";
 
 export type MarketingState = { ok: true } | { ok: false; code: "suspended" | "paused" | "plan" | "not_released"; reason: string };
 
@@ -37,6 +38,17 @@ export function agentState(company: Doc<"companies">): MarketingState {
 export async function switchedOn(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, action: "marketing.review_results" | "marketing.read_results"): Promise<boolean> {
   const authority = await authorityFor(ctx, companyId, action);
   return authority.kind === "level" && authority.level !== "off";
+}
+
+/** Launch ads for this company: the plan, and the switch (./release.ts), which may name this company alone for a test run. Pausing and stopping never ask this. */
+export function launchState(company: Doc<"companies">): MarketingState {
+  const workspace = workspaceState(company);
+  if (!workspace.ok || launchMode(company._id) !== "closed") return workspace;
+  return { ok: false, code: "not_released", reason: "Launching ads from Selestial isn't open yet. Campaigns, approvals and launch packages work as before, and an ad that is on can still be paused or stopped." };
+}
+export function requireLaunches(company: Doc<"companies">): void {
+  const state = launchState(company);
+  if (!state.ok) throw userError(state.reason, state.code === "not_released" && workspaceState(company).ok ? "not_allowed" : "plan");
 }
 
 /** Refuses a change to Marketing's records when the plan doesn't include Marketing. */

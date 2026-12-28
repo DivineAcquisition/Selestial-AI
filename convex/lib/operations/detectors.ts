@@ -12,11 +12,12 @@ import type { Doc, Id, TableNames } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { maskAddress } from "../cleaners/portal";
 import type { Area, Check, Kind, OpenState, Severity } from "./catalog";
+import { setupHealth } from "./setupHealth";
 import { UNMETERED_WARNING, unmeteredWithoutReason } from "./readiness";
 import { ERASURE_REPORT_AFTER } from "../knowledge/schema";
 import { environment } from "../environment";
 import { isInternalCompany } from "../../intelligence/internal";
-import { parseFingerprint, WATCHED_KINDS } from "../failures";
+import { blocksOnePerson, parseFingerprint, WATCHED_KINDS } from "../failures";
 import { monthOf } from "../economics/governorStore";
 import { MISMATCH_ALERT_AT, MISMATCH_REASONS, SETTINGS_REASONS, VERIFIED_FORMS, type VerificationReason } from "../formVerification/words";
 import { dayOf } from "../tutorials/content";
@@ -47,6 +48,8 @@ export type Finding = {
   since: number;
   /** Automatic recovery attempts the record shows. */
   attempts: number;
+  /** How many times it happened, when one record stands for several (reports of one failure). Absent: once. */
+  count?: number;
   /** For a key several records share: the title and impact for n of them. */
   plural?: (n: number) => { title: string; impact: string };
 };
@@ -55,6 +58,12 @@ export type Detector = {
   check: Check;
   /** How often it runs. Shown as stale when it has not finished for three of these. */
   everyMinutes: number;
+  /**
+   * "reports": all it can see is recent reports, so their absence shows only that nobody reported again. Its incidents
+   * close as "no further reports" and nobody is told the problem is fixed. Absent: it reads the records themselves, so
+   * a condition that is gone is gone.
+   */
+  evidence?: "reports";
   scan: (ctx: QueryCtx, now: number) => Promise<Related[]>;
   evaluate: (ctx: QueryCtx, source: Related, now: number) => Promise<Finding | null>;
 };
@@ -76,7 +85,25 @@ const agentName = (agent: string) => AGENT_NAMES[agent] ?? agent;
 
 /** The activation sweep (every 5 minutes) retries a step 30 seconds after its lease runs out. Twenty minutes means it is not running. */
 const LEASE_STUCK = 20 * MINUTE;
+/** The same sweep starts whatever is due. A task still queued half an hour after its turn, with nothing ahead of it, was never picked up. */
+const START_STUCK = 30 * MINUTE;
 const FAILED_WINDOW = 7 * DAY;
+
+/** A company still in its first setup, with nothing it could open yet. */
+async function nothingUsableYet(ctx: QueryCtx, companyId: Id<"companies">): Promise<boolean> {
+  const setup = await ctx.db.query("companySetups").withIndex("by_company", (q) => q.eq("companyId", companyId)).first();
+  return setup !== null && setup.optedIn !== true && setup.milestones.firstUsableAt === undefined;
+}
+
+/** Its batch is live and nothing in it is running or due before it. A paused, closed or canceled company's work waits rightly. */
+async function neverPickedUp(ctx: QueryCtx, task: Doc<"activationTasks">, now: number): Promise<boolean> {
+  const activation = await ctx.db.get(task.activationId);
+  const company = await ctx.db.get(task.companyId);
+  if (!activation || activation.status === "canceled" || !company || company.suspendedAt !== undefined || company.closingAt !== undefined) return false;
+  const batch = await ctx.db.query("activationTasks").withIndex("by_activation", (q) => q.eq("activationId", activation._id)).take(40);
+  if (batch.some((row) => row.state === "working" && (row.leaseUntil ?? 0) >= now)) return false;
+  return !batch.some((row) => task.dependsOn.includes(row.template) && (row.state === "queued" || row.state === "working"));
+}
 
 const agentWork: Detector = {
   check: "agent_work",
@@ -91,7 +118,11 @@ const agentWork: Detector = {
       .withIndex("by_state_updated", (q) => q.eq("state", "failed").gt("updatedAt", now - FAILED_WINDOW))
       .order("desc")
       .take(100);
-    return [...stuck, ...failed].map((task) => ref("activationTasks", task._id));
+    const waiting = await ctx.db
+      .query("activationTasks")
+      .withIndex("by_state_updated", (q) => q.eq("state", "queued").lt("updatedAt", now - START_STUCK))
+      .take(100);
+    return [...stuck, ...failed, ...waiting].map((task) => ref("activationTasks", task._id));
   },
   async evaluate(ctx, source, now) {
     const task = await load(ctx, "activationTasks", source);
@@ -114,13 +145,32 @@ const agentWork: Detector = {
         plural: (n) => ({ title: `${many(n, "agent step", "agent steps")} stopped reporting`, impact: `${many(n, "piece", "pieces")} of first agent work have not moved. Nothing they made has been lost.` }),
       };
     }
+    if (task.state === "queued" && task.nextRunAt < now - START_STUCK && (await neverPickedUp(ctx, task, now))) {
+      return {
+        key: `agent_task_not_started:${task.companyId}`,
+        kind: "agent_task_not_started",
+        area: "agents",
+        companyId: task.companyId,
+        severity: "high",
+        state: "needs_staff",
+        title: `${agentName(task.agent)} first work never started`,
+        impact: `“${task.title}” was due ${ago(now - task.nextRunAt)} ago and has not begun. Nothing was lost, and nothing is waiting on the Owner.`,
+        nextAction: "The activation sweep (every 5 minutes) should have started it. Check that the job is running and read its last error.",
+        diagnostics: `task ${task._id}, attempt ${task.attempts}, due ${new Date(task.nextRunAt).toISOString()}`,
+        source,
+        since: task.nextRunAt,
+        attempts: task.attempts,
+        plural: (n) => ({ title: `${many(n, "piece", "pieces")} of first work never started`, impact: "They were due and have not begun. Nothing was lost, and nothing is waiting on the Owner." }),
+      };
+    }
     if (task.state === "failed") {
       return {
         key: `agent_task_failed:${task.companyId}`,
         kind: "agent_task_failed",
         area: "agents",
         companyId: task.companyId,
-        severity: "medium",
+        // Alerted at the default level only when it is all the company was waiting for: nothing setup made can be opened yet.
+        severity: (await nothingUsableYet(ctx, task.companyId)) ? "high" : "medium",
         state: "needs_staff",
         title: `${agentName(task.agent)} could not finish “${task.title}”`,
         impact: "This first piece of agent work stopped after its retries. The owner sees it as not finished.",
@@ -1175,11 +1225,38 @@ const knowledgeErasures: Detector = {
  * The same failure reported by several people's screens (convex/clientFailures.ts). One person on a bad
  * connection is not an incident; the same server failure for three people, or a connection failure in three
  * companies at once, is. Refusals working as intended (a rate limit, a missing permission) are never counted.
+ *
+ * Where one person's failure stops them (lib/failures.ts BLOCKING_AREAS), a single server or unnamed failure goes to
+ * staff. Its incident is per area and kind, not per route, so however many addresses it is reported from it is one
+ * incident and one alert.
+ *
+ * All this check knows is what was reported in the last half hour. When reports stop it closes as "no further
+ * reports", never as fixed: the person may simply have left (`evidence: "reports"`).
  */
 const CLIENT_WINDOW = 30 * MINUTE;
 const CLIENT_PEOPLE = 3;
 const CLIENT_COMPANIES_NETWORK = 3;
 const CLIENT_ESCALATE_COMPANIES = 3;
+
+/** What the person couldn't do, for staff. */
+const BLOCKED_WORDS: Record<string, string> = {
+  "setup.save": "Setup couldn't be saved",
+  "setup.action": "A setup step failed",
+  "app.render": "A workspace screen couldn't open",
+  "signup.company": "A company couldn't be created",
+  "form.booking": "A booking couldn't be started",
+  "form.booking_agreement": "A booking agreement couldn't be signed",
+  "form.booking_send": "A booking couldn't be sent",
+  "form.application": "A job application couldn't be started",
+  "form.application_send": "A job application couldn't be sent",
+  "form.texts": "A text sign-up couldn't be saved",
+};
+const KEPT_WORDS: Record<string, string> = {
+  "setup.save": "Their edits are kept on their device, and in their account when it can be reached.",
+  "setup.action": "What they had saved is unchanged.",
+  "form.booking_send": "What they entered is kept on their booking link.",
+  "form.application_send": "What they saved is kept on their application link.",
+};
 
 async function clientSignals(ctx: QueryCtx, now: number) {
   return ctx.db
@@ -1191,6 +1268,7 @@ async function clientSignals(ctx: QueryCtx, now: number) {
 const clientFailures: Detector = {
   check: "client_failures",
   everyMinutes: 5,
+  evidence: "reports",
   async scan(ctx, now) {
     const rows = await clientSignals(ctx, now);
     return [...new Set(rows.map((row) => row.source))].map((fingerprint) => ref("client", fingerprint));
@@ -1200,6 +1278,29 @@ const clientFailures: Detector = {
     const parsed = parseFingerprint(source.id);
     if (!parsed || !WATCHED_KINDS.has(parsed.kind)) return null;
     const mine = (await clientSignals(ctx, now)).filter((row) => row.source === source.id);
+    if (!mine.length) return null;
+    const asked = mine.flatMap((row) => (row.reference ? [row.reference] : []));
+    const diagnostics = `${source.id}; ${many(mine.length, "report", "reports")}; last ${new Date(Math.max(...mine.map((row) => row.at))).toISOString()}; codes ${[...new Set(mine.map((row) => row.detail))].join(", ")}${asked.length ? `; asked for help, references ${asked.slice(-5).join(", ")}` : ""}`;
+    if (blocksOnePerson(parsed.area, parsed.kind)) {
+      const title = BLOCKED_WORDS[parsed.area] ?? `${parsed.area} failed`;
+      const how = parsed.kind === "server" ? "Selestial's server failed" : "The screen couldn't name the failure";
+      return {
+        key: `client_failure_blocking:${parsed.area}|${parsed.kind}`,
+        kind: "client_failure_blocking",
+        area: "platform",
+        severity: "high",
+        state: "needs_staff",
+        title,
+        impact: [`${how} on ${parsed.route}, reported ${many(mine.length, "time", "times")} in the last 30 minutes. Someone may be stopped there.`, KEPT_WORDS[parsed.area]].filter(Boolean).join(" "),
+        nextAction: "Read the backend logs for this route at the time of the last report, and try the same step in a test workspace. If reports stop, this closes as “no further reports”: confirm the step works before calling it fixed.",
+        diagnostics,
+        source,
+        since: mine[0].at,
+        attempts: 0,
+        count: mine.length,
+        plural: (n) => ({ title, impact: [`${how} on ${n} different pages in the last 30 minutes. Someone may be stopped there.`, KEPT_WORDS[parsed.area]].filter(Boolean).join(" ") }),
+      };
+    }
     const people = new Set(mine.map((row) => row.reporter)).size;
     const companies = new Set(mine.map((row) => row.workspace)).size;
     const enough = parsed.kind === "network" ? companies >= CLIENT_COMPANIES_NETWORK : people >= CLIENT_PEOPLE;
@@ -1213,11 +1314,12 @@ const clientFailures: Detector = {
       state: companies >= CLIENT_ESCALATE_COMPANIES ? "needs_staff" : "investigating",
       title: `${parsed.area} ${kindWords} for ${many(people, "person", "people")}`,
       impact: `${many(people, "person", "people")} in ${many(companies, "company", "companies")} hit the same failure on ${parsed.route} in the last 30 minutes. The screen could only report it, so they may not have seen what failed.`,
-      nextAction: "Open the route in a test workspace and read the backend logs for the functions it calls. This closes on its own 30 minutes after the last report.",
-      diagnostics: `${source.id}; ${mine.length} reports; codes ${[...new Set(mine.map((row) => row.detail))].join(", ")}`,
+      nextAction: "Open the route in a test workspace and read the backend logs for the functions it calls. This closes as “no further reports” 30 minutes after the last one, which is not proof it was fixed.",
+      diagnostics,
       source,
-      since: mine[0]?.at ?? now,
-      attempts: mine.length,
+      since: mine[0].at,
+      attempts: 0,
+      count: mine.length,
     };
   },
 };
@@ -1589,6 +1691,7 @@ export const DETECTORS: readonly Detector[] = [
   providerHealth,
   platformSms,
   clientFailures,
+  setupHealth,
   planPayments,
   fileChecks,
   scheduledFunctions,

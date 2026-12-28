@@ -138,7 +138,7 @@ export function FinishBody({ spec, edit, disabled, kept, costs, canPublish, onAs
                 return (
                   <li key={g.id} className={cn("flex items-start gap-3 rounded-xl border px-3 py-2.5", done ? "border-border bg-muted/40" : "border-border bg-card")}>
                     {done ? (
-                      <span className="mt-0.5 grid size-4 place-items-center rounded-full bg-success text-white">
+                      <span className="mt-0.5 grid size-4 place-items-center rounded-full bg-success text-white dark:text-background">
                         <Check aria-hidden className="size-3" />
                       </span>
                     ) : (

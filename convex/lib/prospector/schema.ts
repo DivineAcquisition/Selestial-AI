@@ -26,6 +26,8 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { watchKindValidator } from "../research/schema";
+
 import { literals } from "../statuses";
 import {
   CAMPAIGN_ASKS,
@@ -42,7 +44,7 @@ import {
   OPERATIONS,
   ORG_KINDS,
   providerStateValidator,
-  providerValidator,
+  storedProviderValidator,
   QUALIFIERS,
   replyCategoryValidator,
   roleValidator,
@@ -110,7 +112,7 @@ export const prospectorTables = {
     /** The name and postal address every prospecting email carries (CAN-SPAM). Required before anything sends. */
     senderName: v.optional(v.string()),
     postalAddress: v.optional(v.string()),
-    /** Which sources Prospector may use. Uploaded lists always work. */
+    /** Which sources Prospector may use. Uploaded lists always work. `apollo` is always saved false: it was removed. */
     sources: v.object({ hunter: v.boolean(), apollo: v.boolean(), dataAxle: v.boolean() }),
     /** Which fields came from the company's records rather than from a person, for the onboarding's "from your records" marks. */
     prefilled: v.array(v.string()),
@@ -351,15 +353,15 @@ export const prospectorTables = {
     .index("by_company_queued", ["companyId", "queuedAt"])
     .index("by_status_next", ["status", "nextAttemptAt"]),
 
-  /** A data source for one company: Selestial's own account (platform) or the company's connected account. */
+  /** A data source's state for one company. Every source is Selestial's own account (platform); "company" is only on rows from before Apollo was removed. */
   prospectorProviders: defineTable({
     companyId: v.id("companies"),
-    provider: providerValidator,
+    provider: storedProviderValidator,
     funding: v.union(v.literal("platform"), v.literal("company")),
     state: providerStateValidator,
     /** What is wrong and what fixes it, in words. Never a raw provider error. */
     problem: v.optional(v.string()),
-    /** The connected account's label (an Apollo team name), never a secret. */
+    /** A connected account's label, never a secret. */
     account: v.optional(v.string()),
     quota: v.optional(v.object({ remaining: v.optional(v.number()), resetsAt: v.optional(v.number()) })),
     checkedAt: v.optional(v.number()),
@@ -370,8 +372,8 @@ export const prospectorTables = {
 
   /** A company-connected provider's tokens, sealed. No query a browser can reach reads this table. */
   /**
-   * A one-time state for connecting the company's own data-source account (Apollo). Only its hash is kept; it is
-   * used once, within minutes, and only by someone who is still the company's Owner.
+   * No longer written: one-time states for connecting a company's own Apollo account, removed December 27, 2026. The
+   * table, and prospectorProviderCredentials below, stay declared so any old row is still swept and deleted.
    */
   prospectorOAuthStates: defineTable({
     companyId: v.id("companies"),
@@ -411,7 +413,7 @@ export const prospectorTables = {
     units: v.number(),
     month: v.string(),
     /** A provider call; absent for AI work. */
-    provider: v.optional(providerValidator),
+    provider: v.optional(storedProviderValidator),
     funding: v.optional(v.union(v.literal("platform"), v.literal("company"))),
     operation: v.optional(literals(OPERATIONS)),
     runId: v.optional(v.id("prospectorRuns")),
@@ -425,7 +427,7 @@ export const prospectorTables = {
     reservedCredits: v.number(),
     /** Selestial Credits charged to the company (zero when free or company-funded). */
     credits: v.number(),
-    /** The provider's own usage, in its units (Hunter credits, Apollo credits). */
+    /** The provider's own usage, in its units (Hunter credits). */
     providerUnits: v.optional(v.number()),
     /** Selestial's cost, in millionths of a dollar, for margins. A company-funded call costs Selestial nothing. */
     costMicros: v.optional(v.number()),
@@ -775,4 +777,48 @@ export const prospectorTables = {
   })
     .index("by_company_kind_value", ["companyId", "kind", "value"])
     .index("by_company_created", ["companyId", "createdAt"]),
+
+  /** One thing Prospector watches for a company (lib/prospector/watches.ts). No row: never turned on. */
+  prospectorWatches: defineTable({
+    companyId: v.id("companies"),
+    kind: watchKindValidator,
+    on: v.boolean(),
+    nextAt: v.optional(v.number()),
+    lastAt: v.optional(v.number()),
+    researchId: v.optional(v.id("publicResearchRuns")),
+    /** Why the last look didn't run, in words. */
+    why: v.optional(v.string()),
+    /** Who last turned it on or off. */
+    by: v.id("members"),
+    updatedAt: v.number(),
+  })
+    .index("by_company_kind", ["companyId", "kind"])
+    .index("by_on_next", ["on", "nextAt"]),
+
+  /** Something a watch found, with its source, until a person adds or dismisses it. */
+  prospectorSpotted: defineTable({
+    companyId: v.id("companies"),
+    kind: watchKindValidator,
+    /** What makes two findings the same one (watches.ts keyOf). */
+    key: v.string(),
+    name: v.string(),
+    domain: v.optional(v.string()),
+    fact: v.string(),
+    place: v.string(),
+    openedOn: v.optional(v.string()),
+    publishedOn: v.optional(v.string()),
+    /** When a bid closes, as its source says. */
+    deadline: v.optional(v.string()),
+    sourceUrl: v.string(),
+    sourceName: v.string(),
+    conflict: v.optional(v.string()),
+    researchId: v.id("publicResearchRuns"),
+    status: v.union(v.literal("new"), v.literal("added"), v.literal("dismissed")),
+    organizationId: v.optional(v.id("prospectorOrganizations")),
+    decidedBy: v.optional(v.id("members")),
+    decidedAt: v.optional(v.number()),
+    at: v.number(),
+  })
+    .index("by_company_status_at", ["companyId", "status", "at"])
+    .index("by_company_key", ["companyId", "key"]),
 };

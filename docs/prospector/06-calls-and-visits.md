@@ -15,6 +15,7 @@ call except what the person writes down.
 | Accounts (`accounts.tsx`) | `…/accounts` | Every business and where it stands. Who to call, who to visit and who replied are views of this list. |
 | Accounts, to call (`calls.tsx`) | `…/accounts?view=call`, `&account=<id>` for one | Who to call. Then: who to ask for, the number, what to say, what is known, how it went. |
 | Accounts, to visit (`visits.tsx`) | `…/accounts?view=visit`, `&account=<id>` for one | Which doors, in what order. Then: who to ask for, what to open with, what to look for, what happened. |
+| Accounts, spotted (`spotted.tsx`) | `…/accounts?view=spotted` | What the watches found on their own, and the four switches (`07-watches.md`). |
 | Conversations (`conversations.tsx`) | `…/conversations` | Who is waiting on you. What moves on its own is under it. |
 | Playbook (`strategy.tsx`) | `…/strategy` | From a stranger to a walkthrough, by each way. Then a door to each part, walkthrough hours and the monthly limit among them. |
 | Activity, Performance (`activity.tsx`) | `…/prospector?view=activity`, `?view=performance` | What happened; what came of it. Views of the agent's own page, as every agent has. |

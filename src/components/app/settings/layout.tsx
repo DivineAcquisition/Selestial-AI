@@ -1,13 +1,24 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+
 import { BusinessDraftProvider } from "@/components/app/settings/business-draft";
 import { SettingsNav } from "@/components/app/settings/nav";
+import { SETTINGS_ROOT } from "@/lib/app/settings";
 
 /**
  * Every Settings page sits inside this: a secondary navigation beside the page when there is room for it. The business draft is
  * held here, above the pages, so edits survive moving between Settings pages.
  */
 export function SettingsLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  // The first page is the menu, drawn as cards, so the menu isn't listed beside it.
+  if ((pathname ?? "").replace(/\/+$/, "") === SETTINGS_ROOT)
+    return (
+      <BusinessDraftProvider>
+        <div className="@container min-w-0">{children}</div>
+      </BusinessDraftProvider>
+    );
   return (
     <BusinessDraftProvider>
       {/*

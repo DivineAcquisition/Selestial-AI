@@ -28,7 +28,8 @@ and each picture made of those lines shows something that really happens.
 | Home, "Needs you" | `DecisionFocus`, `HoldRing` | One decision at a time. The ring closes with the held press. What a yes authorizes is always in view. |
 | Home, "Up next" | `TodayRing` | The day's visits in order. A visit nobody has accepted is a gap in the ring. A day with no visits is a dotted ring and the way to add one. |
 | A visit's detail | `LiveRun` | Dispatch's steps while it works, moving only while something is really being waited for; then its whole line over what happened. |
-| A new chat | `Listening` | Which agents the words sound like, as they are typed. A picture only: Chat decides what happens. |
+| A new chat | `TeamArc` (`chat/hub/identity.tsx`) | Each agent the person can write to, on its own line to the mark. Membership only. On a narrow screen, the team by name. |
+| An open conversation | `Identity` | A ribbon from Selestial's violet to the agent's colour, behind its portrait: who this is with, never progress. |
 | Performance | `MoneyBand` | One period's quotes: quoted, said yes, paid (`performance.quoteFlow`). With none, the band's outline. |
 | Homepage, "Where could you use a hand?" | `TeamRows` | Three kinds of work, each drawn by the agents who do it. |
 | Homepage, security | `PromiseDrawing` | One line through a key, a house, a trail of steps and a quiet bell. Each sentence is the published, verified claim; a claim that isn't published isn't drawn. |

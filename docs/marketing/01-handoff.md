@@ -123,8 +123,8 @@ anything builds a Meta campaign or budget.
   Until both are granted, connecting fails, and the CSV or hand entry path is used. Receiving leads straight from Meta came
   later and has its own permissions and switch: `04-meta-ads.md` and `meta-ads-operator-setup.md`.
 - **Google Ads:**
-  - the developer token needs **Basic or Standard access** for real accounts. Keyword Planner refuses test-access
-    tokens, and the screen says so.
+  - the Google Cloud project behind `GOOGLE_CLIENT_ID` needs **Explorer access or above** for real accounts, and Basic or
+    Standard for Keyword Planner. When Google refuses, the screen says so.
   - The `adwords` OAuth scope can't be limited to reading, and it is a sensitive scope in Google's OAuth
     verification. If the existing Google connection's verification doesn't already cover it, that has to be done.
     Owners are advised to connect a Google user with **Read only** access to the ad account.
@@ -222,7 +222,7 @@ It reads no company's records and no ad account.
 5. **The writer.** Set `MARKETING_MODEL=claude`. On a test company, draft a campaign: check that the run shows its
    steps, the draft fills only empty stages, and 10 credits are charged once.
 6. **Google Ads.**
-   - Confirm `GOOGLE_ADS_DEVELOPER_TOKEN` has Basic or Standard access.
+   - Confirm the Google Cloud project's access level on its Google Ads API Overview page, and that `GOOGLE_ADS_DEVELOPER_TOKEN` is set.
    - Connect a test company's Google Ads with a **Read only** user and confirm the ad account.
    - Record a launch with a real campaign id, press "Read results now", and compare the days against Google Ads.
    - Ask for keyword ideas.

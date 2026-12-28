@@ -58,10 +58,19 @@ describe("signing in and creating an account with Google", () => {
 
   it("creates nothing when the service asks for something this page can't", () => {
     reset();
-    state.signUp = { id: "su_1", status: "missing_requirements", missingFields: ["legal_accepted", "phone_number"], emailAddress: "maria@example.test" };
+    state.signUp = { id: "su_1", status: "missing_requirements", missingFields: ["legal_accepted", "username"], emailAddress: "maria@example.test" };
     expect(renderToStaticMarkup(<ContinueScreen />)).toContain("Sign-up isn’t available right now");
     state.signUp = { status: "complete", missingFields: [] };
     expect(renderToStaticMarkup(<ContinueScreen />)).toContain("There is nothing to finish here");
+  });
+
+  it("asks for the agreement first when a phone number is needed too, and leaves the number to its own screen", () => {
+    reset();
+    state.signUp = { id: "su_1", status: "missing_requirements", requiredFields: ["phone_number"], missingFields: ["legal_accepted", "phone_number"], emailAddress: "maria@example.test" };
+    const page = renderToStaticMarkup(<ContinueScreen />);
+    expect(page).toContain("Terms of Service");
+    expect(page).toContain("Continue");
+    expect(page).not.toContain("Create account</button>");
   });
 
   it("shows Google's return while the session is confirmed", () => {

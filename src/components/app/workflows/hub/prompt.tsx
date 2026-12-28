@@ -62,7 +62,7 @@ export function BuildPrompt({ box, from }: { box: RefObject<HTMLTextAreaElement 
   return (
     <section aria-labelledby={`${id}-title`} className="grid gap-3 rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(33,26,53,0.04)] sm:p-5" data-testid="build-prompt">
       <h2 id={`${id}-title`} className="flex items-center gap-2 text-base font-semibold text-strong">
-        <Sparkles aria-hidden className="size-4.5 text-brand-500" /> What should Selestial handle?
+        <Sparkles aria-hidden className="size-4.5 text-brand-500 dark:text-brand-300" /> What should Selestial handle?
       </h2>
       {conversationId ? (
         <div className="max-h-96 overflow-y-auto rounded-xl border border-border px-4">

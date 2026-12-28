@@ -12,6 +12,7 @@ import { Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { splitConfirm } from "@/lib/app/agreements";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
+import { chatLink } from "@/lib/app/chat/links";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -140,7 +141,7 @@ export function GuidePanel({ detail, editable }: { detail: Detail; editable: boo
           <p className="mt-3 text-sm text-muted-foreground">You can read this document but not change it.</p>
         )}
         {detail.conversation?.id ? (
-          <a href={`/app/chat/${detail.conversation.id}`} className="mt-3 inline-block text-xs font-medium text-brand-600 hover:underline">
+          <a href={chatLink({ kind: "general", id: detail.conversation.id })} className="mt-3 inline-block text-xs font-medium text-brand-600 hover:underline">
             Continue this with Selestial in Chat
           </a>
         ) : null}
