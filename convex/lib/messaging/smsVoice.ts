@@ -188,6 +188,54 @@ export function voiceProblem(text: string, rules: VoiceRules): string | null {
 /** The business's name in full, anywhere. A short form ("Alpha") counts only in an introduction, where it can't be another word. */
 const namesBusiness = (text: string, names: readonly string[]) => names.some((name) => name.trim() !== "" && plain(text).toLowerCase().includes(plain(name).trim().toLowerCase()));
 
+// ── How it reads ─────────────────────────────────────────────────────────────────────────────────
+
+/** Phrases that give a bot away, chase without saying anything, or press people. */
+const BANNED: readonly RegExp[] = [
+  /\b(?:i )?hope (?:this|you)(?: \w+){0,3} (?:finds you|(?:are )?(?:doing )?well)\b/i,
+  /\b(?:certainly|absolutely)!/i,
+  /\bgreat question\b/i,
+  /\b(?:i'd|i would|we'd|we would) be (?:happy|glad|delighted) to assist\b/i,
+  /\bthank you for (?:reaching out|contacting us)\b/i,
+  /\b(?:please )?(?:don't|do not) hesitate to\b/i,
+  /\blet (?:me|us) know if you have any (?:other |further )?questions\b/i,
+  /\bjust (?:checking in|following up|touching base|circling back)\b/i,
+  /\bas an ai\b/i,
+  /\bhas been successfully\b/i,
+  /\breply [1c] to\b/i,
+  /\b(?:final|last) attempt\b/i,
+  /\b(?:dear )?valued customer\b/i,
+];
+const PRESSURE = /\b(?:last chance|act now|hurry|only valid today|today only|expires tonight|final notice|before it's too late|spots? (?:are )?(?:filling|going) fast)\b/i;
+const LIST = /(?:^|\n)\s*(?:[-*\u2022]|\d+[.)])\s+\S/;
+const MARKDOWN = /\*\*|__|(?:^|\n)#{1,4} |```/;
+const EMOJI = /\p{Extended_Pictographic}/gu;
+/** A door, gate or alarm code said in a message. */
+const SPOKEN_CODE = /\b(?:code|combo|combination|passcode|password|pin)\b(?:\s+(?:for|to|on)\s+(?:the\s+)?\w+(?:\s\w+)?)?(?:\s+(?:is|was|:|=))*\s*[#*]?\d{3,}/i;
+/** Two texts' worth, with room for a link: longer than this isn't a text a person would send. */
+export const TEXT_LIMIT = 420;
+
+/**
+ * Why these words don't read like something a friendly office would send, or null. The playbook an owner approved
+ * (docs/agents/message-voice.md): short, plain, no stock phrases, no pressure, and never an access code.
+ */
+export function styleProblem(text: string, channel: "sms" | "email"): string | null {
+  const words = plain(text);
+  if (SPOKEN_CODE.test(words)) return "The message repeats an access code. Say that it was received, and never write the code itself.";
+  const phrase = BANNED.map((pattern) => pattern.exec(words)?.[0]).find(Boolean);
+  if (phrase) return `Leave out "${phrase.trim()}". Say what the message is about, in plain words.`;
+  const press = PRESSURE.exec(words)?.[0];
+  if (press) return `"${press}" presses them. Say what is true, and make it easy to say no or later.`;
+  if (/[\u2014\u2013]|\s--\s/.test(text)) return "Use periods and commas instead of dashes.";
+  if (MARKDOWN.test(text)) return "Write plain text: no bold, headings or other markup.";
+  if ((words.match(EMOJI) ?? []).length > 1) return "Leave out the emoji, or use one at most.";
+  if (channel === "email") return null;
+  if (LIST.test(text)) return "A text has no lists. Say it in one or two sentences, and ask one thing.";
+  if (text.length > TEXT_LIMIT) return `That is too long for a text (${text.length} characters). Keep it to one or two short sentences.`;
+  if ((words.match(/\?/g) ?? []).length > 2) return "Ask one question at a time.";
+  return null;
+}
+
 const introduces = (read: string) => ASSISTANT_INTRO.test(read) || BUSINESS_INTRO.test(read) || ASSISTANT_HERE.test(read);
 
 /** Whether a text introduces its sender: the business, or an assistant. */

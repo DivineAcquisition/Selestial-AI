@@ -5,7 +5,7 @@
 import type { Doc, Id, TableNames } from "../../_generated/dataModel";
 import type { Category, Channel, Recipient } from "../../lib/compliance/schema";
 import { agentNames } from "../../lib/messaging/sender";
-import { voiceProblem, type VoiceRules } from "../../lib/messaging/smsVoice";
+import { styleProblem, voiceProblem, type VoiceRules } from "../../lib/messaging/smsVoice";
 import { ownedWords, type Owned } from "../../lib/workflows/ownership";
 import { outboundProblem } from "../runtime/safety";
 import { consentProblem } from "../runtime/send";
@@ -72,6 +72,13 @@ export async function sendProblem(ctx: ToolCtx, input: { channel: Channel; to: s
   }
   const voice = await introductionProblem(ctx, input.words, input.voice);
   if (voice) return voice;
+  // How it reads. A person who approved these words has decided that already.
+  if (ctx.approvedBy === undefined) {
+    for (const words of input.words) {
+      const problem = styleProblem(words, input.channel);
+      if (problem) return problem;
+    }
+  }
   if (!input.to) return "There is no address on the record to send to.";
   return consentProblem(ctx, { companyId: ctx.run.companyId, channel: input.channel, to: input.to, recipient: input.recipient, category: input.category, conversation: input.conversation, agent: ctx.run.agent });
 }

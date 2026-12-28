@@ -35,7 +35,7 @@ import { asFacts, lostReasonFrom } from "./interpret";
 import { canReach } from "./outbox";
 import { quoteReminderDesign } from "./quoteRule";
 import { salesSettings } from "./settings";
-import { shortDate, acceptOnPageMessage, answerMessage, bookingHeldMessage, bookingStepsMessage, designedQuoteReminder, missingInfoReminder, plural, questionMessage, quoteMessage, requestedDateMessage, roomsHeard, serviceQuestion } from "./words";
+import { askTogether, shortDate, acceptOnPageMessage, answerMessage, bookingHeldMessage, bookingStepsMessage, designedQuoteReminder, missingInfoReminder, plural, questionMessage, quoteMessage, requestedDateMessage, roomsHeard, serviceQuestion } from "./words";
 
 export const TOOLS = ["read_opportunity", "read_services", "record_facts", "ask_customer", "answer_question", "calculate_quote", "prepare_quote", "request_approval", "send_message", "schedule_follow_up", "cancel_follow_ups", "check_booking_readiness", "request_booking", "escalate", "close_opportunity", "defer_opportunity"] as const;
 export type Tool = (typeof TOOLS)[number];
@@ -71,6 +71,8 @@ export type RunOutput = { steps: RunStep[]; result: string; drafts: Id<"salesAct
 /** A first name to greet by, or a neutral word when the record only has a number or an address for them. */
 const firstName = (name: string, fallback: string) => knownFirstName(name) ?? fallback;
 
+
+const turnOf = (followUp: Pick<Doc<"salesFollowUps">, "attempt" | "maxAttempts">) => ({ attempt: followUp.attempt, last: followUp.attempt >= followUp.maxAttempts });
 
 export async function advance(ctx: MutationCtx, company: Doc<"companies">, opportunityId: Id<"salesOpportunities">, input: RunInput): Promise<RunOutput> {
   const steps: RunStep[] = [];
@@ -353,7 +355,7 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
       // A person's own words for this one reminder (All workflows) come first, as an exact design: no AI writes any of it.
       const person = followUp.personWording;
       const design: MessageDesign = person ? { mode: "exact", subject: person.subject, body: person.body } : quoteReminderDesign(company, followUp.rule);
-      const words = designedQuoteReminder(onRecord, voice, { service: quoteService(quote), totalCents: quoteTotal(quote), validUntil }, design, person ? undefined : input.written);
+      const words = designedQuoteReminder(onRecord, voice, { service: quoteService(quote), totalCents: quoteTotal(quote), validUntil, turn: turnOf(followUp) }, design, person ? undefined : input.written);
       const wording = person
         ? [{ label: "Wording", detail: `A person's own words for this reminder, set ${shortDate(person.at, company.timezone)}. Nothing was written by AI.` }]
         : design.mode === "standard"
@@ -417,7 +419,7 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
   }
   const missing = missingFor(requirements, facts, "quote");
   if (missing.length > 0) {
-    const ask = missing.slice(0, 2);
+    const ask = askTogether(missing);
     const now = Date.now();
     const repeats = ask.map((row) => opportunity.agent.asked.find((row2) => row2.key === row.key)?.times ?? 0);
     // Asked twice and still unanswered: a third ask is a person's call, not the agent's.
@@ -425,7 +427,7 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
       await escalate(`${name} has been asked twice for ${ask.map((row) => row.label.toLowerCase()).join(" and ")} and has not answered.`, "The agent does not keep repeating a question. Ask another way, call them, or close it.", ask.map((row) => ({ label: "Still missing", detail: row.label })));
       return done("Still missing details after two asks; handed to a person.");
     }
-    const body = followUp ? missingInfoReminder(onRecord, voice, { service: spec.name, ask }) : questionMessage(onRecord, voice, { service: spec.name, ask, answered, heard });
+    const body = followUp ? missingInfoReminder(onRecord, voice, { service: spec.name, ask, turn: turnOf(followUp) }) : questionMessage(onRecord, voice, { service: spec.name, ask, answered, heard });
     await ctx.db.patch(opportunity._id, { asked: [...opportunity.agent.asked.filter((row) => !ask.some((item) => item.key === row.key)), ...ask.map((row, index) => ({ key: row.key, at: now, times: repeats[index] + 1 }))].slice(-30) });
     const have = requirements.filter((row) => row.phase === "quote" && known(facts, row.key));
     if (opportunity.agent.stage === "new" && input.route === false) opportunity = await setStage(ctx, await fresh(), "qualifying", SALES);
@@ -438,7 +440,7 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
       summary: followUp ? `Remind ${first} about the details still needed (reminder ${followUp.attempt} of ${followUp.maxAttempts}).` : `Ask ${first} for ${ask.map((row) => row.label.toLowerCase()).join(" and ")}.`,
       reason: `${spec.name} is priced from ${requirements.filter((row) => row.phase === "quote" && row.why === "price").map((row) => row.label.toLowerCase()).join(", ") || "its published rate"}. ${plural(missing.length, "detail")} ${missing.length === 1 ? "is" : "are"} still missing.`,
       evidence: [...have.slice(0, 4).map((row) => ({ label: row.label, detail: factWords(factOf(facts, row.key)!, requirements) })), ...missing.slice(0, 3).map((row) => ({ label: "Missing", detail: row.label }))],
-      nextStep: missing.length > 2 ? `${plural(missing.length - 2, "more question")} after this, then the quote.` : "With these answered, the agent prepares the quote.",
+      nextStep: missing.length > ask.length ? `${plural(missing.length - ask.length, "more question")} after this, then the quote.` : "With these answered, the agent prepares the quote.",
       permission: followUp ? FOLLOW_UP : REPLY_AND_QUOTE,
     });
     if ((await fresh()).agent.stage === "new") await setStage(ctx, await fresh(), "qualifying", SALES);

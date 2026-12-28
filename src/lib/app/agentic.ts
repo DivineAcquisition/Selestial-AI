@@ -48,7 +48,7 @@ export function joinHours(amount: number, unit: WaitUnit): number {
 // ── Follow-up sequences (Sales) ─────────────────────────────────────────────────────────────────────
 
 /** The backend's limits for one sequence: convex/lib/sales/settings.ts (`hours`, `LIMITS.reminders`). */
-export const SEQUENCE_LIMITS = { reminders: 4, minHours: 1, maxHours: 24 * 60 } as const;
+export const SEQUENCE_LIMITS = { reminders: 3, minHours: 1, maxHours: 24 * 60 } as const;
 
 /**
  * Why a sequence would be refused on save, in the owner's words, or null. Mirrors `hours()` in

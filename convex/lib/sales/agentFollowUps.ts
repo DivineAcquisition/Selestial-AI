@@ -24,7 +24,7 @@ import { currentQuote, isOpen, type Opp } from "./agentOpportunity";
 import { reminderProblem } from "./decide";
 import { quoteRuleFor, stepDueAt } from "./quoteRule";
 import type { QuotePin } from "./quoteSteps";
-import { salesSettings } from "./settings";
+import { LIMITS, salesSettings } from "./settings";
 import { claimedBy } from "../workflows/custom/claims";
 import type { Owned } from "../workflows/ownership";
 
@@ -87,7 +87,8 @@ export async function planFollowUp(
   // A quote reminder follows the owner's published rule for its kind of work, when there is one (lib/sales/quoteRule.ts).
   const rule = input.purpose === "quote" ? quoteRuleUsed(company, opportunity, input.pinned) : null;
   const hours = sequenceHours(company, input.purpose, { quoteId: input.quoteId });
-  const count = rule ? rule.steps.length : hours.length;
+  // Never more than the limit, whatever a sequence saved or published before it was three.
+  const count = Math.min(LIMITS.reminders, rule ? rule.steps.length : hours.length);
   const now = Date.now();
   // A date the customer named is its own single reminder; the others follow the Owner's timing.
   const dated = input.purpose === "requested_date" || input.purpose === "deferred";

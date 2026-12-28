@@ -72,7 +72,9 @@ describe("the interview questions", () => {
 
 describe("the follow-up texts", () => {
   it("start on the days the product starts with", () => {
-    expect(FOLLOW_UPS.slice(1, 3).map((step) => step.day * 24)).toEqual(SALES_DEFAULTS.followUp.quoteHours);
+    // Each wait counts from the reminder before it.
+    let day = 0;
+    expect(FOLLOW_UPS.slice(1).map((step) => step.day)).toEqual(SALES_DEFAULTS.followUp.quoteHours.map((hours) => (day += hours / 24)));
   });
 
   it("each leave the customer something to answer, and fill in cleanly", () => {
@@ -90,7 +92,7 @@ describe("the follow-up texts", () => {
     expect(dayAfter("2028-02-27", 2)).toEqual({ weekday: "Tuesday", date: "February 29", dayOfMonth: 29 });
     expect(dayAfter("2026-03-07", 2)?.weekday).toBe("Monday");
     for (const bad of ["", "2026-02-30", "tomorrow", "2026-1-5"]) expect(dayAfter(bad, 2), bad).toBeNull();
-    expect(followUpText(NO_QUOTE_BLANKS, "2026-12-28")).toContain("Day 2 (Wednesday, December 30): Check it arrived");
-    expect(followUpText(NO_QUOTE_BLANKS, "")).toContain("Day 2: Check it arrived");
+    expect(followUpText(NO_QUOTE_BLANKS, "2026-12-28")).toContain("Day 1 (Tuesday, December 29): Check it arrived");
+    expect(followUpText(NO_QUOTE_BLANKS, "")).toContain("Day 1: Check it arrived");
   });
 });

@@ -39,7 +39,7 @@ import { careSettings, CATEGORY_WORDS } from "./settings";
 import { prepareStep, routeStep, stepsOf, type NewStep } from "./steps";
 import { agentSender } from "../messaging/sender";
 import { asksIfAutomated, threadActive } from "../messaging/smsVoice";
-import { compose, numbered, placeName, type Voice } from "./words";
+import { compose, either, numbered, placeName, type Voice } from "./words";
 import { agentConsult, workContext } from "../knowledge/use";
 import { onTriage } from "./triage";
 
@@ -362,7 +362,10 @@ async function slotsFor(ctx: Ctx, company: Doc<"companies">, job: Doc<"jobs">, d
   if (first === null) return [];
   for (let i = 0; i < (day ? 1 : 4); i += 1) days.push(addLocalDays(first, i, tz));
   const out: Slot[] = [];
+  // No day named: one time on each day, so the two offered are really different choices.
+  const each = day ? 3 : 1;
   for (const start of days) {
+    let today = 0;
     const minutes = [...new Set([minute ?? original, original, 9 * 60, 11 * 60, 13 * 60, 15 * 60])];
     for (const m of minutes) {
       const startsAt = start + m * MINUTE;
@@ -380,6 +383,8 @@ async function slotsFor(ctx: Ctx, company: Doc<"companies">, job: Doc<"jobs">, d
       if (plan.plan.problems.length) continue;
       out.push({ ...move, label: `${dayName(startsAt, tz)} at ${clock(startsAt, tz)}`, version: plan.plan.version });
       if (out.length >= 3) return out;
+      today += 1;
+      if (today >= each) break;
     }
   }
   return out;
@@ -404,25 +409,25 @@ async function reschedule(ctx: Ctx, w: W) {
   const when = timing(rules, target.startsAt);
   let request2 = await moveRequest(ctx, request, { jobId: target._id, propertyId: target.propertyId, agreementId: rules.agreementId ?? undefined, facts: [{ key: "notice", value: when.words, basis: "policy", ...(rules.agreementId ? { source: { table: "agreements", id: rules.agreementId, label: rules.source ?? "Agreement" } } : {}), at: w.now }] });
   w = { ...w, request: request2 };
-  if (!when.ok) return handOff(ctx, w, "owner", `${request.authority.name} asked to move the visit on ${visitLabel(target, null, tz, false)}. ${when.words}`, compose(w.voice, `Your visit on ${visitLabel(target, null, tz, false)} is close, so the office needs to approve a change. I've asked them and I'll let you know.`), true);
-  const desired = request.ask.when;
-  if (!desired?.day && desired?.weekday === undefined) return ask(ctx, w, "details", "What day and time would work instead?", [], compose(w.voice, `Sure. What day and time would work instead of ${visitLabel(target, null, tz, false)}?`));
+  if (!when.ok) return handOff(ctx, w, "owner", `${request.authority.name} asked to move the visit on ${visitLabel(target, null, tz, false)}. ${when.words}`, compose(w.voice, `Your visit on ${visitLabel(target, null, tz, false)} is close, and we hold that time just for you, so the office has to approve a change. Life happens, though. I've asked them and I'll let you know.`), true);
+  const desired = request.ask.when ?? { words: "" };
   const day = desired.day ?? null;
   const failed = (await stepsOf(ctx, request2)).filter((s) => s.kind === "reschedule" && s.status === "failed").map((s) => s.payload.startsAt ?? 0);
   const slots = await slotsFor(ctx, company, target, day, desired.minute ?? null, failed);
   const exact = desired.minute !== undefined ? slots.find((s) => localParts(s.startsAt, tz).minute === desired.minute && localParts(s.startsAt, tz).day === day) : null;
   if (exact) {
     request2 = await moveRequest(ctx, request2, { clear: ["pending"], nextAction: `Move the visit to ${exact.label}.` });
-    return step(ctx, { ...w, request: request2 }, { kind: "reschedule", key: `move:${exact.startsAt}`, permission: "care.reschedule_visit", summary: `Move the visit on ${visitLabel(target, null, tz, false)} to ${exact.label} (price and service unchanged)`, payload: { jobId: target._id, startsAt: exact.startsAt, endsAt: exact.endsAt, moveVersion: exact.version, staleSafe: true, resolves: `Moved to ${exact.label}, and the client was told.` }, message: { channel: request.conversation.channel, body: compose(w.voice, `Done: your visit is moved to ${exact.label}. Same service and price. We're confirming the crew for the new time.`) } });
+    return step(ctx, { ...w, request: request2 }, { kind: "reschedule", key: `move:${exact.startsAt}`, permission: "care.reschedule_visit", summary: `Move the visit on ${visitLabel(target, null, tz, false)} to ${exact.label} (price and service unchanged)`, payload: { jobId: target._id, startsAt: exact.startsAt, endsAt: exact.endsAt, moveVersion: exact.version, staleSafe: true, resolves: `Moved to ${exact.label}, and the client was told.` }, message: { channel: request.conversation.channel, body: compose(w.voice, `Done, your visit is moved to ${exact.label}. Same service and price.${target.planId ? " Your other visits stay as they are." : ""} We're confirming the crew for the new time.`) } });
   }
   if (!slots.length) {
+    if (!desired.day && desired.weekday === undefined && desired.minute === undefined) return ask(ctx, w, "details", "What day and time would work instead?", [], compose(w.voice, `No problem. What day and time would work instead of ${visitLabel(target, null, tz, false)}?`));
     const more = day ? await slotsFor(ctx, company, target, null, desired.minute ?? null, failed) : [];
     if (!more.length) return handOff(ctx, w, "owner", `${request.authority.name} asked to move the visit on ${visitLabel(target, null, tz, false)}${desired.words ? ` to ${desired.words}` : ""}, and no time in the next few days fits the team's capacity.`, compose(w.voice, "I couldn't find an open time that soon. I've asked the office to find one with you."), true);
-    const options = more.map((s, i) => ({ key: String(i + 1), label: s.label, startsAt: s.startsAt, endsAt: s.endsAt, jobId: target._id }));
-    return ask(ctx, w, "choose_time", "Which of these times works?", options, compose(w.voice, `${desired.words ? `${desired.words.charAt(0).toUpperCase()}${desired.words.slice(1)} isn't available. ` : ""}These times are open: ${numbered(options)}. Reply with the number.`));
+    const options = more.slice(0, 2).map((s, i) => ({ key: String(i + 1), label: s.label, startsAt: s.startsAt, endsAt: s.endsAt, jobId: target._id }));
+    return ask(ctx, w, "choose_time", "Which of these times works?", options, compose(w.voice, `${desired.words ? `${desired.words.charAt(0).toUpperCase()}${desired.words.slice(1)} isn't available. ` : ""}I've got ${either(options)} open. ${options.length > 1 ? "Either work?" : "Does that work?"}`));
   }
-  const options = slots.map((s, i) => ({ key: String(i + 1), label: s.label, startsAt: s.startsAt, endsAt: s.endsAt, jobId: target._id }));
-  return ask(ctx, w, "choose_time", "Which of these times works?", options, compose(w.voice, `${failed.length ? "That time was just taken. " : ""}I can move your ${visitLabel(target, null, tz, false)} visit to ${numbered(options)}. Reply with the number.`));
+  const options = slots.slice(0, 2).map((s, i) => ({ key: String(i + 1), label: s.label, startsAt: s.startsAt, endsAt: s.endsAt, jobId: target._id }));
+  return ask(ctx, w, "choose_time", "Which of these times works?", options, compose(w.voice, `${failed.length ? "Sorry, that time was just taken. " : "No problem! "}For your ${visitLabel(target, null, tz, false)} visit I've got ${either(options)} open. ${options.length > 1 ? "Either work, or is another day better?" : "Does that work, or is another day better?"}`));
 }
 
 // ── E. Skips and cancellations ──────────────────────────────────────────────────────────────────
@@ -465,7 +470,7 @@ async function cancellation(ctx: Ctx, w: W) {
     const when = timing(rules, target.startsAt);
     const fresh = await moveRequest(ctx, request, { jobId: target._id, propertyId: target.propertyId, facts: [{ key: "notice", value: when.words, basis: "policy", at: w.now }] });
     w = { ...w, request: fresh };
-    if (!when.ok) return handOff(ctx, w, "owner", `${request.authority.name} asked to cancel the visit on ${visitLabel(target, null, tz, false)}. ${when.words}`, compose(w.voice, `Your visit on ${visitLabel(target, null, tz, false)} is close, so the office needs to confirm the cancellation. I've asked them and I'll let you know.`), true);
+    if (!when.ok) return handOff(ctx, w, "owner", `${request.authority.name} asked to cancel the visit on ${visitLabel(target, null, tz, false)}. ${when.words}`, compose(w.voice, `Your visit on ${visitLabel(target, null, tz, false)} is close, and we hold that time just for you, so the office has to confirm the cancellation. Life happens, though. I've asked them and I'll let you know.`), true);
     const label = visitLabel(target, null, tz, false);
     const plan = target.planId ? ({ kind: "service", id: target.planId } as const) : (await planRefOf(ctx, target));
     if (plan) {
@@ -474,7 +479,7 @@ async function cancellation(ctx: Ctx, w: W) {
       if (!view || !preview || preview.blocked) return handOff(ctx, w, "owner", preview?.blocked ?? "The plan for this visit could not be read.", compose(w.voice, "I've passed this to the office to sort out."), true);
       return step(ctx, w, { kind: "skip_visit", key: "skip", permission: "care.skip_visit", summary: `Skip the visit on ${label} only; the rest of the series stays as it is`, payload: { plan, change: "skip_visit", jobId: target._id, shown: preview.shown, staleSafe: true, resolves: "Skipped that one visit, and the client was told. The rest of the plan is unchanged." }, message: { channel: request.conversation.channel, body: compose(w.voice, `Done: I've skipped your visit on ${label}. Your other scheduled visits stay as they are.`) } });
     }
-    return step(ctx, w, { kind: "cancel_visit", key: "cancel", permission: "care.skip_visit", summary: `Cancel the one-time visit on ${label}`, payload: { jobId: target._id, staleSafe: true, resolves: "Cancelled the visit, and the client was told." }, message: { channel: request.conversation.channel, body: compose(w.voice, `Done: your visit on ${label} is cancelled.`) } });
+    return step(ctx, w, { kind: "cancel_visit", key: "cancel", permission: "care.skip_visit", summary: `Cancel the one-time visit on ${label}`, payload: { jobId: target._id, staleSafe: true, resolves: "Cancelled the visit, and the client was told." }, message: { channel: request.conversation.channel, body: compose(w.voice, `Done, your visit on ${label} is cancelled. If you'd like another day instead, just text back.`) } });
   }
   // A pause or the end of the service. Retention hears of it as the client's stated wish; it does not delay it.
   const plan = plans.length === 1 ? plans[0] : request.plan ? plans.find((p) => p.ref.id === request.plan!.id) : null;

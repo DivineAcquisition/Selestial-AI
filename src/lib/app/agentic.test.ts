@@ -39,7 +39,7 @@ describe("reminder sequences", () => {
   it("accepts what the backend accepts", () => {
     expect(sequenceProblem([24, 72])).toBeNull();
     expect(sequenceProblem([])).toBeNull();
-    expect(sequenceProblem([1, 2, 3, 1440])).toBeNull();
+    expect(sequenceProblem([1, 2, 1440])).toBeNull();
   });
 
   it("refuses what the backend refuses, naming the reminder", () => {
@@ -48,7 +48,7 @@ describe("reminder sequences", () => {
     expect(sequenceProblem([0])?.index).toBe(0);
     expect(sequenceProblem([1441])?.index).toBe(0);
     expect(sequenceProblem([1.5])?.index).toBe(0);
-    expect(sequenceProblem([1, 2, 3, 4, 5])).toEqual({ index: null, message: "At most 4 reminders." });
+    expect(sequenceProblem([1, 2, 3, 4, 5])).toEqual({ index: null, message: "At most 3 reminders." });
   });
 
   it("counts each wait from the message before it", () => {

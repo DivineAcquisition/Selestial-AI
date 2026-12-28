@@ -863,6 +863,7 @@ import type * as lib_messaging_planning from "../lib/messaging/planning.js";
 import type * as lib_messaging_policy from "../lib/messaging/policy.js";
 import type * as lib_messaging_provider from "../lib/messaging/provider.js";
 import type * as lib_messaging_recipientTime from "../lib/messaging/recipientTime.js";
+import type * as lib_messaging_replyPace from "../lib/messaging/replyPace.js";
 import type * as lib_messaging_resend from "../lib/messaging/resend.js";
 import type * as lib_messaging_sender from "../lib/messaging/sender.js";
 import type * as lib_messaging_smsVoice from "../lib/messaging/smsVoice.js";
@@ -2405,6 +2406,7 @@ declare const fullApi: ApiFromModules<{
   "lib/messaging/policy": typeof lib_messaging_policy;
   "lib/messaging/provider": typeof lib_messaging_provider;
   "lib/messaging/recipientTime": typeof lib_messaging_recipientTime;
+  "lib/messaging/replyPace": typeof lib_messaging_replyPace;
   "lib/messaging/resend": typeof lib_messaging_resend;
   "lib/messaging/sender": typeof lib_messaging_sender;
   "lib/messaging/smsVoice": typeof lib_messaging_smsVoice;

@@ -111,13 +111,52 @@ describe("Sales' templates", () => {
     await s.text(PROSPECT.phone, "wait is this a bot?");
     await flush(s.t);
     const honest = s.textsTo(PROSPECT.phone).at(-1)!;
-    expect(honest).toMatch(/^Yes, this is Alpha Cleaning's automated assistant\. If you'd rather have a person, just say so\. .*How many bedrooms\?/);
+    expect(honest).toMatch(/^Yes, this is Alpha Cleaning's automated assistant\. If you'd rather have a person, just say so\. .*How many bedrooms and bathrooms\?/);
     const sent = mockOutbox.length;
     await s.text(PROSPECT.phone, "can I talk to a real person please");
     await flush(s.t);
     expect(mockOutbox).toHaveLength(sent);
     const [opportunity] = await s.opportunities();
     expect((await s.opportunity(opportunity._id)).actions[0]).toMatchObject({ kind: "escalation", summary: expect.stringContaining("asked to talk to a person") });
+  });
+
+  it("waits until they stop typing, reads every piece together, and answers once", async () => {
+    vi.stubEnv("REPLY_PAUSE_MS", "6000");
+    const s = await agentSetup({ autonomous: true });
+    for (const [index, piece] of ["hi", "need a quote for house cleaning", `3 bed 2 bath in ${AREA}`].entries()) {
+      await s.text(PROSPECT.phone, piece, `evt-piece-${index}`);
+      vi.advanceTimersByTime(2_000);
+      await s.t.finishInProgressScheduledFunctions();
+    }
+    expect(s.textsTo(PROSPECT.phone)).toEqual([]);
+    vi.advanceTimersByTime(10_000);
+    await flush(s.t);
+    const sent = s.textsTo(PROSPECT.phone);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatch(/this is Alpha Cleaning's assistant\. .*\$185\.00/);
+    const runs = await s.t.run((ctx) => ctx.db.query("salesRuns").collect());
+    expect(runs.map((run) => [run.status, run.readWithNext ?? false])).toEqual([["skipped", true], ["skipped", true], ["done", false]]);
+  });
+
+  it("reads \"3 and 2\" as the bedrooms and bathrooms it asked for", async () => {
+    const s = await agentSetup({ autonomous: true });
+    await s.text(PROSPECT.phone, `House cleaning in ${AREA} please`);
+    await flush(s.t);
+    expect(s.textsTo(PROSPECT.phone).at(-1)).toContain("How many bedrooms and bathrooms?");
+    await s.text(PROSPECT.phone, "3 and 2");
+    await flush(s.t);
+    expect(s.textsTo(PROSPECT.phone).at(-1)).toMatch(/^Got it, 3 bedrooms and 2 bathrooms\. Your quote for Standard clean is ready: \$185\.00/);
+  });
+
+  it("sends no more than three reminders, even where four were saved before", async () => {
+    const s = await agentSetup({ autonomous: true });
+    await s.t.run(async (ctx) => {
+      const row = (await ctx.db.get(s.companyId))!;
+      await ctx.db.patch(s.companyId, { sales: { ...row.sales, followUp: { missingInfoHours: [24], quoteHours: [24, 48, 72, 96], bookingHours: [24] } } });
+    });
+    await s.text(PROSPECT.phone, `3 bed 2 bath in ${AREA}, how much?`);
+    await flush(s.t);
+    expect((await s.followUps())[0]).toMatchObject({ purpose: "quote", attempt: 1, maxAttempts: 3 });
   });
 
   it("names the business again in a reminder after a quiet spell, and greets no placeholder", async () => {
@@ -199,6 +238,22 @@ describe("Sales in the agent runtime", () => {
     expect(steps.map((step) => [step.decision, step.why])).toEqual([["executed", undefined]]);
   });
 
+  it("refuses stock phrases and a repeated code, and stops after three follow-ups without an answer", async () => {
+    const s = await inquiry();
+    const steps = await s.run("style", "Just checking in! How many bathrooms?", "Got it, the gate code is 4821. How many bathrooms?");
+    expect(steps.map((step) => step.why)).toEqual([expect.stringContaining('Leave out "Just checking in"'), expect.stringContaining("repeats an access code")]);
+    await s.t.run(async (ctx) => {
+      const row = (await ctx.db.get(s.opportunityId))!;
+      const base = (await ctx.db.query("salesActions").first())!;
+      const { _id, _creationTime, ...fields } = base;
+      void _id;
+      void _creationTime;
+      for (let i = 1; i <= 3; i += 1) await ctx.db.insert("salesActions", { ...fields, kind: "follow_up", status: "sent", createdAt: (row.lastInboundAt ?? 0) + i });
+    });
+    const [step] = await runAgent(s.t, s.companyId, "sales", `salesOpportunities:${s.opportunityId}`, [{ toolCalls: [{ name: "send_follow_up", input: { opportunityId: s.opportunityId, body: "Still want that clean?" } }] }, { text: "Done." }], "fourth");
+    expect(step).toMatchObject({ decision: "refused", why: expect.stringContaining("haven't answered 3 follow-ups") });
+  });
+
   it("makes a first text say who is writing and how to stop", async () => {
     const s = await inquiry();
     await s.t.run((ctx) => ctx.db.patch(s.opportunityId, { firstResponseAt: undefined }));
@@ -245,6 +300,23 @@ describe("Care", () => {
     vi.setSystemTime(Date.now() + 7 * DAY);
     await s.text("When is my next cleaning?");
     expect(s.replies().at(-1)).toMatch(/^Hi \w+, this is Alpha Home Care's assistant\./);
+  });
+
+  it("reads texts sent in pieces as one message, and offers two real times on different days", async () => {
+    vi.stubEnv("REPLY_PAUSE_MS", "6000");
+    const s = await careSetup();
+    await s.policy(24);
+    await s.visit(WEDNESDAY_10);
+    for (const piece of ["hey", "can we move wednesday's cleaning? something came up"]) {
+      await s.text(piece);
+      vi.advanceTimersByTime(1_000);
+    }
+    expect(s.replies()).toEqual([]);
+    vi.advanceTimersByTime(10_000);
+    await flush(s.t);
+    await flush(s.t);
+    expect(s.replies()).toEqual([expect.stringMatching(/assistant\. No problem! For your Wed, Mar 3 at 10:00 AM visit I've got (\w+), .+ [AP]M or (?!\1)\w+, .+ [AP]M open\. Either work, or is another day better\?$/)]);
+    expect(await s.requests()).toHaveLength(1);
   });
 
   it("answers a question about automation plainly and passes it to a person", async () => {

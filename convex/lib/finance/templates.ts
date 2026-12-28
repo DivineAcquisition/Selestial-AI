@@ -74,26 +74,42 @@ export function emailFor(stage: FinanceMessageStage, input: TemplateInput): { su
       return {
         subject: late ? `${number} ${lateWords(input.now, input.dueAt)}` : `Reminder about ${number}`,
         body: late
-          ? `${hello}\n\nOur records show ${amount} for ${number}${what} ${lateWords(input.now, input.dueAt)}.\n\nYou can pay here: {link}\n\nIf you've already paid or have a question about this invoice, just reply to this email.\n\n${sign}`
+          ? `${hello}\n\n${lateAsk(stage).lead} ${amount} for ${number}${what} ${lateWords(input.now, input.dueAt)}. ${lateAsk(stage).ask}\n\nYou can pay here: {link}\n\nIf you've already paid or have a question about this invoice, just reply to this email.\n\n${sign}`
           : `${hello}\n\nA reminder that ${amount} for ${number}${what} is ${input.dueWords ? `due ${input.dueWords}` : "open"}.\n\nView and pay: {link}\n\n${sign}`,
       };
     }
   }
 }
 
-/** A text: short, names the business first, and says how to stop texts. */
+/** Friendly first, a little firmer each time, and always polite. It never names a fee: a dispute is the Owner's. */
+function lateAsk(stage: FinanceMessageStage): { lead: string; ask: string } {
+  switch (stage) {
+    case "overdue_7":
+      return { lead: "A reminder that", ask: "Could you take care of it this week?" };
+    case "overdue_14":
+      return { lead: "We still need payment:", ask: "Please pay it now, or reply so we can sort it out." };
+    default:
+      return { lead: "Quick note that", ask: "It's easy to miss, so here's the link." };
+  }
+}
+
+/** A text: short, says who it is from and which clean it is for, and how to stop texts. */
 export function textFor(stage: FinanceMessageStage, input: TemplateInput): string {
   const amount = dollars(input.requestedCents);
   const number = input.invoice.number ?? "your invoice";
   const stop = "Reply STOP to stop texts.";
+  const hello = `Hi ${firstName(input.customer)}, it's ${input.company}.`;
+  const what = input.forWhat ? ` for your ${input.forWhat} (${number})` : ` for ${number}`;
   switch (stage) {
     case "invoice":
-      return `${input.company}: ${input.deposit ? `deposit of ${amount} for ` : ""}invoice ${number}${input.deposit ? "" : ` for ${amount}`}${input.dueWords ? `, due ${input.dueWords}` : ""}. View and pay: {link} ${stop}`;
+      return `${hello} Here's ${input.deposit ? `the ${amount} deposit` : `your invoice, ${amount},`}${what}${input.dueWords ? `, due ${input.dueWords}` : ""}. View and pay: {link} ${stop}`;
     case "before_due":
-      return `${input.company}: reminder, ${amount} for ${number} is due ${input.dueWords ?? "soon"}. Pay: {link} ${stop}`;
+      return `${hello} A heads up that ${amount}${what} is due ${input.dueWords ?? "soon"}. You can pay here: {link} ${stop}`;
     default: {
       const late = input.dueAt !== null && input.now > input.dueAt;
-      return `${input.company}: ${amount} for ${number} ${late ? lateWords(input.now, input.dueAt) : "is open"}. Pay: {link} Already paid? Please ignore. ${stop}`;
+      if (!late) return `${hello} ${amount}${what} is ready to pay: {link} Already paid? Please ignore this. ${stop}`;
+      const { lead, ask } = lateAsk(stage);
+      return `${hello} ${lead} ${amount}${what} ${lateWords(input.now, input.dueAt)}. ${ask} {link} Already paid, or have a question? Just reply. ${stop}`;
     }
   }
 }

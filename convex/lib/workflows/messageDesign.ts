@@ -18,7 +18,7 @@
  */
 import { v } from "convex/values";
 
-import { introducesSender, voiceProblem } from "../messaging/smsVoice";
+import { introducesSender, styleProblem, voiceProblem } from "../messaging/smsVoice";
 
 export const MESSAGE_MODES = ["standard", "exact", "personalize", "instructions"] as const;
 export type MessageMode = (typeof MESSAGE_MODES)[number];
@@ -187,6 +187,7 @@ export const CLIENT_UPDATE_SPEC: MessageSpec = {
     { token: "{service}", label: "Service", sample: "Standard cleaning", fallback: "cleaning", protected: true },
     { token: "{visit_day}", label: "Visit day", sample: "Friday, March 12", fallback: "your visit day", protected: true },
     { token: "{visit_time}", label: "Visit time", sample: "9:00 AM", fallback: "the time on your visit", protected: true },
+    { token: "{arrival}", label: "Arrival time or window", sample: "between 9:00 AM and 10:00 AM", fallback: "at the time you booked", protected: true },
     { token: "{company}", label: "Company name", sample: "Oak Street Cleaning", fallback: null },
   ],
   standard: {
@@ -397,6 +398,8 @@ export function aiTextProblem(text: string, spec: MessageSpec, part: "line" | "b
   }
   if (PROMISE.test(words) && !PROMISE.test(approved)) return "What AI wrote made a promise or an offer you didn't approve.";
   if (PRESSURE.test(words)) return "What AI wrote pressured them.";
+  const style = styleProblem(read, spec.limits.body > 1000 ? "email" : "sms");
+  if (style) return `What AI wrote can't be used. ${style}`;
   if (spec.kind === "application_reminder" && HIRING.test(words)) return "What AI wrote spoke of a hiring decision, which only a person makes.";
   return null;
 }

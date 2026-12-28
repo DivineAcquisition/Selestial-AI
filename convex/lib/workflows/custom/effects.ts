@@ -8,6 +8,7 @@
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { enqueueAgentRun } from "../../../agents/runtime/runs";
+import { arrivalSpoken } from "../../dispatch/sms";
 import { coverJob } from "../../dispatch/workflow";
 import { handOff } from "../../dispatch/handoffs";
 import type { Actor } from "../../events";
@@ -85,6 +86,7 @@ async function valuesFor(ctx: Ctx, company: Doc<"companies">, kind: MessageKind,
     values["{service}"] = loaded.job.serviceType;
     values["{visit_day}"] = dayName(loaded.job.startsAt, company.timezone);
     values["{visit_time}"] = clock(loaded.job.startsAt, company.timezone);
+    values["{arrival}"] = arrivalSpoken(loaded.job, company.timezone);
   }
   return values;
 }

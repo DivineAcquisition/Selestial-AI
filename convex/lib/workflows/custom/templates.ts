@@ -1,5 +1,5 @@
 /**
- * Twenty starting points for a cleaning company. Copying one makes a draft that belongs to the company and nothing
+ * Starting points for a cleaning company. Copying one makes a draft that belongs to the company and nothing
  * more: it is tested and published like any other.
  *
  * `ready`: every step is something Selestial does today, and templates.test.ts runs the whole test on it. `future`:
@@ -26,6 +26,23 @@ const flow = (key: string, stopWhen: string[], steps: Step[], settings: Partial<
   steps,
   settings: { stopWhen, maxMessages: 0, endAfterDays: 30, again: false, ...settings },
 });
+
+/** When a client may hear about a visit: never early in the morning or late at night. */
+const VISIT_WINDOW = { fromMinute: 450, untilMinute: 1230, days: [0, 1, 2, 3, 4, 5, 6] };
+const visitText = (id: string, next: string, title: string, subject: string, body: string): Step => act(id, "care.message_client", next, { title, inputs: { channel: "best" }, message: { mode: "exact", subject, body } });
+/**
+ * The day before, usually that evening: is the visit still good, and how does the crew get in? A locked door is a lost
+ * visit. A building's contact is asked who lets the crew in, a regular client whether the plan is the same as last time.
+ */
+const dayBefore = (next: string): Step[] => [
+  { id: "soon", kind: "wait_for", title: "Wait until the day before", until: all({ fact: "hours_until", op: "at_most", value: 18 }), within: { amount: 90, unit: "days" }, happened: "time", timedOut: "done" },
+  { id: "time", kind: "check", title: "Is there still time to remind them?", when: all({ fact: "hours_until", op: "at_least", value: 3 }), yes: "building", no: "done", unknown: "person" },
+  { id: "building", kind: "check", title: "Is it a business?", when: all(is("work_kind", "commercial")), yes: "remind_site", no: "regular", unknown: "remind" },
+  { id: "regular", kind: "check", title: "Is it part of a plan?", when: all(is("recurring", true)), yes: "remind_regular", no: "remind", unknown: "remind" },
+  visitText("remind", next, "Remind the client", "Your visit with {company}", "Hi {first_name}, it's {company}. Still good for your {service} visit {visit_day}, arriving {arrival}? Will someone be home, or is there another way for us to get in?"),
+  visitText("remind_regular", next, "Remind a regular client", "Your visit with {company}", "Hi {first_name}, it's {company}. Still good for {visit_day}, arriving {arrival}? Same plan for getting in as last time?"),
+  visitText("remind_site", next, "Remind the site contact", "Your visit with {company}", "Hi {first_name}, it's {company}. Confirming your {service} visit {visit_day}, arriving {arrival}. Will someone let the crew in, or is there an after-hours entry process?"),
+];
 
 export const TEMPLATES: readonly Template[] = [
   // ── Sales ──
@@ -126,23 +143,31 @@ export const TEMPLATES: readonly Template[] = [
     key: "remind_visit",
     group: "Operations",
     name: "Remind a customer of a visit",
-    description: "One text or email the day before, with the time they booked.",
+    description: "One text or email the day before: is the visit still good, and how does the crew get in?",
+    status: "ready",
+    definition: flow("visit_booked", [], [...dayBefore("done"), done(), person("The visit's time couldn't be read.")], { maxMessages: 1, endAfterDays: 120, window: VISIT_WINDOW }),
+  },
+  {
+    key: "visit_reminders",
+    group: "Operations",
+    name: "Remind a customer at each step",
+    description: "A heads-up three days before a one-time visit, the day-before check, and one short text that morning if they haven't answered. Use this or the single reminder, not both.",
     status: "ready",
     definition: flow(
       "visit_booked",
       [],
       [
-        { id: "soon", kind: "wait_for", title: "Wait until the day before", until: all({ fact: "hours_until", op: "at_most", value: 24 }), within: { amount: 90, unit: "days" }, happened: "time", timedOut: "done" },
-        { id: "time", kind: "check", title: "Is there still time to remind them?", when: all({ fact: "hours_until", op: "at_least", value: 3 }), yes: "remind", no: "done", unknown: "person" },
-        act("remind", "care.message_client", "done", {
-          title: "Remind the client",
-          inputs: { channel: "best" },
-          message: { mode: "exact", subject: "Your visit with {company}", body: "Hi {first_name}, a reminder from {company}: your {service} visit is {visit_day} at {visit_time}. Reply here if anything has changed." },
-        }),
+        { id: "early", kind: "wait_for", title: "Wait until three days before", until: all({ fact: "hours_until", op: "at_most", value: 72 }), within: { amount: 90, unit: "days" }, happened: "once", timedOut: "done" },
+        { id: "once", kind: "check", title: "Is it a one-time visit with time to change plans?", when: all(is("recurring", false), { fact: "hours_until", op: "at_least", value: 48 }), yes: "headsup", no: "soon", unknown: "soon" },
+        visitText("headsup", "soon", "Give them a heads-up", "Your visit with {company} is coming up", "Hi {first_name}, it's {company}. A heads up that your {service} visit is {visit_day}, arriving {arrival}. If your plans have changed, just reply and we'll find another day."),
+        ...dayBefore("answer"),
+        { id: "answer", kind: "wait_for", title: "Wait for their answer", until: { match: "any", conditions: [is("replied", true), { fact: "hours_until", op: "at_most", value: 3 }] }, within: { amount: 2, unit: "days" }, happened: "heard", timedOut: "done" },
+        { id: "heard", kind: "check", title: "Did they answer?", when: all(is("replied", true)), yes: "done", no: "morning", unknown: "done" },
+        visitText("morning", "done", "Check once that morning", "Your visit today with {company}", "Morning {first_name}! It's {company}, making sure today still works. We'll arrive {arrival}. If you have pets, a back room or the yard is perfect."),
         done(),
         person("The visit's time couldn't be read."),
       ],
-      { maxMessages: 1, endAfterDays: 120, window: { fromMinute: 540, untilMinute: 1140, days: [0, 1, 2, 3, 4, 5, 6] } },
+      { maxMessages: 3, endAfterDays: 120, window: VISIT_WINDOW },
     ),
   },
   {

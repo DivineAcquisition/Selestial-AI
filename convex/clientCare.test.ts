@@ -165,7 +165,7 @@ describe("Care: rescheduling", () => {
     await s.text("Can you move Wednesday's cleaning to Thursday?");
     let [request] = await s.requests();
     expect(request.pending?.kind).toBe("choose_time");
-    expect(s.replies().at(-1)).toMatch(/I can move your Wed, Mar 3 at 10:00 AM visit to 1\) Thu, Mar 4 at 10:00 AM/);
+    expect(s.replies().at(-1)).toMatch(/No problem! For your Wed, Mar 3 at 10:00 AM visit I've got Thu, Mar 4 at 10:00 AM or Thu, Mar 4 at [\d:]+ [AP]M open\. Either work, or is another day better\?$/);
     await s.text("1");
     // Moving a visit starts at Ask me first: the time shown is not a reservation, and nothing moved yet.
     expect((await s.pending()).map((a) => a.action)).toEqual(["care.reschedule_visit"]);
@@ -180,7 +180,7 @@ describe("Care: rescheduling", () => {
     await s.sweep();
     [request] = await s.requests();
     expect(request.pending?.kind).toBe("choose_time");
-    expect(s.replies().at(-1)).toContain("Thu, Mar 4 at 10:00 AM isn't available. These times are open:");
+    expect(s.replies().at(-1)).toContain("Thu, Mar 4 at 10:00 AM isn't available. I've got ");
     expect(request.pending!.options.length).toBeGreaterThan(0);
     expect(request.pending!.options.every((o) => !o.label.startsWith("Thu"))).toBe(true);
   });
@@ -195,7 +195,7 @@ describe("Care: rescheduling", () => {
     const after = await s.job(jobId);
     expect(after.startsAt).toBe(WEDNESDAY_10 + DAY + HOUR);
     expect(after.priceCents).toBe(before.priceCents);
-    expect(s.replies().at(-1)).toContain("Done: your visit is moved to Thu, Mar 4 at 11:00 AM. Same service and price.");
+    expect(s.replies().at(-1)).toContain("Done, your visit is moved to Thu, Mar 4 at 11:00 AM. Same service and price.");
     expect((await s.requests())[0].status).toBe("resolved");
   });
 

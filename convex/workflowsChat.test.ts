@@ -85,7 +85,7 @@ describe("Workflows from chat", () => {
     const first = await s.call(s.as, "draft_quote_follow_up", { revision: 0, ...RESIDENTIAL });
     expect(first.status, first.summary).toBe("done");
     expect(first.summary).toBe("Saved draft version 1 of “Follow up a sent quote”; its Test run passed");
-    expect(first.data.thisEdit).toEqual(["Which quotes: Every quote → Homes", "Reminders: 48 hours later, then 120 hours later → The next business day, then 3 days later"]);
+    expect(first.data.thisEdit).toEqual(["Which quotes: Every quote → Homes", "Reminders: 24 hours later, then 72 hours later, then 144 hours later → The next business day, then 3 days later"]);
     expect(String(first.data.next)).toMatch(/until the Owner publishes it/);
     // Before review: the steps it changes (the ones the map marks), who they reach, hand-offs, costs and who approves.
     const review = first.data.review as Record<string, string[] | string>;

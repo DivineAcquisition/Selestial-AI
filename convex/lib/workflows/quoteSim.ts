@@ -142,7 +142,7 @@ export function simulateQuote(settings: QuoteFollowUpSettings, scenario: QuoteSc
       outcome = { kind: "with_person", words: `Reminder ${attempt} came to you to send yourself: Sales isn't allowed to follow up.` };
       break;
     }
-    const { body } = designedQuoteReminder(scenario.customer.name, scenario.voice, { service: scenario.service, totalCents: scenario.totalCents, validUntil: shortDate(expiresAt, tz) }, design, fixture ? (fixture.part === "line" ? { line: fixture.text } : { body: fixture.text }) : undefined);
+    const { body } = designedQuoteReminder(scenario.customer.name, scenario.voice, { service: scenario.service, totalCents: scenario.totalCents, validUntil: shortDate(expiresAt, tz), turn: { attempt, last: attempt >= steps.length } }, design, fixture ? (fixture.part === "line" ? { line: fixture.text } : { body: fixture.text }) : undefined);
     const message = { to: `${scenario.customer.name} (${scenario.customer.phone})`, channel: "sms" as const, body: body.replace("{link}", "[secure link]"), segments: countSegments(body.replace("{link}", SAMPLE_LINK)).segments, ...(fixture ? { fixture } : {}) };
     if (fixture) aiWrites += 1;
     if (scenario.level === "propose") {

@@ -51,6 +51,45 @@ export async function resumeHeldRuns(ctx: MutationCtx, companyId: Id<"companies"
   return started;
 }
 
+/** How far apart two texts may be and still be one message sent in pieces. */
+const SAME_BREATH_MS = 60_000;
+const readsMessage = (run: Doc<"salesRuns"> | null) => run !== null && (run.trigger === "reply" || run.trigger === "inquiry");
+
+async function runOf(ctx: QueryCtx | MutationCtx, message: Doc<"salesMessages">): Promise<Doc<"salesRuns"> | null> {
+  return (await runByKey(ctx, message.companyId, `reply:${message._id}`)) ?? (await runByKey(ctx, message.companyId, `inquiry:${message.opportunityId}`));
+}
+
+async function latestMessages(ctx: QueryCtx | MutationCtx, message: Doc<"salesMessages">): Promise<Doc<"salesMessages">[]> {
+  return ctx.db
+    .query("salesMessages")
+    .withIndex("by_company_opportunity", (q) => q.eq("companyId", message.companyId).eq("opportunityId", message.opportunityId))
+    .order("desc")
+    .take(12);
+}
+
+/** Whether they wrote again while this text waited to be read, with a run of its own coming: that one reads both. */
+export async function stillWriting(ctx: MutationCtx, message: Doc<"salesMessages">): Promise<boolean> {
+  if (message.channel !== "sms" || message.direction !== "in") return false;
+  const newer = (await latestMessages(ctx, message)).find((row) => row.direction === "in" && row._creationTime > message._creationTime);
+  if (!newer || newer.at - message.at > SAME_BREATH_MS) return false;
+  return (await runByKey(ctx, message.companyId, `reply:${newer._id}`))?.status === "queued";
+}
+
+/** What to read for this text: the pieces just before it that waited for it, then its own words. */
+export async function wholeText(ctx: QueryCtx | MutationCtx, message: Doc<"salesMessages">): Promise<string> {
+  const pieces = [message.body];
+  let after = message;
+  for (const row of await latestMessages(ctx, message)) {
+    if (row._creationTime >= message._creationTime) continue;
+    if (row.direction !== "in" || after.at - row.at > SAME_BREATH_MS) break;
+    const run = await runOf(ctx, row);
+    if (!readsMessage(run) || !run?.readWithNext) break;
+    pieces.unshift(row.body);
+    after = row;
+  }
+  return pieces.join("\n");
+}
+
 /** Whether Sales is working on this opportunity right now, from the record. A screen shows "working" only when this is true. */
 export async function activeRun(ctx: QueryCtx | MutationCtx, opportunity: Pick<Doc<"salesOpportunities">, "_id" | "companyId">): Promise<Doc<"salesRuns"> | null> {
   const rows = await ctx.db

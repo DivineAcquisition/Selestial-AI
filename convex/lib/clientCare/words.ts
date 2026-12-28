@@ -45,3 +45,8 @@ export function placeName(property: Pick<Doc<"properties">, "label" | "address">
 export function numbered(options: { label: string }[]): string {
   return options.map((option, index) => `${index + 1}) ${option.label}`).join(" ");
 }
+
+/** "Tue, Mar 2 at 10:00 AM or Wed, Mar 3 at 1:00 PM": two real times, said the way a person would. */
+export function either(options: { label: string }[]): string {
+  return options.map((option) => option.label).join(" or ");
+}
