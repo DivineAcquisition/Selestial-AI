@@ -115,7 +115,7 @@ export function DecisionCard({
                 <dt className="text-muted-foreground">{fact.label}</dt>
                 <dd className="min-w-0 font-medium text-strong">
                   {ref ? (
-                    <button type="button" onClick={() => onOpen(ref)} className="rounded-sm text-left underline decoration-line-default underline-offset-2 transition-colors duration-(--duration-fast) ease-standard hover:text-brand-pressed hover:decoration-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500">
+                    <button type="button" onClick={() => onOpen(ref)} className="rounded-sm text-left underline decoration-line-default underline-offset-2 transition-colors duration-(--duration-fast) ease-standard hover:text-brand-pressed dark:hover:text-brand-200 hover:decoration-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500">
                       {fact.value}
                     </button>
                   ) : (

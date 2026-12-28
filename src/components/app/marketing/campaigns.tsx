@@ -5,7 +5,7 @@
  * lit only while the ad platform says they are on; the rest are cards with the one press each needs. Selestial's own
  * status and the platform's are shown apart. A new one starts as a sentence. The Offers view is where promotions live now.
  */
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -15,7 +15,7 @@ import { useCompany } from "@/components/app/company";
 import { FormError, TextInput, useRun } from "@/components/app/form";
 import { Door, Doors, Headline } from "@/components/app/one-answer";
 import { useNow } from "@/components/app/use-now";
-import { ArrowRight, BarChart3, FolderClosed, Plus, PriceTagIcon } from "@/components/icons";
+import { ArrowRight, BarChart3, FolderClosed, Plus, PriceTagIcon, Rocket } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
@@ -201,6 +201,7 @@ export function CampaignsScreen() {
   const list = useStableQuery(api.marketing.campaigns, { companyId, view: view === "archived" ? "archived" : "active" });
   const totals = useTotals();
   const canWork = Boolean(list?.canEdit && list.access.ok);
+  const launches = useQuery(api.marketingLaunches.home, { companyId });
   if (view === "new" && (!list || canWork)) return <NewCampaign onClose={() => setView("active")} />;
 
   const rows = [...(list?.campaigns ?? [])].sort((a, b) => ORDER[a.state] - ORDER[b.state]);
@@ -248,9 +249,16 @@ export function CampaignsScreen() {
               ))}
             </div>
             {canWork ? (
-              <Button variant="primary" onClick={() => setView("new")} className="max-sm:h-11">
-                <Plus className="size-4" aria-hidden /> New campaign
-              </Button>
+              <>
+                {launches?.open ? (
+                  <Button variant="primary" render={<Link href={`${MARKETING_PATH}/launch`} />} className="max-sm:h-11">
+                    <Rocket className="size-4" aria-hidden /> Launch or reuse
+                  </Button>
+                ) : null}
+                <Button variant={launches?.open ? "outline" : "primary"} onClick={() => setView("new")} className="max-sm:h-11">
+                  <Plus className="size-4" aria-hidden /> New campaign
+                </Button>
+              </>
             ) : null}
           </>
         }

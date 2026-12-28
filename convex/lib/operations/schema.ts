@@ -78,6 +78,8 @@ export const operationsTables = {
     resolution: v.optional(v.string()),
     /** What showed it was resolved: the check that found the condition gone, or the staff member's reason. */
     evidence: v.optional(v.string()),
+    /** Closed because its reports stopped, not because anything showed the problem gone. Shown as "No further reports", never as fixed. */
+    closedQuiet: v.optional(v.boolean()),
     updatedAt: v.number(),
   })
     .index("by_key_resolved", ["key", "resolvedAt"])
@@ -236,5 +238,7 @@ export const operationsTables = {
      */
     reporter: v.optional(v.string()),
     workspace: v.optional(v.string()),
+    /** Shown to a person who asked for help with a failure before their company can open support requests. Random; it names nobody. */
+    reference: v.optional(v.string()),
   }).index("by_kind_at", ["kind", "at"]),
 };

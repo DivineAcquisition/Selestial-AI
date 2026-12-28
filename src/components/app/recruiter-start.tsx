@@ -148,7 +148,7 @@ export function RecruiterStart() {
       <main className="mx-auto grid max-w-3xl gap-6 px-4 py-8 sm:px-8 sm:py-10">
         {finished ? null : (
           <div className="flex items-center gap-4">
-            <Image src="/agents/recruiter.webp" alt="" width={128} height={128} className="size-14 rounded-full ring-2 ring-[#eee8ff]" />
+            <Image src="/agents/recruiter.webp" alt="" width={128} height={128} className="size-14 rounded-full ring-2 ring-brand-soft" />
             <div>
               <p className="text-sm text-muted-foreground">Recruiter for</p>
               <h1 className="font-heading text-3xl tracking-tight text-strong">{name}</h1>

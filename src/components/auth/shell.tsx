@@ -22,7 +22,7 @@ export function AuthShell({ eyebrow, title, lead, art, status, screen, children,
     window.scrollTo({ top: 0 });
   }, [screen]);
   return (
-    <div data-site-glass className="glass-canvas auth-screen flex min-h-dvh flex-col overflow-x-clip text-[#211a35]">
+    <div data-site-glass className="glass-canvas auth-screen flex min-h-dvh flex-col overflow-x-clip text-strong">
       <header className="px-5 pt-5 sm:px-10 sm:pt-8">
         <Link href="/" aria-label="Selestial home" className="inline-flex rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6838ef]">
           <Logo />
@@ -51,7 +51,7 @@ export function AuthShell({ eyebrow, title, lead, art, status, screen, children,
 /** A text link in the sign-in screens. Deep Violet on white is 8.6:1, and it is underlined on hover and focus. */
 export function AuthLink({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) {
   return (
-    <Link href={href} className={cn("rounded font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]", className)}>
+    <Link href={href} className={cn("rounded font-medium text-[#5126c7] dark:text-brand-300 underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]", className)}>
       {children}
     </Link>
   );
@@ -60,7 +60,7 @@ export function AuthLink({ href, children, className }: { href: string; children
 /** The same look for something that acts here instead of going somewhere. */
 export function AuthAction({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="rounded font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
+    <button type="button" onClick={onClick} className="rounded font-medium text-[#5126c7] dark:text-brand-300 underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
       {children}
     </button>
   );

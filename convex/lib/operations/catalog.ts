@@ -57,6 +57,7 @@ export const CHECKS = [
   "provider_health",
   "platform_sms",
   "client_failures",
+  "setup_health",
   "plan_payments",
   "file_checks",
   "scheduled_functions",
@@ -130,6 +131,15 @@ export const KINDS = [
   "platform_sms_failing",
   // Selestial's own screens: the same failure for several people (convex/clientFailures.ts).
   "client_failure_repeated",
+  // One person stopped by a failure where that is enough (lib/failures.ts BLOCKING_AREAS).
+  "client_failure_blocking",
+  // A company's setup and first work (convex/setup.ts, convex/configure.ts), read from the records themselves.
+  "agent_task_not_started",
+  "setup_build_failed",
+  "setup_access_missing",
+  "setup_no_result",
+  "setup_draft_failed",
+  "published_form_broken",
   // Uploads held because their check didn't finish (convex/fileChecks.ts).
   "file_check_held",
   "file_check_stuck",
@@ -189,6 +199,13 @@ export const KIND_LABELS: Record<Kind, string> = {
   verification_abuse: "Unusual sign-in code traffic",
   platform_sms_failing: "Selestial's own texts failing",
   client_failure_repeated: "Same app failure for several people",
+  client_failure_blocking: "Someone was stopped by an app failure",
+  agent_task_not_started: "First work queued and never started",
+  setup_build_failed: "Workspace not prepared after the plan started",
+  setup_access_missing: "Plan confirmed, access not given",
+  setup_no_result: "Setup finished with nothing to open",
+  setup_draft_failed: "A setup draft couldn't be prepared",
+  published_form_broken: "Published booking page doesn't open",
   plan_payment_unconfirmed: "Plan payment outcome unknown",
   purchase_reconcile_ambiguous: "Purchase can't be matched to one payment",
   purchase_not_applied: "Payment made, plan or credits not applied",

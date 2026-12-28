@@ -11,6 +11,7 @@ import { useCompany } from "@/components/app/company";
 import { FormError, messageOf } from "@/components/app/form";
 import { CheckCircle2, RefreshCw } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { useReportFailure } from "@/lib/app/report-failure";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Overview } from "./status-parts";
@@ -37,6 +38,7 @@ const list = (names: string[]) => (names.length <= 1 ? (names[0] ?? "") : `${nam
 
 export function FinishSetup({ status, onChange, onFinished, beforeFinish }: { status: Overview; onChange: () => void; onFinished: () => void; beforeFinish: () => Promise<boolean> }) {
   const { companyId } = useCompany();
+  const report = useReportFailure();
   const finish = useMutation(api.setupStatus.finish);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +56,7 @@ export function FinishSetup({ status, onChange, onFinished, beforeFinish }: { st
       onFinished();
     } catch (caught) {
       setError(messageOf(caught));
+      report(caught, "setup.action");
     } finally {
       setBusy(false);
     }

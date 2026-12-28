@@ -25,6 +25,7 @@ resetting a password never turns task-link access into membership.
 | Sign in (and the second step, when the service asks for one) | `/login` |
 | Create account | `/signup` |
 | Check your email (enter the code, send a new one) | `/auth/check-email` |
+| Mobile number, then the code texted to it (when the service requires a phone) | `/auth/phone` |
 | Email confirmed, or a confirmation link's result | `/auth/verify` |
 | After any sign-in: confirm the session, then go on | `/auth/callback` |
 | Back from Google: finish the sign-in or sign-up, then go on | `/auth/sso-callback` |
@@ -41,7 +42,8 @@ resetting a password never turns task-link access into membership.
 Every one of them is a drawing of where the person stands, then one question at a time
 (`src/components/auth/shell.tsx`; the drawings are in `src/components/art/arrive.tsx`). Creating an account asks for the
 email, then a password, then who the person is (name, date of birth) with the Terms and Privacy agreement. A new password
-is typed once, with a button to show it.
+is typed once, with a button to show it. After the email is confirmed, the last question is a mobile number and the code
+texted to it. The account is made only once that code is right.
 
 `/sign-in` and `/sign-up` redirect to `/login` and `/signup`. Paths are in `src/lib/auth/routes.ts`.
 
@@ -50,6 +52,12 @@ is typed once, with a button to show it.
 - **Codes, not links.** The service confirms an email, and authorizes a password reset, with a
   six-digit code sent by email. A code works only in the browser where it was asked for. The pages say
   so, and offer a new code after a 30-second wait; the service applies its own limits on top.
+- **A confirmed phone number, when the service requires one.** The screens follow the instance's own setting: with
+  Phone number required and verified at sign-up, `/auth/phone` is the last step of every new account, by email, from an
+  invitation or with Google; with it off (demo, sandbox) nobody is asked. The number is kept on the person's account in the
+  sign-in service, which sends and checks the code. It is not copied to the record: the phone for Selestial's notices
+  (`convex/myPhone.ts`) is still given and confirmed separately, because texts need their own permission. Accounts made
+  before the setting was turned on have no number and are not asked.
 - **Nothing moves on until the session is real.** Every sign-in ends at `/auth/callback`, which waits
   for a confirmed session before sending the person anywhere.
 - **Return addresses are checked.** `?next=` is used only when it is a plain path under `/app` or
@@ -124,9 +132,10 @@ things the service's API allows. The rest is in its dashboard.
 In the dashboard (cannot be done from here):
 
 1. **User & authentication.** Email: on, required, verified at sign-up by code. Password: on.
-   **Phone number: off. Username: off.** The sign-up form asks for name, email, password and
-   agreement to the Terms and Privacy Policy only; if the service asks for more, the form says setup is
-   unfinished and creates nothing.
+   **Phone number: on, required, verified at sign-up by SMS code** (off on the demo and the sandbox).
+   **Username: off.** Sign-up asks for name, email, password, phone and agreement to the Terms and Privacy
+   Policy only; if the service asks for more, the form says setup is unfinished and creates nothing. **Turn
+   Phone on only after a version with `/auth/phone` is live:** an older one refuses every new account.
    **Legal consent (Compliance): on**, with Terms `https://www.selestial.io/terms` and Privacy
    `https://www.selestial.io/privacy`. The form sends the agreement with the account, so the service
    records when it was given. People made with the API need `legal_accepted_at`.
@@ -159,6 +168,8 @@ Then: set the Convex and Vercel settings above, run `auth-emails.mjs --apply`, a
 - **Development** (`first-opossum-325`): ready. Steps 1, 4 and 5 done (phone number and username
   turned off, and legal consent turned on to match production, on November 16), emails installed, and
   the dev Convex deployment trusts it. `tests/e2e/auth.mjs` passes against it.
+- **Phone number, December 27, 2026:** required and verified at sign-up on production; still off on development, so
+  `tests/e2e/auth.mjs` does not reach `/auth/phone` there until it is turned on.
 - **Production** (`clerk.selestial.io`): domain, DNS, SSL and email verified. Step 1 matches the list
   above, legal consent is on, and organizations are off. **Step 5 is not done: there is no `convex`
   token template**, so a signed-in person is refused by the record. Create it in the dashboard (JWT

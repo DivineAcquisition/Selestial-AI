@@ -310,6 +310,12 @@ export const file = internalMutation({
   },
 });
 
+/** The campaign Selestial made this very ad for: known from its own records when Meta names only the ad. */
+async function campaignWithAd(ctx: MutationCtx, companyId: Id<"companies">, adId: string): Promise<Doc<"marketingCampaigns"> | null> {
+  const launched = await ctx.db.query("marketingCampaigns").withIndex("by_company_state", (q) => q.eq("companyId", companyId).eq("state", "launched")).take(200);
+  return launched.find((c) => c.execution?.meta?.adId === adId) ?? null;
+}
+
 type Filed = { created: boolean; opportunityId: Id<"salesOpportunities">; campaignId: Id<"marketingCampaigns"> | null; origin: "ad" | "organic" | "unknown"; review: string[] };
 
 async function fileLead(ctx: MutationCtx, input: { company: Doc<"companies">; form: Form; lead: RawLead; source: LeadSource; how: Delivery["how"]; receivedAt: number }): Promise<Filed> {
@@ -318,9 +324,9 @@ async function fileLead(ctx: MutationCtx, input: { company: Doc<"companies">; fo
   const receivedAt = Math.min(input.receivedAt, now);
   const mapped = mapLead(lead, { mapping: form.mapping, questions: form.questions, kind: form.kind ?? "residential", at: receivedAt });
   const consent = consentFrom(form, lead, mapped);
-  // Only Meta's own campaign id finds a campaign. A lead Meta calls organic is credited to none.
+  // Only Meta's own campaign or ad id finds a campaign. A lead Meta calls organic is credited to none.
   const origin = source.organic === true ? "organic" : source.campaignId || source.adId ? "ad" : "unknown";
-  const campaign = origin === "ad" && source.campaignId ? ((await campaignsLaunchedAs(ctx, company._id, source.campaignId))[0] ?? null) : null;
+  const campaign = origin !== "ad" ? null : source.campaignId ? ((await campaignsLaunchedAs(ctx, company._id, source.campaignId))[0] ?? null) : await campaignWithAd(ctx, company._id, source.adId!);
   const { opportunity, created } = await fileMetaLead(ctx, company, {
     leadId: lead.id,
     how: input.how,

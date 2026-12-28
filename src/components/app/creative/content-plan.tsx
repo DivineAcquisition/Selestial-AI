@@ -293,7 +293,7 @@ function MonthGrid({ month, items, today, day, onDay }: { month: string; items: 
           const posts = items.filter((item) => item.day === key);
           const first = posts[0];
           const place = index === 0 ? { gridColumnStart: lead + 1 } : undefined;
-          const chip = <span className={cn("absolute top-1 left-1 grid h-5 min-w-5 place-items-center rounded-md px-1 text-2xs font-semibold tabular-nums @2xl/main:top-2 @2xl/main:left-2 @2xl/main:h-7 @2xl/main:min-w-7 @2xl/main:rounded-lg @2xl/main:text-sm", first ? "bg-white text-[#2a1a55]" : key === today ? "bg-brand-500 text-white" : "text-muted-foreground")}>{index + 1}</span>;
+          const chip = <span className={cn("absolute top-1 left-1 grid h-5 min-w-5 place-items-center rounded-md px-1 text-2xs font-semibold tabular-nums @2xl/main:top-2 @2xl/main:left-2 @2xl/main:h-7 @2xl/main:min-w-7 @2xl/main:rounded-lg @2xl/main:text-sm", first ? "bg-white text-[#2a1a55] dark:bg-[#1d1833] dark:text-[#ece6ff]" : key === today ? "bg-brand-500 text-white" : "text-muted-foreground")}>{index + 1}</span>;
           if (!first)
             return (
               <li key={key} style={place} className="relative aspect-square rounded-xl bg-muted/45 @2xl/main:aspect-[4/3] @2xl/main:rounded-2xl">

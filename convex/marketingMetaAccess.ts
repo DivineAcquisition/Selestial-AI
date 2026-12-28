@@ -33,6 +33,7 @@ import { grantAssetValidator } from "./lib/marketing/schema";
 import { hashToken, randomToken, seal, secretsConfigured } from "./lib/recruiter/secrets";
 import { isManager, isOwner } from "./lib/roles";
 import { afterMeta } from "./marketingMeta";
+import { noticeInApp } from "./lib/activation/notices";
 import { systemPause } from "./marketingExecution";
 
 const { companyQuery, ownerMutation } = entitledBuilders({ agent: "marketing" });
@@ -279,7 +280,11 @@ export async function noteGrant(ctx: MutationCtx, grantId: Id<"marketingMetaGran
 export const note = internalMutation({
   args: { grantId: v.id("marketingMetaGrants"), problem: v.union(v.string(), v.null()), lost: v.boolean() },
   handler: async (ctx, args) => {
+    const before = await ctx.db.get(args.grantId);
     await noteGrant(ctx, args.grantId, args.problem === null ? { ok: true } : { ok: false, lost: args.lost, problem: args.problem });
+    // Ads that are on can't be seen or paused from here any more: the Owner hears it once, with the way in.
+    const on = args.lost && args.problem !== null && before?.capability === "ads" && before.status === "connected" ? await runningManaged(ctx, before.companyId) : [];
+    if (on.length) await noticeInApp(ctx, { companyId: before!.companyId, kind: "needs_connection", agent: "marketing", headline: "Connect Meta again", summary: `Selestial lost access to your Meta ad account. ${on.length} ad${on.length === 1 ? "" : "s"} may still be showing and spending. Connect again, or pause ${on.length === 1 ? "it" : "them"} in Ads Manager.`, target: { table: "companies", id: before!.companyId, label: "Open Ad accounts", href: "/app/agents/marketing/results?view=connections" }, key: `meta-ads-lost:${args.grantId}:${before!.updatedAt}` });
     return null;
   },
 });

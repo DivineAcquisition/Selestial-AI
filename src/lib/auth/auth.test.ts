@@ -52,7 +52,7 @@ describe("where a person may be sent after signing in", () => {
   });
 
   it("knows which pages belong to signing in", () => {
-    for (const path of ["/login", "/signup", "/forgot-password", "/reset-password", "/auth/callback", "/auth/check-email", "/auth/verify", "/auth/error", "/auth/password-updated", "/auth/sso-callback", "/auth/continue", "/invite/abc", "/sign-in", "/sign-up/x"]) expect(isAuthPath(path), path).toBe(true);
+    for (const path of ["/login", "/signup", "/forgot-password", "/reset-password", "/auth/callback", "/auth/check-email", "/auth/verify", "/auth/error", "/auth/password-updated", "/auth/sso-callback", "/auth/continue", "/auth/phone", "/invite/abc", "/sign-in", "/sign-up/x"]) expect(isAuthPath(path), path).toBe(true);
     for (const path of ["/", "/app", "/c/offer/abc", "/login-help", "/authors", "/invited", "/signup-now"]) expect(isAuthPath(path), path).toBe(false);
     expect(SIGNED_OUT_ONLY).toEqual(["/login", "/signup", "/forgot-password"]);
   });

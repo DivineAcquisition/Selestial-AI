@@ -119,6 +119,7 @@ describe("provider readiness", () => {
     const google = applications().find((a) => a.vendor.startsWith("Google"))!;
     for (const scope of GMAIL_SCOPES) expect(google.requested).toContain(scope);
     expect(applications().find((a) => a.vendor.startsWith("Meta"))!.requested).toEqual([...PUBLISH_SCOPES]);
-    expect(JSON.stringify(applications())).not.toMatch(/ads_management/);
+    // Posting and advertising are two requests with two consents: the first never asks for the second.
+    expect(JSON.stringify(applications().filter((a) => a.vendor !== "Meta (app review: running ads)"))).not.toMatch(/ads_management/);
   });
 });

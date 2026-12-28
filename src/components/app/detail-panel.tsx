@@ -2,9 +2,10 @@
 
 import { useQuery } from "convex/react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Component, createContext, Suspense, useCallback, useContext } from "react";
 
+import { AskAgentButton } from "@/components/app/agent-operations/ask";
 import { useOfferChatContext } from "@/components/app/chat/chat-context";
 import { useCompany } from "@/components/app/company";
 import { DetailActions } from "@/components/app/detail-actions";
@@ -109,6 +110,7 @@ function CopyLink() {
 
 function Body({ target, onOpen, copyLink = true }: { target: EventRef; onOpen: Open; copyLink?: boolean }) {
   const company = useCompany();
+  const pathname = usePathname();
   // The record open here is offered to Ask Selestial as context the person can remove.
   useOfferChatContext(target.kind === "job" ? [{ table: "jobs", id: target.id }] : target.kind === "task" ? [{ table: "tasks", id: target.id }] : null);
   const now = useNow();
@@ -133,6 +135,12 @@ function Body({ target, onOpen, copyLink = true }: { target: EventRef; onOpen: O
             </>
           ) : null
         } />
+      {target.kind === "job" ? (
+        <div className="px-5 pb-4 sm:px-6">
+          {/* About this visit whatever else the page is showing, and back to it open. */}
+          <AskAgentButton agent="dispatch" name="Dispatch" about={[{ table: "jobs", id: target.id }]} from={pathname.startsWith("/app") ? `${pathname}?open=${copyLink ? "job:" : ""}${target.id}` : undefined} />
+        </div>
+      ) : null}
       {target.kind === "job" ? (
         <div className="border-t border-border px-5 py-4 sm:px-6">
           <AgreementsForRecord table="jobs" id={target.id} />

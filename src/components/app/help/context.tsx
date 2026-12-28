@@ -2,7 +2,6 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
-import { useChat } from "@/components/app/chat/chat-context";
 import { useOptionalTutorials } from "@/components/app/tutorials/host";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -41,18 +40,15 @@ export function HelpProvider({ children, enabled = true }: { children: React.Rea
   const launcher = useRef<HTMLElement | null>(null);
   // Whatever opened the panel ("Need help?", a guide's "Ask our team"); focus goes back there when it closes.
   const opener = useRef<HTMLElement | null>(null);
-  const chat = useChat();
-  const { panelOpen, closePanel } = chat;
 
   const openHelp = useCallback(
     (next?: HelpView) => {
       const from = document.activeElement;
       if (from instanceof HTMLElement && from !== document.body && !from.closest("#help-support")) opener.current = from;
       if (next) setView(next);
-      if (panelOpen) closePanel();
       setOpen(true);
     },
-    [panelOpen, closePanel],
+    [],
   );
   const closeHelp = useCallback(() => {
     setOpen(false);
@@ -64,13 +60,6 @@ export function HelpProvider({ children, enabled = true }: { children: React.Rea
       else launcher.current?.focus();
     }, 0);
   }, []);
-
-  // Ask Selestial opening takes the same side of the screen, so Help closes (adjusted while rendering, not after).
-  const [chatWasOpen, setChatWasOpen] = useState(panelOpen);
-  if (panelOpen !== chatWasOpen) {
-    setChatWasOpen(panelOpen);
-    if (panelOpen && open) setOpen(false);
-  }
 
   // A help guide's "Ask our team" opens this panel on a report about the guide's area.
   const setAsk = useOptionalTutorials()?.setAsk;

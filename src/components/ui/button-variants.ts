@@ -59,7 +59,7 @@ export const buttonVariants = cva(
           "ui-btn-outline border-control bg-card text-strong shadow-[var(--outline-shadow,0_1px_1px_rgba(33,26,53,0.04))] hover:border-field-hover/60 hover:bg-state-hover data-pressed:bg-state-active *:data-[slot=button-loading-indicator]:text-foreground [:disabled,:active,[data-pressed]]:shadow-none dark:shadow-none",
         subtle:
           "border-transparent bg-surface-secondary text-strong hover:bg-state-active data-pressed:bg-state-active *:data-[slot=button-loading-indicator]:text-foreground",
-        ai: "ui-btn-ai border-brand-soft bg-brand-subtle text-brand-pressed hover:border-[#d9ccff] hover:bg-brand-soft data-pressed:bg-brand-soft dark:text-brand-200 *:data-[slot=button-loading-indicator]:text-brand-pressed",
+        ai: "ui-btn-ai border-brand-soft bg-brand-subtle text-brand-pressed hover:border-[#d9ccff] dark:hover:border-border hover:bg-brand-soft data-pressed:bg-brand-soft dark:text-brand-200 *:data-[slot=button-loading-indicator]:text-brand-pressed dark:*:data-[slot=button-loading-indicator]:text-brand-200",
         secondary:
           "ui-btn-secondary border-transparent bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklab,var(--secondary),var(--primary)_14%)] data-pressed:bg-[color-mix(in_oklab,var(--secondary),var(--primary)_22%)] *:data-[slot=button-loading-indicator]:text-secondary-foreground",
       },

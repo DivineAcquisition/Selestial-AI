@@ -4,6 +4,12 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { DOCUMENT_KINDS, DOCUMENT_VERSIONS, inForce, versionById } from "../../../../convex/lib/trust/documents";
+import { CHAT_MODELS } from "../../../../convex/lib/ai/chatModels";
+import { REGISTRY } from "../../../../convex/lib/ai/registry";
+import { SEED } from "../../../../convex/lib/trust/seed";
+import { BUILT } from "../../../../convex/lib/integrations";
+import { eventJson } from "../../../../convex/lib/marketing/metaDataset";
+import { CONVERSION_STAGES } from "../../../../convex/lib/marketing/schema";
 import { ACTIONS, initialLevel } from "../../../../convex/lib/permissionCatalog";
 import { SESSION_MS } from "../../../../convex/lib/support/catalog";
 import { DOCUMENT_TEXTS, textFor } from "./index";
@@ -32,8 +38,8 @@ describe("the public documents", () => {
       const addressed = text(kind === "messaging" ? "messaging-2026-12-22" : `${kind}-2026-12-22b`);
       expect(addressed, kind).toBe(renamed.replaceAll(short, full));
       const now = text(`${kind}-2026-12-24`);
-      // The Privacy Notice has later versions, for live chat (below): this names the operator as before.
-      expect(textFor(kind).versionId, kind).toBe(kind === "privacy" ? "privacy-2026-12-26" : `${kind}-2026-12-24`);
+      // The Privacy Notice has later versions, for live chat and for leads from Meta (below): this names the operator as before.
+      expect(textFor(kind).versionId, kind).toBe(kind === "privacy" || kind === "terms" ? `${kind}-2026-12-28` : `${kind}-2026-12-24`);
       expect(text(textFor(kind).versionId), kind).not.toMatch(/Selestial LLC/);
       expect(now, kind).not.toMatch(/Selestial LLC/);
       expect(now, kind).not.toContain(short);
@@ -97,11 +103,74 @@ describe("the public documents", () => {
     expect(without("privacy-2026-12-25", [{ p: chat[0] }, chat[1]])).toBe(JSON.stringify(DOCUMENT_TEXTS["privacy-2026-12-24"].sections));
     expect(without("cookies-2026-12-25", [row])).toBe(JSON.stringify(DOCUMENT_TEXTS["cookies-2026-11-29"].sections));
     for (const [kind, before] of [["privacy", "privacy-2026-12-24"], ["cookies", "cookies-2026-11-29"]] as const) {
-      expect(textFor(kind).versionId).toBe(`${kind}-2026-12-26`);
+      const after = DOCUMENT_TEXTS[`${kind}-2026-12-26`];
       expect(inForce(versionById(`${kind}-2026-12-26`)!, []), kind).toBe(true);
-      expect({ ...textFor(kind), versionId: "" }).toEqual({ ...DOCUMENT_TEXTS[before], versionId: "" });
+      expect({ ...after, versionId: "" }).toEqual({ ...DOCUMENT_TEXTS[before], versionId: "" });
       expect(JSON.stringify(textFor(kind))).not.toMatch(/crisp|live chat/i);
     }
+  });
+
+  it("covers leads from Meta as the code handles them, and changes nothing else", () => {
+    const now = DOCUMENT_TEXTS["privacy-2026-12-27"];
+    const before = DOCUMENT_TEXTS["privacy-2026-12-26"];
+    expect(inForce(versionById("privacy-2026-12-27")!, [])).toBe(true);
+    // One new section and one new line about sharing. Taken out again, the words are the version before.
+    const added = now.sections.find((section) => section.id === "facebook-and-instagram")!;
+    const line = "Meta, only for a cleaning company whose Owner turns it on";
+    const without = now.sections.filter((section) => section !== added).map((section) => ({ ...section, blocks: section.blocks.map((block) => ("list" in block && block.list ? { ...block, list: block.list.filter((item) => !item.startsWith(line)) } : block)) }));
+    expect(without).toEqual(before.sections);
+    expect(JSON.stringify(now.sections).split(line)).toHaveLength(2);
+    const words = JSON.stringify(added);
+    // Everything a company can choose to send is named, and nothing about the person is among it.
+    for (const stage of CONVERSION_STAGES) expect(words).toContain(stage);
+    const sent = eventJson({ stage: "paid", leadId: "900000000001001", eventId: "sel_paid_900000000001001", occurredAt: Date.UTC(2026, 11, 20), valueCents: 24_000, currency: "USD" });
+    expect(sent).toContain('"user_data":{"lead_id":900000000001001}');
+    expect(sent).not.toMatch(/"(em|ph|fn|ln|ct|st|zp|client_ip_address|client_user_agent)"/);
+    expect(words).toContain("We do not send your name, contact details, address or answers.");
+    expect(words).toContain("not treated as agreement to texts or marketing");
+  });
+
+  it("names the companies that run the AI models, how payments work and every provider, and changes nothing else", () => {
+    const now = textFor("privacy");
+    const before = DOCUMENT_TEXTS["privacy-2026-12-27"];
+    expect(now.versionId).toBe("privacy-2026-12-28");
+    expect(inForce(versionById("privacy-2026-12-28")!, [])).toBe(true);
+    const all = JSON.stringify(now.sections);
+    // What is no longer so is gone, and was there before.
+    for (const old of ["No AI model provider is connected", "currently run on rules written in code", "does not take payments through the service", "not live yet", "does not ask for payment card or bank details"]) {
+      expect(JSON.stringify(before.sections), old).toContain(old);
+      expect(all, old).not.toContain(old);
+    }
+    // Every provider and maker the code can send a company's records to is named, and so is every provider on the Subprocessors page.
+    const ai = JSON.stringify(now.sections.find((section) => section.id === "ai-and-automated-decisions"));
+    const NAMES = { anthropic: "Anthropic", openai: "OpenAI", google: "Google", openrouter: "OpenRouter", elevenlabs: "ElevenLabs", xai: "xAI", deepseek: "DeepSeek", moonshot: "Moonshot" } as const;
+    const used = Object.values(REGISTRY).filter((entry) => entry.implemented).flatMap((entry) => [entry.primary, ...entry.fallbacks].map((row) => row.provider));
+    for (const name of [...used, ...CHAT_MODELS.map((model) => model.maker)]) expect(ai, name).toContain(NAMES[name]);
+    for (const provider of SEED.providers.filter((row) => row.status !== "planned")) expect(all, provider.key).toContain(provider.name.split(" (")[0].replace(" Maps Platform", ""));
+    // The accounts it names are the ones a company can connect (convex/lib/integrations.ts), and not a system a company moves from, such as Jobber.
+    const words: Record<string, string> = { stripe: "Stripe", square: "Square", gmail: "Gmail", "texting-number": "Telnyx", quo: "Quo", highlevel: "HighLevel", "google-drive": "Drive", "google-calendar": "Calendar", "google-business-profile": "Business Profile", "google-ads": "Google Ads", "google-local-services-ads": "Google Ads", "google-sheets": "Sheets", "quickbooks-online": "QuickBooks Online" };
+    for (const id of BUILT) expect(all, id).toContain(words[id] ?? `no words for ${id}`);
+    expect(all).not.toMatch(/jobber|housecall|bookingkoala/i);
+    // The same words on what agents may start out doing as the Security Overview.
+    expect(ai).toContain("answer a client's question from their own records, acknowledge a request, acknowledge a complaint, and send the payment link for an existing invoice");
+    // New: payments and connected accounts. The other sections differ only in the corrected lines.
+    expect(now.sections.map((section) => section.id).filter((id) => !before.sections.some((section) => section.id === id))).toEqual(["connected-accounts", "payments"]);
+    const changed = now.sections.filter((section) => JSON.stringify(section) !== JSON.stringify(before.sections.find((row) => row.id === section.id))).map((section) => section.id);
+    expect(changed).toEqual(["what-we-collect", "connected-accounts", "how-we-use", "ai-and-automated-decisions", "payments", "sharing"]);
+  });
+
+  it("says in the Terms how paying works, and changes nothing else", () => {
+    const now = textFor("terms");
+    const before = DOCUMENT_TEXTS["terms-2026-12-24"];
+    expect(now.versionId).toBe("terms-2026-12-28");
+    expect(inForce(versionById("terms-2026-12-28")!, [])).toBe(true);
+    const fees = JSON.stringify(now.sections.find((section) => section.id === "fees"));
+    expect(fees).not.toContain("does not charge through the service today");
+    expect(fees).toContain("Stripe takes the payment");
+    expect(fees).toContain("does not hold it and takes no fee from it");
+    // What was promised before any fee stays promised.
+    expect(fees).toContain("No fee applies until you do.");
+    expect(now.sections.filter((section) => section.id !== "fees")).toEqual(before.sections.filter((section) => section.id !== "fees"));
   });
 
   it("says in the Security Overview what agents may start out doing, as the permission catalog has it, and changes nothing else", () => {

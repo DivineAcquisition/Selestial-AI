@@ -300,7 +300,7 @@ export const connections = companyQuery({
     const meta = await currentMeta(ctx, ctx.companyId);
     return {
       google: {
-        available: adsDeveloperToken() !== null,
+        available: adsDeveloperToken(ctx.companyId) !== null,
         connected: Boolean(google && google.status === "connected" && google.grantedScopes.includes("https://www.googleapis.com/auth/adwords")),
         accounts: accounts.map((r) => ({ id: r.externalId, label: r.label, verified: r.access === "verified" })),
       },

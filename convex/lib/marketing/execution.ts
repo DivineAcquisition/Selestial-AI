@@ -23,8 +23,12 @@ import { liveGrant } from "./metaGrants";
 import { agentState, workspaceState } from "./access";
 import { dailyRows, measure, readFunnel } from "./funnel";
 import { capacityPlan, freeCleanerHours } from "./capacity";
+import { adPlatformOf, instructionsFor, PLATFORM_NAME, type Instructions } from "./instructions";
+import { dayCount } from "./launchPlan";
 import { diagnose, metricsOf, raiseBlocked } from "./metrics";
-import type { MarketingActionKind, PublishTarget } from "./schema";
+import { bookingPageUrl } from "./records";
+import { launchMode, TEST_RUN } from "./release";
+import type { AdPlatform, AdTarget, MarketingActionKind, MetaMade, PublishTarget } from "./schema";
 import { emergencyStop, spendVerdict, type SpendOperation, type SpendRequest } from "./spend";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -66,6 +70,86 @@ async function googleConnected(ctx: Ctx, companyId: Id<"companies">, feature: "a
     .withIndex("by_company_feature", (q) => q.eq("companyId", companyId).eq("feature", feature))
     .take(5);
   return rows.find((row) => row.status === "connected") ?? null;
+}
+
+/**
+ * The Page an ad comes from: the one the company receives leads on, else (for an ad that opens a page) the one it posts to.
+ * Its linked Instagram account is known only from the posting connection.
+ */
+export async function metaPageOf(ctx: Ctx, companyId: Id<"companies">, forLeads: boolean): Promise<{ id: string; name: string; instagramId?: string; instagramName?: string } | null> {
+  const leads = await liveGrant(ctx, companyId, "leads");
+  const posts = await publishingConnection(ctx, companyId);
+  const known = (id: string) => posts?.pages.find((p) => p.id === id);
+  if (leads?.status === "connected" && leads.assetId) return { id: leads.assetId, name: leads.assetName ?? "", ...(known(leads.assetId)?.instagramId ? { instagramId: known(leads.assetId)!.instagramId, instagramName: known(leads.assetId)!.instagramName } : {}) };
+  const page = !forLeads && posts?.pageId ? known(posts.pageId) : undefined;
+  return page ? { id: page.id, name: page.name, ...(page.instagramId ? { instagramId: page.instagramId, instagramName: page.instagramName } : {}) } : null;
+}
+
+/** The Instant Forms on that Page that are published and whose leads go to Sales. */
+export async function leadFormsOf(ctx: Ctx, companyId: Id<"companies">, pageId: string): Promise<Doc<"marketingLeadForms">[]> {
+  return (await ctx.db.query("marketingLeadForms").withIndex("by_company", (q) => q.eq("companyId", companyId).eq("pageId", pageId)).take(100)).filter((f) => f.state === "active" && f.metaStatus.toUpperCase() === "ACTIVE");
+}
+
+/** The Google Ads accounts the Owner chose and Selestial can reach. */
+export async function googleAccounts(ctx: Ctx, companyId: Id<"companies">): Promise<Doc<"googleResources">[]> {
+  return (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", companyId).eq("kind", "ads_account")).take(20)).filter((r) => r.access !== "lost");
+}
+
+/**
+ * Where a campaign goes: what the Owner chose for it, else the only account there is. Whatever is stored, an account,
+ * Page or form counts only while it is one of the company's own connected ones.
+ */
+export async function targetOf(ctx: Ctx, campaign: Doc<"marketingCampaigns">, platform: AdPlatform): Promise<AdTarget> {
+  const chosen = campaign.target ?? {};
+  if (platform === "google") {
+    const ids = (await googleAccounts(ctx, campaign.companyId)).map((r) => r.externalId.replace(/-/g, ""));
+    const accountId = chosen.accountId && ids.includes(chosen.accountId) ? chosen.accountId : ids.length === 1 ? ids[0] : undefined;
+    return accountId ? { accountId } : {};
+  }
+  const grant = await liveGrant(ctx, campaign.companyId, "ads");
+  // One Meta ad account at a time: the one the Owner chose when they connected it.
+  const accountId = grant?.assetId;
+  const lead = campaign.channel === "meta_lead_form";
+  const page = await metaPageOf(ctx, campaign.companyId, lead);
+  const forms = lead && page ? await leadFormsOf(ctx, campaign.companyId, page.id) : [];
+  const form = forms.find((f) => f.formId === chosen.formId) ?? (forms.length === 1 ? forms[0] : undefined);
+  // Instagram is used only when this Page has one and the plan asks for it. Facebook alone is a whole campaign.
+  const instagramId = chosen.instagramId && page?.instagramId === chosen.instagramId ? page.instagramId : undefined;
+  return { ...(accountId ? { accountId } : {}), ...(page ? { pageId: page.id } : {}), ...(instagramId ? { instagramId } : {}), ...(form ? { formId: form.formId, formName: form.name } : {}) };
+}
+
+/** A version as its platform will be told it: the same answer for the preview, the approval, the queue and the request. */
+export async function instructionsOf(ctx: Ctx, campaign: Doc<"marketingCampaigns">, version: Doc<"marketingCampaignVersions">): Promise<{ ok: true; instructions: Instructions } | { ok: false; problems: string[] }> {
+  const platform = version.stages.channel.channel ? adPlatformOf(version.stages.channel.channel) : null;
+  const launch = campaign.launchId ? await ctx.db.get(campaign.launchId) : null;
+  const { startOn, endOn } = version.stages.channel;
+  return instructionsFor({ campaign, stages: version.stages, target: platform ? await targetOf(ctx, campaign, platform) : {}, bookingPage: await bookingPageUrl(ctx, campaign.companyId), hardLimitDays: launch?.brief.hardLimit && startOn && endOn ? dayCount(startOn, endOn) : null });
+}
+
+/** Whether the company can reach this ad platform now, and may spend there, or why not. */
+export async function platformReady(ctx: Ctx, companyId: Id<"companies">, platform: AdPlatform): Promise<string | null> {
+  if (platform === "google") return (await googleConnected(ctx, companyId, "ads")) ? null : "Google Ads isn't connected.";
+  const grant = await liveGrant(ctx, companyId, "ads");
+  if (!switchedOnHere("ads") && !grant?.simulated) return "Running ads on Facebook and Instagram through Selestial isn't open yet. Launch this one yourself from its launch package.";
+  return !grant || grant.status !== "connected" || !grant.assetId ? "No Meta ad account is connected for running campaigns." : null;
+}
+
+/**
+ * Why a campaign from Launch ads can't go on under the release switch, or null. In a test run (./release.ts) only an
+ * account Google has said is a test account counts: one it hasn't been asked about yet is refused, not assumed.
+ * The Google worker asks Google the same thing itself, right before it changes the account.
+ */
+export async function launchProblem(ctx: Ctx, campaign: Doc<"marketingCampaigns">, platform: AdPlatform): Promise<string | null> {
+  if (!campaign.launchId) return null;
+  const mode = launchMode(campaign.companyId);
+  if (mode === "open") return null;
+  if (mode === "closed") return "Launching ads from Selestial isn't open right now.";
+  if (platform !== "google") return TEST_RUN.meta;
+  const made = campaign.execution ? await draftOf(ctx, campaign.execution) : null;
+  const accountId = made?.platform === "google" ? made.row.accountId.replace(/\D/g, "") : (await targetOf(ctx, campaign, platform)).accountId;
+  // Which account it runs in is a check of its own, with its own words.
+  const account = accountId ? await ctx.db.query("marketingAdAccounts").withIndex("by_company_account", (q) => q.eq("companyId", campaign.companyId).eq("platform", platform).eq("accountId", accountId)).first() : null;
+  return account?.test === true ? null : account?.test === false ? TEST_RUN.real : TEST_RUN.unknown;
 }
 
 /** Which targets this company can publish to right now, and why the others can't be used. */
@@ -113,15 +197,17 @@ export async function firstPhotoUrl(ctx: Ctx, item: Doc<"marketingContentItems">
 export async function campaignFacts(ctx: Ctx, campaign: Doc<"marketingCampaigns">, company: Doc<"companies">, now: number) {
   const { rows, records } = await readFunnel(ctx, campaign.companyId, campaign._id);
   const measured = measure({ rows, records, launchedAt: campaign.launch?.at ?? null, now });
-  // Spending is judged only on what the platform the campaign runs on reported, never on a file or a hand entry.
-  const platform = campaign.execution?.platform ?? "google";
-  const google = dailyRows(rows.filter((row) => row.source === platform));
+  // The platform it runs on. What a person typed or imported never decides whether it may spend.
+  const source = campaign.execution?.platform ?? (campaign.channel ? adPlatformOf(campaign.channel) : null) ?? "google";
+  const google = dailyRows(rows.filter((row) => row.source === source));
   const month = new Date(now).toLocaleDateString("en-CA", { timeZone: company.timezone }).slice(0, 7);
-  const readAt = (await ctx.db
+  const rowAt = (await ctx.db
     .query("marketingResults")
-    .withIndex("by_campaign_source_day", (q) => q.eq("companyId", campaign.companyId).eq("campaignId", campaign._id).eq("source", platform))
+    .withIndex("by_campaign_source_day", (q) => q.eq("companyId", campaign.companyId).eq("campaignId", campaign._id).eq("source", source))
     .order("desc")
     .first())?.updatedAt ?? null;
+  // Read and nothing was reported is known to be nothing; never read stays unknown.
+  const readAt = Math.max(rowAt ?? 0, campaign.execution?.resultsReadAt ?? 0) || null;
   const funnel = { spendCents: google.length ? measured.reported.spendCents : null, leads: measured.matched.inquiries, bookings: measured.matched.booked, revenueCents: measured.matched.revenueCents };
   return {
     measured,
@@ -130,6 +216,7 @@ export async function campaignFacts(ctx: Ctx, campaign: Doc<"marketingCampaigns"
     spentMonthCents: google.length || readAt ? google.filter((row) => row.day.startsWith(month)).reduce((sum, row) => sum + row.spendCents, 0) : null,
     spendReadAt: readAt,
     platformLeads: google.length ? google.reduce((sum, row) => sum + row.platformLeads, 0) : null,
+    impressions: google.reduce((sum, row) => sum + row.impressions, 0),
   };
 }
 
@@ -158,6 +245,26 @@ export async function spendCheck(ctx: Ctx, campaign: Doc<"marketingCampaigns">, 
   return { verdict, auth, facts };
 }
 
+type Execution = NonNullable<Doc<"marketingCampaigns">["execution"]>;
+/** The record a campaign was made from: the Google Ads draft, or what was made in Meta. */
+export async function draftOf(ctx: Ctx, ex: Execution): Promise<{ platform: "google"; row: Doc<"googleAdDrafts"> } | { platform: "meta"; row: MetaMade } | null> {
+  if (ex.platform === "google") {
+    const row = ex.googleDraftId ? await ctx.db.get(ex.googleDraftId) : null;
+    return row ? { platform: "google", row } : null;
+  }
+  return ex.meta ? { platform: "meta", row: ex.meta } : null;
+}
+/** Why what is in the ad account isn't what was approved, as last read back. Null when it matches or was never read. */
+async function readbackProblem(ctx: Ctx, ex: Execution): Promise<string | null> {
+  const readback = (await draftOf(ctx, ex))?.row.readback;
+  return readback && !readback.matches ? `What is in ${PLATFORM_NAME[ex.platform]} isn't what was approved. ${readback.differences.slice(0, 3).join(" ")} Approve the plan again to make it as approved.` : null;
+}
+async function totalBudgetOf(ctx: Ctx, ex: Execution): Promise<boolean> {
+  const draft = await draftOf(ctx, ex);
+  if (draft?.platform === "google") return draft.row.totalBudgetCents !== undefined;
+  return draft?.row.instructions ? (JSON.parse(draft.row.instructions) as Instructions).budget.kind === "total" : false;
+}
+
 /** What a step was prepared against. Approving or running it after any of this changed does nothing. */
 export function stampOf(kind: MarketingActionKind, input: { item?: Doc<"marketingContentItems"> | null; campaign?: Doc<"marketingCampaigns"> | null }): string {
   if (kind === "publish_post") return `${input.item!._id}:${input.item!.revision}`;
@@ -165,18 +272,11 @@ export function stampOf(kind: MarketingActionKind, input: { item?: Doc<"marketin
   return `${c._id}:${c.approvedVersionId ?? ""}:${c.execution?.state ?? "none"}:${c.execution?.dailyCents ?? 0}`;
 }
 
-/**
- * Why a Meta campaign step can't happen, or null. Pausing is never refused here. Anything else needs the deployment to offer
- * it and the ad account to be the one the campaign was made in.
- */
-async function metaStepProblem(ctx: Ctx, input: Pick<StepInput, "kind" | "metaPlan">, campaign: Doc<"marketingCampaigns">): Promise<string | null> {
-  if (input.kind === "pause") return null;
-  const grant = await liveGrant(ctx, campaign.companyId, "ads");
-  if (!switchedOnHere("ads") && !grant?.simulated) return "Selestial runs Google Search campaigns only for now. Launch this one yourself from its launch package.";
-  if (!grant || grant.status !== "connected" || !grant.assetId) return "No Meta ad account is connected for running campaigns.";
-  const accountId = input.kind === "create_paused" ? input.metaPlan?.accountId : campaign.execution?.meta?.accountId;
-  if (accountId !== grant.assetId) return "This campaign belongs to a different Meta ad account than the one connected now.";
-  return null;
+/** Why a Meta step can't use the account it names, or null: a campaign stays in the ad account it was made in. */
+async function metaAccountProblem(ctx: Ctx, input: Pick<StepInput, "kind" | "metaPlan">, campaign: Doc<"marketingCampaigns">): Promise<string | null> {
+  if (input.kind === "create_paused" && !input.metaPlan) return "Read what will be made in Meta first, then make it from there.";
+  const accountId = input.kind === "create_paused" ? input.metaPlan!.accountId : campaign.execution?.meta?.accountId;
+  return accountId === (await liveGrant(ctx, campaign.companyId, "ads"))?.assetId ? null : "This campaign belongs to a different Meta ad account than the one connected now.";
 }
 
 export type StepInput = {
@@ -200,7 +300,7 @@ export type StepInput = {
 type Checked = { ok: true; item?: Doc<"marketingContentItems">; campaign?: Doc<"marketingCampaigns">; previous?: string; next: string; summary: string; authorizes: string; targets?: PublishTarget[]; dailyCents?: number } | { ok: false; why: string };
 
 /** Everything a step rests on, checked against the records as they are now. The same check at every stage. */
-export async function checkStep(ctx: Ctx, input: Pick<StepInput, "companyId" | "kind" | "campaignId" | "contentItemId" | "targets" | "scheduledFor" | "dailyCents" | "metaPlan"> & { byPerson?: boolean; ownSince?: number }, now: number): Promise<Checked> {
+export async function checkStep(ctx: Ctx, input: Pick<StepInput, "companyId" | "kind" | "campaignId" | "contentItemId" | "targets" | "scheduledFor" | "dailyCents" | "metaPlan"> & { byPerson?: boolean; ownSince?: number; again?: boolean }, now: number): Promise<Checked> {
   const company = await ctx.db.get(input.companyId);
   if (!company) return { ok: false, why: "The company no longer exists." };
   // Pausing stops spending, so nothing stands in its way. Otherwise a suspended company does nothing, and a paused
@@ -235,31 +335,42 @@ export async function checkStep(ctx: Ctx, input: Pick<StepInput, "companyId" | "
   if (!campaign.approvedVersionId) return { ok: false, why: "The campaign has no approved version." };
   const version = await ctx.db.get(campaign.approvedVersionId);
   if (!version) return { ok: false, why: "The approved version is missing." };
+  const platform = version.stages.channel.channel ? adPlatformOf(version.stages.channel.channel) : null;
+  if (!platform) return { ok: false, why: "Selestial runs Google Search campaigns, and ads on Facebook and Instagram. Launch this one yourself from its launch package." };
   const ex = campaign.execution;
-  const meta = ex?.platform === "meta" || input.metaPlan !== undefined;
-  if (meta) {
-    const why = await metaStepProblem(ctx, input, campaign);
-    if (why) return { ok: false, why };
-  } else {
-    if (version.stages.channel.channel !== "google_search") return { ok: false, why: "Selestial runs Google Search campaigns only for now. Launch this one yourself from its launch package." };
-    if (!(await googleConnected(ctx, input.companyId, "ads"))) return { ok: false, why: "Google Ads isn't connected." };
+  // A pause is never refused for a switch or a lapsed permission: it is tried, and says so if it couldn't be confirmed.
+  const unreachable = input.kind === "pause" ? null : await platformReady(ctx, input.companyId, ex?.platform ?? platform);
+  if (unreachable) return { ok: false, why: unreachable };
+  if (input.kind !== "pause" && (ex?.platform ?? platform) === "meta") {
+    const wrong = await metaAccountProblem(ctx, input, campaign);
+    if (wrong) return { ok: false, why: wrong };
   }
-  const where = meta ? "Meta" : "Google Ads";
+  // A campaign from Launch ads needs the switch open at every step, a scheduled start's own moment included.
+  const closed = input.kind === "pause" ? null : await launchProblem(ctx, campaign, ex?.platform ?? platform);
+  if (closed) return { ok: false, why: closed };
+  const where = PLATFORM_NAME[ex?.platform ?? platform];
   const name = campaign.name;
   switch (input.kind) {
     case "create_paused": {
-      if (ex && ex.state !== "failed") return { ok: false, why: `Selestial already created this campaign in ${where}.` };
-      if (campaign.state !== "approved" || campaign.launch) return { ok: false, why: "Only an approved campaign that hasn't been launched can be created." };
+      // Approved again before it ever ran: a new paused campaign takes the old one's place. One that has run is never replaced.
+      const replacing = ex?.state === "paused" && !ex.everRan && ex.versionId !== campaign.approvedVersionId;
+      if (ex && ex.state !== "failed" && !replacing) return { ok: false, why: ex.everRan && ex.versionId !== campaign.approvedVersionId ? "This campaign has already run. Reuse it as a new launch to change more than its budget." : `Selestial already created this campaign in ${where}.` };
+      if (!replacing && (campaign.state !== "approved" || campaign.launch)) return { ok: false, why: "Only an approved campaign that hasn't been launched can be created." };
       const daily = version.stages.channel.dailyBudgetCents;
       if (!daily) return { ok: false, why: "The approved version has no daily budget." };
       return { ok: true, campaign, dailyCents: daily, next: `Paused in ${where} at ${money(daily)} a day`, summary: `Create "${name}" in ${where}, paused`, authorizes: `Creating the campaign as approved (version ${version.number}) in ${where}, PAUSED, with a ${money(daily)} daily budget. It does not run or spend until it is turned on, which is a separate decision.` };
     }
     case "activate":
     case "resume": {
-      if (!ex || ex.state !== "paused") return { ok: false, why: "Only a paused campaign Selestial created can be turned on." };
+      // Its own earlier try, whose answer Meta never gave: looked at, and asked again only if it didn't happen.
+      const unsure = ex?.startUnsure === true && input.again === true;
+      if (!ex || (ex.state !== "paused" && !unsure)) return { ok: false, why: "Only a paused campaign Selestial created can be turned on." };
       if (input.kind === "activate" && ex.everRan) return { ok: false, why: "This campaign has run before: turning it back on is resuming it." };
       if (input.kind === "resume" && !ex.everRan) return { ok: false, why: "This campaign has never run: turning it on is activating it." };
-      if (input.kind === "resume" && ex.pausedBy !== "marketing") return { ok: false, why: ex.pausedBy === "person" ? "A person paused this campaign. Only a person turns it back on." : "Stop Advertising or its emergency stop paused this campaign. Only the Owner turns it back on, after authorizing again." };
+      if (ex.versionId !== campaign.approvedVersionId) return { ok: false, why: `The approved version isn't the one in ${where}. Create it again, paused, first.` };
+      const differs = await readbackProblem(ctx, ex);
+      if (differs) return { ok: false, why: differs };
+      if (input.kind === "resume" && ex.pausedBy !== "marketing" && !input.byPerson) return { ok: false, why: ex.pausedBy === "person" ? "A person paused this campaign. Only a person turns it back on." : "Stop Advertising or its emergency stop paused this campaign. Only the Owner turns it back on, after authorizing again." };
       return { ok: true, campaign, dailyCents: ex.dailyCents, previous: "Paused", next: `Running at ${money(ex.dailyCents)} a day`, summary: `Turn on "${name}" at ${money(ex.dailyCents)} a day`, authorizes: `Turning the campaign on in ${where} at ${money(ex.dailyCents)} a day, within its ad-spend authorization. It spends from then on until it is paused or the authorization ends.` };
     }
     case "pause": {
@@ -271,6 +382,7 @@ export async function checkStep(ctx: Ctx, input: Pick<StepInput, "companyId" | "
       const daily = input.dailyCents;
       if (daily === undefined || !Number.isInteger(daily) || daily < 100) return { ok: false, why: "Give the new daily budget in whole cents, at least $1." };
       if (daily === ex.dailyCents) return { ok: false, why: "That is already the daily budget." };
+      if (await totalBudgetOf(ctx, ex)) return { ok: false, why: `This campaign runs on a total budget ${where} enforces, so it has no daily budget to change.` };
       return { ok: true, campaign, dailyCents: daily, previous: `${money(ex.dailyCents)} a day`, next: `${money(daily)} a day`, summary: `Change "${name}" from ${money(ex.dailyCents)} to ${money(daily)} a day`, authorizes: `Changing the campaign's daily budget in ${where} from ${money(ex.dailyCents)} to ${money(daily)}, within its ad-spend authorization.` };
     }
   }
@@ -312,7 +424,9 @@ export async function prepareStep(ctx: MutationCtx, input: StepInput): Promise<P
   if (!checked.ok) return checked;
   if (spends) {
     const op = input.kind as SpendOperation;
-    const { verdict } = await spendCheck(ctx, checked.campaign!, { operation: op, dailyCents: checked.dailyCents!, currentDailyCents: checked.campaign!.execution?.dailyCents }, now);
+    if (input.scheduledFor !== undefined && (input.kind === "adjust_budget" || input.scheduledFor > now + MAX_SCHEDULE_AHEAD)) return { ok: false, why: "Choose a start in the next 60 days." };
+    // One for later is judged as of its start now, and again, with what is true then, when it starts.
+    const { verdict } = await spendCheck(ctx, checked.campaign!, { operation: op, dailyCents: checked.dailyCents!, currentDailyCents: checked.campaign!.execution?.dailyCents }, Math.max(now, input.scheduledFor ?? 0));
     if (!verdict.ok) return { ok: false, why: verdict.why };
   }
   const stamp = stampOf(input.kind, checked);
@@ -367,13 +481,18 @@ export async function prepareStep(ctx: MutationCtx, input: StepInput): Promise<P
   return { ok: true, actionId, state: (await ctx.db.get(actionId))!.state, existing: false };
 }
 
-/** Hands a step to the worker: a scheduled post waits for its time; the rest go now. */
+/** Hands a step to the worker: a scheduled post or launch waits for its time; the rest go now. */
 export async function start(ctx: MutationCtx, step: Step) {
   const now = Date.now();
   if (step.kind === "publish_post" && step.runAt !== undefined && step.runAt > now) {
     await ctx.db.patch(step._id, { state: "scheduled", updatedAt: now });
     const item = step.contentItemId ? await ctx.db.get(step.contentItemId) : null;
     if (item) await ctx.db.patch(item._id, { publishing: { targets: step.targets ?? [], scheduledFor: step.runAt, revision: item.revision, results: item.publishing?.results ?? [] }, updatedAt: now });
+    return;
+  }
+  // A launch for a later day stays paused until then: the sweep starts it, and its claim checks everything again.
+  if ((step.kind === "activate" || step.kind === "resume") && step.runAt !== undefined && step.runAt > now) {
+    await ctx.db.patch(step._id, { state: "scheduled", updatedAt: now });
     return;
   }
   await ctx.db.patch(step._id, { state: "queued", runAt: now, updatedAt: now });
@@ -384,6 +503,8 @@ export async function settle(ctx: MutationCtx, step: Step, state: "done" | "fail
   const now = Date.now();
   await ctx.db.patch(step._id, { state, result: result.slice(0, 1000), ...(actual ? { actual: actual.slice(0, 1000) } : {}), updatedAt: now, ...(state === "done" ? { doneAt: now } : {}) });
   await recordEvent(ctx, { companyId: step.companyId, type: `marketing.step_${state}`, actor: { kind: "system" }, subject: { table: "companies", id: step.companyId }, data: { kind: step.kind, actionId: step._id } });
+  // One channel of a combined launch: the launch follows (convex/marketingLaunches.ts), after this step is written.
+  if (step.campaignId && (step.kind === "activate" || step.kind === "resume" || step.kind === "create_paused" || step.kind === "pause")) await ctx.scheduler.runAfter(0, internal.marketingLaunches.stepSettled, { actionId: step._id });
   if (step.authority.approvalId && state !== "done") {
     const approval = await ctx.db.get(step.authority.approvalId);
     if (approval?.status === "pending") await ctx.db.patch(approval._id, { status: "expired", note: `No longer needed: ${result}`.slice(0, 500), decidedAt: now });
@@ -453,26 +574,34 @@ export async function afterMarketingExpiry(ctx: MutationCtx, approval: Doc<"appr
 
 // ── Google Ads drafts made for Marketing ─────────────────────────────────────────────────────────
 
-/** The paused campaign exists in Google Ads (or couldn't be made): the Marketing campaign and its step follow. */
+/** The paused campaign exists in its ad account (or couldn't be made): the Marketing campaign and its step follow. */
 export async function afterMarketingDraft(ctx: MutationCtx, draft: Doc<"googleAdDrafts">, outcome: { created: true; resourceName: string } | { created: false; problem: string }) {
   if (!draft.marketing) return;
-  const campaign = await ctx.db.get(draft.marketing.campaignId);
-  const step = await ctx.db.get(draft.marketing.actionId);
+  await afterCreated(ctx, { campaignId: draft.marketing.campaignId, actionId: draft.marketing.actionId, draftId: draft._id, accountId: draft.accountId, platform: "google", approvedBy: draft.approvedBy }, outcome.created ? { created: true, externalId: outcome.resourceName.replace(/^.*campaigns\//, ""), adSetIds: [], adIds: [], actual: outcome.resourceName } : outcome);
+}
+
+export async function afterCreated(
+  ctx: MutationCtx,
+  made: { campaignId: Id<"marketingCampaigns">; actionId: Id<"marketingActions">; draftId: Id<"googleAdDrafts">; accountId: string; platform: AdPlatform; approvedBy?: Id<"members"> },
+  outcome: { created: true; externalId: string; adSetIds: string[]; adIds: string[]; actual: string } | { created: false; problem: string },
+) {
+  const campaign = await ctx.db.get(made.campaignId);
+  const step = await ctx.db.get(made.actionId);
   const now = Date.now();
-  if (campaign?.execution && campaign.execution.googleDraftId === draft._id) {
+  const where = PLATFORM_NAME[made.platform];
+  if (campaign?.execution && campaign.execution.googleDraftId === made.draftId) {
     if (outcome.created) {
-      const externalId = outcome.resourceName.replace(/^.*campaigns\//, "");
       const version = campaign.approvedVersionId ? await ctx.db.get(campaign.approvedVersionId) : null;
-      const by = step?.authority.decidedBy ?? draft.approvedBy ?? campaign.approvedBy;
+      const by = step?.authority.decidedBy ?? made.approvedBy ?? campaign.approvedBy;
       await ctx.db.patch(campaign._id, {
         execution: { ...campaign.execution, state: "paused", pausedBy: "marketing", updatedAt: now },
         // Recorded as launched so results are read and matched, like a campaign a person launched.
-        ...(by ? { state: "launched" as const, launch: { at: now, by, version: version?.number ?? 0, externalCampaignId: externalId, externalAdSetIds: [], externalAdIds: [], accountId: draft.accountId, note: "Created paused by Selestial in Google Ads." } } : {}),
+        ...(by ? { state: "launched" as const, launch: { at: now, by, version: version?.number ?? 0, externalCampaignId: outcome.externalId, externalAdSetIds: outcome.adSetIds, externalAdIds: outcome.adIds, accountId: made.accountId, note: `Created paused by Selestial in ${where}.` } } : {}),
         updatedAt: now,
       });
     } else await ctx.db.patch(campaign._id, { execution: { ...campaign.execution, state: "failed", updatedAt: now }, updatedAt: now });
   }
-  if (step && (step.state === "running" || step.state === "queued")) await settle(ctx, step, outcome.created ? "done" : "failed", outcome.created ? "Google Ads confirmed the campaign, paused." : outcome.problem, outcome.created ? outcome.resourceName : undefined);
+  if (step && (step.state === "running" || step.state === "queued" || step.state === "uncertain")) await settle(ctx, step, outcome.created ? "done" : "failed", outcome.created ? `${where} confirmed the campaign, paused.` : outcome.problem, outcome.created ? outcome.actual : undefined);
 }
 
 // ── Emergency stop ───────────────────────────────────────────────────────────────────────────────

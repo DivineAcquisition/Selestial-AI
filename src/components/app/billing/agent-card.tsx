@@ -82,8 +82,8 @@ export const AGENT_CARD: Record<string, AgentCardWords> = {
 export function AgentBand({ agent, className, children }: { agent: string; className?: string; children?: React.ReactNode }) {
   return (
     <div className={cn("relative isolate overflow-hidden", className)}>
-      <div aria-hidden className="absolute -inset-[10%] -z-10 blur-[10px]" style={{ background: AGENT_CARD[agent]?.band ?? "linear-gradient(100deg,#6A43F0,#D9CEFF)" }} />
-      <div aria-hidden className="absolute inset-0 -z-10 bg-[radial-gradient(40%_80%_at_70%_20%,rgba(255,255,255,0.55),transparent_70%)]" />
+      <div aria-hidden className="absolute -inset-[10%] -z-10 blur-[10px] dark:brightness-[.62]" style={{ background: AGENT_CARD[agent]?.band ?? "linear-gradient(100deg,#6A43F0,#D9CEFF)" }} />
+      <div aria-hidden className="absolute inset-0 -z-10 bg-[radial-gradient(40%_80%_at_70%_20%,rgba(255,255,255,0.55),transparent_70%)] dark:opacity-20" />
       {children}
     </div>
   );
