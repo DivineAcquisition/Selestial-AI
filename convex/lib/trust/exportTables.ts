@@ -386,6 +386,13 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "marketingAdStats", index: "by_entity_day" },
   { table: "marketingConversionEvents", index: "by_company_created" },
   { table: "marketingMetaOperations", index: "by_campaign" },
+  { table: "marketingCreativeSets", index: "by_company_updated" },
+  { table: "marketingCreativeItems", index: "by_set" },
+  { table: "marketingCreativeRevisions", index: "by_item_number" },
+  { table: "marketingCreativeRenders", index: "by_item", omit: ["token"], why: "A one-time value for the browser making the file. The files themselves are listed with your pictures." },
+  { table: "marketingCreativePresets", index: "by_company_created" },
+  { table: "marketingQuotes", index: "by_company_created" },
+  { table: "marketingCreativeUses", index: "by_set" },
   // Prospector (convex/lib/prospector/schema.ts).
   { table: "prospectorSettings", index: "by_company" },
   { table: "prospectorOrganizations", index: "by_company_updated" },

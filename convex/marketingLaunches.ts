@@ -30,6 +30,7 @@ import { addDays, budgetMeaning, dayCount, dayWords, planned, usd, WATCHING } fr
 import { switchedOnHere } from "./lib/marketing/metaCapabilities";
 import { liveGrant } from "./lib/marketing/metaGrants";
 import { launchMode } from "./lib/marketing/release";
+import { SIZES } from "./lib/marketing/creative/catalog";
 import { adTargetValidator, type AdPlatform } from "./lib/marketing/schema";
 import { CHANNELS, SERVICE_KIND_WORDS, SERVICE_KINDS } from "./lib/marketing/spec";
 import { termsProblem, termsSummary, type SpendTerms } from "./lib/marketing/spend";
@@ -69,6 +70,8 @@ const editValidator = v.union(
   v.object({ op: v.literal("hard_limit"), on: v.boolean() }),
   v.object({ op: v.literal("no_offer") }),
   v.object({ op: v.literal("photo"), assetId: v.string() }),
+  v.object({ op: v.literal("creative_set"), setId: v.union(v.id("marketingCreativeSets"), v.null()) }),
+  v.object({ op: v.literal("creative"), itemId: v.id("marketingCreativeItems"), revisionId: v.id("marketingCreativeRevisions"), size: literals(SIZES) }),
   v.object({ op: v.literal("words"), channel: v.optional(literals(CHANNELS)), field: v.union(v.literal("headline"), v.literal("description"), v.literal("text")), index: v.number(), value: v.string() }),
   v.object({ op: v.literal("keywords"), keywords: v.optional(v.array(v.string())), negatives: v.optional(v.array(v.string())) }),
   v.object({ op: v.literal("capacity"), count: v.number() }),
@@ -149,7 +152,7 @@ export const reuse = managerMutation({
       if (was.campaign.target) await ctx.db.patch(c.campaign._id, { target: was.campaign.target });
     }
     // Every question the earlier one settled is settled here too.
-    await ctx.db.patch(id, { locks: old.locks, copiedFrom: old._id, brief: { ...launch.brief, serviceKeys: old.brief.serviceKeys, capacityGoal: old.brief.capacityGoal, questions: launch.brief.questions.filter((q) => q.id === "capacity") } });
+    await ctx.db.patch(id, { locks: old.locks, copiedFrom: old._id, brief: { ...launch.brief, ...(old.brief.creative ? { creative: old.brief.creative } : {}), serviceKeys: old.brief.serviceKeys, capacityGoal: old.brief.capacityGoal, questions: launch.brief.questions.filter((q) => q.id === "capacity") } });
     await saveVersion(ctx, (await ctx.db.get(id))!, `The same ads as "${old.name}", with new dates.`, []);
     await checkAccounts(ctx, (await ctx.db.get(id))!);
     return id;
@@ -246,13 +249,14 @@ export const approve = ownerMutation({
     const approved: NonNullable<Launch["approval"]>["channels"] = [];
     for (const told of channels) {
       const ready = await readinessOf(ctx, ctx.company, launch, told);
-      const content = ready.checks.find((c) => c.state === "blocked" && (c.id === "content" || c.id === "photo" || c.id === "plan"));
+      const content = ready.checks.find((c) => c.state === "blocked" && (c.id === "content" || c.id === "photo" || c.id === "creative" || c.id === "plan"));
       if (content) throw userError(`${channelName(told.channel)}: ${content.words}`);
       const { campaign, version } = told;
       const frozen = await targetOf(ctx, campaign, adPlatformOf(told.channel)!);
       await ctx.db.patch(campaign._id, { target: { ...frozen } });
       if (version.state !== "approved" || campaign.approvedVersionId !== version._id) await approveVersion(ctx, (await ctx.db.get(campaign._id))!, version, ctx.member._id);
       await endAuthorizations(ctx, campaign._id, "superseded", byMember(ctx), "The plan was approved again.");
+      await noteCreativeUse(ctx, launch, campaign._id, version._id, told.channel);
       approved.push({ campaignId: campaign._id, versionId: version._id, key: told.result.ok ? await hashToken(fingerprintOf(told.result.instructions)) : "not ready" });
       const ex = campaign.execution;
       if (ex && ex.versionId === version._id && (ex.state === "paused" || ex.state === "creating")) {
@@ -272,6 +276,23 @@ export const approve = ownerMutation({
     return results;
   },
 });
+
+/**
+ * Writes down which exact ad of which set this campaign version runs, so its results are credited to that ad alone. One
+ * approved in its place before it ever ran takes the credit over; one that ran keeps its own.
+ */
+async function noteCreativeUse(ctx: MutationCtx, launch: Launch, campaignId: Id<"marketingCampaigns">, versionId: Id<"marketingCampaignVersions">, channel: string) {
+  if (!channel.startsWith("meta")) return;
+  const pick = launch.brief.creative?.pick;
+  const now = Date.now();
+  let held = false;
+  for (const use of await ctx.db.query("marketingCreativeUses").withIndex("by_campaign", (q) => q.eq("companyId", launch.companyId).eq("campaignId", campaignId)).order("desc").take(50)) {
+    if (use.replacedAt !== undefined) continue;
+    if (pick && use.revisionId === pick.revisionId && use.assetId === pick.assetId && use.versionId === versionId) held = true;
+    else await ctx.db.patch(use._id, { replacedAt: now });
+  }
+  if (pick && !held) await ctx.db.insert("marketingCreativeUses", { companyId: launch.companyId, setId: launch.brief.creative!.setId, itemId: pick.itemId, revisionId: pick.revisionId, assetId: pick.assetId, launchId: launch._id, campaignId, versionId, at: now });
+}
 
 /** Tries one channel again after its problem was fixed. The same approved plan; what was already made is found, not repeated. */
 export const prepareAgain = ownerMutation({
@@ -608,7 +629,7 @@ async function collectedFor(ctx: QueryCtx, companyId: Id<"companies">, jobIds: I
 }
 
 /** What each channel and the launch led to. Platform counts and Selestial's own records stay apart, and a customer or job is counted once. */
-async function resultsOf(ctx: QueryCtx, launch: Launch, channels: readonly { channel: Told["channel"]; campaign: Doc<"marketingCampaigns"> }[], money: boolean) {
+export async function resultsOf(ctx: QueryCtx, launch: Launch, channels: readonly { channel: Told["channel"]; campaign: Doc<"marketingCampaigns"> }[], money: boolean) {
   const merged: MatchedRecords = { touches: [], sessions: new Map(), opportunities: new Map(), bookings: new Map(), jobs: new Map() };
   const all: Awaited<ReturnType<typeof readFunnel>>["rows"][number][][] = [];
   const outcomes = async (records: MatchedRecords, since: number) => {

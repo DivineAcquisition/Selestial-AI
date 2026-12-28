@@ -204,7 +204,7 @@ const PLACES = [
   { id: "instagram", label: "Instagram", shape: "aspect-square" },
 ] as const;
 /** The same ad as each feed crops it. Instagram is offered only when the ad would really run there. */
-function MetaPreview({ channel, kind }: { channel: LaunchChannel; kind: Launch["brief"]["serviceKind"] }) {
+function MetaPreview({ channel, kind, whole }: { channel: LaunchChannel; kind: Launch["brief"]["serviceKind"]; /** A finished ad from a creative set has its own words on it, so it is shown at its own shape. */ whole?: string }) {
   const { name } = useCompany();
   const [place, setPlace] = useState<(typeof PLACES)[number]["id"]>("facebook");
   const instagram = channel.page?.instagramUsed ?? false;
@@ -232,7 +232,7 @@ function MetaPreview({ channel, kind }: { channel: LaunchChannel; kind: Launch["
           </span>
         </span>
         {shown.id === "facebook" ? <span className="block px-4 pb-3"><span className="line-clamp-4 text-sm leading-snug whitespace-pre-line [overflow-wrap:anywhere]">{channel.copy.text}</span></span> : null}
-        <AdPicture picture={channel.ad?.picture ?? null} room={roomFor(channel.channel, kind)} className={cn("w-full", shown.shape)} />
+        <AdPicture picture={channel.ad?.picture ?? null} room={roomFor(channel.channel, kind)} className={cn("w-full", whole ?? shown.shape)} />
         <span className="flex items-center gap-3 bg-[#f5f2fb] px-4 py-3">
           <span className="line-clamp-2 min-w-0 flex-1 text-base leading-tight font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]">{channel.copy.headlines[0]}</span>
           <span className="shrink-0 rounded-xl bg-[#e4ddf5] px-3 py-2 text-sm font-semibold">{channel.ad?.button ?? "Learn more"}</span>
@@ -246,7 +246,7 @@ function MetaPreview({ channel, kind }: { channel: LaunchChannel; kind: Launch["
   );
 }
 export function Preview({ channel, launch }: { channel: LaunchChannel; launch: Launch }) {
-  return channel.channel === "google_search" ? <GooglePreview channel={channel} /> : <MetaPreview channel={channel} kind={launch.brief.serviceKind} />;
+  return channel.channel === "google_search" ? <GooglePreview channel={channel} /> : <MetaPreview channel={channel} kind={launch.brief.serviceKind} whole={launch.brief.creative?.pick ? "aspect-square" : undefined} />;
 }
 
 // ── Ready for what ───────────────────────────────────────────────────────────────────────────────

@@ -13,6 +13,7 @@
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { lineageOf } from "../ai/lineage";
 import { requestApproval } from "../approvalQueue";
 import { authorityFor } from "../authority";
 import { reportAction } from "../controls/report";
@@ -23,6 +24,7 @@ import { liveGrant } from "./metaGrants";
 import { agentState, workspaceState } from "./access";
 import { dailyRows, measure, readFunnel } from "./funnel";
 import { capacityPlan, freeCleanerHours } from "./capacity";
+import { pickProblem } from "./creative/sets";
 import { adPlatformOf, instructionsFor, PLATFORM_NAME, type Instructions } from "./instructions";
 import { dayCount } from "./launchPlan";
 import { diagnose, metricsOf, raiseBlocked } from "./metrics";
@@ -179,6 +181,8 @@ async function photoProblem(ctx: Ctx, item: Doc<"marketingContentItems">): Promi
     const asset = assetId ? await ctx.db.get(assetId) : null;
     if (!asset || asset.companyId !== item.companyId || asset.archivedAt !== undefined) return "A photo in this post is no longer in Creative Studio.";
     if (asset.adApproval?.state !== "approved") return `"${asset.label}" hasn't been approved for public posts. Approve it in Creative Studio first.`;
+    const chain = await lineageOf(ctx, asset);
+    if (asset.origin !== "original" && chain.real && !chain.permitted) return chain.problems[0];
     if ((asset.evidenceId || asset.jobId) && !asset.marketingPermission) return `"${asset.label}" is a real job photo without permission recorded to use it in marketing.`;
   }
   return null;
@@ -348,6 +352,12 @@ export async function checkStep(ctx: Ctx, input: Pick<StepInput, "companyId" | "
   // A campaign from Launch ads needs the switch open at every step, a scheduled start's own moment included.
   const closed = input.kind === "pause" ? null : await launchProblem(ctx, campaign, ex?.platform ?? platform);
   if (closed) return { ok: false, why: closed };
+  // The ad picked from a creative set is looked at again at every step, a scheduled start's own moment included.
+  if (campaign.launchId && platform === "meta" && ["create_paused", "activate", "resume"].includes(input.kind)) {
+    const launch = await ctx.db.get(campaign.launchId);
+    const wrong = launch ? await pickProblem(ctx, company, launch.brief, version.stages.channel.channel!) : null;
+    if (wrong) return { ok: false, why: wrong };
+  }
   const where = PLATFORM_NAME[ex?.platform ?? platform];
   const name = campaign.name;
   switch (input.kind) {

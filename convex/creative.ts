@@ -7,6 +7,7 @@ import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 
 import { entitledBuilders } from "./lib/builders";
+import { lineageOf } from "./lib/ai/lineage";
 import { featureOn, isRealWork, ownedAsset, queueGeneration } from "./lib/ai/media";
 import { allowanceRow, mediaAllowance, monthKey } from "./lib/ai/usage";
 import { readableArtifact } from "./lib/chat/artifacts";
@@ -56,6 +57,12 @@ export const library = companyQuery({
         jobId: asset.jobId ?? null,
         marketingPermission: asset.marketingPermission ? { at: asset.marketingPermission.at, note: asset.marketingPermission.note } : null,
         generation: asset.generation ? { model: asset.generation.model, provider: asset.generation.provider, prompt: asset.generation.prompt, provenance: asset.generation.provenance, jobId: asset.generation.jobId } : null,
+        /** Made with AI in another tool and brought in. */
+        imported: asset.imported ? { tool: asset.imported.tool, rights: asset.imported.rights } : null,
+        jobPhoto: asset.evidenceId !== undefined,
+        /** Something a model made is in it, wherever it was put in. */
+        containsGenerated: (await lineageOf(ctx, asset)).generated,
+        fromSet: asset.creative ? { setId: asset.creative.setId } : null,
         sources: asset.sources ?? [],
         selectedFor: (asset.selectedFor ?? []).map((row) => row.artifactId),
         /** Whether an Owner or Manager decided it may be used in ads and posts (convex/marketingContent.ts). */
@@ -137,7 +144,9 @@ export const register = companyMutation({
       sources = [];
       for (const sourceId of args.composedFrom) {
         const source = await ownedAsset(ctx, ctx.companyId, sourceId);
-        if ((await isRealWork(ctx, source)) && source.origin === "original" && !source.marketingPermission) throw userError(`"${source.label}" is a real job photo without permission to use it in marketing. An Owner or Manager records that permission first.`, "not_allowed");
+        const chain = await lineageOf(ctx, source);
+        if (source.origin !== "original" && chain.real && !chain.permitted) throw userError(chain.problems[0], "not_allowed");
+        if (chain.real && source.origin === "original" && !source.marketingPermission) throw userError(`"${source.label}" is a real job photo without permission to use it in marketing. An Owner or Manager records that permission first.`, "not_allowed");
         sources.push(source._id);
       }
       if (args.layout && args.layout.length > 4000) throw userError("The layout is too long.");
@@ -198,6 +207,45 @@ export const grantMarketingPermission = managerMutation({
   },
 });
 
+/** They changed their mind. Nothing made from it can be used in an ad or a post from now on. What already ran can't be taken back. */
+export const revokeMarketingPermission = managerMutation({
+  windDown: true,
+  args: { assetId: v.string() },
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId("mediaAssets", args.assetId);
+    const asset = id ? await ctx.db.get(id) : null;
+    if (!asset || asset.companyId !== ctx.companyId) notFound();
+    await ctx.db.patch(asset._id, { marketingPermission: undefined, ...(asset.adApproval?.state === "approved" ? { adApproval: undefined } : {}) });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "media_asset.permission_withdrawn", actor: byMember(ctx), subject: { table: "mediaAssets", id: asset._id } });
+    return null;
+  },
+});
+
+/**
+ * A clip or picture made with AI in another tool, brought in as that. It is labelled AI-made everywhere, it can't be
+ * recorded as real work, and the person says which tool made it and that they may use it.
+ */
+export const importGenerated = managerMutation({
+  args: { storageId: v.id("_storage"), label: v.string(), tool: v.string(), rights: v.string() },
+  handler: async (ctx, args) => {
+    const meta = await freshUpload(ctx, args.storageId);
+    if (!meta) notFound();
+    const type = (meta.contentType ?? "").toLowerCase();
+    const isVideo = VIDEO_TYPES.includes(type);
+    const wrong = !isVideo && !IMAGE_TYPES.includes(type) ? "Bring in an MP4, MOV or WebM video, or a JPEG, PNG or WebP image." : meta.size > (isVideo ? VIDEO_MAX : IMAGE_MAX) ? (isVideo ? "A video can be at most 200 MB." : "An image can be at most 20 MB.") : null;
+    if (wrong) {
+      await ctx.storage.delete(args.storageId);
+      throw userError(wrong);
+    }
+    const now = Date.now();
+    const imported = { tool: text(args.tool, "The tool that made it", 80), rights: text(args.rights, "Your rights to use it", 300), by: ctx.member._id, at: now };
+    await requireAdmitted(ctx, { storageId: args.storageId, policy: "marketing_media", source: "creative.media", companyId: ctx.companyId, fromLink: false });
+    const assetId = await ctx.db.insert("mediaAssets", { companyId: ctx.companyId, kind: isVideo ? "video" : "image", origin: "generated", storageId: args.storageId, contentType: type, size: meta.size, label: text(args.label, "The name", 120), imported, createdBy: ctx.member._id, createdAt: now });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "media_asset.ai_imported", actor: byMember(ctx), subject: { table: "mediaAssets", id: assetId } });
+    return assetId;
+  },
+});
+
 /** A generation, reserved against the allowance and run by the media worker. */
 export const generate = managerMutation({
   args: { kind: v.union(v.literal("image_generate"), v.literal("image_edit"), v.literal("video_generate")), prompt: v.string(), sources: v.optional(v.array(v.string())), params: sizeParams },
@@ -235,7 +283,8 @@ export const selectForCampaign = managerMutation({
   handler: async (ctx, args) => {
     const asset = await ownedAsset(ctx, ctx.companyId, args.assetId);
     const artifact = await readableArtifact(ctx, ctx.companyId, ctx.member._id, args.artifactId);
-    if ((await isRealWork(ctx, asset)) && !(asset.origin === "original" ? asset.marketingPermission : true)) throw userError("This real job photo has no marketing permission yet.", "not_allowed");
+    const chain = await lineageOf(ctx, asset);
+    if (chain.real && !chain.permitted) throw userError(asset.origin === "original" ? "This real job photo has no marketing permission yet." : chain.problems[0], "not_allowed");
     const selected = (asset.selectedFor ?? []).filter((row) => row.artifactId !== artifact._id);
     await ctx.db.patch(asset._id, { selectedFor: [...selected, { artifactId: artifact._id, by: ctx.member._id, at: Date.now() }] });
     return null;

@@ -17,6 +17,7 @@ import { openExecution } from "../billing/executions";
 import { notFound, userError } from "../errors";
 import { recordEvent } from "../events";
 import { text } from "../text";
+import { lineageOf } from "./lineage";
 import { resolve, type Capability, type Override } from "./registry";
 import { reserve } from "./usage";
 
@@ -48,15 +49,12 @@ export async function ownedAsset(ctx: QueryCtx | MutationCtx, companyId: Id<"com
   return asset;
 }
 
-/** A real job photo, footage or anything composed from one: never sent to a generator. */
-export async function isRealWork(ctx: QueryCtx | MutationCtx, asset: Doc<"mediaAssets">, depth = 0): Promise<boolean> {
-  if (asset.origin === "original") return asset.kind !== "logo";
-  if (asset.origin === "generated" || depth > 5) return false;
-  for (const sourceId of asset.sources ?? []) {
-    const source = await ctx.db.get(sourceId);
-    if (source && (await isRealWork(ctx, source, depth + 1))) return true;
-  }
-  return false;
+/**
+ * A real job photo, footage or anything made from one, however indirectly: never sent to a generator. When what it was
+ * made from can't be followed to its end, it counts as real.
+ */
+export async function isRealWork(ctx: QueryCtx | MutationCtx, asset: Doc<"mediaAssets">): Promise<boolean> {
+  return (await lineageOf(ctx, asset)).real;
 }
 
 export function checkedParams(kind: GenerationKind, params: GenerationParams): GenerationParams {
@@ -89,8 +87,12 @@ export function capabilityFor(kind: GenerationKind, params: GenerationParams): C
  */
 export async function queueGeneration(
   ctx: MutationCtx,
-  input: { company: Doc<"companies">; member: Doc<"members">; kind: GenerationKind; prompt: string; sources: string[]; params: GenerationParams; promptVersion?: number },
+  input: { company: Doc<"companies">; member: Doc<"members">; kind: GenerationKind; prompt: string; sources: string[]; params: GenerationParams; promptVersion?: number; /** Names one press of one button. The same key finds the job already started and never reserves or charges twice. */ requestKey?: string },
 ): Promise<Id<"mediaJobs">> {
+  if (input.requestKey) {
+    const started = await ctx.db.query("mediaJobs").withIndex("by_company_request", (q) => q.eq("companyId", input.company._id).eq("requestKey", input.requestKey)).first();
+    if (started) return started._id;
+  }
   // Creative Studio is Expand's. Before the plan is known here, the credit hold decides, after reading it from billing.
   const studio = featureVerdict(input.company, "creative_studio");
   if (!studio.ok && (studio.block !== "plan" || input.company.plan !== undefined)) throw userError(studio.message, "limit");
@@ -122,6 +124,7 @@ export async function queueGeneration(
     model: resolved.model.model,
     prompt,
     promptVersion: input.promptVersion ?? 1,
+    ...(input.requestKey ? { requestKey: input.requestKey } : {}),
     sources,
     params: JSON.stringify(params),
     state: "queued",

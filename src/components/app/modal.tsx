@@ -9,7 +9,7 @@ import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, Dial
  * is where the keyboard goes when it closes, for a dialog opened from something that is gone by then,
  * such as a menu item. Otherwise it goes back to whatever had focus when it opened.
  */
-export function Modal({ open, onClose, title, description, returnFocus, children }: { open: boolean; onClose: () => void; title: string; description?: string; returnFocus?: React.RefObject<HTMLElement | null>; children: React.ReactNode }) {
+export function Modal({ open, onClose, title, description, returnFocus, fade = true, children }: { open: boolean; onClose: () => void; title: string; description?: string; returnFocus?: React.RefObject<HTMLElement | null>; /** Off where the content ends in its own bar of buttons, which the fade would cover. */ fade?: boolean; children: React.ReactNode }) {
   // What had focus as it opened, read before the content mounts: a field that takes focus on opening
   // (autoFocus) would otherwise be taken for it, and focus would be left on the page after closing.
   const [opened, setOpened] = useState<{ open: boolean; from: HTMLElement | null }>({ open, from: null });
@@ -21,7 +21,7 @@ export function Modal({ open, onClose, title, description, returnFocus, children
           <DialogTitle>{title}</DialogTitle>
           {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
-        <DialogPanel>{open ? children : null}</DialogPanel>
+        <DialogPanel scrollFade={fade}>{open ? children : null}</DialogPanel>
       </DialogPopup>
     </Dialog>
   );

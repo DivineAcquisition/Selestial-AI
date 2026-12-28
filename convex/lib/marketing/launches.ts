@@ -20,9 +20,11 @@ import { amountQuestion, GOAL_FOR, readRequest, type Edit } from "./brief";
 import { editableVersion, problemsFor, versionOf } from "./campaigns";
 import { freeCleanerHours, servicesThatFit } from "./capacity";
 import { composeStages, workWords } from "./compose";
+import { SIZE_SPECS, type Size } from "./creative/catalog";
+import { factsOf as setFacts, pickProblem, standingOf } from "./creative/sets";
 import { googleAccounts, instructionsOf, launchProblem, leadFormsOf, metaPageOf, platformReady, targetOf } from "./execution";
 import { measure, readFunnel } from "./funnel";
-import { adPlatformOf, channelName, fingerprintOf, maskedId, type Instructions } from "./instructions";
+import { adPlatformOf, channelName, fingerprintOf, LEAD_FORM_CTAS, maskedId, type Instructions } from "./instructions";
 import { addDays, dailyFromTotal, dayCount, dayWords, defaultWeights, divide, isDay, planned, planProblems, recommend, usd } from "./launchPlan";
 import { switchedOnHere } from "./metaCapabilities";
 import { liveGrant } from "./metaGrants";
@@ -66,9 +68,12 @@ export async function channelsOf(ctx: Ctx, launch: Launch): Promise<Channeled[]>
 // ── What the company's records give ──────────────────────────────────────────────────────────────
 
 export type Photo = { id: string; label: string; url: string | null; generated: boolean; rights: string };
-/** Photos that may be used in an ad now: approved for ads, and with the customer's permission when it is a real job. */
+/**
+ * Photos that may be used in an ad now: approved for ads, and with the customer's permission when it is a real job. A file
+ * made for one ad of a creative set isn't among them: it carries that ad's own words, so it is picked with them.
+ */
 export async function adPhotos(ctx: Ctx, companyId: Id<"companies">, max = 12): Promise<Photo[]> {
-  const rows = (await ctx.db.query("mediaAssets").withIndex("by_company_created", (q) => q.eq("companyId", companyId)).order("desc").take(200)).filter((a) => a.kind === "image" && a.archivedAt === undefined && a.adApproval?.state === "approved");
+  const rows = (await ctx.db.query("mediaAssets").withIndex("by_company_created", (q) => q.eq("companyId", companyId)).order("desc").take(200)).filter((a) => a.kind === "image" && a.archivedAt === undefined && a.adApproval?.state === "approved" && a.creative === undefined);
   const facts = await assetFacts(ctx, companyId, rows.map((r) => r._id));
   const out: Photo[] = [];
   for (const row of rows) {
@@ -257,6 +262,7 @@ function shownOf(brief: LaunchBrief, channels: { channel: Channel; stages: Stage
     { field: "limit", label: "Kind of budget", value: brief.hardLimit ? "A maximum the ad platform enforces" : "A daily average" },
     { field: "capacity", label: "Goal", value: brief.capacityGoal ? `${brief.capacityGoal} new clients` : "None set" },
     { field: "destination", label: "Where people go", value: brief.destination.label },
+    { field: "creative", label: "Ad from your set", value: brief.creative ? (brief.creative.pick ? `Version ${brief.creative.pick.number}, ${SIZE_SPECS[brief.creative.pick.size].label.toLowerCase()} size` : "A set, with no ad picked") : "None" },
   ];
   for (const { channel, stages: s, target } of channels) {
     const add = (field: string, label: string, value: string) => out.push({ channel, field, label, value });
@@ -309,7 +315,13 @@ function requireEditable(launch: Launch, channels: readonly Channeled[]) {
 
 // ── Changing ─────────────────────────────────────────────────────────────────────────────────────
 
-export type LaunchEdit = Edit | { op: "target"; channel: Channel; target: AdTarget };
+export type LaunchEdit =
+  | Edit
+  | { op: "target"; channel: Channel; target: AdTarget }
+  /** The creative set these ads come from. Choosing one changes nothing that runs until an ad is picked from it. */
+  | { op: "creative_set"; setId: Id<"marketingCreativeSets"> | null }
+  /** One approved ad of that set, in one size: its picture and its words, together. */
+  | { op: "creative"; itemId: Id<"marketingCreativeItems">; revisionId: Id<"marketingCreativeRevisions">; size: Size };
 
 /**
  * Changes only what was asked, everywhere it belongs, and keeps the version before. Words a person wrote stay as they
@@ -345,8 +357,19 @@ export async function editLaunch(ctx: Acting, launch: Launch, edits: LaunchEdit[
       const s = stages.get(c.campaign._id)!;
       const fresh = composeStages({ ...s, goal: { ...s.goal, goal: brief.goal, serviceKind: brief.serviceKind, serviceKeys: brief.serviceKeys } }, await factsFor(ctx, brief, c.channel));
       const kept = (field: string) => locks.has(lockOf(c.channel, field));
-      stages.set(c.campaign._id, { ...s, ...fresh, creative: { ...fresh.creative, assetIds: s.creative.assetIds, ...(kept("headlines") ? { headlines: s.creative.headlines } : {}), ...(kept("descriptions") ? { descriptions: s.creative.descriptions } : {}), ...(kept("text") ? { primaryTexts: s.creative.primaryTexts } : {}), ...(kept("keywords") ? { keywords: s.creative.keywords } : {}), ...(kept("negatives") ? { negativeKeywords: s.creative.negativeKeywords } : {}) } });
+      stages.set(c.campaign._id, { ...s, ...fresh, creative: { ...fresh.creative, assetIds: s.creative.assetIds, ...(kept("headlines") ? { headlines: s.creative.headlines } : {}), ...(kept("descriptions") ? { descriptions: s.creative.descriptions } : {}), ...(kept("text") ? { primaryTexts: s.creative.primaryTexts } : {}), ...(kept("keywords") ? { keywords: s.creative.keywords } : {}), ...(kept("negatives") ? { negativeKeywords: s.creative.negativeKeywords } : {}), ...(kept("cta") ? { cta: s.creative.cta } : {}) } });
     }
+  };
+  /** Takes out the ad picked from a set: its picture, which has its words on it, and the words beside it. A photo is chosen again by a person. */
+  const unpick = async () => {
+    if (!brief.creative?.pick) return;
+    brief.creative = { setId: brief.creative.setId };
+    for (const c of channels) {
+      if (!c.channel.startsWith("meta")) continue;
+      for (const field of ["headlines", "text", "descriptions", "cta"]) locks.delete(lockOf(c.channel, field));
+      stages.get(c.campaign._id)!.creative.assetIds = [];
+    }
+    await rewrite();
   };
   const answered = (id: string) => (brief.questions = brief.questions.filter((q) => q.id !== id));
 
@@ -463,6 +486,48 @@ export async function editLaunch(ctx: Acting, launch: Launch, edits: LaunchEdit[
         const found = assetId ? photos.find((p) => p.id === assetId) : photos.find((p) => wanted.length > 0 && wanted.every((w) => p.label.toLowerCase().includes(w)));
         if (!found) throw userError(assetId ? "That photo isn't approved for ads. Approve it in Creative Studio first." : `No photo approved for ads is called "${line(words, 60)}". Approve it in Creative Studio, or choose another here.`);
         for (const c of metas) stages.get(c.campaign._id)!.creative.assetIds = [found.id];
+        // A photo on its own takes the picked ad's place. The words stay as they are now, as this launch's own.
+        if (brief.creative?.pick) brief.creative = { setId: brief.creative.setId };
+        break;
+      }
+      case "creative_set": {
+        if (edit.setId === null) {
+          await unpick();
+          delete brief.creative;
+          break;
+        }
+        const set = await ctx.db.get(edit.setId);
+        if (!set || set.companyId !== ctx.companyId || set.state !== "open") throw userError("That creative set isn't here any more.", "not_found");
+        if (brief.creative?.setId === set._id) break;
+        await unpick();
+        brief.creative = { setId: set._id };
+        break;
+      }
+      case "creative": {
+        const metas = of("meta_to_booking");
+        if (!metas.length) throw userError("Google Search ads are words only. Add Facebook and Instagram to run a picture, or download the set.");
+        const set = brief.creative ? await ctx.db.get(brief.creative.setId) : null;
+        const item = await ctx.db.get(edit.itemId);
+        if (!set || set.companyId !== ctx.companyId || !item || item.companyId !== ctx.companyId || item.setId !== set._id || item.removedAt !== undefined) throw userError("Choose the creative set first, then the ad.", "not_found");
+        const s = await standingOf(ctx, { company: ctx.company, set, item, facts: await setFacts(ctx, ctx.company, set.brief) });
+        const { revisionId, size } = edit;
+        if (!s.revision || s.revision._id !== revisionId) throw userError("That ad changed since you opened this. Look at the latest, then pick it.", "conflict");
+        const file = s.direct.find((f) => f.size === size);
+        if (!s.approved || !file) throw userError(s.approved ? "Selestial can launch a single picture in the square size. Download this one instead." : `That ad isn't ready: ${(s.problems[0]?.words ?? s.standingWords).replace(/\.$/, "").toLowerCase()}.`);
+        const assetId = file.render!.assetIds[0];
+        const c = s.content!;
+        for (const m of metas) {
+          // The button was approved with the rest. It is never changed here to fit.
+          if (m.channel === "meta_lead_form" && !LEAD_FORM_CTAS.includes(c.cta)) throw userError("Meta doesn't offer that button on an instant form. Change the ad's button to Get quote, Learn more or Sign up in the set, then approve it again.");
+          const creative = stages.get(m.campaign._id)!.creative;
+          Object.assign(creative, { assetIds: [assetId], headlines: [c.headline], primaryTexts: [c.primaryText], descriptions: c.description ? [c.description] : [], cta: c.cta });
+          for (const field of ["headlines", "text", "descriptions", "cta"]) locks.add(lockOf(m.channel, field));
+        }
+        brief.creative = { setId: set._id, pick: { itemId: item._id, revisionId, number: s.revision.number, size, assetId, at: Date.now() } };
+        for (const m of metas) {
+          const wrong = await pickProblem(ctx, ctx.company, brief, m.channel);
+          if (wrong) throw userError(wrong);
+        }
         break;
       }
       case "words": {
@@ -478,6 +543,7 @@ export async function editLaunch(ctx: Acting, launch: Launch, edits: LaunchEdit[
           if (limit && text.length > limit) throw userError(`Google allows ${limit} characters here. That is ${text.length}.`);
           list[Math.min(Math.max(0, index), list.length)] = text;
           locks.add(lockOf(c.channel, field === "headline" ? "headlines" : field === "description" ? "descriptions" : "text"));
+          if (brief.creative?.pick && c.channel.startsWith("meta")) brief.creative = { ...brief.creative, pick: { ...brief.creative.pick, edited: true } };
         }
         break;
       }
@@ -504,6 +570,8 @@ export async function editLaunch(ctx: Acting, launch: Launch, edits: LaunchEdit[
         const page = await pageFor(ctx, ctx.companyId, edit.kind);
         brief = { ...brief, serviceKind: edit.kind, goal: GOAL_FOR[edit.kind], serviceKeys: service ? [service.key] : [], ...(page ? { destination: { kind: "booking_page" as const, ...page } } : {}) };
         answered("kind");
+        // An ad about one kind of work doesn't run for another.
+        await unpick();
         for (const c of channels) if (c.channel !== "meta_lead_form") stages.get(c.campaign._id)!.channel.destinationUrl = brief.destination.url;
         await rewrite();
         break;
@@ -615,6 +683,10 @@ export async function readinessOf(ctx: Ctx, company: Doc<"companies">, launch: L
   const real = blocks.filter((p) => !(channel === "meta_lead_form" && /instant form/i.test(p.words)) && !(noPhoto && /image or video/.test(p.words)));
   add(real.length ? { id: "content", label: "The ad", state: "blocked", words: `${STAGE_WORDS[real[0].stage].label}: ${real[0].words}${real.length > 1 ? ` And ${real.length - 1} more.` : ""}`, stops: "prepare", fix: { label: "Fix it", action: "edit" } } : { id: "content", label: "The ad", state: "ok", words: "The words, claims and area follow your rules.", stops: null });
   if (noPhoto) add({ id: "photo", label: "Photo", state: "blocked", words: "Facebook and Instagram ads need a photo approved for ads. Google Search needs none.", stops: "prepare", fix: { label: "Choose a photo", action: "choose_photo" } });
+  const pick = launch.brief.creative?.pick;
+  // The picture may have been changed since, in the full editor: then it isn't the picked ad any more, and can't be called it.
+  const picked = pick && platform === "meta" && version.stages.creative.assetIds[0] !== pick.assetId ? "This campaign's picture isn't the ad you picked any more. Pick it again, or choose another photo." : await pickProblem(ctx, company, launch.brief, channel);
+  if (launch.brief.creative?.pick && platform === "meta") add(picked ? { id: "creative", label: "The ad from your set", state: "blocked", words: picked, stops: "prepare", fix: { label: "Pick another", action: "choose_photo" } } : { id: "creative", label: "The ad from your set", state: "ok", words: `Version ${launch.brief.creative.pick.number}, exactly as approved${launch.brief.creative.pick.edited ? ", with the words you changed here" : ""}.`, stops: null });
 
   const unreachable = await platformReady(ctx, launch.companyId, platform);
   const connect: Check["fix"] = platform === "google" ? { label: "Connect Google Ads", href: "/app/settings/integrations?tool=ads" } : { label: "Set up Meta", href: META_SETUP };
