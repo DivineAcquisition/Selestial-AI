@@ -75,7 +75,7 @@ export function Autopay() {
             </Button>
           ) : null}
           {active ? (
-            <Button size="sm" variant="secondary" onClick={() => void ask({ title: "Pause autopay?", description: "Nothing more is sent from this moment, including any transfer Stripe hasn't been asked for yet. Starting again needs your review.", confirmLabel: "Pause autopay", action: () => pause({ companyId }) })}>
+            <Button size="sm" variant="secondary" onClick={() => void ask({ title: "Pause autopay?", body: "Nothing more is sent from this moment, including any transfer Stripe hasn't been asked for yet. Starting again needs your review.", confirmLabel: "Pause autopay", cancelLabel: "Keep it on", action: () => pause({ companyId }) })}>
               <Pause aria-hidden /> Pause
             </Button>
           ) : null}
@@ -83,7 +83,7 @@ export function Autopay() {
             {active ? "Edit" : plan?.status === "paused" ? "Review and resume" : "Set up autopay"}
           </Button>
           {plan && (active || plan.status === "paused") ? (
-            <Button size="sm" variant="ghost" onClick={() => void ask({ title: "Cancel autopay?", description: "The authorization ends now. Transfers Stripe hasn't been asked for are canceled and stay owed. The history is kept.", confirmLabel: "Cancel autopay", tone: "danger", action: () => cancel({ companyId }) })}>
+            <Button size="sm" variant="ghost" onClick={() => void ask({ title: "Cancel autopay?", body: "The authorization ends now. Transfers Stripe hasn't been asked for are canceled and stay owed. The history is kept.", confirmLabel: "Cancel autopay", cancelLabel: "Keep autopay", tone: "danger", action: () => cancel({ companyId }) })}>
               Cancel
             </Button>
           ) : null}

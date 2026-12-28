@@ -279,8 +279,15 @@ check("Autopay on: the next paydays, what happened and why, and skip, pause and 
   same((await calls(page)).at(-1).args.skip, true, "what skipping sends");
   await card.getByRole("button", { name: "Pause" }).click();
   same((await calls(page)).length, 1, "nothing is paused before it is confirmed");
+  await page.getByRole("alertdialog").getByText(/Nothing more is sent from this moment/).waitFor();
   await page.getByRole("button", { name: "Pause autopay" }).click();
   await page.waitForFunction(() => window.__calls.some((c) => c.name === "payAutopay:pause"));
+  await page.getByRole("alertdialog").waitFor({ state: "detached" });
+  await card.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("alertdialog").getByText(/The authorization ends now/).waitFor();
+  await page.getByRole("button", { name: "Keep autopay" }).click();
+  await page.getByRole("alertdialog").waitFor({ state: "detached" });
+  truthy(!(await calls(page)).some((c) => c.name === "payAutopay:cancel"), "keeping autopay cancels nothing");
   await card.getByText("What you authorized").click();
   await card.getByText(/until I cancel/).waitFor();
 });
