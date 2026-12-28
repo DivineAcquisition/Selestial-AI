@@ -7,6 +7,7 @@ export const bookingAnswers = (now: number): Record<string, unknown> => ({
   "bookingExperiences:overview": {
     handle: "harbor", linkBase: "https://book.example.test/", companyName: "Harbor Clean Co.", needsAttention: 0, plan: "operate", canDraft: true, canPublish: true,
     experiences: [form(1, "Homes in Evanston and Skokie", "residential", "#0f6b6b", 41, 12), form(2, "Lakefront rentals", "short_term_rental", "#a93d78", 16, 5), form(3, "Offices", "commercial", "#2465bf", 0, 0, { status: "draft", url: null, publishedVersion: null, mode: "walkthrough_request" })],
+    archived: [{ id: "experience_4", name: "Spring special", kindLabel: "Campaign", archivedAt: now - 2 * 86_400_000, everPublished: false }],
   },
   "bookingExperiences:sessions": [],
   "bookingExperiences:get": {

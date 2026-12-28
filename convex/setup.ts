@@ -816,7 +816,9 @@ export const prepareBooking = ownerMutation({
   args: { kind: experienceKindValidator },
   handler: async (ctx, args) => {
     const setup = await ownSetup(ctx);
-    if (setup.prepared?.experienceId && (await ctx.db.get(setup.prepared.experienceId))) return { experienceId: setup.prepared.experienceId, already: true };
+    const before = setup.prepared?.experienceId ? await ctx.db.get(setup.prepared.experienceId) : null;
+    // One they removed is not opened again: they asked for a page, so they get a new one.
+    if (before && before.status !== "archived") return { experienceId: before._id, already: true };
     const experienceId = await createExperience(ctx, args.kind);
     await markPrepared(ctx, setup, { experienceId });
     return { experienceId, already: false };

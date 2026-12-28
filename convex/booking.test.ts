@@ -430,6 +430,45 @@ describe("a residential booking with no payment", () => {
     expect(await s.t.query(api.bookingPublic.page, { handle: "alpha-clean", slug: got.experience.slug })).toBeNull();
   });
 
+  it("lets a manager remove a draft and bring it back, and leaves a form that was published to the Owner", async () => {
+    const s = await setup();
+    const manager = await addMember(s.t, s.as, s.companyId, "manager-a", "manager");
+    const office = await addMember(s.t, s.as, s.companyId, "office-a", "office");
+    const lists = async () => {
+      const got = await s.as.query(api.bookingExperiences.overview, { companyId: s.companyId });
+      return { shown: got.experiences.map((x) => x.id), archived: got.archived.map((x) => x.id) };
+    };
+    const set = (as: As, archived: boolean) => as.mutation(api.bookingExperiences.archive, { companyId: s.companyId, experienceId: s.experienceId, archived });
+
+    await refusal(set(office, true));
+    expect(await lists()).toEqual({ shown: [s.experienceId], archived: [] });
+    await set(manager, true);
+    expect(await lists()).toEqual({ shown: [], archived: [s.experienceId] });
+    await set(manager, false);
+    expect(await lists()).toEqual({ shown: [s.experienceId], archived: [] });
+    expect((await s.as.query(api.bookingExperiences.get, { companyId: s.companyId, experienceId: s.experienceId })).experience.status).toBe("draft");
+
+    await publish(s.as, s.companyId, s.experienceId);
+    expect(await refusal(set(manager, true))).toContain("Only the Owner");
+    // Restoring a form that isn't archived changes nothing: a live page stays live.
+    await set(s.as, false);
+    expect((await s.as.query(api.bookingExperiences.get, { companyId: s.companyId, experienceId: s.experienceId })).experience.status).toBe("published");
+    await set(s.as, true);
+    expect(await refusal(set(manager, false))).toContain("Only the Owner");
+  });
+
+  it("doesn't count archived forms toward the limit of 100", async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get(s.experienceId))!;
+      for (let i = 0; i < 99; i += 1) await ctx.db.insert("bookingExperiences", { ...row, duplicatedFrom: _id, createdAt: _creationTime, slug: `copy-${i}` });
+    });
+    const another = () => s.as.mutation(api.bookingExperiences.create, { companyId: s.companyId, kind: "residential", name: "One more" });
+    expect(await refusal(another())).toContain("Archive one first");
+    await s.as.mutation(api.bookingExperiences.archive, { companyId: s.companyId, experienceId: s.experienceId, archived: true });
+    await another();
+  });
+
   it("emails the confirmation to a new customer under the words the page showed, and asks nothing of an existing one", async () => {
     process.env.EMAIL_PROVIDER = "mock";
     try {
