@@ -1,13 +1,12 @@
 /**
  * @vitest-environment edge-runtime
  *
- * Taking the payment before the time is confirmed (`scheduling.payForPreferred`): a company whose cleaners can't be
- * held for a time still takes its deposit, and a person confirms the time afterwards. Off, such a booking is a request
- * that takes no money, as before. Stripe is a stand-in: this proves Selestial's handling, not that Stripe took a card.
+ * Paid bookings for a company with no active cleaner (`scheduling.payForPreferred`): its opening hours are booked one
+ * visit at a time, and paying the deposit confirms the time. Off, such a booking is a request that takes no money. Stripe is a stand-in: this proves Selestial's handling, not that Stripe took a card.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { accept, ALPHA, BOOKING_ENV, bookingCompany, choosePolicy, connectStripe, editForm, giveDetails, pickTime, records, saveCoverage, saveRules, see, startBooking, toAccepted, type BookingCompany } from "../tests/bookingHarness";
+import { ALPHA, BOOKING_ENV, bookingCompany, choosePolicy, connectStripe, editForm, giveDetails, records, saveRules, see, startBooking, toAccepted, type BookingCompany } from "../tests/bookingHarness";
 import { fakeStripe } from "../tests/fakeStripe";
 import { dispatchCleaner, NOW, refusal, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
@@ -71,124 +70,142 @@ async function settlePayment(t: T, paymentId: Id<"payments">) {
 const session = async (t: T, c: BookingCompany) => (await records(t, c.companyId)).sessions[0]!;
 const confirm = (c: BookingCompany, sessionId: Id<"bookingSessions">, date: string, minute: number) => c.as.mutation(api.bookingExperiences.confirmTime, { companyId: c.companyId, sessionId, date, minute });
 
-describe("a deposit before the time is confirmed", () => {
+const taken = async (t: T, token: string, startsAt: number) => t.mutation(api.bookingSessions.chooseTime, { token, startsAt });
+
+describe("paid bookings with no active cleaner", () => {
   it("stays a request that takes no money until the Owner chooses this", async () => {
     const { t, c } = await shop({ payFirst: false });
     const token = await toCheckout(t, c);
-    expect(await see(t, token)).toMatchObject({ request: true, timeToConfirm: false, payment: { required: false }, scheduling: { payForPreferred: false } });
+    expect(await see(t, token)).toMatchObject({ request: true, payment: { required: false } });
     expect(await refusal(begin(t, token))).toContain("sent as a request");
   });
 
-  it.each([{ mode: "capacity" as const, cleaners: 0 }, { mode: "request" as const, cleaners: 2 }])("takes the deposit, promises no time, and makes no visit ($mode, $cleaners cleaners)", async (options) => {
-    const { t, c } = await shop(options);
+  it("holds the time, takes the deposit, and confirms the visit by itself", async () => {
+    const { t, c } = await shop();
     const token = await toCheckout(t, c);
-    expect(await see(t, token)).toMatchObject({ request: false, timeToConfirm: true, payment: { required: true, canPayByCard: true }, quote: { dueNowCents: 7000 }, blockers: ["The payment hasn't been received."], schedule: { preferredOnly: true, windowLabel: expect.stringMatching(/^About \d+:\d\d [AP]M, once the team confirms it$/) } });
-    // It can't be sent or confirmed without paying.
+    expect(await see(t, token)).toMatchObject({ request: false, payment: { required: true, canPayByCard: true }, quote: { dueNowCents: 7000 }, states: { capacity: "held" }, blockers: ["The payment hasn't been received."], schedule: { preferredOnly: false, windowLabel: expect.stringMatching(/^Arrives/) } });
     expect(await refusal(t.mutation(api.bookingSessions.confirm, { token }))).toContain("needs its payment first");
-    expect(await refusal(t.mutation(api.bookingSessions.sendRequest, { token }))).toContain("confirmed directly");
-
     const paymentId = await begin(t, token);
     expect(await t.mutation(api.bookingSessions.checkPayment, { token, paymentId })).toEqual({ ok: true });
+    expect((await records(t, c.companyId)).jobs).toHaveLength(0);
     await settlePayment(t, paymentId);
 
+    // The provider's notice again changes nothing.
+    await t.mutation(internal.bookingOps.finalize, { sessionId: (await session(t, c))._id });
     const got = await records(t, c.companyId);
-    expect(got.jobs).toHaveLength(0);
-    expect(got.payments.map((p) => [p.status, p.amountCents])).toEqual([["succeeded", 7000]]);
-    expect(got.sessions[0]).toMatchObject({ status: "requested", timeToConfirm: true, confirmationState: "requested" });
-    expect(got.tasks.filter((x) => x.key === `booking-time:${got.sessions[0]!._id}`)).toMatchObject([{ status: "open", nextAction: expect.stringContaining("$70.00 was received") }]);
-    expect(got.messages.filter((m) => m.bookingSessionId)).toMatchObject([{ purpose: "booking_request_received", subject: expect.stringContaining("isn't confirmed yet"), body: expect.stringContaining("$70.00") }]);
-    expect(await see(t, token)).toMatchObject({ status: "requested", timeToConfirm: true, payment: { paidCents: 7000 } });
-    expect((await c.as.query(api.bookingExperiences.overview, { companyId: c.companyId })).needsAttention).toBe(1);
-
-    // The provider's notice again, and the customer coming back: nothing is made twice or turned into a problem.
-    await t.mutation(internal.bookingOps.finalize, { sessionId: got.sessions[0]!._id });
-    await t.mutation(api.bookingSessions.paymentReturned, { token, paymentId });
-    await soon(t);
-    expect(await session(t, c)).toMatchObject({ status: "requested", timeToConfirm: true });
-    expect(await refusal(begin(t, token))).not.toBeNull();
-    expect((await records(t, c.companyId)).payments).toHaveLength(1);
+    expect(await see(t, token)).toMatchObject({ status: "confirmed", payment: { paidCents: 7000 } });
+    expect(got.jobs).toMatchObject([{ status: "scheduled", startsAt: got.sessions[0]!.schedule!.startsAt }]);
+    expect(got.invoices).toMatchObject([{ jobId: got.jobs[0]!._id, totals: { totalCents: 14000, paidCents: 7000 } }]);
+    expect(got.messages.filter((m) => m.bookingSessionId)).toMatchObject([{ purpose: "booking_confirmation" }]);
+    // Nobody is on it yet, and the office is told so.
+    expect(got.tasks.filter((x) => x.about?.id === got.jobs[0]!._id).length).toBeGreaterThan(0);
   });
 
-  it("makes one visit on the paid invoice when a person confirms, at the time asked for or another", async () => {
+  it("books one visit at a time: a held or booked time is offered to nobody else", async () => {
     const { t, c } = await shop();
-    for (const who of ["dana", "lee"]) await settlePayment(t, await begin(t, await toCheckout(t, c, who)));
-    const rows = (await c.as.query(api.bookingExperiences.sessions, { companyId: c.companyId })).filter((r) => r.confirmTime);
-    expect(rows).toHaveLength(2);
-    const [asked, other] = rows;
-    const first = await confirm(c, asked!.id, asked!.confirmTime!.date, asked!.confirmTime!.minute);
-    expect(await refusal(confirm(c, asked!.id, asked!.confirmTime!.date, asked!.confirmTime!.minute))).toContain("no time waiting");
-    const next = await confirm(c, other!.id, asked!.confirmTime!.date, 15 * 60);
-
-    const got = await records(t, c.companyId);
-    expect(got.jobs).toHaveLength(2);
-    for (const [row, made] of [[asked!, first], [other!, next]] as const) {
-      const saved = got.sessions.find((s) => s._id === row.id)!;
-      const job = got.jobs.find((j) => j._id === made.jobId)!;
-      const invoice = got.invoices.find((i) => i._id === saved.invoiceId)!;
-      expect(saved).toMatchObject({ status: "confirmed", jobId: job._id, schedule: { startsAt: job.startsAt, preferredOnly: false } });
-      expect(saved.timeToConfirm).toBeUndefined();
-      expect(invoice).toMatchObject({ jobId: job._id, dueAt: job.startsAt, totals: { totalCents: 14000, paidCents: 7000 } });
-      expect(got.tasks.find((x) => x.key === `booking-time:${row.id}`)).toMatchObject({ status: "done" });
-      expect(got.messages.filter((m) => m.bookingSessionId === row.id && m.purpose === "booking_confirmation")).toHaveLength(1);
-    }
-    expect(got.invoices).toHaveLength(2);
-    expect((await c.as.query(api.bookingExperiences.overview, { companyId: c.companyId })).needsAttention).toBe(0);
+    const [first, second] = [await toCheckout(t, c, "dana"), await startBooking(t, c, "02108", "lee")];
+    const at = (await see(t, first)).schedule!.startsAt;
+    await toAccepted(t, c, second, { email: "lee@example.com" });
+    await giveDetails(t, second);
+    expect((await see(t, second)).schedule!.startsAt).not.toBe(at);
+    expect(await taken(t, second, at)).toMatchObject({ ok: false });
+    await settlePayment(t, await begin(t, first));
+    // Booked now, not only held: still nobody else's, nor is a time that would run into it.
+    for (const start of [at, at + 60 * 60_000]) expect(await taken(t, second, start)).toMatchObject({ ok: false });
+    await settlePayment(t, await begin(t, second));
+    const { jobs } = await records(t, c.companyId);
+    expect(jobs).toHaveLength(2);
+    const [a, b] = [...jobs].sort((x, y) => x.startsAt - y.startsAt);
+    expect(b!.startsAt).toBeGreaterThanOrEqual(a!.endsAt);
   });
 
-  it("confirms nothing in the past, for a refunded payment, or for another company", async () => {
+  it("gives way to a cleaner's own hours as soon as one is active", async () => {
+    const { t, c } = await shop();
+    const cleanerId = await dispatchCleaner(c.as, c.companyId, "Cleaner 1", { areas: ["02108"] });
+    await c.as.mutation(api.availability.setWeek, { companyId: c.companyId, cleanerId, windows: [{ weekday: 3, startMinute: 9 * 60, endMinute: 13 * 60 }] });
+    const token = await startBooking(t, c);
+    await toAccepted(t, c, token);
+    const { schedule } = await see(t, token);
+    expect(new Date(`${schedule!.date}T12:00:00Z`).getUTCDay()).toBe(3);
+    // Not where that cleaner doesn't work.
+    const elsewhere = await startBooking(t, c, "02109", "elsewhere");
+    expect(await refusal(toAccepted(t, c, elsewhere, { email: "else@example.com" }))).not.toBeNull();
+  });
+
+  it("asks a person for a time when the one they paid for was taken, and makes one visit on the paid invoice", async () => {
+    const { t, c } = await shop();
+    const token = await toCheckout(t, c);
+    const paymentId = await begin(t, token);
+    // The hold ended while they were paying, and somebody else took the time.
+    const mine = await session(t, c);
+    await t.run((ctx) => ctx.db.patch(mine.schedule!.holdId!, { status: "expired", expiresAt: Date.now() - 1 }));
+    const other = await startBooking(t, c, "02108", "lee");
+    await toAccepted(t, c, other, { email: "lee@example.com" });
+    expect((await see(t, other)).schedule!.startsAt).toBe(mine.schedule!.startsAt);
+    await settlePayment(t, paymentId);
+    expect(await see(t, token)).toMatchObject({ status: "needs_attention", payment: { paidCents: 7000 } });
+    const row = (await c.as.query(api.bookingExperiences.sessions, { companyId: c.companyId })).find((r) => r.id === mine._id)!;
+    expect(row.confirmTime).toEqual({ date: mine.schedule!.date, minute: expect.any(Number) });
+
+    expect(await refusal(confirm(c, mine._id, "2020-01-01", 600))).toContain("hasn't passed");
+    expect(await refusal(confirm(c, mine._id, "not a day", 600))).toContain("Choose a date");
+    const rival = await bookingCompany(t, { ...ALPHA, owner: "owner-other", handle: "other-clean", cleaners: 0 });
+    expect(await refusal(confirm(rival, mine._id, row.confirmTime!.date, 600))).not.toBeNull();
+    const { jobId } = await confirm(c, mine._id, row.confirmTime!.date, 15 * 60);
+    expect(await refusal(confirm(c, mine._id, row.confirmTime!.date, 15 * 60))).toContain("no time waiting");
+
+    const got = await records(t, c.companyId);
+    const job = got.jobs.find((j) => j._id === jobId)!;
+    expect(got.jobs).toHaveLength(1);
+    expect(got.sessions.find((x) => x._id === mine._id)).toMatchObject({ status: "confirmed", jobId, schedule: { startsAt: job.startsAt } });
+    expect(got.invoices.find((x) => x.bookingSessionId === mine._id)).toMatchObject({ jobId, dueAt: job.startsAt, totals: { paidCents: 7000 } });
+    expect(got.tasks.find((x) => x.key === `booking-recovery:${mine._id}`)).toMatchObject({ status: "done" });
+    expect(got.messages.filter((m) => m.bookingSessionId === mine._id && m.purpose === "booking_confirmation")).toHaveLength(1);
+  });
+
+  it("makes no visit for a payment that was refunded", async () => {
     const { t, c } = await shop();
     await settlePayment(t, await begin(t, await toCheckout(t, c)));
     const row = await session(t, c);
-    expect(await refusal(confirm(c, row._id, "2020-01-01", 600))).toContain("hasn't passed");
-    expect(await refusal(confirm(c, row._id, "not a day", 600))).toContain("Choose a date");
-    const other = await bookingCompany(t, { ...ALPHA, owner: "owner-other", handle: "other-clean", cleaners: 0 });
-    expect(await refusal(confirm(other, row._id, row.schedule!.date, 600))).not.toBeNull();
-    await t.run((ctx) => ctx.db.patch(row.paymentId!, { refundedCents: 7000 }));
+    await t.run(async (ctx) => {
+      await ctx.db.patch(row._id, { status: "needs_attention", timeToConfirm: true, jobId: undefined });
+      await ctx.db.patch(row.paymentId!, { refundedCents: 7000 });
+    });
     expect(await refusal(confirm(c, row._id, row.schedule!.date, 600))).toContain("refunded");
-    expect((await records(t, c.companyId)).jobs).toHaveLength(0);
   });
 
-  it("stops an open card form when the Owner turns this off, and keeps its word to someone who already paid", async () => {
-    const { t, c } = await shop();
-    const stopped = await toCheckout(t, c, "stopped");
-    const open = await begin(t, stopped);
-    const late = await toCheckout(t, c, "late");
-    const sent = await begin(t, late);
-    await saveRules(c, { scheduling: RULES });
-    expect(await t.mutation(api.bookingSessions.checkPayment, { token: stopped, paymentId: open })).toMatchObject({ ok: false });
-    // This card was already on its way when the setting changed.
-    await settlePayment(t, sent);
-    expect(await see(t, late)).toMatchObject({ status: "requested", timeToConfirm: true, payment: { paidCents: 7000 } });
-    expect((await records(t, c.companyId)).jobs).toHaveLength(0);
-  });
-
-  it("holds a real time as soon as a cleaner can be held, and books it on payment", async () => {
-    const { t, c } = await shop();
-    const token = await toCheckout(t, c);
-    const cleanerId = await dispatchCleaner(c.as, c.companyId, "Cleaner 1", { areas: ["02108"] });
-    await c.as.mutation(api.availability.setWeek, { companyId: c.companyId, cleanerId, windows: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startMinute: 7 * 60, endMinute: 20 * 60 })) });
-    await pickTime(t, token);
-    await accept(t, token);
-    expect(await see(t, token)).toMatchObject({ timeToConfirm: false, schedule: { preferredOnly: false }, payment: { required: true } });
-    await settlePayment(t, await begin(t, token));
-    expect(await see(t, token)).toMatchObject({ status: "confirmed" });
-  });
-
-  it("never takes money for what has no firm price, or a place that isn't served", async () => {
+  it("takes the time of a booking paid while it was still a preference", async () => {
     const { t, c } = await shop();
     const token = await toCheckout(t, c);
     const paymentId = await begin(t, token);
-    await saveCoverage(c, { serviceAreas: ["02109"] });
-    expect(await t.mutation(api.bookingSessions.checkPayment, { token, paymentId })).toMatchObject({ ok: false });
-    await saveCoverage(c, { serviceAreas: ["02108"] });
-    await editForm(c, (def) => { def.behavior.mode = "estimate_request"; def.behavior.paymentPolicyId = null; });
-    const estimate = await startBooking(t, c, "02108", "estimate");
-    await toAccepted(t, c, estimate, { email: "estimate@example.com" });
-    await giveDetails(t, estimate);
-    expect(await see(t, estimate)).toMatchObject({ request: true, timeToConfirm: false, payment: { required: false } });
+    // As one release left them: no hold, and a payment started all the same.
+    const row = await session(t, c);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(row.schedule!.holdId!, { status: "released" });
+      await ctx.db.patch(row._id, { payBeforeTime: true, schedule: { ...row.schedule!, preferredOnly: true, holdId: undefined } });
+    });
+    await settlePayment(t, paymentId);
+    expect(await see(t, token)).toMatchObject({ status: "confirmed", schedule: { preferredOnly: false } });
   });
 
-  it("waits for the details of someone who paid first, then asks the office for the time", async () => {
+  it("keeps a time already held when the Owner turns this off, and offers no more", async () => {
+    const { t, c } = await shop();
+    const paid = await begin(t, await toCheckout(t, c, "paid"));
+    await saveRules(c, { scheduling: RULES });
+    await settlePayment(t, paid);
+    expect((await records(t, c.companyId)).jobs).toHaveLength(1);
+    expect(await see(t, await toCheckout(t, c, "later"))).toMatchObject({ request: true, payment: { required: false } });
+  });
+
+  it("still takes no money for preferred times the Owner confirms, or an estimate", async () => {
+    const { t, c } = await shop({ mode: "request" });
+    expect(await see(t, await toCheckout(t, c))).toMatchObject({ request: true, payment: { required: false }, schedule: { preferredOnly: true } });
+    await saveRules(c, { scheduling: { ...RULES, payForPreferred: true } });
+    await editForm(c, (def) => { def.behavior.mode = "estimate_request"; def.behavior.paymentPolicyId = null; });
+    expect(await see(t, await toCheckout(t, c, "estimate"))).toMatchObject({ request: true, payment: { required: false } });
+  });
+
+  it("waits for the details of someone who paid first, then confirms", async () => {
     const { t, c } = await shop();
     await editForm(c, (def) => { def.behavior.detailsTiming = "after_payment"; });
     const token = await startBooking(t, c, "02108", "early");
@@ -196,13 +213,13 @@ describe("a deposit before the time is confirmed", () => {
     await settlePayment(t, await begin(t, token));
     expect(await session(t, c)).toMatchObject({ status: "active", paymentState: "succeeded" });
     await giveDetails(t, token);
-    expect(await see(t, token)).toMatchObject({ status: "requested", timeToConfirm: true });
+    expect(await see(t, token)).toMatchObject({ status: "confirmed" });
   });
 
   it("tells the Owner on the form's checklist what this means", async () => {
     const { c } = await shop();
     const words = async () => (await c.as.query(api.bookingExperiences.get, { companyId: c.companyId, experienceId: c.experienceId })).items.map((i) => i.message).join(" ");
-    expect(await words()).toContain("customers pay for a time that isn't confirmed yet");
+    expect(await words()).toContain("Assign a cleaner to each visit in Dispatch");
     await saveRules(c, { scheduling: RULES });
     expect(await words()).toContain("Payment is skipped until open times are available");
   });
@@ -221,24 +238,29 @@ describe("a payment refunded before there is a visit", () => {
     const { t, c } = await shop();
     const token = await toCheckout(t, c);
     const paymentId = await begin(t, token);
+    // The hold ended while they were paying, and somebody else took the time: a person has to agree another.
+    const mine = await session(t, c);
+    await t.run((ctx) => ctx.db.patch(mine.schedule!.holdId!, { status: "expired", expiresAt: Date.now() - 1 }));
+    await toAccepted(t, c, await startBooking(t, c, "02108", "lee"), { email: "lee@example.com" });
     await settlePayment(t, paymentId);
+    const mineNow = async () => (await records(t, c.companyId)).sessions.find((x) => x._id === mine._id)!;
     // Part of it back changes nothing: they still have a paid booking.
     await refund(t, c, paymentId, 2000);
-    expect(await session(t, c)).toMatchObject({ status: "requested", timeToConfirm: true });
+    expect(await mineNow()).toMatchObject({ status: "needs_attention", timeToConfirm: true });
     await refund(t, c, paymentId, 5000);
 
     const got = await records(t, c.companyId);
-    expect(got.sessions[0]).toMatchObject({ status: "cancelled", confirmationState: "cancelled" });
-    expect(got.sessions[0]!.timeToConfirm).toBeUndefined();
-    expect(got.invoices).toMatchObject([{ status: "void" }]);
-    expect(got.tasks.find((x) => x.key === `booking-time:${got.sessions[0]!._id}`)).toMatchObject({ status: "done" });
+    expect(await mineNow()).toMatchObject({ status: "cancelled", confirmationState: "cancelled" });
+    expect((await mineNow()).timeToConfirm).toBeUndefined();
+    expect(got.invoices.find((x) => x.bookingSessionId === mine._id)).toMatchObject({ status: "void" });
+    expect(got.tasks.find((x) => x.key === `booking-recovery:${mine._id}`)).toMatchObject({ status: "done" });
     expect((await c.as.query(api.bookingExperiences.overview, { companyId: c.companyId })).needsAttention).toBe(0);
-    expect((await c.as.query(api.bookingExperiences.sessions, { companyId: c.companyId }))[0]).toMatchObject({ status: "cancelled", confirmTime: null });
-    expect(await see(t, token)).toMatchObject({ status: "cancelled", timeToConfirm: false });
-    expect(await refusal(confirm(c, got.sessions[0]!._id, got.sessions[0]!.schedule!.date, 600))).toContain("no time waiting");
+    expect((await c.as.query(api.bookingExperiences.sessions, { companyId: c.companyId })).find((x) => x.id === mine._id)).toMatchObject({ status: "cancelled", confirmTime: null });
+    expect(await see(t, token)).toMatchObject({ status: "cancelled" });
+    expect(await refusal(confirm(c, mine._id, mine.schedule!.date, 600))).toContain("no time waiting");
     // A late notice about the payment opens nothing again.
-    await t.mutation(internal.bookingOps.finalize, { sessionId: got.sessions[0]!._id });
-    expect((await session(t, c)).status).toBe("cancelled");
+    await t.mutation(internal.bookingOps.finalize, { sessionId: mine._id });
+    expect((await mineNow()).status).toBe("cancelled");
   });
 
   it("never becomes a free visit when the customer adds their details afterwards", async () => {

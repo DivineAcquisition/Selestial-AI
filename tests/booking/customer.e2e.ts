@@ -135,7 +135,6 @@ describe("the ZIP code", () => {
   it("lets go of the time, the address and the open checkout when the ZIP changes after them", async () => {
     const { page } = await w.open();
     await toCheckout(page, alpha, { person: ["Robin", "Vale"] });
-    await (await pressable(page, "Pay $35.00 with Stripe")).click();
     await page.getByLabel("Test card").waitFor();
     const before = await mine(alpha, "robin@example.com");
     for (let i = 0; i < 6 && !(await page.getByRole("button", { name: /Change ZIP code/ }).count()); i += 1) await page.getByRole("button", { name: "Go back" }).click();
@@ -180,10 +179,9 @@ describe("paying Alpha Cleaning by Stripe", () => {
       const review = await page.locator("main").innerText();
       for (const text of ["Pay now", "$35.00", "$105.00", "Invoiced after the visit", "Kitchen", "Exterior windows"]) expect(review).toContain(text);
       await shot(page, `5-review-${label}`);
-      const pay = await pressable(page, "Pay $35.00 with Stripe");
-      // Pressed twice in a hurry.
-      await pay.dblclick();
+      // The card form is there by itself: nothing to press to load it.
       await page.getByLabel("Test card").waitFor();
+      expect(await page.getByRole("button", { name: /with Stripe/ }).count()).toBe(0);
       expect(await page.evaluate(() => (window as unknown as { __stripe: { key: string; account: string }[] }).__stripe)).toEqual([{ key: "pk_test_fake", account }]);
       await shot(page, `6-card-${label}`);
       await (await pressable(page, "Pay $35.00")).dblclick();
@@ -223,7 +221,6 @@ describe("paying Alpha Cleaning by Stripe", () => {
   it("a declined card can be tried again on the same checkout, and pays once", async () => {
     const { page } = await w.open();
     await toCheckout(page, alpha, { person: ["Drew", "Penn"] });
-    await (await pressable(page, "Pay $35.00 with Stripe")).click();
     await page.getByLabel("Test card").waitFor();
     w.bank.answer = "declined";
     await (await pressable(page, "Pay $35.00")).click();
@@ -239,7 +236,6 @@ describe("paying Alpha Cleaning by Stripe", () => {
   it("when the bank's answer is lost and the notice is late, checks the same payment and never charges again", async () => {
     const { page } = await w.open();
     await toCheckout(page, alpha, { person: ["Lou", "Reyes"] });
-    await (await pressable(page, "Pay $35.00 with Stripe")).click();
     await page.getByLabel("Test card").waitFor();
     w.bank.answer = "lost";
     w.bank.notice = "never";
@@ -257,7 +253,6 @@ describe("paying Alpha Cleaning by Stripe", () => {
   it("says so when the card form is blocked, and offers a way back", async () => {
     const { page } = await w.open({ stripeJs: "blocked" });
     await toCheckout(page, alpha, { person: ["Noor", "Haddad"] });
-    await (await pressable(page, "Pay $35.00 with Stripe")).click();
     await page.getByText("We couldn't load the card form").waitFor();
     await page.getByText("Nothing was charged.").waitFor();
     await pressable(page, "Try again");
@@ -267,7 +262,6 @@ describe("paying Alpha Cleaning by Stripe", () => {
   it("doesn't blame the customer's connection when Stripe refuses to open the form", async () => {
     const { page } = await w.open({ stripeJs: "refused" });
     await toCheckout(page, alpha, { person: ["Remy", "Olsen"] });
-    await (await pressable(page, "Pay $35.00 with Stripe")).click();
     await page.getByText("The card form isn't working right now").waitFor();
     await page.getByText("which the company has to fix").waitFor();
     expect(await page.getByText(/browser extension|weak connection/).count()).toBe(0);
@@ -277,10 +271,9 @@ describe("paying Alpha Cleaning by Stripe", () => {
 
   it("doesn't wait forever for a card form or a checkout that never comes", async () => {
     const { page } = await w.open({ stripeJs: "never_ready" });
-    await toCheckout(page, alpha, { person: ["Ira", "Cole"] });
     // Stripe's answer to the first two requests is lost.
     w.stripe.state.losses.push({ path: /^POST \/v1\/payment_intents$/, when: "before", times: 2 });
-    await (await pressable(page, "Pay $35.00 with Stripe")).click();
+    await toCheckout(page, alpha, { person: ["Ira", "Cole"] });
     await page.getByText("Stripe is taking longer than usual").waitFor({ timeout: 25_000 });
     // Asked again under the same request: one checkout, and then a form that says it is slow too.
     await page.getByRole("button", { name: "Check again" }).click();
@@ -292,7 +285,6 @@ describe("paying Alpha Cleaning by Stripe", () => {
   it("shows the same checkout in a second tab, and one charge between them", async () => {
     const { page, context } = await w.open();
     await toCheckout(page, alpha, { person: ["Sam", "Ortiz"] });
-    await (await pressable(page, "Pay $35.00 with Stripe")).click();
     await page.getByLabel("Test card").waitFor();
     const second = await context.newPage();
     await second.goto(address(alpha));
@@ -307,7 +299,6 @@ describe("paying Alpha Cleaning by Stripe", () => {
   it("stops a card from being charged after the deposit, the time or the area changed under an open form", async () => {
     const { page } = await w.open();
     await toCheckout(page, alpha, { person: ["Pat", "Lin"] });
-    await (await pressable(page, "Pay $35.00 with Stripe")).click();
     await page.getByLabel("Test card").waitFor();
     await saveRules(alpha, { paymentPolicies: [{ ...DEPOSIT, percent: 50 }] });
     try {
@@ -317,7 +308,6 @@ describe("paying Alpha Cleaning by Stripe", () => {
       expect(w.bank.confirmed).toHaveLength(0);
       await shot(page, "deposit-changed-390");
       await (await pressable(page, "Accept $70.00 due today")).click();
-      await (await pressable(page, "Pay $70.00 with Stripe")).click();
       await page.getByLabel("Test card").waitFor();
       await (await pressable(page, "Pay $70.00")).click();
       await page.getByText("Booking confirmed").waitFor();
@@ -334,7 +324,6 @@ describe("paying Alpha Cleaning by Stripe", () => {
     try {
       const { page } = await w.open();
       await toDetails(page, alpha, { person: ["Jules", "Hart"] });
-      await (await pressable(page, "Pay $35.00 with Stripe")).click();
       await page.getByLabel("Test card").waitFor();
       await (await pressable(page, "Pay $35.00")).click();
       await page.getByText(/Payment received\. Your time is held/).waitFor();
@@ -353,6 +342,31 @@ describe("paying Alpha Cleaning by Stripe", () => {
     }
   });
 
+  it("says so when the company refunds someone who hasn't finished, and books no visit", async () => {
+    await editForm(alpha, (def) => void (def.behavior.detailsTiming = "after_payment"));
+    try {
+      const { page } = await w.open();
+      await toDetails(page, alpha, { person: ["Reba", "Back"] });
+      await page.getByLabel("Test card").waitFor();
+      await (await pressable(page, "Pay $35.00")).click();
+      await page.getByText(/Payment received\. Your time is held/).waitFor();
+      const payment = (await mine(alpha, "reba@example.com")).payments[0]!;
+      const back = { companyId: alpha.companyId, paymentId: payment._id, amountCents: payment.amountCents, alsoCredit: false };
+      const { bindsTo } = await alpha.as.query(api.finance.refundPreview, back);
+      await alpha.as.mutation(api.finance.requestRefund, { ...back, reason: "We can't cover that day", bindsTo, clientKey: "refund-reba-0000" });
+      // The page they left open changes by itself.
+      await page.getByText("This booking was closed.").waitFor({ timeout: 20_000 });
+      const words = await page.locator("main").innerText();
+      expect(words).toContain(`${alpha.name} refunded your payment, and no visit is booked.`);
+      expect(words).not.toMatch(/Finish my booking|Due later|time is held|don't pay or book again/i);
+      await page.getByRole("button", { name: "Book another visit" }).waitFor();
+      await shot(page, "refunded-before-visit-390");
+      expect((await mine(alpha, "reba@example.com")).jobs).toHaveLength(0);
+    } finally {
+      await editForm(alpha, (def) => void (def.behavior.detailsTiming = "before_payment"));
+    }
+  });
+
   it("recovers when the held time ended before paying", async () => {
     const { page } = await w.open();
     await toCheckout(page, alpha, { person: ["Max", "Bell"] });
@@ -366,7 +380,7 @@ describe("paying Alpha Cleaning by Stripe", () => {
     await time(page);
     await forward(page);
     for (const name of [/^(Continue to checkout)$/]) if (await page.getByRole("button", { name }).count()) await page.getByRole("button", { name }).click();
-    await (await pressable(page, "Pay $35.00 with Stripe")).waitFor();
+    await page.getByLabel("Test card").waitFor();
   });
 });
 
@@ -375,7 +389,6 @@ describe("paying Beta Bright by Square", () => {
     const { page } = await w.open();
     await toCheckout(page, beta, { person: ["Ana", "Silva"] });
     expect(await page.locator("body").innerText()).not.toContain("Alpha");
-    await (await pressable(page, "Pay $40.00 with Square")).click();
     await (await pressable(page, "Continue to Square to pay $40.00")).click();
     await page.waitForURL(/square\.link/);
     expect(await page.locator("#total").innerText()).toBe("$40.00");
@@ -408,7 +421,6 @@ describe("paying Beta Bright by Square", () => {
     await toCheckout(page, beta, { person: ["Eve", "Noll"] });
     // Reloading still finds the booking, from this tab's own address.
     await page.reload();
-    await (await pressable(page, "Pay $40.00 with Square")).click();
     await page.getByText("Square opens in a new tab").waitFor();
     const [square] = await Promise.all([context.waitForEvent("page"), (await pressable(page, "Continue to Square to pay $40.00")).click()]);
     await square.locator("#pay").click();
@@ -440,7 +452,43 @@ describe("paying Beta Bright by Square", () => {
     } finally {
       await w.t.run(async (ctx) => ctx.db.patch(was._id, { status: was.status }));
     }
-    await pressable(page, "Pay $40.00 with Square");
+    await pressable(page, "Continue to Square to pay $40.00");
+  });
+});
+
+describe("a company with no active cleaner", () => {
+  it("still takes the payment and confirms the time by itself, on Stripe's form and on Square's page, when the Owner chose that", async () => {
+    const scheduling = { mode: "capacity" as const, noticeHours: 12, horizonDays: 30, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 };
+    for (const [c, first, amount] of [[alpha, "Paya", "$35.00"], [beta, "Payb", "$40.00"]] as const) {
+      const status = (to: "paused" | "ready") => w.t.run(async (ctx) => {
+        for (const row of await ctx.db.query("cleaners").collect()) if (row.companyId === c.companyId) await ctx.db.patch(row._id, { status: to });
+      });
+      await status("paused");
+      await saveRules(c, { scheduling: { ...scheduling, payForPreferred: true } });
+      try {
+        const { page } = await w.open();
+        await toCheckout(page, c, { person: [first, "First"] });
+        expect(await page.getByRole("button", { name: "Send request" }).count()).toBe(0);
+        expect(await page.locator("main").innerText()).toMatch(/Your time is held for/);
+        if (c === alpha) {
+          await page.getByLabel("Test card").waitFor();
+          await (await pressable(page, `Pay ${amount}`)).click();
+        } else {
+          await (await pressable(page, `Continue to Square to pay ${amount}`)).click();
+          await page.locator("#pay").click();
+        }
+        await page.getByText("Booking confirmed").waitFor({ timeout: 20_000 });
+        const words = await page.locator("main").innerText();
+        expect(words).toMatch(/Arrives \d+:\d\d [AP]M/);
+        expect(words).toContain(amount);
+        await shot(page, `no-cleaner-confirmed-${c.handle}-390`);
+        const got = await mine(c, `${first.toLowerCase()}@example.com`);
+        expect([got.jobs.length, got.payments.filter((p) => p.status === "succeeded").length, got.sessions[0]?.status]).toEqual([1, 1, "confirmed"]);
+      } finally {
+        await saveRules(c, { scheduling });
+        await status("ready");
+      }
+    }
   });
 });
 
@@ -473,59 +521,6 @@ describe("bookings that take no payment", () => {
     }
   });
 
-  it("a preferred time is paid for first when the Owner chose that, on Stripe's form and on Square's page", async () => {
-    const rules = { mode: "request" as const, noticeHours: 12, horizonDays: 30, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 };
-    for (const [c, first, amount, press] of [[alpha, "Paya", "$35.00", "Pay $35.00 with Stripe"], [beta, "Payb", "$40.00", "Pay $40.00 with Square"]] as const) {
-      await saveRules(c, { scheduling: { ...rules, payForPreferred: true } });
-      try {
-        const { page } = await w.open();
-        await page.goto(address(c));
-        await enterZip(page, "02108");
-        await contact(page, [first, "First"]);
-        await size(page);
-        await service(page);
-        await page.getByText(`You pay to book, then ${c.name} confirms this time or agrees another with you.`).waitFor();
-        await time(page);
-        await forward(page);
-        await details(page);
-        await page.getByRole("button", { name: /^(Continue|Save|Review)/ }).first().click();
-        await page.getByText("Your time isn't confirmed yet").waitFor();
-        expect(await page.getByRole("button", { name: "Send request" }).count()).toBe(0);
-        await shot(page, `pay-first-checkout-${c.handle}-390`);
-        await (await pressable(page, press)).click();
-        if (c === alpha) await (await pressable(page, `Pay ${amount}`)).click();
-        else {
-          await (await pressable(page, `Continue to Square to pay ${amount}`)).click();
-          await page.locator("#pay").click();
-        }
-        await page.getByText("Payment received. Time not confirmed").waitFor({ timeout: 20_000 });
-        const words = await page.locator("main").innerText();
-        expect(words).toContain(`${c.name} will confirm your time.`);
-        expect(words).toContain(amount);
-        expect(words).toMatch(/About \d+:\d\d [AP]M, once the team confirms it/);
-        expect(await page.locator("header").first().innerText()).toMatch(/Sent/i);
-        expect(words).not.toMatch(/Booking confirmed|Add to calendar|nothing is charged/i);
-        await shot(page, `pay-first-done-${c.handle}-390`);
-        const got = await mine(c, `${first.toLowerCase()}@example.com`);
-        expect([got.jobs.length, got.payments.filter((p) => p.status === "succeeded").length, got.sessions[0]?.timeToConfirm]).toEqual([0, 1, true]);
-
-        // The company can't cover it and gives the money back: the page left open says so, and stops asking them to wait.
-        const payment = got.payments.find((p) => p.status === "succeeded")!;
-        const back = { companyId: c.companyId, paymentId: payment._id, amountCents: payment.amountCents, alsoCredit: false };
-        const { bindsTo } = await c.as.query(api.finance.refundPreview, back);
-        await c.as.mutation(api.finance.requestRefund, { ...back, reason: "We can't cover that day", bindsTo, clientKey: `refund-${c.handle}-0000` });
-        await page.getByText("This booking was closed.").waitFor({ timeout: 20_000 });
-        const after = await page.locator("main").innerText();
-        expect(after).toContain(`${c.name} refunded your payment, and no visit is booked.`);
-        expect(after).not.toMatch(/will confirm|once the team confirms|don't pay or book again|Due later|finish your booking/i);
-        await page.getByRole("button", { name: "Book another visit" }).waitFor();
-        await shot(page, `pay-first-refunded-${c.handle}-390`);
-      } finally {
-        await saveRules(c, { scheduling: { ...rules, mode: "capacity" } });
-      }
-    }
-  });
-
   it("a company with only a distance checks the address first, and refuses one beyond it", async () => {
     await saveCoverage(alpha, { radii: [{ id: "main-office", label: "Main office", lat: 42.3584, lng: -71.0636, miles: 5 }] });
     const place = { near: { x: -71.0637, y: 42.3585 }, far: { x: -118.24, y: 34.05 } };
@@ -552,7 +547,7 @@ describe("bookings that take no payment", () => {
       expect(await page.getByRole("button", { name: /Pay \$/ }).count()).toBe(0);
       answer = place.near;
       release();
-      await (await pressable(page, "Pay $35.00 with Stripe")).waitFor();
+      await page.getByLabel("Test card").waitFor();
       // Another address, beyond the distance.
       answer = place.far;
       gate = Promise.resolve();

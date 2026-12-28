@@ -92,8 +92,7 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
       const least = policy.kind === "deposit_percent" ? Math.min(...specs.map(startingCents).filter((cents): cents is number => cents !== null && cents > 0)) : Infinity;
       if (Number.isFinite(least) && dueNow(policy, least) < online.minCents) warn(`${policy.percent}% of your smallest price is under $${(online.minCents / 100).toFixed(2)}, the least ${online.provider === "square" ? "Square" : "Stripe"} takes online. Those customers are asked to contact you. Raise the deposit to avoid it.`, "booking_rules", "behavior.paymentPolicyId");
       if (policy.kind === "deposit_fixed" && (policy.cents ?? 0) < online.minCents) block("This deposit is below your payment provider’s minimum. Increase it in booking rules.", "booking_rules", "behavior.paymentPolicyId");
-      if (settings.scheduling.payForPreferred && settings.scheduling.mode === "request") warn("Customers pay before you confirm their time. Confirm each one in Recent bookings, or refund it.", "booking_rules");
-      else if (settings.scheduling.mode === "request") warn("Preferred times are requests and skip payment. Choose open times in booking rules to collect payment at checkout.", "booking_rules");
+      if (settings.scheduling.mode === "request") warn("Preferred times are requests and skip payment. Choose open times in booking rules to collect payment at checkout.", "booking_rules");
       if (!online.ready) block(`"${policy.label}" takes a card payment, but online payments through ${online.provider === "square" ? "Square" : "Stripe"} aren't ready in Revenue.`, "finance", "behavior.paymentPolicyId");
     }
   } else if (settings.paymentPolicies.some((p) => p.kind !== "none")) {
@@ -137,8 +136,7 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
   if (!business.hours.length) warn("No booking hours are set, so times are offered Monday to Saturday, 8 AM to 6 PM.", "business");
   if (def.behavior.mode === "instant" && settings.scheduling.mode === "capacity") {
     const supply = await loadSupply(ctx, company, Date.now(), Date.now() + 14 * 24 * 60 * 60_000);
-    const paysFirst = settings.scheduling.payForPreferred && settings.paymentPolicies.some((p) => p.id === def.behavior.paymentPolicyId && p.kind !== "none");
-    if (!hasSupply(supply) && paysFirst) warn("No ready cleaner has said when they work, so customers pay for a time that isn't confirmed yet. Confirm each one in Recent bookings, or refund it.", "cleaners");
+    if (!hasSupply(supply) && settings.scheduling.payForPreferred) warn("No ready cleaner has said when they work. Customers can still book your opening hours, one visit at a time. Assign a cleaner to each visit in Dispatch.", "cleaners");
     else if (!hasSupply(supply)) warn("No ready cleaner has said when they work, so customers can only request a time. Payment is skipped until open times are available.", "cleaners");
     else {
       // A cleaner counts for a time only in their own ZIP codes and with the service's skills. A gap in either shows
