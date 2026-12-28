@@ -1,0 +1,129 @@
+/**
+ * @vitest-environment edge-runtime
+ *
+ * What the Pay run screens are given, from the real queries over fictional records with Stripe replaced. With
+ * TEAM_PAY_SCREENS_OUT set, the answers are written there; tests/team-pay/run.mjs shows the real screens over them.
+ */
+import { writeFileSync } from "node:fs";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { achCompany, AFTER, approveAll, HOUR, later, MIN, PERIOD, runDue, worked, type AchCompany } from "../tests/achHarness";
+import { company, start } from "../tests/harness";
+import { api } from "./_generated/api";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(AFTER);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+async function answers(s: AchCompany) {
+  const local = { on: "2027-03-12", time: "09:00" };
+  const args = s.ask();
+  return {
+    now: Date.now(),
+    period: PERIOD,
+    "payRelease:view": await s.view(),
+    "payAch:setup": await s.as.query(api.payAch.setup, { companyId: s.companyId, asOf: Date.now() }),
+    "payRelease:batches": await s.runs(),
+    previews: {
+      now: await s.as.query(api.payRelease.preview, args),
+      later: await s.as.query(api.payRelease.preview, { ...args, scheduledLocal: local }),
+      outside: await s.as.query(api.payRelease.preview, { ...args, route: "outside" }),
+    },
+  };
+}
+
+describe("Pay run screens", () => {
+  it("gives every state of setup, review and tracking from real records", { timeout: 60_000 }, async () => {
+    const out: Record<string, unknown> = {};
+
+    const t = start();
+    const { as, companyId } = await company(t, "owner-new", "Harbor Cleaning");
+    out.unconnected = { now: Date.now(), period: PERIOD, "payRelease:view": await as.query(api.payRelease.view, { companyId, ...PERIOD, asOf: Date.now() }), "payAch:setup": await as.query(api.payAch.setup, { companyId, asOf: Date.now() }), "payRelease:batches": [], previews: {} };
+
+    // $584.00 cleared, two contractors ready.
+    const ready = await achCompany({ availableCents: 58400 });
+    ready.stripe.world.inbound = 25_000;
+    await ready.refresh();
+    out.ready = await answers(ready);
+    expect((out.ready as { previews: { now: { gate: { ok: boolean } } } }).previews.now.gate.ok).toBe(true);
+
+    // One cent short, and one contractor Stripe is still reviewing.
+    const short = await achCompany({ availableCents: 58399 });
+    await short.refresh();
+    out.short = await answers(short);
+    short.stripe.world.recipients.get("acct_ben")!.ach = "pending";
+    short.stripe.world.down = false;
+    await short.refresh();
+    out.setup = await answers(short);
+    short.stripe.world.down = true;
+    await later(short.t, 20 * MIN);
+    await short.refresh();
+    out.unavailable = await answers(short);
+
+    // A history with one of everything.
+    const past = await achCompany({ availableCents: 1_000_000 });
+    past.configure({ maxRunCents: 1_000_000 });
+    const { ana, ben } = past;
+    const run = async (behave: Record<string, "ok" | "posted" | "lost" | "refuse" | "never">, options: { at?: number; who?: (typeof ana)[]; more?: boolean } = {}) => {
+      if (options.more !== false && (await past.payments()).length) {
+        await worked(past.t, past.as, past.companyId, ana, 35000);
+        await worked(past.t, past.as, past.companyId, ben, 23000);
+        await approveAll(past.as, past.companyId);
+      }
+      past.stripe.world.behavior.clear();
+      for (const [bank, how] of Object.entries(behave)) past.stripe.world.behavior.set(bank, how);
+      await past.refresh();
+      const made = await past.approve({ who: options.who, at: options.at });
+      await runDue(past.t);
+      return made.batchId;
+    };
+    const mine = async (batchId: string, who: typeof ana) => (await past.payments()).find((p) => p.batchId === batchId && p.cleanerId === who)!;
+
+    const first = await run({ usba_ana: "posted", usba_ben: "posted" });
+    for (const who of [ana, ben]) await past.as.mutation(api.teamPay.confirmPaid, { companyId: past.companyId, paymentId: (await mine(first, who))._id, paidOn: "2027-03-09", confirmedPaid: true });
+    await past.as.mutation(api.payAch.recordFees, { companyId: past.companyId, batchId: first, cents: 100, reference: "March statement" });
+    await later(past.t, 10 * MIN);
+    // Ben's later comes back after it was confirmed, and is stopped for good.
+    const second = await run({ usba_ana: "posted", usba_ben: "posted" });
+    await past.as.mutation(api.teamPay.confirmPaid, { companyId: past.companyId, paymentId: (await mine(second, ben))._id, paidOn: "2027-03-09", confirmedPaid: true });
+    past.stripe.world.intents.at(-1)!.status = "requires_action";
+    past.stripe.world.intents.at(-1)!.next_action = { type: "handle_failure", handle_failure: { failure_reason: "payout_method_closed" } };
+    await later(past.t, 6 * MIN);
+    await past.as.mutation(api.payRelease.stopFailedPayout, { companyId: past.companyId, paymentId: (await mine(second, ben))._id, confirmed: true });
+    await runDue(past.t);
+    for (const hold of await past.t.run(async (ctx) => (await ctx.db.query("payHolds").collect()).filter((h) => h.status === "active"))) await past.as.mutation(api.payRelease.resume, { companyId: past.companyId, holdId: hold._id, note: "New account confirmed" });
+    await later(past.t, 10 * MIN);
+    await run({ usba_ana: "posted", usba_ben: "refuse" });
+    await later(past.t, 10 * MIN);
+    const fourth = await run({ usba_ana: "ok", usba_ben: "ok" });
+    past.stripe.world.intents.at(-1)!.status = "requires_action";
+    past.stripe.world.intents.at(-1)!.next_action = { type: "handle_failure", handle_failure: { failure_reason: "payout_method_does_not_exist" } };
+    await later(past.t, 6 * MIN);
+    expect((await mine(fourth, ben)).provider).toMatchObject({ achState: "review" });
+    // One whose answer never came, and which Stripe's list doesn't show.
+    await run({ usba_ana: "never" }, { who: [ana] });
+    await later(past.t, 6 * MIN);
+    // A scheduled run that was short, and one still to come.
+    past.stripe.world.available = 50_000;
+    await run({}, { at: Date.now() + 10 * MIN });
+    await later(past.t, 15 * MIN);
+    past.stripe.world.available = 1_000_000;
+    await run({}, { at: Date.now() + 40 * HOUR, more: false });
+    out.history = await answers(past);
+    const seen = (await past.runs()).flatMap((b) => [b.run!.stage, ...b.recipients.map((r) => r.transfer!.stage)]);
+    expect([...new Set(seen)].sort()).toEqual(["failed", "needs_attention", "partial", "processing", "receipt_confirmed", "returned", "scheduled", "sent", "unknown"]);
+
+    // Fictional people only, and nothing that belongs to Stripe or a bank.
+    const text = JSON.stringify(out);
+    expect(text).not.toMatch(/rk_test|110000000|acct_|usba_|poi_test_|fa_test_alpha/);
+    const file = process.env.TEAM_PAY_SCREENS_OUT;
+    if (file) writeFileSync(file, `${JSON.stringify(out, null, 1)}\n`);
+  });
+});
