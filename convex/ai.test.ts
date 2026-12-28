@@ -11,8 +11,9 @@ import { addMember, company, dispatchPlace, NOW, refusal, start, type T } from "
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { allowedUrl } from "./lib/ai/http";
+import { generateImage } from "./lib/ai/openai";
 import { fromOpenAi, toOpenAi } from "./lib/ai/openrouter";
-import { resolve } from "./lib/ai/registry";
+import { REGISTRY, resolve } from "./lib/ai/registry";
 import { mockChat, ModelError } from "./lib/chat/model";
 import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
 
@@ -313,6 +314,45 @@ describe("the AI layer", () => {
       expect(await t.run((ctx) => ctx.db.get(jobId))).toMatchObject({ state: "uncertain", errorKind: "uncertain" });
       expect(calls.filter((call) => call.url.includes("images/generations"))).toHaveLength(1);
       expect((await as.query(api.creative.allowance, { companyId })).images).toMatchObject({ used: 1, reserved: 0 });
+    });
+
+    it("says the provider account needs fixing, once, when it is out of credit", async () => {
+      const { t, as, companyId } = await setup();
+      process.env.OPENAI_API_KEY = "test";
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      respond = () => json(429, { error: { type: "insufficient_quota", code: "credit_balance_exhausted", message: "Organization org-secret has no credit" } });
+      const jobId = await as.mutation(api.creative.generate, { companyId, kind: "image_generate", prompt: "A tidy hallway", params: {} });
+      await settle(t);
+      const job = await t.run((ctx) => ctx.db.get(jobId));
+      expect(job).toMatchObject({ state: "failed", errorKind: "provider_account" });
+      expect(job?.error).toMatch(/Trying again won’t help/);
+      expect(calls).toHaveLength(1);
+      // The logs name the cause, and never the provider's message.
+      const lines = logged.mock.calls.flat().join("\n");
+      expect(lines).toContain("openai 429 credit_balance_exhausted");
+      expect(lines + job?.error).not.toContain("org-secret");
+      expect((await as.query(api.creative.allowance, { companyId })).images).toMatchObject({ used: 0, reserved: 0 });
+      logged.mockRestore();
+    });
+
+    it("waits as long as a busy provider asks, then makes the image; gives up when the wait is too long", async () => {
+      process.env.OPENAI_API_KEY = "test";
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      const model = REGISTRY.image_generate.primary;
+      const busy = (seconds: string) => new Response(JSON.stringify({ error: { type: "rate_limit_error", code: "slow_down" } }), { status: 429, headers: { "retry-after": seconds } });
+      respond = () => (calls.length === 1 ? busy("12") : json(200, { data: [{ b64_json: PNG }] }));
+      const made = generateImage(model, { prompt: "A clean porch", size: "1024x1024" });
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(calls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect((await made).images).toHaveLength(1);
+      expect(calls).toHaveLength(2);
+
+      calls = [];
+      respond = () => busy("600");
+      await expect(generateImage(model, { prompt: "A clean porch", size: "1024x1024" })).rejects.toMatchObject({ kind: "rate_limited" });
+      expect(calls).toHaveLength(1);
+      logged.mockRestore();
     });
 
     it("refuses past the plan's allowance, and lets nothing start once it is reached", async () => {
