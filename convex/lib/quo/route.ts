@@ -11,6 +11,7 @@
  * Ownership is the conversation's: the agents answer (each in its own workflow) unless a person took it over,
  * someone answered from the Quo app, it is in the review queue, or agent replies are paused here.
  */
+import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { normalAddress } from "../compliance/recipients";
@@ -106,8 +107,8 @@ export async function highlevelEmailRoute(ctx: Ctx, companyId: Id<"companies">, 
 }
 
 /** Whether an agent's email may go given that a person answered from HighLevel. Operational emails and replies still go. */
-export function emailOwnerBlocks(route: HighLevelEmailRoute | null, input: { origin: Origin; agent?: Agent; category: Category }): string | null {
-  if (!route?.personAnswered || !input.agent || !AGENT_ORIGIN.includes(input.origin) || input.category === "operational") return null;
+export function emailOwnerBlocks(route: HighLevelEmailRoute | null, input: { origin: Origin; agent?: Agent; category: Category; conversation?: boolean }): string | null {
+  if (!route?.personAnswered || !input.agent || !AGENT_ORIGIN.includes(input.origin) || (input.category === "operational" && !input.conversation)) return null;
   return `Someone at the company emailed this person from HighLevel in the last ${HIGHLEVEL_EMAIL_DAYS} days, so agents leave the email conversation to people.`;
 }
 
@@ -168,9 +169,13 @@ const AGENT_WORDS: Record<Agent, string> = { sales: "Sales", recruiter: "Recruit
  * Whether an automated send may go to this conversation given who owns it. Operational texts (a job offer, a
  * reminder, a confirmation) are standardized and still go; anything an agent writes in conversation waits for
  * the person who has it. A person's own send always goes.
+ *
+ * `conversation` marks an agent's own words whose permission is still operational: every reply, quote and reminder
+ * Sales writes to someone who asked about service. On December 28, 2026 those went out over an owner who had already
+ * answered from their phone, because the category alone decided.
  */
-export function ownerBlocks(conversation: Doc<"smsConversations"> | null, input: { origin: Origin; agent?: Agent; category: Category }): string | null {
-  if (!conversation || !input.agent || !AGENT_ORIGIN.includes(input.origin) || input.category === "operational") return null;
+export function ownerBlocks(conversation: Doc<"smsConversations"> | null, input: { origin: Origin; agent?: Agent; category: Category; conversation?: boolean }): string | null {
+  if (!conversation || !input.agent || !AGENT_ORIGIN.includes(input.origin) || (input.category === "operational" && !input.conversation)) return null;
   if (conversation.agentsPausedAt !== undefined) return "Agent replies are paused in this conversation. A person can still send.";
   switch (conversation.owner.kind) {
     case "member":
@@ -178,10 +183,27 @@ export function ownerBlocks(conversation: Doc<"smsConversations"> | null, input:
     case "external":
       return `Someone answered this conversation from ${conversation.provider === "highlevel" ? "HighLevel" : "Quo"}, so agents stepped back until a person returns it to them.`;
     case "review":
-      return "This conversation is waiting in the review queue for a person.";
+      // The queue asks who a number belongs to. A message that names its customer has the answer, so it may go.
+      return input.category === "operational" ? null : "This conversation is waiting in the review queue for a person.";
     default:
       return null;
   }
+}
+
+/**
+ * Why Sales leaves a customer's text conversation alone now, or null: a person took it, someone answered from Quo or
+ * HighLevel, or agent replies are paused in it. Read before Sales reads, writes or spends anything.
+ */
+export async function salesHold(ctx: Ctx, opportunity: Pick<Doc<"salesOpportunities">, "companyId" | "customerId" | "channel">): Promise<string | null> {
+  if ((opportunity.channel ?? "sms") !== "sms" || !opportunity.customerId) return null;
+  const customer = await ctx.db.get(opportunity.customerId);
+  if (!customer?.phone) return null;
+  return ownerBlocks(await conversationAt(ctx, opportunity.companyId, customer.phone), { origin: "agent", agent: "sales", category: "operational", conversation: true });
+}
+
+/** A person answered or took a text conversation: what Sales had waiting for it is withdrawn (convex/salesConversations.ts). */
+export async function salesStepsBack(ctx: MutationCtx, companyId: Id<"companies">, address: string): Promise<void> {
+  await ctx.scheduler.runAfter(0, internal.salesConversations.stepBack, { companyId, address });
 }
 
 /**

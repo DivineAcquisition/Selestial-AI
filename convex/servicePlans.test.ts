@@ -184,6 +184,58 @@ describe("Service plans", () => {
     expect(days).toEqual(["2027-03-02", "2027-03-30", "2027-04-06", "2027-04-13"]);
   });
 
+  it("never forgets a pause when another is asked for: it makes it longer or says why not", async () => {
+    const { t, as, companyId } = await setup();
+    const { planId, customerId } = await weekly(as, companyId);
+    const pause = async (from: string, until?: string) => {
+      const plan = await planOf(as, companyId, customerId);
+      const shown = await as.query(api.servicePlans.affected, { companyId, planId, from, ...(until ? { until } : {}) });
+      return as.mutation(api.servicePlans.pause, { companyId, planId, expectedRevision: plan.revision, from, ...(until ? { until } : {}), shown: shown.visits.map((v) => v.id) });
+    };
+    await pause("2027-05-04", "2027-05-25");
+    // Away next week as well: the May pause used to be dropped, and crews were booked in May again.
+    expect(await refusal(pause("2027-03-09", "2027-03-16"))).toMatch(/already paused from 2027-05-04 until 2027-05-25.*one pause at a time/);
+    expect(await refusal(pause("2027-05-10", "2027-05-12"))).toMatch(/these dates are covered/);
+    expect((await booked(t, planId)).filter((j) => j.status === "cancelled")).toEqual([]);
+    // Dates that meet the pause make it longer.
+    await pause("2027-05-18", "2027-06-08");
+    expect(await planOf(as, companyId, customerId)).toMatchObject({ pausedFrom: "2027-05-04", pausedUntil: "2027-06-08" });
+    for (let day = 7; day <= 70; day += 7) {
+      vi.setSystemTime(NOW + day * DAY);
+      await t.mutation(internal.servicePlans.bookAll, {});
+    }
+    const days = (await booked(t, planId)).filter((j) => j.status === "scheduled").map((j) => j.planDate);
+    expect(days).toContain("2027-04-27");
+    expect(days.filter((day) => day! >= "2027-05-04" && day! < "2027-06-08")).toEqual([]);
+  });
+
+  it("keeps booking until a pause that starts later than the visits booked so far", async () => {
+    const { t, as, companyId } = await setup();
+    const { planId, customerId } = await weekly(as, companyId);
+    let plan = await planOf(as, companyId, customerId);
+    await as.mutation(api.servicePlans.pause, { companyId, planId, expectedRevision: plan.revision, from: "2027-05-04", shown: [] });
+    for (let day = 7; day <= 70; day += 7) {
+      vi.setSystemTime(NOW + day * DAY);
+      await t.mutation(internal.servicePlans.bookAll, {});
+    }
+    const days = (await booked(t, planId)).filter((j) => j.status === "scheduled").map((j) => j.planDate);
+    // Every week to the pause, and none after it.
+    expect(days).toEqual(["2027-03-02", "2027-03-09", "2027-03-16", "2027-03-23", "2027-03-30", "2027-04-06", "2027-04-13", "2027-04-20", "2027-04-27"]);
+    plan = await planOf(as, companyId, customerId);
+    expect(plan.state).toBe("paused");
+  });
+
+  it("doesn't send a crew on a day the client cancelled when the schedule changes", async () => {
+    const { t, as, companyId } = await setup();
+    const { planId, customerId } = await weekly(as, companyId);
+    const cancelled = (await booked(t, planId)).find((j) => j.planDate === "2027-03-16")!;
+    await as.mutation(api.jobs.cancel, { companyId, jobId: cancelled._id, reason: "The client is away" });
+    const plan = await planOf(as, companyId, customerId);
+    const shown = await as.query(api.servicePlans.affected, { companyId, planId, from: "2027-03-02" });
+    await as.mutation(api.servicePlans.changeSeries, { companyId, planId, expectedRevision: plan.revision, from: "2027-03-02", shown: shown.visits.map((v) => v.id), cadence: "every_14_days" });
+    expect((await booked(t, planId)).filter((j) => j.status === "scheduled").map((j) => j.planDate)).toEqual(["2027-03-02"]);
+  });
+
   it("changes this and future visits from a day, and ends a plan without touching history", async () => {
     const { t, as, companyId } = await setup();
     const { planId, customerId } = await weekly(as, companyId);

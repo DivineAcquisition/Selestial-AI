@@ -25,6 +25,7 @@ import { quiet } from "./quiet";
 import { bookingReadiness, whenWords } from "./agentBooking";
 import { dueProblem, planFollowUp, PURPOSE_WORDS } from "./agentFollowUps";
 import { approvedAnswer, PRICE_QUESTION } from "./decide";
+import { salesHold } from "../quo/route";
 import { bump, currentQuote, isOpen, load, SALES, SEGMENT_OF_KIND, setNext, setStage, type Opp } from "./agentOpportunity";
 import { priceOpportunity, quotePer, quoteService, quoteTotal, reviewReason, saveAgentQuote, type Priced } from "./agentQuotes";
 import type { Reading, RunStep, Trigger } from "./agentSchema";
@@ -111,6 +112,9 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
 
   step("read_opportunity", "read", `${name}: ${opportunity.agent.stage.replace(/_/g, " ")}, ${opportunity.agent.facts.filter((fact) => fact.status !== "unverified").length} details on record.`);
   if (opportunity.agent.takeover) return done("A person is handling this conversation, so the agent did nothing.");
+  // Before anything is written, and before email is considered as another way to reach them.
+  const hold = await salesHold(ctx, opportunity);
+  if (hold) return done(`${hold} Sales did nothing.`);
   if (opportunity.agent.stage === "won" || opportunity.agent.stage === "closed_lost") return done("The opportunity is closed.");
   if (opportunity.agent.match === "needs_review") return done("This person may already be a customer. A person says whether they are the same before the agent replies.");
 

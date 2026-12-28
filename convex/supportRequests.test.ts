@@ -311,6 +311,44 @@ describe("Help & Support requests", () => {
     }
   });
 
+  test("staff hear again about a request nobody answered: after an hour, after four, then daily, until someone replies", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-28T14:03:00Z"));
+    process.env.EMAIL_FROM = "Selestial <hello@mail.selestial.test>";
+    const HOUR = 60 * 60 * 1000;
+    try {
+      const t = start();
+      const { as, companyId } = await company(t, "owner-w", "Waiting Co");
+      await paid(t, companyId);
+      const me = await staff(t, desk, "admin");
+      const { requestId } = await ask(as, companyId, { subject: "Forms accept a ZIP we don't serve" });
+      const run = async (at: number) => {
+        vi.setSystemTime(at);
+        mockEmailOutbox.length = 0;
+        await t.action(internal.supportMail.sendStaffAlerts, {});
+        return mockEmailOutbox.filter((row) => row.to === desk.email && row.text.includes("Still waiting")).map((row) => row.text);
+      };
+      const from = Date.now();
+      expect(await run(from + 5 * 60_000)).toEqual([]);
+      const first = await run(from + HOUR + 60_000);
+      expect(first).toHaveLength(1);
+      expect(first[0]).toContain("Still waiting for a reply after 1 hour");
+      expect(first[0]).not.toContain("ZIP");
+      // Once per step, and writing again doesn't start the clock over.
+      expect(await run(from + 2 * HOUR)).toEqual([]);
+      await as.mutation(api.supportRequests.reply, { companyId, requestId, body: "Any news?", attachmentIds: [] });
+      expect((await run(from + 4 * HOUR + 60_000))[0]).toContain("after 4 hours");
+      expect(await run(from + 20 * HOUR)).toEqual([]);
+      expect(await run(from + 25 * HOUR)).toHaveLength(1);
+      expect(await run(from + 49 * HOUR)).toHaveLength(1);
+
+      await me.mutation(api.supportDesk.reply, { requestId, body: "Fixed: listed ZIP codes are the only ones accepted.", asksForInfo: false });
+      expect(await run(from + 80 * HOUR)).toEqual([]);
+    } finally {
+      delete process.env.EMAIL_FROM;
+    }
+  });
+
   test("the email service's notice delivered again fetches the email once", async () => {
     const t = start();
     expect(await t.mutation(internal.salesInbound.firstNotice, { eventId: "msg_2abcDEF" })).toBe(true);

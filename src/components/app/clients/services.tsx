@@ -168,7 +168,7 @@ function Plans({ profile }: { profile: Profile }) {
                       Start the plan
                     </Button>
                   ) : null}
-                  {plan.state === "paused" ? (
+                  {plan.state === "paused" || (plan.state === "active" && plan.pausedFrom) ? (
                     <Button size="sm" variant="primary" loading={busy} onClick={() => void run(() => resume({ companyId, planId: plan.id, expectedRevision: plan.revision }))}>
                       Resume
                     </Button>

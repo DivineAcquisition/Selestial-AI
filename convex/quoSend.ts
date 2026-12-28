@@ -14,6 +14,7 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { keyFor } from "./quo";
 import { recordEvent } from "./lib/events";
 import { recentMessages } from "./lib/quo/api";
+import { salesStepsBack } from "./lib/quo/route";
 import { MESSAGE_CHANGES } from "./lib/statuses";
 
 const WINDOW_BEFORE_MS = 30_000;
@@ -46,6 +47,7 @@ export const externalSeen = internalMutation({
       .first();
     if (!conversation) return null;
     if (conversation.owner.kind !== "member") await ctx.db.patch(conversation._id, { owner: { kind: "external" }, ownerReason: "Someone answered from the Quo app, so agents stepped back until a person returns the conversation to them.", ownerChangedAt: Date.now(), lastExternalAt: Date.now() });
+    await salesStepsBack(ctx, message.companyId, message.to);
     await recordEvent(ctx, { companyId: message.companyId, type: "quo.external_reply", actor: { kind: "system" }, subject: { table: "companies", id: message.companyId } });
     return null;
   },

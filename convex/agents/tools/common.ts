@@ -65,7 +65,7 @@ export function isRunEntity(run: Doc<"agentRuns">, table: string, id: string): b
  * permission, registration). `words` is each message or part of one; `voice` says where the conversation stands, for a
  * tool that knows. Returns a refusal, or null.
  */
-export async function sendProblem(ctx: ToolCtx, input: { channel: Channel; to: string | null | undefined; recipient?: Recipient; category: Category; words: string[]; voice?: Voice }): Promise<string | null> {
+export async function sendProblem(ctx: ToolCtx, input: { channel: Channel; to: string | null | undefined; recipient?: Recipient; category: Category; conversation?: boolean; words: string[]; voice?: Voice }): Promise<string | null> {
   for (const words of input.words) {
     const problem = outboundProblem(words);
     if (problem) return problem;
@@ -73,7 +73,7 @@ export async function sendProblem(ctx: ToolCtx, input: { channel: Channel; to: s
   const voice = await introductionProblem(ctx, input.words, input.voice);
   if (voice) return voice;
   if (!input.to) return "There is no address on the record to send to.";
-  return consentProblem(ctx, { companyId: ctx.run.companyId, channel: input.channel, to: input.to, recipient: input.recipient, category: input.category, agent: ctx.run.agent });
+  return consentProblem(ctx, { companyId: ctx.run.companyId, channel: input.channel, to: input.to, recipient: input.recipient, category: input.category, conversation: input.conversation, agent: ctx.run.agent });
 }
 
 export type Voice = Pick<VoiceRules, "thread" | "askedIfAutomated"> & {

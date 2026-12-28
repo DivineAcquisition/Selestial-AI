@@ -24,6 +24,7 @@ import { followUpOwnedBy } from "../workflows/ownership";
 import { requestFromAgent } from "../../bookings";
 import { planFollowUp } from "./agentFollowUps";
 import { isOpen, load, SALES, setNext, setStage, type Opp } from "./agentOpportunity";
+import { conversationAt } from "../quo/route";
 import { draftFor, ensurePublicId, markSent, priceOpportunity, sendProblem } from "./agentQuotes";
 import type { ActionKind } from "./agentSchema";
 import { queueSalesMessage, type SalesLink, type SalesPurpose } from "./outbox";
@@ -116,6 +117,11 @@ export async function staleReason(ctx: Ctx, opportunity: Opp, action: Doc<"sales
   if (by === "sales" && opportunity.agent.takeover) return "A person took over this conversation, so the agent sends nothing.";
   if (!isOpen(opportunity.agent.stage) && !(action.kind === "follow_up" && opportunity.agent.stage === "deferred")) return "The opportunity is no longer open.";
   if ((opportunity.lastInboundAt ?? 0) > (action.basis.lastInboundAt ?? 0)) return "The customer replied after this was written. The agent reads the reply first.";
+  if (action.channel === "sms") {
+    const customer = await ctx.db.get(opportunity.customerId);
+    const conversation = customer?.phone ? await conversationAt(ctx, opportunity.companyId, customer.phone) : null;
+    if ((conversation?.lastExternalAt ?? 0) > action.createdAt) return "Someone at your company answered after this was written.";
+  }
   if (action.quoteId) {
     const quote = await ctx.db.get(action.quoteId);
     if (!quote) return "The quote no longer exists.";

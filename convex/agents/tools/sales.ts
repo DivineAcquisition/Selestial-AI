@@ -104,7 +104,7 @@ async function customerSend(ctx: ToolCtx, opportunity: Opp | null, words: string
   const channel = opportunity.agent.channel;
   const to = channel === "sms" ? customer.phone : customer.email;
   const voice = await threadOf(ctx, opportunity);
-  const problem = await sendProblem(ctx, { channel, to, recipient: { kind: "customer", id: customer._id }, category: "operational", words, voice });
+  const problem = await sendProblem(ctx, { channel, to, recipient: { kind: "customer", id: customer._id }, category: "operational", conversation: true, words, voice });
   if (problem) return refuse("Customer message", problem);
   // As on the templates' path (lib/sales/words.ts closer): the first text says how to stop them.
   if (voice.thread === "first" && channel === "sms" && ctx.approvedBy === undefined && !/\breply stop\b/i.test(words.join(" "))) return refuse("Customer message", 'This is the first text to them. End it with "Reply STOP to opt out."');

@@ -30,6 +30,7 @@ import { routeAction } from "./lib/sales/actions";
 import { advance, wantsWork } from "./lib/sales/agent";
 import { stopFollowUps } from "./lib/sales/agentFollowUps";
 import { isOpen, load, setNext, SYSTEM, unansweredMessage, view, type Opp } from "./lib/sales/agentOpportunity";
+import { salesHold } from "./lib/quo/route";
 import { expireDue } from "./lib/sales/agentQuotes";
 import { readingValidator, type RunStep } from "./lib/sales/agentSchema";
 import { kindOfService, requirementsFor, type Requirement } from "./lib/sales/facts";
@@ -93,6 +94,17 @@ export const begin = internalMutation({
     }
     if (opportunity.agent.takeover) {
       await end(ctx, run, "skipped", "A person is handling this conversation, so the agent did nothing.");
+      return null;
+    }
+    // Someone has the text conversation (the Inbox, or their own phone). Nothing is read or written, and the lead is
+    // never left without anyone: what is next is that person's, on the opportunity's one task.
+    const hold = await salesHold(ctx, opportunity);
+    if (hold) {
+      await end(ctx, run, "skipped", `${hold} Sales did nothing.`);
+      if (isOpen(opportunity.agent.stage) && (run.trigger === "reply" || run.trigger === "inquiry")) {
+        const name = (await ctx.db.get(opportunity.customerId))?.name ?? "The customer";
+        await setNext(ctx, opportunity, { what: `${name} wrote, and a person has this text conversation, so Sales isn't answering. Reply to them, or return the conversation to the agents in the Inbox.`, by: "owner", dueAt: Date.now() + 4 * 60 * MINUTE });
+      }
       return null;
     }
     if (!isOpen(opportunity.agent.stage) && opportunity.agent.stage !== "deferred") {

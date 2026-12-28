@@ -51,7 +51,8 @@ Before Phase 1, the codebase was inspected for anything that already served supp
   staff are alerted. No automatic answer goes out, because the sender may be a cleaning company's customer.
 - **Staff alerts:** a new request is emailed at once. Everything else (customer replies, reopens, email to
   help@ or a sending address) is grouped every five minutes. A blocking or urgent request is also texted to support staff with
-  a confirmed alert phone.
+  a confirmed alert phone. A request nobody has answered is emailed again after one hour, after four, then once a day
+  until someone replies (`supportMail.remindWaiting`). Requests the email support agent follows keep its own reminder.
 - **Attachments:** a strict list of types, 10 MB each, 5 per message, checked by their first bytes, no
   malware scanner (each file says "Not scanned"), short-lived signed links, deleted 180 days after the
   request is resolved.

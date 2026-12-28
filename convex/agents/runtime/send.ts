@@ -12,8 +12,8 @@ import type { Agent } from "../../lib/statuses";
 
 const HELD: readonly PolicyCode[] = ["quiet_hours", "frequency", "messaging_paused"];
 
-export async function consentProblem(ctx: MutationCtx, input: { companyId: Id<"companies">; channel: Channel; to: string; recipient?: Recipient; category: Category; agent: Agent }): Promise<string | null> {
-  const answer = await checkSend(ctx, { companyId: input.companyId, channel: input.channel, to: input.to, recipient: input.recipient, category: input.category, origin: "agent", agent: input.agent, now: Date.now() });
+export async function consentProblem(ctx: MutationCtx, input: { companyId: Id<"companies">; channel: Channel; to: string; recipient?: Recipient; category: Category; conversation?: boolean; agent: Agent }): Promise<string | null> {
+  const answer = await checkSend(ctx, { companyId: input.companyId, channel: input.channel, to: input.to, recipient: input.recipient, category: input.category, conversation: input.conversation, origin: "agent", agent: input.agent, now: Date.now() });
   if (answer.ok || HELD.includes(answer.code)) return null;
   return answer.words;
 }
