@@ -1,0 +1,7 @@
+.ai { position: absolute; left: 0; width: 1080px; height: 700px; text-align: center; font-size: 720px; font-weight: 600; letter-spacing: -.07em; line-height: 1; color: #fff; }
+.home { position: absolute; width: 190px; height: 170px; border-radius: 40px; background: #fff; display: grid; place-items: center; box-shadow: 0 24px 44px -22px rgba(30,12,96,.5); } .home img { height: 124px; } .home u { position: absolute; right: -10px; top: -10px; width: 46px; height: 46px; border-radius: 50%; background: #d8323c; box-shadow: 0 0 0 7px #f7f5ff; }
+.path { position: absolute; left: 590px; top: 520px; width: 10px; height: 600px; border-radius: 5px; background: #e2daf8; } .path i { position: absolute; left: 0; top: 0; width: 10px; border-radius: 5px; background: linear-gradient(#8b66ff, #12835f); }
+.st { position: absolute; left: 560px; width: 480px; height: 110px; display: flex; align-items: center; gap: 26px; font-size: 42px; font-weight: 600; letter-spacing: -.045em; line-height: 1.05; color: #100d1f; } .st em { width: 70px; height: 70px; border-radius: 50%; background: #12835f; color: #fff; display: grid; place-items: center; font-size: 38px; flex: none; box-shadow: 0 0 0 10px #f7f5ff; } .st.you em { background: #ffc857; color: #3a2500; }
+.link { position: absolute; left: 0; top: 0; }
+.msg { position: absolute; border-radius: 44px; padding: 28px 38px; font-size: 48px; font-weight: 500; letter-spacing: -.04em; line-height: 1.12; box-shadow: 0 30px 54px -22px rgba(10,2,50,.6); }
+.ai i { position: absolute; top: 0; font-style: normal; }

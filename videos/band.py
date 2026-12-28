@@ -45,11 +45,11 @@ class Band:
     def pile(s, ts, fold):
         for i, t in enumerate(ts): p = -.7 + 1.4 * i / len(ts); put(s.fx, ding(int(rng.choice([79, 83, 86])), int(rng.choice([86, 91])), d=.5), t + .03, .20 if i < 5 else .15, p); put(s.fx, popfx(660 + 35 * i), t, .16, p)
         put(s.fx, rise(1.9), fold - 1.17, .42); put(s.fx, whoosh(.8, 250, 4200, .85), fold, .7); put(s.fx, boom(), fold + .73, .5); put(s.fx, whoosh(.6, 700, 8000, .85), fold + 1.23, .5); put(s.fx, boom(), fold + 1.73, .85); put(s.fx, shimmer(), fold + 1.76, 1.0)
-    def mix(s, vo_at, fade, report):
+    def mix(s, vo_at, fade, report, room_on_voice=.07):
         P, K, B, A, H, V = s.parts; vo = voice(vo_at); hall, room = ir(2.6, 5200), ir(.7, 6000); duck = pump(s.beats)
         music = (P * .62 + wet(P, hall) * .30) * duck + B * (.35 + .65 * duck) * .62 + K * .60 + H * .62 + wet(H, room) * .10 + A * .95 + delay(A, .375) * .6 + wet(A, hall) * .34 + V + delay(V, .375) * .5 + wet(V, hall) * .6
         speech = talking(vo); music *= (1 - .52 * np.clip(speech * 1.25, 0, 1))[:, None]; fx = (s.fx * .55 + wet(s.fx, hall) * .16) * (1 - .30 * np.clip(speech * 1.2, 0, 1))[:, None]
-        v2 = np.stack([vo, vo], 1); out = music * .45 + fx * .80 + v2 * 1.75 + wet(v2, room) * .07; master(filt(out, 28, "high") * curve([(0, 1), (fade, 1), (s.end, 0)])[:, None])
+        v2 = np.stack([vo, vo], 1); out = music * .45 + fx * .80 + v2 * 1.75 + wet(v2, room) * room_on_voice; master(filt(out, 28, "high") * curve([(0, 1), (fade, 1), (s.end, 0)])[:, None])
         for a, b in zip(report, report[1:]): q = slice(int(a * SR), int(b * SR)); db = lambda x: round(20 * np.log10(np.sqrt(np.mean(x[q] ** 2)) + 1e-9), 1); print(f"{a:>2}-{b:<2} music {db(music*.45)}  fx {db(fx*.80)}  voice {db(v2*1.75)}")
 # G major: (voicing, bass)
 G, D, Em, C, Am, Dsus, Bm = ([43, 55, 59, 62, 67], 31), ([50, 54, 57, 62, 66], 38), ([52, 55, 59, 64, 67], 40), ([48, 55, 60, 64, 67], 36), ([45, 57, 60, 64, 67], 33), ([50, 55, 57, 62, 67], 38), ([47, 54, 59, 62, 66], 35)
