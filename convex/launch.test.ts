@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "./_generated/api";
 import { mockEmailOutbox } from "./lib/email/provider";
-import { mockNotices } from "./lib/messaging/email";
+import { setPermission } from "./lib/compliance/permissions";
+import { mockEmails, mockNotices } from "./lib/messaging/email";
+import { queueClientUpdate } from "./lib/workflows/custom/clientMessage";
 import { CHECKLIST, ROWS } from "./lib/launch/checklist";
 import { addMember, company, dispatchCleaner, drainScheduled, refusal, start, type T } from "../tests/harness";
 import { approve, decide, items, launchEnv, outside, pass, ready, reviewedBy, SERVER_KEY, type Owner } from "../tests/goLiveHarness";
@@ -21,6 +23,7 @@ beforeEach(() => {
   outside();
   mockEmailOutbox.length = 0;
   mockNotices.length = 0;
+  mockEmails.length = 0;
   t = start();
 });
 afterEach(async () => {
@@ -62,10 +65,10 @@ function fill(fields: { key: string; required: boolean; options?: readonly strin
 }
 
 /** Delivers Selestial's own check back to the company it was sent for, as the receiving service would. */
-async function returnCheck(emails: Map<string, Record<string, unknown>>) {
+async function returnCheck(emails: Map<string, Record<string, unknown>>, id = "check-1") {
   const sent = [...mockEmailOutbox].reverse().find((row) => row.subject.startsWith("Selestial address check"));
   expect(sent, "a check was sent").toBeTruthy();
-  await arrive(emails, { id: "check-1", from: sent!.from ?? "Selestial <notices@selestial.test>", to: sent!.to, subject: sent!.subject, text: "check", headers: { "auto-submitted": "auto-generated" } });
+  await arrive(emails, { id, from: sent!.from ?? "Selestial <notices@selestial.test>", to: sent!.to, subject: sent!.subject, text: "check", headers: { "auto-submitted": "auto-generated" } });
   return sent!;
 }
 async function arrive(emails: Map<string, Record<string, unknown>>, email: { id: string; from: string; to: string; subject: string; text: string; headers?: Record<string, string>; authentication?: Record<string, string> }) {
@@ -286,6 +289,18 @@ describe("email", () => {
     expect(about("Your cleaning standards are ready for review")).toHaveLength(1);
     expect(about("Your customer support email is live")).toHaveLength(1);
 
+    // "Test support" sends one new check. The address stays shown meanwhile, and nobody is emailed about it again.
+    const checks = () => mockEmailOutbox.filter((row) => row.subject.startsWith("Selestial address check")).length;
+    const sent = checks();
+    await owner.as.mutation(api.launch.retry, { companyId: owner.companyId, key: "care:address" });
+    await pass(t, 20);
+    expect(checks()).toBe(sent + 1);
+    expect((await owner.as.query(api.launch.status, { companyId: owner.companyId }))!.support).toBe(address);
+    await returnCheck(emails, "check-2");
+    await pass(t, 20);
+    expect((await items(t, owner.companyId)).get("care:address")!.state).toBe("done");
+    expect(about("Your customer support email is live")).toHaveLength(1);
+
     // Someone nobody knows writes first: a person's to answer, in Care's queue, with no request made up about a client.
     await arrive(emails, { id: "new-1", from: "Pat Lee <pat@example.test>", to: address, subject: "Do you clean condos?", text: "Hello, do you clean condos in Canton?" });
     expect(await t.run((ctx) => ctx.db.query("careRequests").collect())).toHaveLength(0);
@@ -483,6 +498,36 @@ describe("around a launch", () => {
     await save("Hi {first_name}, it's {company}. This is a third version of these words, for next time.");
     expect(JSON.stringify((await flow()).draft)).not.toContain("third version");
     expect((await items(t, owner.companyId)).get("program:win_back")!.state).toBe("needs_you");
+  }, 60_000);
+
+  it("sends an invitation back only to someone who said yes to marketing, with the address and a way to stop", async () => {
+    const owner = await ready(t, { categories: ["residential"] });
+    await launched(owner);
+    const customerId = await owner.as.mutation(api.customers.create, { companyId: owner.companyId, name: "Dana Whitfield", kind: "home", email: "dana@example.test" });
+    const write = (key: string, marketing: boolean) => t.run(async (ctx) => {
+      const flow = (await ctx.db.query("customWorkflows").collect()).find((row) => row.templateKey === "launch_win_back")!;
+      const runId = await ctx.db.insert("customWorkflowRuns", { companyId: owner.companyId, workflowId: flow._id, revision: 1, record: { kind: "client", id: customerId, label: "Dana" }, recordId: customerId, key, claims: [], status: "active", agent: "retention", state: { at: "write", phase: "acting", arrivedAt: 0, since: 0, moves: 1, visits: {}, messages: 0 }, words: "", epoch: 0, startedAt: Date.now(), updatedAt: Date.now() } as never);
+      return queueClientUpdate(ctx as never, { company: (await ctx.db.get(owner.companyId))!, customer: (await ctx.db.get(customerId))!, agent: "retention", channel: "email", subject: "Would you like us back?", body: "Hi Dana. Reply here and we'll find a time.", dedupeKey: key, workflowRunId: runId, marketing });
+    });
+    const allow = (category: "operational" | "marketing") => t.run((ctx) => setPermission(ctx as never, { companyId: owner.companyId, recipient: { kind: "customer", id: customerId }, channel: "email", category, status: "granted", source: "web_form", recordedBy: { kind: "recipient" }, at: Date.now(), actor: { kind: "system" } }));
+    // A yes to email about their visits isn't a yes to being invited back.
+    await allow("operational");
+    expect(await write("a", true)).toMatchObject({ status: "not_sent", purpose: "return_offer", problem: expect.stringContaining("marketing") });
+    await allow("marketing");
+    expect(await write("b", true)).toMatchObject({ status: "not_sent", problem: expect.stringContaining("mailing address") });
+    await t.run(async (ctx) => { const row = (await ctx.db.query("bookingSettings").first())!; await ctx.db.patch(row._id, { profile: { ...row.profile, mailingAddress: "100 Light St, Baltimore, MD 21202" } }); });
+    const going = await write("c", true);
+    expect(going).toMatchObject({ status: "queued" });
+    // This run was made by hand, and the runner's own last check is tested with the runner. What is sent is the point here.
+    await t.run((ctx) => ctx.db.patch(going._id, { workflowRunId: undefined }));
+    await pass(t, 10);
+    expect((await t.run((ctx) => ctx.db.query("messages").collect())).filter((row) => row.dedupeKey === "c").map((row) => [row.status, row.problem ?? null])).toEqual([["delivered", null]]);
+    const mail = mockEmails.find((row) => row.subject === "Would you like us back?")!;
+    expect(mail.html ?? mail.text).toContain("100 Light St");
+    expect(mail.html ?? mail.text).toMatch(/unsubscribe/i);
+    // Once they say no, nothing more goes.
+    await t.run((ctx) => setPermission(ctx as never, { companyId: owner.companyId, recipient: { kind: "customer", id: customerId }, channel: "email", category: "marketing", status: "withdrawn", source: "email_reply", recordedBy: { kind: "recipient" }, at: Date.now(), actor: { kind: "system" } }));
+    expect(await write("d", true)).toMatchObject({ status: "not_sent" });
   }, 60_000);
 
   it("tells Chat only what the launch page would", async () => {

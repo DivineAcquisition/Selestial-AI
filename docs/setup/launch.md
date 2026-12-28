@@ -28,6 +28,8 @@ Rules it keeps:
 - `launch.sweep` (every 3 minutes) restarts a step whose worker went away and looks again at anything waiting.
 - Anything the Owner paused, archived or took down stays that way unless they choose it by name.
 - Nothing is started for people already on file. Only something that happens afterwards starts a workflow.
+- The win-back sequence is marketing: only people who agreed to it get it, and its email carries the business's mailing address
+  (Booking rules) and an unsubscribe link. Without the address, its email waits.
 - "Your business is ready" is said only when every row that applies is. Pieces outside the plan are counted apart.
 
 ## What counts as proof

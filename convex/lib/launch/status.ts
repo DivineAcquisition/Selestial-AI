@@ -41,7 +41,7 @@ export async function statusOf(ctx: Ctx, company: Doc<"companies">, role: Parame
     status: launch.status, version: launch.version, approvedAt: launch.approved.at, checkedAt: launch.checkedAt ?? launch.approved.at, isOwner: isOwner(role), company: company.name,
     headline: headline(items), rows, publicLinks,
     // Only a tested address is ever shown as the one to give out.
-    support: careItem?.state === "done" ? (careItem.facts.find((row) => row.label === "Address")?.value ?? support?.address ?? null) : null, supportWords: careItem?.words ?? null,
+    support: careItem?.state === "done" || (careItem?.state === "working" && support?.verifiedAt !== undefined) ? (careItem.facts.find((row) => row.label === "Address")?.value ?? support?.address ?? null) : null, supportWords: careItem?.words ?? null,
     creative: { images: items.filter((row) => row.key.startsWith("creative:image") && row.state === "done").length, videos: items.filter((row) => row.key.startsWith("creative:video") && row.state === "done").length },
     log: recent.map((row) => ({ id: row._id, key: row.key, title: row.title, what: row.what, words: row.words, at: row.at })),
   };

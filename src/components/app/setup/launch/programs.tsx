@@ -29,7 +29,7 @@ const WHO: Record<Program["key"], (n: number) => string> = {
   win_back: (n) => `${n} past ${n === 1 ? "customer" : "customers"} away this long`,
 };
 const STOPS: Record<Program["key"], string> = {
-  first_clean: "Stops when they reply, book, opt out or have a complaint open.", protect_recurring: "Sends the customer nothing. It brings them to you, and stops when you've dealt with it.", win_back: "Stops when they reply, book, opt out or have a complaint open. Anyone already gone is only counted: nobody is written to because this was turned on.",
+  first_clean: "Stops when they reply, book, opt out or have a complaint open.", protect_recurring: "Sends the customer nothing. It brings them to you, and stops when you've dealt with it.", win_back: "Stops when they reply, book, opt out or have a complaint open. It goes only to people who agreed to marketing, with a way to stop. Anyone already gone is only counted: nobody is written to because this was turned on.",
 };
 
 function Sequence({ program, company, canEdit, isOwner }: { program: Program; company: string; canEdit: boolean; isOwner: boolean }) {

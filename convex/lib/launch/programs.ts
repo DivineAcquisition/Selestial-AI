@@ -7,6 +7,9 @@ import { NEVER_OFFERED } from "../retention/returnOfferRule";
 import type { Condition, Definition, Step } from "../workflows/custom/types";
 import type { ProgramKey } from "./plan";
 
+/** The win-back sequence's workflow. Its messages are marketing (lib/workflows/custom/effects.ts). */
+export const WIN_BACK = "launch_win_back";
+
 export type ProgramMessage = { step: string; subject: string; body: string };
 export type Program = { key: ProgramKey; messages: ProgramMessage[]; timing: Record<string, number> };
 
@@ -82,7 +85,7 @@ export function programWorkflow(program: Program): { template: string; name: str
         settings: { stopWhen: [], maxMessages: 0, endAfterDays: 14, again: false },
       } };
     case "win_back":
-      return { template: "launch_win_back", name: "Win back past customers", about: "Each client who has been away that long, when Retention notices them from now on.", definition: {
+      return { template: WIN_BACK, name: "Win back past customers", about: "Each client who has been away that long, when Retention notices them from now on.", definition: {
         trigger: { key: "client_at_risk", only: all({ fact: "days_since_visit", op: "at_least", value: t.lapseDays }) }, start: "write",
         steps: [
           act("write", "retention.check_in", "wait", "Write to them", { channel: "best" }, say("write")),

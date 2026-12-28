@@ -1,6 +1,7 @@
 /** The repeat-business sequences: saved in the company's words, and run by one workflow each. Anyone already lapsed is only counted. */
 import type { Doc } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
+import { marketingAddress } from "../../messaging/policy";
 import { definitionKey } from "../../workflows/custom/types";
 import * as store from "../../workflows/custom/store";
 import type { ProgramKey } from "../plan";
@@ -47,6 +48,8 @@ export async function publishProgram(env: Env): Promise<Outcome> {
     { label: "Messages", value: program.messages.length ? `At most ${program.messages.length}, to one person` : "None. It brings them to you" },
     { label: "Stops when", value: key === "protect_recurring" ? "You've dealt with it" : "They reply, book, opt out or have a complaint open" },
   ];
+  // An invitation back is marketing: only to people who said yes to it, and email needs the business's address at its foot.
+  if (key === "win_back") facts.push({ label: "Goes to", value: `Only people who agreed to marketing${(await marketingAddress(ctx, ctx.companyId)) ? "" : ". Email also waits for your mailing address, in Booking rules"}` });
   const links = [{ label: "Edit sequence", href: "/app/setup/launch/repeat-business" }];
   const work = programWorkflow(program);
   // Without the Owner's go-ahead for workflows, the sequence is saved and says so. Nothing is published for it.

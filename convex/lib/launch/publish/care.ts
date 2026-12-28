@@ -34,13 +34,14 @@ export async function publishSupport(env: Env): Promise<Outcome> {
   await ensureEmailFrom(env);
   const { row, made } = (await ensureSupportAddress(ctx, company))!;
   const base: Partial<Outcome> = { ref: { table: "emailSenders", id: row._id }, how: made || item.how === "created" ? "created" : "reused", ...(made ? { undo: [{ how: "made" as const, table: "emailSenders", id: row._id }] } : {}) };
-  if (row.verifiedAt !== undefined && (row.check === undefined || row.check.receivedAt !== undefined)) return supportReady(env, row.address, base);
+  // "Test support" writes to it again. An address already proven stays shown while the new check travels.
+  if (!env.retrying && row.verifiedAt !== undefined && (row.check === undefined || row.check.receivedAt !== undefined)) return supportReady(env, row.address, base);
   const check = row.check;
   if (check && check.receivedAt === undefined && check.problem) return { state: "failed", words: check.problem, ...base, facts: [{ label: "Address", value: `${row.address} (not working yet)` }] } as Outcome;
   if (check && check.receivedAt === undefined && now - check.sentAt > CHECK_WAIT && check.tries >= CHECK_LIMIT)
     return waitingOn("selestial", "Selestial wrote to the new address and the email didn't come back, so it isn't announced. Its receiving setup needs a look; try again after.", { ...base, facts: [{ label: "Checks sent", value: String(check.tries) }] });
   // The runner sends the check once this step is saved, and looks again after a wait.
-  return { state: "working", words: "Made. Selestial is writing to it to be sure it works.", ...base, watch: { kind: "support_check", id: row._id, until: now + CHECK_WAIT * CHECK_LIMIT }, againMs: CHECK_WAIT } as Outcome;
+  return { state: "working", words: row.verifiedAt === undefined ? "Made. Selestial is writing to it to be sure it works." : "Selestial is writing to it again to be sure it still works.", ...base, watch: { kind: "support_check", id: row._id, until: now + CHECK_WAIT * CHECK_LIMIT }, againMs: CHECK_WAIT } as Outcome;
 }
 
 const supportLinks = (address: string) => [{ label: "Copy address", href: `mailto:${address}`, public: true }, { label: "Open inbox", href: "/app/inbox" }];
