@@ -69,7 +69,6 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
       const why = instantBlocker(spec, null);
       if (why) warn(`"${spec.name}": ${why} Customers who choose it send a request instead.`, "services");
       else if (spec.pricing.method === "hourly_per_cleaner" || spec.pricing.method === "hourly_per_crew") warn(`"${spec.name}" is priced by the hour, so customers see an estimate and send a request.`, "services");
-      if (spec.modifiers.recurring.enabled && def.services.showFrequencies) warn(`"${spec.name}" offers recurring schedules. Choosing one sends a request, because recurring visits and billing aren't connected yet.`, "services");
     }
   }
 
@@ -137,15 +136,16 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
     if (!hasSupply(supply) && opensHours(settings, paymentFor(def.behavior, settings))) warn("No ready cleaner has said when they work. Customers can still book your opening hours, one visit at a time. Assign a cleaner to each visit in Dispatch.", "cleaners");
     else if (!hasSupply(supply)) warn("No ready cleaner has said when they work, so customers can only request a time. Payment is skipped until open times are available.", "cleaners");
     else {
-      // A cleaner counts for a time only in their own ZIP codes and with the service's skills. A gap in either shows
-      // customers a calendar with every day full, which nobody sees from the form itself.
+      // A cleaner counts for a time only in their own ZIP codes and with the service's skills. A gap in either means no
+      // cleaner's hours are offered there (capacity.ts canStaff), which nobody sees from the form itself.
+      const instead = opensHours(settings, paymentFor(def.behavior, settings)) ? "book your opening hours, one visit at a time, and you assign a cleaner in Dispatch" : "can only ask for a time, and pay nothing";
       const worked = new Set(supply.cleaners.flatMap((cleaner) => cleaner.areas));
       const empty = business.serviceAreas.filter((zip) => !worked.has(zip) && !business.excludedAreas.includes(zip));
-      if (empty.length) warn(`No ready cleaner with working hours covers ${empty.length === 1 ? empty[0] : `${empty.length} of your ZIP codes (${empty.slice(0, 4).join(", ")}${empty.length > 4 ? "…" : ""})`}, so customers there see every day as full. Add ${empty.length === 1 ? "it" : "them"} to a cleaner's areas.`, "cleaners");
+      if (empty.length) warn(`No ready cleaner with working hours covers ${empty.length === 1 ? empty[0] : `${empty.length} of your ZIP codes (${empty.slice(0, 4).join(", ")}${empty.length > 4 ? "…" : ""})`}, so customers there ${instead}. Add ${empty.length === 1 ? "it" : "them"} to a cleaner's areas.`, "cleaners");
       for (const spec of specs) {
         if (instantBlocker(spec, null)) continue;
         const able = supply.cleaners.filter((cleaner) => spec.team.skills.every((skill) => cleaner.skills.includes(skill))).length;
-        if (able < spec.team.crewSize) warn(`"${spec.name}" needs ${spec.team.crewSize === 1 ? "a cleaner" : `${spec.team.crewSize} cleaners`}${spec.team.skills.length ? ` with ${spec.team.skills.join(", ")}` : ""}, and ${able === 0 ? "no ready cleaner with working hours fits" : `only ${able} fit${able === 1 ? "s" : ""}`}. Customers see every day as full for it.`, "cleaners");
+        if (able < spec.team.crewSize) warn(`"${spec.name}" needs ${spec.team.crewSize === 1 ? "a cleaner" : `${spec.team.crewSize} cleaners`}${spec.team.skills.length ? ` with ${spec.team.skills.join(", ")}` : ""}, and ${able === 0 ? "no ready cleaner with working hours fits" : `only ${able} fit${able === 1 ? "s" : ""}`}. Customers who choose it ${instead}.`, "cleaners");
       }
     }
   }

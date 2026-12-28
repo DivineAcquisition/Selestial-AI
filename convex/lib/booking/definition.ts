@@ -219,6 +219,7 @@ export const definitionValidator = v.object({
     featuredKey: v.union(v.string(), v.null()),
     comparison: v.object({ title: v.string(), rows: v.array(comparisonRowValidator) }),
     /** Show the extras of a selected service. */
+    /** Not used since a chosen service is followed only by a date and a time. Kept because saved forms carry them. */
     showExtras: v.boolean(),
     showFrequencies: v.boolean(),
   }),

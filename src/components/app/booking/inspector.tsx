@@ -271,8 +271,6 @@ function ServicesPanel({ def, change, data }: Props) {
       <Field label="Featured service">
         <Select value={def.services.featuredKey ?? ""} onValueChange={(next) => change((d) => void (d.services.featuredKey = (next ?? "") || null))} options={def.services.offered.map((o) => ({ value: o.serviceKey, label: o.displayName || data.services.find((s) => s.key === o.serviceKey)?.name || o.serviceKey }))} emptyLabel="None" placeholder="None" searchable="auto" />
       </Field>
-      <Toggle label="Show extras on the selected card" checked={def.services.showExtras} onChange={(v) => change((d) => void (d.services.showExtras = v))} />
-      <Toggle label="Show recurring schedules" description="Choosing one sends a request: recurring billing isn't connected yet." checked={def.services.showFrequencies} onChange={(v) => change((d) => void (d.services.showFrequencies = v))} />
     </Panel>
   );
 }

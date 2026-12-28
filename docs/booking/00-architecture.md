@@ -89,7 +89,9 @@ the 100-form limit, and are restored from Archived forms below it.
 2. **Area, size, service.** See section 9 for the service area rule. Out-of-area ZIPs stop here, before contact,
    prices or times; the visitor may ask about future service when the Owner allows it. Size cards are built from the union
    of the offered services' price bands, or bedrooms/bathrooms, or square footage, or beds for a rental.
-   Every price shown comes from `quote()` on the server with the published service version.
+   Every price shown comes from `quote()` on the server with the published service version. A service priced by the unit
+   has its count asked here too. Choosing a service is followed by a date and a time and nothing else: no extras,
+   condition, frequency or question is asked there.
 3. **Quote kinds.** A firm price books instantly. Hourly pricing is an estimate. A walkthrough answer,
    a condition that needs a walkthrough, a size above the custom-quote size, a custom-quote service, a
    recurring schedule or a package sends a request instead: nothing is reserved or charged.
@@ -104,7 +106,9 @@ the 100-form limit, and are restored from Archived forms below it.
    unless the Owner turns it off, for forms that take a payment (`opensHours`). While it is on and no ready cleaner has
    said when they work, the company's opening hours are offered instead, one visit at a time (`Supply.openTeam`): a time overlapping any visit or live hold
    is taken. It is held, paid and confirmed like any open time, and Dispatch raises the visit as one that needs a cleaner.
-   A ready cleaner's own hours take over as soon as there is one. If a paid booking's time was taken after its hold
+   A ready cleaner's own hours take over as soon as there is one. The same holds for a visit the ready cleaners could
+   never do, whatever the day (`canStaff`: too few for its crew, or none with its skills, ZIP code or a long enough
+   window): it is offered as with no cleaner at all, never as a calendar that is full for good. If a paid booking's time was taken after its hold
    ended, the booking needs attention with `timeToConfirm`: an Owner or Manager presses Confirm time in Recent bookings
    (`bookingExperiences.confirmTime`) with a time they agreed, and the visit is made on the invoice already paid toward.
    Any booking whose payment is refunded in full before it has a visit is closed (`bookingOps.refunded`): it can't be
@@ -113,7 +117,9 @@ the 100-form limit, and are restored from Archived forms below it.
 5. **Accept.** The accepted quote (total, lines, engine version, tax, amount due now) is frozen. If the
    price changes before payment the visitor is asked to accept again; the amount charged is always the
    amount accepted, checked against the invoice before an intent is created.
-6. **Details and agreement.** Address, access and the service's own questions (with conditions).
+6. **Details and agreement.** Address, access and the form's own questions (with conditions), then any required question
+   of the chosen service that the size step didn't answer (`detailQuestions` in `lib/booking/logic.ts`). An answer that
+   means a walkthrough turns the booking into a request.
    When the agreement rule applies, the approved template is rendered with the booking's facts and
    accepted inline by typed name (optionally drawn), with the content hash, time and IP hash kept as
    evidence. There is no production e-signature provider yet, so this is click-to-accept evidence.
@@ -190,7 +196,7 @@ companies on Square (docs/finance/square.md), and an email provider.
 | Illustrated home-size cards | Implemented; built from the services' own price bands |
 | Stacked offer cards, featured card, "most popular" | Implemented; badge and order editable |
 | What's-included comparison | Implemented; rows from published scope |
-| Frequency choice with discounts | Shown from the service's recurring options; booking a schedule is a request until recurring billing exists |
+| Frequency choice with discounts | Not asked: a chosen service is followed only by a date and a time. A schedule set up by the team is still a request |
 | Add-ons with quantities | Implemented from published add-ons |
 | Calendar and arrival windows | Implemented from Dispatch supply with atomic holds |
 | Single-column checkout, order summary, deposit | Implemented; deposit %, fixed, full or none |

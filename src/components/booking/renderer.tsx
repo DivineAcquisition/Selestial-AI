@@ -53,7 +53,7 @@ export function resumeStep(view: SessionView | null, steps: StepId[]): StepId {
   if (paid(view)) return view.states.answers !== "complete" ? "details" : "checkout";
   if (!view.contact || view.outOfArea) return "location";
   const has = (s: StepId) => steps.includes(s);
-  if (has("size") && view.size.needed && !view.selection && (view.home.area === undefined && view.home.bedrooms === undefined && view.home.beds === undefined)) return "size";
+  if (has("size") && view.size.needed && !view.selection && (view.home.area === undefined && view.home.bedrooms === undefined && view.home.beds === undefined && view.home.units === undefined)) return "size";
   if (!view.selection || !view.schedule || (!view.request && !view.accepted)) return "service";
   const detailsFirst = steps.indexOf("details") < steps.indexOf("checkout");
   if (detailsFirst && (view.states.answers !== "complete" || view.states.agreement === "pending")) return "details";

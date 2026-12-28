@@ -36,7 +36,8 @@ function propertyFacts(spec: Spec, home: HomeFacts, selection: Selection | null,
     if (home.bathrooms !== undefined) out.push({ label: "Bathrooms", value: String(home.bathrooms + (home.halfBaths ?? 0) * 0.5) });
   }
   if (spec.str?.enabled && home.beds !== undefined) out.push({ label: "Beds", value: String(home.beds) });
-  if (spec.pricing.method === "per_unit" && selection?.units !== undefined) out.push({ label: "Quantity", value: plural(selection.units, spec.pricing.unitWord) });
+  const units = selection?.units ?? home.units;
+  if (spec.pricing.method === "per_unit" && units !== undefined) out.push({ label: "Quantity", value: plural(units, spec.pricing.unitWord) });
   const levels = spec.modifiers.condition.enabled ? spec.modifiers.condition.levels : [];
   if (levels.length) {
     const level = levels.find((l) => l.id === selection?.condition) ?? levels[0]!;

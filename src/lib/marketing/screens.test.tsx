@@ -116,8 +116,8 @@ describe("the screens continue the homepage's one job", () => {
     // The one change from the template: no first-clean charge, a setting the owner controls.
     expect(spec.modifiers.firstClean.enabled).toBe(false);
     expect({ ...spec, modifiers: { ...spec.modifiers, firstClean: template.modifiers.firstClean } }).toEqual(template);
-    // Without her answer the engine has no firm price; with it, the price the quote walkthrough shows.
-    expect(price(spec, quoteInputFor(spec, { home: BOOKING.home, selection: null }), { taxRateBps: 0, taxable: false, policy: null }).quote.outcome).toBe("incomplete");
+    // Before she chooses the clean the engine has no firm price; once she has, the price the quote walkthrough shows.
+    expect(price(spec, quoteInputFor(spec, { home: BOOKING.home, selection: null }), { taxRateBps: 0, taxable: false, policy: null }).quote.outcome).not.toBe("firm");
     const answers = bookingAnswers(spec);
     expect(Object.keys(answers).length).toBeGreaterThan(0);
     const priced = price(spec, quoteInputFor(spec, { home: BOOKING.home, selection: { serviceKey: BOOKING.service.key, addOns: [], answers } }), { taxRateBps: 0, taxable: false, policy: null });

@@ -975,8 +975,8 @@ describe("requests and other kinds", () => {
     const token = await begin(s);
     await contact(s.t, token);
     await s.t.mutation(api.bookingSessions.setHome, { token, bedrooms: 2, bathrooms: 1, halfBaths: 0 });
-    const offer = (await view(s.t, token)).offers[0];
-    expect(offer.frequencies).toEqual([{ schedule: "every_14_days", label: expect.any(String), discount: "10% off each visit" }]);
+    // The page asks nothing more once a service is chosen, so it offers no schedule itself.
+    expect((await view(s.t, token)).offers[0]).not.toHaveProperty("frequencies");
     await s.t.mutation(api.bookingSessions.selectService, { token, serviceKey: s.serviceKey, schedule: "every_14_days", addOns: [], answers: {} });
     const v = await view(s.t, token);
     expect(v.request).toBe(true);

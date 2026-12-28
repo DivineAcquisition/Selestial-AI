@@ -100,7 +100,7 @@ const failures = (out: PromiseSettledResult<unknown>[]) => out.flatMap((r) => (r
 
 describe("a crowd", () => {
   it("books everyone once, at both companies together, on phones and computers", async () => {
-    const people = Array.from({ length: 32 * TIMES }, (_, i): Person & { c: BookingCompany } => ({ c: i % 2 ? beta : alpha, first: `Crowd${i}`, last: "Person", email: `crowd${i}@example.com`, line1: `${i + 1} Beacon St`, ovens: i % 3 === 0 ? 1 : 0, day: i % 4, slot: i % 5 }));
+    const people = Array.from({ length: 32 * TIMES }, (_, i): Person & { c: BookingCompany } => ({ c: i % 2 ? beta : alpha, first: `Crowd${i}`, last: "Person", email: `crowd${i}@example.com`, line1: `${i + 1} Beacon St`, day: i % 4, slot: i % 5 }));
     const began = Date.now();
     const out = await inGroups(people, 8, async (who, i) => {
       const { page, context } = await w.open({ viewport: SIZES[i % SIZES.length] });
@@ -148,7 +148,7 @@ describe("customers who behave badly", () => {
     const out = await inGroups(walks, 6, async (seed) => {
       const r = random(seed);
       const c = r.int(2) ? alpha : beta;
-      const who: Person = { first: `Walk${seed}`, last: "About", email: `walk${seed}@example.com`, line1: `${seed} Beacon St`, ovens: r.int(2), day: r.int(6), slot: r.int(5) };
+      const who: Person = { first: `Walk${seed}`, last: "About", email: `walk${seed}@example.com`, line1: `${seed} Beacon St`, day: r.int(6), slot: r.int(5) };
       const { page: first, context } = await w.open({ viewport: r.pick(SIZES) });
       let page: Page = first;
       const did: string[] = [];
@@ -166,7 +166,7 @@ describe("customers who behave badly", () => {
           else if (roll === 13) { did.push("offline"); await context.setOffline(true); await step(page, who); await page.waitForTimeout(300 + r.int(900)); await context.setOffline(false); }
           else if (roll === 14) { const name = r.pick(LOSABLE); did.push(`lose ${name}`); w.backend.loseAnswer.add(name); }
           else if (roll === 15) { who.zip = r.pick(["02109", "02108", "02111", "02110", "2108", "abc"]); did.push(`zip ${who.zip}`); await page.getByRole("button", { name: /Change ZIP code/ }).first().click({ timeout: 700 }).catch(() => undefined); }
-          else if (roll === 16) { who.ovens = who.ovens ? 0 : 1; who.day = r.int(6); who.slot = r.int(5); did.push("changed mind"); }
+          else if (roll === 16) { who.day = r.int(6); who.slot = r.int(5); did.push("changed mind"); }
           else if (roll === 17) { did.push("hammer"); const all = page.locator("main button:enabled:visible"); const n = await all.count(); if (n) await all.nth(r.int(n)).click({ clickCount: 4, delay: 15, timeout: 1_000 }).catch(() => undefined); }
           else if (roll === 18) { did.push("enter"); for (let k = 0; k < 4; k += 1) await page.keyboard.press("Enter").catch(() => undefined); }
           else { did.push("resize"); await page.setViewportSize(r.pick(SIZES)); }
@@ -310,14 +310,18 @@ describe("a long visit", () => {
     for (let i = 0; i < 14 && (await screen(page)) !== "service"; i += 1) await step(page, who);
     await page.getByRole("button", { name: /^Choose Standard clean/ }).click();
     await page.getByRole("button", { name: "Selected" }).waitFor();
-    const oven = page.getByRole("checkbox", { name: /Inside the oven/ });
+    const day = page.getByRole("button", { name: /^[A-Z][a-z]+ \d+$/ }).and(page.locator("button:enabled"));
+    await day.nth(2).click();
+    const slots = page.getByRole("button", { name: /^Arrives/ }).and(page.locator("button:enabled"));
+    await slots.first().waitFor();
+    const names = [await slots.nth(0).getAttribute("aria-label"), await slots.nth(1).getAttribute("aria-label")].map((name) => name!);
     const times: number[] = [];
     let start = { mb: 0, nodes: 0 };
     for (let i = 0; i < 60; i += 1) {
-      const was = await oven.isChecked();
       const at = Date.now();
-      await oven.click();
-      await expect.poll(() => oven.isChecked(), { interval: 20 }).toBe(!was);
+      const slot = page.getByRole("button", { name: names[i % 2]!, exact: true });
+      await slot.click();
+      await expect.poll(() => slot.getAttribute("aria-pressed"), { interval: 20 }).toBe("true");
       times.push(Date.now() - at);
       if (i === 9) start = await heap();
     }

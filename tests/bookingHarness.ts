@@ -57,6 +57,21 @@ export function cleanSpec(patch: Partial<Spec> = {}): Spec {
   };
 }
 
+/** The first operator's own deep clean: priced by size, two people, and it asks the size and the way in again. */
+export function deepSpec(more: Spec["questions"] = []): Spec {
+  return cleanSpec({
+    name: "Deep clean", addOns: [],
+    pricing: { method: "size_bands", unit: "sq_ft", bands: [{ from: 0, to: 1000, amountCents: 22000, laborMinutes: 180 }, { from: 1000, to: 2000, amountCents: 30000, laborMinutes: 240 }] },
+    team: { crewSize: 2, maxCrew: 3, maxVisitMinutes: 480, skills: [], arrivalWindowMinutes: 60 },
+    questions: [
+      { id: "home-size", label: "Home size (sq ft)", kind: "number", required: true, options: [], walkthroughIf: null },
+      { id: "condition", label: "How would you describe the home's condition", kind: "choice", required: false, options: ["Kept up", "Heavy build-up"], walkthroughIf: { equals: "Heavy build-up" } },
+      { id: "way-in", label: "How will the crew get in", kind: "text", required: true, options: [], walkthroughIf: null },
+      ...more,
+    ],
+  });
+}
+
 type As = ReturnType<T["withIdentity"]>;
 export type BookingCompany = { as: As; companyId: Id<"companies">; experienceId: Id<"bookingExperiences">; serviceKey: string; handle: string; slug: string; name: string };
 

@@ -228,16 +228,11 @@ export async function size(page: Page) {
   await (await pressable(page, /^(Continue|Next)/)).click();
 }
 
-export async function service(page: Page, options: { ovens?: number } = {}) {
-  await page.getByRole("button", { name: /^Choose Standard clean/ }).click();
+/** Chooses a service. Nothing may be asked after it but the date and the time. */
+export async function service(page: Page, name = "Standard clean") {
+  await page.getByRole("button", { name: `Choose ${name}` }).click();
   await page.getByRole("button", { name: "Selected" }).waitFor();
-  if (options.ovens) {
-    await page.getByRole("checkbox", { name: /Inside the oven/ }).click();
-    for (let i = 1; i < options.ovens; i += 1) {
-      await page.getByRole("button", { name: "More oven" }).click();
-      await page.getByRole("group", { name: "oven" }).getByText(String(i + 1), { exact: true }).waitFor();
-    }
-  }
+  expect(await page.locator(".bk main, .bk").first().locator("input, select, textarea, [role=radio], [role=checkbox], [role=combobox]").filter({ visible: true }).count(), "fields after choosing a service").toBe(0);
 }
 
 export async function time(page: Page) {

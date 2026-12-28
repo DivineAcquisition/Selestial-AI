@@ -1,7 +1,7 @@
 /** A customer who can carry on from any screen of the booking page, and one who behaves badly first. */
 import type { Page } from "playwright";
 
-export type Person = { first: string; last: string; email: string; zip?: string; line1?: string; ovens?: number; bedrooms?: string; /** Which open day and time to take, counted from the first. */ day?: number; slot?: number };
+export type Person = { first: string; last: string; email: string; zip?: string; line1?: string; bedrooms?: string; /** Which open day and time to take, counted from the first. */ day?: number; slot?: number };
 export type Screen = "confirmed" | "sent" | "zip" | "stopped" | "contact" | "size" | "service" | "details" | "card" | "square" | "checkout" | "loading" | "unknown";
 
 /** What the customer is looking at, read from the page the way they would see it. */
@@ -51,7 +51,6 @@ export async function step(page: Page, who: Person): Promise<string> {
       const choose = page.getByRole("button", { name: /^Choose Standard clean/ });
       if (await choose.count()) await choose.first().click(quick);
       await page.getByRole("button", { name: "Selected" }).waitFor(quick);
-      if (who.ovens && !(await page.getByRole("checkbox", { name: /Inside the oven/ }).isChecked(quick))) await page.getByRole("checkbox", { name: /Inside the oven/ }).click(quick);
       if (!(await page.locator('button[aria-pressed="true"][aria-label^="Arrives"]').count())) {
         const day = page.getByRole("button", { name: DAY }).and(page.locator("button:enabled"));
         // The calendar opens on a month with a day to press.

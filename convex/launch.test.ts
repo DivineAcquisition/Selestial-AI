@@ -142,8 +142,7 @@ describe("a new business that cleans homes and businesses", () => {
       expect(service.missing).toEqual([]);
       expect(service.grandTotalCents).toBeGreaterThan(12000);
       expect(v.offers.find((row) => row.serviceKey === "deep-clean")!.grandTotalCents).toBeGreaterThan(service.grandTotalCents!);
-      const answers = Object.fromEntries(service.questions.filter((row) => row.required).map((row) => [row.id, "I'll be home"]));
-      await t.mutation(api.bookingSessions.selectService, { token, serviceKey: service.serviceKey, addOns: [], answers });
+      await t.mutation(api.bookingSessions.selectService, { token, serviceKey: service.serviceKey, addOns: [], answers: {} });
       return token;
     };
     const token = await book("home-1");

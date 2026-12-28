@@ -17,7 +17,7 @@ export type BookingActions = {
   start: (postalCode: string) => Promise<Result>;
   setLocation: (postalCode: string) => Promise<Result & { inArea?: boolean }>;
   setContact: (c: { firstName: string; lastName: string; email: string; phone: string; textOk: boolean; textVersion?: number }) => Promise<Result>;
-  setHome: (facts: { sizeKey?: string; area?: number; bedrooms?: number; bathrooms?: number; halfBaths?: number; beds?: number }) => Promise<Result>;
+  setHome: (facts: { sizeKey?: string; area?: number; bedrooms?: number; bathrooms?: number; halfBaths?: number; beds?: number; units?: number }) => Promise<Result>;
   selectService: (sel: { serviceKey: string; condition?: string; schedule?: string; units?: number; addOns: { id: string; quantity: number }[]; answers: Record<string, string | number | boolean> }) => Promise<Result>;
   chooseTime: (startsAt: number) => Promise<Result>;
   /** Accepts exactly the total and the amount due today that are on screen. */
