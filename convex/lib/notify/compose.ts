@@ -10,13 +10,16 @@ import type { MutationCtx } from "../../_generated/server";
 import { platformSender } from "../email/senders";
 import { documentWords, noticeFacts, readyWords } from "../recruiter/onboarding";
 import { roleFacts } from "../recruiter/roleSets";
-import { activationEmail, agentActedEmail, agentApprovalEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, recruiterReadyEmail, securityEmail, supportAiEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
+import { activationEmail, agentActedEmail, agentApprovalEmail, agentRecapEmail, approvalsWaitingEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, recruiterReadyEmail, securityEmail, supportAiEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
 import { AGENT_FACES, money, ROLE_WORDS, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
 import { staffing } from "../dispatch/crew";
 import { outcomeWords } from "../dispatch/coverRule";
 import { weeklyDigestData } from "./digest";
 import { actionDef } from "../permissionCatalog";
 import { mayDecide, OWNER_DECIDES } from "../controls/readiness";
+import { earnedTrust } from "../controls/trust";
+import { reachOf } from "../branches/scope";
+import { AGENT_PROFILES } from "../departments";
 import { readProfile } from "../compliance/profile";
 import { appOrigin } from "../invitations";
 import { quietUntil } from "../messaging/policy";
@@ -27,6 +30,7 @@ import { CATEGORY_INFO, EVENT_INFO, NIGHT, type NoticeFacts } from "./catalog";
 import { emailOn, noticeSuppression, preferencesOf, SUPPRESSION_WORDS } from "./preferences";
 import { unsubscribable } from "./route";
 import { unsubscribeFor } from "./unsubscribe";
+import type { NoticeItem } from "./gather";
 import { waitingMessages } from "../inbox/events";
 import { bookingSettingsOf } from "../booking/settings";
 import { workingSupportAddress } from "../email/support";
@@ -112,6 +116,50 @@ async function aboutRows(ctx: MutationCtx, about: Doc<"approvals">["about"]): Pr
   return [];
 }
 
+async function decidesOn(ctx: MutationCtx, company: Doc<"companies">, member: Doc<"members">, row: Doc<"approvals">): Promise<boolean> {
+  return OWNER_DECIDES.has(row.action) ? roleOf(member.role) === "owner" : (await mayDecide(ctx, company, row.action, member)).ok;
+}
+
+/** The most waiting decisions read for one email; the page behind it has them all. */
+const WAITING_READ = 200;
+
+/**
+ * An email about waiting decisions (lib/notify/gather.ts): everything this person decides that is undecided now. A
+ * single one is shown in full. It goes only if something it hasn't told them about is still waiting.
+ */
+async function gatheredApprovals(ctx: MutationCtx, message: Doc<"messages">, reminder: boolean, company: Doc<"companies">, member: Doc<"members">, c: Context): Promise<Built> {
+  const now = Date.now();
+  const firstId = message.notice!.ref ? ctx.db.normalizeId("approvals", message.notice!.ref) : null;
+  const first = firstId ? await ctx.db.get(firstId) : null;
+  const since = first?.createdAt ?? message.queuedAt;
+  const pending = await ctx.db
+    .query("approvals")
+    .withIndex("by_company_status_decideBy", (q) => q.eq("companyId", company._id).eq("status", "pending").gt("decideBy", now))
+    .take(WAITING_READ);
+  const reach = reachOf(ctx.db, member);
+  const rows: Doc<"approvals">[] = [];
+  for (const row of pending) {
+    if (reminder && row.expiryRemindedAt === undefined) continue;
+    if (reach && !(await reach.sees("approvals", row))) continue;
+    if (await decidesOn(ctx, company, member, row)) rows.push(row);
+  }
+  const fresh = reminder ? rows.length > 0 : rows.some((row) => row.createdAt >= since);
+  if (!fresh) {
+    const why = await approval(ctx, message.notice!.ref, reminder, company, member, c);
+    return "problem" in why ? why : { problem: "Nothing new was waiting on them by the time this notice went." };
+  }
+  if (rows.length === 1) return approval(ctx, rows[0]._id, reminder, company, member, c);
+  const groups = new Map<AgentId | "prospector", { agent: string; items: { summary: string; decideBy: number; approvalId: string }[] }>();
+  for (const row of rows) {
+    const group = groups.get(row.agent) ?? { agent: AGENT_PROFILES[row.agent].name, items: [] };
+    group.items.push({ summary: row.summary, decideBy: row.decideBy, approvalId: row._id });
+    groups.set(row.agent, group);
+  }
+  // Only the Owner can let an agent stop asking, so only the Owner is told it may be time.
+  const trusted = roleOf(member.role) === "owner" ? (await earnedTrust(ctx, company, now)).slice(0, 2) : [];
+  return approvalsWaitingEmail({ ...c, reminder, total: rows.length, groups: [...groups.values()], trusted: trusted.map((row) => ({ agent: row.agentName, label: row.label, approved: row.approvedInARow })) });
+}
+
 async function approval(ctx: MutationCtx, ref: string | undefined, reminder: boolean, company: Doc<"companies">, member: Doc<"members">, c: Context): Promise<Built> {
   const id = ref ? ctx.db.normalizeId("approvals", ref) : null;
   const row = id ? await ctx.db.get(id) : null;
@@ -120,8 +168,7 @@ async function approval(ctx: MutationCtx, ref: string | undefined, reminder: boo
   if (row.decideBy <= Date.now()) return { problem: "The proposal's deadline passed before this notice went." };
   // Checked again when it goes: a person moved to Office, or no longer chosen to decide this, since it was planned
   // isn't sent the proposal (platform review P4-070).
-  const decides = OWNER_DECIDES.has(row.action) ? roleOf(member.role) === "owner" : (await mayDecide(ctx, company, row.action, member)).ok;
-  if (!decides) return { problem: "The person no longer decides this proposal, so it wasn't sent." };
+  if (!(await decidesOn(ctx, company, member, row))) return { problem: "The person no longer decides this proposal, so it wasn't sent." };
   return agentApprovalEmail({ ...c, agent: row.agent as AgentId, approvalId: row._id, summary: row.summary, reason: row.reason, authorizes: row.authorizes, ifWaiting: row.ifWaiting, decideBy: row.decideBy, about: await aboutRows(ctx, row.about), reminder });
 }
 
@@ -155,10 +202,10 @@ async function inboxReconnect(ctx: MutationCtx, ref: string | undefined, facts: 
 }
 
 /** What an agent did on its own, in its permission's own words, about the record it touched. */
-async function agentActed(ctx: MutationCtx, company: Doc<"companies">, facts: NoticeFacts | undefined, at: number, c: Context): Promise<Built> {
-  const agent = str(facts, "agent") as AgentId | null;
-  // Every agent that can act and notify, Care and Quality included: their reports were planned and never sent.
-  if (!agent || !(agent in AGENT_FACES)) return { problem: "The notice didn't say which agent acted." };
+async function agentWork(ctx: MutationCtx, company: Doc<"companies">, facts: NoticeFacts | undefined) {
+  const agent = str(facts, "agent") as AgentId | "prospector" | null;
+  // Every agent that can act and notify, Care, Quality and Prospector included.
+  if (!agent || !(agent in AGENT_PROFILES)) return { problem: "The notice didn't say which agent acted." };
   const def = str(facts, "action") ? actionDef(str(facts, "action")!) : undefined;
   const kind = str(facts, "kind")?.replace(/_/g, " ");
   const did = def?.label ?? (kind ? `Sent a ${kind}` : null);
@@ -196,11 +243,59 @@ async function agentActed(ctx: MutationCtx, company: Doc<"companies">, facts: No
     about.push({ label: "Applicant", value: applicant?.name ?? null });
     path ??= `/app/agents/recruiter/applicants?open=${application._id}`;
   }
+  return { agent, did, about, path };
+}
+
+async function agentActed(ctx: MutationCtx, company: Doc<"companies">, facts: NoticeFacts | undefined, at: number, c: Context): Promise<Built> {
+  const work = await agentWork(ctx, company, facts);
+  if ("problem" in work) return { problem: work.problem! };
+  const { agent, did, path } = work;
+  if (!(agent in AGENT_FACES)) return recap(ctx, company, [{ event: "agent_acted", ...(facts ? { facts } : {}) }], 0, c);
+  const about = [...work.about];
   // How far it got, so the email never claims more than happened (convex/lib/controls/report.ts).
   const STAGE: Record<string, string> = { prepared: "Prepared, not sent", queued: "Queued to send; it is checked again before it goes", submitted: "Accepted by the provider", delivered: "Delivered", completed: "Done" };
   const stage = str(facts, "stage");
   if (stage && STAGE[stage]) about.push({ label: "Where it stands", value: STAGE[stage] });
-  return agentActedEmail({ ...c, agent, did, at: num(facts, "at") ?? at, about, path });
+  return agentActedEmail({ ...c, agent: agent as AgentId, did, at: num(facts, "at") ?? at, about, path });
+}
+
+/**
+ * The daily recap (lib/notify/gather.ts): what agents did on their own, counted by agent and kind of work, each read
+ * again now. Names come from the records; nobody's words are in it.
+ */
+async function recap(ctx: MutationCtx, company: Doc<"companies">, items: NoticeItem[], more: number, c: Context): Promise<Built> {
+  type Line = { did: string; count: number; who: string[]; path: string | null };
+  const agents = new Map<string, Map<string, Line>>();
+  const add = (agent: string, did: string, count: number, who: string | null, path: string | null) => {
+    const lines = agents.get(agent) ?? new Map<string, Line>();
+    agents.set(agent, lines);
+    const line = lines.get(did) ?? { did, count: 0, who: [], path };
+    line.count += count;
+    if (who && !line.who.includes(who)) line.who.push(who);
+    lines.set(did, line);
+  };
+  for (const item of items) {
+    if (item.event === "agent_acted") {
+      const work = await agentWork(ctx, company, item.facts);
+      if ("problem" in work) continue;
+      // Prepared and not sent is never counted as done.
+      const did = str(item.facts, "stage") === "prepared" ? `${work.did} (prepared, not sent)` : work.did;
+      const who = work.about.find((row) => ["Customer", "Applicant", "Cleaner"].includes(row.label) && row.value)?.value ?? null;
+      add(AGENT_PROFILES[work.agent].name, did, 1, who, work.path);
+    } else if (item.event === "retention_outcome") {
+      const id = item.ref ? ctx.db.normalizeId("retentionCases", item.ref) : null;
+      const row = id ? await ctx.db.get(id) : null;
+      if (!row || row.companyId !== company._id || row.status !== "closed" || !row.outcome) continue;
+      add(AGENT_PROFILES.retention.name, `Case closed: ${OUTCOME_WORDS[row.outcome.code].replace(/\.$/, "")}`, 1, (await ctx.db.get(row.customerId))?.name ?? null, casePath(row));
+    } else if (item.event === "recruiter_activity") {
+      const applied = num(item.facts, "applied") ?? 0;
+      const asked = num(item.facts, "asked") ?? 0;
+      if (applied) add(AGENT_PROFILES.recruiter.name, "New applicants", applied, null, "/app/agents/recruiter");
+      if (asked) add(AGENT_PROFILES.recruiter.name, "People asking about work", asked, null, "/app/agents/recruiter");
+    }
+  }
+  if (!agents.size) return { problem: "Nothing in this recap was still there to report." };
+  return agentRecapEmail({ ...c, more, agents: [...agents].map(([agent, lines]) => ({ agent, lines: [...lines.values()].sort((x, y) => y.count - x.count) })) });
 }
 
 const CASE_PAGE = { follow_through: "needs-attention", recovery: "recovery", continuity: "continuity-renewals", renewal: "continuity-renewals", reactivation: "re-engagement" } as const;
@@ -1016,6 +1111,7 @@ async function recruiterRolesReady(ctx: MutationCtx, company: Doc<"companies">, 
 async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"companies">, member: Doc<"members">, c: Context): Promise<Built> {
   const notice = message.notice!;
   const facts = notice.facts;
+  if (notice.items && notice.items.length > 1) return recap(ctx, company, notice.items, notice.more ?? 0, c);
   switch (notice.event) {
     case "welcome":
       return welcome(ctx, company, member, c);
@@ -1025,9 +1121,9 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
       return securityEmail({ ...c, change, byName: str(facts, "byName") ?? "Someone in your company", at: num(facts, "at") ?? message.queuedAt });
     }
     case "approval_needed":
-      return approval(ctx, notice.ref, false, company, member, c);
+      return notice.gathered ? gatheredApprovals(ctx, message, false, company, member, c) : approval(ctx, notice.ref, false, company, member, c);
     case "approval_expiring":
-      return approval(ctx, notice.ref, true, company, member, c);
+      return notice.gathered ? gatheredApprovals(ctx, message, true, company, member, c) : approval(ctx, notice.ref, true, company, member, c);
     case "agent_acted":
       return agentActed(ctx, company, facts, message.queuedAt, c);
     case "plan_payment_failed":

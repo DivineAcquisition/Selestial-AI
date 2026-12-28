@@ -30,6 +30,12 @@ const NEXT: Record<NonNullable<Automation["next"]>["kind"], string> = { run: "Ch
 const KIND: Record<Turn["kind"], string> = { answer: "Answer", reminder: "Check-in", confirm: "Asked if it's solved", handoff: "Passed to a person" };
 const STATE: Partial<Record<Turn["state"], string>> = { running: "Being written", proposed: "Draft, not sent", stale: "Not used", cancelled: "Not sent", discarded: "Draft discarded", used: "Draft sent by staff", failed: "Refused or failed" };
 
+/** Where a draft has got to. Never a word about sending: nothing goes unless staff send it. */
+function draftWords(automation: Automation): string {
+  if (automation.draft) return "Draft ready, not sent";
+  return automation.phase === "investigating" ? "Preparing a draft" : "With staff";
+}
+
 /** The few words beside a request in the queue. */
 export function automationWords(row: Row): string {
   if (row.deliveryFailed) return "AI email didn't arrive";
@@ -45,7 +51,7 @@ export function EmailAgentPanel({ requestId, automation, assignee, resolved, now
   const { busy, error, run } = useRun();
   const drafting = automation.mode === "draft";
   return (
-    <Panel title={drafting ? "AI drafts for staff" : "Email answered by AI"} action={<span className="text-xs text-muted-foreground">{automation.overdue ? "Overdue" : PHASE[automation.phase]}</span>}>
+    <Panel title={drafting ? "AI drafts for staff" : "Email answered by AI"} action={<span className="text-xs text-muted-foreground">{automation.overdue ? "Overdue" : drafting ? draftWords(automation) : PHASE[automation.phase]}</span>}>
       <div className="grid gap-4">
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <Detail label="Who has it">{automation.active && !drafting ? "AI" : (assignee ?? "Staff, nobody assigned")}</Detail>

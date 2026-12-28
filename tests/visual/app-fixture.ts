@@ -93,7 +93,10 @@ export function teamState(name: string, answers: Record<string, unknown>) {
     each((agent) => agent.lines.forEach((line) => (line.title = "Reschedule Maximiliana-Konstantina Papadopoulou-Featherstonehaugh’s post-construction clean at 1184 Northwest Winnetka Boulevard")));
     answers["overview:decisions"] = (answers["overview:decisions"] as (typeof decisions)[number][]).map((row) => ({ ...row, title: `${row.title} for Maximiliana-Konstantina Papadopoulou-Featherstonehaugh at 1184 Northwest Winnetka Boulevard` }));
   }
-  if (name === "desk") answers["overview:decisions"] = desk;
+  if (name === "desk") {
+    answers["overview:decisions"] = desk;
+    answers["approvals:trusted"] = [{ action: "sales.reply_and_quote", agent: "sales", agentName: "Sales", label: "Reply, collect details and send a quote from the rules", approvedInARow: 9 }];
+  }
   if (name === "many") {
     const [first] = answers["overview:decisions"] as (typeof decisions)[number][];
     answers["overview:decisions"] = Array.from({ length: 14 }, (_, n) => ({ ...first!, ref: { kind: "approval", id: id("decision", 20 + n) }, title: `Offer visit ${n + 1} to Grace Kim`, deadline: NOW + (n - 1) * HOUR }));

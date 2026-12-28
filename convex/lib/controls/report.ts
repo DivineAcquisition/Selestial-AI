@@ -10,7 +10,7 @@
  *  - completed  done in the record (a decision recorded, a reply applied)
  *
  * `ref` names the one piece of work. The notice is keyed by agent, action, ref and stage, so a retry that
- * records the report again does not send a second email.
+ * records the report again is not told twice, and it goes in the person's one daily recap (convex/lib/notify/gather.ts).
  */
 import type { MutationCtx } from "../../_generated/server";
 import type { Id } from "../../_generated/dataModel";

@@ -131,6 +131,37 @@ export function agentApprovalEmail(input: Recipient & {
   });
 }
 
+/** Several decisions in one email: each agent's, soonest first, all still undecided when it went. */
+export function approvalsWaitingEmail(input: Recipient & {
+  reminder?: boolean;
+  total: number;
+  groups: { agent: string; items: { summary: string; decideBy: number; approvalId: string }[] }[];
+  /** Actions the Owner keeps approving as proposed (lib/controls/trust.ts). */
+  trusted: { agent: string; label: string; approved: number }[];
+}): Email {
+  const agents = input.groups.map((group) => group.agent);
+  const short = (summary: string) => (oneLine(summary).length > 140 ? `${oneLine(summary).slice(0, 139)}…` : oneLine(summary));
+  const soonest = Math.min(...input.groups.flatMap((group) => group.items.map((item) => item.decideBy)));
+  return finish({
+    origin: input.origin,
+    subject: `${input.reminder ? "Still waiting: " : ""}${count(input.total, "decision")} from ${listWords(agents)}`,
+    preheader: `The soonest is due ${when(soonest, input.timezone)}.`,
+    blocks: [
+      eyebrow(input.reminder ? "Still waiting on you" : "Waiting on you"),
+      title(`${count(input.total, "decision")} for you`),
+      lead(input.reminder ? "These expire soon. What nobody decides in time doesn't happen." : "Selestial puts these in one email instead of sending one each time. Nothing here happens until someone decides."),
+      ...input.groups.flatMap((group) => [
+        divider(),
+        digestSection({ heading: group.agent, items: group.items.map((item) => ({ label: short(item.summary), detail: `Decide by ${when(item.decideBy, input.timezone)}`, url: appLink(input.origin, `/app/approvals?open=approval:${encodeURIComponent(item.approvalId)}`) ?? undefined })) }),
+      ]),
+      action({ label: "Review and decide", url: appLink(input.origin, "/app/approvals") ?? "" }),
+      ...input.trusted.map((row) => paragraph(`You approved the last ${row.approved} of these from ${row.agent} as written: ${oneLine(row.label)}. On the Approvals page you can let ${row.agent} do it without asking.`)),
+      paragraph("Opening this doesn't approve anything."),
+    ],
+    footer: memberFooter({ ...input, because: "your agents are set to ask you first" }),
+  });
+}
+
 // ── Dispatch escalation ──────────────────────────────────────────────────────────────────────────
 
 export type EscalationKind = "no_check_in" | "no_show" | "handed_back" | "unfilled";
@@ -516,6 +547,30 @@ export function agentActedEmail(input: Recipient & { agent: AgentId; did: string
       textLink({ before: "Want to be asked first next time?", label: "Change it in Agent controls", url: appLink(input.origin, "/app/settings/agents") ?? "" }),
     ],
     footer: memberFooter({ ...input, because: `${agent} is set to act and notify you` }),
+  });
+}
+
+/** What agents did on their own since the last recap: one email a day, counted by kind of work. */
+export function agentRecapEmail(input: Recipient & { more: number; agents: { agent: string; lines: { did: string; count: number; who: string[]; path: string | null }[] }[] }): Email {
+  const total = input.agents.reduce((sum, row) => sum + row.lines.reduce((n, line) => n + line.count, 0), 0) + input.more;
+  const names = (who: string[]) => (who.length > 3 ? `${who.slice(0, 3).join(", ")} and ${who.length - 3} more` : listWords(who));
+  return finish({
+    origin: input.origin,
+    subject: `Your agents' day: ${count(total, "update")} from ${listWords(input.agents.map((row) => row.agent))}`,
+    preheader: "What your agents did on their own, in one email. Nothing here needs a decision.",
+    blocks: [
+      eyebrow(`Daily recap · ${oneLine(input.companyName)}`),
+      title("What your agents did"),
+      lead("They did this on their own, as you allowed. Nothing here needs a decision from you."),
+      ...input.agents.flatMap((row) => [
+        divider(),
+        digestSection({ heading: row.agent, items: row.lines.map((line) => ({ label: line.count > 1 ? `${line.did} (${line.count})` : line.did, detail: line.who.length ? names(line.who) : undefined, url: line.path ? (appLink(input.origin, line.path) ?? undefined) : undefined })) }),
+      ]),
+      input.more ? paragraph(`And ${count(input.more, "more update")}, in Activity.`) : { html: "", text: "" },
+      action({ label: "See their work", url: appLink(input.origin, "/app/settings/activity") ?? "" }),
+      textLink({ before: "Want to be asked first about something?", label: "Change it in Agent controls", url: appLink(input.origin, "/app/settings/agents") ?? "" }),
+    ],
+    footer: memberFooter({ ...input, because: "notices about what your agents did are on" }),
   });
 }
 

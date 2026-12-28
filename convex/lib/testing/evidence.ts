@@ -64,7 +64,9 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   "dispatch.override_time_between_jobs": [],
   "sales.reply_and_quote": [
     "convex/deskPreview.test.ts",
+    "convex/earnedTrust.test.ts",
     "convex/intelligence/detectors.test.ts",
+    "convex/notifications.test.ts",
     "convex/presenterSales.test.ts",
     "convex/recordOnly.test.ts"
   ],
@@ -73,8 +75,8 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/controls.test.ts",
     "convex/intelligence/improvement.test.ts",
     "convex/intelligence/intelligence.test.ts",
-    "convex/objectivesCompose.test.ts",
-    "convex/workflowsRuntimeOwnership.test.ts"
+    "convex/notifications.test.ts",
+    "convex/objectivesCompose.test.ts"
   ],
   "sales.discount_in_band": [
     "convex/authority.test.ts",
@@ -109,7 +111,8 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/retentionAgent.test.ts"
   ],
   "retention.recover_payment": [
-    "convex/controls.test.ts"
+    "convex/controls.test.ts",
+    "convex/earnedTrust.test.ts"
   ],
   "retention.remedy_within_limit": [
     "convex/agents/runtime.test.ts",
@@ -181,11 +184,12 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/workflowsRuntimeOwnership.test.ts"
   ],
   "care.send_update": [
+    "convex/earnedTrust.test.ts",
+    "convex/notifications.test.ts",
     "convex/workflowRunsAgents.test.ts",
     "convex/workflowRunsCover.test.ts",
     "convex/workflowsCare.test.ts",
-    "convex/workflowsHoldStop.test.ts",
-    "convex/workflowsRuntimeOwnership.test.ts"
+    "convex/workflowsHoldStop.test.ts"
   ],
   "care.update_preferences": [
     "convex/careScreens.test.ts",
@@ -363,10 +367,10 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   "recruiter.send_offer": [
     "convex/approvalsBulk.test.ts",
     "convex/authority.test.ts",
+    "convex/earnedTrust.test.ts",
     "convex/objectives.test.ts",
     "convex/presenterRecruiter.test.ts",
-    "convex/recruiterHiring.test.ts",
-    "convex/recruiterSetup.test.ts"
+    "convex/recruiterHiring.test.ts"
   ],
   "recruiter.onboarding_reminder": [
     "convex/cleanersOnboarding.test.ts",

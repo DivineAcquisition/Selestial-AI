@@ -125,8 +125,11 @@ describe("approval notices", () => {
     await t.mutation(internal.notifications.hourly, {});
     vi.setSystemTime(DAYTIME + HOUR);
     await t.mutation(internal.notifications.hourly, {});
-    const reminded = await t.run(async (ctx) => new Set((await ctx.db.query("messages").collect()).filter((m) => m.notice?.event === "approval_expiring").map((m) => m.notice!.ref)).size);
-    expect(reminded).toBe(51);
+    // Every one is covered, in one email that counts them all and not in 51.
+    expect(await t.run(async (ctx) => (await ctx.db.query("approvals").collect()).filter((a) => a.expiryRemindedAt !== undefined).length)).toBe(51);
+    await settle(t);
+    const reminders = mockEmails.filter((m) => m.subject.startsWith("Still waiting:"));
+    expect(reminders.map((m) => m.subject)).toEqual(["Still waiting: 51 decisions from Sales"]);
   });
 
   // Before the repair: an "approval needed" email planned at night waits for the morning, and is then composed and sent

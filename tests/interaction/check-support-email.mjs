@@ -73,6 +73,8 @@ export async function checkSupportEmail({ check, base, shots }) {
   await check("support email: a draft is staff's to change and send as their own reply, once", async (page) => {
     await go(page, "draft");
     await page.getByRole("heading", { name: "AI drafts for staff" }).waitFor();
+    await page.getByText("Draft ready, not sent").waitFor();
+    assert.equal(await page.getByText("Reply on its way").count(), 0, "a draft is never shown as going out");
     const box = page.getByLabel(/^Draft reply, written by AI/);
     assert.match(await box.inputValue(), /was declined/);
     assert.doesNotMatch(await box.inputValue(), /Selestial AI Support/);

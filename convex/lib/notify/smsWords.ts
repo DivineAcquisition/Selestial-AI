@@ -8,7 +8,7 @@ import type { NoticeEvent } from "./catalog";
 export const SMS_WORDS: Partial<Record<NoticeEvent, string>> = {
   security_change: "a security setting on your account changed.",
   approval_needed: "an agent is waiting for your approval.",
-  approval_expiring: "an approval expires in two hours.",
+  approval_expiring: "an approval expires soon.",
   dispatch_escalation: "a visit needs attention now.",
   plan_payment_failed: "your Selestial plan payment was declined.",
   plan_access: "your Selestial plan needs payment.",

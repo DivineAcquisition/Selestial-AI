@@ -18,6 +18,7 @@
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import { companyMutation, companyQuery, publicQuery, serverMutation } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
@@ -174,6 +175,14 @@ export const notify = internalMutation({
 });
 
 const HOUR = 3_600_000;
+/** When a reminder goes, it also covers what is due within this long. */
+const REMIND_AHEAD = 8 * HOUR;
+
+async function remind(ctx: MutationCtx, company: Doc<"companies">, approval: Doc<"approvals">, now: number): Promise<number> {
+  await ctx.db.patch(approval._id, { expiryRemindedAt: now });
+  const only = await approvalAudience(ctx, company, approval);
+  return (await notifyMembers(ctx, { companyId: company._id, event: "approval_expiring", ref: approval._id, ...(only ? { only } : {}) })).planned.length;
+}
 
 /**
  * Every hour: the weekly summary for each company whose clock just reached Monday 7 AM, and a reminder for
@@ -211,9 +220,19 @@ export const hourly = internalMutation({
         // One given an hour or less to decide was only just announced: its "needs your decision" notice is enough.
         if (approval.decideBy - approval.createdAt <= HOUR) continue;
         budget -= 1;
-        await ctx.db.patch(approval._id, { expiryRemindedAt: now });
-        const only = await approvalAudience(ctx, company, approval);
-        reminders += (await notifyMembers(ctx, { companyId: company._id, event: "approval_expiring", ref: approval._id, ...(only ? { only } : {}) })).planned.length;
+        reminders += await remind(ctx, company, approval, now);
+      }
+      // Anything else due later today comes in the same email instead of in one of its own a few hours from now.
+      if (budget < 50) {
+        const later = await ctx.db
+          .query("approvals")
+          .withIndex("by_company_status_decideBy", (q) => q.eq("companyId", company._id).eq("status", "pending").gt("decideBy", now + 2 * HOUR).lte("decideBy", now + REMIND_AHEAD))
+          .take(budget);
+        for (const approval of later) {
+          // Only one that has already waited longer than it has left: one just asked for was only just announced.
+          if (approval.expiryRemindedAt !== undefined || now - approval.createdAt < approval.decideBy - now) continue;
+          reminders += await remind(ctx, company, approval, now);
+        }
       }
     }
     return { digests, reminders };

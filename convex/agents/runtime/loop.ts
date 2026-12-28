@@ -18,6 +18,7 @@ import { agentVerdict } from "../../lib/billing/access";
 import { readStoredFile } from "../../lib/files/read";
 import { postRunState } from "../chat/feed";
 import { relatedMemory } from "../memory/embed";
+import { decisionLessons } from "../../lib/controls/trust";
 import { MEMORY_RULE, memoryLine, recentMemory } from "../memory/store";
 import { logStep, REPEATS_TO_STOP, runToolCall } from "./gate";
 import { actionLabel, innerCall, pastTense } from "./stepWords";
@@ -226,7 +227,9 @@ export const begin = internalMutation({
     await ctx.db.patch(run._id, { status: "running", startedAt: now, heartbeatAt: now, inbox: [], transcript: fitTranscript(messages) });
     const settings = await settingsOf(ctx, run.companyId, run.agent);
     const remembered = (await recentMemory(ctx, run.companyId, run.entityKey, now)).map(memoryLine);
-    const memory = remembered.length ? [MEMORY_RULE, ...remembered] : [];
+    // How people decided its recent proposals comes first, so every run starts from what they want (lib/controls/trust.ts).
+    const lessons = await decisionLessons(ctx, run.companyId, run.agent, now);
+    const memory = [...lessons, ...(remembered.length ? [MEMORY_RULE, ...remembered] : [])];
     // What the agent should know about the business now (convex/intelligence/context.ts), within its own sections.
     const business = await agentContext(ctx, run.companyId, run.agent, now);
     return {
