@@ -14,7 +14,7 @@
  * happen in production.
  */
 
-export const TASK_IDS = ["chat_response_standard", "chat_response_advanced", "hiring_message_reading", "image_generation", "image_edit", "video_generation", "applicant_evaluation", "follow_up_draft", "dispatch_exception_analysis", "retention_assessment", "quality_review", "agreement_draft", "campaign_generation", "research_brief", "sales_message_reading", "hiring_reply_draft", "care_message_reading", "knowledge_document_draft", "knowledge_page_reading", "knowledge_preview_answer", "knowledge_transcription", "applicant_document_reading", "prospector_account_research", "prospector_email_lookup", "prospector_email_verification", "prospector_message_draft", "prospector_reply_reading", "inbox_reply_assist", "agent_run", "walkthrough_reading"] as const;
+export const TASK_IDS = ["chat_response_standard", "chat_response_advanced", "hiring_message_reading", "image_generation", "image_edit", "video_generation", "applicant_evaluation", "follow_up_draft", "dispatch_exception_analysis", "retention_assessment", "quality_review", "agreement_draft", "campaign_generation", "research_brief", "sales_message_reading", "hiring_reply_draft", "care_message_reading", "knowledge_document_draft", "knowledge_page_reading", "knowledge_preview_answer", "knowledge_transcription", "applicant_document_reading", "prospector_account_research", "prospector_email_lookup", "prospector_email_verification", "prospector_message_draft", "prospector_reply_reading", "inbox_reply_assist", "agent_run", "walkthrough_reading", "layout_ad", "static_ad", "carousel_ad", "before_after_ad", "animated_ad", "narrated_ad", "presenter_ad", "cinematic_ad"] as const;
 export type Task = (typeof TASK_IDS)[number];
 
 export const TASKS: Record<Task, { label: string; unit: string; available: boolean }> = {
@@ -164,6 +164,46 @@ export const TASKS: Record<Task, { label: string; unit: string; available: boole
     unit: "One walkthrough's notes and up to 6 photos read by AI to suggest counts for a bid, for a person to check. A reading that fails, or that is asked for again when nothing changed, is not charged. Typing the counts yourself is free.",
     available: true,
   },
+  layout_ad: {
+    label: "Ad put together",
+    unit: "One finished ad arranged only from pictures already in Creative Studio, or one finished ad put together again after a change to its words or shape. Nothing new is made for it.",
+    available: true,
+  },
+  static_ad: {
+    label: "Picture ad",
+    unit: "One finished picture ad with one new illustrative picture, in every shape chosen for it.",
+    available: true,
+  },
+  carousel_ad: {
+    label: "Carousel ad",
+    unit: "One finished carousel, with its cards and up to three new illustrative pictures.",
+    available: true,
+  },
+  before_after_ad: {
+    label: "Before-and-after ad",
+    unit: "One finished before-and-after from two of the company's own photos of the same job, unedited, in every shape chosen for it.",
+    available: true,
+  },
+  animated_ad: {
+    label: "Animated ad",
+    unit: "One finished animated ad from pictures and words, up to 15 seconds, in every shape chosen for it.",
+    available: true,
+  },
+  narrated_ad: {
+    label: "Narrated reel",
+    unit: "One finished reel up to 30 seconds, with one new clip, narration and captions. The clip, the pictures and the voice inside it are not charged on their own.",
+    available: true,
+  },
+  presenter_ad: {
+    label: "Presenter ad",
+    unit: "One finished ad around the company's own video of a person who agreed to appear.",
+    available: true,
+  },
+  cinematic_ad: {
+    label: "Cinematic ad",
+    unit: "One finished ad up to 30 seconds with up to three new clips and titles. The clips inside it are not charged on their own.",
+    available: true,
+  },
   prospector_reply_reading: {
     label: "Prospector reply read",
     unit: "One reply from a business read by AI to classify it and, within your permission, answer it. Opt-outs, bounces and auto-replies recognized without AI are free.",
@@ -172,7 +212,20 @@ export const TASKS: Record<Task, { label: string; unit: string; available: boole
 };
 
 /** The exact setup a media rate covers. Work outside it has no published price, so it cannot run. */
-export type Spec = { sizes?: readonly string[]; durations?: readonly number[]; fastAllowed?: boolean; describe: string };
+export type Spec = {
+  sizes?: readonly string[];
+  durations?: readonly number[];
+  fastAllowed?: boolean;
+  /** For a finished ad: the most its rate covers. Anything over has no price. */
+  maxSeconds?: number;
+  maxShots?: number;
+  maxNewImages?: number;
+  maxNewClips?: number;
+  maxClipSeconds?: number;
+  maxNarration?: number;
+  ratios?: readonly string[];
+  describe: string;
+};
 
 export type RateCard = {
   version: string;
@@ -188,7 +241,29 @@ export type RateCard = {
 };
 
 /** The setup of one piece of media work, for pricing it exactly. */
-export type Variant = { size?: string; fast?: boolean; durationSeconds?: number };
+export type Variant = {
+  size?: string;
+  fast?: boolean;
+  durationSeconds?: number;
+  /** A finished ad's own setup: its length, shots, shapes and everything new made for it. */
+  ad?: { seconds: number; shots: number; newImages: number; newClips: number; clipSeconds: number; narration: number; ratios: string[] };
+};
+
+/** Finished ads were not priced when these cards were approved. No rate: creative sets that need one can't run on them. */
+const NO_FINISHED_ADS = { layout_ad: null, static_ad: null, carousel_ad: null, before_after_ad: null, animated_ad: null, narrated_ad: null, presenter_ad: null, cinematic_ad: null } as const;
+
+const SHAPES = ["1:1", "4:5", "9:16"] as const;
+/** What each finished ad's rate covers. Shared by the test card and the proposal, so a rate is always for the same work. */
+export const AD_SPECS: Partial<Record<Task, Spec>> = {
+  layout_ad: { ratios: SHAPES, maxShots: 6, maxSeconds: 30, maxNewImages: 0, maxNewClips: 0, maxNarration: 0, describe: "One ad put together from pictures you already have, up to 30 seconds." },
+  static_ad: { ratios: SHAPES, maxShots: 1, maxSeconds: 0, maxNewImages: 1, maxNewClips: 0, maxNarration: 0, describe: "One picture ad with one new picture." },
+  carousel_ad: { ratios: ["1:1", "4:5"], maxShots: 5, maxSeconds: 0, maxNewImages: 3, maxNewClips: 0, maxNarration: 0, describe: "One carousel of up to five cards with up to three new pictures, square or feed shape." },
+  before_after_ad: { ratios: SHAPES, maxShots: 2, maxSeconds: 0, maxNewImages: 0, maxNewClips: 0, maxNarration: 0, describe: "One before-and-after from two real photos of the same job." },
+  animated_ad: { ratios: SHAPES, maxShots: 5, maxSeconds: 15, maxNewImages: 2, maxNewClips: 0, maxNarration: 0, describe: "One animated ad up to 15 seconds with up to two new pictures." },
+  narrated_ad: { ratios: ["9:16", "4:5"], maxShots: 5, maxSeconds: 30, maxNewImages: 1, maxNewClips: 1, maxClipSeconds: 6, maxNarration: 600, describe: "One narrated reel up to 30 seconds with one new six-second clip and up to one new picture." },
+  presenter_ad: { ratios: ["9:16", "4:5"], maxShots: 4, maxSeconds: 45, maxNewImages: 0, maxNewClips: 0, maxNarration: 0, describe: "One presenter ad up to 45 seconds from your own video." },
+  cinematic_ad: { ratios: ["9:16", "4:5"], maxShots: 5, maxSeconds: 30, maxNewImages: 0, maxNewClips: 3, maxClipSeconds: 18, maxNarration: 0, describe: "One cinematic ad up to 30 seconds with up to three new six-second clips." },
+};
 
 export const RATE_CARDS: readonly RateCard[] = [
   {
@@ -196,6 +271,7 @@ export const RATE_CARDS: readonly RateCard[] = [
     fixture: true,
     note: "Test values for verifying the full flow in Autumn's sandbox. Not an offer and never shown as one.",
     rates: {
+      ...NO_FINISHED_ADS,
       chat_response_standard: 1,
       chat_response_advanced: 3,
       hiring_message_reading: 1,
@@ -233,6 +309,7 @@ export const RATE_CARDS: readonly RateCard[] = [
     fixture: false,
     note: "The production card, approved by the owner on November 16, 2026. Never in force with other values.",
     rates: {
+      ...NO_FINISHED_ADS,
       chat_response_standard: 1,
       chat_response_advanced: 5,
       hiring_message_reading: 1,
@@ -284,6 +361,7 @@ export const RATE_CARDS: readonly RateCard[] = [
     fixture: false,
     note: "The 2026-11 rates unchanged, plus pricing research briefs at 10 credits, approved by the owner on November 16, 2026. Put in force by setting BILLING_RATE_CARD to 2026-11b.",
     rates: {
+      ...NO_FINISHED_ADS,
       chat_response_standard: 1,
       chat_response_advanced: 5,
       hiring_message_reading: 1,
@@ -334,6 +412,7 @@ export const RATE_CARDS: readonly RateCard[] = [
     fixture: false,
     note: "The 2026-11b rates unchanged, plus Sales message reading at 1 credit (the same as a hiring email read by AI), approved by the owner on November 22, 2026. Put in force by setting BILLING_RATE_CARD to 2026-11c.",
     rates: {
+      ...NO_FINISHED_ADS,
       chat_response_standard: 1,
       chat_response_advanced: 5,
       hiring_message_reading: 1,
@@ -384,6 +463,7 @@ export const RATE_CARDS: readonly RateCard[] = [
     fixture: false,
     note: "The 2026-11c rates unchanged, plus a hiring reply drafted by AI at 1 credit (the same as a hiring email read by AI), approved by the owner on November 23, 2026. Put in force by setting BILLING_RATE_CARD to 2026-11d.",
     rates: {
+      ...NO_FINISHED_ADS,
       chat_response_standard: 1,
       chat_response_advanced: 5,
       hiring_message_reading: 1,
@@ -433,6 +513,7 @@ export const RATE_CARDS: readonly RateCard[] = [
     fixture: false,
     note: "The 2026-11d rates unchanged, plus a Marketing draft (campaign_generation) at 10 credits, set by the owner on December 5, 2026 (docs/marketing/00-architecture.md). Put in force by setting BILLING_RATE_CARD to 2026-12a.",
     rates: {
+      ...NO_FINISHED_ADS,
       chat_response_standard: 1,
       chat_response_advanced: 5,
       hiring_message_reading: 1,
@@ -482,6 +563,7 @@ export const RATE_CARDS: readonly RateCard[] = [
     fixture: false,
     note: "The 2026-12a rates unchanged, plus an applicant file read into an Applicant Brief (applicant_document_reading) at 1 credit per file, set by the owner on December 6, 2026 (docs/recruiter/12-applicant-brief.md). Put in force by setting BILLING_RATE_CARD to 2026-12b.",
     rates: {
+      ...NO_FINISHED_ADS,
       chat_response_standard: 1,
       chat_response_advanced: 5,
       hiring_message_reading: 1,
@@ -532,6 +614,7 @@ export const RATE_CARDS: readonly RateCard[] = [
     fixture: false,
     note: "The 2026-12b rates unchanged (2026-12a plus Applicant Brief), plus the Company Knowledge Base, set by the owner on December 6, 2026 (docs/knowledge/00-architecture.md): 1 credit to draft entries from a document, 1 credit per started 10 pages (or one image) read by AI, 1 credit per Test what Selestial knows answer, the same as a Chat answer, and 1 credit per started 10 minutes of a recording transcribed (ElevenLabs Scribe, chosen by the owner the same day). Put in force by setting BILLING_RATE_CARD to 2026-12k.",
     rates: {
+      ...NO_FINISHED_ADS,
       chat_response_standard: 1,
       chat_response_advanced: 5,
       hiring_message_reading: 1,
@@ -585,6 +668,7 @@ export const RATE_CARDS: readonly RateCard[] = [
     fixture: false,
     note: "Approved by the owner on December 23, 2026 and in force in production since then. The 2026-12r rates unchanged (2026-12k plus an agent run at 1 credit, approved by the owner on December 9, 2026), with the 2026-12w follow-up draft at 1 credit (set by the owner on December 13, 2026), plus Prospector (docs/prospector/01-decisions.md, decision 3): 2 credits per business researched, 2 per email found through a paid source, 1 per email verified, 1 per email written by AI and 1 per reply read by AI. Uploaded lists and the free fit checks stay free. BILLING_RATE_CARD=2026-12r takes Prospector's paid steps and the follow-up draft off again.",
     rates: {
+      ...NO_FINISHED_ADS,
       chat_response_standard: 1,
       chat_response_advanced: 5,
       hiring_message_reading: 1,
@@ -644,6 +728,7 @@ export const RATE_CARDS: readonly RateCard[] = [
     fixture: false,
     note: "The 2026-12k rates unchanged, plus an agent run at 1 credit, approved by the owner on December 9, 2026 (docs/intelligence/00-architecture.md): one agent run that finished its work on its own, the same as a Chat answer. Failed, stopped and refused runs are not charged. Put in force by setting BILLING_RATE_CARD to 2026-12r. Prospector stays unpriced here, as on 2026-12k.",
     rates: {
+      ...NO_FINISHED_ADS,
       chat_response_standard: 1,
       chat_response_advanced: 5,
       hiring_message_reading: 1,
@@ -698,6 +783,7 @@ export const RATE_CARDS: readonly RateCard[] = [
     fixture: false,
     note: "The 2026-12r rates unchanged, plus a personalized follow-up draft (follow_up_draft) at 1 credit, set by the owner on December 13, 2026 (docs/workflows/06-communication-designer.md): one sentence or one message AI writes for one recipient of a published workflow reminder, the same as a hiring reply drafted by AI. Words that fail the checks are not used and not charged, and sending is measured separately. Put in force by setting BILLING_RATE_CARD to 2026-12w. Prospector stays unpriced here, as on 2026-12r.",
     rates: {
+      ...NO_FINISHED_ADS,
       chat_response_standard: 1,
       chat_response_advanced: 5,
       hiring_message_reading: 1,
@@ -753,6 +839,7 @@ export const RATE_CARDS: readonly RateCard[] = [
     fixture: false,
     note: "The 2026-12p rates unchanged, plus a commercial walkthrough read by AI (walkthrough_reading) at 8 credits: the least that keeps a 65% margin on the cheapest credits sold (early Operate), as the owner asked on December 26, 2026 (docs/commercial/01-walkthrough-reading.md). Put in force by setting BILLING_RATE_CARD to 2026-12y; 2026-12p takes it off again.",
     rates: {
+      ...NO_FINISHED_ADS,
       chat_response_standard: 1,
       chat_response_advanced: 5,
       hiring_message_reading: 1,
@@ -807,6 +894,52 @@ export const RATE_CARDS: readonly RateCard[] = [
     },
     startingAt: { video_generation: true },
   },
+  {
+    version: "fixture-2026-12s",
+    fixture: true,
+    note: "The fixture-2026-11 test values, plus test values for finished ads in a creative set. For Autumn's sandbox only: a live key refuses it. Not an offer, not a proposal and never shown as one.",
+    rates: {
+      chat_response_standard: 1,
+      chat_response_advanced: 3,
+      hiring_message_reading: 1,
+      image_generation: 10,
+      image_edit: 8,
+      video_generation: 60,
+      applicant_evaluation: 2,
+      follow_up_draft: 1,
+      dispatch_exception_analysis: 2,
+      retention_assessment: 2,
+      quality_review: 3,
+      agreement_draft: 5,
+      campaign_generation: 20,
+      research_brief: 5,
+      sales_message_reading: 1,
+      hiring_reply_draft: 1,
+      care_message_reading: 1,
+      knowledge_document_draft: 1,
+      knowledge_page_reading: 1,
+      knowledge_preview_answer: 1,
+      knowledge_transcription: 1,
+      applicant_document_reading: 1,
+      prospector_account_research: 2,
+      prospector_email_lookup: 2,
+      prospector_email_verification: 1,
+      prospector_message_draft: 1,
+      prospector_reply_reading: 1,
+      inbox_reply_assist: 1,
+      agent_run: 1,
+      walkthrough_reading: 1,
+      layout_ad: 2,
+      static_ad: 14,
+      carousel_ad: 30,
+      before_after_ad: 4,
+      animated_ad: 24,
+      narrated_ad: 90,
+      presenter_ad: 20,
+      cinematic_ad: 220,
+    },
+    specs: AD_SPECS,
+  },
 ];
 
 export function rateCard(version: string | undefined): RateCard | null {
@@ -825,6 +958,12 @@ export function withinSpec(card: RateCard, task: Task, variant: Variant = {}): b
   if (spec.sizes && variant.size === undefined && !spec.sizes.includes("1024x1024")) return false;
   if (spec.fastAllowed === false && variant.fast) return false;
   if (spec.durations && !spec.durations.includes(variant.durationSeconds ?? 6)) return false;
+  if (spec.ratios) {
+    // A finished ad says exactly what it holds. One that doesn't, or that holds more than the rate covers, has no price.
+    const ad = variant.ad;
+    if (!ad || !ad.ratios.length || ad.ratios.some((ratio) => !spec.ratios!.includes(ratio))) return false;
+    if (ad.seconds > (spec.maxSeconds ?? 0) || ad.shots > (spec.maxShots ?? 0) || ad.newImages > (spec.maxNewImages ?? 0) || ad.newClips > (spec.maxNewClips ?? 0) || ad.clipSeconds > (spec.maxClipSeconds ?? 0) || ad.narration > (spec.maxNarration ?? 0)) return false;
+  }
   return true;
 }
 

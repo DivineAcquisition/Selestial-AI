@@ -6,6 +6,7 @@
  * POST /webhooks/telnyx         delivery reports for texts, texts coming in, and 10DLC registration updates. Needs TELNYX_PUBLIC_KEY.
  * POST /webhooks/quo/<id>       a company's own Quo account: replies, delivery updates, registration changes, signed with that connection's secret.
  * POST /webhooks/autumn         plan, purchase and balance changes from Autumn. Needs AUTUMN_WEBHOOK_SECRET.
+ * POST /webhooks/higgsfield     a premium picture or clip finished (creative sets). Needs HF_WEBHOOK_SECRET. Only says where to look: the state is read from Higgsfield.
  * POST /webhooks/cal            Selestial's own demo bookings from Cal.com. Needs CAL_WEBHOOK_SECRET.
  * POST /webhooks/ghl            Selestial's own demo bookings from its GoHighLevel calendar. Secret made in HQ › Sales › Booked calls.
  * POST /webhooks/iclosed?key=…  Selestial's own call bookings from its iClosed scheduler (/ai-team). Needs ICLOSED_WEBHOOK_SECRET.
@@ -49,6 +50,7 @@ import { applicantFileRequestValid } from "./lib/recruiter/fileLinks";
 
 import { internal } from "./_generated/api";
 import { apiHandler } from "./developerApi";
+import { webhookRequest } from "./lib/ai/higgsfield";
 import { MAX_BODY_BYTES } from "./lib/developer/contract";
 import { retentionInvoiceOf } from "./lib/billing/retention";
 import { parseCalEvent, verifyCalSignature } from "./lib/demo/booking";
@@ -248,6 +250,26 @@ http.route({
         invoiceUrl: str(data.invoice?.hosted_invoice_url),
         reason: str(data.reason),
       });
+    },
+  }),
+});
+
+/**
+ * Higgsfield says a request finished (Standard Webhooks, signed over the exact body, five-minute freshness). The notice
+ * is written down once by its id and only makes Selestial look now: what happened is read from Higgsfield itself.
+ */
+http.route({
+  path: "/webhooks/higgsfield",
+  method: "POST",
+  handler: providerWebhook({
+    verify: async (request, body) => {
+      const secret = process.env.HF_WEBHOOK_SECRET?.trim();
+      if (!secret) return false;
+      return verifyWebhook({ secret, id: request.headers.get("webhook-id"), timestamp: request.headers.get("webhook-timestamp"), signature: request.headers.get("webhook-signature"), body, now: Date.now() });
+    },
+    handler: async (ctx, body, request) => {
+      const requestId = webhookRequest(body);
+      if (requestId) await ctx.runMutation(internal.higgsfieldJobs.noticed, { deliveryId: request.headers.get("webhook-id")!.slice(0, 200), requestId });
     },
   }),
 });

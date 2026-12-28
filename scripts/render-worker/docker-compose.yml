@@ -1,0 +1,19 @@
+# One container with a read-only system, a scratch disk that is lost when it stops, and no route out. A proxy you already
+# run (Caddy, nginx, your host's own) terminates TLS and joins the "inside" network to reach it.
+services:
+  ad-renderer:
+    build: .
+    environment:
+      RENDER_TOKEN: ${RENDER_TOKEN:?set a token of 32 characters or more}
+      JOBS: ${JOBS:-2}
+    read_only: true
+    tmpfs: ["/tmp:size=4g"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 4g
+    cpus: 4
+    networks: [inside]
+    restart: unless-stopped
+networks:
+  inside:
+    internal: true

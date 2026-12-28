@@ -248,9 +248,12 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "agreementFiles", index: "by_company_created", omit: ["storageId"], why: "Internal file references. The original files themselves are not in the file." },
   { table: "agreementSignatureRequests", index: "by_company_agreement", omit: ["signedFileId", "providerRequestId"], why: "Internal file and provider references." },
   // The AI layer (convex/lib/ai/schema.ts).
-  { table: "aiUsage", index: "by_company_at", omit: ["raw"], why: "The provider's raw usage object is kept for reconciliation only." },
+  { table: "aiUsage", index: "by_company_at", omit: ["raw"], why: "The provider's raw usage object is kept for reconciliation only.", keep: (row) => row.agent !== "studio", keepWhy: "What a creative set cost Selestial to make is Selestial's own record. The set, its ads and what you were charged are in the file." },
   { table: "mediaAssets", index: "by_company_created", omit: ["storageId"], why: "Internal file references. The files themselves are not in the file." },
-  { table: "mediaJobs", index: "by_company_created" },
+  { table: "mediaJobs", index: "by_company_created", omit: ["cost", "request", "ceilingMicros"], why: "What the work cost Selestial, and Selestial's own request to its provider." },
+  { table: "creativeSets", index: "by_company_updated" },
+  { table: "creativeItems", index: "by_company_state" },
+  { table: "creativeQuotes", index: "by_company_created", omit: ["lines", "config", "fingerprint"], why: "How Selestial makes and prices each ad. Every ad, its credits and its charge are in creativeItems and aiExecutions." },
   { table: "mediaAllowances", index: "by_company_month" },
   // Google (convex/lib/google/schema.ts). What was connected, chosen, received and sent; never a credential.
   { table: "googleConnections", index: "by_company" },
