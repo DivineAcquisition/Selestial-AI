@@ -14,6 +14,7 @@ import { owned } from "./lib/access";
 import { companyMutation, type MemberAccess } from "./lib/builders";
 import { answerOffer, endAssignment, tellCleanerEnded } from "./lib/dispatch/assignmentState";
 import { expireOffer } from "./lib/dispatch/delivery";
+import { reportWhenEveryoneHas } from "./lib/dispatch/live";
 import { offerProblem, personRules, placeOffer } from "./lib/dispatch/offers";
 import { coverJob, holdForPerson } from "./lib/dispatch/workflow";
 import { userError } from "./lib/errors";
@@ -91,6 +92,7 @@ export const release = companyMutation({
       }
     }
     await coverJob(ctx, assignment.jobId);
+    if (assignment.status === "accepted") await reportWhenEveryoneHas(ctx, ctx.company, { _id: assignment.jobId }, byMember(ctx));
     return null;
   },
 });
