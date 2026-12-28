@@ -27,6 +27,7 @@ const SENDERS: Record<string, string> = {
   "convex/growthInbox.ts": "growthEmail: address, reason and opt-out",
   "convex/hiringOffers.ts": "a signing service, not email",
   "convex/invitations.ts": "kit",
+  "convex/launch.ts": "Selestial's check of a new support address, sent to that address itself; no person receives it",
   "convex/lib/email/provider.ts": "the provider itself",
   "convex/lib/keyHealth.ts": "checks a key; sends nothing",
   "convex/lib/operations/alerts.ts": "Selestial staff only",

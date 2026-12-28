@@ -202,6 +202,14 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "memberNotices", index: "by_company_dedupe" },
   // Business configuration: what was prepared from the owner's answers (convex/lib/configure/schema.ts).
   { table: "configOutputs", index: "by_company_kind" },
+  // Launch: what the Owner approved, and what it published (convex/lib/launch/schema.ts).
+  { table: "launches", index: "by_company" },
+  { table: "launchItems", index: "by_company_key" },
+  { table: "launchLog", index: "by_company_at" },
+  { table: "agreementJurisdictions", index: "by_company" },
+  { table: "staffingPlans", index: "by_company_day" },
+  { table: "retentionPrograms", index: "by_company_key" },
+  { table: "launchCreatives", index: "by_company_slot" },
   // Company Chat (convex/lib/chat/schema.ts). The conversations themselves are not here: see NOT_EXPORTED.
   // Admin Support Sessions: when Selestial was in the workspace, why, and what it changed.
   { table: "supportSessions", index: "by_company_started" },

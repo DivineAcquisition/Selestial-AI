@@ -239,6 +239,7 @@ export const HIDDEN = [
   "applicantDocumentLinks", "applicantDocumentReadings", "applicantDocuments", "applicantLinks", "applicants", "applicationFormVersions",
   "applications", "billingCardChecks", "billingCardSetups", "billingDisputes", "billingIntents", "billingInvoices", "billingProfiles",
   "billingRequests", "billingWebhooks", "cancelFlows", "chatUsage", "companyDeletions", "companyIntakes", "configOutputs", "configurationPlanSteps",
+  "agreementJurisdictions", "launchCreatives", "launchItems", "launchLog", "launches", "retentionPrograms", "staffingPlans",
   "configurationPlans", "connectorCredentials", "connectorReads", "connectorStates", "costGovernorEvents", "customWorkflowRuns",
   "customWorkflowSteps", "customWorkflowTests", "customWorkflowWatches", "decisionRecords", "deletionRecords", "demoBookings", "developerAccess",
   "economicsMonthly", "expenseImports", "experimentObservations", "fileChecks", "formSessions", "ghlTrackingJobs", "googleAdsSnapshots", "googleChoices",

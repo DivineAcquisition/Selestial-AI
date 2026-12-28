@@ -26,10 +26,11 @@ import { staffMutation } from "./lib/builders";
 import { admitFile } from "./lib/files/intake";
 import { normalAddress } from "./lib/compliance/recipients";
 import { receive as careReceive } from "./lib/clientCare/intake";
-import { addressOf } from "./lib/email/senders";
+import { addressOf, isVerifiedFrom } from "./lib/email/senders";
 import { senderForRecipients, threadForRecipients } from "./lib/email/managed";
 import { cleanMessageId } from "./lib/email/managedSend";
 import { sanitizeEmailHtml } from "./lib/email/sanitize";
+import { receiveAtSupport, supportCheckArrived } from "./lib/email/support";
 import { recordEvent, type Subject } from "./lib/events";
 import { notifyMembers } from "./lib/notify/route";
 import { allow } from "./lib/rateLimit";
@@ -224,6 +225,11 @@ export const file = internalMutation({
       await ctx.db.patch(row._id, { ...facts, status: "ignored", note: "The company no longer exists.", attachments: [] });
       return { status: "ignored", storeAttachments: false };
     }
+    // Selestial's own check that this support address works: noted, never filed as someone writing in.
+    if (ownAddress?.purpose === "support" && (await supportCheckArrived(ctx, ownAddress, { from: email.from, subject: email.subject }))) {
+      await ctx.db.patch(row._id, { ...facts, companyId, status: "ignored", note: "Selestial's own check of your support address. It arrived.", attachments: [] });
+      return { status: "ignored", storeAttachments: false };
+    }
     const sender = addressOf(email.from);
     const reply = replyText(email.text).slice(0, 4000);
     const content = { companyId, text: email.text.slice(0, MAX_TEXT), replyText: reply, ...(email.html ? { html: email.html } : {}), purgeAfter: Date.now() + KEEP_CONTENT_MS };
@@ -235,7 +241,7 @@ export const file = internalMutation({
       await ctx.db.patch(row._id, { ...facts, status: "ignored", note: `More than ${DIRECT_PER_DAY} emails reached this business address directly today; this one wasn't kept.`, attachments: [] });
       return { status: "ignored", storeAttachments: false };
     }
-    const conversation = thread ?? (await directThread(ctx, companyId, ownAddress!, sender ?? email.from, email.fromName));
+    const conversation = thread ?? (await directThread(ctx, companyId, ownAddress!, sender ?? email.from, email.fromName, ownAddress!.purpose === "support" ? "care" : "general"));
     const verified = Boolean(sender) && sender === conversation.counterpart && !failedAuthentication && Boolean(thread);
     const now = Date.now();
     const references = [...new Set([...(conversation.references ?? []), ...(email.references ?? []), ...(email.messageId ? [email.messageId] : [])].map(cleanMessageId).filter((id): id is string => Boolean(id)))].slice(-10);
@@ -254,6 +260,14 @@ export const file = internalMutation({
     const flooded = !(await allow(ctx, `email-in:${conversation._id}`, THREAD_PER_HOUR, HOUR));
     const agentsMayAct = conversation.owner.kind === "agents" && conversation.agentsPausedAt === undefined && !flooded;
 
+    // Someone wrote to the company's support address: Care's, when they are one known client whose email proved itself.
+    if (!thread && ownAddress!.purpose === "support") {
+      const proven = !failedAuthentication && (email.authentication.dmarc === "pass" || email.authentication.dkim === "pass");
+      const care = await receiveAtSupport(ctx, { thread: conversation, sender, proven, flooded, text: reply || email.text.slice(0, 4000), receivedAt: facts.receivedAt, providerKey: `resend-in:${row.providerEmailId}` });
+      if (!care.taken) await toReview(ctx, (await ctx.db.get(conversation._id))!, care.why);
+      await ctx.db.patch(row._id, { ...base, ...(care.taken ? { verifiedSender: true } : {}), status: "filed", handledBy: care.taken ? "Care" : "a person", note: care.taken ? "Care took it." : `${care.why} It is in your Care queue for a person.` });
+      return { status: "filed", storeAttachments: true };
+    }
     if (!verified) {
       const why = !thread
         ? `${sender ?? "Someone"} wrote straight to your business address.`
@@ -310,17 +324,17 @@ async function toReview(ctx: MutationCtx, thread: Doc<"emailThreads">, why: stri
 }
 
 /** A conversation for mail that came straight to a company's own address. Never answered by an agent. */
-async function directThread(ctx: MutationCtx, companyId: Id<"companies">, own: Doc<"emailSenders">, from: string, name?: string): Promise<Doc<"emailThreads">> {
+async function directThread(ctx: MutationCtx, companyId: Id<"companies">, own: Doc<"emailSenders">, from: string, name?: string, workflow: "general" | "care" = "general"): Promise<Doc<"emailThreads">> {
   const counterpart = (addressOf(from) ?? from).toLowerCase().slice(0, 320);
   const existing = await ctx.db
     .query("emailThreads")
-    .withIndex("by_company_counterpart", (q) => q.eq("companyId", companyId).eq("counterpart", counterpart).eq("workflow", "general"))
+    .withIndex("by_company_counterpart", (q) => q.eq("companyId", companyId).eq("counterpart", counterpart).eq("workflow", workflow))
     .first();
   if (existing) return existing;
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   const now = Date.now();
-  const id = await ctx.db.insert("emailThreads", { companyId, replyKey: Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(""), workflow: "general", team: own.team, counterpart, ...(name ? { counterpartName: name.slice(0, 80) } : {}), sentFrom: own.address, owner: { kind: "review" }, ownerReason: "Written straight to your business address.", ownerChangedAt: now, activityAt: now, createdAt: now });
+  const id = await ctx.db.insert("emailThreads", { companyId, replyKey: Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(""), workflow, team: own.team, counterpart, ...(name ? { counterpartName: name.slice(0, 80) } : {}), ...(own.purpose !== "support" || isVerifiedFrom(own.address) ? { sentFrom: own.address } : {}), owner: { kind: "review" }, ownerReason: "Written straight to your business address.", ownerChangedAt: now, activityAt: now, createdAt: now });
   return (await ctx.db.get(id))!;
 }
 

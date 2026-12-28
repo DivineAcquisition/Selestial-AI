@@ -4,6 +4,10 @@ import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 
+// Launch: a step whose worker went away, and a drawing that stopped, are started again.
+crons.interval("launch: pick up stalled steps and waits", { minutes: 3 }, internal.launch.sweep, {});
+crons.interval("launch: restart stalled marketing drafts", { minutes: 10 }, internal.launchCreative.sweep, {});
+
 // Deadlines are kept by the system, not by a page someone has open.
 crons.interval("file intake: retry stuck checks, delete old quarantined files", { hours: 1 }, internal.fileChecks.sweep, {});
 crons.interval("drafts: delete unsaved edits kept longer than 14 days", { hours: 24 }, internal.drafts.purge, {});

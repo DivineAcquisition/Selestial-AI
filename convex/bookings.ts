@@ -25,6 +25,7 @@ import { requestApproval } from "./lib/approvalQueue";
 import { owned } from "./lib/access";
 import { bookingAgreementRequirement, defaultDocType } from "./lib/agreements/coverage";
 import { createAgreement } from "./lib/agreements/store";
+import { approvedStart } from "./lib/agreements/templates";
 import { startRequest } from "./lib/agreements/signingStore";
 import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
@@ -308,7 +309,8 @@ async function startAgreement(ctx: MemberCtx, booking: Doc<"bookings">, pricing:
   if (!recurring) terms.frequency = "one time";
   else if (cadence && FREQUENCY_TERM[cadence.kind] && !(cadence.kind === "weekly" && cadence.weekdays.length > 1)) terms.frequency = FREQUENCY_TERM[cadence.kind]!;
   if (booking.requirements.payment.policy === "deposit") terms.depositCents = booking.requirements.payment.dueNowCents;
-  return createAgreement(ctx, { docType, links: [{ table: "customers", id: booking.customerId }, { table: "properties", id: booking.propertyId }], terms, origin: "manual", note: "Started from a booking" } as never);
+  const start = await approvedStart(ctx, { docType, propertyId: booking.propertyId });
+  return createAgreement(ctx, { docType, links: [{ table: "customers", id: booking.customerId }, { table: "properties", id: booking.propertyId }], terms: { ...start?.terms, ...terms }, ...(start ? { kit: start.kit, sourceTemplate: start.sourceTemplate } : {}), origin: start ? "template" : "manual", note: "Started from a booking" } as never);
 }
 
 // ── Confirming ───────────────────────────────────────────────────────────────────────────────────

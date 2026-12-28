@@ -59,7 +59,7 @@ export function nameSlug(name: string): string {
   return slug;
 }
 
-function suffix(length = 4): string {
+export function suffix(length = 4): string {
   const bytes = new Uint8Array(length);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (byte) => SUFFIX_ALPHABET[byte % SUFFIX_ALPHABET.length]).join("");
@@ -120,7 +120,7 @@ export async function managedSenderOf(ctx: Ctx, companyId: Id<"companies">, team
     .query("emailSenders")
     .withIndex("by_company", (q) => q.eq("companyId", companyId).eq("team", team))
     .take(20);
-  return rows.find((row) => row.source === "managed" && row.status === "active") ?? null;
+  return rows.find((row) => row.source === "managed" && row.status === "active" && row.purpose === undefined) ?? null;
 }
 
 /**

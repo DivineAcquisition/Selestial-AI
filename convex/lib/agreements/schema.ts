@@ -199,6 +199,10 @@ export const agreementTables = {
     review: v.optional(v.object({ version: v.number(), reviewer: v.string(), reviewedOn: v.string(), note: v.optional(v.string()), recordedBy: v.id("members") })),
     /** Services or engagements this template is the default for. */
     defaultFor: v.array(v.string()),
+    /** The states this text is approved for (lib/launch/jurisdictions.ts). Absent: nobody said, so nothing picks it by itself. */
+    jurisdictions: v.optional(v.array(v.string())),
+    /** The company's own standing terms, filled in when an agreement starts from it. */
+    standing: v.optional(v.record(v.string(), v.union(v.string(), v.number(), v.boolean(), v.array(v.string())))),
     sourceCatalogKey: v.optional(v.string()),
     createdBy: v.id("members"),
     createdAt: v.number(),

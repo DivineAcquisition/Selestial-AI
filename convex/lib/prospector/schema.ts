@@ -133,6 +133,8 @@ export const prospectorTables = {
     /** Why Prospector paused new outreach itself (too many bounces), in words. Absent when a person paused it. */
     outreachPauseReason: v.optional(v.string()),
     firstRunId: v.optional(v.id("prospectorRuns")),
+    /** The Owner allowed research only: finding and checking businesses, with nobody written to and no paid look-ups. */
+    researchApproved: v.optional(v.object({ at: v.number(), by: v.id("members"), runId: v.optional(v.id("prospectorRuns")) })),
     /**
      * The first-email review (decision 7): until the Owner approves one of Prospector's first emails, nothing goes out.
      * When they did, and who; and the review approval open now, if any.

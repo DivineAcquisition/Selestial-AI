@@ -26,7 +26,7 @@ import { authorityFor } from "./lib/authority";
 import { activeSuppressions, blockingSuppression } from "./lib/compliance/permissions";
 import { readProfile } from "./lib/compliance/profile";
 import { recordEvent } from "./lib/events";
-import { agentState, outreachState } from "./lib/prospector/access";
+import { agentState, researchState, outreachState } from "./lib/prospector/access";
 import { prospectingArea } from "./lib/prospector/area";
 import { openCharge, recordProviderCost, releaseStale, settleCharge } from "./lib/prospector/credits";
 import { choosePerson, eligibility, mapVerification, needsVerification, originOf, roleFromTitle, rolesFor, splitName } from "./lib/prospector/contacts";
@@ -174,12 +174,20 @@ export const plan = internalMutation({
       await finishRun(ctx, run._id, { status: "cancelled", result: "This batch was queued before Prospector's general release, so it was not resumed. Start a new batch from the Overview." });
       return null;
     }
-    const state = agentState(company, settings);
+    // Research the Owner approved by itself stops before anyone is verified, written to or sent to.
+    const confirmed = agentState(company, settings);
+    const researchOnly = !confirmed.ok && run.kind !== "prepare" && researchState(company, settings).ok;
+    const state = researchOnly ? ({ ok: true } as const) : confirmed;
     if (!state.ok) {
       await finishRun(ctx, run._id, { status: "blocked", result: "Waiting: Prospector isn't working right now.", blockedReason: state.reason, retryInMs: 60 * MINUTE });
       return null;
     }
     const current = run.steps.find((step) => step.state === "waiting" || step.state === "running" || step.state === "blocked");
+    if (researchOnly && current && current.key !== "find" && current.key !== "fit" && current.key !== "contacts") {
+      for (const step of run.steps) if (step.state !== "done" && step.state !== "skipped") run = await setStep(ctx, run, step.key, "skipped", "Research only");
+      await finishRun(ctx, run._id, { status: "done", result: `${run.counts.found} found, ${run.counts.suitable} suitable. Nobody was contacted.` });
+      return null;
+    }
     if (!current) {
       await finishRun(ctx, run._id, { status: "done", result: resultWords(run) });
       return null;
@@ -190,9 +198,9 @@ export const plan = internalMutation({
       case "find":
         return findStep(ctx, run, company, settings, now);
       case "fit":
-        return fitStep(ctx, run, company, settings, now);
+        return fitStep(ctx, run, company, settings, now, !researchOnly);
       case "contacts":
-        return contactsStep(ctx, run, company, settings, now);
+        return contactsStep(ctx, run, company, settings, now, !researchOnly);
       case "verify":
         return verifyStep(ctx, run, company, settings, now);
       case "prepare":
@@ -297,7 +305,7 @@ async function anyOrg(ctx: MutationCtx, runId: Id<"prospectorRuns">): Promise<bo
   );
 }
 
-async function fitStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, settings: Settings, now: number): Promise<Plan> {
+async function fitStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, settings: Settings, now: number, paid: boolean): Promise<Plan> {
   if (!(await anyOrg(ctx, run._id))) {
     await skipRest(ctx, run, "Nothing was found to check.");
     return { kind: "continue" };
@@ -310,7 +318,7 @@ async function fitStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, se
   }
   const input = await fitInputs(ctx, company, settings);
   const views = await providerViews(ctx, company._id, settings.sources);
-  const canEnrich = hunterUsable(views);
+  const canEnrich = paid && hunterUsable(views);
   const enrich: { orgId: Id<"prospectorOrganizations">; domain: string; attempt: number }[] = [];
   for (const org of orgs) {
     const verdict = checkFit(org, await locationsOf(ctx, org._id), input);
@@ -324,7 +332,7 @@ async function fitStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, se
   return { kind: "continue" };
 }
 
-async function contactsStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, settings: Settings, now: number): Promise<Plan> {
+async function contactsStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, settings: Settings, now: number, paid: boolean): Promise<Plan> {
   const orgs = await orgsAt(ctx, run._id, "suitable", CHUNK.contacts);
   if (!orgs.length) {
     const fresh = (await ctx.db.get(run._id))!;
@@ -335,7 +343,8 @@ async function contactsStep(ctx: MutationCtx, run: Run, company: Doc<"companies"
   // Looking people up in a data source is "Find contacts" in Agent Controls: switched off (or unavailable), Prospector
   // keeps only the addresses a business states itself and what was uploaded, and asks no data source.
   const lookup = await authorityFor(ctx, company._id, "prospector.find_contacts", now);
-  const lookupsAllowed = lookup.kind === "level" && lookup.level !== "off";
+  // Research only reads what a business publishes about itself: no look-up that costs credits.
+  const lookupsAllowed = paid && lookup.kind === "level" && lookup.level !== "off";
   const hunterOn = lookupsAllowed && hunterUsable(views);
   const items: ContactJob[] = [];
   for (const org of orgs) {

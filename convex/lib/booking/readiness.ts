@@ -106,6 +106,18 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
     }
   }
 
+  // Terms by service and state: each approved, and complete for that service.
+  for (const row of def.behavior.serviceAgreements ?? []) {
+    const rule = settings.agreements.find((a) => a.id === row.agreementId);
+    const found = catalog.get(row.serviceKey);
+    if (!found) continue;
+    if (!rule) block(`The ${row.state} agreement for "${found.name}" no longer exists in the booking rules.`, "booking_rules", "behavior.serviceAgreements");
+    else {
+      const prepared = await prepareAgreement(ctx, company._id, rule, sampleFacts(settings.profile.displayName, found.spec, company.timezone));
+      if (!prepared.ok) block(prepared.unresolved.length ? `The ${row.state} agreement for "${found.name}" still needs: ${[...new Set(prepared.unresolved)].slice(0, 6).join(", ")}.` : prepared.why, prepared.unresolved.length ? "booking_rules" : "agreements", "behavior.serviceAgreements");
+    }
+  }
+
   for (const t of def.content.trust) if (!t.confirmed) block(`Confirm that "${t.text}" is true before it's published.`, "experience", `trust:${t.id}`);
 
   // Where and when: the company's own rules, read from Business details.
