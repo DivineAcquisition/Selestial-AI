@@ -431,13 +431,15 @@ export const setDetails = bookingMutation({
     // The same address keeps the map location it was already given; a changed one is located again.
     const before = ctx.session.address;
     const same = before && before.line1 === address.line1 && before.line2 === address.line2 && before.city === address.city && before.region === address.region && before.postalCode === address.postalCode;
+    // Saved access details are never shown again, so sending the page without them means "as before", as the page says.
+    const keepAccess = Boolean(same && !access.length && ctx.session.accessNotes);
     // Another address is another property: an open card form was for the first one, and so was its property record.
     if (!same && before && !moneyMoving(ctx.session)) await beforeChanging(ctx);
     const located = before && same && typeof before.lat === "number" && typeof before.lng === "number" ? { ...address, lat: before.lat, lng: before.lng } : address;
     // Coverage again with the full address: a ZIP can be decided at the first step, a circle needs the location.
     // An answer that can't be given yet replaces the old address's answer, so the team checks the area first.
     const area = inArea(L.business, located);
-    await ctx.db.patch(ctx.session._id, { address: located, answers, accessNotes: access.length ? access.join("\n").slice(0, 3000) : undefined, accessAnswered, inArea: area, areaLookup: area === undefined ? { state: "pending", at: Date.now() } : undefined, ...(same ? {} : { propertyId: undefined }) });
+    await ctx.db.patch(ctx.session._id, { address: located, answers, ...(keepAccess ? {} : { accessNotes: access.length ? access.join("\n").slice(0, 3000) : undefined, accessAnswered }), inArea: area, areaLookup: area === undefined ? { state: "pending", at: Date.now() } : undefined, ...(same ? {} : { propertyId: undefined }) });
     if (area === undefined) await ctx.scheduler.runAfter(0, internal.coverage.locateSession, { sessionId: ctx.session._id });
     const after = await recalc(ctx, ctx.session._id);
     if (after.answersState === "complete") await reached(ctx, after, "checkout", "details");

@@ -548,10 +548,13 @@ export function SchedulePicker({ onContinue, continueLabel, busy }: { onContinue
               <p className="text-[color:var(--bk-muted-text)]">{date ? "Now choose an arrival time above." : "Select a date and time to continue."}</p>
             )}
           </div>
-          <button type="button" onClick={onContinue} disabled={!complete || busy} className="bk-btn hidden h-12 min-w-[200px] px-6 @3xl:inline-flex">
-            {busy ? "Working…" : continueLabel}
-            <CaretRight className="h-4 w-4" aria-hidden />
-          </button>
+          {/* On a phone the bar at the bottom is the one way on. A wrapper hides this: .bk-btn sets its own display. */}
+          <div className="hidden @3xl:block">
+            <button type="button" onClick={onContinue} disabled={!complete || busy} className="bk-btn h-12 min-w-[200px] px-6">
+              {busy ? "Working…" : continueLabel}
+              <CaretRight className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
         </div>
       </div>
     </Editable>
