@@ -5,7 +5,7 @@
  * the preview and the write always agree.
  *
  * - "ask_first": every action that is on sends its work to Approvals first.
- * - "act_and_notify": allowed actions are carried out and reported each time.
+ * - "act_and_notify": allowed actions are carried out and reported in one daily recap.
  * - "automatic": allowed actions are carried out within existing rules and limits (each action's own ceiling).
  * - "custom": the current combination matches none of these. Derived, never stored, never chosen on load.
  *

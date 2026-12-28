@@ -387,11 +387,11 @@ describe("Agent Controls: approval routing", () => {
 });
 
 describe("Agent Controls: reports for Act and notify me", () => {
-  it("tells Owners and Managers once per step, including for Recruiter, and never twice on a retry", async () => {
+  it("tells Owners and Managers in one recap, including for Recruiter, and never twice on a retry", async () => {
     const t = start();
     const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
     await addMember(t, as, companyId, "mia", "manager");
-    const notices = () => t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((m) => m.dedupeKey?.startsWith("notice:agent_acted:")).map((m) => m.dedupeKey!));
+    const notices = () => t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((m) => m.dedupeKey?.startsWith("notice:recap:")));
     const report = (stage: "queued" | "completed") =>
       t.run((ctx) => reportAction(ctx, { companyId, agent: "recruiter", action: "recruiter.send_invitation", level: "execute_and_report", subject: { table: "companies", id: companyId }, ref: "application-1", stage, kind: "invitation" }));
     await report("queued");
@@ -399,10 +399,12 @@ describe("Agent Controls: reports for Act and notify me", () => {
     await report("queued");
     expect(await notices()).toHaveLength(2);
     await report("completed");
-    expect(await notices()).toHaveLength(4);
+    // The later stage replaces the earlier one in the same recap: still one email each, with one piece of work.
+    expect(await notices()).toHaveLength(2);
+    expect((await notices()).map((m) => m.notice!.items!.map((item) => item.facts!.stage))).toEqual([["completed"], ["completed"]]);
     // "Act automatically" acts quietly: no report, no notice.
     await t.run((ctx) => reportAction(ctx, { companyId, agent: "recruiter", action: "recruiter.send_invitation", level: "execute", subject: { table: "companies", id: companyId }, ref: "application-2", stage: "queued" }));
-    expect(await notices()).toHaveLength(4);
+    expect((await notices()).map((m) => m.notice!.items!.length)).toEqual([1, 1]);
 
     const reports = (await as.query(api.controls.workspace, { companyId })).reports;
     expect(reports.on.sort()).toEqual(["mia", "owner-a"]);

@@ -247,6 +247,18 @@ An agent's lane is what it usually works on, not a limit:
   | any | company or global | nobody (`stopped`); workflows read the agent as paused; agent messages refused at send |
   | any | agent paused | nobody for that agent; the policy refuses its messages (`agent_paused`) |
 
+## Learning from decisions
+
+Before a run starts, the agent reads how people decided its own recent proposals (`decisionLessons`,
+`convex/lib/controls/trust.ts`): for each action, how many were approved as proposed, and the last 8 reasons people gave
+for a no or a change. This holds for every agent on the runtime. It is read from the approvals of the last 60 days each
+time, so nothing is stored and nothing goes stale.
+
+- Reasons are redacted (phone numbers, email addresses) and marked as being about one piece of work. The proposal's own
+  words, which can carry a customer's details, are not included.
+- It changes how the agent writes and what it proposes. It never changes what the agent may do: see "Earned trust" in
+  `docs/foundation/07-agent-controls.md`.
+
 ## Memory
 
 `agentMemories` holds company memory (rules, pricing notes, tone, service area) and memory about one record. Every

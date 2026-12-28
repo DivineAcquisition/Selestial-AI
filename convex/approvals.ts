@@ -33,6 +33,7 @@ import { afterJobberDecision, afterJobberExpiry, isJobberProposal } from "./jobb
 import { afterRuntimeDecision, afterRuntimeExpiry, isRuntimeProposal } from "./agents/runtime/approvals";
 import { userError } from "./lib/errors";
 import { mayDecide } from "./lib/controls/readiness";
+import { earnedTrust } from "./lib/controls/trust";
 import { byMember, recordEvent } from "./lib/events";
 import { approvalStatusValidator } from "./lib/statuses";
 import { optionalText } from "./lib/text";
@@ -64,6 +65,12 @@ export const list = managerQuery({
       .query("approvals")
       .withIndex("by_company_status_decideBy", (q) => q.eq("companyId", ctx.companyId).eq("status", args.status ?? "pending"))
       .take(200),
+});
+
+/** Work an agent still asks about though the last several were all approved as proposed. The Owner may let it stop asking (permissions.set). */
+export const trusted = managerQuery({
+  args: { asOf: v.number() },
+  handler: async (ctx, args) => earnedTrust(ctx, ctx.company, args.asOf),
 });
 
 export const get = managerQuery({
