@@ -7,12 +7,14 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import { internalMutation, type MutationCtx } from "./_generated/server";
+import { releaseHolds } from "./lib/booking/capacity";
 import { closeUnpaidCheckout } from "./lib/booking/checkout";
 import { commitBooking, needsAttention } from "./lib/booking/handoff";
 import { funnel } from "./lib/booking/funnel";
 import { customerName, load, recalc } from "./lib/booking/session";
-import { liveTaskByKey, openTask } from "./lib/taskState";
+import { liveTaskByKey, openTask, setTaskState } from "./lib/taskState";
 import { recordEvent } from "./lib/events";
+import { cancelStartedPayments } from "./finance";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -34,6 +36,36 @@ export const finalize = internalMutation({
     }
     if (session.status !== "active") return { outcome: "skipped" as const };
     return { outcome: await commitBooking(ctx, args.sessionId) };
+  },
+});
+
+/**
+ * Everything the customer paid was refunded before there was a visit (lib/finance/ledger.ts recompute). The booking is
+ * over: it can't be finished or confirmed any more, its time is let go, its invoice asks for nothing, and the office's
+ * tasks about it are done. The customer's page says it was refunded instead of asking them to wait. A refund the bank
+ * sends back later is Finance's to settle; it doesn't bring the booking back.
+ */
+export const refunded = internalMutation({
+  args: { sessionId: v.id("bookingSessions") },
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.sessionId);
+    if (!session || session.test || session.jobId || session.status === "confirmed" || session.status === "cancelled") return null;
+    const invoice = session.invoiceId ? await ctx.db.get(session.invoiceId) : null;
+    // Looked at again here: another payment may have arrived, or be on its way.
+    if (!invoice || invoice.jobId || invoice.totals.refundedCents <= 0 || invoice.totals.paidCents - invoice.totals.refundedCents > 0 || invoice.totals.processingCents > 0) return null;
+    const now = Date.now();
+    await releaseHolds(ctx, session.companyId, session._id);
+    if (invoice.status !== "void") {
+      await cancelStartedPayments(ctx, invoice._id);
+      await ctx.db.patch(invoice._id, { status: "void", voided: { at: now, reason: "The payment was refunded before a visit was booked." }, updatedAt: now });
+    }
+    await ctx.db.patch(session._id, { status: "cancelled", confirmationState: "cancelled", timeToConfirm: undefined, blockers: [], updatedAt: now });
+    for (const key of ["booking-time", "booking-recovery", "booking-details"]) {
+      const task = await liveTaskByKey(ctx, session.companyId, `${key}:${session._id}`);
+      if (task) await setTaskState(ctx, task, "done", { outcome: "The payment was refunded, so there is nothing to book.", closedAt: now }, { kind: "system" });
+    }
+    await recordEvent(ctx, { companyId: session.companyId, type: "booking.cancelled", actor: { kind: "system" }, subject: { table: "bookingSessions", id: session._id }, data: { refunded: true } });
+    return null;
   },
 });
 

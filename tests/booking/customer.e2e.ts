@@ -508,6 +508,18 @@ describe("bookings that take no payment", () => {
         await shot(page, `pay-first-done-${c.handle}-390`);
         const got = await mine(c, `${first.toLowerCase()}@example.com`);
         expect([got.jobs.length, got.payments.filter((p) => p.status === "succeeded").length, got.sessions[0]?.timeToConfirm]).toEqual([0, 1, true]);
+
+        // The company can't cover it and gives the money back: the page left open says so, and stops asking them to wait.
+        const payment = got.payments.find((p) => p.status === "succeeded")!;
+        const back = { companyId: c.companyId, paymentId: payment._id, amountCents: payment.amountCents, alsoCredit: false };
+        const { bindsTo } = await c.as.query(api.finance.refundPreview, back);
+        await c.as.mutation(api.finance.requestRefund, { ...back, reason: "We can't cover that day", bindsTo, clientKey: `refund-${c.handle}-0000` });
+        await page.getByText("This booking was closed.").waitFor({ timeout: 20_000 });
+        const after = await page.locator("main").innerText();
+        expect(after).toContain(`${c.name} refunded your payment, and no visit is booked.`);
+        expect(after).not.toMatch(/will confirm|once the team confirms|don't pay or book again|Due later|finish your booking/i);
+        await page.getByRole("button", { name: "Book another visit" }).waitFor();
+        await shot(page, `pay-first-refunded-${c.handle}-390`);
       } finally {
         await saveRules(c, { scheduling: { ...rules, mode: "capacity" } });
       }

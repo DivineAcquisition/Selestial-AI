@@ -104,6 +104,9 @@ the 100-form limit, and are restored from Archived forms below it.
    (`bookingExperiences.confirmTime`), with the time asked for or another they agreed; only then is there a visit, on
    the invoice already paid toward, and a confirmation. A fully refunded payment can't be confirmed. Someone who
    already paid keeps these terms if the setting is turned off.
+   Any booking whose payment is refunded in full before it has a visit is closed (`bookingOps.refunded`): it can't be
+   finished or confirmed, its time is let go, its invoice is voided, the office's tasks about it are done, and the
+   customer's page says the payment was refunded.
 5. **Accept.** The accepted quote (total, lines, engine version, tax, amount due now) is frozen. If the
    price changes before payment the visitor is asked to accept again; the amount charged is always the
    amount accepted, checked against the invoice before an intent is created.
