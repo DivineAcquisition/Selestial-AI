@@ -34,6 +34,10 @@ concurrency:
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
+  # A download from GitHub that stalls (under 1 KB a second for 30 seconds) gives up, and actions/checkout tries it again.
+  # Without this git waits forever: on 28 Dec 2026 one job sat in `git fetch` until its 15-minute limit (#485).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "30"
 
 jobs:
   changes:
