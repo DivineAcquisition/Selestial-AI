@@ -71,9 +71,9 @@ The Owner chooses, on the review:
 - **An address made from the company's name**, such as `harbor-cleaning@mail.selestial.io`. A second company with the same name
   gets `harbor-cleaning-2`. Answers go out from the same address.
 
-`mail.selestial.io` has to receive email for the second one. On December 28, 2026 it could send but not receive: receiving was
-off in Resend, and the domain had no MX record. Turn receiving on for it in Resend and add the MX record Resend shows at the
-DNS host. Until then the check doesn't come back, the address is not announced, and connecting Gmail works.
+`mail.selestial.io` receives email for the second one since December 28, 2026: receiving is on in Resend, and `selestial.io` has
+an MX record named `mail` (`receive.forge.rmta.net`, priority 10) at GoDaddy. Without either, the check doesn't come back, the
+address is not announced, and connecting Gmail still works.
 
 ## Marketing drafts
 
@@ -108,7 +108,7 @@ There is no feature flag. Nothing in this release runs for a company until its O
 
 ## Rolling out
 
-1. Set the settings above. Turn on receiving for `mail.selestial.io`.
+1. Set the settings above. Check that Resend still shows `mail.selestial.io` as verified for receiving.
 2. Deploy Convex, then the app. The schema only adds tables and optional fields, so there is no migration or backfill.
 3. Launch one internal company. Open its four links signed out, and write to its support address from another mailbox.
 
