@@ -219,6 +219,13 @@ export const save = managerMutation({
   },
   handler: async (ctx, args) => {
     const migration = await requireMigration(ctx);
+    // Moving to a step is where the person is, not a change to the plan: a double click, or two steps in a row, is
+    // never "changed by someone else", and it never makes another person's unsaved change look out of date.
+    const { step, source, wants, datasets, timezone, timezoneConfirmed, dateOrder } = args;
+    if (step && [source, wants, datasets, timezone, timezoneConfirmed, dateOrder].every((value) => value === undefined)) {
+      if (step !== migration.step) await ctx.db.patch(migration._id, { step, updatedAt: Date.now() });
+      return migration.revision;
+    }
     if (migration.revision !== args.revision) throw userError(STALE);
     const patch: Partial<Doc<"migrations">> = {};
     if (args.step) patch.step = args.step;

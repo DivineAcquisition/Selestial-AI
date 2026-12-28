@@ -202,6 +202,21 @@ describe("A migration, end to end", () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it("moving between steps never says someone else changed it, and never puts another person's edit out of date", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await as.mutation(api.migration.open, { companyId });
+    const now = async () => (await t.run((ctx) => ctx.db.query("migrations").collect()))[0];
+    const { revision } = await now();
+    // A double click, then the next step, all from the same screen.
+    for (const step of ["files", "files", "review"] as const) await as.mutation(api.migration.save, { companyId, revision, step });
+    expect(await now()).toMatchObject({ step: "review", revision });
+    // An edit still has to be made on the latest.
+    await as.mutation(api.migration.save, { companyId, revision, source: "jobber" });
+    expect(await refusal(as.mutation(api.migration.save, { companyId, revision, source: "other" }))).toContain("changed in another tab");
+    expect((await now()).source).toBe("jobber");
+  });
+
   it("reads the files on the server and recognizes what each contains", async () => {
     const { as, companyId } = await prepared();
     const view = (await as.query(api.migration.view, { companyId }))!;
