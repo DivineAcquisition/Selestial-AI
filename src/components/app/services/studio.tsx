@@ -26,6 +26,9 @@ import { Select } from "@/components/ui/selection";
 type Services = NonNullable<ReturnType<typeof useQuery<typeof api.services.studio>>>["services"];
 type Scenario = { key: number; label: string; serviceId: string; source: "live" | "draft"; input: QuoteInput };
 
+/** One more job beside the others, four at most, under a number none of them has. A preset used to take the number the next job added also got. */
+export const withJob = <S extends { key: number }>(list: S[], job: Omit<S, "key">): S[] => [...list, { ...job, key: Math.max(0, ...list.map((row) => row.key)) + 1 } as S].slice(0, 4);
+
 const specOf = (services: Services, s: Scenario): Spec | null => {
   const row = services.find((x) => x.id === s.serviceId);
   return (s.source === "draft" ? row?.draft?.spec : row?.live?.spec) ?? row?.live?.spec ?? row?.draft?.spec ?? null;
@@ -52,19 +55,16 @@ function Studio({ services, costs, canSeeCosts }: { services: Services; costs: C
   const first = services[0];
   const firstSpec = (first.draft?.spec ?? first.live?.spec)!;
   const [scenarios, setScenarios] = useState<Scenario[]>(() => [{ key: 1, label: "Job A", serviceId: first.id, source: first.live ? "live" : "draft", input: defaultInput(firstSpec) }]);
-  const [counter, setCounter] = useState(2);
-  const add = (scenario: Omit<Scenario, "key">) => {
-    setScenarios((list) => [...list, { ...scenario, key: counter }].slice(0, 4));
-    setCounter((c) => c + 1);
-  };
+  const add = (scenario: Omit<Scenario, "key">) => setScenarios((list) => withJob(list, scenario));
   const base = scenarios[0];
   const baseSpec = specOf(services, base);
   const baseRow = services.find((s) => s.id === base.serviceId);
+  const second = base.key + 1;
   const presets = [
-    baseRow?.live && baseRow.draft ? { label: "Live vs draft", run: () => setScenarios([{ ...base, label: `Live v${baseRow.live!.version}`, source: "live" }, { ...base, key: counter, label: "Draft", source: "draft" }]) } : null,
-    baseSpec?.modifiers.recurring.enabled && baseSpec.modifiers.recurring.options.length ? { label: "One-time vs recurring", run: () => setScenarios([{ ...base, label: "One time", input: { ...base.input, schedule: undefined } }, ...baseSpec.modifiers.recurring.options.slice(0, 3).map((o, i) => ({ ...base, key: counter + i, label: scheduleLabel(o.schedule), input: { ...base.input, schedule: o.schedule } }))]) } : null,
-    { label: "Expected vs longer", run: () => setScenarios([{ ...base, label: "As expected", input: { ...base.input, timePercent: 100 } }, { ...base, key: counter, label: "30% longer", input: { ...base.input, timePercent: 130 } }]) },
-    services.length > 1 ? { label: "Compare two services", run: () => setScenarios([base, { ...base, key: counter, label: services.find((s) => s.id !== base.serviceId)!.name, serviceId: services.find((s) => s.id !== base.serviceId)!.id, source: services.find((s) => s.id !== base.serviceId)!.live ? "live" : "draft", input: defaultInput(specOf(services, { ...base, serviceId: services.find((s) => s.id !== base.serviceId)!.id })!) }]) } : null,
+    baseRow?.live && baseRow.draft ? { label: "Live vs draft", run: () => setScenarios([{ ...base, label: `Live v${baseRow.live!.version}`, source: "live" }, { ...base, key: second, label: "Draft", source: "draft" }]) } : null,
+    baseSpec?.modifiers.recurring.enabled && baseSpec.modifiers.recurring.options.length ? { label: "One-time vs recurring", run: () => setScenarios([{ ...base, label: "One time", input: { ...base.input, schedule: undefined } }, ...baseSpec.modifiers.recurring.options.slice(0, 3).map((o, i) => ({ ...base, key: second + i, label: scheduleLabel(o.schedule), input: { ...base.input, schedule: o.schedule } }))]) } : null,
+    { label: "Expected vs longer", run: () => setScenarios([{ ...base, label: "As expected", input: { ...base.input, timePercent: 100 } }, { ...base, key: second, label: "30% longer", input: { ...base.input, timePercent: 130 } }]) },
+    services.length > 1 ? { label: "Compare two services", run: () => setScenarios([base, { ...base, key: second, label: services.find((s) => s.id !== base.serviceId)!.name, serviceId: services.find((s) => s.id !== base.serviceId)!.id, source: services.find((s) => s.id !== base.serviceId)!.live ? "live" : "draft", input: defaultInput(specOf(services, { ...base, serviceId: services.find((s) => s.id !== base.serviceId)!.id })!) }]) } : null,
   ].filter((p): p is { label: string; run: () => void } => p !== null);
 
   return (
