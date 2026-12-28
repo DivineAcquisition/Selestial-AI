@@ -46,8 +46,11 @@ Before Phase 1, the codebase was inspected for anything that already served supp
 - **Email in:** a new `help@<reply domain>` goes to a staff-only inbox. It sends one generic automatic
   answer per sender per day and never reveals request history. `support@selestial.io` stays a human
   mailbox and is not wired to the app.
+- **Replies to an address Selestial only sends from** (`hello@mail.selestial.io`, or any other `…_EMAIL_FROM` address on a
+  domain that receives): when no request, conversation or company claims one, it goes to the same staff-only inbox and
+  staff are alerted. No automatic answer goes out, because the sender may be a cleaning company's customer.
 - **Staff alerts:** a new request is emailed at once. Everything else (customer replies, reopens, email to
-  help@) is grouped every five minutes. A blocking or urgent request is also texted to support staff with
+  help@ or a sending address) is grouped every five minutes. A blocking or urgent request is also texted to support staff with
   a confirmed alert phone.
 - **Attachments:** a strict list of types, 10 MB each, 5 per message, checked by their first bytes, no
   malware scanner (each file says "Not scanned"), short-lived signed links, deleted 180 days after the
@@ -66,7 +69,7 @@ Before Phase 1, the codebase was inspected for anything that already served supp
 | `supportAttachments` | File metadata, check state, `not_scanned`, delete-after date | Yes, through signed links |
 | `supportAudit` | Every change, with the actor: member, staff or system | No |
 | `supportDrafts` | An unsent report, per person | Their own |
-| `supportInbox` | help@ mail and replies that couldn't be matched safely | **Never** (staff only, guarded) |
+| `supportInbox` | help@ mail, replies to Selestial's sending addresses, and replies that couldn't be matched safely | **Never** (staff only, guarded) |
 | `supportAlerts` | Staff alert queue | No |
 
 **Internal state and what the company sees.** Internally a request moves through new, triaged,

@@ -22,7 +22,7 @@ import { purposesOf } from "../inbox/mailboxes";
 import { replyDomain } from "../sales/replyAddress";
 import { liveTaskByKey, openTask } from "../taskState";
 import { managedDomain, nameSlug, suffix } from "./managed";
-import { addressOf, domainOf, platformSender } from "./senders";
+import { addressOf, domainOf, platformSender, ownAddresses } from "./senders";
 
 const HOUR = 60 * 60_000;
 
@@ -59,7 +59,8 @@ export async function ensureSupportAddress(ctx: MutationCtx, company: Doc<"compa
       .query("emailSenders")
       .withIndex("by_address", (q) => q.eq("address", address))
       .first();
-    if (taken) continue;
+    // Nor one Selestial itself writes from: its mail would be filed as this company's.
+    if (taken || ownAddresses().includes(address)) continue;
     const id = await ctx.db.insert("emailSenders", { companyId: company._id, address, localPart, domain, team: "team", source: "managed", purpose: "support", status: "active", createdAt: Date.now() });
     return { row: (await ctx.db.get(id))!, made: true };
   }
