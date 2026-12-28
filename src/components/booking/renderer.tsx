@@ -49,7 +49,7 @@ function paid(view: SessionView): boolean {
 /** The step a saved session should open on: the first one still to do. */
 export function resumeStep(view: SessionView | null, steps: StepId[]): StepId {
   if (!view) return "location";
-  if (view.status === "confirmed" || view.status === "requested" || view.status === "needs_attention") return "confirmation";
+  if (view.status === "confirmed" || view.status === "requested" || view.status === "needs_attention" || view.status === "cancelled") return "confirmation";
   if (paid(view)) return view.states.answers !== "complete" ? "details" : "checkout";
   if (!view.contact || view.outOfArea) return "location";
   const has = (s: StepId) => steps.includes(s);
@@ -182,7 +182,7 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
   const [seenStatus, setSeenStatus] = useState(view?.status);
   if (view?.status !== seenStatus) {
     setSeenStatus(view?.status);
-    if (view && (view.status === "confirmed" || view.status === "requested" || view.status === "needs_attention")) setStep("confirmation");
+    if (view && (view.status === "confirmed" || view.status === "requested" || view.status === "needs_attention" || view.status === "cancelled")) setStep("confirmation");
   }
   // If coverage changed while this page was open, a corrected ZIP starts at location again.
   const stopped = view?.status === "active" && view.outOfArea && !paid(view) && view.payment.state !== "processing";
@@ -223,7 +223,7 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
   const value: BookingCtx = { def, company, heroUrl, token, view, actions, step: active, steps, go, next, back, preview, persistent, startOver };
   const progress = stopped ? null : active === "location" && !view ? { index: 1, total: steps.length, label: "Location" } : progressOf(steps, active);
   // The last step is called "Confirmed", which only a confirmed booking is.
-  if (progress && active === "confirmation" && view && view.status !== "confirmed") progress.label = view.status === "requested" ? "Sent" : "Received";
+  if (progress && active === "confirmation" && view && view.status !== "confirmed") progress.label = view.status === "requested" ? "Sent" : view.status === "cancelled" ? "Closed" : "Received";
 
   const body = (
     <Ctx.Provider value={value}>

@@ -100,6 +100,9 @@ export async function recompute(ctx: MutationCtx, invoiceId: Id<"invoices">): Pr
       .first();
     if (booking && booking.status !== "confirmed" && booking.status !== "cancelled") await ctx.scheduler.runAfter(0, internal.bookings.invoiceChanged, { invoiceId });
   }
+  // Everything a customer paid for an online booking went back before there was a visit: the booking is over.
+  if (invoice.bookingSessionId && !invoice.jobId && totals.refundedCents > invoice.totals.refundedCents && totals.paidCents - totals.refundedCents <= 0)
+    await ctx.scheduler.runAfter(0, internal.bookingOps.refunded, { sessionId: invoice.bookingSessionId });
   return (await ctx.db.get(invoiceId))!;
 }
 

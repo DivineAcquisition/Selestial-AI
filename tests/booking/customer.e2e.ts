@@ -342,6 +342,31 @@ describe("paying Alpha Cleaning by Stripe", () => {
     }
   });
 
+  it("says so when the company refunds someone who hasn't finished, and books no visit", async () => {
+    await editForm(alpha, (def) => void (def.behavior.detailsTiming = "after_payment"));
+    try {
+      const { page } = await w.open();
+      await toDetails(page, alpha, { person: ["Reba", "Back"] });
+      await page.getByLabel("Test card").waitFor();
+      await (await pressable(page, "Pay $35.00")).click();
+      await page.getByText(/Payment received\. Your time is held/).waitFor();
+      const payment = (await mine(alpha, "reba@example.com")).payments[0]!;
+      const back = { companyId: alpha.companyId, paymentId: payment._id, amountCents: payment.amountCents, alsoCredit: false };
+      const { bindsTo } = await alpha.as.query(api.finance.refundPreview, back);
+      await alpha.as.mutation(api.finance.requestRefund, { ...back, reason: "We can't cover that day", bindsTo, clientKey: "refund-reba-0000" });
+      // The page they left open changes by itself.
+      await page.getByText("This booking was closed.").waitFor({ timeout: 20_000 });
+      const words = await page.locator("main").innerText();
+      expect(words).toContain(`${alpha.name} refunded your payment, and no visit is booked.`);
+      expect(words).not.toMatch(/Finish my booking|Due later|time is held|don't pay or book again/i);
+      await page.getByRole("button", { name: "Book another visit" }).waitFor();
+      await shot(page, "refunded-before-visit-390");
+      expect((await mine(alpha, "reba@example.com")).jobs).toHaveLength(0);
+    } finally {
+      await editForm(alpha, (def) => void (def.behavior.detailsTiming = "before_payment"));
+    }
+  });
+
   it("recovers when the held time ended before paying", async () => {
     const { page } = await w.open();
     await toCheckout(page, alpha, { person: ["Max", "Bell"] });

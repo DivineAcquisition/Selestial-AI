@@ -224,3 +224,71 @@ describe("paid bookings with no active cleaner", () => {
     expect(await words()).toContain("Payment is skipped until open times are available");
   });
 });
+
+describe("a payment refunded before there is a visit", () => {
+  /** The Owner's refund in Revenue, carried out by Stripe. */
+  async function refund(t: T, c: BookingCompany, paymentId: Id<"payments">, amountCents: number) {
+    const args = { companyId: c.companyId, paymentId, amountCents, alsoCredit: false };
+    const plan = await c.as.query(api.finance.refundPreview, args);
+    await c.as.mutation(api.finance.requestRefund, { ...args, reason: "We can't cover that day", bindsTo: plan.bindsTo, clientKey: `refund-key-${(keys += 1)}-0000` });
+    await soon(t);
+  }
+
+  it("closes the booking for the office and the customer, once all of it is back", async () => {
+    const { t, c } = await shop();
+    const token = await toCheckout(t, c);
+    const paymentId = await begin(t, token);
+    // The hold ended while they were paying, and somebody else took the time: a person has to agree another.
+    const mine = await session(t, c);
+    await t.run((ctx) => ctx.db.patch(mine.schedule!.holdId!, { status: "expired", expiresAt: Date.now() - 1 }));
+    await toAccepted(t, c, await startBooking(t, c, "02108", "lee"), { email: "lee@example.com" });
+    await settlePayment(t, paymentId);
+    const mineNow = async () => (await records(t, c.companyId)).sessions.find((x) => x._id === mine._id)!;
+    // Part of it back changes nothing: they still have a paid booking.
+    await refund(t, c, paymentId, 2000);
+    expect(await mineNow()).toMatchObject({ status: "needs_attention", timeToConfirm: true });
+    await refund(t, c, paymentId, 5000);
+
+    const got = await records(t, c.companyId);
+    expect(await mineNow()).toMatchObject({ status: "cancelled", confirmationState: "cancelled" });
+    expect((await mineNow()).timeToConfirm).toBeUndefined();
+    expect(got.invoices.find((x) => x.bookingSessionId === mine._id)).toMatchObject({ status: "void" });
+    expect(got.tasks.find((x) => x.key === `booking-recovery:${mine._id}`)).toMatchObject({ status: "done" });
+    expect((await c.as.query(api.bookingExperiences.overview, { companyId: c.companyId })).needsAttention).toBe(0);
+    expect((await c.as.query(api.bookingExperiences.sessions, { companyId: c.companyId })).find((x) => x.id === mine._id)).toMatchObject({ status: "cancelled", confirmTime: null });
+    expect(await see(t, token)).toMatchObject({ status: "cancelled" });
+    expect(await refusal(confirm(c, mine._id, mine.schedule!.date, 600))).toContain("no time waiting");
+    // A late notice about the payment opens nothing again.
+    await t.mutation(internal.bookingOps.finalize, { sessionId: mine._id });
+    expect((await mineNow()).status).toBe("cancelled");
+  });
+
+  it("never becomes a free visit when the customer adds their details afterwards", async () => {
+    const { t, c } = await shop({ cleaners: 2 });
+    await editForm(c, (def) => { def.behavior.detailsTiming = "after_payment"; });
+    const token = await startBooking(t, c, "02108", "early");
+    await toAccepted(t, c, token);
+    const paymentId = await begin(t, token);
+    await settlePayment(t, paymentId);
+    expect(await session(t, c)).toMatchObject({ status: "active", paymentState: "succeeded" });
+    await refund(t, c, paymentId, 7000);
+    await giveDetails(t, token).catch(() => null);
+    await t.mutation(internal.bookingOps.finalize, { sessionId: (await session(t, c))._id });
+    await settle(t);
+    const got = await records(t, c.companyId);
+    expect(got.jobs).toHaveLength(0);
+    expect(got.sessions[0]).toMatchObject({ status: "cancelled" });
+    expect(await t.run(async (ctx) => (await ctx.db.query("bookingHolds").collect()).filter((hold) => hold.status === "held"))).toEqual([]);
+  });
+
+  it("leaves a booking that already has its visit alone", async () => {
+    const { t, c } = await shop({ cleaners: 2 });
+    const token = await toCheckout(t, c);
+    const paymentId = await begin(t, token);
+    await settlePayment(t, paymentId);
+    expect(await session(t, c)).toMatchObject({ status: "confirmed" });
+    await refund(t, c, paymentId, 7000);
+    const got = await records(t, c.companyId);
+    expect([got.sessions[0]!.status, got.jobs.length, got.invoices[0]!.status]).toEqual(["confirmed", 1, "open"]);
+  });
+});

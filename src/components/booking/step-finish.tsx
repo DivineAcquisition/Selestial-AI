@@ -576,7 +576,9 @@ export function ConfirmationStep() {
   const confirmed = status === "confirmed";
   const requested = status === "requested";
   const attention = status === "needs_attention";
-  const paidWaiting = !confirmed && view.payment.state === "succeeded" && !attention;
+  // The company gave the money back before there was a visit. Nothing is left to wait for or to finish.
+  const refunded = status === "cancelled";
+  const paidWaiting = !confirmed && !refunded && view.payment.state === "succeeded" && !attention;
   const processing = !confirmed && view.payment.state === "processing";
   // A question about an area the company doesn't serve is neither a booking nor a request for one.
   const inquiry = requested && view.outOfArea;
@@ -585,6 +587,8 @@ export function ConfirmationStep() {
   const total = view.quote?.grandTotalCents ?? null;
   const tone = confirmed
     ? { pill: "good" as const, label: view.test ? "Test confirmed" : "Booking confirmed" }
+    : refunded
+      ? { pill: "muted" as const, label: "Payment refunded" }
     : inquiry
       ? { pill: "brand" as const, label: "Question sent" }
       : requested
@@ -596,9 +600,11 @@ export function ConfirmationStep() {
             : processing
               ? { pill: "muted" as const, label: "Payment processing" }
               : { pill: "muted" as const, label: "In progress" };
-  const title = confirmed ? copy.title : inquiry ? "Thanks. We've got your question." : requested ? def.content.requestTitle : attention ? "Your payment is received. We're confirming your booking." : paidWaiting ? "Your payment is received." : processing ? "Your payment is processing." : "Almost there.";
+  const title = confirmed ? copy.title : refunded ? "This booking was closed." : inquiry ? "Thanks. We've got your question." : requested ? def.content.requestTitle : attention ? "Your payment is received. We're confirming your booking." : paidWaiting ? "Your payment is received." : processing ? "Your payment is processing." : "Almost there.";
   const body = confirmed
     ? copy.subtitle
+    : refunded
+      ? `${company.name} refunded your payment, and no visit is booked. It can take your bank several days to show the refund.`
     : inquiry
       ? `This isn't a booking: nothing is reserved and nothing is charged. ${company.name} will contact you if they can serve ${view.postalCode}.`
       : requested
@@ -630,10 +636,10 @@ export function ConfirmationStep() {
           <div className="space-y-4 px-4 pb-6 @3xl:space-y-8 @3xl:px-6">
             <div className="rounded-[var(--bk-radius)] border border-[rgb(var(--bk-brand-rgb)/0.2)] bg-[rgb(var(--bk-brand-rgb)/0.05)] p-4 text-left @3xl:p-6">
               <p className="mb-3 flex items-center gap-2 text-base font-semibold @3xl:text-xl">
-                <CalendarCheck className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> {inquiry ? "Your question" : requested ? "What you asked for" : "Your booking details"}
+                <CalendarCheck className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> {inquiry ? "Your question" : requested || refunded ? "What you asked for" : "Your booking details"}
               </p>
               <div className="grid gap-3">
-                {view.schedule ? (
+                {view.schedule && !refunded ? (
                   <>
                     <Row icon={<CalendarBlank className="h-4 w-4" aria-hidden />} label="Date" value={view.schedule.label} />
                     <Row icon={<Clock className="h-4 w-4" aria-hidden />} label="Arrival" value={view.schedule.windowLabel} />
@@ -645,8 +651,8 @@ export function ConfirmationStep() {
                 {inquiry ? <Row icon={<MapPin className="h-4 w-4" aria-hidden />} label="ZIP code" value={view.postalCode ?? "—"} /> : null}
                 {view.address ? <Row icon={<MapPin className="h-4 w-4" aria-hidden />} label="Location" value={`${view.address.line1}, ${view.address.city}, ${view.address.region}`} /> : null}
                 {total !== null && !inquiry ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={requested ? "Estimate" : "Total"} value={moneyExact(total)} /> : null}
-                {paidCents > 0 ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={view.test ? "Paid (test)" : "Paid"} value={moneyExact(paidCents)} /> : null}
-                {total !== null && !requested && total > paidCents ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label="Due later" value={moneyExact(total - paidCents)} /> : null}
+                {paidCents > 0 ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={view.test ? "Paid (test)" : refunded ? "Refunded" : "Paid"} value={moneyExact(paidCents)} /> : null}
+                {total !== null && !requested && !refunded && total > paidCents ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label="Due later" value={moneyExact(total - paidCents)} /> : null}
                 <Row icon={<Envelope className="h-4 w-4" aria-hidden />} label="Reference" value={view.confirmation.reference} />
               </div>
               {confirmed && view.schedule && !view.test ? (
@@ -660,7 +666,7 @@ export function ConfirmationStep() {
                 <SummaryDetails summary={summary} showIncluded={sectionOn(def, "checkout", "included")} />
               </div>
             ) : null}
-            {!inquiry && sectionOn(def, "confirmation", "next_steps") && def.content.nextSteps.length ? <NextSteps title="What happens next" /> : null}
+            {!inquiry && !refunded && sectionOn(def, "confirmation", "next_steps") && def.content.nextSteps.length ? <NextSteps title="What happens next" /> : null}
             {sectionOn(def, "confirmation", "trust") ? <TrustRow /> : null}
             {confirmed && !view.test ? (
               <div className="bk-card space-y-4 p-5 text-left">
@@ -682,7 +688,7 @@ export function ConfirmationStep() {
                 {saved ? <p role="status" className="text-sm text-[color:var(--bk-muted-text)]">{saved}</p> : null}
               </div>
             ) : null}
-            {startOver && (confirmed || requested) && !view.test ? (
+            {startOver && (confirmed || requested || refunded) && !view.test ? (
               <button type="button" onClick={startOver} className="mx-auto block min-h-11 text-sm font-medium text-[color:var(--bk-brand-text)] underline underline-offset-2">
                 {inquiry ? "Try another ZIP code" : "Book another visit"}
               </button>

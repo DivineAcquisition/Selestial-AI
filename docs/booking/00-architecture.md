@@ -104,6 +104,9 @@ the 100-form limit, and are restored from Archived forms below it.
    A ready cleaner's own hours take over as soon as there is one. If a paid booking's time was taken after its hold
    ended, the booking needs attention with `timeToConfirm`: an Owner or Manager presses Confirm time in Recent bookings
    (`bookingExperiences.confirmTime`) with a time they agreed, and the visit is made on the invoice already paid toward.
+   Any booking whose payment is refunded in full before it has a visit is closed (`bookingOps.refunded`): it can't be
+   finished or confirmed, its time is let go, its invoice is voided, the office's tasks about it are done, and the
+   customer's page says the payment was refunded.
 5. **Accept.** The accepted quote (total, lines, engine version, tax, amount due now) is frozen. If the
    price changes before payment the visitor is asked to accept again; the amount charged is always the
    amount accepted, checked against the invoice before an intent is created.
