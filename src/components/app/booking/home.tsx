@@ -16,13 +16,14 @@ import { FormError, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { Notice } from "@/components/app/services/shared";
 import { Badge } from "@/components/ui/badge";
+import { useConfirm } from "@/components/ui/fields/confirm";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { copiedLabel, copyText } from "@/lib/app/clipboard";
 import { openInNewTab } from "@/lib/app/new-tab";
 import { EmptyState } from "@/components/app/agentic";
 import { ActionMenu, type MenuAction } from "@/components/app/clients/menu";
 import { Door, Doors, Headline } from "@/components/app/one-answer";
-import { ClipboardList, Settings2 } from "@/components/icons";
+import { ArchiveIcon, ClipboardList, Settings2 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -52,8 +53,10 @@ export function BookingFormsHome() {
   const panel = params.get("panel");
   // Open by itself while a paid booking needs a person, until someone closes it.
   const [sessions, setSessions] = useState<boolean | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
   const canDraft = role === "owner" || role === "manager";
 
+  const archived = overview?.archived ?? [];
   const experiences = overview?.experiences ?? [];
   const live = experiences.filter((x) => x.status === "published").length;
   const booked = experiences.reduce((sum, x) => sum + x.confirmed, 0);
@@ -113,8 +116,10 @@ export function BookingFormsHome() {
           <Doors label="More for booking forms" className="@2xl/main:grid-cols-2">
             <Door icon={ClipboardList} title="Recent bookings" detail="From your forms, and where each stands" flag={overview.needsAttention > 0 ? `${overview.needsAttention} need a person` : null} onPress={() => setSessions(!showSessions)} expanded={showSessions} current={showSessions} />
             <Door icon={Settings2} title="Booking rules" detail="For every form: address, times, deposits, agreements" href={panel === "rules" ? ROOT : `${ROOT}?panel=rules`} current={panel === "rules"} />
+            {archived.length ? <Door icon={ArchiveIcon} title="Archived forms" detail={`${archived.length} taken out of this list, and restorable`} onPress={() => setShowArchived(!showArchived)} expanded={showArchived} current={showArchived} /> : null}
           </Doors>
           {showSessions ? <Sessions /> : null}
+          {showArchived && archived.length ? <ArchivedForms rows={archived} /> : null}
         </>
       )}
       <NewExperience open={creating} onClose={() => setCreating(false)} />
@@ -122,11 +127,14 @@ export function BookingFormsHome() {
   );
 }
 
-type Experience = FunctionReturnType<typeof api.bookingExperiences.overview>["experiences"][number];
+type Overview = FunctionReturnType<typeof api.bookingExperiences.overview>;
+type Experience = Overview["experiences"][number];
 
 function ExperienceCard({ x, company, canDraft }: { x: Experience; company: string; canDraft: boolean }) {
   const { companyId } = useCompany();
   const duplicate = useMutation(api.bookingExperiences.duplicate);
+  const archive = useMutation(api.bookingExperiences.archive);
+  const { ask, element: confirmDialog } = useConfirm();
   const copying = useRun();
   const router = useRouter();
   const status = STATUS[x.status] ?? STATUS.draft;
@@ -144,6 +152,24 @@ function ExperienceCard({ x, company, canDraft }: { x: Experience; company: stri
               void copying.run(async () => {
                 const id = await duplicate({ companyId, experienceId: x.id });
                 router.push(`${ROOT}/${id}`);
+              }),
+          },
+        ]
+      : []),
+    // A form customers have used is archived from its Publish dialog, by the Owner.
+    ...(canDraft && x.status === "draft"
+      ? [
+          {
+            label: "Remove draft",
+            danger: true,
+            onSelect: () =>
+              void ask({
+                title: `Remove “${x.name}”?`,
+                body: "It leaves this list and moves to Archived forms, where you can restore it. It was never published, so no customer is affected.",
+                confirmLabel: "Remove draft",
+                cancelLabel: "Keep it",
+                tone: "danger",
+                action: () => archive({ companyId, experienceId: x.id, archived: true }),
               }),
           },
         ]
@@ -195,7 +221,39 @@ function ExperienceCard({ x, company, canDraft }: { x: Experience; company: stri
         </div>
         {copying.error ? <FormError message={`Not duplicated: ${copying.error}`} /> : null}
       </div>
+      {confirmDialog}
     </li>
+  );
+}
+
+/** Forms taken out of the list. A draft is anyone's who can draft; one that was published is the Owner's to bring back. */
+function ArchivedForms({ rows }: { rows: Overview["archived"] }) {
+  const { companyId, role } = useCompany();
+  const archive = useMutation(api.bookingExperiences.archive);
+  const { busy, error, run } = useRun();
+  return (
+    <section className="rounded-2xl border border-border bg-card p-4">
+      <h2 className="font-heading text-base tracking-tight text-strong">Archived forms</h2>
+      <p className="text-sm text-muted-foreground">Customers can&apos;t open these. A restored form comes back unpublished.</p>
+      <FormError message={error} />
+      <ul className="mt-3 divide-y divide-border">
+        {rows.map((row) => (
+          <li key={row.id} className="flex items-center justify-between gap-3 py-2.5">
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium text-strong">{row.name}</span>
+              <span className="block text-sm text-muted-foreground">
+                {row.kindLabel} · {row.everPublished ? "was published" : "draft"} · archived {new Date(row.archivedAt).toLocaleDateString([], { month: "short", day: "numeric" })}
+              </span>
+            </span>
+            {role === "owner" || (role === "manager" && !row.everPublished) ? (
+              <button type="button" disabled={busy} onClick={() => void run(() => archive({ companyId, experienceId: row.id, archived: false }))} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                Restore<span className="sr-only"> {row.name}</span>
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

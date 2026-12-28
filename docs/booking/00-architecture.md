@@ -69,7 +69,10 @@ policy that Stripe can take, an agreement that fills completely from the booking
 statements a person has confirmed. A visitor who started on version 3 finishes on version 3 even if
 version 4 is published meanwhile. Rollback publishes an earlier version again; restore copies one into
 the draft. Unpublishing closes the page to new visitors without breaking links already sent.
-Publish, rollback, unpublish, archive and booking rules are the Owner's; drafts are Owner and Manager.
+Publish, rollback, unpublish and booking rules are the Owner's; drafts are Owner and Manager. Removing a
+draft that was never published (Remove draft, in the form's menu) archives it and is Owner and Manager;
+archiving or restoring a form that has been published is the Owner's. Archived forms leave the list and
+the 100-form limit, and are restored from Archived forms below it.
 
 ## 3. One booking, start to finish
 

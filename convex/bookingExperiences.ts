@@ -3,9 +3,10 @@
  *
  * Who does what (the same split as Services):
  *  - Everyone in the company reads experiences, versions, sessions and the funnel.
- *  - Managers and the Owner draft, duplicate, test and send a recovery note a customer asked for.
- *  - The Owner publishes, unpublishes, rolls back, archives and changes the shared booking rules,
- *    because those decide what customers are charged and asked to sign.
+ *  - Managers and the Owner draft, duplicate, test, remove a draft that was never published, and send a
+ *    recovery note a customer asked for.
+ *  - The Owner publishes, unpublishes, rolls back, archives a form that has been published and changes the
+ *    shared booking rules, because those decide what customers are charged and asked to sign.
  *
  * Drafts are shared by people and Chat. Every save names the revision it started from; a different
  * revision is refused with who saved and when, and nothing is overwritten unless the person chooses to.
@@ -105,13 +106,29 @@ export async function starterDefinition(ctx: QueryCtx, companyId: Id<"companies"
 
 // ── Reading ──────────────────────────────────────────────────────────────────────────────────────
 
+/** The company's forms that aren't archived, latest change first. Archived ones never crowd these out. */
+async function currentExperiences(ctx: QueryCtx, companyId: Id<"companies">, limit: number): Promise<Doc<"bookingExperiences">[]> {
+  const rows = [];
+  for (const status of ["draft", "published", "unpublished"] as const) {
+    rows.push(
+      ...(await ctx.db
+        .query("bookingExperiences")
+        .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
+        .order("desc")
+        .take(limit)),
+    );
+  }
+  return rows.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit);
+}
+
 export const overview = companyQuery({
   args: {},
   handler: async (ctx) => {
     const settings = await bookingSettingsOf(ctx, ctx.company);
-    const rows = await ctx.db
+    const rows = await currentExperiences(ctx, ctx.companyId, 60);
+    const archived = await ctx.db
       .query("bookingExperiences")
-      .withIndex("by_company_updated", (q) => q.eq("companyId", ctx.companyId))
+      .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "archived"))
       .order("desc")
       .take(60);
     const since = Date.now() - 30 * 24 * 60 * 60_000;
@@ -153,6 +170,8 @@ export const overview = companyQuery({
       linkBase: `${siteOrigin()}/b/`,
       companyName: settings.profile.displayName,
       experiences,
+      /** Kept out of the list, and restorable from below it. */
+      archived: archived.map((row) => ({ id: row._id, name: row.name, kindLabel: KIND_LABELS[row.kind].label, archivedAt: row.archivedAt ?? row.updatedAt, everPublished: row.publishedVersion !== undefined })),
       needsAttention: attention.length,
       plan: verifiedPlan(ctx.company),
       canDraft: ctx.role === "owner" || ctx.role === "manager",
@@ -383,10 +402,7 @@ export const create = managerMutation({
 
 export async function createExperience(ctx: MutationCtx & MemberAccess, kind: ExperienceKind, name?: string, via?: "chat"): Promise<Id<"bookingExperiences">> {
   const label = (name?.trim() || KIND_LABELS[kind].label).slice(0, 80);
-  const count = await ctx.db
-    .query("bookingExperiences")
-    .withIndex("by_company_updated", (q) => q.eq("companyId", ctx.companyId))
-    .take(101);
+  const count = await currentExperiences(ctx, ctx.companyId, 101);
   if (count.length >= 100) throw userError("A company can keep up to 100 booking experiences. Archive one first.");
   const draft = normalizeDefinition(await starterDefinition(ctx, ctx.companyId, kind));
   const now = Date.now();
@@ -559,11 +575,17 @@ export const unpublish = ownerMutation({
   },
 });
 
-export const archive = ownerMutation({
+/**
+ * Takes a form out of the list, or brings it back. Nothing is deleted. A draft that was never published
+ * is a Manager's to remove, as it was theirs to make; one customers have used is the Owner's.
+ */
+export const archive = managerMutation({
   fullPlan: true,
   args: { experienceId: v.id("bookingExperiences"), archived: v.boolean() },
   handler: async (ctx, args) => {
     const experience = await owned(ctx, args.experienceId);
+    if (experience.publishedVersion !== undefined && ctx.role !== "owner") throw userError("Only the Owner can archive or restore a booking form that has been published.");
+    if ((experience.status === "archived") === args.archived) return { ok: true };
     const now = Date.now();
     await ctx.db.patch(experience._id, args.archived ? { status: "archived", archivedAt: now, updatedAt: now } : { status: experience.publishedVersion !== undefined ? "unpublished" : "draft", archivedAt: undefined, updatedAt: now });
     await recordEvent(ctx, { companyId: ctx.companyId, type: args.archived ? "booking_experience.archived" : "booking_experience.restored", actor: byMember(ctx), subject: { table: "bookingExperiences", id: experience._id } });

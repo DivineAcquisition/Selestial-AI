@@ -95,6 +95,8 @@ const SCREENS = [
   ["retention-clear", "/app/agents/retention", "retention-clear"],
   ["clients", "/app/clients", "clients"],
   ["booking-forms", "/app/agents/sales/booking-forms", "booking-forms"],
+  ["booking-forms-remove", "/app/agents/sales/booking-forms", "booking-forms", "act=booking-remove"],
+  ["booking-forms-archived", "/app/agents/sales/booking-forms", "booking-forms", "act=booking-archived"],
   ["booking-builder", "/app/agents/sales/booking-forms/experience_1", "booking-builder"],
   ["client-profile", "/app/clients/customer_hannah/overview", "client-profile", "dock=1"],
   ["cleaner-profile", "/app/cleaners/cleaner_jo/overview", "cleaner-profile"],
@@ -363,6 +365,17 @@ const step = (id) => async (page) => {
   await page.waitForTimeout(300);
 };
 const ACTS = {
+  "booking-remove": async (page) => {
+    await page.getByRole("button", { name: "More for Offices" }).click();
+    await page.getByRole("menuitem", { name: "Remove draft" }).click();
+    await page.getByRole("alertdialog").waitFor();
+    // Past its opening fade, so the picture is of the dialog and not of both.
+    await page.waitForTimeout(600);
+  },
+  "booking-archived": async (page) => {
+    await page.getByRole("button", { name: /Archived forms/ }).click();
+    await page.getByRole("button", { name: "Restore Spring special" }).scrollIntoViewIfNeeded();
+  },
   "show-branches": async (page) => page.getByText("Who works with what").scrollIntoViewIfNeeded(),
   "branch-access": async (page) => {
     await page.getByRole("button", { name: "Change what Morgan works with" }).click();
