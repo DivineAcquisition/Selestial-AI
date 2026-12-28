@@ -16,7 +16,7 @@ import { Chip, fieldClass, FormSection, minutesToTime, WEEKDAYS } from "./kit";
 import type { DraftData, Working } from "./use-draft";
 import { Field } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
-import { Checkbox, cleanerOption, SearchableSelect, Select } from "@/components/ui/selection";
+import { Checkbox, cleanerOption, SearchableSelect, SegmentedControl } from "@/components/ui/selection";
 
 type Summary = FunctionReturnType<typeof api.sales.price>;
 
@@ -73,14 +73,16 @@ function CalendarPreview({ cadence, firstDate, endDate, hours }: { cadence: Cade
 
 const DAY = "grid h-10 place-items-center rounded-xl text-sm font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 disabled:pointer-events-none disabled:font-normal disabled:text-muted-foreground/50 motion-reduce:transition-none";
 const TURN = "grid size-10 place-items-center rounded-xl text-strong transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 disabled:pointer-events-none disabled:opacity-30 motion-reduce:transition-none";
+const WINDOWS = [0, 30, 60, 120, 180];
+const windowLabel = (minutes: number) => (minutes === 0 ? "Exact time" : minutes % 60 ? `${minutes} min` : `${minutes / 60} hour${minutes === 60 ? "" : "s"}`);
 const CHOSEN = "bg-[linear-gradient(176deg,#7a4df7,#5729d2)] text-white";
 
 /**
- * The one place the day and arrival time are chosen: a month to press a day in, and that day's times beside it. Pressing what is
- * chosen clears it. Today offers only the times still ahead; a chosen time that has passed stays in view, so the check under it
+ * The one place the day, arrival time and arrival window are chosen: a month to press a day in, that day's times beside it, and how
+ * long after the time the crew may arrive under both. Pressing the chosen day or time clears it. Today offers only the times still ahead; a chosen time that has passed stays in view, so the check under it
  * has something to point at.
  */
-function DayAndTime({ data, date, minute, onDate, onMinute, times, label }: { data: DraftData; date: string | undefined; minute: number | undefined; onDate: (date: string | undefined) => void; onMinute: (minute: number | undefined) => void; times: number[]; /** "Date", or "First-service date" for a recurring booking. */ label: string }) {
+function Arrival({ data, date, minute, window, onDate, onMinute, onWindow, times, label }: { data: DraftData; date: string | undefined; minute: number | undefined; /** Minutes after the time the crew may still arrive. */ window: number; onDate: (date: string | undefined) => void; onMinute: (minute: number | undefined) => void; onWindow: (minutes: number) => void; times: number[]; /** "Date", or "First-service date" for a recurring booking. */ label: string }) {
   const first = today(data.timezone);
   const [turned, setTurned] = useState<string | null>(null);
   const month = turned ?? (date ?? first).slice(0, 7);
@@ -93,6 +95,7 @@ function DayAndTime({ data, date, minute, onDate, onMinute, times, label }: { da
   const now = date === first ? minuteNow(data.timezone) : -1;
   const ahead = times.filter((time) => time > now);
   const slots = minute !== undefined && !ahead.includes(minute) ? [...ahead, minute].sort((one, two) => one - two) : ahead;
+  const windows = WINDOWS.includes(window) ? WINDOWS : [...WINDOWS, window].sort((one, two) => one - two);
   return (
     <div className="grid overflow-hidden rounded-2xl bg-card ring-1 ring-border ring-inset @2xl/main:grid-cols-2">
       <div role="group" aria-label={label} className="p-3 @2xl/main:p-4">
@@ -147,6 +150,13 @@ function DayAndTime({ data, date, minute, onDate, onMinute, times, label }: { da
           <p className="grid h-full min-h-24 place-items-center text-sm text-muted-foreground">Choose a day to see its times.</p>
         )}
       </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border p-3 @2xl/main:col-span-2 @2xl/main:px-4">
+        <div className="text-sm">
+          <p className="font-semibold text-strong">Arrival window</p>
+          <p aria-live="polite" className="text-muted-foreground">{minute === undefined ? "How long after the time the crew may arrive" : window ? `Crew arrives ${minutesToTime(minute)} to ${minutesToTime((minute + window) % 1440)}` : `Crew arrives at ${minutesToTime(minute)}`}</p>
+        </div>
+        <SegmentedControl label="Arrival window" hideLabel density="compact" value={String(window)} options={windows.map((minutes) => ({ id: String(minutes), label: windowLabel(minutes) }))} onChange={(next) => onWindow(Number(next))} />
+      </div>
     </div>
   );
 }
@@ -172,7 +182,7 @@ export function ScheduleSection({ n, data, working, setBody, summary, done, comp
       {recurring ? <CadencePicker cadence={cadence} onChange={setCadence} anchorDate={schedule.date} calendar /> : null}
 
       {recurring ? <p className="text-sm font-medium text-strong">First-service date</p> : null}
-      <DayAndTime data={data} date={schedule.date} minute={schedule.arrivalMinute} times={times} label={recurring ? "First-service date" : "Date"} onDate={setDate} onMinute={(arrivalMinute) => setSchedule({ arrivalMinute })} />
+      <Arrival data={data} date={schedule.date} minute={schedule.arrivalMinute} window={schedule.windowMinutes ?? 60} onWindow={(windowMinutes) => setSchedule({ windowMinutes })} times={times} label={recurring ? "First-service date" : "Date"} onDate={setDate} onMinute={(arrivalMinute) => setSchedule({ arrivalMinute })} />
 
       {/* Only a draft saved before the first day decided it can be apart. */}
       {apart ? (
@@ -196,18 +206,12 @@ export function ScheduleSection({ n, data, working, setBody, summary, done, comp
         </div>
       ) : null}
 
-      <div className="grid gap-3 @2xl/main:grid-cols-3">
-        <label className="grid gap-1.5 text-sm">
-          <span className="font-medium text-strong">Arrival window</span>
-          <Select value={String(schedule.windowMinutes ?? 60)} onValueChange={(next) => setSchedule({ windowMinutes: Number(next ?? "") })} options={[0, 30, 60, 120, 180].map((m) => ({ value: String(m), label: m === 0 ? "Exact time" : `${m < 60 ? `${m} min` : `${m / 60} hour${m === 60 ? "" : "s"}`}` }))} />
+      {recurring ? (
+        <label className="grid max-w-56 gap-1.5 text-sm">
+          <span className="font-medium text-strong">End date (optional)</span>
+          <input type="date" min={schedule.date} className={fieldClass()} value={body.recurring?.endDate ?? ""} onChange={(e) => setBody((b) => ({ ...b, recurring: { ...b.recurring, endDate: e.target.value || undefined } }))} />
         </label>
-        {recurring ? (
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium text-strong">End date (optional)</span>
-            <input type="date" min={schedule.date} className={fieldClass()} value={body.recurring?.endDate ?? ""} onChange={(e) => setBody((b) => ({ ...b, recurring: { ...b.recurring, endDate: e.target.value || undefined } }))} />
-          </label>
-        ) : null}
-      </div>
+      ) : null}
       <label className="flex items-start gap-2 text-sm">
         <Checkbox className="mt-0.5" checked={schedule.proposed === true} onCheckedChange={(checked) => setSchedule({ proposed: checked })} />
         <span>
