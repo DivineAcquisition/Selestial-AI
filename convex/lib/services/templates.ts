@@ -68,7 +68,7 @@ const recurring = (weekly: number, biweekly: number, monthly: number): Spec["mod
 const homeQuestions = [
   ask("Pets in the home", "number", { walkthroughIf: { atLeast: 4 } }),
   ask("How would you describe the home's condition", "choice", { options: ["Kept up", "Needs extra attention", "Heavy build-up"], walkthroughIf: { equals: "Heavy build-up" } }),
-  ask("How will the crew get in", "text"),
+  ask("How will the crew get in", "text", { required: true }),
 ];
 
 const conditionOn = (): Spec["modifiers"]["condition"] => ({ ...defaultModifiers().condition, enabled: true });

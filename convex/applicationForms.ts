@@ -136,7 +136,7 @@ export const get = companyQuery({
       sample: sample ? { title: sample.title, coverageAreas: sample.coverageAreas, questions: sample.questions } : { title: "Cleaner", coverageAreas: [], questions: [] },
       brand: { companyName: settings.profile.displayName || ctx.company.name, brandColor: settings.profile.brandColor, logoUrl: settings.profile.logo ? await fileUrl(ctx, settings.profile.logo) : null },
       catalog: {
-        builtins: Object.entries(BUILTINS).map(([id, builtin]) => ({ id, name: builtin.name, kind: builtin.kind, label: builtin.label, help: builtin.help ?? "", locked: [...(builtin.locked ?? [])] })),
+        builtins: Object.entries(BUILTINS).map(([id, builtin]) => ({ id, name: builtin.name, kind: builtin.kind, label: builtin.label, help: builtin.help ?? "", note: builtin.note ?? "", locked: [...(builtin.locked ?? [])] })),
         kinds: CUSTOM_KINDS.map((kind) => ({ kind, label: FIELD_KIND_LABELS[kind] })),
         displays: Object.entries(DISPLAY_LABELS).map(([id, words]) => ({ id, ...words })),
         workAuthorizedWording: WORK_AUTHORIZED_WORDING,
