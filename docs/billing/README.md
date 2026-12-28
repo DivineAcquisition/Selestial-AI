@@ -81,7 +81,7 @@ Platform features that differ by plan (`PLAN_FEATURES`):
 | Advanced approval routing (agreements) | Expand | Yes |
 | Agreement template governance | Expand | Yes |
 | Customer portal | Expand | No |
-| Advanced workflow customization | Expand | No |
+| Advanced workflow customization | Operate, Expand (Operate since December 28, 2026) | Yes |
 | Advanced team and location governance | Expand | No |
 
 Everything else is in both plans: Company Chat, the core records, scheduling and operational workflows,

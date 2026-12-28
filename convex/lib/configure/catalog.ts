@@ -25,6 +25,8 @@ export const OFFER_CHOICES: Record<Category, OfferChoice[]> = {
     { templateId: "com-retail", label: "Retail store cleaning", hint: "Priced by area" },
     { templateId: "com-common", label: "Common-area cleaning", hint: "Lobbies, halls and stairs, priced by floor" },
     { templateId: "com-warehouse", label: "Warehouse or industrial cleaning", hint: "Quoted after a site assessment", assessment: true },
+    { templateId: "com-recurring", label: "Recurring maintenance contracts", hint: "Scope and price set at a walkthrough", assessment: true },
+    { templateId: "com-periodic", label: "Initial and periodic deep cleans", hint: "Quoted after you see the site", assessment: true },
   ],
   short_term_rental: [
     { templateId: "str-turnover", label: "Turnover cleaning", hint: "Between guests, with checkout and check-in times" },
@@ -124,6 +126,8 @@ export const AGREEMENT_FOR: Record<string, string> = {
   "com-retail": "commercial_msa",
   "com-common": "commercial_msa",
   "com-warehouse": "commercial_msa",
+  "com-recurring": "commercial_msa",
+  "com-periodic": "commercial_msa",
   "str-turnover": "str_turnover",
   "str-linen": "str_turnover",
   "str-restock": "str_turnover",
@@ -154,6 +158,8 @@ export const STANDARD_FOR: Record<string, StandardTemplate> = {
   "com-retail": "commercial",
   "com-common": "commercial",
   "com-warehouse": "commercial",
+  "com-recurring": "commercial",
+  "com-periodic": "commercial",
   "str-turnover": "str_turnover",
   "str-deep": "str_turnover",
 };

@@ -632,6 +632,25 @@ export async function publishServiceDraft(
   return { state: result.state, version, changeId };
 }
 
+/**
+ * Stops offering a service a launch published, when the Owner takes that launch back. The same archive as the one they
+ * review themselves: visits already booked keep it, and it can be restored.
+ */
+export async function archiveFromLaunch(ctx: WriteCtx, serviceId: Id<"services">): Promise<boolean> {
+  if (!isOwner(ctx.role)) throw userError("Only the Owner archives a service.", "not_allowed");
+  const service = await ownedService(ctx, ctx.companyId, serviceId);
+  if (service.status !== "active" || !service.publishedVersionId) return false;
+  const now = Date.now();
+  const hash = changeHash({ kind: "archive", versionHash: null, fromVersion: service.publishedVersion ?? null, effectiveAt: null, serviceId: service._id });
+  const changeId = await ctx.db.insert("serviceChanges", {
+    companyId: ctx.companyId, serviceId: service._id, kind: "archive", state: "approved", versionId: service.publishedVersionId, version: service.publishedVersion, fromVersion: service.publishedVersion, hash,
+    title: `Archive ${service.name}`, reason: "You took back what your setup published.", evidence: [], agentNotes: [], impact: ["New quotes and visits can no longer choose this service.", "Visits already booked keep it."],
+    customerNotice: { required: false, note: "" }, contractReview: { required: false, note: "" }, submittedBy: byMember(ctx), submittedAt: now, approval: { by: ctx.member._id, at: now, hash }, updatedAt: now,
+  });
+  await applyChange(ctx, (await ctx.db.get(changeId))!, byMember(ctx), ctx.member._id);
+  return true;
+}
+
 /** Asks to stop offering a live service. Visits already booked keep it; new ones cannot choose it. */
 export const requestArchive = managerMutation({
   fullPlan: true,

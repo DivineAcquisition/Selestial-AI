@@ -29,6 +29,8 @@ export type ClientMessage = {
   jobId?: Id<"jobs">;
   dedupeKey: string;
   workflowRunId: Id<"customWorkflowRuns">;
+  /** An invitation to come back, not word about a service they have: it needs their yes to marketing, the mailing address and a way to stop. */
+  marketing?: boolean;
 };
 
 /** Plans one message. Asked twice with the same key, it answers with the first. */
@@ -44,7 +46,7 @@ export async function queueClientUpdate(ctx: MutationCtx, planned: ClientMessage
   for (const channel of channels) {
     const to = own.address[channel];
     const provider = channel === "email" ? emailProvider() : await textingProvider(ctx, company._id, to);
-    const intent: SendIntent = { ...intentFor(customer, own, channel, "agent"), agent: planned.agent, origin: "follow_up" };
+    const intent: SendIntent = { ...intentFor(customer, own, channel, "agent"), agent: planned.agent, origin: "follow_up", ...(planned.marketing ? { category: "marketing" as const, origin: "win_back" as const } : {}) };
     const one: Try = { channel, to, provider: provider?.name, intent, problem: null, code: null };
     if (!to) one.problem = channel === "sms" ? "There is no valid phone number to send to." : "There is no valid email address to send to.";
     else if (!provider) one.problem = channel === "email" ? "Email isn't connected for Selestial yet." : "Texting isn't connected for Selestial yet.";
@@ -61,7 +63,7 @@ export async function queueClientUpdate(ctx: MutationCtx, planned: ClientMessage
   const email = channel === "email";
   const messageId = await ctx.db.insert("messages", {
     companyId: company._id,
-    purpose: "customer_message",
+    purpose: planned.marketing ? "return_offer" : "customer_message",
     channel,
     subject: email ? planned.subject : undefined,
     ...(email ? { replyTo: (await readProfile(ctx, company._id)).identity.supportEmail ?? undefined } : {}),
@@ -82,7 +84,7 @@ export async function queueClientUpdate(ctx: MutationCtx, planned: ClientMessage
     queuedAt: now,
   });
   if (start.status !== "not_sent" && to) await ctx.db.insert("sendIntents", { companyId: company._id, messageId, channel, address: to, at: now, ...intent });
-  await recordEvent(ctx, { companyId: company._id, type: `message.${start.status}`, actor: { kind: "agent", agent: planned.agent }, subject: { table: "messages", id: messageId }, data: { purpose: "customer_message", channel, customerId: customer._id, ...(code ? { policy: code } : {}) } });
+  await recordEvent(ctx, { companyId: company._id, type: `message.${start.status}`, actor: { kind: "agent", agent: planned.agent }, subject: { table: "messages", id: messageId }, data: { purpose: planned.marketing ? "return_offer" : "customer_message", channel, customerId: customer._id, ...(code ? { policy: code } : {}) } });
   if (start.status === "queued") await ctx.scheduler.runAfter(0, internal.messaging.deliver, { messageId });
   if (start.status === "held") await ctx.scheduler.runAt(retryAt!, internal.messaging.deliver, { messageId });
   return (await ctx.db.get(messageId))!;

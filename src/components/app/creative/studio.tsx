@@ -13,6 +13,7 @@ import { Panel } from "@/components/app/shell";
 import { useReasonPrompt } from "@/components/app/reason-prompt";
 import { CalendarIcon, CheckCircle2, Download, FileImage, FolderClosed, Hand, Lock, Megaphone, Palette, RotateCcw, ShieldCheck, Sparkles, Upload, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { LaunchDrafts } from "./launch-drafts";
 import { Spinner } from "@/components/ui/spinner";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { drawAd } from "@/lib/app/creative/draw";
@@ -841,6 +842,7 @@ export function CreativeStudio() {
       ) : null}
       {tab === "assets" ? (
         <>
+          <LaunchDrafts />
           <Library
             assets={assets}
             canSpend={allowance?.canSpend ?? false}

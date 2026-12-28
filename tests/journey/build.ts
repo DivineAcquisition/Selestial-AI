@@ -24,6 +24,7 @@ export default async function setup() {
     define: { "process.env.NODE_ENV": JSON.stringify("development"), "process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY": JSON.stringify(env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY), "process.env.NEXT_PUBLIC_CONVEX_URL": JSON.stringify(env.NEXT_PUBLIC_CONVEX_URL), "process.env": JSON.stringify(env) },
     resolve: {
       alias: [
+        { find: /^(\.\.\/)+app\/(b|apply)\/actions$/, replacement: path.join(here, "mocks/public-actions.ts") },
         { find: /^@\//, replacement: `${path.join(root, "src")}/` },
         { find: /^convex\/react$/, replacement: path.join(here, "mocks/convex-react.tsx") },
         { find: /^next\/navigation$/, replacement: path.join(here, "mocks/next-navigation.ts") },
