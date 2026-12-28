@@ -24,12 +24,14 @@ on:
 permissions:
   contents: read
 
-# A pull request's newer push replaces its older run: only the latest push matters there. On main, every commit
-# gets its own group and its run always finishes: the release gate (scripts/release-gate.mjs) deploys a commit
-# only when its own checks passed, so a run cancelled by the next merge used to stop that commit's production
-# build (#325 and #323 on 14 Dec 2026). A per-commit group also never queues behind, or replaces, another run.
+# A pull request's newer push replaces its older run: only the latest push matters there. On main one run goes at a
+# time and always finishes: the release gate (scripts/release-gate.mjs) deploys a commit only when its own checks
+# passed, so a run cancelled half way stopped that commit's production build (#325 and #323 on 14 Dec 2026). While it
+# runs, only the newest merge waits its turn; GitHub drops the merges in between, whose code the newest one contains.
+# Vercel builds main the same way (one at a time, the newest next). A run for every merge filled the machines instead:
+# on 28 Dec 2026 ten were in line and a merge waited 11 minutes for its first check. A run started by hand has its own group, so it never takes main's place.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.ref) || format('ci-main-{0}', github.sha) }}
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.ref) || github.event_name == 'push' && 'ci-main' || format('ci-manual-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

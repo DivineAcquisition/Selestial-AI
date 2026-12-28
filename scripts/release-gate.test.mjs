@@ -6,6 +6,7 @@ import { AGGREGATE_CHECK, CI_REQUIRED_JOBS, covers, decide, DEFAULT_REQUIRED_CHE
 
 const SHA = "03fb6f935d98350b0ddf5af63f30c329b8146031";
 const NEWER = "b".repeat(40);
+const LIVE = "a".repeat(40);
 const run = (name, status, conclusion, started = "2026-12-06T14:00:00Z", id = 1) => ({ name, status, conclusion, started_at: started, id });
 const allPassed = () => [...DEFAULT_REQUIRED_CHECKS, ...CI_REQUIRED_JOBS].map((name) => run(name, "completed", "success"));
 const settings = (extra = {}) => ({ ...gateSettings({ VERCEL_GIT_COMMIT_SHA: SHA, VERCEL_GIT_REPO_OWNER: "o", VERCEL_GIT_REPO_SLUG: "r" }), ...extra });
@@ -265,22 +266,71 @@ describe("release gate: superseded commits and concurrent production builds", ()
     expect(await waitForChecks(settings({ branch: "main" }), { fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: true, outcome: "passed" });
   });
 
-  it("stops an older build once main has moved on, so it can never replace the newer release", async () => {
-    const { fetchImpl } = github([allPassed()], { routes: routes(NEWER) });
-    const result = await waitForChecks(settings({ branch: "main" }), { fetchImpl, ...clock(), log: quiet });
-    expect(result).toMatchObject({ ok: false, outcome: "superseded" });
-    expect(result.reason).toMatch(/main has moved on to bbbbbbb \(2 newer commit/);
+  /**
+   * Main has moved from SHA to NEWER. `live` is what Vercel named when the build started; `since` are the releases reported
+   * after it (sha → state); `newer` are the newer commit's checks.
+   */
+  const moved = ({ since = [], newer = [run(AGGREGATE_CHECK, "in_progress", null)], liveToSha = "ahead", deployments } = {}) => ({
+    "/commits/main": NEWER,
+    [`/compare/${SHA}...${NEWER}`]: { status: "ahead", ahead_by: 2, commits: [] },
+    [`/compare/${LIVE}...${SHA}`]: { status: liveToSha },
+    [`/compare/${NEWER}...${SHA}`]: { status: "behind" },
+    [`/commits/${NEWER}/check-runs`]: { check_runs: newer },
+    "/deployments?": deployments ?? since.map(([sha], id) => ({ id, sha, created_at: new Date(1_000).toISOString() })),
+    "/deployments/": (path) => [{ state: since[Number(path.split("/")[2])][1] }],
+  });
+  const older = settings({ branch: "main", previousSha: LIVE });
+
+  it("releases a commit that passed although main has moved on, when nothing newer is live or ready", async () => {
+    // 28 Dec 2026: a merge every few minutes stopped every release for the next one, and nothing went live for over an hour.
+    const logs = [];
+    const { fetchImpl } = github([allPassed()], { routes: moved() });
+    expect(await waitForChecks(older, { fetchImpl, ...clock(), log: (line) => logs.push(line) })).toMatchObject({ ok: true, outcome: "passed" });
+    expect(logs.join("\n")).toMatch(/main has moved on to bbbbbbb \(2 newer commit\(s\)\), but nothing newer is live or ready, so 03fb6f9 is released now/);
+    // A newer build that ended without releasing anything changes nothing.
+    const failed = github([allPassed()], { routes: moved({ since: [[NEWER, "failure"]] }) });
+    expect(await waitForChecks(older, { fetchImpl: failed.fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: true });
   });
 
-  it("stops early while waiting, freeing the build machine, when a newer commit lands", async () => {
-    let head = SHA;
-    const { fetchImpl } = github([[run(AGGREGATE_CHECK, "in_progress", null)]], { routes: { "/commits/main": () => head, [`/compare/${SHA}...${NEWER}`]: { status: "ahead", ahead_by: 1 } } });
-    const c = clock();
-    const pending = waitForChecks(settings({ branch: "main", intervalMs: 5_000 }), { fetchImpl, ...c, log: quiet, supersededEveryMs: 30_000 });
-    head = NEWER;
-    const result = await pending;
+  it("never replaces a newer release", async () => {
+    const { fetchImpl } = github([allPassed()], { routes: moved({ since: [[NEWER, "success"]] }) });
+    const result = await waitForChecks(older, { fetchImpl, ...clock(), log: quiet });
     expect(result).toMatchObject({ ok: false, outcome: "superseded" });
-    expect(result.waitedMs).toBeLessThanOrEqual(35_000);
+    expect(result.reason).toMatch(/bbbbbbb is live, and it is not older/);
+    // A Redeploy of an old commit: what is live already contains it.
+    for (const liveToSha of ["behind", "identical", "diverged"]) {
+      const old = github([allPassed()], { routes: moved({ liveToSha }) });
+      expect(await waitForChecks(older, { fetchImpl: old.fetchImpl, ...clock(), log: quiet }), liveToSha).toMatchObject({ ok: false, outcome: "superseded" });
+    }
+  });
+
+  it("steps aside for a newer commit that has passed its checks too", async () => {
+    const { fetchImpl } = github([allPassed()], { routes: moved({ newer: allPassed() }) });
+    const result = await waitForChecks(older, { fetchImpl, ...clock(), log: quiet });
+    expect(result).toMatchObject({ ok: false, outcome: "superseded" });
+    expect(result.reason).toMatch(/bbbbbbb is newer and has passed its checks too/);
+  });
+
+  it("stops the older build when nothing says what is live", async () => {
+    const outage = github([allPassed()], { routes: moved({ deployments: 503 }) });
+    expect(await waitForChecks(older, { fetchImpl: outage.fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: false, outcome: "superseded" });
+    const unknown = github([allPassed()], { routes: moved() });
+    expect(await waitForChecks(settings({ branch: "main" }), { fetchImpl: unknown.fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: false, outcome: "superseded" });
+  });
+
+  it("still needs its own checks: a failure stops it whatever is newer", async () => {
+    const { fetchImpl } = github([[run(AGGREGATE_CHECK, "completed", "failure")]], { routes: moved() });
+    expect(await waitForChecks(older, { fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: false, outcome: "failed" });
+  });
+
+  it("keeps waiting for its checks when a newer commit lands, and stops early only when it has left main", async () => {
+    const waiting = [run(AGGREGATE_CHECK, "in_progress", null)];
+    const { fetchImpl } = github([...Array(100).fill(waiting), allPassed()], { routes: moved() });
+    expect(await waitForChecks({ ...older, intervalMs: 5_000 }, { fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: true });
+    const gone = github([waiting], { routes: routes(NEWER, "diverged") });
+    const result = await waitForChecks({ ...older, intervalMs: 5_000 }, { fetchImpl: gone.fetchImpl, ...clock(), log: quiet });
+    expect(result).toMatchObject({ ok: false, outcome: "superseded" });
+    expect(result.waitedMs).toBeLessThanOrEqual(5_000);
   });
 
   it("refuses a commit that is no longer on main (a rewritten branch, or a Redeploy of an old commit)", async () => {
