@@ -342,6 +342,16 @@ describe("email", () => {
     expect(mockEmailOutbox.some((mail) => mail.subject.startsWith("Selestial address check"))).toBe(false);
   }, 60_000);
 
+  it("never gives a company an address Selestial writes from", async () => {
+    process.env.COMPANY_EMAIL_FROM = "Harbor <harbor-home-cleaning@mail.selestial.test>";
+    try {
+      const one = await ready(t, { categories: ["residential"] });
+      expect(await t.run(async (ctx) => (await ensureSupportAddress(ctx as never, (await ctx.db.get(one.companyId))!))!.row.address)).toBe("harbor-home-cleaning-2@mail.selestial.test");
+    } finally {
+      delete process.env.COMPANY_EMAIL_FROM;
+    }
+  }, 60_000);
+
   it("gives a second company with the same name its own address", async () => {
     const one = await ready(t, { categories: ["residential"] });
     const two = await ready(t, { subject: "owner-b", categories: ["residential"] });

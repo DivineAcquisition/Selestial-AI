@@ -576,7 +576,7 @@ export const inbox = staffQuery({
     const out = [];
     for (const row of rows) {
       const request = row.requestId ? await ctx.db.get(row.requestId) : null;
-      out.push({ id: row._id, kind: row.kind, from: row.from, subject: row.subject, body: row.body.slice(0, 4000), automatic: row.automatic, failedAuthentication: row.failedAuthentication, receivedAt: row.receivedAt, autoReplied: row.autoReplied, request: request ? { id: request._id, reference: request.reference } : null });
+      out.push({ id: row._id, kind: row.kind, to: row.to ?? null, from: row.from, subject: row.subject, body: row.body.slice(0, 4000), automatic: row.automatic, failedAuthentication: row.failedAuthentication, receivedAt: row.receivedAt, autoReplied: row.autoReplied, request: request ? { id: request._id, reference: request.reference } : null });
     }
     return out;
   },

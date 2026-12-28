@@ -26,7 +26,7 @@ import { belongsToCare } from "./lib/sales/inbound";
 import { recordInbound } from "./lib/sales/intake";
 import { bareAddress, isAutomatic, opportunityForReply, replyText, textFromHtml } from "./lib/sales/replyAddress";
 import { enqueueRun } from "./lib/sales/runs";
-import { receiveSupportEmail } from "./lib/support/inbound";
+import { receiveAtOwnAddress, receiveSupportEmail } from "./lib/support/inbound";
 import { receiveDemoEmail } from "./lib/demo/sequence/inbound";
 import { receiveGrowthEmail } from "./lib/growth/inbound";
 import { receiveProspectorEmail } from "./lib/prospector/inbound";
@@ -139,7 +139,7 @@ export async function receiveReply(ctx: MutationCtx, args: ReceiveArgs): Promise
     if (prospector) return prospector;
     const row = await opportunityForReply(ctx, args.recipients);
     const opportunity = row ? view(row) : null;
-    if (!opportunity) return { taken: false, why: "no_conversation" };
+    if (!opportunity) return (await receiveAtOwnAddress(ctx, args)) ?? { taken: false, why: "no_conversation" };
     const customer = await ctx.db.get(opportunity.customerId);
     const sender = bareAddress(args.from);
     if (!customer || !sender) return { taken: false, why: "no_sender" };

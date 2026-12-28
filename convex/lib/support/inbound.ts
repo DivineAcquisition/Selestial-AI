@@ -8,6 +8,8 @@
  *    unlocks anything. Anyone else's mail goes to staff (supportInbox), and the sender is told nothing.
  *  - help@domain is the address for people who can't use the app. It goes to staff only. The sender gets one
  *    generic answer a day at most (only when support email is on), which shows no request or history.
+ *  - An address Selestial only sends from (hello@mail.selestial.io) still gets replies. When nothing else claims one, it
+ *    goes to staff the same way. No automatic answer: the person may be a company's customer who has never heard of us.
  *  - Automatic mail (out-of-office, bounces, mailing lists) is dropped: it is never filed and never answered,
  *    so two auto-responders can't talk to each other through Selestial.
  *  - The same email twice is one message (its provider id).
@@ -20,6 +22,7 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { internal } from "../../_generated/api";
+import { ownAddresses } from "../email/senders";
 import { allow } from "../rateLimit";
 import { bareAddress, replyText } from "../sales/replyAddress";
 import { roleOf } from "../roles";
@@ -151,4 +154,29 @@ async function memberFor(ctx: MutationCtx, request: Doc<"supportRequests">, send
   const match = members.find((row) => row.status === "active" && row.email.trim().toLowerCase() === sender);
   if (!match) return null;
   return canSee({ memberId: match._id, role: roleOf(match.role) }, { requesterId: request.requesterId, category: request.category }) ? match : null;
+}
+
+/**
+ * Mail to an address Selestial itself sends from, once no request, conversation or company claimed it. Kept for staff, who
+ * are alerted. Null when it was sent somewhere else.
+ */
+export async function receiveAtOwnAddress(ctx: MutationCtx, args: Inbound): Promise<{ taken: boolean; why: string } | null> {
+  const own = ownAddresses();
+  const to = args.recipients.slice(0, 20).map(bareAddress).find((address) => address !== null && own.includes(address));
+  if (!to) return null;
+  if (args.automatic) return { taken: false, why: "automatic" };
+  const sender = bareAddress(args.from);
+  if (!sender) return { taken: false, why: "no_sender" };
+  // Selestial's own mail to itself (a check, a copy) is nobody writing in.
+  if (own.includes(sender)) return { taken: false, why: "own_mail" };
+  const kept = await ctx.db
+    .query("supportInbox")
+    .withIndex("by_provider", (q) => q.eq("providerId", args.providerId))
+    .first();
+  if (kept) return { taken: true, why: "duplicate" };
+  if (!(await allow(ctx, `support-own-inbox:${sender}`, 20, DAY)) || !(await allow(ctx, "support-own-inbox", 500, DAY))) return { taken: false, why: "limited" };
+  const body = replyText(args.text) || args.text;
+  const inboxId = await ctx.db.insert("supportInbox", { kind: "own_address", to, from: sender, subject: args.subject.slice(0, 200), body: body.slice(0, 8000), automatic: false, failedAuthentication: args.failedAuthentication, providerId: args.providerId, receivedAt: Math.min(args.receivedAt, Date.now()), autoReplied: false });
+  await queueAlert(ctx, { inboxId, reason: "email_inbox", urgent: false });
+  return { taken: true, why: "own_address" };
 }

@@ -234,7 +234,9 @@ export const supportRequestTables = {
 
   /** STAFF ONLY: see the header. Mail kept for a person to read; nothing in it is shown to a company or acted on. */
   supportInbox: defineTable({
-    kind: v.union(v.literal("help_address"), v.literal("unverified_reply")),
+    kind: v.union(v.literal("help_address"), v.literal("unverified_reply"), v.literal("own_address")),
+    /** The address of Selestial's it was sent to, for own_address. */
+    to: v.optional(v.string()),
     /** The request the reply address named, for an unverified reply. The sender is not shown it. */
     requestId: v.optional(v.id("supportRequests")),
     from: v.string(),

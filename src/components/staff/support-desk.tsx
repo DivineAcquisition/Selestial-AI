@@ -213,7 +213,7 @@ function Inbox() {
   const { busy, error, run } = useRun();
   const now = useNow();
   if (rows === undefined) return <Skeleton className="m-4 h-40" />;
-  if (rows.length === 0) return <EmptyState className="m-4 border-none" title="No email to look at" body="Mail to help@ and unmatched replies land here." />;
+  if (rows.length === 0) return <EmptyState className="m-4 border-none" title="No email to look at" body="Mail to help@, replies to addresses Selestial sends from, and unmatched replies land here." />;
   return (
     <div className="grid gap-3 p-4">
       <p className="flex items-start gap-2 text-xs text-muted-foreground">
@@ -229,7 +229,7 @@ function Inbox() {
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium text-strong">{row.subject || "(no subject)"}</p>
                 <p className="text-xs text-muted-foreground">
-                  {row.from} · {ago(row.receivedAt, now)} · {row.kind === "help_address" ? "to help@" : "reply we couldn't match safely"}
+                  {row.from} · {ago(row.receivedAt, now)} · {row.kind === "help_address" ? "to help@" : row.kind === "own_address" ? `to ${row.to ?? "an address Selestial sends from"}` : "reply we couldn't match safely"}
                   {row.request ? ` · about ${row.request.reference}` : ""}
                   {row.failedAuthentication ? " · failed sender checks" : ""}
                   {row.autoReplied ? " · generic answer sent" : ""}
