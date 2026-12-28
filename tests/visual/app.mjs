@@ -95,6 +95,7 @@ const SCREENS = [
   ["retention-clear", "/app/agents/retention", "retention-clear"],
   ["clients", "/app/clients", "clients"],
   ["booking-forms", "/app/agents/sales/booking-forms", "booking-forms"],
+  ["booking-forms-rules", "/app/agents/sales/booking-forms", "booking-forms", "panel=rules&act=booking-policies"],
   ["booking-forms-remove", "/app/agents/sales/booking-forms", "booking-forms", "act=booking-remove"],
   ["booking-forms-archived", "/app/agents/sales/booking-forms", "booking-forms", "act=booking-archived"],
   ["booking-builder", "/app/agents/sales/booking-forms/experience_1", "booking-builder"],
@@ -372,6 +373,7 @@ const ACTS = {
     // Past its opening fade, so the picture is of the dialog and not of both.
     await page.waitForTimeout(600);
   },
+  "booking-policies": async (page) => page.getByRole("heading", { name: "Payment policies" }).evaluate((el) => el.scrollIntoView({ block: "center" })),
   "booking-archived": async (page) => {
     await page.getByRole("button", { name: /Archived forms/ }).click();
     await page.getByRole("button", { name: "Restore Spring special" }).scrollIntoViewIfNeeded();

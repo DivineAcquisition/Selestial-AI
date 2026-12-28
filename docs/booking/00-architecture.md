@@ -51,6 +51,8 @@ Three layers stay apart:
   templates in Agreements; sending policy in Messaging. Booking rules (`bookingSettings`) add only what
   is new: the public handle, the public profile, scheduling (notice, horizon, slot length, hold length,
   arrival window), payment policies (none, deposit %, fixed deposit, full) and agreement rules.
+  A payment policy charges nobody until a form uses it: a new instant form starts with it when it is the only
+  one, Booking rules sets it on every instant form's draft at once, and the checklist warns when a form skips it.
 - **Booking state** is `bookingSessions`, one row per visitor, with separate states that are never
   inferred from one another: `answersState`, `quoteState` (firm / estimate / walkthrough / incomplete),
   `agreementState`, `paymentState`, `capacityState`, `confirmationState`, plus `blockers` in words.
