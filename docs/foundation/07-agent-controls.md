@@ -143,6 +143,20 @@ hypothetical.
 - Recipients are active Owners and Managers who have "What your agents did" turned on. The screen lists
   who receives reports, who has turned them off, the channel, and a link to preferences.
 
+- Several reports go together: the first at once, then at most one email every four hours
+  (`convex/lib/notify/paced.ts`). Routine approval requests are grouped the same way. Work happening soon,
+  a deadline of four hours or less, and prices, refunds and hiring decisions read on their own are still
+  told at once.
+
+## Learning when to stop asking
+
+`convex/lib/controls/earned.ts`, for every agent. After five approvals in a row with no change or skip, the
+Owner is offered, on Approvals and in the grouped email, to let the agent do that action at its standard
+level. Only the Owner's yes changes the level, through the same policy change as this screen. "Keep asking
+me" holds the offer back until twenty more. Setting the action back to Ask me first starts the count again.
+Never offered: money, actions whose ceiling is Ask me first, a fixed-requirement decline, or internal
+actions. Every other hold still applies after a yes.
+
 ## Rules beside each permission
 
 `convex/lib/controls/rules.ts` summarizes the playbook setting that governs each main action in one

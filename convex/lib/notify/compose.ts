@@ -10,12 +10,14 @@ import type { MutationCtx } from "../../_generated/server";
 import { platformSender } from "../email/senders";
 import { documentWords, noticeFacts, readyWords } from "../recruiter/onboarding";
 import { roleFacts } from "../recruiter/roleSets";
-import { activationEmail, agentActedEmail, agentApprovalEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, recruiterReadyEmail, securityEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
+import { activationEmail, agentActedEmail, agentActivityEmail, agentApprovalEmail, approvalsWaitingEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, recruiterReadyEmail, securityEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
 import { AGENT_FACES, money, ROLE_WORDS, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
 import { staffing } from "../dispatch/crew";
 import { outcomeWords } from "../dispatch/coverRule";
 import { weeklyDigestData } from "./digest";
 import { actionDef } from "../permissionCatalog";
+import { reachOf } from "../branches/scope";
+import { earnedOffers } from "../controls/earned";
 import { mayDecide, OWNER_DECIDES } from "../controls/readiness";
 import { readProfile } from "../compliance/profile";
 import { appOrigin } from "../invitations";
@@ -25,6 +27,7 @@ import { lockDueAt, stopDueAt } from "../billing/lock";
 import { EARLY_OFFER, PLANS } from "../billing/catalog";
 import { CATEGORY_INFO, EVENT_INFO, NIGHT, type NoticeFacts } from "./catalog";
 import { emailOn, noticeSuppression, preferencesOf, SUPPRESSION_WORDS } from "./preferences";
+import { groupedNotices, isPressing, NOTICE_GAP, reportsOf } from "./paced";
 import { unsubscribable } from "./route";
 import { unsubscribeFor } from "./unsubscribe";
 import { waitingMessages } from "../inbox/events";
@@ -118,6 +121,53 @@ async function approval(ctx: MutationCtx, ref: string | undefined, reminder: boo
   const decides = OWNER_DECIDES.has(row.action) ? roleOf(member.role) === "owner" : (await mayDecide(ctx, company, row.action, member)).ok;
   if (!decides) return { problem: "The person no longer decides this proposal, so it wasn't sent." };
   return agentApprovalEmail({ ...c, agent: row.agent as AgentId, approvalId: row._id, summary: row.summary, reason: row.reason, authorizes: row.authorizes, ifWaiting: row.ifWaiting, decideBy: row.decideBy, about: await aboutRows(ctx, row.about), reminder });
+}
+
+/**
+ * A grouped notice: every routine proposal this person can still decide, read now. One left is written as it always was.
+ * It goes only if something is new since the last one, so what was already told is never sent again by itself.
+ */
+async function approvalsTogether(ctx: MutationCtx, message: Doc<"messages">, reminder: boolean, company: Doc<"companies">, member: Doc<"members">, c: Context): Promise<Built> {
+  const now = Date.now();
+  const reach = reachOf(ctx.db, member);
+  const until = reminder ? now + 2 * 3_600_000 + NOTICE_GAP : Number.MAX_SAFE_INTEGER;
+  const pending = await ctx.db
+    .query("approvals")
+    .withIndex("by_company_status_decideBy", (q) => q.eq("companyId", company._id).eq("status", "pending").gt("decideBy", now).lte("decideBy", until))
+    .take(200);
+  const mine: Doc<"approvals">[] = [];
+  for (const row of pending) {
+    if (isPressing(row)) continue;
+    const decides = OWNER_DECIDES.has(row.action) ? roleOf(member.role) === "owner" : (await mayDecide(ctx, company, row.action, member)).ok;
+    if (decides && (!reach || (await reach.sees("approvals", row)))) mine.push(row);
+  }
+  if (!mine.length) return { problem: "Everything was decided before this notice went." };
+  if (!reminder) {
+    const { lastAt } = await groupedNotices(ctx, company._id, member._id, "approval_needed", message._id);
+    if (lastAt !== null && mine.every((row) => row.createdAt <= lastAt)) return { problem: "Nothing new is waiting since the last email." };
+  }
+  // Only the Owner changes what an agent may do, so only the Owner is told it could stop asking.
+  const earned = roleOf(member.role) === "owner" ? (await earnedOffers(ctx, company, now)).map((offer) => ({ agent: offer.agent as AgentId, label: offer.label, approvals: offer.approvals })) : [];
+  if (mine.length === 1) {
+    const [row] = mine;
+    return agentApprovalEmail({ ...c, agent: row.agent as AgentId, approvalId: row._id, summary: row.summary, reason: row.reason, authorizes: row.authorizes, ifWaiting: row.ifWaiting, decideBy: row.decideBy, about: await aboutRows(ctx, row.about), reminder, earned });
+  }
+  return approvalsWaitingEmail({ ...c, reminder, earned, items: mine.map((row) => ({ agent: row.agent as AgentId, summary: row.summary, decideBy: row.decideBy, approvalId: row._id })) });
+}
+
+/** The reports that waited to go together, as one count per thing done. */
+function agentActivity(facts: NoticeFacts | undefined, c: Context): Built {
+  const rows = new Map<string, { agent: AgentId; did: string; times: number }>();
+  for (const report of reportsOf(facts)) {
+    const did = (report.action ? actionDef(report.action)?.label : undefined) ?? (report.kind ? `Sent a ${report.kind.replace(/_/g, " ")}` : null);
+    if (!did || !(report.agent in AGENT_FACES)) continue;
+    const key = `${report.agent}:${did}`;
+    const row = rows.get(key);
+    if (row) row.times += 1;
+    else rows.set(key, { agent: report.agent as AgentId, did, times: 1 });
+  }
+  if (!rows.size) return { problem: "The notice didn't say what the agents did." };
+  return agentActivityEmail({ ...c, total: num(facts, "count") ?? 0, items: [...rows.values()] });
 }
 
 async function planPaymentFailed(ctx: MutationCtx, company: Doc<"companies">, facts: NoticeFacts | undefined, c: Context): Promise<Built> {
@@ -970,11 +1020,11 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
       return securityEmail({ ...c, change, byName: str(facts, "byName") ?? "Someone in your company", at: num(facts, "at") ?? message.queuedAt });
     }
     case "approval_needed":
-      return approval(ctx, notice.ref, false, company, member, c);
+      return facts?.grouped === true ? approvalsTogether(ctx, message, false, company, member, c) : approval(ctx, notice.ref, false, company, member, c);
     case "approval_expiring":
-      return approval(ctx, notice.ref, true, company, member, c);
+      return facts?.grouped === true ? approvalsTogether(ctx, message, true, company, member, c) : approval(ctx, notice.ref, true, company, member, c);
     case "agent_acted":
-      return agentActed(ctx, company, facts, message.queuedAt, c);
+      return reportsOf(facts).length > 1 ? agentActivity(facts, c) : agentActed(ctx, company, facts, message.queuedAt, c);
     case "plan_payment_failed":
       return planPaymentFailed(ctx, company, facts, c);
     case "credits_running_low": {

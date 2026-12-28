@@ -14,6 +14,7 @@ import type { Actor } from "../events";
 import { roleOf } from "../roles";
 import type { NoticeFacts } from "./catalog";
 import { noticeInApp } from "../activation/notices";
+import { isPressing, notifyGrouped } from "./paced";
 import { notifyMembers } from "./route";
 
 const ROLE_WORDS = { owner: "Owner", manager: "Manager", office: "Office", supervisor: "Supervisor" } as const;
@@ -165,7 +166,10 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
       const approval = await ctx.db.get(event.subject.id as Id<"approvals">);
       const company = await ctx.db.get(event.companyId);
       const only = approval && company ? await approvalAudience(ctx, company, approval) : undefined;
-      await notifyMembers(ctx, { ...base, event: "approval_needed", ref: event.subject.id, ...(only ? { only } : {}) });
+      const input = { ...base, event: "approval_needed" as const, ref: event.subject.id, ...(only ? { only } : {}) };
+      // Routine ones go together, at most every few hours; only a pressing one is an email of its own (paced.ts).
+      if (approval && !isPressing(approval)) await notifyGrouped(ctx, input);
+      else await notifyMembers(ctx, input);
       return;
     }
     case "assignment.completion_submitted": {
@@ -301,7 +305,7 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
       for (const key of ["jobId", "cleanerId", "opportunityId", "caseId", "applicationId"] as const) if (typeof data[key] === "string") facts[key] = data[key] as string;
       // One notice per piece of work and stage: a retry that reports the same thing again sends nothing new.
       const ref = typeof data.ref === "string" ? data.ref : event.subject.id;
-      await notifyMembers(ctx, { ...base, event: "agent_acted", ref, key: `${event.actor.agent}:${action ?? "-"}:${stage}`, facts });
+      await notifyGrouped(ctx, { ...base, event: "agent_acted", ref, key: `${event.actor.agent}:${action ?? "-"}:${stage}`, facts });
       return;
     }
     case "agent_runtime.acted_reported": {
@@ -315,7 +319,7 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
       const key = ({ jobs: "jobId", cleaners: "cleanerId", salesOpportunities: "opportunityId", retentionCases: "caseId", applications: "applicationId" } as const)[table as "jobs"];
       if (key && id) facts[key] = id;
       // One notice per run and action: the same action again in the same run sends nothing new.
-      await notifyMembers(ctx, { ...base, event: "agent_acted", ref: event.subject.id, key: `${event.actor.agent}:${action}:runtime`, facts });
+      await notifyGrouped(ctx, { ...base, event: "agent_acted", ref: event.subject.id, key: `${event.actor.agent}:${action}:runtime`, facts });
       return;
     }
     case "prospector.needs_person": {

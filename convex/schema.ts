@@ -1115,6 +1115,8 @@ export default defineSchema({
     backupMemberId: v.optional(v.id("members")),
     /** A level above Ask me first is temporary until this instant; after it, the action asks first (convex/lib/authority.ts). */
     until: v.optional(v.number()),
+    /** When the Owner chose to keep being asked, after an offer to stop (convex/lib/controls/earned.ts). */
+    keepAskingAt: v.optional(v.number()),
     updatedBy: v.id("members"),
     updatedAt: v.number(),
   }).index("by_company_action", ["companyId", "action"]),
@@ -1152,6 +1154,7 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_company_status_decideBy", ["companyId", "status", "decideBy"])
+    .index("by_company_action_created", ["companyId", "action", "createdAt"])
     .index("by_company_task", ["companyId", "taskId"])
     .index("by_status_decideBy", ["status", "decideBy"]),
 

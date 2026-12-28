@@ -9,10 +9,14 @@ import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { areaBuilders, type MemberAccess } from "./lib/builders";
+import { earnedOffers, type EarnedOffer } from "./lib/controls/earned";
+import { LEVEL_WORDS } from "./lib/controls/policy";
+import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
+import { applyPermission } from "./permissions";
 
 /** Admin area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
-const { managerMutation, managerQuery } = areaBuilders("admin");
+const { managerMutation, managerQuery, ownerMutation, ownerQuery } = areaBuilders("admin");
 
 type OfferProposal = Extract<NonNullable<Doc<"approvals">["proposal"]>, { kind: "offer_assignment" }>;
 
@@ -65,5 +69,43 @@ export const remove = managerMutation({
     const rule = await owned(ctx, args.ruleId);
     await ctx.db.delete(rule._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "approval_rule.removed", actor: byMember(ctx), subject: { table: "cleaners", id: rule.cleanerId }, data: { kind: rule.kind, ruleId: rule._id, customerId: rule.customerId } });
+  },
+});
+
+// ── What an agent earned by being approved ───────────────────────────────────────────────────────
+
+const NOT_EARNED = "This changed since you opened it. Check the current setting in Agent Controls.";
+
+/** Work the Owner keeps approving as written, and could stop being asked about (convex/lib/controls/earned.ts). */
+export const earned = ownerQuery({
+  args: {},
+  handler: async (ctx): Promise<(EarnedOffer & { levelWords: string })[]> => (await earnedOffers(ctx, ctx.company, Date.now())).map((offer) => ({ ...offer, levelWords: LEVEL_WORDS[offer.to] })),
+});
+
+/** The Owner's yes: the action moves to its standard level, as a change in Agent Controls. What waits stays waiting. */
+export const letAct = ownerMutation({
+  args: { action: v.string() },
+  handler: async (ctx, args) => {
+    const offer = (await earnedOffers(ctx, ctx.company, Date.now())).find((row) => row.action === args.action);
+    if (!offer) throw userError(NOT_EARNED);
+    await applyPermission(ctx, { action: offer.action, level: offer.to });
+    return null;
+  },
+});
+
+/** The Owner's no: it keeps asking, and the offer comes back only after a much longer run of approvals. */
+export const keepAsking = ownerMutation({
+  args: { action: v.string() },
+  handler: async (ctx, args) => {
+    const offer = (await earnedOffers(ctx, ctx.company, Date.now())).find((row) => row.action === args.action);
+    if (!offer) throw userError(NOT_EARNED);
+    const now = Date.now();
+    const row = await ctx.db
+      .query("permissions")
+      .withIndex("by_company_action", (q) => q.eq("companyId", ctx.companyId).eq("action", offer.action))
+      .unique();
+    if (row) await ctx.db.patch(row._id, { keepAskingAt: now });
+    else await ctx.db.insert("permissions", { companyId: ctx.companyId, action: offer.action, level: "propose", keepAskingAt: now, updatedBy: ctx.member._id, updatedAt: now });
+    return null;
   },
 });

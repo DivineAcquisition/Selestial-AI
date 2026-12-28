@@ -17,6 +17,11 @@ describe("the presenter console's answers", () => {
   it("are recorded from a real run", async () => {
     const t = start();
     await resetAs(t);
+    // `settle` runs the clock to the last thing scheduled. A grouped email waits hours (lib/notify/paced.ts), which would
+    // carry the clock past the offers a presenter answers within minutes, so nobody here is emailed about agents' work.
+    await t.run(async (ctx) => {
+      for (const member of await ctx.db.query("members").collect()) await ctx.db.insert("notificationPreferences", { companyId: member.companyId, memberId: member._id, email: (["approvals", "activity"] as const).map((category) => ({ category, on: false, at: 0, via: "settings" as const })), updatedAt: 0 });
+    });
     const as = t.withIdentity(presenter);
     const session = await as.query(api.presenter.session, {});
     for (const scenario of session.scenarios) {

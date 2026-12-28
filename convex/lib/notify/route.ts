@@ -40,6 +40,8 @@ export type NoticeInput = {
   only?: Id<"members">[];
   /** Members left out: the person who just did the thing doesn't need to be told. */
   except?: Id<"members">[];
+  /** Not before this moment: a grouped notice waiting out its gap (convex/lib/notify/paced.ts). */
+  notBefore?: number;
   now?: number;
 };
 
@@ -122,7 +124,9 @@ export async function notifyMembers(ctx: MutationCtx, input: NoticeInput): Promi
     // Reasons it can't go, in order. Each is kept on the row in words, so the record says why.
     const suppressed = await noticeSuppression(ctx, to);
     const problem = !provider ? "Email is not connected." : suppressed ? SUPPRESSION_WORDS[suppressed.reason] : null;
-    const waitUntil = !problem && info.priority !== "critical" ? quietUntil(now, company.timezone, NIGHT) : null;
+    const from = Math.max(now, input.notBefore ?? now);
+    const night = !problem && info.priority !== "critical" ? quietUntil(from, company.timezone, NIGHT) : null;
+    const waitUntil = problem ? null : (night ?? (from > now ? from : null));
     const status: Doc<"messages">["status"] = problem ? "not_sent" : waitUntil !== null ? "held" : "queued";
     const messageId = await ctx.db.insert("messages", {
       companyId: input.companyId,
@@ -138,7 +142,7 @@ export async function notifyMembers(ctx: MutationCtx, input: NoticeInput): Promi
       status,
       attempts: 0,
       provider: provider?.name,
-      problem: problem ?? (waitUntil !== null ? `Waiting for the morning: only critical notices go overnight. It goes at the end of ${NIGHT.start}–${NIGHT.end} company time.` : undefined),
+      problem: problem ?? (night !== null ? `Waiting for the morning: only critical notices go overnight. It goes at the end of ${NIGHT.start}–${NIGHT.end} company time.` : waitUntil !== null ? "Waiting to go together with anything else that comes up, so there are fewer emails." : undefined),
       refusal: suppressed ? "suppressed" : undefined,
       queuedAt: now,
     });
@@ -161,7 +165,8 @@ async function planText(ctx: MutationCtx, args: { input: NoticeInput; member: Do
     .withIndex("by_user", (q) => q.eq("userId", member.userId!))
     .first();
   if (!phone?.phone || !phone.verifiedAt) return;
-  const waitUntil = info.priority === "critical" ? null : quietUntil(now, company.timezone, prefs?.smsQuiet ?? DEFAULT_SMS_QUIET);
+  const from = Math.max(now, input.notBefore ?? now);
+  const waitUntil = (info.priority === "critical" ? null : quietUntil(from, company.timezone, prefs?.smsQuiet ?? DEFAULT_SMS_QUIET)) ?? (from > now ? from : null);
   await queueNoticeIn(ctx, { kind: "account_notice", reason: input.event, dedupeKey: `text:${noticeKey(input, member._id)}`, to: phone.phone, userId: member.userId, body: `Selestial · ${company.name.slice(0, 40)}: ${words} Open Selestial to see it.`, recheck: { companyId: company._id, memberId: member._id, category: info.category }, ...(waitUntil !== null ? { notBefore: waitUntil } : {}) });
 }
 

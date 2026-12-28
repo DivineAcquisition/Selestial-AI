@@ -7,6 +7,7 @@ import { DeskCard } from "@/components/app/approvals/desk";
 import { BulkBar } from "@/components/app/approvals/bulk-bar";
 import { DecisionResults } from "@/components/app/approvals/decision-result";
 import { ReviewAllDialog } from "@/components/app/approvals/review-all-dialog";
+import { EarnedOffers } from "@/components/app/approvals/earned-offers";
 import { StandingRules } from "@/components/app/approvals/standing-rules";
 import { canManage, useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
@@ -181,6 +182,7 @@ export function DecisionsScreen({ department }: { department?: string }) {
           </div>
         </div>
       ) : null}
+      <EarnedOffers />
       <ReviewAll
         loaded={all?.length ?? 0}
         onReviewGroup={(group) => {

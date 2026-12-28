@@ -25,7 +25,8 @@ import { recordEvent } from "./lib/events";
 import { CATEGORY_INFO, EVENT_INFO, noticeCategoryValidator, noticeEventValidator, noticeFactsValidator } from "./lib/notify/catalog";
 import { DEFAULT_SMS_QUIET, noticeSuppression, preferenceView, preferencesOf, setEmail as storeEmail, setSms as storeSms, SMS_CATEGORIES, smsOn, SUPPRESSION_WORDS, type Via } from "./lib/notify/preferences";
 import { approvalAudience } from "./lib/notify/fromEvents";
-import { notifyMembers } from "./lib/notify/route";
+import { groupedNotices, isPressing, NOTICE_GAP } from "./lib/notify/paced";
+import { notifyMembers, recipientsFor } from "./lib/notify/route";
 import { lastWeekStart } from "./lib/notify/digest";
 import { localParts } from "./lib/availability";
 import { noticeForToken } from "./lib/notify/unsubscribe";
@@ -213,7 +214,17 @@ export const hourly = internalMutation({
         budget -= 1;
         await ctx.db.patch(approval._id, { expiryRemindedAt: now });
         const only = await approvalAudience(ctx, company, approval);
-        reminders += (await notifyMembers(ctx, { companyId: company._id, event: "approval_expiring", ref: approval._id, ...(only ? { only } : {}) })).planned.length;
+        const input = { companyId: company._id, event: "approval_expiring" as const, ref: approval._id, ...(only ? { only } : {}) };
+        if (isPressing(approval)) {
+          reminders += (await notifyMembers(ctx, input)).planned.length;
+          continue;
+        }
+        // One reminder names everything routine due until the next could go, so within the gap there is nothing to add.
+        for (const member of await recipientsFor(ctx, input)) {
+          const { waiting, lastAt } = await groupedNotices(ctx, company._id, member._id, "approval_expiring");
+          if (waiting || (lastAt !== null && lastAt + NOTICE_GAP > now)) continue;
+          reminders += (await notifyMembers(ctx, { ...input, only: [member._id], facts: { grouped: true } })).planned.length;
+        }
       }
     }
     return { digests, reminders };

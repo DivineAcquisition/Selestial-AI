@@ -96,6 +96,15 @@ export function securityEmail(input: Recipient & { change: SecurityChange; byNam
   });
 }
 
+/** What an agent's clean approvals earned: the Owner may let it stop asking. Read and decided on the Approvals page. */
+export type EarnedLine = { agent: AgentId; label: string; approvals: number };
+
+function earnedBlock(origin: string | null | undefined, earned: EarnedLine[] | undefined): Block[] {
+  return (earned ?? []).slice(0, 3).map((offer) =>
+    textLink({ before: `You approved the last ${offer.approvals} from ${AGENT_FACES[offer.agent].name} without changing them (${oneLine(offer.label)}).`, label: `Let ${AGENT_FACES[offer.agent].name} do this without asking`, url: appLink(origin, "/app/approvals#earned") ?? "" }),
+  );
+}
+
 // ── Agent approval ───────────────────────────────────────────────────────────────────────────────
 
 export function agentApprovalEmail(input: Recipient & {
@@ -109,6 +118,7 @@ export function agentApprovalEmail(input: Recipient & {
   about?: { label: string; value: string | null }[];
   /** Hours left, when this is the reminder before the deadline. */
   reminder?: boolean;
+  earned?: EarnedLine[];
 }): Email {
   const agent = AGENT_FACES[input.agent].name;
   const summary = oneLine(input.summary);
@@ -126,8 +136,31 @@ export function agentApprovalEmail(input: Recipient & {
       input.ifWaiting ? paragraph(`If nobody decides by then: ${input.ifWaiting}`) : { html: "", text: "" },
       action({ label: "Review and decide", url: appLink(input.origin, `/app/approvals?open=approval:${encodeURIComponent(input.approvalId)}`) ?? "" }),
       paragraph("Opening this doesn't approve anything. You'll see the full proposal and can approve, change or skip it."),
+      ...earnedBlock(input.origin, input.earned),
     ],
     footer: memberFooter({ ...input, because: `${agent} is set to ask you first` }),
+  });
+}
+
+/** Several routine proposals in one email, soonest first, instead of one email each. */
+export function approvalsWaitingEmail(input: Recipient & { items: { agent: AgentId; summary: string; decideBy: number; approvalId: string }[]; reminder?: boolean; earned?: EarnedLine[] }): Email {
+  const agents = listWords([...new Set(input.items.map((item) => AGENT_FACES[item.agent].name))]);
+  const total = input.items.length;
+  const soonest = when(Math.min(...input.items.map((item) => item.decideBy)), input.timezone);
+  return finish({
+    origin: input.origin,
+    subject: input.reminder ? `Still waiting: ${count(total, "decision")} for ${agents}` : `${count(total, "decision")} waiting for you: ${agents}`,
+    preheader: `The first is due by ${soonest}. You can decide them together.`,
+    blocks: [
+      eyebrow("Approvals"),
+      title(input.reminder ? `${count(total, "decision")} due soon` : `${count(total, "decision")} waiting for you`),
+      lead(`${agents} asked before acting. Nothing happens until someone decides.`),
+      digestSection({ heading: "Soonest first", items: input.items.map((item) => ({ label: `${AGENT_FACES[item.agent].name}: ${oneLine(item.summary)}`, detail: `Decide by ${when(item.decideBy, input.timezone)}`, url: appLink(input.origin, `/app/approvals?open=approval:${encodeURIComponent(item.approvalId)}`) ?? undefined })) }),
+      action({ label: "Review them together", url: appLink(input.origin, "/app/approvals") ?? "" }),
+      paragraph("Opening this doesn't approve anything. Routine requests are grouped, so you get at most one of these every few hours. Anything pressing still comes at once."),
+      ...earnedBlock(input.origin, input.earned),
+    ],
+    footer: memberFooter({ ...input, because: "these agents are set to ask you first" }),
   });
 }
 
@@ -483,6 +516,25 @@ export function agentActedEmail(input: Recipient & { agent: AgentId; did: string
       textLink({ before: "Want to be asked first next time?", label: "Change it in Agent controls", url: appLink(input.origin, "/app/settings/agents") ?? "" }),
     ],
     footer: memberFooter({ ...input, because: `${agent} is set to act and notify you` }),
+  });
+}
+
+/** What agents did on their own since the last email, counted, instead of one email each. */
+export function agentActivityEmail(input: Recipient & { total: number; items: { agent: AgentId; did: string; times: number }[] }): Email {
+  const agents = listWords([...new Set(input.items.map((item) => AGENT_FACES[item.agent].name))]);
+  return finish({
+    origin: input.origin,
+    subject: `${agents} did ${count(input.total, "thing")} for you`,
+    preheader: "Done on their own, as you allowed. Here's the list.",
+    blocks: [
+      eyebrow("What your agents did"),
+      title(`${agents} did ${count(input.total, "thing")} for you`),
+      lead("They're set to Act and notify me for these, so they didn't ask first."),
+      digestSection({ heading: "Since the last update", items: input.items.map((item) => ({ label: `${AGENT_FACES[item.agent].name}: ${oneLine(item.did)}`, detail: item.times === 1 ? "Once" : `${item.times} times` })) }),
+      action({ label: "See what they did", url: appLink(input.origin, "/app") ?? "" }),
+      textLink({ before: "Want to be asked first next time?", label: "Change it in Agent controls", url: appLink(input.origin, "/app/settings/agents") ?? "" }),
+    ],
+    footer: memberFooter({ ...input, because: "these agents are set to act and notify you" }),
   });
 }
 
