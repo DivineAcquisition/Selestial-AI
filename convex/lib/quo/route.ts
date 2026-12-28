@@ -195,7 +195,7 @@ export function ownerBlocks(conversation: Doc<"smsConversations"> | null, input:
  * HighLevel, or agent replies are paused in it. Read before Sales reads, writes or spends anything.
  */
 export async function salesHold(ctx: Ctx, opportunity: Pick<Doc<"salesOpportunities">, "companyId" | "customerId" | "channel">): Promise<string | null> {
-  if ((opportunity.channel ?? "sms") !== "sms") return null;
+  if ((opportunity.channel ?? "sms") !== "sms" || !opportunity.customerId) return null;
   const customer = await ctx.db.get(opportunity.customerId);
   if (!customer?.phone) return null;
   return ownerBlocks(await conversationAt(ctx, opportunity.companyId, customer.phone), { origin: "agent", agent: "sales", category: "operational", conversation: true });
