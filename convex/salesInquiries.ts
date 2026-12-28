@@ -24,7 +24,7 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { keepVersion } from "./lib/playbookHistory";
 import { emailProvider } from "./lib/messaging/email";
-import { senderGaps } from "./lib/messaging/policy";
+import { emailGapsOf, senderGaps } from "./lib/messaging/policy";
 import { isManager, isOwner } from "./lib/roles";
 import { ACTION_WORDS } from "./lib/sales/actions";
 import { openActions, quiet } from "./lib/sales/quiet";
@@ -88,7 +88,7 @@ export const readiness = companyQuery({
     const smsGaps = await newConversationGaps(ctx, ctx.companyId, senderGaps(profile.messaging, "sms"));
     const textingConnected = Boolean(await textingProvider(ctx, ctx.companyId, null));
     const emailConnected = Boolean((await ownMailbox(ctx, ctx.companyId)) || emailProvider());
-    const emailGaps = senderGaps(profile.messaging, "email");
+    const emailGaps = await emailGapsOf(ctx, ctx.companyId, profile.messaging);
     const catalog = (await publishedCatalog(ctx, ctx.companyId)).filter((row) => row.service.status === "active");
     const experiences = await ctx.db
       .query("bookingExperiences")

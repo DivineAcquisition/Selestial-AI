@@ -16,7 +16,8 @@ import { owned } from "./lib/access";
 import { addDays } from "./lib/agreements/store";
 import { companyQuery, managerMutation, managerQuery, type MemberAccess } from "./lib/builders";
 import { refreshClient } from "./lib/clients/directory";
-import { bookAhead, HORIZON_DAYS, seriesDays, upcomingPlanVisits } from "./lib/clients/plans";
+import { joinPause } from "./lib/clients/pauses";
+import { bookAhead, HORIZON_DAYS, pausedNow, seriesDays, upcomingPlanVisits } from "./lib/clients/plans";
 import { visitSummary } from "./lib/clients/signals";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -257,8 +258,10 @@ export const pause = managerMutation({
       checkDay(args.until, "The day it resumes");
       if (args.until <= args.from) throw userError("It must resume after the pause starts.");
     }
+    const joined = joinPause(plan.pausedFrom ? { from: plan.pausedFrom, until: plan.pausedUntil } : null, { from: args.from, until: args.until }, dayOf(Date.now(), ctx.company.timezone));
+    if ("refused" in joined) throw userError(joined.refused);
     const cancelled = await cancelShown(ctx, plan, args.from, args.until, args.shown, optionalText(args.reason, "The reason", 300) ?? "The plan is paused.", true);
-    await ctx.db.patch(plan._id, { state: args.until ? "active" : "paused", pausedFrom: args.from, pausedUntil: args.until, revision: plan.revision + 1, updatedAt: Date.now() });
+    await ctx.db.patch(plan._id, { ...pausedNow(plan, joined.pause), revision: plan.revision + 1, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.paused", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { from: args.from, until: args.until ?? "until resumed", cancelled } });
     await refreshClient(ctx, plan.customerId);
     return { cancelled };
@@ -314,8 +317,9 @@ export const changeSeries = managerMutation({
     if (args.arrivalWindowMinutes !== undefined && (!Number.isInteger(args.arrivalWindowMinutes) || args.arrivalWindowMinutes < 0 || args.arrivalWindowMinutes > 720)) throw userError("The arrival window must be from 0 to 720 minutes.");
     const cancelled = await cancelShown(ctx, plan, args.from, undefined, args.shown, "Replaced by a change to the plan's series.", false);
     // Only a new cadence starts the series again from the day of the change. A new time, window or note keeps the
-    // series on its own days, and the days a client skipped stay skipped (platform review P3-008: Calendar's "whole
-    // series" passes today, and a Tuesday client became a Monday client).
+    // series on its own days (platform review P3-008: Calendar's "whole series" passes today, and a Tuesday client
+    // became a Monday client). Either way the days a client skipped or cancelled stay skipped: a new cadence that
+    // landed on a day the client had cancelled sent a crew there.
     const restarts = args.cadence !== undefined && args.cadence !== plan.cadence;
     await ctx.db.patch(plan._id, {
       ...(args.cadence ? { cadence: args.cadence } : {}),
@@ -323,7 +327,7 @@ export const changeSeries = managerMutation({
       ...(args.arrivalWindowMinutes !== undefined ? { arrivalWindowMinutes: args.arrivalWindowMinutes } : {}),
       ...(args.scopeNote !== undefined ? { scopeNote: optionalText(args.scopeNote, "Notes for the crew", 1000) ?? "" } : {}),
       // Days before the change keep their bookings.
-      ...(restarts ? { startsOn: args.from, skipped: plan.skipped.filter((day) => day < args.from) } : {}),
+      ...(restarts ? { startsOn: args.from } : {}),
       bookedThrough: addDays(args.from, -1),
       revision: plan.revision + 1,
       updatedAt: Date.now(),

@@ -205,6 +205,29 @@ describe("recovery, in the cases that go wrong", () => {
     expect(detail.actions.find((a) => a.kind === "correction_visit")!.visit!.jobId).toBeNull();
   });
 
+  it("asks whether a correction worked once a person hands the case back, and never says the customer was asked when nobody did", async () => {
+    const s = await retentionSetup();
+    await s.trust();
+    const caseId = await report(s, await s.completed({ scope: SCOPE, checklist: CHECKLIST }), "The shower was missed.");
+    await s.approveAll();
+    const correctionId = (await s.detail(caseId)).actions.find((a) => a.kind === "correction_visit")!.visit!.jobId!;
+    await s.as.mutation(api.retentionAgent.takeOver, { companyId: s.companyId, caseId });
+    await s.finish(correctionId);
+    const asked = () => textsTo().filter((body) => body.includes("Did that put it right?")).length;
+    expect(asked()).toBe(0);
+    await s.as.mutation(api.retentionAgent.handBack, { companyId: s.companyId, caseId });
+    await flush(s.t);
+    expect(asked()).toBe(1);
+    // Taken and handed back again: asked once.
+    await s.as.mutation(api.retentionAgent.takeOver, { companyId: s.companyId, caseId });
+    await s.as.mutation(api.retentionAgent.handBack, { companyId: s.companyId, caseId });
+    await flush(s.t);
+    expect(asked()).toBe(1);
+    vi.setSystemTime(Date.now() + 8 * DAY);
+    await s.reconcile();
+    expect((await s.detail(caseId)).card.outcome).toMatchObject({ code: "correction_done_unconfirmed" });
+  });
+
   it("closes a correction the customer never confirmed as exactly that", async () => {
     const s = await retentionSetup();
     await s.trust();

@@ -21,16 +21,69 @@ import { platformClosing } from "./lib/email/platformIdentity";
 import { emailProvider } from "./lib/email/provider";
 import { platformSender } from "./lib/email/senders";
 import { NOT_SENT_ON_TEST } from "./lib/environment";
-import { AREA_INFO } from "./lib/support/requestCatalog";
+import { caseFor } from "./lib/support/emailStop";
+import { AREA_INFO, REQUEST_STATES } from "./lib/support/requestCatalog";
 import { ATTACHMENT_LIMITS } from "./lib/support/attachments";
 import { capabilitiesOf } from "./lib/support/catalog";
-import { helpAddress, supportEmailsOn } from "./lib/support/requests";
+import { helpAddress, queueAlert, supportEmailsOn } from "./lib/support/requests";
 import { queueNoticeIn } from "./platformSms";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 
-const REASON_WORDS = { new: "New request", customer_replied: "Customer replied", reopened: "Reopened", email_inbox: "Email needs a look", ai_handoff: "Handed over by the email assistant", ai_delivery: "An automatic reply didn't arrive", overdue: "Waiting longer than a day" } as const;
+const REASON_WORDS = { new: "New request", customer_replied: "Customer replied", reopened: "Reopened", email_inbox: "Email needs a look", ai_handoff: "Handed over by the email assistant", ai_delivery: "An automatic reply didn't arrive", overdue: "Waiting longer than a day", waiting: "Still waiting for a reply" } as const;
+
+/** How many reminders a wait this long is due: one after an hour, another after four, then one a day. */
+export function waitingStep(waited: number): number {
+  if (waited < HOUR) return 0;
+  if (waited < 4 * HOUR) return 1;
+  if (waited < DAY) return 2;
+  return 2 + Math.floor(waited / DAY);
+}
+
+export function waitedWords(waited: number): string {
+  const hours = Math.max(1, Math.floor(waited / HOUR));
+  if (hours < 48) return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+  return `${Math.floor(hours / 24)} days`;
+}
+
+/**
+ * Staff hear again about a request nobody has answered. On December 28, 2026 a customer reported that live booking forms
+ * took bookings outside their area; the one alert went out when it arrived, and nothing said it was still waiting four
+ * hours later. A request the email agent is following keeps that agent's own reminder.
+ */
+export const remindWaiting = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<{ queued: number }> => {
+    const now = Date.now();
+    let queued = 0;
+    for (const state of REQUEST_STATES) {
+      if (state === "resolved") continue;
+      const rows = await ctx.db
+        .query("supportRequests")
+        .withIndex("by_stage_state_updated", (q) => q.eq("stage", "team").eq("state", state))
+        .take(200);
+      for (const row of rows) {
+        if (!row.awaitingStaff) continue;
+        // One wait runs from the first message nobody answered: writing again never starts the clock over.
+        const answered = row.lastStaffAt ?? 0;
+        const same = row.waitingAlert !== undefined && row.waitingAlert.since > answered;
+        const since = same ? row.waitingAlert!.since : answered ? (row.lastCustomerAt ?? now) : (row.escalation?.at ?? row.createdAt);
+        const step = waitingStep(now - since);
+        if (step <= (same ? row.waitingAlert!.step : 0)) {
+          // The start is kept from the first look, so a second message an hour later doesn't move it.
+          if (!same) await ctx.db.patch(row._id, { waitingAlert: { since, step: 0 } });
+          continue;
+        }
+        await ctx.db.patch(row._id, { waitingAlert: { since, step } });
+        if (await caseFor(ctx, row._id)) continue;
+        await queueAlert(ctx, { requestId: row._id, reason: "waiting", urgent: false });
+        queued += 1;
+      }
+    }
+    return { queued };
+  },
+});
 
 export const pendingStaffAlerts = internalQuery({
   args: {},
@@ -40,11 +93,14 @@ export const pendingStaffAlerts = internalQuery({
       .withIndex("by_sent_at", (q) => q.eq("sentAt", 0))
       .take(100);
     if (rows.length === 0) return null;
-    const lines: { reason: keyof typeof REASON_WORDS; reference: string; company: string | null; area: string | null; priority: string | null; urgent: boolean }[] = [];
+    const now = Date.now();
+    const lines: { reason: keyof typeof REASON_WORDS; reference: string; company: string | null; area: string | null; priority: string | null; urgent: boolean; waited: string | null }[] = [];
     for (const row of rows) {
       const request = row.requestId ? await ctx.db.get(row.requestId) : null;
       const company = request ? await ctx.db.get(request.companyId) : null;
       if (row.requestId && !request) continue;
+      // Answered since the reminder was queued: nothing is waiting any more.
+      if (row.reason === "waiting" && !request?.awaitingStaff) continue;
       lines.push({
         reason: row.reason,
         reference: request?.reference ?? "help@",
@@ -52,6 +108,7 @@ export const pendingStaffAlerts = internalQuery({
         area: request ? AREA_INFO[request.area].label : null,
         priority: request?.priority ?? null,
         urgent: row.urgent,
+        waited: row.reason === "waiting" && request?.waitingAlert ? waitedWords(now - request.waitingAlert.since) : null,
       });
     }
     const staff = (await ctx.db.query("staff").take(200)).filter((row) => row.status === "active" && capabilitiesOf(row).has("support.requests"));
@@ -110,10 +167,10 @@ export const textUrgent = internalMutation({
 });
 
 /** The grouped staff email. It names references and companies; never what anyone wrote. */
-export function staffAlertEmail(lines: { reason: keyof typeof REASON_WORDS; reference: string; company: string | null; area: string | null; priority: string | null }[], consoleUrl: string | null) {
+export function staffAlertEmail(lines: { reason: keyof typeof REASON_WORDS; reference: string; company: string | null; area: string | null; priority: string | null; waited?: string | null }[], consoleUrl: string | null) {
   const fresh = lines.filter((line) => line.reason === "new").length;
   const heading = fresh ? `${fresh} new support ${fresh === 1 ? "request" : "requests"}` : `${lines.length} support ${lines.length === 1 ? "update" : "updates"} waiting`;
-  const words = lines.map((line) => [REASON_WORDS[line.reason], line.reference, line.company, line.area, line.priority].filter(Boolean).join(" · "));
+  const words = lines.map((line) => [line.waited ? `${REASON_WORDS[line.reason]} after ${line.waited}` : REASON_WORDS[line.reason], line.reference, line.company, line.area, line.priority].filter(Boolean).join(" · "));
   const action = consoleUrl ? { label: "Open Support", url: consoleUrl } : undefined;
   return {
     subject: heading,
@@ -126,6 +183,7 @@ export const sendStaffAlerts = internalAction({
   args: {},
   handler: async (ctx): Promise<{ sent: number }> => {
     await ctx.runMutation(internal.supportMail.textUrgent, {});
+    await ctx.runMutation(internal.supportMail.remindWaiting, {});
     const pending = await ctx.runQuery(internal.supportMail.pendingStaffAlerts, {});
     if (!pending) return { sent: 0 };
     const provider = emailProvider();

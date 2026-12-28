@@ -1,7 +1,7 @@
 "use client";
 
 
-import { cadenceLabel, cadenceProblem, weekdayOf, type Cadence } from "../../../../convex/lib/sales/cadence";
+import { cadenceFrom, cadenceLabel, cadenceProblem, weekdayOf, type Cadence } from "../../../../convex/lib/sales/cadence";
 import { WEEKDAYS } from "./kit";
 
 import { ChoiceChips, SegmentedControl, Select } from "@/components/ui/selection";
@@ -33,8 +33,35 @@ export function defaultCadence(kind: Cadence["kind"], date: string | undefined):
 const DAY_OF_MONTH = [...Array.from({ length: 28 }, (_, i) => i + 1), 29, 30, 31, 0];
 const dayWord = (d: number) => (d === 0 ? "Last day" : String(d));
 
-/** How often: each cadence is its own choice, so every 4 weeks is never monthly and every 2 weeks never twice a month. */
-export function CadencePicker({ cadence, onChange, anchorDate }: { cadence: Cadence | undefined; onChange: (cadence: Cadence) => void; anchorDate?: string }) {
+/**
+ * How often: each cadence is its own choice, so every 4 weeks is never monthly and every 2 weeks never twice a month. With a first
+ * date, or a calendar beside it to choose one, that date sets the day, and only what it can't say is asked: more days in a week,
+ * the other day of a month.
+ */
+export function CadencePicker({ cadence, onChange, anchorDate, calendar = false }: { cadence: Cadence | undefined; onChange: (cadence: Cadence) => void; anchorDate?: string; /** The first date is chosen in a calendar on the same page. */ calendar?: boolean }) {
+  if (calendar || anchorDate) {
+    const change = (next: Cadence) => onChange(anchorDate ? cadenceFrom(next, anchorDate) : next);
+    const start = anchorDate ? Number(anchorDate.slice(8, 10)) : null;
+    const other = cadence?.kind === "twice_monthly" ? (cadence.days.find((day) => day !== start) ?? cadence.days[1]) : undefined;
+    return (
+      <div className="grid gap-3">
+        <SegmentedControl label="How often" value={cadence?.kind ?? null} onChange={(kind) => onChange(defaultCadence(kind, anchorDate))} options={CADENCES.map((option) => ({ id: option.kind, label: option.label }))} />
+        {anchorDate && cadence?.kind === "weekly" ? (
+          <div className="flex flex-wrap gap-1.5">
+            <ChoiceChips aria-label="Visits each week" density="compact" options={WEEKDAYS.map((label, day) => ({ value: String(day), label }))} value={cadence.weekdays.map(String)} onValueChange={(next) => change({ kind: "weekly", weekdays: [...new Set([weekdayOf(anchorDate), ...next.map(Number)])].sort((a, b) => a - b) })} />
+            <span className="self-center text-xs text-muted-foreground">Add days for more than one visit a week.</span>
+          </div>
+        ) : null}
+        {start !== null && cadence?.kind === "twice_monthly" ? (
+          <label className="grid max-w-56 gap-1.5 text-sm">
+            <span className="font-medium text-strong">The month’s other visit</span>
+            <Select value={String(other)} onValueChange={(next) => onChange({ kind: "twice_monthly", days: [start, Number(next ?? "")] })} options={DAY_OF_MONTH.filter((day) => !cadenceProblem({ kind: "twice_monthly", days: [start, day] })).map((day) => ({ value: String(day), label: dayWord(day) }))} />
+          </label>
+        ) : null}
+        {!cadence ? null : anchorDate ? <p className="text-xs text-muted-foreground">{cadenceProblem(cadence) ?? cadenceLabel(cadence)}</p> : <p className="text-xs text-muted-foreground">It repeats on the first day you choose.</p>}
+      </div>
+    );
+  }
   return (
     <div className="grid gap-3">
       <SegmentedControl label="How often" value={cadence?.kind ?? null} onChange={(kind) => onChange(defaultCadence(kind, anchorDate))} options={CADENCES.map((option) => ({ id: option.kind, label: option.label }))} />

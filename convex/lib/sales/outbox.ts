@@ -34,10 +34,13 @@ export type SalesLink = { placeholder: string; kind: "pay" | "proposal" | "sign"
 
 type Ctx = QueryCtx | MutationCtx;
 
+/** What Sales writes itself in the conversation. The rest are standard notices about a booking or a document, and still go. */
+const IN_CONVERSATION: ReadonlySet<SalesPurpose> = new Set(["sales_reply", "sales_quote", "sales_follow_up", "sales_booking"]);
+
 /** Where a Sales message started, for the policy. A person sending by hand is never held by pausing the agent. */
 export function salesIntent(customer: Pick<Doc<"customers">, "_id">, actor: Actor, purpose: SalesPurpose): SendIntent {
   if (actor.kind !== "agent") return customerIntent(customer);
-  return { category: "operational", origin: purpose === "sales_follow_up" ? "follow_up" : "agent", agent: "sales", recipient: { kind: "customer", id: customer._id } };
+  return { category: "operational", origin: purpose === "sales_follow_up" ? "follow_up" : "agent", agent: "sales", recipient: { kind: "customer", id: customer._id }, ...(IN_CONVERSATION.has(purpose) ? { conversation: true } : {}) };
 }
 
 export type PlannedSalesMessage = {

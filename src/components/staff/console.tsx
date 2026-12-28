@@ -22,7 +22,7 @@ import { planName } from "../../../convex/lib/subscriptions/names";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { Disclosure, EmailInput, NumberField } from "@/components/ui/fields";
 import { TextingCasePanel, TextingReadiness } from "@/components/staff/texting-case";
-import { CompanyDeletionPanel } from "@/components/staff/company-deletion";
+import { CompanyDeletionPanel, TestCompaniesPanel } from "@/components/staff/company-deletion";
 import { ObjectivesSwitch } from "@/components/staff/objectives-switch";
 import { Detail, EmptyState, FilterTabs, ListSkeleton, Monogram, QueueCard, StatTile, ago } from "@/components/staff/ui";
 import { WorkflowResults } from "./workflow-results";
@@ -793,6 +793,9 @@ export function Companies() {
             <p className="max-w-sm text-sm text-muted-foreground">Find it on the left. You&rsquo;ll see its texting registration, sending suspension, and the way into its workspace.</p>
           </div>
         )}
+      </div>
+      <div className="mt-5">
+        <TestCompaniesPanel />
       </div>
     </>
   );

@@ -244,6 +244,26 @@ describe("spending", () => {
     expect(made("campaign")[0].status).toBe("PAUSED");
   });
 
+  it("ignores a look that began before the campaign was paused, so an emergency stop stays one", async () => {
+    const r = await paused();
+    await authorize(r, { endsAt: NOW + 2 * DAY });
+    await turnOn(r);
+    await settle(t);
+    // The look starts while the campaign is on, and Meta's answer comes back only after the emergency pause.
+    const began = (await t.query(internal.marketingMetaAds.watching, { campaignId: r.campaignId }))!;
+    expect(began.stateThen).toBe("active");
+    vi.stubEnv("META_ADS_MANAGEMENT", "");
+    await t.mutation(internal.marketingExecution.sweep, {});
+    await settle(t);
+    const look = { campaignId: r.campaignId, draftId: began.made!.campaignId!, delivery: "eligible" as const, words: "Turned on.", running: true };
+    await t.mutation(internal.marketingExecution.observed, { ...look, stateThen: began.stateThen });
+    expect((await campaignRow(r.campaignId)).execution).toMatchObject({ state: "paused", pausedBy: "emergency" });
+    // One that began after it, and finds the campaign on, still counts.
+    await t.mutation(internal.marketingExecution.observed, { ...look, stateThen: "paused" });
+    await settle(t);
+    expect((await steps()).at(-1)).toMatchObject({ kind: "pause", cause: "emergency" });
+  });
+
   it("pauses when the authorization ends, when the switch goes off, and before the Owner disconnects", async () => {
     const r = await paused();
     await authorize(r, { endsAt: NOW + 2 * DAY });

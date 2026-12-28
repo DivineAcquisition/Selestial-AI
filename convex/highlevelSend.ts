@@ -15,7 +15,7 @@ import { highLevelAccess, markReconnect } from "./highlevel";
 import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { normalAddress } from "./lib/compliance/recipients";
-import { conversationAt, highlevelEmailRoute } from "./lib/quo/route";
+import { conversationAt, highlevelEmailRoute, salesStepsBack } from "./lib/quo/route";
 import { recordEvent } from "./lib/events";
 import { highLevelApp, highLevelClient, HighLevelError } from "./lib/highlevel/client";
 import { MESSAGE_CHANGES } from "./lib/statuses";
@@ -69,6 +69,7 @@ export const externalSeen = internalMutation({
     const now = Date.now();
     if (conversation.owner.kind !== "member") await ctx.db.patch(conversation._id, { owner: { kind: "external" }, ownerReason: EXTERNAL_REASON, ownerChangedAt: now, lastExternalAt: now });
     else await ctx.db.patch(conversation._id, { lastExternalAt: now });
+    await salesStepsBack(ctx, message.companyId, message.to);
     await recordEvent(ctx, { companyId: message.companyId, type: "highlevel.external_reply", actor: SYSTEM, subject: { table: "companies", id: message.companyId } });
     return null;
   },

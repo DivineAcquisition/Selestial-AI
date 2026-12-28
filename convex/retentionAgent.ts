@@ -38,7 +38,7 @@ import { measures } from "./lib/retention/measures";
 import { conversationOwner, deliveryWords, MESSAGING_BALANCE } from "./lib/retention/outbox";
 import { CHANGE_WORDS, loadPlan, openBilling, previewPlanChange } from "./lib/retention/planChanges";
 import { MISSING_DATA } from "./lib/retention/reconcile";
-import { customerAnswered, openRecovery, originalVisit, planRecovery, GUIDANCE } from "./lib/retention/recovery";
+import { askWhetherCorrected, customerAnswered, openRecovery, originalVisit, planRecovery, GUIDANCE } from "./lib/retention/recovery";
 import { prepareRenewal, prepareReturn, reactivationCandidates, relationshipSummary, renewalRow, serviceReview } from "./lib/retention/relationships";
 import { CHANNEL_WORDS, planProblem } from "./lib/retention/followUpPlan";
 import { ACTION_KINDS, DIAGNOSES, OUTCOMES, PLAN_CHANGES, planRefValidator, retentionSettingsValidator, type CaseStatus } from "./lib/retention/schema";
@@ -702,6 +702,9 @@ export const handBack = companyMutation({
     if (row.serious) throw userError("A serious concern stays with a person. Close it with what happened when it is settled.");
     const moved = await moveCase(ctx, row, { clearHeld: true }, byMember(ctx));
     await addEntry(ctx, moved, { kind: "note", text: `${ctx.member.name} handed this case back to Retention.`, actor: byMember(ctx) });
+    // The correction was done while a person had the case: the customer still has to be asked whether it worked.
+    const { correctionJobId, correctionCompletedAt, customerAnswer } = moved.verification ?? {};
+    if (moved.kind === "recovery" && correctionJobId && correctionCompletedAt && !customerAnswer) await askWhetherCorrected(ctx, ctx.company, moved, correctionJobId);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "retention_case.handed_back", actor: byMember(ctx), subject: { table: "retentionCases", id: row._id } });
     return null;
   },

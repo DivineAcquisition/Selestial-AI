@@ -85,7 +85,7 @@ async function customerSend(ctx: ToolCtx, opportunity: Opp | null, words: string
   if (!customer) return refuse("Customer message", "The customer record no longer exists.");
   const channel = opportunity.agent.channel;
   const to = channel === "sms" ? customer.phone : customer.email;
-  const problem = await sendProblem(ctx, { channel, to, recipient: { kind: "customer", id: customer._id }, category: "operational", words });
+  const problem = await sendProblem(ctx, { channel, to, recipient: { kind: "customer", id: customer._id }, category: "operational", conversation: true, words });
   if (problem) return refuse("Customer message", problem);
   const first = customer.name.split(/\s+/)[0] || "the customer";
   const review: Review = { summary: summary(first), recipient: to ?? undefined, recipientOnRecord: isRunEntity(ctx.run, "salesOpportunities", opportunity._id) };

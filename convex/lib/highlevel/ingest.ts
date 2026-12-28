@@ -28,7 +28,7 @@ import { openOpportunityFor, recordInbound } from "../sales/intake";
 import { enqueueRun as enqueueSales } from "../sales/runs";
 import type { Agent } from "../statuses";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
-import { conversationAt, ensureConversation, highlevelEmailRoute } from "../quo/route";
+import { conversationAt, ensureConversation, highlevelEmailRoute, salesStepsBack } from "../quo/route";
 import { readProfile } from "../compliance/profile";
 import { queueMissedCallReply } from "../messaging/outbox";
 import type { HighLevelMessage, HighLevelSentence } from "./client";
@@ -565,6 +565,7 @@ async function stepBack(ctx: MutationCtx, connection: Connection, row: Doc<"high
   } else {
     await ctx.db.patch(conversation._id, { lastExternalAt: now });
   }
+  await salesStepsBack(ctx, connection.companyId, row.counterpart);
   await recordEvent(ctx, { companyId: connection.companyId, type: "highlevel.external_reply", actor: SYSTEM, subject: { table: "highlevelMessages", id: row._id } });
 }
 

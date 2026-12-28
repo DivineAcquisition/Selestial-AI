@@ -62,13 +62,13 @@ export function isRunEntity(run: Doc<"agentRuns">, table: string, id: string): b
  * The checks every send runs in its review: the hard rules on its words, and consent (STOP, unsubscribe,
  * permission, registration). Returns a refusal, or null.
  */
-export async function sendProblem(ctx: ToolCtx, input: { channel: Channel; to: string | null | undefined; recipient?: Recipient; category: Category; words: string[] }): Promise<string | null> {
+export async function sendProblem(ctx: ToolCtx, input: { channel: Channel; to: string | null | undefined; recipient?: Recipient; category: Category; conversation?: boolean; words: string[] }): Promise<string | null> {
   for (const words of input.words) {
     const problem = outboundProblem(words);
     if (problem) return problem;
   }
   if (!input.to) return "There is no address on the record to send to.";
-  return consentProblem(ctx, { companyId: ctx.run.companyId, channel: input.channel, to: input.to, recipient: input.recipient, category: input.category, agent: ctx.run.agent });
+  return consentProblem(ctx, { companyId: ctx.run.companyId, channel: input.channel, to: input.to, recipient: input.recipient, category: input.category, conversation: input.conversation, agent: ctx.run.agent });
 }
 
 /**

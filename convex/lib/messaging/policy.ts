@@ -70,6 +70,8 @@ export type PolicyInput = {
    * registration and every other check still apply.
    */
   requestedCode?: boolean;
+  /** An agent's own words in a conversation: they wait while a person has it, though the category is operational. */
+  conversation?: boolean;
 };
 
 export type PolicyAnswer = { ok: true } | { ok: false; code: PolicyCode; words: string; retryAt?: number };
@@ -114,6 +116,26 @@ export function senderGaps(messaging: Awaited<ReturnType<typeof readProfile>>["m
     gaps.push({ key: "email_from", words: "Email needs the address messages are sent from." });
   }
   return gaps;
+}
+
+/**
+ * What email still needs for this company. The address of its own that Selestial made at sign-up is what its email goes
+ * from (lib/email/managed.ts), so a company that has one needs no other. On December 28, 2026 a customer's first online
+ * booking request got no email because the older setting, which nothing sends from, was empty.
+ */
+export async function emailGapsOf(ctx: Ctx, companyId: Id<"companies">, messaging: Awaited<ReturnType<typeof readProfile>>["messaging"]): Promise<{ key: string; words: string }[]> {
+  const gaps = senderGaps(messaging, "email");
+  if (gaps.length === 0) return gaps;
+  const managed = await ctx.db
+    .query("emailSettings")
+    .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .first();
+  if (!managed) return gaps;
+  const senders = await ctx.db
+    .query("emailSenders")
+    .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .take(50);
+  return senders.some((row) => row.status === "active") ? [] : gaps;
 }
 
 /** If `now` is inside the quiet window on the company's clock, the instant the window ends. Otherwise null. */
@@ -180,7 +202,7 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
   const route = input.channel === "sms" ? await smsRouteFor(ctx, input.companyId, input.to) : null;
   // An email to someone whose latest email came through the company's HighLevel goes back through HighLevel.
   const hlMail = input.channel === "email" ? await highlevelEmailRoute(ctx, input.companyId, input.to, input.now) : null;
-  const gaps = route?.kind === "quo" ? quoGaps(route, input) : route?.kind === "highlevel" ? highlevelGaps(route, input) : hlMail ? highlevelGaps(hlMail, input) : senderGaps(profile.messaging, input.channel).map((gap) => gap.words);
+  const gaps = route?.kind === "quo" ? quoGaps(route, input) : route?.kind === "highlevel" ? highlevelGaps(route, input) : hlMail ? highlevelGaps(hlMail, input) : (input.channel === "email" ? await emailGapsOf(ctx, input.companyId, profile.messaging) : senderGaps(profile.messaging, "sms")).map((gap) => gap.words);
   if (gaps.length > 0) {
     // HighLevel briefly unreachable (or being checked): a planned message waits and goes once it answers, for a day.
     const hl = route?.kind === "highlevel" ? route : hlMail;

@@ -558,7 +558,7 @@ export const watching = internalQuery({
     if (args.campaignId && !whole) return null;
     const account = await ctx.db.query("marketingAdAccounts").withIndex("by_company_account", (q) => q.eq("companyId", company._id).eq("platform", "meta").eq("accountId", grant.assetId!)).first();
     const day = (at: number) => new Intl.DateTimeFormat("en-CA", { timeZone: account?.timezone ?? company.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));
-    return { companyId: company._id, accountId: grant.assetId, grantId: grant._id, sealedToken: grant.sealedToken, simulated: grant.simulated ?? false, made: whole, today: day(Date.now()), from: day(Date.now() - 30 * 86_400_000) };
+    return { companyId: company._id, accountId: grant.assetId, grantId: grant._id, sealedToken: grant.sealedToken, simulated: grant.simulated ?? false, made: whole, stateThen: campaign?.execution?.state, today: day(Date.now()), from: day(Date.now() - 30 * 86_400_000) };
   },
 });
 
@@ -596,7 +596,7 @@ export const observe = internalAction({
       if (daily.length) await ctx.runMutation(internal.marketingResults.storeReported, { companyId: a.companyId, source: "meta", rows: daily.map((row) => ({ campaignId: args.campaignId, ...row })), statuses: [] });
       const what = metaDelivery(now, 0);
       const on = now.campaign.status === "ACTIVE" && now.adSet.status === "ACTIVE" && now.ad.status === "ACTIVE";
-      await ctx.runMutation(internal.marketingExecution.observed, { campaignId: args.campaignId, draftId: made.campaignId!, ...what, running: on && what.delivery !== "ended", resultsRead: true, ...(made.instructions ? { readback: compareWith(made, now) } : {}), ...(now.adSet.dailyCents !== null ? { liveDailyCents: now.adSet.dailyCents } : {}) });
+      await ctx.runMutation(internal.marketingExecution.observed, { campaignId: args.campaignId, draftId: made.campaignId!, ...what, running: on && what.delivery !== "ended", stateThen: a.stateThen, resultsRead: true, ...(made.instructions ? { readback: compareWith(made, now) } : {}), ...(now.adSet.dailyCents !== null ? { liveDailyCents: now.adSet.dailyCents } : {}) });
     } catch (error) {
       if (error instanceof MetaError && error.kind === "auth") await ctx.runMutation(internal.marketingMetaAccess.note, { grantId: a.grantId, problem: wordsOf(error), lost: true });
       // Anything else is tried again at the next look. What was last seen keeps the time it was seen.
