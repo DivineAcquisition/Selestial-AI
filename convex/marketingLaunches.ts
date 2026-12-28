@@ -586,7 +586,8 @@ async function channelView(ctx: QueryCtx, launch: Launch, told: Told, ready: Rea
     state,
     stateWords: STATE_WORDS[state],
     words,
-    seenAt: ex?.observed?.at ?? null,
+    // Just turned on, its time is set back so the next look comes at once (marketingExecution.ts): nobody has seen it yet.
+    seenAt: ex?.observed && !(ex.state === "active" && ex.observed.delivery === "unknown") ? ex.observed.at : null,
     everRan: ex?.everRan ?? false,
     running: ex?.state === "active",
     dailyCents: s.channel.dailyBudgetCents ?? 0,

@@ -13,7 +13,7 @@ import type { Page } from "playwright";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember } from "../harness";
-import { connectMeta, LAUNCH_ENV, maple, postLead, sweep, work, type Maple } from "../launchHarness";
+import { connectMeta, draft, LAUNCH_ENV, maple, postLead, sweep, work, type Maple } from "../launchHarness";
 import { begin, shot, SHOTS, sound, type Journey } from "./journey";
 
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } as const;
@@ -159,6 +159,61 @@ describe("launching ads, with simulated ad platforms", () => {
     await page.locator('[data-preview="google_search"]').waitFor();
     await page.evaluate(() => document.documentElement.classList.add("dark"));
     await shot(page, "04-plan-dark");
+    expect(j.problems).toEqual([]);
+  });
+
+  it("open in two tabs: approved once, on once, and both say the same through pause, start again and stop", async () => {
+    await ready();
+    const id = await draft(s, ASK);
+    const { page: a, context } = await person("owner-a");
+    const b = await context.newPage();
+    const review = `/app/agents/marketing/launch/${id}?step=review`;
+    const press = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true }).first().click();
+    const both = async (name: string | RegExp) => {
+      await h1(a, name);
+      await h1(b, name);
+    };
+    await a.goto(review);
+    await b.goto(review);
+    await both("Read it, then decide.");
+    // Pressed in both at once, unless the second has already heard and taken the button away: one campaign.
+    const approve = (page: Page) => page.getByRole("button", { name: "Approve ads and prepare" }).click({ timeout: 2_000 });
+    expect((await Promise.allSettled([approve(a), approve(b)])).some((r) => r.status === "fulfilled")).toBe(true);
+    await work(j.t);
+    await both("Ready when you are.");
+    expect(s.ads.google.campaigns.size).toBe(1);
+
+    // Turned on in one: the other's review page no longer says it is paused, or offers to allow it again.
+    await hold(a, /Hold to authorize/);
+    await work(j.t);
+    await both("Turning on.");
+    expect(on()).toBe(1);
+    expect(await b.getByRole("button", { name: /Hold to authorize/ }).count()).toBe(0);
+    await b.getByText("The spending is allowed", { exact: true }).waitFor();
+    // Nobody has looked yet, so no time is given for having seen it.
+    expect(await a.getByText(/Last seen/).count()).toBe(0);
+    await sound(b, "the review of ads that are on");
+    await shot(b, "review-while-on");
+
+    // One is asking whether to stop when the other pauses. Started again, that question isn't still there.
+    await press(a, "Stop advertising");
+    await press(b, "See, pause or stop them");
+    await press(b, "Pause");
+    await work(j.t);
+    await both("Paused.");
+    expect(on()).toBe(0);
+    await press(b, "Review and start again");
+    await hold(b, /Hold to authorize/);
+    await work(j.t);
+    await both("Turning on.");
+    expect(on()).toBe(1);
+    expect(await a.getByRole("button", { name: "Yes, stop advertising" }).count()).toBe(0);
+
+    await press(a, "Stop advertising");
+    await press(a, "Yes, stop advertising");
+    await work(j.t);
+    await both("Advertising stopped.");
+    expect(on()).toBe(0);
     expect(j.problems).toEqual([]);
   });
 
