@@ -111,10 +111,12 @@ export async function saveRequest(
   fields: Omit<Doc<"trustRequests">, "_id" | "_creationTime" | "reference" | "receivedAt" | "status" | "notes" | "actions" | "notify" | "verification" | "routing"> &
     Partial<Pick<Doc<"trustRequests">, "verification" | "routing" | "status">>,
   firstAction: { by: string; action: string; detail: string },
+  /** `quiet`: staff opened it themselves, so no email tells staff about it. */
+  options: { quiet?: boolean } = {},
 ): Promise<{ requestId: Id<"trustRequests">; reference: string }> {
   const now = Date.now();
   const reference = await newReference(ctx);
-  const plan = await plannedNotify(ctx, fields.kind);
+  const plan = options.quiet ? ({ state: "not_configured", problem: "Not emailed: staff opened it." } as const) : await plannedNotify(ctx, fields.kind);
   const requestId = await ctx.db.insert("trustRequests", {
     ...fields,
     reference,
