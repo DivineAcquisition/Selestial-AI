@@ -94,7 +94,7 @@ Addresses the deployment computes from `CONVEX_SITE_URL` (also printed by `npx c
 
 Approvals Google requires before these work for customers: OAuth consent screen verification for
 sensitive scopes (Calendar, Gmail) and restricted scope review / security assessment for `gmail.readonly`;
-Business Profile API access approval; a Google Ads developer token with Basic or Standard access;
+Business Profile API access approval; Google Ads access for the Cloud project (Explorer level or above; developer tokens were retired in September 2026);
 Local Services Ads API access for the account; Data Manager API access.
 
 ## "Google hasn't verified this app"

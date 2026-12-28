@@ -16,7 +16,7 @@ import { entitledBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { enqueue } from "./lib/google/jobs";
-import { launchesOpen, launchState, requireLaunches } from "./lib/marketing/access";
+import { launchState, requireLaunches } from "./lib/marketing/access";
 import { approveVersion } from "./lib/marketing/approve";
 import { EDIT_EXAMPLES, readEdit } from "./lib/marketing/brief";
 import { freeCleanerHours, servicesThatFit } from "./lib/marketing/capacity";
@@ -29,6 +29,7 @@ import { adPhotos, APPROVAL_LIFE_MS, channelsOf, dayIn, editLaunch, hasRun, owne
 import { addDays, budgetMeaning, dayCount, dayWords, planned, usd, WATCHING } from "./lib/marketing/launchPlan";
 import { switchedOnHere } from "./lib/marketing/metaCapabilities";
 import { liveGrant } from "./lib/marketing/metaGrants";
+import { launchMode } from "./lib/marketing/release";
 import { adTargetValidator, type AdPlatform } from "./lib/marketing/schema";
 import { CHANNELS, SERVICE_KIND_WORDS, SERVICE_KINDS } from "./lib/marketing/spec";
 import { termsProblem, termsSummary, type SpendTerms } from "./lib/marketing/spend";
@@ -767,7 +768,7 @@ export const home = companyQuery({
     }
     const pages: Record<string, boolean> = {};
     for (const kind of SERVICE_KINDS) pages[kind] = (await pageFor(ctx, ctx.companyId, kind)) !== null;
-    return { launches: out, pages, meta: switchedOnHere("ads"), can: { edit: isManager(ctx.role) && launchState(ctx.company).ok, decide: isOwner(ctx.role) && !ctx.support }, open: launchesOpen(), reason: ((s) => (s.ok ? null : s.reason))(launchState(ctx.company)) };
+    return { launches: out, pages, meta: switchedOnHere("ads") && launchMode(ctx.companyId) !== "test", can: { edit: isManager(ctx.role) && launchState(ctx.company).ok, decide: isOwner(ctx.role) && !ctx.support }, open: launchMode(ctx.companyId) !== "closed", reason: ((s) => (s.ok ? null : s.reason))(launchState(ctx.company)) };
   },
 });
 

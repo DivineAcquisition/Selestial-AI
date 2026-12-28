@@ -18,7 +18,7 @@ const base = () => `https://googleads.googleapis.com/${adsVersion()}`;
 /** login-customer-id names the manager account the call goes through. Anything that is not a customer id is left out. */
 function headers(developerToken: string, loginCustomerId?: string | null): Record<string, string> {
   const login = loginCustomerId?.replace(/-/g, "").trim();
-  return { "developer-token": developerToken, ...(login && /^\d{10}$/.test(login) ? { "login-customer-id": login } : {}) };
+  return { ...(developerToken ? { "developer-token": developerToken } : {}), ...(login && /^\d{10}$/.test(login) ? { "login-customer-id": login } : {}) };
 }
 
 export const customerId = (value: string) => {
@@ -56,17 +56,17 @@ export async function customerInfo(token: string, developerToken: string, accoun
   return { id: customerId(String(row.id ?? account)), name: row.descriptiveName ?? "", manager: row.manager === true };
 }
 
-/** The enabled advertiser accounts (not managers) under a manager account, at any level. */
+/** The enabled advertiser accounts (not managers) under a manager account, at any level. Google shows test accounts as canceled, so those are kept whatever their status. */
 export async function managedClients(token: string, developerToken: string, managerId: string, fetcher?: Fetch): Promise<{ id: string; name: string }[]> {
-  const rows = await search<{ customerClient?: { id?: string; descriptiveName?: string; manager?: boolean; status?: string; level?: string | number } }>(
+  const rows = await search<{ customerClient?: { id?: string; descriptiveName?: string; manager?: boolean; status?: string; level?: string | number; testAccount?: boolean } }>(
     token,
     developerToken,
     managerId,
-    "SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.status, customer_client.level FROM customer_client WHERE customer_client.level >= 1 AND customer_client.manager = FALSE AND customer_client.status = 'ENABLED'",
+    "SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.status, customer_client.level, customer_client.test_account FROM customer_client WHERE customer_client.level >= 1 AND customer_client.manager = FALSE",
     managerId,
     fetcher,
   );
-  return rows.filter((row) => row.customerClient?.id && row.customerClient.manager !== true).map((row) => ({ id: String(row.customerClient!.id), name: row.customerClient!.descriptiveName ?? "" }));
+  return rows.filter((row) => row.customerClient?.id && row.customerClient.manager !== true && (row.customerClient.status === "ENABLED" || row.customerClient.testAccount === true)).map((row) => ({ id: String(row.customerClient!.id), name: row.customerClient!.descriptiveName ?? "" }));
 }
 
 export type CampaignResult = { campaign: string; status: string; impressions: number; clicks: number; costMicros: number; conversions: number };

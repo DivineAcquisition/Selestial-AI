@@ -4,8 +4,8 @@ An Owner says what work they want, reads the ads and one budget, allows the spen
 and runs the campaigns in the company's own Google Ads and Meta ad accounts. The Owner's shorter version is
 [`08-launch-guide.md`](./08-launch-guide.md).
 
-**State on December 27, 2026.** Built and tested against stand-ins. **No request in this work reached Google or Meta.** Nothing is deployed.
-Launch ads is closed in every environment until `AD_LAUNCHES=on`. Meta also needs `META_ADS_MANAGEMENT=on`, and instant forms `META_LEAD_CAPTURE=on`.
+**State on December 28, 2026.** Built and tested against stand-ins, and deployed closed. **No request in this work has reached Google or Meta.**
+Launch ads is closed in every environment until `AD_LAUNCHES` opens it, for everyone or for one company's test run. Meta also needs `META_ADS_MANAGEMENT=on`, and instant forms `META_LEAD_CAPTURE=on`.
 
 Meta's connections, lead forms, webhook and campaign worker are the ones in [`04-meta-ads.md`](./04-meta-ads.md). Launch ads adds one plan, one budget and two Owner decisions on top. There is
 no second Meta connection, webhook or way to spend.
@@ -27,7 +27,8 @@ no second Meta connection, webhook or way to spend.
 
 1. **Meta app review** for running ads (`ads_management` and the Page permissions with it), plus Business Verification. Until then only
    people with a role on the app can connect. Instant forms also need the lead permissions. Both lists are in `lib/marketing/metaCapabilities.ts`.
-2. **Google Ads developer token** at Basic or Standard access.
+2. **Google Ads access** for the Google Cloud project behind `GOOGLE_CLIENT_ID`, at Explorer level or above for real accounts. Any level reaches
+   test accounts. Google retired developer tokens on September 9, 2026; a project's level is on the Google Ads API Overview page in Google Cloud.
 3. **Google, never run live:** creating, reading back, turning on and pausing through this path. Use a Google test account first.
 4. **Meta, unclear in its documentation:** `targeting_automation.advantage_audience`, and when `is_adset_budget_sharing_enabled` is
    required. The first paused campaign shows whether Meta accepts what is sent.
@@ -109,31 +110,51 @@ company's records. A customer or job that touched both ads counts once in the to
 
 | Setting | Effect |
 |---|---|
-| `AD_LAUNCHES` | `on` opens Launch ads. Any other value: no new launch, nothing made and nothing turned on through it, waiting starts included. Pausing and stopping work. |
+| `AD_LAUNCHES` | `on` opens Launch ads for every company with Marketing. `test:<company id>` opens it for that company alone, as a test run (below). Any other value: no new launch, nothing made and nothing turned on through it, waiting starts included. Pausing and stopping work. |
 | `META_ADS_MANAGEMENT` | `on` lets Selestial make and run Meta campaigns, from here or the campaign editor. Turning it off pauses the ones it runs. |
 | `META_LEAD_CAPTURE`, `META_WEBHOOK_VERIFY_TOKEN` | Leads from instant forms. Without them a launch sends people to the company's page instead. |
 | `META_MARKETING_APP_ID`, `META_MARKETING_APP_SECRET` | The Meta app. Already used for results. |
-| `GOOGLE_ADS_DEVELOPER_TOKEN` | Without it nothing reaches Google Ads. |
+| `GOOGLE_ADS_DEVELOPER_TOKEN` | Selestial's own switch for Google Ads: unset, nothing reaches Google Ads, except for the company of a test run. Google ignores the value. |
 | Agent Controls | The existing rows for creating, turning on, pausing and budgets, for each company. |
 | Plan | Marketing on Operate or Expand, as before. |
 
-A deployment that isn't production refuses every request that changes a Google ad account. Meta has no such guard: leave `META_ADS_MANAGEMENT` off except where real ad accounts may be changed.
+**A test run** (`AD_LAUNCHES=test:<company id>`, `lib/marketing/release.ts`) is how Google is checked first:
 
-`AD_LAUNCHES` opens Google for every company with Marketing, so do the Google checks below first. The campaign editor's own Google path, which was there before, doesn't
+- Google Search only. Meta isn't part of it.
+- Only an ad account Google reports as a test account (`customer.test_account`). Its ads never show and never cost anything. The page says so, the
+  step is refused before it is queued, and the worker asks Google itself right before it makes, turns on or changes a campaign.
+- That last check covers every Google campaign of that company, the campaign editor's included, so use a company with no real Google campaigns.
+- Pausing and stopping are never refused.
+- Every other company sees Launch ads closed, as before.
+
+A deployment that isn't production refuses every request that changes a Google ad account, test accounts included. Meta has no such guard: leave `META_ADS_MANAGEMENT` off except where real ad accounts may be changed.
+
+`AD_LAUNCHES` opens Google for every company with Marketing, so do the Google checks below first, as a test run. The campaign editor's own Google path, which was there before, doesn't
 use this switch. It now also sends the tracked link and excluded searches it was already showing, and stops if an area isn't one exact place.
 
 ## Setup for an operator
 
 **Google**
 
-1. Set `AD_LAUNCHES=on` where you test, never first in production. Confirm the developer token's access level in the Google Ads API Center.
-2. In a Google **test** account run one launch: prepare, compare it by eye in Google Ads, turn on, pause, stop.
-3. In a real account Selestial owns, prepare one campaign paused and compare. Turn on only with approval for that spend.
+1. In Google Cloud, open the project behind `GOOGLE_CLIENT_ID`. Check that the Google Ads API is on, and note the access level on its Overview page.
+   At Test level every real account is refused.
+2. Make a [test manager account](https://developers.google.com/google-ads/api/docs/best-practices/test-accounts) with a Google account that isn't linked to
+   a real manager account, and a client account under it, in US dollars. Google shows both as canceled; that is normal.
+3. Pick a company Selestial owns, with Marketing, a published booking page and no real Google campaigns. In production, set `AD_LAUNCHES=test:<company id>`.
+   The test backend can't be used: it refuses every change to a Google ad account.
+4. Connect the test account there and run one launch:
+   - **Prepare.** One paused campaign. Budget, dates, places, searches, link and words match by eye in Google Ads.
+   - **Change the budget in Google Ads, then turn on.** Selestial refuses and says what differs. Put it back.
+   - **Turn on, pause, turn on, stop.** Google Ads shows each one. Selestial never says the ads are showing.
+   - **Send a request through the ad's link**, with your own contact details. One lead reaches Sales, tied to the campaign.
+5. Unset `AD_LAUNCHES` and disconnect the test account. A test account can't show ads, report results, bill or take conversion uploads, so none of that is
+   proven yet.
+6. In a real account Selestial owns, prepare one campaign paused and compare. Turn on only with approval for that spend.
 
 **Meta**
 
 1. Follow [`meta-ads-operator-setup.md`](./meta-ads-operator-setup.md) for the app, its addresses, the webhook and the review.
-2. With a **test** ad account, set `META_ADS_MANAGEMENT=on` and `AD_LAUNCHES=on` where you test. Prepare one launch paused and compare it in Ads Manager.
+2. With a **test** ad account, set `META_ADS_MANAGEMENT=on` and `AD_LAUNCHES=on` where you test (a test run leaves Meta out). Prepare one launch paused and compare it in Ads Manager.
 3. For an instant form, choose it in Marketing › Results › Lead forms and send its test lead.
 4. Turn on, pause and stop, with approval for that spend.
 

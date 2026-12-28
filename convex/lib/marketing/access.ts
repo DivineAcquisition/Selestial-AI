@@ -12,6 +12,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { authorityFor } from "../authority";
 import { agentVerdict } from "../billing/access";
 import { userError } from "../errors";
+import { launchMode } from "./release";
 
 export type MarketingState = { ok: true } | { ok: false; code: "suspended" | "paused" | "plan" | "not_released"; reason: string };
 
@@ -39,13 +40,10 @@ export async function switchedOn(ctx: QueryCtx | MutationCtx, companyId: Id<"com
   return authority.kind === "level" && authority.level !== "off";
 }
 
-/** Whether Launch ads is open on this deployment. Only the word "on" opens it (docs/marketing/07-launch.md, "Release switches"). */
-export const launchesOpen = (env: Record<string, string | undefined> = process.env): boolean => env.AD_LAUNCHES?.trim().toLowerCase() === "on";
-
-/** Launch ads for this company: the plan, and the switch. Pausing and stopping never ask this. */
+/** Launch ads for this company: the plan, and the switch (./release.ts), which may name this company alone for a test run. Pausing and stopping never ask this. */
 export function launchState(company: Doc<"companies">): MarketingState {
   const workspace = workspaceState(company);
-  if (!workspace.ok || launchesOpen()) return workspace;
+  if (!workspace.ok || launchMode(company._id) !== "closed") return workspace;
   return { ok: false, code: "not_released", reason: "Launching ads from Selestial isn't open yet. Campaigns, approvals and launch packages work as before, and an ad that is on can still be paused or stopped." };
 }
 export function requireLaunches(company: Doc<"companies">): void {

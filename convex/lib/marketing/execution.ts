@@ -20,13 +20,14 @@ import { recordEvent, type Actor } from "../events";
 import { rank } from "../permissionCatalog";
 import { switchedOnHere } from "./metaCapabilities";
 import { liveGrant } from "./metaGrants";
-import { agentState, launchesOpen, workspaceState } from "./access";
+import { agentState, workspaceState } from "./access";
 import { dailyRows, measure, readFunnel } from "./funnel";
 import { capacityPlan, freeCleanerHours } from "./capacity";
 import { adPlatformOf, instructionsFor, PLATFORM_NAME, type Instructions } from "./instructions";
 import { dayCount } from "./launchPlan";
 import { diagnose, metricsOf, raiseBlocked } from "./metrics";
 import { bookingPageUrl } from "./records";
+import { launchMode, TEST_RUN } from "./release";
 import type { AdPlatform, AdTarget, MarketingActionKind, MetaMade, PublishTarget } from "./schema";
 import { emergencyStop, spendVerdict, type SpendOperation, type SpendRequest } from "./spend";
 
@@ -131,6 +132,24 @@ export async function platformReady(ctx: Ctx, companyId: Id<"companies">, platfo
   const grant = await liveGrant(ctx, companyId, "ads");
   if (!switchedOnHere("ads") && !grant?.simulated) return "Running ads on Facebook and Instagram through Selestial isn't open yet. Launch this one yourself from its launch package.";
   return !grant || grant.status !== "connected" || !grant.assetId ? "No Meta ad account is connected for running campaigns." : null;
+}
+
+/**
+ * Why a campaign from Launch ads can't go on under the release switch, or null. In a test run (./release.ts) only an
+ * account Google has said is a test account counts: one it hasn't been asked about yet is refused, not assumed.
+ * The Google worker asks Google the same thing itself, right before it changes the account.
+ */
+export async function launchProblem(ctx: Ctx, campaign: Doc<"marketingCampaigns">, platform: AdPlatform): Promise<string | null> {
+  if (!campaign.launchId) return null;
+  const mode = launchMode(campaign.companyId);
+  if (mode === "open") return null;
+  if (mode === "closed") return "Launching ads from Selestial isn't open right now.";
+  if (platform !== "google") return TEST_RUN.meta;
+  const made = campaign.execution ? await draftOf(ctx, campaign.execution) : null;
+  const accountId = made?.platform === "google" ? made.row.accountId.replace(/\D/g, "") : (await targetOf(ctx, campaign, platform)).accountId;
+  // Which account it runs in is a check of its own, with its own words.
+  const account = accountId ? await ctx.db.query("marketingAdAccounts").withIndex("by_company_account", (q) => q.eq("companyId", campaign.companyId).eq("platform", platform).eq("accountId", accountId)).first() : null;
+  return account?.test === true ? null : account?.test === false ? TEST_RUN.real : TEST_RUN.unknown;
 }
 
 /** Which targets this company can publish to right now, and why the others can't be used. */
@@ -327,7 +346,8 @@ export async function checkStep(ctx: Ctx, input: Pick<StepInput, "companyId" | "
     if (wrong) return { ok: false, why: wrong };
   }
   // A campaign from Launch ads needs the switch open at every step, a scheduled start's own moment included.
-  if (input.kind !== "pause" && campaign.launchId && !launchesOpen()) return { ok: false, why: "Launching ads from Selestial isn't open right now." };
+  const closed = input.kind === "pause" ? null : await launchProblem(ctx, campaign, ex?.platform ?? platform);
+  if (closed) return { ok: false, why: closed };
   const where = PLATFORM_NAME[ex?.platform ?? platform];
   const name = campaign.name;
   switch (input.kind) {

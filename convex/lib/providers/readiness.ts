@@ -23,6 +23,7 @@ import { META_SCOPES, metaApp } from "../marketing/meta";
 import { GRANT_SCOPES, switchedOnHere } from "../marketing/metaCapabilities";
 import { liveGrant } from "../marketing/metaGrants";
 import { PUBLISH_SCOPES } from "../marketing/metaPages";
+import { launchMode } from "../marketing/release";
 import { hunterStatus } from "../prospector/providers/hunter";
 import { GMAIL_SCOPES } from "../recruiter/gmail";
 import { grokConfig } from "../research/grok";
@@ -133,7 +134,8 @@ async function googleItem(ctx: Ctx, company: Doc<"companies">, feature: "busines
   const base = { key: ads ? ("google_ads" as const) : ("google_business" as const), label: ads ? "Google Search Ads" : "Google Business Profile", affects: ads ? ["marketing.create_paused_campaign", "marketing.activate_paid_campaign", "marketing.resume_paid_campaign", "marketing.pause_paid_campaign", "marketing.adjust_budget"] : ["marketing.publish_post", "retention.draft_review_reply"] };
   const repair = { label: ads ? "Connect Google Ads" : "Connect Google Business Profile", href: `/app/settings/integrations?tool=${feature}` };
   if (!googleApp()) return { ...base, state: "unavailable", words: "Google isn't set up on Selestial yet.", responsible: "selestial", missing: "Selestial's Google OAuth app (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).", repair: null, lastCheckedAt: null };
-  if (ads && !env.GOOGLE_ADS_DEVELOPER_TOKEN?.trim()) return { ...base, state: "unauthorized", words: "Selestial has no Google Ads developer token, so campaigns can't be created through the API.", responsible: "vendor", missing: "Google's approval of Selestial's Ads developer token (GOOGLE_ADS_DEVELOPER_TOKEN).", repair: null, lastCheckedAt: null };
+  // Google retired the token itself in September 2026: the setting is Selestial's own switch now (lib/google/platform.ts).
+  if (ads && !env.GOOGLE_ADS_DEVELOPER_TOKEN?.trim() && launchMode(company._id, env) !== "test") return { ...base, state: "unauthorized", words: "Google Ads isn't turned on for Selestial yet, so campaigns can't be created through the API.", responsible: "vendor", missing: "Google Ads access for Selestial's Google Cloud project at Explorer level or above, then the switch that turns it on (GOOGLE_ADS_DEVELOPER_TOKEN, the retired developer token's setting).", repair: null, lastCheckedAt: null };
   const rows = await ctx.db
     .query("googleConnections")
     .withIndex("by_company_feature", (q) => q.eq("companyId", company._id).eq("feature", feature))
@@ -221,7 +223,7 @@ export function applications(): Application[] {
       callbackPath: GOOGLE_CALLBACK_PATH,
       demoSteps: ["Sign in as an Owner and open Settings → Integrations.", "Connect Gmail for Outreach; show the consent screen and the granted scopes.", "Approve a post and publish it to Business Profile; show the post's link.", "Create an approved campaign in Ads paused; show it paused in Google Ads."],
       evidence: ["Privacy policy and terms URLs", "Demo video of each scope in use", "Data deletion path (Settings → Data)"],
-      pendingDecision: "Google's verification team decides on the restricted Gmail scopes and the Ads developer token.",
+      pendingDecision: "Google's verification team decides on the restricted Gmail scopes and the Google Cloud project's Google Ads access level.",
     },
     {
       vendor: "Meta (app review: page publishing)",

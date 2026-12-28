@@ -810,6 +810,7 @@ import type * as lib_marketing_opportunities from "../lib/marketing/opportunitie
 import type * as lib_marketing_outcomes from "../lib/marketing/outcomes.js";
 import type * as lib_marketing_readback from "../lib/marketing/readback.js";
 import type * as lib_marketing_records from "../lib/marketing/records.js";
+import type * as lib_marketing_release from "../lib/marketing/release.js";
 import type * as lib_marketing_review from "../lib/marketing/review.js";
 import type * as lib_marketing_runs from "../lib/marketing/runs.js";
 import type * as lib_marketing_siteCheck from "../lib/marketing/siteCheck.js";
@@ -2306,6 +2307,7 @@ declare const fullApi: ApiFromModules<{
   "lib/marketing/outcomes": typeof lib_marketing_outcomes;
   "lib/marketing/readback": typeof lib_marketing_readback;
   "lib/marketing/records": typeof lib_marketing_records;
+  "lib/marketing/release": typeof lib_marketing_release;
   "lib/marketing/review": typeof lib_marketing_review;
   "lib/marketing/runs": typeof lib_marketing_runs;
   "lib/marketing/siteCheck": typeof lib_marketing_siteCheck;

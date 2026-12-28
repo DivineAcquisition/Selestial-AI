@@ -20,6 +20,7 @@ import { GoogleError } from "./lib/google/http";
 import { adsDeveloperToken } from "./lib/google/platform";
 import { campaignDaily, campaignStatuses, keywordIdeas } from "./lib/marketing/googleReports";
 import { compareGoogle, googleDelivery, type GooglePlan } from "./lib/marketing/readback";
+import { launchMode, TEST_RUN } from "./lib/marketing/release";
 
 const need = (token: string | null): string => {
   if (!token) throw new GoogleError("auth", "No Google access for this job.");
@@ -29,9 +30,9 @@ const str = (value: unknown, what: string): string => {
   if (typeof value !== "string" || !value) throw new GoogleError("invalid", `The job is missing ${what}.`);
   return value;
 };
-const developer = (): string => {
-  const value = adsDeveloperToken();
-  if (!value) throw new GoogleError("not_configured", "Google Ads isn’t available yet.");
+const developer = (companyId: string): string => {
+  const value = adsDeveloperToken(companyId);
+  if (value === null) throw new GoogleError("not_configured", "Google Ads isn’t available yet.");
   return value;
 };
 const enc = (text: string) => new TextEncoder().encode(text);
@@ -273,10 +274,21 @@ const todayUtc = () => new Date().toISOString().slice(0, 10);
 /** What an account says about itself, written down, and why nothing can be made in it, or null. */
 async function checkAccount(ctx: Parameters<Executor>[0], t: string, dev: string, companyId: Id<"companies">, accountId: string, login?: string): Promise<string | null> {
   const facts = await accountFacts(t, dev, accountId, login);
-  const standing = facts.manager || facts.status !== "ENABLED" ? "blocked" : "active";
-  const detail = facts.manager ? "This is a manager account. Choose the ad account under it." : facts.status !== "ENABLED" ? `Google Ads says this account is ${facts.status.toLowerCase()}.` : undefined;
+  // Google shows its test accounts as canceled. They still take campaigns, whose ads never show.
+  const off = facts.status !== "ENABLED" && !facts.test;
+  const standing = facts.manager || off ? "blocked" : "active";
+  const detail = facts.manager ? "This is a manager account. Choose the ad account under it." : off ? `Google Ads says this account is ${facts.status.toLowerCase()}.` : undefined;
   await ctx.runMutation(internal.marketingExecution.accountChecked, { companyId, platform: "google", accountId: customerId(accountId), name: facts.name, ...(facts.currency ? { currency: facts.currency } : {}), ...(facts.timezone ? { timezone: facts.timezone } : {}), standing, billing: facts.billing, test: facts.test, ...(detail ? { detail } : {}) });
   return detail ?? (facts.currency && facts.currency !== "USD" ? `This account uses ${facts.currency}. Selestial plans budgets in US dollars for now.` : null);
+}
+
+/**
+ * In a Launch ads test run (lib/marketing/release.ts), whatever would make, turn on or change a campaign for that company
+ * first asks Google whether the account is one of its test accounts. This holds however the campaign was started. Pausing never asks.
+ */
+async function testRunProblem(t: string, dev: string, companyId: Id<"companies">, accountId: string, login?: string): Promise<string | null> {
+  if (launchMode(companyId) !== "test") return null;
+  return (await accountFacts(t, dev, accountId, login)).test ? null : TEST_RUN.real;
 }
 
 /**
@@ -318,9 +330,9 @@ async function marketingCampaign(ctx: Parameters<Executor>[0], t: string, dev: s
   return { result: { campaign: resourceName, status: live.status, reconciled: found, matches: readback.matches }, providerRef: resourceName };
 }
 
-const adsCampaign: Executor = async (ctx, { token, payload }) => {
+const adsCampaign: Executor = async (ctx, { job, token, payload }) => {
   const t = need(token);
-  const dev = developer();
+  const dev = developer(job.companyId);
   const draft = await ctx.runQuery(internal.googleAds.draftFor, { draftId: str(payload.draftId, "a draft") as Id<"googleAdDrafts"> });
   if (!draft || draft.state !== "approved" || draft.approvedBudgetCents !== draft.dailyBudgetCents) return { outcome: "cancelled", error: "The campaign is no longer approved as drafted." };
   const login = draft.loginCustomerId ?? undefined;
@@ -331,6 +343,8 @@ const adsCampaign: Executor = async (ctx, { token, payload }) => {
   // Nothing is created that could not run as drafted: an empty campaign is never made.
   const problem = campaignProblem(draft);
   if (problem) return fail(`Not created: ${problem}`);
+  const real = await testRunProblem(t, dev, job.companyId, draft.accountId, login);
+  if (real) return fail(`Not created: ${real}`);
   if (draft.exactAreas && draft.marketing) {
     try {
       return await marketingCampaign(ctx, t, dev, draft, fail);
@@ -362,12 +376,17 @@ const adsCampaign: Executor = async (ctx, { token, payload }) => {
   }
 };
 
-const adsActivate: Executor = async (ctx, { token, payload }) => {
+const adsActivate: Executor = async (ctx, { job, token, payload }) => {
   const t = need(token);
-  const dev = developer();
+  const dev = developer(job.companyId);
   const draft = await ctx.runQuery(internal.googleAds.draftFor, { draftId: str(payload.draftId, "a draft") as Id<"googleAdDrafts"> });
   if (!draft || draft.state !== "created_paused" || !draft.googleCampaign || !draft.activatedBy) return { outcome: "cancelled", error: "Turning this campaign on is no longer authorized." };
   const login = draft.loginCustomerId ?? undefined;
+  const real = await testRunProblem(t, dev, job.companyId, draft.accountId, login);
+  if (real) {
+    await ctx.runMutation(internal.googleAds.campaignNotActivated, { draftId: draft._id, problem: `Not turned on: ${real}` });
+    return { outcome: "failed", error: `Not turned on: ${real}` };
+  }
   const live = await campaignByName(t, dev, draft.accountId, draft.name, login);
   if (!live) return { outcome: "failed", error: "The campaign is not in Google Ads any more." };
   if (live.status !== "ENABLED") {
@@ -417,9 +436,9 @@ const marketingPost: Executor = async (ctx, { token, payload, reconcile }) => {
  * Checked again first, including the ad-spend authorization. Each change reads the campaign and sets the state
  * wanted, so a retry after a lost answer finds it done instead of changing it twice.
  */
-const marketingAds: Executor = async (ctx, { token, payload }) => {
+const marketingAds: Executor = async (ctx, { job, token, payload }) => {
   const t = need(token);
-  const dev = developer();
+  const dev = developer(job.companyId);
   const actionId = str(payload.actionId, "a step") as Id<"marketingActions">;
   const claimed: Claim = await ctx.runMutation(internal.marketingExecution.claim, { actionId, part: "ads" });
   if (!claimed.ok || claimed.kind !== "ads") return { outcome: "cancelled", error: claimed.ok ? "Not a campaign change." : claimed.why };
@@ -448,6 +467,8 @@ const marketingAds: Executor = async (ctx, { token, payload }) => {
     await done("Google Ads confirmed the campaign is paused.", "PAUSED");
     return { result: { campaign: claimed.resourceName, status: "PAUSED" }, providerRef: claimed.resourceName };
   }
+  const real = await testRunProblem(t, dev, job.companyId, claimed.accountId, login);
+  if (real) return refused(`Not ${claimed.step === "adjust_budget" ? "changed" : "turned on"}: ${real}`);
   if (claimed.step === "adjust_budget") {
     if (live.amountMicros !== micros) {
       const ok = await allowed();
@@ -483,7 +504,7 @@ const marketingAds: Executor = async (ctx, { token, payload }) => {
 const adsSnapshot: Executor = async (ctx, { job, token, payload }) => {
   const t = need(token);
   const account = str(payload.accountId, "an ad account");
-  const rows = await performance(t, developer(), account, typeof payload.loginCustomerId === "string" ? payload.loginCustomerId : undefined);
+  const rows = await performance(t, developer(job.companyId), account, typeof payload.loginCustomerId === "string" ? payload.loginCustomerId : undefined);
   await ctx.runMutation(internal.googleAds.storeSnapshot, { companyId: job.companyId, accountId: customerId(account), rows: rows.slice(0, 200) });
   return { result: { campaigns: rows.length } };
 };
@@ -503,7 +524,7 @@ const marketingResultsRead: Executor = async (ctx, { job, token, payload }) => {
   const externals = campaigns.map((c) => c.externalId);
   const from = str(payload.from, "a first day");
   const to = str(payload.to, "a last day");
-  const [daily, statuses] = await Promise.all([campaignDaily(t, developer(), account, externals, from, to, login), campaignStatuses(t, developer(), account, externals, login)]);
+  const [daily, statuses] = await Promise.all([campaignDaily(t, developer(job.companyId), account, externals, from, to, login), campaignStatuses(t, developer(job.companyId), account, externals, login)]);
   const byExternal = new Map(campaigns.map((c) => [c.externalId.replace(/\D/g, ""), c.campaignId]));
   const rows = daily.flatMap((row) => {
     const campaignId = byExternal.get(row.externalCampaignId);
@@ -521,7 +542,7 @@ const marketingResultsRead: Executor = async (ctx, { job, token, payload }) => {
 const marketingAccount: Executor = async (ctx, { job, token, payload }) => {
   const account = str(payload.accountId, "an ad account");
   try {
-    await checkAccount(ctx, need(token), developer(), job.companyId, account, typeof payload.loginCustomerId === "string" ? payload.loginCustomerId : undefined);
+    await checkAccount(ctx, need(token), developer(job.companyId), job.companyId, account, typeof payload.loginCustomerId === "string" ? payload.loginCustomerId : undefined);
   } catch (error) {
     if (!(error instanceof GoogleError) || error.retryable) throw error;
     await ctx.runMutation(internal.marketingExecution.accountChecked, { companyId: job.companyId, platform: "google", accountId: customerId(account), standing: "unknown", billing: "unknown", problem: error.message });
@@ -537,9 +558,9 @@ const marketingObserve: Executor = async (ctx, { job, token, payload }) => {
   if (!seen) return { outcome: "cancelled", error: "Selestial doesn't run this campaign any more." };
   const { draft } = seen;
   const login = seen.loginCustomerId ?? undefined;
-  const live = await readCampaign(t, developer(), draft.accountId, draft.googleCampaign!, login);
+  const live = await readCampaign(t, developer(job.companyId), draft.accountId, draft.googleCampaign!, login);
   if (seen.externalId) {
-    const daily = await campaignDaily(t, developer(), draft.accountId, [seen.externalId], seen.from, seen.today, login);
+    const daily = await campaignDaily(t, developer(job.companyId), draft.accountId, [seen.externalId], seen.from, seen.today, login);
     if (daily.length) await ctx.runMutation(internal.marketingResults.storeReported, { companyId: job.companyId, source: "google", rows: daily.map((row) => ({ campaignId, ...row })), statuses: [] });
   }
   const what = googleDelivery(live, 0);
@@ -548,13 +569,13 @@ const marketingObserve: Executor = async (ctx, { job, token, payload }) => {
 };
 
 /** Keyword ideas for Marketing's research: Keyword Planner, a read. A failure is saved on the research, not retried. */
-const marketingKeywords: Executor = async (ctx, { token, payload }) => {
+const marketingKeywords: Executor = async (ctx, { job, token, payload }) => {
   const runId = str(payload.runId, "a research run") as Id<"marketingRuns">;
   const seeds = (Array.isArray(payload.seeds) ? payload.seeds : []).filter((s): s is string => typeof s === "string");
   const title = `Google keyword ideas: ${seeds.slice(0, 3).join(", ")}`;
   try {
     // The whole United States: Keyword Planner's estimate for a smaller area needs its location id.
-    const ideas = await keywordIdeas(need(token), developer(), str(payload.accountId, "an ad account"), seeds, ["2840"], typeof payload.loginCustomerId === "string" ? payload.loginCustomerId : undefined);
+    const ideas = await keywordIdeas(need(token), developer(job.companyId), str(payload.accountId, "an ad account"), seeds, ["2840"], typeof payload.loginCustomerId === "string" ? payload.loginCustomerId : undefined);
     const usd = (cents: number | null) => (cents === null ? null : `$${(cents / 100).toFixed(2)}`);
     const findings = ideas.slice(0, 25).map((idea) => {
       const range = [usd(idea.lowBidCents), usd(idea.highBidCents)].filter((x): x is string => x !== null).join(" to ");
@@ -566,7 +587,7 @@ const marketingKeywords: Executor = async (ctx, { token, payload }) => {
     return { result: { ideas: findings.length } };
   } catch (error) {
     const refused = error instanceof GoogleError && (error.kind === "forbidden" || error.kind === "auth");
-    const why = refused ? "Google refused the keyword ideas. Keyword Planner needs a developer token with Basic or Standard access, and a connected account that can use it." : error instanceof Error ? error.message.slice(0, 200) : "Google couldn't be asked just now.";
+    const why = refused ? "Google refused the keyword ideas. Keyword Planner needs Basic or Standard access for Selestial's Google Cloud project, and a connected account that can use it." : error instanceof Error ? error.message.slice(0, 200) : "Google couldn't be asked just now.";
     await ctx.runMutation(internal.marketingResearch.finishResearch, { runId, kind: "keyword_ideas", title, findings: [], sourceUrl: null, note: why });
     return { outcome: "failed", error: why };
   }
@@ -576,7 +597,7 @@ const lsaPoll: Executor = async (ctx, { job, token, payload }) => {
   const t = need(token);
   const account = str(payload.accountId, "an ad account");
   const since = typeof payload.since === "string" ? payload.since : lsaSince(undefined, Date.now());
-  const leads = await localServicesLeads(t, developer(), account, since, typeof payload.loginCustomerId === "string" ? payload.loginCustomerId : undefined);
+  const leads = await localServicesLeads(t, developer(job.companyId), account, since, typeof payload.loginCustomerId === "string" ? payload.loginCustomerId : undefined);
   let added = 0;
   const taken = leads.slice(0, 200);
   for (const lead of taken) {

@@ -20,7 +20,7 @@ The Marketing agent never reads or writes it.
 | Publish or schedule an approved post to a Facebook Page | `lib/marketing/metaPages.ts`, `marketingExecution.publishMeta` | Implemented and tested against a fake Graph API. **Awaiting Meta app review** for `pages_manage_posts` before it works for any company. |
 | Publish to the Page's linked Instagram account | same | Implemented and tested against a fake. **Awaiting Meta app review** for `instagram_content_publish`. Needs a photo. |
 | Publish to Google Business Profile | `googleExecutors.marketingPost` (`createLocalPost`) | Implemented and tested with the job claim. **Awaiting live verification** with a real location: the v4 localPosts call has not been made against Google. |
-| Create an approved Google Search campaign, paused | `marketingExecution.dispatch` → `googleAds.createDraft` → the existing `ads_campaign` job | Reuses the existing tested path. **Awaiting live verification**, which needs the Google Ads developer token at Basic access. |
+| Create an approved Google Search campaign, paused | `marketingExecution.dispatch` → `googleAds.createDraft` → the existing `ads_campaign` job | Reuses the existing tested path. **Awaiting live verification**, as a test run in a Google test account (`07-launch.md`). |
 | Turn on, pause, resume, change the daily budget (Google) | `googleExecutors.marketingAds` | Implemented and tested with the claim and Google's confirmation played. **Awaiting live verification.** |
 | Meta ad campaigns (create, run, budget) | `marketingMetaAds.ts`, `lib/marketing/metaAds.ts` | Implemented and tested against a fake. **Switched off** (`META_ADS_MANAGEMENT`) and awaiting Meta's review of `ads_management`. While it is off, `ads_management` is never asked for and Meta launches stay manual, from the package. `04-meta-ads.md`. |
 | One launch across Google and Meta | `marketingLaunches.ts` | Implemented and tested against stand-ins. Closed until `AD_LAUNCHES=on`. See [`07-launch.md`](./07-launch.md). |
@@ -177,8 +177,8 @@ usual crew size × hours per service, taken from completed jobs. For example, 40
    settings.
 3. **Environment variables.** META_MARKETING_APP_ID and META_MARKETING_APP_SECRET (already used for results) and
    MAILBOX_TOKEN_KEY, in each Convex deployment's environment variables in the Convex dashboard.
-4. **Google.** Business Profile API access for `business.manage`. The Google Ads developer token at Basic access for
-   campaign changes.
+4. **Google.** Business Profile API access for `business.manage`. Google Ads access for the Google Cloud project
+   for campaign changes in real accounts.
 5. **Live verification.** One real post on a test Page, a test location and a test Google Ads account, each confirmed
    in the platform's own UI before telling anyone it works.
 
