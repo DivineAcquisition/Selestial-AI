@@ -21,7 +21,7 @@ import { AI_MODES, designSummary, type MessageDesign } from "../workflows/messag
 import { CONFIRM_BOOKING, FOLLOW_UP, prepareAction, REPLY_AND_QUOTE, routeAction, voiceOf, type NewAction, type Routed } from "./actions";
 import { quiet } from "./quiet";
 import { bookingReadiness, whenWords } from "./agentBooking";
-import { dueProblem, planFollowUp, PURPOSE_WORDS } from "./agentFollowUps";
+import { dueProblem, planFollowUp, PURPOSE_WORDS, resumeFollowUps } from "./agentFollowUps";
 import { approvedAnswer, PRICE_QUESTION } from "./decide";
 import { bump, currentQuote, isOpen, load, SALES, SEGMENT_OF_KIND, setNext, setStage, type Opp } from "./agentOpportunity";
 import { priceOpportunity, quotePer, quoteService, quoteTotal, reviewReason, saveAgentQuote, type Priced } from "./agentQuotes";
@@ -290,10 +290,13 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
         if (planned) step("schedule_follow_up", "done", "Planned one reminder about the booking details.");
       }
     }
+    // The same for the details a customer still owes, when a person had the conversation in between.
+    const chased = theirs.length > 0 && told && input.trigger !== "follow_up_due" && readiness.quote ? await resumeFollowUps(ctx, company, opportunity, { purpose: "missing_info", quoteId: readiness.quote._id, reason: `${first} accepted the quote and has not finished the booking details.`, preview: "A reminder about the booking details, written when it is due.", actor: SALES }) : null;
     if (mine.length > 0) await setNext(ctx, await fresh(), { what: `The booking for ${first} is waiting on you: ${mine[0].detail}`, by: "owner", dueAt: Date.now() + DAY });
     else if (theirs.length > 0) {
       const now = await fresh();
-      await setNext(ctx, now, now.agent.next?.by === "owner" ? now.agent.next : { what: `Waiting for ${first} to finish the booking details`, by: "customer", dueAt: Date.now() + 2 * DAY });
+      if (chased === "over" && now.agent.next?.by !== "owner") await setNext(ctx, now, { what: `${first} has not finished the booking details and every reminder has gone. Reach out yourself, or close it.`, by: "owner", dueAt: Date.now() + DAY });
+      else await setNext(ctx, now, now.agent.next?.by === "owner" ? now.agent.next : { what: `Waiting for ${first} to finish the booking details`, by: "customer", dueAt: Date.now() + 2 * DAY });
     }
     return done(`Booking pending: ${readiness.blockers[0] ?? "waiting"}`);
   }
@@ -336,6 +339,13 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
       }
       await escalate(`${name} replied about the quote and the agent has nothing approved to say back.`, "The message is not an acceptance, a decline or a question with an approved answer.", input.messageText ? [{ label: `${first} wrote`, detail: input.messageText.slice(0, 280) }] : []);
       return done("The reply needs a person.");
+    }
+    // Handed back, or asked to look again: the reminders that stopped while a person had the conversation carry on.
+    const next = await resumeFollowUps(ctx, company, opportunity, { purpose: "quote", quoteId: quote._id, reason: `${first} has the quote and has not answered.`, preview: "A reminder about the quote, written when it is due.", actor: SALES });
+    if (next === "over") await setNext(ctx, await fresh(), { what: `${first} has not answered the quote and every reminder has gone. Close it, defer it, or reach out yourself. The agent will not send more.`, by: "owner", dueAt: Date.now() + DAY });
+    else {
+      await setNext(ctx, await fresh(), { what: `Waiting for ${first} to accept, decline or ask about the quote`, by: "customer", dueAt: next?.dueAt ?? quote.expiresAt });
+      if (next) step("schedule_follow_up", "done", "The next quote reminder is planned.");
     }
     return done("The quote is with the customer.");
   }
