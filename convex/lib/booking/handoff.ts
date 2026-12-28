@@ -36,7 +36,7 @@ import { bookingEmailDisclosure } from "./logic";
 import { queueBookingMessage } from "./messages";
 import { moneyMoving } from "./checkout";
 import { addressLine, customerName, finishReason, load, quotedRow, recalc, summaryOf, type Loaded } from "./session";
-import { extraWords, summaryScope } from "./summary";
+import { cadenceWords, extraWords, summaryScope } from "./summary";
 import { bookingSettingsOf } from "./settings";
 import { MANAGE_LIFE_AFTER_VISIT } from "./tokens";
 import { phoneKeyOf } from "../compliance/recipients";
@@ -375,6 +375,8 @@ export async function submitRequest(ctx: MutationCtx, sessionId: Id<"bookingSess
   const summary = await summaryOf(ctx, fresh, L);
   const service = summary?.name;
   const extras = summary?.extras.length ? `Extras: ${summary.extras.map(extraWords).join("; ")}.` : null;
+  // What they expect to happen and be charged, so nobody quotes a monthly plan as one visit.
+  const how = summary && fresh.inArea !== false ? `How often: ${cadenceWords(summary.cadence, fresh.quote?.totalCents)}.` : null;
   const preferred = fresh.schedule ? new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(fresh.schedule.startsAt)) : null;
   const key = `booking-request:${sessionId}`;
   const existing = await liveTaskByKey(ctx, session.companyId, key);
@@ -384,7 +386,7 @@ export async function submitRequest(ctx: MutationCtx, sessionId: Id<"bookingSess
       companyId: session.companyId,
       agent: "sales",
       title: `${fresh.inArea === false ? "Out-of-area request" : "Booking request"}: ${customerName(fresh) || "a customer"}${service ? ` · ${service}` : ""}`.slice(0, 200),
-      nextAction: [words, extras, addressLine(fresh.address) ? `Address: ${addressLine(fresh.address)}.` : null, preferred ? `Preferred time: ${preferred}.` : null, fresh.quote?.grandTotalCents ? `Online estimate: $${(fresh.quote.grandTotalCents / 100).toFixed(2)}.` : null, "Contact the customer and agree the next step."].filter(Boolean).join(" ").slice(0, 500),
+      nextAction: [words, how, extras, addressLine(fresh.address) ? `Address: ${addressLine(fresh.address)}.` : null, preferred ? `Preferred time: ${preferred}.` : null, fresh.quote?.grandTotalCents ? `Online estimate: $${(fresh.quote.grandTotalCents / 100).toFixed(2)}.` : null, "Contact the customer and agree the next step."].filter(Boolean).join(" ").slice(0, 500),
       dueAt: Date.now() + 4 * HOUR,
       completionCondition: "The customer has a quote, a walkthrough time, or a clear answer.",
       about: { table: "bookingSessions", id: sessionId },

@@ -6,11 +6,31 @@
  * Built from one service version and the customer's own choices. Access answers, team notes, costs and labor
  * are not in it.
  */
-import { scheduleLabel } from "../services/words";
+import { quote as runQuote, scheduleFacts, type QuoteInput } from "../services/engine";
+import { formatCents, scheduleLabel } from "../services/words";
 import type { Schedule, Spec } from "../services/spec";
 import type { HomeFacts, Selection } from "./logic";
 
 export type SummaryExtra = { id: string; label: string; quantity: number; included: boolean };
+
+/**
+ * How often, and what one price buys. The two are separate promises: a plan billed by the month can visit every 14
+ * days (two or three times in a month) or a fixed number of times, and a repeating visit is charged each time.
+ */
+export type Cadence = {
+  kind: "one_time" | "per_visit" | "monthly_schedule" | "monthly_visits";
+  /** "One time", "Every 14 days", "4 visits each calendar month". */
+  visits: string;
+  /** What one price buys: "per visit", "per calendar month". */
+  price: string;
+  /** Null for one visit. What the first amount is for, and what comes after it. */
+  first: string | null;
+  renews: string | null;
+  /** Each later visit or month, before anything a date can change. Null for one visit or when it can't be worked out. */
+  renewalCents: number | null;
+  /** How extras are charged, when any were chosen. */
+  extras: string | null;
+};
 
 export type BookingSummary = {
   name: string;
@@ -20,8 +40,9 @@ export type BookingSummary = {
   itemCount: number;
   excluded: string[];
   extras: SummaryExtra[];
-  /** How often, or null for one visit. */
+  /** How often, or null for one visit. Never null for a plan: `cadence` says the rest. */
   frequency: string | null;
+  cadence: Cadence;
   property: { label: string; value: string }[];
 };
 
@@ -49,7 +70,55 @@ function propertyFacts(spec: Spec, home: HomeFacts, selection: Selection | null,
   return out;
 }
 
-export function bookingSummary(spec: Spec, input: { displayName?: string; home: HomeFacts; selection: Selection | null; sizeLabel?: string | null }): BookingSummary {
+/** The service's own word for one price: "per visit", "per turnover". */
+const priceUnit = (spec: Spec) => `per ${spec.visitWord}`;
+
+/**
+ * The cadence of a choice, from the service and never from a default: only one visit is called "One time". `input` is the
+ * engine's input for the quote; later visits are priced from it without the first visit's reset, its extras and its date.
+ */
+export function cadenceOf(spec: Spec, selection: Selection | null, input?: QuoteInput): Cadence {
+  const p = spec.pricing;
+  const extras = Boolean(selection?.addOns.some((a) => a.quantity > 0));
+  if (p.method === "recurring_package") {
+    const included = p.basis === "included";
+    const facts = scheduleFacts(p.schedule);
+    const [low, high] = facts.visitsPerMonthRange;
+    return {
+      kind: included ? "monthly_visits" : "monthly_schedule",
+      visits: included ? `${plural(p.includedVisits, "visit")} each calendar month` : scheduleLabel(p.schedule),
+      price: "per calendar month",
+      first: "The first month",
+      renews: `${formatCents(p.monthlyCents)} each calendar month, ${included ? `for ${plural(p.includedVisits, "visit")}` : low === high ? `for ${plural(low, "visit")}` : `whether it has ${low} or ${high} visits`}`,
+      renewalCents: p.monthlyCents,
+      extras: extras ? "Extras are billed with the visit they're done on, not every month." : null,
+    };
+  }
+  const schedule = selection?.schedule && spec.modifiers.recurring.enabled ? (selection.schedule as Schedule) : null;
+  if (!schedule) return { kind: "one_time", visits: "One time", price: priceUnit(spec), first: null, renews: null, renewalCents: null, extras: null };
+  const later = input ? laterVisit(spec, input) : null;
+  return {
+    kind: "per_visit",
+    visits: scheduleLabel(schedule),
+    price: priceUnit(spec),
+    first: `The first ${spec.visitWord}`,
+    renews: later === null ? `Charged for each ${spec.visitWord}` : `${formatCents(later)} for each ${spec.visitWord} after the first`,
+    renewalCents: later,
+    extras: extras ? `Extras are for the first ${spec.visitWord} only.` : null,
+  };
+}
+
+/** One later visit of a repeating schedule: the same home and choices, without what only the first visit has. */
+export function laterVisit(spec: Spec, input: QuoteInput): number | null {
+  const next: QuoteInput = { ...input, firstVisit: false };
+  delete next.addOns;
+  delete next.date;
+  delete next.dayFullnessPercent;
+  delete next.rush;
+  return runQuote(spec, next).totalCents;
+}
+
+export function bookingSummary(spec: Spec, input: { displayName?: string; home: HomeFacts; selection: Selection | null; sizeLabel?: string | null; quoteInput?: QuoteInput }): BookingSummary {
   const sections: BookingSummary["sections"] = [];
   for (const item of spec.included) {
     const title = item.section?.trim() ?? "";
@@ -66,6 +135,7 @@ export function bookingSummary(spec: Spec, input: { displayName?: string; home: 
   }
   // A bought extra is in this booking, so the same words are not also listed as left out.
   const bought = new Set(extras.map((e) => e.label.trim().toLowerCase()));
+  const cadence = cadenceOf(spec, selection, input.quoteInput);
   return {
     name: input.displayName?.trim() || spec.name,
     description: spec.summary,
@@ -73,9 +143,16 @@ export function bookingSummary(spec: Spec, input: { displayName?: string; home: 
     itemCount: spec.included.length,
     excluded: spec.excluded.filter((line) => !bought.has(line.trim().toLowerCase())),
     extras,
-    frequency: selection?.schedule && spec.modifiers.recurring.enabled ? scheduleLabel(selection.schedule as Schedule) : null,
+    frequency: cadence.kind === "one_time" ? null : cadence.visits,
+    cadence,
     property: propertyFacts(spec, input.home, selection, input.sizeLabel ?? null),
   };
+}
+
+/** "Every 14 days, $300.00 per calendar month": how often and what the price is for, in one line. */
+export function cadenceWords(cadence: Cadence, amountCents: number | null | undefined): string {
+  if (cadence.kind === "one_time") return cadence.visits;
+  return `${cadence.visits}, ${amountCents ? `${formatCents(amountCents)} ` : "priced "}${cadence.price}`;
 }
 
 /** "Inside the oven × 2" */

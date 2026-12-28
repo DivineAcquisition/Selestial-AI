@@ -236,7 +236,11 @@ export const saveSessionLocation = internalMutation({
     if (!company) return;
     // Not found: the answer stays unknown and the booking goes to the team as a request ("area_check").
     if (!args.location) {
-      if (session.areaLookup) await ctx.db.patch(session._id, { areaLookup: { state: "not_found", at: Date.now() } });
+      if (session.areaLookup) {
+        await ctx.db.patch(session._id, { areaLookup: { state: "not_found", at: Date.now() } });
+        // It is a request now, so the crew it was holding goes back to the calendar.
+        await recalc(ctx, session._id);
+      }
       return;
     }
     const address = { ...session.address, lat: args.location.lat, lng: args.location.lng };

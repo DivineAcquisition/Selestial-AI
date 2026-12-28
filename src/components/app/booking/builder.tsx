@@ -200,6 +200,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
     services: data.services,
     settings: data.settings as BuilderData["settings"],
     inherited: data.inherited,
+    offers: data.offers,
     canEdit,
     sizeCards: liveView?.size.area?.kind === "cards" ? [...liveView.size.area.cards.map((c) => ({ key: c.key, label: c.label })), ...(liveView.size.area.customQuoteFrom !== null ? [{ key: `area-${liveView.size.area.customQuoteFrom}-custom`, label: `${liveView.size.area.customQuoteFrom.toLocaleString()}+ (custom quote)` }] : [])] : [],
   };

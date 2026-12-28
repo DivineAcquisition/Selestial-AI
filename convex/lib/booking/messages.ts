@@ -20,7 +20,9 @@ import { messageByKey, type SendIntent } from "../messaging/outbox";
 import { checkSend, type PolicyCode } from "../messaging/policy";
 import { readProfile } from "../compliance/profile";
 import { bookingSettingsOf } from "./settings";
-import { customerName } from "./session";
+import { DEFAULT_BALANCE_TERMS } from "./outcome";
+import { customerName, load, summaryOf } from "./session";
+import { cadenceWords } from "./summary";
 import { newToken, tokenHash } from "./tokens";
 import { startingState } from "../messaging/planning";
 
@@ -44,7 +46,14 @@ async function ownMailbox(ctx: MutationCtx, companyId: Id<"companies">) {
   ).find((row) => row.provider === "gmail" && row.canSend && row.status === "connected");
 }
 
-function compose(purpose: Purpose, session: Doc<"bookingSessions">, company: string, tz: string, paidCents: number): { subject: string; body: string } {
+/** How often and what the price is for, for anything but one visit. The same words as the customer's page. */
+async function cadenceLine(ctx: MutationCtx, session: Doc<"bookingSessions">, company: Doc<"companies">): Promise<string> {
+  if (!session.quote || session.inArea === false) return "";
+  const summary = await summaryOf(ctx, session, await load(ctx, session, company));
+  return summary && summary.cadence.kind !== "one_time" ? `${summary.name}: ${cadenceWords(summary.cadence, session.quote.totalCents)}.` : "";
+}
+
+function compose(purpose: Purpose, session: Doc<"bookingSessions">, company: string, tz: string, paidCents: number, cadence: string): { subject: string; body: string } {
   const first = greetingName(session.contact?.firstName);
   const when = session.schedule
     ? new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(session.schedule.startsAt))
@@ -52,7 +61,7 @@ function compose(purpose: Purpose, session: Doc<"bookingSessions">, company: str
   if (purpose === "booking_confirmation") {
     return {
       subject: `Your booking with ${company} is confirmed`,
-      body: [`Hi ${first},`, "", `Your booking with ${company} is confirmed${when ? ` for ${when}` : ""}.`, session.quote?.grandTotalCents ? `Total: $${(session.quote.grandTotalCents / 100).toFixed(2)}.` : "", paidCents > 0 ? `Paid: $${(paidCents / 100).toFixed(2)}.${session.quote?.grandTotalCents && session.quote.grandTotalCents > paidCents ? ` Due later: $${((session.quote.grandTotalCents - paidCents) / 100).toFixed(2)}.` : ""}` : "", "", "See your booking and update access details here:", "{link}", "", "This link is private to you. Please don't forward it."].filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n"),
+      body: [`Hi ${first},`, "", `Your booking with ${company} is confirmed${when ? ` for ${when}` : ""}.`, cadence, session.quote?.grandTotalCents ? `Total: $${(session.quote.grandTotalCents / 100).toFixed(2)}.` : "", paidCents > 0 ? `Paid: $${(paidCents / 100).toFixed(2)}.${session.quote?.grandTotalCents && session.quote.grandTotalCents > paidCents ? ` Due later: $${((session.quote.grandTotalCents - paidCents) / 100).toFixed(2)}.` : ""}` : session.quote?.grandTotalCents ? `Nothing was due when you booked. ${session.quote.policy?.balanceTerms || DEFAULT_BALANCE_TERMS}` : "", "", "See your booking and update access details here:", "{link}", "", "This link is private to you. Please don't forward it."].filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n"),
     };
   }
   if (purpose === "booking_request_received" && paidCents > 0) {
@@ -62,7 +71,7 @@ function compose(purpose: Purpose, session: Doc<"bookingSessions">, company: str
     };
   }
   if (purpose === "booking_request_received") {
-    return { subject: `${company} received your request`, body: [`Hi ${first},`, "", `${company} received your request and will reply soon with next steps.`, "", "You can see what you sent here:", "{link}"].join("\n") };
+    return { subject: `${company} received your request`, body: [`Hi ${first},`, "", `${company} received your request and will reply soon with next steps. No time is reserved yet, and nothing was charged.`, ...(cadence ? ["", `You asked for ${cadence}`] : []), "", "You can see what you sent here:", "{link}"].join("\n") };
   }
   return { subject: `Finish your booking with ${company}`, body: [`Hi ${first},`, "", `You started a booking with ${company}. Your answers are saved, and you can pick up where you left off here:`, "{link}", "", "If you no longer need it, you can ignore this message."].join("\n") };
 }
@@ -79,7 +88,7 @@ export async function queueBookingMessage(ctx: MutationCtx, input: { sessionId: 
   const name = settings.profile.displayName || company.name;
   // What was received, read from the payment itself.
   const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
-  const { subject, body } = compose(input.purpose, session, name, company.timezone, payment?.status === "succeeded" ? payment.amountCents : 0);
+  const { subject, body } = compose(input.purpose, session, name, company.timezone, payment?.status === "succeeded" ? payment.amountCents : 0, input.purpose === "booking_recovery" ? "" : await cadenceLine(ctx, session, company));
   const to = normalAddress("email", customer.email);
   const provider = (await ownMailbox(ctx, company._id)) ? { name: "gmail" } : emailProvider();
   const intent = bookingIntent(customer._id, input.purpose);

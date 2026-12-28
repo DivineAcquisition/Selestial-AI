@@ -135,6 +135,10 @@ export const sessionQuoteValidator = v.object({
   windowMinutes: v.number(),
   /** A recurring frequency the customer chose, as the engine's schedule id. */
   schedule: v.optional(v.string()),
+  /** This estimate waits only for the visit's date (engine.ts `awaitingDate`). */
+  awaitingDate: v.optional(v.boolean()),
+  /** What the customer agrees to, hashed: service, scope, cadence, every amount and how the rest is paid. */
+  termsHash: v.optional(v.string()),
   computedAt: v.number(),
 });
 export type SessionQuote = typeof sessionQuoteValidator.type;
@@ -232,7 +236,7 @@ export const bookingTables = {
     ),
     quote: v.optional(sessionQuoteValidator),
     /** The quote the customer accepted, exactly as shown. A later change asks them again. */
-    accepted: v.optional(v.object({ inputHash: v.string(), grandTotalCents: v.number(), dueNowCents: v.number(), version: v.number(), acceptedAt: v.number() })),
+    accepted: v.optional(v.object({ inputHash: v.string(), grandTotalCents: v.number(), dueNowCents: v.number(), version: v.number(), acceptedAt: v.number(), termsHash: v.optional(v.string()), serviceKey: v.optional(v.string()), startsAt: v.optional(v.number()) })),
     schedule: v.optional(
       v.object({
         /** YYYY-MM-DD on the company's calendar. */
@@ -243,6 +247,8 @@ export const bookingTables = {
         /** The customer's preference only: nothing is reserved. */
         preferredOnly: v.boolean(),
         holdId: v.optional(v.id("bookingHolds")),
+        /** It was reserved until another choice made the booking a request. Reserved again if that choice is undone. */
+        wasHeld: v.optional(v.boolean()),
       }),
     ),
     /** lat/lng: found by the background lookup (convex/coverage.ts locateSession) when a coverage circle needs them. */
@@ -303,6 +309,8 @@ export const bookingTables = {
     /** Arrival window plus the visit's time on site. */
     endsAt: v.number(),
     crew: v.number(),
+    /** The service it was taken for, so a service with other skills never keeps it. */
+    serviceKey: v.optional(v.string()),
     status: literals(["held", "committed", "released", "expired"] as const),
     expiresAt: v.number(),
     jobId: v.optional(v.id("jobs")),

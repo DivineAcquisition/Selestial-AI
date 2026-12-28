@@ -127,7 +127,8 @@ export function quoteInputFor(spec: Spec, facts: { home: HomeFacts; selection: S
     // An unstated condition would make the engine call the price an estimate. The first level is shown as
     // chosen on the card, and the customer can change it, so it is a stated answer rather than an assumption.
     if (spec.modifiers.condition.enabled && spec.modifiers.condition.levels.length) input.condition = sel.condition ?? spec.modifiers.condition.levels[0].id;
-    if (sel.schedule && spec.modifiers.recurring.enabled && spec.modifiers.recurring.options.some((o) => o.schedule === sel.schedule)) input.schedule = sel.schedule as Schedule;
+    // A monthly plan has its own calendar; a frequency left from another service is not part of it.
+    if (sel.schedule && spec.pricing.method !== "recurring_package" && spec.modifiers.recurring.enabled && spec.modifiers.recurring.options.some((o) => o.schedule === sel.schedule)) input.schedule = sel.schedule as Schedule;
     const addOns = sel.addOns.filter((a) => a.quantity > 0 && spec.addOns.some((x) => x.id === a.id));
     if (addOns.length) input.addOns = addOns.map((a) => ({ id: a.id, quantity: Math.min(a.quantity, spec.addOns.find((x) => x.id === a.id)!.maxQuantity) }));
     const answers: Record<string, string | number | boolean> = {};
@@ -167,6 +168,13 @@ export function price(spec: Spec, input: QuoteInput, money: { taxRateBps: number
   const grand = quote.totalCents + taxCents;
   const now = quote.outcome === "firm" ? dueNow(money.policy, grand) : 0;
   return { quote, taxCents, grandTotalCents: grand, dueNowCents: now, balanceCents: grand - now };
+}
+
+/** Whether a promotion's dates or a demand rule could still move this price once the visit has a date. */
+export function priceNeedsDate(spec: Spec, promotionId: string | null): boolean {
+  if (spec.modifiers.demand.enabled && spec.pricing.method !== "recurring_package") return true;
+  const promo = promotionId ? spec.modifiers.promotions.find((p) => p.id === promotionId && p.approved) : undefined;
+  return Boolean(promo && (promo.startsOn || promo.endsOn));
 }
 
 /** Whether the service can be booked instantly at all. Recurring packages and visit plans need billing that doesn't exist yet. */
@@ -226,8 +234,10 @@ export function visibleQuestions(questions: CustomQuestion[], facts: { answers: 
 export type ConfirmationFacts = {
   request: boolean;
   answersComplete: boolean;
-  quote: { outcome: string; grandTotalCents: number | null; inputHash: string; dueNowCents?: number } | null;
-  accepted: { inputHash: string; grandTotalCents: number; dueNowCents?: number } | null;
+  quote: { outcome: string; grandTotalCents: number | null; inputHash: string; dueNowCents?: number; termsHash?: string } | null;
+  accepted: { inputHash: string; grandTotalCents: number; dueNowCents?: number; termsHash?: string; startsAt?: number } | null;
+  /** The arrival time as it stands. */
+  startsAt?: number;
   agreementRequired: boolean;
   agreementAccepted: boolean;
   paymentRequired: boolean;
@@ -243,9 +253,20 @@ export type ConfirmationFacts = {
   eligibilityWhy?: string;
 };
 
-/** A different deposit requires fresh acceptance even if the total is unchanged. */
+/**
+ * A different deposit requires fresh acceptance even if the total is unchanged. So does a different scope, service,
+ * cadence or balance terms at the very same price (`termsHash`); a day that only got a little busier does not. An
+ * acceptance from before terms were hashed is matched by its inputs, as it was then.
+ */
 export function matchesAcceptedPrice(quote: NonNullable<ConfirmationFacts["quote"]>, accepted: ConfirmationFacts["accepted"]): boolean {
-  return !!accepted && accepted.inputHash === quote.inputHash && accepted.grandTotalCents === quote.grandTotalCents && accepted.dueNowCents === quote.dueNowCents;
+  if (!accepted || accepted.grandTotalCents !== quote.grandTotalCents || accepted.dueNowCents !== quote.dueNowCents) return false;
+  if (accepted.termsHash !== undefined && quote.termsHash !== undefined) return accepted.termsHash === quote.termsHash;
+  return accepted.inputHash === quote.inputHash;
+}
+
+/** The same, and the arrival time is the one that was on screen when it was accepted. */
+export function matchesAccepted(quote: NonNullable<ConfirmationFacts["quote"]>, accepted: ConfirmationFacts["accepted"], startsAt: number | undefined): boolean {
+  return matchesAcceptedPrice(quote, accepted) && (accepted!.startsAt === undefined || accepted!.startsAt === startsAt);
 }
 
 export type Gate = { ready: boolean; blockers: string[] };
@@ -261,6 +282,7 @@ export function confirmationGate(f: ConfirmationFacts): Gate {
   if (!f.request) {
     if (!f.quote || f.quote.outcome !== "firm" || f.quote.grandTotalCents === null) blockers.push("There is no firm price for this booking.");
     else if (!matchesAcceptedPrice(f.quote, f.accepted)) blockers.push("The price changed and needs to be accepted again.");
+    else if (!matchesAccepted(f.quote, f.accepted, f.startsAt)) blockers.push("The time changed and needs to be accepted again.");
     if (f.capacity !== "held" && f.capacity !== "committed" && !(f.timeLater && f.capacity === "requested")) blockers.push(f.capacity === "expired" ? "The reserved time expired." : f.capacity === "unavailable" ? "The chosen time is no longer available." : "No time is reserved.");
   }
   if (f.agreementRequired && !f.agreementAccepted) blockers.push("The service agreement hasn't been signed.");

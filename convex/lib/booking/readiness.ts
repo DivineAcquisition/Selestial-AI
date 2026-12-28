@@ -14,7 +14,7 @@ import { startingCents } from "../services/engine";
 import { publishedCatalog } from "../services/store";
 import type { Spec } from "../services/spec";
 import { prepareAgreement, sampleFacts } from "./agreement";
-import { hasSupply, loadSupply } from "./capacity";
+import { anyoneWorks, hasSupply, loadSupply } from "./capacity";
 import type { Definition } from "./definition";
 import { instantBlocker, sizePlan } from "./logic";
 import { dueNow, type BookingSettings } from "./settings";
@@ -154,6 +154,40 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
     }
   }
   return items;
+}
+
+/** What one offered service does on the page before a customer gives any answer, and what makes it a request. */
+export type OfferNote = { kind: "book" | "request" | "pay_then_confirm"; badge: string; why: string | null; fix: Fix | null };
+
+/**
+ * The Owner's side of the customer's badge (outcome.ts): which cards book, which only send a request, and where that is
+ * changed. Facts only a customer brings (their address, the size of their home) are not in it.
+ */
+export async function offerNotes(ctx: QueryCtx, company: Doc<"companies">, def: Definition, settings: BookingSettings, catalog: Catalog): Promise<Record<string, OfferNote>> {
+  const out: Record<string, OfferNote> = {};
+  const holds = settings.scheduling.mode === "capacity" && (await anyoneWorks(ctx, company._id));
+  const request = (badge: string, why: string, fix: Fix): OfferNote => ({ kind: "request", badge, why, fix });
+  for (const offered of def.services.offered) {
+    const spec = catalog.get(offered.serviceKey)?.spec;
+    if (!spec) continue;
+    const policy = settings.paymentPolicies.find((p) => p.id === def.behavior.paymentPolicyId);
+    const blocked = instantBlocker(spec, null);
+    out[offered.serviceKey] =
+      def.behavior.mode !== "instant"
+        ? request(def.behavior.mode === "estimate_request" ? "Request an estimate" : "Request a walkthrough", "This form sends requests. Choose \"Book instantly\" under How it books to take bookings.", "experience")
+        : blocked
+          ? request(spec.pricing.method === "custom_quote" ? "Request a quote" : "Request this plan", blocked, "services")
+          : spec.pricing.method === "hourly_per_cleaner" || spec.pricing.method === "hourly_per_crew"
+            ? request("Request an estimate", "It is priced by the hour, so customers see an estimate.", "services")
+            : holds
+              ? { kind: "book", badge: policy && policy.kind !== "none" ? "Books and takes payment" : "Books with nothing due today", why: null, fix: null }
+              : settings.scheduling.payForPreferred && policy && policy.kind !== "none"
+                ? { kind: "pay_then_confirm", badge: "Paid, then you confirm the time", why: "Nobody can be held for a time, and your booking rules take the payment first.", fix: "booking_rules" }
+                : settings.scheduling.mode === "request"
+                  ? request("Request a time", "Your booking rules take preferred times. Choose open times to reserve them and take payment.", "booking_rules")
+                  : request("Request a time", "No ready cleaner has said when they work, so no time can be reserved and nothing is charged.", "cleaners");
+  }
+  return out;
 }
 
 export const blockersOf = (items: Item[]) => items.filter((i) => i.severity === "blocker");

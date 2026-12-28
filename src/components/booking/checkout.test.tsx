@@ -2,12 +2,13 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { defaultDefinition } from "../../../convex/lib/booking/definition";
+import { defaultDefinition, type Definition } from "../../../convex/lib/booking/definition";
+import { describeOutcome } from "../../../convex/lib/booking/outcome";
 import { bookingSummary } from "../../../convex/lib/booking/summary";
 import { cleanSpec } from "../../../tests/bookingHarness";
 import { Ctx, type BookingCtx } from "./context";
 import { CheckoutStep, ConfirmationStep } from "./step-finish";
-import { SchedulePicker } from "./step-service";
+import { SchedulePicker, ServiceStep, useSchedule } from "./step-service";
 import { formatPhone, LocationStep } from "./step-start";
 
 /** What each state of a booking says, drawn once from fixed answers. The working forms are checked in a browser (tests/booking/customer.e2e.ts). */
@@ -24,8 +25,9 @@ vi.mock("@stripe/react-stripe-js", () => ({
 const payment = { required: true, canPayByCard: true, state: "started", paymentId: "attempt", provider: "stripe", belowMinimum: false, paidCents: 0 };
 const selection = { serviceKey: "home", addOns: [{ id: "oven", quantity: 2 }], answers: {} };
 const summary = bookingSummary(cleanSpec(), { home: { bedrooms: 2, bathrooms: 1 }, selection });
-function draw(patch: Record<string, unknown>, child: ReactNode = <CheckoutStep />, behavior: Record<string, unknown> = {}) {
+function draw(patch: Record<string, unknown>, child: ReactNode = <CheckoutStep />, behavior: Record<string, unknown> = {}, change: (def: Definition) => void = () => {}) {
   const def = defaultDefinition("residential");
+  change(def);
   const value = {
     def: { ...def, behavior: { ...def.behavior, ...behavior } }, company: { name: "Alpha", phone: "(617) 555-0100", email: null }, token: "test", actions: {}, persistent: true,
     view: {
@@ -37,10 +39,14 @@ function draw(patch: Record<string, unknown>, child: ReactNode = <CheckoutStep /
   return renderToStaticMarkup(<Ctx.Provider value={value}>{child}</Ctx.Provider>).replaceAll("&#x27;", "'").replaceAll("&amp;", "&");
 }
 
+function Calendar() {
+  return <SchedulePicker schedule={useSchedule()} onContinue={() => {}} continueLabel="Continue" busy={false} />;
+}
+
 describe("the calendar", () => {
   const month = (days: { date: string; available: boolean }[], schedule: { date: string } | null = null) => {
     mocks.attempt.mockReturnValueOnce({ days, capacity: true }).mockReturnValue(undefined);
-    const page = draw({ schedule, scheduling: { horizonDays: 60 } }, <SchedulePicker onContinue={() => {}} continueLabel="Continue" busy={false} />);
+    const page = draw({ schedule, scheduling: { horizonDays: 60 } }, <Calendar />);
     mocks.attempt.mockReset();
     return page;
   };
@@ -165,5 +171,59 @@ describe("after it is sent", () => {
   it("lists the same scope and amounts as the review", () => {
     const page = draw({ status: "confirmed", payment: { ...payment, state: "succeeded", paidCents: 3500 } }, <ConfirmationStep />);
     for (const text of ["Standard clean", "Mop hard floors", "Inside the oven × 2", "Exterior windows", "$140.00", "$35.00", "$105.00"]) expect(page).toContain(text);
+  });
+});
+
+describe("one booking says one thing", () => {
+  const money = { grandTotalCents: 22000, dueNowCents: 11000, balanceCents: 11000 };
+  const split = describeOutcome({ reason: null, payThenConfirm: false, pendingDate: false, reserves: true, quote: { outcome: "firm", ...money, balanceTerms: "Invoiced after the visit" } });
+  const offer = { serviceKey: "home", serviceName: "Standard clean", name: "Standard clean", summary: "", blurb: "", benefits: [], badge: "", featured: false, included: [], excluded: [], per: "visit", outcome: "firm", ...money, fromCents: null, reasons: [], missing: [], pendingDate: false, outcomeFor: split, request: null, extras: [], conditions: [], frequencies: [], questions: [], unitWord: null };
+  const reserved = { date: "2027-01-04", startsAt: Date.UTC(2027, 0, 4, 15), windowMinutes: 60, preferredOnly: false, label: "Monday, January 4", windowLabel: "Arrives 10:00 AM–11:00 AM" };
+  const step = (patch: Record<string, unknown>) => {
+    mocks.attempt.mockReturnValue(undefined);
+    const page = draw({ offers: [offer], quote: { serviceKey: "home", outcome: "firm", ...money, lines: [], elapsedMinutes: 120 }, outcome: split, schedule: reserved, scheduling: { horizonDays: 60 }, ...patch }, <ServiceStep />, {}, (def) => { def.services.offered = [{ serviceKey: "home", displayName: "", blurb: "", benefits: [], badge: "", hidden: false }]; });
+    mocks.attempt.mockReset();
+    return page;
+  };
+
+  it("shows the same total, amount due today and rest on the card, the picker and the bar", () => {
+    const page = step({});
+    expect(page.match(/\$220(\.00)?/g)!.length).toBeGreaterThanOrEqual(3);
+    expect(page.match(/\$110\.00 due today/g)!.length).toBeGreaterThanOrEqual(2);
+    expect(page).toContain("$110.00 later");
+    expect(page).toContain("Invoiced after the visit");
+    expect(page).not.toContain("once your time is held");
+  });
+  it("shows no deposit and no later payment for a request, on any of them", () => {
+    const request = describeOutcome({ reason: "preferred_time", payThenConfirm: false, pendingDate: false, reserves: false, quote: { outcome: "firm", ...money, balanceTerms: "" } });
+    const page = step({ request: true, requestWords: request.why, outcome: request, offers: [{ ...offer, outcomeFor: request, request: request.why, dueNowCents: 0 }], schedule: { ...reserved, preferredOnly: true } });
+    expect(page).toContain("Request a time");
+    expect(page).toContain("Nothing due today");
+    expect(page).not.toMatch(/\$110|Deposit|Invoiced after/);
+  });
+  it("says a price and its split still wait for a date", () => {
+    const waits = describeOutcome({ reason: null, payThenConfirm: false, pendingDate: true, reserves: false, quote: { outcome: "estimate", grandTotalCents: 20000, dueNowCents: 10000, balanceCents: 10000, balanceTerms: "" } });
+    const page = step({ schedule: null, selection: null, quote: null, outcome: null, offers: [{ ...offer, outcome: "estimate", grandTotalCents: 20000, pendingDate: true, outcomeFor: waits }] });
+    expect(page).toContain("About $200");
+    expect(page).toContain("until you choose a date");
+    expect(page).toContain("About $100.00");
+    expect(page).toContain("depend on your date");
+  });
+  it("names a plan's visits and price separately, and never calls it one time", () => {
+    const plan = cleanSpec({ pricing: { method: "recurring_package", monthlyCents: 30000, basis: "schedule", schedule: "every_14_days", includedVisits: 0, extraVisitCents: null, laborMinutesPerVisit: 120 } });
+    const summary = bookingSummary(plan, { home: {}, selection: { serviceKey: "home", addOns: [], answers: {} } });
+    for (const page of [draw({ summary, request: true }), draw({ summary, status: "requested", request: true }, <ConfirmationStep />)]) {
+      expect(page).toContain("Every 14 days");
+      expect(page).toContain("per calendar month");
+      expect(page).toContain("whether it has 2 or 3 visits");
+      expect(page).not.toContain("One time");
+    }
+  });
+  it("asks to accept a time that moved, and a booking that changed at the same price", () => {
+    const states = { quote: "changed" };
+    expect(draw({ states, changed: "time", schedule: reserved, accepted: { grandTotalCents: 14000, dueNowCents: 3500 } })).toContain("Your arrival time is now Monday, January 4");
+    const service = draw({ states, changed: "service", accepted: { grandTotalCents: 14000, dueNowCents: 3500 } });
+    expect(service).toContain("Your booking changed");
+    expect(service).toContain("Accept these changes");
   });
 });

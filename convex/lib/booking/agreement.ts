@@ -13,6 +13,7 @@ import { DOC_TYPE_BY_KEY } from "../agreements/catalog";
 import { contentHash, render, type Kit } from "../agreements/compose";
 import type { Terms } from "../agreements/variables";
 import type { Schedule, Spec } from "../services/spec";
+import { formatCents } from "../services/words";
 import { localParts } from "../availability";
 import type { BookingAgreementRule } from "./schema";
 
@@ -49,8 +50,18 @@ export function bookingTerms(facts: BookingFacts): Terms {
     const areas = [...new Set(facts.spec.included.map((item) => item.section).filter((s): s is string => Boolean(s)))];
     if (areas.length) terms.areasIncluded = areas;
   }
-  terms.frequency = facts.schedule ? (FREQUENCY[facts.schedule as Schedule] ?? "One time") : "One time";
-  if (facts.priceCents !== undefined && facts.priceCents !== null) terms.pricePerVisitCents = facts.priceCents;
+  const plan = facts.spec?.pricing.method === "recurring_package" ? facts.spec.pricing : null;
+  if (plan) {
+    // A plan has its own calendar and a price for the month: never "One time", and never a price for one visit.
+    terms.frequency = plan.basis === "included" ? "As needed" : FREQUENCY[plan.schedule];
+    if (facts.priceCents !== undefined && facts.priceCents !== null) {
+      terms.monthlyTotalCents = facts.priceCents;
+      terms.fixedMonthlyFee = `${formatCents(facts.priceCents)} each calendar month${plan.basis === "included" ? `, for ${plan.includedVisits} visits` : ""}`;
+    }
+  } else {
+    terms.frequency = facts.schedule ? (FREQUENCY[facts.schedule as Schedule] ?? "One time") : "One time";
+    if (facts.priceCents !== undefined && facts.priceCents !== null) terms.pricePerVisitCents = facts.priceCents;
+  }
   if (facts.depositCents !== undefined) terms.depositCents = facts.depositCents;
   if (facts.startsAt !== undefined) {
     terms.startDate = localParts(facts.startsAt, facts.timezone).day;

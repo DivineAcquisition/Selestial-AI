@@ -122,6 +122,8 @@ export type Quote = {
   outcome: Outcome;
   /** Why the price is not firm. */
   reasons: string[];
+  /** The visit's date is the only thing this estimate waits for: with one, the same inputs give a firm price. */
+  awaitingDate?: boolean;
   /** Null when there is no price to give (incomplete, or walkthrough with no starting price). */
   totalCents: number | null;
   /** "visit", "turnover", "job" or "month" (recurring packages are charged per calendar month). */
@@ -445,6 +447,7 @@ export function quote(spec: Spec, input: QuoteInput): Quote {
   const missing = [...b.missing];
   const walkthrough = [...b.walkthrough];
   const estimate = [...b.estimate];
+  let needsDate = false;
   const per = b.per ?? spec.visitWord;
   const isPackage = spec.pricing.method === "recurring_package";
 
@@ -558,7 +561,8 @@ export function quote(spec: Spec, input: QuoteInput): Quote {
     for (const reason of walkthrough) if (outcome === "walkthrough") warnings.push({ code: "walkthrough", severity: "warning", message: reason });
     if (missing.length) warnings.push({ code: "missing_info", severity: "critical", message: `A firm price needs: ${missing.join(", ")}.` });
     if (spec.illustrative) warnings.push({ code: "illustrative", severity: "warning", message: "Some amounts are illustrative (from a template or import) and have not been confirmed for your market." });
-    return { engineVersion: ENGINE_VERSION, outcome, reasons, totalCents, per, visits, lines, cleaningCents, includedScope, extras, time, schedule, str: strFacts, warnings, missing };
+    const awaitingDate = outcome === "estimate" && needsDate && estimate.length === 1;
+    return { engineVersion: ENGINE_VERSION, outcome, reasons, ...(awaitingDate ? { awaitingDate } : {}), totalCents, per, visits, lines, cleaningCents, includedScope, extras, time, schedule, str: strFacts, warnings, missing };
   };
 
   if (missing.length) return finish("incomplete", null, 0, missing.map((what) => `Missing: ${what}`));
@@ -671,7 +675,10 @@ export function quote(spec: Spec, input: QuoteInput): Quote {
     const amount = percentOf(cleaningCents, demand.percent);
     lines.push({ key: "demand", kind: "fee", label: "Demand", detail: `${trimNumber(demand.percent)}% because ${demand.why}`, amountCents: amount });
     fees += amount;
-  } else if (m.demand.enabled && !input.date) estimate.push("No date was given, so demand pricing could not be checked.");
+  } else if (m.demand.enabled && !input.date) {
+    needsDate = true;
+    estimate.push("No date was given, so demand pricing could not be checked.");
+  }
 
   // 9. Discounts, on the cleaning amount only.
   const recurringOption = input.schedule && m.recurring.enabled ? m.recurring.options.find((o) => o.schedule === input.schedule) : undefined;

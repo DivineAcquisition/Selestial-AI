@@ -7,7 +7,7 @@
  */
 import { ArrowLeft, ArrowRight, CalendarBlank, CaretLeft, CaretRight, Check, Clock, Info, Minus, Moon, Plus, Sparkle, Sun, SunHorizon, X } from "@phosphor-icons/react";
 import { useQuery } from "convex/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -15,6 +15,7 @@ import { api } from "../../../convex/_generated/api";
 import { copyOf, sectionOn, useBooking, type SessionView } from "./context";
 import { BottomBar, Editable, Notice, Pill, StepHeading } from "./parts";
 import { TrustRow } from "./step-start";
+import { openOn, pickReducer, stillNeeded } from "./schedule-state";
 import { useSlow } from "./summary";
 import { money, moneyExact } from "./theme";
 import { Checkbox, RadioButtonGroup } from "@/components/ui/selection";
@@ -44,6 +45,43 @@ function useOffers() {
   }, [def, view]);
 }
 
+type Outcome = Offer["outcomeFor"];
+
+/** What is due today, in a few words, for a badge or the bar at the bottom of a phone. */
+export function dueWords(outcome: Outcome | null | undefined): string | null {
+  if (!outcome || outcome.kind === "needs_info") return null;
+  if (outcome.dueNowCents > 0) return `${outcome.approximate ? "About " : ""}${moneyExact(outcome.dueNowCents)} due today`;
+  return outcome.kind === "processing" ? "Payment processing" : "Nothing due today";
+}
+
+/** The split under a price: what is paid today, what is left and how, and what they still depend on. */
+function Split({ outcome }: { outcome: Outcome }) {
+  if (outcome.kind === "request" || outcome.kind === "needs_info") {
+    return outcome.why ? (
+      <p className="mt-1.5 text-xs font-medium text-[color:var(--bk-brand-text)]">
+        {outcome.why} Nothing is reserved or due today.
+      </p>
+    ) : null;
+  }
+  const about = outcome.approximate ? "About " : "";
+  return (
+    <div className="mt-2 space-y-0.5 rounded-md border border-[rgb(var(--bk-brand-rgb)/0.15)] bg-[rgb(var(--bk-brand-rgb)/0.05)] px-3 py-2 text-xs">
+      <div className="flex justify-between gap-3">
+        <span className="text-[color:var(--bk-muted-text)]">Due today</span>
+        <span className="font-semibold tabular-nums">{outcome.dueNowCents > 0 ? `${about}${moneyExact(outcome.dueNowCents)}` : "Nothing"}</span>
+      </div>
+      {outcome.laterCents > 0 ? (
+        <div className="flex justify-between gap-3">
+          <span className="min-w-0 text-[color:var(--bk-muted-text)]">Later{outcome.laterWords ? <span className="block">{outcome.laterWords}</span> : null}</span>
+          <span className="font-semibold tabular-nums">{about}{moneyExact(outcome.laterCents)}</span>
+        </div>
+      ) : null}
+      {outcome.conditional ? <p className="pt-1 text-[color:var(--bk-muted-text)]">{outcome.conditional}</p> : null}
+      {outcome.kind === "pay_then_confirm" ? <p className="pt-1 text-[color:var(--bk-muted-text)]">The team confirms your time after you pay.</p> : null}
+    </div>
+  );
+}
+
 function PriceLine({ offer }: { offer: Offer }) {
   // On a page that arranges a visit first, there is no price to wait for.
   const visitFirst = useBooking().def.behavior.mode === "walkthrough_request";
@@ -51,7 +89,7 @@ function PriceLine({ offer }: { offer: Offer }) {
     return (
       <div className="flex items-baseline gap-2">
         <span className="text-3xl font-extrabold tracking-tight text-[color:var(--bk-brand-text)] @3xl:text-4xl">{money(offer.grandTotalCents)}</span>
-        <span className="text-sm text-[color:var(--bk-muted-text)]">total / {offer.per}</span>
+        <span className="text-sm text-[color:var(--bk-muted-text)]">{offer.pendingDate ? "before you choose a date" : `total / ${offer.per}`}</span>
       </div>
     );
   }
@@ -59,7 +97,7 @@ function PriceLine({ offer }: { offer: Offer }) {
     return (
       <div className="flex items-baseline gap-2">
         <span className="text-3xl font-extrabold tracking-tight text-[color:var(--bk-brand-text)] @3xl:text-4xl">About {money(offer.grandTotalCents)}</span>
-        <span className="text-sm text-[color:var(--bk-muted-text)]">estimate</span>
+        <span className="text-sm text-[color:var(--bk-muted-text)]">{offer.pendingDate ? "until you choose a date" : "estimate"}</span>
       </div>
     );
   }
@@ -212,7 +250,7 @@ function OfferCard({ offer, index }: { offer: Offer; index: number }) {
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-[rgb(var(--bk-brand-rgb)/0.1)] text-[color:var(--bk-brand-text)]">
             <Sparkle className="h-4 w-4" aria-hidden weight="duotone" />
           </span>
-          {offer.request ? <Pill tone="muted">Request</Pill> : offer.dueNowCents > 0 && offer.dueNowCents < (offer.grandTotalCents ?? 0) ? <Pill>Deposit {money(offer.dueNowCents)} today</Pill> : offer.dueNowCents > 0 ? <Pill>Paid when booking</Pill> : <Pill>Pay after the visit</Pill>}
+          <Pill tone={offer.outcomeFor.kind === "request" || offer.outcomeFor.kind === "needs_info" ? "muted" : "brand"}>{offer.outcomeFor.badge}</Pill>
         </div>
         <div className="text-left">
           <Editable id={`service:${offer.serviceKey}`} label="this service's card">
@@ -222,19 +260,7 @@ function OfferCard({ offer, index }: { offer: Offer; index: number }) {
         </div>
         <div className="text-left">
           <PriceLine offer={offer} />
-          {offer.outcome === "firm" && offer.dueNowCents > 0 && offer.balanceCents > 0 ? (
-            <div className="mt-2 space-y-0.5 rounded-md border border-[rgb(var(--bk-brand-rgb)/0.15)] bg-[rgb(var(--bk-brand-rgb)/0.05)] px-3 py-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-[color:var(--bk-muted-text)]">Pay today</span>
-                <span className="font-semibold">{moneyExact(offer.dueNowCents)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[color:var(--bk-muted-text)]">After the visit</span>
-                <span className="font-semibold">{moneyExact(offer.balanceCents)}</span>
-              </div>
-            </div>
-          ) : null}
-          {offer.request ? <p className="mt-1.5 text-xs font-medium text-[color:var(--bk-brand-text)]">{offer.request}</p> : null}
+          <Split outcome={offer.outcomeFor} />
         </div>
         <ul className="space-y-2 text-left">
           {offer.benefits.map((line) => (
@@ -364,15 +390,36 @@ function FragmentRows({ group, rows, keys }: { group: string; rows: { label: str
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const PERIODS = { morning: { label: "Morning", Icon: Sun }, afternoon: { label: "Afternoon", Icon: SunHorizon }, evening: { label: "Evening", Icon: Moon } } as const;
 
+/**
+ * The day on screen, the time that is reserved, and what is still missing, once for the whole step: the picker's button
+ * and the bar at the bottom of a phone read the same answer and do the same thing (schedule-state.ts).
+ */
+export function useSchedule() {
+  const { view, actions } = useBooking();
+  const reserved = view?.schedule ? { date: view.schedule.date, startsAt: view.schedule.startsAt } : null;
+  const [state, send] = useReducer(pickReducer, reserved, openOn);
+  const waiting = useRef(false);
+  const expired = view?.states?.capacity === "expired";
+  const pick = async (startsAt: number) => {
+    if (waiting.current) return;
+    waiting.current = true;
+    const press = state.press + 1;
+    send({ type: "ask", startsAt });
+    const result = await actions.chooseTime(startsAt);
+    waiting.current = false;
+    send({ type: "answer", press, ok: result.ok, ...(result.ok ? {} : { why: result.why }) });
+  };
+  return { state, reserved, expired, needed: stillNeeded(state, reserved, expired), pick, look: (date: string) => send({ type: "day", date }), say: (why: string) => send({ type: "need", why }) };
+}
+export type Schedule = ReturnType<typeof useSchedule>;
+
 /** The date and arrival-window picker. Times come from capacity on the server; a full day is marked in words. */
-export function SchedulePicker({ onContinue, continueLabel, busy }: { onContinue: () => void; continueLabel: string; busy: boolean }) {
-  const { token, view, actions, company } = useBooking();
+export function SchedulePicker({ schedule, onContinue, continueLabel, busy }: { schedule: Schedule; onContinue: () => void; continueLabel: string; busy: boolean }) {
+  const { token, view, company } = useBooking();
   const days = useQuery(api.bookingSessions.days, token ? { token } : "skip");
   const daysSlow = useSlow(Boolean(token) && days === undefined);
-  const [date, setDate] = useState<string | null>(view?.schedule?.date ?? null);
+  const { date, asking: choosing, error } = schedule.state;
   const slots = useQuery(api.bookingSessions.slots, token && date ? { token, date } : "skip");
-  const [error, setError] = useState<string | null>(null);
-  const [choosing, setChoosing] = useState<number | null>(null);
   // The first day that can be booked: late in a month, the current month may have none left and would look like nothing is open.
   const first = (days?.days.find((d) => d.available) ?? days?.days[0])?.date ?? null;
   const [month, setMonth] = useState<string | null>(null);
@@ -396,17 +443,12 @@ export function SchedulePicker({ onContinue, continueLabel, busy }: { onContinue
   }
   const monthLabel = shown ? new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${shown}-15T12:00:00Z`)) : "";
   const mi = shown ? months.indexOf(shown) : -1;
-  const selectedTime = view.schedule?.startsAt ?? null;
+  // A time that ran out is no longer anybody's: it can be pressed again, like any other.
+  const selectedTime = schedule.expired ? null : (view.schedule?.startsAt ?? null);
   const preferredOnly = slots?.some((s) => s.preferredOnly) ?? !days?.capacity;
-  const complete = Boolean(view.schedule && view.schedule.date === date);
-
-  const pick = async (startsAt: number) => {
-    setChoosing(startsAt);
-    setError(null);
-    const result = await actions.chooseTime(startsAt);
-    setChoosing(null);
-    if (!result.ok) setError(result.why);
-  };
+  const complete = schedule.needed === null;
+  // Another day is on screen while a time is still kept: said, with a way back, so nobody thinks it moved.
+  const kept = view.schedule && !schedule.expired && date !== view.schedule.date && choosing === null ? view.schedule : null;
 
   return (
     <Editable id="schedule" label="the date and time picker" className="bk-card overflow-hidden">
@@ -471,7 +513,7 @@ export function SchedulePicker({ onContinue, continueLabel, busy }: { onContinue
                     disabled={disabled}
                     aria-pressed={isSelected}
                     aria-label={`${new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`))}${full ? ", full" : ""}`}
-                    onClick={() => setDate(day)}
+                    onClick={() => schedule.look(day)}
                     className={cn("relative grid aspect-square place-items-center rounded-lg text-sm font-medium transition-colors", disabled ? "cursor-not-allowed opacity-30" : "hover:bg-[rgb(var(--bk-brand-rgb)/0.1)]", isSelected && "bg-[var(--bk-brand)] text-[color:var(--bk-on-brand)] shadow-md hover:bg-[var(--bk-brand)]")}
                   >
                     {Number(day.slice(8))}
@@ -484,7 +526,7 @@ export function SchedulePicker({ onContinue, continueLabel, busy }: { onContinue
           </>
         )}
       </div>
-      <div className="p-4 text-left @3xl:p-6">
+      <div id="bk-time" className="scroll-mt-28 p-4 text-left @3xl:p-6">
         <p className="mb-4 flex items-center gap-2 text-sm font-semibold">
           <span className={cn("grid h-6 w-6 place-items-center rounded-full text-xs font-bold", date ? "bg-[var(--bk-brand)] text-[color:var(--bk-on-brand)]" : "bg-[var(--bk-muted)] text-[color:var(--bk-muted-text)]")}>2</span> Select arrival time
         </p>
@@ -518,7 +560,7 @@ export function SchedulePicker({ onContinue, continueLabel, busy }: { onContinue
                     {rows.map((slot) => {
                       const isSelected = selectedTime === slot.startsAt;
                       return (
-                        <button key={slot.startsAt} type="button" disabled={(!slot.available && !isSelected) || choosing !== null} aria-pressed={isSelected} aria-label={`${slot.windowLabel}${slot.available ? "" : ", taken"}`} title={slot.windowLabel} onClick={() => void pick(slot.startsAt)} className={cn("rounded-lg border px-2 py-2.5 text-sm font-medium transition-colors", isSelected ? "border-[var(--bk-brand)] bg-[var(--bk-brand)] text-[color:var(--bk-on-brand)] shadow-md" : slot.available ? "border-[color:var(--bk-hairline)] hover:border-[rgb(var(--bk-brand-rgb)/0.5)] hover:bg-[var(--bk-muted)]" : "cursor-not-allowed border-[color:var(--bk-hairline)] bg-[var(--bk-muted)] opacity-40")}>
+                        <button key={slot.startsAt} type="button" disabled={(!slot.available && !isSelected) || choosing !== null} aria-pressed={isSelected} aria-label={`${slot.windowLabel}${slot.available ? "" : ", taken"}`} title={slot.windowLabel} onClick={() => void schedule.pick(slot.startsAt)} className={cn("rounded-lg border px-2 py-2.5 text-sm font-medium transition-colors", isSelected ? "border-[var(--bk-brand)] bg-[var(--bk-brand)] text-[color:var(--bk-on-brand)] shadow-md" : slot.available ? "border-[color:var(--bk-hairline)] hover:border-[rgb(var(--bk-brand-rgb)/0.5)] hover:bg-[var(--bk-muted)]" : "cursor-not-allowed border-[color:var(--bk-hairline)] bg-[var(--bk-muted)] opacity-40")}>
                           {choosing === slot.startsAt ? "…" : slot.label}
                         </button>
                       );
@@ -536,25 +578,63 @@ export function SchedulePicker({ onContinue, continueLabel, busy }: { onContinue
         <div className="flex flex-col items-center justify-between gap-4 @3xl:flex-row">
           <div className="text-center text-sm @3xl:text-left">
             {complete && view.schedule ? (
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <Pill>
-                  <CalendarBlank className="h-3.5 w-3.5" aria-hidden /> {view.schedule.label}
-                </Pill>
-                <Pill>
-                  <Clock className="h-3.5 w-3.5" aria-hidden /> {view.schedule.windowLabel}
-                </Pill>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-center gap-2 @3xl:justify-start">
+                  <Pill>
+                    <CalendarBlank className="h-3.5 w-3.5" aria-hidden /> {view.schedule.label}
+                  </Pill>
+                  <Pill>
+                    <Clock className="h-3.5 w-3.5" aria-hidden /> {view.schedule.windowLabel}
+                  </Pill>
+                </div>
+                <Amounts />
               </div>
             ) : (
-              <p className="text-[color:var(--bk-muted-text)]">{date ? "Now choose an arrival time above." : "Select a date and time to continue."}</p>
+              <p className="text-[color:var(--bk-muted-text)]" aria-live="polite">
+                {error === schedule.needed ? null : schedule.needed}
+                {kept ? (
+                  <>
+                    {" "}
+                    {kept.preferredOnly ? "You asked for" : "Still reserved for you:"} {kept.label}.{" "}
+                    <button type="button" onClick={() => schedule.look(kept.date)} className="font-medium text-[color:var(--bk-brand-text)] underline underline-offset-2">
+                      Keep that day
+                    </button>
+                  </>
+                ) : null}
+              </p>
             )}
           </div>
-          <button type="button" onClick={onContinue} disabled={!complete || busy} className="bk-btn hidden h-12 min-w-[200px] px-6 @3xl:inline-flex">
-            {busy ? "Working…" : continueLabel}
-            <CaretRight className="h-4 w-4" aria-hidden />
-          </button>
+          {/* A phone continues from the bar at the bottom. Both press the same thing. */}
+          <div className="hidden @3xl:block">
+            <button type="button" onClick={onContinue} disabled={busy || choosing !== null} className="bk-btn h-12 min-w-[200px] px-6">
+              {busy ? "Working…" : continueLabel}
+              <CaretRight className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
         </div>
       </div>
     </Editable>
+  );
+}
+
+/** The amounts for the time that is chosen: the same ones as the card, the review and the payment. */
+function Amounts() {
+  const { view } = useBooking();
+  const quote = view?.quote;
+  if (!quote || quote.grandTotalCents === null) return null;
+  const outcome = view.outcome;
+  const request = outcome?.kind === "request";
+  return (
+    <p className="text-sm tabular-nums">
+      <span className="font-semibold">
+        {request ? "Price" : "Total"} {moneyExact(quote.grandTotalCents)}
+      </span>
+      <span className="text-[color:var(--bk-muted-text)]">
+        {" · "}
+        {dueWords(outcome) ?? "Nothing due today"}
+        {outcome && outcome.dueNowCents > 0 && outcome.laterCents > 0 ? ` · ${moneyExact(outcome.laterCents)} later` : ""}
+      </span>
+    </p>
   );
 }
 
@@ -566,22 +646,22 @@ export function ServiceStep() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const quote = view?.quote;
-  const scheduled = Boolean(view?.schedule);
+  const schedule = useSchedule();
 
   const proceed = async () => {
     if (!view || busy) return;
     // Says what is still needed instead of leaving a grey button to work out.
     if (!view.selection || !quote) return setError("Choose a service first.");
     if (!view.request && quote.outcome === "incomplete") return setError(`We need a little more for your price: ${(view.offers.find((o) => o.serviceKey === quote.serviceKey)?.missing ?? []).join(", ") || "answer the questions on the service you chose"}.`);
-    if (!scheduled) {
-      setError("Choose a date and an arrival time.");
-      document.getElementById("bk-schedule")?.scrollIntoView({ block: "start" });
+    if (schedule.needed) {
+      schedule.say(schedule.needed);
+      document.getElementById(schedule.state.date ? "bk-time" : "bk-schedule")?.scrollIntoView({ block: "start" });
       return;
     }
     setBusy(true);
     setError(null);
     if (!view.request && quote.grandTotalCents !== null) {
-      const accepted = await actions.acceptQuote(quote.inputHash, quote.grandTotalCents, quote.dueNowCents);
+      const accepted = await actions.acceptQuote({ ...quote, grandTotalCents: quote.grandTotalCents }, view.schedule?.startsAt);
       if (!accepted.ok) {
         setBusy(false);
         return setError(accepted.why);
@@ -625,7 +705,7 @@ export function ServiceStep() {
       {view?.selection && quote ? (
         <div id="bk-schedule" className="mx-auto max-w-4xl scroll-mt-28 bk-rise">
           {view.request && view.requestWords ? <div className="mx-auto mb-4 max-w-xl"><Notice tone="info" title={view.requestWords} /></div> : null}
-          <SchedulePicker onContinue={() => void proceed()} continueLabel={copy.button || (view.request ? "Continue" : "Continue with this price")} busy={busy} />
+          <SchedulePicker schedule={schedule} onContinue={() => void proceed()} continueLabel={copy.button || (view.request ? "Continue" : "Continue with this price")} busy={busy} />
         </div>
       ) : null}
       {error ? <div className="mx-auto max-w-xl"><Notice tone="bad" title={error} /></div> : null}
@@ -639,7 +719,7 @@ export function ServiceStep() {
         </div>
       ) : null}
       {compare ? <Comparison onClose={() => setCompare(false)} /> : null}
-      <BottomBar onBack={back ?? undefined} onContinue={() => void proceed()} continueLabel="Continue" busy={busy} priceCents={quote?.outcome === "firm" ? quote.grandTotalCents : undefined} />
+      <BottomBar onBack={back ?? undefined} onContinue={() => void proceed()} continueLabel="Continue" busy={busy || schedule.state.asking !== null} priceCents={quote?.outcome === "firm" ? quote.grandTotalCents : undefined} priceNote={dueWords(view?.outcome)} />
     </div>
   );
 }

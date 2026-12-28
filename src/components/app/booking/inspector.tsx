@@ -45,6 +45,8 @@ export type BuilderData = {
   settings: { handle: string | null; profile: { displayName: string; brandColor: string; accentColor: string; phone?: string; email?: string; website?: string }; paymentPolicies: { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string }[]; agreements: { id: string; label: string }[]; scheduling: { mode: string; noticeHours: number; horizonDays: number; holdMinutes: number } };
   inherited: { timezone: string; serviceAreas: number; excludedAreas?: number; radii?: number; hours: { weekday: number; startMinute: number; endMinute: number }[]; canPayByCard: boolean; paymentProvider?: "stripe" | "square"; stripeTestMode?: boolean; plan: string | null };
   canEdit: boolean;
+  /** What each service's card does for a customer, and where that is changed (convex/lib/booking/readiness.ts offerNotes). */
+  offers?: Record<string, { kind: string; badge: string; why: string | null; link: { href: string; label: string } | null }>;
   /** The size cards the preview shows now, worked out from the services. */
   sizeCards?: { key: string; label: string }[];
 };
@@ -243,7 +245,7 @@ function ServicesPanel({ def, change, data }: Props) {
             <li key={o.serviceKey} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2">
               <span className="min-w-0">
                 <span className={cn("block truncate text-sm font-medium text-strong", o.hidden && "text-muted-foreground line-through")}>{o.displayName || svc?.name || o.serviceKey}</span>
-                <span className="block text-xs text-muted-foreground">{svc ? `${svc.category} · version ${svc.version}` : "Not published"}{def.services.featuredKey === o.serviceKey ? " · Featured" : ""}</span>
+                <span className="block text-xs text-muted-foreground">{svc ? `${svc.category} · version ${svc.version}` : "Not published"}{def.services.featuredKey === o.serviceKey ? " · Featured" : ""}{data.offers?.[o.serviceKey] ? ` · ${data.offers[o.serviceKey].badge}` : ""}</span>
               </span>
               <span className="flex shrink-0 items-center gap-1">
                 <MoveButtons index={i} count={def.services.offered.length} label={o.displayName || svc?.name || "service"} onMove={(from, to) => change((d) => move(d.services.offered, from, to))} />
@@ -277,6 +279,21 @@ function ServicesPanel({ def, change, data }: Props) {
   );
 }
 
+/** What this card does for a customer today, why it is only a request, and where that is changed. */
+function OnThePage({ note }: { note?: NonNullable<BuilderData["offers"]>[string] }) {
+  if (!note) return null;
+  return (
+    <Notice tone={note.kind === "book" ? "success" : "warning"} title={`On the page: ${note.badge}`}>
+      {note.why ? <p>{note.why}{note.kind === "request" ? " Customers send a request: no time is reserved and nothing is charged." : ""}</p> : <p>Customers reserve a real time and book it.</p>}
+      {note.link ? (
+        <Link href={note.link.href} className="mt-1 inline-block font-medium text-brand-300 hover:underline">
+          {note.link.label}
+        </Link>
+      ) : null}
+    </Notice>
+  );
+}
+
 function ServiceCardPanel({ def, change, data, serviceKey }: Props & { serviceKey: string }) {
   const index = def.services.offered.findIndex((o) => o.serviceKey === serviceKey);
   const svc = data.services.find((s) => s.key === serviceKey);
@@ -287,6 +304,7 @@ function ServiceCardPanel({ def, change, data, serviceKey }: Props & { serviceKe
       <Inherited title="Price comes from Services" href={svc ? `/app/services/${svc.id}` : "/app/services"} label={`Open ${svc?.name ?? "the service"}`}>
         {svc?.startingCents ? `From $${(svc.startingCents / 100).toFixed(0)} · ` : ""}Version {svc?.version ?? "—"}. Customers see the engine&apos;s price for their property.
       </Inherited>
+      <OnThePage note={data.offers?.[serviceKey]} />
       <Text label="Display name" value={o.displayName} max={LIMITS.name} onChange={(v) => change((d) => void (d.services.offered[index].displayName = v))} />
       <Text label="One-line description" value={o.blurb} max={LIMITS.blurb} area onChange={(v) => change((d) => void (d.services.offered[index].blurb = v))} />
       <Text label="Card label (featured card only)" value={o.badge} max={30} onChange={(v) => change((d) => void (d.services.offered[index].badge = v))} />

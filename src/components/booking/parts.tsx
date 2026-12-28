@@ -121,14 +121,16 @@ export function StepHeading({ id, title, subtitle, icon, size = "md", eyebrow }:
 
 // ── Mobile bottom bar ───────────────────────────────────────────────────────────────────────────
 
-export function BottomBar({ onBack, onContinue, continueLabel, disabled, priceCents, priceLabel, busy }: { onBack?: () => void; onContinue?: () => void; continueLabel: string; disabled?: boolean; priceCents?: number | null; priceLabel?: string; busy?: boolean }) {
+export function BottomBar({ onBack, onContinue, continueLabel, disabled, priceCents, priceLabel, priceNote, busy }: { onBack?: () => void; onContinue?: () => void; continueLabel: string; disabled?: boolean; priceCents?: number | null; priceLabel?: string; /** What is due today, beside the total. */ priceNote?: string | null; busy?: boolean }) {
   if (!onBack && !onContinue) return null;
   return (
     <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[color:var(--bk-hairline)] bg-white/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_40px_-20px_rgb(var(--bk-brand-rgb)/0.18)] backdrop-blur-xl @3xl:hidden">
       {priceCents !== undefined && priceCents !== null ? (
-        <div className="flex items-baseline justify-between px-4 pt-2 text-[13px]">
-          <span className="text-[color:var(--bk-muted-text)]">{priceLabel ?? "Total"}</span>
-          <span className="font-semibold tabular-nums">${(priceCents / 100).toFixed(2)}</span>
+        <div className="flex items-baseline justify-between gap-3 px-4 pt-2 text-[13px]">
+          <span className="text-[color:var(--bk-muted-text)]">
+            {priceLabel ?? "Total"} <span className="font-semibold tabular-nums text-[color:var(--bk-ink)]">${(priceCents / 100).toFixed(2)}</span>
+          </span>
+          {priceNote ? <span className="text-right font-medium tabular-nums">{priceNote}</span> : null}
         </div>
       ) : null}
       <div className="flex gap-2 p-3">

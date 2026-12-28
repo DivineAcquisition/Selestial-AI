@@ -25,7 +25,7 @@ import { funnel } from "./lib/booking/funnel";
 import { VARIABLE_BY_KEY } from "./lib/agreements/variables";
 import { allow } from "./lib/rateLimit";
 import { queueBookingMessage } from "./lib/booking/messages";
-import { blockersOf, catalogOf, FIX_LINKS, readiness } from "./lib/booking/readiness";
+import { blockersOf, catalogOf, FIX_LINKS, readiness, offerNotes } from "./lib/booking/readiness";
 import { bookingAgreementValidator, paymentPolicyValidator } from "./lib/booking/schema";
 import { bookingSettingsOf, normalizeSettings, RESERVED, settingsRow, slugify, normalizeSlug, SCHEDULING_LIMITS } from "./lib/booking/settings";
 import { unsubscribeLinksConfigured } from "./lib/booking/unsubscribe";
@@ -226,6 +226,8 @@ export const get = companyQuery({
       draft,
       url: publicUrl(settings.handle, experience.slug),
       items: items.map((i) => ({ ...i, link: FIX_LINKS[i.fix].href ? FIX_LINKS[i.fix] : null })),
+      /** What each card does for a customer, by service, and where that is changed. */
+      offers: Object.fromEntries(Object.entries(await offerNotes(ctx, ctx.company, draft, settings, catalog)).map(([key, note]) => [key, { ...note, link: note.fix && FIX_LINKS[note.fix].href ? FIX_LINKS[note.fix] : null }])),
       versions: await Promise.all(versions.map(async (row) => ({ version: row.version, publishedAt: row.publishedAt, publishedBy: await memberName(ctx, row.publishedBy), note: row.note ?? null, restoredFrom: row.restoredFrom ?? null, current: row.version === experience.publishedVersion }))),
       // What the builder may choose from, all from their own homes. Prices are never editable here.
       services: published

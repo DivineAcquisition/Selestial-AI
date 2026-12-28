@@ -20,8 +20,8 @@ export type BookingActions = {
   setHome: (facts: { sizeKey?: string; area?: number; bedrooms?: number; bathrooms?: number; halfBaths?: number; beds?: number }) => Promise<Result>;
   selectService: (sel: { serviceKey: string; condition?: string; schedule?: string; units?: number; addOns: { id: string; quantity: number }[]; answers: Record<string, string | number | boolean> }) => Promise<Result>;
   chooseTime: (startsAt: number) => Promise<Result>;
-  /** Accepts exactly the total and the amount due today that are on screen. */
-  acceptQuote: (inputHash: string, grandTotalCents: number, dueNowCents: number) => Promise<Result>;
+  /** Accepts exactly what is on screen: the total, the amount due today, the terms behind them and the arrival time. */
+  acceptQuote: (shown: { inputHash: string; termsHash?: string | null; grandTotalCents: number; dueNowCents: number }, startsAt: number | undefined) => Promise<Result>;
   setDetails: (address: { line1: string; line2?: string; city: string; region: string; postalCode: string }, answers: Record<string, string | number | boolean | string[]>) => Promise<Result & { complete?: boolean; outOfArea?: boolean }>;
   sign: (signerName: string, drawn: string | undefined, contentHash: string) => Promise<Result>;
   sendRequest: () => Promise<Result>;

@@ -34,7 +34,7 @@ import type { InvoiceLine } from "../finance/schema";
 import { allow } from "../rateLimit";
 import { ensureCustomer, ensureProperty } from "./handoff";
 import { funnel } from "./funnel";
-import { matchesAcceptedPrice } from "./logic";
+import { matchesAccepted, matchesAcceptedPrice } from "./logic";
 import { customerName, finishReason, load, timeLater } from "./session";
 import { liveTaskByKey, openTask } from "../taskState";
 
@@ -89,10 +89,11 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   const L = await load(ctx, session, company);
   const quote = session.quote;
   if (!quote || quote.outcome !== "firm" || quote.grandTotalCents === null) throw userError("There's no firm price to pay yet.");
-  if (!matchesAcceptedPrice(quote, session.accepted ?? null)) return { refused: "The price or amount due now changed. Review and accept the updated terms before paying." };
   if (session.inArea === false) throw userError(`We don't currently serve ${session.address ? "this address" : session.postalCode}, so nothing was charged.`);
   if (session.inArea !== true) throw userError("We're still checking that we serve this address, so nothing can be paid yet.");
   if (finishReason(session, L, quote)) throw userError("This booking is sent as a request, so nothing is paid online.");
+  if (!matchesAcceptedPrice(quote, session.accepted ?? null)) return { refused: "The price or amount due now changed. Review and accept the updated terms before paying." };
+  if (!matchesAccepted(quote, session.accepted ?? null, session.schedule?.startsAt)) return { refused: "The arrival time changed. Review and accept it before paying." };
   if (quote.dueNowCents <= 0) throw userError("Nothing needs to be paid now.");
   const later = timeLater(session, L, quote);
   if (session.capacityState !== "held" && !later) throw userError(session.capacityState === "expired" ? "The time you chose is no longer held. Please choose a time again." : "Choose a time first.");
@@ -217,7 +218,7 @@ export async function checkBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   const invoice = await ctx.db.get(session.invoiceId);
   if (session.paymentId !== paymentId || payment.invoiceId !== session.invoiceId || !invoice || invoice.status !== "open") return { ok: false, why: "This checkout was replaced by a newer one. Reload the page to continue." };
   if (session.inArea !== true) return stop("The service area for this booking changed, so nothing was charged. Check your ZIP code and address.");
-  if (!quote || !matchesAcceptedPrice(quote, session.accepted ?? null) || payment.amountCents !== quote.dueNowCents || invoice.totals.totalCents !== quote.grandTotalCents) return stop("The price or the amount due today changed, so nothing was charged. Please review and accept it.");
+  if (!quote || !matchesAccepted(quote, session.accepted ?? null, session.schedule?.startsAt) || payment.amountCents !== quote.dueNowCents || invoice.totals.totalCents !== quote.grandTotalCents) return stop("The price, the amount due today changed or your time did, so nothing was charged. Please review and accept it.");
   if (session.capacityState !== "held" && !timeLater(session, await load(ctx, session, (await ctx.db.get(session.companyId))!), quote)) return stop("The time you chose is no longer held, so nothing was charged. Please choose a time again.");
   if (session.agreementState === "pending") return stop("Please sign the agreement before paying.");
   const online = await onlinePaymentState(ctx, session.companyId);

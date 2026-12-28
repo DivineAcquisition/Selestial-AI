@@ -104,8 +104,8 @@ export function useSessionActions(token: string | null, server: { start: (postal
         const v = r.value as { ok?: boolean; why?: string };
         return v.ok === false ? { ok: false, why: v.why ?? "That time can't be held." } : { ok: true };
       },
-      acceptQuote: async (inputHash, grandTotalCents, dueNowCents) => {
-        const r = await attempt(() => acceptQuote({ token: t, inputHash, grandTotalCents, dueNowCents }));
+      acceptQuote: async (shown, startsAt) => {
+        const r = await attempt(() => acceptQuote({ token: t, inputHash: shown.inputHash, grandTotalCents: shown.grandTotalCents, dueNowCents: shown.dueNowCents, ...(shown.termsHash ? { termsHash: shown.termsHash } : {}), ...(startsAt !== undefined ? { startsAt } : {}) }));
         if (!r.ok) return r;
         const v = r.value as { ok?: boolean; why?: string };
         return v.ok === false ? { ok: false, why: v.why ?? "The price changed." } : { ok: true };

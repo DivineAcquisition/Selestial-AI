@@ -190,7 +190,7 @@ companies on Square (docs/finance/square.md), and an email provider.
 | Property details, access, agreement | Implemented; agreement from approved templates |
 | Confirmation and next steps | Implemented; states shown separately |
 | Mobile bottom bar | Implemented |
-| Memberships, bundles of visits, focused-area add-on pricing | Not carried over (see section 7) |
+| Memberships, bundles of visits, focused-area pricing | See sections 11 and 12 |
 
 ## 8. Status
 
@@ -312,3 +312,54 @@ key stops it before anything is made. It doesn't draw Stripe's card form or prov
 Square's Sandbox the same way, paid on Square's own test page; only the company's authorization is a stand-in. It found
 that Square refuses a whole checkout over an email it doesn't accept ("dana@gmail.con"), so the checkout is asked for
 again without it (`convex/financeSquarePay.ts` createLink).
+
+## 10. One booking says one thing (January 2027)
+
+**One price path.** `quoteService` in `lib/booking/session.ts` is the only way from a service to an amount: the engine, on
+the company's own calendar day, with that day's demand, the approved promotion, tax and the payment policy. The card of
+the service that is chosen shows the session's own saved quote, which is what is accepted, invoiced and charged. The
+other cards are worked out the same way for the same day, and `Loaded.fullness` reads how full a day is once per read.
+Nothing is worked out in React.
+
+**One outcome.** `lib/booking/outcome.ts` names what finishing a choice does and what is due today. The badge, the split,
+the calendar, the bar at the bottom of a phone, the review, the confirmation and the messages all read it
+(`view.offers[].outcomeFor`, `view.outcome`), and the builder shows the Owner the same facts per card with where to change
+them (`readiness.ts` `offerNotes`, in `bookingExperiences.get` as `offers`).
+
+| Kind | When | Due today |
+|---|---|---|
+| `request` | Nobody ready has said when they work, preferred-time rules, an estimate, a walkthrough, terms not approved, an address still being checked, a repeating schedule or plan | Nothing, ever |
+| `book` | A time is held and the policy asks for nothing | Nothing, with the company's own balance terms |
+| `book_and_pay` | A time is held once chosen, with a deposit or full payment | The split. Before a time is held it says it is charged only once one is |
+| `pay_then_confirm` | The Owner turned on **Take the payment before the time is confirmed** and nobody can be held | The split, and that the time is confirmed afterwards |
+| `processing`, `paid`, `recovery` | Money is on its way or here | Nothing more |
+
+A day that is staffed but full is not a request: its times are shown as taken. A crew is counted as a pool, so no cleaner
+has to be named, or to have accepted, before a time is held.
+
+**A price that only waits for a date** (`awaitingDate` from the engine: demand pricing with no visit date and nothing else
+missing) is not a reason to become a request. `chooseTime` prices the candidate day first, then decides. An hourly price, a
+walkthrough or an unsupported plan stays a request whatever the date.
+
+**The time follows the choice** (`lib/booking/holding.ts` `settleTime`, called from `recalc`). A choice that makes the booking
+a request lets go of the crew at once and keeps the time as a preference; undoing it takes the same time again. A visit that
+became longer, needs another crew or is another service is held again at its new length, or let go with a sentence saying so.
+
+**What is accepted** is the total, what is due today, the scope, service, cadence and balance terms (`termsHash`), and the
+arrival time. A change to any of them asks again and says which (`view.changed`). A day that got busier without moving the
+price asks nobody. The page sends what it was showing; `acceptQuote` refuses a different time, a time no longer held, or none.
+Older pages and acceptances without the new fields are matched as before.
+
+**The day on screen is not the time that is reserved** (`src/components/booking/schedule-state.ts`). The picker's button and
+the phone's bar read one state. Looking at another day moves nothing and lets go of nothing.
+
+**How often** (`Cadence` in `lib/booking/summary.ts`) keeps visits and billing apart: one visit, a repeating visit charged each
+time, a monthly plan on a schedule, or a monthly plan with a number of visits. Only one visit is called "One time". It is on
+the review, the confirmation, the Sales task and the customer's email.
+
+**Compatibility.** Every new field is optional (`awaitingDate`, `termsHash`, `accepted.startsAt`, `schedule.wasHeld`,
+`bookingHolds.serviceKey`). Published versions, drafts and open sessions are read as they are; an open session's quote gets the
+new fields the next time it changes. Nothing is migrated.
+
+**Verified by** `convex/bookingOffers.test.ts`, `src/components/booking/schedule-state.test.ts`, `checkout.test.tsx`, and in a
+browser `tests/booking/offers.e2e.ts`.

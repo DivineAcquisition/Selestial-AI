@@ -171,6 +171,22 @@ export function hasSupply(supply: Supply): boolean {
   return supply.cleaners.length > 0;
 }
 
+/** The same answer without reading any visits: for a page that only needs to know whether times are reserved at all. */
+export async function anyoneWorks(ctx: QueryCtx, companyId: Id<"companies">): Promise<boolean> {
+  const ready = await ctx.db
+    .query("cleaners")
+    .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "ready"))
+    .take(300);
+  for (const cleaner of ready) {
+    const window = await ctx.db
+      .query("availabilityWindows")
+      .withIndex("by_company_cleaner", (q) => q.eq("companyId", companyId).eq("cleanerId", cleaner._id))
+      .first();
+    if (window) return true;
+  }
+  return false;
+}
+
 export type Slot = { startsAt: number; label: string; windowLabel: string; period: "morning" | "afternoon" | "evening"; available: boolean };
 
 /**
