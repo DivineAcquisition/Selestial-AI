@@ -31,8 +31,9 @@ import { CampaignSetup, type CampaignView, type Step } from "./campaign-setup";
 import { ComposeCampaign } from "./compose";
 import { CAMPAIGN_STATUS } from "./home";
 import { BuildingThumb } from "./look";
+import { ReplyRow } from "./conversations";
 import { ReadinessList } from "./readiness";
-import { plural, PROSPECTOR_PATH } from "./shared";
+import { ACCOUNTS_PATH, CALLS_PATH, plural, PROSPECTOR_PATH } from "./shared";
 
 const STEPS = ["who", "which", "ask", "when"] as const;
 
@@ -54,7 +55,8 @@ export function CampaignScreen({ id }: { id: string }) {
   }
   const asked = params.get("step");
   const step = (STEPS as readonly string[]).includes(asked ?? "") ? (asked as Step) : null;
-  if (campaign.status === "draft" && !step)
+  // One page to read and start from: a draft, or one that changed and waits for a new approval.
+  if ((campaign.status === "draft" && !step) || (asked === "review" && campaign.status !== "archived"))
     return (
       <>
         <ReturnBanner />
@@ -93,7 +95,7 @@ function Tile({ icon: Icon, count, words, lit, onPress }: { icon: LucideIcon; co
     <button
       type="button"
       onClick={onPress}
-      className={cn("flex min-w-0 items-center gap-3 rounded-[1.35rem] px-4 py-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none @3xl/main:gap-4 @3xl/main:px-6 @3xl/main:py-6", lit ? "bg-white text-[#4a22be] hover:bg-[#f3eeff]" : "bg-white/14 text-white ring-1 ring-white/30 ring-inset hover:bg-white/22")}
+      className={cn("flex min-w-0 items-center gap-3 rounded-[1.35rem] px-4 py-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none @3xl/main:gap-4 @3xl/main:px-6 @3xl/main:py-6", lit ? "bg-white text-[#4a22be] hover:bg-[#f3eeff] dark:bg-card dark:text-[#dacbff] dark:hover:bg-popover" : "bg-white/14 text-white ring-1 ring-white/30 ring-inset hover:bg-white/22")}
     >
       <Icon className="size-6 shrink-0" aria-hidden />
       <span className="font-heading text-4xl leading-none font-semibold tracking-[-0.05em] tabular-nums @3xl/main:text-5xl">{count.toLocaleString()}</span>
@@ -157,7 +159,7 @@ function Running({ campaign: c, crumbs }: { campaign: CampaignView; crumbs: { la
           </div>
           <div className="flex flex-wrap gap-2">
             {c.status === "paused" && changed ? (
-              <Button size="lg" variant="primary" render={<Link href={`${path}?step=ask`} />}>
+              <Button size="lg" variant="primary" render={<Link href={`${path}?step=review`} />}>
                 Review first email <ArrowRight className="size-4" aria-hidden />
               </Button>
             ) : null}
@@ -203,27 +205,9 @@ function Running({ campaign: c, crumbs }: { campaign: CampaignView; crumbs: { la
               Replies
             </h2>
             <ul className="divide-y divide-border">
-              {replies.slice(0, 6).map((row) => {
-                const yours = row.waitingForYou || (row.owner === "prospector" && row.stage === "replied");
-                return (
-                  <li key={row.id} className="flex min-w-0 items-center gap-3 py-4 sm:gap-4">
-                    <BuildingThumb target={row.target} />
-                    <div className="min-w-0 flex-1">
-                      <p className="line-clamp-2 text-base leading-snug font-semibold tracking-[-0.015em] text-strong [overflow-wrap:anywhere]">“{row.excerpt}”</p>
-                      <p className="mt-0.5 truncate text-sm text-muted-foreground">{[row.contact, row.organization].filter(Boolean).join(", ")}</p>
-                    </div>
-                    {yours ? (
-                      <Button size="lg" variant="primary" render={<Link href={`${PROSPECTOR_PATH}/conversations?account=${row.organizationId}`} />}>
-                        {row.waitingForYou ? "Read the answer" : "Open it"}
-                      </Button>
-                    ) : (
-                      <Link href={`${PROSPECTOR_PATH}/conversations?account=${row.organizationId}`} className={cn("shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand-500", row.owner === "sales" ? "bg-[#d3f3e6] text-[#0a4c39] dark:bg-[#12392f] dark:text-[#a5ecd3]" : "bg-muted text-muted-foreground")}>
-                        {row.stageWords}
-                      </Link>
-                    )}
-                  </li>
-                );
-              })}
+              {replies.slice(0, 6).map((row) => (
+                <ReplyRow key={row.id} row={row} />
+              ))}
             </ul>
             {replies.length > 6 ? (
               <Link href={`${PROSPECTOR_PATH}/conversations`} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-300 hover:underline">
@@ -234,7 +218,7 @@ function Running({ campaign: c, crumbs }: { campaign: CampaignView; crumbs: { la
         ) : null}
 
         <Doors label="More about this campaign" className="@2xl/main:grid-cols-2 @5xl/main:grid-cols-3">
-          <Door icon={Phone} title="Call the quiet ones" href={`${PROSPECTOR_PATH}/calls`} detail={calls?.started && calls.today.length ? `${plural(calls.today.length, "person", "people")} worth a call today` : quiet ? `${quiet} haven't answered` : "Anyone who doesn't answer goes there"} />
+          <Door icon={Phone} title="Call the quiet ones" href={CALLS_PATH} detail={calls?.started && calls.today.length ? `${plural(calls.today.length, "person", "people")} worth a call today` : quiet ? `${quiet} haven't answered` : "Anyone who doesn't answer goes there"} />
           <Door icon={FileText} title="The email" href={c.canManage && c.status !== "archived" ? `${path}?step=ask` : undefined} onPress={() => setSettings(true)} detail={c.askWords} />
           <Door icon={Clock} title="Pace" href={c.canManage && c.status !== "archived" ? `${path}?step=when` : undefined} onPress={() => setSettings(true)} detail={`${c.schedule.dailyNew} a day, ${plural(c.schedule.followUps, "follow-up")}`} />
           <Door icon={ListChecks} title="Every number" detail="From chosen to with Sales" onPress={() => setNumbers(!numbers)} expanded={numbers} current={numbers} />
@@ -275,7 +259,7 @@ function Running({ campaign: c, crumbs }: { campaign: CampaignView; crumbs: { la
             {open?.records.length ? (
               open.records.map((r, i) => (
                 <li key={`${r.organizationId}-${i}`}>
-                  <Link className="grid gap-0.5 rounded-lg px-2.5 py-2 hover:bg-muted/50" href={`${PROSPECTOR_PATH}/accounts?account=${r.organizationId}`}>
+                  <Link className="grid gap-0.5 rounded-lg px-2.5 py-2 hover:bg-muted/50" href={`${ACCOUNTS_PATH}?account=${r.organizationId}`}>
                     <span className="text-sm font-medium text-strong">{r.name}</span>
                     <span className="text-xs text-muted-foreground">
                       {r.detail}

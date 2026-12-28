@@ -98,7 +98,7 @@ export function AskBar({ workflowId, settle, starters, open, onOpenChange, class
           void submit(text);
         }}
       >
-        <Sparkles aria-hidden className="mb-2 ms-1.5 size-4 shrink-0 text-brand-500" />
+        <Sparkles aria-hidden className="mb-2 ms-1.5 size-4 shrink-0 text-brand-500 dark:text-brand-300" />
         <label htmlFor={id} className="sr-only">
           Ask Selestial to change this workflow
         </label>

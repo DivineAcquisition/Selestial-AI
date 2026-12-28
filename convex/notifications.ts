@@ -223,7 +223,7 @@ export const hourly = internalMutation({
 // ── The in-app inbox (memberNotices) ────────────────────────────────────────────────────────────────
 
 /** Tables an in-app notice may point at, each checked to still belong to this company before it is shown. */
-const NOTICE_TARGETS = new Set(["services", "bookingExperiences", "agreements", "companies", "salesActions", "hiringNeeds", "applications", "jobs", "tasks", "retentionCases", "retentionSignals", "activations", "activationTasks", "marketingCampaigns", "marketingReviews", "marketingContentItems", "marketingConnections", "prospectorOrganizations", "objectives"]);
+const NOTICE_TARGETS = new Set(["services", "bookingExperiences", "agreements", "companies", "salesActions", "hiringNeeds", "applications", "jobs", "tasks", "retentionCases", "retentionSignals", "activations", "activationTasks", "marketingCampaigns", "marketingLaunches", "marketingReviews", "marketingContentItems", "marketingConnections", "prospectorOrganizations", "objectives", "salesOpportunities"]);
 
 /**
  * This person's own notices, newest first. Another person's notices are never readable, even in the same

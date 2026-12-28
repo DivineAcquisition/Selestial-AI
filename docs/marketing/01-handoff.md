@@ -120,11 +120,11 @@ anything builds a Meta campaign or budget.
 - **Meta:**
   - App Review for `ads_read` with Advanced Access, so it can read other businesses' ad accounts;
   - Business Verification of Selestial's Meta business.
-  Until both are granted, connecting fails, and the CSV or hand entry path is used. Lead retrieval
-  (`leads_retrieval`) isn't requested; leads come in by CSV.
+  Until both are granted, connecting fails, and the CSV or hand entry path is used. Receiving leads straight from Meta came
+  later and has its own permissions and switch: `04-meta-ads.md` and `meta-ads-operator-setup.md`.
 - **Google Ads:**
-  - the developer token needs **Basic or Standard access** for real accounts. Keyword Planner refuses test-access
-    tokens, and the screen says so.
+  - the Google Cloud project behind `GOOGLE_CLIENT_ID` needs **Explorer access or above** for real accounts, and Basic or
+    Standard for Keyword Planner. When Google refuses, the screen says so.
   - The `adwords` OAuth scope can't be limited to reading, and it is a sensitive scope in Google's OAuth
     verification. If the existing Google connection's verification doesn't already cover it, that has to be done.
     Owners are advised to connect a Google user with **Read only** access to the ad account.
@@ -195,7 +195,7 @@ It reads no company's records and no ad account.
 - **Ad Library entries are what a person saw.** They show how long an ad has run, not whether it works.
 - **The website check visits only public `https` addresses by name.** A domain name that resolves to a private
   address isn't detected here; it relies on Convex's own network rules.
-- **Meta leads come in by CSV.** No permission to text or email is assumed, so Sales handles each lead under its own
+- **Meta leads come in by CSV** (or straight from Meta, once `meta-ads-operator-setup.md` is done). No permission to text or email is assumed, so Sales handles each lead under its own
   consent rules.
 - **Matching is exact by tracking code.** A booking without the code isn't credited, by design, so some real results
   show up only under "where customers come from".
@@ -222,7 +222,7 @@ It reads no company's records and no ad account.
 5. **The writer.** Set `MARKETING_MODEL=claude`. On a test company, draft a campaign: check that the run shows its
    steps, the draft fills only empty stages, and 10 credits are charged once.
 6. **Google Ads.**
-   - Confirm `GOOGLE_ADS_DEVELOPER_TOKEN` has Basic or Standard access.
+   - Confirm the Google Cloud project's access level on its Google Ads API Overview page, and that `GOOGLE_ADS_DEVELOPER_TOKEN` is set.
    - Connect a test company's Google Ads with a **Read only** user and confirm the ad account.
    - Record a launch with a real campaign id, press "Read results now", and compare the days against Google Ads.
    - Ask for keyword ideas.

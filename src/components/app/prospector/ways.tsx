@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import { Building, onWay, WAY, WayPanel, type Way } from "./look";
-import { plural, PROSPECTOR_PATH } from "./shared";
+import { ACCOUNTS_PATH, callHref, CALLS_PATH, plural, PROSPECTOR_PATH, VISITS_PATH } from "./shared";
 import { UploadList } from "./upload";
 
 export type EmailWay = { count: number; words: string; press: { label: string; href?: string; onPress?: () => void; busy?: boolean } | null };
@@ -27,8 +27,8 @@ export type EmailWay = { count: number; words: string; press: { label: string; h
 function WayCard({ way, count, words, target, press }: { way: Way; count: number; words: string; target: string; press: EmailWay["press"] }) {
   const { label, icon: Icon } = WAY[way];
   return (
-    <WayPanel way={way} label={label} className="flex min-h-60 min-w-0 flex-col p-5 @3xl/main:min-h-[25rem] @3xl/main:p-6 @5xl/main:p-7">
-      <Building target={target} className={cn("absolute -right-2 bottom-0 -z-10 h-40 @3xl/main:right-4 @3xl/main:bottom-24 @3xl/main:h-40 @5xl/main:h-52", way === "email" && "h-44 @5xl/main:h-60", way === "visit" && "h-32 @3xl/main:h-28 @5xl/main:h-40")} />
+    <WayPanel way={way} label={label} className="flex min-h-52 min-w-0 flex-col p-5 @3xl/main:min-h-[20rem] @3xl/main:p-6 @5xl/main:p-7">
+      <Building target={target} className="absolute right-3 bottom-0 -z-10 h-24 opacity-90 @3xl/main:right-5 @3xl/main:bottom-[5.75rem] @3xl/main:h-24 @5xl/main:h-28" />
       <h3 className="flex items-center gap-2.5 text-lg font-semibold">
         <Icon className="size-6" aria-hidden /> {label}
       </h3>
@@ -64,12 +64,12 @@ export function WaysToday({ email, actions }: { email: EmailWay; actions?: React
         <>
           <div className="grid min-w-0 gap-4 @3xl/main:grid-cols-3 @5xl/main:grid-cols-[1.12fr_1fr_1fr]">
             <WayCard way="email" target="office" {...email} />
-            <WayCard way="call" target="dental" count={today.call.count} words={today.call.count ? "worth a call" : today.call.noNumber ? "with a phone number" : "to call yet"} press={{ label: today.call.count ? "Start calling" : "See calls", href: today.call.first ? `${PROSPECTOR_PATH}/calls/${today.call.first.id}` : `${PROSPECTOR_PATH}/calls` }} />
-            <WayCard way="visit" target="fitness" count={today.visit.count} words={today.visit.count > 1 ? (today.visit.planned ? "on today's trip" : "close together") : today.visit.count ? "door to knock on" : "doors yet"} press={{ label: today.visit.count ? "See the route" : "See visits", href: `${PROSPECTOR_PATH}/visits` }} />
+            <WayCard way="call" target="dental" count={today.call.count} words={today.call.count ? "worth a call" : today.call.noNumber ? "with a phone number" : "to call yet"} press={{ label: today.call.count ? "Start calling" : "See calls", href: today.call.first ? callHref(today.call.first.id) : CALLS_PATH }} />
+            <WayCard way="visit" target="fitness" count={today.visit.count} words={today.visit.count > 1 ? (today.visit.planned ? "on today's trip" : "close together") : today.visit.count ? "door to knock on" : "doors yet"} press={{ label: today.visit.count ? "See the route" : "See visits", href: VISITS_PATH }} />
           </div>
           <Doors label="More from Prospector" className="@2xl/main:grid-cols-2 @5xl/main:grid-cols-3">
             <Door icon={MessagesSquare} title={today.replies ? plural(today.replies, "reply", "replies") : "Replies"} detail={today.replies ? "Waiting for someone to pick it up" : "None waiting"} href={`${PROSPECTOR_PATH}/conversations`} flag={today.replies ? "New" : null} />
-            <Door icon={Building2} title={`${today.accounts >= 1000 ? "1,000+" : today.accounts.toLocaleString()} ${today.accounts === 1 ? "business" : "businesses"}`} detail="Everything found about each" href={`${PROSPECTOR_PATH}/accounts`} />
+            <Door icon={Building2} title={`${today.accounts >= 1000 ? "1,000+" : today.accounts.toLocaleString()} ${today.accounts === 1 ? "business" : "businesses"}`} detail="Everything found about each" href={ACCOUNTS_PATH} />
             <Door icon={Upload} title="Add your own list" detail="A spreadsheet of businesses" onPress={() => setAdding(!adding)} expanded={adding} current={adding} />
           </Doors>
           {adding ? (

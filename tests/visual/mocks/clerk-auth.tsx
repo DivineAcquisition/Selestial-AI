@@ -17,7 +17,10 @@ export function useSignIn() {
   return { signIn, fetchStatus: "idle" };
 }
 export function useSignUp() {
-  return { signUp: { status: "missing_requirements", missingFields: [], password: ok, sso: never, update: never, reset: ok, finalize: never, verifications: { sendEmailCode: ok, verifyEmailCode: never }, ...auth().signUp } };
+  const signUp = { status: "missing_requirements", missingFields: [], unverifiedFields: [], password: ok, sso: never, update: never, reset: ok, finalize: never, verifications: { sendEmailCode: ok, verifyEmailCode: never }, ...auth().signUp };
+  // The screen's own copy, so a stand-in can finish it the way the service does.
+  (window as Window & { __signUp?: object }).__signUp = signUp;
+  return { signUp };
 }
 export function useAuth() {
   return { isLoaded: true, isSignedIn: auth().signedIn === true, getToken: async () => null };

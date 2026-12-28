@@ -12,7 +12,7 @@ import { Lock } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useAgentChat } from "@/components/app/agent-chat/panel";
+import { ChatContextValue } from "@/components/app/chat/chat-context";
 import { agentById } from "@/lib/app/navigation-helpers";
 import { usePathname } from "next/navigation";
 import {
@@ -27,6 +27,7 @@ import { PaywallArt, Star } from "@/components/app/billing/paywall-art";
 import { rememberUpgradeFrom } from "@/components/app/billing/continue-after-upgrade";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
+import { ReadOnlyView } from "@/components/app/open-button";
 import { onPlanLimit, type PlanLimit } from "@/lib/app/plan-limit";
 import { Button } from "@/components/ui/button";
 import {
@@ -472,7 +473,7 @@ export function UpgradeDialog({
 export function AgentLockGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const agent = agentForPath(pathname);
-  const { support } = useAgentChat();
+  const support = useContext(ChatContextValue)?.support ?? false;
   const entitlements = useEntitlements();
   const { companyId } = useCompany();
   const [viewing, setViewing] = useState<string | null>(null);
@@ -524,7 +525,7 @@ function holdWidget(event: React.SyntheticEvent) {
   }
 }
 
-/** Earlier records, read only: labelled, and with every control inside disabled. */
+/** Earlier records, read only: labelled, and with every control inside disabled but the ones that only open something to read (open-button.tsx). */
 function ReadOnlyRecords({
   access,
   onClose,
@@ -561,7 +562,7 @@ function ReadOnlyRecords({
         onClickCapture={holdWidget}
         onKeyDownCapture={holdWidget}
       >
-        {children}
+        <ReadOnlyView value>{children}</ReadOnlyView>
       </fieldset>
     </>
   );

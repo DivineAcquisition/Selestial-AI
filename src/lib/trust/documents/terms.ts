@@ -264,3 +264,25 @@ export const TERMS_2026_12_22_B = withFullAddress(TERMS_2026_12_22, "terms-2026-
 
 /** Names Divine Agency LLC, which operates Selestial. */
 export const TERMS_2026_12_24 = underOperator(TERMS_2026_12_22_B, "terms-2026-12-24");
+
+const NO_CHARGES = `${FACTS.product} does not charge through the service today, and it does not take payments through the service.`;
+
+/**
+ * Version of December 28, 2026: says how paying works, in place of the line that nothing is charged or taken through the service.
+ * Every other word is the 2026-12-24 text.
+ */
+export const TERMS_2026_12_28: DocumentText = {
+  ...TERMS_2026_12_24,
+  versionId: "terms-2026-12-28",
+  sections: TERMS_2026_12_24.sections.map((section) => ({
+    ...section,
+    blocks: section.blocks.flatMap((block) =>
+      "p" in block && block.p === NO_CHARGES
+        ? [
+            { p: `Some of ${FACTS.product} is paid for, such as plans, credits and message funds. You buy these through the service, and Stripe takes the payment.` },
+            { p: `If you connect your own Stripe or Square account, your customers can pay you through the service. That money goes to your account, under your own agreement with Stripe or Square. ${FACTS.product} does not hold it and takes no fee from it. Refunds, disputes and processing fees on those payments are between you, your customer and that payment company.` },
+          ]
+        : [block],
+    ),
+  })),
+};

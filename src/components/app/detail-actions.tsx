@@ -139,7 +139,7 @@ function Photos({ jobId }: { jobId: Id<"jobs"> }) {
                       <img src={photo.url} alt={`${PHOTO_KIND[kind]} photo${photo.item ? ` for ${photo.item}` : ""} by ${photo.by}`} className="aspect-square w-full object-cover" loading="lazy" />
                     </a>
                   ) : photo.held ? (
-                    <span role="status" className="flex aspect-square items-center justify-center rounded-lg border border-[#e2d9ff] bg-[#f8f9fc] p-1.5 text-center text-2xs leading-snug text-muted-foreground">
+                    <span role="status" className="flex aspect-square items-center justify-center rounded-lg border border-[#e2d9ff] dark:border-border bg-surface-canvas p-1.5 text-center text-2xs leading-snug text-muted-foreground">
                       {photo.held}
                     </span>
                   ) : (

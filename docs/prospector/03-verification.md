@@ -3,7 +3,7 @@
 Verified against the real backend functions (`convex-test`) with controlled test data. No real business, person, provider or mailbox was used.
 
 - Every business, person and website is a fixture on a `.example` domain (RFC 2606), which no real business can own (`tests/prospectorFixtures.ts`).
-- Hunter's and Apollo's APIs, DNS and websites are replaced through `setProspectorTransportForTests`.
+- Hunter's API, DNS and websites are replaced through `setProspectorTransportForTests`.
 - Gmail is a fake (`tests/fakeGoogle.ts`). It records what would have been sent and answers as Gmail does, including "slow down" and server errors.
 - Billing runs against the Autumn stand-in and the test rate card.
 - Only the clock is faked. The scheduler runs as usual.
@@ -50,7 +50,6 @@ npx vitest run convex/prospector.test.ts convex/lib/prospector src/components/ap
 | Hunter | Find, research, verify, then ask before the first email. Only what found something is charged. |
 | The monthly cap | Paid work stops before any paid call. |
 | Widening the strategy | Previewed. Only the Owner applies it. |
-| Apollo | Connects only once Apollo approved Selestial. Tokens are sealed, and a one-time state is used once, by the Owner. |
 | Sending | Only what was approved, from the company's own Gmail, inside the recipient's weekday hours and today's limit. Reply-To, List-Unsubscribe and one-click headers on every email. Follow-ups in business days, in the same thread, stopping on a reply. Holds for a missing or expired mailbox, weekends and the outreach pause. The opt-out link end to end. The company's suppression list. `TEST_RECIPIENTS` on a non-production backend. |
 | Replies and the handoff | A price request goes to Sales at once with the full context note, and the qualified reply is counted. Later replies go into the Sales conversation, kept once. An answer is approved and sent in the thread. Broader mode answers without approval, and a quiet thread goes to Sales. Mail programs are told from people and strangers from the buyer. No, not now and unsubscribe are honoured. The mailbox reader opens only its own threads and buyers. |
 | The workspace | Each account's record, with its sources and the conversation. Writing to a referred person only when asked, and once. Pausing one account and resuming on time. A person's handoff. A business kept off the list. Both notices. The feed and the weekly report. The Owner's company-wide log describing every Prospector event without names. |

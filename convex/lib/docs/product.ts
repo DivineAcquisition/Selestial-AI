@@ -157,6 +157,7 @@ const AGENT_PAGES: DocPage[] = [
     steps: [
       "Open Retention › Playbook and check how concerns, feedback and plan changes are handled.",
       "In Settings › Agent permissions, review Retention's actions. Re-clean or credit inside the limit needs a limit per action and per day before it can run without approval.",
+      "Open Retention to see who to look after, one row a client. Press a name to read the case, or the button at the end of the row for its next step.",
       "Follow open concerns in Retention › Needs Attention and Recovery.",
       "Recurring customers who skip, pause or end show in Continuity & Renewals.",
     ],
@@ -234,13 +235,14 @@ const AGENT_PAGES: DocPage[] = [
       "Set the monthly credit limit and the first batch size, read the strategy back, and confirm. Your general Selestial setup never authorizes outreach.",
       "Follow the first batch on the Overview: each step shows what it actually did, or what it's waiting for.",
       "Upload a CSV of businesses from the Overview at any time. Uploads cost no credits.",
-      "Open Calls to see who is worth a call today, who to ask for and what to say. You call from your own phone and say how it went.",
-      "Open Visits for a few doors close together, in order, with directions. Say what happened at each one.",
+      "Open Accounts and choose Call to see who is worth a call today, who to ask for and what to say. You call from your own phone and say how it went.",
+      "Choose Visit there for a few doors close together, in order, with directions. Say what happened at each one.",
+      "Choose Spotted there to have Prospector watch for businesses that just opened, cleaning work out for bid, local companies that are growing and people asking for a cleaner on X. The Owner turns each one on; it looks every seven days and each look uses credits.",
       "Change targets, pace, follow-ups, exclusions and data sources in Prospector's Playbook.",
     ],
     control: {
-      selestial: ["Finds businesses and checks them against your area, services and records before any paid step.", "Identifies the person who buys cleaning and verifies their address.", "Prepares first emails from approved facts, your published services and your confirmed claims."],
-      you: ["The industries it approaches, its monthly credit limit and its permission to write.", "Any change that widens who it approaches, what it spends or how much it sends.", "Every call and every visit. Prospector never dials, texts or records one.", "Pricing, walkthroughs, proposals and closing, which stay with Sales."],
+      selestial: ["Finds businesses and checks them against your area, services and records before any paid step.", "Identifies the person who buys cleaning and verifies their address.", "Watches for what you turned on, and shows each thing it finds with its source.", "Prepares first emails from approved facts, your published services and your confirmed claims."],
+      you: ["The industries it approaches, its monthly credit limit and its permission to write.", "Any change that widens who it approaches, what it spends or how much it sends.", "What happens with anything a watch finds: add it, open the bid or the post, or dismiss it.", "Every call and every visit. Prospector never dials, texts or records one.", "Pricing, walkthroughs, proposals and closing, which stay with Sales."],
     },
     verify: ["The Overview shows the batch's steps with what each found, set aside or is waiting for.", "Credits used and held this month stay within the limit you set."],
     problems: [
@@ -252,8 +254,8 @@ const AGENT_PAGES: DocPage[] = [
     next: { label: "Review and decide approvals", href: "doc:docs-approvals" },
     related: [AGENT_PERMISSIONS],
     feature: "agent-prospector",
-    routes: ["/app/agents/prospector", "/app/agents/prospector/calls", "/app/agents/prospector/visits", "/app/agents/prospector/strategy"],
-    keywords: ["prospecting", "commercial", "outreach", "cold email", "leads", "b2b", "walkthrough", "cold call", "call list", "visit", "route"],
+    routes: ["/app/agents/prospector", "/app/agents/prospector/accounts", "/app/agents/prospector/strategy"],
+    keywords: ["prospecting", "commercial", "outreach", "cold email", "leads", "b2b", "walkthrough", "cold call", "call list", "visit", "route", "new businesses", "bids", "rfp", "twitter"],
   },
   {
     ...BASE,

@@ -1,7 +1,7 @@
 /**
- * Sales's home (docs/sales/02-pages.md), and Dispatch and Retention overviews in Recruiter's four parts: Needs you, Working on, Completed (the
- * last 7 days) and Ask, with setup blockers above Needs you and every card opening its record. Quality,
- * Care and Marketing are covered in their own screen tests. With VISUAL_OUT set, each overview is also written
+ * Sales's home (docs/sales/02-pages.md), and Dispatch's overview in Recruiter's four parts: Needs you, Working on, Completed (the
+ * last 7 days) and Ask, with setup blockers above Needs you and every card opening its record. Retention,
+ * Quality, Care and Marketing are covered in their own screen tests. With VISUAL_OUT set, each overview is also written
  * there as HTML, to be looked at with the built styles.
  */
 import { writeFileSync } from "node:fs";
@@ -26,7 +26,6 @@ vi.mock("@/components/app/use-now", () => ({ useNow: () => NOW }));
 
 const { SalesOverviewScreen } = await import("./sales-agent/overview");
 const { DispatchOverviewScreen } = await import("./dispatch/overview");
-const { RetentionOverviewScreen } = await import("./retention/overview");
 
 const chat = { ask: () => undefined } as never;
 function page(node: React.ReactNode, withChat = true) {
@@ -110,34 +109,5 @@ describe("Dispatch overview", () => {
     expect(done).toContain("offered the visit to Rosa");
     expect(done).not.toContain("offered the visit to Sam");
     for (const request of ["Show the Dispatch Board", "Ask which visits are short of cleaners, and who is free"]) expect(ask).toContain(request);
-  });
-});
-
-describe("Retention overview", () => {
-  it("answers Needs you, Working on, Completed and Ask, and Completed keeps to the last 7 days", () => {
-    const closed = (caseId: string, title: string, at: number) => ({ caseId, title, outcome: { code: "customer_confirmed", words: "The customer confirmed it was put right", verified: true, at } });
-    answers = {
-      "retentionAgent:overview": {
-        paused: false,
-        state: "working",
-        readiness: [],
-        counts: { open: 0, needsOwner: 0, working: 0, overdue: 0, signals: 0, renewals: 0 },
-        needsOwner: [],
-        working: [],
-        overdue: [],
-        renewals: [],
-        outcomes: [closed("rc1", "Oven missed at 12 Elm St", NOW - DAY), closed("rc2", "Shower streaks at 4 Oak Ave", NOW - 20 * DAY)],
-        missing: [],
-      },
-    };
-    const markup = page(<RetentionOverviewScreen />);
-    keep("overview-retention", markup);
-    const words = text(markup);
-    const { needs, working, done, ask } = parts(words, "Retention");
-    expect(needs).toContain("Nothing is waiting on you");
-    expect(working).toContain("No case is under way");
-    expect(done).toContain("Oven missed at 12 Elm St");
-    expect(done).not.toContain("Shower streaks at 4 Oak Ave");
-    for (const request of ["Show cases waiting on you", "Ask which cases are waiting on me, and what is due next"]) expect(ask).toContain(request);
   });
 });

@@ -165,6 +165,42 @@ describe("Prospector · campaigns", () => {
     }
   });
 
+  it("keeps a person's own words, reads the business they choose first, leaves one out and sets the pace", async () => {
+    const s = await setup(t);
+    const { id, ready } = await readyToApprove(s);
+    const args = { companyId: s.companyId, id };
+    // The first emails are written for a sample; one of those is edited, the other business is left out.
+    const written = await t.run(async (ctx) => (await ctx.db.query("prospectorDrafts").collect()).filter((row) => row.campaignId === id));
+    const second = ready.find((row) => row.id === written[0]!.organizationId);
+    const first = ready.find((row) => row.id !== second!.id);
+    await s.as.mutation(api.prospectorCampaigns.chooseFirst, { ...args, organizationId: second!.id });
+    expect((await campaignRow(id)).firstOrganizationId).toBe(second!.id);
+
+    const draftOf = (organizationId: Id<"prospectorOrganizations">) => t.run(async (ctx) => (await ctx.db.query("prospectorDrafts").collect()).find((row) => row.campaignId === id && row.organizationId === organizationId)!);
+    const draft = await draftOf(second!.id);
+    const parts = { subject: draft.subject, opening: draft.opening, offer: draft.offer, closing: draft.closing };
+    expect(await s.as.mutation(api.prospectorCampaigns.editDraft, { ...args, organizationId: second!.id, ...parts })).toEqual({ changed: false });
+    const version = (await campaignRow(id)).version;
+    expect(await s.as.mutation(api.prospectorCampaigns.editDraft, { ...args, organizationId: second!.id, ...parts, subject: "Evening cleaning in Austin" })).toEqual({ changed: true });
+    expect(await draftOf(second!.id)).toMatchObject({ subject: "Evening cleaning in Austin", edited: true });
+    expect((await campaignRow(id)).version).toBeGreaterThan(version);
+
+    await s.as.mutation(api.prospectorCampaigns.exclude, { ...args, organizationIds: [first!.id], reason: "We clean next door." });
+    const places = () => t.run(async (ctx) => (await ctx.db.query("prospectorEnrollments").collect()).filter((row) => row.campaignId === id && row.organizationId === first!.id));
+    expect(await places()).toMatchObject([{ state: "excluded", reason: "We clean next door." }]);
+    await s.as.mutation(api.prospectorCampaigns.exclude, { ...args, organizationIds: [first!.id], undo: true });
+    expect(await places()).toEqual([]);
+
+    await s.as.mutation(api.prospectorCampaigns.goTo, { ...args, step: "when" });
+    expect((await campaignRow(id)).step).toBe("when");
+    const { schedule, keepFinding } = await campaignRow(id);
+    await s.as.mutation(api.prospectorCampaigns.saveWhen, { ...args, schedule: { ...schedule, dailyNew: 5, followUps: 1, followUpDays: [4] }, reviewMode: "every_email", keepFinding });
+    expect(await campaignRow(id)).toMatchObject({ reviewMode: "every_email", schedule: { dailyNew: 5, followUps: 1, followUpDays: [4] } });
+    // A paid search every week is the Owner's to turn on.
+    const manager = await addMember(t, s.as, s.companyId, "manager-c", "manager");
+    expect(await refusal(manager.mutation(api.prospectorCampaigns.saveWhen, { ...args, schedule, reviewMode: "every_email", keepFinding: { on: true, weeklyTarget: 5 } }))).toMatch(/Only the Owner/);
+  });
+
   it("starts only on the exact version the Owner approved, one live campaign at a time", async () => {
     const s = await setup(t);
     const { id } = await readyToApprove(s);

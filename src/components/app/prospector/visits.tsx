@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Visits (docs/prospector/06-calls-and-visits.md): a few doors close together as one trip, and a page for each door. A
- * person goes. Prospector picks doors that are near each other, says who to ask for and what to open with, and keeps what
+ * Visits (docs/prospector/06-calls-and-visits.md): the view of Accounts that makes a trip of a few doors close together, and what
+ * opens at each one. A person goes. Prospector picks doors that are near each other, says who to ask for and what to open with, and keeps what
  * happened. Directions open in the person's own maps app; the picture here is a sketch of how the stops lie.
  */
 import { useMutation } from "convex/react";
@@ -15,21 +15,20 @@ import { FormError, useRun } from "@/components/app/form";
 import { Door, Doors, Headline } from "@/components/app/one-answer";
 import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { CalendarIcon, Check, ChevronLeft, FileText, MapPin, Phone, Plus, X } from "@/components/icons";
+import { Check, ChevronLeft, FileText, MapPin, Phone, Plus, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { ChoiceChips } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { Blocked, GoodToKnow, Missing, NobodyYet, NotSetUp, PastTouches } from "./calls";
+import { Blocked, GoodToKnow, Missing, NobodyYet } from "./calls";
 import { BuildingThumb, Street, Through, TripSketch, wayPaint, wayPress } from "./look";
 import { HowItWent, WithSales } from "./outcome";
-import { plural, PROSPECTOR_PATH, type StartedVisits } from "./shared";
+import { doorHref, plural, VISITS_PATH, type StartedVisits } from "./shared";
 
-export const VISITS_PATH = `${PROSPECTOR_PATH}/visits`;
-const doorHref = (id: string) => `${VISITS_PATH}/${id}`;
 type Stop = StartedVisits["stops"][number];
 
 const full = (stop: { street: string; town: string }) => `${stop.street}, ${stop.town}`;
@@ -44,9 +43,9 @@ export function tripDirections(stops: readonly { street: string; town: string }[
 
 const milesWords = (miles: number) => (miles < 0.1 ? "Next door" : `${miles} mi on`);
 
-type Part = "nearby" | "bring" | "past";
+type Part = "nearby" | "bring";
 
-export function VisitsScreen() {
+export function VisitList() {
   const { companyId, timezone, role } = useCompany();
   const now = useNow();
   const router = useRouter();
@@ -62,7 +61,7 @@ export function VisitsScreen() {
         <Skeleton className="h-96 rounded-[1.75rem]" />
       </div>
     );
-  if (!trip.started) return <NotSetUp title="Visits" />;
+  if (!trip.started) return null;
   const { stops, nearby } = trip;
   const may = role === "owner" || role === "manager";
   const ids = stops.map((stop) => stop.id);
@@ -78,12 +77,11 @@ export function VisitsScreen() {
     });
   const mapped = stops.filter((stop) => stop.point).length;
   const today = now ? new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "long" }).format(new Date(now)) : "today";
-  const walkthroughs = trip.past.filter((row) => row.outcome === "walkthrough").length;
   return (
     <div className="grid min-w-0 gap-6">
       <div className="min-w-0">
         <Headline
-          over={`Visits, ${today}`}
+          over={`Accounts, to visit ${today}`}
           title={stops.length > 1 ? `${stops.length} doors, one trip.` : stops.length === 1 ? "One door to knock on." : trip.done ? "That's the trip done." : "No doors yet."}
           actions={
             stops.length && may ? (
@@ -140,10 +138,9 @@ export function VisitsScreen() {
         )}
       </div>
 
-      <Doors label="More visits" className="@2xl/main:grid-cols-3">
+      <Doors label="More visits" className="@2xl/main:grid-cols-2">
         <Door icon={MapPin} title={nearby.length ? `${nearby.length} more nearby` : "No more nearby"} detail={nearby.length ? nearby.slice(0, 2).map((stop) => stop.name).join(", ") : "Every door you can knock on is here"} {...door("nearby")} />
         <Door icon={FileText} title="What to bring" detail="Four things, and what each is for" {...door("bring")} />
-        <Door icon={CalendarIcon} title="Past visits" detail={trip.past.length ? [plural(trip.past.length, "visit"), walkthroughs ? plural(walkthroughs, "walkthrough") : null].filter(Boolean).join(", ") : "None yet"} {...door("past")} />
       </Doors>
 
       {part === "nearby" || changing ? (
@@ -193,12 +190,11 @@ export function VisitsScreen() {
           </ul>
         </Panel>
       ) : null}
-      {part === "past" && !changing ? <PastTouches title="Past visits" rows={trip.past} empty="Doors you knock on are kept here, with what happened at each." /> : null}
     </div>
   );
 }
 
-export function DoorScreen({ id }: { id: string }) {
+export function VisitOne({ id }: { id: string }) {
   const { companyId } = useCompany();
   const router = useRouter();
   const now = useNow();
@@ -253,8 +249,8 @@ export function DoorScreen({ id }: { id: string }) {
   return (
     <div className="grid min-w-0 gap-6">
       {head}
-      <div className="grid min-w-0 gap-4 @3xl/main:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] @3xl/main:gap-5">
-        <Street target={brief.target} className="min-h-80 @3xl/main:min-h-[30rem]">
+      <div className="grid min-w-0 items-start gap-4 @3xl/main:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] @3xl/main:gap-5">
+        <Street target={brief.target} className="min-h-64 @3xl/main:min-h-[22rem]">
           <h1 className="font-heading text-[1.9rem] leading-[1.05] font-semibold tracking-[-0.045em] text-balance @3xl/main:text-[2.3rem]">{brief.name}</h1>
           <p className="mt-1 text-base font-medium">{address.street}</p>
           <p className="text-sm">{address.town}</p>
@@ -278,19 +274,7 @@ export function DoorScreen({ id }: { id: string }) {
             <h2 id="look-for" className="text-sm font-medium text-muted-foreground">
               Look for
             </h2>
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
-              {brief.look.map((item) => {
-                const on = seen.includes(item);
-                return (
-                  <button key={item} type="button" aria-pressed={on} onClick={() => setSeen(on ? seen.filter((row) => row !== item) : [...seen, item])} className={cn("flex min-h-13 min-w-0 items-center gap-2.5 rounded-2xl px-3 text-left text-base leading-tight focus-visible:outline-2 focus-visible:outline-brand-500", on ? "bg-[#d3f3e6] text-[#0a4c39] dark:bg-[#12392f] dark:text-[#a5ecd3]" : "bg-muted/60 text-strong hover:bg-muted")}>
-                    <span aria-hidden className={cn("grid size-6 shrink-0 place-items-center rounded-full", on ? "bg-[#147d5e] text-white" : "ring-2 ring-line-strong ring-inset")}>
-                      {on ? <Check className="size-4" /> : null}
-                    </span>
-                    {item}
-                  </button>
-                );
-              })}
-            </div>
+            <ChoiceChips className="mt-3" options={brief.look.map((item) => ({ value: item, label: item }))} value={seen} onValueChange={setSeen} aria-label="What you see" />
             <p className="mt-3 text-sm text-muted-foreground">Tick what you see. It goes to Sales with the walkthrough.</p>
           </section>
         </div>

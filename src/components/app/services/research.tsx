@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { briefPath, centsFrom, SERVICES_ROOT, servicePath } from "@/lib/app/services";
 import { EmptyState } from "@/components/app/agentic";
+import { chatLink } from "@/lib/app/chat/links";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -58,7 +59,7 @@ export function ResearchHome() {
   const chats = useQuery(api.chat.researchChats, { companyId });
   const send = useMutation(api.chat.send);
   const router = useRouter();
-  const { page, setConversationId } = useChat();
+  const { page } = useChat();
   const [seed, setSeed] = useState("");
   const [model, setModel] = useState<string | null>(null);
   if (!data) return <Skeleton className="h-64 rounded-2xl" />;
@@ -75,8 +76,7 @@ export function ResearchHome() {
       model: model ?? undefined,
       origin: { kind: "research" },
     });
-    setConversationId(result.conversationId);
-    router.push(`/app/chat/${result.conversationId}`);
+    router.push(chatLink({ kind: "general", id: result.conversationId }));
   };
 
   return (
@@ -121,7 +121,7 @@ export function ResearchHome() {
             <ul className="grid grid-cols-1 gap-2">
               {chats.map((chat) => (
                 <li key={chat.id}>
-                  <Link href={`/app/chat/${chat.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500/50">
+                  <Link href={chatLink({ kind: "general", id: chat.id })} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500/50">
                     <span className="flex min-w-0 items-center gap-2.5">
                       <ChatIcon aria-hidden className="size-4 shrink-0 text-brand-300" />
                       <span className="min-w-0">
@@ -250,7 +250,7 @@ export function BriefView({ briefId }: { briefId: string }) {
             <ArrowLeft aria-hidden className="size-4" /> All research
           </Link>
           {brief.conversationId ? (
-            <Link href={`/app/chat/${brief.conversationId}`} className="inline-flex items-center gap-1 text-sm font-medium text-brand-300 hover:underline">
+            <Link href={chatLink({ kind: "general", id: brief.conversationId })} className="inline-flex items-center gap-1 text-sm font-medium text-brand-300 hover:underline">
               <ChatIcon aria-hidden className="size-4" /> Back to the conversation
             </Link>
           ) : null}

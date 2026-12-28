@@ -103,7 +103,7 @@ function campaignFlow(form: Form): PlaybookFlow {
       { id: "draft", kind: "agent", when: "Then", title: "Marketing drafts it", summary: "The plan, the offer and the words, in your voice and from your own services and areas." },
       { id: "check", kind: "agent", when: "Every draft", title: "Limits and claims are checked", summary: cap ? `Never more than ${cap}, and only claims you confirmed.` : "Against your discount limits, and only claims you confirmed." },
       { id: "approve", kind: "person", when: "Before it goes", title: "You approve it", summary: "Every post and campaign step, unless you let Marketing act in Agent Controls.", fixed: "Ads spend only inside an ad-spend authorization the Owner gives." },
-      { id: "review", kind: "agent", when: "Each week", title: "It reviews the results", summary: "Each launched campaign, against your own records." },
+      { id: "review", kind: "agent", when: "Each week", title: "It reviews the results", summary: "Each launched campaign, against your own records.", details: <a href="/app/agents/marketing/results?view=connections" className="justify-self-start text-sm font-medium text-brand-300 underline-offset-4 hover:underline">Connect Meta or Google ad accounts</a> },
     ],
   };
 }
@@ -311,7 +311,7 @@ function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: b
           ]}
         />
         {canEdit ? (
-          <SaveBar
+          <SaveBar quiet
             canEdit
             dirty={dirty}
             saving={busy}

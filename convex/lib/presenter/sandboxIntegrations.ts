@@ -73,7 +73,6 @@ export const INTEGRATIONS: readonly { key: string; label: string; hosts: readonl
   { key: "housecall_pro", label: "Housecall Pro", hosts: ["api.housecallpro.com"] },
   { key: "quickbooks", label: "QuickBooks", hosts: ["oauth.platform.intuit.com", "sandbox-quickbooks.api.intuit.com", "quickbooks.api.intuit.com"] },
   { key: "square", label: "Square", hosts: ["connect.squareupsandbox.com", "connect.squareup.com"] },
-  { key: "apollo", label: "Apollo (Prospector research)", hosts: ["api.apollo.io"] },
   { key: "iclosed", label: "iClosed", hosts: ["public.api.iclosed.io"] },
   { key: "geocoder", label: "Address lookup (US Census)", hosts: ["geocoding.geo.census.gov"] },
 ];

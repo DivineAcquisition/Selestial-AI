@@ -20,11 +20,11 @@ export type Outgoing = { text: string; clientKey: string; includePage: boolean; 
 
 type Upload = { id: string; name: string; storageId: string | null; error: string | null };
 
-const ACCEPT = ".pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.markdown,.csv,.json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,image/webp,image/gif,text/plain,text/markdown,text/csv,application/json";
+export const ACCEPT = ".pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.markdown,.csv,.json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,image/webp,image/gif,text/plain,text/markdown,text/csv,application/json";
 const chip = "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500";
 
 /** Search the company's customers, cleaners and drafts, and attach one as context. */
-function RecordPicker({ onPick, onClose }: { onPick: (record: OfferedRecord & { label: string }) => void; onClose: () => void }) {
+export function RecordPicker({ onPick, onClose }: { onPick: (record: OfferedRecord & { label: string }) => void; onClose: () => void }) {
   const { companyId } = useCompany();
   const [query, setQuery] = useState("");
   const customers = useQuery(api.customers.list, { companyId });
@@ -75,7 +75,7 @@ function RecordPicker({ onPick, onClose }: { onPick: (record: OfferedRecord & { 
 }
 
 /** Which model answers next. Only models Selestial offers here are listed; the server checks the pick again. */
-function ModelPicker({ value, disabled, onPick }: { value: string | null; disabled: boolean; onPick: (key: string) => void }) {
+export function ModelPicker({ value, disabled, onPick, quiet }: { value: string | null; disabled: boolean; onPick: (key: string) => void; /** Only the maker's mark on a phone, where the row is short. */ quiet?: boolean }) {
   const { companyId } = useCompany();
   const models = useQuery(api.chat.models, { companyId });
   const [open, setOpen] = useState(false);
@@ -90,10 +90,10 @@ function ModelPicker({ value, disabled, onPick }: { value: string | null; disabl
   }
   return (
     <div className="relative">
-      <button type="button" disabled={disabled} onClick={() => setOpen((before) => !before)} aria-haspopup="listbox" aria-expanded={open} aria-label={`Model: ${current.label}. Change model`} className={cn(chip, "max-w-48 border-border text-muted-foreground hover:text-strong disabled:opacity-50", open && "border-brand-500/30 bg-brand-500/10 text-brand-300")}>
-        <ModelMakerIcon maker={current.maker} className="size-3.5" />
-        <span className="truncate">{current.label}</span>
-        <ChevronDown className="size-3 shrink-0" aria-hidden />
+      <button type="button" disabled={disabled} onClick={() => setOpen((before) => !before)} aria-haspopup="listbox" aria-expanded={open} aria-label={`Model: ${current.label}. Change model`} className={cn(chip, quiet && "max-sm:border-transparent max-sm:px-2 pointer-coarse:h-11", "max-w-48 border-border text-muted-foreground hover:text-strong disabled:opacity-50", open && "border-brand-500/30 bg-brand-500/10 text-brand-300")}>
+        <ModelMakerIcon maker={current.maker} className={cn("size-3.5", quiet && "max-sm:size-[18px]")} />
+        <span className={cn("truncate", quiet && "max-sm:sr-only")}>{current.label}</span>
+        <ChevronDown className={cn("size-3 shrink-0", quiet && "max-sm:hidden")} aria-hidden />
       </button>
       {open ? (
         <div role="listbox" aria-label="Choose a model" tabIndex={-1} onKeyDown={(event) => event.key === "Escape" && setOpen(false)} className="live-enter absolute bottom-full left-0 z-popover mb-2 max-h-[min(28rem,60vh)] w-[min(21rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-xl">

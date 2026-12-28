@@ -288,7 +288,7 @@ function PlanForm({ profile, onDone }: { profile: Profile; onDone: () => void })
         </Field>
       </div>
       <Field label="Kind of plan">
-        <SelectionCards
+        <SelectionCards compact
           type="single"
           value={form.kind}
           onValueChange={(kind) => setForm((c) => ({ ...c, kind }))}

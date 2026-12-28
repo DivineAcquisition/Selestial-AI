@@ -63,23 +63,6 @@ export function rolesFor(target: string | undefined, preferred: readonly Role[])
   return ["facilities_manager", "office_manager", "operations_manager", "general_manager", "owner_operator"];
 }
 
-/** Titles to ask a provider for, from the roles. */
-export function titlesFor(roles: readonly Role[]): string[] {
-  const words: Record<Role, string[]> = {
-    facilities_manager: ["facilities manager", "facilities director"],
-    property_manager: ["property manager"],
-    community_manager: ["community manager"],
-    regional_manager: ["regional manager", "district manager"],
-    office_manager: ["office manager", "practice manager"],
-    general_manager: ["general manager"],
-    operations_manager: ["operations manager", "director of operations"],
-    owner_operator: ["owner", "president"],
-    purchasing: ["purchasing manager", "procurement manager"],
-    other: [],
-  };
-  return [...new Set(roles.flatMap((role) => words[role]))];
-}
-
 /** The best person among those a source found: the first preferred role, then a found address over a pattern, then confidence. */
 export function choosePerson(people: readonly FoundPerson[], roles: readonly Role[]): (FoundPerson & { role: Role }) | null {
   const ranked = people

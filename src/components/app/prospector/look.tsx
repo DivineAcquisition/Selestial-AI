@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * How Prospector's pages look (docs/prospector/06-calls-and-visits.md): a drawn building for each kind of business, one
- * colour for each way of reaching it, a sketch of a trip's stops, and the street outside a door. The buildings are
+ * How Prospector's pages look (docs/prospector/06-calls-and-visits.md): a small quiet icon for each kind of business in a
+ * list, a drawn building only on the few big panels, one colour for each way of reaching a business, a sketch of a trip's stops, and the street outside a door. The buildings are
  * drawings of a kind of place, never presented as a picture of the business itself.
  */
 import type { ReactNode } from "react";
 
-import { Footprints, Mail, Phone, type LucideIcon } from "@/components/icons";
+import { Barbell, Bed, Building2, BuildingsIcon, Church, Footprints, GraduationCap, Mail, Phone, Store, Tooth, Warehouse, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export type Kind = "office" | "dental" | "gym" | "law" | "care" | "shop" | "hotel" | "homes" | "warehouse";
@@ -34,17 +34,8 @@ const KIND: Record<string, Kind> = {
 /** The drawing for a kind of business. One from the company's own list may have no kind: an office building stands in. */
 export const kindOf = (target: string | null | undefined): Kind => KIND[target ?? ""] ?? "office";
 
-const GROUND: Record<Kind, string> = {
-  office: "bg-[#e6ddff] dark:bg-[#2c2153]",
-  dental: "bg-[#d3f3e6] dark:bg-[#12392f]",
-  gym: "bg-[#d8e9ff] dark:bg-[#182f52]",
-  law: "bg-[#ffecc6] dark:bg-[#3e2f14]",
-  care: "bg-[#ffdcea] dark:bg-[#451f33]",
-  shop: "bg-[#ffdfd8] dark:bg-[#47231c]",
-  hotel: "bg-[#d2f1f3] dark:bg-[#133a40]",
-  homes: "bg-[#ffe5cc] dark:bg-[#43290f]",
-  warehouse: "bg-[#dee3fb] dark:bg-[#222a52]",
-};
+/** One quiet icon for each kind, in the app's own violet. A list of businesses is for reading, not for looking at. */
+const ICON: Record<Kind, LucideIcon> = { office: Building2, dental: Tooth, gym: Barbell, law: Church, care: GraduationCap, shop: Store, hotel: Bed, homes: BuildingsIcon, warehouse: Warehouse };
 
 export function Building({ target, className }: { target: string | null | undefined; className?: string }) {
   return (
@@ -53,32 +44,23 @@ export function Building({ target, className }: { target: string | null | undefi
   );
 }
 
-const THUMB = { sm: "size-11 rounded-xl", md: "size-14 rounded-2xl", lg: "size-16 rounded-[1.15rem] sm:size-[4.5rem]" } as const;
+const THUMB = { sm: "size-8 rounded-lg [&_svg]:size-4", md: "size-9 rounded-[0.7rem] [&_svg]:size-4.5", lg: "size-11 rounded-xl [&_svg]:size-5.5" } as const;
 export function BuildingThumb({ target, size = "md", className }: { target: string | null | undefined; size?: keyof typeof THUMB; className?: string }) {
+  const Icon = ICON[kindOf(target)];
   return (
-    <span aria-hidden className={cn("flex shrink-0 items-end justify-center overflow-hidden", GROUND[kindOf(target)], THUMB[size], className)}>
-      <Building target={target} className="h-[88%]" />
+    <span aria-hidden className={cn("grid shrink-0 place-items-center bg-brand-soft text-brand-300", THUMB[size], className)}>
+      <Icon />
     </span>
   );
 }
 
-/** The building on its own ground, for the top of a card. */
-export function BuildingScene({ target, children, className }: { target: string | null | undefined; children?: ReactNode; className?: string }) {
-  return (
-    <span className={cn("relative flex items-end justify-center overflow-hidden", GROUND[kindOf(target)], className)}>
-      <Building target={target} className="h-[84%]" />
-      {children}
-    </span>
-  );
-}
-
-/** A few buildings side by side, for a group of businesses. */
+/** A few kinds side by side, for a group of businesses. */
 export function BuildingRow({ targets, className }: { targets: readonly (string | null | undefined)[]; className?: string }) {
-  const kinds = [...new Map(targets.map((target) => [kindOf(target), target])).values()].slice(0, 4);
+  const kinds = [...new Map(targets.map((target) => [kindOf(target), target])).values()].slice(0, 3);
   return (
     <span aria-hidden className={cn("flex shrink-0", className)}>
       {kinds.map((target, i) => (
-        <BuildingThumb key={kindOf(target)} target={target} className={cn("ring-4 ring-card", i > 0 && "-ml-5", i > 1 && "max-sm:hidden")} />
+        <BuildingThumb key={kindOf(target)} target={target} size="lg" className={cn("ring-3 ring-card", i > 0 && "-ml-3", i > 1 && "max-sm:hidden")} />
       ))}
     </span>
   );
@@ -175,7 +157,7 @@ export function TripSketch({ stops, className }: { stops: readonly { id: string;
           );
         })}
       </svg>
-      <figcaption className="absolute right-3 bottom-3 rounded-full bg-white/92 px-2.5 py-1 text-xs font-medium text-[#3b2a78]">A sketch, not a street map</figcaption>
+      <figcaption className="absolute right-3 bottom-3 rounded-full bg-white/92 px-2.5 py-1 text-xs font-medium text-[#3b2a78] dark:bg-[#15131f]/92 dark:text-[#dacbff]">A sketch, not a street map</figcaption>
     </figure>
   );
 }
@@ -192,12 +174,12 @@ const Tree = ({ x, y, k, c }: { x: number; y: number; k: number; c: string }) =>
 
 export function Street({ target, children, className }: { target: string | null; children?: ReactNode; className?: string }) {
   return (
-    <div className={cn("relative isolate flex flex-col overflow-hidden rounded-[1.75rem] bg-[linear-gradient(180deg,#8ec4ff,#d8ecff_74%)]", className)}>
-      <span aria-hidden className="absolute top-[9%] right-[8%] -z-10 size-20 rounded-full bg-[#fff0b8] @3xl/main:size-24" />
-      <span aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-[24%] bg-[#5a7cb6]" />
-      <div className="relative z-10 p-5 text-[#0f2f63] sm:p-7">{children}</div>
-      <div aria-hidden className="relative mt-auto h-56 @3xl/main:h-72">
-        <svg viewBox="0 0 600 300" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 size-full">
+    <div className={cn("relative isolate flex flex-col overflow-hidden rounded-[1.75rem] bg-[linear-gradient(180deg,#8ec4ff,#d8ecff_74%)] dark:bg-[linear-gradient(180deg,#131a3d,#2c3f78_74%)]", className)}>
+      <span aria-hidden className="absolute top-[9%] right-[8%] -z-10 size-12 rounded-full bg-[#fff0b8] dark:bg-[#e9e4ff] @3xl/main:size-14" />
+      <span aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-[14%] bg-[#5a7cb6] dark:bg-[#1c2850]" />
+      <div className="relative z-10 p-5 text-[#0f2f63] sm:p-7 dark:text-[#e3ecff]">{children}</div>
+      <div aria-hidden className="relative mt-auto h-32 @3xl/main:h-44">
+        <svg viewBox="0 0 600 300" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 size-full overflow-visible">
           <Tree x={66} y={244} k={1.12} c="#2fae7e" />
           <Tree x={540} y={244} k={0.9} c="#62d3a6" />
         </svg>

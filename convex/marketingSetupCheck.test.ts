@@ -57,6 +57,33 @@ describe("the Marketing setup check", () => {
     expect(calls[1].headers.authorization).toBeUndefined();
   });
 
+  it("tells each Meta step apart, and never takes a valid app for a working feature", async () => {
+    for (const [name, value] of Object.entries({ META_MARKETING_APP_ID: "1234567890", META_MARKETING_APP_SECRET: SECRET, META_LEAD_CAPTURE: "on", META_WEBHOOK_VERIFY_TOKEN: "verify-token-not-real", CONVEX_SITE_URL: "https://deployment.convex.site.test" })) vi.stubEnv(name, value);
+    let callback = "https://somewhere.else.test/hook";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => (String(input).includes("/subscriptions") ? json({ data: [{ object: "page", callback_url: callback, active: true, fields: [{ name: "leadgen" }] }] }) : json({ id: "1234567890", name: "Selestial Marketing" }))),
+    );
+    const t = start();
+    const steps = async () => Object.fromEntries((await t.action(internal.marketingSetupCheck.run, {})).metaSteps.map((s) => [`${s.capability}.${s.step}`, s]));
+    const first = await steps();
+    expect(first["leads.provider"].state).toBe("ok");
+    expect(first["leads.permissions"].state).toBe("unproven");
+    expect(first["leads.subscription"]).toMatchObject({ state: "failing", detail: expect.stringContaining("not https://deployment.convex.site.test/webhooks/meta/leadgen") });
+    expect(first["leads.end_to_end"].state).toBe("unproven");
+    expect(first["ads.configuration"].state).toBe("off");
+    expect(first["conversions.configuration"].state).toBe("off");
+    callback = "https://deployment.convex.site.test/webhooks/meta/leadgen";
+    await t.run(async (ctx) => {
+      const companyId = await ctx.db.insert("companies", { name: "Quiet Name Cleaning", timezone: "America/New_York", pausedAgents: [], createdBy: "user", createdAt: 0 } as never);
+      await ctx.db.insert("marketingMetaGrants", { companyId, capability: "leads", status: "connected", appId: "1234567890", site: "", scopes: ["pages_show_list", "pages_read_engagement", "pages_manage_metadata", "pages_manage_ads", "leads_retrieval"], assets: [], assetId: "90001", assetName: "Quiet Page", metaUser: { id: "777", name: "Quiet Person" }, sealedToken: "sealed-value", subscription: { state: "on", kept: [] }, provenAt: 5, createdAt: 0, updatedAt: 0 });
+    });
+    const second = await steps();
+    for (const step of ["permissions", "assets", "subscription", "end_to_end"]) expect(second[`leads.${step}`].state, step).toBe("ok");
+    const text = JSON.stringify(await t.action(internal.marketingSetupCheck.run, {}));
+    for (const secret of [SECRET, "verify-token-not-real", "sealed-value", "Quiet", "90001", "777"]) expect(text).not.toContain(secret);
+  });
+
   it("says what is missing or wrong, in words", async () => {
     vi.stubEnv("META_MARKETING_APP_ID", "1234567890");
     vi.stubEnv("META_MARKETING_APP_SECRET", "wrong");

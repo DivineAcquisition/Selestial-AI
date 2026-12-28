@@ -9,7 +9,7 @@ import { useDetail } from "@/components/app/detail-panel";
 import { FormError, useRun } from "@/components/app/form";
 import { HoldButton } from "@/components/app/hold-button";
 import { Markdown } from "@/components/app/chat/markdown";
-import { AlertTriangle, Check, ChevronDown, CodeIcon as Code, ExternalLink, Hand, Loader2, Search, WrenchIcon as Wrench, X } from "@/components/icons";
+import { AlertTriangle, Check, ChevronDown, CodeIcon as Code, ExternalLink, Hand, Hourglass, Loader2, Search, WrenchIcon as Wrench, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -148,6 +148,15 @@ function StepRow({ step, last }: { step: Step; last: boolean }) {
   );
 }
 
+/** What a decision came to. Approved is not done: it is still to happen until the record says it was carried out, or that it wasn't. */
+export function outcomeOf(approval: NonNullable<Step["approval"]>): { words: string; tone: Tone; icon: typeof Check } {
+  if (approval.status === "pending") return { words: "Wants your approval", tone: "warn", icon: Hand };
+  if (approval.status === "skipped") return { words: "Skipped. Nothing was done.", tone: "quiet", icon: X };
+  if (approval.status === "expired") return { words: "Ran out of time. Nothing was done.", tone: "quiet", icon: X };
+  if (!approval.carriedOut) return { words: "Approved. Not carried out yet.", tone: "info", icon: Hourglass };
+  return approval.carriedOut.ok ? { words: "Approved and carried out", tone: "good", icon: Check } : { words: "Approved, but it wasn't carried out", tone: "bad", icon: AlertTriangle };
+}
+
 /** An approval the agent asked for, decided right here. "Details" opens the full card (with Edit and approve). */
 function InlineApproval({ approval }: { approval: NonNullable<Step["approval"]> }) {
   const { companyId, role } = useCompany();
@@ -155,15 +164,18 @@ function InlineApproval({ approval }: { approval: NonNullable<Step["approval"]> 
   const open = useDetail();
   const { busy, error, run } = useRun();
   const pending = approval.status === "pending";
+  const outcome = outcomeOf(approval);
+  const Icon = outcome.icon;
   return (
-    <div className={cn("live-enter rounded-2xl border p-3", pending ? "border-warning/50 bg-warning/5 shadow-[0_0_0_4px_rgba(240,180,92,0.06)]" : "border-border bg-card/60")}>
+    <div data-approval={approval.status} className={cn("live-enter rounded-2xl border p-3", pending ? "border-warning/50 bg-card shadow-[0_0_0_4px_rgba(240,180,92,0.06)]" : "border-border bg-card")}>
       <div className="flex items-start gap-2.5">
-        <span className={cn("mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border", pending ? TONE.warn : approval.status === "approved" ? TONE.good : TONE.quiet)}>
-          {pending ? <Hand className="size-3.5" aria-hidden /> : approval.status === "approved" ? <Check className="size-3.5" aria-hidden /> : <X className="size-3.5" aria-hidden />}
+        <span className={cn("mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border", TONE[outcome.tone])}>
+          <Icon className="size-3.5" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium text-muted-foreground">{pending ? "Wants your approval" : approval.status === "approved" ? "You approved" : "Decided"}</p>
+          <p className="text-xs font-medium text-muted-foreground">{outcome.words}</p>
           <p className="mt-0.5 text-sm leading-relaxed whitespace-pre-wrap text-strong">{approval.summary}</p>
+          {!pending && approval.carriedOut && !approval.carriedOut.ok ? <p className="mt-1 text-sm text-destructive-foreground">{approval.carriedOut.detail}</p> : null}
         </div>
       </div>
       {pending ? (

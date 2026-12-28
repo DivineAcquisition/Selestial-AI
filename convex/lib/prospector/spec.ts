@@ -98,7 +98,7 @@ export type SegmentDef = {
   roles: readonly Role[];
   /** The angles that suit this kind of business, in order of preference. */
   angles: readonly Angle[];
-  /** Words a data source understands for this segment (Hunter's and Apollo's industry filters, uploaded-list matching). */
+  /** Words a data source understands for this segment (Hunter's industry filter, uploaded-list matching). */
   keywords: readonly string[];
   /** Usually reached through a management company rather than the building's owner. */
   managed: boolean;
@@ -412,9 +412,11 @@ export type Step = typeof stepValidator.type;
 
 // ── Providers ─────────────────────────────────────────────────────────────────────────────────────────
 
-export const PROVIDERS = ["hunter", "apollo", "data_axle"] as const;
+export const PROVIDERS = ["hunter", "data_axle"] as const;
 export type Provider = (typeof PROVIDERS)[number];
 export const providerValidator = literals(PROVIDERS);
+/** What a stored row may name: also Apollo, removed December 27, 2026, on any row written before. */
+export const storedProviderValidator = literals([...PROVIDERS, "apollo"] as const);
 
 export const CAPABILITIES = ["discovery", "contacts", "verification"] as const;
 export type Capability = (typeof CAPABILITIES)[number];

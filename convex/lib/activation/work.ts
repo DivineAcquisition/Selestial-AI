@@ -814,7 +814,7 @@ async function campaignDraft(env: Env): Promise<Result> {
       .withIndex("by_company_updated", (q) => q.eq("companyId", env.company._id))
       .order("desc")
       .take(50)
-  ).find((row) => row.state !== "archived");
+  ).find((row) => row.state !== "archived" && row.external === undefined); // A campaign only followed from the ad account isn't a brief.
   const refresh = existing && answersChanged(env) && stillOurs(env.task, existing._id, await campaignContent(ctx, existing)) ? existing : null;
   if (existing && !refresh) {
     return {
@@ -848,7 +848,7 @@ async function campaignDraft(env: Env): Promise<Result> {
         ref: { table: "marketingCampaigns", id: campaignId, label, href: `/app/agents/marketing/campaigns/${campaignId}` },
         state: "draft",
         created: true,
-        flags: ["Goal, audience and tracking come from your records. The copy isn't written yet: ask Marketing for it when you're ready.", "Nothing is launched, posted or spent until you approve and launch it."],
+        flags: ["Goal, audience and tracking come from your records. The copy isn't written yet: ask Marketing for it when you're ready.", "Nothing is launched, posted or spent until you approve and launch it.", "Already advertising on Facebook or Instagram? Keep those campaigns: connect the ad account in Marketing, under Results › Ad accounts."],
       },
     ],
   };

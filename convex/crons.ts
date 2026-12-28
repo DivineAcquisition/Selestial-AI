@@ -113,10 +113,16 @@ crons.interval("demo follow-up: settle due messages", { minutes: 5 }, internal.d
 crons.daily("demo follow-up: delete old records", { hourUTC: 8, minuteUTC: 41 }, internal.demoSequence.purge, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
 crons.interval("gohighlevel trial funnel tracking", { minutes: 5 }, internal.ghlTracking.sweep, {});
+// Prospector's watches (docs/prospector/07-watches.md): the ones an Owner turned on, when their next look is due.
+crons.interval("prospector watches take their next look", { hours: 1 }, internal.prospectorWatches.sweep, {});
 // Marketing reads what Google and Meta report for launched campaigns (read-only calls), and reviews each one weekly.
 // The sweep publishes posts at their scheduled time (each checked again first) and pauses a campaign Selestial runs
 // when its ad-spend authorization ends or its emergency stop or limits trip (docs/marketing/02-execution.md).
 crons.interval("marketing reads reported results", { hours: 6 }, internal.marketingReviews.readSweep, {});
+crons.interval("marketing reads connected Meta ad accounts", { hours: 6 }, internal.marketingAdCampaigns.sweep, {});
+crons.interval("marketing finishes Meta leads that were stopped", { minutes: 10 }, internal.marketingLeadDelivery.sweep, {});
+crons.interval("marketing looks for Meta leads that never arrived", { hours: 1 }, internal.marketingLeadDelivery.reconcileSweep, {});
+crons.interval("marketing conversion feedback the Owner turned on", { minutes: 15 }, internal.marketingConversions.sweep, {});
 crons.weekly("marketing weekly campaign reviews", { dayOfWeek: "monday", hourUTC: 14, minuteUTC: 23 }, internal.marketingReviews.weeklySweep, {});
 crons.interval("marketing publishes scheduled posts and enforces ad-spend limits", { minutes: 5 }, internal.marketingExecution.sweep, {});
 // Prospector: a research batch whose worker vanished, or that waited on a source or a limit, goes on; open charges a vanished worker left are released.

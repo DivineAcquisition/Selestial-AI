@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { money } from "@/lib/app/format";
 import { breadcrumbsFor } from "@/lib/app/navigation-helpers";
 import { workspaceOwner, workspaceReturn, workspaceTitle } from "@/lib/app/sales-workspace";
+import { chatLink } from "@/lib/app/chat/links";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -189,7 +190,7 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
         chatKey.done();
         setAsking(false);
         setQuestion("");
-        if (tab.opened) tab.go(`/app/chat/${result.conversationId}`);
+        if (tab.opened) tab.go(chatLink({ kind: "general", id: result.conversationId }));
         else setChatError("Sent. Your browser blocked the new tab, so open the conversation from Chat.");
       })
       .catch((caught: unknown) => {

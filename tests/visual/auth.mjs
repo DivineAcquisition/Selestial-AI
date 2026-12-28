@@ -82,7 +82,7 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 const ONLY = process.env.SCREENS ? process.env.SCREENS.split(",") : null;
-const SCREENS = ["assistant", "assistant-two", "assistant-unknown", "assistant-approve", "login", "login-filled", "login-error", "login-checking", "login-ended", "login-invited", "login-second", "signup", "signup-exists", "signup-password", "signup-you", "signup-google", "signup-partner", "check-email", "check-email-typed", "check-email-refused", "check-email-lost", "verified", "link-expired", "google-return", "google-continue", "forgot", "reset-code", "reset-password", "reset-start", "reset-done", "callback", "error", "invite", "invite-signed-in", "invite-wrong", "invite-ended", "partner-invite", "company", "company-invited"].filter((name) => !ONLY || ONLY.includes(name));
+const SCREENS = ["assistant", "assistant-two", "assistant-unknown", "assistant-approve", "login", "login-filled", "login-error", "login-checking", "login-ended", "login-invited", "login-second", "signup", "signup-exists", "signup-password", "signup-you", "signup-google", "signup-partner", "check-email", "check-email-typed", "check-email-refused", "check-email-lost", "phone", "phone-typo", "phone-taken", "phone-code", "phone-refused", "phone-reloaded", "phone-done", "phone-google", "verified", "link-expired", "google-return", "google-continue", "forgot", "reset-code", "reset-password", "reset-start", "reset-done", "callback", "error", "invite", "invite-signed-in", "invite-wrong", "invite-ended", "partner-invite", "company", "company-invited"].filter((name) => !ONLY || ONLY.includes(name));
 const SIZES = [["320", { width: 320, height: 640 }], ["390", { width: 390, height: 844 }], ["1440", { width: 1440, height: 900 }]];
 /** What a person does to get to a screen that isn't where its page starts. */
 const DO = {
@@ -152,6 +152,43 @@ const DO = {
     await page.getByLabel("Code").fill("000000");
     await page.getByRole("button", { name: "Confirm email" }).click();
     await page.getByRole("alert").first().waitFor();
+  },
+  "phone-typo": async (page) => {
+    await page.getByLabel("Mobile number").fill("555 0123");
+    await page.getByRole("button", { name: "Text me a code" }).click();
+    await page.getByText("Enter a mobile number with its area code.").waitFor();
+  },
+  "phone-taken": async (page) => {
+    await page.getByLabel("Mobile number").fill("(512) 555-0123");
+    await page.getByRole("button", { name: "Text me a code" }).click();
+    await page.getByText("already on another account").waitFor();
+  },
+  "phone-code": async (page) => {
+    await page.getByLabel("Mobile number").fill("512.555.0123");
+    await page.getByRole("button", { name: "Text me a code" }).click();
+    await page.getByRole("heading", { name: "Check your phone." }).waitFor();
+    await page.getByText("(512) 555-0123").waitFor();
+    if (!(await page.getByRole("button", { name: /Send a new code in \d+s/ }).isDisabled())) throw new Error("a second code could be asked for straight away");
+    if (!(await page.getByRole("button", { name: "Confirm phone" }).isDisabled())) throw new Error("the phone could be confirmed without a code");
+  },
+  "phone-refused": async (page) => {
+    await DO["phone-code"](page);
+    await page.getByLabel("Code").fill("000000");
+    await page.getByRole("button", { name: "Confirm phone" }).click();
+    await page.getByText("Check the newest text").waitFor();
+    if ((await page.title()) === "finalized") throw new Error("a wrong code opened the account");
+  },
+  // The number is kept over a reload; a different one can still be given.
+  "phone-reloaded": async (page) => {
+    await page.getByRole("heading", { name: "Check your phone." }).waitFor();
+    await page.getByRole("button", { name: "Use a different one" }).click();
+    if ((await page.getByLabel("Mobile number").inputValue()) !== "(512) 555-0123") throw new Error("the number was not kept");
+  },
+  "phone-done": async (page) => {
+    await DO["phone-code"](page);
+    await page.getByLabel("Code").fill("424242");
+    await page.getByRole("button", { name: "Confirm phone" }).click();
+    await page.waitForFunction(() => document.title === "finalized", undefined, { timeout: 5000 });
   },
   "reset-password": async (page) => {
     await page.getByLabel("Reset code").fill("424242");

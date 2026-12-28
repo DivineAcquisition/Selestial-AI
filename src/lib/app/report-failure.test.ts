@@ -1,9 +1,9 @@
 import { ConvexError } from "convex/values";
 import { describe, expect, it } from "vitest";
 
-import { cleanArea, FAILURE_KINDS, FAILURE_RULES, parseFingerprint, routePattern } from "../../../convex/lib/failures";
+import { blocksOnePerson, cleanArea, FAILURE_KINDS, FAILURE_RULES, parseFingerprint, routePattern } from "../../../convex/lib/failures";
 import { failureReport, REPORT_GAP_MS, shouldReport } from "./report-failure";
-import { failureKind } from "./request-error";
+import { failureKind, InputNotice } from "./request-error";
 
 const refusal = (code: string) => new ConvexError({ code, message: "words that are never sent" });
 
@@ -16,12 +16,22 @@ describe("what kind of failure it was (Batch 04)", () => {
     expect(failureKind(new Error("[CONVEX M(inbox:markRead)] [Request ID: 1] Server Error"))).toBe("server");
     expect(failureKind(new Error("Something odd"))).toBe("unknown");
     expect(failureKind("not even an error")).toBe("unknown");
+    // A screen's own check of what was typed is never a failure to report.
+    expect(failureKind(new InputNotice("Add a name first."))).toBe("invalid");
   });
 
   it("gives every kind a rule, and retries only what can be retried", () => {
     for (const kind of FAILURE_KINDS) expect(FAILURE_RULES[kind]).toBeDefined();
     expect(FAILURE_RULES.invalid.retry).toBe("never");
     expect(FAILURE_RULES.network.retry).toBe("now");
+  });
+});
+
+describe("where one person's failure is enough", () => {
+  it("only named areas, and only a server or unnamed failure", () => {
+    for (const area of ["setup.save", "setup.action", "app.render", "signup.company"]) for (const kind of ["server", "unknown"] as const) expect(blocksOnePerson(area, kind)).toBe(true);
+    for (const kind of FAILURE_KINDS.filter((row) => row !== "server" && row !== "unknown")) expect(blocksOnePerson("setup.save", kind)).toBe(false);
+    for (const area of ["setup.handoff", "app.unhandled", "inbox.read"]) expect(blocksOnePerson(area, "server")).toBe(false);
   });
 });
 

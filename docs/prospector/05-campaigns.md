@@ -23,7 +23,7 @@ established from the repository or a safe runtime check.
 | Links in the sent message | Partial | `rawMessage` produces `text/plain; charset=UTF-8`, 8bit, no HTML part. A full `https://` URL in the text survives and is linked by mail clients. No CTA link was ever written into an email. |
 | Rules composer (greeting, one usable fact, industry angle, reply ask, claims check, CAN-SPAM footer) | Existing | `compose.ts`, `marketing/claims.ts` |
 | Structured AI writing | Externally blocked | `prospector_message_draft` has no approved rate on the active card (`rateCards.ts`; `2026-12p`, in force since December 23, 2026, prices it). Decision 3. |
-| Discovery (Hunter Discover, Apollo, Data Axle) | Externally blocked | `providers/*Status()`: Awaiting access until `*_PLATFORM_USE=approved`. Data Axle mapping unverified. |
+| Discovery (Hunter Discover, Data Axle) | Externally blocked | `providers/*Status()`: Awaiting access until `*_PLATFORM_USE=approved`. Data Axle mapping unverified. |
 | Contact verification | Externally blocked | Hunter is the only verifier (`PROVIDER_INFO`); needs Hunter approval **and** rate card `2026-12p` (`prospector_email_verification` priced `null` on the active card). |
 | Gmail `gmail.send` Google verification | Unverified | Not observable from the code. A company whose mailbox connected with `canSend` can send; Google's app-verification state is shown as Unknown. |
 | Reply capture | Partial/Unverified | Reply address needs `SALES_REPLY_DOMAIN` (`replies.ts replyAddressFor`); mailbox reader needs `gmail.readonly` approval. Set state is checked at runtime; production values are unverified here. |
@@ -103,7 +103,7 @@ has no approved rate. Edits (`editDraft`) are held to the same checks. Follow-up
 - **Opening the page** changes only a view count, after the page has rendered in a browser; a prefetch or a mail
   scanner creates nothing, marks no interest, holds no time and stops no outreach. The page shows the company's name
   and services, never the recipient's details, so a forward shows nothing private.
-- **Walkthrough hours** (`/app/agents/prospector/walkthroughs`, `salesWalkthroughs.ts`): who goes, length, buffer,
+- **Walkthrough hours** (Playbook › Walkthrough hours, `/app/agents/prospector/strategy?part=hours`, `salesWalkthroughs.ts`): who goes, length, buffer,
   notice, how far ahead, hours by weekday, days off. Open times exclude scheduled assessments and held requests;
   `requireOpen` rechecks a time in the same transaction that holds it, so one time is booked once.
 - **No open times** (or no hours): the page takes a walkthrough request instead. **Quote request**: the same form
@@ -125,9 +125,7 @@ has no approved rate. Edits (`editDraft`) are held to the same checks. Follow-up
 | --- | --- |
 | `/app/agents/prospector` | `home.tsx`: an empty account sees Start outreach, Import my list, See an example. Existing campaigns show one next step (Continue setup, Review first email, Fix sending, Resume outreach, View campaign), the list, and "What works right now". Accounts confirmed before campaigns keep their Overview with the campaign list above it. |
 | `/app/agents/prospector/campaigns/[id]` | `campaign-setup.tsx` (Who, Which, Ask, When; resumes at the saved step; separate Save draft, Find businesses, Prepare emails, Approve & start outreach) and `campaign.tsx` (daily view: status, sender, today's allowance, next send from the real queue, Pause/Resume, one main action, counts that open their records, the funnel, settings in a drawer). |
-| `/app/agents/prospector/example` | A fixture campaign, labelled as an example: nothing searched, charged or sent. |
 | `/app/agents/prospector/guide` | "Send your first campaign". |
-| `/app/agents/prospector/walkthroughs` | Walkthrough hours. |
 | `/c/visit/[token]`, `/c/visit/manage/[token]` | The public pages. `noindex`, `no-referrer`. |
 
 ### 2.7 Chat (`convex/lib/chat/prospectorTools.ts`)
@@ -178,7 +176,7 @@ in Sales.
 1. Confirm `ACTION_LINK_SECRET` and `LINK_ORIGIN` (or `SITE_ORIGIN`) are set on the deployment; readiness shows the
    destination as Needs setup otherwise.
 2. Confirm the active rate card publishes `prospector_*` prices (today it doesn't: search authorization refuses).
-3. Confirm a provider is approved (`HUNTER_PLATFORM_USE=approved` or Apollo/Data Axle); readiness shows Waiting on
+3. Confirm a provider is approved (`HUNTER_PLATFORM_USE=approved` or Data Axle); readiness shows Waiting on
    Selestial otherwise.
 4. On a non-production backend with `TEST_RECIPIENTS`, run one campaign end to end to a test mailbox.
 5. Watch `prospector.request_needs_attention` events and the routing cron for the first week.
@@ -186,7 +184,7 @@ in Sales.
 ## 6. Owner steps
 
 1. Approve rate card `2026-12p` (or the card that prices Prospector's steps).
-2. Obtain Hunter or Apollo approval for in-product use.
+2. Obtain Hunter approval for in-product use.
 3. Complete Google verification of `gmail.send`.
 4. Set walkthrough hours, or accept the request-only fallback.
 5. Launch the first campaign with "Review every email" until the first replies look right.

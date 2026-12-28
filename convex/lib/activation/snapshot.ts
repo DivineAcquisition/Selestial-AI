@@ -257,7 +257,7 @@ async function workspacesOf(ctx: Ctx, company: Doc<"companies">, answers: Record
       .withIndex("by_company_updated", (q) => q.eq("companyId", companyId))
       .order("desc")
       .take(50)
-  ).find((row) => row.state !== "archived");
+  ).find((row) => row.state !== "archived" && row.external === undefined);
   const prospector = await ctx.db
     .query("prospectorSettings")
     .withIndex("by_company", (q) => q.eq("companyId", companyId))

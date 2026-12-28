@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { diffCounts, diffLines } from "@/lib/app/chat/diff";
 import { plainText } from "@/lib/app/chat/markdown";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
+import { chatLink } from "@/lib/app/chat/links";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -260,7 +261,7 @@ export function DocumentWorkspace({ artifactId, onClose }: { artifactId: string;
             <Download className="size-3.5" aria-hidden /> Text
           </Button>
           {doc.source && !doc.source.deleted ? (
-            <Link href={`/app/chat/${doc.source.conversationId}`} className="ml-auto text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
+            <Link href={chatLink({ kind: "general", id: doc.source.conversationId })} className="ml-auto text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
               From “{doc.source.title}”
             </Link>
           ) : null}

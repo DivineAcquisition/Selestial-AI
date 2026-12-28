@@ -10,11 +10,12 @@ import { useMutation } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { AgentAvatar, eyebrow } from "@/components/app/agent";
+import { HowItWorks } from "@/components/app/agentic/sections";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
+import { Headline, onViolet, onVioletQuiet, VioletPanel } from "@/components/app/one-answer";
 import { PageHeader, Panel } from "@/components/app/shell";
-import { ArrowRight, Check, Lock, Mail, TriangleAlert } from "@/components/icons";
+import { ArrowRight, Check, ChevronRight, Lock, Mail, TriangleAlert } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -45,24 +46,16 @@ export function ProspectorOnboarding() {
   return <Form onboarding={onboarding} />;
 }
 
-function Intro({ onboarding, confirmable }: { onboarding: Onboarding; confirmable: boolean }) {
+const DOES = ["Finds businesses in your service area that fit", "Finds who buys cleaning there and checks their address", "Writes from your own mailbox and answers simple questions"];
+const YOURS = ["The first email, before anything goes", "Every call and every visit", "Pricing, walkthroughs and closing, with Sales"];
+
+/** The page's one question, and what Prospector is behind a press. */
+function Intro({ onboarding, title }: { onboarding: Onboarding; title: string }) {
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-border bg-card">
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_12%,transparent),transparent_70%)]" />
-      <div className="relative flex items-start gap-3 p-4 sm:gap-4 sm:p-5">
-        <AgentAvatar agent="prospector" size="md" />
-        <div className="min-w-0 flex-1">
-          <Badge variant="outline" size="sm">
-            {onboarding.status === "draft" ? "Draft saved" : "Not started"}
-          </Badge>
-          <p className={cn(eyebrow, "mt-3")}>Turn available cleaning capacity into qualified commercial conversations</p>
-          <p className="mt-1.5 text-sm leading-relaxed text-foreground">
-            Prospector finds suitable businesses in your service area, works out who buys cleaning there, verifies their address, writes to them from your own mailbox and answers basic questions. Interested accounts go to Sales, which books the walkthrough, prices and closes.
-          </p>
-          <p className="mt-2 text-sm text-muted-foreground">{confirmable ? "Nothing is researched or sent until you confirm below." : "Nothing is researched or sent until the Owner confirms a plan."} Your general Selestial setup doesn&apos;t authorize outreach.</p>
-        </div>
-      </div>
-    </section>
+    <>
+      <Headline over="Prospector" title={title} actions={<Badge variant="outline">{onboarding.status === "draft" ? "Draft saved" : "Not started"}</Badge>} />
+      <HowItWorks does={DOES} comesToYou={YOURS} more={<p className="text-muted-foreground">Setting up Selestial doesn&apos;t authorize outreach. Only confirming on this page does.</p>} />
+    </>
   );
 }
 
@@ -80,9 +73,8 @@ function Form({ onboarding }: { onboarding: Onboarding }) {
   if (!onboarding.workspace.ok) {
     return (
       <>
-        <PageHeader title="Prospector" lead={PROSPECTOR_LEAD} />
         <div className="grid gap-5">
-          <Intro onboarding={onboarding} confirmable={false} />
+          <Intro onboarding={onboarding} title="Who should it win for you?" />
           <Note tone="warning">{onboarding.workspace.reason}</Note>
         </div>
       </>
@@ -104,48 +96,63 @@ function Form({ onboarding }: { onboarding: Onboarding }) {
       setReviewing(true);
     });
   const missing = onboarding.essentials.filter((item) => !item.ok);
+  const ready = onboarding.essentials.filter((item) => item.ok);
   // Either mode: the Owner's one check is the first-email review (docs/prospector/01-decisions.md, decision 7).
   const level = "Act and notify me";
 
   return (
     <>
-      <PageHeader title="Prospector" lead={PROSPECTOR_LEAD} />
       <div className="grid gap-5">
-        <Intro onboarding={onboarding} confirmable={isOwner} />
-        {!isOwner ? (
-          <Note>Only the company&apos;s Owner can set up Prospector, because it writes to businesses in your name and spends credits. You can see what is planned here.</Note>
+        <Intro onboarding={onboarding} title="Who should it win for you?" />
+        {!isOwner ? <Note>Only the company&apos;s Owner can set up Prospector, because it writes to businesses in your name and spends credits. You can see what is planned here.</Note> : null}
+
+        <StrategyFields onboarding={onboarding} draft={draft} onChange={change} readOnly={!isOwner} parts={["targets", "offer", "signature", "spend", "mode"]} />
+
+        {isOwner && (!reviewing || !onboarding.sentence) ? (
+          <VioletPanel label="Read it back" className="p-5 sm:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <p className="min-w-0 flex-[1_1_16rem] text-xl leading-tight font-semibold tracking-[-0.025em] text-balance sm:text-2xl">Nothing is researched or sent until you read it back and confirm.</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={busy} onClick={() => void run(saveDraft)} className={onVioletQuiet}>
+                  Save for later
+                </button>
+                <button type="button" disabled={busy} onClick={() => void review()} className={onViolet}>
+                  Read it back <ArrowRight className="size-4" aria-hidden />
+                </button>
+              </div>
+            </div>
+            <FormError message={error} />
+          </VioletPanel>
         ) : null}
 
-        <Panel title="Your strategy">
-          <StrategyFields onboarding={onboarding} draft={draft} onChange={change} readOnly={!isOwner} />
-        </Panel>
-
-        {isOwner ? (
+        {isOwner && reviewing && onboarding.sentence ? (
           <Panel title="Read it back and confirm">
             <div className="grid gap-4">
-              {!reviewing || !onboarding.sentence ? (
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-sm text-muted-foreground">Save your answers to see the strategy in one sentence, what is still missing, and exactly what you are agreeing to.</p>
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm" loading={busy} onClick={() => void run(saveDraft)}>
-                      Save for later
-                    </Button>
-                    <Button size="sm" loading={busy} onClick={() => void review()}>
-                      Review <ArrowRight className="size-4" aria-hidden />
-                    </Button>
-                  </div>
-                </div>
-              ) : (
                 <>
-                  <blockquote className="rounded-xl border border-brand-500/30 bg-brand-500/[0.05] px-4 py-3 text-sm leading-relaxed text-strong">{onboarding.sentence}</blockquote>
+                  <blockquote className="text-lg leading-snug font-medium tracking-[-0.015em] text-strong">{onboarding.sentence}</blockquote>
 
                   <ul className="grid gap-2" aria-label="What Prospector needs">
-                    {onboarding.essentials.map((item) => (
+                    {ready.length ? (
+                      <li>
+                        <details className="group/ready text-sm">
+                          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg text-foreground focus-visible:outline-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
+                            <Check className="size-4 shrink-0 text-success-foreground" aria-hidden /> {plural(ready.length, "thing")} ready
+                            <ChevronRight className="size-4 text-muted-foreground transition-transform group-open/ready:rotate-90 motion-reduce:transition-none" aria-hidden />
+                          </summary>
+                          <ul className="mt-2 grid gap-1.5 pl-6 text-muted-foreground">
+                            {ready.map((item) => (
+                              <li key={item.key}>{item.words}</li>
+                            ))}
+                          </ul>
+                        </details>
+                      </li>
+                    ) : null}
+                    {missing.map((item) => (
                       <li key={item.key} className="flex items-start gap-2 text-sm">
-                        {item.ok ? <Check className="mt-0.5 size-4 shrink-0 text-success-foreground" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />}
-                        <span className={cn("min-w-0", item.ok ? "text-foreground" : "text-strong")}>
+                        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
+                        <span className="min-w-0 text-strong">
                           {item.words}
-                          {!item.ok && item.href ? (
+                          {item.href ? (
                             <>
                               {" "}
                               <Link className="font-medium text-brand-300 hover:underline" href={item.href}>
@@ -201,19 +208,22 @@ function Form({ onboarding }: { onboarding: Onboarding }) {
                     <Button variant="ghost" size="sm" onClick={() => setReviewing(false)}>
                       Keep editing
                     </Button>
-                    <Button size="sm" loading={busy} disabled={!agreed || missing.length > 0} onClick={() => void run(() => confirm({ companyId, ...argsOf(draft), acknowledged: true }))}>
+                    <Button variant="primary" size="lg" loading={busy} disabled={!agreed || missing.length > 0} onClick={() => void run(() => confirm({ companyId, ...argsOf(draft), acknowledged: true }))}>
                       <Lock className="size-4" aria-hidden /> Confirm and start
                     </Button>
                   </div>
                 </>
-              )}
               <FormError message={error} />
             </div>
           </Panel>
         ) : null}
 
-        <Panel title="What happens after you confirm" flush>
-          <ol className="grid gap-1.5 p-4 sm:p-5">
+        <details className="group/after overflow-hidden rounded-[1.35rem] border border-border bg-card">
+          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 text-base font-semibold text-strong hover:bg-state-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:px-5 [&::-webkit-details-marker]:hidden">
+            What happens after you confirm
+            <ChevronRight className="size-4.5 shrink-0 text-muted-foreground transition-transform group-open/after:rotate-90 motion-reduce:transition-none" aria-hidden />
+          </summary>
+          <ol className="grid gap-1.5 px-4 pb-4 sm:px-5">
             {PROGRESS.map((step, index) => (
               <li key={step} className="flex items-center gap-3 text-sm text-muted-foreground">
                 <span className="grid size-5 shrink-0 place-items-center rounded-full border border-border text-2xs tabular-nums">{index + 1}</span>
@@ -221,8 +231,7 @@ function Form({ onboarding }: { onboarding: Onboarding }) {
               </li>
             ))}
           </ol>
-          <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground sm:px-5">Each step shows what it actually did, as it happens. Nothing is shown ahead of the work.</p>
-        </Panel>
+        </details>
       </div>
     </>
   );

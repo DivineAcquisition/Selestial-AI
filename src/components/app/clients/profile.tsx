@@ -213,7 +213,7 @@ export function ProfileHeader({ profile, onDialog, compact, className }: { profi
             {action.label}
           </Button>
         ) : null}
-        <Button variant="outline" size="sm" onClick={() => chat.openPanel(null)} title="Opens Company Chat with this client attached. Chat works with your permissions.">
+        <Button variant="outline" size="sm" onClick={() => chat.openChat()} title="Opens Chat with this client attached. Chat works with your permissions.">
           <MessageSquareText aria-hidden /> Open in Company Chat
         </Button>
         <ActionMenu

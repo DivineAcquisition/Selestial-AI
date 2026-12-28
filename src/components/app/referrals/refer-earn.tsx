@@ -111,8 +111,8 @@ function Introduction({ me, termsHref }: { me: Me; termsHref: string }) {
             <h2 className="font-heading text-2xl leading-tight tracking-tight text-strong sm:text-[1.85rem]">Know another cleaning owner who could use an AI team?</h2>
             <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted-foreground">Introduce them to Selestial and earn cash when they become an eligible paying customer.</p>
             {published ? (
-              <p className="mt-4 flex items-start gap-2 rounded-xl border border-brand-500/15 bg-[#f6f3ff] px-3.5 py-2.5 text-sm text-strong">
-                <Sparkle size={16} weight="duotone" className="mt-0.5 shrink-0 text-[#6838ef]" aria-hidden />
+              <p className="mt-4 flex items-start gap-2 rounded-xl border border-brand-500/15 bg-brand-subtle px-3.5 py-2.5 text-sm text-strong">
+                <Sparkle size={16} weight="duotone" className="mt-0.5 shrink-0 text-[#6838ef] dark:text-brand-300" aria-hidden />
                 <span>{rewardSentence(me.rules!)}</span>
               </p>
             ) : (
@@ -177,23 +177,23 @@ function Activation({ me, rules, termsHref, onCancel }: { me: Me; rules: Rules; 
       </h2>
       <ul className="mt-4 grid gap-2.5 text-sm text-strong">
         <li className="flex gap-2.5">
-          <CheckCircle size={18} weight="duotone" className="shrink-0 text-[#6838ef]" aria-hidden />
+          <CheckCircle size={18} weight="duotone" className="shrink-0 text-[#6838ef] dark:text-brand-300" aria-hidden />
           <span>
             A Selestial Partners profile for <strong>you personally</strong> ({me.name}, {me.email}), tied to this sign-in. It isn&rsquo;t shared with your company or teammates, and they can&rsquo;t see your earnings.
           </span>
         </li>
         <li className="flex gap-2.5">
-          <CheckCircle size={18} weight="duotone" className="shrink-0 text-[#6838ef]" aria-hidden />
+          <CheckCircle size={18} weight="duotone" className="shrink-0 text-[#6838ef] dark:text-brand-300" aria-hidden />
           <span>{me.customer ? "Your own referral link, ready right away because you're a paying Selestial customer." : "An application to Selestial Partners. Your link opens once our team approves it."}</span>
         </li>
         <li className="flex gap-2.5">
-          <CheckCircle size={18} weight="duotone" className="shrink-0 text-[#6838ef]" aria-hidden />
+          <CheckCircle size={18} weight="duotone" className="shrink-0 text-[#6838ef] dark:text-brand-300" aria-hidden />
           <span>
             {rewardSentence(rules)} Each commission is held {rules.holdDays} days, then paid on the {ordinal(rules.payoutDayOfMonth)} of the month once you have {money(rules.minimumPayoutCents)} or more available.
           </span>
         </li>
         <li className="flex gap-2.5">
-          <CheckCircle size={18} weight="duotone" className="shrink-0 text-[#6838ef]" aria-hidden />
+          <CheckCircle size={18} weight="duotone" className="shrink-0 text-[#6838ef] dark:text-brand-300" aria-hidden />
           <span>No new subscription, no second sign-in, and nothing about your cleaning company changes.</span>
         </li>
       </ul>
@@ -359,14 +359,14 @@ function LinkCard({ link, rules, firstName }: { link: string; rules: Rules | nul
             </h2>
           </div>
           {rules ? (
-            <p className="max-w-sm rounded-xl bg-[#f6f3ff] px-3 py-2 text-xs leading-relaxed text-[#3f1d9e]">
+            <p className="max-w-sm rounded-xl bg-brand-subtle px-3 py-2 text-xs leading-relaxed text-[#3f1d9e] dark:text-brand-200">
               <strong className="font-semibold">{pct(rules.rateBps)}</strong> of their first {rules.paidInvoices} paid plan invoices.
             </p>
           ) : null}
         </div>
 
         <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-brand-500/25 bg-[#faf9ff] px-3.5 py-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-brand-500/25 bg-[#faf9ff] dark:bg-surface-canvas px-3.5 py-2.5">
             <span className="min-w-0 flex-1 truncate font-mono text-sm text-strong" title={link}>
               {link.replace(/^https?:\/\//, "")}
             </span>
@@ -412,7 +412,7 @@ function LinkCard({ link, rules, firstName }: { link: string; rules: Rules | nul
           </div>
         ) : null}
 
-        <div className="mt-5 rounded-xl border border-border bg-[#fbfbfe] p-4">
+        <div className="mt-5 rounded-xl border border-border bg-[#fbfbfe] dark:bg-surface-canvas p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-strong">Ready-to-send message</p>
             <div role="tablist" aria-label="Message channel" className={trayGroup}>
@@ -483,7 +483,7 @@ function Earnings({ overview }: { overview: Overview }) {
         {rows.map((row) => (
           <div key={row.label} className={cn(card, "p-4")}>
             <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <row.icon size={14} weight="duotone" className="text-[#6838ef]" aria-hidden /> {row.label}
+              <row.icon size={14} weight="duotone" className="text-[#6838ef] dark:text-brand-300" aria-hidden /> {row.label}
             </dt>
             <dd className={cn("mt-1.5 font-heading text-2xl tracking-tight tabular-nums", row.value < 0 ? "text-destructive-foreground" : "text-strong")}>{money(row.value)}</dd>
             <dd className="mt-0.5 text-xs text-muted-foreground">{row.hint}</dd>
@@ -533,7 +533,7 @@ function Referrals({ overview }: { overview: Overview }) {
       </div>
       {overview.referrals.length === 0 ? (
         <div className="mt-4 rounded-xl border border-dashed border-border px-4 py-8 text-center">
-          <UserCirclePlus size={28} weight="duotone" className="mx-auto text-[#6838ef]" aria-hidden />
+          <UserCirclePlus size={28} weight="duotone" className="mx-auto text-[#6838ef] dark:text-brand-300" aria-hidden />
           <p className="mt-2 text-sm font-medium text-strong">No referrals yet</p>
           <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">A business appears here once it creates a Selestial account through your link. Clicks and copies aren&rsquo;t counted.</p>
         </div>
@@ -562,7 +562,7 @@ function Referrals({ overview }: { overview: Overview }) {
                     ))}
                   </ol>
                 ) : null}
-                <p className={cn("mt-2 flex items-start gap-1.5 text-xs leading-relaxed", tone === "success" ? "text-success-foreground" : tone === "muted" ? "text-muted-foreground" : "text-[#3f1d9e]")}>
+                <p className={cn("mt-2 flex items-start gap-1.5 text-xs leading-relaxed", tone === "success" ? "text-success-foreground" : tone === "muted" ? "text-muted-foreground" : "text-[#3f1d9e] dark:text-brand-200")}>
                   {tone === "muted" ? <X size={13} className="mt-0.5 shrink-0" aria-hidden /> : <Sparkle size={13} weight="duotone" className="mt-0.5 shrink-0" aria-hidden />}
                   {summary}
                 </p>
@@ -602,7 +602,7 @@ function Payouts({ me, partner, overview }: { me: Me; partner: NonNullable<Me["p
       <h2 id="payouts-title" className="font-heading text-base tracking-tight text-strong">
         Cash payouts
       </h2>
-      <div className={cn("mt-4 flex items-start gap-3 rounded-xl p-3.5", r.key === "ready" ? "bg-success/[0.08]" : r.key === "action" ? "bg-warning/[0.09]" : "bg-[#f6f3ff]")}>
+      <div className={cn("mt-4 flex items-start gap-3 rounded-xl p-3.5", r.key === "ready" ? "bg-success/[0.08]" : r.key === "action" ? "bg-warning/[0.09]" : "bg-brand-subtle")}>
         <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg bg-card", r.key === "ready" ? "text-success-foreground" : r.key === "action" ? "text-warning-foreground" : "text-brand-300")}>
           <Icon size={18} weight="duotone" aria-hidden />
         </span>
@@ -665,8 +665,8 @@ function PayoutReturn() {
   }, [mode, refresh, start, router]);
   if (!note && mode !== "return" && mode !== "refresh") return null;
   return (
-    <p role="status" className="flex items-center gap-2 rounded-2xl border border-brand-500/20 bg-[#f6f3ff] px-4 py-3 text-sm text-strong">
-      <ShieldCheck size={18} weight="duotone" className="shrink-0 text-[#6838ef]" aria-hidden />
+    <p role="status" className="flex items-center gap-2 rounded-2xl border border-brand-500/20 bg-brand-subtle px-4 py-3 text-sm text-strong">
+      <ShieldCheck size={18} weight="duotone" className="shrink-0 text-[#6838ef] dark:text-brand-300" aria-hidden />
       {note ?? (mode === "refresh" ? "Reopening Stripe…" : "Checking with Stripe…")}
     </p>
   );

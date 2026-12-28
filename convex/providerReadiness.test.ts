@@ -4,7 +4,7 @@
  * Workstream 6 acceptance: provider readiness reads truthfully in each state, and a change shows up in the same place
  * Agent Controls, Chat and objectives read (lib/controls/resolve.ts), because both read the same records.
  *  - unavailable, unauthorized, configured, revoked, pending, successful and uncertain, each from records and settings;
- *  - a retest re-reads and records "last checked", with no provider call;
+ *  - no customer can reach it, whatever their role: it names Selestial's own unfinished setup;
  *  - the vendor checklist's scopes are the ones the code requests, and its callback paths are routes the backend serves.
  */
 import { readFileSync } from "node:fs";
@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { company, start, type T } from "../tests/harness";
-import { api } from "./_generated/api";
+import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { resolveAction } from "./lib/controls/resolve";
 import { PUBLISH_SCOPES } from "./lib/marketing/metaPages";
@@ -27,7 +27,7 @@ afterEach(() => {
 async function setup() {
   const t = start();
   const owner = await company(t, "owner-ready", "Ready Cleaning");
-  const report = async () => Object.fromEntries((await owner.as.query(api.providerReadiness.report, { companyId: owner.companyId })).map((i) => [i.key, i]));
+  const report = async () => Object.fromEntries((await t.query(internal.providerReadiness.report, { companyId: owner.companyId })).map((i) => [i.key, i]));
   return { t, ...owner, report };
 }
 
@@ -44,7 +44,7 @@ describe("provider readiness", () => {
     const r = await s.report();
     expect(r.grok_research).toMatchObject({ state: "unavailable", responsible: "selestial", missing: expect.stringMatching(/GROK_RESEARCH=on|XAI_API_KEY/) });
     expect(r.gmail_outreach).toMatchObject({ state: "unavailable", missing: expect.stringMatching(/GOOGLE_CLIENT_ID/) });
-    expect(r.meta_ads).toMatchObject({ state: "unavailable", missing: expect.stringMatching(/write integration/), retest: false });
+    expect(r.meta_ads).toMatchObject({ state: "unavailable", missing: expect.stringMatching(/write integration/) });
     expect(r.mcp_server.state).toBe("unavailable");
     for (const item of Object.values(r)) expect(JSON.stringify(item)).not.toMatch(/sk_|xai-|secret=/i);
   });
@@ -98,14 +98,21 @@ describe("provider readiness", () => {
     expect((await s.report()).google_ads.state).toBe("configured");
   });
 
-  it("records a safe retest as last checked", async () => {
+  it("is Selestial's own: nothing in it can be called from a browser, and no screen names it", () => {
+    const source = readFileSync("convex/providerReadiness.ts", "utf8");
+    const exported = [...source.matchAll(/^export const (\w+) = (\w+)\(/gm)].map((m) => [m[1], m[2]]);
+    expect(exported).toEqual([
+      ["report", "internalQuery"],
+      ["vendorApplications", "internalQuery"],
+    ]);
+    const page = readFileSync("src/app/(product)/app/settings/integrations/page.tsx", "utf8");
+    expect(page).not.toMatch(/readiness/i);
+  });
+
+  it("no longer lists Apollo", async () => {
     const s = await setup();
-    const before = (await s.report()).mcp_server.lastCheckedAt;
-    expect(before).toBeNull();
-    const result = await s.as.mutation(api.providerReadiness.retest, { companyId: s.companyId, key: "mcp_server" });
-    expect(result).toMatchObject({ key: "mcp_server", state: "unavailable" });
-    expect((await s.report()).mcp_server.lastCheckedAt).toBeGreaterThan(0);
-    expect(await s.as.mutation(api.providerReadiness.retest, { companyId: s.companyId, key: "meta_ads" })).toBeNull();
+    expect(JSON.stringify(await s.report())).not.toMatch(/apollo/i);
+    expect(JSON.stringify(applications())).not.toMatch(/apollo/i);
   });
 
   it("builds the vendor checklist from the scopes the code requests and the routes the backend serves", () => {
@@ -114,6 +121,7 @@ describe("provider readiness", () => {
     const google = applications().find((a) => a.vendor.startsWith("Google"))!;
     for (const scope of GMAIL_SCOPES) expect(google.requested).toContain(scope);
     expect(applications().find((a) => a.vendor.startsWith("Meta"))!.requested).toEqual([...PUBLISH_SCOPES]);
-    expect(JSON.stringify(applications())).not.toMatch(/ads_management/);
+    // Posting and advertising are two requests with two consents: the first never asks for the second.
+    expect(JSON.stringify(applications().filter((a) => a.vendor !== "Meta (app review: running ads)"))).not.toMatch(/ads_management/);
   });
 });

@@ -6,12 +6,12 @@
  * this browser, under this company and experience, and in a link's fragment, never in a query string.
  */
 import { ConvexProvider, ConvexReactClient, useQuery } from "convex/react";
-import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 
 import { convexUrl } from "@/lib/app/config";
 
 import { api } from "../../../convex/_generated/api";
-import { signBookingAgreement, startBooking, type Attribution } from "../../app/b/actions";
+import { noteBookingFailure, noteBookingReturn, signBookingAgreement, startBooking, type Attribution } from "../../app/b/actions";
 import { BookingSurface, useSessionActions } from "./renderer";
 
 let client: ConvexReactClient | null = null;
@@ -111,6 +111,8 @@ function attributionNow(): Attribution {
     ...(params.get("utm_content") ? { content: params.get("utm_content")!.slice(0, 80) } : {}),
     // Which ad click brought the visitor, never the click id itself.
     ...(clickKind(params) ? { clickKind: clickKind(params)! } : {}),
+    // The ad platform's own campaign number, when the ad's link carries it. It names a campaign, never a person.
+    ...(/^\d{10,25}$/.test(params.get("utm_id") ?? "") ? { platformId: params.get("utm_id")! } : {}),
   };
 }
 
@@ -129,6 +131,15 @@ export function LiveBooking({ handle, slug }: { handle: string; slug: string }) 
     if (view?.ended) writeToken(key, null);
   }, [view, key]);
 
+  // Back through a campaign link with a booking already open: noted beside where the booking first came from, once per visit.
+  const noted = useRef(false);
+  useEffect(() => {
+    if (noted.current || !token || !view || view.ended) return;
+    noted.current = true;
+    const back = attributionNow();
+    if (back.source || back.campaign || back.platformId) void noteBookingReturn({ token, attribution: back });
+  }, [token, view]);
+
   const server = useMemo(
     () => ({
       start: async (postalCode: string) => {
@@ -140,6 +151,7 @@ export function LiveBooking({ handle, slug }: { handle: string; slug: string }) 
         return r;
       },
       sign: signBookingAgreement,
+      failed: (token: string, kind: string) => void noteBookingFailure({ token, kind }).catch(() => undefined),
     }),
     [handle, slug, key],
   );
@@ -155,7 +167,7 @@ export function LiveBooking({ handle, slug }: { handle: string; slug: string }) 
 export function ResumeBooking() {
   const token = useToken(RESUME_KEY, "session");
   const view = useQuery(api.bookingSessions.view, token ? { token } : "skip");
-  const server = useMemo(() => ({ start: async () => ({ ok: false as const, why: "Open the company's booking page to start a new booking." }), sign: signBookingAgreement }), []);
+  const server = useMemo(() => ({ start: async () => ({ ok: false as const, why: "Open the company's booking page to start a new booking." }), sign: signBookingAgreement, failed: (token: string, kind: string) => void noteBookingFailure({ token, kind }).catch(() => undefined) }), []);
   const actions = useSessionActions(token ?? null, server);
   if (token === undefined || (token && view === undefined)) return <Loading />;
   if (!token || !view || view.ended) return <Unavailable title="This booking link has ended" body={view?.ended && view.company ? `Please contact ${view.company} for a new link.` : "Please contact the company for a new link."} />;

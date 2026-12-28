@@ -100,7 +100,7 @@ export const onboarding = companyQuery({
       essentials: current ? await essentials(ctx, ctx.company, current) : [],
       outreachInbox: outreachInbox ? { address: outreachInbox.address, working: mailboxView(outreachInbox).ok } : null,
       levels,
-      providers: providers.map((view) => ({ provider: view.provider, name: view.name, funding: view.funding, capabilities: view.capabilities, state: view.state, stateWords: view.stateWords, words: view.words, enabled: view.enabled, usable: view.usable, account: view.account, connectable: view.connectable })),
+      providers: providers.map((view) => ({ provider: view.provider, name: view.name, capabilities: view.capabilities, state: view.state, stateWords: view.stateWords, words: view.words, enabled: view.enabled, usable: view.usable })),
       isOwner: ctx.role === "owner",
       canManage: ctx.role === "owner" || ctx.role === "manager",
     };

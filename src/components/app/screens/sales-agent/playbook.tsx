@@ -6,7 +6,7 @@
  *
  * Layout (docs/ux-simplification/README.md): a short "what it does / what comes to you" summary, then the
  * everyday sections (follow-ups as readable workflows, voice and approved answers, pricing and booking),
- * then "Detailed controls" (timing and limits, who Sales handles, permissions, connections). Every
+ * then "More settings" (timing and limits, who Sales handles, permissions, connections). Every
  * editable value is a field of `salesInquiries.savePlaybook`; message previews come from the same
  * templates the agent sends (convex/lib/sales/words.ts) with a sample customer.
  *
@@ -214,7 +214,7 @@ function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness,
       <Panel title="How Sales sounds">
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="grid gap-3">
-            <SelectionCards type="single" aria-label="Tone" value={settings.voice.tone} disabled={!can} onValueChange={(next) => next && patch("voice", { ...settings.voice, tone: next as Settings["voice"]["tone"] })} options={TONES.map((tone) => ({ value: tone.id, label: tone.label }))} />
+            <SelectionCards compact type="single" aria-label="Tone" value={settings.voice.tone} disabled={!can} onValueChange={(next) => next && patch("voice", { ...settings.voice, tone: next as Settings["voice"]["tone"] })} options={TONES.map((tone) => ({ value: tone.id, label: tone.label }))} />
             <Field label="Sign messages as (optional)" hint="Without it, texts carry no name and emails end with your company’s name.">
               <TextInput value={settings.voice.signature ?? ""} disabled={!can} placeholder={`Maria at ${companyName || "your company"}`} onChange={(event) => patch("voice", { ...settings.voice, signature: event.target.value || null })} />
             </Field>
@@ -437,7 +437,7 @@ function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness,
         />
       ) : null}
       {can ? (
-        <SaveBar canEdit dirty={draft.dirty} saving={busy} error={error} notice={notice} problems={problems} stale={draft.stale} staleMessage="Someone saved the Playbook after you started editing. Your edits are kept. Discard them to see the latest version." saveLabel="Save the Playbook" onSave={() => void submit()} onDiscard={() => { setError(null); draft.reset(); }} />
+        <SaveBar quiet canEdit dirty={draft.dirty} saving={busy} error={error} notice={notice} problems={problems} stale={draft.stale} staleMessage="Someone saved the Playbook after you started editing. Your edits are kept. Discard them to see the latest version." saveLabel="Save the Playbook" onSave={() => void submit()} onDiscard={() => { setError(null); draft.reset(); }} />
       ) : (
         <p className="text-sm text-muted-foreground">Only the Owner changes the Playbook.</p>
       )}

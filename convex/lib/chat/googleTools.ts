@@ -214,9 +214,9 @@ export const GOOGLE_TOOLS: ChatTool[] = [
     minimumRole: "manager",
     specialist: "marketing",
     input: { type: "object", properties: { name: { type: "string", max: 80, optional: true } } },
-    // Walled off (docs/marketing/00-architecture.md): Marketing never creates, activates or budgets a campaign in
-    // Google Ads. The older draft-and-create path stays in convex/googleAds.ts for drafts made before, unused here.
-    run: async () => ({ status: "unavailable", why: "Google Search campaigns are prepared in Marketing › Campaigns now: start one with start_marketing_campaign, and once it is approved its launch package has the headlines, descriptions, keywords and settings to copy into Google Ads. Selestial does not create campaigns in Google Ads. Nothing was created or spent." }),
+    // The older draft-and-create path stays in convex/googleAds.ts for drafts made before. Chat plans ads through
+    // Marketing (lib/chat/marketingTools.ts), which has one approval and one spending rule for every channel.
+    run: async () => ({ status: "unavailable", why: "Google Search campaigns are prepared in Marketing › Campaigns now: start one with start_marketing_campaign, and once it is approved the Owner has it made paused and turned on from its own page. To launch ads from a sentence, use prepare_ad_launch. Nothing was created or spent." }),
   },
   {
     name: "calendar_busy_times",

@@ -24,6 +24,7 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import { api } from "../../../../convex/_generated/api";
 import { MarketingHome, runTitle, VERDICT_WORDS } from "./home";
 import { campaignPath, CampaignStatePill, isPaused, MARKETING_PATH, OpenLink, PlatformPill, RunTrace, useStoredValue, type MarketingOverview, type RunStep } from "./shared";
+import { chatLink } from "@/lib/app/chat/links";
 
 export const MARKETING_OPERATIONS_LEAD = "Plan campaigns, create posts and track results.";
 
@@ -61,7 +62,7 @@ export function MarketingOverviewScreen() {
           </Button>
         ) : null
       }
-      more={earlier ? [{ label: "Earlier Ask Marketing chat", hint: "The conversation from the previous Ask Marketing panel.", href: `/app/chat/${earlier}` }] : []}
+      more={earlier ? [{ label: "Earlier Ask Marketing chat", hint: "The conversation from the previous Ask Marketing panel.", href: chatLink({ kind: "general", id: earlier }) }] : []}
       tools={[
         { label: "Campaigns", href: `${MARKETING_PATH}/campaigns` },
         { label: "Offers", href: `${MARKETING_PATH}/campaigns?view=offers` },

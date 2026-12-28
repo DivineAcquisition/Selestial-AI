@@ -585,7 +585,7 @@ export const answers: Record<string, unknown> = {
   "proposals:list": proposals,
   "applications:list": applicantRows,
   // Dana, who is waiting on the owner: what Recruiter's panel at the top of Applicants reads about them.
-  "applications:get": { screening: { recommendation: "advance", summary: { experience: "Three years cleaning homes, two with a local company", availability: "Weekday mornings", concerns: [], suggestedNextStep: "Invite to an interview" }, results: [], missing: [], contradictions: [] }, facts: [], applicant: { location: "Skokie" } },
+  "applications:get": { ...applicantRows[0], conversation: [], attachments: [], interviews: [], offers: [], decisions: [], form: null, handoff: null, remindersSent: 0, contactEvidence: "Applied on the company's form", screening: { recommendation: "advance", summary: { experience: "Three years cleaning homes, two with a local company", availability: "Weekday mornings", concerns: [], suggestedNextStep: "Invite to an interview" }, results: [], missing: [], contradictions: [] }, facts: [], applicant: { location: "Skokie" } },
   "notifications:mine": myNotifications,
   "settings:activity": activityRows,
   "dispatchViews:boardPage": boardJobs,
@@ -594,7 +594,13 @@ export const answers: Record<string, unknown> = {
   "dispatchViews:rangeTotal": { total: boardJobs.length, atLeast: false },
   "pipeline:list": pipelineList,
   // Chat (convex/chat.ts): a new chat with no history. Every listed model is shown as available.
-  "chat:recent": { pinned: [], recent: [] },
+  "chat:resolveContext": [],
+  // First questions, as convex/lib/chat/openers.ts writes them from this made-up company's records.
+  "chat:openers": ["Walk me through the 3 approvals waiting on me.", "Who can cover Lena Ortiz's visit tomorrow at 9:00 AM?", "What's happening with Priya Raman's overdue invoice?", "Draft a follow-up to Tom Becker on the quote we sent 6 days ago."],
+  "chatHistory:assistant": { available: true, why: null, fix: null },
+  "chatHistory:list": { rows: [], cursor: null },
+  "chatHistory:pinned": [],
+  "chatHistory:updates": [],
   "chat:models": { defaultKey: DEFAULT_CHAT_MODEL, options: CHAT_MODELS.map((option) => ({ key: option.key, label: option.label, maker: option.maker, makerName: MAKER_NAMES[option.maker], cost: option.cost, bestFor: option.bestFor, available: true, why: null })) },
   "chat:usage": { month: "2026-12", plan: "full", answers: 12, cap: 500, tokens: 48_000, resetsAt: Date.UTC(2027, 0, 1) },
   "knowledgeBase:workspace": { started: true, collections: [], archivedCollections: [], approved: 14, total: 16, needsReview: 2, blocking: 0, canApprove: true, canManageSources: true, role: "owner", readers: [], kinds: [], accessLevels: [] },

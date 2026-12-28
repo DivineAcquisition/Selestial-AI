@@ -11,6 +11,7 @@ import { ContinueScreen, SsoCallbackScreen } from "@/components/auth/google";
 import { InviteScreen } from "@/components/auth/invite";
 import { LoginScreen } from "@/components/auth/login";
 import { CallbackScreen, ErrorScreen } from "@/components/auth/misc";
+import { PhoneScreen } from "@/components/auth/phone";
 import { ForgotScreen, PasswordUpdatedScreen, ResetScreen } from "@/components/auth/recovery";
 import { CheckEmailScreen, SignupScreen, VerifyScreen } from "@/components/auth/signup";
 import type { PasswordPolicy } from "@/lib/auth/password";
@@ -25,6 +26,30 @@ const policy: PasswordPolicy = { minLength: 10, maxLength: 0, requireUppercase: 
 const never = () => new Promise<never>(() => undefined);
 
 const waiting = { id: "su_1", status: "missing_requirements", emailAddress: email };
+/** A sign-up whose email is confirmed and whose phone is not, answering the way the sign-in service does. 000000 is the wrong code. */
+const phoneLeft = { ...waiting, hasPassword: !screen.startsWith("phone-google"), requiredFields: ["email_address", "phone_number"], missingFields: ["phone_number"], unverifiedFields: [] as string[] };
+const phoneSignUp: Record<string, unknown> = {
+  ...phoneLeft,
+  ...(screen === "phone-reloaded" ? { phoneNumber: "+15125550123", missingFields: [], unverifiedFields: ["phone_number"] } : {}),
+  update: async ({ phoneNumber }: { phoneNumber: string }) => {
+    if (screen === "phone-taken") return refused("form_identifier_exists", "no")();
+    Object.assign(phoneSignUp, { phoneNumber, missingFields: [], unverifiedFields: ["phone_number"] });
+    return { error: null };
+  },
+  verifications: {
+    sendPhoneCode: async () => ({ error: null }),
+    verifyPhoneCode: async (given: { code: string }) => {
+      if (given.code === "000000") return refused("form_code_incorrect", "no")();
+      // As the service does it: the sign-up object the screen holds is the one that becomes complete.
+      Object.assign((window as W & { __signUp?: object }).__signUp ?? {}, { status: "complete" });
+      return { error: null };
+    },
+  },
+  finalize: async () => {
+    document.title = "finalized";
+    return never();
+  },
+};
 const code = { id: "si_1", status: "needs_first_factor", identifier: email };
 w.__auth = {
   signedIn: ["verified", "callback", "reset-done", "invite-signed-in", "invite-wrong", "company", "company-invited"].includes(screen) || screen.startsWith("assistant"),
@@ -38,7 +63,7 @@ w.__auth = {
           : screen === "reset-code" || screen === "reset-password"
             ? code
             : {},
-  signUp: screen.startsWith("check-email")
+  signUp: screen.startsWith("phone") ? phoneSignUp : screen.startsWith("check-email")
     ? screen === "check-email-lost"
       ? { status: "abandoned" }
       : { ...waiting, verifications: { sendEmailCode: async () => ({ error: null }), verifyEmailCode: refused("form_code_incorrect", "no") } }
@@ -67,8 +92,9 @@ w.__afterCall = { "invitations:accept": () => ({ status: "wrong_account", emailH
 
 const SCREENS: Record<string, () => React.ReactNode> = {
   login: () => <LoginScreen google />,
-  signup: () => <SignupScreen policy={policy} google />,
+  signup: () => <SignupScreen policy={policy} google phone />,
   "check-email": () => <CheckEmailScreen />,
+  phone: () => <PhoneScreen />,
   verified: () => <VerifyScreen />,
   "link-expired": () => <VerifyScreen />,
   "google-return": () => <SsoCallbackScreen />,

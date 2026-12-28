@@ -81,7 +81,7 @@ async function underCap(ctx: MutationCtx, companyId: Id<"companies">, now: numbe
 
 /** Whether keyword ideas can be asked for, and through which ad account, or why not. */
 async function keywordAccess(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">) {
-  if (adsDeveloperToken() === null) return { ok: false as const, why: "Google Ads isn't available on this deployment." };
+  if (adsDeveloperToken(companyId) === null) return { ok: false as const, why: "Google Ads isn't available on this deployment." };
   const connection = await activeConnection(ctx, companyId, "ads");
   if (!connection || connection.status !== "connected" || !connection.grantedScopes.includes(ADS_SCOPE)) return { ok: false as const, why: "Connect Google Ads under Settings › Integrations to ask for keyword ideas." };
   const account = (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", companyId).eq("kind", "ads_account")).take(20)).find((r) => r.access === "verified");

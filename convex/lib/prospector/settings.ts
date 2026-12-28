@@ -197,7 +197,7 @@ export function cleanCustom(rows: readonly CustomSegment[]): CustomSegment[] {
  */
 export type Scope = Pick<Settings, "mode" | "targets" | "limits" | "excludedPostalCodes" | "serviceIds" | "claims"> & { minEmployees?: number; maxEmployees?: number; sources?: Settings["sources"] };
 
-const SOURCE_NAMES: Record<keyof Settings["sources"], string> = { hunter: "Hunter (Selestial's account, paid from your Prospector limit)", apollo: "Apollo (Selestial's account, or yours when connected)", dataAxle: "Data Axle" };
+const SOURCE_NAMES: Record<"hunter" | "dataAxle", string> = { hunter: "Hunter (Selestial's account, paid from your Prospector limit)", dataAxle: "Data Axle" };
 
 export function strategyHash(scope: Scope): string {
   const stable = {
@@ -231,10 +231,9 @@ export function widenings(before: Scope, after: Scope, custom: readonly CustomSe
   const claims = after.claims.filter((id) => !before.claims.includes(id));
   if (claims.length) out.push(`Lets Prospector state ${claims.length} more company claim${claims.length === 1 ? "" : "s"}.`);
   if ((after.minEmployees ?? 0) < (before.minEmployees ?? 0) || (after.maxEmployees ?? Infinity) > (before.maxEmployees ?? Infinity)) out.push("Widens the account sizes Prospector approaches.");
-  // A data source turned on finds and looks up businesses with it (the company's own Apollo credits, or paid lookups):
-  // connecting Apollo makes it usable, and turning it on stays the Owner's choice.
+  // A data source turned on finds and looks up businesses with it, which can be paid: turning one on stays the Owner's choice.
   if (before.sources && after.sources) {
-    const on = (Object.keys(SOURCE_NAMES) as (keyof Settings["sources"])[]).filter((key) => after.sources![key] && !before.sources![key]);
+    const on = (Object.keys(SOURCE_NAMES) as (keyof typeof SOURCE_NAMES)[]).filter((key) => after.sources![key] && !before.sources![key]);
     if (on.length) out.push(`Turns on ${list(on.map((key) => SOURCE_NAMES[key]))} as a data source.`);
   }
   return out;
@@ -257,7 +256,7 @@ export async function draftRow(ctx: Ctx, company: Doc<"companies">, now: number)
     ...(suggested.senderName ? { senderName: suggested.senderName } : {}),
     ...(suggested.postalAddress ? { postalAddress: suggested.postalAddress } : {}),
     // Selestial provides every source (decision 10); each is used only once it can be, and each can be turned off.
-    sources: { hunter: true, apollo: true, dataAxle: true },
+    sources: { hunter: true, apollo: false, dataAxle: true },
     prefilled: suggested.from,
     createdAt: now,
     updatedAt: now,

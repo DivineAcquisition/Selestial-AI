@@ -107,8 +107,8 @@ function Mark({ status }: { status: PlanStatus }) {
       </span>
     );
   if (status === "queued") return <span aria-hidden className="mt-0.5 size-4 shrink-0 rounded-full border-[1.5px] border-dashed border-[#6838ef]/60 bg-card" />;
-  if (status === "attention") return <span aria-hidden className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-[5px] border-[1.5px] border-[#c48a1d] bg-[#fff6e5] text-2xs leading-none font-bold text-[#8a5a00]">!</span>;
-  if (status === "failed") return <span aria-hidden className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-[5px] border-[1.5px] border-[#d0453a] bg-[#fdeceb] text-2xs leading-none font-bold text-[#a32a20]">×</span>;
+  if (status === "attention") return <span aria-hidden className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-[5px] border-[1.5px] border-[#c48a1d] bg-[#fff6e5] dark:bg-status-warning-soft text-2xs leading-none font-bold text-[#8a5a00] dark:text-warning-foreground">!</span>;
+  if (status === "failed") return <span aria-hidden className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-[5px] border-[1.5px] border-[#d0453a] bg-[#fdeceb] dark:bg-status-danger-soft text-2xs leading-none font-bold text-[#a32a20] dark:text-destructive-foreground">×</span>;
   return <span aria-hidden className="mt-0.5 size-4 shrink-0 rounded-[5px] border-[1.5px] border-control bg-card" />;
 }
 
@@ -137,7 +137,7 @@ function Row({ row, depth, calm, onRetry }: { row: PlanRow; depth: number; calm:
         ) : row.status === "queued" ? (
           <span className="shrink-0 text-xs text-muted-foreground">queued</span>
         ) : row.note ? (
-          <span className={`max-w-[45%] shrink-0 truncate text-xs tabular-nums ${row.status === "attention" ? "font-medium text-[#8a5a00]" : "text-muted-foreground"}`}>{row.note}</span>
+          <span className={`max-w-[45%] shrink-0 truncate text-xs tabular-nums ${row.status === "attention" ? "font-medium text-[#8a5a00] dark:text-warning-foreground" : "text-muted-foreground"}`}>{row.note}</span>
         ) : null}
         {row.status === "running" && !calm ? (
           // One moving thing at a time: the underline says which step is live.

@@ -155,12 +155,12 @@ export const PERSISTENT_ITEMS: readonly NavItem[] = [
     id: "chat",
     label: "Chat",
     section: "persistent",
-    purpose: "The company's general assistant: ask, analyze, draft documents and request supported work, without choosing an agent first.",
+    purpose: "Every conversation with Selestial AI and with each agent: start one, go on with one, and read what agents did on their own.",
     path: `${APP_ROOT}/chat`,
     availability: LIVE,
     minimumRole: "office",
     accessNote: "Each chat is private to the person who started it. What chat may change is checked in Convex against that person's role and each agent's authority.",
-    alsoAt: [`${APP_ROOT}/chats`],
+    alsoAt: [`${APP_ROOT}/chats`, `${APP_ROOT}/agents/chat`],
   },
   { id: "search", label: "Search", section: "persistent", purpose: "Find business records, jobs, conversations and tasks.", path: `${APP_ROOT}/search`, availability: PLANNED, minimumRole: "office" },
 ];
@@ -325,7 +325,6 @@ export const SETTINGS_PAGES: readonly { path: string; label: string; purpose: st
 export const AGENT_RUN_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/agents/runs`, label: "Agent runs", purpose: "Every agent run, newest first: which agent, what started it, what it did and what it cost." },
   { path: `${APP_ROOT}/agents/runs/[runId]`, label: "Agent run", purpose: "One run step by step: each model turn and tool call, the permission gate's decision and why." },
-  { path: `${APP_ROOT}/agents/chat`, label: "Agent chat", purpose: "Talk to each agent directly: it looks things up and acts within your permissions, shows its steps, and asks for approval inline." },
 ];
 
 /** One workflow, open in the builder. Reached from Workflows, a chat that drafted it, and an agent's Playbook. */
@@ -446,19 +445,17 @@ export const RECRUITER_PAGES: readonly { path: string; label: string; purpose: s
   { path: `${APP_ROOT}/agents/recruiter/forms/[id]`, label: "Application form", purpose: "One application form: its sections and questions, look, words and invitation email, a live preview, versions, publishing, and how to share it." },
 ];
 
-/** Pages inside Marketing › Campaigns. The list links to each campaign. */
+/** Pages inside Marketing that are not tabs: its home and Campaigns link to each. */
 export const MARKETING_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/agents/marketing/campaigns/[campaignId]`, label: "Campaign", purpose: "One campaign: its seven stages, Marketing's drafts as they run, versions, approval, the launch package the Owner uses to launch it by hand, the launch record and its results." },
+  { path: `${APP_ROOT}/agents/marketing/launch`, label: "Launch ads", purpose: "What work the Owner wants more of, in their words, and earlier launches to carry on or run again (docs/marketing/07-launch.md)." },
+  { path: `${APP_ROOT}/agents/marketing/launch/[launchId]`, label: "Launch", purpose: "One launch across Google and Meta: the plan, the ads, the Owner's approval and separate permission to spend, then what is running, what it led to, and stopping it." },
 ];
 
 /** Pages inside Prospector that are not tabs: its Overview links to each (docs/prospector/05-campaigns.md). */
 export const PROSPECTOR_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/agents/prospector/campaigns/[id]`, label: "Campaign", purpose: "One campaign: who, which businesses, the ask and the schedule while it is set up; then its status, sender, today's allowance, the next send, results and Pause." },
-  { path: `${APP_ROOT}/agents/prospector/calls/[id]`, label: "Call", purpose: "One business to call: who to ask for, the number, what to say, what is known with its source, and how it went." },
-  { path: `${APP_ROOT}/agents/prospector/visits/[id]`, label: "Visit", purpose: "One door on the trip: the address and directions, who to ask for, what to open with, what to look for, and what happened." },
-  { path: `${APP_ROOT}/agents/prospector/example`, label: "Example campaign", purpose: "A made-up campaign showing what Prospector does. Nothing is searched, charged or sent." },
-  { path: `${APP_ROOT}/agents/prospector/guide`, label: "Send your first campaign", purpose: "The steps from the first search to a booked walkthrough, and what Prospector never does." },
-  { path: `${APP_ROOT}/agents/prospector/walkthroughs`, label: "Walkthrough hours", purpose: "Who goes to walkthroughs, how long they take, and the hours a prospect can book from Prospector's email." },
+  { path: `${APP_ROOT}/agents/prospector/guide`, label: "How a campaign works", purpose: "A made-up campaign to look at, the steps from the first search to a booked walkthrough, and what Prospector never does." },
 ];
 
 /** Pages inside Cleaners. They have no sidebar entry of their own: the directory links to them. */
@@ -480,10 +477,13 @@ export const CLIENT_PAGES: readonly { path: string; label: string; purpose: stri
   { path: `${APP_ROOT}/clients/portfolio`, label: "Portfolio", purpose: "Expand, once released, for the Owner: commercial sites beside each other by client, site or city for a month." },
 ];
 
-/** Pages that belong to Chat: one conversation, and the searchable history of every chat. They have no sidebar entry of their own. */
+/** Pages that belong to Chat: one conversation of each kind, an agent's shared updates, and the addresses Chat had before. They have no sidebar entry of their own. */
 export const CHAT_PAGES: readonly { path: string; label: string; purpose: string }[] = [
-  { path: `${APP_ROOT}/chat/[id]`, label: "Chat", purpose: "One conversation, with its drafts and actions." },
-  { path: `${APP_ROOT}/chats`, label: "All chats", purpose: "Every chat the person started, searchable and paged." },
+  { path: `${APP_ROOT}/chat/[id]`, label: "Chat", purpose: "One conversation with Selestial AI, with its drafts and actions." },
+  { path: `${APP_ROOT}/chat/agent/[id]`, label: "Chat with an agent", purpose: "One private conversation with an agent: it looks things up and acts within your permissions, shows its steps, and asks for approval inline." },
+  { path: `${APP_ROOT}/chat/updates/[agent]`, label: "Shared updates", purpose: "What one agent did or asked on its own, read by the people who may use it." },
+  { path: `${APP_ROOT}/chats`, label: "All chats (moved)", purpose: "Opens Chat with its list of conversations." },
+  { path: `${APP_ROOT}/agents/chat`, label: "Agent chat (moved)", purpose: "Opens the same agent, conversation or words in Chat." },
 ];
 
 // ── Agents and their work tabs ──────────────────────────────────────────────────────────────────────
@@ -580,10 +580,7 @@ export const AGENTS: readonly AgentNav[] = [
     overview: LIVE,
     tabs: [
       ["accounts", "Accounts", LIVE],
-      ["calls", "Calls", LIVE],
-      ["visits", "Visits", LIVE],
       ["conversations", "Conversations", LIVE],
-      ["activity", "Activity", LIVE],
       ["strategy", "Playbook", LIVE],
     ],
   }),
@@ -726,6 +723,13 @@ export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes
   { pattern: `${APP_ROOT}/settings/connections`, today: "Redirects to Settings › Integrations (Connections was folded in on November 16, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/promotions`, today: "Redirects to Marketing › Campaigns, the offers view: a promotion is a campaign's offer (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/lead-sources`, today: "Redirects to Marketing › Results, the sources view (December 5, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/prospector/calls`, today: "Redirects to Prospector › Accounts, Call (December 27, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/prospector/calls/[id]`, today: "Redirects to that call in Prospector › Accounts (December 27, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/prospector/visits`, today: "Redirects to Prospector › Accounts, Visit (December 27, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/prospector/visits/[id]`, today: "Redirects to that visit in Prospector › Accounts (December 27, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/prospector/activity`, today: "Redirects to Prospector's Activity view (December 27, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/prospector/example`, today: "Redirects to Prospector › How a campaign works (December 27, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/prospector/walkthroughs`, today: "Redirects to Prospector › Playbook, Walkthrough hours (December 27, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/performance`, today: "Redirects to Marketing › Results (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/playbook`, today: "Redirects to Marketing › Playbook (setup), where the playbook is (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/workflows`, today: "Redirects to Workflows (December 21, 2026), keeping its query.", becomes: "Removed once old links have had time to move." },

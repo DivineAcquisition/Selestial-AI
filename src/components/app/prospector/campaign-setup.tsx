@@ -7,11 +7,10 @@
  *   1. Who should I contact?        kinds of business, places, roles, exclusions; find them or upload a list
  *   2. Which businesses look right? choose from the ones ready to email, one page at a time
  *   3. Read it                      a walkthrough, a quote or both; the sender; real drafts to read and edit (read.tsx)
- *   4. When should Prospector send? limits and timing, how reviews work, and the approval itself
+ *   4. When should Prospector send? limits and timing, and how reviews work
  *
- * "Save draft", "Find businesses", "Prepare emails" and "Approve & start outreach" are separate buttons that say
- * what they do. Only the last authorizes sending, only the Owner sees it, and it is bound on the server to exactly
- * what is on screen.
+ * None of them starts anything. The start is in one place, the campaign's one page (compose.tsx): only the Owner has it, and
+ * it is bound on the server to exactly what is on that page.
  */
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -32,7 +31,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { ReadinessList, withReturn } from "./readiness";
+import { withReturn } from "./readiness";
 import { plural, PROSPECTOR_PATH } from "./shared";
 import { ReadIt } from "./read";
 import { UploadList } from "./upload";
@@ -43,7 +42,7 @@ const STEPS: { key: Step; title: string; short: string }[] = [
   { key: "who", title: "Who should I contact?", short: "Who" },
   { key: "which", title: "Which businesses look right?", short: "Which" },
   { key: "ask", title: "What should the email ask for?", short: "Read it" },
-  { key: "when", title: "When should Prospector send?", short: "Start" },
+  { key: "when", title: "When should Prospector send?", short: "Pace" },
 ];
 
 type CampaignId = Id<"prospectorCampaigns">;
@@ -677,22 +676,15 @@ function WhenStep({ campaign, onBack }: { campaign: CampaignView; onBack: () => 
   const { companyId, timezone } = useCompany();
   const router = useRouter();
   const saveWhen = useMutation(api.prospectorCampaigns.saveWhen);
-  const launch = useMutation(api.prospectorCampaigns.launch);
   const { busy, error, run } = useRun();
   const [s, setS] = useState(campaign.schedule);
   const [reviewMode, setReviewMode] = useState(campaign.reviewMode);
   const [keep, setKeep] = useState(campaign.keepFinding);
-  const [saved, setSaved] = useState(false);
   const dirty = JSON.stringify(s) !== JSON.stringify(campaign.schedule) || reviewMode !== campaign.reviewMode || JSON.stringify(keep) !== JSON.stringify(campaign.keepFinding);
   const num = (value: string, min: number, max: number) => Math.max(min, Math.min(max, Math.round(Number(value) || min)));
   const setFollowUps = (n: number) => setS({ ...s, followUps: n, followUpDays: [3, 7, 12].slice(0, n).map((d, i) => s.followUpDays[i] ?? d) });
   const [openedAt] = useState(() => Date.now());
   const nextWindow = useMemo(() => nextWindowLabel(openedAt, timezone, s.sendStartHour, s.sendEndHour), [openedAt, timezone, s.sendStartHour, s.sendEndHour]);
-  const save = () => run(async () => {
-    await saveWhen({ companyId, id: campaign.id, schedule: s, reviewMode, keepFinding: keep });
-    setSaved(true);
-  });
-  const back = `${PROSPECTOR_PATH}/campaigns/${campaign.id}?step=when`;
 
   return (
     <div className="grid gap-5">
@@ -775,58 +767,25 @@ function WhenStep({ campaign, onBack }: { campaign: CampaignView; onBack: () => 
             <Button type="button" variant="ghost" onClick={onBack}>
               <ArrowLeft className="size-4" aria-hidden /> Back
             </Button>
-            <Button type="button" variant="outline" loading={busy} disabled={!campaign.canManage || !dirty} onClick={() => void save()}>
-              {saved && !dirty ? "Saved" : "Save draft"}
+            <Button
+              type="button"
+              variant="primary"
+              loading={busy}
+              disabled={!campaign.canManage}
+              onClick={() =>
+                void run(async () => {
+                  if (dirty) await saveWhen({ companyId, id: campaign.id, schedule: s, reviewMode, keepFinding: keep });
+                  // The start, and everything it covers, is on the campaign's one page (compose.tsx).
+                  router.push(`${PROSPECTOR_PATH}/campaigns/${campaign.id}`);
+                })
+              }
+            >
+              {dirty ? "Save" : "Done"} <ArrowRight className="size-4" aria-hidden />
             </Button>
           </Footer>
         </div>
       </Panel>
 
-      <Panel title="Review and approve">
-        <div className="grid gap-4">
-          <ReadinessList readiness={campaign.readiness} back={back} compact />
-          {campaign.otherLive ? (
-            <p className="text-sm text-warning-foreground">
-              “{campaign.otherLive.name}” is running. Only one campaign sends at a time: pause and archive it first.
-            </p>
-          ) : null}
-          {campaign.review.blockers.length ? (
-            <ul className="grid gap-1 text-sm text-foreground">
-              {campaign.review.blockers.map((b) => (
-                <li key={b} className="flex items-start gap-2">
-                  <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden /> {b}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {dirty ? <p className="text-sm text-muted-foreground">Save your changes above before approving.</p> : null}
-          {campaign.isOwner ? (
-            <div className="grid gap-2">
-              <Button
-                size="lg"
-                variant="primary"
-                className="w-fit"
-                loading={busy}
-                disabled={dirty || campaign.review.blockers.length > 0 || !campaign.readiness.can.send || campaign.otherLive !== null}
-                onClick={() =>
-                  void run(async () => {
-                    await launch({ companyId, id: campaign.id, hash: campaign.review.hash });
-                    router.replace(`${PROSPECTOR_PATH}/campaigns/${campaign.id}`);
-                  })
-                }
-              >
-                Approve &amp; start outreach
-              </Button>
-              <p className="text-sm text-foreground">{campaign.review.words}</p>
-              <p className="text-xs text-muted-foreground">
-                Approving covers exactly the email, sender, links, businesses and limits shown here{reviewMode === "every_email" ? ", and every other email still waits for you" : ""}. Each email is checked again just before it goes.
-              </p>
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">Only the Owner approves a campaign. Everything here is saved for them to review.</p>
-          )}
-        </div>
-      </Panel>
     </div>
   );
 }

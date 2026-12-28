@@ -17,7 +17,7 @@ Eight distinctions hold everywhere, in the data and on the screens:
 
 | Not the same | How it is kept apart |
 |---|---|
-| A plan and a launch | A campaign is `approved` in Selestial. It becomes `launched` only when a person says they launched it in Meta or Google and gives the ids. Selestial never launches anything. An ad platform campaign id belongs to one campaign of a company: recording one another campaign already has is refused. |
+| A plan and a launch | A campaign is `approved` in Selestial. It becomes `launched` only when a person says they launched it in Meta or Google and gives the ids. Selestial launches only through the approved and authorized path in `02-execution.md` and `07-launch.md`. An ad platform campaign id belongs to one campaign of a company: recording one another campaign already has is refused. |
 | Selestial's status and the platform's | `state` (draft, in review, approved, launched, ended, archived) is Selestial's. `platform` (not connected, not found, active, paused, ended, with when and from where) is only what Meta or Google last reported. Neither is inferred from the other. |
 | What a platform reports and what Selestial matched | Spend, impressions, clicks and platform conversions are "reported by Meta/Google". Inquiries, bookings, completed jobs and revenue are "matched in Selestial" from the company's own records. The two columns are never added together. |
 | A record and a guess | A booking is credited to a campaign only when the booking's own attribution names the campaign's tracking code. There is no fuzzy matching, and nothing is credited twice. |
@@ -68,8 +68,8 @@ Checked against `main` at `4cd5df4` on December 5, 2026.
 - **Google Ads API.** Read and write calls use v26. No live account was used in this work. The `adwords` OAuth
   scope cannot be narrowed to read-only, so read-only is enforced by Selestial's code and by recommending the
   Owner grant Selestial a Google user with **Read only** account access.
-- **KeywordPlanIdeaService** needs a developer token with Basic or Standard access. A test-access token
-  cannot call it against real accounts.
+- **KeywordPlanIdeaService** needs the Google Cloud project at Basic or Standard access. A project at Test or
+  Explorer level can't call it for real accounts.
 - **Meta Marketing API.** The new reader (`ads_read`, Insights) is written to Graph v27.0 and tested against a
   fake. `ads_read` for other businesses' accounts needs Meta App Review (Advanced Access) and Business
   Verification. Until both are granted, connecting will fail, and the manual results path is used.
@@ -99,7 +99,7 @@ another agent's records.
 | Plans | Marketing is on **Operate and Expand**. Creative Studio is on both too, because it is Marketing's work. |
 | Credits | A new rate card, `2026-12a`: the `2026-11d` rates unchanged, plus `campaign_generation` at **10 credits** (one campaign's content, or one month's content plan). Put in force by setting `BILLING_RATE_CARD=2026-12a`. |
 | Google write code | Kept, walled off from Marketing, and enforced by a test. Superseded on December 18, 2026: reached only through `marketingExecution.ts` (see 02-execution.md). |
-| Meta | The adapter is built (read-only, unverified), with a manual and CSV fallback that works today. |
+| Meta | The reader is built (unverified), with a manual and CSV fallback that works today. Leads, feedback and paid campaigns are separate and off by default: `04-meta-ads.md`. |
 | Research | Reuse research briefs. Use the company's own records. Use Meta Ad Library longevity, clearly labeled. Use Google keyword ideas, Google reviews, a website and booking-page check, and Owner uploads. |
 | Approval | Owners and Managers approve campaigns and content. Office can read. |
 | Tracking | Capture UTM parameters and click ids on booking pages and intake. |
@@ -203,7 +203,7 @@ company can make.
   that it works. Only `facebook.com/ads/library` links are kept.
 - **Keyword ideas** are a `marketing_keywords` Google job, a read in the job runner, through the company's connected
   Google Ads account. They cover the whole United States, not the company's area, and the screen says so. Keyword
-  Planner needs a developer token with Basic or Standard access. When Google refuses, the run fails and says that.
+  Planner needs the Google Cloud project at Basic or Standard access. When Google refuses, the run fails and says that.
 - **The website check** is one GET per hop on a public `https` address: no IP addresses, no credentials in the URL,
   port 443 only, no internal names. Redirects are followed by hand, at most 4, and each is checked the same way.
   At most 512 KB of the page is read, as text. It runs as a `research` run with visible steps.
@@ -213,7 +213,8 @@ company can make.
 - 20 research actions per company per day.
 
 **Meta lead files for Sales.** Meta instant-form leads are imported from the CSV a person downloads from Meta. Selestial
-does not read leads from Meta: that needs `leads_retrieval`, which Marketing doesn't request. Each lead becomes one
+can also receive them from Meta itself, behind its own switch and sign-in (`04-meta-ads.md`); both use the same key, so a lead
+that comes both ways is one inquiry. Each lead becomes one
 inquiry through `fileInquiry` (dedupe key `meta-lead:<id>`), with the form's answers in the inquiry text. It is
 matched to a campaign by its own Meta campaign id, as recorded at launch, and counted for that campaign by its
 tracking code. That holds when the file is imported from a campaign's page too: the campaign it was imported from

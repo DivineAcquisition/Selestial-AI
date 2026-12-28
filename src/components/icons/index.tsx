@@ -22,6 +22,12 @@ import {
   Brain as PhBrain,
   Briefcase as PhBriefcase,
   Broadcast as PhBroadcast,
+  Barbell as PhBarbell,
+  Bed as PhBed,
+  Church as PhChurch,
+  GraduationCap as PhGraduationCap,
+  Tooth as PhTooth,
+  Warehouse as PhWarehouse,
   Buildings as PhBuildings,
   Calculator as PhCalculator,
   CalendarBlank as PhCalendarBlank,
@@ -182,6 +188,9 @@ import {
   Crown as PhNCrown,
   Phone as PhNPhone,
   Flag as PhNFlag,
+  PushPin as PhNPushPin,
+  PushPinSlash as PhNPushPinSlash,
+  Archive as PhNArchive,
 } from "@phosphor-icons/react/dist/ssr";
 import type { Icon, IconProps } from "@phosphor-icons/react";
 
@@ -218,6 +227,12 @@ export const Palette = wrap(PhPalette, "Palette", true);
 export const Quote = wrap(PhQuotes, "Quote", false);
 export const BriefcaseBusiness = wrap(PhBriefcase, "BriefcaseBusiness", true);
 export const Building2 = wrap(PhBuildings, "Building2", true);
+export const Barbell = wrap(PhBarbell, "Barbell", true);
+export const Bed = wrap(PhBed, "Bed", true);
+export const Church = wrap(PhChurch, "Church", true);
+export const GraduationCap = wrap(PhGraduationCap, "GraduationCap", true);
+export const Tooth = wrap(PhTooth, "Tooth", true);
+export const Warehouse = wrap(PhWarehouse, "Warehouse", true);
 /** A crew's lead. */
 export const Crown = wrap(PhNCrown, "Crown", true);
 export const Phone = wrap(PhNPhone, "Phone", true);
@@ -414,3 +429,6 @@ export const TemplateIcon = wrap(PhNStack, "TemplateIcon", true);
 export const RollbackIcon = wrap(PhNArrowUUpLeft, "RollbackIcon", false);
 export const UndoIcon = wrap(PhNArrowUUpLeft, "UndoIcon", false);
 export const RedoIcon = wrap(PhNArrowUUpRight, "RedoIcon", false);
+export const PinIcon = wrap(PhNPushPin, "PinIcon", true);
+export const UnpinIcon = wrap(PhNPushPinSlash, "UnpinIcon", true);
+export const ArchiveIcon = wrap(PhNArchive, "ArchiveIcon", true);

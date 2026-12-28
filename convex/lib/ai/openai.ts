@@ -30,14 +30,16 @@ function images(body: ImagesResponse, format: string): ImageResult {
 }
 
 /**
- * One generation request. Not retried: if the answer is lost, the provider may still have made (and
- * billed) the image, so the job is marked uncertain instead of being sent again.
+ * One generation. If the answer is lost, the provider may still have made (and billed) the image, so the
+ * job is marked uncertain instead of being sent again. Only a "too busy" refusal, which makes nothing, is
+ * waited out and asked again.
  */
 export async function generateImage(model: ModelEntry, input: { prompt: string; size: ImageSize; quality?: "low" | "medium" | "high"; format?: "png" | "jpeg" | "webp"; n?: number; safetyIdentifier?: string }): Promise<ImageResult> {
   const format = input.format ?? "png";
   const response = await providerFetch("openai", `${BASE}/images/generations`, {
     method: "POST",
     timeoutMs: model.timeoutMs,
+    waitWhenBusy: true,
     headers: { Authorization: `Bearer ${key()}`, "Content-Type": "application/json" },
     body: JSON.stringify({ model: model.model, prompt: input.prompt, size: input.size, quality: input.quality ?? "high", output_format: format, n: input.n ?? 1, safety_identifier: input.safetyIdentifier }),
   });
@@ -54,7 +56,7 @@ export async function editImage(model: ModelEntry, input: { prompt: string; size
   form.set("output_format", format);
   if (input.safetyIdentifier) form.set("safety_identifier", input.safetyIdentifier);
   for (const image of input.images) form.append("image[]", new Blob([image.bytes.slice().buffer], { type: image.mimeType }), image.name);
-  const response = await providerFetch("openai", `${BASE}/images/edits`, { method: "POST", timeoutMs: model.timeoutMs, headers: { Authorization: `Bearer ${key()}` }, body: form });
+  const response = await providerFetch("openai", `${BASE}/images/edits`, { method: "POST", timeoutMs: model.timeoutMs, waitWhenBusy: true, headers: { Authorization: `Bearer ${key()}` }, body: form });
   return images(await readJson<ImagesResponse>(response), format);
 }
 

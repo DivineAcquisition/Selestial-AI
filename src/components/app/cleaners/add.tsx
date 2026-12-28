@@ -93,7 +93,7 @@ export function AddCleanerDialog({ onClose, onAdded }: { onClose: () => void; on
         </Field>
 
         <Field label="How they work with you">
-          <SelectionCards type="single" columns={3} name="engagement" value={form.engagement} onValueChange={(engagement) => setForm({ ...form, engagement })} options={TYPES.map((type) => ({ value: type.value, label: type.label, description: type.help }))} />
+          <SelectionCards compact type="single" columns={3} name="engagement" value={form.engagement} onValueChange={(engagement) => setForm({ ...form, engagement })} options={TYPES.map((type) => ({ value: type.value, label: type.label, description: type.help }))} />
         </Field>
 
         {form.engagement === "subcontractor" ? (
