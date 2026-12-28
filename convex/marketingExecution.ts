@@ -50,6 +50,7 @@ import {
   SPENDS,
   spendCheck,
   stampOf,
+  stepUnder,
   start,
   type Step,
 } from "./lib/marketing/execution";
@@ -73,6 +74,8 @@ const PAUSE_AGAIN_MS = 4 * 60 * 1000;
 /** How often a running campaign is looked at: often on its first day, then every two hours. */
 const OBSERVE_FIRST_DAY_MS = 20 * 60 * 1000;
 const OBSERVE_MS = 2 * 60 * 60 * 1000;
+/** A paused campaign nobody could look at for this long has lost its connection or its dates: a person asks for it. */
+const PAUSED_LOOKED_AT_MS = 14 * 24 * 60 * 60 * 1000;
 /** A Meta change whose worker went quiet this long ago is looked up like any lost answer. */
 const QUIET_MS = 10 * 60 * 1000;
 export { MAX_ATTEMPTS };
@@ -156,14 +159,14 @@ export async function systemPause(ctx: MutationCtx, campaignId: Id<"marketingCam
   await ctx.db.patch(campaignId, { execution: { ...ex, pauseWantedAt: Date.now(), pauseCause: ex.pauseWantedAt === undefined ? cause : ex.pauseCause, pauseWhy: ex.pauseWantedAt === undefined ? reason.slice(0, 300) : ex.pauseWhy } });
   const stamp = stampOf("pause", checked);
   const key = `pause:${stamp}:${cause}`;
-  const existing = await ctx.db.query("marketingActions").withIndex("by_company_key", (q) => q.eq("companyId", campaign.companyId).eq("key", key)).first();
-  if (existing && existing.state !== "failed" && existing.state !== "cancelled") return { ok: true as const, actionId: existing._id };
+  const { taken, existing } = await stepUnder(ctx, campaign.companyId, "pause", key);
+  if (existing) return { ok: true as const, actionId: existing._id };
   const now = Date.now();
   const actionId = await ctx.db.insert("marketingActions", {
     companyId: campaign.companyId,
     kind: "pause",
     permission: "marketing.pause_paid_campaign",
-    key: existing ? `${key}:${now}` : key,
+    key: taken ? `${key}:${now}` : key,
     campaignId,
     stamp,
     dailyCents: checked.dailyCents,
@@ -542,6 +545,7 @@ export const observed = internalMutation({
     if ((delivery === "rejected" || delivery === "blocked") && before !== delivery) await noticeInApp(ctx, { companyId: campaign.companyId, kind: "needs_information", agent: "marketing", headline: `${campaign.name} isn't showing`, summary: args.words, target: link, key: `ad-${delivery}:${args.draftId}` });
     if (next.state === "active") {
       const auth = await activeAuthorization(ctx, campaign);
+      if (!auth && ex.state === "paused") await noticeInApp(ctx, { companyId: campaign.companyId, kind: "needs_information", agent: "marketing", headline: `${campaign.name} was turned on in ${where}`, summary: `Nobody allowed it to spend here, so Selestial is pausing it again. It may have spent since it was turned on: check ${where}, and who can change that account.`, target: link, key: `ad-on-outside:${args.draftId}:${Math.floor(now / (24 * 60 * 60 * 1000))}` });
       if (!auth) await systemPause(ctx, campaign._id, "emergency", ex.state === "paused" ? `It was turned on in ${where} without an ad-spend authorization here.` : "It has no ad-spend authorization.", { kind: "system" });
       else if (args.liveDailyCents !== undefined && args.liveDailyCents > auth.terms.dailyCents) await systemPause(ctx, campaign._id, "emergency", `Its budget in ${where} was raised above what you authorized.`, { kind: "system" });
       else if (args.readback && !args.readback.matches) await noticeInApp(ctx, { companyId: campaign.companyId, kind: "needs_information", agent: "marketing", headline: `${campaign.name} was changed in ${where}`, summary: args.readback.differences.slice(0, 2).join(" "), target: link, key: `ad-changed:${args.draftId}:${args.readback.differences.join("|").slice(0, 80)}` });
@@ -708,9 +712,23 @@ export const sweep = internalMutation({
       if (ex.observed && now - ex.observed.at < every) continue;
       await observeCampaign(ctx, campaign);
     }
+    // And every paused one until its last day, as often: someone can turn it on in the ad account itself. Nobody looked, so
+    // after Stop it could spend for days while the screen said it was paused. The ones not looked at for longest come first.
+    const paused = (seen: "never" | "before") => ctx.db.query("marketingCampaigns").withIndex("by_execution", (q) => (seen === "never" ? q.eq("execution.state", "paused").eq("execution.observed.at", undefined) : q.eq("execution.state", "paused").gt("execution.observed.at", now - PAUSED_LOOKED_AT_MS).lte("execution.observed.at", now - OBSERVE_MS)));
+    for (const campaign of [...(await paused("before").take(100)), ...(await paused("never").order("desc").take(50))]) if (await beforeLastDay(ctx, campaign, now)) await observeCampaign(ctx, campaign);
     return null;
   },
 });
+
+/** Whether a paused campaign's dates still let it run, so it could spend if someone turned it on. */
+async function beforeLastDay(ctx: MutationCtx, campaign: Doc<"marketingCampaigns">, now: number): Promise<boolean> {
+  const company = await ctx.db.get(campaign.companyId);
+  if (!company || company.deletedAt !== undefined) return false;
+  const launch = campaign.launchId ? await ctx.db.get(campaign.launchId) : null;
+  if (launch) return launch.brief.endOn >= dayIn(now, company.timezone);
+  const last = await ctx.db.query("marketingAdAuthorizations").withIndex("by_campaign_state", (q) => q.eq("companyId", campaign.companyId).eq("campaignId", campaign._id)).order("desc").take(20);
+  return last.some((auth) => auth.terms.endsAt > now);
+}
 
 /**
  * Asks the platform how one campaign is doing: a read. Asked again within the same few minutes, it is asked once, unless

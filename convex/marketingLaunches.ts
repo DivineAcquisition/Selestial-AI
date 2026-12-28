@@ -242,6 +242,10 @@ export const approve = ownerMutation({
     if (launch.state !== "open") throw userError("This launch has ended. Reuse it to plan it again.");
     const { channels, key } = await plannedInstructions(ctx, launch);
     if (key !== args.key) throw userError("The plan changed since you read it. Read it again before approving.");
+    // Approving ends the spending permission the last approval had. On ads that are on, that took the permission away from
+    // under them: from an older page, they ran on without it and were paused later without a reason anyone could see.
+    const on = channels.filter((told) => told.campaign.execution?.state === "active").map((told) => channelName(told.channel));
+    if (on.length) throw userError(`${on.join(" and ")} ${on.length > 1 ? "are" : "is"} on under the last approval. Pause the ads first, then approve the plan again.`);
     const whole = await wholeProblems(ctx, ctx.company, launch, channels);
     if (whole.length) throw userError(whole[0]);
     const now = Date.now();
