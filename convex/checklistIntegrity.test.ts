@@ -14,6 +14,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { groupAreas, photoRefusal, VISIT_PHOTOS } from "./lib/checklist/areas";
 import { applyTemplate } from "./lib/dispatch/templates";
+import { isPreserved, openCase, preserveJobEvidence } from "./lib/quality/cases";
 import { jobFacts } from "./lib/quality/evidence";
 
 type S = Awaited<ReturnType<typeof setup>>;
@@ -143,6 +144,8 @@ describe("one answer at a time", () => {
     await s.t.mutation(api.links.setChecklistItem, { token: lena, itemId: oven.id, state: "done" });
     await s.t.mutation(api.links.setChecklistItem, { token: lena, itemId: balcony.id, state: "skipped", skipReason: "Door is locked" });
     expect(await refusal(s.t.mutation(api.links.setChecklistItem, { token: rosa, itemId: balcony.id, state: "skipped", skipReason: "Raining" }))).toContain("Door is locked");
+    // Nor may it quietly turn a teammate's skip into done.
+    expect(await refusal(s.t.mutation(api.links.setChecklistItem, { token: rosa, itemId: balcony.id, state: "done" }))).toContain("Door is locked");
     expect((await itemsOf(s, jobId)).map((row) => [row.state, row.skipReason])).toEqual([["done", undefined], ["skipped", "Door is locked"]]);
     expect(await refusal(s.t.mutation(api.links.setChecklistItem, { token: rosa, itemId: oven.id, state: "skipped", skipReason: "  a ", revision: 1 }))).toBe("Say why this item is skipped.");
   });
@@ -218,6 +221,47 @@ const ZONES = {
   ],
 };
 
+describe("the clock and the photos everyone reads", () => {
+  let undo = () => {};
+  beforeEach(() => {
+    undo = dispatchTestEnv();
+  });
+  afterEach(() => undo());
+
+  it("says the deadline on the building's clock, on the offer and on the job", async () => {
+    const s = await setup();
+    await s.t.run((ctx) => ctx.db.patch(s.place.propertyId, { timezone: "America/Los_Angeles" }));
+    const a = await accepted(s);
+    await s.t.run((ctx) => ctx.db.patch(a.jobId, { hardDeadlineAt: JOB_END + HOUR }));
+    const page = await detail(s, a.jobToken);
+    expect(page.when).toMatch(/ PST$/);
+    expect(page.mustFinishBy).toBe("Tue, Mar 2, 11:00 AM PST");
+  });
+
+  it("gives Quality every photo with what it is of, and keeps every one of them for a serious case", async () => {
+    const s = await setup();
+    const { jobId, lena } = await pair(s, [{ label: "Oven", section: "Kitchen", requiresPhoto: true }]);
+    const [oven] = (await detail(s, lena)).checklist;
+    await photo(s, lena, "item", "oven-photo-0001", { itemId: oven.id });
+    const first = await s.t.run(async (ctx) => (await ctx.db.query("evidence").first())!);
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = first;
+      for (let i = 0; i < 520; i += 1) await ctx.db.insert("evidence", { ...row, kind: "after", checklistItemId: undefined, clientKey: `bulk-photo-${i}`, uploadedAt: first.uploadedAt + 1 + i });
+    });
+    const caseId = await s.t.run(async (ctx) => {
+      const member = (await ctx.db.query("members").first())!;
+      const { row } = await openCase(ctx, { companyId: s.companyId, key: "photos", job: await ctx.db.get(jobId), origin: "owner_report", title: "Damage", happened: "Damage reported.", doing: "Looking.", actor: { kind: "member", memberId: member._id } });
+      await preserveJobEvidence(ctx, row, { kind: "member", memberId: member._id });
+      return row._id;
+    });
+    const seen = await s.as.query(api.quality.caseDetail, { companyId: s.companyId, caseId });
+    expect(seen!.photos).toHaveLength(521);
+    expect(seen!.photos[0]).toMatchObject({ kind: "item", of: "Oven" });
+    const last = await s.t.run(async (ctx) => (await ctx.db.query("evidence").order("desc").first())!);
+    expect(await s.t.run((ctx) => isPreserved(ctx, s.companyId, last._id))).toBe(true);
+  });
+});
+
 describe("areas with a rule of their own", () => {
   let undo = () => {};
   beforeEach(() => {
@@ -264,7 +308,7 @@ describe("areas with a rule of their own", () => {
     await photo(s, lena, "after", "north-after-001", { areaKey: "north" });
     const after = await detail(s, lena);
     expect(after.areas.map((area) => [area.key, area.before, area.after])).toEqual([["north", 1, 1], ["south", 0, 0]]);
-    expect(after.beforeSubmit).toContain('"Restroom" needs before and after photos.');
+    expect(after.beforeSubmit).toContain('"Restroom (2 of 2)" needs before and after photos.');
     expect(await refusal(photo(s, lena, "before", "nowhere-before-1", { areaKey: "lobby" }))).toBe("Not found.");
     expect(await refusal(photo(s, lena, "issue", "issue-in-area-01", { areaKey: "north" }))).toBe("Not found.");
     // The checklist link works the list. It adds no before or after photo, and is given none to show.
@@ -283,8 +327,8 @@ describe("areas with a rule of their own", () => {
     expect((await detail(s, rosa)).confirmsAreas).toBe(false);
     expect(await refusal(s.t.mutation(api.links.confirmArea, { token: rosa, areaKey: "north", status: "complete" }))).toBe("The crew lead confirms each area.");
     expect(await refusal(s.t.mutation(api.links.confirmArea, { token: lena, areaKey: "south", status: "complete" }))).toBe("Not found.");
-    expect(await refusal(s.t.mutation(api.links.confirmArea, { token: lena, areaKey: "north", status: "complete" }))).toBe("Add before and after photos of “Restroom” before you mark it complete.");
-    expect(await refusal(s.t.mutation(api.links.confirmArea, { token: lena, areaKey: "north", status: "partial" }))).toBe("Say what was left in “Restroom”.");
+    expect(await refusal(s.t.mutation(api.links.confirmArea, { token: lena, areaKey: "north", status: "complete" }))).toBe("Add before and after photos of “Restroom (1 of 2)” before you mark it complete.");
+    expect(await refusal(s.t.mutation(api.links.confirmArea, { token: lena, areaKey: "north", status: "partial" }))).toBe("Say what was left in “Restroom (1 of 2)”.");
     await photo(s, lena, "before", "north-before-01", { areaKey: "north" });
     await photo(s, lena, "after", "north-after-001", { areaKey: "north" });
     expect(await refusal(s.t.mutation(api.links.confirmArea, { token: lena, areaKey: "north", status: "complete" }))).toContain("isn't done or skipped yet");
@@ -294,28 +338,46 @@ describe("areas with a rule of their own", () => {
     // Taking the proof away leaves "complete" short of it.
     const [first] = (await detail(s, lena)).photos.before;
     await s.t.mutation(api.links.removePhoto, { token: lena, evidenceId: first.id });
-    expect((await detail(s, lena)).beforeSubmit).toContain('"Restroom" is marked complete and needs a before photo.');
+    expect((await detail(s, lena)).beforeSubmit).toContain('"Restroom (1 of 2)" is marked complete and needs a before photo.');
     await s.t.mutation(api.links.confirmArea, { token: lena, areaKey: "north", status: "partial", note: "Water was shut off", revision: 1 });
     const office = (await s.as.query(api.fieldOps.visit, { companyId: s.companyId, jobId })).progress.areas;
     expect(office).toMatchObject([{ key: "north", missing: null, outcome: { status: "partial", note: "Water was shut off", by: "Lena" } }, { key: "south", missing: "before and after photos", outcome: null }]);
+  });
+
+  it("stops calling a zone complete when one of its tasks is opened again", async () => {
+    const s = await setup();
+    const { jobId, lena, rosa } = await zoned(s);
+    const north = (await detail(s, lena)).checklist[0];
+    await photo(s, lena, "before", "north-before-01", { areaKey: "north" });
+    await photo(s, lena, "after", "north-after-001", { areaKey: "north" });
+    await s.t.mutation(api.links.setChecklistItem, { token: lena, itemId: north.id, state: "done", revision: 0 });
+    await s.t.mutation(api.links.confirmArea, { token: lena, areaKey: "north", status: "complete", revision: 0 });
+    await s.t.mutation(api.links.setChecklistItem, { token: rosa, itemId: north.id, state: "pending", revision: 1 });
+    expect((await areaRows(s, jobId)).find((row) => row.key === "north")).toMatchObject({ revision: 2 });
+    expect((await detail(s, lena)).areas[0].outcome).toBeNull();
+    // Partial still describes a zone with work left, so it stands.
+    await s.t.mutation(api.links.confirmArea, { token: lena, areaKey: "north", status: "partial", note: "Mirror left", revision: 2 });
+    await s.t.mutation(api.links.setChecklistItem, { token: rosa, itemId: north.id, state: "done", revision: 2 });
+    await s.t.mutation(api.links.setChecklistItem, { token: rosa, itemId: north.id, state: "pending", revision: 3 });
+    expect((await detail(s, lena)).areas[0].outcome).toMatchObject({ status: "partial" });
   });
 
   it("sends the visit to review once, with the unconfirmed zone and the missing photos on it", async () => {
     const s = await setup();
     const { jobId, lena, rosa } = await zoned(s);
     for (const item of (await detail(s, lena)).checklist) await s.t.mutation(api.links.setChecklistItem, { token: lena, itemId: item.id, state: "done", revision: 0 });
-    expect(await refusal(s.t.mutation(api.links.submitJob, { token: lena, incomplete: false }))).toContain('"Restroom" isn\'t confirmed.');
+    expect(await refusal(s.t.mutation(api.links.submitJob, { token: lena, incomplete: false }))).toContain('"Restroom (1 of 2)" isn\'t confirmed.');
     expect(await s.t.mutation(api.links.submitJob, { token: lena, incomplete: true, note: "Camera broke before the restrooms" })).toMatchObject({ waitingOnCrew: 1 });
     expect(await s.tasks("needs_decision", "quality")).toHaveLength(0);
     // Rosa isn't asked to call the visit incomplete because the lead left without confirming a zone.
     const page = await detail(s, rosa);
-    expect(page.beforeSubmit).toEqual(['"Restroom" needs before and after photos.']);
+    expect(page.beforeSubmit).toEqual(['"Restroom (2 of 2)" needs before and after photos.']);
     await photo(s, rosa, "before", "south-before-01", { areaKey: "south" });
     await photo(s, rosa, "after", "south-after-001", { areaKey: "south" });
     expect(await s.t.mutation(api.links.submitJob, { token: rosa, incomplete: false })).toMatchObject({ status: "submitted_for_review", waitingOnCrew: 0 });
     const reviews = (await s.tasks("needs_decision", "quality")).filter((task) => task.handoffTo === "quality");
     expect(reviews).toHaveLength(1);
-    expect(reviews[0].openQuestion).toContain("Areas confirmed complete: 0 of 1 (Restroom: not confirmed)");
+    expect(reviews[0].openQuestion).toContain("Areas confirmed complete: 0 of 1 (Restroom (1 of 2): not confirmed)");
     const facts = await s.t.run(async (ctx) => jobFacts(ctx, (await ctx.db.get(jobId))!));
     expect(facts.areas).toMatchObject([{ key: "north", before: 0, outcome: null }, { key: "south", before: 1, after: 1 }]);
   });
@@ -360,6 +422,35 @@ describe("a service's checklist, saved and retired where it was opened", () => {
     const other = await company(s.t, "owner-b", "Bravo Cleaning");
     expect(await refusal(other.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: other.companyId, templateId: own.templateId, serviceType: "x", items: [{ label: "Mine" }], expectedVersion: 1 }))).toBe("Not found.");
     expect(await refusal(other.as.mutation(api.dispatchOps.retireChecklistTemplate, { companyId: other.companyId, templateId: own.templateId }))).toBe("Not found.");
+  });
+
+  it("leaves a stopped checklist stopped when only the price is published, and starts one again with a new scope", async () => {
+    const s = await setup();
+    const spec = homeSpec({ included: kitchen("Wipe counters") });
+    const key = await publish(s.as, s.companyId, spec);
+    const list = async () => (await s.as.query(api.dispatchOps.checklistTemplates, { companyId: s.companyId }))[0];
+    await s.as.mutation(api.dispatchOps.retireChecklistTemplate, { companyId: s.companyId, templateId: (await list()).templateId });
+    await republish(s.as, s.companyId, key, homeSpec({ included: kitchen("Wipe counters"), pricing: { ...spec.pricing, baseCents: 15000 } as typeof spec.pricing }));
+    expect(await list()).toMatchObject({ version: 1, retired: true });
+    await republish(s.as, s.companyId, key, homeSpec({ included: kitchen("Clean the hood") }));
+    expect(await list()).toMatchObject({ version: 2, retired: false, items: [{ label: "Clean the hood" }] });
+  });
+
+  it("points at the checklist that is there when one is added under a name already in use", async () => {
+    const s = await setup();
+    const add = () => s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "Windows", items: [{ label: "Glass" }], expectedVersion: 0 });
+    const { templateId } = await add();
+    expect(await refusal(add())).toContain("“Windows” already has a checklist");
+    await s.as.mutation(api.dispatchOps.retireChecklistTemplate, { companyId: s.companyId, templateId });
+    expect(await refusal(add())).toContain("Use again, edited");
+  });
+
+  it("adds a task to the room that is there, not to a second card of the same name", async () => {
+    const s = await setup();
+    await s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "Standard", items: [{ label: "Oven", section: "Kitchen", areaId: "a-1" }] });
+    const jobId = await dispatchJob(s.as, s.companyId, s.place, {});
+    await s.as.mutation(api.dispatchOps.setChecklist, { companyId: s.companyId, jobId, items: [{ label: "Oven", section: "Kitchen" }, { label: "Sink", section: "Kitchen" }] });
+    expect(groupAreas(await itemsOf(s, jobId)).map((area) => [area.name, area.rows.length])).toEqual([["Kitchen", 2]]);
   });
 
   it("changes one visit's checklist without losing its photos or its contract, and says it was changed", async () => {

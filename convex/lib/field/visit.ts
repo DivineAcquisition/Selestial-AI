@@ -9,7 +9,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { type AreaOutcome, missingPair, MIN_REASON, photoRefusal, totalsOf } from "../checklist/areas";
-import { jobAreas } from "../checklist/records";
+import { areaNames, jobAreas, reopenArea } from "../checklist/records";
 import { bookedExtras } from "../checklist/customerScope";
 import { atSiteClock, facilityOf, shiftWords } from "../commercial/facilities";
 import { requiredCrew } from "../dispatch/crew";
@@ -78,7 +78,7 @@ export function visitState(assignment: Doc<"assignments">, job: Doc<"jobs">): Vi
  */
 export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; assignment: Doc<"assignments">; job: Doc<"jobs">; cleaner: Doc<"cleaners">; focused: boolean; /** A focused link's own task: the checklist, or one kind of photo. It gets that task's photos and no other. */ focus?: { purpose: string; kinds: PhotoKind[] }; asOf?: number }) {
   const { company, assignment, job: jobDoc, focused, focus } = input;
-  const tz = company.timezone;
+  const site = await atSiteClock(ctx, company, jobDoc);
   const policy = dispatchPolicy(company);
   const property = await ctx.db.get(jobDoc.propertyId);
   const customer = await ctx.db.get(jobDoc.customerId);
@@ -112,14 +112,14 @@ export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; 
   return {
     serviceType: jobDoc.serviceType,
     /** The clock this visit runs on: the building's, or the company's. Every time on the page is said on it. */
-    timezone: (await atSiteClock(ctx, company, jobDoc)).timezone,
+    timezone: site.timezone,
     /** Extras the customer added to this visit, by name. Never what they cost. */
     extras: await bookedExtras(ctx, jobDoc),
     scope: assignment.scope,
     // The visit's instructions carry the way in (access notes and answers), so a focused link leaves them out too.
     instructions: focused ? null : (jobDoc.instructions ?? null),
     ...(await shiftWords(ctx, company, jobDoc)),
-    mustFinishBy: jobDoc.hardDeadlineAt ? whenWords(jobDoc.hardDeadlineAt, tz) : null,
+    mustFinishBy: jobDoc.hardDeadlineAt ? `${whenWords(jobDoc.hardDeadlineAt, site.timezone)}${site.zone ? ` ${site.zone}` : ""}` : null,
     place: placeLines(jobDoc.placeDetails ?? property?.details),
     startsAt: jobDoc.startsAt,
     arrivalEndsAt: arrivalEndsAt(jobDoc),
@@ -219,8 +219,8 @@ export async function setChecklistItem(ctx: MutationCtx, caller: VisitCaller, ar
   const reason = args.skipReason?.trim().slice(0, 300);
   if (item.state === args.state && (args.state !== "skipped" || item.skipReason === reason)) return null;
   const revision = item.revision ?? 0;
-  // A page that says neither may still answer, but never over someone's reason.
-  const seen = args.revision !== undefined ? args.revision === revision : args.expected !== undefined ? args.expected === item.state : !(item.state === "skipped" && args.state === "skipped");
+  // A page that says neither may still answer, but never over a teammate's skip and its reason.
+  const seen = args.revision !== undefined ? args.revision === revision : args.expected !== undefined ? args.expected === item.state : item.state !== "skipped" || item.byCleanerId === caller.cleanerId;
   if (!seen) {
     const by = item.byCleanerId ? await ctx.db.get(item.byCleanerId) : null;
     throw userError(`${by ? firstName(by.name) : "Someone"} already marked “${item.label}” ${STATE_WORDS[item.state]}${item.state === "skipped" && item.skipReason ? ` (“${item.skipReason}”)` : ""}. Nothing was changed. Your screen is up to date now; check it and try again.`, "conflict");
@@ -237,6 +237,7 @@ export async function setChecklistItem(ctx: MutationCtx, caller: VisitCaller, ar
     at: args.state === "pending" ? undefined : Date.now(),
     revision: revision + 1,
   });
+  if (args.state === "pending") await reopenArea(ctx, job, item.areaKey);
   await recordEvent(ctx, { companyId: caller.companyId, type: "job.checklist_item_set", actor: caller.actor, subject: { table: "jobs", id: job._id }, data: { itemId: item._id, state: args.state } });
   await qualityOnEvidence(ctx, job);
   return null;
@@ -254,17 +255,18 @@ export async function confirmArea(ctx: MutationCtx, caller: VisitCaller, args: {
   const area = (await jobAreas(ctx, job)).find((row) => row.key === args.areaKey && row.confirm);
   if (!area) notFound();
   if (!confirmsAreas(assignment, await jobAssignments(ctx, job))) throw userError("The crew lead confirms each area.", "not_allowed");
+  const name = areaNames(await jobChecklist(ctx, job), await jobAreas(ctx, job))(area);
   const note = args.note?.trim().slice(0, 500) || undefined;
   if (area.outcome && area.outcome.status === args.status && area.outcome.note === note) return null;
-  if (args.revision !== undefined && args.revision !== (area.revision ?? 0)) throw userError(`“${area.name}” was confirmed since your screen loaded. Nothing was changed. Your screen is up to date now; check it and try again.`, "conflict");
-  if (args.status !== "complete" && (!note || note.length < MIN_REASON)) throw userError(`Say what was left in “${area.name}”.`);
+  if (args.revision !== undefined && args.revision !== (area.revision ?? 0)) throw userError(`“${name}” was confirmed since your screen loaded. Nothing was changed. Your screen is up to date now; check it and try again.`, "conflict");
+  if (args.status !== "complete" && (!note || note.length < MIN_REASON)) throw userError(`Say what was left in “${name}”.`);
   if (args.status === "complete") {
     const evidence = await jobEvidence(ctx, job);
     const count = (kind: "before" | "after") => evidence.filter((row) => row.kind === kind && row.areaKey === area.key).length;
     const missing = missingPair(count("before"), count("after"));
-    if (missing) throw userError(`Add ${missing} of “${area.name}” before you mark it complete.`);
+    if (missing) throw userError(`Add ${missing} of “${name}” before you mark it complete.`);
     const left = totalsOf((await jobChecklist(ctx, job)).filter((item) => item.areaKey === area.key)).left;
-    if (left > 0) throw userError(`${left} ${left === 1 ? "task" : "tasks"} in “${area.name}” ${left === 1 ? "isn't" : "aren't"} done or skipped yet.`);
+    if (left > 0) throw userError(`${left} ${left === 1 ? "task" : "tasks"} in “${name}” ${left === 1 ? "isn't" : "aren't"} done or skipped yet.`);
   }
   await ctx.db.patch(area._id, { outcome: { status: args.status, ...(note ? { note } : {}), byCleanerId: caller.cleanerId, at: Date.now() }, revision: (area.revision ?? 0) + 1 });
   await recordEvent(ctx, { companyId: caller.companyId, type: "job.area_confirmed", actor: caller.actor, subject: { table: "jobs", id: job._id }, data: { area: area.name, status: args.status } });

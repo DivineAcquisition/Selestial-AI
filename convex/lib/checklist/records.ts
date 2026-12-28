@@ -4,7 +4,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { CHECKLIST_READ, EVIDENCE_READ } from "./areas";
+import { CHECKLIST_READ, EVIDENCE_READ, groupAreas, repeatedNames } from "./areas";
 
 type Ctx = QueryCtx | MutationCtx;
 type Visit = Pick<Doc<"jobs">, "_id" | "companyId">;
@@ -42,6 +42,23 @@ export async function issueAreas(ctx: MutationCtx, job: Visit, areas: readonly T
     if ((!area.photos && !area.confirm) || there.has(area.id)) continue;
     await ctx.db.insert("checklistAreas", { companyId: job.companyId, jobId: job._id, key: area.id, order: order++, name: area.name, photos: area.photos, confirm: area.confirm });
   }
+}
+
+/** What to call each issued area where its name alone could mean two: by the area's id, "Restroom (2 of 3)". */
+export function areaNames(items: readonly Doc<"checklistItems">[], areas: readonly Doc<"checklistAreas">[]): (area: Pick<Doc<"checklistAreas">, "key" | "name">) => string {
+  const shown = groupAreas([...items].sort((a, b) => a.order - b.order));
+  const bare = areas.filter((area) => !shown.some((row) => row.id === area.key)).map((area) => ({ key: `id:${area.key}`, name: area.name }));
+  const repeated = repeatedNames([...shown, ...bare]);
+  return (area) => repeated.get(`id:${area.key}`) ?? area.name;
+}
+
+/**
+ * The lead said an area was complete, and one of its tasks was opened again since: it isn't confirmed any more. Partial and
+ * not done stand, since they still describe it.
+ */
+export async function reopenArea(ctx: MutationCtx, job: Visit, areaKey: string | undefined): Promise<void> {
+  const area = areaKey ? (await jobAreas(ctx, job)).find((row) => row.key === areaKey) : undefined;
+  if (area?.outcome?.status === "complete") await ctx.db.patch(area._id, { outcome: undefined, revision: (area.revision ?? 0) + 1 });
 }
 
 /** The one issued area a task's words name. Two areas with that name, or none, and the task keeps only its words. */

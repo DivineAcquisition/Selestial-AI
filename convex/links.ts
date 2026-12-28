@@ -14,7 +14,7 @@ import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { jobFacts } from "./lib/dispatch/facts";
 import { AREA_OUTCOMES } from "./lib/checklist/areas";
-import { shiftWords } from "./lib/commercial/facilities";
+import { atSiteClock, shiftWords } from "./lib/commercial/facilities";
 import { linkMutation, linkQuery, type LinkAccess } from "./lib/builders";
 import { answerOffer } from "./lib/dispatch/assignmentState";
 import { requiredCrew } from "./lib/dispatch/crew";
@@ -98,6 +98,7 @@ export const offer = linkQuery({
     }
     if (state !== "open") return { ...base, offer: null, jobToken: null };
     const tz = ctx.company.timezone;
+    const site = await atSiteClock(ctx, ctx.company, job);
     const crew = requiredCrew(job);
     return {
       ...base,
@@ -108,7 +109,7 @@ export const offer = linkQuery({
         scope: assignment.scope,
         requiredSkills: (await jobFacts(ctx, ctx.company, job)).requiredSkills,
         ...(await shiftWords(ctx, ctx.company, job)),
-        mustFinishBy: job.hardDeadlineAt ? whenWords(job.hardDeadlineAt, tz) : null,
+        mustFinishBy: job.hardDeadlineAt ? `${whenWords(job.hardDeadlineAt, site.timezone)}${site.zone ? ` ${site.zone}` : ""}` : null,
         /** Size and timing, so the cleaner can judge the work. Never access information. */
         place: placeLines(job.placeDetails),
         /** City and postal code only. The street and the way in come after acceptance. */

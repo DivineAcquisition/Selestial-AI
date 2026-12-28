@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { BasisTag, EvidenceSections, Flag, OpenLink, RunSummary, StagePill, type CaseDetail, type RequestView } from "./shared";
+import { BasisTag, EvidenceSections, Flag, OpenLink, PHOTO_KIND_WORDS, RunSummary, StagePill, type CaseDetail, type RequestView } from "./shared";
 
 const TABS = ["Summary", "Evidence", "Timeline", "People", "Actions", "Outcome"] as const;
 type Tab = (typeof TABS)[number];
@@ -433,8 +433,8 @@ export function CaseBody({ caseId }: { caseId: Id<"qualityCases"> }) {
                   {detail.photos.map((p) => (
                     <li key={p.id} className="grid gap-1">
                       {p.url ? <a href={p.url} target="_blank" rel="noreferrer noopener" className="block aspect-square overflow-hidden rounded-lg border border-border bg-muted">{/* eslint-disable-next-line @next/next/no-img-element -- a private, signed storage URL; nothing to optimize */}
-                      <img src={p.url} alt={`${p.kind} photo`} className="size-full object-cover" loading="lazy" /></a> : <span className="flex aspect-square items-center justify-center rounded-lg border border-dashed border-border"><CameraIcon className="size-5 text-muted-foreground" aria-hidden /></span>}
-                      <span className="text-2xs text-muted-foreground">{p.kind} · {whenLabel(p.uploadedAt, now, timezone)}</span>
+                      <img src={p.url} alt={`${p.kind} photo${p.of ? ` of ${p.of}` : ""}`} className="size-full object-cover" loading="lazy" /></a> : <span className="flex aspect-square items-center justify-center rounded-lg border border-dashed border-border"><CameraIcon className="size-5 text-muted-foreground" aria-hidden /></span>}
+                      <span className="text-2xs text-muted-foreground">{PHOTO_KIND_WORDS[p.kind]}{p.of ? `: ${p.of}` : ""} · {whenLabel(p.uploadedAt, now, timezone)}</span>
                     </li>
                   ))}
                 </ul>

@@ -26,6 +26,7 @@ export type Section = ReviewDetail["evidence"][number];
 export type RequestView = ReviewDetail["requests"][number];
 
 export const QUALITY_PATH = "/app/agents/quality";
+export const PHOTO_KIND_WORDS = { before: "Before", after: "After", item: "Task", issue: "Issue" } as const;
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 type Stage = CaseCard["stage"];

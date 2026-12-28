@@ -497,7 +497,9 @@ function elsewhere(detail: Detail, focus: VisitData["focus"]): string[] {
   if (!focus || focus.purpose === "job") return [];
   const codes = new Set((detail.gaps ?? []).map((gap) => gap.code));
   const out: string[] = [];
-  if (focus.purpose === "checklist" && (codes.has("before") || codes.has("after") || codes.has("area_photos"))) out.push("Before and after photos are added from your job link, or from the photo link we text you.");
+  if (focus.purpose === "checklist" && (codes.has("before") || codes.has("after"))) out.push("Before and after photos are added from your job link, or from the photo link we text you.");
+  // A room's own photos are never texted for: only the job page has every room's.
+  else if (focus.purpose === "checklist" && codes.has("area_photos")) out.push("Before and after photos of a room are added from your job link.");
   if (focus.purpose === "photos" && (codes.has("tasks") || codes.has("item_photo") || codes.has("area_outcome"))) out.push("The checklist is worked from your job link, or from the checklist link we texted you.");
   if (focus.purpose === "photos" && codes.has("before")) out.push("Before photos are added from your job link.");
   return out;
@@ -521,8 +523,8 @@ export function Finish({ detail, focus }: { detail: Detail; focus?: VisitData["f
             Before you can submit
           </p>
           <ul aria-labelledby="before-submit" className="list-disc pl-5 text-sm text-muted-foreground" data-testid="before-submit">
-            {detail.beforeSubmit.map((gap) => (
-              <li key={gap}>{gap}</li>
+            {detail.beforeSubmit.map((gap, index) => (
+              <li key={index}>{gap}</li>
             ))}
           </ul>
           {hints.map((hint) => (
@@ -691,6 +693,7 @@ function Focused({ data, detail }: { data: VisitData & { focus: NonNullable<Visi
   const canFinish = data.focus.allowed.includes("complete");
   return (
     <VisitPage data={data} detail={detail} title={FOCUS_TITLE[which]}>
+      {detail.returned && !submitted ? <SentBack note={detail.returned.note} here={canFinish} /> : null}
       {submitted ? <Submitted data={data} detail={detail} /> : <CheckIn detail={detail} />}
       {checkedIn ? (
         which === "checklist" ? (
@@ -706,6 +709,16 @@ function Focused({ data, detail }: { data: VisitData & { focus: NonNullable<Visi
       )}
       {checkedIn && canFinish && !submitted ? <Finish detail={detail} focus={data.focus} /> : null}
     </VisitPage>
+  );
+}
+
+/** Why the visit is open again: the office's own words, on every page the cleaner may open it from. */
+function SentBack({ note, here }: { note: string; here: boolean }) {
+  return (
+    <Notice tone="warn" title="The office sent your report back" testId="report-returned">
+      <p className="whitespace-pre-line text-strong">“{note}”</p>
+      <p className="mt-1">Fix what it describes, then report the job done again {here ? "below" : "from your job link"}.</p>
+    </Notice>
   );
 }
 
@@ -768,12 +781,7 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
   return (
     <VisitPage data={data} detail={detail} title={`Your job${detail.customerFirstName ? ` for ${detail.customerFirstName}` : ""}`}>
       {back}
-      {detail.returned && !submitted ? (
-        <Notice tone="warn" title="The office sent your report back" testId="report-returned">
-          <p className="whitespace-pre-line text-strong">“{detail.returned.note}”</p>
-          <p className="mt-1">Fix what it describes, then report the job done again below.</p>
-        </Notice>
-      ) : null}
+      {detail.returned && !submitted ? <SentBack note={detail.returned.note} here /> : null}
       {submitted ? (
         <Submitted data={data} detail={detail}>
           This is not an approval and does not mean payment has been made. If the office or Quality asks for more photos, add them below.

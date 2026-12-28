@@ -8,7 +8,7 @@
  * pays nobody.
  */
 import { missingPair, OUTCOME_WORDS, totalsOf } from "../checklist/areas";
-import { jobAreas, jobChecklist, jobEvidence } from "../checklist/records";
+import { areaNames, jobAreas, jobChecklist, jobEvidence } from "../checklist/records";
 import { atSiteClock } from "../commercial/facilities";
 import { qualityOnCompletionReported } from "../quality/hooks";
 import { endByCompletion, startWork, viaOf } from "../field/time";
@@ -465,15 +465,17 @@ export async function completionGapList(ctx: QueryCtx | MutationCtx, loaded: Pic
   // A lead who already reported can't confirm any more. Their teammate isn't asked to call the visit incomplete for it:
   // the area stays unconfirmed for the office to see.
   const leadReported = crew.some((row) => row._id !== assignment._id && (row.role ?? "lead") === "lead" && row.completion);
+  const nameOf = areaNames(items, areas);
   for (const area of areas) {
+    const name = nameOf(area);
     const count = (kind: "before" | "after") => evidence.filter((row) => row.kind === kind && row.areaKey === area.key).length;
     const missing = missingPair(count("before"), count("after"));
     if (area.confirm) {
       if (!area.outcome) {
-        if (mine) gaps.push({ code: "area_outcome", text: `"${area.name}" isn't confirmed. Mark it complete, partial or not done.`, areaKey: area.key });
-        else if (!leadReported) gaps.push({ code: "area_outcome", text: `The crew lead hasn't confirmed "${area.name}" yet.`, areaKey: area.key });
-      } else if (area.outcome.status === "complete" && missing) gaps.push({ code: "area_photos", text: `"${area.name}" is marked complete and needs ${missing}.`, areaKey: area.key });
-    } else if (area.photos && missing) gaps.push({ code: "area_photos", text: `"${area.name}" needs ${missing}.`, areaKey: area.key });
+        if (mine) gaps.push({ code: "area_outcome", text: `"${name}" isn't confirmed. Mark it complete, partial or not done.`, areaKey: area.key });
+        else if (!leadReported) gaps.push({ code: "area_outcome", text: `The crew lead hasn't confirmed "${name}" yet.`, areaKey: area.key });
+      } else if (area.outcome.status === "complete" && missing) gaps.push({ code: "area_photos", text: `"${name}" is marked complete and needs ${missing}.`, areaKey: area.key });
+    } else if (area.photos && missing) gaps.push({ code: "area_photos", text: `"${name}" needs ${missing}.`, areaKey: area.key });
   }
   return gaps;
 }
@@ -518,7 +520,10 @@ export async function submitCompletion(ctx: MutationCtx, assignmentId: Id<"assig
     const evidence = await jobEvidence(ctx, job);
     const skipped = items.filter((item) => item.state === "skipped").length;
     const areas = (await jobAreas(ctx, job)).filter((area) => area.confirm);
-    const open = areas.filter((area) => area.outcome?.status !== "complete");
+    // Complete counts only with the photos that prove it still there.
+    const proof = (key: string) => missingPair(evidence.filter((row) => row.kind === "before" && row.areaKey === key).length, evidence.filter((row) => row.kind === "after" && row.areaKey === key).length);
+    const open = areas.filter((area) => area.outcome?.status !== "complete" || proof(area.key) !== null);
+    const nameOf = areaNames(items, areas);
     const exceptions = crew.filter((row) => row._id === assignment._id ? input.incomplete : row.completion?.incomplete).length;
     const customer = await ctx.db.get(job.customerId);
     await handOff(ctx, {
@@ -529,7 +534,7 @@ export async function submitCompletion(ctx: MutationCtx, assignmentId: Id<"assig
       question:
         `The crew reported this visit complete. Checklist: ${items.filter((item) => item.state === "done").length} done, ${skipped} skipped, of ${items.length}. ` +
         `Photos: ${evidence.filter((row) => row.kind === "before").length} before, ${evidence.filter((row) => row.kind === "after").length} after. ` +
-        `${areas.length ? `Areas confirmed complete: ${areas.length - open.length} of ${areas.length}${open.length ? ` (${open.slice(0, 5).map((area) => `${area.name}: ${area.outcome ? OUTCOME_WORDS[area.outcome.status].toLowerCase() : "not confirmed"}`).join("; ")}${open.length > 5 ? "; and more" : ""})` : ""}. ` : ""}` +
+        `${areas.length ? `Areas confirmed complete: ${areas.length - open.length} of ${areas.length}${open.length ? ` (${open.slice(0, 5).map((area) => `${nameOf(area)}: ${!area.outcome ? "not confirmed" : area.outcome.status === "complete" ? `marked complete without ${proof(area.key)}` : OUTCOME_WORDS[area.outcome.status].toLowerCase()}`).join("; ")}${open.length > 5 ? "; and more" : ""})` : ""}. ` : ""}` +
         `${exceptions > 0 ? `${exceptions} crew ${exceptions === 1 ? "member" : "members"} reported work left unfinished. ` : ""}Review it, then close the visit or send it back. Nothing has been approved or paid.`,
       trigger: "Every cleaner on the visit submitted completion.",
       completionCondition: "A person reviewed the evidence and closed the visit or arranged corrective work",
