@@ -54,7 +54,7 @@ describe("the trust registry", () => {
       expect(provider.agreementRef, provider.key).toBeNull();
     }
     const live = SEED.providers.filter((row) => row.status !== "planned").map((row) => row.key);
-    expect(live).toEqual(["clerk", "convex", "vercel", "resend", "telnyx", "anthropic", "openrouter", "xai", "openai", "google-ai", "elevenlabs", "stripe", "autumn", "square", "google-maps", "us-census", "hunter", "cloudflare", "cal-com", "highlevel", "wistia"]);
+    expect(live).toEqual(["clerk", "convex", "vercel", "resend", "telnyx", "anthropic", "openrouter", "xai", "openai", "google-ai", "elevenlabs", "stripe", "autumn", "square", "google-maps", "us-census", "hunter", "cloudflare", "cal-com", "highlevel", "wistia", "meta-pixel"]);
     // What nobody has seen working in production says so.
     expect(SEED.providers.filter((row) => row.status === "connected_not_live").map((row) => row.key)).toEqual(["elevenlabs", "square"]);
     // Every public claim is verified.
@@ -183,7 +183,7 @@ describe("the trust registry", () => {
     expect(upserted).toMatchObject({ table: "trustProviders", key: "elevenlabs", fields: [{ field: "status", before: "connected_not_live", after: "in_use" }], internalFieldsChanged: ["agreementRef"] });
     expect(JSON.stringify(upserted)).not.toContain("Signed terms");
     expect(removed).toMatchObject({ table: "trustProviders", key: "meta-pixel", action: "removed", note: "Not going ahead." });
-    expect(removed.fields.find((row) => row.field === "name")).toEqual({ field: "name", before: "Meta Pixel", after: null });
+    expect(removed.fields.find((row) => row.field === "name")).toEqual({ field: "name", before: "Meta", after: null });
     expect(publication).toMatchObject({ table: "policyPublications", key: "terms-2026-11-16", fields: [{ field: "status", before: "published", after: "withdrawn" }] });
 
     // Every write needs a note.

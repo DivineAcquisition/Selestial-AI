@@ -4,8 +4,9 @@ import { useMutation } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
-import { Check, Copy, ExternalLink, Eye, Mail, Rocket, Sparkles } from "@/components/icons";
+import { Check, Copy, ExternalLink, Eye, Rocket, Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
 import { api } from "../../../../convex/_generated/api";
@@ -188,7 +189,7 @@ export function BriefPreview({ setup, owner, goTab, ask }: { setup: Setup; owner
               <Rocket aria-hidden /> Publish application
             </Button>
             <Button size="sm" variant="outline" render={<Link href="/app/agents/recruiter/hiring-setup#inbox" />}>
-              <Mail aria-hidden /> Connect Gmail
+              <IntegrationMark id="gmail" size="xs" /> Connect Gmail
             </Button>
             <Button size="sm" variant="outline" onClick={() => goTab("controls")}>
               Enable approved follow-ups

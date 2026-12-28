@@ -9,6 +9,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { Component, useState, type ReactNode } from "react";
 
+import { BrandMark } from "@/components/app/integration-mark";
 import { eyebrow } from "@/components/app/agent";
 import { useChat, useOfferChatContext } from "@/components/app/chat/chat-context";
 import { useCompany } from "@/components/app/company";
@@ -347,6 +348,7 @@ function Summary({ detail, now }: { detail: Detail; now: number }) {
         <div className="rounded-xl border border-border bg-background p-3.5">
           <p className="text-sm leading-relaxed whitespace-pre-wrap text-strong">{detail.inquiry}</p>
           <p className="mt-2 text-xs text-muted-foreground">
+            <BrandMark words={detail.source?.words ?? detail.card.sourceWords} className="mr-1.5 -mt-0.5 inline-flex align-middle" />
             {detail.source?.words ?? detail.card.sourceWords}
             {detail.source?.campaign ? ` · ${detail.source.campaign}` : ""}
             {detail.source?.referrer ? ` · from ${detail.source.referrer}` : ""} · received {whenLabel(detail.receivedAt, now, timezone)}

@@ -38,6 +38,17 @@ const once = <T,>(key: string, make: () => Promise<T>): Promise<T> => {
   return loaded.get(key) as Promise<T>;
 };
 
+/** Staff pages a journey opens, without the console's frame around them. The server still refuses anyone who isn't staff. */
+const staffPages = import.meta.glob<Module>("../../src/app/(product)/staff/creative-economics/page.tsx");
+function StaffPage({ load }: { load: () => Promise<Module> }) {
+  const Screen = use(once("staff", load)).default;
+  return (
+    <main className="mx-auto max-w-6xl p-4 sm:p-8">
+      <Screen />
+    </main>
+  );
+}
+
 function Page() {
   const pathname = usePathname();
   const search = useSearchParams().toString();
@@ -91,6 +102,15 @@ function App() {
     return (
       <Catch at={pathname}>
         <Suspense fallback={<p>Loading…</p>}>{visitor}</Suspense>
+      </Catch>
+    );
+  const staff = Object.entries(staffPages).find(([file]) => file.endsWith(`${pathname}/page.tsx`));
+  if (staff)
+    return (
+      <Catch at={pathname}>
+        <Suspense fallback={<p>Loading…</p>}>
+          <StaffPage load={staff[1]} />
+        </Suspense>
       </Catch>
     );
   return (

@@ -219,8 +219,8 @@ production and no tracking tool is switched on.
    seed runs, the site shows the same seed facts.
    **Providers, checked again December 27, 2026 from the code that calls them.** A record seeded before that still lists four. Run
    `npx convex run trust:updateProviders` once, or Functions › `trust:updateProviders` in the Convex dashboard with no arguments: it adds
-   the missing ones, corrects those nobody has reviewed since November, and names any it left alone. xAI was added on December 28, 2026; a
-   record already brought up to date needs it run once more, and gets only xAI. Where each one processes data, and
+   the missing ones, corrects those nobody has reviewed since November, and names any it left alone. xAI and Meta were added on December 28, 2026; a
+   record already brought up to date needs it run once more, and gets only those. Where each one processes data, and
    its contract, still need a person to check. ElevenLabs and Square stay "set up, not live yet" until someone sees them work in
    production; change that in Staff › Trust.
 2. **Request notifications.** `EMAIL_PROVIDER`, `RESEND_API_KEY` and `EMAIL_FROM` on Convex, and working

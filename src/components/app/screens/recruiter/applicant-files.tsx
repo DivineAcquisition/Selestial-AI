@@ -3,10 +3,11 @@
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { FormError, messageOf, useRun } from "@/components/app/form";
 import { InputNotice } from "@/lib/app/request-error";
-import { FileImage, FileText, FolderOpen, Lock, RotateCcw, Trash2, Upload, X } from "@/components/icons";
+import { FileImage, FileText, Lock, RotateCcw, Trash2, Upload, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { pickerConfig, pickFromDrive } from "@/lib/app/google-picker";
 import { cn } from "@/lib/utils";
@@ -392,7 +393,7 @@ export function DriveChooser({ ensureImport, size = "md", disabled }: { ensureIm
   return (
     <>
       <Button size={size} variant="outline" onClick={() => void pick()} loading={busy} disabled={disabled} title={`Sign in as ${source.email} in Google's chooser`}>
-        <FolderOpen aria-hidden /> From Google Drive
+        <IntegrationMark id="google-drive" size="xs" /> From Google Drive
       </Button>
       {note ? (
         <p role="status" className={cn("basis-full text-xs", note.error ? "text-destructive-foreground" : "text-muted-foreground")}>

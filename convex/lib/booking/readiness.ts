@@ -89,6 +89,9 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
       const online = await onlinePaymentState(ctx, company._id);
       if (!online.ready) block(`"${policy.label}" takes a card payment, but online payments through ${online.provider === "square" ? "Square" : "Stripe"} aren't ready in Revenue.`, "finance", "behavior.paymentPolicyId");
     }
+  } else if (settings.paymentPolicies.some((p) => p.kind !== "none")) {
+    // The company set up a way to be paid and this form doesn't use it: say so here, where the form is published.
+    warn(def.behavior.mode === "instant" ? "This form doesn't collect payment. Your booking rules have a payment policy, but it isn't chosen on this form." : "This form sends a request, so it doesn't collect payment. Choose \"Book instantly\" to use a payment policy.", "experience", "behavior.paymentPolicyId");
   } else if (def.behavior.mode === "instant") {
     warn("No payment is taken when booking. The visit is invoiced through Revenue as usual.", "booking_rules", "behavior.paymentPolicyId");
   }

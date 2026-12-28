@@ -10,8 +10,9 @@
 import { feeCents, type Label } from "../economics/margin";
 import { PAYMENT_FEES } from "../economics/providerPrices";
 import { CREDIT_PACKS, EARLY_OFFER, PLANS, APPROVED_INCLUDED_CREDITS } from "./catalog";
-import { rateCard, TASK_IDS, TASKS, type RateCard, type Task } from "./rateCards";
+import { AD_SPECS, rateCard, TASK_IDS, TASKS, type RateCard, type Task } from "./rateCards";
 import { SIMULATION_CARD, unitCost, type Route } from "./simulator";
+import { proposedAdRates } from "../economics/creativePricing";
 import { optimizedAdjust } from "../economics/levers";
 import { TASK_COSTS, type TaskCostAssumption } from "./simulatorAssumptions";
 
@@ -149,6 +150,9 @@ export function proposedRates(): Record<Task, number | null> {
   return rates;
 }
 
+/** The approved card the finished-ad proposal starts from. */
+const ADS_BASE_CARD = "2026-12y";
+
 /**
  * PROPOSED cards. Not in RATE_CARDS, so no deployment setting can select them (tested). Each is a draft for the owner:
  * a cost-weighted card that keeps every task at or above the target on the cheapest credits, at the cost the optimization
@@ -164,6 +168,16 @@ export const PROPOSED_RATE_CARDS: readonly (RateCard & { status: "proposed"; bas
     rates: proposedRates(),
     specs: rateCard(BASELINE_CARD)!.specs,
     startingAt: rateCard(BASELINE_CARD)!.startingAt,
+  },
+  {
+    version: "proposal-2026-12-ads",
+    fixture: false,
+    status: "proposed",
+    basis: `The ${ADS_BASE_CARD} rates unchanged, plus one rate for each finished ad: ceil(planned cost ÷ allowable cost per credit at 80%) on the weakest paid source of credits, with 30% set aside for paid work that fails. A picture's cost, the renderer's time and storage are ASSUMED, so nothing here is ready to publish (docs/economics/10-creative-rates.md).`,
+    note: "Draft for owner review. Not selectable by BILLING_RATE_CARD. Changes no rate a customer pays today.",
+    rates: { ...rateCard(ADS_BASE_CARD)!.rates, ...proposedAdRates() },
+    specs: { ...rateCard(ADS_BASE_CARD)!.specs, ...AD_SPECS },
+    startingAt: rateCard(ADS_BASE_CARD)!.startingAt,
   },
 ];
 

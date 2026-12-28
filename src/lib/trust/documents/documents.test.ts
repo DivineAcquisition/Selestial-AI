@@ -145,8 +145,12 @@ describe("the public documents", () => {
     // Every provider and maker the code can send a company's records to is named, and so is every provider on the Subprocessors page.
     const ai = JSON.stringify(now.sections.find((section) => section.id === "ai-and-automated-decisions"));
     const NAMES = { anthropic: "Anthropic", openai: "OpenAI", google: "Google", openrouter: "OpenRouter", elevenlabs: "ElevenLabs", xai: "xAI", deepseek: "DeepSeek", moonshot: "Moonshot" } as const;
+    // Higgsfield makes nothing until this notice names it (docs/marketing/10-higgsfield.md, "Before it is switched on"): it is off by
+    // default and needs staff's approval as well as its switch. Selestial's own ad renderer isn't another company.
+    const NOT_IN_USE = ["higgsfield", "worker"] as const;
+    for (const entry of Object.values(REGISTRY)) if (entry.primary.provider === "higgsfield") expect(entry).toMatchObject({ optional: true, needsApproval: true });
     const used = Object.values(REGISTRY).filter((entry) => entry.implemented).flatMap((entry) => [entry.primary, ...entry.fallbacks].map((row) => row.provider));
-    for (const name of [...used, ...CHAT_MODELS.map((model) => model.maker)]) expect(ai, name).toContain(NAMES[name]);
+    for (const name of [...used, ...CHAT_MODELS.map((model) => model.maker)]) if (!(NOT_IN_USE as readonly string[]).includes(name)) expect(ai, name).toContain(NAMES[name as keyof typeof NAMES]);
     for (const provider of SEED.providers.filter((row) => row.status !== "planned" && row.key !== "xai")) expect(all, provider.key).toContain(provider.name.split(" (")[0].replace(" Maps Platform", ""));
     // The accounts it names are the ones a company can connect (convex/lib/integrations.ts), and not a system a company moves from, such as Jobber.
     const words: Record<string, string> = { stripe: "Stripe", square: "Square", gmail: "Gmail", "texting-number": "Telnyx", quo: "Quo", highlevel: "HighLevel", "google-drive": "Drive", "google-calendar": "Calendar", "google-business-profile": "Business Profile", "google-ads": "Google Ads", "google-local-services-ads": "Google Ads", "google-sheets": "Sheets", "quickbooks-online": "QuickBooks Online" };

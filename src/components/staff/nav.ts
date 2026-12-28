@@ -100,6 +100,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
       { href: "/staff/finance", label: "Finance", hint: "Recurring revenue, cash collected, refunds, disputes, tax, catalog and payments to check", icon: Wallet, keywords: "revenue mrr arr cash refunds disputes chargebacks fees net tax stripe autumn catalog reconciliation invoices timeline" },
       { href: "/staff/economics", label: "Account economics", hint: "Revenue, provider costs and margin per company", icon: BarChart3, keywords: "margin cost of service unit economics profitability provider costs allocations" },
       { href: "/staff/platform-economics", label: "Platform economics", hint: "Plan margins, AI cost by agent and model, the cost governor", icon: BarChart3, keywords: "gross margin plans offers credits rate card simulation cost governor agents models routing unit economics" },
+      { href: "/staff/creative-economics", label: "Creative economics", hint: "What creative sets cost, earned and would have to charge", icon: BarChart3, keywords: "creative sets ads reels margin cost rates simulator higgsfield quote trace open charges" },
     ],
   },
   {

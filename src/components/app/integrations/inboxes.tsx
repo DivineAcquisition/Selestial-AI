@@ -10,11 +10,12 @@ import type { FunctionReturnType } from "convex/server";
 import { useSearchParams } from "next/navigation";
 import { createContext, useContext, useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { AgentAvatar } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { ConfirmInbox } from "@/components/app/integrations/confirm-inbox";
 import { messageOf } from "@/components/app/form";
-import { AlertTriangle, CheckCircle2, Lock, Mail, Plug } from "@/components/icons";
+import { AlertTriangle, CheckCircle2, Lock, Mail } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { comingSoonAgent } from "@/lib/app/coming-soon";
@@ -155,7 +156,7 @@ function ConnectForm({ onCancel, initial }: { onCancel?: () => void; initial?: {
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant="primary" loading={busy} disabled={purposes.length === 0}>
-          <Plug aria-hidden className="size-4" />
+          <IntegrationMark id="google" size="xs" />
           Continue to Google
         </Button>
         {onCancel ? (
@@ -405,12 +406,14 @@ function InboxesView({ listing, owner, result }: { listing: Listing; owner: bool
       {owner ? (
         adding ? (
           <div className="rounded-xl border border-border bg-card p-4">
-            <p className="mb-3 font-medium text-strong">Connect a Gmail inbox</p>
+            <p className="mb-3 flex items-center gap-2 font-medium text-strong">
+              <IntegrationMark id="gmail" size="sm" /> Connect a Gmail inbox
+            </p>
             {listing.canConnect ? <ConnectForm onCancel={() => setAdding(false)} /> : <p className="text-sm text-muted-foreground">Connecting Gmail isn&apos;t switched on for your account yet. Selestial&apos;s team has to finish Google&apos;s setup first.</p>}
           </div>
         ) : (
           <Button variant={active.length ? "secondary" : "primary"} className="w-fit" onClick={() => setAdding(true)}>
-            <Plug aria-hidden className="size-4" />
+            <IntegrationMark id="gmail" size="xs" />
             {active.length ? "Connect another inbox" : "Connect a Gmail inbox"}
           </Button>
         )

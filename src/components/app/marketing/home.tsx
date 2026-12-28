@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 
+import { BrandMark } from "@/components/app/integration-mark";
 import { WEEK_MS } from "@/components/app/agentic/overview-parts";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
@@ -150,7 +151,10 @@ export function CampaignLine({ row, detail }: { row: CampaignRow; detail?: React
       <AdThumb picture={row.ad?.picture ?? null} room={roomOfGoal(row.channel, row.goal)} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-base font-semibold tracking-[-0.015em] text-strong">{row.name}</span>
-        <span className="block truncate text-sm text-muted-foreground">{detail ?? row.channelWords}</span>
+        <span className="block truncate text-sm text-muted-foreground">
+          <BrandMark words={row.channelWords} className="mr-1.5 -mt-0.5 inline-flex align-middle" />
+          {detail ?? row.channelWords}
+        </span>
         <Standing state={row.state} className="mt-1.5 h-6 sm:hidden" />
       </span>
       <Standing state={row.state} className="hidden sm:inline-flex" />

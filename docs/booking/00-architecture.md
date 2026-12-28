@@ -51,6 +51,8 @@ Three layers stay apart:
   templates in Agreements; sending policy in Messaging. Booking rules (`bookingSettings`) add only what
   is new: the public handle, the public profile, scheduling (notice, horizon, slot length, hold length,
   arrival window), payment policies (none, deposit %, fixed deposit, full) and agreement rules.
+  A payment policy charges nobody until a form uses it: a new instant form starts with it when it is the only
+  one, Booking rules sets it on every instant form's draft at once, and the checklist warns when a form skips it.
 - **Booking state** is `bookingSessions`, one row per visitor, with separate states that are never
   inferred from one another: `answersState`, `quoteState` (firm / estimate / walkthrough / incomplete),
   `agreementState`, `paymentState`, `capacityState`, `confirmationState`, plus `blockers` in words.
@@ -69,7 +71,10 @@ policy that Stripe can take, an agreement that fills completely from the booking
 statements a person has confirmed. A visitor who started on version 3 finishes on version 3 even if
 version 4 is published meanwhile. Rollback publishes an earlier version again; restore copies one into
 the draft. Unpublishing closes the page to new visitors without breaking links already sent.
-Publish, rollback, unpublish, archive and booking rules are the Owner's; drafts are Owner and Manager.
+Publish, rollback, unpublish and booking rules are the Owner's; drafts are Owner and Manager. Removing a
+draft that was never published (Remove draft, in the form's menu) archives it and is Owner and Manager;
+archiving or restoring a form that has been published is the Owner's. Archived forms leave the list and
+the 100-form limit, and are restored from Archived forms below it.
 
 ## 3. One booking, start to finish
 

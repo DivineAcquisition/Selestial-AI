@@ -12,6 +12,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { CheckCircle2, RotateCcw, ShieldCheck } from "@/components/icons";
@@ -71,8 +72,8 @@ function GoogleCard({ data }: { data: Connections }) {
   return (
     <section aria-labelledby="google-ads" className="grid content-start gap-2 rounded-2xl border border-border bg-card p-4">
       <div className="flex items-center justify-between gap-2">
-        <h3 id="google-ads" className="text-sm font-semibold text-strong">
-          Google Ads
+        <h3 id="google-ads" className="flex items-center gap-2 text-sm font-semibold text-strong">
+          <IntegrationMark id="google-ads" size="sm" /> Google Ads
         </h3>
         <span className="text-xs font-medium text-muted-foreground">{!g.available ? "Not available on this deployment" : g.connected ? (g.accounts.some((a) => a.verified) ? "Connected, read only" : "Connected, no ad account confirmed") : "Not connected"}</span>
       </div>

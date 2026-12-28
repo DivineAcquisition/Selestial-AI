@@ -221,8 +221,9 @@ export const operationsTables = {
      * account (convex/providerHealth.ts): its key works, it answers, and what balance it has left.
      * `client_failure`: a screen hit a failure it could only report (convex/clientFailures.ts). Its source is
      * the failure's fingerprint (area, kind, route with identifiers removed) and its detail the refusal's code.
+     * `ai_account`: whether Selestial's account with an AI provider can pay, one row per provider (lib/ai/account.ts).
      */
-    kind: v.union(v.literal("webhook_failed"), v.literal("provider_probe"), v.literal("client_failure")),
+    kind: v.union(v.literal("webhook_failed"), v.literal("provider_probe"), v.literal("client_failure"), v.literal("ai_account")),
     /** Where it happened, for example the webhook path /webhooks/telnyx, or the provider probed. */
     source: v.string(),
     /** The error's first line, without request contents. */

@@ -13,6 +13,7 @@ import { authorityFor, pausedWords } from "../authority";
 import type { Actor } from "../events";
 import { rank } from "../permissionCatalog";
 import { pricing } from "../billing/access";
+import { learned } from "../creative/learn";
 import { capacityAhead, opportunities, ratingOf, recentJobs } from "../marketing/opportunities";
 import { measure, readFunnel } from "../marketing/funnel";
 import { ownedCampaign, problemsFor, versionOf, writableStages } from "../marketing/campaigns";
@@ -432,7 +433,7 @@ export const MARKETING_TOOLS: ChatTool[] = [
   {
     name: "marketing_results",
     label: "Reading campaign results",
-    description: "Results for launched campaigns: what the ad platform (or a person) reported, kept apart from what Selestial's own records matched by tracking code (visits, inquiries, qualified, booked, completed, revenue), with cost per booked job and per qualified lead. Says when it is too early to judge.",
+    description: "Results for launched campaigns: what the ad platform (or a person) reported, kept apart from what Selestial's own records matched by tracking code (visits, inquiries, qualified, booked, completed, revenue), with cost per booked job and per qualified lead. Also how each finished ad did by its own code, and one change worth testing next. Says when it is too early to judge.",
     kind: "read",
     minimumRole: "office",
     specialist: "marketing",
@@ -444,7 +445,11 @@ export const MARKETING_TOOLS: ChatTool[] = [
         const m = measure({ ...(await readFunnel(ctx, ctx.company._id, row._id as Id<"marketingCampaigns">)), launchedAt: row.launch!.at, now: Date.now() });
         out.push({ campaignId: row._id, name: row.name, status: CAMPAIGN_STATE_WORDS[row.state], reported: m.reported, matched: m.matched, costPerBookedJob: dollars(m.costPerBookedCents), costPerQualifiedLead: dollars(m.costPerQualifiedCents), judged: m.readiness.judged, why: m.readiness.why, notes: m.notes });
       }
-      return { status: "done", summary: out.length ? `Results for ${out.length} launched campaign${out.length === 1 ? "" : "s"}` : "No launched campaigns yet", data: { campaigns: out, note: "Reported and matched figures are never added together." }, link: { href: "/app/agents/marketing/results", label: "Open Results" } };
+      // Finished ads from Creative Studio, each on its own, and the one thing worth changing next (lib/creative/learn.ts).
+      const creative = await learned(ctx, ctx.company, 28, Date.now());
+      const ads = creative.rows.slice(0, 20).map((row) => ({ title: row.title, code: row.code, tracked: row.attribution === "tracked", spend: dollars(row.spendCents), leads: row.leads, booked: row.booked, costPerBooking: dollars(row.costPerBookingCents), judged: row.judged, words: row.words }));
+      const nextAd = creative.next ? { ad: creative.next.title, change: creative.next.change, from: creative.next.from, to: creative.next.to, why: creative.next.why, how: "A person starts it under Creative Studio, Create a set. Nothing is made or charged until they approve its price." } : null;
+      return { status: "done", summary: out.length ? `Results for ${out.length} launched campaign${out.length === 1 ? "" : "s"}` : "No launched campaigns yet", data: { campaigns: out, ...(ads.length ? { ads, adsFrom: creative.from, adsTo: creative.to, nextAd, nextAdWhy: creative.why } : {}), note: "Reported and matched figures are never added together. An ad that isn't tracked has no known results; that is not the same as none." }, link: { href: "/app/agents/marketing/results", label: "Open Results" } };
     },
   },
   {

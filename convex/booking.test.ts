@@ -430,6 +430,86 @@ describe("a residential booking with no payment", () => {
     expect(await s.t.query(api.bookingPublic.page, { handle: "alpha-clean", slug: got.experience.slug })).toBeNull();
   });
 
+  it("lets a manager remove a draft and bring it back, and leaves a form that was published to the Owner", async () => {
+    const s = await setup();
+    const manager = await addMember(s.t, s.as, s.companyId, "manager-a", "manager");
+    const office = await addMember(s.t, s.as, s.companyId, "office-a", "office");
+    const lists = async () => {
+      const got = await s.as.query(api.bookingExperiences.overview, { companyId: s.companyId });
+      return { shown: got.experiences.map((x) => x.id), archived: got.archived.map((x) => x.id) };
+    };
+    const set = (as: As, archived: boolean) => as.mutation(api.bookingExperiences.archive, { companyId: s.companyId, experienceId: s.experienceId, archived });
+
+    await refusal(set(office, true));
+    expect(await lists()).toEqual({ shown: [s.experienceId], archived: [] });
+    await set(manager, true);
+    expect(await lists()).toEqual({ shown: [], archived: [s.experienceId] });
+    await set(manager, false);
+    expect(await lists()).toEqual({ shown: [s.experienceId], archived: [] });
+    expect((await s.as.query(api.bookingExperiences.get, { companyId: s.companyId, experienceId: s.experienceId })).experience.status).toBe("draft");
+
+    await publish(s.as, s.companyId, s.experienceId);
+    expect(await refusal(set(manager, true))).toContain("Only the Owner");
+    // Restoring a form that isn't archived changes nothing: a live page stays live.
+    await set(s.as, false);
+    expect((await s.as.query(api.bookingExperiences.get, { companyId: s.companyId, experienceId: s.experienceId })).experience.status).toBe("published");
+    await set(s.as, true);
+    expect(await refusal(set(manager, false))).toContain("Only the Owner");
+  });
+
+  it("doesn't count archived forms toward the limit of 100", async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get(s.experienceId))!;
+      for (let i = 0; i < 99; i += 1) await ctx.db.insert("bookingExperiences", { ...row, duplicatedFrom: _id, createdAt: _creationTime, slug: `copy-${i}` });
+    });
+    const another = () => s.as.mutation(api.bookingExperiences.create, { companyId: s.companyId, kind: "residential", name: "One more" });
+    expect(await refusal(another())).toContain("Archive one first");
+    await s.as.mutation(api.bookingExperiences.archive, { companyId: s.companyId, experienceId: s.experienceId, archived: true });
+    await another();
+  });
+
+  it("uses the company's payment policy on its forms, and says so when a form doesn't", async () => {
+    const s = await setup();
+    const full = { id: "full", label: "Full payment", kind: "full" as const, balanceTerms: "" };
+    const form = async (id: Id<"bookingExperiences">) => s.as.query(api.bookingExperiences.get, { companyId: s.companyId, experienceId: id });
+    const apply = (as: As) => as.mutation(api.bookingExperiences.applyPaymentPolicy, { companyId: s.companyId, policyId: "full" });
+    await publish(s.as, s.companyId, s.experienceId);
+    const walkthrough = await s.as.mutation(api.bookingExperiences.create, { companyId: s.companyId, kind: "commercial", name: "Offices" });
+    expect(await refusal(apply(s.as))).toContain("Save the booking rules first");
+
+    // Setting the policy alone changes no form, and each form says it collects nothing.
+    await saveRules(s.as, s.companyId, { paymentPolicies: [full] });
+    expect((await form(s.experienceId)).draft.behavior.paymentPolicyId).toBeNull();
+    expect((await form(s.experienceId)).items.map((i) => i.message).join(" ")).toContain("This form doesn't collect payment");
+
+    const manager = await addMember(s.t, s.as, s.companyId, "manager-a", "manager");
+    await refusal(apply(manager));
+    expect((await form(s.experienceId)).draft.behavior.paymentPolicyId).toBeNull();
+
+    // One press sets it on the instant form's draft. The request form is left alone, and the live version is untouched.
+    expect(await apply(s.as)).toEqual({ changed: 1 });
+    expect((await form(s.experienceId)).draft.behavior.paymentPolicyId).toBe("full");
+    expect((await form(s.experienceId)).experience).toMatchObject({ publishedVersion: 1, draftDiffers: true });
+    expect((await form(walkthrough)).draft.behavior.paymentPolicyId).toBeNull();
+    // Without card payments it can't be published, so no page asks for money it can't take.
+    expect(await refusal(publish(s.as, s.companyId, s.experienceId))).toContain("aren't ready");
+    await connectStripe(s);
+    expect((await form(s.experienceId)).inherited.canPayByCard).toBe(true);
+    await publish(s.as, s.companyId, s.experienceId);
+    const token = await begin(s);
+    await throughDetails(s, token);
+    const quote = (await s.t.query(api.bookingSessions.view, { token }) as { quote: { grandTotalCents: number; dueNowCents: number; balanceCents: number } }).quote;
+    expect(quote.dueNowCents).toBeGreaterThan(0);
+    expect(quote).toMatchObject({ dueNowCents: quote.grandTotalCents, balanceCents: 0 });
+
+    // A new form starts with the only policy; with two, a person picks.
+    const create = (name: string) => s.as.mutation(api.bookingExperiences.create, { companyId: s.companyId, kind: "residential", name });
+    expect((await form(await create("Second"))).draft.behavior.paymentPolicyId).toBe("full");
+    await saveRules(s.as, s.companyId, { paymentPolicies: [full, { id: "later", label: "Invoice later", kind: "none", balanceTerms: "Invoiced after the visit." }] });
+    expect((await form(await create("Third"))).draft.behavior.paymentPolicyId).toBeNull();
+  });
+
   it("emails the confirmation to a new customer under the words the page showed, and asks nothing of an existing one", async () => {
     process.env.EMAIL_PROVIDER = "mock";
     try {

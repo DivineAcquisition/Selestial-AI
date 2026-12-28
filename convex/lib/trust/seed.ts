@@ -59,8 +59,8 @@ export type PolicyPublicationData = {
 export const SEED_REVIEWED_ON = "2026-11-16";
 /** When the providers were checked again, from the code that calls them (docs/foundation/04-trust.md, "Providers"). */
 export const PROVIDERS_REVIEWED_ON = "2026-12-27";
-/** xAI was added when agents began to search with it directly (convex/lib/research/grok.ts). */
-export const XAI_REVIEWED_ON = "2026-12-28";
+/** xAI was added when agents began to search with it directly (convex/lib/research/grok.ts), and Meta once its pixel was in use. */
+export const ADDED_PROVIDERS_REVIEWED_ON = "2026-12-28";
 /** Midnight UTC on the day the owner approved the first versions. */
 export const SEED_PUBLISHED_AT = Date.UTC(2026, 10, 16);
 export const SEED_APPROVAL_NOTE = "Approved by the owner on 2026-11-16; no outside legal review.";
@@ -156,7 +156,7 @@ const providers: TrustProviderData[] = [
     ...NOT_CHECKED,
     status: "in_use",
     reviewStatus: "needs_review",
-    reviewedOn: XAI_REVIEWED_ON,
+    reviewedOn: ADDED_PROVIDERS_REVIEWED_ON,
   },
   {
     key: "openai",
@@ -325,14 +325,13 @@ const providers: TrustProviderData[] = [
   },
   {
     key: "meta-pixel",
-    name: "Meta Pixel",
-    purpose: "Advertising measurement",
-    dataHandled: "Pages visited, conversions and cookie identifiers.",
+    name: "Meta",
+    purpose: "Measuring our ads on Facebook and Instagram, only if a visitor allows advertising",
+    dataHandled: "Pages visited, sign-ups, checkouts and first payments, Meta's cookie identifiers and the browser type, and hashed forms of the email address and company id.",
     ...NOT_CHECKED,
-    status: "planned",
+    status: "in_use",
     reviewStatus: "needs_review",
-    reviewedOn: SEED_REVIEWED_ON,
-    publicNote: "Planned. Not loaded on the site yet.",
+    reviewedOn: ADDED_PROVIDERS_REVIEWED_ON,
   },
 ];
 

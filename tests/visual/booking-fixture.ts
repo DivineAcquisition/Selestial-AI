@@ -7,8 +7,17 @@ export const bookingAnswers = (now: number): Record<string, unknown> => ({
   "bookingExperiences:overview": {
     handle: "harbor", linkBase: "https://book.example.test/", companyName: "Harbor Clean Co.", needsAttention: 0, plan: "operate", canDraft: true, canPublish: true,
     experiences: [form(1, "Homes in Evanston and Skokie", "residential", "#0f6b6b", 41, 12), form(2, "Lakefront rentals", "short_term_rental", "#a93d78", 16, 5), form(3, "Offices", "commercial", "#2465bf", 0, 0, { status: "draft", url: null, publishedVersion: null, mode: "walkthrough_request" })],
+    archived: [{ id: "experience_4", name: "Spring special", kindLabel: "Campaign", archivedAt: now - 2 * 86_400_000, everPublished: false }],
   },
   "bookingExperiences:sessions": [],
+  // The full amount is set in the rules, one form uses it (not published yet) and one doesn't.
+  "bookingExperiences:rules": {
+    handle: "harbor", profile: { displayName: "Harbor Clean Co.", brandColor: "#0f6b6b", accentColor: "#0f6b6b", phone: "(312) 555-0100", email: "hello@example.test", logoUrl: null },
+    scheduling: { mode: "capacity", noticeHours: 24, horizonDays: 60, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 },
+    paymentPolicies: [{ id: "full", label: "Full payment", kind: "full", balanceTerms: "" }, { id: "deposit", label: "Deposit", kind: "deposit_percent", percent: 25, balanceTerms: "Invoiced after the visit." }],
+    agreements: [], templates: [], limits: {}, revision: 2, canChange: true,
+    forms: [{ id: "experience_1", name: "Homes in Evanston and Skokie", instant: true, policyId: "full", published: true, draftDiffers: true }, { id: "experience_2", name: "Lakefront rentals", instant: true, policyId: null, published: true, draftDiffers: false }, { id: "experience_3", name: "Offices", instant: false, policyId: null, published: false, draftDiffers: true }],
+  },
   "bookingExperiences:get": {
     experience: { id: "experience_1", name: "Homes in Evanston and Skokie", slug: "homes", kind: "residential", status: "published", publishedVersion: 3, publishedAt: now - 9 * 86_400_000, draftRevision: 12, draftSavedAt: now - 4 * 60_000, draftSavedBy: "Rae Owner", draftDiffers: true },
     draft: defaultDefinition("residential"),

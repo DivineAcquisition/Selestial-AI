@@ -10,6 +10,7 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { EmptyState } from "@/components/app/agentic";
 import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
 import { useCompany } from "@/components/app/company";
@@ -94,7 +95,8 @@ function PageStatus({ data }: { data: FormsData }) {
   const problem = data.notices?.problem ?? data.problem;
   return (
     <section aria-label="The connected Page" className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
-      <div className="min-w-0 flex-[1_1_16rem]">
+      <IntegrationMark id="meta" />
+      <div className="min-w-0 flex-[1_1_12rem]">
         <p className="text-base font-semibold text-strong [overflow-wrap:anywhere]">{data.page}</p>
         <p className="mt-0.5 text-sm text-muted-foreground">
           {on ? "Meta tells Selestial when someone fills in a form." : data.notices?.state === "pending" ? "Asking Meta to send this Page's leads." : "Meta isn't sending this Page's leads."}
@@ -321,7 +323,9 @@ function Deliveries() {
   return (
     <section aria-labelledby="deliveries" className="min-w-0 rounded-[1.75rem] border border-border bg-card shadow-(--elevation-xs)">
       <div className="flex flex-wrap items-center justify-between gap-2 p-4 sm:px-5">
-        <h3 id="deliveries" className="text-base font-semibold text-strong">Leads from Meta</h3>
+        <h3 id="deliveries" className="flex items-center gap-2 text-base font-semibold text-strong">
+          <IntegrationMark id="meta" size="xs" /> Leads from Meta
+        </h3>
         {data.stuck ? <StatusPill tone="attention" label={`${plural(data.stuck, "lead")} not in Sales`} /> : null}
       </div>
       {data.rows.length ? (

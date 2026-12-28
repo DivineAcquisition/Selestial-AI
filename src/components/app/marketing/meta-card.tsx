@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
 import { ActionMenu } from "@/components/app/clients/menu";
 import { useCompany } from "@/components/app/company";
@@ -87,9 +88,15 @@ export function MetaAds({ connections, outcome, pending, capability }: { connect
   const words = outcomeWords(outcome, capability);
   return (
     <section aria-labelledby="meta-ads" className="grid min-w-0 gap-4">
-      <h2 id="meta-ads" className="sr-only">
-        Meta (Facebook and Instagram ads)
-      </h2>
+      <div className="flex items-center gap-3">
+        <IntegrationMark id="meta" />
+        <div className="min-w-0">
+          <h2 id="meta-ads" className="text-base leading-tight font-semibold tracking-[-0.015em] text-strong">
+            Meta
+          </h2>
+          <p className="text-sm text-muted-foreground">Facebook and Instagram ads</p>
+        </div>
+      </div>
       {pending ? capability === "leads" || capability === "conversions" || capability === "ads" ? <ChooseAsset token={pending} /> : <ChooseAccount token={pending} /> : null}
       {!pending && words ? (
         <p role="status" className="rounded-2xl border border-warning/40 bg-warning/5 px-4 py-3 text-sm text-strong">
