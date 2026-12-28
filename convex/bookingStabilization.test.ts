@@ -329,6 +329,32 @@ describe("what is due, and who takes it", () => {
     expect(await see(t, token)).toMatchObject({ status: "confirmed", payment: { state: "succeeded", paidCents: 4000 } });
   });
 
+  it("Square: a mistyped email never stops the checkout, and a lost answer still finds the one it made", async () => {
+    const { t, c } = await betaOnSquare();
+    const token = await startBooking(t, c);
+    await toAccepted(t, c, token, { email: "dana@gmail.con" });
+    await giveDetails(t, token);
+    // Square refuses the email, then makes the checkout without it, and that answer is lost on the way back.
+    let asked = 0;
+    setSquareTransportForTests((async (input: string, init?: RequestInit) => {
+      const answer = await square.fetch(input, init);
+      if (init?.method === "POST" && input.endsWith("/payment-links") && (asked += 1) === 2) throw new TypeError("connection reset");
+      return answer;
+    }) as typeof fetch);
+    const id = await pay(t, token);
+    expect((await payment(t, id)).status).toBe("checking");
+    expect(square.state.links.size).toBe(1);
+    vi.advanceTimersByTime(31_000);
+    await soon(t);
+    const row = await payment(t, id);
+    expect(row).toMatchObject({ status: "awaiting_customer", square: { linkId: [...square.state.links.keys()][0], checkoutUrl: expect.stringContaining("https://") } });
+    expect(square.state.links.size).toBe(1);
+    square.pay(row.square!.orderId!);
+    await t.mutation(api.bookingSessions.paymentReturned, { token, paymentId: id });
+    await soon(t);
+    expect(await see(t, token)).toMatchObject({ payment: { paidCents: 4000 } });
+  });
+
   it("asks for the new deposit when only it changed, and the old attempt can't be used for it", async () => {
     const { t, c } = await alphaOnStripe();
     const token = await startBooking(t, c);

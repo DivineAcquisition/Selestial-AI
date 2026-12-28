@@ -7,7 +7,8 @@ import { vi } from "vitest";
 
 export type Sent = { method: string; path: string; status: number | "lost"; key: string | null };
 
-export function wayOut(host: string) {
+/** `bearer`: the key to send instead of the one the app holds, for a connection made with a stand-in authorization. */
+export function wayOut(host: string, bearer?: string) {
   const outside = globalThis.fetch;
   const run = `run${Date.now().toString(36)}`;
   const sent: Sent[] = [];
@@ -19,6 +20,7 @@ export function wayOut(host: string) {
     const headers = new Headers(init?.headers);
     const key = headers.get("Idempotency-Key");
     if (key) headers.set("Idempotency-Key", `${run}-${key}`);
+    if (bearer && headers.has("Authorization")) headers.set("Authorization", `Bearer ${bearer}`);
     let body = init?.body;
     if (typeof body === "string" && body.startsWith("{")) {
       const json = JSON.parse(body) as Record<string, unknown>;

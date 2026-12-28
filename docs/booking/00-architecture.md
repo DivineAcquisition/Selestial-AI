@@ -301,3 +301,6 @@ sandbox still has to be run by hand.
 a paid deposit, a declined card, a bank check, a changed deposit, two tabs, a lost answer and Stripe's own event. It makes
 real requests, so it is run by hand before a release and never in CI (`tests/sandbox/vitest.config.ts` says how). A live
 key stops it before anything is made. It doesn't draw Stripe's card form or prove that a webhook is delivered.
+Square's Sandbox the same way, paid on Square's own test page; only the company's authorization is a stand-in. It found
+that Square refuses a whole checkout over an email it doesn't accept ("dana@gmail.con"), so the checkout is asked for
+again without it (`convex/financeSquarePay.ts` createLink).
