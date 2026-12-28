@@ -22,7 +22,7 @@ import { recordEvent, type Actor } from "../events";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { followUpOwnedBy } from "../workflows/ownership";
 import { requestFromAgent } from "../../bookings";
-import { planFollowUp } from "./agentFollowUps";
+import { planFollowUp, resumeFollowUps } from "./agentFollowUps";
 import { isOpen, load, SALES, setNext, setStage, type Opp } from "./agentOpportunity";
 import { conversationAt } from "../quo/route";
 import { draftFor, ensurePublicId, markSent, priceOpportunity, sendProblem } from "./agentQuotes";
@@ -246,7 +246,19 @@ export async function sendAction(ctx: MutationCtx, company: Doc<"companies">, op
       else await setNext(ctx, fresh, { what: `${first} has not answered after ${followUp.maxAttempts} ${followUp.maxAttempts === 1 ? "reminder" : "reminders"}. Close it, defer it, or reach out yourself. The agent will not send more.`, by: "owner", dueAt: now + 3 * DAY });
     }
   } else {
-    await setNext(ctx, fresh, { what: `Waiting for ${first} to reply`, by: "customer", dueAt: now + 3 * DAY });
+    // An answer, or the steps left before a booking. Their message ended the reminders that were planned, so the next one is
+    // planned from here; without it, a customer who said "sounds good" and got busy never heard about their quote again.
+    const about = quote && fresh.quoteId === quote._id ? quote : null;
+    const preview = "A reminder, written when it is due.";
+    let next: Awaited<ReturnType<typeof resumeFollowUps>> = null;
+    if (about?.status === "sent" && fresh.agent.stage === "quote_sent") next = await resumeFollowUps(ctx, company, fresh, { purpose: "quote", quoteId: about._id, reason: `${first} has the quote and has not answered.`, preview, actor: SALES });
+    else if (about?.status === "accepted" && fresh.agent.stage === "booking_pending" && !fresh.bookingId) {
+      const missing = { purpose: "missing_info" as const, quoteId: about._id, reason: `${first} accepted the quote and has not finished the booking details.`, preview, actor: SALES };
+      next = await resumeFollowUps(ctx, company, fresh, missing);
+      if (!next && action.kind === "booking_steps") next = await planFollowUp(ctx, company, fresh, { ...missing, attempt: 1 });
+    }
+    if (next === "over") await setNext(ctx, fresh, { what: `Every reminder has gone to ${first}. If they don't answer, close it, defer it, or reach out yourself. The agent will not send more.`, by: "owner", dueAt: now + 3 * DAY });
+    else await setNext(ctx, fresh, { what: `Waiting for ${first} to reply${next ? "; a reminder is planned" : ""}`, by: "customer", dueAt: next?.dueAt ?? now + 3 * DAY });
   }
   return { ok: true, detail: message.status === "held" ? `Planned. ${message.problem ?? "It goes when quiet hours end."}` : "Handed to the message service." };
 }

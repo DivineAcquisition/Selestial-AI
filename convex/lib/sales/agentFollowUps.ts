@@ -91,7 +91,8 @@ export async function planFollowUp(
   const now = Date.now();
   // A date the customer named is its own single reminder; the others follow the Owner's timing.
   const dated = input.purpose === "requested_date" || input.purpose === "deferred";
-  if (!dated && input.attempt > count) return null;
+  // One check-in, as the customer was promised: a second was planned for a month later, never went, and kept the lead waiting on them.
+  if (input.attempt > (dated ? 1 : count)) return null;
   const wanted = dated ? (input.at ?? now + 30 * 24 * HOUR) : rule ? stepDueAt(rule.steps[input.attempt - 1], now, company.timezone, businessSettingsOf(company).hours) : now + hours[input.attempt - 1] * HOUR;
   // A reminder is Sales reaching out, not answering. It waits for the end of the company's quiet hours even when
   // the company lets work messages through at night. The customer's own time zone is not known, so the company's is used.
