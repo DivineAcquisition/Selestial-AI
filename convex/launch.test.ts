@@ -9,7 +9,7 @@ import { mockEmailOutbox } from "./lib/email/provider";
 import { mockNotices } from "./lib/messaging/email";
 import { CHECKLIST, ROWS } from "./lib/launch/checklist";
 import { addMember, company, dispatchCleaner, drainScheduled, refusal, start, type T } from "../tests/harness";
-import { approve, decide, items, launchEnv, outside, pass, ready, reviewedBy, SERVER_KEY, type Owner } from "../tests/launchHarness";
+import { approve, decide, items, launchEnv, outside, pass, ready, reviewedBy, SERVER_KEY, type Owner } from "../tests/goLiveHarness";
 
 vi.mock("./lib/launch/creative/raster", () => import("../tests/fakeRaster"));
 

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../convex/_generated/api";
 import { mockEmailOutbox } from "../../convex/lib/email/provider";
 import { internal } from "../../convex/_generated/api";
-import { decide, items, outside, ready, reviewedBy, SERVER_KEY } from "../launchHarness";
+import { decide, items, outside, ready, reviewedBy, SERVER_KEY } from "../goLiveHarness";
 import { begin, shot, sound, type Journey } from "./journey";
 
 describe("review and launch", () => {

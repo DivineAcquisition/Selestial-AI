@@ -8,7 +8,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { readMp4, readPng } from "./lib/launch/creative/raster";
 import { addMember, drainScheduled, refusal, start, type T } from "../tests/harness";
-import { approve, decide, items, launchEnv, outside, ready, type Owner } from "../tests/launchHarness";
+import { approve, decide, items, launchEnv, outside, ready, type Owner } from "../tests/goLiveHarness";
 
 let t: T;
 beforeEach(() => { launchEnv(); outside(); t = start(); });
