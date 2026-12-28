@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Page } from "playwright";
 
-import { decide, items, outside, ready, reviewedBy, approve, SERVER_KEY } from "../goLiveHarness";
+import { decide, items, outside, ready, approve, SERVER_KEY } from "../goLiveHarness";
 import { dispatchCleaner } from "../harness";
 import { begin, shot, sound, type Journey } from "./journey";
 
@@ -18,7 +18,6 @@ describe("the pages a launch opens", () => {
     const owner = await ready(j.t, { subject: "owner-a" });
     await dispatchCleaner(owner.as, owner.companyId, "Ana Ruiz", { areas: ["21201"] });
     await decide(owner, (d) => { d.authorize = { ...d.authorize, media: false, workflows: false, research: false, support: false, emails: false }; });
-    await reviewedBy(owner);
     await approve(owner);
     const until = Date.now() + 50_000;
     const open = async () => { const rows = await items(j.t, owner.companyId); return ["form:residential", "form:commercial", "apply:residential", "apply:commercial"].map((key) => `${key} ${rows.get(key)?.state}`); };

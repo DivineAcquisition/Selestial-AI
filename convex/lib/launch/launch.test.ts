@@ -13,7 +13,7 @@ import { CHECKLIST, headline, ROWS, rowState } from "./checklist";
 import { claimProblems, type Concept } from "./creative/concepts";
 import { FALLBACK_STYLE, styleProblems } from "./creative/film";
 import { LAUNCH_CORE } from "./facts";
-import { coverageOf, SOURCES, sourcesFor, textHash, type Review } from "./jurisdictions";
+import { SOURCES, sourcesFor, textHash } from "./jurisdictions";
 import { compare, localRange, priceTests, siteEstimate, sitePrices, sitePriceWords, type Observation } from "./pricing";
 import { programProblem, startingProgram } from "./programs";
 import { chosenSpec, starterSpec } from "./publish/services";
@@ -84,22 +84,15 @@ describe("prices", () => {
   });
 });
 
-describe("terms by state", () => {
-  const clauses = kitFor(DOC_TYPE_BY_KEY.get("one_time_residential")!).clauses;
-  const want = { state: "MD", docType: "one_time_residential", textHash: textHash(clauses), today: "2026-12-28" };
-  const review = (over: Partial<Review> = {}): Review => ({ state: "MD", docType: "one_time_residential", textHash: want.textHash, status: "reviewed", reviewer: "Dana Whitfield, attorney", reviewedOn: "2026-12-01", reviewAgainOn: "2027-12-01", ...over });
-  it("covers exactly the reviewed words, for that state, until the review is due again", () => {
-    expect(coverageOf([review()], want).ok).toBe(true);
-    expect(coverageOf([], want)).toMatchObject({ ok: false, why: "none" });
-    expect(coverageOf([review()], { ...want, state: "TX" })).toMatchObject({ ok: false, why: "none" });
-    expect(coverageOf([review()], { ...want, state: "ZZ" })).toMatchObject({ ok: false, why: "unknown_state" });
-    expect(coverageOf([review()], { ...want, textHash: textHash(clauses.map((row, i) => (i ? row : { ...row, body: `${row.body} More.` }))) })).toMatchObject({ ok: false, why: "text_changed" });
-    expect(coverageOf([review({ status: "unresolved", note: "check the notice period" })], want)).toMatchObject({ ok: false, why: "unresolved" });
-    expect(coverageOf([review({ reviewAgainOn: "2026-12-28" })], want)).toMatchObject({ ok: false, why: "out_of_date" });
-  });
-  it("lists official pages only, and keeps consumer rules off commercial agreements", () => {
+describe("official pages", () => {
+  it("are official, dated, and keep consumer rules off commercial agreements", () => {
     for (const row of SOURCES) { expect(row.url).toMatch(/^https:\/\/[^/]*(\.gov|legislature|state\.[a-z]{2}\.us|flsenate|nysenate)/); expect(row.retrievedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/); }
     expect(sourcesFor("MD", "one_time_residential").length).toBeGreaterThan(sourcesFor("MD", "commercial_msa").length);
+  });
+  it("a changed word is a different text", () => {
+    const clauses = kitFor(DOC_TYPE_BY_KEY.get("one_time_residential")!).clauses;
+    expect(textHash(clauses)).toBe(textHash([...clauses]));
+    expect(textHash(clauses)).not.toBe(textHash(clauses.map((row, i) => (i ? row : { ...row, body: `${row.body} More.` }))));
   });
 });
 
@@ -155,8 +148,9 @@ describe("the checklist", () => {
     const one = (row: string, state: string) => ({ row, state }) as never;
     expect(rowState([one("care", "done"), one("care", "waiting")])).toBe("partly");
     const most = ROWS.slice(1).map((row) => one(row, "done"));
-    expect(headline([...most, one(ROWS[0], "in_review")])).toMatchObject({ ready: false, title: "Your setup is in progress" });
+    expect(headline([...most, one(ROWS[0], "needs_you")])).toMatchObject({ ready: false, title: "Your setup is in progress" });
     expect(headline([...most, one(ROWS[0], "done")])).toMatchObject({ ready: true, title: "Your business is ready" });
+    expect(headline([one("services", "done"), one("sales", "not_on_plan")])).toMatchObject({ ready: false });
     expect(headline([])).toMatchObject({ ready: false });
     for (const row of ROWS) for (const part of ["outcome", "source", "handledBy", "operation", "proof", "repair"] as const) expect(CHECKLIST[row][part], `${row} ${part}`).toBeTruthy();
   });

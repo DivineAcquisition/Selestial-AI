@@ -570,7 +570,6 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("launches", "What the Owner approved to go live."),
   del("launchItems", "What each approval published, piece by piece."),
   del("launchLog", "The record of what a launch did."),
-  del("agreementJurisdictions", "Who reviewed the company's agreement texts."),
   del("staffingPlans", "Seven-day staffing plans."),
   del("retentionPrograms", "Repeat-business sequences."),
   del("launchCreatives", "Marketing drafts made at launch (the files are in Creative Studio)."),

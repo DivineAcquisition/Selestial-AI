@@ -1,6 +1,6 @@
 "use client";
 
-/** The seven-day plan: the hours the week needs, the hours cleaners said they have, and what is short. Unknown is said as unknown. */
+/** The seven-day plan: the hours the week needs, the hours cleaners said they have, and what is short. Hours nobody has added yet are said to be not added yet. */
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
@@ -14,7 +14,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "../../../../../convex/_generated/api";
 import { Frame, Section, when } from "./shared";
 
-const hours = (minutes: number | null) => (minutes === null ? "Unknown" : `${Math.round(minutes / 6) / 10} h`);
+const NOT_YET = "Not added yet";
+const hours = (minutes: number | null) => (minutes === null ? NOT_YET : `${Math.round(minutes / 6) / 10} h`);
 const dayName = (day: string) => new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
 
 function Workload({ homes, businesses }: { homes: number | null; businesses: number | null }) {
@@ -66,7 +67,7 @@ export function StaffingPlanScreen() {
           {[
             ["Needed", hours(plan.weeklyNeedMinutes)],
             ["You have", hours(plan.weeklyHaveMinutes)],
-            ["Short by", plan.weeklyHaveMinutes === null ? "Unknown" : hours(short)],
+            ["Short by", plan.weeklyHaveMinutes === null ? "Waiting for hours" : hours(short)],
             ["Cleaners on record", String(plan.cleaners)],
           ].map(([label, value]) => (
             <div key={label}>

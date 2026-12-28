@@ -9,7 +9,7 @@ published by its own small job, through the same functions the workspace's own b
 | Part | Where |
 | --- | --- |
 | The checklist: outcome, source of truth, operation, proof and repair for each of the eleven rows | `convex/lib/launch/checklist.ts` |
-| Records: `launches`, `launchItems`, `launchLog`, `agreementJurisdictions`, `staffingPlans`, `retentionPrograms`, `launchCreatives`, `creativeStyles` | `convex/lib/launch/schema.ts` |
+| Records: `launches`, `launchItems`, `launchLog`, `staffingPlans`, `retentionPrograms`, `launchCreatives`, `creativeStyles` | `convex/lib/launch/schema.ts` |
 | Starting choices, read from what the Owner confirmed | `convex/lib/launch/facts.ts` |
 | The review, and the hash an approval holds on to | `convex/lib/launch/review.ts` |
 | The list of pieces | `convex/lib/launch/plan.ts` |
@@ -37,29 +37,43 @@ Rules it keeps:
 | Row | Ready means |
 | --- | --- |
 | Services and prices | Active at a published version that passes every price test |
-| Agreements | An approved version, a current qualified review of exactly those words for that state, and a sample for every service with nothing left open |
+| Agreements | A version the Owner approved for that state, and a sample for every service with nothing left open |
 | Booking pages | The public address answered 200, and a test request went through every step, agreement included |
 | Application pages | The public address answered 200; the role is open with its own published form |
 | Workflows | The workflow's own test passed and it is published, or the agent that does the work is on the plan and not paused |
 | Quality standards | Published versions, and the email service's own answer about the one email |
-| Customer support address | An email Selestial sent to it came back into this company |
-| Staffing plan | A saved plan read from today's records. Hours nobody gave are "unknown" |
+| Customer support address | An email Selestial sent to it came back into this company, or Care has read the connected Gmail |
+| Staffing plan | A saved plan read from today's records. Hours nobody added say "Not added yet" |
 | Repeat-business program | Three saved sequences, each with a published workflow |
 | Ten ad drafts | Each file read back from its own bytes: size, and for a video its length and every frame |
 | Nearby businesses | At least ten organizations Prospector judged a fit. Fewer is said as the number it is |
 
 ## Agreements and states
 
-`convex/lib/launch/jurisdictions.ts` lists official pages for federal law, Maryland, Texas, California, Florida and New York.
-They are what a reviewer reads the text against. They never approve anything.
+The Owner reads each agreement with their own answers in it and approves it with the launch. That approval is all a text
+needs: nobody else's sign-off holds booking back (Malik's decision, December 28, 2026, after his lawyer looked at the texts).
+Selestial doesn't record or claim a legal review anywhere an owner or customer can see.
 
-A text is used for a state only when a named, qualified person's review of exactly those words is on record and not older
-than a year. There are two ways to record one: the Owner records their own lawyer's (on the review screen), or an admin
-records Selestial's counsel's review for every company (`launch.recordCoverage`). One changed word needs a new review.
-Until then the home page takes estimate requests, which bind nobody. When the review is recorded, a page this launch made
-and nobody edited starts taking bookings by itself.
+The terms start with common answers so nothing waits on a blank (`suggestedTerms` in `convex/lib/launch/facts.ts`): no fees,
+and no promise of a refund or a free visit. The Owner can change each one. If they clear one, that agreement waits, and the
+home page takes estimate requests until it is filled in.
 
-Agreements already signed keep their own words, whatever happens to the template.
+There is one text for each state a company works in, naming that state. A text that changed after it was on the Owner's
+screen waits for another look. Agreements already signed keep their own words. `convex/lib/launch/jurisdictions.ts` lists a
+few official pages on related rules, for an Owner who wants to look.
+
+## The support address
+
+The Owner chooses, on the review:
+
+- **Their connected Gmail.** Care starts reading new email in it from that moment, never what was already there. It counts as
+  working once Care has read it. An inbox used for something else, such as hiring, becomes Care's only by this choice.
+- **An address made from the company's name**, such as `harbor-cleaning@mail.selestial.io`. A second company with the same name
+  gets `harbor-cleaning-2`. Answers go out from the same address.
+
+`mail.selestial.io` has to receive email for the second one. On December 28, 2026 it could send but not receive: receiving was
+off in Resend, and the domain had no MX record. Turn receiving on for it in Resend and add the MX record Resend shows at the
+DNS host. Until then the check doesn't come back, the address is not announced, and connecting Gmail works.
 
 ## Marketing drafts
 
@@ -80,21 +94,23 @@ the company chooses the newer one. With no style saved, Selestial's own is used 
 
 | Setting | Why | Without it |
 | --- | --- | --- |
-| `SUPPORT_EMAIL_DOMAIN` (new, optional) | The domain support addresses are made on. Falls back to `SALES_REPLY_DOMAIN` | No address is made, and the row waits on Selestial |
-| `SALES_REPLY_DOMAIN`, `RESEND_API_KEY`, and Resend receiving for that domain | The check has to arrive | The address is never announced |
+| `SUPPORT_EMAIL_DOMAIN` (new, optional) | Another domain for support addresses | The domain company email goes from is used (`MANAGED_EMAIL_DOMAIN`, or `COMPANY_EMAIL_FROM`) |
+| `RESEND_API_KEY`, and Resend receiving for that domain | The check has to arrive | The address is never announced |
 | `NOTIFY_EMAIL_FROM` or `EMAIL_FROM` | The check and the two notices | They wait |
 | `LINK_ORIGIN` | Public addresses, and opening them to check | Pages publish and wait on Selestial |
 | `ACTION_LINK_SECRET`, `PUBLIC_FORM_SECRET` | Existing: application links and public forms | Existing behavior |
-| Hunter or Data Axle for Prospector | Finding businesses | The row waits, or the Owner uploads a list |
+| `HUNTER_API_KEY`, `HUNTER_PLATFORM_USE=approved` | Finding businesses, and where each one is (Selestial's credit price for each, shown on the review) | The row waits, or the Owner uploads a list |
+
+Workflows a company publishes itself come with Operate and Expand (`advanced_workflows`), so the starter workflows and the
+three sequences run on both.
 
 There is no feature flag. Nothing in this release runs for a company until its Owner approves a launch.
 
 ## Rolling out
 
-1. Set the settings above. Check that `SUPPORT_EMAIL_DOMAIN` receives.
+1. Set the settings above. Turn on receiving for `mail.selestial.io`.
 2. Deploy Convex, then the app. The schema only adds tables and optional fields, so there is no migration or backfill.
 3. Launch one internal company. Open its four links signed out, and write to its support address from another mailbox.
-4. Have counsel review the agreement texts, and record each with `launch.recordCoverage`.
 
 ## Rolling back
 

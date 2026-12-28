@@ -40,10 +40,10 @@ export const CHECKLIST: Record<Row, ChecklistRow> = {
   agreements: {
     title: "Agreements", agent: null,
     outcome: "Each service uses the right approved terms for the state the work is in.",
-    source: "agreementTemplates, agreementJurisdictions, bookingSettings.agreements", handledBy: "lib/launch/publish/agreements.ts",
-    operation: "Approve the version for its state, once a qualified person's review of that text is on record",
+    source: "agreementTemplates, bookingSettings.agreements", handledBy: "lib/launch/publish/agreements.ts",
+    operation: "Approve the version for its state, on the Owner's approval of the text they read",
     proof: "A sample customer agreement for every service and state renders from the approved version with nothing left open.",
-    repair: "Fill in the missing answer, or record who reviewed the terms.", home: { label: "Agreement templates", href: "/app/agreements/templates" },
+    repair: "Fill in the missing answer, then approve again.", home: { label: "Agreement templates", href: "/app/agreements/templates" },
   },
   sales: {
     title: "Booking pages", agent: "sales",
@@ -90,7 +90,7 @@ export const CHECKLIST: Record<Row, ChecklistRow> = {
     outcome: "Hours you have, hours you need and where you're short, for the next seven days.",
     source: "staffingPlans, companies.dispatch", handledBy: "lib/launch/publish/dispatch.ts",
     operation: "Work the plan out from real cleaners, hours and visits, and save the rules you confirmed",
-    proof: "A plan for the coming week is saved, and says unknown where nothing is on record.",
+    proof: "A plan for the coming week is saved, and leaves out hours nobody has added.",
     repair: "Add cleaners or their hours, then work it out again.", home: { label: "Staffing plan", href: "/app/setup/launch/staffing" },
   },
   retention: {
@@ -125,20 +125,19 @@ export const CHECKLIST: Record<Row, ChecklistRow> = {
  *  done               finished, and its proof was read back
  *  held               in place, but something it needs isn't ready, so it isn't running yet
  *  needs_you          waits for the Owner's own decision or detail
- *  in_review          waits for a qualified person, not for the Owner to press a button
  *  waiting            waits for Selestial or an outside service
  *  not_on_plan        the company's plan leaves it out
  *  private            kept private on purpose: not a service or a kind of hiring they confirmed
  *  failed             tried and stopped; can be tried again
  *  undone             this launch's change was taken back
  */
-export const ITEM_STATES = ["queued", "working", "done", "held", "needs_you", "in_review", "waiting", "not_on_plan", "private", "failed", "undone"] as const;
+export const ITEM_STATES = ["queued", "working", "done", "held", "needs_you", "waiting", "not_on_plan", "private", "failed", "undone"] as const;
 export type ItemState = (typeof ITEM_STATES)[number];
 export const STATE_WORDS: Record<ItemState, string> = {
-  queued: "Waiting its turn", working: "Working on it", done: "Ready", held: "Not running yet", needs_you: "Needs you", in_review: "In review", waiting: "Waiting on Selestial", not_on_plan: "Not on your plan", private: "Kept private", failed: "Didn't work", undone: "Taken back",
+  queued: "Waiting its turn", working: "Working on it", done: "Ready", held: "Not running yet", needs_you: "Needs you", waiting: "Waiting on Selestial", not_on_plan: "Not on your plan", private: "Kept private", failed: "Didn't work", undone: "Taken back",
 };
 export const MOVING: readonly ItemState[] = ["queued", "working"];
-export const SETTLED: readonly ItemState[] = ["done", "held", "needs_you", "in_review", "waiting", "not_on_plan", "private", "failed", "undone"];
+export const SETTLED: readonly ItemState[] = ["done", "held", "needs_you", "waiting", "not_on_plan", "private", "failed", "undone"];
 
 export type RowState = "ready" | "working" | "partly" | "blocked" | "not_applicable";
 type Counted = { row: string; state: ItemState };
@@ -157,6 +156,8 @@ export function headline(items: readonly Counted[]): { ready: boolean; title: st
   const states = ROWS.map((row) => rowState(items.filter((item) => item.row === row)));
   const apply = states.filter((state) => state !== "not_applicable");
   const rowsReady = apply.filter((state) => state === "ready").length;
-  const ready = apply.length > 0 && rowsReady === apply.length;
+  // Without booking pages nobody can book, whatever else is done: a company with no plan is not ready.
+  const canSell = !items.some((item) => item.row === "sales" && item.state === "not_on_plan");
+  const ready = apply.length > 0 && rowsReady === apply.length && canSell;
   return { ready, title: ready ? "Your business is ready" : "Your setup is in progress", rowsReady, rowsThatApply: apply.length, notOnPlan: items.filter((item) => item.state === "not_on_plan").length, working: items.filter((item) => MOVING.includes(item.state)).length, needsYou: items.filter((item) => item.state === "needs_you").length };
 }

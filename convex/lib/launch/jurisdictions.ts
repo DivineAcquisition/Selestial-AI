@@ -1,15 +1,11 @@
 /**
- * Which agreement text may be used where. Pure.
+ * Official pages on rules that often touch cleaning agreements, with when each was read, shown beside the terms for an
+ * Owner who wants to look. Pure. It is not a survey of the law and says nothing about whether a text complies.
  *
- * Two different things are kept apart here on purpose:
- *  - SOURCES is reading: official pages on rules that often touch cleaning agreements, with when each was looked at. It is
- *    never a survey of the law, says nothing about whether a text complies, and approves nothing.
- *  - A review (agreementJurisdictions) is a named, qualified person's, recorded against the exact text and state. Only
- *    that lets a launch approve a text for use. Reading more sources never turns into one.
+ * Nothing here holds an agreement back: the Owner reads the text and approves it when they approve their launch.
  */
 import { contentHash } from "../agreements/compose";
 import { docType, type DocType } from "../agreements/catalog";
-import { stateName } from "../usStates";
 
 export type Source = {
   /** "US" for federal, otherwise the state. */
@@ -24,7 +20,7 @@ export type Source = {
   /** When it might matter to a cleaning agreement, and for whom. */
   applies: string;
   consumersOnly: boolean;
-  /** Clauses a reviewer should read against it (lib/agreements/clauses.ts). */
+  /** The clauses it is about (lib/agreements/clauses.ts). */
   clauses: string[];
 };
 
@@ -49,22 +45,5 @@ export function sourcesFor(state: string, key: string): Source[] {
 }
 
 type Clauses = readonly { key: string; title: string; body: string }[];
-/** The exact words a review covers. One changed word, and it is a different text. */
+/** Names the exact words the Owner had on screen. One changed word, and it is a different text. */
 export const textHash = (clauses: Clauses): string => contentHash(clauses.map((row) => `${row.key}\n${row.title}\n${row.body}`).join("\n\n"));
-
-export type Review = { state: string; docType: string; textHash: string; status: "reviewed" | "unresolved"; reviewer: string; reviewedOn: string; reviewAgainOn: string; note?: string };
-export type Coverage = { ok: true; review: Review } | { ok: false; why: "unknown_state" | "none" | "unresolved" | "text_changed" | "out_of_date"; words: string };
-
-/** Whether this exact text is covered for this state today. Anything less than a current review of these words is a no, with the gap named. */
-export function coverageOf(reviews: readonly Review[], want: { state: string; docType: string; textHash: string; today: string }): Coverage {
-  const name = stateName(want.state);
-  if (!name) return { ok: false, why: "unknown_state", words: `"${want.state}" isn't a US state or territory Selestial knows.` };
-  const mine = reviews.filter((row) => row.state === want.state && row.docType === want.docType).sort((a, b) => b.reviewedOn.localeCompare(a.reviewedOn));
-  const label = docType(want.docType).label;
-  if (!mine.length) return { ok: false, why: "none", words: `No qualified person has reviewed the ${label} text for ${name} yet.` };
-  const same = mine.find((row) => row.textHash === want.textHash);
-  if (!same) return { ok: false, why: "text_changed", words: `The ${label} text changed since it was reviewed for ${name}, so the new words need a review.` };
-  if (same.status === "unresolved") return { ok: false, why: "unresolved", words: `The ${name} review of the ${label} text left something open${same.note ? `: ${same.note}` : "."}` };
-  if (same.reviewAgainOn <= want.today) return { ok: false, why: "out_of_date", words: `The ${name} review of the ${label} text was due again on ${same.reviewAgainOn}.` };
-  return { ok: true, review: same };
-}

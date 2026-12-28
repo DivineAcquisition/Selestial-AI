@@ -1,20 +1,18 @@
 /**
- * One agreement text for one state: approved for use only when the Owner's own terms are complete and a qualified person's
- * review of exactly these words, for this state, is on record. Without that it stays in review and says what is missing;
- * the booking page then takes requests, which bind nobody.
+ * One agreement text for one state. The Owner reads it with their own terms filled in and approves it with the rest of the
+ * launch; that approval is what puts it in use. A text that changed after it was on their screen waits for another look.
  */
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { DOC_TYPE_BY_KEY } from "../../agreements/catalog";
 import { kitFor } from "../../agreements/compose";
-import { approveTemplate, createTemplate, templateVersion, toInput } from "../../agreements/templates";
+import { approveTemplate, createTemplate, toInput } from "../../agreements/templates";
 import { VARIABLE_BY_KEY } from "../../agreements/variables";
-import { localParts } from "../../availability";
 import { settingsRow, bookingSettingsOf } from "../../booking/settings";
 import type { BookingAgreementRule } from "../../booking/schema";
 import { stateName } from "../../usStates";
 import { isPerJob, sampleAgreement } from "../facts";
-import { coverageOf, textHash, type Coverage, type Review } from "../jurisdictions";
+import { textHash } from "../jurisdictions";
 import type { Decisions } from "../schema";
 import { choiceFor } from "../../configure/catalog";
 import { needsYou, type Env, type Outcome } from "./env";
@@ -22,14 +20,6 @@ import { needsYou, type Env, type Outcome } from "./env";
 type Ctx = QueryCtx | MutationCtx;
 
 export const ruleId = (docType: string, state: string) => `launch-${docType.replace(/_/g, "-")}-${state.toLowerCase()}`.slice(0, 40);
-
-/** Reviews on record for a state: Selestial's own coverage, and this company's lawyer's. */
-export async function reviewsFor(ctx: Ctx, companyId: Id<"companies">, state: string, docType: string): Promise<Review[]> {
-  const rows = [];
-  for (const owner of [undefined, companyId])
-    rows.push(...(await ctx.db.query("agreementJurisdictions").withIndex("by_company_state_type", (q) => q.eq("companyId", owner).eq("state", state).eq("docType", docType)).take(20)));
-  return rows;
-}
 
 /** The company's text for this state: one it already uses, or Selestial's starting text. */
 export async function textFor(ctx: Ctx, companyId: Id<"companies">, docType: string, state: string): Promise<{ template: Doc<"agreementTemplates"> | null; clauses: { key: string; title: string; body: string }[]; approved: boolean }> {
@@ -39,12 +29,6 @@ export async function textFor(ctx: Ctx, companyId: Id<"companies">, docType: str
   const approved = template.status === "approved" && template.approvedVersion !== undefined;
   const row = await ctx.db.query("agreementTemplateVersions").withIndex("by_company_template_version", (q) => q.eq("companyId", companyId).eq("templateId", template._id).eq("version", approved ? template.approvedVersion! : template.currentVersion)).unique();
   return { template, clauses: row?.clauses ?? [], approved };
-}
-
-export async function coverageFor(ctx: Ctx, company: Doc<"companies">, docType: string, state: string): Promise<Coverage & { textHash: string; approved: boolean; templateId: string | null }> {
-  const text = await textFor(ctx, company._id, docType, state);
-  const hash = textHash(text.clauses);
-  return { ...coverageOf(await reviewsFor(ctx, company._id, state, docType), { state, docType, textHash: hash, today: localParts(Date.now(), company.timezone).day }), textHash: hash, approved: text.approved, templateId: text.template?._id ?? null };
 }
 
 /** The Owner's terms this text uses: only fields they answered, and never one a single job fills in. */
@@ -72,6 +56,9 @@ export async function publishAgreement(env: Env): Promise<Outcome> {
   const wrong = samples.find((row) => !row.rendered.markdown.includes(`law of ${state}`));
   if (wrong) return { state: "failed", words: `The sample for ${choiceFor(wrong.templateId)?.label ?? "a service"} didn't name ${stateName(state)}, so nothing was approved.` };
 
+  const read = env.seen[item.key];
+  if (!text.approved && read && read !== textHash(text.clauses)) return needsYou(`The ${type.label} text for ${stateName(state)} changed after you approved it. Look at it again, then approve.`, "Read the terms", "/app/setup/launch?edit=1#terms");
+
   let template = text.template;
   let how: Outcome["how"] = template ? "reused" : "created";
   if (!template) {
@@ -84,9 +71,6 @@ export async function publishAgreement(env: Env): Promise<Outcome> {
   const undo = how === "created" ? [...(item.undo ?? []), { how: "made" as const, table: "agreementTemplates", id: template._id }] : item.undo;
 
   if (!text.approved) {
-    const covered = coverageOf(await reviewsFor(ctx, ctx.companyId, state, docType), { state, docType, textHash: textHash((await templateVersion(ctx, template)).clauses), today: localParts(env.now, company.timezone).day });
-    if (!covered.ok)
-      return { state: "in_review", words: covered.words, ...base, undo, facts: [{ label: "Sample agreements", value: `${samples.length} complete` }], live: { published: false, running: null }, blocker: { words: `${covered.words} Until then, this service takes requests that bind nobody.`, who: "reviewer", action: { label: "See what to review", href: "/app/setup/launch?edit=1#terms" } }, log: { what: "held", words: `${type.label} for ${stateName(state)} waits for a qualified review.` } };
     await approveTemplate(ctx, template, template.currentVersion);
     how = how === "created" ? "created" : "changed";
     await ctx.db.patch(template._id, { standing });

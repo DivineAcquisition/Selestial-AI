@@ -178,7 +178,7 @@ export const plan = internalMutation({
       case "find":
         return findStep(ctx, run, company, settings, now);
       case "fit":
-        return fitStep(ctx, run, company, settings, now, !researchOnly);
+        return fitStep(ctx, run, company, settings, now);
       case "contacts":
         return contactsStep(ctx, run, company, settings, now, !researchOnly);
       case "verify":
@@ -285,7 +285,7 @@ async function anyOrg(ctx: MutationCtx, runId: Id<"prospectorRuns">): Promise<bo
   );
 }
 
-async function fitStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, settings: Settings, now: number, paid: boolean): Promise<Plan> {
+async function fitStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, settings: Settings, now: number): Promise<Plan> {
   if (!(await anyOrg(ctx, run._id))) {
     await skipRest(ctx, run, "Nothing was found to check.");
     return { kind: "continue" };
@@ -298,7 +298,8 @@ async function fitStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, se
   }
   const input = await fitInputs(ctx, company, settings);
   const views = await providerViews(ctx, company._id, settings.sources);
-  const canEnrich = paid && hunterUsable(views);
+  // Where a business is decides whether it fits, and Hunter's free search doesn't say. Looking that up is part of research.
+  const canEnrich = hunterUsable(views);
   const enrich: { orgId: Id<"prospectorOrganizations">; domain: string; attempt: number }[] = [];
   for (const org of orgs) {
     const verdict = checkFit(org, await locationsOf(ctx, org._id), input);
@@ -323,7 +324,7 @@ async function contactsStep(ctx: MutationCtx, run: Run, company: Doc<"companies"
   // Looking people up in a data source is "Find contacts" in Agent Controls: switched off (or unavailable), Prospector
   // keeps only the addresses a business states itself and what was uploaded, and asks no data source.
   const lookup = await authorityFor(ctx, company._id, "prospector.find_contacts", now);
-  // Research only reads what a business publishes about itself: no look-up that costs credits.
+  // Research on its own looks nobody up: it keeps what a business says about itself.
   const lookupsAllowed = paid && lookup.kind === "level" && lookup.level !== "off";
   const hunterOn = lookupsAllowed && hunterUsable(views);
   const items: ContactJob[] = [];

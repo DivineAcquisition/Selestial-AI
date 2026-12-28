@@ -29,7 +29,7 @@ import { unsubscribable } from "./route";
 import { unsubscribeFor } from "./unsubscribe";
 import { waitingMessages } from "../inbox/events";
 import { bookingSettingsOf } from "../booking/settings";
-import { supportAddressOf } from "../email/support";
+import { workingSupportAddress } from "../email/support";
 import { liveStandards } from "../quality/live";
 import { OUTCOME_WORDS } from "../retention/cases";
 import { SUPPORT_NAME } from "../support/catalog";
@@ -287,18 +287,19 @@ async function launchQuality(ctx: MutationCtx, company: Doc<"companies">, ref: s
 
 /** The working support address, read from its own record. An address that stopped being verified announces nothing. */
 async function launchCare(ctx: MutationCtx, company: Doc<"companies">, c: Context): Promise<Built> {
-  const row = await supportAddressOf(ctx, company._id);
-  if (!row?.verifiedAt) return { problem: "The support address isn't verified, so it wasn't announced." };
+  const launch = await ctx.db.query("launches").withIndex("by_company", (q) => q.eq("companyId", company._id)).first();
+  const address = await workingSupportAddress(ctx, company, launch?.approved?.decisions.support ?? "selestial");
+  if (!address) return { problem: "The support address isn't verified, so it wasn't announced." };
   const profile = (await bookingSettingsOf(ctx, company)).profile;
   return alertEmail({
     ...c,
     eyebrow: "Care",
     subject: "Your customer support email is live",
     heading: "Your customer support email is live",
-    body: `Use ${row.address} for customer questions, changes and service concerns. We tested it, and email to it reaches your Inbox.`,
+    body: `Use ${address} for customer questions, changes and service concerns. We tested it, and email to it reaches your Inbox.`,
     tone: "info",
     note: company.pausedAgents.includes("customer-care") ? "Care is paused, so a person answers for now." : "Care answers clients it recognizes, within your Playbook. Anyone else waits for a person to reply.",
-    facts: [{ label: "Support address", value: row.address }, { label: "Phone on your pages", value: profile.phone ?? null }, { label: "Email on your pages", value: profile.email ?? null }],
+    facts: [{ label: "Support address", value: address }, { label: "Phone on your pages", value: profile.phone ?? null }, { label: "Email on your pages", value: profile.email ?? null }],
     button: { label: "Open your inbox", path: "/app/inbox" },
     reason: "You asked Selestial to set up this address, and this confirms it once.",
   });

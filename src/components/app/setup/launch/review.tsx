@@ -33,12 +33,12 @@ const GOALS: { value: NonNullable<Decisions["goal"]>; label: string }[] = [
 ];
 const ALLOW: { key: Authorize; title: string; words: string }[] = [
   { key: "services", title: "Publish my services and prices", words: "Exactly the prices shown above." },
-  { key: "agreements", title: "Approve my agreement terms", words: "Only for states where a qualified person's review is on record. The rest wait." },
+  { key: "agreements", title: "Approve my agreement terms", words: "The words shown above, with your answers in them." },
   { key: "forms", title: "Open my booking pages", words: "Anyone with the link can use them." },
   { key: "hiring", title: "Open my application pages", words: "Only the roles you turned on above. Selestial never decides who is hired." },
   { key: "workflows", title: "Run the starter workflows and sequences", words: "For things that happen from now on. Nobody already on file is written to." },
   { key: "standards", title: "Publish my cleaning standards", words: "Used for visits from now on." },
-  { key: "support", title: "Set up my customer support address", words: "Selestial sends itself one test email first. No customer gets it." },
+  { key: "support", title: "Set up my customer support email", words: "Tested before you see it. No customer gets the test." },
   { key: "emails", title: "Email me when standards and support are live", words: "At most two emails, to you only." },
   { key: "media", title: "Make ten private marketing drafts", words: "Eight images and two videos. Costs $0. Nothing is posted and no ad is started." },
   { key: "research", title: "Research nearby businesses", words: "Looks up public information for a call list. Nobody is contacted." },
@@ -172,41 +172,7 @@ function Question({ row, value, isOwner, set }: { row: Review["questions"][numbe
   );
 }
 
-function RecordReview({ row }: { row: Review["agreements"][number] }) {
-  const { companyId } = useCompany();
-  const record = useMutation(api.launch.recordReview);
-  const { busy, error, run } = useRun();
-  const [reviewer, setReviewer] = useState("");
-  const [on, setOn] = useState("");
-  const [qualified, setQualified] = useState(false);
-  return (
-    <form
-      className="grid gap-3 rounded-xl border border-border p-3.5"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void run(() => record({ companyId, state: row.state, docType: row.docType, textHash: row.textHash, status: "reviewed", reviewer, reviewedOn: on, qualified: true }));
-      }}
-    >
-      <p className="text-sm font-medium text-strong">Record your lawyer&apos;s review of this text for {row.stateName}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Who reviewed it" hint="Their name, and their firm or bar number.">
-          <TextInput value={reviewer} maxLength={160} onChange={(event) => setReviewer(event.target.value)} />
-        </Field>
-        <Field label="Day they reviewed it">
-          <TextInput type="date" value={on} onChange={(event) => setOn(event.target.value)} />
-        </Field>
-      </div>
-      <CheckboxRow checked={qualified} onCheckedChange={setQualified} title={`This person is qualified to advise on ${row.stateName} contracts, and read exactly these words.`} />
-      <FormError message={error} />
-      <Button type="submit" variant="outline" size="sm" className="min-h-11 w-fit sm:min-h-8" loading={busy} disabled={!qualified || !reviewer.trim() || !on}>
-        Record the review
-      </Button>
-    </form>
-  );
-}
-
-function Agreement({ row, isOwner }: { row: Review["agreements"][number]; isOwner: boolean }) {
-  const done = row.approved || row.covered;
+function Agreement({ row }: { row: Review["agreements"][number] }) {
   return (
     <Disclosure
       title={
@@ -214,20 +180,19 @@ function Agreement({ row, isOwner }: { row: Review["agreements"][number]; isOwne
           <span className="min-w-0 break-words text-strong">
             {row.label}, {row.stateName}
           </span>
-          <StatusPill tone={done ? "done" : "info"} label={done ? "Reviewed" : "Needs a qualified review"} />
+          {row.approved ? <StatusPill tone="done" label="In use" /> : null}
         </span>
       }
       summary={row.services.join(", ")}
     >
       <div className="grid gap-3">
-        <p className="text-sm text-muted-foreground">{row.words}</p>
         {row.open.length ? <p className="text-xs text-warning-foreground">Still open in the text: {row.open.join(", ")}.</p> : null}
         <div className="max-h-96 overflow-auto rounded-xl border border-border bg-(--field-bg) p-4 text-sm" tabIndex={0} role="region" aria-label={`Sample ${row.label} for ${row.stateName}`}>
           <DocumentView markdown={row.sample} />
         </div>
         {row.sources.length ? (
           <div className="grid gap-1 text-xs">
-            <p className="font-medium text-strong">Official pages to read it against. Selestial listing them isn&apos;t legal advice.</p>
+            <p className="font-medium text-strong">Official pages on related rules, if you want to look. This isn&apos;t legal advice.</p>
             {row.sources.map((source) => (
               <p key={source.url} className="text-muted-foreground">
                 <a href={source.url} target="_blank" rel="noopener noreferrer" className="text-strong underline">
@@ -238,7 +203,6 @@ function Agreement({ row, isOwner }: { row: Review["agreements"][number]; isOwne
             ))}
           </div>
         ) : null}
-        {!done && isOwner ? <RecordReview row={row} /> : null}
       </div>
     </Disclosure>
   );
@@ -414,7 +378,7 @@ function ReviewForm({ review, approvedBefore }: { review: Review; approvedBefore
         </p>
       </Section>
 
-      <Section id="terms" title="Your terms" lead="Your own answers go into every agreement. Until a qualified person has reviewed the words for a state, that page takes requests, which bind nobody.">
+      <Section id="terms" title="Your terms" lead="We filled in common starting answers, with no fees. Change any that aren't yours. They go into every agreement your customers sign, and approving your launch approves them.">
         {review.questions.length ? (
           <div className="grid gap-4 sm:grid-cols-2">
             {review.questions.map((row) => (
@@ -424,7 +388,7 @@ function ReviewForm({ review, approvedBefore }: { review: Review; approvedBefore
         ) : null}
         <div className="grid gap-2">
           {review.agreements.map((row) => (
-            <Agreement key={`${row.docType}:${row.state}`} row={row} isOwner={isOwner} />
+            <Agreement key={`${row.docType}:${row.state}`} row={row} />
           ))}
         </div>
       </Section>
@@ -497,10 +461,29 @@ function ReviewForm({ review, approvedBefore }: { review: Review; approvedBefore
           <Field label="Minutes kept between visits">
             <StoredNumberField number={d.dispatch.travelBufferMinutes} disabled={!isOwner} min={0} max={240} onNumber={(value) => set((next) => void (value !== null && (next.dispatch.travelBufferMinutes = value)))} />
           </Field>
+          <Field label="Where customers email you for help" hint={d.support === "own_inbox" ? "Care reads new email there from now on, never what's already in it." : "Made for you, tested before it's shown, and answered from the same address."}>
+            <Select
+              value={d.support ?? "selestial"}
+              disabled={!isOwner}
+              onValueChange={(value) => set((next) => void (next.support = value ?? "selestial"))}
+              options={[
+                { value: "own_inbox", label: review.support.inboxes[0] ? `Your Gmail, ${(review.support.inboxes.find((row) => row.care) ?? review.support.inboxes[0]).address}` : "Your Gmail (connect it first)", disabled: !review.support.inboxes.length },
+                { value: "selestial", label: review.support.made ?? "An address from Selestial" },
+              ]}
+            />
+          </Field>
           <Field label="Who Care brings in for something urgent">
             <Select value={d.escalationMemberId ?? null} emptyLabel="The Owner" disabled={!isOwner} options={review.members.map((row) => ({ value: row.id, label: row.name }))} onValueChange={(value) => set((next) => void (value ? (next.escalationMemberId = value) : delete next.escalationMemberId))} />
           </Field>
         </div>
+        {!review.support.inboxes.length ? (
+          <p className="text-xs text-muted-foreground">
+            Rather use your own inbox?{" "}
+            <Link href="/app/settings/integrations" className="text-strong underline">
+              Connect Gmail
+            </Link>
+          </p>
+        ) : null}
       </Section>
 
       {review.takenDown.length ? (
@@ -527,7 +510,7 @@ function ReviewForm({ review, approvedBefore }: { review: Review; approvedBefore
       >
         <div className="grid gap-3 sm:grid-cols-2">
           {ALLOW.map((row) => (
-            <CheckboxRow key={row.key} disabled={!isOwner} checked={d.authorize[row.key]} onCheckedChange={(on) => set((next) => void (next.authorize[row.key] = on))} title={row.title} description={row.words} />
+            <CheckboxRow key={row.key} disabled={!isOwner} checked={d.authorize[row.key]} onCheckedChange={(on) => set((next) => void (next.authorize[row.key] = on))} title={row.title} description={row.key === "research" && review.research ? `${row.words} Uses ${review.research.each} Selestial credits a business, ${review.research.most} at most.` : row.words} />
           ))}
         </div>
         <p className="text-xs text-muted-foreground">Ads, social posts, messages to people already on file, hiring decisions and cold outreach aren&apos;t part of this. Each has its own approval.</p>

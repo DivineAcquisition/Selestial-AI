@@ -34,7 +34,11 @@ export async function publishResearch(env: Env): Promise<Outcome> {
     await recordEvent(ctx, { companyId: ctx.companyId, type: "prospector.research_approved", actor: byMember(ctx), subject: { table: "prospectorSettings", id: settings._id } });
   }
   if (company.pausedAgents.includes("prospector")) return { state: "held", words: "Prospector is paused, so research waits.", links, blocker: { words: "Prospector is paused.", who: "owner", action: { label: "Resume Prospector", href: "/app/agents/prospector" } } };
-  const { runId, created } = await enqueueRun(ctx, { companyId: ctx.companyId, kind: "research_batch", key: `launch:${ctx.companyId}`, startedBy: { kind: "member", memberId: ctx.member._id }, limit: RESEARCH_TARGET.high });
+  // One batch for a launch. "Try again" starts another only once the last one is over, for example after widening the area.
+  const lastId = env.item.ref?.table === "prospectorRuns" ? ctx.db.normalizeId("prospectorRuns", env.item.ref.id) : null;
+  const last = lastId ? await ctx.db.get(lastId) : null;
+  const over = last !== null && ["done", "skipped", "failed", "cancelled"].includes(last.status);
+  const { runId, created } = last && !(over && env.retrying) ? { runId: last._id, created: false } : await enqueueRun(ctx, { companyId: ctx.companyId, kind: "research_batch", key: `launch:${ctx.companyId}${last ? `:${now}` : ""}`, startedBy: { kind: "member", memberId: ctx.member._id }, limit: RESEARCH_TARGET.high });
   const run = (await ctx.db.get(runId))!;
   const orgs = [];
   for (const stage of ["suitable", "researched", "ready"] as const) orgs.push(...(await ctx.db.query("prospectorOrganizations").withIndex("by_company_stage", (q) => q.eq("companyId", ctx.companyId).eq("stage", stage)).take(100)));

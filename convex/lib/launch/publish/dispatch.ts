@@ -87,7 +87,7 @@ export async function publishPlan(env: Env): Promise<Outcome> {
   const base = { ref: { table: "staffingPlans", id }, links: link, how: made ? ("created" as const) : ("changed" as const) };
   const facts = [
     { label: "Cleaner-hours needed", value: plan.basis === "empty" ? "Not known yet" : hours(plan.weeklyNeedMinutes) },
-    { label: "Cleaner-hours you have", value: plan.weeklyHaveMinutes === null ? "Unknown until their hours are on record" : hours(plan.weeklyHaveMinutes) },
+    { label: "Cleaner-hours you have", value: plan.weeklyHaveMinutes === null ? "Shown once you add your cleaners' hours" : hours(plan.weeklyHaveMinutes) },
     { label: "Visits without a cleaner", value: String(plan.days.reduce((sum, day) => sum + day.uncovered.length, 0)) },
   ];
   if (plan.basis === "empty" && !plan.cleaners) return { state: "needs_you", words: "Tell us how many visits a week you want to staff for, or add your cleaners and visits, and the plan is worked out.", ...base, facts, blocker: { words: "Nothing is on record to plan from yet.", who: "owner", action: { label: "Set your weekly target", href: link[0].href } } };

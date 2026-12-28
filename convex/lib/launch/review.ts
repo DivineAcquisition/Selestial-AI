@@ -8,17 +8,21 @@ import type { QueryCtx } from "../../_generated/server";
 import { publicUrl } from "../../bookingExperiences";
 import { sha256 } from "../agreements/hash";
 import { isAnswered } from "../agreements/variables";
+import { pricing } from "../billing/access";
 import { choiceFor } from "../configure/catalog";
 import { readProfile } from "../compliance/profile";
+import { nameSlug } from "../email/managed";
+import { supportAddressOf, supportDomain } from "../email/support";
 import { siteOrigin } from "../dispatch/links";
 import { canonical, draftOf, publishedSpec, specHash } from "../services/store";
 import { formatCents } from "../services/words";
 import { STATE_CODES, stateName } from "../usStates";
 import { agreementTypes, freeHandle, LAUNCH_CORE, lineOf, policyQuestions, sampleAgreement, type LaunchFacts } from "./facts";
-import { sourcesFor } from "./jurisdictions";
+import { sourcesFor, textHash } from "./jurisdictions";
 import { compare, localRange, priceTests, sitePrices, sitePriceWords, type Observation } from "./pricing";
 import { LINE_WORDS, pieces, STARTERS } from "./plan";
-import { coverageFor, standingTerms } from "./publish/agreements";
+import { standingTerms, textFor } from "./publish/agreements";
+import { RESEARCH_TARGET } from "./publish/prospector";
 import { chosenSpec, findService, starterSpec } from "./publish/services";
 import { workflowFrom } from "./publish/workflows";
 import type { Decisions, Line } from "./schema";
@@ -31,7 +35,7 @@ export type ServiceRow = {
   site: { words: string; quote: string; url: string }[]; local: { words: string; sources: { publisher: string; url: string; on: string }[] } | null; tests: { passed: number; total: number; failed: string[] };
 };
 export type AgreementRow = {
-  docType: string; label: string; state: string; stateName: string; services: string[]; approved: boolean; covered: boolean; words: string; textHash: string; open: string[]; sample: string;
+  docType: string; label: string; state: string; stateName: string; services: string[]; approved: boolean; open: string[]; sample: string;
   sources: { title: string; authority: string; url: string; applies: string; effectiveOn: string | null; retrievedOn: string; clauses: string[] }[];
 };
 
@@ -109,10 +113,11 @@ export async function reviewOf(ctx: QueryCtx, f: LaunchFacts, d: Decisions) {
   const agreements: AgreementRow[] = [];
   for (const type of agreementTypes(d.offered.filter((id) => d.lines.includes(lineOf(id)))))
     for (const state of d.states) {
-      const coverage = await coverageFor(ctx, company, type.docType, state);
+      const text = await textFor(ctx, company._id, type.docType, state);
+      const hash = textHash(text.clauses);
       const sample = sampleAgreement({ docType: type.docType, templateId: type.templates[0], state, companyName: String(d.policies.companyName ?? company.name), timezone: company.timezone, standing: standingTerms(d.policies, state) });
-      seen[`agreement:${type.docType}:${state}`] = coverage.textHash;
-      agreements.push({ docType: type.docType, label: type.label, state, stateName: stateName(state) ?? state, services: type.templates.map((id) => choiceFor(id)?.label ?? id), approved: coverage.approved, covered: coverage.ok, words: coverage.approved ? "You already approved this text." : coverage.ok ? `Reviewed by ${coverage.review.reviewer} on ${coverage.review.reviewedOn}.` : coverage.words, textHash: coverage.textHash, open: sample.unresolved, sample: sample.markdown, sources: sourcesFor(state, type.docType).map((row) => ({ title: row.title, authority: row.authority, url: row.url, applies: row.applies, effectiveOn: row.effectiveOn ?? null, retrievedOn: row.retrievedOn, clauses: row.clauses })) });
+      seen[`agreement:${type.docType}:${state}`] = hash;
+      agreements.push({ docType: type.docType, label: type.label, state, stateName: stateName(state) ?? state, services: type.templates.map((id) => choiceFor(id)?.label ?? id), approved: text.approved, open: sample.unresolved, sample: sample.markdown, sources: sourcesFor(state, type.docType).map((row) => ({ title: row.title, authority: row.authority, url: row.url, applies: row.applies, effectiveOn: row.effectiveOn ?? null, retrievedOn: row.retrievedOn, clauses: row.clauses })) });
     }
 
   // ── Public pages ──
@@ -123,8 +128,8 @@ export async function reviewOf(ctx: QueryCtx, f: LaunchFacts, d: Decisions) {
     const down = pages.find((row) => row.kind === line && row.status === "unpublished");
     if (!live && down) takenDown.push({ key: `form:${line}`, words: `${down.name} was taken down` });
     const covered = agreements.filter((row) => services.some((s) => s.line === line && agreementTypes([s.template])[0]?.docType === row.docType));
-    const books = line === "residential" && covered.length > 0 && covered.every((row) => row.approved || (row.covered && !row.open.length)) && services.some((s) => s.line === "residential" && !s.quoted && !s.needsChoice);
-    return { line, title: LINE_WORDS[line].form, offered: d.lines.includes(line), live: Boolean(live), url: publicUrl(handle, live?.slug ?? (line === "residential" ? "home-cleaning" : "commercial-cleaning")), will: line === "commercial" ? "Businesses ask for a walkthrough" : books ? "Customers book a time" : "Customers ask for an estimate", why: line === "commercial" ? "Commercial work is priced after you see the site." : books ? null : "Booking a time needs your prices, and terms reviewed for every state you work in. An estimate request binds nobody." };
+    const books = line === "residential" && covered.length > 0 && covered.every((row) => !row.open.length) && services.some((s) => s.line === "residential" && !s.quoted && !s.needsChoice);
+    return { line, title: LINE_WORDS[line].form, offered: d.lines.includes(line), live: Boolean(live), url: publicUrl(handle, live?.slug ?? (line === "residential" ? "home-cleaning" : "commercial-cleaning")), will: line === "commercial" ? "Businesses ask for a walkthrough" : books ? "Customers book a time" : "Customers ask for an estimate", why: line === "commercial" ? "Commercial work is priced after you see the site." : books ? null : "Booking a time needs a price, and every answer in your terms. An estimate request binds nobody." };
   });
 
   // ── Hiring ──
@@ -149,6 +154,9 @@ export async function reviewOf(ctx: QueryCtx, f: LaunchFacts, d: Decisions) {
   }
   const programs = PROGRAMS.map((key) => { const program = startingProgram(key, { cadence: f.inputs.cadence ?? null, lapseDays: company.retention?.followUpPlan?.lapseDays ?? null }); const work = programWorkflow(program); return { key, title: work.name, does: work.about, messages: steps(work.definition as never), words: program.messages.map((row) => row.body) }; });
 
+  const lookup = pricing("prospector_account_research", 1);
+  const support = await supportAddressOf(ctx, company._id);
+  const domain = supportDomain();
   const { messaging } = await readProfile(ctx, company._id);
   const list = pieces(f, d);
   const hash = sha256(canonical({ d, seen, forms: forms.map((row) => [row.line, row.url, row.will]) }));
@@ -158,6 +166,10 @@ export async function reviewOf(ctx: QueryCtx, f: LaunchFacts, d: Decisions) {
     website: { readAt: site.readAt, prices: found.length },
     plan: { creativeStudio: f.creativeStudio, customWorkflows: f.customWorkflows, included: f.included },
     email: { from: messaging.emailFromAddress ?? f.email?.trim().toLowerCase() ?? null, set: messaging.emailFromAddress !== undefined },
+    // Where customers could write: each connected inbox, and the address Selestial would make.
+    support: { inboxes: f.inboxes.map((row) => ({ address: row.address, care: row.care })), made: support?.address ?? (domain ? `${nameSlug(company.name, 40)}@${domain}` : null) },
+    // Looking a business up is Selestial's published credit price. Null while there is none.
+    research: lookup.ok ? { each: lookup.credits, most: lookup.credits * RESEARCH_TARGET.high } : null,
     texting: messaging.registration.status === "approved",
     seen, hash,
   };

@@ -3,7 +3,7 @@
  * catalog, costs, terms, people and pages. Nothing is asked again that is already here, and nothing here is a guess: a
  * thing nobody said is null.
  */
-import type { Doc } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { inputsOf, type Inputs } from "../../configure";
 import { DOC_TYPE_BY_KEY } from "../agreements/catalog";
@@ -19,6 +19,7 @@ import { dispatchSettings } from "../dispatch/settings";
 import { engagementFromFacts } from "../recruiter/roleDefinition";
 import type { Costs } from "../services/profit";
 import { templateById } from "../services/templates";
+import { purposesOf } from "../inbox/mailboxes";
 import { factsOf } from "../setup/facts";
 import type { Agent } from "../statuses";
 import { stateCode, stateName } from "../usStates";
@@ -38,6 +39,9 @@ export const lineOf = (templateId: string): Line => {
 };
 
 export type LaunchFacts = {
+  ownerName: string | null;
+  /** The company\'s own connected inboxes, and whether Care may already use each. */
+  inboxes: { id: Id<"mailboxConnections">; address: string; care: boolean }[];
   company: Doc<"companies">;
   inputs: Inputs;
   costs: Costs | null;
@@ -84,10 +88,14 @@ export async function gather(ctx: Ctx, company: Doc<"companies">): Promise<Launc
     const code = stateCode(property.address.region);
     if (stateName(code)) states.push(code);
   }
+  const owner = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", company._id)).take(100)).find((row) => row.role === "owner" && row.status === "active");
+  const inboxes = (await ctx.db.query("mailboxConnections").withIndex("by_company", (q) => q.eq("companyId", company._id)).take(20)).filter((row) => row.status === "connected");
   const chosen = [setup?.priority, ...(setup?.secondary ?? [])];
   const verdict = (agent: Agent) => agentVerdict(company, agent as never).ok;
   return {
     company, inputs, costs: inputs.costs, booking, location,
+    ownerName: owner?.name.trim() || null,
+    inboxes: inboxes.map((row) => ({ id: row._id, address: row.address, care: purposesOf(row).includes("care") })),
     city: city || address?.city?.trim() || null,
     states: [...new Set(states)],
     workforce: said("workforce.arrangement"),
@@ -103,7 +111,22 @@ export async function gather(ctx: Ctx, company: Doc<"companies">): Promise<Launc
 
 // ── The decisions a launch starts from ───────────────────────────────────────────────────
 
-/** Prefilled from what the Owner already said. Nothing is authorized, and nothing they never said is filled in as if they had. */
+/**
+ * Common starting answers for the terms, so nothing is held up over a blank. They are on the Owner's screen to change, and
+ * become theirs only when they approve. None of them charges a fee, and none promises a refund or a free visit.
+ */
+export function suggestedTerms(owner: string | null): Decisions["policies"] {
+  return {
+    ...(owner ? { companySigner: `${owner}, Owner` } : {}),
+    serviceStandard: "The written checklist for the service, checked before the crew leaves.", paymentMethod: "invoice", paymentDueDays: 7, suppliesBy: "company",
+    alarmPets: "The customer tells us about alarms, pets and any areas to leave alone before the visit.", specialProducts: "None, unless the customer tells us before the visit.",
+    rescheduleNoticeHours: 24, lateCancelFeeCents: 0, lockoutFeeCents: 0, concernWindowHours: 48, damageReportHours: 48,
+    correctiveRemedy: "The customer tells us what was wrong, and we agree with them how to put it right.", additionalWorkApproval: "text or email approval before extra work",
+    termMonths: 12, terminationNoticeDays: 30, consumablesBy: "customer", inspectionCadence: "When the customer asks for one",
+  };
+}
+
+/** Prefilled from what the Owner already said, and the suggested terms. Nothing is authorized. */
 export function startingDecisions(f: LaunchFacts): Decisions {
   const lines: Line[] = [];
   if (f.inputs.categories.some((c) => PAGE_FOR[c] === "residential" || PAGE_FOR[c] === "short_term_rental")) lines.push("residential");
@@ -119,7 +142,8 @@ export function startingDecisions(f: LaunchFacts): Decisions {
     ...(f.goal ? { goal: f.goal } : {}),
     prices: {},
     states: f.states,
-    policies: { companyName: f.booking.profile.displayName || f.company.name },
+    policies: { ...suggestedTerms(f.ownerName), companyName: f.booking.profile.displayName || f.company.name },
+    support: f.inboxes.some((row) => row.care) ? "own_inbox" : "selestial",
     ...(f.booking.handle ? { handle: f.booking.handle } : {}),
     hiring: { residential: hiring(), commercial: hiring() },
     workload: {},

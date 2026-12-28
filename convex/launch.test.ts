@@ -6,12 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "./_generated/api";
 import { mockEmailOutbox } from "./lib/email/provider";
+import { ensureSupportAddress } from "./lib/email/support";
 import { setPermission } from "./lib/compliance/permissions";
 import { mockEmails, mockNotices } from "./lib/messaging/email";
 import { queueClientUpdate } from "./lib/workflows/custom/clientMessage";
 import { CHECKLIST, ROWS } from "./lib/launch/checklist";
 import { addMember, company, dispatchCleaner, drainScheduled, refusal, start, type T } from "../tests/harness";
-import { approve, decide, items, launchEnv, outside, pass, ready, reviewedBy, SERVER_KEY, type Owner } from "../tests/goLiveHarness";
+import { approve, decide, items, launchEnv, outside, pass, ready, SERVER_KEY, type Owner } from "../tests/goLiveHarness";
 
 vi.mock("./lib/launch/creative/raster", () => import("../tests/fakeRaster"));
 
@@ -77,9 +78,8 @@ async function arrive(emails: Map<string, Record<string, unknown>>, email: { id:
   await pass(t, 10);
 }
 
-async function launched(owner: Owner, options: { review?: boolean } = {}) {
+async function launched(owner: Owner) {
   await decide(owner);
-  if (options.review !== false) await reviewedBy(owner);
   await approve(owner);
   await pass(t, 180);
 }
@@ -104,7 +104,7 @@ describe("a new business that cleans homes and businesses", () => {
     for (const row of view.rows) expect(CHECKLIST[row.row].proof.length).toBeGreaterThan(20);
     expect(view.headline.ready).toBe(false);
     expect(view.creative).toEqual({ images: 8, videos: 2 });
-    expect(view.support).toMatch(/^harbor-home-cleaning-help-\w+@reply\.selestial\.test$/);
+    expect(view.support).toBe("harbor-home-cleaning@mail.selestial.test");
     expect(view.publicLinks.map((row) => [row.open, row.url])).toEqual([
       [true, "https://app.launch.test/b/harbor-home-cleaning/home-cleaning"],
       [true, "https://app.launch.test/b/harbor-home-cleaning/commercial-cleaning"],
@@ -204,60 +204,48 @@ describe("a new business that cleans homes and businesses", () => {
 });
 
 describe("terms, by state", () => {
-  it("takes estimate requests until a qualified person has read a state's terms, then books on them", async () => {
+  it("need nobody else's sign-off: suggested answers are there from the start, and approving the launch opens booking", async () => {
     const owner = await ready(t);
-    await launched(owner, { review: false });
-    let rows = await items(t, owner.companyId);
-    const homes = [...rows.values()].filter((row) => row.kind === "agreement");
-    expect(homes.length).toBeGreaterThan(1);
-    for (const row of homes) expect(row).toMatchObject({ state: "in_review", live: { published: false } });
-    // Not one word is called compliant, and nothing binding is offered.
-    const page = await t.query(api.bookingPublic.page, { handle: "harbor-home-cleaning", slug: "home-cleaning" });
-    expect(page?.definition.behavior.mode).toBe("estimate_request");
-
-    await reviewedBy(owner);
-    await pass(t, 60);
-    rows = await items(t, owner.companyId);
+    const review = await owner.as.query(api.launch.review, { companyId: owner.companyId });
+    // Nothing is missing from the terms, and nothing suggested charges a fee or promises money back.
+    expect(review.questions.every((row) => row.value !== null)).toBe(true);
+    expect(review.missing.filter((row) => row.section === "terms")).toEqual([]);
+    expect(review.questions.filter((row) => row.type === "money").map((row) => row.value)).toEqual([0, 0]);
+    expect(review.questions.map((row) => String(row.value)).join(" ")).not.toMatch(/refund|free|guarantee|credit/i);
+    expect(review.questions.find((row) => row.key === "companySigner")!.value).toMatch(/, Owner$/);
+    for (const row of review.agreements) expect(row.open, row.label).toEqual([]);
+    await launched(owner);
+    const rows = await items(t, owner.companyId);
     for (const row of rows.values()) if (row.kind === "agreement") expect(row.state, `${row.key}: ${row.words}`).toBe("done");
     expect((await t.query(api.bookingPublic.page, { handle: "harbor-home-cleaning", slug: "home-cleaning" }))?.definition.behavior.mode).toBe("instant");
-    expect(await t.run((ctx) => ctx.db.query("bookingExperiences").collect())).toHaveLength(2);
   }, 60_000);
 
-  it("covers two states apart, and says plainly when a state has no sources yet", async () => {
+  it("are kept apart for each state, and each names its own", async () => {
     const owner = await ready(t, { categories: ["residential"] });
     await decide(owner, (d) => { d.states = ["MD", "TX", "WY"]; });
-    await reviewedBy(owner, (row) => row.state === "MD");
     await approve(owner);
     await pass(t, 120);
-    const rows = await items(t, owner.companyId);
-    const stateOf = (code: string) => [...rows.values()].filter((row) => row.kind === "agreement" && row.key.endsWith(`:${code}`));
-    for (const row of stateOf("MD")) expect(row.state).toBe("done");
-    for (const row of stateOf("TX")) expect(row.state).toBe("in_review");
-    for (const row of stateOf("WY")) expect(row.state).toBe("in_review");
+    const templates = (await t.run((ctx) => ctx.db.query("agreementTemplates").collect())).filter((row) => row.status === "approved");
+    for (const state of ["MD", "TX", "WY"]) expect(templates.filter((row) => row.jurisdictions?.includes(state)).length).toBeGreaterThan(1);
     const review = await owner.as.query(api.launch.review, { companyId: owner.companyId });
-    expect(review.agreements.find((row) => row.state === "TX")!.sources.some((source) => source.authority.includes("Texas"))).toBe(true);
-    expect(review.agreements.find((row) => row.state === "WY")!.words).toMatch(/Wyoming/);
-    expect(JSON.stringify(review.agreements)).not.toMatch(/legally compliant|fully compliant/i);
-    // Booking a time waits until every state a customer can live in is covered.
-    expect((await t.query(api.bookingPublic.page, { handle: "harbor-home-cleaning", slug: "home-cleaning" }))?.definition.behavior.mode).toBe("estimate_request");
+    for (const row of review.agreements) expect(row.sample).toContain(`law of ${row.state}`);
+    expect(JSON.stringify(review.agreements)).not.toMatch(/legally compliant|fully compliant|lawyer|attorney reviewed/i);
+    expect((await t.query(api.bookingPublic.page, { handle: "harbor-home-cleaning", slug: "home-cleaning" }))?.definition.behavior.mode).toBe("instant");
   }, 60_000);
 
-  it("refuses a review of words that changed, or without a named person, and never fills in a missing answer", async () => {
+  it("wait when the Owner clears an answer or doesn't allow them, and the page takes estimate requests meanwhile", async () => {
     const owner = await ready(t, { categories: ["residential"] });
-    await decide(owner, (d) => { delete d.policies.concernWindowHours; delete d.policies.correctiveRemedy; });
-    const { agreements } = await owner.as.query(api.launch.terms, { companyId: owner.companyId });
-    const base = { companyId: owner.companyId, state: "MD", docType: agreements[0].docType, status: "reviewed" as const, reviewedOn: "2026-12-01", qualified: true as const };
-    expect(await refusal(owner.as.mutation(api.launch.recordReview, { ...base, textHash: "something else", reviewer: "Dana Whitfield, attorney" }))).toContain("changed since that review");
-    expect(await refusal(owner.as.mutation(api.launch.recordReview, { ...base, textHash: agreements[0].textHash, reviewer: "me" }))).toContain("Name the person");
-    const manager = await addMember(t, owner.as, owner.companyId, "mgr", "manager");
-    expect(await refusal(manager.mutation(api.launch.recordReview, { ...base, textHash: agreements[0].textHash, reviewer: "Dana Whitfield, attorney" }))).toBeTruthy();
-    await reviewedBy(owner);
+    await decide(owner, (d) => { delete d.policies.concernWindowHours; });
     await approve(owner);
     await pass(t, 90);
     const row = [...(await items(t, owner.companyId)).values()].find((item) => item.kind === "agreement")!;
     expect(row.state).toBe("needs_you");
     expect(row.words).not.toMatch(/\{\{/);
-    expect(await t.run(async (ctx) => (await ctx.db.query("agreementTemplates").collect()).filter((x) => x.status === "approved"))).toHaveLength(0);
+    expect((await t.query(api.bookingPublic.page, { handle: "harbor-home-cleaning", slug: "home-cleaning" }))?.definition.behavior.mode).toBe("estimate_request");
+    await decide(owner, (d) => { d.policies.concernWindowHours = 48; });
+    await approve(owner);
+    await pass(t, 120);
+    expect((await t.query(api.bookingPublic.page, { handle: "harbor-home-cleaning", slug: "home-cleaning" }))?.definition.behavior.mode).toBe("instant");
   }, 60_000);
 });
 
@@ -328,9 +316,39 @@ describe("email", () => {
     expect(await t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((row) => row.body.includes("Thursday works")).map((row) => [row.to ?? null, row.status, row.problem ?? null]))).toEqual([["dana@example.test", "delivered", null]]);
     // The same email twice is one request. An address nobody has is nobody's.
     await t.mutation(internal.emailInbound.record, { emailId: "ask-1", from: "dana@example.test", to: [address], cc: [], subject: "Can you move my Tuesday visit?", attachments: [] });
-    await arrive(emails, { id: "ask-2", from: "eve@example.test", to: "another-cleaning-help-zzzz@reply.selestial.test", subject: "Hello", text: "Is anyone there?" });
+    await arrive(emails, { id: "ask-2", from: "eve@example.test", to: "nobody-here@mail.selestial.test", subject: "Hello", text: "Is anyone there?" });
     await pass(t, 30);
     expect(await t.run((ctx) => ctx.db.query("careRequests").collect())).toHaveLength(1);
+  }, 60_000);
+
+  it("uses the company's own connected Gmail when they choose it, from now on and only once Care has read it", async () => {
+    const owner = await ready(t, { categories: ["residential"] });
+    const connectionId = await t.run(async (ctx) => ctx.db.insert("mailboxConnections", { companyId: owner.companyId, provider: "mock", address: "hello@harbor.example", sources: [], processFrom: 0, status: "connected", failures: 0, canSend: true, purposes: ["hiring"], createdBy: (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", owner.companyId)).first())!._id, createdAt: 0 }));
+    const review = await owner.as.query(api.launch.review, { companyId: owner.companyId });
+    expect(review.support).toEqual({ inboxes: [{ address: "hello@harbor.example", care: false }], made: "harbor-home-cleaning@mail.selestial.test" });
+    // A hiring inbox isn't Care's until they say so.
+    expect(review.decisions.support).toBe("selestial");
+    await decide(owner, (d) => { d.support = "own_inbox"; });
+    await approve(owner);
+    await pass(t, 400);
+    const row = (await items(t, owner.companyId)).get("care:address")!;
+    expect(row, row.words).toMatchObject({ state: "done", facts: expect.arrayContaining([{ label: "Address", value: "hello@harbor.example" }]) });
+    const inbox = (await t.run((ctx) => ctx.db.get(connectionId)))!;
+    expect(inbox.purposes).toEqual(["hiring", "care"]);
+    // Reading starts now: what was already in the inbox is never opened.
+    expect(inbox.careFrom).toBeGreaterThan(Date.now() - 24 * 60 * 60_000);
+    expect((await owner.as.query(api.launch.status, { companyId: owner.companyId }))!.support).toBe("hello@harbor.example");
+    expect(mockNotices.filter((mail) => mail.subject === "Your customer support email is live").map((mail) => mail.text)).toEqual([expect.stringContaining("Use hello@harbor.example for customer questions")]);
+    expect(mockEmailOutbox.some((mail) => mail.subject.startsWith("Selestial address check"))).toBe(false);
+  }, 60_000);
+
+  it("gives a second company with the same name its own address", async () => {
+    const one = await ready(t, { categories: ["residential"] });
+    const two = await ready(t, { subject: "owner-b", categories: ["residential"] });
+    const made = async (owner: Owner) => t.run(async (ctx) => (await ensureSupportAddress(ctx as never, (await ctx.db.get(owner.companyId))!))!.row.address);
+    expect(await made(one)).toBe("harbor-home-cleaning@mail.selestial.test");
+    expect(await made(two)).toBe("harbor-home-cleaning-2@mail.selestial.test");
+    expect(await made(one)).toBe("harbor-home-cleaning@mail.selestial.test");
   }, 60_000);
 
   it("doesn't announce an address when the check never comes back, and says who fixes it", async () => {
@@ -351,7 +369,6 @@ describe("holding up", () => {
     outside({ pages: () => pages });
     const owner = await ready(t);
     await decide(owner);
-    await reviewedBy(owner);
     const review = await owner.as.query(api.launch.review, { companyId: owner.companyId });
     // Two tabs approve at once.
     const both = await Promise.allSettled([owner.as.mutation(api.launch.approve, { companyId: owner.companyId, hash: review.hash }), owner.as.mutation(api.launch.approve, { companyId: owner.companyId, hash: review.hash })]);

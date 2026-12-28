@@ -47,15 +47,15 @@ export function managedDomain(): string | null {
   return mock ? "mail.selestial.test" : null;
 }
 
-/** The first part of an address, from a company's name: lower case, letters, digits and single hyphens, at most 20 characters. */
-export function nameSlug(name: string): string {
+/** The first part of an address, from a company's name: lower case, letters, digits and single hyphens, at most `max` characters. */
+export function nameSlug(name: string, max = 20): string {
   const ascii = name.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
   let slug = ascii.replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   slug = slug.replace(/-(llc|inc|co|corp|ltd)$/g, "");
-  if (slug.length > 20) slug = slug.slice(0, 20).replace(/-[^-]*$/, "") || slug.slice(0, 20);
+  if (slug.length > max) slug = slug.slice(0, max).replace(/-[^-]*$/, "") || slug.slice(0, max);
   slug = slug.replace(/-+$/g, "");
   const first = slug.split("-")[0];
-  if (!slug || RESERVED.has(slug) || RESERVED.has(first)) slug = `co-${slug || "company"}`.slice(0, 20).replace(/-+$/g, "");
+  if (!slug || RESERVED.has(slug) || RESERVED.has(first)) slug = `co-${slug || "company"}`.slice(0, max).replace(/-+$/g, "");
   return slug;
 }
 

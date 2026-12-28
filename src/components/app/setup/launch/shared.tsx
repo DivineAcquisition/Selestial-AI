@@ -18,7 +18,7 @@ export type Review = FunctionReturnType<typeof api.launch.review>;
 export type Status = NonNullable<FunctionReturnType<typeof api.launch.status>>;
 export type StatusItem = Status["rows"][number]["items"][number];
 
-export const ITEM_TONE: Record<ItemState, StatusTone> = { queued: "neutral", working: "working", done: "done", held: "attention", needs_you: "attention", in_review: "info", waiting: "neutral", not_on_plan: "neutral", private: "neutral", failed: "failed", undone: "neutral" };
+export const ITEM_TONE: Record<ItemState, StatusTone> = { queued: "neutral", working: "working", done: "done", held: "attention", needs_you: "attention", waiting: "neutral", not_on_plan: "neutral", private: "neutral", failed: "failed", undone: "neutral" };
 export const ROW_LOOK: Record<RowState, { tone: StatusTone; words: string }> = {
   ready: { tone: "done", words: "Ready" }, working: { tone: "working", words: "Working on it" }, partly: { tone: "info", words: "Partly ready" }, blocked: { tone: "attention", words: "Not ready yet" }, not_applicable: { tone: "neutral", words: "Not part of this" },
 };

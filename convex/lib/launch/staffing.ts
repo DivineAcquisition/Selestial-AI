@@ -129,7 +129,7 @@ export function staffingPlan(input: PlanInput): StaffingPlan {
     assumptions: [
       `${input.travelBufferMinutes} minutes are kept between visits.`,
       ...(basis === "target" ? [`The week you want to staff for: ${input.targets.filter((t) => t.visitsPerWeek > 0).map((t) => `${t.visitsPerWeek} ${t.label.toLowerCase()} visits, about ${Math.round(t.elapsedMinutes / 6) / 10} hours each for ${t.crew} ${t.crew === 1 ? "person" : "people"}`).join("; ")}.`, `Days of ${Math.round(input.dayMinutes / 6) / 10} hours, ${workdays} days a week.`] : []),
-      ...(known.length ? [] : ["The hours you have are unknown until your cleaners' hours are on record."]),
+      ...(known.length ? [] : ["The hours you have show here once your cleaners' hours are added."]),
     ],
   };
 }

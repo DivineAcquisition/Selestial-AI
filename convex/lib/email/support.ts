@@ -1,9 +1,10 @@
 /**
- * The address a company's customers write to for help (docs/setup/launch.md). It is the company's alone: its name, a random
- * ending, and one row that says whose it is, so email to it can only ever be filed in that company.
+ * Where a company's customers write for help (docs/setup/launch.md): the company's own connected inbox, or an address made
+ * from its name on Selestial's domain (harbor-cleaning@mail.selestial.io). An address made here is the company's alone:
+ * one row says whose it is, so email to it can only ever be filed in that company.
  *
- * It is on the domain that receives email (never the From address of a team, a temporary reply address or Selestial's own
- * support desk), and it is never shown as working until an email Selestial sent there came back into the right company.
+ * It is never shown as working until email really arrived: Selestial writes to its own address and waits for it to come
+ * back, and a connected inbox has to have been read.
  *
  * What arrives goes to Care. When the sender is exactly one client on record and their email proved where it came from,
  * Care works it under its own permissions. Anyone else's is a person's to read: it waits in Care's queue and nothing
@@ -14,20 +15,25 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { receive } from "../clientCare/intake";
 import { writersAt } from "../clientCare/context";
+import { careSettings } from "../clientCare/settings";
 import { currentPermission, setPermission } from "../compliance/permissions";
 import { normalAddress } from "../compliance/recipients";
+import { purposesOf } from "../inbox/mailboxes";
 import { replyDomain } from "../sales/replyAddress";
 import { liveTaskByKey, openTask } from "../taskState";
-import { nameSlug, suffix } from "./managed";
+import { managedDomain, nameSlug, suffix } from "./managed";
 import { addressOf, domainOf, platformSender } from "./senders";
 
 const HOUR = 60 * 60_000;
 
-/** Where support addresses are: a domain this deployment receives email on. Null when it receives none. */
+/**
+ * The domain of support addresses: the one companies' email already goes from (mail.selestial.io), so an answer comes from
+ * the address the customer wrote to. It must also receive (docs/setup/launch.md). SUPPORT_EMAIL_DOMAIN names another.
+ */
 export function supportDomain(): string | null {
   const own = process.env.SUPPORT_EMAIL_DOMAIN?.trim().toLowerCase();
   if (own && /^([a-z0-9-]+\.)+[a-z]{2,}$/.test(own)) return own;
-  return replyDomain();
+  return managedDomain() ?? replyDomain();
 }
 
 export async function supportAddressOf(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">): Promise<Doc<"emailSenders"> | null> {
@@ -44,9 +50,10 @@ export async function ensureSupportAddress(ctx: MutationCtx, company: Doc<"compa
   if (existing) return { row: existing, made: false };
   const domain = supportDomain();
   if (!domain) return null;
-  const base = `${nameSlug(company.name)}-help`;
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const localPart = `${base}-${suffix(attempt < 4 ? 4 : 6)}`;
+  // The company's name, as it is said out loud. A second company with the same name gets a number.
+  const base = nameSlug(company.name, 40);
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const localPart = attempt === 0 ? base : attempt < 50 ? `${base}-${attempt + 1}` : `${base}-${suffix(6)}`;
     const address = `${localPart}@${domain}`;
     const taken = await ctx.db
       .query("emailSenders")
@@ -57,6 +64,21 @@ export async function ensureSupportAddress(ctx: MutationCtx, company: Doc<"compa
     return { row: (await ctx.db.get(id))!, made: true };
   }
   throw new Error("Could not find a free support address for this company.");
+}
+
+/** The company's own connected inbox, when Care reads it and has read it lately. Null otherwise. */
+export async function ownSupportInbox(ctx: QueryCtx | MutationCtx, company: Doc<"companies">): Promise<Doc<"mailboxConnections"> | null> {
+  if (!careSettings(company).readInbox) return null;
+  const rows = await ctx.db.query("mailboxConnections").withIndex("by_company", (q) => q.eq("companyId", company._id)).take(20);
+  return rows.find((row) => row.status === "connected" && purposesOf(row).includes("care") && row.careSyncAt !== undefined && Date.now() - row.careSyncAt < HOUR) ?? null;
+}
+
+/** The address to give customers, only once it works. The one the Owner chose comes first. */
+export async function workingSupportAddress(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, prefer: "own_inbox" | "selestial"): Promise<string | null> {
+  const made = await supportAddressOf(ctx, company._id);
+  const own = await ownSupportInbox(ctx, company);
+  const first = prefer === "own_inbox" ? own?.address : made?.verifiedAt !== undefined ? made.address : undefined;
+  return first ?? (made?.verifiedAt !== undefined ? made.address : own?.address) ?? null;
 }
 
 export const checkSubject = (token: string) => `Selestial address check ${token}`;

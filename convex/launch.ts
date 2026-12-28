@@ -15,7 +15,7 @@
  *  - Before every step: the launch wasn't taken back, the Owner who approved still is one, and the company may work.
  *  - sweep (cron) finds a step whose worker went away, and a wait whose time is up.
  *
- * Public:   review, save, prepare, approve, status, retry, recheck, undo, terms, recordReview, staffing, setWorkload,
+ * Public:   review, save, prepare, approve, status, retry, recheck, undo, staffing, setWorkload,
  *           programs, saveProgram, strip
  * Internal: tick, step, stepFailed, run, wake, pageAnswer, checkToSend, checkSent, sweep
  */
@@ -27,10 +27,7 @@ import { internalAction, internalMutation, type ActionCtx, type MutationCtx, typ
 import { queueForSetup } from "./configure";
 import { accessFor } from "./lib/activation/work";
 import { noticeInApp } from "./lib/activation/notices";
-import { kitFor } from "./lib/agreements/compose";
-import { DOC_TYPE_BY_KEY } from "./lib/agreements/catalog";
-import { localParts } from "./lib/availability";
-import { managerMutation, managerQuery, ownerMutation, staffMutation } from "./lib/builders";
+import { managerMutation, managerQuery, ownerMutation } from "./lib/builders";
 import { choiceFor, PAGE_FOR } from "./lib/configure/catalog";
 import { linkOrigin } from "./lib/dispatch/links";
 import { emailProvider } from "./lib/email/provider";
@@ -40,11 +37,9 @@ import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { CHECKLIST, headline, MOVING, ROWS, rowState } from "./lib/launch/checklist";
 import { gather, lineOf, startingDecisions } from "./lib/launch/facts";
-import { sourcesFor, textHash } from "./lib/launch/jurisdictions";
 import { pieces, PROGRAM_TITLES, PROGRAMS } from "./lib/launch/plan";
 import { programProblem, startingProgram, programWorkflow } from "./lib/launch/programs";
 import { HANDLERS, takeBack } from "./lib/launch/publish";
-import { textFor } from "./lib/launch/publish/agreements";
 import { CHECK_LIMIT, CHECK_WAIT } from "./lib/launch/publish/care";
 import { planNow, savePlan } from "./lib/launch/publish/dispatch";
 import type { Env, Outcome } from "./lib/launch/publish/env";
@@ -143,8 +138,8 @@ export const prepare = ownerMutation({
 });
 
 /**
- * The Owner's approval of the review they have on screen. Every piece they allowed starts; pieces that wait for them, a
- * reviewer or a connection say so and hold nothing else up. Approving again picks up what changed and leaves the rest.
+ * The Owner's approval of the review they have on screen. Every piece they allowed starts; pieces that wait for them or
+ * for a connection say so and hold nothing else up. Approving again picks up what changed and leaves the rest.
  */
 export const approve = ownerMutation({
   fullPlan: true,
@@ -293,7 +288,7 @@ async function finish(ctx: MutationCtx, launch: Doc<"launches">, item: Doc<"laun
     blocker: outcome.blocker, undo: outcome.undo ?? item.undo, watch: outcome.watch, attempts: 0, leaseUntil: undefined, lastError: undefined, nextRunAt: now + (outcome.againMs ?? (outcome.watch ? Math.max(MINUTE, outcome.watch.until - now) : 0)), checkedAt: now, updatedAt: now,
   });
   // An email on its way is looked at once more soon; after that the sweep keeps looking.
-  if (outcome.state === "working" && outcome.watch?.kind === "message" && item.state !== "working") await ctx.scheduler.runAfter(outcome.againMs ?? MINUTE, internal.launch.run, { itemId: item._id });
+  if (outcome.state === "working" && (outcome.watch?.kind === "message" || outcome.watch?.kind === "inbox") && item.state !== "working") await ctx.scheduler.runAfter(outcome.againMs ?? MINUTE, internal.launch.run, { itemId: item._id });
   if (outcome.log && !still) {
     const last = (await ctx.db.query("launchLog").withIndex("by_launch_at", (q) => q.eq("launchId", launch._id)).order("desc").take(ALL)).find((row) => row.key === item.key);
     if (!last || last.what !== outcome.log.what || last.words !== outcome.log.words) await log(ctx, launch, item, outcome.log.what, outcome.log.words);
@@ -526,71 +521,6 @@ export const strip = managerQuery({
     const told = headline(items);
     const mine = args.agent ? ROWS.filter((row) => CHECKLIST[row].agent === args.agent).map((row) => ({ row, title: CHECKLIST[row].title, state: rowState(items.filter((item) => item.row === row)), links: items.filter((item) => item.row === row && item.state === "done").flatMap((item) => item.links.filter((link) => link.public)).slice(0, 2) })) : [];
     return { started: true as const, isOwner: isOwner(ctx.role), approvedAt: launch.approved.at, ...told, mine };
-  },
-});
-
-// ── Terms: who reviewed them ────────────────────────────────────────────────────────────
-
-/** Each agreement text and state still in question: the exact words, the official pages to read them against, and any review. */
-export const terms = managerQuery({
-  args: {},
-  handler: async (ctx) => {
-    const launch = await launchOf(ctx, ctx.companyId);
-    const facts = await gather(ctx, ctx.company);
-    const seen = await reviewOf(ctx, facts, launch?.decisions ?? startingDecisions(facts));
-    return { isOwner: isOwner(ctx.role), agreements: seen.agreements };
-  },
-});
-
-function reviewFields(args: { state: string; docType: string; textHash: string; status: "reviewed" | "unresolved"; reviewer: string; reviewedOn: string; note?: string }, today: string) {
-  if (!stateName(args.state)) throw userError("Choose a US state.");
-  if (!DOC_TYPE_BY_KEY.has(args.docType)) throw userError("That isn't an agreement Selestial offers.");
-  const reviewer = args.reviewer.replace(/\s+/g, " ").trim();
-  if (reviewer.length < 5) throw userError("Name the person who reviewed it, and what qualifies them (for example their bar number or firm).");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(args.reviewedOn) || Number.isNaN(Date.parse(args.reviewedOn)) || args.reviewedOn > today) throw userError("Enter the day it was reviewed.");
-  const again = new Date(`${args.reviewedOn}T12:00:00Z`);
-  again.setUTCFullYear(again.getUTCFullYear() + 1);
-  return { state: args.state.toUpperCase(), docType: args.docType, textHash: args.textHash, status: args.status, reviewer: reviewer.slice(0, 160), reviewedOn: args.reviewedOn, reviewAgainOn: again.toISOString().slice(0, 10), ...(args.note?.trim() ? { note: args.note.trim().slice(0, 500) } : {}), createdAt: Date.now() };
-}
-const reviewArgs = { state: v.string(), docType: v.string(), textHash: v.string(), status: v.union(v.literal("reviewed"), v.literal("unresolved")), reviewer: v.string(), reviewedOn: v.string(), note: v.optional(v.string()) };
-
-/** The Owner records that their own lawyer reviewed exactly these words for this state. Selestial never decides this itself. */
-export const recordReview = ownerMutation({
-  fullPlan: true,
-  args: { ...reviewArgs, qualified: v.literal(true) },
-  handler: async (ctx, args) => {
-    const text = await textFor(ctx, ctx.companyId, args.docType, args.state.toUpperCase());
-    if (textHash(text.clauses) !== args.textHash) throw userError("The words changed since that review. Read the latest text first.");
-    const row = reviewFields(args, localParts(Date.now(), ctx.company.timezone).day);
-    const id = await ctx.db.insert("agreementJurisdictions", { companyId: ctx.companyId, ...row, recordedBy: ctx.member.name });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "agreement_review.recorded", actor: byMember(ctx), subject: { table: "agreementJurisdictions", id }, data: { state: row.state, docType: row.docType, status: row.status } });
-    const key = `agreement:${row.docType}:${row.state}`;
-    const item = await itemByKey(ctx, ctx.companyId, key);
-    const launch = item ? await ctx.db.get(item.launchId) : null;
-    if (item && launch && (launch.status === "running" || launch.status === "settled")) {
-      const now = Date.now();
-      // The terms, and the page that can now offer real bookings on them.
-      await ctx.db.patch(item._id, { state: "queued", attempts: 0, nextRunAt: now, blocker: undefined, updatedAt: now });
-      const line = item.about.templates.split(",").map(lineOf)[0];
-      const form = await itemByKey(ctx, ctx.companyId, `form:${line}`);
-      if (form && line === "residential" && !MOVING.includes(form.state) && form.state !== "private") await ctx.db.patch(form._id, { state: "queued", attempts: 0, nextRunAt: now, updatedAt: now });
-      await onward(ctx, launch._id);
-    }
-    return null;
-  },
-});
-
-/** Selestial's own counsel's review of its starting text, for every company in that state. Admins only. */
-export const recordCoverage = staffMutation({
-  adminOnly: true,
-  args: { ...reviewArgs, qualified: v.literal(true) },
-  handler: async (ctx, args) => {
-    const type = DOC_TYPE_BY_KEY.get(args.docType);
-    if (!type) throw userError("That isn't an agreement Selestial offers.");
-    if (textHash(kitFor(type).clauses) !== args.textHash) throw userError("Those aren't the words Selestial uses today.");
-    if (!sourcesFor(args.state.toUpperCase(), args.docType).length) throw userError("Add the official sources for this state first (lib/launch/jurisdictions.ts).");
-    await ctx.db.insert("agreementJurisdictions", { ...reviewFields(args, new Date().toISOString().slice(0, 10)), recordedBy: ctx.staff.email });
-    return null;
   },
 });
 

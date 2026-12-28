@@ -6,7 +6,6 @@
  *  - launches             one per company: the decisions, exactly what was approved, and where it stands
  *  - launchItems          one per deliverable and company, whatever happens twice: each is tried, blocked and undone alone
  *  - launchLog            what was made, reused, changed, published, held, failed or taken back, for the Owner to read
- *  - agreementJurisdictions  who reviewed which agreement text for which state, and the official sources behind it
  *  - staffingPlans        the saved seven-day plan
  *  - retentionPrograms    the three repeat-business sequences, as the Owner edits them
  *  - launchCreatives      the ten marketing drafts: each slot's current file, idea and style
@@ -59,6 +58,8 @@ export const decisionsValidator = v.object({
   /** The work they want to staff for, when no visits are on record. */
   workload: v.object({ residentialVisitsPerWeek: v.optional(v.number()), commercialVisitsPerWeek: v.optional(v.number()) }),
   dispatch: v.object({ offerWindowMinutes: v.number(), travelBufferMinutes: v.number(), reminderLeadMinutes: v.number(), backupOfferWindowMinutes: v.number() }),
+  /** Where customers write for help: the company's own connected inbox, or an address on Selestial's domain. */
+  support: v.optional(v.union(v.literal("own_inbox"), v.literal("selestial"))),
   /** Who Care brings in. Absent: the Owner. */
   escalationMemberId: v.optional(v.id("members")),
   /** What the Owner allows this launch to do. Anything not here is prepared and left private. */
@@ -137,7 +138,7 @@ export const launchTables = {
     facts: v.array(factValidator),
     /** Published and running are two things: null where the idea doesn't apply. */
     live: v.optional(v.object({ published: v.boolean(), running: v.union(v.boolean(), v.null()), why: v.optional(v.string()) })),
-    blocker: v.optional(v.object({ words: v.string(), who: v.union(v.literal("owner"), v.literal("reviewer"), v.literal("selestial"), v.literal("provider")), action: v.optional(v.object({ label: v.string(), href: v.string() })) })),
+    blocker: v.optional(v.object({ words: v.string(), who: v.union(v.literal("owner"), v.literal("selestial"), v.literal("provider")), action: v.optional(v.object({ label: v.string(), href: v.string() })) })),
     undo: v.optional(v.array(undoValidator)),
     /** Something outside this row it is waiting for (a check email, a render), and when to stop. */
     watch: v.optional(v.object({ kind: v.string(), id: v.string(), until: v.number() })),
@@ -162,26 +163,6 @@ export const launchTables = {
     words: v.string(),
     at: v.number(),
   }).index("by_launch_at", ["launchId", "at"]).index("by_company_at", ["companyId", "at"]),
-
-  agreementJurisdictions: defineTable({
-    /** Absent: Selestial's own reviewed coverage, for every company. Present: this company's own lawyer's review. */
-    companyId: v.optional(v.id("companies")),
-    state: v.string(),
-    docType: v.string(),
-    /** The exact clause text that was reviewed. Text that changed since is not covered by this. */
-    textHash: v.string(),
-    status: v.union(v.literal("reviewed"), v.literal("unresolved")),
-    /** Who is qualified and read it, in the words of the person recording it. Never written by a model. */
-    reviewer: v.string(),
-    reviewedOn: v.string(),
-    note: v.optional(v.string()),
-    /** After this day it has to be looked at again. */
-    reviewAgainOn: v.string(),
-    recordedBy: v.string(),
-    createdAt: v.number(),
-  })
-    .index("by_company_state_type", ["companyId", "state", "docType"])
-    .index("by_company", ["companyId"]),
 
   staffingPlans: defineTable({
     companyId: v.id("companies"),

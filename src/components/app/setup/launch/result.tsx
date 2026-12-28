@@ -21,7 +21,7 @@ import { api } from "../../../../../convex/_generated/api";
 import { CHECKLIST } from "../../../../../convex/lib/launch/checklist";
 import { CopyText, Frame, ITEM_TONE, PublicLink, RowPill, Section, when, type Status, type StatusItem } from "./shared";
 
-const WHO = { owner: "You", selestial: "Selestial", reviewer: "A qualified reviewer", provider: "The service it uses" } as const;
+const WHO = { owner: "You", selestial: "Selestial", provider: "The service it uses" } as const;
 
 function Item({ item, isOwner }: { item: StatusItem; isOwner: boolean }) {
   const { companyId } = useCompany();

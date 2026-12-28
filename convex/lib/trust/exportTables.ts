@@ -206,7 +206,6 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "launches", index: "by_company" },
   { table: "launchItems", index: "by_company_key" },
   { table: "launchLog", index: "by_company_at" },
-  { table: "agreementJurisdictions", index: "by_company" },
   { table: "staffingPlans", index: "by_company_day" },
   { table: "retentionPrograms", index: "by_company_key" },
   { table: "launchCreatives", index: "by_company_slot" },

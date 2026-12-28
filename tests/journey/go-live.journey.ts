@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../convex/_generated/api";
 import { mockEmailOutbox } from "../../convex/lib/email/provider";
 import { internal } from "../../convex/_generated/api";
-import { decide, items, outside, ready, reviewedBy, SERVER_KEY } from "../goLiveHarness";
+import { decide, items, outside, ready, SERVER_KEY } from "../goLiveHarness";
 import { begin, shot, sound, type Journey } from "./journey";
 
 describe("review and launch", () => {
@@ -51,7 +51,6 @@ describe("review and launch", () => {
     await page.getByRole("status").getByText("Saved").waitFor();
     // The rest of the answers, as if typed.
     await decide(owner);
-    await reviewedBy(owner);
     // The screen shows the newer choices before it can approve them.
     await page.getByText("Yes, I have openings now").first().waitFor();
     await page.getByText("You can approve now. These parts wait for an answer:").waitFor({ state: "detached" });

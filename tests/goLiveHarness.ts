@@ -50,7 +50,7 @@ export async function pass(t: T, seconds: number, step = 5) {
 export async function ready(t: T, options: { subject?: string; name?: string; plan?: "operate" | "expand" | "essentials" | "recruiter"; categories?: string[]; workforce?: string[]; location?: string; costs?: boolean; color?: string } = {}): Promise<Owner> {
   const owner = await company(t, options.subject ?? "owner-a", options.name ?? "Harbor Home Cleaning");
   const { as, companyId } = owner;
-  billing.seed(companyId, { plan: options.plan ?? "expand", grant: 1000, cardOnFile: true });
+  billing.seed(companyId, { plan: options.plan ?? "operate", grant: 1000, cardOnFile: true });
   await t.action(internal.billing.syncCompany, { companyId });
   const state = await as.query(api.setup.state, { companyId });
   await as.mutation(api.setup.save, {
@@ -62,10 +62,6 @@ export async function ready(t: T, options: { subject?: string; name?: string; pl
   return owner;
 }
 
-export const ANSWERS: Decisions["policies"] = {
-  companySigner: "Maya Brooks, Owner", serviceStandard: "The published checklist, checked by the crew before they leave", paymentDueDays: 7, paymentMethod: "invoice", suppliesBy: "company", specialProducts: "Tell us before the visit", alarmPets: "Tell us before the visit",
-  rescheduleNoticeHours: 24, lateCancelFeeCents: 0, lockoutFeeCents: 0, concernWindowHours: 48, correctiveRemedy: "We come back and put it right", additionalWorkApproval: "text or email approval before extra work", damageReportHours: 48, termMonths: 12, terminationNoticeDays: 30, renewalNoticeDays: 30, consumablesBy: "customer", inspectionCadence: "Once a month",
-};
 export const EVERYTHING = Object.fromEntries(AUTHORIZE.map((key) => [key, true])) as Record<Authorize, boolean>;
 
 /** Fills in the review as an Owner would and saves it. */
@@ -73,7 +69,6 @@ export async function decide(owner: Owner, change: (d: Decisions) => void = () =
   const { as, companyId } = owner;
   const review = await as.query(api.launch.review, { companyId });
   const d = structuredClone(review.decisions) as Decisions;
-  for (const q of review.questions) if (ANSWERS[q.key] !== undefined) d.policies[q.key] = ANSWERS[q.key];
   for (const service of review.services) if (service.needsChoice) d.prices[service.template] = "standard";
   for (const line of d.lines) d.hiring[line] = { ...d.hiring[line], mode: "opening", engagement: "employee", openings: 2, location: "Baltimore, MD" };
   d.goal = "recurring";
@@ -82,14 +77,6 @@ export async function decide(owner: Owner, change: (d: Decisions) => void = () =
   change(d);
   await as.mutation(api.launch.save, { companyId, expectedRevision: review.revision, decisions: d });
   return d;
-}
-
-/** Every agreement text on the review, read by a qualified person. */
-export async function reviewedBy(owner: Owner, only?: (row: { docType: string; state: string }) => boolean) {
-  const { as, companyId } = owner;
-  const { agreements } = await as.query(api.launch.terms, { companyId });
-  for (const row of agreements) if (!only || only(row)) await as.mutation(api.launch.recordReview, { companyId, state: row.state, docType: row.docType, textHash: row.textHash, status: "reviewed", reviewer: "Dana Whitfield, Maryland attorney", reviewedOn: "2026-12-01", qualified: true });
-  return agreements;
 }
 
 export async function approve(owner: Owner) {
