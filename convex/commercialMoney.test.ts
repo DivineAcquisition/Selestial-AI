@@ -11,7 +11,7 @@ import { writeFileSync } from "node:fs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accept, begin, contractOf, draftFor, finish, FIXED, priced, property, revision, setup, shifts, type S } from "../tests/commercialHarness";
-import { addMember, company, NOW, readyMessaging, refusal, start, withLinkSecret } from "../tests/harness";
+import { addMember, company, NOW, readyMessaging, refusal, start, withLinkSecret, withoutEmailAddress } from "../tests/harness";
 import { flush } from "../tests/salesHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -349,6 +349,7 @@ describe("a commercial contract's money and term", () => {
       await t.run((ctx) => ctx.db.patch(done.caseId!, { stage: "closed", closedAt: Date.now(), outcome: { code: "handled_by_person", by: { kind: "system" }, at: Date.now() } }));
       expect(await refusal(send(to.bindsTo))).toMatch(/Something changed since you reviewed/);
       // Without an address to send from it says so and sends nothing.
+      await withoutEmailAddress(t, companyId);
       expect((await report()).people[0]!.problem).toMatch(/address messages are sent from/);
       await readyMessaging(t, companyId, "Cobalt Cleaning");
       await t.run(async (ctx) => {

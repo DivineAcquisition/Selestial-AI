@@ -21,7 +21,7 @@ import { agentVerdict } from "../billing/access";
 import { readProfile } from "../compliance/profile";
 import { linksConfigured } from "../dispatch/links";
 import { emailProvider } from "../messaging/email";
-import { senderGaps } from "../messaging/policy";
+import { emailGapsOf, senderGaps } from "../messaging/policy";
 import { messagingProvider } from "../messaging/provider";
 import { emailOn, preferencesOf } from "../notify/preferences";
 import { actionDef, rank, type ActionDef } from "../permissionCatalog";
@@ -65,7 +65,7 @@ export type Facts = {
 export async function factsFor(ctx: QueryCtx, company: Doc<"companies">, now: number): Promise<Facts> {
   const profile = await readProfile(ctx, company._id);
   const smsGaps = senderGaps(profile.messaging, "sms");
-  const emailGaps = senderGaps(profile.messaging, "email");
+  const emailGaps = await emailGapsOf(ctx, company._id, profile.messaging);
   const textProvider = messagingProvider() !== null;
   const mailProvider = emailProvider() !== null;
   const service = await ctx.db
