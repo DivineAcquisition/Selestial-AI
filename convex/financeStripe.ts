@@ -44,7 +44,7 @@ import {
 import { currentStripeAccount } from "./lib/finance/stripeState";
 import { appOrigin } from "./lib/invitations";
 import { allow } from "./lib/rateLimit";
-import { addRefundCredit, cancelStartedPayments } from "./finance";
+import { addRefundCredit, cancelStartedPayments, closeOversizedPayments } from "./finance";
 
 /** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
 const { ownerMutation } = areaBuilders("finance");
@@ -415,7 +415,7 @@ export async function paymentSettled(ctx: MutationCtx, payment: Doc<"payments">,
   if (before.status !== "paid" && after.status === "paid") {
     await recordEvent(ctx, { companyId: payment.companyId, type: "invoice.paid", actor: SYSTEM, subject: { table: "invoices", id: after._id }, data: { amountCents: after.totals.totalCents } });
     await cancelStartedPayments(ctx, after._id, payment._id);
-  }
+  } else if (status !== payment.status && (status === "succeeded" || status === "processing")) await closeOversizedPayments(ctx, after._id);
 }
 
 /** A tip paid with a card payment arrived: all of it to the job's crew, split evenly, counted in their earnings. */
