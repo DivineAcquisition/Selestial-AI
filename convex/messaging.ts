@@ -131,7 +131,7 @@ async function intentOf(ctx: MutationCtx, message: Doc<"messages">): Promise<Sen
     .query("sendIntents")
     .withIndex("by_message", (q) => q.eq("messageId", message._id))
     .first();
-  if (row) return { category: row.category, origin: row.origin, agent: row.agent, recipient: row.recipient, reply: row.reply };
+  if (row) return { category: row.category, origin: row.origin, agent: row.agent, recipient: row.recipient, reply: row.reply, conversation: row.conversation };
   return { category: "operational", origin: "dispatch", ...(message.cleanerId ? { recipient: { kind: "cleaner" as const, id: message.cleanerId } } : {}) };
 }
 
@@ -442,6 +442,8 @@ export const claim = internalMutation({
     // Messaging billing, once the route is known: free (included, or the company's own Gmail), refused (no rate
     // for the route), held (funds, limits, billing unreachable; the message and its words are kept) or reserved.
     const sendIntent = await intentOf(ctx, message);
+    // A standardized text (a reminder, a confirmation) goes whoever has the conversation. An agent's own words don't.
+    const standardized = sendIntent.category === "operational" && !sendIntent.conversation;
     // Managed business email (lib/email/managed.ts): the company's own identity and the conversation's reply
     // address, decided now. It waits with the reason rather than going from another identity.
     let managed: Extract<ManagedFrom, { kind: "send" }> | null = null;
@@ -558,7 +560,7 @@ export const claim = internalMutation({
       if (billed.kind === "reserve") await releaseCharge(ctx, billed.chargeId, "The photo could not be sent, so the text was not sent.");
       return null;
     }
-    return { to: message.to, from, messagingProfileId, body, attempt, channel, mediaUrls, subject: message.subject ?? "", replyTo: (managed ? managed.replyTo : message.replyTo) ?? "", fromName, via, email, threadId, listHeaders: optOut?.headers ?? {}, notice: false, billing: billed.kind === "reserve" ? { chargeId: billed.chargeId, needsLock: billed.needsLock } : null, quo: quo ? { connectionId: quo.connectionId, senderId: quo.senderId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null, highlevel: hl ? { connectionId: hl.connectionId, contactId: hl.contactId, conversationId: hl.conversationId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : hlEmail ? { ...hlEmail, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null };
+    return { to: message.to, from, messagingProfileId, body, attempt, channel, mediaUrls, subject: message.subject ?? "", replyTo: (managed ? managed.replyTo : message.replyTo) ?? "", fromName, via, email, threadId, listHeaders: optOut?.headers ?? {}, notice: false, billing: billed.kind === "reserve" ? { chargeId: billed.chargeId, needsLock: billed.needsLock } : null, quo: quo ? { connectionId: quo.connectionId, senderId: quo.senderId, queuedAt: message.queuedAt, agentWritten, operational: standardized } : null, highlevel: hl ? { connectionId: hl.connectionId, contactId: hl.contactId, conversationId: hl.conversationId, queuedAt: message.queuedAt, agentWritten, operational: standardized } : hlEmail ? { ...hlEmail, queuedAt: message.queuedAt, agentWritten, operational: standardized } : null };
   },
 });
 

@@ -11,6 +11,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { opensAt } from "../../lib/dispatch/settings";
 import type { Actor } from "../../lib/events";
+import { salesHold } from "../../lib/quo/route";
 import type { Agent } from "../../lib/statuses";
 import { enqueueAgentRun } from "../runtime/runs";
 
@@ -64,6 +65,13 @@ async function tooEarly(ctx: MutationCtx, event: { companyId: Id<"companies">; t
   return Boolean(job && company && Date.now() < opensAt(company, job));
 }
 
+/** An inquiry a person is answering: Sales may not write in it, so a run would only spend the company's credits. */
+async function withAPerson(ctx: MutationCtx, event: { subject: { table: string; id: string } }): Promise<boolean> {
+  if (event.subject.table !== "salesOpportunities") return false;
+  const row = await ctx.db.get(event.subject.id as Id<"salesOpportunities">);
+  return row !== null && (row.followUps === "paused" || (await salesHold(ctx, row)) !== null);
+}
+
 /**
  * Starts the run a visit booked far ahead didn't get when it was booked. False: it was never put off, or the runtime isn't
  * doing Dispatch's work, and the older check covers the visit itself.
@@ -87,6 +95,7 @@ export async function runForEvent(ctx: MutationCtx, event: { id: Id<"events">; c
   // What the agent itself did never wakes it again.
   if (event.actor.kind === "agent" && event.actor.agent === trigger.agent) return;
   if (await tooEarly(ctx, event)) return;
+  if (await withAPerson(ctx, event)) return;
   const ref = await refFor(ctx, event.subject);
   await enqueueAgentRun(ctx, {
     companyId: event.companyId,

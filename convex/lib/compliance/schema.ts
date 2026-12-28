@@ -427,6 +427,8 @@ export const complianceTables = {
     agent: v.optional(agentValidator),
     recipient: v.optional(recipientValidator),
     reply: v.optional(replyKindValidator),
+    /** An agent's own words in a conversation, which wait while a person has it (lib/quo/route.ts ownerBlocks). */
+    conversation: v.optional(v.boolean()),
     at: v.number(),
   })
     .index("by_message", ["messageId"])
