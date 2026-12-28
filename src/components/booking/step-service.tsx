@@ -414,7 +414,7 @@ export function SchedulePicker({ onContinue, continueLabel, busy }: { onContinue
         <Heading className="flex items-center gap-2 text-xl font-semibold">
           <CalendarBlank className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> Pick your date &amp; time
         </Heading>
-        <p className="mt-1 text-sm text-[color:var(--bk-muted-text)]">{preferredOnly ? (view.scheduling.payForPreferred ? `Choose a preferred time. You pay to book, then ${company.name} confirms this time or agrees another with you.` : "Choose a preferred time. It isn't reserved: the team confirms it with you, and nothing is charged online.") : "Times shown are open right now and held for you while you finish."}</p>
+        <p className="mt-1 text-sm text-[color:var(--bk-muted-text)]">{preferredOnly ? "Choose a preferred time. It isn't reserved: the team confirms it with you, and nothing is charged online." : "Times shown are open right now and held for you while you finish."}</p>
       </div>
       <div className="border-b border-[color:var(--bk-hairline)] p-4 @3xl:p-6">
         <div className="mb-4 flex items-center justify-between">

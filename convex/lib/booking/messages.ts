@@ -55,12 +55,6 @@ function compose(purpose: Purpose, session: Doc<"bookingSessions">, company: str
       body: [`Hi ${first},`, "", `Your booking with ${company} is confirmed${when ? ` for ${when}` : ""}.`, session.quote?.grandTotalCents ? `Total: $${(session.quote.grandTotalCents / 100).toFixed(2)}.` : "", paidCents > 0 ? `Paid: $${(paidCents / 100).toFixed(2)}.${session.quote?.grandTotalCents && session.quote.grandTotalCents > paidCents ? ` Due later: $${((session.quote.grandTotalCents - paidCents) / 100).toFixed(2)}.` : ""}` : "", "", "See your booking and update access details here:", "{link}", "", "This link is private to you. Please don't forward it."].filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n"),
     };
   }
-  if (purpose === "booking_request_received" && paidCents > 0) {
-    return {
-      subject: `${company} received your payment. Your time isn't confirmed yet`,
-      body: [`Hi ${first},`, "", `${company} received your payment of $${(paidCents / 100).toFixed(2)}${when ? ` and your preferred time, ${when}` : ""}.`, "", `That time isn't confirmed yet. ${company} will confirm it with you, or agree another one.`, "", "You can see your booking here:", "{link}"].join("\n"),
-    };
-  }
   if (purpose === "booking_request_received") {
     return { subject: `${company} received your request`, body: [`Hi ${first},`, "", `${company} received your request and will reply soon with next steps.`, "", "You can see what you sent here:", "{link}"].join("\n") };
   }

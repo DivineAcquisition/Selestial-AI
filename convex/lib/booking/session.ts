@@ -181,18 +181,11 @@ export function finishReason(session: Doc<"bookingSessions">, L: Loaded, quote: 
 }
 
 /**
- * The Owner chose to take the payment for a preferred time (`payForPreferred`): this booking is priced, signed and
- * paid like any other, and a person confirms its time afterwards. Only with a firm price and something due today;
- * otherwise it stays a request. Once someone paid this way, turning the setting off doesn't change what they were told.
+ * Money arrived for a time that was only a preference when the payment was started (one release did this). It isn't a
+ * request any more: the time is taken now, or a person settles another (handoff.commitBooking).
  */
 export function timeLater(session: Doc<"bookingSessions">, L: Loaded, quote: SessionQuote | null): boolean {
-  if (!session.schedule?.preferredOnly) return false;
-  return paysForPreferred(session, L, quote) || Boolean(session.payBeforeTime && moneyMoving(session) && requestReason(session, L, quote) === null);
-}
-
-/** Whether a preferred time chosen now would be paid for: what the calendar says before one is chosen. */
-function paysForPreferred(session: Doc<"bookingSessions">, L: Loaded, quote: SessionQuote | null): boolean {
-  return Boolean(L.settings.scheduling.payForPreferred && quote && quote.outcome === "firm" && quote.dueNowCents > 0) && requestReason(session, L, quote) === null;
+  return Boolean(session.schedule?.preferredOnly && session.payBeforeTime && moneyMoving(session)) && requestReason(session, L, quote) === null;
 }
 
 export const REQUEST_WORDS: Record<string, string> = {
@@ -567,9 +560,7 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
         }
       : null,
     accepted: session.accepted ?? null,
-    scheduling: { mode: L.settings.scheduling.mode, horizonDays: L.settings.scheduling.horizonDays, payForPreferred: paysForPreferred(session, L, quote) },
-    /** Paid (or to be paid) before a person confirms the preferred time. */
-    timeToConfirm: Boolean(session.timeToConfirm) || (session.status === "active" && timeLater(session, L, quote)),
+    scheduling: { mode: L.settings.scheduling.mode, horizonDays: L.settings.scheduling.horizonDays },
     schedule: session.schedule
       ? {
           date: session.schedule.date,

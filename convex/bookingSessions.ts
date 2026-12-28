@@ -75,7 +75,7 @@ export const days = bookingQuery({
     const { earliest, until } = window(L);
     const tz = company.timezone;
     // The whole horizon at once, nearest visits first: a day past what was read isn't shown as open (platform review P3-066).
-    const supply = n && L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, company, earliest, until, { visits: CALENDAR_VISIT_READ }) : null;
+    const supply = n && L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, company, earliest, until, { visits: CALENDAR_VISIT_READ, openTeam: L.settings.scheduling.payForPreferred }) : null;
     const capacity = Boolean(supply && hasSupply(supply)) && requestReason(session, L, session.quote ?? null) === null;
     // Busy times on the Owner's Google calendars are not offered (convex/lib/google/busy.ts).
     const busy = await calendarBusy(ctx, company._id, earliest, until);
@@ -104,7 +104,7 @@ export const slots = bookingQuery({
     const tz = company.timezone;
     const starts = candidateStarts({ date: args.date, hours: L.business.hours, slotMinutes: L.settings.scheduling.slotMinutes, earliest, need: n, timezone: tz }).filter((at) => at < until);
     const capacity = L.settings.scheduling.mode === "capacity" && requestReason(session, L, session.quote ?? null) === null;
-    const supply = capacity ? await loadSupply(ctx, company, starts[0] ?? earliest, (starts[starts.length - 1] ?? earliest) + 24 * HOUR) : null;
+    const supply = capacity ? await loadSupply(ctx, company, starts[0] ?? earliest, (starts[starts.length - 1] ?? earliest) + 24 * HOUR, { openTeam: L.settings.scheduling.payForPreferred }) : null;
     const counting = Boolean(supply && hasSupply(supply));
     // A time on a busy block of the Owner's Google Calendar is shown as taken (convex/lib/google/busy.ts).
     const busy = starts.length ? await calendarBusy(ctx, company._id, starts[0]!, starts[starts.length - 1]! + n.elapsedMinutes * 60_000) : [];
@@ -279,7 +279,7 @@ export const setHome = bookingMutation({
     const held = ctx.session.schedule;
     if (held && after.quote && before && (after.quote.crew !== before.crew || after.quote.elapsedMinutes !== before.elapsedMinutes)) {
       const n = need(L, after);
-      const again = held.holdId && n ? await acquireHold(ctx, { company: ctx.company, sessionId: ctx.session._id, startsAt: held.startsAt, need: n, holdMinutes: L.settings.scheduling.holdMinutes, hours: L.business.hours }) : null;
+      const again = held.holdId && n ? await acquireHold(ctx, { company: ctx.company, sessionId: ctx.session._id, startsAt: held.startsAt, need: n, holdMinutes: L.settings.scheduling.holdMinutes, hours: L.business.hours, openTeam: L.settings.scheduling.payForPreferred }) : null;
       if (again?.ok) {
         await ctx.db.patch(ctx.session._id, { schedule: { ...held, windowMinutes: n!.windowMinutes, holdId: again.holdId } });
         const hold = (await ctx.db.get(again.holdId))!;
@@ -361,13 +361,13 @@ export const chooseTime = bookingMutation({
     if (!starts.includes(args.startsAt) || args.startsAt >= until) throw userError("That time can't be booked. Please choose another.");
     const span = { startsAt: args.startsAt, endsAt: args.startsAt + n.elapsedMinutes * 60_000 };
     if (isBusy(await calendarBusy(ctx, ctx.companyId, span.startsAt, span.endsAt), span)) return { ok: false, why: "That time was just taken. Please choose another." };
-    const supply = L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, ctx.company, args.startsAt - HOUR, args.startsAt + 24 * HOUR) : null;
+    const supply = L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, ctx.company, args.startsAt - HOUR, args.startsAt + 24 * HOUR, { openTeam: L.settings.scheduling.payForPreferred }) : null;
     const counting = Boolean(supply && hasSupply(supply)) && requestReason(ctx.session, L, ctx.session.quote ?? null) === null;
     if (!counting) {
       await releaseHolds(ctx, ctx.companyId, ctx.session._id);
       await ctx.db.patch(ctx.session._id, { schedule: { date, startsAt: args.startsAt, windowMinutes: n.windowMinutes, preferredOnly: true }, versionNotice: undefined });
     } else {
-      const held = await acquireHold(ctx, { company: ctx.company, sessionId: ctx.session._id, startsAt: args.startsAt, need: n, holdMinutes: L.settings.scheduling.holdMinutes, hours: L.business.hours });
+      const held = await acquireHold(ctx, { company: ctx.company, sessionId: ctx.session._id, startsAt: args.startsAt, need: n, holdMinutes: L.settings.scheduling.holdMinutes, hours: L.business.hours, openTeam: L.settings.scheduling.payForPreferred });
       if (!held.ok) return { ok: false, why: held.why };
       await ctx.db.patch(ctx.session._id, { schedule: { date, startsAt: args.startsAt, windowMinutes: n.windowMinutes, preferredOnly: false, holdId: held.holdId }, versionNotice: undefined });
       const hold = (await ctx.db.get(held.holdId))!;
@@ -450,14 +450,9 @@ export const setDetails = bookingMutation({
   },
 });
 
-/** How a test ends: as the same booking would for a customer, without a visit, a message or money. */
+/** How a test ends: confirmed, without a visit, a message or money. */
 async function finishTest(ctx: MutationCtx, session: Doc<"bookingSessions">): Promise<void> {
-  const now = Date.now();
-  if (session.schedule?.preferredOnly) {
-    await ctx.db.patch(session._id, { status: "requested", confirmationState: "requested", requestedAt: now, timeToConfirm: true });
-    return funnel(ctx, session, "request_sent");
-  }
-  await ctx.db.patch(session._id, { status: "confirmed", confirmationState: "confirmed", confirmedAt: now });
+  await ctx.db.patch(session._id, { status: "confirmed", confirmationState: "confirmed", confirmedAt: Date.now() });
   await funnel(ctx, session, "booking_confirmed", { amountCents: session.quote?.grandTotalCents ?? undefined });
 }
 
@@ -500,7 +495,7 @@ export const confirm = bookingMutation({
     }
     const outcome = await commitBooking(ctx, session._id);
     const after = (await ctx.db.get(session._id))!;
-    return { ok: outcome === "committed" || outcome === "already" || outcome === "time_to_confirm", blockers: after.blockers };
+    return { ok: outcome === "committed" || outcome === "already", blockers: after.blockers };
   },
 });
 
