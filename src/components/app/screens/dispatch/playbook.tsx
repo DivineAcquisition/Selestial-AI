@@ -396,12 +396,22 @@ function Templates({ canEdit }: { canEdit: boolean }) {
                     </div>
                   ) : null}
                 </div>
+                {open ? (
+                  <AreaPreview sections={rooms} base={template.templateId} />
+                ) : (
+                  <div className="mt-1.5 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
+                    {rooms.map((room, index) => (
+                      <p key={index}>
+                        <span className="font-medium text-strong">{room.name || "General"}</span>: {room.items.map((item) => `${item.label}${item.requiresPhoto ? " (photo)" : ""}`).join(", ")}
+                      </p>
+                    ))}
+                  </div>
+                )}
                 <div className="mt-1.5">
                   <Button type="button" variant="ghost" size="xs" aria-expanded={open} onClick={() => setShown(open ? null : template.templateId)}>
-                    {open ? "Hide the areas" : "See the areas"}
+                    {open ? "Show as a list" : "Preview the areas"}
                   </Button>
                 </div>
-                {open ? <AreaPreview sections={rooms} base={template.templateId} /> : null}
               </li>
             );
           })}

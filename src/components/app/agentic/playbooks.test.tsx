@@ -119,7 +119,8 @@ describe("the shared pieces", () => {
     keep("checklist", page);
     const words = text(page);
     expect(words).toContain("Require photo");
-    expect(page.match(/role="switch"/g)?.length).toBe(2);
+    // One per task, and the room's own two: before and after photos, and the lead's confirmation.
+    expect(page.match(/role="switch"/g)?.length).toBe(4);
     expect(page).toMatch(/aria-checked="true"/);
     expect(words).toContain("Add a task");
     expect(words).toContain("Add a room");

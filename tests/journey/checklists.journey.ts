@@ -261,7 +261,7 @@ describe("a visit's checklist, on every screen that shows it", () => {
     await shot(desk, "checklist-editor-1440");
     await desk.getByRole("button", { name: "Save as a new version" }).click();
     await desk.getByText(/2 with their own photos · version 2/).waitFor();
-    await desk.getByRole("button", { name: "See the areas" }).click();
+    await desk.getByRole("button", { name: "Preview the areas" }).click();
     await shot(desk, "checklist-template-1440", false);
 
     const { jobId, tokens } = await book(service, ["Lena", "Rosa"]);
