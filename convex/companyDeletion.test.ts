@@ -11,7 +11,7 @@ import { companyIndex, pagingIndex } from "./companyDeletion";
 import { NOT_ALLOWED } from "./lib/errors";
 import { tokenFor } from "./lib/dispatch/links";
 import { checkSend } from "./lib/messaging/policy";
-import { addressHash, DELETED_COMPANY, DELETION_PLAN, PLACEHOLDER } from "./lib/trust/companyDeletion";
+import { addressHash, DELETED_COMPANY, DELETE_TESTS_PHRASE, DELETION_PLAN, OLD_TEST_COMPANIES, PLACEHOLDER } from "./lib/trust/companyDeletion";
 import schema from "./schema";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -406,5 +406,61 @@ describe("the deletion clock", () => {
     const due = (await t.run((ctx) => ctx.db.query("incidents").collect())).filter((row) => row.kind === "company_deletion_due");
     expect(due).toHaveLength(1);
     expect(due[0]).toMatchObject({ severity: "high", state: "needs_staff", companyId: a.companyId });
+  });
+});
+
+describe("the browser tests' leftover companies", () => {
+  const listed = [...OLD_TEST_COMPANIES];
+  afterEach(() => {
+    OLD_TEST_COMPANIES.splice(0, OLD_TEST_COMPANIES.length, ...listed);
+  });
+
+  /** A company as the browser tests left it, or with someone real in it. */
+  async function leftover(t: T, subject: string, name: string, email = `${subject}@example.com`) {
+    const c = await company(t, subject, name);
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", c.companyId)).collect()) await ctx.db.patch(row._id, { email });
+      for (const row of await ctx.db.query("billingAccounts").collect()) if (row.companyId === c.companyId) await ctx.db.delete(row._id);
+      await ctx.db.patch(c.companyId, { plan: undefined });
+    });
+    return c;
+  }
+
+  it("names 22 companies, each once", () => {
+    expect(new Set(listed).size).toBe(22);
+    expect(listed).toHaveLength(22);
+  });
+
+  it("deletes only the listed ones that are still empty, with a recorded request, and needs the capability, a recent second factor and the phrase", async () => {
+    const t = start();
+    const gone = await leftover(t, "owner-gone", "E2E Cleaning one");
+    const real = await leftover(t, "owner-real", "E2E Cleaning two", "isabelle@pristine.test");
+    const used = await leftover(t, "owner-used", "E2E Cleaning three");
+    await seedVisit(used.as, used.companyId);
+    const customer = await leftover(t, "owner-customer", "Pristine");
+    OLD_TEST_COMPANIES.splice(0, OLD_TEST_COMPANIES.length, gone.companyId, real.companyId, used.companyId);
+    await staffWith(t, DESTROYER, ["records.destroy"]);
+    await staffWith(t, PLAIN_ADMIN, []);
+    const staff = t.withIdentity(DESTROYER);
+
+    expect(await refusal(t.withIdentity(PLAIN_ADMIN).mutation(api.companyDeletion.deleteTests, { confirm: DELETE_TESTS_PHRASE }))).toBe(NOT_ALLOWED);
+    expect(await refusal(t.withIdentity({ ...DESTROYER, fva: [1, 60] }).mutation(api.companyDeletion.deleteTests, { confirm: DELETE_TESTS_PHRASE }))).not.toBe("");
+    expect(await refusal(staff.mutation(api.companyDeletion.deleteTests, { confirm: "delete" }))).toContain(DELETE_TESTS_PHRASE);
+    expect((await staff.query(api.companyDeletion.tests, {})).companies.map((row) => row.state)).toEqual(["ready", "kept", "kept"]);
+
+    expect(await staff.mutation(api.companyDeletion.deleteTests, { confirm: DELETE_TESTS_PHRASE })).toEqual({ started: 1, kept: 2 });
+    // Pressed twice: nothing starts again.
+    expect(await staff.mutation(api.companyDeletion.deleteTests, { confirm: DELETE_TESTS_PHRASE })).toEqual({ started: 0, kept: 2 });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    await t.run(async (ctx) => {
+      expect((await ctx.db.get(gone.companyId))!).toMatchObject({ name: DELETED_COMPANY, deletedAt: expect.any(Number) });
+      for (const kept of [real, used, customer]) expect((await ctx.db.get(kept.companyId))!.closingAt).toBeUndefined();
+      expect((await ctx.db.query("members").collect()).some((row) => row.companyId === gone.companyId)).toBe(false);
+      const requests = await ctx.db.query("trustRequests").collect();
+      expect(requests).toHaveLength(1);
+      expect(requests[0]).toMatchObject({ status: "completed", notify: { state: "not_configured" } });
+    });
+    expect(await staff.query(api.companyDeletion.tests, {})).toMatchObject({ deleted: 1, companies: [{ state: "kept" }, { state: "kept" }] });
   });
 });

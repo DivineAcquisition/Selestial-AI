@@ -883,3 +883,36 @@ export const KEPT_FOR_OWNER: readonly { what: string; why: string }[] = [
   { what: "Selestial's billing for your plan", why: "Selestial's own accounting." },
   { what: "This request and the record of the deletion", why: "Proof of what was done. Kept for three years after it closes." },
 ];
+
+/**
+ * The empty companies browser tests left on the live backend on November 15 and 16, 2026. Their people are made-up
+ * example.com accounts, so no Owner can ask for the deletion, and each Monday their summary emails were refused in a
+ * burst that held up everyone's email (December 21 and 28). A fixed list, never a rule: no other company can match it.
+ * Staff delete them once with `companyDeletion.deleteTests`; the list can go when none is left.
+ */
+export const OLD_TEST_COMPANIES: string[] = [
+  "kx7a5wwf5s6ame6rwta723wktx8j87jb", // E2E Cleaning mwibrxct
+  "kx774tdj68dnvv9j1d3ejsvkeh8j8g6s", // E2E Cleaning mwic28hz
+  "kx7ephfk7p2m7pxz1snwmkd3h98j9rb6", // E2E Cleaning mwic9dyo
+  "kx7cpdvw7weg7xv11p0rvj9kn58jap44", // Repro mwij730o
+  "kx78j088y11tq55753nz1pcjdn8jbtcz", // Repro mwij84u2
+  "kx78mdgmpx0kp22pj60k19mjhn8jbkwq", // Repro mwij9ufb
+  "kx76q8zv2wkmtfy3czq9k75a218jaffd", // E2E Cleaning mwijbdi0
+  "kx7cde2qyzkhjy0wqcjgwngc3d8jabm9", // E2E Cleaning mwijhpnv
+  "kx7ckejw421rh1c9bhavy356gd8ja82a", // E2E Cleaning mwijw6z7
+  "kx798gszffzh4fq7jg32w92w3h8jb3mw", // E2E Cleaning mwikrpi9
+  "kx72mbyqhe6rj8bg6sjb29v6n58jahqp", // E2E Cleaning mwiw2sot
+  "kx7cxp2bpkq141ck4gq3mefpxx8jajnm", // E2E New mwiw2sot
+  "kx7eea4sbnvy67mc1q2whye6298jbnrn", // E2E Cleaning mwiwhteq
+  "kx75960jfbk8az09qwf02fdxpd8janhf", // E2E New mwiwhteq
+  "kx78jvmy9d6cypgfr8xg6nrxkd8jbnpf", // E2E Cleaning mwiwtqqa
+  "kx71hk4y6p19k2yngn8fe9q7wn8jamxd", // E2E New mwiwtqqa
+  "kx7572j07466c3e9qbafcqhdh58jb6er", // Avatar check mwiyh7i9
+  "kx72qdkkbztnygsz5thwyfg8bx8jac9j", // Shot check mwiz8xif
+  "kx7bcjyn7fy7s0chtfcg7w9gj58jaqwn", // Shot check mwizxp6x
+  "kx73zb1pmwyfq9k2vbeavga1xx8jbfmn", // Shot check mwj00da9
+  "kx77wxvtbdnn9qvrq7sa9fgrxx8janzp", // Shot check mwj08rep
+  "kx7bw8xjcjvh59aybhyysnkprs8jbz95", // Shot check mwj09tyc
+];
+/** What staff type to confirm. */
+export const DELETE_TESTS_PHRASE = "DELETE TEST COMPANIES";

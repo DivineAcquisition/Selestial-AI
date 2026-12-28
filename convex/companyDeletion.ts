@@ -39,12 +39,15 @@ import { capabilitiesOf } from "./lib/support/catalog";
 import { isFullPlan } from "./lib/billing/catalog";
 import { verifiedPlan } from "./lib/billing/access";
 import { numberRequest } from "./lib/texting/offboarding";
+import { openCompanyDeletionRequest, saveRequest } from "./lib/trust/requests";
 import {
   COMPANY_TOMBSTONE_CLEARS,
   DELETED_COMPANY,
+  DELETE_TESTS_PHRASE,
   DELETION_PLAN,
   deleteFile,
   KEPT_FOR_OWNER,
+  OLD_TEST_COMPANIES,
   planPatch,
   retentionSummary,
   storageIds,
@@ -300,6 +303,18 @@ export const waive = staffMutation({
   },
 });
 
+/** Closes the company and starts the run. Every check is the caller's, made in the same transaction. */
+async function begin(ctx: MutationCtx & StaffAccess, request: Doc<"trustRequests">, company: Doc<"companies">, deletion: Doc<"companyDeletions">, delayMs = 0): Promise<void> {
+  const now = Date.now();
+  const exports = await ctx.db.query("dataExports").withIndex("by_company_created", (q) => q.eq("companyId", company._id)).order("desc").take(50);
+  const downloaded = exports.find((row) => row.downloadedAt !== undefined)?.downloadedAt ?? null;
+  await ctx.db.patch(deletion._id, { status: "running", startedBy: ctx.staff._id, startedAt: now, lastProgressAt: now, exportDownloadedAt: downloaded, attempts: 0 });
+  // Closing: the builders refuse everyone; suspension stops every send; every agent is paused.
+  await ctx.db.patch(company._id, { closingAt: now, suspendedAt: company.suspendedAt ?? now, pausedAgents: [...AGENTS] });
+  await requestAct(ctx, request, "deletion_started", `Company deletion started. The company is closed to its team, its links and its agents.${downloaded ? "" : " No export was downloaded."}`, { status: "in_progress" });
+  await ctx.scheduler.runAfter(delayMs, internal.companyDeletion.run, { deletionId: deletion._id });
+}
+
 /**
  * Starts the deletion. Destructive-actions capability only, on this company's open deletion request, with
  * the company's name typed exactly. Every precondition must be satisfied or waived.
@@ -319,15 +334,93 @@ export const start = staffMutation({
     const items = await preconditions(ctx, company, deletion.waivers);
     const stopped = blocking(items);
     if (stopped.length) throw userError(`Not yet: ${stopped.map((row) => row.label.toLowerCase()).join("; ")}.`);
-    const now = Date.now();
-    const exports = await ctx.db.query("dataExports").withIndex("by_company_created", (q) => q.eq("companyId", company._id)).order("desc").take(50);
-    const downloaded = exports.find((row) => row.downloadedAt !== undefined)?.downloadedAt ?? null;
-    await ctx.db.patch(deletion._id, { status: "running", startedBy: ctx.staff._id, startedAt: now, lastProgressAt: now, exportDownloadedAt: downloaded, attempts: 0 });
-    // Closing: the builders refuse everyone; suspension stops every send; every agent is paused.
-    await ctx.db.patch(company._id, { closingAt: now, suspendedAt: company.suspendedAt ?? now, pausedAgents: [...AGENTS] });
-    await requestAct(ctx, request, "deletion_started", `Company deletion started. The company is closed to its team, its links and its agents.${downloaded ? "" : " No export was downloaded."}`, { status: "in_progress" });
-    await ctx.scheduler.runAfter(0, internal.companyDeletion.run, { deletionId: deletion._id });
+    await begin(ctx, request, company, deletion);
     return { deletionId: deletion._id };
+  },
+});
+
+// ── The browser tests' leftovers ──────────────────────────────────────────────────────────────────
+
+/** Why this company is not an untouched test one after all, or null. Read again in the transaction that deletes it. */
+async function notATest(ctx: QueryCtx | MutationCtx, company: Doc<"companies">): Promise<string | null> {
+  const members = await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", company._id)).take(50);
+  if (members.some((row) => row.email !== undefined && row.email !== "" && !row.email.toLowerCase().endsWith("@example.com"))) return "Someone with a real email address is in it.";
+  if (company.plan !== undefined) return "It has a plan.";
+  for (const table of ["billingAccounts", "customers", "cleaners", "jobs", "invoices", "payments"]) {
+    if ((await rowsOf(ctx, table, company._id).take(1)).length) return `It has records (${table}).`;
+  }
+  const stopped = blocking(await preconditions(ctx, company, []));
+  return stopped.length ? stopped.map((row) => row.label).join("; ") : null;
+}
+
+/** The fixed list's companies as they are now: what `deleteTests` would delete, and anything it would leave alone. */
+export const tests = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const out: { id: Id<"companies">; name: string; state: "ready" | "deleting" | "kept"; why: string | null }[] = [];
+    let deleted = 0;
+    for (const raw of OLD_TEST_COMPANIES) {
+      const id = ctx.db.normalizeId("companies", raw);
+      const company = id ? await ctx.db.get(id) : null;
+      if (!company) continue;
+      if (company.deletedAt !== undefined) {
+        deleted += 1;
+        continue;
+      }
+      const why = company.closingAt === undefined ? await notATest(ctx, company) : null;
+      out.push({ id: company._id, name: company.name, state: company.closingAt !== undefined ? "deleting" : why ? "kept" : "ready", why });
+    }
+    return { companies: out, deleted, phrase: DELETE_TESTS_PHRASE, canDelete: ctx.staff.role === "admin" && capabilitiesOf(ctx.staff).has("records.destroy") };
+  },
+});
+
+/**
+ * Deletes the browser tests' companies, each through the same run, retention rules and audit as any other. Their Owners
+ * are made-up accounts that can't ask, so the staff member's decision is recorded as the request. One that turns out to
+ * hold anything real is left alone.
+ */
+export const deleteTests = staffMutation({
+  adminOnly: true,
+  capability: "records.destroy",
+  args: { confirm: v.string() },
+  handler: async (ctx, args) => {
+    if (args.confirm.trim() !== DELETE_TESTS_PHRASE) throw userError(`Type ${DELETE_TESTS_PHRASE} to confirm.`);
+    let started = 0;
+    let kept = 0;
+    for (const raw of OLD_TEST_COMPANIES) {
+      const id = ctx.db.normalizeId("companies", raw);
+      const company = id ? await ctx.db.get(id) : null;
+      if (!company || company.closingAt !== undefined || company.deletedAt !== undefined) continue;
+      if (await notATest(ctx, company)) {
+        kept += 1;
+        continue;
+      }
+      const now = Date.now();
+      const requestId =
+        (await openCompanyDeletionRequest(ctx, company._id))?._id ??
+        (
+          await saveRequest(
+            ctx,
+            {
+              kind: "privacy",
+              subtype: "deletion",
+              requester: { name: ctx.staff.name, email: ctx.staff.email, relationship: "cleaning_company_customer" },
+              businessName: company.name,
+              details: "An empty company Selestial's own browser tests left behind. Deleted by staff.",
+              companyId: company._id,
+              routing: "selestial",
+              verification: { method: "Selestial's own test company: only made-up example.com accounts and no records.", verifiedAt: now, by: ctx.staff._id as string },
+            },
+            { by: ctx.staff._id as string, action: "received", detail: "Opened by staff to delete a leftover test company." },
+            { quiet: true },
+          )
+        ).requestId;
+      const request = (await ctx.db.get(requestId))!;
+      // One after another, so the runs never compete for the same records.
+      await begin(ctx, request, company, await preparing(ctx, request, company, null), started * 5_000);
+      started += 1;
+    }
+    return { started, kept };
   },
 });
 

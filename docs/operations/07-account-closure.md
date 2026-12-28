@@ -94,6 +94,14 @@ suspended, connections removed, and a note on the request.
    privacy request.
 6. Backups and any test or restored backend are not reached by the run (gap list, item 6).
 
+## Selestial's own leftover test companies
+
+22 empty companies that browser tests left on the live backend in November 2026. Their Owners are made-up example.com
+accounts, so nobody can ask for the deletion. An admin with Destructive actions deletes them at once from Staff ›
+Companies › Leftover test companies (`companyDeletion.deleteTests`). The list is fixed in
+`convex/lib/trust/companyDeletion.ts` (`OLD_TEST_COMPANIES`); one that holds a real email address, a plan or any records
+is left alone. Each goes through the run above, with its own request and audit record.
+
 ## Retention table: what a company deletion does to each table
 
 Matches `DELETION_PLAN` in `convex/lib/trust/companyDeletion.ts` (generated from it on November 22, 2026).

@@ -56,6 +56,60 @@ export function CompanyDeletionPanel({ requestId }: { requestId: Id<"trustReques
   );
 }
 
+/**
+ * The empty companies Selestial's browser tests left on the live backend, by name, and one confirmation to delete them
+ * (convex/companyDeletion.ts deleteTests). The server holds the list and checks each one again. Gone once they are.
+ */
+export function TestCompaniesPanel() {
+  const view = useQuery(api.companyDeletion.tests, {});
+  const deleteTests = useMutation(api.companyDeletion.deleteTests);
+  const { busy, error, run } = useRun();
+  const [typed, setTyped] = useState("");
+  if (!view || view.companies.length === 0) return null;
+  const ready = view.companies.filter((row) => row.state === "ready").length;
+  return (
+    <Panel title="Leftover test companies" action={<Badge variant="outline">{ready ? `${ready} to delete` : `${view.deleted} deleted`}</Badge>}>
+      <div className="grid gap-4">
+        <p className="text-sm text-muted-foreground">Empty companies from Selestial&rsquo;s own browser tests in November. Only made-up example.com accounts are in them. No customer or staff company is on this list.</p>
+        <ul className="grid gap-1.5 sm:grid-cols-2" aria-label="Test companies">
+          {view.companies.map((row) => (
+            <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-overlay/[0.03] px-3 py-2 text-sm">
+              <span className="min-w-0 break-words text-strong">{row.name}</span>
+              <Badge variant={row.state === "deleting" ? "info" : row.state === "kept" ? "warning" : "outline"}>{row.state === "deleting" ? "Deleting" : row.state === "kept" ? "Left alone" : "Ready"}</Badge>
+              {row.why ? <span className="w-full text-xs text-muted-foreground">{row.why}</span> : null}
+            </li>
+          ))}
+        </ul>
+        {ready === 0 ? null : view.canDelete ? (
+          <form
+            className="grid gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void run(async () => {
+                await deleteTests({ confirm: typed });
+                setTyped("");
+              });
+            }}
+          >
+            <p className="text-sm text-strong">This cannot be undone. Each one is deleted the same way as any other company, with a record of who did it.</p>
+            <Field label={`Type ${view.phrase} to confirm`}>
+              <TextInput value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" spellCheck={false} />
+            </Field>
+            <FormError message={error} />
+            <div>
+              <Button type="submit" variant="destructive" size="sm" loading={busy} disabled={typed.trim() !== view.phrase}>
+                Delete {ready} test {ready === 1 ? "company" : "companies"}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <p className="text-sm text-muted-foreground">Deleting them needs an admin with the Destructive actions capability.</p>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
 function RunBadge({ view }: { view: View }) {
   if (view.deleted) return <Badge variant="success">Deleted</Badge>;
   if (view.run?.status === "failed") return <Badge variant="error">Stopped</Badge>;
