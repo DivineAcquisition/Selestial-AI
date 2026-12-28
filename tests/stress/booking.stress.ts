@@ -121,8 +121,8 @@ describe("a crowd", () => {
     expect(a.payments.every((p) => p.stripe && !p.square) && b.payments.every((p) => p.square && !p.stripe)).toBe(true);
   });
 
-  it("gives the last place to one of ten who press it together, and the rest another time or a plain answer", async () => {
-    const people = Array.from({ length: Number(process.env.STRESS_RUSH ?? 10) }, (_, i): Person => ({ first: `Rush${i}`, last: "Hour", email: `rush${i}@example.com`, line1: `${i + 1} Beacon St` }));
+  it("gives the last place to one of twelve who press it together, and the rest another time or a plain answer", async () => {
+    const people = Array.from({ length: Number(process.env.STRESS_RUSH ?? 12) }, (_, i): Person => ({ first: `Rush${i}`, last: "Hour", email: `rush${i}@example.com`, line1: `${i + 1} Beacon St` }));
     const pages = await Promise.all(people.map(async (who) => {
       const { page } = await w.open();
       await page.goto(address(small));
@@ -132,7 +132,7 @@ describe("a crowd", () => {
     // Everybody is looking at the same first open time, with one cleaner to do it.
     const began = Date.now();
     const out = await inGroups(people, people.length, async (who, i) => {
-      const { trail } = await within(240, () => who.email, finish(pages[i]!, who, 70));
+      const { trail } = await finish(pages[i]!, who, 40);
       console.log(`${who.first} booked after ${Math.round((Date.now() - began) / 1000)}s: ${trail.join(" > ")}`);
     });
     expect(failures(out)).toEqual([]);

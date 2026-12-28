@@ -376,9 +376,11 @@ export function SchedulePicker({ onContinue, continueLabel, busy }: { onContinue
   // The first day that can be booked: late in a month, the current month may have none left and would look like nothing is open.
   const first = (days?.days.find((d) => d.available) ?? days?.days[0])?.date ?? null;
   const [month, setMonth] = useState<string | null>(null);
-  const shown = month ?? (date ?? first)?.slice(0, 7) ?? null;
-
   const byDate = useMemo(() => new Map((days?.days ?? []).map((d) => [d.date, d.available])), [days]);
+  // A chosen day somebody else filled no longer holds the calendar on its month, unless the time on it is already theirs.
+  const chosen = date && (byDate.get(date) !== false || view?.schedule?.date === date) ? date : null;
+  const shown = month ?? (chosen ?? first)?.slice(0, 7) ?? null;
+
   const months = useMemo(() => [...new Set((days?.days ?? []).map((d) => d.date.slice(0, 7)))], [days]);
   // Inside a still (src/components/still.tsx) the picker's title is not a page heading.
   const Heading = useStill() ? "p" : "h2";
