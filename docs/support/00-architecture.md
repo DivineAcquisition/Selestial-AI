@@ -758,6 +758,140 @@ sessions don't. "Get answers" and "Report a problem" (`need-help.tsx`) stay for 
 `tests/interaction/check-support.mjs`:
 `INTERACTION_ONLY='^support:' node tests/interaction/run.mjs <screenshot-directory>`.
 
+## Email support agent
+
+People who run a cleaning company on Selestial can email a question and get an answer about their own account in the same
+thread, until it is confirmed solved or a person has it. It is separate from Care, which answers a company's own clients.
+
+**It is off unless `SUPPORT_EMAIL_AGENT` says otherwise.** Built and tested locally with made-up people, a scripted model
+and a mock email service (December 28, 2026). It has not been run against a real mailbox or a real model.
+
+### Where to send mail
+
+| Address | Who reads it |
+|---|---|
+| `help@<SUPPORT_REPLY_DOMAIN>` (or the `SALES_REPLY_DOMAIN` fallback) | The agent, when it is on and can be sure who wrote. Otherwise the staff inbox, as before |
+| `s-<key>@<same domain>` | Replies on one request. Every support email sets it as Reply-To |
+| `support@selestial.io` | People, in a mailbox this code doesn't read. **Nothing here connects it to the agent** |
+
+Every address published today, in the app, on the site and in the legal documents, is `support@selestial.io` (search the
+repo for `support@selestial.io`; `SUPPORT_MAILTO` in `help/hub.tsx` and `FACTS.supportEmail` in `lib/trust/documents/types.ts`
+are the main two). No page publishes `help@`. Giving people `help@` is a rollout decision, not part of this change.
+
+### Files
+
+| File | What it holds |
+|---|---|
+| `convex/lib/support/emailPolicy.ts` | The rules: the switch, sender proof, what a message is, topics, steps, questions, and the check on every answer |
+| `convex/lib/support/emailEvidence.ts` | What it may read, field by field, as fixed codes and sentences |
+| `convex/lib/support/emailCase.ts` | Every change of hands on a request, and the checks as an email goes |
+| `convex/supportEmailAgent.ts` | The worker, the sweep, and the staff and customer controls |
+| `convex/lib/support/emailSchema.ts` | `supportEmailCases`, `supportEmailTurns` (staff only), `supportEmailOptOuts` |
+| `convex/lib/support/emailStop.ts`, `staffReply.ts` | Taking back what hasn't gone; the one staff reply |
+
+### From an email to an answer
+
+1. **Receive.** `POST /webhooks/resend` checks the signature. `emailInbound.record` keeps one row per provider email id,
+   whatever event id a repeat carries. The email is fetched from the provider, and `receiveSupportEmail` decides.
+2. **Be sure who wrote.** The provider's own result must say DMARC `pass`, with nothing contradicting it, and the address must
+   be exactly one active membership: an Owner or Manager, signed in, not limited to branches or areas, in a company on a plan.
+   Missing, `gray`, failed or contradictory results never qualify. Headers, display names and Reply-To are ignored. If any
+   of it is uncertain, the email goes to the staff inbox with the usual generic answer, which is the same for everyone.
+3. **Open one request**, with the email as its first message. No generic answer and no receipt.
+4. **Sort it.** Sign-in, refunds and disputes, security, privacy, deletion, legal, urgent and "a person, please" go to staff
+   with no model call.
+5. **Check the account.** Only the topics named, only this company, read-only. A reading that is old says so. No provider is
+   asked: "Check again" stays an in-app action by a signed-in person.
+6. **Ask the model once** for a decision: which facts, a short passage, one step and one question from fixed lists. It sees no
+   name, address, number, company, attachment, note or raw error. The assistant's limits, monthly cap and ledger apply.
+7. **Check it.** Made-up facts, steps or questions, a reason the record doesn't give, a claim it doesn't support, numbers,
+   links, promises and time estimates refuse the whole answer, and a person gets the request.
+8. **Send it** through the notice outbox. The greeting, step, question, links, sender and reply address are written by code.
+   The same words appear on the request as the email goes, never while it waits.
+
+### Following through
+
+| When | What |
+|---|---|
+| 24 hours after the answer was **sent** | One check-in about that step, or about what verifiably changed. Written by code |
+| 48 hours after that was sent | The last one, offering a person |
+| 48 hours after that | With staff, told once. The request stays open |
+| They write again, by email or in the app | Anything outstanding is thrown away and it starts from what they said. Never more than two check-ins on an unresolved request |
+| The step didn't help, or four answers | With staff, with what was checked, tried and still unknown |
+| "STOP", or **Stop check-ins** on the request | No more check-ins for that person in that company. Replies from people still come |
+| "It works now", or "Thanks" | Asked to choose **This solved it**. Not chosen in 48 hours: with staff. Never resolved from an email, silence or a healthy record |
+| Waiting on the carriers | Looked at every 3 days. They hear only if the record changes; staff get it after 12 days |
+| With staff for a day, untouched | The queue is told once that it is overdue |
+
+Everything prepared carries a turn number. Whatever the customer or staff do raises it, and a worker, a queued email or a timer
+from an earlier turn is refused. An email is checked again as it is taken for sending, including after a night on hold: the
+turn, the account, the person's access and address, the switch, and whether staff acted. One the provider already has can't
+be recalled. A send whose outcome isn't known is never repeated.
+
+### Staff
+
+The queue adds **Needs staff**, **AI handling**, **Overdue** and **Delivery failed**. A request shows what was checked and
+when, what was really sent, how delivery went, what is next, and why staff have it. **Take over**, **Pause automation** and
+**Resume automation** need `support.requests` and are in the request's history. A staff reply, a state change or an assignment
+also takes it from the agent. Resume checks the person again and keeps their choice about check-ins.
+
+**Draft mode** prepares a reply only staff see. The customer gets the ordinary receipt, no AI email and no timers. Staff edit
+it and send it as their own reply.
+
+Metrics: requests that could be answered, time to the first answer sent, handoffs by reason, delivery failures, overdue,
+confirmed solved without staff (of all that could be answered), reopened (of those ever resolved) and AI cost. A request that
+only went quiet is never counted as solved.
+
+### Configuration
+
+| Variable | Effect |
+|---|---|
+| `SUPPORT_EMAIL_AGENT` | `on`, `draft`, or anything else: off (the default) |
+| `SUPPORT_EMAILS=on` | Needed for `on`. Without it, `on` only drafts |
+| `SUPPORT_REPLY_DOMAIN` | The receiving domain. Falls back to `SALES_REPLY_DOMAIN` |
+| `SUPPORT_ASSISTANT`, `SUPPORT_ASSISTANT_MONTHLY_USD`, `CHAT_MODEL`, `ANTHROPIC_API_KEY` | The assistant's own switch, cap and model |
+| `NOTIFY_EMAIL_FROM` (or `EMAIL_FROM`) | The sending address. The name shown is Selestial AI Support |
+| `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` | Fetching received mail, and signed inbound and delivery events |
+
+### Staging checklist, before anything is switched on
+
+Report each variable as set or not set. Never print a value.
+
+1. Backend deployed before the site: the new tables and optional fields need no migration.
+2. `SUPPORT_REPLY_DOMAIN` set, its receiving DNS (MX) verified in Resend, and receiving on.
+3. The webhook for `/webhooks/resend` enabled, for `email.received` and for delivered, bounced, complained, failed and
+   delayed. Its secret is `RESEND_WEBHOOK_SECRET`. An unsigned post gets 401.
+4. The API key can read received emails (`GET /emails/receiving/:id`) and send.
+5. **Send a real email and look at the `authentication` the provider returns.** Nothing qualifies unless it has
+   `dmarc: "pass"`. This shape has not been confirmed against Resend. If it is absent, every email goes to staff.
+6. The sending address is on a verified domain with SPF, DKIM and DMARC passing, and its replies reach `s-<key>@`.
+7. `SUPPORT_EMAILS=on`, the assistant on with a model key, and `SUPPORT_ASSISTANT_MONTHLY_USD` as intended.
+8. The cron "support email agent does what is due" runs every five minutes without errors.
+9. `SUPPORT_EMAIL_AGENT=draft`. Email from a test Owner, a Manager, an Office member and a stranger. Read the drafts for a
+   week against what staff would have said. Look closely at how many were refused by the checks.
+10. `on`, for a test company first. Check the thread in Gmail and Outlook, a reply, STOP, PERSON, a bounce and the metrics.
+
+### Rolling back
+
+Set `SUPPORT_EMAIL_AGENT=off`. From then on no email it wrote is taken for sending, and within one sweep (five minutes, 200 at
+a time) every request it had, whatever its timer, is with staff and in **Needs staff**. New mail to `help@` goes to the staff
+inbox with the generic answer, and replies, staff replies and requests made in the app are unaffected. Turning it on again
+doesn't pick those requests up: staff resume each one. The tables can stay; nothing else reads them.
+
+### Limits
+
+- English only. Topics are matched by words, so an unusual question may go to a person.
+- The answer check is strict on purpose: a true answer in unfamiliar words can be refused, and then a person answers.
+- Attachments on email aren't read, kept or mentioned.
+- A model call that times out has no usage to record, so its cost isn't in the ledger.
+- Requests made in the app are never answered by it.
+
+### Tests
+
+`convex/supportEmailAgent.test.ts` runs the whole route from a signed webhook. The screens are checked in a browser by
+`tests/interaction/check-support-email.mjs`, over answers the backend gave
+(`UPDATE_FIXTURES=1 npx vitest run convex/supportEmailAgent.test.ts` writes them again).
+
 ## Verifying the whole experience
 
 Run after Phase 4 (December 3, 2026), across all four phases. Nothing was deployed, no real customer was

@@ -108,6 +108,8 @@ export const supportRequestTables = {
     firstStaffReplyAt: v.optional(v.number()),
     lastCustomerAt: v.optional(v.number()),
     lastStaffAt: v.optional(v.number()),
+    /** When the email support agent's last reply appeared here. Not a staff reply, and never counted as one. */
+    lastAiAt: v.optional(v.number()),
     resolvedAt: v.optional(v.number()),
     /** What fixed it, written by staff (or the customer's "This solved it"). Shown to the customer. */
     resolution: v.optional(v.object({ summary: v.string(), by: v.union(v.literal("staff"), v.literal("customer")), at: v.number() })),
@@ -155,6 +157,8 @@ export const supportRequestTables = {
      * only if the person chose to share the conversation (`escalation.shareConversation`).
      */
     phase: v.optional(v.literal("assistant")),
+    /** Written and sent by the email support agent (lib/support/emailCase.ts), to the team's own thread. */
+    ai: v.optional(v.literal(true)),
     /** An assistant answer: still being written, finished, stopped or failed. */
     state: v.optional(v.union(v.literal("writing"), v.literal("done"), v.literal("stopped"), v.literal("failed"))),
     /** An assistant answer: cards built by code from what its tools read (lib/support/assistantSchema.ts). */
@@ -263,7 +267,7 @@ export const supportRequestTables = {
   supportAlerts: defineTable({
     requestId: v.optional(v.id("supportRequests")),
     inboxId: v.optional(v.id("supportInbox")),
-    reason: v.union(v.literal("new"), v.literal("customer_replied"), v.literal("reopened"), v.literal("email_inbox")),
+    reason: v.union(v.literal("new"), v.literal("customer_replied"), v.literal("reopened"), v.literal("email_inbox"), v.literal("ai_handoff"), v.literal("ai_delivery"), v.literal("overdue")),
     /** Text the staff with a confirmed alert phone too: a blocking or urgent request. */
     urgent: v.boolean(),
     at: v.number(),

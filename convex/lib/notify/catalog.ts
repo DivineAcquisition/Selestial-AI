@@ -58,7 +58,7 @@ export type Priority = "critical" | "high" | "normal" | "digest";
 /** Who gets it, by role. "connector" adds the member who connected the thing it's about. */
 export type Audience = "owner" | "managers" | "everyone";
 
-export const NOTICE_EVENTS = ["welcome", "security_change", "approval_needed", "approval_expiring", "agent_acted", "dispatch_escalation", "weekly_digest", "plan_payment_failed", "credits_running_low", "credits_exhausted", "customer_payment_failed", "inbox_reconnect", "retention_serious", "retention_attention", "retention_outcome", "quality_serious", "quality_attention", "texting_progress", "texting_attention", "activation_result", "activation_summary", "support_summary", "service_attention", "plan_access", "worker_ready", "plan_price_change", "quo_attention", "migration_complete", "recruiter_attention", "recruiter_activity", "calendar_event", "founding_claimed", "care_urgent", "care_attention", "plan_subscription", "support_received", "support_reply", "support_needs_info", "support_resolved", "highlevel_attention", "highlevel_request", "visit_reported", "prospector_attention", "prospector_handoff", "inbox_mention", "recruiter_ready", "email_attention", "objective_attention", "objective_result", "launch_quality", "launch_care"] as const;
+export const NOTICE_EVENTS = ["welcome", "security_change", "approval_needed", "approval_expiring", "agent_acted", "dispatch_escalation", "weekly_digest", "plan_payment_failed", "credits_running_low", "credits_exhausted", "customer_payment_failed", "inbox_reconnect", "retention_serious", "retention_attention", "retention_outcome", "quality_serious", "quality_attention", "texting_progress", "texting_attention", "activation_result", "activation_summary", "support_summary", "service_attention", "plan_access", "worker_ready", "plan_price_change", "quo_attention", "migration_complete", "recruiter_attention", "recruiter_activity", "calendar_event", "founding_claimed", "care_urgent", "care_attention", "plan_subscription", "support_received", "support_reply", "support_needs_info", "support_resolved", "support_ai_answer", "support_ai_followup", "highlevel_attention", "highlevel_request", "visit_reported", "prospector_attention", "prospector_handoff", "inbox_mention", "recruiter_ready", "email_attention", "objective_attention", "objective_result", "launch_quality", "launch_care"] as const;
 export type NoticeEvent = (typeof NOTICE_EVENTS)[number];
 export const noticeEventValidator = v.union(...NOTICE_EVENTS.map((e) => v.literal(e)));
 
@@ -126,6 +126,10 @@ export const EVENT_INFO: Record<NoticeEvent, EventInfo> = {
   support_reply: { category: "support", priority: "high", audience: "owner", owner: "selestial", when: "Selestial Support replied to your request. Only to the person who asked." },
   support_needs_info: { category: "support", priority: "high", audience: "owner", owner: "selestial", when: "Selestial Support needs something from you to carry on with your request. Only to the person who asked." },
   support_resolved: { category: "support", priority: "normal", audience: "owner", owner: "selestial", when: "Selestial Support resolved your request, with what fixed it. Only to the person who asked." },
+  // The email support agent (convex/supportEmailAgent.ts), only when SUPPORT_EMAIL_AGENT=on. An answer is "critical" like the
+  // receipt it replaces: the person just wrote and is waiting. A check-in waits for the morning.
+  support_ai_answer: { category: "support", priority: "critical", audience: "managers", owner: "selestial", when: "Selestial AI Support answered an email you sent to Selestial Support, or passed it to a person. Only to you." },
+  support_ai_followup: { category: "support", priority: "high", audience: "managers", owner: "selestial", when: "A check-in about an answer you haven't replied to: two at most, and you can turn them off. Only to you." },
 };
 
 /** The roles an audience reaches. */

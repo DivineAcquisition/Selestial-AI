@@ -30,7 +30,7 @@ import { queueNoticeIn } from "./platformSms";
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 
-const REASON_WORDS = { new: "New request", customer_replied: "Customer replied", reopened: "Reopened", email_inbox: "Email needs a look" } as const;
+const REASON_WORDS = { new: "New request", customer_replied: "Customer replied", reopened: "Reopened", email_inbox: "Email needs a look", ai_handoff: "Handed over by the email assistant", ai_delivery: "An automatic reply didn't arrive", overdue: "Waiting longer than a day" } as const;
 
 export const pendingStaffAlerts = internalQuery({
   args: {},

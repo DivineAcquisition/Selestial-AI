@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { OpenWorkspaceDialog } from "@/components/staff/operations";
+import { automationWords, EmailAgentPanel } from "@/components/staff/email-agent";
 import { Detail, EmptyState, FilterTabs, Monogram, StatTile, ago, formatWhen } from "@/components/staff/ui";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +32,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { AREA_INFO, AREAS, CATEGORIES, CATEGORY_WORDS, PRIORITIES, type Area, type Category, type Priority } from "../../../convex/lib/support/requestCatalog";
 
-type View = "open" | "unassigned" | "mine" | "urgent" | "waiting_customer" | "incident" | "resolved" | "all" | "inbox";
+type View = "open" | "unassigned" | "mine" | "urgent" | "needs_staff" | "ai_handling" | "overdue" | "delivery_failed" | "waiting_customer" | "incident" | "resolved" | "all" | "inbox";
 
 const PRIORITY_TONE: Record<Priority, string> = {
   urgent: "border-destructive/45 bg-destructive/10 text-destructive-foreground",
@@ -82,7 +83,7 @@ function Queue() {
       <PageHeader
         eyebrow="Operate"
         title="Support"
-        lead="Help & Support requests from companies. A person reads every one; replies show in the company's workspace."
+        lead="Help & Support requests from companies. Replies show in the company's workspace. Email that AI is answering says so, and comes to you when it needs a person."
         actions={
           <Button asChild variant="outline" size="sm">
             <Link href="/staff/support/metrics">Metrics</Link>
@@ -106,7 +107,11 @@ function Queue() {
               { value: "unassigned", label: "Unassigned", count: counts?.unassigned },
               { value: "mine", label: "Mine", count: counts?.mine },
               { value: "urgent", label: "Urgent", count: counts?.urgent },
+              { value: "needs_staff", label: "Needs staff" },
+              { value: "ai_handling", label: "AI handling" },
               { value: "waiting_customer", label: "Waiting on customer", count: counts?.waitingCustomer },
+              { value: "overdue", label: "Overdue" },
+              { value: "delivery_failed", label: "Delivery failed" },
               { value: "incident", label: "Shared incident", count: counts?.incident },
               { value: "resolved", label: "Recently resolved" },
               { value: "all", label: "All" },
@@ -164,6 +169,7 @@ function Queue() {
                           {row.blocking ? <span className="inline-flex items-center gap-0.5 text-warning-foreground">· <Flag className="size-3" aria-hidden /> stops work</span> : null}
                           {row.locked ? <span className="inline-flex items-center gap-0.5">· <Lock className="size-3" aria-hidden /> locked</span> : null}
                           {row.incident ? <span>· {row.incident}</span> : null}
+                          {row.automation ? <span>· {automationWords(row.automation)}</span> : null}
                           <span className="md:hidden">· {row.companyName}</span>
                         </span>
                       </Link>
@@ -385,6 +391,7 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
       </div>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid min-w-0 content-start gap-5">
+          {data.automation ? <EmailAgentPanel requestId={requestId} automation={data.automation} assignee={request.assigneeName} resolved={resolved} now={now} /> : null}
           {data.escalation ? <EscalationSummary escalation={data.escalation} now={now} /> : null}
           <Panel title="Conversation">
             <ol className="grid gap-3 p-4 sm:p-5" aria-live="polite" aria-label="Conversation">

@@ -31,6 +31,7 @@ import { freshUpload } from "./lib/uploads";
 import { ATTACHMENT_LIMITS, checkAttachmentBytes, checkDeclared, cleanFileName } from "./lib/support/attachments";
 import { AREA_INFO, LIMITS, REFERABLE_TABLES, areaValidator, canSee, initialPriority, seesCompanyRequests, type Category } from "./lib/support/requestCatalog";
 import { referenceValidator, requestContextValidator } from "./lib/support/requestSchema";
+import { automationFor, customerSpoke } from "./lib/support/emailCase";
 import { incidentArea, requestSnapshot } from "./lib/support/health";
 import { requireAdmitted } from "./lib/files/intake";
 import {
@@ -50,6 +51,7 @@ import {
   newReference,
   queueAlert,
   randomKey,
+  repliedAt,
   supportDomain,
   supportEmailsOn,
   viewerFor,
@@ -120,7 +122,7 @@ export const overview = companyQuery({
       footing,
       notOpenWords: footing ? null : NOT_ELIGIBLE_WORDS,
       /** My requests that need me: waiting on me, or a reply from Selestial I haven't opened. */
-      attention: team.filter((row) => row.state === "waiting_customer" || (row.lastStaffAt !== undefined && row.lastStaffAt > (row.customerSeenAt ?? 0))).length,
+      attention: team.filter((row) => row.state === "waiting_customer" || repliedAt(row) > (row.customerSeenAt ?? 0)).length,
       openCount: team.filter((row) => row.state !== "resolved").length,
       seesCompany: seesCompanyRequests(ctx.role),
       emailUpdates: supportEmailsOn(),
@@ -171,7 +173,7 @@ export const get = companyQuery({
     const request = await visibleRequest(ctx, viewer, args.requestId);
     if (!request) notFound();
     const now = Date.now();
-    return { request: await customerView(ctx, request, viewer, now), messages: await conversation(ctx, request, now, { kind: "member", memberId: ctx.member._id }) };
+    return { request: { ...(await customerView(ctx, request, viewer, now)), automation: await automationFor(ctx, request, ctx.member._id) }, messages: await conversation(ctx, request, now, { kind: "member", memberId: ctx.member._id }) };
   },
 });
 
@@ -302,7 +304,9 @@ export const reply = companyMutation({
     await attachTo(ctx, files, request._id, messageId);
     await ctx.db.patch(request._id, { lastCustomerAt: now, updatedAt: now, awaitingStaff: true, ...(request.requesterId === ctx.member._id ? { customerSeenAt: now } : {}) });
     await audit(ctx, current, actor, "replied");
-    await queueAlert(ctx, { requestId: request._id, reason, urgent: request.priority === "urgent" });
+    // A request the email agent is answering stays with it; anything it hands over tells staff itself.
+    if (await customerSpoke(ctx, { request: (await ctx.db.get(request._id))!, messageId, member: ctx.member, body, proven: true, via: "app" })) await ctx.db.patch(request._id, { awaitingStaff: false });
+    else await queueAlert(ctx, { requestId: request._id, reason, urgent: request.priority === "urgent" });
     return { messageId, reopened: reason === "reopened" };
   },
 });
@@ -330,7 +334,7 @@ export const markSeen = companyMutation({
   handler: async (ctx, args) => {
     const request = await ctx.db.get(args.requestId);
     if (!request || request.companyId !== ctx.companyId || request.requesterId !== ctx.member._id) return null;
-    if ((request.customerSeenAt ?? 0) >= (request.lastStaffAt ?? 0)) return null;
+    if ((request.customerSeenAt ?? 0) >= repliedAt(request)) return null;
     await ctx.db.patch(request._id, { customerSeenAt: Date.now() });
     return null;
   },

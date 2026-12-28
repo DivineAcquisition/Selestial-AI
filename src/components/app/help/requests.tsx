@@ -5,9 +5,9 @@ import type { FunctionReturnType } from "convex/server";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { Markdown } from "@/components/app/chat/markdown";
-import { FormError, TextArea, messageOf } from "@/components/app/form";
+import { FormError, TextArea, messageOf, useRun } from "@/components/app/form";
 import { useNow } from "@/components/app/use-now";
-import { ArrowLeft, CheckCircle2, Flag, LifeBuoy, Loader2, Mail, SendIcon } from "@/components/icons";
+import { ArrowLeft, CheckCircle2, Flag, LifeBuoy, Loader2, Mail, SendIcon, Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -251,6 +251,8 @@ export function RequestThread({
         ))}
       </ol>
 
+      {request.automation?.active && !readOnly ? <AiFollowUp companyId={companyId} requestId={requestId} checkIns={request.automation.checkIns} /> : null}
+
       {readOnly ? (
         <p className="rounded-xl border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">You&rsquo;re in a support session. You can read this request; only the company&rsquo;s own people can write to it.</p>
       ) : request.canReply ? (
@@ -280,6 +282,36 @@ export function RequestThread({
   );
 }
 
+/**
+ * While Selestial AI Support is answering an email request: say so, and keep the two ways out beside it. A person, any
+ * time; and no more automatic check-ins, which never stops replies from people.
+ */
+function AiFollowUp({ companyId, requestId, checkIns }: { companyId: Id<"companies">; requestId: Id<"supportRequests">; checkIns: boolean }) {
+  const person = useMutation(api.supportEmailAgent.askForPerson);
+  const setCheckIns = useMutation(api.supportEmailAgent.setCheckIns);
+  const { busy, error, run } = useRun();
+  return (
+    <section aria-label="Selestial AI Support" className="grid gap-2 rounded-xl border border-brand-500/30 bg-brand-500/[0.06] p-3 text-sm">
+      <p className="flex items-start gap-2 text-strong">
+        <Sparkles className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
+        <span>
+          Selestial AI Support is answering this one. {checkIns ? "It checks in twice at most if it doesn't hear from you." : "Automatic check-ins are off."}
+        </span>
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void run(() => person({ companyId, requestId }))}>
+          <LifeBuoy aria-hidden />
+          Ask for a person
+        </Button>
+        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => setCheckIns({ companyId, requestId, on: !checkIns }))}>
+          {checkIns ? "Stop check-ins" : "Turn check-ins on"}
+        </Button>
+      </div>
+      <FormError message={error} />
+    </section>
+  );
+}
+
 type MessageView = FunctionReturnType<typeof api.supportRequests.get>["messages"][number];
 
 function Message({ message, now, companyId }: { message: MessageView; now: number; companyId: Id<"companies"> }) {
@@ -302,6 +334,7 @@ function Message({ message, now, companyId }: { message: MessageView; now: numbe
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
         {staff ? <LifeBuoy className="size-3.5 text-brand-300" aria-hidden /> : null}
         <span className={cn("font-medium", staff ? "text-brand-300" : "text-strong")}>{message.name}</span>
+        {message.ai ? <span className="text-muted-foreground">· AI reply, can be wrong</span> : null}
         {message.via === "email" ? (
           <span className="inline-flex items-center gap-1 text-muted-foreground">
             <Mail className="size-3" aria-hidden /> by email

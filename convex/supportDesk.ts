@@ -47,6 +47,8 @@ import {
 import { attachmentView, audit, changeState, conversation, emailRequester, latestMessages, systemMessage } from "./lib/support/requests";
 import { countReceiving, FAN_OUT_PAGE, incidentPostValidator, linkedIncidents, postTo, startFanOut } from "./lib/support/incidentUpdates";
 import { fixesOn } from "./supportFixes";
+import { automationView, caseFor, isActive, staffTook } from "./lib/support/emailCase";
+import { firstName, replyAsStaff } from "./lib/support/staffReply";
 
 type StaffCtx = (QueryCtx | MutationCtx) & StaffAccess;
 
@@ -64,11 +66,7 @@ async function deskRequest(ctx: StaffCtx, requestId: Id<"supportRequests">): Pro
 
 const me = (ctx: StaffCtx) => ({ kind: "staff" as const, staffId: ctx.staff._id });
 
-function firstName(name: string): string {
-  return name.trim().split(/\s+/)[0]?.slice(0, 40) || "Support";
-}
-
-const VIEWS = ["open", "unassigned", "mine", "urgent", "waiting_customer", "resolved", "incident", "all"] as const;
+const VIEWS = ["open", "unassigned", "mine", "urgent", "waiting_customer", "resolved", "incident", "all", "ai_handling", "needs_staff", "overdue", "delivery_failed"] as const;
 const viewValidator = v.union(...VIEWS.map((view) => v.literal(view)));
 
 const PRIORITY_RANK: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
@@ -144,8 +142,16 @@ export const queue = staffQuery({
                     ? row.state === "waiting_customer"
                     : args.view === "resolved"
                       ? !open && (row.resolvedAt ?? 0) > now - 14 * 24 * 60 * 60 * 1000
-                      : open && row.incidentId !== undefined;
+                      : args.view === "needs_staff"
+                        ? open && row.awaitingStaff
+                        : args.view === "incident"
+                          ? open && row.incidentId !== undefined
+                          : open;
       if (!keep) continue;
+      const automation = open && (args.view === "ai_handling" || args.view === "overdue" || args.view === "delivery_failed") ? await caseFor(ctx, row._id) : null;
+      if (args.view === "ai_handling" && !(automation && isActive(automation))) continue;
+      if (args.view === "overdue" && !(automation?.overdueAt !== undefined && (row.awaitingStaff || row.state === "waiting_provider" || row.state === "waiting_engineering"))) continue;
+      if (args.view === "delivery_failed" && !(automation && (automation.delivery === "failed" || automation.delivery === "unconfirmed"))) continue;
       if (args.area && row.area !== args.area) continue;
       if (args.category && row.category !== args.category) continue;
       if (args.priority && row.priority !== args.priority) continue;
@@ -182,7 +188,13 @@ export const queue = staffQuery({
     }
     // Waiting on staff first, then by priority, then the longest waiting.
     out.sort((a, b) => Number(b.awaitingStaff) - Number(a.awaitingStaff) || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.updatedAt - b.updatedAt);
-    return out.slice(0, 200);
+    // The email support agent's part, for the rows shown only: a short state beside each.
+    const shown = [];
+    for (const row of out.slice(0, 200)) {
+      const automation = row.source === "email" ? await caseFor(ctx, row.id) : null;
+      shown.push({ ...row, automation: automation && row.state !== "resolved" ? { phase: automation.phase, mode: automation.mode, overdue: automation.overdueAt !== undefined && row.awaitingStaff, deliveryFailed: automation.delivery === "failed" || automation.delivery === "unconfirmed" } : null });
+    }
+    return shown;
   },
 });
 
@@ -344,6 +356,8 @@ export const request = staffQuery({
       health: company ? await accountHealth(ctx, company, "staff") : [],
       earlier,
       sessions: sessionRows,
+      /** The email support agent on this request: what it checked, wrote, sent and does next. Null for any other request. */
+      automation: await automationView(ctx, request),
       /** Help & Support fixes confirmed for this request, by the company or by staff in a support session. */
       fixes: await fixesOn(ctx, request),
       messages: messageRows,
@@ -362,24 +376,7 @@ export const reply = staffMutation({
   handler: async (ctx, args) => {
     const request = await deskRequest(ctx, args.requestId);
     if (request.state === "resolved") throw userError("This request is resolved. Reopen it before replying.");
-    const body = text(args.body, "The reply", LIMITS.message);
-    const now = Date.now();
-    const messageId = await ctx.db.insert("supportMessages", { requestId: request._id, companyId: request.companyId, author: "staff", staffId: ctx.staff._id, staffName: firstName(ctx.staff.name), body, via: "app", asksForInfo: args.asksForInfo || undefined, attachmentIds: [], at: now });
-    let current = request;
-    if (args.asksForInfo) current = await changeState(ctx, request, "waiting_customer", me(ctx), now, { silent: true });
-    else if (request.state === "new" || request.state === "triaged" || request.state === "waiting_customer") current = await changeState(ctx, request, "investigating", me(ctx), now, { silent: true });
-    await ctx.db.patch(request._id, {
-      lastStaffAt: now,
-      updatedAt: now,
-      awaitingStaff: false,
-      ...(request.firstStaffReplyAt === undefined ? { firstStaffReplyAt: now } : {}),
-      // Whoever answers an unowned request owns it.
-      ...(request.assigneeId === undefined ? { assigneeId: ctx.staff._id } : {}),
-    });
-    if (request.assigneeId === undefined) await audit(ctx, current, me(ctx), "assigned", { to: ctx.staff._id });
-    await audit(ctx, current, me(ctx), args.asksForInfo ? "asked_for_info" : "replied");
-    await emailRequester(ctx, (await ctx.db.get(request._id))!, args.asksForInfo ? "support_needs_info" : "support_reply", messageId);
-    return { messageId };
+    return replyAsStaff(ctx, request, { body: text(args.body, "The reply", LIMITS.message), asksForInfo: args.asksForInfo });
   },
 });
 
@@ -403,6 +400,8 @@ export const setState = staffMutation({
     if (request.state === args.state) return { changed: false };
     if (!STATE_CHANGES[request.state].includes(args.state as RequestState)) throw userError(`A request that is ${STATE_WORDS[request.state].toLowerCase()} can't move to ${STATE_WORDS[args.state].toLowerCase()}.`);
     if (request.state === "resolved") throw userError("Use Reopen for a resolved request.");
+    // A staff decision about where it stands takes it from the email agent. Waiting on someone outside is looked at again.
+    await staffTook(ctx, request._id, Date.now(), args.state === "waiting_provider" || args.state === "waiting_engineering");
     await changeState(ctx, request, args.state, me(ctx), Date.now());
     return { changed: true };
   },
@@ -436,6 +435,9 @@ export const reopen = staffMutation({
     const now = Date.now();
     await changeState(ctx, request, "investigating", me(ctx), now);
     await ctx.db.patch(request._id, { reopenedCount: request.reopenedCount + 1 });
+    // Reopened by a person, so a person has it: the email agent only comes back if staff resume it.
+    const automation = await caseFor(ctx, request._id);
+    if (automation) await ctx.db.patch(automation._id, { phase: "staff", staffTouched: true, handoff: { reason: "staff", at: now }, updatedAt: now });
     await audit(ctx, request, me(ctx), "reopened");
     return { changed: true };
   },
@@ -452,6 +454,8 @@ export const assign = staffMutation({
     const to = args.staffId ?? undefined;
     if (request.assigneeId === to) return { changed: false };
     await ctx.db.patch(request._id, { assigneeId: to, updatedAt: Date.now() });
+    // Given to a person: theirs from now on.
+    if (to) await staffTook(ctx, request._id, Date.now());
     await audit(ctx, request, me(ctx), "assigned", { from: request.assigneeId ?? "none", to: to ?? "none" });
     return { changed: true };
   },
