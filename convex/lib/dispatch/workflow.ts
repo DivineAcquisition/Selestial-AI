@@ -33,6 +33,8 @@ import { offerProblem, placeOffer, type OfferKind } from "./offers";
 import { money, payFor } from "./pay";
 import { crewPayOf, dispatchPolicy } from "./policy";
 import { dispatchSettings, opensAt, type DispatchSettings } from "./settings";
+import { greetingName, knownFirstName } from "../greeting";
+import { agentSender } from "../messaging/sender";
 
 export const DISPATCH: Actor = { kind: "agent", agent: "dispatch" };
 const SYSTEM: Actor = { kind: "system" };
@@ -208,10 +210,10 @@ async function prepareCareUpdates(ctx: MutationCtx, company: Doc<"companies">, j
     if (!filledBy) continue;
     const [customer, cleaner] = await Promise.all([ctx.db.get(job.customerId), ctx.db.get(filledBy.cleanerId)]);
     const draft = careUpdateDraft({
-      customerFirstName: (customer?.name ?? "there").split(" ")[0],
+      customerFirstName: greetingName(customer?.name),
       when: whenWords(job.startsAt, company.timezone),
-      cleanerFirstName: (cleaner?.name ?? "Your new cleaner").split(" ")[0],
-      companyName: company.name,
+      cleanerFirstName: knownFirstName(cleaner?.name),
+      companyName: await agentSender(ctx, company),
     });
     await handOff(ctx, {
       companyId: job.companyId,

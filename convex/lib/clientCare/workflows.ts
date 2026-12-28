@@ -15,7 +15,6 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { readProfile } from "../compliance/profile";
 import { workflowHeld } from "../dispatch/coverRule";
 import { money } from "../dispatch/pay";
 import { planMove } from "../dispatch/reschedule";
@@ -38,10 +37,11 @@ import { addEntry, CARE, closeRequest, isOpen, moveRequest, nextCheck, resolveRe
 import type { Pending, StepPayload } from "./schema";
 import { careSettings, CATEGORY_WORDS } from "./settings";
 import { prepareStep, routeStep, stepsOf, type NewStep } from "./steps";
+import { agentSender } from "../messaging/sender";
+import { asksIfAutomated, threadActive } from "../messaging/smsVoice";
 import { compose, numbered, placeName, type Voice } from "./words";
 import { agentConsult, workContext } from "../knowledge/use";
 import { onTriage } from "./triage";
-import { customerFacingName } from "../booking/settings";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -53,9 +53,23 @@ const REFUND = /\b(refund|money back|credit (?:me|my)|discount|compensat\w*)\b/i
 type Ctx = MutationCtx;
 type W = { company: Doc<"companies">; request: Request; customer: Doc<"customers">; voice: Voice; now: number; text: string };
 
+/**
+ * Whether Care has written to this client about this yet, and whether the conversation is under way now. One text can
+ * raise two requests: the second reply continues the conversation the first one opened, so it isn't a first contact.
+ */
+export async function conversationState(ctx: Pick<Ctx, "db">, request: Request, now: number): Promise<{ first: boolean; active: boolean }> {
+  const theirs = await ctx.db
+    .query("careRequests")
+    .withIndex("by_company_customer", (q) => q.eq("companyId", request.companyId).eq("customerId", request.customerId))
+    .order("desc")
+    .take(20);
+  const same = theirs.filter((row) => row.conversation.channel === request.conversation.channel && row.conversation.address === request.conversation.address && row.updatesSent > 0);
+  const wrote = same.some((row) => threadActive(row.lastUpdateAt, now));
+  return { first: request.updatesSent === 0 && !wrote, active: wrote || (request.updatesSent > 0 && threadActive(request.lastCustomerAt, now)) };
+}
+
 async function voiceFor(ctx: Ctx, company: Doc<"companies">, request: Request): Promise<Voice> {
-  const profile = await readProfile(ctx, company._id);
-  return { tone: careSettings(company).tone, sender: profile.messaging.senderName?.trim() || (await customerFacingName(ctx, company)), clientName: request.authority.name, first: request.updatesSent === 0 };
+  return { tone: careSettings(company).tone, sender: await agentSender(ctx, company), clientName: request.authority.name, channel: request.conversation.channel, ...(await conversationState(ctx, request, Date.now())) };
 }
 
 /** One step, prepared and routed. Its key names the request, the version it was prepared on and what it is. */
@@ -107,6 +121,12 @@ async function knowledgeForPerson(ctx: Ctx, w: W) {
   await addEntry(ctx, w.request, { kind: "found", text: `Approved company knowledge that may answer this: ${lines.join(" · ")}${found.conflicts.length ? " Some of these disagree; check before replying." : ""}`.slice(0, 2000) });
 }
 
+/** "I've passed it to the team". Someone who asked whether this is a machine is told so first. */
+function passedOn(w: W, team: string): string {
+  if (!asksIfAutomated(w.text)) return compose(w.voice, `Thanks for your message. I've passed it to ${team}, who'll get back to you.`);
+  return compose({ ...w.voice, first: false, active: true }, `Yes, this is ${w.voice.sender}'s automated assistant. I've passed your message to ${team}, and a person will get back to you.`);
+}
+
 /** Works one request forward from what the record says now. Safe to run again: steps are keyed. */
 export async function advance(ctx: Ctx, company: Doc<"companies">, requestId: Id<"careRequests">, input: { text?: string; answer?: Answer | null } = {}): Promise<unknown> {
   let request = (await ctx.db.get(requestId))!;
@@ -147,7 +167,7 @@ export async function advance(ctx: Ctx, company: Doc<"companies">, requestId: Id
       return newService(ctx, w);
     case "general":
       await knowledgeForPerson(ctx, w);
-      return handOff(ctx, w, "owner", "A message Care doesn't have a workflow for.", compose(w.voice, "Thanks for your message. I've passed it to the team, who'll get back to you."), true);
+      return handOff(ctx, w, "owner", "A message Care doesn't have a workflow for.", passedOn(w, "the team"), true);
   }
 }
 
@@ -158,7 +178,7 @@ export async function advance(ctx: Ctx, company: Doc<"companies">, requestId: Id
  */
 async function triage(ctx: Ctx, w: W) {
   const { request } = w;
-  const passed = (team: string) => compose(w.voice, `Thanks for your message. I've passed it to ${team}, who'll get back to you.`);
+  const passed = (team: string) => passedOn(w, team);
   if (request.ask.serious || request.category === "complaint") return handOff(ctx, w, "owner", "A complaint: the office handles it on Launch.", passed("the team"), true);
   if (request.category === "appointment") return appointment(ctx, w);
   const visitChange = request.category === "reschedule" || (request.category === "cancellation" && request.ask.cancel === "skip_visit");
@@ -695,7 +715,7 @@ export async function followThrough(ctx: Ctx, company: Doc<"companies">, request
   if (request.pending && request.pending.expiresAt <= now) {
     if (!request.pending.reminded) {
       request = await moveRequest(ctx, request, { pending: { ...request.pending, reminded: true, expiresAt: now + DAY }, nextCheckAt: now + DAY });
-      await say(ctx, { ...w, request }, `remind:${request.pending!.askedAt}`, "care.send_update", compose({ ...w.voice, first: false }, `Just checking in: ${request.pending!.question} ${request.pending!.options.length ? numbered(request.pending!.options) : ""}`), { awaitsClient: true }, `Remind ${request.authority.name} of the open question`);
+      await say(ctx, { ...w, request }, `remind:${request.pending!.askedAt}`, "care.send_update", compose({ ...w.voice, first: false }, `We still need one answer to finish your request. ${request.pending!.question} ${request.pending!.options.length ? numbered(request.pending!.options) : ""}`), { awaitsClient: true }, `Remind ${request.authority.name} of the open question`);
       return "Reminded the client of the open question once.";
     }
     await moveRequest(ctx, request, { status: "waiting_owner", clear: ["pending"], waiting: { on: "owner", reason: "The client hasn't answered Care's question, even after one reminder.", since: now }, blocker: "The client hasn't answered. Call them, or close the request.", nextAction: "Reach the client another way, or close the request." });

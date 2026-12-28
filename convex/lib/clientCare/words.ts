@@ -1,21 +1,33 @@
 /**
  * How Care writes, in code. Every fact in a message comes from the record it was given; the tone is the
- * company's (Care's Playbook). Care says it is the company's assistant the first time it writes on a request, and
- * never signs as a person.
+ * company's (Care's Playbook). Care says it is the company's assistant the first time it writes to a client about a
+ * request, continues a text conversation already under way without greeting again, and never signs as a person
+ * (lib/messaging/smsVoice.ts).
  */
 import type { Doc } from "../../_generated/dataModel";
-import { greetingName } from "../greeting";
+import { greetingName, knownFirstName } from "../greeting";
+import { introduction } from "../messaging/smsVoice";
 
-export type Voice = { tone: "warm" | "direct" | "formal"; sender: string; clientName: string; first: boolean };
+export type Voice = {
+  tone: "warm" | "direct" | "formal";
+  /** The name messages are sent as: the company's configured sender, or its own name. */
+  sender: string;
+  clientName: string;
+  /** Nothing was sent to them about this yet, and no other conversation with them is under way. */
+  first: boolean;
+  /** Care or the client wrote in the last day. */
+  active?: boolean;
+  /** Absent in a Test run's examples, which are texts. */
+  channel?: "sms" | "email";
+};
 
-export function firstName(name: string): string {
-  return greetingName(name);
-}
-
+/** How a message starts. Nothing, in a text conversation already under way. */
 export function greet(voice: Voice): string {
-  const name = firstName(voice.clientName);
-  const hello = voice.tone === "formal" ? `Hello ${name},` : voice.tone === "direct" ? `${name},` : `Hi ${name},`;
-  return voice.first ? `${hello} this is ${voice.sender}'s assistant.` : hello;
+  const hello = voice.tone === "formal" ? `Hello ${greetingName(voice.clientName)},` : voice.tone === "direct" && knownFirstName(voice.clientName) ? `${knownFirstName(voice.clientName)},` : `Hi ${greetingName(voice.clientName)},`;
+  if (voice.first) return `${hello} ${introduction(voice.sender)}`;
+  if (voice.channel === "email") return hello;
+  // A text shows no sender name, so one after a quiet spell says again which business it is from.
+  return voice.active ? "" : `${hello} it's ${voice.sender}.`;
 }
 
 export function thanks(voice: Voice): string {

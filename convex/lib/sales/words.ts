@@ -4,27 +4,36 @@
  * the service's. An AI reader may reword a draft; `acceptWording` then holds the rewording against the
  * draft and keeps it only if it added no number, no link and no promise.
  *
- * Sales never pretends to be a person. It introduces itself once as the company's assistant.
+ * Sales never pretends to be a person. It introduces itself once as the company's assistant (lib/messaging/smsVoice.ts).
  */
-import { greetingName } from "../greeting";
+import { greetingName, knownFirstName } from "../greeting";
+import { introducesSender, introduction, voiceProblem } from "../messaging/smsVoice";
 import { formatCents } from "../services/words";
 import { cleanDesign, compose, QUOTE_REMINDER_SPEC, type MergeValues, type MessageDesign } from "../workflows/messageDesign";
 import type { Requirement } from "./facts";
 
-/** Greets by first name. A record that only has a number or an address for the person is greeted without one. */
-const first = greetingName;
-
 /** "Mar 12", for a date a message names. */
 export const shortDate = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric" }).format(new Date(at));
 
-export type Voice = { company: string; tone: "warm" | "direct" | "formal"; signature: string | null; firstContact: boolean; channel: "sms" | "email" };
+export type Voice = {
+  /** The name messages are sent as: the company's configured sender, or its own name. */
+  company: string;
+  tone: "warm" | "direct" | "formal";
+  signature: string | null;
+  firstContact: boolean;
+  channel: "sms" | "email";
+  /** Someone wrote in this conversation in the last day (lib/messaging/smsVoice.ts#threadActive). */
+  active?: boolean;
+};
 
+/** How a message starts, with the space after it. Nothing, in a text conversation already under way. */
 function opener(name: string, voice: Voice): string {
-  const who = first(name);
+  const hello = `${voice.tone === "formal" ? "Hello" : "Hi"} ${greetingName(name)}`;
   // The first message says who is writing. A text also says how to stop them, once.
-  if (voice.firstContact) return `${voice.tone === "formal" ? "Hello" : "Hi"} ${who}, this is ${voice.company}'s assistant.`;
-  // Later messages greet and start a new sentence, so the sentence after the greeting reads as written.
-  return voice.tone === "formal" ? `Hello ${who}.` : `Hi ${who}!`;
+  if (voice.firstContact) return `${hello}, ${introduction(voice.company)} `;
+  // A text shows no sender name, so one after a quiet spell says again which business it is from.
+  if (voice.channel === "sms") return voice.active ? "" : `${hello}, it's ${voice.company}. `;
+  return `${hello}${voice.tone === "formal" ? "." : "!"} `;
 }
 
 export function closer(voice: Voice): string {
@@ -33,50 +42,62 @@ export function closer(voice: Voice): string {
   return `${stop}${sign}`;
 }
 
-/** At most two questions at a time, in the order the service needs them. */
-export function questionMessage(name: string, voice: Voice, input: { service: string | null; ask: Requirement[]; answered: string | null }): string {
+const count = (value: number, one: string) => `${value} ${value === 1 ? one : `${one}s`}`;
+
+/** "Got it, 3 bedrooms.": said once, in the reply to the message that gave the count. Null when it gave none. */
+export function roomsHeard(rooms: { bedrooms?: unknown; bathrooms?: unknown }): string | null {
+  const said = [typeof rooms.bedrooms === "number" && rooms.bedrooms > 0 ? count(rooms.bedrooms, "bedroom") : null, typeof rooms.bathrooms === "number" && rooms.bathrooms > 0 ? count(rooms.bathrooms, "bathroom") : null].filter(Boolean);
+  return said.length ? `Got it, ${said.join(" and ")}.` : null;
+}
+
+const spaced = (words: string | null | undefined) => (words ? `${words} ` : "");
+
+/**
+ * At most two questions at a time, in the order the service needs them. What the customer asked is answered first
+ * (`answered`), then the room count they just gave is acknowledged (`heard`).
+ */
+export function questionMessage(name: string, voice: Voice, input: { service: string | null; ask: Requirement[]; answered: string | null; heard?: string | null }): string {
   const asks = input.ask.slice(0, 2).map((row) => row.ask);
-  const thanks = voice.firstContact ? ` Thanks for asking about ${input.service ?? "our cleaning services"}.` : input.answered ? ` ${input.answered}` : voice.tone === "warm" ? " Thanks for that." : "";
-  const need = asks.length === 1 ? `To give you an exact price, one question: ${asks[0]}` : `To give you an exact price, two quick questions: ${asks[0]} ${asks[1]}`;
-  return `${opener(name, voice)}${thanks} ${need}${closer(voice)}`;
+  const thanks = voice.firstContact ? `Thanks for asking about ${input.service ?? "our cleaning services"}. ` : !input.answered && !input.heard && voice.tone === "warm" ? "Thanks for that. " : "";
+  const why = input.heard ? "" : asks.length === 1 ? "To give you an exact price, one question: " : "To give you an exact price, two quick questions: ";
+  return `${opener(name, voice)}${thanks}${spaced(input.answered)}${spaced(input.heard)}${why}${asks.join(" ")}${closer(voice)}`;
 }
 
-export function serviceQuestion(name: string, voice: Voice, services: string[]): string {
+export function serviceQuestion(name: string, voice: Voice, services: string[], answered: string | null = null): string {
   const list = services.length > 0 ? ` We offer ${services.slice(0, 5).join(", ")}.` : "";
-  return `${opener(name, voice)}${voice.firstContact ? " Thanks for reaching out." : ""} Which service are you looking for?${list}${closer(voice)}`;
+  return `${opener(name, voice)}${voice.firstContact ? "Thanks for getting in touch. " : ""}${spaced(answered)}Which service are you looking for?${list}${closer(voice)}`;
 }
 
-export function quoteMessage(name: string, voice: Voice, input: { service: string; totalCents: number; per: string; estimate: boolean; validUntil: string; depositCents?: number; ongoing?: { cents: number; cadence: string } | null }): string {
+export function quoteMessage(name: string, voice: Voice, input: { service: string; totalCents: number; per: string; estimate: boolean; validUntil: string; depositCents?: number; ongoing?: { cents: number; cadence: string } | null; lead?: string | null }): string {
   // Recurring service: the first visit's price, then each visit after it, so neither is mistaken for the other.
   const price = input.ongoing
     ? `${input.estimate ? "an estimate of " : ""}${formatCents(input.totalCents)} for the first visit, then ${formatCents(input.ongoing.cents)} per visit, ${input.ongoing.cadence.toLowerCase()}`
     : `${input.estimate ? "an estimate of " : ""}${formatCents(input.totalCents)} per ${input.per}`;
   const deposit = input.depositCents ? ` A deposit of ${formatCents(input.depositCents)} holds your booking.` : "";
-  return `${opener(name, voice)} Your quote for ${input.service} is ready: ${price}.${deposit} You can review what's included and accept it here: {link} It stays open until ${input.validUntil}. Any questions, just reply.${closer(voice)}`;
+  return `${opener(name, voice)}${spaced(input.lead)}Your quote for ${input.service} is ready: ${price}.${deposit} You can review what's included and accept it here: {link} It stays open until ${input.validUntil}. Any questions, just reply.${closer(voice)}`;
 }
 
 export function answerMessage(name: string, voice: Voice, answer: string, next: string | null): string {
-  return `${opener(name, voice)} ${answer}${next ? ` ${next}` : ""}${closer(voice)}`;
+  return `${opener(name, voice)}${answer}${next ? ` ${next}` : ""}${closer(voice)}`;
 }
 
 /** A "yes" by text is not an acceptance: the quote page records exactly which version was accepted. */
 export function acceptOnPageMessage(name: string, voice: Voice): string {
-  return `${opener(name, voice)} Glad to hear it. To confirm, please accept the quote on its page, so the exact price and scope are on record: {link}${closer(voice)}`;
+  return `${opener(name, voice)}Glad to hear it. To confirm, please accept the quote on its page, so the exact price and scope are on record: {link}${closer(voice)}`;
 }
 
 export function missingInfoReminder(name: string, voice: Voice, input: { service: string | null; ask: Requirement[] }): string {
   const asks = input.ask.slice(0, 2).map((row) => row.ask).join(" ");
-  return `${opener(name, voice)} Following up on your ${input.service ?? "cleaning"} request. I can send your price as soon as I know: ${asks} No rush if now isn't a good time.${closer(voice)}`;
+  return `${opener(name, voice)}Following up on your ${input.service ?? "cleaning"} request. I can send your price as soon as I know: ${asks} No rush if now isn't a good time.${closer(voice)}`;
 }
 
 export function quoteReminder(name: string, voice: Voice, input: { service: string; totalCents: number; validUntil: string }): string {
-  return `${opener(name, voice)} Checking in on your ${input.service} quote (${formatCents(input.totalCents)}). It's open until ${input.validUntil}: {link} If you have a question about what's included, reply here and I'll answer it.${closer(voice)}`;
+  return `${opener(name, voice)}Checking in on your ${input.service} quote (${formatCents(input.totalCents)}). It's open until ${input.validUntil}: {link} If you have a question about what's included, reply here and I'll answer it.${closer(voice)}`;
 }
 
 /** A quote reminder's details, by merge field. A record with no first name to greet by leaves it to the fallback. */
 export function quoteReminderValues(name: string, voice: Pick<Voice, "company">, input: { service: string; totalCents: number; validUntil: string }): MergeValues {
-  const who = first(name);
-  return { "{first_name}": who === "there" ? null : who, "{service}": input.service, "{price}": formatCents(input.totalCents), "{valid_until}": input.validUntil, "{company}": voice.company };
+  return { "{first_name}": knownFirstName(name), "{service}": input.service, "{price}": formatCents(input.totalCents), "{valid_until}": input.validUntil, "{company}": voice.company };
 }
 
 /**
@@ -100,13 +121,13 @@ export function designedQuoteReminder(
 }
 
 export function requestedDateMessage(name: string, voice: Voice, input: { service: string | null }): string {
-  return `${opener(name, voice)} You asked us to check back about ${input.service ?? "your cleaning request"} around now. Would you like me to pick it back up? If plans changed, just say so and I'll close it out.${closer(voice)}`;
+  return `${opener(name, voice)}You asked us to check back about ${input.service ?? "your cleaning request"} around now. Would you like me to pick it back up? If plans changed, just say so and I'll close it out.${closer(voice)}`;
 }
 
 /** What still stands between an accepted quote and a confirmed booking, in the customer's terms. */
 export function bookingStepsMessage(name: string, voice: Voice, steps: string[]): string {
   const list = steps.length === 1 ? steps[0] : steps.map((step, index) => `${index + 1}) ${step}`).join(" ");
-  return `${opener(name, voice)} Thanks for accepting your quote. Before we can confirm your booking: ${list} You can do this on your quote page: {link} Your time is not confirmed until then.${closer(voice)}`;
+  return `${opener(name, voice)}Thanks for accepting your quote. Before we can confirm your booking: ${list} You can do this on your quote page: {link} Your time is not confirmed until then.${closer(voice)}`;
 }
 
 /** The quote is accepted and a time is held; what still comes before the booking is confirmed. */
@@ -115,12 +136,12 @@ export function bookingHeldMessage(name: string, voice: Voice, input: { when: st
   if (input.depositCents) steps.push(`a secure link to pay the ${formatCents(input.depositCents)} deposit`);
   if (input.agreement) steps.push("the service agreement to sign");
   const next = steps.length ? ` Next you'll get ${steps.join(" and ")}. Your booking is confirmed once that's done.` : " We'll confirm it shortly.";
-  return `${opener(name, voice)} Thanks for accepting your quote. We're holding ${input.when} for you.${next}${closer(voice)}`;
+  return `${opener(name, voice)}Thanks for accepting your quote. We're holding ${input.when} for you.${next}${closer(voice)}`;
 }
 
 /** The booking is confirmed: a job exists. It never says a cleaner is confirmed, because that is Dispatch's to say. */
 export function bookingConfirmedMessage(name: string, voice: Voice, input: { service: string; when: string; where: string | null }): string {
-  return `${opener(name, voice)} You're booked: ${input.service} on ${input.when}${input.where ? ` at ${input.where}` : ""}. We're now arranging your cleaning team and will be in touch before the visit. Reply here if anything changes.${closer(voice)}`;
+  return `${opener(name, voice)}You're booked: ${input.service} on ${input.when}${input.where ? ` at ${input.where}` : ""}. We're now arranging your cleaning team and will be in touch before the visit. Reply here if anything changes.${closer(voice)}`;
 }
 
 const NUMBERS = /\$?\d[\d,]*(?:\.\d+)?%?/g;
@@ -129,27 +150,36 @@ const PROMISES = /\b(guarantee[sd]?|discount(ed|s)?|% ?off|free|complimentary|pr
 const tokens = (value: string, pattern: RegExp) => new Set((value.match(pattern) ?? []).map((token) => token.toLowerCase().replace(/,/g, "")));
 
 /**
- * A rewording is kept only if it says nothing the draft did not: every number in it is one the draft
- * has, the link placeholder is where it was (once, or not at all), it carries no address of its own,
- * and it makes no promise the draft did not make, and it still names the company when the draft did. Anything else and
- * the draft goes out as written.
+ * A rewording is kept only if it says what the draft says and nothing it did not: every number in one is in the other
+ * (the price, the deposit, the date), the link placeholder is where it was (once, or not at all), it carries no address
+ * of its own, it makes no promise the draft did not make, and it is signed the same. It introduces the sender exactly
+ * where the draft does, and never as a person or by a role (`goesBy`: the name or names of the business). Anything else and the
+ * draft goes out as written.
  */
-export function acceptWording(draft: string, candidate: string | null, channel: "sms" | "email", company?: string): string | null {
+export function acceptWording(draft: string, candidate: string | null, channel: "sms" | "email", goesBy: string | readonly string[]): string | null {
+  const names = typeof goesBy === "string" ? [goesBy] : goesBy;
   if (!candidate) return null;
   const text = candidate.trim();
   if (text.length < 10 || text.length > (channel === "sms" ? 640 : 2400)) return null;
   if (/https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|co)\b/i.test(text)) return null;
   const links = (value: string) => (value.match(/\{link\}/g) ?? []).length;
   if (links(text) !== links(draft)) return null;
-  if (/\{(?!link\})[a-z_]+\}/i.test(text)) return null;
   const allowed = tokens(draft, NUMBERS);
-  for (const number of tokens(text, NUMBERS)) if (!allowed.has(number)) return null;
+  const kept = tokens(text, NUMBERS);
+  for (const number of kept) if (!allowed.has(number)) return null;
+  for (const number of allowed) if (!kept.has(number)) return null;
   const promised = tokens(draft, PROMISES);
   for (const promise of tokens(text, PROMISES)) if (!promised.has(promise)) return null;
   // A message that says which company is writing must still say it, by that name.
-  if (company && draft.includes(company) && !text.includes(company)) return null;
+  if (names.some((name) => name && draft.includes(name)) && !names.some((name) => name && text.includes(name))) return null;
   // A text that opted the person in to stopping must still say so.
   if (/Reply STOP/i.test(draft) && !/Reply STOP/i.test(text)) return null;
+  // The signature is the line the draft ends with (`closer`).
+  const signed = draft.includes("\n") ? draft.slice(draft.lastIndexOf("\n") + 1).trim() : "";
+  if (signed && !text.endsWith(signed)) return null;
+  const introduced = introducesSender(draft, names);
+  if (/'s assistant\./.test(draft) && !/\bassistant\b/i.test(text)) return null;
+  if (voiceProblem(text, { names, approved: draft, askedIfAutomated: draft.includes("automated assistant"), ...(introduced ? {} : { thread: "active" as const }) })) return null;
   return text;
 }
 

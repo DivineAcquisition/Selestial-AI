@@ -99,6 +99,18 @@ describe("message designs", () => {
     expect(designFingerprint({ mode: "exact", subject: " A ", body: "B {link}\n" })).toBe(designFingerprint({ mode: "exact", subject: "A", body: "B {link}" }));
   });
 
+  it("refuses AI words that invent a sender, introduce a role or repeat the introduction", () => {
+    const check = (text: string, part: "line" | "body", approved = "") => aiTextProblem(text, QUOTE, part, approved, "Oak Street Cleaning");
+    for (const line of ["Hi, just a quick note.", "This is Oak Street Cleaning's assistant.", "It's Oak Street Cleaning with a reminder."]) expect(check(line, "line"), line).toMatch(/greeted them or said who is writing/);
+    const body = (who: string) => `Hi {first_name}, ${who} Your {service} quote is open until {valid_until}: {link}`;
+    expect(check(body("it's {company}."), "body")).toBeNull();
+    expect(check(body("it's Jess with {company}."), "body")).toMatch(/person named Jess/);
+    expect(check(body("it's Jess with {company}."), "body", "Write as Jess, our office manager.")).toBeNull();
+    expect(check(body("I'm your scheduling coordinator."), "body")).toMatch(/by a role/);
+    expect(check(body("I'm a real person."), "body")).toMatch(/claims to be a person/);
+    expect(check("[Name], your quote is ready: {link}", "body")).toMatch(/nobody filled in/);
+  });
+
   it("keeps examples fictional", () => {
     for (const spec of [APP, QUOTE]) {
       for (const field of spec.fields) expect(field.sample).not.toMatch(/@|https?:/);
