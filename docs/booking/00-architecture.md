@@ -51,8 +51,11 @@ Three layers stay apart:
   templates in Agreements; sending policy in Messaging. Booking rules (`bookingSettings`) add only what
   is new: the public handle, the public profile, scheduling (notice, horizon, slot length, hold length,
   arrival window), payment policies (none, deposit %, fixed deposit, full) and agreement rules.
-  A payment policy charges nobody until a form uses it: a new instant form starts with it when it is the only
-  one, Booking rules sets it on every instant form's draft at once, and the checklist warns when a form skips it.
+  Every form that books instantly takes a payment: the policy it names, or the company's first that takes one, or a
+  25% deposit until the Owner sets their own (`DEFAULT_DEPOSIT`, `paymentFor` in `lib/booking/settings.ts`). "Pay after
+  the visit" is a policy of its own (`none`). It exists only once the Owner allows it in Booking rules, and applies only
+  to a form where a person chooses it. A form that needs a payment can't be published until Stripe or Square is ready;
+  Launch publishes a page that takes estimate requests until then, and says so.
 - **Booking state** is `bookingSessions`, one row per visitor, with separate states that are never
   inferred from one another: `answersState`, `quoteState` (firm / estimate / walkthrough / incomplete),
   `agreementState`, `paymentState`, `capacityState`, `confirmationState`, plus `blockers` in words.
@@ -97,9 +100,9 @@ the 100-form limit, and are restored from Archived forms below it.
    customer adds details) and are swept every five minutes. A company
    can choose request-only scheduling instead. Without a ready cleaner who has said when they work, or with
    request-only scheduling, a chosen time is only a preference: nothing is reserved, and the booking is sent as a
-   request that takes no payment. The Owner can choose **Take paid bookings when no cleaner is active**
-   (`scheduling.payForPreferred`, off by default). Then, while no ready cleaner has said when they work, the company's
-   opening hours are offered instead, one visit at a time (`Supply.openTeam`): a time overlapping any visit or live hold
+   request that takes no payment. **Take paid bookings when no cleaner is active** (`scheduling.payForPreferred`) is on
+   unless the Owner turns it off, for forms that take a payment (`opensHours`). While it is on and no ready cleaner has
+   said when they work, the company's opening hours are offered instead, one visit at a time (`Supply.openTeam`): a time overlapping any visit or live hold
    is taken. It is held, paid and confirmed like any open time, and Dispatch raises the visit as one that needs a cleaner.
    A ready cleaner's own hours take over as soon as there is one. If a paid booking's time was taken after its hold
    ended, the booking needs attention with `timeToConfirm`: an Owner or Manager presses Confirm time in Recent bookings

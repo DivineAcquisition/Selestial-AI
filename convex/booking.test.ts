@@ -17,6 +17,7 @@ import { bookingPaymentChanged } from "./lib/booking/payments";
 import { mockEmails } from "./lib/messaging/email";
 import { setStripeTransportForTests, signForTests } from "./lib/finance/stripe";
 import { blankSpec, type Spec } from "./lib/services/spec";
+import { choosePayLater, PAY_LATER } from "../tests/payLater";
 
 const SECRET = "public-form-secret-for-tests-0123456789";
 const WEBHOOK_SECRET = "whsec_booking_tests";
@@ -77,7 +78,7 @@ const RULES = (patch: Record<string, unknown> = {}) => ({
   handle: "alpha-clean",
   profile: { displayName: "Alpha Cleaning", phone: "(512) 555-0100", email: "hello@alpha.example", website: "alpha.example", brandColor: "#1f6feb", accentColor: "#8e5bff" },
   scheduling: { mode: "capacity" as const, noticeHours: 12, horizonDays: 30, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 },
-  paymentPolicies: [] as { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string }[],
+  paymentPolicies: [PAY_LATER] as { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string }[],
   agreements: [],
   ...patch,
 });
@@ -109,6 +110,7 @@ async function setup(options: { kind?: "residential" | "commercial" | "short_ter
   for (let i = 0; i < (options.cleaners ?? 1); i += 1) await dispatchCleaner(as, companyId, `Cleaner ${i + 1}`);
   await saveRules(as, companyId);
   const experienceId = await as.mutation(api.bookingExperiences.create, { companyId, kind: options.kind ?? "residential", name: "Home cleaning" });
+  await choosePayLater(t, experienceId);
   return { t, as, companyId, serviceKey, experienceId };
 }
 
@@ -474,45 +476,49 @@ describe("a residential booking with no payment", () => {
     await another();
   });
 
-  it("uses the company's payment policy on its forms, and says so when a form doesn't", async () => {
+  it("asks every instant booking for a deposit unless the Owner allows paying after the visit and chooses it on the form", async () => {
     const s = await setup();
     const full = { id: "full", label: "Full payment", kind: "full" as const, balanceTerms: "" };
     const form = async (id: Id<"bookingExperiences">) => s.as.query(api.bookingExperiences.get, { companyId: s.companyId, experienceId: id });
+    const words = async (id: Id<"bookingExperiences">) => (await form(id)).items.map((i) => i.message).join(" ");
+    const create = (name: string, kind: "residential" | "commercial" = "residential") => s.as.mutation(api.bookingExperiences.create, { companyId: s.companyId, kind, name });
     const apply = (as: As) => as.mutation(api.bookingExperiences.applyPaymentPolicy, { companyId: s.companyId, policyId: "full" });
+    const quoteOf = async (visitor: string) => {
+      const token = await begin(s, visitor);
+      await throughDetails(s, token);
+      return (await s.t.query(api.bookingSessions.view, { token }) as { quote: { grandTotalCents: number; dueNowCents: number; balanceCents: number } }).quote;
+    };
+
+    // Pay after the visit: allowed by the Owner, chosen on this form, and said on its checklist.
+    expect(await words(s.experienceId)).toContain("Pay after the visit is on for this form");
     await publish(s.as, s.companyId, s.experienceId);
-    const walkthrough = await s.as.mutation(api.bookingExperiences.create, { companyId: s.companyId, kind: "commercial", name: "Offices" });
-    expect(await refusal(apply(s.as))).toContain("Save the booking rules first");
+    expect((await quoteOf("later")).dueNowCents).toBe(0);
 
-    // Setting the policy alone changes no form, and each form says it collects nothing.
-    await saveRules(s.as, s.companyId, { paymentPolicies: [full] });
-    expect((await form(s.experienceId)).draft.behavior.paymentPolicyId).toBeNull();
-    expect((await form(s.experienceId)).items.map((i) => i.message).join(" ")).toContain("This form doesn't collect payment");
-
-    const manager = await addMember(s.t, s.as, s.companyId, "manager-a", "manager");
-    await refusal(apply(manager));
-    expect((await form(s.experienceId)).draft.behavior.paymentPolicyId).toBeNull();
-
-    // One press sets it on the instant form's draft. The request form is left alone, and the live version is untouched.
-    expect(await apply(s.as)).toEqual({ changed: 1 });
-    expect((await form(s.experienceId)).draft.behavior.paymentPolicyId).toBe("full");
-    expect((await form(s.experienceId)).experience).toMatchObject({ publishedVersion: 1, draftDiffers: true });
-    expect((await form(walkthrough)).draft.behavior.paymentPolicyId).toBeNull();
-    // Without card payments it can't be published, so no page asks for money it can't take.
+    // Taking the choice away brings the deposit back, and nobody can publish what can't be paid.
+    const walkthrough = await create("Offices", "commercial");
+    const second = await create("Second");
+    expect((await form(second)).draft.behavior.paymentPolicyId).toBe("default-deposit");
+    await edit(s.as, s.companyId, s.experienceId, (def) => { def.behavior.paymentPolicyId = null; });
     expect(await refusal(publish(s.as, s.companyId, s.experienceId))).toContain("aren't ready");
     await connectStripe(s);
-    expect((await form(s.experienceId)).inherited.canPayByCard).toBe(true);
     await publish(s.as, s.companyId, s.experienceId);
-    const token = await begin(s);
-    await throughDetails(s, token);
-    const quote = (await s.t.query(api.bookingSessions.view, { token }) as { quote: { grandTotalCents: number; dueNowCents: number; balanceCents: number } }).quote;
-    expect(quote.dueNowCents).toBeGreaterThan(0);
-    expect(quote).toMatchObject({ dueNowCents: quote.grandTotalCents, balanceCents: 0 });
+    const quarter = await quoteOf("quarter");
+    expect(quarter.dueNowCents).toBe(Math.round(quarter.grandTotalCents * 0.25));
 
-    // A new form starts with the only policy; with two, a person picks.
-    const create = (name: string) => s.as.mutation(api.bookingExperiences.create, { companyId: s.companyId, kind: "residential", name });
-    expect((await form(await create("Second"))).draft.behavior.paymentPolicyId).toBe("full");
-    await saveRules(s.as, s.companyId, { paymentPolicies: [full, { id: "later", label: "Invoice later", kind: "none", balanceTerms: "Invoiced after the visit." }] });
-    expect((await form(await create("Third"))).draft.behavior.paymentPolicyId).toBeNull();
+    // The Owner's own amount: full here. One press sets it on instant drafts; a request form and a manager are left out.
+    expect(await refusal(apply(s.as))).toContain("Save the booking rules first");
+    await saveRules(s.as, s.companyId, { paymentPolicies: [full] });
+    await refusal(apply(await addMember(s.t, s.as, s.companyId, "manager-a", "manager")));
+    expect(await apply(s.as)).toEqual({ changed: 2 });
+    expect((await form(walkthrough)).draft.behavior.paymentPolicyId).toBeNull();
+    // A form that names no policy pays by the company's first one, already on the version customers see.
+    expect(await quoteOf("full")).toMatchObject({ balanceCents: 0 });
+
+    // A new form never starts with paying later, whatever else is allowed.
+    await saveRules(s.as, s.companyId, { paymentPolicies: [PAY_LATER, full] });
+    expect((await form(await create("Third"))).draft.behavior.paymentPolicyId).toBe("full");
+    await saveRules(s.as, s.companyId, { paymentPolicies: [PAY_LATER] });
+    expect((await form(await create("Fourth"))).draft.behavior.paymentPolicyId).toBe("default-deposit");
   });
 
   it("emails the confirmation to a new customer under the words the page showed, and asks nothing of an existing one", async () => {

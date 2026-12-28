@@ -45,7 +45,7 @@ async function shop(options: { payFirst?: boolean; cleaners?: number; mode?: "ca
   const t = start();
   const c = await bookingCompany(t, { ...ALPHA, cleaners: options.cleaners ?? 0 });
   await connectStripe(c, stripe, () => settle(t));
-  await saveRules(c, { scheduling: { ...RULES, mode: options.mode ?? "capacity", ...(options.payFirst === false ? {} : { payForPreferred: true }) } });
+  await saveRules(c, { scheduling: { ...RULES, mode: options.mode ?? "capacity", payForPreferred: options.payFirst !== false } });
   await choosePolicy(c, HALF);
   return { t, c };
 }
@@ -73,7 +73,15 @@ const confirm = (c: BookingCompany, sessionId: Id<"bookingSessions">, date: stri
 const taken = async (t: T, token: string, startsAt: number) => t.mutation(api.bookingSessions.chooseTime, { token, startsAt });
 
 describe("paid bookings with no active cleaner", () => {
-  it("stays a request that takes no money until the Owner chooses this", async () => {
+  it("takes the deposit without anyone choosing it, and gives no visit away on a form that lets customers pay later", async () => {
+    const { t, c } = await shop();
+    await saveRules(c, { scheduling: RULES });
+    expect(await see(t, await toCheckout(t, c))).toMatchObject({ request: false, payment: { required: true }, quote: { dueNowCents: 7000 } });
+    await choosePolicy(c, null);
+    expect(await see(t, await toCheckout(t, c, "later"))).toMatchObject({ request: true, payment: { required: false }, schedule: { preferredOnly: true } });
+  });
+
+  it("is a request that takes no money when the Owner turns this off", async () => {
     const { t, c } = await shop({ payFirst: false });
     const token = await toCheckout(t, c);
     expect(await see(t, token)).toMatchObject({ request: true, payment: { required: false } });
@@ -191,7 +199,7 @@ describe("paid bookings with no active cleaner", () => {
   it("keeps a time already held when the Owner turns this off, and offers no more", async () => {
     const { t, c } = await shop();
     const paid = await begin(t, await toCheckout(t, c, "paid"));
-    await saveRules(c, { scheduling: RULES });
+    await saveRules(c, { scheduling: { ...RULES, payForPreferred: false } });
     await settlePayment(t, paid);
     expect((await records(t, c.companyId)).jobs).toHaveLength(1);
     expect(await see(t, await toCheckout(t, c, "later"))).toMatchObject({ request: true, payment: { required: false } });
@@ -237,7 +245,7 @@ describe("paid bookings with no active cleaner", () => {
     const { c } = await shop();
     const words = async () => (await c.as.query(api.bookingExperiences.get, { companyId: c.companyId, experienceId: c.experienceId })).items.map((i) => i.message).join(" ");
     expect(await words()).toContain("Assign a cleaner to each visit in Dispatch");
-    await saveRules(c, { scheduling: RULES });
+    await saveRules(c, { scheduling: { ...RULES, payForPreferred: false } });
     expect(await words()).toContain("Payment is skipped until open times are available");
   });
 });

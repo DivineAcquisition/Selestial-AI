@@ -23,12 +23,39 @@ export const SCHEDULING_LIMITS = {
   defaultWindowMinutes: { min: 0, max: 8 * 60 },
 } as const;
 
+/**
+ * What an instant booking pays until the Owner says otherwise. Online bookings are never "pay after the visit" by
+ * default: that is a policy of its own (`none`), which the Owner adds in the booking rules and then chooses on a form.
+ */
+export const DEFAULT_DEPOSIT: PaymentPolicy = { id: "default-deposit", label: "Deposit", kind: "deposit_percent", percent: 25, balanceTerms: "Invoiced after the visit." };
+
+/** The company's payment policies, with the default deposit while none of its own takes a payment. */
+export function withDeposit(policies: readonly PaymentPolicy[]): PaymentPolicy[] {
+  return policies.some((p) => p.kind !== "none") ? [...policies] : [DEFAULT_DEPOSIT, ...policies.filter((p) => p.id !== DEFAULT_DEPOSIT.id)];
+}
+
+/** How a form is paid: the policy it names, or the company's first that takes a payment. Null for a form that sends a request, and for a policy since removed. */
+export function paymentFor(behavior: { mode: string; paymentPolicyId: string | null }, settings: { paymentPolicies: readonly PaymentPolicy[] }): PaymentPolicy | null {
+  if (behavior.mode !== "instant") return null;
+  const all = withDeposit(settings.paymentPolicies);
+  return (behavior.paymentPolicyId ? all.find((p) => p.id === behavior.paymentPolicyId) : all.find((p) => p.kind !== "none")) ?? null;
+}
+
+/**
+ * Whether the company's opening hours are booked while no ready cleaner has said when they work, so a deposit is taken
+ * and the visit confirmed all the same. On unless the Owner turned it off, and only for a form that takes a payment: a
+ * free booking nobody can do stays a request.
+ */
+export function opensHours(settings: { scheduling: { payForPreferred?: boolean } }, policy: Pick<PaymentPolicy, "kind"> | null): boolean {
+  return settings.scheduling.payForPreferred !== false && policy !== null && policy.kind !== "none";
+}
+
 export function defaultSettings(company: Pick<Doc<"companies">, "_id" | "name">): BookingSettings {
   return {
     companyId: company._id,
     profile: { displayName: company.name, brandColor: "#6838ef", accentColor: "#8e5bff" },
     scheduling: { ...SCHEDULING_DEFAULTS },
-    paymentPolicies: [],
+    paymentPolicies: withDeposit([]),
     agreements: [],
     revision: 0,
     updatedAt: 0,
@@ -48,7 +75,7 @@ export async function bookingSettingsOf(ctx: QueryCtx, company: Doc<"companies">
   const { _id, _creationTime, ...rest } = row;
   void _id;
   void _creationTime;
-  return rest;
+  return { ...rest, paymentPolicies: withDeposit(rest.paymentPolicies) };
 }
 
 /**
@@ -197,7 +224,7 @@ export function normalizeSettings(input: SettingsInput): Omit<BookingSettings, "
       slotMinutes: bounded(s.slotMinutes, "Time between start times", SCHEDULING_LIMITS.slotMinutes),
       holdMinutes: bounded(s.holdMinutes, "How long a time is held", SCHEDULING_LIMITS.holdMinutes),
       defaultWindowMinutes: bounded(s.defaultWindowMinutes, "The arrival window", SCHEDULING_LIMITS.defaultWindowMinutes),
-      ...(s.payForPreferred ? { payForPreferred: true } : {}),
+      ...(s.payForPreferred === undefined ? {} : { payForPreferred: s.payForPreferred }),
     },
     paymentPolicies: policies,
     agreements,

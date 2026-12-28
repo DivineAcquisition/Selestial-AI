@@ -212,7 +212,7 @@ function OfferCard({ offer, index }: { offer: Offer; index: number }) {
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-[rgb(var(--bk-brand-rgb)/0.1)] text-[color:var(--bk-brand-text)]">
             <Sparkle className="h-4 w-4" aria-hidden weight="duotone" />
           </span>
-          {offer.request ? <Pill tone="muted">Request</Pill> : offer.dueNowCents > 0 && offer.dueNowCents < (offer.grandTotalCents ?? 0) ? <Pill>Deposit {money(offer.dueNowCents)} today</Pill> : offer.dueNowCents > 0 ? <Pill>Paid when booking</Pill> : <Pill>Pay after the visit</Pill>}
+          {offer.request ? <Pill tone="muted">Request</Pill> : offer.dueNowCents > 0 && offer.dueNowCents < (offer.grandTotalCents ?? 0) ? <Pill>Deposit {money(offer.dueNowCents)} today</Pill> : offer.dueNowCents > 0 ? <Pill>Paid when booking</Pill> : offer.pays ? <Pill>{offer.pays.later ? "Pay after the visit" : offer.pays.words}</Pill> : null}
         </div>
         <div className="text-left">
           <Editable id={`service:${offer.serviceKey}`} label="this service's card">

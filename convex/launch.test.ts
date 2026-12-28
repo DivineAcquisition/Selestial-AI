@@ -12,6 +12,7 @@ import { mockEmails, mockNotices } from "./lib/messaging/email";
 import { queueClientUpdate } from "./lib/workflows/custom/clientMessage";
 import { CHECKLIST, ROWS } from "./lib/launch/checklist";
 import { addMember, company, dispatchCleaner, drainScheduled, refusal, start, type T } from "../tests/harness";
+import { cardPaymentsReady, publishedPayLater } from "../tests/payLater";
 import { approve, decide, items, launchEnv, outside, pass, ready, SERVER_KEY, type Owner } from "../tests/goLiveHarness";
 
 vi.mock("./lib/launch/creative/raster", () => import("../tests/fakeRaster"));
@@ -78,7 +79,14 @@ async function arrive(emails: Map<string, Record<string, unknown>>, email: { id:
   await pass(t, 10);
 }
 
-async function launched(owner: Owner) {
+/** Booking online takes a deposit, so a launch opens it only once card payments are ready. */
+async function takesCards(owner: Owner) {
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fake");
+  vi.stubEnv("STRIPE_PUBLISHABLE_KEY", "pk_test_fake");
+  await cardPaymentsReady(t, owner.companyId);
+}
+async function launched(owner: Owner, { cards = true } = {}) {
+  if (cards) await takesCards(owner);
   await decide(owner);
   await approve(owner);
   await pass(t, 180);
@@ -117,6 +125,8 @@ describe("a new business that cleans homes and businesses", () => {
     const owner = await ready(t);
     await dispatchCleaner(owner.as, owner.companyId, "Ana Ruiz", { areas: ["21201"] });
     await launched(owner);
+    // This test is about the terms and the records, so this Owner lets customers pay after the visit.
+    await publishedPayLater(t, owner.companyId);
 
     // A home customer books a real time and signs the Maryland terms.
     const book = async (visitorKey: string) => {
@@ -203,6 +213,20 @@ describe("a new business that cleans homes and businesses", () => {
   }, 60_000);
 });
 
+describe("the deposit", () => {
+  it("is what a launched page asks for, and without card payments the page takes requests and says what it waits for", async () => {
+    const owner = await ready(t);
+    await launched(owner, { cards: false });
+    const page = async () => (await t.query(api.bookingPublic.page, { handle: "harbor-home-cleaning", slug: "home-cleaning" }))!.definition.behavior;
+    expect(await page()).toMatchObject({ mode: "estimate_request", paymentPolicyId: null });
+    expect((await items(t, owner.companyId)).get("form:residential")!.facts).toContainEqual({ label: "Books online when", value: "card payments are set up in Revenue, for the deposit" });
+
+    const other = await ready(t = start());
+    await launched(other);
+    expect(await page()).toMatchObject({ mode: "instant", paymentPolicyId: "default-deposit" });
+  }, 60_000);
+});
+
 describe("terms, by state", () => {
   it("need nobody else's sign-off: suggested answers are there from the start, and approving the launch opens booking", async () => {
     const owner = await ready(t);
@@ -222,6 +246,7 @@ describe("terms, by state", () => {
 
   it("are kept apart for each state, and each names its own", async () => {
     const owner = await ready(t, { categories: ["residential"] });
+    await takesCards(owner);
     await decide(owner, (d) => { d.states = ["MD", "TX", "WY"]; });
     await approve(owner);
     await pass(t, 120);
@@ -235,6 +260,7 @@ describe("terms, by state", () => {
 
   it("wait when the Owner clears an answer or doesn't allow them, and the page takes estimate requests meanwhile", async () => {
     const owner = await ready(t, { categories: ["residential"] });
+    await takesCards(owner);
     await decide(owner, (d) => { delete d.policies.concernWindowHours; });
     await approve(owner);
     await pass(t, 90);

@@ -196,7 +196,7 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
       need: { crew: quote.crew, skills: (await quotedRow(ctx, L, quote))?.spec.team.skills ?? [], postalCode: session.postalCode!, elapsedMinutes: quote.elapsedMinutes, windowMinutes: quote.windowMinutes },
       holdMinutes: 10,
       hours: [],
-      openTeam: L.settings.scheduling.payForPreferred,
+      openTeam: L.openTeam,
     });
     if (again.ok) {
       await ctx.db.patch(sessionId, { schedule: { ...session.schedule, preferredOnly: false, holdId: again.holdId } });

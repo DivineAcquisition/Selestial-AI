@@ -33,7 +33,7 @@ import { closeUnpaidCheckout, moneyMoving } from "./checkout";
 import { bookingSummary, type BookingSummary } from "./summary";
 import { upgradeDefinition, type BookingMode, type Definition, type OfferedService, type StepId } from "./definition";
 import { confirmationGate, matchesAcceptedPrice, instantBlocker, price, promotionUsable, quoteInputFor, sizeComplete, sizeNeedsRequest, sizePlan, stepsFor, visibleQuestions, type SizePlan } from "./logic";
-import { bookingSettingsOf, policyWords, type BookingSettings } from "./settings";
+import { bookingSettingsOf, opensHours, paymentFor, policyWords, type BookingSettings } from "./settings";
 import type { BookingAgreementRule, PaymentPolicy, SessionQuote } from "./schema";
 import { fileUrl } from "../files/intake";
 
@@ -52,6 +52,8 @@ export type Loaded = {
   offered: OfferedRow[];
   plan: SizePlan;
   finance: { taxRateBps: number; taxLabel: string; taxable: Set<string> };
+  /** The opening hours are offered while no ready cleaner has said when they work (`opensHours`). */
+  openTeam: boolean;
   policy: PaymentPolicy | null;
   agreementRule: BookingAgreementRule | null;
   /** This page has terms for each service and state, and none are approved for this choice (or it isn't known yet). */
@@ -103,7 +105,7 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   const settings = await bookingSettingsOf(ctx, company);
   const offered = await offeredRows(ctx, company._id, def);
   const fin = financeSettingsOf(await financeRow(ctx, company._id));
-  const policy = def.behavior.paymentPolicyId ? (settings.paymentPolicies.find((p) => p.id === def.behavior.paymentPolicyId) ?? null) : null;
+  const policy = paymentFor(def.behavior, settings);
   const { rule: agreementRule, gap: agreementGap } = agreementChoice(def, settings, session);
   const online = await onlinePaymentState(ctx, company._id);
   let eligible: Loaded["eligible"] = { ok: true };
@@ -128,6 +130,7 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     ),
     finance: { taxRateBps: fin.taxRateBps ?? 0, taxLabel: fin.taxLabel, taxable: new Set(fin.taxableServiceIds) },
     policy,
+    openTeam: opensHours(settings, policy),
     agreementRule,
     agreementGap,
     eligible,
@@ -424,6 +427,8 @@ export type OfferView = {
   reasons: string[];
   missing: string[];
   request: string | null;
+  /** What booking this pays, in words, also before the price is known. Null for a request. */
+  pays: { later: boolean; words: string } | null;
   extras: { id: string; label: string; priceCents: number; per: "visit" | "item" | "hour"; itemWord: string | null; max: number; included: boolean }[];
   conditions: { id: string; label: string }[];
   frequencies: { schedule: string; label: string; discount: string }[];
@@ -469,6 +474,7 @@ export async function offersFor(ctx: Ctx, session: Doc<"bookingSessions">, L: Lo
       reasons: q.reasons,
       missing: q.missing,
       request,
+      pays: request || !policy ? null : { later: policy.kind === "none", words: policyWords(policy) },
       extras: L.def.services.showExtras
         ? spec.addOns.map((a) => ({ id: a.id, label: a.label, priceCents: a.priceCents, per: a.per, itemWord: a.itemWord ?? null, max: a.maxQuantity, included: Boolean(a.coversItemId && spec.included.some((i) => i.id === a.coversItemId)) }))
         : [],

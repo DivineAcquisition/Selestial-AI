@@ -75,7 +75,7 @@ export const days = bookingQuery({
     const { earliest, until } = window(L);
     const tz = company.timezone;
     // The whole horizon at once, nearest visits first: a day past what was read isn't shown as open (platform review P3-066).
-    const supply = n && L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, company, earliest, until, { visits: CALENDAR_VISIT_READ, openTeam: L.settings.scheduling.payForPreferred }) : null;
+    const supply = n && L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, company, earliest, until, { visits: CALENDAR_VISIT_READ, openTeam: L.openTeam }) : null;
     const capacity = Boolean(supply && hasSupply(supply)) && requestReason(session, L, session.quote ?? null) === null;
     // Busy times on the Owner's Google calendars are not offered (convex/lib/google/busy.ts).
     const busy = await calendarBusy(ctx, company._id, earliest, until);
@@ -104,7 +104,7 @@ export const slots = bookingQuery({
     const tz = company.timezone;
     const starts = candidateStarts({ date: args.date, hours: L.business.hours, slotMinutes: L.settings.scheduling.slotMinutes, earliest, need: n, timezone: tz }).filter((at) => at < until);
     const capacity = L.settings.scheduling.mode === "capacity" && requestReason(session, L, session.quote ?? null) === null;
-    const supply = capacity ? await loadSupply(ctx, company, starts[0] ?? earliest, (starts[starts.length - 1] ?? earliest) + 24 * HOUR, { openTeam: L.settings.scheduling.payForPreferred }) : null;
+    const supply = capacity ? await loadSupply(ctx, company, starts[0] ?? earliest, (starts[starts.length - 1] ?? earliest) + 24 * HOUR, { openTeam: L.openTeam }) : null;
     const counting = Boolean(supply && hasSupply(supply));
     // A time on a busy block of the Owner's Google Calendar is shown as taken (convex/lib/google/busy.ts).
     const busy = starts.length ? await calendarBusy(ctx, company._id, starts[0]!, starts[starts.length - 1]! + n.elapsedMinutes * 60_000) : [];
@@ -279,7 +279,7 @@ export const setHome = bookingMutation({
     const held = ctx.session.schedule;
     if (held && after.quote && before && (after.quote.crew !== before.crew || after.quote.elapsedMinutes !== before.elapsedMinutes)) {
       const n = need(L, after);
-      const again = held.holdId && n ? await acquireHold(ctx, { company: ctx.company, sessionId: ctx.session._id, startsAt: held.startsAt, need: n, holdMinutes: L.settings.scheduling.holdMinutes, hours: L.business.hours, openTeam: L.settings.scheduling.payForPreferred }) : null;
+      const again = held.holdId && n ? await acquireHold(ctx, { company: ctx.company, sessionId: ctx.session._id, startsAt: held.startsAt, need: n, holdMinutes: L.settings.scheduling.holdMinutes, hours: L.business.hours, openTeam: L.openTeam }) : null;
       if (again?.ok) {
         await ctx.db.patch(ctx.session._id, { schedule: { ...held, windowMinutes: n!.windowMinutes, holdId: again.holdId } });
         const hold = (await ctx.db.get(again.holdId))!;
@@ -361,13 +361,13 @@ export const chooseTime = bookingMutation({
     if (!starts.includes(args.startsAt) || args.startsAt >= until) throw userError("That time can't be booked. Please choose another.");
     const span = { startsAt: args.startsAt, endsAt: args.startsAt + n.elapsedMinutes * 60_000 };
     if (isBusy(await calendarBusy(ctx, ctx.companyId, span.startsAt, span.endsAt), span)) return { ok: false, why: "That time was just taken. Please choose another." };
-    const supply = L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, ctx.company, args.startsAt - HOUR, args.startsAt + 24 * HOUR, { openTeam: L.settings.scheduling.payForPreferred }) : null;
+    const supply = L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, ctx.company, args.startsAt - HOUR, args.startsAt + 24 * HOUR, { openTeam: L.openTeam }) : null;
     const counting = Boolean(supply && hasSupply(supply)) && requestReason(ctx.session, L, ctx.session.quote ?? null) === null;
     if (!counting) {
       await releaseHolds(ctx, ctx.companyId, ctx.session._id);
       await ctx.db.patch(ctx.session._id, { schedule: { date, startsAt: args.startsAt, windowMinutes: n.windowMinutes, preferredOnly: true }, versionNotice: undefined });
     } else {
-      const held = await acquireHold(ctx, { company: ctx.company, sessionId: ctx.session._id, startsAt: args.startsAt, need: n, holdMinutes: L.settings.scheduling.holdMinutes, hours: L.business.hours, openTeam: L.settings.scheduling.payForPreferred });
+      const held = await acquireHold(ctx, { company: ctx.company, sessionId: ctx.session._id, startsAt: args.startsAt, need: n, holdMinutes: L.settings.scheduling.holdMinutes, hours: L.business.hours, openTeam: L.openTeam });
       if (!held.ok) return { ok: false, why: held.why };
       await ctx.db.patch(ctx.session._id, { schedule: { date, startsAt: args.startsAt, windowMinutes: n.windowMinutes, preferredOnly: false, holdId: held.holdId }, versionNotice: undefined });
       const hold = (await ctx.db.get(held.holdId))!;
