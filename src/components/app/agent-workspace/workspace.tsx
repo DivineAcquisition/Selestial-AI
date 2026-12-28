@@ -119,8 +119,8 @@ function Desk({ agent, root, records }: { records: boolean; agent: Released; roo
   const Domain = agent === "recruiter" ? null : domains[agent];
   const composer = <AskBox agent={agent} name={info.name} waiting={drafts.waiting(`new:${agent}`)} blocked={info.available ? null : info.why} />;
   const props = { agent, activity: info.activity, composer, ask, create: () => setChoosing(true), operations };
-  // Sales and Marketing open on their own headline (screens/sales-agent/home.tsx, marketing/home.tsx), with the same status and buttons beside it.
-  const ownHome = !records && (agent === "sales" || agent === "marketing");
+  // Sales, Marketing and Retention open on their own headline (screens/sales-agent/home.tsx, marketing/home.tsx, screens/retention/home.tsx), with the same status and buttons beside it.
+  const ownHome = !records && (agent === "sales" || agent === "marketing" || agent === "retention");
   const state = (
     <span role="status">
       <LiveStatus value={status}>
@@ -201,7 +201,7 @@ function Desk({ agent, root, records }: { records: boolean; agent: Released; roo
             ownHome ? (
               <>
                 {state}
-                <NewInquiryButton onCreated={(opportunity) => router.push(recordHref("opportunity", opportunity))} />
+                {agent === "retention" ? null : <NewInquiryButton onCreated={(opportunity) => router.push(recordHref("opportunity", opportunity))} />}
                 {controls}
               </>
             ) : undefined

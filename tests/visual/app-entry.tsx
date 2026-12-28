@@ -80,7 +80,13 @@ import { QualityPlaybookScreen } from "@/components/app/screens/quality/playbook
 import { SalesOverviewScreen } from "@/components/app/screens/sales-agent/overview";
 import { SalesHome } from "@/components/app/screens/sales-agent/home";
 import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbook";
+import retentionScreens from "../fixtures/retentionScreens.json";
+import { RetentionAttentionScreen } from "@/components/app/screens/retention/attention";
+import { RetentionContinuityScreen } from "@/components/app/screens/retention/continuity";
+import { RetentionOverviewScreen } from "@/components/app/screens/retention/overview";
 import { RetentionPlaybookScreen } from "@/components/app/screens/retention/playbook";
+import { RetentionRecoveryScreen } from "@/components/app/screens/retention/recovery";
+import { RetentionReengagementScreen } from "@/components/app/screens/retention/reengagement";
 import { CareSetupScreen } from "@/components/app/screens/care/setup";
 import { HiringSetupScreen } from "@/components/app/screens/recruiter/hiring-setup";
 import { MarketingSetupScreen } from "@/components/app/marketing/setup";
@@ -180,6 +186,20 @@ const screen = params.get("screen") ?? "home";
 // The plan screens answer as a Launch company (or one with no confirmed plan) would; Staff › Effective access as an Operate one.
 const PLAN_ANSWERS: Record<string, keyof typeof planScreens> = { "locked-upgrade": "launch", "locked-waitlist": "launch", "locked-coming-soon": "launch", "locked-needs-plan": "needsPlan", "upgrade-dialog": "launch", "read-only": "launch", "home-launch": "launch", "waitlist-joined": "launch", "plan-moments": "launch", "limit-popup": "launch", "notices-empty": "launch", "notices-low": "launch" };
 if (PLAN_ANSWERS[screen]) (window as HarnessWindow).__answers!["billing:entitlements"] = planScreens[PLAN_ANSWERS[screen]];
+// Retention, as the test backend answered it (convex/retentionScreens.test.ts); `retention-clear` has nothing waiting.
+if (screen.startsWith("retention-")) {
+  const { overview, signals, continuity, reengagement, outcomes, cases, details } = retentionScreens;
+  const clear = screen === "retention-clear";
+  Object.assign((window as HarnessWindow).__answers!, {
+    "retentionAgent:overview": clear ? { ...overview, state: "clear", needsOwner: [], working: [], overdue: [], renewals: [], outcomes: [], counts: { ...overview.counts, needsOwner: 0, working: 0, overdue: 0, signals: 0, renewals: 0, open: 0, recovering: 0, firstVisits: 0 } } : overview,
+    "retentionAgent:signals": clear ? [] : signals,
+    "retentionAgent:continuity": continuity,
+    "retentionAgent:reengagement": reengagement,
+    "retentionAgent:outcomes": outcomes,
+    "retentionAgent:cases": (args: { view: keyof typeof cases }) => cases[args.view],
+    "retentionAgent:caseDetail": (args: { caseId: keyof typeof details }) => details[args.caseId],
+  });
+}
 // `?state=` puts the whole team in one state (./app-fixture.ts teamState); `?plan=launch` locks what that plan leaves out.
 if (params.get("state")) teamState(params.get("state")!, (window as HarnessWindow).__answers!);
 if (params.get("plan")) (window as HarnessWindow).__answers!["billing:entitlements"] = planScreens[params.get("plan") as keyof typeof planScreens];
@@ -493,6 +513,13 @@ function AgentArtScreen() {
 }
 
 const SCREENS: Record<string, () => React.ReactNode> = {
+  "retention-home": () => <AgentWorkspace agent="retention">{null}</AgentWorkspace>,
+  "retention-clear": () => <AgentWorkspace agent="retention">{null}</AgentWorkspace>,
+  "retention-operations": () => <RetentionOverviewScreen />,
+  "retention-attention": () => <RetentionAttentionScreen />,
+  "retention-recovery": () => <RetentionRecoveryScreen />,
+  "retention-plans": () => <RetentionContinuityScreen />,
+  "retention-back": () => <RetentionReengagementScreen />,
   "agent-home": () => <AgentWorkspace agent="dispatch">{null}</AgentWorkspace>,
   "agent-art": () => <AgentArtScreen />,
   "plan-compare": () => (
@@ -742,7 +769,7 @@ function SiteButtons() {
   "bookingExperiences:startTest": () => ({ token: null }),
   "prospectorTouches:record": (_answers: unknown, args: { outcome: string }) => ({ opportunityId: args.outcome === "walkthrough" ? "opp1" : null, againAt: null }),
 };
-if (screen === "agent-home") window.history.replaceState(null, "", window.location.pathname);
+if (screen === "agent-home" || screen === "retention-home" || screen === "retention-clear") window.history.replaceState(null, "", window.location.pathname);
 
 /** The header, the sidebar and Home read one count, as gate.tsx gives it them. */
 function Decisions({ children }: { children: (count: number) => React.ReactNode }) {

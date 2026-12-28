@@ -90,8 +90,12 @@ async function card(ctx: QueryCtx, row: Case, now: number, cache: Map<string, st
     customer: await name("customers", row.customerId),
     property: row.propertyId ? await name("properties", row.propertyId) : null,
     happened: row.happened,
+    /** What the customer reported, in the words it was recorded in. */
+    said: row.customerWords ?? null,
     doing: row.doing,
     needs: row.needs ?? null,
+    /** The one step a person can press for: a serious concern to take, a correction waiting for the Owner's figure, or an approval. */
+    press: row.serious && !row.heldBy ? ("take" as const) : draft?.kind === "correction_visit" && draft.visit?.payBasisCents === undefined ? ("set_pay" as const) : approval ? ("approve" as const) : null,
     nextAction: approval ? `Review: ${approval.summary}` : draft && row.status === "needs_attention" ? `Decide: ${draft.summary}` : null,
     approvalId: approval?.approvalId ?? null,
     waitingOn: waiting?.handoff ? WAITING_WORDS[waiting.handoff.to] : row.status === "waiting_on_customer" || row.status === "monitoring" ? "the customer" : null,
@@ -157,7 +161,7 @@ export const overview = companyQuery({
     return {
       paused,
       state: paused ? ("paused" as const) : needsOwner.length ? ("needs_you" as const) : cards.some((c) => c.status === "action_underway") ? ("working" as const) : working.length ? ("waiting" as const) : ("clear" as const),
-      counts: { needsOwner: needsOwner.length, working: working.length, overdue: overdue.length, signals: signals.length, renewals: renewals.length, open: cards.length },
+      counts: { needsOwner: needsOwner.length, working: working.length, overdue: overdue.length, signals: signals.length, renewals: renewals.length, open: cards.length, recovering: working.filter((c) => c.kind === "recovery").length, firstVisits: working.filter((c) => c.kind === "follow_through").length },
       needsOwner: needsOwner.slice(0, 8),
       working: working.slice(0, 8),
       overdue: overdue.slice(0, 8),

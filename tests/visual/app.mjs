@@ -83,6 +83,16 @@ const SCREENS = [
   ["quality-insights", "/app/agents/quality/insights", "quality-insights"],
   ["care-requests", "/app/agents/customer-care/requests", "care-requests"],
   ["care-follow-ups", "/app/agents/customer-care/follow-ups", "care-follow-ups"],
+  // Retention (tests/fixtures/retentionScreens.json, the test backend's answers): its home, its pages, and a case open over one.
+  ["retention-home", "/app/agents/retention", "retention-home"],
+  ["retention-operations", "/app/agents/retention", "retention-operations", "view=operations"],
+  ["retention-attention", "/app/agents/retention/needs-attention", "retention-attention"],
+  ["retention-recovery", "/app/agents/retention/recovery", "retention-recovery"],
+  ["retention-plans", "/app/agents/retention/continuity-renewals", "retention-plans"],
+  ["retention-back", "/app/agents/retention/re-engagement", "retention-back"],
+  ["retention-case", "/app/agents/retention/recovery", "retention-recovery", "case=000000000000010588retentionCases"],
+  ["retention-serious", "/app/agents/retention/recovery", "retention-recovery", "case=000000000000010533retentionCases"],
+  ["retention-clear", "/app/agents/retention", "retention-clear"],
   ["clients", "/app/clients", "clients"],
   ["booking-forms", "/app/agents/sales/booking-forms", "booking-forms"],
   ["booking-builder", "/app/agents/sales/booking-forms/experience_1", "booking-builder"],
@@ -458,6 +468,8 @@ const PERFORMANCE_NOW = Date.UTC(2026, 11, 18, 13, 5);
 // Prospector's fixture keeps the test backend's clock: Monday, March 1, 2027, 10:00 AM in Austin.
 const BRANCH_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/branchScreens.json"), "utf8")).recordedAt;
 const EXPAND_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/expandScreens.json"), "utf8")).recordedAt;
+// Retention's fixture keeps the test backend's clock too (convex/retentionScreens.test.ts).
+const RETENTION_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/retentionScreens.json"), "utf8")).now;
 const PROSPECTOR_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/prospectorScreens.json"), "utf8")).recordedAt;
 // PERFORMANCE_SIZES=all: the dashboard's own sweep (1440, 1280, 1024, 768, 390, 320), both themes at every size.
 const PERFORMANCE_SWEEP = process.env.PERFORMANCE_SIZES === "all";
@@ -477,7 +489,7 @@ const captures = SCREENS.flatMap(([name, address, screen, extra]) =>
 async function capture({ name, address, screen, extra, theme, size, viewport }) {
   // The Inbox's records are in the company's own time zone (Chicago), as an operator there sees them.
   const context = await browser.newContext({ viewport, deviceScaleFactor: Number(process.env.VISUAL_SCALE) || 1, ...(screen === "inbox" || screen.startsWith("prospector") || screen.startsWith("commercial") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
-  await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("branch") ? BRANCH_NOW : screen.startsWith("expand") ? EXPAND_NOW : screen.startsWith("prospector") || screen.startsWith("commercial") ? PROSPECTOR_NOW : NOW });
+  await context.clock.install({ time: screen.startsWith("retention-") ? RETENTION_NOW : screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("branch") ? BRANCH_NOW : screen.startsWith("expand") ? EXPAND_NOW : screen.startsWith("prospector") || screen.startsWith("commercial") ? PROSPECTOR_NOW : NOW });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));

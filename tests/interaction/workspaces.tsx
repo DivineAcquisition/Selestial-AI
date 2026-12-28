@@ -110,6 +110,8 @@ export function prepareWorkspace() {
       evidenceGaps: [],
       service: { service: "Residential", when: "Last Tuesday" },
     },
+    "retentionAgent:signals": [],
+    "retentionAgent:continuity": { plans: [], renewals: [], missing: [] },
     "retentionAgent:reengagement": {
       candidates: [
         {
@@ -156,9 +158,14 @@ export function prepareWorkspace() {
       ],
     },
     "retentionAgent:overview": {
-      counts: { working: 1, renewals: 0 },
+      paused: false,
+      state: "needs_you",
+      readiness: [],
+      missing: [],
+      renewals: [],
+      counts: { needsOwner: 1, working: 1, overdue: 0, signals: 0, renewals: 0, open: 2, recovering: 1, firstVisits: 0 },
       overdue: [],
-      needsOwner: [{ customer: "Dana Reed", caseId: "record123", needs: "Review remedy", dueAt: now }],
+      needsOwner: [{ customer: "Dana Reed", caseId: "record123", kind: "recovery", segment: "residential_one_time", status: "needs_attention", said: null, press: null, needs: "Review remedy", doing: "", dueAt: now }],
       working: [],
       outcomes: [],
     },
