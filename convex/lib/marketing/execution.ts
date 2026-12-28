@@ -274,6 +274,25 @@ export function stampOf(kind: MarketingActionKind, input: { item?: Doc<"marketin
   return `${c._id}:${c.approvedVersionId ?? ""}:${c.execution?.state ?? "none"}:${c.execution?.dailyCents ?? 0}`;
 }
 
+/** Steps a campaign can need again from the very same state: paused, turned on, and paused once more. */
+const REPEATS: readonly MarketingActionKind[] = ["activate", "resume", "pause", "adjust_budget"];
+
+/**
+ * The step this press would repeat, if it is still on its way (`existing`), and whether the key was ever used (`taken`).
+ * A post is published once and a campaign made once, so theirs counts when it is done too. A finished pause, start or
+ * budget change doesn't: the campaign has moved since, and counting it would drop a real Pause without a word.
+ */
+export async function stepUnder(ctx: Ctx, companyId: Id<"companies">, kind: MarketingActionKind, key: string): Promise<{ taken: boolean; existing: Step | null }> {
+  const at = (range: "first" | "again") =>
+    ctx.db.query("marketingActions").withIndex("by_company_key", (q) => (range === "first" ? q.eq("companyId", companyId).eq("key", key) : q.eq("companyId", companyId).gt("key", `${key}:`).lt("key", `${key};`)));
+  // One asked for again carries the moment it was asked for after the key, so the newest is last.
+  const again = kind === "create_paused" ? null : await at("again").order("desc").first();
+  const latest = again ?? (await at("first").first());
+  if (!latest) return { taken: false, existing: null };
+  const over = latest.state === "failed" || latest.state === "cancelled" || (latest.state === "done" && REPEATS.includes(kind));
+  return { taken: true, existing: over ? null : latest };
+}
+
 /** Why a Meta step can't use the account it names, or null: a campaign stays in the ad account it was made in. */
 async function metaAccountProblem(ctx: Ctx, input: Pick<StepInput, "kind" | "metaPlan">, campaign: Doc<"marketingCampaigns">): Promise<string | null> {
   if (input.kind === "create_paused" && !input.metaPlan) return "Read what will be made in Meta first, then make it from there.";
@@ -439,17 +458,14 @@ export async function prepareStep(ctx: MutationCtx, input: StepInput): Promise<P
   }
   const stamp = stampOf(input.kind, checked);
   const key = input.kind === "publish_post" ? `publish:${stamp}:${checked.targets!.join(",")}` : `${input.kind}:${stamp}:${checked.dailyCents ?? ""}${input.metaPlan ? `:${input.metaPlan.key}` : ""}`;
-  const existing = await ctx.db
-    .query("marketingActions")
-    .withIndex("by_company_key", (q) => q.eq("companyId", input.companyId).eq("key", key))
-    .first();
-  if (existing && existing.state !== "failed" && existing.state !== "cancelled") return { ok: true, actionId: existing._id, state: existing.state, existing: true };
+  const { taken, existing } = await stepUnder(ctx, input.companyId, input.kind, key);
+  if (existing) return { ok: true, actionId: existing._id, state: existing.state, existing: true };
   const waits = !input.person && level === "propose";
   const actionId = await ctx.db.insert("marketingActions", {
     companyId: input.companyId,
     kind: input.kind,
     permission,
-    key: existing ? `${key}:${now}` : key,
+    key: taken ? `${key}:${now}` : key,
     ...(checked.campaign ? { campaignId: checked.campaign._id } : {}),
     ...(checked.item ? { contentItemId: checked.item._id } : {}),
     stamp,
