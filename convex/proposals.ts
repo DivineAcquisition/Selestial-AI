@@ -28,6 +28,7 @@ import { recurrenceWords, stillExcluded } from "./lib/commercial/scope";
 import { assertSiteRoom } from "./lib/commercial/sites";
 import { companyMutation, companyQuery, salesLinkMutation, salesLinkQuery, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
+import { draftInitialCharge } from "./lib/sales/invoices";
 import { byMember, recordEvent } from "./lib/events";
 import { isOwner } from "./lib/roles";
 import { localInstant, type Cadence } from "./lib/sales/cadence";
@@ -652,6 +653,7 @@ export const activateSite = companyMutation({
       billing: content.terms.fixedFee ? "fixed_monthly" : content.terms.invoiceFrequency.includes("monthly") ? "monthly_consolidated" : "per_visit",
       createdBy: ctx.member._id,
     });
+    if (info.initialCharge) await draftInitialCharge(ctx, { companyId: ctx.companyId, customerId: row.customerId, propertyId: site.propertyId, siteLabel: site.label, serviceKey: accepted.serviceKey, charge: info.initialCharge, by: ctx.member._id });
     const now = Date.now();
     const sites = row.sites.map((s) => (s.key === site.key ? { ...s, schedule: "done" as const, planId, activatedAt: now } : s));
     await ctx.db.patch(row._id, { sites, status: sites.every((s) => s.planId || s.schedule === "not_needed") ? "active" : "open", updatedAt: now });
@@ -686,6 +688,8 @@ export const scheduleTurnover = companyMutation({
     if (capacity.state !== "fits" && capacity.state !== "tight") throw userError(capacity.why);
     const jobId = await createVisit(ctx, { company: ctx.company, customerId: row.customerId, propertyId: site.propertyId, versionId: accepted.versionId as Id<"serviceVersions">, serviceKey: accepted.serviceKey, priceCents: accepted.priceCents, startsAt, endsAt, crew, arrivalWindowMinutes: 0, instructions: info.internal.accessNotes ?? undefined, actor: byMember(ctx), from: "plan" });
     if (args.deadlineMinute !== undefined) await ctx.db.patch(jobId, { hardDeadlineAt: localInstant(args.date, args.deadlineMinute, ctx.company.timezone) });
+    // The first turnover is when this property's service starts.
+    if (site.schedule !== "done" && info.initialCharge) await draftInitialCharge(ctx, { companyId: ctx.companyId, customerId: row.customerId, propertyId: site.propertyId, siteLabel: site.label, serviceKey: accepted.serviceKey, charge: info.initialCharge, by: ctx.member._id });
     if (site.schedule !== "done") await ctx.db.patch(row._id, { sites: row.sites.map((s) => (s.key === site.key ? { ...s, schedule: "done" as const, activatedAt: s.activatedAt ?? Date.now() } : s)), updatedAt: Date.now() });
     return jobId;
   },

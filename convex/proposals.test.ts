@@ -242,6 +242,10 @@ describe("proposals", () => {
       const job = await t.run((ctx) => ctx.db.get(jobId));
       expect(job?.priceCents).toBe(9500);
       expect(job?.hardDeadlineAt).toBeDefined();
+      // The one-time charge the host agreed to is drafted when service starts, and never again.
+      await as.mutation(api.proposals.scheduleTurnover, { companyId, setupId, siteKey: "h1", date: "2027-03-09", startMinute: 11 * 60 });
+      const drafts = await t.run((ctx) => ctx.db.query("invoices").collect());
+      expect(drafts.map((invoice) => [invoice.status, invoice.lines[0]!.description, invoice.totals.totalCents])).toEqual([["draft", "Initial deep clean and setup · Lake house", 25_000]]);
     });
   });
 
