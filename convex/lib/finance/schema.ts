@@ -747,12 +747,87 @@ export const financeTables = {
     checks: v.optional(v.number()),
     /** Selestial stopped the whole run before any transfer was requested. */
     stopped: v.optional(v.object({ code: v.string(), at: v.number(), shortfallCents: v.optional(v.number()) })),
+    /** Opened by recurring autopay under this exact authorization, for this payday. Absent: an Owner released it. */
+    autopay: v.optional(v.object({ autopayId: v.id("payAutopays"), authorizationId: v.id("payAutopayAuthorizations"), revision: v.number(), dueOn: v.string() })),
     /** What Stripe actually charged for this run, entered from the company's Stripe statement. Absent: not known. */
     actualFees: v.optional(v.object({ cents: v.number(), reference: v.string(), by: v.id("members"), at: v.number() })),
   })
     .index("by_company_clientKey", ["companyId", "clientKey"])
     .index("by_company_status", ["companyId", "status", "scheduledFor"])
     .index("by_company_approved", ["companyId", "approvedAt"]),
+
+  /**
+   * Recurring autopay, one per company: where it stands and the next payday. `nextAt` is indexed, so a payday is found
+   * however long the plan has run. What was agreed to is in payAutopayAuthorizations, never here.
+   */
+  payAutopays: defineTable({
+    companyId: v.id("companies"),
+    status: v.union(v.literal("active"), v.literal("paused"), v.literal("canceled"), v.literal("ended")),
+    authorizationId: v.id("payAutopayAuthorizations"),
+    revision: v.number(),
+    /** The next payday on the company's calendar, and its moment. Absent unless active. */
+    nextOn: v.optional(v.string()),
+    nextAt: v.optional(v.number()),
+    /** The payday the Owner asked to skip. */
+    skipOn: v.optional(v.string()),
+    /** Why it is paused, as a code, and who paused it when a person did. */
+    paused: v.optional(v.object({ code: v.string(), at: v.number(), by: v.optional(v.id("members")) })),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company", ["companyId"])
+    .index("by_status_next", ["status", "nextAt"]),
+
+  /**
+   * What an Owner agreed to, word for word. Written once and never changed: an edit or a resume is a new revision. Only
+   * these contractors, at these banks, up to these amounts, from this account.
+   */
+  payAutopayAuthorizations: defineTable({
+    companyId: v.id("companies"),
+    revision: v.number(),
+    cadence: v.union(v.literal("weekly"), v.literal("biweekly"), v.literal("monthly")),
+    firstOn: v.string(),
+    time: v.string(),
+    timezone: v.string(),
+    endOn: v.optional(v.string()),
+    /** Work through the end of the day before each payday, approved by its moment. */
+    cutoff: v.literal("prior_day"),
+    contractors: v.array(v.object({ cleanerId: v.id("cleaners"), capCents: v.number(), binding: v.string(), last4: v.string() })),
+    /** The most one run may need, buffers included. */
+    runLimitCents: v.number(),
+    reserveCents: v.number(),
+    currency: v.literal("usd"),
+    source: v.object({ mode: v.union(v.literal("test"), v.literal("live")), account: v.string(), deployment: v.string() }),
+    words: v.array(v.string()),
+    approvedBy: v.id("members"),
+    approvedAt: v.number(),
+    bindsTo: v.string(),
+    clientKey: v.string(),
+  })
+    .index("by_company_revision", ["companyId", "revision"])
+    .index("by_company_clientKey", ["companyId", "clientKey"]),
+
+  /** What happened on each payday, once. A payday is its moment: one with a row is never worked again. */
+  payAutopayRuns: defineTable({
+    companyId: v.id("companies"),
+    autopayId: v.id("payAutopays"),
+    authorizationId: v.id("payAutopayAuthorizations"),
+    revision: v.number(),
+    dueOn: v.string(),
+    dueAt: v.number(),
+    outcome: v.union(v.literal("released"), v.literal("empty"), v.literal("skipped"), v.literal("blocked"), v.literal("missed")),
+    code: v.optional(v.string()),
+    /** For a payday over a limit: what it would have needed, and the limit. */
+    neededCents: v.optional(v.number()),
+    limitCents: v.optional(v.number()),
+    /** Authorized contractors who were owed something this payday didn't pay, and why. */
+    leftOut: v.array(v.object({ cleanerId: v.id("cleaners"), code: v.string(), cents: v.number() })),
+    batchId: v.optional(v.id("payReleaseBatches")),
+    totalCents: v.optional(v.number()),
+    at: v.number(),
+  })
+    .index("by_autopay_due", ["autopayId", "dueAt"])
+    .index("by_company_due", ["companyId", "dueOn"]),
 
   /**
    * Company-funded ACH, one row per company: which funding check or transfer is happening now. One at a time, so two

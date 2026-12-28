@@ -36,3 +36,14 @@ If your balance is even one cent short when a run is due, nothing is sent and ev
 Each month, enter what Stripe charged from your statement under **Actual Stripe fees**.
 
 To pay someone another way, choose **I'll pay them myself** in the review and record it as before.
+
+## Autopay, if it's turned on for you
+
+Autopay pays the contractors you choose on a schedule, so you don't release each run. You still approve each job's pay. It is separate from **Remind me to pay**, which never pays anyone.
+
+1. In **Autopay**, choose **Set up autopay**: how often, the first payday, who, the most each person can get, and the most one payday can need.
+2. Check the next three paydays, read what you authorize, tick the box and turn it on.
+
+Each payday covers completed work through the day before that you approved by payday. If anything is over a limit, or your cleared balance is short, nothing is sent and we tell you. New hires aren't added by themselves, and anyone whose bank changed is left out until you choose **Edit** and review it.
+
+**Skip next payday**, **Pause** and **Cancel** work at once. A transfer already requested can't be called back.

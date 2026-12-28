@@ -27,6 +27,7 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { money } from "./lib/dispatch/pay";
 import { achAlert, recipientStage, refuseImpersonation, runStage } from "./lib/finance/achRuns";
+import { autopayProblem } from "./lib/finance/autopay";
 import * as ach from "./lib/finance/stripeAch";
 import { accountWords, contractorWords, stopWords, stripeReason } from "./lib/finance/achWords";
 import { askEnrollments, balanceReadValidator, balanceRow, committed, contractorTarget, DAY, enrollmentReadValidator, fundingFor, hasLane, LANE, laneRow, leaveLane, MINUTE, read, saveBalance, saveEnrollment, takeLane, unanswered, usableBalance, waiting, WINDOW, type Target } from "./lib/finance/achFunding";
@@ -77,7 +78,7 @@ async function loadEarnings(ctx: Ctx, fromStart: number) {
  * "this period" means; anything approved and owed up to its last day is ready, so an older unpaid job is never
  * stranded by choosing a later period.
  */
-async function releaseFacts(ctx: Ctx, period: { from: string; to: string }, now: number) {
+export async function releaseFacts(ctx: Ctx, period: { from: string; to: string }, now: number) {
   checkPeriod(period.from, period.to);
   const tz = ctx.company.timezone;
   const fromStart = startOfLocalDate(period.from, tz);
@@ -159,6 +160,7 @@ async function releaseFacts(ctx: Ctx, period: { from: string; to: string }, now:
         totalCents: e.approved?.totalCents ?? e.totalCents,
         owedCents,
         status: e.status,
+        completed: job?.status === "completed",
         approvedAt: e.approved?.at ?? null,
         state,
         why,
@@ -286,7 +288,7 @@ export const resume = ownerMutation({
 
 // ── Reviewing and releasing ──────────────────────────────────────────────────────────────────────
 
-type Facts = Awaited<ReturnType<typeof releaseFacts>>;
+export type Facts = Awaited<ReturnType<typeof releaseFacts>>;
 
 function selection(f: Facts, cleanerIds: Id<"cleaners">[]) {
   const chosen = f.workers.filter((w) => cleanerIds.includes(w.cleanerId));
@@ -299,7 +301,7 @@ function selection(f: Facts, cleanerIds: Id<"cleaners">[]) {
   return { recipients, excluded, unknown };
 }
 
-type Selection = ReturnType<typeof selection>;
+export type Selection = ReturnType<typeof selection>;
 
 /** Whether this company may send ACH at all right now. Selestial Support never may. */
 export function achGate(ctx: Pick<Ctx, "companyId" | "support">): ReturnType<typeof routeAllowed> {
@@ -342,6 +344,8 @@ async function achPlan(ctx: Ctx, f: Pick<Facts, "cleaners" | "cut">, sel: Select
   return { gate, s, targets, funding, balance: row };
 }
 type Plan = Awaited<ReturnType<typeof achPlan>>;
+/** What opening a run needs from a plan: a reviewed one, or a payday's under a standing authorization. */
+export type RunPlan = Pick<Plan, "s" | "targets" | "funding">;
 /** Every transfer, once the gate has passed: none may be missing. */
 const transfersOf = (plan: Pick<Plan, "targets">) => plan.targets.map((t) => { if (!t?.ok) throw userError("Review the run again."); return { ...t.transfer, last4: t.last4 }; });
 
@@ -481,7 +485,7 @@ export const release = ownerMutation({
  * Opens an approved run: the run, one payment per recipient with its operation key, and every job and tip reserved, all
  * in the approving transaction, before anything external. The only way a run comes to exist.
  */
-async function openRun(ctx: MutationCtx & MemberAccess, input: { sel: Selection; plan: Plan; route: Route; period: { from: string; to: string }; scheduledFor: number; bindsTo: string; clientKey: string; request: string; method?: Doc<"teamPayments">["method"]; now: number }) {
+export async function openRun(ctx: MutationCtx & MemberAccess, input: { sel: Pick<Selection, "recipients">; plan: RunPlan; autopay?: Doc<"payReleaseBatches">["autopay"]; route: Route; period: { from: string; to: string }; scheduledFor: number; bindsTo: string; clientKey: string; request: string; method?: Doc<"teamPayments">["method"]; now: number }) {
   const { sel, plan, route, period, scheduledFor, now } = input;
   const s = plan.s;
   const targets = s ? transfersOf(plan) : [];
@@ -489,6 +493,7 @@ async function openRun(ctx: MutationCtx & MemberAccess, input: { sel: Selection;
     companyId: ctx.companyId, route, period, recipients: [], totalCents: 0, feesCents: s ? undefined : 0, reserveCents: s ? plan.funding!.feeBufferCents : undefined, currency: "usd",
     scheduledFor, approvedBy: ctx.member._id, approvedAt: now, bindsTo: input.bindsTo, clientKey: input.clientKey, request: input.request,
     ...(s ? { source: { mode: s.mode, account: s.account, deployment: s.deployment } } : {}),
+    ...(input.autopay ? { autopay: input.autopay } : {}),
     status: route === "outside" ? "submitted" : "scheduled",
   });
   const recipients: Batch["recipients"] = [];
@@ -530,7 +535,7 @@ async function openRun(ctx: MutationCtx & MemberAccess, input: { sel: Selection;
   if (s && (total !== plan.funding!.contractorPayCents || total + plan.funding!.feeBufferCents > s.maxRunCents || recipients.some((r, i) => r.amountCents !== sel.recipients[i].worker.readyCents || r.amountCents <= 0)))
     throw userError("Payment amounts changed. Review the run again.");
   await ctx.db.patch(batchId, { recipients, totalCents: total });
-  await recordEvent(ctx, { companyId: ctx.companyId, type: "team_pay.released", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { batchId, route, recipients: recipients.length, amountCents: total, scheduledFor, test: route === "test_provider" || s?.mode === "test" } });
+  await recordEvent(ctx, { companyId: ctx.companyId, type: "team_pay.released", actor: input.autopay ? SYSTEM : byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { batchId, route, ...(input.autopay ? { autopayRevision: input.autopay.revision, payday: input.autopay.dueOn } : {}), recipients: recipients.length, amountCents: total, scheduledFor, test: route === "test_provider" || s?.mode === "test" } });
   if (route !== "outside") await ctx.scheduler.runAt(scheduledFor, internal.payRelease.dispatch, { batchId });
   return { batchId, repeated: false, recipients: recipients.length, totalCents: total };
 }
@@ -553,7 +558,7 @@ export const cancelScheduled = ownerMutation({
   },
 });
 
-async function cancelUnsent(ctx: MutationCtx, batch: Doc<"payReleaseBatches">, reason: string, actor: Actor, by: Id<"members">): Promise<number> {
+export async function cancelUnsent(ctx: MutationCtx, batch: Doc<"payReleaseBatches">, reason: string, actor: Actor, by: Id<"members">): Promise<number> {
   if (batch.status === "canceled" || (batch.status === "submitted" && batch.route !== "live_provider")) return 0;
   let canceled = 0;
   for (const r of batch.recipients) {
@@ -688,7 +693,7 @@ async function runProblem(ctx: MutationCtx, batch: Batch): Promise<string | null
   if (!company || company.suspendedAt || company.billingLockedAt || company.closingAt || company.deletedAt) return "company_locked";
   const owner = await ctx.db.get(batch.approvedBy);
   if (!owner || owner.companyId !== batch.companyId || owner.status !== "active" || !holds(roleOf(owner.role), "initiate_payments") || !memberMayUse(owner, roleOf(owner.role), "finance")) return "owner_access";
-  return null;
+  return autopayProblem(ctx, batch);
 }
 
 /** What must still be true of one contractor: the approved amounts, their bank and Stripe's answer about it, no pause, their tax form. */
@@ -1231,7 +1236,7 @@ export const batches = ownerQuery({
         run: live ? {
           ...runStage(b, recipients.map((r) => r.transfer!.stage), checking, scheduledWords),
           canCancel: b.recipients.length > 0 && recipients.some((r) => r.payout?.state === "reserved"),
-          approvedBy: approver?.name ?? "An Owner", startedAt: b.startedAt ?? null, bufferCents: b.reserveCents ?? 0, availableCents: b.availableCents ?? null, shortfallCents: b.stopped?.shortfallCents ?? null,
+          approvedBy: approver?.name ?? "An Owner", autopay: b.autopay ? { payday: b.autopay.dueOn, revision: b.autopay.revision } : null, startedAt: b.startedAt ?? null, bufferCents: b.reserveCents ?? 0, availableCents: b.availableCents ?? null, shortfallCents: b.stopped?.shortfallCents ?? null,
           next: b.stopped ? stopWords(b.stopped.code).next : null,
           actualFees: b.actualFees ? { cents: b.actualFees.cents, reference: b.actualFees.reference } : null,
           estimatedFeesCents: recipients.some((r) => r.transfer!.estimatedFeeCents !== null) ? recipients.reduce((sum, r) => sum + (r.transfer!.estimatedFeeCents ?? 0), 0) : null,

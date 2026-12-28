@@ -244,6 +244,47 @@ check("History: each run and transfer says where it stands, and only a confirmat
   same((await calls(page)).at(-1).args.cents, 150, "the fee in cents");
 });
 
+check("Autopay off: nobody is chosen, nothing can be authorized until every choice is made, and the words are agreed to", "autopayOff", async (page) => {
+  const card = page.getByRole("region", { name: "Autopay" });
+  await card.getByRole("button", { name: "Set up autopay" }).click();
+  const dialog = page.getByRole("dialog");
+  for (const box of await dialog.getByRole("checkbox").all()) same(await box.getAttribute("aria-checked"), "false", "a contractor chosen before the Owner chose them");
+  const on = dialog.getByRole("button", { name: "Turn on autopay" });
+  truthy(await on.isDisabled(), "it can't be turned on yet");
+  await dialog.getByText("Choose at least one contractor.").waitFor();
+  await dialog.getByText("Ana Lopez").click();
+  await dialog.getByLabel("Most for Ana Lopez on one payday").fill("500");
+  await dialog.getByLabel("Most one payday can need").fill("900");
+  await dialog.getByText("What you authorize").waitFor();
+  await dialog.getByText(/without asking me again/).waitFor();
+  same(await dialog.getByRole("list").filter({ hasText: "Work through the end of" }).getByRole("listitem").count(), 3, "paydays shown before agreeing");
+  const agree = dialog.getByRole("checkbox", { name: /I authorize these recurring transfers/ });
+  same(await agree.getAttribute("aria-checked"), "false", "the authorization to start with");
+  await agree.click();
+  await dialog.getByLabel("Time").fill("10:00");
+  same(await agree.getAttribute("aria-checked"), "false", "the authorization after a change");
+  await agree.click();
+  await on.evaluate((node) => { node.click(); node.click(); });
+  await dialog.waitFor({ state: "detached" });
+  const sent = await calls(page);
+  same(sent.map((c) => c.name), ["payAutopay:authorize"], "what was sent");
+  same([sent[0].args.cadence, sent[0].args.time, sent[0].args.endOn, sent[0].args.contractors.map((c) => c.capCents), sent[0].args.runLimitCents, sent[0].args.confirmed], ["weekly", "10:00", null, [50000], 90000, true], "what was authorized");
+});
+
+check("Autopay on: the next paydays, what happened and why, and skip, pause and cancel ask first", "autopayOn", async (page) => {
+  const card = page.getByRole("region", { name: "Autopay" });
+  const text = await card.innerText();
+  for (const words of ["Next payday", "What happened", "Skipped", "Not sent", "more than the limit you set for them"]) truthy(text.includes(words), `the panel says ${words}`);
+  await card.getByRole("button", { name: "Skip next payday" }).click();
+  same((await calls(page)).at(-1).args.skip, true, "what skipping sends");
+  await card.getByRole("button", { name: "Pause" }).click();
+  same((await calls(page)).length, 1, "nothing is paused before it is confirmed");
+  await page.getByRole("button", { name: "Pause autopay" }).click();
+  await page.waitForFunction(() => window.__calls.some((c) => c.name === "payAutopay:pause"));
+  await card.getByText("What you authorized").click();
+  await card.getByText(/until I cancel/).waitFor();
+});
+
 check("Keyboard: the review opens, holds focus, is approved and closes without a mouse", "ready", async (page) => {
   const all = page.getByRole("checkbox", { name: /Select everyone ready/ });
   await all.focus();
@@ -297,6 +338,19 @@ if (shots) {
       if (set === "unconnected") await page.getByRole("button", { name: "What's needed" }).click();
       await page.waitForTimeout(300);
       await page.screenshot({ path: path.join(shots, `${set}-${width}.png`), fullPage: true });
+      if (set === "autopayOff") {
+        await page.getByRole("button", { name: "Set up autopay" }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByText("Ana Lopez").click();
+        await dialog.getByLabel("Most for Ana Lopez on one payday").fill("500");
+        await dialog.getByText("Ben Ortiz").click();
+        await dialog.getByLabel("Most for Ben Ortiz on one payday").fill("400");
+        await dialog.getByLabel("Most one payday can need").fill("900");
+        await dialog.getByText("What you authorize").waitFor();
+        await page.setViewportSize({ width: viewport.width, height: 1900 });
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: path.join(shots, `autopay-review-${width}.png`) });
+      }
       if (set === "ready" || set === "short") {
         const dialog = await review(page);
         await dialog.getByRole("region", { name: "Funding" }).waitFor();

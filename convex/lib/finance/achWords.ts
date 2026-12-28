@@ -66,10 +66,25 @@ export const STOP_WORDS: Record<string, Words> = {
   over_limit: { words: "It was over your run limit.", next: "Review a smaller run." },
   held: { words: "Their pay was paused after you approved.", next: "Resume it, then review the run again." },
   tax: { words: "Their tax form is no longer complete.", next: "Check it on their profile." },
+  autopay_off: { words: "Recurring autopay is turned off here.", next: "Review and send this one yourself from Pay run." },
+  autopay_stopped: { words: "Autopay was paused, canceled or changed before this was sent.", next: "Review and send it yourself from Pay run if it should go." },
+  authorization_changed: { words: "The paying account, fee buffer or time zone changed since you authorized autopay.", next: "Review autopay and authorize it again." },
+  over_run_limit: { words: "It was over the limit you set for one autopay run.", next: "Review and send it yourself, or authorize a higher limit." },
+  over_contractor_limit: { words: "Someone was owed more than the limit you set for them.", next: "Review and send it yourself, or authorize a higher limit." },
+  too_many: { words: "There were too many approved jobs or contractors for one run.", next: "Review and send some of it yourself from Pay run." },
   amounts_changed: { words: "What they are owed changed after you approved.", next: "Review the run again." },
   ...Object.fromEntries(Object.entries(CONTRACTOR_WORDS)),
 };
 export const stopWords = (code: string): Words => STOP_WORDS[code] ?? { words: "Something changed after you approved.", next: "Review the run again." };
+
+/** Why an authorized contractor was owed something a payday didn't pay. */
+const LEFT_WORDS: Record<string, string> = {
+  late_tip: "A tip that came after their pay started. Pay it yourself from Pay run.",
+  not_completed: "Pay for a visit that wasn't completed. Pay it yourself from Pay run.",
+  over_contractor_limit: "More than the limit you set for them.",
+  approved_late: "Approved after the payday's cutoff. The next payday covers it.",
+};
+export const leftWords = (code: string): string => LEFT_WORDS[code] ?? stopWords(code).words;
 
 /** Why Stripe stopped a payout after it was requested. Any other reason reads as the general one. */
 const STRIPE_REASONS: Record<string, string> = {

@@ -60,6 +60,7 @@ function TransferRun({ batch: b, run, ask }: { batch: Batch; run: NonNullable<Ba
             <span className="font-heading text-lg leading-none tabular-nums text-strong">{usd(b.totalCents)}</span>
             <Chip tone={look.tone}>{look.label}</Chip>
             {b.testMode ? <Chip tone="warning">Sandbox</Chip> : null}
+            {run.autopay ? <Chip tone="muted">Autopay</Chip> : null}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {periodWords(b)} · {b.recipients.length} contractor{b.recipients.length === 1 ? "" : "s"}. {run.words}
@@ -76,7 +77,7 @@ function TransferRun({ batch: b, run, ask }: { batch: Batch; run: NonNullable<Ba
         {b.recipients.map((r) => <TransferRow key={r.paymentId} row={r} ask={ask} />)}
       </ul>
       <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
-        <div className="flex gap-1"><dt>Approved by</dt><dd className="text-strong">{run.approvedBy}, {moment(b.approvedAt, timezone, true)}</dd></div>
+        <div className="flex gap-1"><dt>{run.autopay ? "Autopay authorized by" : "Approved by"}</dt><dd className="text-strong">{run.autopay ? `${run.approvedBy}, version ${run.autopay.revision}` : `${run.approvedBy}, ${moment(b.approvedAt, timezone, true)}`}</dd></div>
         {run.startedAt ? <div className="flex gap-1"><dt>Started</dt><dd className="text-strong">{moment(run.startedAt, timezone, true)}</dd></div> : null}
         <div className="flex gap-1"><dt>Fee buffer</dt><dd className="tabular-nums text-strong">{usd(run.bufferCents)}, not charged</dd></div>
         {run.startedAt ? (

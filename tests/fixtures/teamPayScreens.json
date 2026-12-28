@@ -110,6 +110,18 @@
    ]
   },
   "payRelease:batches": [],
+  "payAutopay:panel": {
+   "agreements": [],
+   "candidates": [],
+   "connected": false,
+   "history": [],
+   "limits": null,
+   "on": false,
+   "plan": null,
+   "sandbox": false,
+   "timezone": "America/Chicago",
+   "today": "2027-03-09"
+  },
   "previews": {}
  },
  "ready": {
@@ -137,6 +149,7 @@
        "baseCents": 35000,
        "basis": "50% of the $700.00 job price",
        "bind": "000000000000000000010058earnings:approved:35000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010058earnings",
        "inPeriod": true,
@@ -186,6 +199,7 @@
        "baseCents": 23000,
        "basis": "50% of the $460.00 job price",
        "bind": "000000000000000000010056earnings:approved:23000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010056earnings",
        "inPeriod": true,
@@ -350,6 +364,40 @@
    ]
   },
   "payRelease:batches": [],
+  "payAutopay:panel": {
+   "agreements": [],
+   "candidates": [
+    {
+     "changed": false,
+     "cleanerId": "000000000000000000010011cleaners",
+     "included": false,
+     "last4": "1111",
+     "name": "Ana Lopez",
+     "ready": true,
+     "why": null
+    },
+    {
+     "changed": false,
+     "cleanerId": "000000000000000000010020cleaners",
+     "included": false,
+     "last4": "2222",
+     "name": "Ben Ortiz",
+     "ready": true,
+     "why": null
+    }
+   ],
+   "connected": true,
+   "history": [],
+   "limits": {
+    "bufferPerTransferCents": 200,
+    "runCents": 100000
+   },
+   "on": false,
+   "plan": null,
+   "sandbox": true,
+   "timezone": "America/Chicago",
+   "today": "2027-03-09"
+  },
   "previews": {
    "now": {
     "bindsTo": "8a62ed5653420d7046b31cb2",
@@ -610,6 +658,7 @@
        "baseCents": 35000,
        "basis": "50% of the $700.00 job price",
        "bind": "000000000000000000010058earnings:approved:35000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010058earnings",
        "inPeriod": true,
@@ -659,6 +708,7 @@
        "baseCents": 23000,
        "basis": "50% of the $460.00 job price",
        "bind": "000000000000000000010056earnings:approved:23000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010056earnings",
        "inPeriod": true,
@@ -823,6 +873,40 @@
    ]
   },
   "payRelease:batches": [],
+  "payAutopay:panel": {
+   "agreements": [],
+   "candidates": [
+    {
+     "changed": false,
+     "cleanerId": "000000000000000000010011cleaners",
+     "included": false,
+     "last4": "1111",
+     "name": "Ana Lopez",
+     "ready": true,
+     "why": null
+    },
+    {
+     "changed": false,
+     "cleanerId": "000000000000000000010020cleaners",
+     "included": false,
+     "last4": "2222",
+     "name": "Ben Ortiz",
+     "ready": true,
+     "why": null
+    }
+   ],
+   "connected": true,
+   "history": [],
+   "limits": {
+    "bufferPerTransferCents": 200,
+    "runCents": 100000
+   },
+   "on": false,
+   "plan": null,
+   "sandbox": true,
+   "timezone": "America/Chicago",
+   "today": "2027-03-09"
+  },
   "previews": {
    "now": {
     "bindsTo": "ccbe3689d3d6bc310577e6e2",
@@ -1084,6 +1168,7 @@
        "baseCents": 35000,
        "basis": "50% of the $700.00 job price",
        "bind": "000000000000000000010058earnings:approved:35000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010058earnings",
        "inPeriod": true,
@@ -1133,6 +1218,7 @@
        "baseCents": 23000,
        "basis": "50% of the $460.00 job price",
        "bind": "000000000000000000010056earnings:approved:23000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010056earnings",
        "inPeriod": true,
@@ -1300,6 +1386,40 @@
    ]
   },
   "payRelease:batches": [],
+  "payAutopay:panel": {
+   "agreements": [],
+   "candidates": [
+    {
+     "changed": false,
+     "cleanerId": "000000000000000000010011cleaners",
+     "included": false,
+     "last4": "1111",
+     "name": "Ana Lopez",
+     "ready": true,
+     "why": null
+    },
+    {
+     "changed": false,
+     "cleanerId": "000000000000000000010020cleaners",
+     "included": false,
+     "last4": null,
+     "name": "Ben Ortiz",
+     "ready": false,
+     "why": "Stripe is still reviewing them for ACH."
+    }
+   ],
+   "connected": true,
+   "history": [],
+   "limits": {
+    "bufferPerTransferCents": 200,
+    "runCents": 100000
+   },
+   "on": false,
+   "plan": null,
+   "sandbox": true,
+   "timezone": "America/Chicago",
+   "today": "2027-03-09"
+  },
   "previews": {
    "now": {
     "bindsTo": "40014a607c19bed58da69678",
@@ -1568,6 +1688,7 @@
        "baseCents": 35000,
        "basis": "50% of the $700.00 job price",
        "bind": "000000000000000000010058earnings:approved:35000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010058earnings",
        "inPeriod": true,
@@ -1617,6 +1738,7 @@
        "baseCents": 23000,
        "basis": "50% of the $460.00 job price",
        "bind": "000000000000000000010056earnings:approved:23000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010056earnings",
        "inPeriod": true,
@@ -1784,6 +1906,40 @@
    ]
   },
   "payRelease:batches": [],
+  "payAutopay:panel": {
+   "agreements": [],
+   "candidates": [
+    {
+     "changed": false,
+     "cleanerId": "000000000000000000010011cleaners",
+     "included": false,
+     "last4": null,
+     "name": "Ana Lopez",
+     "ready": false,
+     "why": "Stripe couldn't be asked about their bank."
+    },
+    {
+     "changed": false,
+     "cleanerId": "000000000000000000010020cleaners",
+     "included": false,
+     "last4": null,
+     "name": "Ben Ortiz",
+     "ready": false,
+     "why": "Stripe couldn't be asked about their bank."
+    }
+   ],
+   "connected": true,
+   "history": [],
+   "limits": {
+    "bufferPerTransferCents": 200,
+    "runCents": 100000
+   },
+   "on": false,
+   "plan": null,
+   "sandbox": true,
+   "timezone": "America/Chicago",
+   "today": "2027-03-09"
+  },
   "previews": {
    "now": {
     "bindsTo": "aa93d9efb9da3222ad846f20",
@@ -2058,6 +2214,7 @@
        "baseCents": 35000,
        "basis": "50% of the $700.00 job price",
        "bind": "000000000000000000010127earnings:payment_started:35000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010127earnings",
        "inPeriod": true,
@@ -2078,6 +2235,7 @@
        "baseCents": 35000,
        "basis": "50% of the $700.00 job price",
        "bind": "000000000000000000010199earnings:payment_started:35000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010199earnings",
        "inPeriod": true,
@@ -2098,6 +2256,7 @@
        "baseCents": 35000,
        "basis": "50% of the $700.00 job price",
        "bind": "000000000000000000010255earnings:payment_started:35000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010255earnings",
        "inPeriod": true,
@@ -2118,6 +2277,7 @@
        "baseCents": 35000,
        "basis": "50% of the $700.00 job price",
        "bind": "000000000000000000010314earnings:payment_started:35000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010314earnings",
        "inPeriod": true,
@@ -2138,6 +2298,7 @@
        "baseCents": 35000,
        "basis": "50% of the $700.00 job price",
        "bind": "000000000000000000010366earnings:payment_started:35000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010366earnings",
        "inPeriod": true,
@@ -2158,6 +2319,7 @@
        "baseCents": 35000,
        "basis": "50% of the $700.00 job price",
        "bind": "000000000000000000010058earnings:paid:35000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010058earnings",
        "inPeriod": true,
@@ -2207,6 +2369,7 @@
        "baseCents": 23000,
        "basis": "50% of the $460.00 job price",
        "bind": "000000000000000000010125earnings:payment_started:23000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010125earnings",
        "inPeriod": true,
@@ -2227,6 +2390,7 @@
        "baseCents": 23000,
        "basis": "50% of the $460.00 job price",
        "bind": "000000000000000000010197earnings:payment_started:23000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010197earnings",
        "inPeriod": true,
@@ -2247,6 +2411,7 @@
        "baseCents": 23000,
        "basis": "50% of the $460.00 job price",
        "bind": "000000000000000000010253earnings:payment_started:23000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010253earnings",
        "inPeriod": true,
@@ -2267,6 +2432,7 @@
        "baseCents": 23000,
        "basis": "50% of the $460.00 job price",
        "bind": "000000000000000000010312earnings:payment_started:23000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010312earnings",
        "inPeriod": true,
@@ -2287,6 +2453,7 @@
        "baseCents": 23000,
        "basis": "50% of the $460.00 job price",
        "bind": "000000000000000000010364earnings:payment_started:23000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010364earnings",
        "inPeriod": true,
@@ -2307,6 +2474,7 @@
        "baseCents": 23000,
        "basis": "50% of the $460.00 job price",
        "bind": "000000000000000000010056earnings:paid:23000:0:0",
+       "completed": true,
        "date": "2027-03-02",
        "earningId": "000000000000000000010056earnings",
        "inPeriod": true,
@@ -2540,6 +2708,7 @@
     "run": {
      "actualFees": null,
      "approvedBy": "owner-a",
+     "autopay": null,
      "availableCents": null,
      "bufferCents": 400,
      "canCancel": true,
@@ -2635,6 +2804,7 @@
     "run": {
      "actualFees": null,
      "approvedBy": "owner-a",
+     "autopay": null,
      "availableCents": null,
      "bufferCents": 400,
      "canCancel": false,
@@ -2702,6 +2872,7 @@
     "run": {
      "actualFees": null,
      "approvedBy": "owner-a",
+     "autopay": null,
      "availableCents": 744650,
      "bufferCents": 200,
      "canCancel": false,
@@ -2812,6 +2983,7 @@
     "run": {
      "actualFees": null,
      "approvedBy": "owner-a",
+     "autopay": null,
      "availableCents": 848750,
      "bufferCents": 400,
      "canCancel": false,
@@ -2917,6 +3089,7 @@
     "run": {
      "actualFees": null,
      "approvedBy": "owner-a",
+     "autopay": null,
      "availableCents": 883800,
      "bufferCents": 400,
      "canCancel": false,
@@ -3032,6 +3205,7 @@
     "run": {
      "actualFees": null,
      "approvedBy": "owner-a",
+     "autopay": null,
      "availableCents": 941900,
      "bufferCents": 400,
      "canCancel": false,
@@ -3140,6 +3314,7 @@
       "reference": "March statement"
      },
      "approvedBy": "owner-a",
+     "autopay": null,
      "availableCents": 1000000,
      "bufferCents": 400,
      "canCancel": false,
@@ -3157,6 +3332,40 @@
     "totalCents": 58000
    }
   ],
+  "payAutopay:panel": {
+   "agreements": [],
+   "candidates": [
+    {
+     "changed": false,
+     "cleanerId": "000000000000000000010011cleaners",
+     "included": false,
+     "last4": "1111",
+     "name": "Ana Lopez",
+     "ready": true,
+     "why": null
+    },
+    {
+     "changed": false,
+     "cleanerId": "000000000000000000010020cleaners",
+     "included": false,
+     "last4": "2222",
+     "name": "Ben Ortiz",
+     "ready": true,
+     "why": null
+    }
+   ],
+   "connected": true,
+   "history": [],
+   "limits": {
+    "bufferPerTransferCents": 200,
+    "runCents": 1000000
+   },
+   "on": false,
+   "plan": null,
+   "sandbox": true,
+   "timezone": "America/Chicago",
+   "today": "2027-03-09"
+  },
   "previews": {
    "now": {
     "bindsTo": "1d1687b02e967d792e384386",
@@ -3277,6 +3486,1313 @@
      "timezone": "America/Chicago",
      "words": "Tue, Mar 9, 2027, 10:23 AM CST"
     }
+   }
+  }
+ },
+ "autopayOff": {
+  "now": 1804609380052,
+  "period": {
+   "from": "2027-03-01",
+   "to": "2027-03-07"
+  },
+  "payRelease:view": {
+   "contractors": [
+    {
+     "bind": "000000000000000000010011cleaners:contractor:000000000010062payoutPreferences:confirmed:bank_transfer:1804609380052:",
+     "blockedCents": 0,
+     "cleanerId": "000000000000000000010011cleaners",
+     "dueOn": "2027-03-16",
+     "eligible": true,
+     "engagement": "contractor",
+     "heldCents": 0,
+     "holds": [],
+     "inFlightCents": 0,
+     "items": [
+      {
+       "adjustmentCents": 0,
+       "approvedAt": 1804609380052,
+       "baseCents": 35000,
+       "basis": "50% of the $700.00 job price",
+       "bind": "000000000000000000010058earnings:approved:35000:0:0",
+       "completed": true,
+       "date": "2027-03-02",
+       "earningId": "000000000000000000010058earnings",
+       "inPeriod": true,
+       "jobId": "0000000000000000000000010036jobs",
+       "lateTipCents": 0,
+       "minutes": 120,
+       "owedCents": 35000,
+       "service": "standard",
+       "state": "ready",
+       "status": "approved",
+       "tipCents": 0,
+       "totalCents": 35000,
+       "why": null
+      }
+     ],
+     "method": {
+      "id": "000000000010062payoutPreferences",
+      "label": "Direct deposit",
+      "recordedAt": 1804609380052,
+      "verified": true
+     },
+     "name": "Ana Lopez",
+     "outstandingCents": 35000,
+     "overdue": false,
+     "paidCents": 0,
+     "pendingReviewCents": 0,
+     "periodCents": 35000,
+     "readyCents": 35000,
+     "reasons": [],
+     "route": "contractor",
+     "warnings": []
+    },
+    {
+     "bind": "000000000000000000010020cleaners:contractor:000000000010063payoutPreferences:confirmed:bank_transfer:1804609380052:",
+     "blockedCents": 0,
+     "cleanerId": "000000000000000000010020cleaners",
+     "dueOn": "2027-03-16",
+     "eligible": true,
+     "engagement": "contractor",
+     "heldCents": 0,
+     "holds": [],
+     "inFlightCents": 0,
+     "items": [
+      {
+       "adjustmentCents": 0,
+       "approvedAt": 1804609380052,
+       "baseCents": 23000,
+       "basis": "50% of the $460.00 job price",
+       "bind": "000000000000000000010056earnings:approved:23000:0:0",
+       "completed": true,
+       "date": "2027-03-02",
+       "earningId": "000000000000000000010056earnings",
+       "inPeriod": true,
+       "jobId": "0000000000000000000000010049jobs",
+       "lateTipCents": 0,
+       "minutes": 120,
+       "owedCents": 23000,
+       "service": "standard",
+       "state": "ready",
+       "status": "approved",
+       "tipCents": 0,
+       "totalCents": 23000,
+       "why": null
+      }
+     ],
+     "method": {
+      "id": "000000000010063payoutPreferences",
+      "label": "Direct deposit",
+      "recordedAt": 1804609380052,
+      "verified": true
+     },
+     "name": "Ben Ortiz",
+     "outstandingCents": 23000,
+     "overdue": false,
+     "paidCents": 0,
+     "pendingReviewCents": 0,
+     "periodCents": 23000,
+     "readyCents": 23000,
+     "reasons": [],
+     "route": "contractor",
+     "warnings": []
+    }
+   ],
+   "methods": [
+    "zelle",
+    "venmo",
+    "cash",
+    "check",
+    "bank_transfer",
+    "payroll",
+    "other"
+   ],
+   "others": [],
+   "period": {
+    "from": "2027-03-01",
+    "to": "2027-03-07"
+   },
+   "reminder": null,
+   "routes": {
+    "live": {
+     "ok": true
+    },
+    "outside": {
+     "ok": true
+    },
+    "sandbox": true,
+    "test": {
+     "ok": false,
+     "words": "The test payout provider isn't turned on for this deployment. Record an outside payment instead."
+    }
+   },
+   "schedule": {
+    "cadence": "manual",
+    "next": null,
+    "startOn": null,
+    "time": "09:00"
+   },
+   "timezone": "America/Chicago",
+   "totals": {
+    "heldCents": 0,
+    "inFlightCents": 0,
+    "outstandingCents": 58000,
+    "paidCents": 0,
+    "pendingReviewCents": 0,
+    "periodCents": 58000,
+    "readyCents": 58000
+   }
+  },
+  "payAch:setup": {
+   "balance": {
+    "availableCents": 1000000,
+    "checkedAt": 1804609380052,
+    "committedCents": 0,
+    "inboundPendingCents": 0,
+    "ok": true,
+    "outboundPendingCents": 0
+   },
+   "configured": true,
+   "contractors": [
+    {
+     "bank": "Bank ending 1111",
+     "checkedAt": 1804609380052,
+     "cleanerId": "000000000000000000010011cleaners",
+     "name": "Ana Lopez",
+     "next": null,
+     "ready": true,
+     "words": "Stripe confirms ACH to this bank."
+    },
+    {
+     "bank": "Bank ending 2222",
+     "checkedAt": 1804609380052,
+     "cleanerId": "000000000000000000010020cleaners",
+     "name": "Ben Ortiz",
+     "next": null,
+     "ready": true,
+     "words": "Stripe confirms ACH to this bank."
+    }
+   ],
+   "freshForMs": 900000,
+   "limits": {
+    "bufferPerTransferCents": 200,
+    "runCents": 100000
+   },
+   "pilot": "Pilot setup: Selestial connects your account with you. You are never asked for an API key or a bank number here.",
+   "ready": true,
+   "sandbox": true,
+   "sending": true,
+   "steps": [
+    {
+     "id": "account",
+     "link": null,
+     "next": null,
+     "state": "done",
+     "title": "Payout account connected",
+     "words": "Your own Stripe account …_alpha. Selestial holds no money and can't use any other account."
+    },
+    {
+     "id": "verified",
+     "link": null,
+     "next": null,
+     "state": "done",
+     "title": "Company verified by Stripe",
+     "words": "Open, in the US, and marked as this company's."
+    },
+    {
+     "id": "sending",
+     "link": null,
+     "next": null,
+     "state": "done",
+     "title": "ACH sending",
+     "words": "On for the Stripe sandbox. No real money moves."
+    },
+    {
+     "id": "funds",
+     "link": {
+      "href": "https://docs.stripe.com/treasury/add-funds",
+      "label": "How to add funds"
+     },
+     "next": "Add money in your Stripe Dashboard. A bank transfer in usually takes up to 2 business days to clear, and a bank debit 3 to 5.",
+     "state": "done",
+     "title": "Cleared funds",
+     "words": "Money you can send now."
+    },
+    {
+     "id": "contractors",
+     "link": null,
+     "next": null,
+     "state": "done",
+     "title": "Contractors enrolled",
+     "words": "2 of 2 can be paid by ACH."
+    }
+   ]
+  },
+  "payRelease:batches": [],
+  "payAutopay:panel": {
+   "agreements": [],
+   "candidates": [
+    {
+     "changed": false,
+     "cleanerId": "000000000000000000010011cleaners",
+     "included": false,
+     "last4": "1111",
+     "name": "Ana Lopez",
+     "ready": true,
+     "why": null
+    },
+    {
+     "changed": false,
+     "cleanerId": "000000000000000000010020cleaners",
+     "included": false,
+     "last4": "2222",
+     "name": "Ben Ortiz",
+     "ready": true,
+     "why": null
+    }
+   ],
+   "connected": true,
+   "history": [],
+   "limits": {
+    "bufferPerTransferCents": 200,
+    "runCents": 100000
+   },
+   "on": true,
+   "plan": null,
+   "sandbox": true,
+   "timezone": "America/Chicago",
+   "today": "2027-03-09"
+  },
+  "previews": {
+   "now": {
+    "bindsTo": "9e06553712a9662a88fea195",
+    "currency": "USD",
+    "excluded": [],
+    "feesCents": null,
+    "feesWords": "Stripe takes its actual fees from your Stripe balance, separately from pay. The buffer is held back as a safety margin: it isn't a fee quote and is never charged by Selestial.",
+    "funding": "Sandbox Stripe balance, account …_alpha",
+    "gate": {
+     "ok": true
+    },
+    "lines": [
+     "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
+     "Stripe sandbox only. No real money moves."
+    ],
+    "plan": {
+     "bufferPerTransferCents": 200,
+     "checkedAt": 1804609380052,
+     "clearedAvailableCents": 1000000,
+     "contractorPayCents": 58000,
+     "feeBufferCents": 400,
+     "heldCents": 0,
+     "inboundPendingCents": 0,
+     "projected": false,
+     "requiredAvailableCents": 58400,
+     "shortfallCents": 0
+    },
+    "recipients": [
+     {
+      "amountCents": 35000,
+      "blocked": null,
+      "cleanerId": "000000000000000000010011cleaners",
+      "lines": [
+       {
+        "adjustmentCents": 0,
+        "baseCents": 35000,
+        "basis": "50% of the $700.00 job price",
+        "date": "2027-03-02",
+        "earningId": "000000000000000000010058earnings",
+        "lateTipCents": 0,
+        "owedCents": 35000,
+        "service": "standard",
+        "tipCents": 0
+       }
+      ],
+      "method": "ACH to bank ending 1111",
+      "name": "Ana Lopez",
+      "warnings": []
+     },
+     {
+      "amountCents": 23000,
+      "blocked": null,
+      "cleanerId": "000000000000000000010020cleaners",
+      "lines": [
+       {
+        "adjustmentCents": 0,
+        "baseCents": 23000,
+        "basis": "50% of the $460.00 job price",
+        "date": "2027-03-02",
+        "earningId": "000000000000000000010056earnings",
+        "lateTipCents": 0,
+        "owedCents": 23000,
+        "service": "standard",
+        "tipCents": 0
+       }
+      ],
+      "method": "ACH to bank ending 2222",
+      "name": "Ben Ortiz",
+      "warnings": []
+     }
+    ],
+    "route": "live_provider",
+    "testMode": true,
+    "totalCents": 58000,
+    "when": {
+     "arrival": "This is when it is sent. Bank arrival is later, typically up to 1 business day for ACH, and is confirmed separately.",
+     "scheduled": false,
+     "scheduledFor": 1804609380052,
+     "timezone": "America/Chicago",
+     "words": "Tue, Mar 9, 2027, 10:23 AM CST"
+    }
+   },
+   "later": {
+    "bindsTo": "1b9240784f27a8a76e3d1741",
+    "currency": "USD",
+    "excluded": [],
+    "feesCents": null,
+    "feesWords": "Stripe takes its actual fees from your Stripe balance, separately from pay. The buffer is held back as a safety margin: it isn't a fee quote and is never charged by Selestial.",
+    "funding": "Sandbox Stripe balance, account …_alpha",
+    "gate": {
+     "ok": true
+    },
+    "lines": [
+     "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
+     "Stripe sandbox only. No real money moves."
+    ],
+    "plan": {
+     "bufferPerTransferCents": 200,
+     "checkedAt": 1804609380052,
+     "clearedAvailableCents": 1000000,
+     "contractorPayCents": 58000,
+     "feeBufferCents": 400,
+     "heldCents": 0,
+     "inboundPendingCents": 0,
+     "projected": true,
+     "requiredAvailableCents": 58400,
+     "shortfallCents": 0
+    },
+    "recipients": [
+     {
+      "amountCents": 35000,
+      "blocked": null,
+      "cleanerId": "000000000000000000010011cleaners",
+      "lines": [
+       {
+        "adjustmentCents": 0,
+        "baseCents": 35000,
+        "basis": "50% of the $700.00 job price",
+        "date": "2027-03-02",
+        "earningId": "000000000000000000010058earnings",
+        "lateTipCents": 0,
+        "owedCents": 35000,
+        "service": "standard",
+        "tipCents": 0
+       }
+      ],
+      "method": "ACH to bank ending 1111",
+      "name": "Ana Lopez",
+      "warnings": []
+     },
+     {
+      "amountCents": 23000,
+      "blocked": null,
+      "cleanerId": "000000000000000000010020cleaners",
+      "lines": [
+       {
+        "adjustmentCents": 0,
+        "baseCents": 23000,
+        "basis": "50% of the $460.00 job price",
+        "date": "2027-03-02",
+        "earningId": "000000000000000000010056earnings",
+        "lateTipCents": 0,
+        "owedCents": 23000,
+        "service": "standard",
+        "tipCents": 0
+       }
+      ],
+      "method": "ACH to bank ending 2222",
+      "name": "Ben Ortiz",
+      "warnings": []
+     }
+    ],
+    "route": "live_provider",
+    "testMode": true,
+    "totalCents": 58000,
+    "when": {
+     "arrival": "This is when it is sent. Bank arrival is later, typically up to 1 business day for ACH, and is confirmed separately.",
+     "scheduled": true,
+     "scheduledFor": 1804863600000,
+     "timezone": "America/Chicago",
+     "words": "Fri, Mar 12, 2027, 9:00 AM CST"
+    }
+   },
+   "outside": {
+    "bindsTo": "2871197da52c093627e7a4b9",
+    "currency": "USD",
+    "excluded": [],
+    "feesCents": 0,
+    "feesWords": "Selestial charges nothing for this. Any fee your bank or payment app charges isn't known here.",
+    "funding": "Paid by you, outside Selestial, the way you usually pay.",
+    "gate": {
+     "ok": true
+    },
+    "lines": [
+     "$580.00 to 2 contractors for Mar 1, 2027 to Mar 7, 2027.",
+     "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived."
+    ],
+    "plan": null,
+    "recipients": [
+     {
+      "amountCents": 35000,
+      "blocked": null,
+      "cleanerId": "000000000000000000010011cleaners",
+      "lines": [
+       {
+        "adjustmentCents": 0,
+        "baseCents": 35000,
+        "basis": "50% of the $700.00 job price",
+        "date": "2027-03-02",
+        "earningId": "000000000000000000010058earnings",
+        "lateTipCents": 0,
+        "owedCents": 35000,
+        "service": "standard",
+        "tipCents": 0
+       }
+      ],
+      "method": "Direct deposit",
+      "name": "Ana Lopez",
+      "warnings": []
+     },
+     {
+      "amountCents": 23000,
+      "blocked": null,
+      "cleanerId": "000000000000000000010020cleaners",
+      "lines": [
+       {
+        "adjustmentCents": 0,
+        "baseCents": 23000,
+        "basis": "50% of the $460.00 job price",
+        "date": "2027-03-02",
+        "earningId": "000000000000000000010056earnings",
+        "lateTipCents": 0,
+        "owedCents": 23000,
+        "service": "standard",
+        "tipCents": 0
+       }
+      ],
+      "method": "Direct deposit",
+      "name": "Ben Ortiz",
+      "warnings": []
+     }
+    ],
+    "route": "outside",
+    "testMode": false,
+    "totalCents": 58000,
+    "when": {
+     "arrival": "When it arrives depends on how you pay. It stays in flight until you confirm they received it.",
+     "scheduled": false,
+     "scheduledFor": 1804609380052,
+     "timezone": "America/Chicago",
+     "words": "Tue, Mar 9, 2027, 10:23 AM CST"
+    }
+   }
+  },
+  "reviews": {
+   "ok": {
+    "bindsTo": "88da302a17367a1298598db3",
+    "contractors": [
+     {
+      "capCents": 50000,
+      "cleanerId": "000000000000000000010011cleaners",
+      "last4": "1111",
+      "name": "Ana Lopez"
+     },
+     {
+      "capCents": 40000,
+      "cleanerId": "000000000000000000010020cleaners",
+      "last4": "2222",
+      "name": "Ben Ortiz"
+     }
+    ],
+    "next": [
+     {
+      "covers": "Work through the end of Mon, Mar 15 that you approved by then",
+      "on": "2027-03-16",
+      "words": "Tue, Mar 16, 2027, 9:00 AM CDT"
+     },
+     {
+      "covers": "Work through the end of Mon, Mar 22 that you approved by then",
+      "on": "2027-03-23",
+      "words": "Tue, Mar 23, 2027, 9:00 AM CDT"
+     },
+     {
+      "covers": "Work through the end of Mon, Mar 29 that you approved by then",
+      "on": "2027-03-30",
+      "words": "Tue, Mar 30, 2027, 9:00 AM CDT"
+     }
+    ],
+    "ok": true,
+    "problems": [],
+    "sandbox": true,
+    "words": [
+     "Every week from Tue, Mar 16, 2027, 9:00 AM CDT, until I cancel, Selestial may send bank transfers to the 2 contractors named here without asking me again.",
+     "Each payday sends every amount I approved for work completed through the day before, including older amounts not paid yet. I still approve each job's pay first.",
+     "Never more than $900.00 for one payday, including a $2.00 fee buffer for each transfer, or more than each contractor's own limit. Over a limit, nothing is sent and I review it.",
+     "The money comes from our company's own Stripe balance, account …_alpha. Our company pays Stripe's fees. If the cleared balance doesn't cover a payday, nothing is sent.",
+     "New contractors, changed bank details, a different paying account, fee buffer or time zone need my review first. I can pause, skip or cancel at any time; a transfer already requested can't be called back.",
+     "Stripe sandbox only. No real money moves."
+    ]
+   },
+   "empty": {
+    "bindsTo": "09cb7442adce77e8b0cba625",
+    "contractors": [],
+    "next": [
+     {
+      "covers": "Work through the end of Mon, Mar 15 that you approved by then",
+      "on": "2027-03-16",
+      "words": "Tue, Mar 16, 2027, 9:00 AM CDT"
+     },
+     {
+      "covers": "Work through the end of Mon, Mar 22 that you approved by then",
+      "on": "2027-03-23",
+      "words": "Tue, Mar 23, 2027, 9:00 AM CDT"
+     },
+     {
+      "covers": "Work through the end of Mon, Mar 29 that you approved by then",
+      "on": "2027-03-30",
+      "words": "Tue, Mar 30, 2027, 9:00 AM CDT"
+     }
+    ],
+    "ok": false,
+    "problems": [
+     "Choose at least one contractor.",
+     "Set the most one payday can need."
+    ],
+    "sandbox": true,
+    "words": [
+     "Every week from Tue, Mar 16, 2027, 9:00 AM CDT, until I cancel, Selestial may send bank transfers to the 0 contractors named here without asking me again.",
+     "Each payday sends every amount I approved for work completed through the day before, including older amounts not paid yet. I still approve each job's pay first.",
+     "Never more than $0.00 for one payday, including a $2.00 fee buffer for each transfer, or more than each contractor's own limit. Over a limit, nothing is sent and I review it.",
+     "The money comes from our company's own Stripe balance, account …_alpha. Our company pays Stripe's fees. If the cleared balance doesn't cover a payday, nothing is sent.",
+     "New contractors, changed bank details, a different paying account, fee buffer or time zone need my review first. I can pause, skip or cancel at any time; a transfer already requested can't be called back.",
+     "Stripe sandbox only. No real money moves."
+    ]
+   }
+  }
+ },
+ "autopayOn": {
+  "now": 1806415260002,
+  "period": {
+   "from": "2027-03-01",
+   "to": "2027-03-07"
+  },
+  "payRelease:view": {
+   "contractors": [
+    {
+     "bind": "000000000000000000010011cleaners:contractor:000000000010062payoutPreferences:confirmed:bank_transfer:1804609380052:",
+     "blockedCents": 0,
+     "cleanerId": "000000000000000000010011cleaners",
+     "dueOn": "2027-04-08",
+     "eligible": true,
+     "engagement": "contractor",
+     "heldCents": 0,
+     "holds": [],
+     "inFlightCents": 35000,
+     "items": [
+      {
+       "adjustmentCents": 0,
+       "approvedAt": 1804609380052,
+       "baseCents": 35000,
+       "basis": "50% of the $700.00 job price",
+       "bind": "000000000000000000010058earnings:payment_started:35000:0:0",
+       "completed": true,
+       "date": "2027-03-02",
+       "earningId": "000000000000000000010058earnings",
+       "inPeriod": true,
+       "jobId": "0000000000000000000000010036jobs",
+       "lateTipCents": 0,
+       "minutes": 120,
+       "owedCents": 0,
+       "service": "standard",
+       "state": "in_flight",
+       "status": "payment_started",
+       "tipCents": 0,
+       "totalCents": 35000,
+       "why": "Payment started; it counts as paid only once you confirm it arrived."
+      },
+      {
+       "adjustmentCents": 0,
+       "approvedAt": 1805810460002,
+       "baseCents": 60000,
+       "basis": "50% of the $1,200.00 job price",
+       "bind": "000000000000000000010197earnings:approved:60000:0:0",
+       "completed": true,
+       "date": "2027-03-25",
+       "earningId": "000000000000000000010197earnings",
+       "inPeriod": false,
+       "jobId": "0000000000000000000000010189jobs",
+       "lateTipCents": 0,
+       "minutes": 120,
+       "owedCents": 60000,
+       "service": "standard",
+       "state": "excluded",
+       "status": "approved",
+       "tipCents": 0,
+       "totalCents": 60000,
+       "why": "After this pay period."
+      }
+     ],
+     "method": {
+      "id": "000000000010062payoutPreferences",
+      "label": "Direct deposit",
+      "recordedAt": 1804609380052,
+      "verified": true
+     },
+     "name": "Ana Lopez",
+     "outstandingCents": 95000,
+     "overdue": false,
+     "paidCents": 0,
+     "pendingReviewCents": 0,
+     "periodCents": 35000,
+     "readyCents": 0,
+     "reasons": [],
+     "route": "contractor",
+     "warnings": []
+    },
+    {
+     "bind": "000000000000000000010020cleaners:contractor:000000000010063payoutPreferences:confirmed:bank_transfer:1804609380052:",
+     "blockedCents": 0,
+     "cleanerId": "000000000000000000010020cleaners",
+     "dueOn": null,
+     "eligible": true,
+     "engagement": "contractor",
+     "heldCents": 0,
+     "holds": [],
+     "inFlightCents": 23000,
+     "items": [
+      {
+       "adjustmentCents": 0,
+       "approvedAt": 1804609380052,
+       "baseCents": 23000,
+       "basis": "50% of the $460.00 job price",
+       "bind": "000000000000000000010056earnings:payment_started:23000:0:0",
+       "completed": true,
+       "date": "2027-03-02",
+       "earningId": "000000000000000000010056earnings",
+       "inPeriod": true,
+       "jobId": "0000000000000000000000010049jobs",
+       "lateTipCents": 0,
+       "minutes": 120,
+       "owedCents": 0,
+       "service": "standard",
+       "state": "in_flight",
+       "status": "payment_started",
+       "tipCents": 0,
+       "totalCents": 23000,
+       "why": "Payment started; it counts as paid only once you confirm it arrived."
+      }
+     ],
+     "method": {
+      "id": "000000000010063payoutPreferences",
+      "label": "Direct deposit",
+      "recordedAt": 1804609380052,
+      "verified": true
+     },
+     "name": "Ben Ortiz",
+     "outstandingCents": 23000,
+     "overdue": false,
+     "paidCents": 0,
+     "pendingReviewCents": 0,
+     "periodCents": 23000,
+     "readyCents": 0,
+     "reasons": [],
+     "route": "contractor",
+     "warnings": []
+    }
+   ],
+   "methods": [
+    "zelle",
+    "venmo",
+    "cash",
+    "check",
+    "bank_transfer",
+    "payroll",
+    "other"
+   ],
+   "others": [],
+   "period": {
+    "from": "2027-03-01",
+    "to": "2027-03-07"
+   },
+   "reminder": null,
+   "routes": {
+    "live": {
+     "ok": true
+    },
+    "outside": {
+     "ok": true
+    },
+    "sandbox": true,
+    "test": {
+     "ok": false,
+     "words": "The test payout provider isn't turned on for this deployment. Record an outside payment instead."
+    }
+   },
+   "schedule": {
+    "cadence": "manual",
+    "next": null,
+    "startOn": null,
+    "time": "09:00"
+   },
+   "timezone": "America/Chicago",
+   "totals": {
+    "heldCents": 0,
+    "inFlightCents": 58000,
+    "outstandingCents": 118000,
+    "paidCents": 0,
+    "pendingReviewCents": 0,
+    "periodCents": 58000,
+    "readyCents": 0
+   }
+  },
+  "payAch:setup": {
+   "balance": {
+    "availableCents": 860800,
+    "checkedAt": 1806415260002,
+    "committedCents": 0,
+    "inboundPendingCents": 0,
+    "ok": true,
+    "outboundPendingCents": 0
+   },
+   "configured": true,
+   "contractors": [
+    {
+     "bank": "Bank ending 1111",
+     "checkedAt": 1806415260002,
+     "cleanerId": "000000000000000000010011cleaners",
+     "name": "Ana Lopez",
+     "next": null,
+     "ready": true,
+     "words": "Stripe confirms ACH to this bank."
+    },
+    {
+     "bank": "Bank ending 2222",
+     "checkedAt": 1806415260002,
+     "cleanerId": "000000000000000000010020cleaners",
+     "name": "Ben Ortiz",
+     "next": null,
+     "ready": true,
+     "words": "Stripe confirms ACH to this bank."
+    }
+   ],
+   "freshForMs": 900000,
+   "limits": {
+    "bufferPerTransferCents": 200,
+    "runCents": 100000
+   },
+   "pilot": "Pilot setup: Selestial connects your account with you. You are never asked for an API key or a bank number here.",
+   "ready": true,
+   "sandbox": true,
+   "sending": true,
+   "steps": [
+    {
+     "id": "account",
+     "link": null,
+     "next": null,
+     "state": "done",
+     "title": "Payout account connected",
+     "words": "Your own Stripe account …_alpha. Selestial holds no money and can't use any other account."
+    },
+    {
+     "id": "verified",
+     "link": null,
+     "next": null,
+     "state": "done",
+     "title": "Company verified by Stripe",
+     "words": "Open, in the US, and marked as this company's."
+    },
+    {
+     "id": "sending",
+     "link": null,
+     "next": null,
+     "state": "done",
+     "title": "ACH sending",
+     "words": "On for the Stripe sandbox. No real money moves."
+    },
+    {
+     "id": "funds",
+     "link": {
+      "href": "https://docs.stripe.com/treasury/add-funds",
+      "label": "How to add funds"
+     },
+     "next": "Add money in your Stripe Dashboard. A bank transfer in usually takes up to 2 business days to clear, and a bank debit 3 to 5.",
+     "state": "done",
+     "title": "Cleared funds",
+     "words": "Money you can send now."
+    },
+    {
+     "id": "contractors",
+     "link": null,
+     "next": null,
+     "state": "done",
+     "title": "Contractors enrolled",
+     "words": "2 of 2 can be paid by ACH."
+    }
+   ]
+  },
+  "payRelease:batches": [
+   {
+    "approvedAt": 1805205660001,
+    "batchId": "000000000010073payReleaseBatches",
+    "period": {
+     "from": "2027-03-09",
+     "to": "2027-03-15"
+    },
+    "recipients": [
+     {
+      "amountCents": 35000,
+      "name": "Ana Lopez",
+      "paidOn": null,
+      "paymentId": "00000000000000010074teamPayments",
+      "payout": {
+       "history": [
+        {
+         "at": 1805205660001,
+         "state": "reserved",
+         "words": "Approved and set aside, not sent yet"
+        },
+        {
+         "at": 1805205660004,
+         "state": "uncertain",
+         "words": "Asked Stripe to send it. Waiting for the answer."
+        },
+        {
+         "at": 1805205660004,
+         "state": "uncertain",
+         "words": "Stripe accepted it and is processing it."
+        }
+       ],
+       "ref": "…test_3",
+       "state": "uncertain",
+       "words": "The provider's answer was lost: checking before anything is sent again"
+      },
+      "status": "started",
+      "transfer": {
+       "action": "check",
+       "checkedAt": 1806372960006,
+       "estimatedFeeCents": 50,
+       "next": null,
+       "requestedAt": 1805205660004,
+       "stage": "processing",
+       "words": "Stripe accepted it and is processing it. It hasn't left your account yet."
+      }
+     },
+     {
+      "amountCents": 23000,
+      "name": "Ben Ortiz",
+      "paidOn": null,
+      "paymentId": "00000000000000010075teamPayments",
+      "payout": {
+       "history": [
+        {
+         "at": 1805205660001,
+         "state": "reserved",
+         "words": "Approved and set aside, not sent yet"
+        },
+        {
+         "at": 1805205660005,
+         "state": "uncertain",
+         "words": "Asked Stripe to send it. Waiting for the answer."
+        },
+        {
+         "at": 1805205660005,
+         "state": "uncertain",
+         "words": "Stripe accepted it and is processing it."
+        }
+       ],
+       "ref": "…test_4",
+       "state": "uncertain",
+       "words": "The provider's answer was lost: checking before anything is sent again"
+      },
+      "status": "started",
+      "transfer": {
+       "action": "check",
+       "checkedAt": 1806372960007,
+       "estimatedFeeCents": 50,
+       "next": null,
+       "requestedAt": 1805205660005,
+       "stage": "processing",
+       "words": "Stripe accepted it and is processing it. It hasn't left your account yet."
+      }
+     }
+    ],
+    "route": "live_provider",
+    "run": {
+     "actualFees": null,
+     "approvedBy": "owner-a",
+     "autopay": {
+      "payday": "2027-03-16",
+      "revision": 1
+     },
+     "availableCents": 918900,
+     "bufferCents": 400,
+     "canCancel": false,
+     "estimatedFeesCents": 100,
+     "next": null,
+     "shortfallCents": null,
+     "stage": "processing",
+     "startedAt": 1805205660002,
+     "words": "2 processing"
+    },
+    "scheduledFor": 1805205600000,
+    "scheduledWords": "Tue, Mar 16, 2027, 9:00 AM CDT",
+    "status": "submitted",
+    "testMode": true,
+    "totalCents": 58000
+   }
+  ],
+  "payAutopay:panel": {
+   "agreements": [
+    {
+     "at": 1804609380053,
+     "by": "owner-a",
+     "contractors": [
+      {
+       "capCents": 50000,
+       "last4": "1111",
+       "name": "Ana Lopez"
+      },
+      {
+       "capCents": 40000,
+       "last4": "2222",
+       "name": "Ben Ortiz"
+      }
+     ],
+     "revision": 1,
+     "words": [
+      "Every week from Tue, Mar 16, 2027, 9:00 AM CDT, until I cancel, Selestial may send bank transfers to the 2 contractors named here without asking me again.",
+      "Each payday sends every amount I approved for work completed through the day before, including older amounts not paid yet. I still approve each job's pay first.",
+      "Never more than $900.00 for one payday, including a $2.00 fee buffer for each transfer, or more than each contractor's own limit. Over a limit, nothing is sent and I review it.",
+      "The money comes from our company's own Stripe balance, account …_alpha. Our company pays Stripe's fees. If the cleared balance doesn't cover a payday, nothing is sent.",
+      "New contractors, changed bank details, a different paying account, fee buffer or time zone need my review first. I can pause, skip or cancel at any time; a transfer already requested can't be called back.",
+      "Stripe sandbox only. No real money moves."
+     ]
+    }
+   ],
+   "candidates": [
+    {
+     "changed": false,
+     "cleanerId": "000000000000000000010011cleaners",
+     "included": true,
+     "last4": "1111",
+     "name": "Ana Lopez",
+     "ready": true,
+     "why": null
+    },
+    {
+     "changed": false,
+     "cleanerId": "000000000000000000010020cleaners",
+     "included": true,
+     "last4": "2222",
+     "name": "Ben Ortiz",
+     "ready": true,
+     "why": null
+    }
+   ],
+   "connected": true,
+   "history": [
+    {
+     "day": "Tue, Mar 30, 2027",
+     "leftOut": [
+      {
+       "cents": 60000,
+       "name": "Ana Lopez",
+       "words": "More than the limit you set for them."
+      }
+     ],
+     "next": "Review and send it yourself, or authorize a higher limit.",
+     "outcome": "blocked",
+     "payOn": "2027-03-30",
+     "revision": 1,
+     "stage": null,
+     "totalCents": null,
+     "words": "Someone was owed more than the limit you set for them. Nothing was sent."
+    },
+    {
+     "day": "Tue, Mar 23, 2027",
+     "leftOut": [],
+     "next": null,
+     "outcome": "skipped",
+     "payOn": "2027-03-23",
+     "revision": 1,
+     "stage": null,
+     "totalCents": null,
+     "words": "You skipped it."
+    },
+    {
+     "day": "Tue, Mar 16, 2027",
+     "leftOut": [],
+     "next": null,
+     "outcome": "released",
+     "payOn": "2027-03-16",
+     "revision": 1,
+     "stage": "processing",
+     "totalCents": 58000,
+     "words": "2 processing"
+    }
+   ],
+   "limits": {
+    "bufferPerTransferCents": 200,
+    "runCents": 100000
+   },
+   "on": true,
+   "plan": {
+    "cadence": "weekly",
+    "contractors": [
+     {
+      "capCents": 50000,
+      "cleanerId": "000000000000000000010011cleaners"
+     },
+     {
+      "capCents": 40000,
+      "cleanerId": "000000000000000000010020cleaners"
+     }
+    ],
+    "endOn": null,
+    "firstOn": "2027-03-16",
+    "next": [
+     {
+      "covers": "Work through the end of Mon, Apr 5 that you approved by then",
+      "on": "2027-04-06",
+      "skipped": false,
+      "words": "Tue, Apr 6, 2027, 9:00 AM CDT"
+     },
+     {
+      "covers": "Work through the end of Mon, Apr 12 that you approved by then",
+      "on": "2027-04-13",
+      "skipped": false,
+      "words": "Tue, Apr 13, 2027, 9:00 AM CDT"
+     },
+     {
+      "covers": "Work through the end of Mon, Apr 19 that you approved by then",
+      "on": "2027-04-20",
+      "skipped": false,
+      "words": "Tue, Apr 20, 2027, 9:00 AM CDT"
+     }
+    ],
+    "paused": null,
+    "runLimitCents": 90000,
+    "status": "active",
+    "time": "09:00",
+    "warning": null
+   },
+   "sandbox": true,
+   "timezone": "America/Chicago",
+   "today": "2027-03-30"
+  },
+  "previews": {
+   "now": {
+    "bindsTo": "5ed4b4d5f77d746402e9b507",
+    "currency": "USD",
+    "excluded": [
+     {
+      "cleanerId": "000000000000000000010011cleaners",
+      "name": "Ana Lopez",
+      "resolve": null,
+      "words": "Nothing ready to pay in this period."
+     },
+     {
+      "cleanerId": "000000000000000000010020cleaners",
+      "name": "Ben Ortiz",
+      "resolve": null,
+      "words": "Nothing ready to pay in this period."
+     }
+    ],
+    "feesCents": null,
+    "feesWords": "Stripe takes its actual fees from your Stripe balance, separately from pay. The buffer is held back as a safety margin: it isn't a fee quote and is never charged by Selestial.",
+    "funding": "Sandbox Stripe balance, account …_alpha",
+    "gate": {
+     "ok": true
+    },
+    "lines": [
+     "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
+     "Stripe sandbox only. No real money moves."
+    ],
+    "plan": null,
+    "recipients": [],
+    "route": "live_provider",
+    "testMode": true,
+    "totalCents": 0,
+    "when": {
+     "arrival": "This is when it is sent. Bank arrival is later, typically up to 1 business day for ACH, and is confirmed separately.",
+     "scheduled": false,
+     "scheduledFor": 1806415260002,
+     "timezone": "America/Chicago",
+     "words": "Tue, Mar 30, 2027, 9:01 AM CDT"
+    }
+   },
+   "later": {
+    "bindsTo": "28195eb2ac7a8ef15afbac38",
+    "currency": "USD",
+    "excluded": [
+     {
+      "cleanerId": "000000000000000000010011cleaners",
+      "name": "Ana Lopez",
+      "resolve": null,
+      "words": "Nothing ready to pay in this period."
+     },
+     {
+      "cleanerId": "000000000000000000010020cleaners",
+      "name": "Ben Ortiz",
+      "resolve": null,
+      "words": "Nothing ready to pay in this period."
+     }
+    ],
+    "feesCents": null,
+    "feesWords": "Stripe takes its actual fees from your Stripe balance, separately from pay. The buffer is held back as a safety margin: it isn't a fee quote and is never charged by Selestial.",
+    "funding": "Sandbox Stripe balance, account …_alpha",
+    "gate": {
+     "ok": false,
+     "words": "Choose a future time within 30 days, or send now."
+    },
+    "lines": [
+     "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
+     "Stripe sandbox only. No real money moves."
+    ],
+    "plan": null,
+    "recipients": [],
+    "route": "live_provider",
+    "testMode": true,
+    "totalCents": 0,
+    "when": {
+     "arrival": "This is when it is sent. Bank arrival is later, typically up to 1 business day for ACH, and is confirmed separately.",
+     "scheduled": true,
+     "scheduledFor": 1804863600000,
+     "timezone": "America/Chicago",
+     "words": "Fri, Mar 12, 2027, 9:00 AM CST"
+    }
+   },
+   "outside": {
+    "bindsTo": "fb5bb045e02951c564068c4c",
+    "currency": "USD",
+    "excluded": [
+     {
+      "cleanerId": "000000000000000000010011cleaners",
+      "name": "Ana Lopez",
+      "resolve": null,
+      "words": "Nothing ready to pay in this period."
+     },
+     {
+      "cleanerId": "000000000000000000010020cleaners",
+      "name": "Ben Ortiz",
+      "resolve": null,
+      "words": "Nothing ready to pay in this period."
+     }
+    ],
+    "feesCents": 0,
+    "feesWords": "Selestial charges nothing for this. Any fee your bank or payment app charges isn't known here.",
+    "funding": "Paid by you, outside Selestial, the way you usually pay.",
+    "gate": {
+     "ok": true
+    },
+    "lines": [
+     "$0.00 to 0 contractors for Mar 1, 2027 to Mar 7, 2027.",
+     "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived."
+    ],
+    "plan": null,
+    "recipients": [],
+    "route": "outside",
+    "testMode": false,
+    "totalCents": 0,
+    "when": {
+     "arrival": "When it arrives depends on how you pay. It stays in flight until you confirm they received it.",
+     "scheduled": false,
+     "scheduledFor": 1806415260002,
+     "timezone": "America/Chicago",
+     "words": "Tue, Mar 30, 2027, 9:01 AM CDT"
+    }
+   }
+  },
+  "reviews": {
+   "ok": {
+    "bindsTo": "88da302a17367a1298598db3",
+    "contractors": [
+     {
+      "capCents": 50000,
+      "cleanerId": "000000000000000000010011cleaners",
+      "last4": "1111",
+      "name": "Ana Lopez"
+     },
+     {
+      "capCents": 40000,
+      "cleanerId": "000000000000000000010020cleaners",
+      "last4": "2222",
+      "name": "Ben Ortiz"
+     }
+    ],
+    "next": [
+     {
+      "covers": "Work through the end of Mon, Mar 15 that you approved by then",
+      "on": "2027-03-16",
+      "words": "Tue, Mar 16, 2027, 9:00 AM CDT"
+     },
+     {
+      "covers": "Work through the end of Mon, Mar 22 that you approved by then",
+      "on": "2027-03-23",
+      "words": "Tue, Mar 23, 2027, 9:00 AM CDT"
+     },
+     {
+      "covers": "Work through the end of Mon, Mar 29 that you approved by then",
+      "on": "2027-03-30",
+      "words": "Tue, Mar 30, 2027, 9:00 AM CDT"
+     }
+    ],
+    "ok": true,
+    "problems": [],
+    "sandbox": true,
+    "words": [
+     "Every week from Tue, Mar 16, 2027, 9:00 AM CDT, until I cancel, Selestial may send bank transfers to the 2 contractors named here without asking me again.",
+     "Each payday sends every amount I approved for work completed through the day before, including older amounts not paid yet. I still approve each job's pay first.",
+     "Never more than $900.00 for one payday, including a $2.00 fee buffer for each transfer, or more than each contractor's own limit. Over a limit, nothing is sent and I review it.",
+     "The money comes from our company's own Stripe balance, account …_alpha. Our company pays Stripe's fees. If the cleared balance doesn't cover a payday, nothing is sent.",
+     "New contractors, changed bank details, a different paying account, fee buffer or time zone need my review first. I can pause, skip or cancel at any time; a transfer already requested can't be called back.",
+     "Stripe sandbox only. No real money moves."
+    ]
+   },
+   "empty": {
+    "bindsTo": "09cb7442adce77e8b0cba625",
+    "contractors": [],
+    "next": [
+     {
+      "covers": "Work through the end of Mon, Mar 15 that you approved by then",
+      "on": "2027-03-16",
+      "words": "Tue, Mar 16, 2027, 9:00 AM CDT"
+     },
+     {
+      "covers": "Work through the end of Mon, Mar 22 that you approved by then",
+      "on": "2027-03-23",
+      "words": "Tue, Mar 23, 2027, 9:00 AM CDT"
+     },
+     {
+      "covers": "Work through the end of Mon, Mar 29 that you approved by then",
+      "on": "2027-03-30",
+      "words": "Tue, Mar 30, 2027, 9:00 AM CDT"
+     }
+    ],
+    "ok": false,
+    "problems": [
+     "Choose at least one contractor.",
+     "Set the most one payday can need."
+    ],
+    "sandbox": true,
+    "words": [
+     "Every week from Tue, Mar 16, 2027, 9:00 AM CDT, until I cancel, Selestial may send bank transfers to the 0 contractors named here without asking me again.",
+     "Each payday sends every amount I approved for work completed through the day before, including older amounts not paid yet. I still approve each job's pay first.",
+     "Never more than $0.00 for one payday, including a $2.00 fee buffer for each transfer, or more than each contractor's own limit. Over a limit, nothing is sent and I review it.",
+     "The money comes from our company's own Stripe balance, account …_alpha. Our company pays Stripe's fees. If the cleared balance doesn't cover a payday, nothing is sent.",
+     "New contractors, changed bank details, a different paying account, fee buffer or time zone need my review first. I can pause, skip or cancel at any time; a transfer already requested can't be called back.",
+     "Stripe sandbox only. No real money moves."
+    ]
    }
   }
  }

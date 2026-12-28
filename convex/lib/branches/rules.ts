@@ -260,7 +260,7 @@ export const HIDDEN = [
   "marketingReviews", "marketingRuns", "marketingTouches", "mcpCalls", "mediaJobs", "messagingAttention", "messagingCharges", "metaEvents",
   "migrationFiles", "migrationImportRuns", "migrationLinks", "migrationRecords", "migrationRows", "migrationRuns", "migrationSourceReports",
   "numberSearches", "oauthStates", "objectiveDeliverables", "objectiveEvents", "objectiveRevisions", "objectiveStepStates", "outcomeRecords",
-  "partnerCommissions", "partnerReferrals", "achBalances", "achLanes", "payProviderEvents", "payReleaseReminders", "playbookVersions", "portalCodes", "presenterOutbox",
+  "partnerCommissions", "partnerReferrals", "achBalances", "achLanes", "payAutopayAuthorizations", "payAutopayRuns", "payAutopays", "payProviderEvents", "payReleaseReminders", "playbookVersions", "portalCodes", "presenterOutbox",
   "presenterRuns", "presenterScenarios", "prospectorContacts", "prospectorDrafts", "prospectorEnrollments", "prospectorExclusions",
   "prospectorFacts", "prospectorLinks", "prospectorLocations", "prospectorMessages", "prospectorOAuthStates", "prospectorProviderCredentials",
   "prospectorProviders", "prospectorReceipts", "prospectorRuns", "prospectorSequences", "prospectorSpend", "prospectorSpotted", "prospectorTouches", "prospectorWatches", "providerChecks", "publicResearchRuns",

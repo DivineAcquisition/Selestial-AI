@@ -48,9 +48,13 @@ export function localMoment(date: string, time: string, timezone: string): numbe
   const start = startOfLocalDate(date, timezone);
   // Read the wall clock back so a clock change that day lands on the time asked, not an hour off.
   const guess = start + (h * 60 + min) * 60_000;
-  const shown = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(guess));
-  const [sh, sm] = shown.split(":").map(Number);
-  return guess + ((h * 60 + min) - (sh * 60 + sm)) * 60_000;
+  const minuteOf = (at: number) => {
+    const [sh, sm] = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(at)).split(":").map(Number);
+    return sh * 60 + sm;
+  };
+  const at = guess + (h * 60 + min - minuteOf(guess)) * 60_000;
+  // A time the clocks jump over that night (2:30 when 2:00 becomes 3:00) is the moment just after the jump, never earlier.
+  return minuteOf(at) === h * 60 + min ? at : guess;
 }
 
 export function momentWords(at: number, timezone: string): string {

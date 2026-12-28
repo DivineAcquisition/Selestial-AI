@@ -29,6 +29,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { FundingTable, JobLines } from "./ach-parts";
 import { AchSetup, useAchRefresh } from "./ach-setup";
+import { Autopay } from "./autopay";
 import { Chip, Notice, eyebrow } from "./kit";
 import { PayRuns } from "./pay-runs";
 
@@ -158,6 +159,8 @@ export function PayRelease({ period, onPeriod }: { period: { from: string; to: s
           ))}
         </ul>
       </section>
+
+      <Autopay />
 
       <PayRuns />
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">

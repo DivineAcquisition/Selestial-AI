@@ -10,6 +10,7 @@ It is a pilot, US and USD only, and **off by default**. Nothing here has been ru
 - No bank debit, no overdraft, no transfer from customer payments. A company's connected payments account (Connect or Square) gives no authority to pay anyone.
 - No deduction from a contractor. The fee buffer is a funding threshold. It is never sent, charged or booked.
 - No second request for the same payment. Each payment has one operation key, one request and, after that, only reads.
+- Recurring autopay is its own switch, `ACH_AUTOPAY`, and never needed for a one-time run.
 - Reminders (`saveSchedule`, `payReleaseSettings`, `remindSweep`) never select, approve or pay.
 
 Code can't settle who is liable for returns, reversals or a negative balance. That is the company's agreement with Stripe. Do not tell a company that Selestial has no legal exposure.

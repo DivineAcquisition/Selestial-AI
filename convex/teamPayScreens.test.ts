@@ -10,7 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { achCompany, AFTER, approveAll, HOUR, later, MIN, PERIOD, runDue, worked, type AchCompany } from "../tests/achHarness";
 import { company, start } from "../tests/harness";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
+import { localMoment } from "./lib/finance/release";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -31,6 +32,7 @@ async function answers(s: AchCompany) {
     "payRelease:view": await s.view(),
     "payAch:setup": await s.as.query(api.payAch.setup, { companyId: s.companyId, asOf: Date.now() }),
     "payRelease:batches": await s.runs(),
+    "payAutopay:panel": await s.as.query(api.payAutopay.panel, { companyId: s.companyId, asOf: Date.now() }),
     previews: {
       now: await s.as.query(api.payRelease.preview, args),
       later: await s.as.query(api.payRelease.preview, { ...args, scheduledLocal: local }),
@@ -45,7 +47,7 @@ describe("Pay run screens", () => {
 
     const t = start();
     const { as, companyId } = await company(t, "owner-new", "Harbor Cleaning");
-    out.unconnected = { now: Date.now(), period: PERIOD, "payRelease:view": await as.query(api.payRelease.view, { companyId, ...PERIOD, asOf: Date.now() }), "payAch:setup": await as.query(api.payAch.setup, { companyId, asOf: Date.now() }), "payRelease:batches": [], previews: {} };
+    out.unconnected = { now: Date.now(), period: PERIOD, "payRelease:view": await as.query(api.payRelease.view, { companyId, ...PERIOD, asOf: Date.now() }), "payAch:setup": await as.query(api.payAch.setup, { companyId, asOf: Date.now() }), "payRelease:batches": [], "payAutopay:panel": await as.query(api.payAutopay.panel, { companyId, asOf: Date.now() }), previews: {} };
 
     // $584.00 cleared, two contractors ready.
     const ready = await achCompany({ availableCents: 58400 });
@@ -119,6 +121,31 @@ describe("Pay run screens", () => {
     out.history = await answers(past);
     const seen = (await past.runs()).flatMap((b) => [b.run!.stage, ...b.recipients.map((r) => r.transfer!.stage)]);
     expect([...new Set(seen)].sort()).toEqual(["failed", "needs_attention", "partial", "processing", "receipt_confirmed", "returned", "scheduled", "sent", "unknown"]);
+
+    // Autopay: set up and reviewed, then on for a few paydays with a skip, a run left short and one over its limit.
+    const auto = await achCompany({ availableCents: 1_000_000 });
+    vi.stubEnv("ACH_AUTOPAY", "on");
+    await auto.refresh();
+    const choice = { companyId: auto.companyId, cadence: "weekly" as const, firstOn: "2027-03-16", time: "09:00", endOn: null, contractors: [{ cleanerId: auto.ana, capCents: 50_000 }, { cleanerId: auto.ben, capCents: 40_000 }], runLimitCents: 90_000 };
+    const reviewed = await auto.as.query(api.payAutopay.review, { ...choice, asOf: Date.now() });
+    const empty = await auto.as.query(api.payAutopay.review, { ...choice, contractors: [], runLimitCents: 0, asOf: Date.now() });
+    expect([reviewed.ok, empty.ok]).toEqual([true, false]);
+    out.autopayOff = { ...(await answers(auto)), reviews: { ok: reviewed, empty } };
+    await auto.as.mutation(api.payAutopay.authorize, { ...choice, bindsTo: reviewed.bindsTo, clientKey: "screens-autopay-1", confirmed: true });
+    const reach = async (day: string) => {
+      await vi.advanceTimersByTimeAsync(localMoment(day, "09:00", "America/Chicago") + MIN - Date.now());
+      await auto.t.mutation(internal.payAutopay.sweep, {});
+      await runDue(auto.t);
+    };
+    await reach("2027-03-16");
+    await auto.as.mutation(api.payAutopay.skipNext, { companyId: auto.companyId, payOn: "2027-03-23", skip: true });
+    await reach("2027-03-23");
+    await worked(auto.t, auto.as, auto.companyId, auto.ana, 60_000, localMoment("2027-03-25", "10:00", "America/Chicago"));
+    await approveAll(auto.as, auto.companyId);
+    await reach("2027-03-30");
+    await auto.refresh();
+    out.autopayOn = { ...(await answers(auto)), reviews: { ok: reviewed, empty } };
+    vi.unstubAllEnvs();
 
     // Fictional people only, and nothing that belongs to Stripe or a bank.
     const text = JSON.stringify(out);

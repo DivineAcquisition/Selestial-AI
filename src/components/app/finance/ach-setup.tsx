@@ -65,7 +65,7 @@ export function AchSetup() {
             <Wallet className="size-4 text-brand-600" aria-hidden /> Bank transfers from your own Stripe account
             {data.sandbox ? <Chip tone="warning">Sandbox</Chip> : null}
           </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">{data.ready ? "Ready. You approve every run; nothing is sent by itself." : data.configured ? `${left} step${left === 1 ? "" : "s"} left before you can send.` : "Pay contractors by ACH from your company's money. You can still pay them yourself and record it."}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{data.ready ? "Ready. Only what you approve is ever sent." : data.configured ? `${left} step${left === 1 ? "" : "s"} left before you can send.` : "Pay contractors by ACH from your company's money. You can still pay them yourself and record it."}</p>
         </div>
         {data.balance ? <Balance balance={data.balance} timezone={timezone} /> : null}
         <span className="flex flex-wrap gap-2">

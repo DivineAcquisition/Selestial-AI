@@ -714,6 +714,12 @@ export async function eraseCleanerRecords(ctx: Ctx, cleaner: Doc<"cleaners">, ac
     .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
     .take(MAX_ROWS);
   for (const row of payouts) await ctx.db.patch(row._id, { handle: undefined, mailingAddress: undefined });
+  // Stripe's answer about their bank for company-funded ACH: their bank's last four digits, and nothing owed depends on it.
+  const enrolled = await ctx.db
+    .query("achEnrollments")
+    .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
+    .take(MAX_ROWS);
+  for (const row of enrolled) await ctx.db.delete(row._id);
   const requirements = await ctx.db
     .query("workerRequirements")
     .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
