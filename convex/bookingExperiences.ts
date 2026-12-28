@@ -36,6 +36,7 @@ import { sha256 } from "./lib/agreements/hash";
 import { siteOrigin } from "./lib/dispatch/links";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
+import { onlinePaymentState } from "./lib/finance/provider";
 import { stripeState } from "./lib/finance/stripeState";
 import { businessSettingsOf } from "./lib/settings/business";
 import { publishedCatalog } from "./lib/services/store";
@@ -85,6 +86,9 @@ const CATEGORY_FOR: Record<ExperienceKind, Category[]> = {
  */
 export async function starterDefinition(ctx: QueryCtx, companyId: Id<"companies">, kind: ExperienceKind): Promise<Definition> {
   const def = defaultDefinition(kind);
+  // One payment policy is the company's answer to how customers pay, so a new form starts with it. With several, a person picks.
+  const policies = (await settingsRow(ctx, companyId))?.paymentPolicies ?? [];
+  if (def.behavior.mode === "instant" && policies.length === 1) def.behavior.paymentPolicyId = policies[0].id;
   const catalog = await publishedCatalog(ctx, companyId);
   const fits = catalog.filter((row) => CATEGORY_FOR[kind].includes(row.version.spec.category)).slice(0, 6);
   def.services.offered = fits.map((row) => ({ serviceKey: row.service.key, displayName: "", blurb: "", benefits: [], badge: "", hidden: false }));
@@ -244,7 +248,8 @@ export const get = companyQuery({
         timezone: ctx.company.timezone,
         serviceAreas: business.serviceAreas.length,
         hours: business.hours,
-        canPayByCard: stripe.canPayByCard,
+        // The company's chosen provider, Stripe or Square: the same answer publishing and the booking page use.
+        canPayByCard: (await onlinePaymentState(ctx, ctx.companyId)).ready,
         stripeTestMode: stripe.testMode,
         plan: verifiedPlan(ctx.company),
       },
@@ -276,6 +281,8 @@ export const rules = companyQuery({
       revision: settings.revision,
       limits: SCHEDULING_LIMITS,
       templates: await templateChoices(ctx, ctx.companyId),
+      /** Which payment policy each form's draft uses. A policy no form uses collects nothing. */
+      forms: (await currentExperiences(ctx, ctx.companyId, 100)).map((row) => ({ id: row._id, name: row.name, instant: row.draft.behavior.mode === "instant", policyId: row.draft.behavior.paymentPolicyId, published: row.status === "published", draftDiffers: row.draftDiffers })),
       canChange: ctx.role === "owner",
     };
   },
@@ -626,6 +633,29 @@ export const saveRules = ownerMutation({
     const id = row ? (await ctx.db.replace(row._id, { companyId: ctx.companyId, ...fields }), row._id) : await ctx.db.insert("bookingSettings", { companyId: ctx.companyId, ...fields });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "booking_rules.updated", actor: byMember(ctx), subject: { table: "bookingSettings", id }, data: { revision: current + 1, policies: next.paymentPolicies.length, agreements: next.agreements.length } });
     return { revision: current + 1 };
+  },
+});
+
+/**
+ * Sets one saved payment policy on the draft of every form that books instantly. A form that sends a request takes no
+ * payment and is left alone. Drafts only: customers are charged this way once the Owner publishes each form.
+ */
+export const applyPaymentPolicy = ownerMutation({
+  fullPlan: true,
+  args: { policyId: v.string() },
+  handler: async (ctx, args) => {
+    const settings = await bookingSettingsOf(ctx, ctx.company);
+    if (!settings.paymentPolicies.some((p) => p.id === args.policyId)) throw userError("Save the booking rules first, then use this policy on your forms.");
+    let changed = 0;
+    for (const experience of await currentExperiences(ctx, ctx.companyId, 100)) {
+      const { mode, paymentPolicyId } = experience.draft.behavior;
+      if (mode !== "instant" || paymentPolicyId === args.policyId) continue;
+      const draft = structuredClone(experience.draft);
+      draft.behavior.paymentPolicyId = args.policyId;
+      await writeDraft(ctx, experience, draft, experience.draftRevision);
+      changed += 1;
+    }
+    return { changed };
   },
 });
 

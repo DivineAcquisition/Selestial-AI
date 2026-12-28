@@ -365,7 +365,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
         <aside aria-label="Controls" className={cn("order-2 min-w-0 rounded-[1.5rem] border border-border bg-card p-5", pane === "preview" && "@max-5xl/main:hidden")}>
           {/* Only the editing is locked: the checklist, the link to copy and the results stay usable to read. */}
           {selected === "checklist" ? (
-            <Checklist items={data.items} />
+            <Checklist items={data.items} onPayment={() => select("behavior")} />
           ) : selected === "share" ? (
             <Share url={data.url} handle={data.settings.handle} status={data.experience.status} brandColor={data.settings.profile.brandColor} />
           ) : selected === "results" ? (
@@ -441,7 +441,7 @@ function NameField({ experienceId, name, disabled }: { experienceId: Id<"booking
   );
 }
 
-function Checklist({ items }: { items: { severity: "blocker" | "warning"; message: string; link: { href: string; label: string } | null }[] }) {
+function Checklist({ items, onPayment }: { items: { severity: "blocker" | "warning"; message: string; field?: string; link: { href: string; label: string } | null }[]; onPayment: () => void }) {
   const blockers = items.filter((i) => i.severity === "blocker");
   const warnings = items.filter((i) => i.severity === "warning");
   return (
@@ -464,6 +464,10 @@ function Checklist({ items }: { items: { severity: "blocker" | "warning"; messag
             <Link href={item.link.href} className="mt-1.5 inline-flex items-center gap-1 pl-6 text-sm font-medium text-brand-300 hover:underline">
               {item.link.label} <ArrowSquareOut aria-hidden className="size-3.5" />
             </Link>
+          ) : item.field === "behavior.paymentPolicyId" ? (
+            <button type="button" onClick={onPayment} className="mt-1.5 pl-6 text-sm font-medium text-brand-300 hover:underline">
+              Choose how customers pay
+            </button>
           ) : null}
         </div>
       ))}

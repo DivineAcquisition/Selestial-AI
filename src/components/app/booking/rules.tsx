@@ -8,6 +8,7 @@
 import { Plus, Trash, UploadSimple, X } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import Link from "next/link";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
@@ -54,6 +55,10 @@ function answer(standing: Agreement["standing"], key: string, value: string | nu
   else next[key] = value;
   return next;
 }
+
+/** Names a policy after what it does, until the person names it themselves. */
+const KIND_NAMES: Record<Policy["kind"], string> = { deposit_percent: "Deposit", deposit_fixed: "Fixed deposit", full: "Full payment", none: "Invoice later" };
+const named = (p: Policy, kind: Policy["kind"]) => (Object.values(KIND_NAMES).includes(p.label) ? KIND_NAMES[kind] : p.label);
 
 /** What a payment policy does at booking, from its actual values. It describes; it doesn't change how anything is charged. */
 function policyEffect(p: Policy): string {
@@ -216,7 +221,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="What's paid when booking">
-                  <Select value={p.kind} options={PAY_KINDS} onValueChange={(kind) => (kind ? set({ policies: state.policies.map((x, j) => (j === i ? { ...x, kind } : x)) }) : undefined)} />
+                  <Select value={p.kind} options={PAY_KINDS} onValueChange={(kind) => (kind ? set({ policies: state.policies.map((x, j) => (j === i ? { ...x, kind, label: named(x, kind) } : x)) }) : undefined)} />
                 </Field>
                 {p.kind === "deposit_percent" ? (
                   <Field label="Deposit" hint="1 to 99 percent of the visit price.">
@@ -229,6 +234,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
                 ) : null}
               </div>
               <Consequence>{policyEffect(p)}</Consequence>
+              <PolicyForms policyId={p.id} saved={rules.paymentPolicies.some((x) => x.id === p.id)} forms={rules.forms} canChange={can} />
               {p.kind !== "full" ? (
                 <Field label="How the rest is collected" hint="Shown to customers word for word.">
                   <TextInput value={p.balanceTerms} maxLength={200} placeholder="Invoiced after the visit." onChange={(e) => set({ policies: state.policies.map((x, j) => (j === i ? { ...x, balanceTerms: e.target.value } : x)) })} />
@@ -281,6 +287,39 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
         ) : null}
       </div>
     </section>
+  );
+}
+
+/** Which forms use a payment policy, and one press to use it on every form that books instantly. A policy alone charges nobody. */
+function PolicyForms({ policyId, saved, forms, canChange }: { policyId: string; saved: boolean; forms: RulesData["forms"]; canChange: boolean }) {
+  const { companyId } = useCompany();
+  const apply = useMutation(api.bookingExperiences.applyPaymentPolicy);
+  const { busy, error, run } = useRun();
+  if (!saved) return <p className="text-sm text-muted-foreground">Save the booking rules, then choose which forms use this.</p>;
+  const using = forms.filter((f) => f.policyId === policyId);
+  const others = forms.filter((f) => f.instant && f.policyId !== policyId);
+  const unpublished = using.filter((f) => !f.published || f.draftDiffers);
+  return (
+    <div className="space-y-2 text-sm">
+      <p className={using.length ? "text-muted-foreground" : "font-medium text-warning-foreground"}>{using.length ? `Used by ${using.map((f) => f.name).join(", ")}.` : "No booking form uses this yet, so customers aren't asked to pay this way."}</p>
+      {unpublished.length ? (
+        <p className="text-muted-foreground">
+          Publish to show customers your latest changes:{" "}
+          {unpublished.map((f, i) => (
+            <span key={f.id}>
+              {i ? ", " : ""}
+              <Link href={`/app/agents/sales/booking-forms/${f.id}`} className="font-medium text-brand-300 hover:underline">{f.name}</Link>
+            </span>
+          ))}
+        </p>
+      ) : null}
+      {canChange && others.length ? (
+        <button type="button" disabled={busy} onClick={() => void run(() => apply({ companyId, policyId }))} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+          {busy ? "Setting…" : using.length ? `Use on ${others.length} more instant form${others.length === 1 ? "" : "s"}` : "Use on my instant booking forms"}
+        </button>
+      ) : null}
+      <FormError message={error} />
+    </div>
   );
 }
 
