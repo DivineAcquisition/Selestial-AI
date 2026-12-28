@@ -20,7 +20,7 @@ import { amountQuestion, GOAL_FOR, readRequest, type Edit } from "./brief";
 import { editableVersion, problemsFor, versionOf } from "./campaigns";
 import { freeCleanerHours, servicesThatFit } from "./capacity";
 import { composeStages, workWords } from "./compose";
-import { googleAccounts, instructionsOf, leadFormsOf, metaPageOf, platformReady, targetOf } from "./execution";
+import { googleAccounts, instructionsOf, launchProblem, leadFormsOf, metaPageOf, platformReady, targetOf } from "./execution";
 import { measure, readFunnel } from "./funnel";
 import { adPlatformOf, channelName, fingerprintOf, maskedId, type Instructions } from "./instructions";
 import { addDays, dailyFromTotal, dayCount, dayWords, defaultWeights, divide, isDay, planned, planProblems, recommend, usd } from "./launchPlan";
@@ -29,6 +29,7 @@ import { liveGrant } from "./metaGrants";
 import { capacityAhead } from "./opportunities";
 import { assetFacts, bookingPageUrl, kindsFromServices, servicesOf, setupOf } from "./records";
 import type { AdPlatform, AdTarget, LaunchBrief, LaunchChange } from "./schema";
+import { launchMode } from "./release";
 import { cleanStage } from "./stages";
 import { CHANNEL_WORDS, SERVICE_KIND_WORDS, STAGE_WORDS, type Channel, type ServiceKind, type Stages } from "./spec";
 import { createCampaignFor } from "./workspace";
@@ -627,6 +628,8 @@ export async function readinessOf(ctx: Ctx, company: Doc<"companies">, launch: L
     else if (account?.currency && account.currency !== "USD") add({ id: "account", label: "Ad account", state: "blocked", words: `It uses ${account.currency}. Selestial plans budgets in US dollars for now.`, stops: "prepare", fix: { label: "Choose another", action: "choose_account" } });
     else if (account?.standing === "active") add({ id: "account", label: "Ad account", state: "ok", words: `Active${account.currency ? `, in ${account.currency}` : ""}${account.timezone ? `, days on ${account.timezone.replace(/_/g, " ")} time` : ""}.${account.test ? " A test account: its ads never show." : ""}`, stops: null });
     else add({ id: "account", label: "Ad account", state: "unknown", words: account?.problem ? `Couldn't be read: ${account.problem}` : "Not checked yet. It is checked again before anything is made.", stops: null, fix: { label: "Check it", action: "check_again" } });
+    const closed = target.accountId && launchMode(launch.companyId) === "test" ? await launchProblem(ctx, campaign, platform) : null;
+    if (closed) add({ id: "release", label: "Test run", state: "blocked", words: closed, stops: "prepare", fix: platform === "google" ? (account?.test === false ? { label: "Choose another", action: "choose_account" } : { label: "Check again", action: "check_again" }) : undefined });
     if (account?.timezone && account.timezone !== company.timezone) add({ id: "clock", label: "Clock", state: "warn", words: `The ad account's days run on ${account.timezone.replace(/_/g, " ")} time, not yours. The first and last day follow the account.`, stops: null });
     if (target.accountId) {
       const billing = account?.billing ?? "unknown";

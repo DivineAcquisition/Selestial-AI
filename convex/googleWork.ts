@@ -198,8 +198,8 @@ export const verifyResource = internalAction({
         // Its review page is kept, so Retention's review invitation can point customers to it.
         await ctx.runMutation(internal.google.setResourceAccess, { resourceId: args.resourceId, access: "verified", note: "Ready.", reviewUri: found.metadata?.newReviewUri });
       } else if (resource.kind === "ads_account") {
-        const developer = adsDeveloperToken();
-        if (!developer) throw new GoogleError("not_configured", "Google Ads isn’t available yet.");
+        const developer = adsDeveloperToken(resource.companyId);
+        if (developer === null) throw new GoogleError("not_configured", "Google Ads isn’t available yet.");
         const account = adsCustomerId(resource.externalId);
         const manager = resource.detail && /^\d{10}$/.test(resource.detail.replace(/-/g, "")) ? resource.detail.replace(/-/g, "") : null;
         const reachable = await accessibleCustomers(access.token, developer);
@@ -215,10 +215,10 @@ export const verifyResource = internalAction({
         // conversion action is looked up with the Google Ads connection when there is one; otherwise Google's
         // answer to the first report decides (googleExecutors.ts, conversion).
         const [account, login] = (resource.detail ?? "").split(":");
-        const developer = adsDeveloperToken();
+        const developer = adsDeveloperToken(resource.companyId);
         const adsConnection = await ctx.runQuery(internal.googleAds.adsConnectionFor, { companyId: resource.companyId });
-        const ads = adsConnection && developer ? await accessTokenFor(ctx, adsConnection) : null;
-        if (!developer || !ads?.ok || !/^\d{10}$/.test((account ?? "").replace(/-/g, ""))) {
+        const ads = adsConnection && developer !== null ? await accessTokenFor(ctx, adsConnection) : null;
+        if (developer === null || !ads?.ok || !/^\d{10}$/.test((account ?? "").replace(/-/g, ""))) {
           await ctx.runMutation(internal.googleAds.destinationNote, { resourceId: args.resourceId, note: "Selestial can’t look this conversion up without Google Ads connected. It’s confirmed when Google accepts the first booked-visit report." });
           return null;
         }
@@ -302,8 +302,8 @@ export const listChoices = internalAction({
         if (items.length === 0 && refused) throw refused;
         await store(items, items.length ? undefined : "This Google account doesn’t manage any Business Profile locations. Sign in with the Google account that owns or manages your Business Profile.");
       } else if (args.kind === "ads_accounts") {
-        const developer = adsDeveloperToken();
-        if (!developer) return await store([], "Google Ads isn’t available yet."), null;
+        const developer = adsDeveloperToken(companyId);
+        if (developer === null) return await store([], "Google Ads isn’t available yet."), null;
         // Accounts reached directly, and the advertiser accounts under each manager account. One reached through a
         // manager carries the manager's id as its detail: every later call goes through it (login-customer-id).
         const ids = await accessibleCustomers(access.token, developer);
@@ -325,8 +325,8 @@ export const listChoices = internalAction({
         const items = [...direct.values(), ...[...managed.values()].filter((item) => !direct.has(item.id))];
         await store(items, items.length ? undefined : "This Google account doesn’t have any Google Ads accounts.");
       } else if (args.kind === "conversion_actions") {
-        const developer = adsDeveloperToken();
-        if (!developer) return await store([], "Google Ads isn’t available yet."), null;
+        const developer = adsDeveloperToken(companyId);
+        if (developer === null) return await store([], "Google Ads isn’t available yet."), null;
         const items: { id: string; label: string; detail?: string }[] = [];
         for (const account of await ctx.runQuery(internal.googleAds.adsAccountsFor, { companyId })) {
           // Only "Import from clicks" conversions accept booked-visit reports. The detail is "account:manager", as the report needs it.

@@ -37,6 +37,7 @@ import {
   firstPhotoUrl,
   googleAccounts,
   instructionsOf,
+  launchProblem,
   levelWords,
   numbersOf,
   capacityFor,
@@ -405,6 +406,8 @@ export const stillAllowed = internalMutation({
     if (campaign.approvedVersionId !== campaign.execution.versionId) return { ok: false, why: "Another version was approved meanwhile." };
     const blocked = await platformReady(ctx, step.companyId, campaign.execution.platform);
     if (blocked) return { ok: false, why: blocked };
+    const closed = await launchProblem(ctx, campaign, campaign.execution.platform);
+    if (closed) return { ok: false, why: closed };
     if (SPENDS.includes(step.kind)) {
       const { verdict } = await spendCheck(ctx, campaign, { operation: step.kind as SpendOperation, dailyCents: step.dailyCents!, currentDailyCents: campaign.execution.dailyCents }, Date.now());
       if (!verdict.ok) return { ok: false, why: verdict.why };

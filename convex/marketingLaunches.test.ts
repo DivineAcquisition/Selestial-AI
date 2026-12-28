@@ -14,6 +14,7 @@ import { approve, at, authorize, change, connectMeta, draft, editBy, later, LAUN
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mockChat } from "./lib/chat/model";
+import { launchMode } from "./lib/marketing/release";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -352,6 +353,98 @@ describe("Scenario 2: Meta only, commercial walkthroughs", () => {
     expect([...s.ads.google.campaigns.values()].map((c) => c.status)).toEqual(["PAUSED"]);
     await s.as.mutation(api.marketingLaunches.stop, { companyId: s.companyId, launchId: id });
     expect((await auths()).every((a) => a.state !== "active")).toBe(true);
+  });
+
+  describe("a test run for one company (AD_LAUNCHES=test:<company id>)", () => {
+    const only = (s: Maple) => vi.stubEnv("AD_LAUNCHES", `test:${s.companyId}`);
+
+    it("runs start to stop on a test account Google calls canceled, without the retired token, and stays closed for everyone else", async () => {
+      const s = await open();
+      const other = await maple(t, { subject: "owner-b", name: "Oak Cleaning", ads: s.ads });
+      only(s);
+      vi.stubEnv("GOOGLE_ADS_DEVELOPER_TOKEN", "");
+      s.ads.google.accounts.get("1234567890")!.status = "CANCELED";
+      const tokens: (string | null)[] = [];
+      vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).includes("googleads.googleapis.com")) tokens.push(new Headers(init?.headers).get("developer-token"));
+        return s.ads.fetch(input, init);
+      });
+      expect(await other.as.query(api.marketingLaunches.home, { companyId: other.companyId })).toMatchObject({ open: false, can: { edit: false } });
+      expect(await refusal(other.as.mutation(api.marketingLaunches.start, { companyId: other.companyId, request: REQUEST }))).toMatch(/isn't open yet/);
+      expect(await s.as.query(api.marketingLaunches.home, { companyId: s.companyId })).toMatchObject({ open: true, meta: false, can: { edit: true } });
+      const id = await draft(s, `${REQUEST} Start today.`);
+      const google = at(await view(s, id), "google_search");
+      expect(google.checks.find((c) => c.id === "account")).toMatchObject({ state: "ok", words: expect.stringMatching(/test account: its ads never show/) });
+      expect(google.ready.prepare, JSON.stringify(google.checks)).toBe(true);
+      await approve(s, id);
+      expect([...s.ads.google.campaigns.values()].map((c) => c.status)).toEqual(["PAUSED"]);
+      await authorize(s, id);
+      expect([...s.ads.google.campaigns.values()].map((c) => c.status)).toEqual(["ENABLED"]);
+      await s.as.mutation(api.marketingLaunches.stop, { companyId: s.companyId, launchId: id });
+      await work(t);
+      expect([...s.ads.google.campaigns.values()].map((c) => c.status)).toEqual(["PAUSED"]);
+      expect(tokens.length).toBeGreaterThan(5);
+      expect(tokens.every((value) => value === null)).toBe(true);
+    });
+
+    it("refuses an account that isn't a test one, and one Google hasn't answered for", async () => {
+      const s = await open();
+      only(s);
+      s.ads.google.accounts.get("1234567890")!.test = false;
+      const id = await draft(s, `${REQUEST} Start today.`);
+      const release = async () => at(await view(s, id), "google_search").checks.find((c) => c.id === "release");
+      expect(await release()).toMatchObject({ state: "blocked", stops: "prepare", words: expect.stringMatching(/isn't a Google Ads test account/) });
+      await approve(s, id).catch(() => null);
+      await t.run(async (ctx) => {
+        for (const row of await ctx.db.query("marketingAdAccounts").collect()) await ctx.db.patch(row._id, { test: undefined });
+      });
+      expect(await release()).toMatchObject({ state: "blocked", words: expect.stringMatching(/hasn't confirmed yet/) });
+      await approve(s, id).catch(() => null);
+      expect(s.ads.writes()).toEqual([]);
+    });
+
+    it("asks Google again right before turning ads on: what Selestial has on record isn't enough", async () => {
+      const s = await open();
+      only(s);
+      const id = await draft(s, `${REQUEST} Start today.`);
+      await approve(s, id);
+      s.ads.google.accounts.get("1234567890")!.test = false;
+      const before = s.ads.writes().length;
+      await authorize(s, id);
+      expect([...s.ads.google.campaigns.values()].map((c) => c.status)).toEqual(["PAUSED"]);
+      expect(s.ads.writes()).toHaveLength(before);
+      expect(JSON.stringify(await t.run((ctx) => ctx.db.query("marketingActions").collect()))).toMatch(/Not turned on: This is a test run, and this isn't a Google Ads test account/);
+    });
+
+    it("still pauses what is on when the account isn't a test one", async () => {
+      const s = await open();
+      const id = await draft(s, `${REQUEST} Start today.`);
+      await approve(s, id);
+      await authorize(s, id);
+      expect([...s.ads.google.campaigns.values()].map((c) => c.status)).toEqual(["ENABLED"]);
+      only(s);
+      s.ads.google.accounts.get("1234567890")!.test = false;
+      await s.as.mutation(api.marketingLaunches.stop, { companyId: s.companyId, launchId: id });
+      await work(t);
+      expect([...s.ads.google.campaigns.values()].map((c) => c.status)).toEqual(["PAUSED"]);
+    });
+
+    it("leaves Meta out, even where Meta campaigns are on", async () => {
+      const s = await withMeta();
+      only(s);
+      const before = s.ads.writes().length;
+      const id = await draft(s, "recurring clients from Facebook, $20 a day for two weeks starting today");
+      expect(at(await view(s, id), "meta_to_booking").checks.find((c) => c.id === "release")).toMatchObject({ state: "blocked", words: expect.stringMatching(/Google Search only/) });
+      await approve(s, id).catch(() => null);
+      expect(s.ads.writes()).toHaveLength(before);
+    });
+
+    it("opens nothing on a value it can't read exactly", () => {
+      const mode = (value: string | undefined, company = "abc123") => launchMode(company, { AD_LAUNCHES: value });
+      expect([mode("on"), mode(" ON "), mode("test:abc123"), mode(" TEST: abc123 ")]).toEqual(["open", "open", "test", "test"]);
+      for (const value of [undefined, "", "yes", "off", "test", "test:", "abc123", "test:abc12", "test:abc1234", "test:other,abc123", "test:ABC123"]) expect(mode(value), String(value)).toBe("closed");
+      expect(mode("test:", "")).toBe("closed");
+    });
   });
 
   it("makes nothing in Meta until Selestial opens it, and pauses what runs when it closes again", async () => {

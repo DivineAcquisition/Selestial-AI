@@ -68,8 +68,8 @@ Checked against `main` at `4cd5df4` on December 5, 2026.
 - **Google Ads API.** Read and write calls use v26. No live account was used in this work. The `adwords` OAuth
   scope cannot be narrowed to read-only, so read-only is enforced by Selestial's code and by recommending the
   Owner grant Selestial a Google user with **Read only** account access.
-- **KeywordPlanIdeaService** needs a developer token with Basic or Standard access. A test-access token
-  cannot call it against real accounts.
+- **KeywordPlanIdeaService** needs the Google Cloud project at Basic or Standard access. A project at Test or
+  Explorer level can't call it for real accounts.
 - **Meta Marketing API.** The new reader (`ads_read`, Insights) is written to Graph v27.0 and tested against a
   fake. `ads_read` for other businesses' accounts needs Meta App Review (Advanced Access) and Business
   Verification. Until both are granted, connecting will fail, and the manual results path is used.
@@ -203,7 +203,7 @@ company can make.
   that it works. Only `facebook.com/ads/library` links are kept.
 - **Keyword ideas** are a `marketing_keywords` Google job, a read in the job runner, through the company's connected
   Google Ads account. They cover the whole United States, not the company's area, and the screen says so. Keyword
-  Planner needs a developer token with Basic or Standard access. When Google refuses, the run fails and says that.
+  Planner needs the Google Cloud project at Basic or Standard access. When Google refuses, the run fails and says that.
 - **The website check** is one GET per hop on a public `https` address: no IP addresses, no credentials in the URL,
   port 443 only, no internal names. Redirects are followed by hand, at most 4, and each is checked the same way.
   At most 512 KB of the page is read, as text. It runs as a `research` run with visible steps.
