@@ -235,7 +235,7 @@ function Preparing({ words }: { words: string }) {
 function TestStripeForm({ publishableKey, accountId, amountCents }: { publishableKey: string; accountId: string; amountCents: number }) {
   const [stripe, setStripe] = useState<Stripe | null | undefined>(undefined);
   const [loaded, setLoaded] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{ code: string } | null>(null);
   useEffect(() => {
     let live = true;
     void stripeFor(publishableKey, accountId).then((found) => {
@@ -245,10 +245,10 @@ function TestStripeForm({ publishableKey, accountId, amountCents }: { publishabl
       live = false;
     };
   }, [publishableKey, accountId]);
-  if (stripe === null || problem) {
+  if (stripe === null || refused) {
     return (
       <Notice tone="bad" title="Stripe's form didn't load">
-        {problem ? `Stripe said: ${problem}` : "Stripe's script was blocked. A browser extension or a weak connection can do this."} Customers would see a message to contact you.
+        {refused && refused.code !== "api_connection_error" ? `Stripe refused to open it for your account (${refused.code}). Check Stripe in Revenue. Customers would be asked to contact you.` : "A browser extension or a weak connection can block it. Reload to try again."}
       </Notice>
     );
   }
@@ -257,7 +257,7 @@ function TestStripeForm({ publishableKey, accountId, amountCents }: { publishabl
     <Elements key={amountCents} stripe={stripe} options={{ mode: "payment", amount: amountCents, currency: "usd", appearance: appearance() }}>
       <div className="rounded-lg border border-[color:var(--bk-hairline)] bg-white p-4">
         {!loaded ? <p role="status" className="text-sm text-[color:var(--bk-muted-text)]">Loading Stripe&apos;s card form…</p> : null}
-        <PaymentElement options={{ layout: "tabs" }} onReady={() => setLoaded(true)} onLoadError={({ error }) => setProblem(error.message ?? error.type)} />
+        <PaymentElement options={{ layout: "tabs" }} onReady={() => setLoaded(true)} onLoadError={({ error }) => setRefused({ code: error.code ?? error.type })} />
       </div>
     </Elements>
   );
