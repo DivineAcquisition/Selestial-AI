@@ -664,6 +664,16 @@ export const financeTables = {
           recipient: v.string(), bank: v.string(), preference: v.string(), reserveCents: v.number(),
         })),
         achStatus: v.optional(v.string()),
+        /** What Stripe last said, checked against this payment: only "posted" has left the company's account. */
+        achState: v.optional(v.union(v.literal("pending"), v.literal("posted"), v.literal("review"), v.literal("canceled"))),
+        /** It left the account at some point, so a later cancellation is a return, not a payment never sent. */
+        posted: v.optional(v.boolean()),
+        /** Why it stopped, as a code (lib/finance/achWords.ts). Never Stripe's own text. */
+        failureCode: v.optional(v.string()),
+        /** Stripe's estimate when it accepted the payout. The actual charge comes from the company's Stripe statement. */
+        estimatedFeeCents: v.optional(v.number()),
+        /** When Stripe's list was last searched for a lost answer, and whether every payout on it could be read. */
+        searched: v.optional(v.object({ at: v.number(), complete: v.boolean() })),
         attempts: v.optional(v.number()),
         leaseUntil: v.optional(v.number()),
         operationKey: v.string(),
@@ -680,6 +690,7 @@ export const financeTables = {
     .index("by_company_status", ["companyId", "status", "createdAt"])
     .index("by_company_cleaner", ["companyId", "cleanerId", "createdAt"])
     .index("by_company_clientKey", ["companyId", "clientKey"])
+    .index("by_company_payout", ["companyId", "provider.state"])
     .index("by_operation", ["provider.operationKey"]),
 
   /**
@@ -691,7 +702,8 @@ export const financeTables = {
     companyId: v.id("companies"),
     cleanerId: v.id("cleaners"),
     earningIds: v.array(v.id("earnings")),
-    category: v.union(v.literal("disputed_amount"), v.literal("verification"), v.literal("other")),
+    /** returned_payment is made by Selestial when a bank transfer comes back: owed again, but never sent again until reviewed. */
+    category: v.union(v.literal("disputed_amount"), v.literal("verification"), v.literal("other"), v.literal("returned_payment")),
     reason: v.string(),
     reviewerId: v.id("members"),
     /** The day it must be looked at again, on the company's clock. */
@@ -722,9 +734,62 @@ export const financeTables = {
     clientKey: v.string(),
     status: v.union(v.literal("scheduled"), v.literal("submitted"), v.literal("canceled")),
     canceled: v.optional(v.object({ at: v.number(), by: v.id("members"), reason: v.string() })),
+    /** What was asked for under this clientKey, so the key can never be reused for a different run. */
+    request: v.optional(v.string()),
+    /** For company-funded ACH: the account and deployment the run was approved against. */
+    source: v.optional(v.object({ mode: v.union(v.literal("test"), v.literal("live")), account: v.string(), deployment: v.string() })),
+    /** When the funding check passed and sending began, and the cleared balance it saw. */
+    startedAt: v.optional(v.number()),
+    availableCents: v.optional(v.number()),
+    /** How many times the funding check was started. A worker that died before sending anything is safe to repeat. */
+    checks: v.optional(v.number()),
+    /** Selestial stopped the whole run before any transfer was requested. */
+    stopped: v.optional(v.object({ code: v.string(), at: v.number(), shortfallCents: v.optional(v.number()) })),
+    /** What Stripe actually charged for this run, entered from the company's Stripe statement. Absent: not known. */
+    actualFees: v.optional(v.object({ cents: v.number(), reference: v.string(), by: v.id("members"), at: v.number() })),
   })
     .index("by_company_clientKey", ["companyId", "clientKey"])
+    .index("by_company_status", ["companyId", "status", "scheduledFor"])
     .index("by_company_approved", ["companyId", "approvedAt"]),
+
+  /**
+   * Company-funded ACH, one row per company: which funding check or transfer is happening now. One at a time, so two
+   * runs can never spend the same balance and every balance is read after the transfer before it was answered. A
+   * worker that dies loses the lane when `until` passes; `token` stops it acting if it comes back late.
+   */
+  achLanes: defineTable({
+    companyId: v.id("companies"),
+    work: v.union(v.string(), v.null()),
+    token: v.number(),
+    until: v.number(),
+  }).index("by_company", ["companyId"]),
+
+  /** The last answer about the company's own Stripe balance. "unavailable" keeps no figure: a balance is never guessed. */
+  achBalances: defineTable({
+    companyId: v.id("companies"),
+    mode: v.union(v.literal("test"), v.literal("live")),
+    account: v.string(),
+    status: v.union(v.literal("ok"), v.literal("unavailable")),
+    availableCents: v.optional(v.number()),
+    inboundPendingCents: v.optional(v.number()),
+    outboundPendingCents: v.optional(v.number()),
+    problem: v.optional(v.string()),
+    checkedAt: v.number(),
+  }).index("by_company", ["companyId"]),
+
+  /**
+   * What Stripe says about paying each contractor by ACH, for the exact recipient, bank method and pay preference it was
+   * asked about. A different one of any of these needs a new answer. Only the bank account's last four digits are kept.
+   */
+  achEnrollments: defineTable({
+    companyId: v.id("companies"),
+    cleanerId: v.id("cleaners"),
+    binding: v.string(),
+    status: v.union(v.literal("verified"), v.literal("blocked"), v.literal("unavailable")),
+    code: v.optional(v.string()),
+    last4: v.optional(v.string()),
+    checkedAt: v.number(),
+  }).index("by_company_cleaner", ["companyId", "cleanerId"]),
 
   /** When the Owner wants to be reminded to review and pay the team. A reminder never submits anything. */
   payReleaseSettings: defineTable({

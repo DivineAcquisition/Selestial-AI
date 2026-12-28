@@ -17,16 +17,19 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { payoutOf } from "./lib/cleaners/guided";
 import { PAY_METHOD_WORDS } from "./lib/cleaners/onboarding";
-import { companyFacts, readinessOf } from "./lib/cleaners/records";
+import { cleanerReadiness, companyFacts, readinessOf } from "./lib/cleaners/records";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { money } from "./lib/dispatch/pay";
+import { achAlert, recipientStage, refuseImpersonation, runStage } from "./lib/finance/achRuns";
 import * as ach from "./lib/finance/stripeAch";
+import { accountWords, contractorWords, stopWords, stripeReason } from "./lib/finance/achWords";
+import { askEnrollments, balanceReadValidator, balanceRow, committed, contractorTarget, DAY, enrollmentReadValidator, fundingFor, hasLane, LANE, laneRow, leaveLane, MINUTE, read, saveBalance, saveEnrollment, takeLane, unanswered, usableBalance, waiting, WINDOW, type Target } from "./lib/finance/achFunding";
 import { memberMayUse } from "./lib/areas";
 import { holds, requireFinance } from "./lib/finance/authority";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
@@ -52,17 +55,21 @@ function checkPeriod(from: string, to: string) {
   if (!DATE.test(from) || !DATE.test(to) || from > to) throw userError("Choose a pay period: a start day on or before its end day.");
 }
 
+const EARNINGS_READ = 600;
+
 async function loadEarnings(ctx: Ctx, fromStart: number) {
   const out: Doc<"earnings">[] = [];
+  let cut = false;
   for (const status of ["calculated", "needs_review", "approved", "payment_started", "paid"] as const) {
-    out.push(
-      ...(await ctx.db
-        .query("earnings")
-        .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("jobStartsAt", status === "paid" ? fromStart - 120 * 86_400_000 : 0))
-        .take(600)),
-    );
+    const rows = await ctx.db
+      .query("earnings")
+      .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("jobStartsAt", status === "paid" ? fromStart - 120 * 86_400_000 : 0))
+      .take(EARNINGS_READ);
+    // More approved work than one read holds: a transfer run says so instead of quietly paying part of it.
+    if (status === "approved" && rows.length === EARNINGS_READ) cut = true;
+    out.push(...rows);
   }
-  return out;
+  return { rows: out, cut };
 }
 
 /**
@@ -76,7 +83,7 @@ async function releaseFacts(ctx: Ctx, period: { from: string; to: string }, now:
   const fromStart = startOfLocalDate(period.from, tz);
   const toEnd = startOfLocalDate(period.to, tz) + 86_400_000; // the next local midnight, approximately; refined by date keys below
   void toEnd;
-  const earnings = await loadEarnings(ctx, fromStart);
+  const { rows: earnings, cut } = await loadEarnings(ctx, fromStart);
   const holds = await ctx.db.query("payHolds").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "active")).take(500);
   const facts = await companyFacts(ctx, ctx.company);
   const today = localDateKey(now, tz);
@@ -90,10 +97,12 @@ async function releaseFacts(ctx: Ctx, period: { from: string; to: string }, now:
   }
   const paidPayments = await ctx.db.query("teamPayments").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "paid").gte("createdAt", fromStart - 31 * 86_400_000)).take(800);
   const workers = [];
+  const cleaners = new Map<string, { cleaner: Doc<"cleaners">; payout: Doc<"payoutPreferences"> | null }>();
   for (const [cleanerId, list] of byCleaner) {
     const cleaner = await ctx.db.get(cleanerId as Id<"cleaners">);
     if (!cleaner || cleaner.companyId !== ctx.companyId) continue;
     const payout = await payoutOf(ctx, ctx.companyId, cleaner._id);
+    cleaners.set(cleaner._id, { cleaner, payout });
     const readiness = readinessOf(cleaner, facts, ctx.company, now);
     const own = holds.filter((h) => h.cleanerId === cleaner._id);
     const whole = own.filter((h) => h.earningIds.length === 0);
@@ -150,6 +159,7 @@ async function releaseFacts(ctx: Ctx, period: { from: string; to: string }, now:
         totalCents: e.approved?.totalCents ?? e.totalCents,
         owedCents,
         status: e.status,
+        approvedAt: e.approved?.at ?? null,
         state,
         why,
         inPeriod: date >= period.from && date <= period.to,
@@ -182,15 +192,18 @@ async function releaseFacts(ctx: Ctx, period: { from: string; to: string }, now:
       blockedCents: sum((i) => (i.state === "excluded" && i.date <= period.to ? i.owedCents : 0)),
       inFlightCents: sum((i) => (i.state === "in_flight" ? (i.totalCents ?? 0) : 0)),
       outstandingCents: sum((i) => (i.state === "ready" || i.state === "held" || i.state === "excluded" || i.state === "in_flight" ? i.owedCents || (i.totalCents ?? 0) : i.state === "review" ? (i.totalCents ?? 0) : 0)),
-      paidCents: paidPayments.filter((p) => p.cleanerId === cleaner._id && p.paidOn && p.paidOn >= period.from && p.paidOn <= period.to).reduce((s, p) => s + p.amountCents, 0),
+      paidCents: paidPayments.filter((p) => p.cleanerId === cleaner._id && p.provider?.state !== "returned" && p.paidOn && p.paidOn >= period.from && p.paidOn <= period.to).reduce((s, p) => s + p.amountCents, 0),
       dueOn,
       overdue: Boolean(dueOn && dueOn < today) || own.some((h) => h.reviewOn < today),
       bind: `${cleaner._id}:${cleaner.engagement}:${payout ? `${payout._id}:${payout.status}:${payout.method}:${payout.recordedAt}` : "none"}:${own.map((h) => h._id).join("+")}`,
     });
   }
   workers.sort((a, b) => Number(b.eligible) - Number(a.eligible) || a.name.localeCompare(b.name));
-  return { workers, settings, nextOn, today, tz };
+  return { workers, settings, nextOn, today, tz, cut, cleaners };
 }
+
+/** "Mar 1, 2027" from "2027-03-01". */
+const dayWords = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 const addDaysKey = (date: string, days: number) => {
   const [y, m, d] = date.split("-").map(Number);
@@ -286,33 +299,67 @@ function selection(f: Facts, cleanerIds: Id<"cleaners">[]) {
   return { recipients, excluded, unknown };
 }
 
-function achGate(ctx: Ctx): ReturnType<typeof routeAllowed> {
-  const s = ach.sender(ctx.companyId);
-  return s && ach.enabled(s) && !ctx.support ? { ok: true } : routeAllowed("live_provider");
+type Selection = ReturnType<typeof selection>;
+
+/** Whether this company may send ACH at all right now. Selestial Support never may. */
+export function achGate(ctx: Pick<Ctx, "companyId" | "support">): ReturnType<typeof routeAllowed> {
+  const found = ach.configured(ctx.companyId);
+  if (ctx.support) return routeAllowed("live_provider");
+  if (!found.ok) return found.problem === "not_configured" ? routeAllowed("live_provider") : { ok: false, words: "Your payout account setup needs attention before anything can be sent. See Set up bank transfers." };
+  return ach.enabled(found.sender) ? { ok: true } : { ok: false, words: `ACH ${found.sender.mode === "test" ? "sandbox " : ""}sending is turned off here. Nothing can be sent. Record an outside payment instead.` };
 }
 
-function achPlan(ctx: Ctx, sel: ReturnType<typeof selection>, route: Route) {
+const MONTH = 30 * DAY;
+
+/**
+ * Everything a company-funded ACH run stands on, worked out on the server: who it goes to and Stripe's answer about each,
+ * the cleared balance, the fee buffer and what other runs already need. `now` decides what is recent. "Send now" needs
+ * the money there already; a scheduled run may be approved ahead of the funds and is checked again when its time comes.
+ */
+async function achPlan(ctx: Ctx, f: Pick<Facts, "cleaners" | "cut">, sel: Selection, route: Route, now: number, scheduledFor: number | undefined) {
   const s = route === "live_provider" ? ach.sender(ctx.companyId) : null;
-  let gate = route === "live_provider" ? achGate(ctx) : routeAllowed(route);
-  const targets = sel.recipients.map(({ worker }) =>
-    s && worker.engagement === "contractor" && worker.method?.verified && worker.method.label === PAY_METHOD_WORDS.bank_transfer.label
-      ? ach.destination(s, worker.cleanerId, worker.method.id) : null);
-  const reserve = (s?.reserveCents ?? 0) * targets.length;
-  const amount = sel.recipients.reduce((sum, r) => sum + r.worker.readyCents, 0);
-  if (s && gate.ok) {
-    const missing = sel.recipients.filter((_, i) => !targets[i]).map(r => r.worker.name);
-    if (missing.length) gate = { ok: false, words: "Confirm direct deposit and complete Stripe bank enrollment for " + missing.join(", ") + "." };
-    else if (targets.length > 50 || !Number.isSafeInteger(amount + reserve) || amount + reserve > s.maxRunCents)
-      gate = { ok: false, words: "Split this run. The limit is 50 contractors and " + money(s.maxRunCents) + " including the fee buffer." };
+  if (!s) return { gate: route === "live_provider" ? achGate(ctx) : routeAllowed(route), s: null, targets: sel.recipients.map(() => null), funding: null, balance: null };
+  let gate = achGate(ctx);
+  const stop = (words: string) => {
+    if (gate.ok) gate = { ok: false, words };
+  };
+  const targets = [];
+  for (const { worker } of sel.recipients) {
+    const known = f.cleaners.get(worker.cleanerId)!;
+    const target = await contractorTarget(ctx, s, known.cleaner, known.payout, now);
+    targets.push(target);
+    if (!target.ok) stop(`${worker.name}: ${contractorWords(target.code).words} ${contractorWords(target.code).next}`);
   }
-  return { gate, targets, reserve, s };
+  if (f.cut) stop("There are too many approved jobs to check in one run. Pay some of them first.");
+  if (scheduledFor !== undefined && (scheduledFor <= now || scheduledFor > now + MONTH)) stop("Choose a future time within 30 days, or send now.");
+  const row = usableBalance(await balanceRow(ctx, ctx.companyId), s, now);
+  const funding = sel.recipients.length === 0 ? null : fundingFor({ payCents: sel.recipients.map((r) => r.worker.readyCents), reserveCents: s.reserveCents, clearedAvailableCents: row.ok ? row.availableCents : null, heldCents: await committed(ctx, ctx.companyId, { before: scheduledFor ?? now }) });
+  if (funding) {
+    if (sel.recipients.length > 50 || funding.requiredAvailableCents > s.maxRunCents) stop(`This run is over your limit of 50 contractors and ${money(s.maxRunCents)} including the fee buffer.`);
+    if (!row.ok) stop(row.code === "not_checked" || row.code === "stale" ? "Balance unavailable: it hasn't been checked in the last 15 minutes. Check it again before approving." : `Balance unavailable. ${accountWords(row.code).words} ${accountWords(row.code).next}`);
+    else if (scheduledFor === undefined && funding.shortfallCents! > 0) stop(`Your cleared Stripe balance is ${money(funding.shortfallCents!)} short of this run. Add funds, or schedule it for when they clear. Nothing is sent until the whole run is covered.`);
+  }
+  return { gate, s, targets, funding, balance: row };
 }
+type Plan = Awaited<ReturnType<typeof achPlan>>;
+/** Every transfer, once the gate has passed: none may be missing. */
+const transfersOf = (plan: Plan): ach.Transfer[] => plan.targets.map((t) => { if (!t?.ok) throw userError("Review the run again."); return t.transfer; });
 
-async function reviewFacts(ctx: Ctx, f: Facts, sel: ReturnType<typeof selection>, route: Route, scheduledFor: number, period: { from: string; to: string }) {
+async function reviewFacts(ctx: Ctx, sel: Selection, plan: Plan, route: Route, scheduledFor: number, period: { from: string; to: string }) {
+  const s = plan.s;
   return {
     company: ctx.companyId,
     role: ctx.role,
-    ...(route === "live_provider" ? { destinations: achPlan(ctx, sel, route).targets.map(ach.binding).join("|"), owner: ctx.member._id, amounts: sel.recipients.map(r => r.items.map(i => i.owedCents).join(",")).join("|") } : {}),
+    ...(s ? {
+      owner: ctx.member._id,
+      // Where it would run and from which account; to whom and which bank; every amount; the currency and fee policy.
+      environment: `${s.deployment}|${s.mode}`,
+      source: s.account,
+      destinations: plan.targets.map((t) => (t?.ok ? `${ach.binding(t.transfer)}:${t.last4}` : `blocked:${t?.code}`)).join("|"),
+      amounts: sel.recipients.map((r) => r.items.map((i) => `${i.earningId}=${i.owedCents}+${i.lateTipCents}`).join(",")).join("|"),
+      currency: "usd",
+      fees: `buffer:${s.reserveCents}|limit:${s.maxRunCents}|company_pays`,
+    } : {}),
     route,
     period: `${period.from}..${period.to}`,
     scheduledFor,
@@ -320,36 +367,61 @@ async function reviewFacts(ctx: Ctx, f: Facts, sel: ReturnType<typeof selection>
   };
 }
 
+/** What a run asks for, apart from the state it was reviewed in: a key used for one request is refused for any other. */
+const requestOf = (args: { cleanerIds: string[]; from: string; to: string; route: Route; scheduledFor?: number; method?: string }) =>
+  bindsTo("team_pay.request", { cleaners: [...args.cleanerIds].sort().join(","), period: `${args.from}..${args.to}`, route: args.route, scheduledFor: args.scheduledFor ?? "now", method: args.method ?? "" });
+
 /** Exactly what would be paid, to whom, how and when, and what is left out and why. Changes nothing. */
 export const preview = ownerQuery({
-  args: { cleanerIds: v.array(v.id("cleaners")), from: v.string(), to: v.string(), route: routeValidator, scheduledFor: v.optional(v.number()), asOf: v.number() },
+  args: {
+    cleanerIds: v.array(v.id("cleaners")), from: v.string(), to: v.string(), route: routeValidator, scheduledFor: v.optional(v.number()),
+    /** A day and time on the company's clock. The server works out the moment, so a device in another time zone can't shift it. */
+    scheduledLocal: v.optional(v.object({ on: v.string(), time: v.string() })),
+    asOf: v.number(),
+  },
   handler: async (ctx, args) => {
     requireFinance(ctx, "initiate_payments");
+    if (args.route === "live_provider" && ctx.support) throw userError("Selestial Support can't review or send bank transfers. The Owner can.", "not_allowed");
     if (!Number.isSafeInteger(args.asOf) || (args.scheduledFor !== undefined && !Number.isSafeInteger(args.scheduledFor)))
       throw userError("Review the payment time.");
+    if (args.scheduledLocal && (!DATE.test(args.scheduledLocal.on) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(args.scheduledLocal.time))) throw userError("Choose a day and a time.");
+    const chosen = args.scheduledLocal ? localMoment(args.scheduledLocal.on, args.scheduledLocal.time, ctx.company.timezone) : args.scheduledFor;
     const f = await releaseFacts(ctx, { from: args.from, to: args.to }, args.asOf);
     const sel = selection(f, args.cleanerIds);
-    const scheduledFor = args.scheduledFor ?? args.asOf;
-    const { gate, targets, reserve, s } = achPlan(ctx, sel, args.route);
+    const scheduledFor = chosen ?? args.asOf;
+    const plan = await achPlan(ctx, f, sel, args.route, args.asOf, chosen);
+    const { gate, targets, funding, s } = plan;
     const total = sel.recipients.reduce((s, r) => s + r.items.reduce((t, i) => t + i.owedCents, 0), 0);
+    const people = `${sel.recipients.length} contractor${sel.recipients.length === 1 ? "" : "s"}`;
     return {
       route: args.route,
       testMode: args.route === "test_provider" || s?.mode === "test",
       gate,
-      recipients: sel.recipients.map((r, i) => ({ cleanerId: r.worker.cleanerId, name: r.worker.name, method: targets[i] ? `ACH · method …${targets[i].bank.slice(-6)}` : r.worker.method?.label ?? null, amountCents: r.items.reduce((t, i) => t + i.owedCents, 0), lines: r.items.map((i) => ({ earningId: i.earningId, date: i.date, service: i.service, basis: i.basis, owedCents: i.owedCents, lateTipCents: i.lateTipCents })), warnings: r.worker.warnings })),
+      recipients: sel.recipients.map((r, i) => {
+        const target = targets[i];
+        return { cleanerId: r.worker.cleanerId, name: r.worker.name, method: target?.ok ? `ACH to bank ending ${target.last4}` : r.worker.method?.label ?? null, blocked: target && !target.ok ? contractorWords(target.code) : null, amountCents: r.items.reduce((t, i) => t + i.owedCents, 0), lines: r.items.map((i) => ({ earningId: i.earningId, date: i.date, service: i.service, basis: i.basis, baseCents: i.baseCents, tipCents: i.tipCents, adjustmentCents: i.adjustmentCents, owedCents: i.owedCents, lateTipCents: i.lateTipCents })), warnings: r.worker.warnings };
+      }),
       excluded: sel.excluded,
       totalCents: total,
       feesCents: s ? null : 0,
-      feesWords: s ? `Have ${money(total + reserve)} available, including a ${money(reserve)} buffer. Your company pays actual Stripe fees separately from contractor pay. The buffer is not a fee quote.` : args.route === "test_provider" ? "Test mode: no fees, and no real money moves." : "Selestial charges nothing for this. Any fee your bank or payment app charges isn't known here.",
+      feesWords: s ? "Stripe takes its actual fees from your Stripe balance, separately from pay. The buffer is held back as a safety margin: it isn't a fee quote and is never charged by Selestial." : args.route === "test_provider" ? "Test mode: no fees, and no real money moves." : "Selestial charges nothing for this. Any fee your bank or payment app charges isn't known here.",
       currency: "USD",
-      funding: s ? `${s.mode === "test" ? "Sandbox" : "Company"} Stripe balance …${s.account.slice(-6)}` : args.route === "test_provider" ? "Test balance. No real money." : "Paid by you, outside Selestial, the way you usually pay.",
-      when: { scheduledFor, words: momentWords(scheduledFor, f.tz), arrival: s ? "Submission time only. Confirm receipt after the bank credits each contractor." : args.route === "test_provider" ? "Test mode: nothing arrives in a bank." : "When it arrives depends on how you pay. It stays in flight until you confirm they received it." },
+      funding: s ? `${s.mode === "test" ? "Sandbox" : "Your company's"} Stripe balance, account ${ach.suffix(s.account)}` : args.route === "test_provider" ? "Test balance. No real money." : "Paid by you, outside Selestial, the way you usually pay.",
+      /** The money this run needs from the company's own account. Null for a run that isn't sent by ACH. */
+      plan: funding && s ? {
+        ...funding,
+        bufferPerTransferCents: s.reserveCents,
+        inboundPendingCents: plan.balance?.ok ? plan.balance.row.inboundPendingCents ?? null : null,
+        checkedAt: plan.balance?.ok ? plan.balance.row.checkedAt : null,
+        projected: chosen !== undefined,
+      } : null,
+      when: { scheduledFor, scheduled: chosen !== undefined, words: momentWords(scheduledFor, f.tz), timezone: f.tz, arrival: s ? "This is when it is sent. Bank arrival is later, typically up to 1 business day for ACH, and is confirmed separately." : args.route === "test_provider" ? "Test mode: nothing arrives in a bank." : "When it arrives depends on how you pay. It stays in flight until you confirm they received it." },
       lines: [
-        `${money(total)} to ${sel.recipients.length} contractor${sel.recipients.length === 1 ? "" : "s"} for ${args.from} to ${args.to}.`,
-        s ? s.mode === "live" ? "I authorize these ACH transfers from our company balance, including Stripe fees. Each transfer can succeed or fail separately." : "Stripe sandbox only. No real money moves." :
+        `${money(total)} to ${people} for ${dayWords(args.from)} to ${dayWords(args.to)}.`,
+        s ? s.mode === "live" ? "I authorize these ACH transfers from our company's own Stripe balance. Our company pays Stripe's fees. Each transfer can succeed or fail on its own." : "Stripe sandbox only. No real money moves." :
         args.route === "test_provider" ? "Test mode: sent to the test provider only. No real money moves." : "Selestial doesn't send this money. Approving marks each payment started; pay them, then confirm each one arrived.",
       ],
-      bindsTo: await bindsTo("team_pay.release", await reviewFacts(ctx, f, sel, args.route, scheduledFor, { from: args.from, to: args.to })),
+      bindsTo: await bindsTo("team_pay.release", await reviewFacts(ctx, sel, plan, args.route, scheduledFor, { from: args.from, to: args.to })),
     };
   },
 });
@@ -376,87 +448,122 @@ export const release = ownerMutation({
   handler: async (ctx, args) => {
     requireFinance(ctx, "initiate_payments");
     if (!/^[\w-]{8,80}$/.test(args.clientKey)) throw userError("Reload the page and try again.");
+    if (args.route === "live_provider") refuseImpersonation(ctx.identity);
+    const request = await requestOf(args);
     const repeat = (await ctx.db.query("payReleaseBatches").withIndex("by_company_clientKey", (q) => q.eq("companyId", ctx.companyId).eq("clientKey", args.clientKey)).take(1))[0];
-    if (repeat) return { batchId: repeat._id, repeated: true, recipients: repeat.recipients.length, totalCents: repeat.totalCents };
+    if (repeat) {
+      // The same click sent twice gets the first answer. The same key with anything else in it is refused.
+      if ((repeat.request !== undefined && repeat.request !== request) || (repeat.route === "live_provider" && repeat.bindsTo !== args.bindsTo)) throw userError("This approval was already used for a different run. Review it again.");
+      return { batchId: repeat._id, repeated: true, recipients: repeat.recipients.length, totalCents: repeat.totalCents };
+    }
     if (!args.confirmed) throw userError("Confirm the release.");
     if (!Number.isSafeInteger(args.asOf) || (args.scheduledFor !== undefined &&
-        (!Number.isSafeInteger(args.scheduledFor) || args.scheduledFor < Date.now() || args.scheduledFor > Date.now() + 30 * 86_400_000)))
+        (!Number.isSafeInteger(args.scheduledFor) || args.scheduledFor < Date.now() || args.scheduledFor > Date.now() + MONTH)))
       throw userError("Choose a time in the next 30 days or send now.");
     if (args.route === "outside" && !args.method) throw userError("Choose how you'll pay them.");
     const now = Date.now();
     // The review's own time is reused so the facts match; a review older than an hour is looked at again.
     if (args.asOf > now + 60_000 || now - args.asOf > 60 * 60_000) throw userError("This review is out of date. Review it again.");
-    const f = await releaseFacts(ctx, { from: args.from, to: args.to }, args.asOf);
+    const period = { from: args.from, to: args.to };
+    const f = await releaseFacts(ctx, period, args.asOf);
     const sel = selection(f, args.cleanerIds);
     const scheduledFor = args.scheduledFor ?? args.asOf;
-    const { gate, targets, reserve, s } = achPlan(ctx, sel, args.route);
-    if (!gate.ok) throw userError(gate.words);
-    await requireSame(args.bindsTo, "team_pay.release", await reviewFacts(ctx, f, sel, args.route, scheduledFor, { from: args.from, to: args.to }));
+    // What is recent is judged on the server's clock, never on the time the browser sent.
+    const plan = await achPlan(ctx, f, sel, args.route, now, args.scheduledFor);
+    if (!plan.gate.ok) throw userError(plan.gate.words);
+    await requireSame(args.bindsTo, "team_pay.release", await reviewFacts(ctx, sel, plan, args.route, scheduledFor, period));
     if (sel.recipients.length === 0) throw userError("Nobody selected has anything ready to pay.");
-    const route = args.route;
-    const batchId = await ctx.db.insert("payReleaseBatches", { companyId: ctx.companyId, route, period: { from: args.from, to: args.to }, recipients: [], totalCents: 0, feesCents: s ? undefined : 0, reserveCents: s ? reserve : undefined, currency: "usd", scheduledFor, approvedBy: ctx.member._id, approvedAt: now, bindsTo: args.bindsTo, clientKey: args.clientKey, status: route === "outside" ? "submitted" : "scheduled" });
-    const recipients = [];
-    for (const r of sel.recipients) {
-      const earnings = [];
-      for (const item of r.items) {
-        const e = (await ctx.db.get(item.earningId))!;
-        const owed = owedOn(e);
-        // Reserved here, in the same transaction as the approval: a concurrent release or outside record sees it taken.
-        if (owed.jobCents + owed.lateTipCents === 0) throw userError("Something here was paid or changed since you reviewed it. Review it again.");
-        earnings.push({ e, owed });
-      }
-      const amount = earnings.reduce((s, p) => s + p.owed.jobCents + p.owed.lateTipCents, 0);
-      const operationKey = `rel_${batchId}_${r.worker.cleanerId}`;
-      const paymentId = await ctx.db.insert("teamPayments", {
-        companyId: ctx.companyId,
-        cleanerId: r.worker.cleanerId,
-        parts: earnings.map((p) => ({ earningId: p.e._id, jobCents: p.owed.jobCents, tipCents: p.owed.jobCents ? Math.max(0, p.e.tipCents - (p.e.tipsPaidCents ?? 0)) : p.owed.lateTipCents })),
-        amountCents: amount,
-        method: route !== "outside" ? "bank_transfer" : args.method!,
-        status: "started",
-        note: s ? (s.mode === "live" ? "Company-funded ACH" : "Stripe sandbox. No real money.") : route === "test_provider" ? "Test mode release. No real money." : `Release for ${args.from} to ${args.to}.`,
-        startedAt: now,
-        recordedBy: ctx.member._id,
-        clientKey: `${args.clientKey}-${r.worker.cleanerId}`.slice(0, 120),
-        createdAt: now,
-        updatedAt: now,
-        batchId,
-        provider: s ? {
-          adapter: "stripe_ach", ach: targets[recipients.length]!, operationKey, state: "reserved",
-          history: [{ at: now, state: "reserved", words: PAYOUT_WORDS.reserved }],
-        } : route === "test_provider" ? { adapter: "test", operationKey, state: "reserved", history: [{ at: now, state: "reserved", words: PAYOUT_WORDS.reserved }] } : undefined,
-      });
-      for (const { e, owed } of earnings) {
-        if (owed.jobCents) await ctx.db.patch(e._id, { status: "payment_started", paymentId, tipsPaidCents: Math.max(e.tipCents, e.tipsPaidCents ?? 0), updatedAt: now });
-        else await ctx.db.patch(e._id, { tipsPaidCents: e.tipCents, updatedAt: now });
-      }
-      recipients.push({ cleanerId: r.worker.cleanerId, paymentId, amountCents: amount, operationKey });
-    }
-    const total = recipients.reduce((s, r) => s + r.amountCents, 0);
-    if (s && (!Number.isSafeInteger(total + reserve) || total + reserve > s.maxRunCents ||
-        recipients.some((r, i) => r.amountCents !== sel.recipients[i].worker.readyCents || r.amountCents <= 0)))
-      throw userError("Payment amounts changed. Review the run again.");
-    await ctx.db.patch(batchId, { recipients, totalCents: total });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "team_pay.released", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { batchId, route, recipients: recipients.length, amountCents: total, test: route === "test_provider" || s?.mode === "test" } });
-    if (route !== "outside") await ctx.scheduler.runAt(scheduledFor, internal.payRelease.dispatch, { batchId });
-    return { batchId, repeated: false, recipients: recipients.length, totalCents: total };
+    return openRun(ctx, { sel, plan, route: args.route, period, scheduledFor, bindsTo: args.bindsTo, clientKey: args.clientKey, request, method: args.method, now });
   },
 });
 
-/** Cancels a scheduled release before it is submitted. Each recipient's jobs are owed again. */
+/**
+ * Opens an approved run: the run, one payment per recipient with its operation key, and every job and tip reserved, all
+ * in the approving transaction, before anything external. The only way a run comes to exist.
+ */
+async function openRun(ctx: MutationCtx & MemberAccess, input: { sel: Selection; plan: Plan; route: Route; period: { from: string; to: string }; scheduledFor: number; bindsTo: string; clientKey: string; request: string; method?: Doc<"teamPayments">["method"]; now: number }) {
+  const { sel, plan, route, period, scheduledFor, now } = input;
+  const s = plan.s;
+  const targets = s ? transfersOf(plan) : [];
+  const batchId = await ctx.db.insert("payReleaseBatches", {
+    companyId: ctx.companyId, route, period, recipients: [], totalCents: 0, feesCents: s ? undefined : 0, reserveCents: s ? plan.funding!.feeBufferCents : undefined, currency: "usd",
+    scheduledFor, approvedBy: ctx.member._id, approvedAt: now, bindsTo: input.bindsTo, clientKey: input.clientKey, request: input.request,
+    ...(s ? { source: { mode: s.mode, account: s.account, deployment: s.deployment } } : {}),
+    status: route === "outside" ? "submitted" : "scheduled",
+  });
+  const recipients: Batch["recipients"] = [];
+  for (const r of sel.recipients) {
+    const earnings = [];
+    for (const item of r.items) {
+      const e = (await ctx.db.get(item.earningId))!;
+      const owed = owedOn(e);
+      // Reserved here, in the same transaction as the approval: a concurrent release or outside record sees it taken.
+      if (owed.jobCents + owed.lateTipCents === 0) throw userError("Something here was paid or changed since you reviewed it. Review it again.");
+      earnings.push({ e, owed });
+    }
+    const amount = earnings.reduce((s, p) => s + p.owed.jobCents + p.owed.lateTipCents, 0);
+    const operationKey = `rel_${batchId}_${r.worker.cleanerId}`;
+    const reserved = { operationKey, state: "reserved" as const, history: [{ at: now, state: "reserved" as const, words: PAYOUT_WORDS.reserved }] };
+    const paymentId: Id<"teamPayments"> = await ctx.db.insert("teamPayments", {
+      companyId: ctx.companyId,
+      cleanerId: r.worker.cleanerId,
+      parts: earnings.map((p) => ({ earningId: p.e._id, jobCents: p.owed.jobCents, tipCents: p.owed.jobCents ? Math.max(0, p.e.tipCents - (p.e.tipsPaidCents ?? 0)) : p.owed.lateTipCents })),
+      amountCents: amount,
+      method: route !== "outside" ? "bank_transfer" : input.method!,
+      status: "started",
+      note: s ? (s.mode === "live" ? "Company-funded ACH" : "Stripe sandbox. No real money.") : route === "test_provider" ? "Test mode release. No real money." : `Release for ${period.from} to ${period.to}.`,
+      startedAt: now,
+      recordedBy: ctx.member._id,
+      clientKey: `${input.clientKey}-${r.worker.cleanerId}`.slice(0, 120),
+      createdAt: now,
+      updatedAt: now,
+      batchId,
+      provider: s ? { adapter: "stripe_ach" as const, ach: targets[recipients.length], ...reserved } : route === "test_provider" ? { adapter: "test" as const, ...reserved } : undefined,
+    });
+    for (const { e, owed } of earnings) {
+      if (owed.jobCents) await ctx.db.patch(e._id, { status: "payment_started", paymentId, tipsPaidCents: Math.max(e.tipCents, e.tipsPaidCents ?? 0), updatedAt: now });
+      else await ctx.db.patch(e._id, { tipsPaidCents: e.tipCents, updatedAt: now });
+    }
+    recipients.push({ cleanerId: r.worker.cleanerId, paymentId, amountCents: amount, operationKey });
+  }
+  const total = recipients.reduce((s, r) => s + r.amountCents, 0);
+  if (s && (total !== plan.funding!.contractorPayCents || total + plan.funding!.feeBufferCents > s.maxRunCents || recipients.some((r, i) => r.amountCents !== sel.recipients[i].worker.readyCents || r.amountCents <= 0)))
+    throw userError("Payment amounts changed. Review the run again.");
+  await ctx.db.patch(batchId, { recipients, totalCents: total });
+  await recordEvent(ctx, { companyId: ctx.companyId, type: "team_pay.released", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { batchId, route, recipients: recipients.length, amountCents: total, scheduledFor, test: route === "test_provider" || s?.mode === "test" } });
+  if (route !== "outside") await ctx.scheduler.runAt(scheduledFor, internal.payRelease.dispatch, { batchId });
+  return { batchId, repeated: false, recipients: recipients.length, totalCents: total };
+}
+
+/**
+ * Cancels what hasn't been sent: a whole scheduled run, or the transfers of a run already sending that Stripe was never
+ * asked for. Each one's jobs and tips are owed again, once. A transfer already requested is left to its own status: the
+ * same transaction that requests one checks it is still reserved, so the two can never both happen.
+ */
 export const cancelScheduled = ownerMutation({
   args: { batchId: v.id("payReleaseBatches"), reason: v.string() },
   handler: async (ctx, args) => {
     requireFinance(ctx, "initiate_payments");
     const batch = await owned(ctx, args.batchId);
-    if (batch.status !== "scheduled") throw userError("It was already submitted. Each payment's status is shown on its own.");
     const reason = args.reason.trim().slice(0, 300) || "Canceled before it was sent.";
-    for (const r of batch.recipients) await settleNotPaid(ctx, r.paymentId, "canceled", reason, byMember(ctx));
-    await ctx.db.patch(batch._id, { status: "canceled", canceled: { at: Date.now(), by: ctx.member._id, reason } });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "team_pay.release_canceled", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { batchId: batch._id } });
-    return null;
+    const canceled = await cancelUnsent(ctx, batch, reason, byMember(ctx), ctx.member._id);
+    if (canceled === 0) throw userError("It was already submitted. Each payment's status is shown on its own.");
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "team_pay.release_canceled", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { batchId: batch._id, transfers: canceled } });
+    return { canceled, requested: batch.recipients.length - canceled };
   },
 });
+
+async function cancelUnsent(ctx: MutationCtx, batch: Doc<"payReleaseBatches">, reason: string, actor: Actor, by: Id<"members">): Promise<number> {
+  if (batch.status === "canceled" || (batch.status === "submitted" && batch.route !== "live_provider")) return 0;
+  let canceled = 0;
+  for (const r of batch.recipients) {
+    if ((await ctx.db.get(r.paymentId))?.provider?.state !== "reserved") continue;
+    await settleNotPaid(ctx, r.paymentId, "canceled", reason, actor);
+    canceled += 1;
+  }
+  if (batch.status === "scheduled") await ctx.db.patch(batch._id, { status: "canceled", canceled: { at: Date.now(), by, reason } });
+  return canceled;
+}
 
 // ── Provider lifecycle ────────────────────────────────────────────────────────
 
@@ -471,12 +578,12 @@ function withState(payment: Doc<"teamPayments">, state: PayoutState, extra: Part
  * exactly as Team Pay's own cancel does. A payment the Owner already confirmed paid keeps its record; the jobs
  * are owed again and the return is on its history, so nobody is silently paid twice or not at all.
  */
-async function settleNotPaid(ctx: MutationCtx, paymentId: Id<"teamPayments">, state: "failed" | "returned" | "canceled", reason: string, actor: Actor) {
+async function settleNotPaid(ctx: MutationCtx, paymentId: Id<"teamPayments">, state: "failed" | "returned" | "canceled", reason: string, actor: Actor, code?: string) {
   const payment = (await ctx.db.get(paymentId))!;
   const now = Date.now();
   if (payment.provider && STATE_RANK[payment.provider.state] >= STATE_RANK[state] && payment.provider.state !== "arrived" && payment.provider.state !== "submitted") return;
   const wasPaid = payment.status === "paid";
-  await ctx.db.patch(payment._id, { status: wasPaid ? "paid" : "canceled", canceled: wasPaid ? undefined : { at: now, by: payment.recordedBy, reason: reason.slice(0, 300) }, provider: payment.provider ? withState(payment, state, { failure: reason.slice(0, 300) }) : undefined, updatedAt: now });
+  await ctx.db.patch(payment._id, { status: wasPaid ? "paid" : "canceled", canceled: wasPaid ? undefined : { at: now, by: payment.recordedBy, reason: reason.slice(0, 300) }, provider: payment.provider ? withState(payment, state, { failure: reason.slice(0, 300), leaseUntil: 0, ...(code ? { failureCode: code } : {}) }) : undefined, updatedAt: now });
   const jobs = new Set<Id<"jobs">>();
   for (const part of payment.parts) {
     const e = await ctx.db.get(part.earningId);
@@ -490,7 +597,7 @@ async function settleNotPaid(ctx: MutationCtx, paymentId: Id<"teamPayments">, st
     const job = await ctx.db.get(jobId);
     if (job) await syncJobEarnings(ctx, job, actor);
   }
-  await recordEvent(ctx, { companyId: payment.companyId, type: `team_payment.${state}`, actor, subject: { table: "teamPayments", id: payment._id }, data: { amountCents: payment.amountCents, cleanerId: payment.cleanerId, reason: reason.slice(0, 120) } });
+  await recordEvent(ctx, { companyId: payment.companyId, type: `team_payment.${state}`, actor, subject: { table: "teamPayments", id: payment._id }, data: { amountCents: payment.amountCents, cleanerId: payment.cleanerId, reason: reason.slice(0, 120), ...(code ? { code } : {}) } });
 }
 
 /** Submits each reserved recipient once, with its operation key. Runs at the scheduled time. */
@@ -500,17 +607,7 @@ export const dispatch = internalMutation({
     const batch = await ctx.db.get(args.batchId);
     if (!batch || batch.status === "canceled") return;
     if (batch.route === "live_provider") {
-      if (batch.status !== "scheduled" || batch.scheduledFor > Date.now()) return;
-      const first = await ctx.db.get(batch.recipients[0].paymentId);
-      const source = first?.provider?.ach;
-      if (!source || first.companyId !== batch.companyId) return;
-      const request = {
-        batchId: batch._id, company: batch.companyId, account: source.account, mode: source.mode,
-        amount: batch.totalCents, reserveCents: batch.reserveCents ?? 0,
-      };
-      await ctx.scheduler.runAfter(0, internal.payRelease.checkBalance, request);
-      // Abandoned preflight: close only a run that has never entered dispatch.
-      await ctx.scheduler.runAfter(5 * MINUTE, internal.payRelease.beginAch, { batchId: batch._id, funded: false });
+      if (batch.status === "scheduled" && batch.scheduledFor <= Date.now()) await pump(ctx, batch.companyId);
       return;
     }
     if (batch.route !== "test_provider" || !routeAllowed("test_provider").ok) return;
@@ -523,183 +620,401 @@ export const dispatch = internalMutation({
   },
 });
 
-export const checkBalance = internalAction({
-  args: { batchId: v.id("payReleaseBatches"), company: v.string(), account: v.string(),
-    mode: v.union(v.literal("test"), v.literal("live")), amount: v.number(), reserveCents: v.number() },
-  handler: async (ctx, args): Promise<void> => {
-    const funded = await ach.funded(args.company, args).catch(() => false);
-    await ctx.runMutation(internal.payRelease.beginAch, { batchId: args.batchId, funded });
-  },
-});
+// ── Company-funded ACH ───────────────────────────────────────────────────────────────────────────
+//
+// One company does one thing at a time: check a whole run's funds and banks, or request one transfer. The lane
+// (lib/finance/achFunding.ts) is taken in a mutation, the network call happens in an action, and its answer comes back
+// to a mutation that checks it still has the lane. Actions run at most once and may die at any point:
+//  - before a transfer is authorized, nothing was sent, so the lane times out and the work is picked up again;
+//  - after it is authorized, Stripe may have been asked, so the payment can only be read back, never asked for again.
 
-export const beginAch = internalMutation({
-  args: { batchId: v.id("payReleaseBatches"), funded: v.boolean() },
-  handler: async (ctx, { batchId, funded }) => {
-    const batch = await ctx.db.get(batchId);
-    if (!batch || batch.route !== "live_provider" || batch.status !== "scheduled" || batch.scheduledFor > Date.now()) return;
-    if (!funded) {
-      const reason = "Could not verify the full company balance including fees. No transfers requested.";
-      for (const r of batch.recipients) await settleNotPaid(ctx, r.paymentId, "failed", reason, SYSTEM);
-      await ctx.db.patch(batchId, { status: "canceled", canceled: { at: Date.now(), by: batch.approvedBy, reason } });
-      return;
-    }
-    await ctx.db.patch(batchId, { status: "submitted" });
-    for (const { paymentId } of batch.recipients) {
-      await ctx.scheduler.runAfter(0, internal.payRelease.sendAch, { paymentId });
-      // A dropped action can release only an untouched reservation, never an uncertain POST.
-      await ctx.scheduler.runAfter(5 * MINUTE, internal.payRelease.authorizeAch, { paymentId, funded: false });
-    }
-  },
-});
-
-// Stripe actions perform network I/O only. A transaction fences every POST, including
-// concurrent scheduler deliveries. Once uncertain, a payment can only be read back.
 type Payment = Doc<"teamPayments">;
 type Batch = Doc<"payReleaseBatches">;
-type Work = { company: string; t: ach.Instruction; ref?: string; generation: number };
-const MINUTE = 60_000;
-const DAY = 1440 * MINUTE;
 
-async function stillAuthorized(ctx: MutationCtx, p: Payment, batch: Batch) {
-  const a = p.provider?.ach;
-  const s = ach.sender(p.companyId);
-  const row = batch.recipients.find(r => r.paymentId === p._id);
-  if (!s || !a || !ach.enabled(s) || !row || batch.companyId !== p.companyId ||
-      batch.approvedBy !== p.recordedBy || batch.route !== "live_provider" ||
-      batch.status !== "submitted" || batch.scheduledFor > Date.now() ||
-      Date.now() - batch.scheduledFor > 60 * MINUTE ||
-      row.cleanerId !== p.cleanerId || row.amountCents !== p.amountCents || row.operationKey !== p.provider?.operationKey ||
-      batch.totalCents + (batch.reserveCents ?? 0) > s.maxRunCents ||
-      ach.binding(ach.destination(s, p.cleanerId, a.preference)) !== ach.binding(a)) return false;
-
-  const company = await ctx.db.get(p.companyId);
-  const owner = await ctx.db.get(p.recordedBy);
-  const cleaner = await ctx.db.get(p.cleanerId);
-  if (!company || company.suspendedAt || company.billingLockedAt || company.closingAt || company.deletedAt ||
-      !owner || owner.companyId !== p.companyId || owner.status !== "active" ||
-      !holds(roleOf(owner.role), "initiate_payments") || !memberMayUse(owner, roleOf(owner.role), "finance") ||
-      !cleaner || cleaner.companyId !== p.companyId || cleaner.engagement !== "contractor") return false;
-  const method = await payoutOf(ctx, p.companyId, p.cleanerId);
-  if (method?._id !== a.preference || method.status !== "confirmed" || method.method !== "bank_transfer") return false;
-  const readiness = readinessOf(cleaner, await companyFacts(ctx, company), company, Date.now());
-  if (readiness.paymentBlockers.some(b => b.kind === "tax")) return false;
-  const pauses = await ctx.db.query("payHolds").withIndex("by_company_cleaner",
-    q => q.eq("companyId", p.companyId).eq("cleanerId", p.cleanerId)).collect();
-  if (pauses.some(h => h.status === "active" && (!h.earningIds.length ||
-      p.parts.some(part => h.earningIds.includes(part.earningId))))) return false;
-  for (const part of p.parts) {
-    const e = await ctx.db.get(part.earningId);
-    if (!e || e.companyId !== p.companyId || e.cleanerId !== p.cleanerId ||
-        (e.tipsPaidCents ?? 0) < part.tipCents ||
-        (part.jobCents && (e.paymentId !== p._id || e.status !== "payment_started" ||
-          (e.totalCents ?? 0) - e.tipCents !== part.jobCents - part.tipCents))) return false;
+/** Gives the company's lane to whatever is next: a transfer of a run already sending, then the next run whose time has come. */
+async function pump(ctx: MutationCtx, companyId: Id<"companies">): Promise<void> {
+  const lane = await laneRow(ctx, companyId);
+  if (lane?.work && lane.until > Date.now()) return;
+  const queue = await waiting(ctx, companyId);
+  const next = queue.filter(({ batch }) => batch.status === "submitted").sort((a, b) => (a.batch.startedAt ?? 0) - (b.batch.startedAt ?? 0) || a.payment._creationTime - b.payment._creationTime)[0];
+  if (next) {
+    const token = await takeLane(ctx, companyId, next.payment._id, LANE.payment);
+    if (token === null) return;
+    await ctx.scheduler.runAfter(0, internal.payRelease.sendAch, { paymentId: next.payment._id, token });
+    // If that worker dies, this gives the lane to whatever is next. Harmless when it didn't.
+    await ctx.scheduler.runAfter(LANE.payment + 1000, internal.payRelease.pumpAch, { companyId });
+    return;
   }
-  return true;
+  const due = [...new Map(queue.filter(({ batch }) => batch.status === "scheduled" && batch.scheduledFor <= Date.now()).map(({ batch }) => [batch._id, batch])).values()].sort((a, b) => a.scheduledFor - b.scheduledFor || a.approvedAt - b.approvedAt);
+  for (const batch of due) {
+    if (Date.now() - batch.scheduledFor > WINDOW) {
+      await stopRun(ctx, batch, "missed_window");
+      continue;
+    }
+    if ((batch.checks ?? 0) >= 3) {
+      await stopRun(ctx, batch, "balance_unavailable");
+      continue;
+    }
+    const token = await takeLane(ctx, companyId, batch._id, LANE.batch);
+    if (token === null) return;
+    await ctx.db.patch(batch._id, { checks: (batch.checks ?? 0) + 1 });
+    await ctx.scheduler.runAfter(0, internal.payRelease.checkBalance, { batchId: batch._id, token });
+    await ctx.scheduler.runAfter(LANE.batch + 1000, internal.payRelease.pumpAch, { companyId });
+    return;
+  }
 }
 
+export const pumpAch = internalMutation({ args: { companyId: v.id("companies") }, handler: async (ctx, args) => pump(ctx, args.companyId) });
+
+/** Stops a run before any transfer was requested: everything in it is owed again, and the Owner is told why. */
+async function stopRun(ctx: MutationCtx, batch: Batch, code: string, shortfallCents?: number): Promise<void> {
+  const reason = `${stopWords(code).words} Nothing was sent.`;
+  for (const r of batch.recipients) await settleNotPaid(ctx, r.paymentId, "failed", reason, SYSTEM, code);
+  const now = Date.now();
+  await ctx.db.patch(batch._id, { status: "canceled", canceled: { at: now, by: batch.approvedBy, reason }, stopped: { code, at: now, ...(shortfallCents ? { shortfallCents } : {}) } });
+  await recordEvent(ctx, { companyId: batch.companyId, type: "team_pay.release_stopped", actor: SYSTEM, subject: { table: "companies", id: batch.companyId }, data: { batchId: batch._id, code, ...(shortfallCents ? { shortfallCents } : {}) } });
+  await achAlert(ctx, batch.companyId, `run:${batch._id}:stopped`, "A pay run didn't send", `${stopWords(code).words} Nothing was sent and everyone's pay is owed again. ${stopWords(code).next}`);
+}
+
+/** What must still be true of the run itself, just before the first transfer and before every one after it. */
+async function runProblem(ctx: MutationCtx, batch: Batch): Promise<string | null> {
+  const s = ach.sender(batch.companyId);
+  if (!s) return "setup_changed";
+  if (!ach.enabled(s)) return "sending_off";
+  if (batch.route !== "live_provider" || !batch.source || batch.source.account !== s.account || batch.source.mode !== s.mode || batch.source.deployment !== s.deployment) return "setup_changed";
+  if (batch.totalCents + (batch.reserveCents ?? 0) > s.maxRunCents) return "over_limit";
+  if (batch.scheduledFor > Date.now() || Date.now() - batch.scheduledFor > WINDOW) return "missed_window";
+  const company = await ctx.db.get(batch.companyId);
+  if (!company || company.suspendedAt || company.billingLockedAt || company.closingAt || company.deletedAt) return "company_locked";
+  const owner = await ctx.db.get(batch.approvedBy);
+  if (!owner || owner.companyId !== batch.companyId || owner.status !== "active" || !holds(roleOf(owner.role), "initiate_payments") || !memberMayUse(owner, roleOf(owner.role), "finance")) return "owner_access";
+  return null;
+}
+
+/** What must still be true of one contractor: the approved amounts, their bank and Stripe's answer about it, no pause, their tax form. */
+async function recipientProblem(ctx: MutationCtx, p: Payment, batch: Batch): Promise<string | null> {
+  const s = ach.sender(p.companyId)!;
+  const row = batch.recipients.find((r) => r.paymentId === p._id);
+  const cleaner = await ctx.db.get(p.cleanerId);
+  if (!row || !cleaner || cleaner.companyId !== p.companyId || p.companyId !== batch.companyId || batch.approvedBy !== p.recordedBy || row.cleanerId !== p.cleanerId || row.amountCents !== p.amountCents || row.operationKey !== p.provider?.operationKey) return "amounts_changed";
+  const target = await contractorTarget(ctx, s, cleaner, await payoutOf(ctx, p.companyId, p.cleanerId), Date.now());
+  if (!target.ok) return target.code;
+  if (ach.binding(target.transfer) !== ach.binding(p.provider?.ach ?? null)) return "method_changed";
+  const company = (await ctx.db.get(p.companyId))!;
+  // Only this contractor's own rows: a run of 50 reads each of them in one transaction.
+  const { readiness } = await cleanerReadiness(ctx, company, cleaner, Date.now());
+  if (readiness.paymentBlockers.some((b) => b.kind === "tax")) return "tax";
+  const pauses = await ctx.db.query("payHolds").withIndex("by_company_cleaner", (q) => q.eq("companyId", p.companyId).eq("cleanerId", p.cleanerId)).collect();
+  if (pauses.some((h) => h.status === "active" && (!h.earningIds.length || p.parts.some((part) => h.earningIds.includes(part.earningId))))) return "held";
+  for (const part of p.parts) {
+    const e = await ctx.db.get(part.earningId);
+    if (!e || e.companyId !== p.companyId || e.cleanerId !== p.cleanerId || (e.tipsPaidCents ?? 0) < part.tipCents ||
+        (part.jobCents && (e.paymentId !== p._id || e.status !== "payment_started" || (e.totalCents ?? 0) - e.tipCents !== part.jobCents - part.tipCents))) return "amounts_changed";
+  }
+  return null;
+}
+
+/** What the funding check asks Stripe about, for the worker that has the lane. IDs only. */
+export const checkWork = internalQuery({
+  args: { batchId: v.id("payReleaseBatches"), token: v.number() },
+  handler: async (ctx, args): Promise<{ company: Id<"companies">; mode: ach.Mode; account: string; targets: Target[] } | null> => {
+    const batch = await ctx.db.get(args.batchId);
+    if (!batch?.source || batch.status !== "scheduled" || !(await hasLane(ctx, batch.companyId, batch._id, args.token))) return null;
+    const targets = [];
+    for (const r of batch.recipients) {
+      const t = (await ctx.db.get(r.paymentId))?.provider?.ach;
+      if (t) targets.push({ cleanerId: r.cleanerId, binding: ach.enrolledAs(t, t.mode), recipient: t.recipient, bank: t.bank });
+    }
+    return { company: batch.companyId, mode: batch.source.mode, account: batch.source.account, targets };
+  },
+});
+
+export const checkBalance = internalAction({
+  args: { batchId: v.id("payReleaseBatches"), token: v.number() },
+  handler: async (ctx, args): Promise<void> => {
+    const work = await ctx.runQuery(internal.payRelease.checkWork, args);
+    if (!work) return;
+    const enrollments = await askEnrollments(work.company, work.mode, work.targets);
+    // Read last, so it is as close as it can be to the first transfer.
+    const answer = await read(ach.balance(work.company, work));
+    await ctx.runMutation(internal.payRelease.beginAch, { ...args, balance: answer.ok ? { ok: true as const, balance: answer.value } : answer, enrollments });
+  },
+});
+
+/**
+ * The run's one decision to start, before the first transfer: the company and its approval still stand, every contractor
+ * still stands, and the cleared balance covers all of them, the whole fee buffer and everything already committed.
+ * Short by a cent, or not known, and nothing is sent. A contractor who no longer qualifies is left out and owed again.
+ */
+export const beginAch = internalMutation({
+  args: { batchId: v.id("payReleaseBatches"), token: v.number(), balance: balanceReadValidator, enrollments: v.array(enrollmentReadValidator) },
+  handler: async (ctx, args) => {
+    const batch = await ctx.db.get(args.batchId);
+    if (!batch?.source || !(await hasLane(ctx, batch.companyId, batch._id, args.token))) return;
+    const { companyId } = batch;
+    await saveBalance(ctx, companyId, batch.source, args.balance);
+    for (const row of args.enrollments) await saveEnrollment(ctx, companyId, row.cleanerId, row.binding, row.answer);
+    if (batch.status === "scheduled") await startRun(ctx, batch, args.balance);
+    await leaveLane(ctx, companyId, batch._id, args.token);
+    await pump(ctx, companyId);
+  },
+});
+
+async function startRun(ctx: MutationCtx, batch: Batch, balance: { ok: true; balance: ach.Balance } | { ok: false; code: string }) {
+  const problem = await runProblem(ctx, batch);
+  if (problem) return stopRun(ctx, batch, problem);
+  if (!balance.ok) return stopRun(ctx, batch, "balance_unavailable");
+  const going = [];
+  const out = [];
+  for (const r of batch.recipients) {
+    const p = (await ctx.db.get(r.paymentId))!;
+    const code = await recipientProblem(ctx, p, batch);
+    if (code) out.push({ p, code });
+    else going.push(p);
+  }
+  if (!going.length) return stopRun(ctx, batch, out[0]?.code ?? "amounts_changed");
+  const funding = fundingFor({ payCents: going.map((p) => p.amountCents), reserveCents: going[0].provider!.ach!.reserveCents, clearedAvailableCents: balance.balance.availableCents, heldCents: await committed(ctx, batch.companyId, { except: batch._id }) });
+  if (funding.shortfallCents! > 0) return stopRun(ctx, batch, "insufficient_funds", funding.shortfallCents!);
+  const now = Date.now();
+  await ctx.db.patch(batch._id, { status: "submitted", startedAt: now, availableCents: balance.balance.availableCents });
+  await recordEvent(ctx, { companyId: batch.companyId, type: "team_pay.release_started", actor: SYSTEM, subject: { table: "companies", id: batch.companyId }, data: { batchId: batch._id, recipients: going.length, amountCents: funding.contractorPayCents, bufferCents: funding.feeBufferCents, availableCents: balance.balance.availableCents } });
+  for (const { p, code } of out) await settleNotPaid(ctx, p._id, "failed", `${stopWords(code).words} Not sent.`, SYSTEM, code);
+  if (out.length) await notePartial(ctx, batch._id);
+}
+
+/** Tells the Owner once when some of a run went and some didn't. The run's own screen says which. */
+async function notePartial(ctx: MutationCtx, batchId: Id<"payReleaseBatches">): Promise<void> {
+  const batch = (await ctx.db.get(batchId))!;
+  await achAlert(ctx, batch.companyId, `run:${batchId}:partial`, "Part of a pay run wasn't sent", "Some transfers in your pay run were not sent. Their pay is owed again. The rest go on as you approved.");
+}
+
+type Work = { company: Id<"companies">; t: ach.Instruction; ref?: string; generation: number };
+const instruction = (p: Payment): ach.Instruction => ({ ...p.provider!.ach!, amount: p.amountCents, key: p.provider!.operationKey });
+
+/** One read of a payout at a time, whoever asked for it, and an answer that comes back late is dropped (saveAch). */
+async function takeRead(ctx: MutationCtx, p: Payment): Promise<number | null> {
+  const provider = p.provider!;
+  const now = Date.now();
+  if ((provider.leaseUntil ?? 0) > now) return null;
+  const generation = (provider.attempts ?? 0) + 1;
+  await ctx.db.patch(p._id, { provider: { ...provider, attempts: generation, leaseUntil: now + 2 * MINUTE } });
+  return generation;
+}
+
+/**
+ * What a worker may do about one payment. Reserved, with the lane: the transfer, once. Anything already requested: a
+ * read of that payout, or of `recoverRef`, or a search for one whose answer was lost. Never a second request.
+ */
 export const achWork = internalMutation({
-  args: { paymentId: v.id("teamPayments"), readOnly: v.optional(v.boolean()), recoverRef: v.optional(v.string()), automatic: v.boolean() },
+  args: { paymentId: v.id("teamPayments"), token: v.optional(v.number()), recoverRef: v.optional(v.string()), search: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<Work | null> => {
     const p = await ctx.db.get(args.paymentId);
     const provider = p?.provider;
-    if (!p || !provider?.ach || provider.adapter !== "stripe_ach" || !p.batchId ||
-        !["reserved", "uncertain", "submitted"].includes(provider.state) || p.status === "canceled") return null;
-    const batch = await ctx.db.get(p.batchId);
-    if (!batch || batch.status !== "submitted" || batch.route !== "live_provider") return null;
-    const t = { ...provider.ach, amount: p.amountCents, key: provider.operationKey };
-    const now = Date.now();
-    const generation = (provider.attempts ?? 0) + 1;
+    if (!p || provider?.adapter !== "stripe_ach" || !provider.ach || !p.batchId || p.status === "canceled") return null;
     if (provider.state === "reserved") {
-      if (args.readOnly || args.recoverRef || p.status !== "started") return null;
-      // No POST until authorizeAch commits. A dropped preflight is safe to repeat.
-      return { company: p.companyId, t, generation };
+      const batch = await ctx.db.get(p.batchId);
+      if (args.recoverRef || args.search || batch?.status !== "submitted" || !(await hasLane(ctx, p.companyId, p._id, args.token))) return null;
+      return { company: p.companyId, t: instruction(p), generation: 1 };
     }
+    if (provider.state !== "uncertain" && provider.state !== "submitted") return null;
     const ref = provider.ref ?? args.recoverRef;
-    if (!ref || !/^poi_[A-Za-z0-9_]+$/.test(ref)) return null;
-    if ((provider.leaseUntil ?? 0) > now) {
-      if (args.automatic && provider.ref) await ctx.scheduler.runAfter(3 * MINUTE, internal.payRelease.sendAch, { paymentId: p._id, readOnly: true });
-      return null;
-    }
-    if (args.automatic && provider.ref && now - (provider.submittedAt ?? p.startedAt) < 90 * DAY) {
-      // Schedule before GET so a dropped action cannot terminate reconciliation.
-      const delay = generation <= 3 ? 5 * MINUTE : generation <= 12 ? 60 * MINUTE : DAY;
-      await ctx.scheduler.runAfter(delay, internal.payRelease.sendAch, { paymentId: p._id, readOnly: true });
-    }
-    await ctx.db.patch(p._id, { provider: { ...provider, attempts: generation, leaseUntil: now + 2 * MINUTE } });
-    return { company: p.companyId, t, ref, generation };
+    if (args.search ? provider.ref !== undefined : !ref || !ach.isRef(ref)) return null;
+    const generation = await takeRead(ctx, p);
+    return generation === null ? null : { company: p.companyId, t: instruction(p), ...(ref ? { ref } : {}), generation };
   },
 });
 
+/**
+ * The last check, in the same transaction that marks the transfer as requested: everything the Owner approved still
+ * holds, and the balance read a moment ago covers this transfer, its buffer and any transfer whose answer was lost.
+ */
 export const authorizeAch = internalMutation({
-  args: { paymentId: v.id("teamPayments"), funded: v.boolean() },
+  args: { paymentId: v.id("teamPayments"), token: v.number(), balance: balanceReadValidator },
   handler: async (ctx, args): Promise<boolean> => {
     const p = await ctx.db.get(args.paymentId);
-    if (!p?.batchId || p.status !== "started" || p.provider?.adapter !== "stripe_ach" ||
-        p.provider.state !== "reserved") return false;
+    // A worker that lost its lane, or a repeated delivery: nothing happens.
+    if (!p?.batchId || p.provider?.adapter !== "stripe_ach" || !p.provider.ach || !(await hasLane(ctx, p.companyId, p._id, args.token))) return false;
     const batch = await ctx.db.get(p.batchId);
-    if (!args.funded || !batch || !await stillAuthorized(ctx, p, batch)) {
-      await settleNotPaid(ctx, p._id, "failed", args.funded
-        ? "Authorization, hold, timing or bank details changed. Review this payment again."
-        : "Company balance and fee coverage could not be verified. No transfer requested.", SYSTEM);
+    if (p.status !== "started" || p.provider.state !== "reserved" || !batch || batch.status !== "submitted") {
+      await leaveLane(ctx, p.companyId, p._id, args.token);
+      await pump(ctx, p.companyId);
+      return false;
+    }
+    await saveBalance(ctx, p.companyId, p.provider.ach, args.balance);
+    let code = (await runProblem(ctx, batch)) ?? (await recipientProblem(ctx, p, batch));
+    let shortfallCents = 0;
+    if (!code && !args.balance.ok) code = "balance_unavailable";
+    if (!code && args.balance.ok) {
+      const lost = (await unanswered(ctx, p.companyId)).reduce((sum, row) => sum + row.amountCents + (row.provider?.ach?.reserveCents ?? 0), 0);
+      shortfallCents = fundingFor({ payCents: [p.amountCents], reserveCents: p.provider.ach.reserveCents, clearedAvailableCents: args.balance.balance.availableCents, heldCents: lost }).shortfallCents!;
+      if (shortfallCents > 0) code = "insufficient_funds";
+    }
+    if (code) {
+      await settleNotPaid(ctx, p._id, "failed", `${stopWords(code).words} Not sent.`, SYSTEM, code);
+      await notePartial(ctx, batch._id);
+      await leaveLane(ctx, p.companyId, p._id, args.token);
+      await pump(ctx, p.companyId);
       return false;
     }
     const now = Date.now();
-    await ctx.db.patch(p._id, { provider: withState(p, "uncertain", {
-      submittedAt: now, attempts: 1, leaseUntil: now + 2 * MINUTE,
-      achStatus: "Awaiting Stripe confirmation. If unresolved, reconcile in Stripe before paying again.",
-    }), updatedAt: now });
-    await recordEvent(ctx, { companyId: p.companyId, type: "team_payment.ach_requested", actor: SYSTEM,
-      subject: { table: "teamPayments", id: p._id }, data: { amountCents: p.amountCents, batchId: p.batchId } });
+    await ctx.db.patch(p._id, { provider: withState(p, "uncertain", { submittedAt: now, attempts: 1, leaseUntil: now + 2 * MINUTE, achStatus: "Asked Stripe to send it. Waiting for the answer." }), updatedAt: now });
+    await recordEvent(ctx, { companyId: p.companyId, type: "team_payment.ach_requested", actor: SYSTEM, subject: { table: "teamPayments", id: p._id }, data: { amountCents: p.amountCents, batchId: p.batchId } });
+    // Reading it back starts now, so it happens even if this worker dies before or after Stripe is asked.
+    await ctx.scheduler.runAfter(5 * MINUTE, internal.payRelease.pollAch, { paymentId: p._id });
     return true;
   },
 });
 
+const POLL_FOR = 90 * DAY;
+
+/** Reads a requested payout back: after 5 minutes, then hourly, then daily for 90 days. Works with sending turned off. */
+export const pollAch = internalMutation({
+  args: { paymentId: v.id("teamPayments") },
+  handler: async (ctx, args) => {
+    const p = await ctx.db.get(args.paymentId);
+    if (!p?.provider?.ach || p.status === "canceled" || (p.provider.state !== "uncertain" && p.provider.state !== "submitted")) return;
+    const age = Date.now() - (p.provider.submittedAt ?? p.startedAt);
+    if (age > POLL_FOR) return;
+    // The next read is scheduled first, so a dropped worker never ends the checks.
+    await ctx.scheduler.runAfter(age < 15 * MINUTE ? 5 * MINUTE : age < DAY / 2 ? 60 * MINUTE : DAY, internal.payRelease.pollAch, args);
+    if (p.provider.ref) await ctx.scheduler.runAfter(0, internal.payRelease.sendAch, args);
+    else await ctx.scheduler.runAfter(0, internal.payRelease.findAch, args);
+  },
+});
+
+const resultValidator = v.object({ ref: v.string(), state: v.union(v.literal("pending"), v.literal("posted"), v.literal("review"), v.literal("canceled")), reason: v.optional(v.string()), estimatedFeeCents: v.optional(v.number()), left: v.optional(v.boolean()) });
+
+/**
+ * Records what Stripe said about one payout, once verified as exactly this one. An answer to an older question than the
+ * latest is dropped. No answer leaves the payment reserved. Only Stripe's own "canceled", or its refusal of the request
+ * with a full search finding nothing, makes the pay owed again.
+ */
 export const saveAch = internalMutation({
-  args: { paymentId: v.id("teamPayments"), generation: v.number(), automatic: v.boolean(),
-    result: v.union(v.null(), v.object({ ref: v.string(), state: v.union(v.literal("pending"),
-      v.literal("posted"), v.literal("review"), v.literal("canceled")) })) },
-  handler: async (ctx, { paymentId, generation, result, automatic }) => {
-    const p = await ctx.db.get(paymentId);
-    const provider = p?.provider;
-    if (!p || provider?.adapter !== "stripe_ach" || provider.attempts !== generation ||
-        !["uncertain", "submitted"].includes(provider.state) || (provider.ref && result && result.ref !== provider.ref)) return;
-    if (result?.state === "canceled") {
-      if (!provider.ref) await ctx.db.patch(paymentId, { provider: { ...provider, ref: result.ref } });
-      await settleNotPaid(ctx, paymentId, p.status === "paid" ? "returned" : "canceled",
-        "Stripe canceled this payout. Earnings are owed again.", SYSTEM);
-      return;
-    }
-    const now = Date.now();
-    const ref = result?.ref ?? provider.ref;
-    const state = result?.state === "posted" ? "submitted" : "uncertain";
-    const words = result?.state === "posted" ? "ACH sent. Confirm only after receipt." :
-      result?.state === "pending" ? "Stripe processing. Awaiting bank submission." :
-      result?.state === "review" ? "Stripe needs attention. Check for a return or failed transfer. Pay remains reserved." :
-      ref ? "Stripe status unavailable. Checking again." : "Unknown outcome. Reconcile in Stripe. Do not pay again.";
-    const change = { ref, leaseUntil: 0, lastCheckedAt: now, achStatus: words };
-    await ctx.db.patch(paymentId, { provider: provider.achStatus === words ? { ...provider, ...change } :
-      withState(p, state, change), updatedAt: now });
-    if (provider.achStatus !== words) await recordEvent(ctx, { companyId: p.companyId, type: "team_payment.ach_checked",
-      actor: SYSTEM, subject: { table: "teamPayments", id: paymentId }, data: { outcome: result?.state ?? "unknown" } });
-    if (automatic && ref && !provider.ref) {
-      await ctx.scheduler.runAfter(5 * MINUTE, internal.payRelease.sendAch, { paymentId, readOnly: true });
+  args: { paymentId: v.id("teamPayments"), generation: v.number(), token: v.optional(v.number()), result: v.union(v.null(), resultValidator), refused: v.optional(v.object({ code: v.string(), nothingThere: v.boolean() })), searched: v.optional(v.object({ complete: v.boolean() })) },
+  handler: async (ctx, args) => {
+    const p = await ctx.db.get(args.paymentId);
+    if (!p) return;
+    await applyAnswer(ctx, p, args);
+    if (args.token !== undefined) {
+      await leaveLane(ctx, p.companyId, p._id, args.token);
+      await pump(ctx, p.companyId);
     }
   },
 });
 
+async function applyAnswer(ctx: MutationCtx, p: Payment, args: { generation: number; result: ach.Result | null; refused?: { code: string; nothingThere: boolean }; searched?: { complete: boolean } }) {
+  const provider = p.provider;
+  const { result } = args;
+  if (provider?.adapter !== "stripe_ach" || provider.attempts !== args.generation || (provider.state !== "uncertain" && provider.state !== "submitted") || (provider.ref && result && result.ref !== provider.ref)) return;
+  const now = Date.now();
+  const paid = p.status === "paid";
+  if (!result && args.refused?.nothingThere && !provider.ref) {
+    await settleNotPaid(ctx, p._id, "failed", "Stripe didn't accept this transfer. Nothing was sent.", SYSTEM, `refused:${args.refused.code}`.slice(0, 80));
+    if (p.batchId) await notePartial(ctx, p.batchId);
+    return;
+  }
+  const ref = result?.ref ?? provider.ref;
+  const known = { ...(ref ? { ref } : {}), leaseUntil: 0, lastCheckedAt: now, ...(args.searched ? { searched: { at: now, complete: args.searched.complete } } : {}), ...(result?.estimatedFeeCents !== undefined ? { estimatedFeeCents: result.estimatedFeeCents } : {}) };
+  if (result?.state === "canceled") {
+    const came = Boolean(provider.posted || result.left) || paid;
+    await ctx.db.patch(p._id, { provider: { ...provider, ...known, achState: "canceled" } });
+    await settleNotPaid(ctx, p._id, came ? "returned" : "canceled", came ? "The transfer came back. Their pay is owed again." : "Stripe canceled this transfer before it was sent. Their pay is owed again.", SYSTEM, provider.failureCode ?? "stripe_canceled");
+    await holdReturned(ctx, p, came);
+    return;
+  }
+  if (!result && provider.ref) {
+    // Couldn't read it just now. What was last known stands.
+    await ctx.db.patch(p._id, { provider: { ...provider, ...known } });
+    return;
+  }
+  const words = !result ? "No answer from Stripe. It stays reserved while Selestial looks for it." : result.state === "posted" ? "It left your account. Confirm it once the contractor says it arrived." : result.state === "pending" ? "Stripe accepted it and is processing it." : `Stripe stopped it: ${stripeReason(result.reason)}. It stays reserved.`;
+  const state: PayoutState = result?.state === "posted" ? "submitted" : "uncertain";
+  const change = { ...known, achStatus: words, ...(result ? { achState: result.state, failureCode: result.state === "review" ? result.reason : undefined } : args.refused ? { failureCode: `refused:${args.refused.code}`.slice(0, 80) } : {}), ...(result?.left ? { posted: true } : {}) };
+  const same = provider.achStatus === words && provider.state === state;
+  await ctx.db.patch(p._id, { provider: same ? { ...provider, ...change } : withState(p, state, change), updatedAt: now });
+  if (!same) await recordEvent(ctx, { companyId: p.companyId, type: "team_payment.ach_checked", actor: SYSTEM, subject: { table: "teamPayments", id: p._id }, data: { outcome: result?.state ?? "unknown", ...(result?.reason ? { code: result.reason } : {}) } });
+  if (!result) await achAlert(ctx, p.companyId, `payment:${p._id}:unknown`, "A bank transfer has no answer yet", "Stripe didn't confirm one of your transfers. It stays reserved and won't be sent twice. Open the pay run to look for it.");
+  if (result?.state === "review") await achAlert(ctx, p.companyId, `payment:${p._id}:stopped:${result.reason ?? "unknown"}`, paid ? "A transfer you confirmed has a problem" : "A bank transfer needs your attention", "Stripe reports that one of your transfers failed, came back or is waiting. Nothing is sent again until you review it.");
+}
+
+/** Pay that came back is owed again but paused, so no run picks it up until the Owner has looked into it. */
+async function holdReturned(ctx: MutationCtx, p: Payment, came: boolean) {
+  const members = await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", p.companyId)).take(500);
+  const reviewer = members.find((m) => m._id === p.recordedBy && m.status === "active" && isOwner(roleOf(m.role))) ?? members.find((m) => m.status === "active" && isOwner(roleOf(m.role)));
+  const company = (await ctx.db.get(p.companyId))!;
+  await ctx.db.insert("payHolds", { companyId: p.companyId, cleanerId: p.cleanerId, earningIds: p.parts.map((part) => part.earningId), category: "returned_payment", reason: came ? "A bank transfer for these jobs came back. Check their bank details before paying again." : "A bank transfer for these jobs was canceled at Stripe. Check why before paying again.", reviewerId: reviewer?._id ?? p.recordedBy, reviewOn: addDaysKey(localDateKey(Date.now(), company.timezone), 7), status: "active", createdBy: p.recordedBy, createdAt: Date.now() });
+  await achAlert(ctx, p.companyId, `payment:${p._id}:returned`, came ? "A bank transfer came back" : "A bank transfer was canceled", "Their pay is owed again and paused until you review it. The original payment stays on the record.");
+}
+
+/** With the lane, requests one transfer. Without it, reads back one already requested. */
 export const sendAch = internalAction({
-  // recoverRef is operator-only, for a lost creation response. Even then the Stripe
-  // account, method, recipient, amount and original operation must all match.
-  args: { paymentId: v.id("teamPayments"), readOnly: v.optional(v.boolean()), recoverRef: v.optional(v.string()), manual: v.optional(v.boolean()) },
-  handler: async (ctx, { paymentId, readOnly, recoverRef, manual }): Promise<void> => {
-    const work: Work | null = await ctx.runMutation(internal.payRelease.achWork, { paymentId, readOnly, recoverRef, automatic: !manual });
+  args: { paymentId: v.id("teamPayments"), token: v.optional(v.number()), recoverRef: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<void> => {
+    const { paymentId, token } = args;
+    const work: Work | null = await ctx.runMutation(internal.payRelease.achWork, args);
     if (!work) return;
-    if (!work.ref) {
-      const funded = await ach.funded(work.company, work.t).catch(() => false);
-      if (!await ctx.runMutation(internal.payRelease.authorizeAch, { paymentId, funded })) return;
+    if (work.ref) {
+      const result = await ach.payout(work.company, work.t, work.ref).catch(() => null);
+      await ctx.runMutation(internal.payRelease.saveAch, { paymentId, generation: work.generation, result });
+      return;
     }
-    const result = await ach.payout(work.company, work.t, work.ref).catch(() => null);
-    await ctx.runMutation(internal.payRelease.saveAch, { paymentId, generation: work.generation, result, automatic: !manual });
+    const answer = await read(ach.balance(work.company, work.t));
+    if (!(await ctx.runMutation(internal.payRelease.authorizeAch, { paymentId, token: token!, balance: answer.ok ? { ok: true as const, balance: answer.value } : answer }))) return;
+    let result: ach.Result | null = null;
+    let refused: { code: string; nothingThere: boolean } | undefined;
+    try {
+      result = await ach.payout(work.company, work.t);
+    } catch (error) {
+      if (error instanceof ach.AchError && error.kind === "refused") {
+        // Stripe says it didn't take the request. Believed only once its own list shows nothing under this key.
+        const look = await ach.find(work.company, work.t).catch(() => null);
+        result = look?.found ?? null;
+        refused = { code: error.code ?? "request", nothingThere: look !== null && look.complete && look.found === null };
+      }
+    }
+    await ctx.runMutation(internal.payRelease.saveAch, { paymentId, generation: work.generation, token, result, ...(refused && !result ? { refused } : {}) });
+  },
+});
+
+/** Looks through the company's own Stripe payouts for one whose answer was lost. Reads only; links it only when it matches exactly. */
+export const findAch = internalAction({
+  args: { paymentId: v.id("teamPayments") },
+  handler: async (ctx, { paymentId }): Promise<void> => {
+    const work: Work | null = await ctx.runMutation(internal.payRelease.achWork, { paymentId, search: true });
+    if (!work) return;
+    const look = await ach.find(work.company, work.t).catch(() => null);
+    await ctx.runMutation(internal.payRelease.saveAch, { paymentId, generation: work.generation, result: look?.found ?? null, searched: { complete: look?.complete ?? false } });
+  },
+});
+
+/** Asks Stripe to cancel a payout it already stopped on, so nobody can retry it there. Moves no money. */
+export const cancelAch = internalAction({
+  args: { paymentId: v.id("teamPayments") },
+  handler: async (ctx, { paymentId }): Promise<void> => {
+    const work: Work | null = await ctx.runMutation(internal.payRelease.achWork, { paymentId });
+    if (!work?.ref) return;
+    const result = await ach.cancelStopped(work.company, work.t, work.ref).catch(() => null);
+    await ctx.runMutation(internal.payRelease.saveAch, { paymentId, generation: work.generation, result });
+  },
+});
+
+/**
+ * For an operator with access to the deployment, after Stripe Support confirmed in writing that a request with no answer
+ * was never created (docs/finance/company-ach.md). Refused while Stripe's list hasn't been searched in full since, or
+ * within three days of the request. The pay is owed again but paused for the Owner's review.
+ */
+export const releaseUnanswered = internalMutation({
+  args: { paymentId: v.id("teamPayments"), operationKey: v.string(), evidence: v.string() },
+  handler: async (ctx, args) => {
+    const p = await ctx.db.get(args.paymentId);
+    const provider = p?.provider;
+    if (!p || provider?.adapter !== "stripe_ach" || provider.operationKey !== args.operationKey || provider.state !== "uncertain" || provider.ref) throw userError("Only a transfer with no answer and no Stripe reference can be released.");
+    if (args.evidence.trim().length < 20) throw userError("Say what Stripe confirmed, when, and the case number.");
+    if (Date.now() - (provider.submittedAt ?? p.startedAt) < 3 * DAY || !provider.searched?.complete || Date.now() - provider.searched.at > DAY) throw userError("Wait three days and search Stripe's full list again first.");
+    await settleNotPaid(ctx, p._id, "canceled", "Stripe confirmed this transfer was never created.", SYSTEM, "never_created");
+    await holdReturned(ctx, p, false);
+    await recordEvent(ctx, { companyId: p.companyId, type: "team_payment.ach_released", actor: SYSTEM, subject: { table: "teamPayments", id: p._id }, data: { evidence: args.evidence.trim().slice(0, 300) } });
+    return { released: true };
   },
 });
 
@@ -741,18 +1056,52 @@ async function reconcileOne(ctx: MutationCtx, paymentId: Id<"teamPayments">) {
   return { state: found.state };
 }
 
-/** The Owner's "check now" on an uncertain payout: the same lookup, never a resend. */
+/** The Owner's "check now" on a payout already requested: the same lookup, never a resend. Works with sending turned off. */
 export const checkPayout = ownerMutation({
   args: { paymentId: v.id("teamPayments") },
   handler: async (ctx, args) => {
     requireFinance(ctx, "initiate_payments");
     const payment = await owned(ctx, args.paymentId);
     if (payment.provider?.adapter === "stripe_ach") {
-      if (!payment.provider.ref) throw userError("No verified Stripe reference. Reconcile with Stripe before taking further action.");
-      await ctx.scheduler.runAfter(0, internal.payRelease.sendAch, { paymentId: payment._id, readOnly: true, manual: true });
+      if (payment.provider.ref) await ctx.scheduler.runAfter(0, internal.payRelease.sendAch, { paymentId: payment._id });
+      else if (payment.provider.state === "uncertain") await ctx.scheduler.runAfter(0, internal.payRelease.findAch, { paymentId: payment._id });
+      else throw userError("It hasn't been sent, so there is nothing to check.");
       return { state: payment.provider.state };
     }
     return reconcileOne(ctx, args.paymentId);
+  },
+});
+
+/**
+ * Links a transfer whose answer was lost to the payout the Owner found in their own Stripe Dashboard. Nothing is taken on
+ * trust: the account, contractor, bank, amount, currency, mode and operation key must all match, or it stays unlinked.
+ */
+export const linkPayout = ownerMutation({
+  args: { paymentId: v.id("teamPayments"), ref: v.string() },
+  handler: async (ctx, args) => {
+    requireFinance(ctx, "initiate_payments");
+    const payment = await owned(ctx, args.paymentId);
+    const ref = args.ref.trim();
+    if (payment.provider?.adapter !== "stripe_ach" || payment.provider.state !== "uncertain" || payment.provider.ref) throw userError("Only a transfer with no answer can be linked.");
+    if (!ach.isRef(ref)) throw userError("Copy the payout ID from Stripe. It starts with poi_.");
+    await ctx.scheduler.runAfter(0, internal.payRelease.sendAch, { paymentId: payment._id, recoverRef: ref });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "team_payment.ach_link_requested", actor: byMember(ctx), subject: { table: "teamPayments", id: payment._id } });
+    return null;
+  },
+});
+
+/** Stops a failed or returned payout for good in the company's Stripe account, so its pay can be owed again. */
+export const stopFailedPayout = ownerMutation({
+  args: { paymentId: v.id("teamPayments"), confirmed: v.boolean() },
+  handler: async (ctx, args) => {
+    requireFinance(ctx, "initiate_payments");
+    refuseImpersonation(ctx.identity);
+    const payment = await owned(ctx, args.paymentId);
+    if (payment.provider?.adapter !== "stripe_ach" || payment.provider.achState !== "review" || payment.provider.state !== "uncertain" || !payment.provider.ref) throw userError("Only a transfer Stripe has stopped can be ended here. Check its status first.");
+    if (!args.confirmed) throw userError("Confirm that it should be stopped for good.");
+    await ctx.scheduler.runAfter(0, internal.payRelease.cancelAch, { paymentId: payment._id });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "team_payment.ach_stop_requested", actor: byMember(ctx), subject: { table: "teamPayments", id: payment._id } });
+    return null;
   },
 });
 
@@ -850,23 +1199,41 @@ export const remindSweep = internalMutation({
   },
 });
 
-/** The batches released recently, with each recipient's payout state, for the release history. */
+/** The runs released recently, with where each one and each transfer stands, worked out from the payments themselves. */
 export const batches = ownerQuery({
   args: {},
   handler: async (ctx) => {
     requireFinance(ctx, "read");
     const rows = await ctx.db.query("payReleaseBatches").withIndex("by_company_approved", (q) => q.eq("companyId", ctx.companyId)).order("desc").take(20);
+    const lane = await laneRow(ctx, ctx.companyId);
     const out = [];
     for (const b of rows) {
       const recipients = [];
-      let sandbox = false;
+      const live = b.route === "live_provider";
+      const checking = live && b.status === "scheduled" && lane?.work === b._id;
       for (const r of b.recipients) {
         const p = await ctx.db.get(r.paymentId);
-        if (p?.provider?.ach?.mode === "test") sandbox = true;
         const c = await ctx.db.get(r.cleanerId);
-        recipients.push({ paymentId: r.paymentId, name: c?.name ?? "Cleaner", amountCents: r.amountCents, status: p?.status ?? "canceled", payout: p?.provider ? { state: p.provider.state, words: p.provider.adapter === "stripe_ach" ? p.provider.history.at(-1)?.words ?? PAYOUT_WORDS.reserved : PAYOUT_WORDS[p.provider.state], ref: p.provider.ref ? `…${p.provider.ref.slice(-6)}` : null, history: p.provider.history } : null });
+        const provider = p?.provider;
+        recipients.push({
+          paymentId: r.paymentId, name: c?.name ?? "Cleaner", amountCents: r.amountCents, status: p?.status ?? "canceled", paidOn: p?.paidOn ?? null,
+          payout: provider ? { state: provider.state, words: PAYOUT_WORDS[provider.state], ref: provider.ref && !ctx.support ? ach.suffix(provider.ref) : null, history: provider.history } : null,
+          transfer: live ? { ...recipientStage(p, b, checking), requestedAt: provider?.submittedAt ?? null, checkedAt: provider?.lastCheckedAt ?? null, estimatedFeeCents: provider?.estimatedFeeCents ?? null } : null,
+        });
       }
-      out.push({ batchId: b._id, route: b.route, testMode: sandbox || b.route === "test_provider", period: b.period, status: b.status, totalCents: b.totalCents, scheduledWords: momentWords(b.scheduledFor, ctx.company.timezone), approvedAt: b.approvedAt, recipients });
+      const scheduledWords = momentWords(b.scheduledFor, ctx.company.timezone);
+      const approver = await ctx.db.get(b.approvedBy);
+      out.push({
+        batchId: b._id, route: b.route, testMode: b.source?.mode === "test" || b.route === "test_provider", period: b.period, status: b.status, totalCents: b.totalCents, scheduledFor: b.scheduledFor, scheduledWords, approvedAt: b.approvedAt, recipients,
+        run: live ? {
+          ...runStage(b, recipients.map((r) => r.transfer!.stage), checking, scheduledWords),
+          canCancel: b.recipients.length > 0 && recipients.some((r) => r.payout?.state === "reserved"),
+          approvedBy: approver?.name ?? "An Owner", startedAt: b.startedAt ?? null, bufferCents: b.reserveCents ?? 0, availableCents: b.availableCents ?? null, shortfallCents: b.stopped?.shortfallCents ?? null,
+          next: b.stopped ? stopWords(b.stopped.code).next : null,
+          actualFees: b.actualFees ? { cents: b.actualFees.cents, reference: b.actualFees.reference } : null,
+          estimatedFeesCents: recipients.some((r) => r.transfer!.estimatedFeeCents !== null) ? recipients.reduce((sum, r) => sum + (r.transfer!.estimatedFeeCents ?? 0), 0) : null,
+        } : null,
+      });
     }
     return out;
   },
