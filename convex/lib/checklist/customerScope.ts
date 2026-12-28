@@ -18,6 +18,9 @@ import { jobChecklist } from "./records";
 
 type Ctx = QueryCtx | MutationCtx;
 
+/** How an extra accepted after booking is written on the visit's scope. */
+export const EXTRA_LINE = "Extra: ";
+
 export type CustomerScope =
   | { kind: "list"; areas: { name: string; tasks: string[] }[]; added: string[]; excluded: string[] }
   | { kind: "summary"; words: string; added: string[] };
@@ -84,9 +87,11 @@ export async function bookedExtras(ctx: Ctx, job: Doc<"jobs">): Promise<string[]
 }
 
 /** Whether the visit still carries the service's own scope, not one a person typed for it. The property's own tasks are the office's note and are left aside. */
-function keepsServiceScope(job: Doc<"jobs">): boolean {
+function keepsServiceScope(job: Doc<"jobs">, spec: Spec): boolean {
   const own = job.serviceSnapshot!.scope.trim();
-  const now = job.scope.split(`\n${PROPERTY_TASKS_HEADING}`)[0].trim();
+  // An extra the customer accepted after booking adds a line of its own (lib/clientCare/extras.ts). It is on the quote too.
+  const extra = (line: string) => spec.addOns.some((addOn) => line.startsWith(`${EXTRA_LINE}${addOn.label}`));
+  const now = job.scope.split(`\n${PROPERTY_TASKS_HEADING}`)[0].split("\n").filter((line) => !extra(line)).join("\n").trim();
   // A long scope gives way to the property's tasks and ends in "…" (lib/services/propertyPrices.ts withPropertyTasks).
   return now === own || (now.endsWith("…") && own.startsWith(now.slice(0, -1)));
 }
@@ -110,7 +115,7 @@ export async function customerScope(ctx: Ctx, job: Doc<"jobs">): Promise<Custome
   if (version && !job.recovery) {
     const contract = await contractTasks(ctx, job);
     if (contract?.length) return { kind: "list", areas: listed(contract), added, excluded: stillExcluded(version.spec.excluded, [...contract.map((row) => row.label), ...added]) };
-    if (!contract && version.spec.included.length && keepsServiceScope(job)) {
+    if (!contract && version.spec.included.length && keepsServiceScope(job, version.spec)) {
       return { kind: "list", areas: listed(version.spec.included.map((item) => ({ section: item.section, label: item.label }))), added, excluded: stillExcluded(version.spec.excluded, added) };
     }
   }

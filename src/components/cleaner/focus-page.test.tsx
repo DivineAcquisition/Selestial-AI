@@ -80,6 +80,17 @@ describe("focused cleaner pages", () => {
     for (const text of ["Getting in", "Estimated pay", "Running late"]) expect(html, text).not.toContain(text);
   });
 
+  it("says why a report came back, and points at the job link for a room's own photos", () => {
+    page("checklist", null, true);
+    const sent = answer as { detail: ReturnType<typeof detail> };
+    answer = { ...(answer as object), detail: { ...sent.detail, returned: { note: "The oven photo is blurred.", at: NOW }, gaps: [{ code: "area_photos", text: "x" }] } };
+    const html = renderToStaticMarkup(<FocusPage token="t.k" />);
+    expect(html).toContain("The office sent your report back");
+    expect(html).toContain("The oven photo is blurred.");
+    expect(html).toContain("Before and after photos of a room are added from your job link.");
+    expect(html).not.toContain("the photo link we text you");
+  });
+
   it("asks for check-in before the checklist opens", () => {
     const html = page("checklist", null, false);
     expect(html).toContain("Check in");

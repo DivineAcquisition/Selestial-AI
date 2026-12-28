@@ -59,6 +59,8 @@ export async function world(): Promise<World> {
   setSquareTransportForTests(square.fetch);
   const t = start();
   const backend = await serveBackend(t, { key: readFileSync(path.join(CERTS, "key.pem"), "utf8"), cert: readFileSync(path.join(CERTS, "cert.pem"), "utf8") }, BACKEND_PORT);
+  // A site left over from a stopped run would answer in place of this one, with another build's pages.
+  if (await fetch(SITE).then(() => true, () => false)) throw new Error(`Something is already serving ${SITE}. Stop it, then run this again.`);
   const site: ChildProcess = spawn("npx", ["next", "start", "-H", "127.0.0.1", "-p", String(SITE_PORT)], { env: siteEnv(), stdio: ["ignore", "pipe", "pipe"], detached: true });
   let log = "";
   for (const stream of [site.stdout, site.stderr]) stream?.on("data", (part: Buffer) => (log += part.toString()));
@@ -218,7 +220,7 @@ export async function service(page: Page, options: { ovens?: number } = {}) {
 
 export async function time(page: Page) {
   const day = page.getByRole("button", { name: /^(January|February|March|April|May|June|July|August|September|October|November|December) \d+$/ }).and(page.locator("button:enabled"));
-  if (!(await day.count())) await page.getByRole("button", { name: "Next month" }).click();
+  // The calendar opens on a month with a day to press: nobody should have to look for it.
   await day.first().click();
   const slot = page.getByRole("button", { name: /^(Arrives|Starts)/ }).and(page.locator("button:enabled")).first();
   await slot.click();

@@ -69,7 +69,7 @@ export const view = salesLinkQuery({
     const who = request.recipient.kind === "cleaner" ? await ctx.db.get(request.recipient.cleanerId) : await ctx.db.get(request.recipient.customerId);
     const submissions = await ctx.db.query("qualitySubmissions").withIndex("by_company_request", (q) => q.eq("companyId", company._id).eq("requestId", request._id)).take(20);
     const files = await ctx.db.query("qualityFiles").withIndex("by_company_request", (q) => q.eq("companyId", company._id).eq("requestId", request._id)).take(40);
-    const photos = job ? await ctx.db.query("evidence").withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id)).take(500) : [];
+    const photos = job ? await jobEvidence(ctx, job) : [];
     const state = requestLinkState(request, Date.now());
     return {
       state,

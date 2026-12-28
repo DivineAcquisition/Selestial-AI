@@ -6,7 +6,8 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { areaNamed, jobAreas, jobChecklist } from "../checklist/records";
+import { areaNamed, issueAreas, jobAreas, jobChecklist, jobEvidence, rulesFor } from "../checklist/records";
+import { currentTemplate } from "../dispatch/templates";
 import { recordEvent, type Actor } from "../events";
 import type { Cadence } from "../sales/cadence";
 import type { ProposalContent } from "../sales/proposalContent";
@@ -139,11 +140,37 @@ export async function addItems(ctx: MutationCtx, companyId: Id<"companies">, job
 export const itemsOf = (ctx: Ctx, companyId: Id<"companies">, jobId: Id<"jobs">) => jobChecklist(ctx, { _id: jobId, companyId });
 
 /**
+ * Keeps a booked visit's zone rules with its tasks after the contract's tasks changed. A zone with nothing left on this
+ * visit no longer asks for photos or the lead's word, unless the crew already recorded something there. A zone that is
+ * new to the visit takes the rule the service's checklist sets for it, as it would on a visit booked today. Zones that
+ * were already here keep the rules they were issued with.
+ */
+async function followZones(ctx: MutationCtx, job: Doc<"jobs">, before: readonly Doc<"checklistItems">[]): Promise<void> {
+  const now = await itemsOf(ctx, job.companyId, job._id);
+  const areas = await jobAreas(ctx, job);
+  const had = new Set(before.map((item) => item.areaKey));
+  const empty = areas.filter((area) => !area.outcome && had.has(area.key) && !now.some((item) => item.areaKey === area.key));
+  const pictured = new Set(empty.length ? (await jobEvidence(ctx, job)).map((row) => row.areaKey) : []);
+  for (const area of empty) if (!pictured.has(area.key)) await ctx.db.delete(area._id);
+
+  const zone = (section: string | undefined) => section?.trim().toLowerCase();
+  const known = new Set([...before.map((item) => zone(item.section)), ...areas.map((area) => zone(area.name))]);
+  const added = now.filter((item) => item.scopeTaskId && !item.areaKey && item.section && !known.has(zone(item.section)));
+  if (added.length) await issueAreas(ctx, job, rulesFor((await currentTemplate(ctx, job.companyId, job.serviceType, job.serviceSnapshot?.serviceId))?.areas, added.map((item) => item.section)));
+  const current = await jobAreas(ctx, job);
+  for (const item of added) {
+    const areaKey = areaNamed(current, item.section);
+    if (areaKey) await ctx.db.patch(item._id, { areaKey });
+  }
+}
+
+/**
  * Keeps a booked visit's words with its checklist after the checklist changed, for the office and for whoever has an offer
  * or accepted: the crew's page shows both. `before` is what the checklist held. Words a person wrote are left alone.
  */
 export async function followChecklist(ctx: MutationCtx, jobId: Id<"jobs">, before: readonly Doc<"checklistItems">[]): Promise<void> {
   const job = await ctx.db.get(jobId);
+  if (job) await followZones(ctx, job, before);
   const version = job?.serviceSnapshot?.versionId ? await ctx.db.get(job.serviceSnapshot.versionId) : null;
   if (!job || !version) return;
   // Visits booked before their words followed the contract still carry the service's own list.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { groupChecklist, flattenChecklist, checklistRules, checklistProblems } from "./agentic";
-import { groupAreas, reviewedWords, totalsOf, totalsWords } from "./areas";
+import { groupAreas, repeatedNames, reviewedWords, totalsOf, totalsWords } from "./areas";
 
 describe("a checklist's areas", () => {
   const rows = [
@@ -22,6 +22,8 @@ describe("a checklist's areas", () => {
     const areas = groupAreas([{ section: "Restroom", areaKey: "north" }, { section: "Restroom", areaKey: "south" }, { section: "Restroom" }, { section: "Restroom", areaKey: "north" }]);
     expect(areas.map((area) => [area.id, area.rows.length])).toEqual([["north", 2], ["south", 1], [null, 1]]);
     expect(new Set(areas.map((area) => area.key)).size).toBe(3);
+    // Said apart in words too; a name used once is left as it is.
+    expect([...repeatedNames([...areas, { key: "name:Lobby", name: "Lobby" }])]).toEqual([["id:north", "Restroom (1 of 3)"], ["id:south", "Restroom (2 of 3)"], ["name:Restroom", "Restroom (3 of 3)"]]);
   });
 
   it("counts done, skipped and left apart, and never calls a reviewed list done", () => {

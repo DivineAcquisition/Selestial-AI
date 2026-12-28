@@ -363,8 +363,8 @@ describe("Dispatch: checklists come from the service's template, as it was when 
     expect(await refusal(s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "standard", items: [{ label: "Sinks", section: "Bathrooms" }], expectedVersion: 1 }))).toContain("since you opened it");
     const [listed] = await s.as.query(api.dispatchOps.checklistTemplates, { companyId: s.companyId });
     expect(listed).toMatchObject({ version: 2, items: [{ label: "Counters", section: "Kitchen", requiresPhoto: true }] });
-    // A new checklist for a service that already has one is refused the same way.
-    expect(await refusal(s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "Standard", items: [{ label: "Sinks" }], expectedVersion: 0 }))).toContain("since you opened it");
+    // A new checklist for a service that already has one is refused too, and points at the one there.
+    expect(await refusal(s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "Standard", items: [{ label: "Sinks" }], expectedVersion: 0 }))).toContain("already has a checklist");
   });
 });
 

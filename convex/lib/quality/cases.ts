@@ -10,6 +10,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { jobEvidence } from "../checklist/records";
 import { recordEvent, type Actor } from "../events";
 import { notifyMembers } from "../notify/route";
 import { isOwner, type Role } from "../roles";
@@ -298,10 +299,7 @@ export async function preserveJobEvidence(ctx: MutationCtx, row: Case, actor: Ac
     await ctx.db.insert("qualityEvidence", { companyId: row.companyId, caseId: row._id, kind, source, receivedAt, access: "available", preserved: true, addedBy: actor, addedAt: Date.now() });
     pinned += 1;
   };
-  const photos = await ctx.db
-    .query("evidence")
-    .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
-    .take(500);
+  const photos = await jobEvidence(ctx, job);
   for (const p of photos) await pin("photo", { table: "evidence", id: p._id, label: `${p.kind} photo`, at: p.uploadedAt }, p.uploadedAt);
   const reports = await ctx.db
     .query("jobReports")

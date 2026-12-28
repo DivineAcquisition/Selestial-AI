@@ -18,6 +18,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { dayName } from "./lib/time";
 import { authorityFor } from "./lib/authority";
+import { areaNames, jobAreas, jobChecklist, jobEvidence } from "./lib/checklist/records";
 import { type MemberAccess, entitledBuilders } from "./lib/builders";
 import { signedPhotoUrl, photoLinksReady, signingTime } from "./lib/dispatch/photoLinks";
 import { userError } from "./lib/errors";
@@ -181,9 +182,18 @@ export const reviews = companyQuery({
 
 async function photosOf(ctx: QueryCtx & MemberAccess, job: Doc<"jobs">, asOf: number | undefined) {
   const at = signingTime(asOf);
-  const rows = await ctx.db.query("evidence").withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id)).take(200);
+  // Every photo on the visit: a shorter read would leave out the newest, which are the after photos.
+  const rows = await jobEvidence(ctx, job);
+  const items = rows.some((p) => p.checklistItemId) ? await jobChecklist(ctx, job) : [];
+  const areas = rows.some((p) => p.areaKey) ? await jobAreas(ctx, job) : [];
+  const nameOf = areaNames(items, areas);
+  /** Which task or area the photo is of, in words. */
+  const placeOf = (p: Doc<"evidence">) => {
+    const area = p.areaKey ? areas.find((row) => row.key === p.areaKey) : undefined;
+    return items.find((item) => item._id === p.checklistItemId)?.label ?? (area ? nameOf(area) : null);
+  };
   const out = [];
-  for (const p of rows.sort((a, b) => a.uploadedAt - b.uploadedAt)) out.push({ id: p._id, kind: p.kind, uploadedAt: p.uploadedAt, url: (await signedPhotoUrl(p._id, at)) ?? (await fileUrl(ctx, p.storageId)), expiring: photoLinksReady(), checklistItemId: p.checklistItemId ?? null });
+  for (const p of rows.sort((a, b) => a.uploadedAt - b.uploadedAt)) out.push({ id: p._id, kind: p.kind, uploadedAt: p.uploadedAt, url: (await signedPhotoUrl(p._id, at)) ?? (await fileUrl(ctx, p.storageId)), expiring: photoLinksReady(), checklistItemId: p.checklistItemId ?? null, of: placeOf(p) });
   return out;
 }
 

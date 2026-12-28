@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { AreaHeader, ProgressSummary, StateMark } from "@/components/checklists/areas";
 import { CameraIcon } from "@/components/icons";
 import { useStill } from "@/components/still";
-import { type AreaOutcome, groupAreas, OUTCOME_WORDS, reviewedWords, totalsOf, type Totals } from "@/lib/app/areas";
+import { type AreaOutcome, groupAreas, OUTCOME_WORDS, repeatedNames, reviewedWords, totalsOf, type Totals } from "@/lib/app/areas";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -168,7 +168,7 @@ function AreaRules({ detail, area, locked, kinds }: { detail: Detail; area: Issu
         </div>
       ) : (
         <p className="text-sm text-muted-foreground" data-testid={`area-elsewhere-${area.key}`}>
-          {counts} received. Add this area&apos;s photos from your job link, or from the photo link we text you.
+          {counts} received. Add this area&apos;s photos from your job link.
         </p>
       )}
       {area.confirm ? <AreaConfirm detail={detail} area={area} locked={locked} /> : null}
@@ -280,6 +280,7 @@ export function Checklist({ detail, locked, areaKinds }: { detail: Detail; locke
   const clock = (at: number) => new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", ...(detail.timezone ? { timeZone: detail.timezone } : {}) }).format(new Date(at));
   const issued = new Map((detail.areas ?? []).map((area) => [area.key, area]));
   const areas = groupAreas(detail.checklist);
+  const repeated = repeatedNames(areas);
 
   const change = async (item: Item, state: Item["state"], skipReason?: string) => {
     setFailed(null);
@@ -304,7 +305,7 @@ export function Checklist({ detail, locked, areaKinds }: { detail: Detail; locke
         const headingId = still ? undefined : `area-${at + 1}`;
         return (
           <Section key={area.key} aria-labelledby={headingId} className="overflow-hidden rounded-2xl border border-border bg-card shadow-(--elevation-xs)" data-testid="area">
-            <AreaHeader id={headingId} name={area.name} count={`${totals.reviewed} of ${totals.total}`} countLabel={reviewedWords(totals)} settled={totals.left === 0 ? (totals.skipped ? "All reviewed" : "Tasks done") : undefined} heading={heading} className="px-5" />
+            <AreaHeader id={headingId} name={repeated.get(area.key) ?? area.name} count={`${totals.reviewed} of ${totals.total}`} countLabel={reviewedWords(totals)} settled={totals.left === 0 ? (totals.skipped ? "All reviewed" : "Tasks done") : undefined} heading={heading} className="px-5" />
             <ul className="divide-y divide-border">
               {area.rows.map(({ row: item, index }) => (
                 <li

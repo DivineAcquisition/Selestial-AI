@@ -822,7 +822,8 @@ async function syncChecklist(ctx: MutationCtx, companyId: Id<"companies">, spec:
       .first();
   }
   const plain = (rows: Doc<"checklistTemplates">["items"]) => canonical(rows.map(({ label, section, requiresPhoto }) => ({ label, ...(section ? { section } : {}), requiresPhoto })));
-  if (latest && latest.retiredAt === undefined && ((published && !published.edited && plain(published.items) === canonical(items)) || plain(latest.items) === canonical(items))) return;
+  // The same goes for one somebody stopped using: only a new scope starts a checklist again.
+  if (latest && ((published && !published.edited && plain(published.items) === canonical(items)) || plain(latest.items) === canonical(items))) return;
   // An area that asked for its own photos or confirmation still does, wherever the new scope has it by the same name.
   const areas = rulesFor(latest?.areas, items.map((item) => item.section));
   const ruled = items.map((item) => {

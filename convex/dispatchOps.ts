@@ -179,10 +179,15 @@ export const setChecklist = companyMutation({
       if (words !== row.item.label) throw userError(`"${words}" is in the client's contract, so its words are changed there.`);
     }
     for (const item of free.values()) await ctx.db.delete(item._id);
+    // A new task joins the room of that name, whether or not the room has a rule: one room stays one card.
+    const roomOf = (section: string | undefined) => {
+      const rooms = new Set(section ? existing.filter((item) => same(item.section, section)).map((item) => item.areaKey) : []);
+      return areaNamed(areas, section) ?? (rooms.size === 1 ? [...rooms][0] : undefined);
+    };
     let changed = free.size > 0;
     let order = 0;
     for (const { item, kept } of plan) {
-      const fields = { order: order++, section: item.section, label: item.label, requiresPhoto: item.requiresPhoto, areaKey: kept && same(kept.section, item.section) ? kept.areaKey : areaNamed(areas, item.section) };
+      const fields = { order: order++, section: item.section, label: item.label, requiresPhoto: item.requiresPhoto, areaKey: kept && same(kept.section, item.section) ? kept.areaKey : roomOf(item.section) };
       if (!kept) {
         await ctx.db.insert("checklistItems", { companyId: ctx.companyId, jobId: job._id, ...fields, state: "pending" });
         changed = true;
@@ -289,6 +294,9 @@ export const setChecklistTemplate = managerMutation({
     const areas = rules.map((area) => ({ id: area.id, name: names.get(area.id)!, photos: area.photos || area.confirm, confirm: area.confirm }));
     const key = opened ? opened.serviceKey : serviceKey(serviceType);
     const latest = await newest(ctx, ctx.companyId, key);
+    if (!opened && args.expectedVersion === 0 && latest) {
+      throw userError(latest.retiredAt === undefined ? `“${latest.serviceType}” already has a checklist. Choose “Edit checklist” on it instead of adding another.` : `“${latest.serviceType}” has a checklist you stopped using. Choose “Use again, edited” on it instead of adding another.`, "conflict");
+    }
     if (args.expectedVersion !== undefined && (latest?.version ?? 0) !== args.expectedVersion) {
       throw userError(latest ? `Someone saved version ${latest.version} of this checklist since you opened it. Reload it to see their changes before you save.` : "This checklist is no longer saved. Reload the page before you save.", "conflict");
     }
