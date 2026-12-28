@@ -333,7 +333,10 @@ export async function replaceFrom(ctx: MutationCtx, plan: Doc<"recurringPlans">,
     await ctx.db.patch(row._id, { state: "cancelled", exception: `Replaced: ${reason}`.slice(0, 300), updatedAt: Date.now() });
   }
   const before = addDays(effectiveFrom, -1);
-  await ctx.db.patch(plan._id, { generatedThrough: plan.generatedThrough && plan.generatedThrough < before ? plan.generatedThrough : before, updatedAt: Date.now() });
+  const generatedThrough = plan.generatedThrough && plan.generatedThrough < before ? plan.generatedThrough : before;
+  // A pause until resumed may still be ahead of the visits just replaced: the days before it are made again.
+  const ahead = plan.status === "paused" && plan.pause && !plan.pause.until ? pausedPlan({ generatedThrough }, { from: plan.pause.from }, plan.pause.reason) : {};
+  await ctx.db.patch(plan._id, { ...ahead, generatedThrough, updatedAt: Date.now() });
   return replaced;
 }
 
