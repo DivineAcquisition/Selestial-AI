@@ -212,5 +212,10 @@ describe("setup checklist on Home", () => {
       checklist: after.filter((words) => /^Finish (booking page|hiring brief)/.test(words)),
       details: work.prepared.filter((row) => /^(Booking page|Hiring brief):/.test(row.label)).map((row) => row.detail),
     }).toEqual({ checklist: [], details: [expect.not.stringMatching(/takes no bookings until published|Paused until you open it/), expect.not.stringMatching(/takes no bookings until published|Paused until you open it/)] });
+
+    // Asking for a booking page again starts a new one, not the one they removed.
+    const again = await as.mutation(api.setup.prepareBooking, { companyId, kind: "residential" });
+    expect(again.already).toBe(false);
+    expect(again.experienceId).not.toBe(experienceId);
   });
 });

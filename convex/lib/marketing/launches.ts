@@ -79,7 +79,7 @@ export async function adPhotos(ctx: Ctx, companyId: Id<"companies">, max = 12): 
   for (const row of rows) {
     const fact = facts.get(row._id);
     if (!fact || fact.notForAds || (fact.real && !fact.permission)) continue;
-    out.push({ id: row._id, label: row.label, url: await fileUrl(ctx, row.storageId), generated: fact.generated, rights: fact.generated ? "Made with AI, approved for ads" : fact.real ? `A real job, with permission: ${row.marketingPermission?.note || "recorded"}` : "Yours, approved for ads" });
+    out.push({ id: row._id, label: row.label, url: await fileUrl(ctx, row.storageId), generated: fact.generated, rights: fact.generated && fact.real ? "Your photos with AI-made pictures, approved for ads" : fact.generated ? "Made with AI, approved for ads" : fact.real ? `A real job, with permission: ${row.marketingPermission?.note || "recorded"}` : "Yours, approved for ads" });
     if (out.length >= max) break;
   }
   return out;

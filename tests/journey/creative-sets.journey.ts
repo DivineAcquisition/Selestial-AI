@@ -254,4 +254,31 @@ describe("ad creative sets", () => {
     expect(j.problems.filter((p) => !/connection dropped/i.test(p))).toEqual([]);
     stop();
   });
+
+  it("keeps both ways of making a set under one door, and shows the paid one only once it is switched on", async () => {
+    const ways = (page: Page) => page.getByRole("navigation", { name: "Ad creative sets" });
+    const mine = (page: Page) => page.getByRole("heading", { level: 1, name: "What kind of ads do you want to make?" }).waitFor();
+    vi.stubEnv("CREATIVE_SETS", "");
+    const off = await j.open("owner-a");
+    await off.page.goto(STUDIO);
+    await off.page.getByRole("tab", { name: "Ad creative sets" }).click();
+    await mine(off.page);
+    expect(await ways(off.page).count()).toBe(0);
+    await shot(off.page, "28-switch-off");
+    await off.page.close();
+    vi.stubEnv("CREATIVE_SETS", "on");
+    const { page } = await j.open("owner-a", SMALL);
+    await page.goto(`${STUDIO}?view=sets`);
+    await mine(page);
+    await ways(page).getByRole("button", { name: "Have them made" }).click();
+    await page.getByRole("heading", { name: "What do you want more of?" }).waitFor();
+    // Still under the same door, and one press from the other way.
+    expect(await page.getByRole("tab", { name: "Ad creative sets" }).getAttribute("aria-selected")).toBe("true");
+    await sound(page, "both ways");
+    await shot(page, "29-phone-have-them-made");
+    await ways(page).getByRole("button", { name: "Make them yourself" }).click();
+    await mine(page);
+    await shot(page, "30-phone-both-ways");
+    expect(j.problems).toEqual([]);
+  });
 });

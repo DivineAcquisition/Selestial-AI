@@ -3,6 +3,17 @@
 Marketing › Creative Studio › **Ad creative sets** (`?view=sets`), and **Choose creative set** in Launch ads. A creative set is a saved, ordered collection of
 ads with one brief. It is not a Meta ad set: it makes no budget, no audience and no campaign, and nothing in it can turn an ad on.
 
+There are two ways to make a set, side by side under the same door:
+
+| | Make them yourself (this page) | [Have them made](./09-creative-sets.md) |
+|---|---|---|
+| Shown | Always, to companies with Creative Studio | Only where `CREATIVE_SETS` is on |
+| The owner | Picks styles, adds photos and clips, edits each ad | Gives a goal and approves one price |
+| Files are made | In their browser, no credits | By the ad renderer and AI providers, for credits |
+| Records | `marketingCreativeSets` and its tables | `creativeSets`, `creativeItems`, `creativeQuotes` |
+
+They share the photo library, one permission check (`convex/lib/creative/rights.ts`) and ad approval. A set belongs to one way and can't be moved to the other.
+
 ## For the owner
 
 1. **Choose.** Pick Static, UGC-style video or Animation, press **See all styles**, or start from a recommended mix. Picking is free and saved as you go. The
@@ -58,7 +69,7 @@ a second through WebCodecs and [Mediabunny](https://mediabunny.dev) (MPL-2.0, us
 **Truth.** The first draft uses published records only. `wordProblems` stops claims nobody confirmed, prices that aren't published, offers that aren't in the brief or have ended, urgency, deposit
 promises, invented quotes, and an AI presenter speaking as a customer. What is found is shown on the ad with the way to fix it, and it blocks making and approving.
 
-**Rights.** `lineageOf` follows a file to its sources each time it is used. Missing, looping, another company's or unpermitted sources refuse it, and a chain that can't be followed counts as real work, so it never
+**Rights.** `rightsOf` (`convex/lib/creative/rights.ts`) follows a file to its sources each time it is used, and `lineageOf` adds the words and the stricter check for something made now. Missing, looping, another company's or unpermitted sources refuse it, and a chain that can't be followed counts as real work, so it never
 reaches a generator. This also closed two gaps outside sets: a composition used to keep its permission after a photo under it lost one, and one with a missing source could be sent to a generator.
 
 **In a launch.** The link is part of the launch's brief, so edits, a refresh and Undo keep it. Picking an ad puts its picture and its words in together. `pickProblem` is asked when it is picked, in readiness, at each queued step and again before

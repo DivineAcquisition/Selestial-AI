@@ -92,6 +92,8 @@ crons.daily("remind about property price review and end dates", { hourUTC: 12, m
 crons.daily("remove abandoned agreement uploads", { hourUTC: 8, minuteUTC: 29 }, internal.agreementFiles.cleanup, {});
 // Creative Studio: a generation whose worker went quiet is followed again (video) or reported (image), never resent.
 crons.interval("creative studio follows up quiet generations", { minutes: 5 }, internal.media.sweep, {});
+crons.interval("creative sets: holds, renders and lost steps", { minutes: 5 }, internal.creativeProduction.sweep, {});
+crons.interval("creative sets: premium requests whose cost is still open", { hours: 1 }, internal.higgsfieldJobs.reconcile, {});
 // Billing: settlements that failed are retried, holds left behind by stopped work are released, and work that never reported back is closed.
 crons.interval("billing settles and recovers AI work", { minutes: 5 }, internal.billing.sweep, {});
 // Selestial's own conversion events to Meta: retries that are due, sends interrupted mid-flight, held events once delivery is on.

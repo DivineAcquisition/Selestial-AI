@@ -35,7 +35,10 @@ capability; nothing else names a model.
 | video_generate | google `gemini-omni-1.2-flash` | docs | — |
 | embed | openai `text-embedding-3-small` (1536 dimensions) | docs | — |
 | transcribe | elevenlabs `scribe_v3` ($0.20 per audio hour) | docs, 2026-12-06 | none; needs `ELEVENLABS_API_KEY` |
-| video_edit, speech, document_ocr, rerank | not implemented | — | never shown as connected |
+| speech | elevenlabs `eleven_v4`, one voice Selestial chooses ($0.08 per 1,000 characters) | docs, 2026-12-28 | none; needs `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID`. Off until staff switch it on. |
+| image_premium / video_premium (optional, off) | higgsfield SOUL V2 / Kling 4.5 Preview | docs, 2026-12-28 | none; also needs a recorded evaluation ([../marketing/10-higgsfield.md](../marketing/10-higgsfield.md)) |
+| ad_render (off) | Selestial's own ad renderer ([scripts/render-worker](../../scripts/render-worker/README.md)) | tested here | none |
+| video_edit, document_ocr, rerank | not implemented | — | never shown as connected |
 
 "Verified" means the model ID, endpoint and request shape were read in the provider's current
 documentation on that date. **No adapter has been called live**: no key was available here. See
@@ -62,8 +65,8 @@ OpenRouter's form (`anthropic/claude-sonnet-5.5`); Anthropic's beta headers and 
 left out; usage is recorded under the registry's ids so costs keep their known rates. The agent runtime has its own
 adapter on OpenRouter's chat-completions API (docs/agents/runtime.md).
 
-**Optional extensions** (§2 list) are entries with `implemented: false`. Kling, Runway, Ideogram,
-Mistral OCR, Voyage and ElevenLabs have no adapters, cannot be switched on, and are never shown as
+**Optional extensions** (§2 list) are entries with `implemented: false`. Kling direct, Runway, Ideogram,
+Mistral OCR and Voyage have no adapters, cannot be switched on, and are never shown as
 connected.
 
 ## 3. Calling providers safely (§3, §10)

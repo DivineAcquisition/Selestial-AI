@@ -6,7 +6,7 @@ import { v } from "convex/values";
 
 import { companyQuery, ownerMutation } from "./lib/builders";
 import { featureOn, settingFor } from "./lib/ai/media";
-import { CAPABILITIES, PROVIDER_NAMES, REGISTRY, resolve } from "./lib/ai/registry";
+import { CAPABILITIES, PROVIDER_NAMES, REGISTRY, resolve, SET_CAPABILITIES } from "./lib/ai/registry";
 import { allowanceRow, mediaAllowance, monthKey } from "./lib/ai/usage";
 import { verifiedPlan } from "./lib/billing/access";
 import { monthlyRunAllowance, monthOf, usageRow } from "./lib/chat/state";
@@ -19,6 +19,7 @@ export const overview = companyQuery({
     const monthStart = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1);
     const capabilities = [];
     for (const capability of CAPABILITIES) {
+      if (SET_CAPABILITIES.includes(capability)) continue;
       const entry = REGISTRY[capability];
       const resolved = resolve(capability, await settingFor(ctx, capability));
       capabilities.push({

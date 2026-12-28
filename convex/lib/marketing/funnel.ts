@@ -24,7 +24,7 @@ const PRIORITY: Record<ResultSource, number> = { google: 3, meta: 3, import: 2, 
 
 export type ResultRow = { source: ResultSource; day: string; spendCents: number; impressions: number; clicks: number; platformLeads: number };
 export type MatchedRecords = {
-  touches: { kind: "booking_session" | "inquiry"; recordId: string }[];
+  touches: { kind: "booking_session" | "inquiry"; recordId: string; /** The code of the creative its link carried (utm_content). */ content?: string; at?: number }[];
   sessions: Map<string, { status: string; jobId?: string }>;
   opportunities: Map<string, { stage: string; qualified: boolean; bookingId?: string }>;
   bookings: Map<string, { status: string; jobId?: string; planId?: string }>;
@@ -141,7 +141,7 @@ export async function readFunnel(ctx: QueryCtx, companyId: Id<"companies">, camp
     .withIndex("by_campaign", (q) => q.eq("companyId", companyId).eq("campaignId", campaignId))
     .order("desc")
     .take(2000);
-  const records: MatchedRecords = { touches: touches.map((t) => ({ kind: t.kind, recordId: t.recordId })), sessions: new Map(), opportunities: new Map(), bookings: new Map(), jobs: new Map() };
+  const records: MatchedRecords = { touches: touches.map((t) => ({ kind: t.kind, recordId: t.recordId, ...(t.content ? { content: t.content } : {}), at: t.at })), sessions: new Map(), opportunities: new Map(), bookings: new Map(), jobs: new Map() };
   const job = async (id: Id<"jobs"> | undefined) => {
     if (!id || records.jobs.has(id)) return;
     const row = await ctx.db.get(id);

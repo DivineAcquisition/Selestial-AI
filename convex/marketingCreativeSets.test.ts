@@ -141,7 +141,7 @@ describe("only what is true", () => {
     await edit(s, setId, item.id, (c) => ({ scenes: c.scenes.map((x, i) => (i === 0 ? { ...x, say: "Need a hand with the cleaning?" } : x)) }));
     await makeAll(s, setId);
     const made = (await s.as.query(api.creative.library, { ...co(), paginationOpts: { numItems: 20, cursor: null } })).page.find((a) => a.fromSet && a.kind === "video")!;
-    expect(made).toMatchObject({ containsGenerated: true, realWork: true });
+    expect(made).toMatchObject({ provenance: "mixed", realWork: true });
     // Neither the real clip nor anything made from it may go to a generator.
     expect(await words(s.as.mutation(api.creative.generate, { ...co(), kind: "image_edit", prompt: "Brighter", sources: [made.assetId], params: {} }))).toMatch(/video cannot|real job photo/i);
     // An AI clip can't stand in for cleaning.
@@ -196,13 +196,13 @@ describe("before and after", () => {
     await makeAll(s, setId);
     await approveAds(s, setId, [id]);
     expect((await see(s, setId)).items[0].standing).toBe("ready");
-    await s.as.mutation(api.creative.revokeMarketingPermission, { ...co(), assetId: b });
+    await s.as.mutation(api.creative.withdrawMarketingPermission, { ...co(), assetId: b });
     const after = await see(s, setId);
     expect(after.items[0]).toMatchObject({ approved: false, standing: "needs_work" });
     expect((await s.as.query(api.marketingCreativeSets.exportSet, { ...co(), setId }))).toMatchObject({ ads: 0, left: [{ why: expect.stringMatching(/without permission/) }] });
     // The file made from it can't be approved on its own either.
     const file = (await s.as.query(api.creative.library, { ...co(), paginationOpts: { numItems: 20, cursor: null } })).page.find((x) => x.fromSet)!;
-    expect(await words(s.as.mutation(api.marketingContent.setAssetAdUse, { ...co(), assetId: file.assetId, state: "approved" }))).toMatch(/without permission/);
+    expect(await words(s.as.mutation(api.marketingContent.setAssetAdUse, { ...co(), assetId: file.assetId, state: "approved" }))).toMatch(/has no permission/);
   });
 
   it("is refused when the photos are from two jobs, or its own record is broken", async () => {
@@ -422,7 +422,7 @@ describe("in Launch ads", () => {
     // Approved, and withdrawn before the worker gets to it: Meta is never asked for anything.
     const { key } = await view(s, launchId);
     await s.as.mutation(api.marketingLaunches.approve, { ...co(), launchId, key });
-    await s.as.mutation(api.creative.revokeMarketingPermission, { ...co(), assetId: photo });
+    await s.as.mutation(api.creative.withdrawMarketingPermission, { ...co(), assetId: photo });
     await work(s.t);
     expect(s.ads.madeOf("campaigns")).toEqual([]);
     // Given back, made again and approved again, it is prepared. Withdrawn then, the spending can't be allowed.
@@ -430,7 +430,7 @@ describe("in Launch ads", () => {
     await approveAds(s, setId, [id]);
     await approve(s, launchId);
     expect(s.ads.madeOf("campaigns")).toHaveLength(1);
-    await s.as.mutation(api.creative.revokeMarketingPermission, { ...co(), assetId: photo });
+    await s.as.mutation(api.creative.withdrawMarketingPermission, { ...co(), assetId: photo });
     expect(await words(authorize(s, launchId))).toMatch(/permission/);
     expect(s.ads.madeOf("campaigns")[0].fields.status).toBe("PAUSED");
   });

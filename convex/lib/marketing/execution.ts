@@ -13,8 +13,8 @@
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { lineageOf } from "../ai/lineage";
 import { requestApproval } from "../approvalQueue";
+import { permitted, rightsOf } from "../creative/rights";
 import { authorityFor } from "../authority";
 import { reportAction } from "../controls/report";
 import { recordEvent, type Actor } from "../events";
@@ -181,9 +181,7 @@ async function photoProblem(ctx: Ctx, item: Doc<"marketingContentItems">): Promi
     const asset = assetId ? await ctx.db.get(assetId) : null;
     if (!asset || asset.companyId !== item.companyId || asset.archivedAt !== undefined) return "A photo in this post is no longer in Creative Studio.";
     if (asset.adApproval?.state !== "approved") return `"${asset.label}" hasn't been approved for public posts. Approve it in Creative Studio first.`;
-    const chain = await lineageOf(ctx, asset);
-    if (asset.origin !== "original" && chain.real && !chain.permitted) return chain.problems[0];
-    if ((asset.evidenceId || asset.jobId) && !asset.marketingPermission) return `"${asset.label}" is a real job photo without permission recorded to use it in marketing.`;
+    if (!permitted(await rightsOf(ctx, asset))) return `"${asset.label}" is a real job photo without permission recorded to use it in marketing.`;
   }
   return null;
 }

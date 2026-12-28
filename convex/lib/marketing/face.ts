@@ -5,6 +5,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
+import { rightsOf } from "../creative/rights";
 import { fileUrl } from "../files/intake";
 import { META_CTA_WORDS } from "./spec";
 
@@ -18,7 +19,7 @@ export async function firstPicture(ctx: QueryCtx, companyId: Id<"companies">, id
     const asset = id ? await ctx.db.get(id) : null;
     if (!asset || asset.companyId !== companyId || asset.archivedAt !== undefined) continue;
     const url = await fileUrl(ctx, asset.storageId);
-    if (url) return { url, label: asset.label, generated: asset.origin === "generated" || asset.generation !== undefined, video: asset.kind === "video" };
+    if (url) return { url, label: asset.label, generated: (await rightsOf(ctx, asset)).generated, video: asset.kind === "video" };
   }
   return null;
 }

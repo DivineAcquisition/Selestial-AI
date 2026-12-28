@@ -25,13 +25,14 @@ import { Checkbox, SegmentedControl, Select } from "@/components/ui/selection";
 import { PublishingView } from "../marketing/publishing";
 import { CreativeSets } from "./ad-sets/screen";
 import { ContentPlanView, monthNow } from "./content-plan";
+import { SetsView } from "./sets/sets";
 
-type Asset = { assetId: string; kind: "image" | "video" | "logo"; origin: "original" | "composed" | "generated"; realWork: boolean; label: string; contentType: string; url: string | null; marketingPermission: { at: number; note: string } | null; imported: { tool: string; rights: string } | null; containsGenerated: boolean; fromSet: { setId: string } | null; generation: { model: string; provider: string; prompt: string; provenance: string; jobId: string } | null; sources: string[]; selectedFor: string[]; adApproval: { state: "approved" | "not_for_ads"; at: number; note: string | null } | null; archivedAt: number | null; createdAt: number };
+type Asset = { imported: { tool: string; rights: string } | null; jobPhoto: boolean; fromSet: { setId: string } | null; provenance: "real" | "generated" | "mixed" | "own"; permitted: boolean; ad: { setId: string; itemId: string; version: number; ratio: string } | null; appearance: { at: number } | null; assetId: string; kind: "image" | "video" | "logo"; origin: "original" | "composed" | "generated"; realWork: boolean; label: string; contentType: string; url: string | null; marketingPermission: { at: number; note: string } | null; generation: { prompt: string; jobId: string } | null; sources: string[]; selectedFor: string[]; adApproval: { state: "approved" | "not_for_ads"; at: number; note: string | null } | null; archivedAt: number | null; createdAt: number };
 
 /** Each view has its own address (?view=), so a link from Marketing opens the right one. Four doors, and what is inside each. */
 const GROUPS = [
   { id: "pictures", label: "Pictures", icon: FileImage, tabs: [{ id: "assets", label: "Pictures" }] },
-  { id: "sets", label: "Ad creative sets", icon: Megaphone, tabs: [{ id: "sets", label: "Ad creative sets" }] },
+  { id: "sets", label: "Ad creative sets", icon: Megaphone, tabs: [{ id: "sets", label: "Make them yourself" }, { id: "set", label: "Have them made" }] },
   { id: "posts", label: "Posts", icon: CalendarIcon, tabs: [{ id: "plan", label: "Your posts" }, { id: "publishing", label: "Where they go" }] },
   { id: "make", label: "Make one", icon: Palette, tabs: [{ id: "compose", label: "From your photos" }, { id: "generate", label: "With AI" }, { id: "jobs", label: "Being made" }] },
 ] as const;
@@ -40,8 +41,10 @@ const isTab = (value: string | null): value is Tab => GROUPS.some((group) => gro
 
 /** How an asset came to be, in words, on every card. Real work and generated work never look alike. */
 function Provenance({ asset }: { asset: Asset }) {
-  if (asset.origin === "generated") return <span className="rounded-full border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold text-brand-300">AI generated · {asset.generation?.model ?? asset.imported?.tool}</span>;
-  if (asset.origin === "composed") return <span className={cn("rounded-full border px-2 py-0.5 text-2xs font-semibold", asset.realWork ? "border-success/40 bg-success/10 text-success-foreground" : "border-border bg-muted text-muted-foreground")}>{asset.containsGenerated ? (asset.realWork ? "Real work, with AI-made parts" : "Composed, with AI-made parts") : asset.realWork ? "Composed from real photos" : "Composed"}</span>;
+  if (asset.origin === "generated") return <span className="rounded-full border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold text-brand-300">AI generated{asset.imported ? ` · ${asset.imported.tool}` : null}</span>;
+  // An ad with AI pictures in it says so, whatever else it holds.
+  if (asset.origin === "composed" && (asset.provenance === "generated" || asset.provenance === "mixed")) return <span className="rounded-full border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold text-brand-300">{asset.provenance === "mixed" ? "Real photos and AI pictures" : "Composed from AI pictures"}</span>;
+  if (asset.origin === "composed") return <span className={cn("rounded-full border px-2 py-0.5 text-2xs font-semibold", asset.realWork ? "border-success/40 bg-success/10 text-success-foreground" : "border-border bg-muted text-muted-foreground")}>{asset.realWork ? "Composed from real photos" : "Composed"}</span>;
   if (asset.kind === "logo") return <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs font-semibold text-muted-foreground">Logo</span>;
   return <span className="rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-2xs font-semibold text-success-foreground">Real {asset.kind === "video" ? "footage" : "job photo"}</span>;
 }
@@ -67,7 +70,7 @@ function useUpload() {
 
 /** Whether an ad or a post may use it, in the words that say what to do. Decided by people; read here. */
 function wordsFor(asset: Asset): { words: string; tone: string } {
-  if (asset.realWork && asset.origin === "original" && !asset.marketingPermission) return { words: "Ask the customer first", tone: "bg-[#fff0d2] text-[#7a4600] dark:bg-[#40301a] dark:text-[#ffd79a]" };
+  if (asset.realWork && !asset.permitted) return { words: "Ask the customer first", tone: "bg-[#fff0d2] text-[#7a4600] dark:bg-[#40301a] dark:text-[#ffd79a]" };
   if (asset.adApproval?.state === "not_for_ads") return { words: "Kept out of ads", tone: "bg-[#efecf6] text-[#544c69] dark:bg-[#2a273b] dark:text-[#cdc7dc]" };
   if (asset.adApproval?.state === "approved") return { words: "OK to use", tone: "bg-[#dcf5e9] text-[#0b6a50] dark:bg-[#15382f] dark:text-[#7fe0ba]" };
   return { words: "You decide", tone: "bg-white text-[#2a1a55] dark:bg-[#1d1833] dark:text-[#ece6ff]" };
@@ -89,19 +92,19 @@ function Tile({ asset, onOpen }: { asset: Asset; onOpen: () => void }) {
       )}
       <span aria-hidden className="absolute inset-x-2.5 bottom-2.5 flex flex-wrap gap-1.5">
         <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", use.tone)}>{use.words}</span>
-        {asset.origin === "generated" ? <span className="rounded-full bg-[#22104f] px-2.5 py-1 text-xs font-semibold text-white">AI generated</span> : asset.containsGenerated ? <span className="rounded-full bg-[#22104f] px-2.5 py-1 text-xs font-semibold text-white">Includes AI</span> : null}
+        {asset.origin === "generated" || asset.provenance === "generated" || asset.provenance === "mixed" ? <span className="rounded-full bg-[#22104f] px-2.5 py-1 text-xs font-semibold text-white">{asset.origin === "generated" ? "AI generated" : "Has AI pictures"}</span> : null}
         {asset.kind === "video" ? <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[#2a1a55] dark:bg-[#1d1833] dark:text-[#ece6ff]">Video</span> : null}
       </span>
     </button>
   );
 }
 
-function Library({ assets, canSpend, onCompose, jobs, onGo }: { assets: Asset[]; canSpend: boolean; onCompose: (assetId: string) => void; jobs: number; onGo: (tab: Tab) => void }) {
+function Library({ assets, canSpend, onCompose, jobs, onGo, sets }: { /** Whether a whole set can be started here. */ sets: boolean; assets: Asset[]; canSpend: boolean; onCompose: (assetId: string) => void; jobs: number; onGo: (tab: Tab) => void }) {
   const { companyId } = useCompany();
   const upload = useUpload();
   const register = useMutation(api.creative.register);
   const grant = useMutation(api.creative.grantMarketingPermission);
-  const revoke = useMutation(api.creative.revokeMarketingPermission);
+  const withdraw = useMutation(api.creative.withdrawMarketingPermission);
   const reasons = useReasonPrompt();
   const archive = useMutation(api.creative.archive);
   const adUse = useMutation(api.marketingContent.setAssetAdUse);
@@ -209,7 +212,7 @@ function Library({ assets, canSpend, onCompose, jobs, onGo }: { assets: Asset[];
       )}
       <Doors label="More in Creative Studio" className="@2xl/main:grid-cols-2 @5xl/main:grid-cols-4">
         <Door icon={Hand} title={asking ? "Show every picture" : "Need permission"} detail={needing.length ? `${needing.length} real ${needing.length === 1 ? "photo" : "photos"} to ask the customer about` : "None waiting"} flag={!asking && needing.length ? String(needing.length) : null} onPress={() => setAsking((before) => !before && needing.length > 0)} expanded={asking} />
-        <Door icon={Megaphone} title="Ad creative sets" detail="Pictures, videos and carousels for one campaign" onPress={() => onGo("sets")} />
+        <Door icon={Megaphone} title="Ad creative sets" detail={sets ? "Make a whole set yourself, or have it made" : "Pictures, videos and carousels for one campaign"} onPress={() => onGo("sets")} />
         <Door icon={Sparkles} title="Make a new one" detail="From your photos, or with AI" onPress={() => onGo("compose")} />
         <Door icon={RotateCcw} title="Being made" detail={jobs ? `${jobs} on the way` : "Nothing on the way"} onPress={() => onGo("jobs")} />
       </Doors>
@@ -231,13 +234,11 @@ function Library({ assets, canSpend, onCompose, jobs, onGo }: { assets: Asset[];
                 {asset.generation ? <p className="text-muted-foreground">“{asset.generation.prompt}”</p> : null}
                 {asset.realWork && asset.origin === "original" ? (
                   asset.marketingPermission ? (
-                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-success-foreground">
-                      <span className="flex items-center gap-1">
-                        <CheckCircle2 className="size-3.5" aria-hidden /> May be used in marketing
-                      </span>
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-success-foreground">
+                      <span className="inline-flex items-center gap-1"><CheckCircle2 className="size-3.5" aria-hidden /> May be used in marketing</span>
                       {canSpend ? (
-                        <button type="button" disabled={busy === `revoke-${asset.assetId}`} onClick={() => void run(`revoke-${asset.assetId}`, () => revoke({ companyId, assetId: asset.assetId }), "Permission withdrawn. Nothing made from it can be used in ads or posts now.")} className="font-medium text-muted-foreground underline-offset-2 hover:text-strong hover:underline">
-                          They changed their mind
+                        <button type="button" onClick={() => void run(`withdraw-${asset.assetId}`, () => withdraw({ companyId, assetId: asset.assetId }), "Permission taken back. Ads made from it can't be used any more.")} className="font-medium text-muted-foreground underline-offset-2 hover:text-strong hover:underline">
+                          Take it back
                         </button>
                       ) : null}
                     </p>
@@ -479,7 +480,10 @@ function Composer({ assets, initial }: { assets: Asset[]; initial: string | null
 
 function Generator({ assets, allowance }: { assets: Asset[]; allowance: { images: { used: number; reserved: number; limit: number }; videos: { used: number; reserved: number; limit: number }; imageGeneration: boolean; videoGeneration: boolean; canSpend: boolean } }) {
   const { companyId } = useCompany();
+  const quote = useMutation(api.creative.quoteGeneration);
   const generate = useMutation(api.creative.generate);
+  /** A price the server gave that isn't the one on the screen: shown, and approved only by pressing again. */
+  const [repriced, setRepriced] = useState<number | null>(null);
   const [kind, setKind] = useState<"image_generate" | "image_edit" | "video_generate">("image_generate");
   const [prompt, setPrompt] = useState("");
   const [size, setSize] = useState<"1024x1024" | "1536x1024" | "1024x1536">("1024x1024");
@@ -501,6 +505,7 @@ function Generator({ assets, allowance }: { assets: Asset[]; allowance: { images
     units: isVideo || kind === "image_edit" ? 1 : count,
     ...(isVideo ? { durationSeconds: duration } : { size, fast: kind === "image_generate" ? fast : undefined }),
   });
+  const shown = repriced ?? (estimate?.ok ? estimate.credits : null);
   return (
     <Panel title="Generate an illustration or a promotional video">
       <form
@@ -510,8 +515,17 @@ function Generator({ assets, allowance }: { assets: Asset[]; allowance: { images
           setBusy(true);
           setError(null);
           setDone(null);
-          generate({ companyId, kind, prompt, sources: source ? [source] : [], params: isVideo ? { aspectRatio: aspect, durationSeconds: duration } : { size, n: kind === "image_edit" ? 1 : count, fast: kind === "image_generate" ? fast : undefined } })
-            .then(() => setDone("Started. It appears under Being made and then under Pictures when the provider finishes. You can leave this page."))
+          const request = { kind, prompt, sources: source ? [source] : [], params: isVideo ? { aspectRatio: aspect, durationSeconds: duration } : { size, n: kind === "image_edit" ? 1 : count, fast: kind === "image_generate" ? fast : undefined } };
+          quote({ companyId, request })
+            .then(async (price) => {
+              if (price.credits !== shown) {
+                setRepriced(price.credits);
+                throw new InputNotice(`This now uses ${price.credits.toLocaleString("en-US")} credits. Press Generate again if that's fine. Nothing was started.`);
+              }
+              await generate({ companyId, ...request, quote: { quoteId: price.quoteId, fingerprint: price.fingerprint } });
+              setRepriced(null);
+              setDone("Started. It appears under Being made and then under Pictures when the provider finishes. You can leave this page.");
+            })
             .catch((caught: unknown) => setError(messageOf(caught)))
             .finally(() => setBusy(false));
         }}
@@ -566,7 +580,7 @@ function Generator({ assets, allowance }: { assets: Asset[]; allowance: { images
           </Button>
           {estimate ? (
             <span role="status" className={cn("text-xs font-medium", estimate.ok ? "text-strong" : "text-warning-foreground")}>
-              {estimate.ok ? `Uses exactly ${estimate.credits.toLocaleString("en-US")} Selestial Credits.` : estimate.message}
+              {estimate.ok ? `Uses exactly ${(shown ?? estimate.credits).toLocaleString("en-US")} Selestial Credits.` : estimate.message}
             </span>
           ) : null}
           <span className="text-xs text-muted-foreground">
@@ -592,11 +606,19 @@ function Jobs({ assets, canSpend }: { assets: Asset[]; canSpend: boolean }) {
   const { companyId } = useCompany();
   const jobs = useQuery(api.creative.jobs, { companyId });
   const cancel = useMutation(api.creative.cancel);
+  const quote = useMutation(api.creative.quoteGeneration);
   const regenerate = useMutation(api.creative.regenerate);
+  const [again, setAgain] = useState<{ jobId: string; quoteId: Id<"creativeQuotes">; fingerprint: string; credits: number } | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const byId = useMemo(() => new Map(assets.map((asset) => [asset.assetId, asset])), [assets]);
   if (!jobs) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (jobs.length === 0) return <p className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center text-sm text-muted-foreground">No generations yet.</p>;
+  const run = (work: Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    work.catch((caught: unknown) => setError(messageOf(caught))).finally(() => setBusy(false));
+  };
   return (
     <div className="grid gap-3">
       <FormError message={error} />
@@ -606,7 +628,7 @@ function Jobs({ assets, canSpend }: { assets: Asset[]; canSpend: boolean }) {
             {job.state === "running" || job.state === "queued" || job.state === "cancel_requested" ? <Spinner className="size-4 text-brand-300" /> : job.state === "completed" ? <CheckCircle2 className="size-4 text-success" aria-hidden /> : <X className="size-4 text-muted-foreground" aria-hidden />}
             <span className={cn("text-sm font-semibold text-strong", job.state === "running" && "live-shimmer-text")}>{JOB_WORDS[job.state] ?? job.state}</span>
             <span className="text-xs text-muted-foreground">
-              {job.kind === "video_generate" ? "Video" : job.kind === "image_edit" ? "Image edit" : "Image"} · {job.model} · prompt v{job.promptVersion}
+              {job.kind === "video_generate" ? "Video" : job.kind === "image_edit" ? "Image edit" : "Image"} · prompt v{job.promptVersion}
             </span>
             <span className="ml-auto flex gap-1.5">
               {canSpend && job.canCancel ? (
@@ -615,13 +637,20 @@ function Jobs({ assets, canSpend }: { assets: Asset[]; canSpend: boolean }) {
                 </Button>
               ) : null}
               {canSpend && (job.state === "completed" || job.state === "failed") ? (
-                <Button size="xs" variant="outline" onClick={() => regenerate({ companyId, jobId: job.jobId as Id<"mediaJobs"> }).catch((caught: unknown) => setError(messageOf(caught)))}>
+                <Button size="xs" variant="outline" disabled={busy} onClick={() => run(quote({ companyId, again: job.jobId as Id<"mediaJobs"> }).then((price) => setAgain({ jobId: job.jobId, quoteId: price.quoteId, fingerprint: price.fingerprint, credits: price.credits })))}>
                   <RotateCcw className="size-3" aria-hidden /> Make another
                 </Button>
               ) : null}
             </span>
           </div>
           <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">“{job.prompt}”</p>
+          {again?.jobId === job.jobId ? (
+            <div role="status" className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl bg-brand-soft px-3 py-2 text-sm text-strong">
+              <span className="mr-auto">Uses exactly {again.credits.toLocaleString("en-US")} credits. Nothing has started.</span>
+              <Button size="xs" variant="ghost" className="max-sm:h-11" onClick={() => setAgain(null)}>Not now</Button>
+              <Button size="xs" variant="primary" className="max-sm:h-11" loading={busy} onClick={() => run(regenerate({ companyId, jobId: job.jobId as Id<"mediaJobs">, quote: { quoteId: again.quoteId, fingerprint: again.fingerprint } }).then(() => setAgain(null)))}>Make it</Button>
+            </div>
+          ) : null}
           {job.error ? <p className="mt-1.5 text-xs text-strong">{job.error}</p> : null}
           {job.outputs.length ? (
             <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Variants to compare">
@@ -652,7 +681,7 @@ function Jobs({ assets, canSpend }: { assets: Asset[]; canSpend: boolean }) {
 
 /** Whether an asset may be used in ads and posts: an Owner or Manager decides. Real work needs permission first. */
 function AdUse({ asset, canDecide, busy, onDecide }: { asset: Asset; canDecide: boolean; busy: boolean; onDecide: (state: "approved" | "not_for_ads" | "undecided") => void }) {
-  const needsPermission = asset.realWork && asset.origin === "original" && !asset.marketingPermission;
+  const needsPermission = asset.realWork && !asset.permitted;
   const state = asset.adApproval?.state ?? null;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -741,7 +770,7 @@ function Archived({ canRestore }: { canRestore: boolean }) {
   );
 }
 
-function useTab(): { tab: Tab; month: string | null; go: (tab: Tab, extra?: Record<string, string>) => void } {
+function useTab(): { tab: Tab; month: string | null; setId: string | null; go: (tab: Tab, extra?: Record<string, string>) => void } {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -750,6 +779,7 @@ function useTab(): { tab: Tab; month: string | null; go: (tab: Tab, extra?: Reco
   return {
     tab: isTab(raw) ? raw : "assets",
     month: month && /^\d{4}-\d{2}$/.test(month) ? month : null,
+    setId: params.get("set") || null,
     go: (next, extra = {}) => {
       const query = new URLSearchParams(next === "assets" ? {} : { view: next, ...extra });
       router.replace(query.size ? `${pathname}?${query}` : pathname, { scroll: false });
@@ -765,11 +795,15 @@ export function CreativeStudio() {
   const { companyId, timezone } = useCompany();
   const allowance = useQuery(api.creative.allowance, { companyId });
   const library = usePaginatedQuery(api.creative.library, { companyId }, { initialNumItems: 48 });
-  const { tab, month, go } = useTab();
+  const { tab, month, setId, go } = useTab();
+  const sets = useQuery(api.creativeSets.list, { companyId });
+  /** Off, and none made before: the studio is exactly as it was. */
+  const showSets = Boolean(sets && (sets.on || sets.sets.length));
   const [composeFrom, setComposeFrom] = useState<string | null>(null);
   const making = useQuery(api.creative.jobs, { companyId });
   const assets = library.results as Asset[];
   const group = GROUPS.find((row) => row.tabs.some((option) => option.id === tab))!;
+  const tabs = group.tabs.filter((option) => option.id !== "set" || showSets || tab === "set");
   const more = library.status === "CanLoadMore";
   const jobs = (making ?? []).filter((job) => job.state === "queued" || job.state === "running").length;
   const title = tab === "assets" ? (library.status === "LoadingFirstPage" ? "Your pictures" : assets.length ? `${assets.length}${more ? "+" : ""} ${assets.length === 1 ? "picture" : "pictures"} to use.` : "No pictures yet.") : tab === "compose" ? "One photo. Every size." : tab === "generate" ? "Describe it. AI draws it." : tab === "jobs" ? (jobs ? `${jobs} being made.` : "Nothing being made.") : tab === "publishing" ? "Where your posts go." : null;
@@ -796,9 +830,9 @@ export function CreativeStudio() {
         ) : null}
       </div>
       {title ? <Headline over="Creative Studio" title={title} className="mb-0" /> : null}
-      {group.tabs.length > 1 ? (
+      {tabs.length > 1 ? (
         <nav aria-label={group.label} className="flex flex-wrap gap-2">
-          {group.tabs.map((option) => (
+          {tabs.map((option) => (
             <button key={option.id} type="button" aria-current={option.id === tab ? "page" : undefined} onClick={() => go(option.id)} className={cn("inline-flex h-11 items-center rounded-xl px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:h-10", option.id === tab ? "bg-brand-soft text-brand-300" : "text-muted-foreground hover:bg-state-hover hover:text-strong")}>
               {option.label}
             </button>
@@ -811,6 +845,7 @@ export function CreativeStudio() {
             assets={assets}
             canSpend={allowance?.canSpend ?? false}
             jobs={jobs}
+            sets={sets?.on ?? false}
             onGo={go}
             onCompose={(assetId) => {
               setComposeFrom(assetId);
@@ -830,6 +865,7 @@ export function CreativeStudio() {
       {tab === "publishing" ? <PublishingView /> : null}
       {tab === "compose" ? <Composer key={composeFrom ?? "none"} assets={assets} initial={composeFrom} /> : null}
       {tab === "generate" && allowance ? <Generator assets={assets} allowance={allowance} /> : null}
+      {tab === "set" ? <SetsView nav={{ setId, open: (next) => go("set", next ? { set: next } : {}) }} library={assets} /> : null}
       {tab === "jobs" ? <Jobs assets={assets} canSpend={allowance?.canSpend ?? false} /> : null}
     </div>
   );

@@ -207,7 +207,9 @@ export const billingTables = {
     /** Where the work's output can be opened, subject to the viewer's permissions. */
     link: v.optional(v.object({ label: v.string(), path: v.string() })),
     /** The media setup it was priced for. */
-    variant: v.optional(v.object({ size: v.optional(v.string()), fast: v.optional(v.boolean()), durationSeconds: v.optional(v.number()) })),
+    variant: v.optional(v.object({ size: v.optional(v.string()), fast: v.optional(v.boolean()), durationSeconds: v.optional(v.number()), ad: v.optional(v.object({ seconds: v.number(), shots: v.number(), newImages: v.number(), newClips: v.number(), clipSeconds: v.number(), narration: v.number(), ratios: v.array(v.string()) })) })),
+    /** The approved quote this charge is one line of (convex/creativeSets.ts). */
+    quoteId: v.optional(v.id("creativeQuotes")),
     /**
      * Work that a narrowly scoped, audited allowance paid for instead of the company's credits (lib/billing/allowance.ts).
      * No credits are held or charged for it; `credits` keeps what it would have cost, for the record.

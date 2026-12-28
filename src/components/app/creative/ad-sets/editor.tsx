@@ -21,7 +21,7 @@ import { asEdited, LIMITS, sceneSeconds, videoSeconds, type Content, type Scene 
 import { META_CTA_WORDS, META_CTAS } from "../../../../../convex/lib/marketing/spec";
 import { AddFile, FilePicker } from "./files";
 import { CarouselPreview, clock, Misfit, MotionPreview, StillPreview } from "./preview";
-import { adOf, focusRing, useFont, usePictures, type Changing, type CreativeSet, type SetItem } from "./shared";
+import { adOf, focusRing, hasAi, useFont, usePictures, type Changing, type CreativeSet, type SetItem } from "./shared";
 
 const SCENE_WORDS: Record<Scene["kind"], string> = { person: "Someone talking", work: "Real cleaning clip", photo: "Photo", line: "Big words", points: "The list", steps: "Steps", calendar: "Calendar", quote: "The review", wipe: "Before to after", end: "Last card" };
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -524,7 +524,7 @@ function useKnownFiles(set: CreativeSet): CreativeSet["files"] {
   const recent = useQuery(api.creative.library, { companyId, paginationOpts: { numItems: 100, cursor: null } });
   return useMemo(() => {
     const out = { ...set.files };
-    for (const a of recent?.page ?? []) out[a.assetId] ??= { id: a.assetId, url: a.url, kind: a.kind, label: a.label, generated: a.containsGenerated, real: a.realWork };
+    for (const a of recent?.page ?? []) out[a.assetId] ??= { id: a.assetId, url: a.url, kind: a.kind, label: a.label, generated: hasAi(a), real: a.realWork };
     return out;
   }, [set.files, recent]);
 }

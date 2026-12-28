@@ -13,6 +13,7 @@ How Selestial measures, models and protects gross margin per plan. Started Decem
 | [07-cost-governor.md](07-cost-governor.md) | Cost governor, flags, Staff › Platform economics |
 | [08-pricing-recommendations.md](08-pricing-recommendations.md) | Every offer, whether the target is reachable, and recommendations |
 | [09-release-and-rollback.md](09-release-and-rollback.md) | Order of release, owner decisions, rollback |
+| [10-creative-rates.md](10-creative-rates.md) | What each finished ad would have to charge, what decides it, and what must be known first |
 | [progress.md](progress.md) | What was done, what is blocked |
 | [owner-report.md](owner-report.md) | The owner's 20 questions, answered |
 

@@ -29,7 +29,7 @@ export function taggedUrl(url: string, utm: { source: string; medium: string; ca
 export function trackedLink(stages: Stages, trackingCode: string, destination = stages.channel.destinationUrl): string | null {
   if (!destination) return null;
   const channel = stages.channel.channel;
-  const content = channel === "google_search" ? "rsa1" : channel?.startsWith("meta") ? "ad1" : undefined;
+  const content = stages.tracking.content || (channel === "google_search" ? "rsa1" : channel?.startsWith("meta") ? "ad1" : undefined);
   return taggedUrl(destination, { source: stages.tracking.source, medium: stages.tracking.medium, campaign: trackingCode, ...(content ? { content } : {}) });
 }
 

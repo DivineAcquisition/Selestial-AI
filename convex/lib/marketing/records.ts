@@ -4,7 +4,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { lineageOf } from "../ai/lineage";
+import { permitted, rightsOf } from "../creative/rights";
 import { linkOrigin } from "../dispatch/links";
 import { salesSettings } from "../sales/settings";
 import { startingCents } from "../services/engine";
@@ -70,9 +70,9 @@ export async function assetFacts(ctx: Ctx, companyId: Id<"companies">, ids: read
     const id = ctx.db.normalizeId("mediaAssets", raw);
     const asset = id ? await ctx.db.get(id) : null;
     if (!asset || asset.companyId !== companyId) continue;
-    // Permission is the chain's, read now: one real photo under a composition losing its permission stops the composition too.
-    const { real, generated, permitted } = await lineageOf(ctx, asset);
-    out.set(raw, { generated, real, permission: permitted, archived: asset.archivedAt !== undefined, notForAds: asset.adApproval?.state === "not_for_ads", label: asset.label });
+    // A composition depends on the permission of every real photo under it, as it stands now.
+    const rights = await rightsOf(ctx, asset);
+    out.set(raw, { generated: rights.generated || asset.generation !== undefined, real: rights.real, permission: permitted(rights), archived: asset.archivedAt !== undefined, notForAds: asset.adApproval?.state === "not_for_ads", label: asset.label });
   }
   return out;
 }

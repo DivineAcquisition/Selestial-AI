@@ -89,3 +89,6 @@ export function adOf(input: { set: Pick<CreativeSet, "brief" | "brand">; item: P
   const { set, item, content, size, font, pictures } = input;
   return { size, style: item.style, treatment: item.treatment, content, brand: set.brand, quote: item.quote, disclosure: item.disclosure, cta: META_CTA_WORDS[content.cta], host: set.brief.destination.kind === "website" ? hostOf(set.brief.destination.url) : "", picture: (id) => (id ? (pictures.get(id) ?? null) : null), font };
 }
+
+/** Something a model made is in it, wherever it was put in. */
+export const hasAi = (asset: { provenance: "real" | "generated" | "mixed" | "own" }): boolean => asset.provenance === "generated" || asset.provenance === "mixed";

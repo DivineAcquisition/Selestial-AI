@@ -58,6 +58,15 @@ export const HOLD_MS: Record<Task, number> = {
   inbox_reply_assist: 5 * MINUTE,
   // An agent run is capped at 8 minutes (intelligence/router.ts level 4); the hold outlasts it with room to settle.
   agent_run: 15 * MINUTE,
+  // A finished ad waits for its clips, its voice and its render. Longer than all of their own limits together.
+  layout_ad: 3 * 60 * MINUTE,
+  static_ad: 3 * 60 * MINUTE,
+  carousel_ad: 3 * 60 * MINUTE,
+  before_after_ad: 3 * 60 * MINUTE,
+  animated_ad: 3 * 60 * MINUTE,
+  narrated_ad: 6 * 60 * MINUTE,
+  presenter_ad: 3 * 60 * MINUTE,
+  cinematic_ad: 6 * 60 * MINUTE,
 };
 
 export type Opened = { ok: true; executionId: Id<"aiExecutions">; credits: number; repeated: boolean } | { ok: false; block: Block; message: string };

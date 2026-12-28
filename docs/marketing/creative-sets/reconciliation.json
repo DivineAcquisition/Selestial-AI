@@ -1,0 +1,1394 @@
+{
+  "note": "SIMULATED: stand-in providers, test rates, a fictional company.",
+  "files": [
+    {
+      "file": "Come home to clean · 1:1",
+      "shape": "1:1",
+      "width": 1080,
+      "height": 1080,
+      "seconds": null,
+      "captions": false
+    },
+    {
+      "file": "Come home to clean · 4:5",
+      "shape": "4:5",
+      "width": 1080,
+      "height": 1350,
+      "seconds": null,
+      "captions": false
+    },
+    {
+      "file": "One less thing to do · 1:1",
+      "shape": "1:1",
+      "width": 1080,
+      "height": 1080,
+      "seconds": null,
+      "captions": false
+    },
+    {
+      "file": "One less thing to do · 4:5",
+      "shape": "4:5",
+      "width": 1080,
+      "height": 1350,
+      "seconds": null,
+      "captions": false
+    },
+    {
+      "file": "Before and after 2 · 1:1",
+      "shape": "1:1",
+      "width": 1080,
+      "height": 1080,
+      "seconds": null,
+      "captions": false
+    },
+    {
+      "file": "Before and after 2 · 4:5",
+      "shape": "4:5",
+      "width": 1080,
+      "height": 1350,
+      "seconds": null,
+      "captions": false
+    },
+    {
+      "file": "Before and after 1 · 1:1",
+      "shape": "1:1",
+      "width": 1080,
+      "height": 1080,
+      "seconds": null,
+      "captions": false
+    },
+    {
+      "file": "Before and after 1 · 4:5",
+      "shape": "4:5",
+      "width": 1080,
+      "height": 1350,
+      "seconds": null,
+      "captions": false
+    },
+    {
+      "file": "A clean kitchen, every week · 1:1",
+      "shape": "1:1",
+      "width": 1080,
+      "height": 1080,
+      "seconds": null,
+      "captions": false
+    },
+    {
+      "file": "A clean kitchen, every week · 4:5",
+      "shape": "4:5",
+      "width": 1080,
+      "height": 1350,
+      "seconds": null,
+      "captions": false
+    },
+    {
+      "file": "Get your Saturday back · 1:1",
+      "shape": "1:1",
+      "width": 1080,
+      "height": 1080,
+      "seconds": null,
+      "captions": false
+    },
+    {
+      "file": "Get your Saturday back · 4:5",
+      "shape": "4:5",
+      "width": 1080,
+      "height": 1350,
+      "seconds": null,
+      "captions": false
+    },
+    {
+      "file": "Swipe-through · 1",
+      "shape": "1:1",
+      "width": 1080,
+      "height": 1080,
+      "seconds": null,
+      "captions": false
+    },
+    {
+      "file": "Swipe-through · 2",
+      "shape": "1:1",
+      "width": 1080,
+      "height": 1080,
+      "seconds": null,
+      "captions": false
+    },
+    {
+      "file": "Swipe-through · 3",
+      "shape": "1:1",
+      "width": 1080,
+      "height": 1080,
+      "seconds": null,
+      "captions": false
+    },
+    {
+      "file": "Swipe-through · 4",
+      "shape": "1:1",
+      "width": 1080,
+      "height": 1080,
+      "seconds": null,
+      "captions": false
+    },
+    {
+      "file": "Get your Saturday back, moving · 9:16",
+      "shape": "9:16",
+      "width": 1080,
+      "height": 1920,
+      "seconds": 8.2,
+      "captions": false
+    },
+    {
+      "file": "Get your Saturday back, moving · 1:1",
+      "shape": "1:1",
+      "width": 1080,
+      "height": 1080,
+      "seconds": 8.2,
+      "captions": false
+    },
+    {
+      "file": "Come home to clean, moving · 9:16",
+      "shape": "9:16",
+      "width": 1080,
+      "height": 1920,
+      "seconds": 8.2,
+      "captions": false
+    },
+    {
+      "file": "Come home to clean, moving · 1:1",
+      "shape": "1:1",
+      "width": 1080,
+      "height": 1080,
+      "seconds": 8.2,
+      "captions": false
+    },
+    {
+      "file": "One less thing to do reel",
+      "shape": "9:16",
+      "width": 1080,
+      "height": 1920,
+      "seconds": 12.2,
+      "captions": true
+    },
+    {
+      "file": "A clean kitchen, every week reel",
+      "shape": "9:16",
+      "width": 1080,
+      "height": 1920,
+      "seconds": 12.2,
+      "captions": true
+    },
+    {
+      "file": "Get your Saturday back reel",
+      "shape": "9:16",
+      "width": 1080,
+      "height": 1920,
+      "seconds": 12.2,
+      "captions": true
+    }
+  ],
+  "providerRequests": {
+    "pictures": 8,
+    "clips": 3,
+    "voices": 3,
+    "renders": 13
+  },
+  "traces": [
+    {
+      "approvedCredits": 362,
+      "chargedCredits": 272,
+      "cost": {
+        "estimateErrorBps": null,
+        "failed": 1,
+        "finished": 25,
+        "jobs": 26,
+        "knownCents": 3,
+        "unknown": 23,
+        "unresolvedCents": 0
+      },
+      "lines": [
+        {
+          "approvedCredits": 14,
+          "hold": {
+            "charged": 14,
+            "history": [
+              {
+                "at": 1798437382033,
+                "credits": 14,
+                "kind": "estimated",
+                "note": "1 × 14 credits on rate card fixture-2026-12s"
+              },
+              {
+                "at": 1798437382109,
+                "credits": 14,
+                "kind": "held",
+                "note": "Autumn held the credits for this work."
+              },
+              {
+                "at": 1798437385805,
+                "credits": 14,
+                "kind": "completed"
+              },
+              {
+                "at": 1798437385818,
+                "credits": 14,
+                "kind": "charged",
+                "note": "Autumn confirmed the charge."
+              }
+            ],
+            "lockId": "00000000000000010078aiExecutions-1",
+            "settlement": "confirmed",
+            "state": "completed"
+          },
+          "itemId": "0000000000000010060creativeItems",
+          "made": true,
+          "pieces": [
+            {
+              "assets": [
+                "000000000000000010161mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382603,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010090mediaJobs",
+              "kind": "image_generate",
+              "model": "gpt-image-2.6-sunburst",
+              "provider": "openai",
+              "requestId": null,
+              "sharedWith": 1,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010210mediaAssets",
+                "000000000000000010211mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437385805,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010164mediaJobs",
+              "kind": "ad_render",
+              "model": "selestial-ad-1",
+              "provider": "worker",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            }
+          ],
+          "task": "static_ad",
+          "title": "Come home to clean"
+        },
+        {
+          "approvedCredits": 14,
+          "hold": {
+            "charged": 14,
+            "history": [
+              {
+                "at": 1798437382033,
+                "credits": 14,
+                "kind": "estimated",
+                "note": "1 × 14 credits on rate card fixture-2026-12s"
+              },
+              {
+                "at": 1798437382112,
+                "credits": 14,
+                "kind": "held",
+                "note": "Autumn held the credits for this work."
+              },
+              {
+                "at": 1798437386044,
+                "credits": 14,
+                "kind": "completed"
+              },
+              {
+                "at": 1798437386060,
+                "credits": 14,
+                "kind": "charged",
+                "note": "Autumn confirmed the charge."
+              }
+            ],
+            "lockId": "00000000000000010079aiExecutions-1",
+            "settlement": "confirmed",
+            "state": "completed"
+          },
+          "itemId": "0000000000000010061creativeItems",
+          "made": true,
+          "pieces": [
+            {
+              "assets": [
+                "000000000000000010179mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382625,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010091mediaJobs",
+              "kind": "image_generate",
+              "model": "gpt-image-2.6-sunburst",
+              "provider": "openai",
+              "requestId": null,
+              "sharedWith": 1,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010248mediaAssets",
+                "000000000000000010249mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437386044,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010182mediaJobs",
+              "kind": "ad_render",
+              "model": "selestial-ad-1",
+              "provider": "worker",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            }
+          ],
+          "task": "static_ad",
+          "title": "Get your Saturday back"
+        },
+        {
+          "approvedCredits": 14,
+          "hold": {
+            "charged": 14,
+            "history": [
+              {
+                "at": 1798437382033,
+                "credits": 14,
+                "kind": "estimated",
+                "note": "1 × 14 credits on rate card fixture-2026-12s"
+              },
+              {
+                "at": 1798437382115,
+                "credits": 14,
+                "kind": "held",
+                "note": "Autumn held the credits for this work."
+              },
+              {
+                "at": 1798437385913,
+                "credits": 14,
+                "kind": "completed"
+              },
+              {
+                "at": 1798437385991,
+                "credits": 14,
+                "kind": "charged",
+                "note": "Autumn confirmed the charge."
+              }
+            ],
+            "lockId": "00000000000000010080aiExecutions-1",
+            "settlement": "confirmed",
+            "state": "completed"
+          },
+          "itemId": "0000000000000010062creativeItems",
+          "made": true,
+          "pieces": [
+            {
+              "assets": [
+                "000000000000000010166mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382608,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010092mediaJobs",
+              "kind": "image_generate",
+              "model": "gpt-image-2.6-sunburst",
+              "provider": "openai",
+              "requestId": null,
+              "sharedWith": 1,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010221mediaAssets",
+                "000000000000000010222mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437385913,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010169mediaJobs",
+              "kind": "ad_render",
+              "model": "selestial-ad-1",
+              "provider": "worker",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            }
+          ],
+          "task": "static_ad",
+          "title": "One less thing to do"
+        },
+        {
+          "approvedCredits": 14,
+          "hold": {
+            "charged": 14,
+            "history": [
+              {
+                "at": 1798437382033,
+                "credits": 14,
+                "kind": "estimated",
+                "note": "1 × 14 credits on rate card fixture-2026-12s"
+              },
+              {
+                "at": 1798437382118,
+                "credits": 14,
+                "kind": "held",
+                "note": "Autumn held the credits for this work."
+              },
+              {
+                "at": 1798437385983,
+                "credits": 14,
+                "kind": "completed"
+              },
+              {
+                "at": 1798437386018,
+                "credits": 14,
+                "kind": "charged",
+                "note": "Autumn confirmed the charge."
+              }
+            ],
+            "lockId": "00000000000000010081aiExecutions-1",
+            "settlement": "confirmed",
+            "state": "completed"
+          },
+          "itemId": "0000000000000010063creativeItems",
+          "made": true,
+          "pieces": [
+            {
+              "assets": [
+                "000000000000000010171mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382614,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010093mediaJobs",
+              "kind": "image_generate",
+              "model": "gpt-image-2.6-sunburst",
+              "provider": "openai",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010241mediaAssets",
+                "000000000000000010242mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437385983,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010174mediaJobs",
+              "kind": "ad_render",
+              "model": "selestial-ad-1",
+              "provider": "worker",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            }
+          ],
+          "task": "static_ad",
+          "title": "A clean kitchen, every week"
+        },
+        {
+          "approvedCredits": 90,
+          "hold": {
+            "charged": 0,
+            "history": [
+              {
+                "at": 1798437382033,
+                "credits": 90,
+                "kind": "estimated",
+                "note": "1 × 90 credits on rate card fixture-2026-12s"
+              },
+              {
+                "at": 1798437382120,
+                "credits": 90,
+                "kind": "held",
+                "note": "Autumn held the credits for this work."
+              },
+              {
+                "at": 1798437404407,
+                "credits": 0,
+                "kind": "failed",
+                "note": "Nothing was completed, so the hold is released and nothing is charged."
+              },
+              {
+                "at": 1798437404426,
+                "credits": 0,
+                "kind": "released",
+                "note": "Autumn returned the held credits."
+              }
+            ],
+            "lockId": "00000000000000010082aiExecutions-1",
+            "settlement": "released",
+            "state": "failed"
+          },
+          "itemId": "0000000000000010064creativeItems",
+          "made": true,
+          "pieces": [
+            {
+              "assets": [
+                "000000000000000010277mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437401026,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010094mediaJobs",
+              "kind": "video_generate",
+              "model": "gemini-omni-1.2-flash",
+              "provider": "google",
+              "requestId": "int_1",
+              "sharedWith": 0,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010176mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382618,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010095mediaJobs",
+              "kind": "image_generate",
+              "model": "gpt-image-2.6-sunburst",
+              "provider": "openai",
+              "requestId": null,
+              "sharedWith": 1,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010149mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382586,
+                "estimateMicros": 10480,
+                "micros": 10480,
+                "regularMicros": 10480,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010096mediaJobs",
+              "kind": "speech_generate",
+              "model": "eleven_v4",
+              "provider": "elevenlabs",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            },
+            {
+              "assets": [],
+              "cost": {
+                "at": 1798437404407,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010280mediaJobs",
+              "kind": "ad_render",
+              "model": "selestial-ad-1",
+              "provider": "worker",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "failed"
+            }
+          ],
+          "task": "narrated_ad",
+          "title": "Get your Saturday back reel"
+        },
+        {
+          "approvedCredits": 90,
+          "hold": {
+            "charged": 90,
+            "history": [
+              {
+                "at": 1798437382033,
+                "credits": 90,
+                "kind": "estimated",
+                "note": "1 × 90 credits on rate card fixture-2026-12s"
+              },
+              {
+                "at": 1798437382123,
+                "credits": 90,
+                "kind": "held",
+                "note": "Autumn held the credits for this work."
+              },
+              {
+                "at": 1798437420493,
+                "credits": 90,
+                "kind": "completed"
+              },
+              {
+                "at": 1798437420512,
+                "credits": 90,
+                "kind": "charged",
+                "note": "Autumn confirmed the charge."
+              }
+            ],
+            "lockId": "00000000000000010083aiExecutions-1",
+            "settlement": "confirmed",
+            "state": "completed"
+          },
+          "itemId": "0000000000000010065creativeItems",
+          "made": true,
+          "pieces": [
+            {
+              "assets": [
+                "000000000000000010268mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437398562,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010097mediaJobs",
+              "kind": "video_generate",
+              "model": "gemini-omni-1.2-flash",
+              "provider": "google",
+              "requestId": "int_2",
+              "sharedWith": 0,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010186mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382632,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010098mediaJobs",
+              "kind": "image_generate",
+              "model": "gpt-image-2.6-sunburst",
+              "provider": "openai",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010155mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382595,
+                "estimateMicros": 10320,
+                "micros": 10320,
+                "regularMicros": 10320,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010099mediaJobs",
+              "kind": "speech_generate",
+              "model": "eleven_v4",
+              "provider": "elevenlabs",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010319mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437420493,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010271mediaJobs",
+              "kind": "ad_render",
+              "model": "selestial-ad-1",
+              "provider": "worker",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            }
+          ],
+          "task": "narrated_ad",
+          "title": "One less thing to do reel"
+        },
+        {
+          "approvedCredits": 90,
+          "hold": {
+            "charged": 90,
+            "history": [
+              {
+                "at": 1798437382033,
+                "credits": 90,
+                "kind": "estimated",
+                "note": "1 × 90 credits on rate card fixture-2026-12s"
+              },
+              {
+                "at": 1798437382126,
+                "credits": 90,
+                "kind": "held",
+                "note": "Autumn held the credits for this work."
+              },
+              {
+                "at": 1798437428536,
+                "credits": 90,
+                "kind": "completed"
+              },
+              {
+                "at": 1798437428543,
+                "credits": 90,
+                "kind": "charged",
+                "note": "Autumn confirmed the charge."
+              }
+            ],
+            "lockId": "00000000000000010084aiExecutions-1",
+            "settlement": "confirmed",
+            "state": "completed"
+          },
+          "itemId": "0000000000000010066creativeItems",
+          "made": true,
+          "pieces": [
+            {
+              "assets": [
+                "000000000000000010282mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437401073,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010100mediaJobs",
+              "kind": "video_generate",
+              "model": "gemini-omni-1.2-flash",
+              "provider": "google",
+              "requestId": "int_3",
+              "sharedWith": 0,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010189mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382636,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010101mediaJobs",
+              "kind": "image_generate",
+              "model": "gpt-image-2.6-sunburst",
+              "provider": "openai",
+              "requestId": null,
+              "sharedWith": 1,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010158mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382600,
+                "estimateMicros": 10800,
+                "micros": 10800,
+                "regularMicros": 10800,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010102mediaJobs",
+              "kind": "speech_generate",
+              "model": "eleven_v4",
+              "provider": "elevenlabs",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010326mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437428536,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010285mediaJobs",
+              "kind": "ad_render",
+              "model": "selestial-ad-1",
+              "provider": "worker",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            }
+          ],
+          "task": "narrated_ad",
+          "title": "A clean kitchen, every week reel"
+        },
+        {
+          "approvedCredits": 24,
+          "hold": {
+            "charged": 24,
+            "history": [
+              {
+                "at": 1798437382033,
+                "credits": 24,
+                "kind": "estimated",
+                "note": "1 × 24 credits on rate card fixture-2026-12s"
+              },
+              {
+                "at": 1798437382129,
+                "credits": 24,
+                "kind": "held",
+                "note": "Autumn held the credits for this work."
+              },
+              {
+                "at": 1798437410690,
+                "credits": 24,
+                "kind": "completed"
+              },
+              {
+                "at": 1798437410704,
+                "credits": 24,
+                "kind": "charged",
+                "note": "Autumn confirmed the charge."
+              }
+            ],
+            "lockId": "00000000000000010085aiExecutions-1",
+            "settlement": "confirmed",
+            "state": "completed"
+          },
+          "itemId": "0000000000000010067creativeItems",
+          "made": true,
+          "pieces": [
+            {
+              "assets": [
+                "000000000000000010189mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382636,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010101mediaJobs",
+              "kind": "image_generate",
+              "model": "gpt-image-2.6-sunburst",
+              "provider": "openai",
+              "requestId": null,
+              "sharedWith": 1,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010192mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382642,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010103mediaJobs",
+              "kind": "image_generate",
+              "model": "gpt-image-2.6-sunburst",
+              "provider": "openai",
+              "requestId": null,
+              "sharedWith": 1,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010309mediaAssets",
+                "000000000000000010310mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437410690,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010195mediaJobs",
+              "kind": "ad_render",
+              "model": "selestial-ad-1",
+              "provider": "worker",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            }
+          ],
+          "task": "animated_ad",
+          "title": "Come home to clean, moving"
+        },
+        {
+          "approvedCredits": 2,
+          "hold": {
+            "charged": 2,
+            "history": [
+              {
+                "at": 1798437382033,
+                "credits": 2,
+                "kind": "estimated",
+                "note": "1 × 2 credits on rate card fixture-2026-12s"
+              },
+              {
+                "at": 1798437382131,
+                "credits": 2,
+                "kind": "held",
+                "note": "Autumn held the credits for this work."
+              },
+              {
+                "at": 1798437406682,
+                "credits": 2,
+                "kind": "completed"
+              },
+              {
+                "at": 1798437406705,
+                "credits": 2,
+                "kind": "charged",
+                "note": "Autumn confirmed the charge."
+              }
+            ],
+            "lockId": "00000000000000010086aiExecutions-1",
+            "settlement": "confirmed",
+            "state": "completed"
+          },
+          "itemId": "0000000000000010068creativeItems",
+          "made": true,
+          "pieces": [
+            {
+              "assets": [
+                "000000000000000010176mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382618,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010095mediaJobs",
+              "kind": "image_generate",
+              "model": "gpt-image-2.6-sunburst",
+              "provider": "openai",
+              "requestId": null,
+              "sharedWith": 1,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010192mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382642,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010103mediaJobs",
+              "kind": "image_generate",
+              "model": "gpt-image-2.6-sunburst",
+              "provider": "openai",
+              "requestId": null,
+              "sharedWith": 1,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010300mediaAssets",
+                "000000000000000010301mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437406682,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010197mediaJobs",
+              "kind": "ad_render",
+              "model": "selestial-ad-1",
+              "provider": "worker",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            }
+          ],
+          "task": "layout_ad",
+          "title": "Get your Saturday back, moving"
+        },
+        {
+          "approvedCredits": 4,
+          "hold": {
+            "charged": 4,
+            "history": [
+              {
+                "at": 1798437382033,
+                "credits": 4,
+                "kind": "estimated",
+                "note": "1 × 4 credits on rate card fixture-2026-12s"
+              },
+              {
+                "at": 1798437382134,
+                "credits": 4,
+                "kind": "held",
+                "note": "Autumn held the credits for this work."
+              },
+              {
+                "at": 1798437385968,
+                "credits": 4,
+                "kind": "completed"
+              },
+              {
+                "at": 1798437386016,
+                "credits": 4,
+                "kind": "charged",
+                "note": "Autumn confirmed the charge."
+              }
+            ],
+            "lockId": "00000000000000010087aiExecutions-1",
+            "settlement": "confirmed",
+            "state": "completed"
+          },
+          "itemId": "0000000000000010069creativeItems",
+          "made": true,
+          "pieces": [
+            {
+              "assets": [
+                "000000000000000010236mediaAssets",
+                "000000000000000010237mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437385968,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010133mediaJobs",
+              "kind": "ad_render",
+              "model": "selestial-ad-1",
+              "provider": "worker",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            }
+          ],
+          "task": "before_after_ad",
+          "title": "Before and after 1"
+        },
+        {
+          "approvedCredits": 4,
+          "hold": {
+            "charged": 4,
+            "history": [
+              {
+                "at": 1798437382033,
+                "credits": 4,
+                "kind": "estimated",
+                "note": "1 × 4 credits on rate card fixture-2026-12s"
+              },
+              {
+                "at": 1798437382136,
+                "credits": 4,
+                "kind": "held",
+                "note": "Autumn held the credits for this work."
+              },
+              {
+                "at": 1798437385953,
+                "credits": 4,
+                "kind": "completed"
+              },
+              {
+                "at": 1798437385993,
+                "credits": 4,
+                "kind": "charged",
+                "note": "Autumn confirmed the charge."
+              }
+            ],
+            "lockId": "00000000000000010088aiExecutions-1",
+            "settlement": "confirmed",
+            "state": "completed"
+          },
+          "itemId": "0000000000000010070creativeItems",
+          "made": true,
+          "pieces": [
+            {
+              "assets": [
+                "000000000000000010229mediaAssets",
+                "000000000000000010230mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437385953,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010135mediaJobs",
+              "kind": "ad_render",
+              "model": "selestial-ad-1",
+              "provider": "worker",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            }
+          ],
+          "task": "before_after_ad",
+          "title": "Before and after 2"
+        },
+        {
+          "approvedCredits": 2,
+          "hold": {
+            "charged": 2,
+            "history": [
+              {
+                "at": 1798437382033,
+                "credits": 2,
+                "kind": "estimated",
+                "note": "1 × 2 credits on rate card fixture-2026-12s"
+              },
+              {
+                "at": 1798437382139,
+                "credits": 2,
+                "kind": "held",
+                "note": "Autumn held the credits for this work."
+              },
+              {
+                "at": 1798437386106,
+                "credits": 2,
+                "kind": "completed"
+              },
+              {
+                "at": 1798437386116,
+                "credits": 2,
+                "kind": "charged",
+                "note": "Autumn confirmed the charge."
+              }
+            ],
+            "lockId": "00000000000000010089aiExecutions-1",
+            "settlement": "confirmed",
+            "state": "completed"
+          },
+          "itemId": "0000000000000010071creativeItems",
+          "made": true,
+          "pieces": [
+            {
+              "assets": [
+                "000000000000000010161mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382603,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010090mediaJobs",
+              "kind": "image_generate",
+              "model": "gpt-image-2.6-sunburst",
+              "provider": "openai",
+              "requestId": null,
+              "sharedWith": 1,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010179mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382625,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010091mediaJobs",
+              "kind": "image_generate",
+              "model": "gpt-image-2.6-sunburst",
+              "provider": "openai",
+              "requestId": null,
+              "sharedWith": 1,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010166mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437382608,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010092mediaJobs",
+              "kind": "image_generate",
+              "model": "gpt-image-2.6-sunburst",
+              "provider": "openai",
+              "requestId": null,
+              "sharedWith": 1,
+              "state": "completed"
+            },
+            {
+              "assets": [
+                "000000000000000010256mediaAssets",
+                "000000000000000010257mediaAssets",
+                "000000000000000010258mediaAssets",
+                "000000000000000010259mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437386106,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010184mediaJobs",
+              "kind": "ad_render",
+              "model": "selestial-ad-1",
+              "provider": "worker",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            }
+          ],
+          "task": "layout_ad",
+          "title": "Swipe-through"
+        }
+      ],
+      "number": 1,
+      "quoteId": "000000000000010076creativeQuotes",
+      "rateCard": "fixture-2026-12s",
+      "returnedCredits": 90,
+      "state": "authorized"
+    },
+    {
+      "approvedCredits": 2,
+      "chargedCredits": 2,
+      "cost": {
+        "estimateErrorBps": null,
+        "failed": 0,
+        "finished": 1,
+        "jobs": 1,
+        "knownCents": 0,
+        "unknown": 1,
+        "unresolvedCents": 0
+      },
+      "lines": [
+        {
+          "approvedCredits": 2,
+          "hold": {
+            "charged": 2,
+            "history": [
+              {
+                "at": 1798437430059,
+                "credits": 2,
+                "kind": "estimated",
+                "note": "1 × 2 credits on rate card fixture-2026-12s"
+              },
+              {
+                "at": 1798437430068,
+                "credits": 2,
+                "kind": "held",
+                "note": "Autumn held the credits for this work."
+              },
+              {
+                "at": 1798437441126,
+                "credits": 2,
+                "kind": "completed"
+              },
+              {
+                "at": 1798437441131,
+                "credits": 2,
+                "kind": "charged",
+                "note": "Autumn confirmed the charge."
+              }
+            ],
+            "lockId": "00000000000000010331aiExecutions-1",
+            "settlement": "confirmed",
+            "state": "completed"
+          },
+          "itemId": "0000000000000010064creativeItems",
+          "made": true,
+          "pieces": [
+            {
+              "assets": [
+                "000000000000000010342mediaAssets"
+              ],
+              "cost": {
+                "at": 1798437441126,
+                "estimateMicros": null,
+                "micros": null,
+                "regularMicros": null,
+                "state": "estimated"
+              },
+              "jobId": "00000000000000000010336mediaJobs",
+              "kind": "ad_render",
+              "model": "selestial-ad-1",
+              "provider": "worker",
+              "requestId": null,
+              "sharedWith": 0,
+              "state": "completed"
+            }
+          ],
+          "task": "layout_ad",
+          "title": "Get your Saturday back reel"
+        }
+      ],
+      "number": 2,
+      "quoteId": "000000000000010330creativeQuotes",
+      "rateCard": "fixture-2026-12s",
+      "returnedCredits": 0,
+      "state": "authorized"
+    }
+  ]
+}

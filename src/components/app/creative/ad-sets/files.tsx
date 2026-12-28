@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { focusRing } from "./shared";
+import { focusRing, hasAi } from "./shared";
 
 export type LibraryAsset = FunctionReturnType<typeof api.creative.library>["page"][number];
 export type Wanted = "photo" | "real_photo" | "clip" | "presenter" | "logo" | "finished_image" | "finished_video";
@@ -26,8 +26,8 @@ const isVideo = (wanted: Wanted) => wanted === "clip" || wanted === "presenter" 
 function whyNot(asset: LibraryAsset, wanted: Wanted): string | null {
   if (asset.adApproval?.state === "not_for_ads") return "Kept out of ads";
   if (asset.realWork && asset.origin === "original" && !asset.marketingPermission) return "No permission yet";
-  if (wanted === "real_photo" && (asset.containsGenerated || asset.origin !== "original")) return "Not an original photo";
-  if (wanted === "clip" && asset.containsGenerated) return "AI-made";
+  if (wanted === "real_photo" && (hasAi(asset) || asset.origin !== "original")) return "Not an original photo";
+  if (wanted === "clip" && hasAi(asset)) return "AI-made";
   return null;
 }
 
@@ -35,7 +35,7 @@ export function FilePicker({ wanted, value, onPick, label }: { wanted: Wanted; v
   const { companyId } = useCompany();
   const library = usePaginatedQuery(api.creative.library, { companyId }, { initialNumItems: 60 });
   const [adding, setAdding] = useState(false);
-  const rows = (library.results as LibraryAsset[]).filter((a) => (isVideo(wanted) ? a.kind === "video" : wanted === "logo" ? a.kind !== "video" : a.kind === "image") && !a.fromSet && (wanted !== "presenter" || a.origin === "generated"));
+  const rows = (library.results as LibraryAsset[]).filter((a) => (isVideo(wanted) ? a.kind === "video" : wanted === "logo" ? a.kind !== "video" : a.kind === "image") && !a.fromSet && !a.ad && (wanted !== "presenter" || a.origin === "generated"));
   return (
     <div className="grid gap-2.5" role="group" aria-label={label}>
       <p className="text-sm font-medium text-strong">{label}</p>
@@ -53,7 +53,7 @@ export function FilePicker({ wanted, value, onPick, label }: { wanted: Wanted; v
             const on = value === asset.assetId;
             return (
               <li key={asset.assetId} className="w-20 shrink-0">
-                <button type="button" aria-pressed={on} disabled={why !== null || !asset.url} aria-label={`${asset.label}. ${why ?? (asset.containsGenerated ? "AI-made" : asset.realWork ? "Real, with permission" : "Yours")}`} onClick={() => onPick(asset.assetId)} className={cn("block w-full text-left disabled:opacity-55", focusRing, "rounded-2xl")}>
+                <button type="button" aria-pressed={on} disabled={why !== null || !asset.url} aria-label={`${asset.label}. ${why ?? (hasAi(asset) ? "AI-made" : asset.realWork ? "Real, with permission" : "Yours")}`} onClick={() => onPick(asset.assetId)} className={cn("block w-full text-left disabled:opacity-55", focusRing, "rounded-2xl")}>
                   <span className={cn("relative block size-20 overflow-hidden rounded-2xl bg-muted", on && "ring-3 ring-brand-500")}>
                     {asset.url ? (
                       asset.kind === "video" ? (
@@ -70,7 +70,7 @@ export function FilePicker({ wanted, value, onPick, label }: { wanted: Wanted; v
                     ) : null}
                   </span>
                   <span className="mt-1 block truncate text-xs text-strong">{asset.label}</span>
-                  <span className={cn("block text-xs leading-tight", why ? "text-warning-foreground" : "text-muted-foreground")}>{why ?? (asset.containsGenerated ? "AI-made" : asset.realWork ? "Real" : "Yours")}</span>
+                  <span className={cn("block text-xs leading-tight", why ? "text-warning-foreground" : "text-muted-foreground")}>{why ?? (hasAi(asset) ? "AI-made" : asset.realWork ? "Real" : "Yours")}</span>
                 </button>
               </li>
             );
