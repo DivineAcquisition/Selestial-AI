@@ -112,7 +112,7 @@ Vercel's single build slot when previews are queued.
 
 - **Build and Deployment › On-Demand Concurrent Builds**: turn on (or at least prioritise production builds).
   Previews were measured holding production for up to 6m 30s. Costs build minutes; the release gate makes
-  concurrent production builds safe (an older commit stops as superseded).
+  concurrent production builds safe (an older commit never replaces a newer release).
 - **Git › Ignored Build Step**: leave on "Automatic" or empty. `vercel.json`'s `ignoreCommand` now decides;
   a dashboard command would override it.
 - **Environment Variables (Production)**: `RELEASE_GATE_GITHUB_TOKEN` must be set for 5-second polling (20 seconds

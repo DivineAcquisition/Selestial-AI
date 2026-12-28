@@ -116,9 +116,13 @@ or published):
 - **Missing checks** are named: if CI finished on the commit without the required check, or no CI run started
   within 10 minutes, the build stops and says which check is missing. Only runs for the branch being built
   count here, so a pull request's finished run on the same commit cannot make main's check look missing.
-- **Superseded commits** stop: every 30 seconds, and once more just before passing, it checks that the commit is
-  still the head of its branch. An older build never overwrites a newer release. Set
+- **A newer merge does not stop a release** whose own checks passed. Just before passing, if the branch has moved on, it
+  releases the commit unless something newer is live, or a newer merge has passed its checks too (that build contains this
+  commit). An older build never overwrites a newer release. It stops as superseded when the commit has left the branch,
+  or when nothing can say what is live. What is live comes from `VERCEL_GIT_PREVIOUS_SHA` and GitHub's deployments. Set
   `RELEASE_GATE_ALLOW_SUPERSEDED` to the exact SHA to release an older commit on purpose.
+- **CI on `main` runs one commit at a time**, and the newest merge goes next. A merge in between shows its checks as
+  cancelled; its code is checked and released with the newer one.
 - **GitHub problems are told apart:** a rejected token (401/403) stops at once (`credentials`); a rate limit waits
   for the reset if it comes before the deadline, else stops (`rate_limited`); an outage (5xx, timeouts) is
   logged as "state unknown" and retried with backoff up to a minute, never mistaken for "still pending".
