@@ -17,6 +17,9 @@ import { mockNotices } from "./lib/messaging/email";
 import { monthOf } from "./lib/support/assistant";
 import { mockEmailOutbox } from "./lib/email/provider";
 
+// The first test also loads the whole backend, which alone can pass the usual 5 seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 const NOW = Date.parse("2026-12-03T16:00:00Z"); // 10:00 in Chicago
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
