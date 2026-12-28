@@ -196,10 +196,12 @@ describe("ad creative sets", () => {
     await tile(page, "Service carousel").focus();
     await page.keyboard.press("Space");
     await page.locator("[data-set-bar]", { hasText: "2 ads ·" }).waitFor();
-    // Nothing moves by itself.
-    await page.getByRole("button", { name: "See an example: Animation" }).press("Enter");
-    await page.getByRole("dialog").getByRole("button", { name: "Play" }).waitFor();
-    await shot(page, "22-phone-example", false);
+    // What a kind of ad is and the ways to make it, with no made-up company or sample ad.
+    await page.getByRole("button", { name: "How it works: Animation" }).press("Enter");
+    await page.getByRole("dialog").getByRole("button", { name: /^How booking works/ }).waitFor();
+    expect(await page.locator("body").innerText()).not.toMatch(/Example|Saturday/);
+    expect(await page.locator("canvas").count()).toBe(0);
+    await shot(page, "22-phone-how-it-works", false);
     await page.keyboard.press("Escape");
     await page.locator("[data-set-bar]").getByRole("button", { name: /2 ads/ }).click();
     await page.getByRole("dialog").getByRole("button", { name: /Take out: ad 1/ }).waitFor();

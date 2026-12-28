@@ -94,14 +94,14 @@ export function sceneAt(ad: Ad, at: number) {
  * Plays an ad that hasn't been made yet. Footage plays from the person's own file, muted unless the ad keeps its sound.
  * It never starts by itself, and with reduced motion it opens on a still frame like everything else.
  */
-export function MotionPreview({ ad, clips, label, onFit, compact, autoplay }: { ad: Ad; clips: ReadonlyMap<string, string>; label: string; onFit?: (over: string[]) => void; compact?: boolean; /** For a tapped example only. */ autoplay?: boolean }) {
+export function MotionPreview({ ad, clips, label, onFit, compact }: { ad: Ad; clips: ReadonlyMap<string, string>; label: string; onFit?: (over: string[]) => void; compact?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const videos = useRef(new Map<string, HTMLVideoElement>());
   const total = Math.max(0.1, videoSeconds(ad.content.scenes));
   // Opens where the first scene's words are all there, not on an empty frame.
   const opening = ad.content.scenes[0] ? sceneSeconds(ad.content.scenes[0]) * 0.8 : 0;
-  const [at, setAt] = useState(autoplay ? 0 : opening);
-  const [playing, setPlaying] = useState(autoplay ?? false);
+  const [at, setAt] = useState(opening);
+  const [playing, setPlaying] = useState(false);
   const now = useRef(at);
   const state = useRef({ ad, clips, onFit });
   useEffect(() => {
