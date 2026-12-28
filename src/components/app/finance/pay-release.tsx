@@ -5,7 +5,7 @@
  * what is ready, paused, in flight and paid, and why anything can't be paid with how to fix it. The Owner
  * selects people and reviews exactly what would be paid; any change after the review refuses it. Approving
  * reserves the jobs at once. Paid outside Selestial: each payment is then confirmed as it arrives. The test
- * provider (development only) proves the provider path with no real money; a live provider isn't available.
+ * provider (development only) proves the provider path with no real money; Stripe ACH requires company enrollment.
  * The review reminder never pays anything.
  */
 import { useMutation, useQuery } from "convex/react";
@@ -244,23 +244,32 @@ function ReviewDialog({ period, cleanerIds, routes, methods, onClose, onDone }: 
   const [asOf] = useState(() => Date.now());
   const [route, setRoute] = useState<Route>("outside");
   const [method, setMethod] = useState<(typeof methods)[number]>("zelle");
-  const [confirmed, setConfirmed] = useState(false);
+  const [consent, setConsent] = useState<string | null>(null);
+  const [when, setWhen] = useState("");
+  const scheduledFor = route === "live_provider" && when ? new Date(when).getTime() : undefined;
+  const invalidTime = scheduledFor !== undefined && (!Number.isFinite(scheduledFor) ||
+    scheduledFor <= asOf || scheduledFor > asOf + 30 * 86_400_000);
   const [key] = useState(() => clientKey());
-  const preview = useQuery(api.payRelease.preview, { companyId, cleanerIds, ...period, route, asOf });
+  const preview = useQuery(api.payRelease.preview, { companyId, cleanerIds, ...period, route, asOf, scheduledFor: invalidTime ? undefined : scheduledFor });
+  const confirmed = !!preview && consent === preview.bindsTo && !invalidTime;
   const release = useMutation(api.payRelease.release);
   const { busy, error, run } = useRun();
   const [done, setDone] = useState<{ recipients: number; totalCents: number } | null>(null);
   const options = [
     { value: "outside", label: "I'll pay them myself", description: "Selestial records each payment as started; you confirm each one when it arrives." },
     ...(routes.test.ok ? [{ value: "test_provider", label: "Test mode provider", description: "Development only. No real money moves." }] : []),
-    { value: "live_provider", label: "Send through a provider", description: routes.live.ok ? "" : routes.live.words, disabled: true },
+    { value: "live_provider", label: routes.sandbox ? "Stripe ACH sandbox" : "Bank transfer · ACH",
+      description: routes.live.ok ? routes.sandbox ? "Simulate transfers with Stripe test funds." : "Send automatically from your company’s prefunded Stripe balance, now or later." : routes.live.words,
+      disabled: !routes.live.ok },
   ];
   return (
     <Modal open onClose={onClose} title="Review this pay run" description={`${calendarDate(period.from, false)} to ${calendarDate(period.to, false)}. Approving reserves these jobs. Anything that changes before you approve refuses it.`}>
       {done ? (
         <div className="grid gap-3">
           <Notice tone="success" title={`${usd(done.totalCents)} to ${done.recipients} contractor${done.recipients === 1 ? "" : "s"} started`}>
-            {route === "test_provider" ? "Sent to the test provider at the time shown. No real money moves." : "Pay them now. Each payment counts as paid only once you confirm it arrived."}
+            {route === "live_provider" ? routes.sandbox ? "Stripe sandbox run scheduled. No real money moves." :
+              "ACH run approved. Follow each transfer below. Confirm receipt only after the bank credits the contractor." :
+              route === "test_provider" ? "Sent to the test provider at the time shown. No real money moves." : "Pay them now. Each payment counts as paid only once you confirm it arrived."}
           </Notice>
           <div className="flex justify-end">
             <Button variant="primary" onClick={onDone}>
@@ -271,12 +280,22 @@ function ReviewDialog({ period, cleanerIds, routes, methods, onClose, onDone }: 
       ) : (
         <div className="grid max-h-[72vh] gap-4 overflow-y-auto">
           <Field label="How they're paid">
-            <RadioGroup value={route} onValueChange={(next) => { setConfirmed(false); setRoute(next as Route); }} options={options} />
+            <RadioGroup value={route} onValueChange={(next) => { setConsent(null); setRoute(next as Route); }} options={options} />
           </Field>
           {route === "outside" ? (
             <Field label="Method">
               <Select value={method} options={methods.filter((m) => m !== "payroll").map((m) => ({ value: m, label: m.replace("_", " ") }))} onValueChange={(next) => next && setMethod(next)} />
             </Field>
+          ) : null}
+          {route === "live_provider" ? (
+            <div className="grid gap-2 rounded-xl border border-border bg-muted/30 p-3">
+              <Field label="Automatic transfer time (optional)">
+                <input type="datetime-local" className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                  value={when} onChange={(event) => { setConsent(null); setWhen(event.target.value); }} />
+              </Field>
+              <p className="text-xs text-muted-foreground">Use your device’s time zone. Leave blank to send after approval. The review shows company time.</p>
+              {invalidTime ? <FormError message="Choose a future time within 30 days." /> : null}
+            </div>
           ) : null}
           {!preview ? (
             <Skeleton className="h-32" />
@@ -319,7 +338,7 @@ function ReviewDialog({ period, cleanerIds, routes, methods, onClose, onDone }: 
               </dl>
               {!preview.gate.ok ? <FormError message={preview.gate.words} /> : null}
               <label className="flex items-start gap-2 text-sm">
-                <Checkbox className="mt-0.5" checked={confirmed} disabled={!preview.gate.ok || preview.recipients.length === 0} onCheckedChange={setConfirmed} />
+                <Checkbox className="mt-0.5" checked={confirmed} disabled={invalidTime || !preview.gate.ok || preview.recipients.length === 0} onCheckedChange={(checked) => setConsent(checked ? preview.bindsTo : null)} />
                 <span>{preview.lines.join(" ")}</span>
               </label>
             </>
@@ -333,9 +352,9 @@ function ReviewDialog({ period, cleanerIds, routes, methods, onClose, onDone }: 
               variant="primary"
               loading={busy}
               disabled={!preview || !confirmed || !preview.gate.ok}
-              onClick={() => void run(async () => setDone(await release({ companyId, cleanerIds, ...period, route, asOf, method: route === "outside" ? method : undefined, bindsTo: preview!.bindsTo, clientKey: key, confirmed })))}
+              onClick={() => void run(async () => setDone(await release({ companyId, cleanerIds, ...period, route, asOf, scheduledFor, method: route === "outside" ? method : undefined, bindsTo: preview!.bindsTo, clientKey: key, confirmed })))}
             >
-              <CheckCircle2 aria-hidden /> Approve {preview ? usd(preview.totalCents) : ""}
+              <CheckCircle2 aria-hidden /> {route === "live_provider" ? routes.sandbox ? "Test ACH" : when ? "Schedule ACH" : "Send ACH" : "Approve"} {preview ? usd(preview.totalCents) : ""}
             </Button>
           </div>
         </div>
@@ -488,7 +507,7 @@ function Batches() {
               <span className="font-medium text-strong">
                 {calendarDate(b.period.from, false)} to {calendarDate(b.period.to, false)} · {usd(b.totalCents)}
               </span>
-              {b.testMode ? <Chip tone="warning">Test mode</Chip> : <Chip tone="muted">Paid outside Selestial</Chip>}
+              {b.testMode ? <Chip tone="warning">Test mode</Chip> : b.route === "live_provider" ? <Chip tone="progress">Company ACH</Chip> : <Chip tone="muted">Paid outside Selestial</Chip>}
               <span className="text-xs text-muted-foreground">{b.status === "scheduled" ? `Sends ${b.scheduledWords}` : b.status === "canceled" ? "Canceled" : `Approved, ${b.scheduledWords}`}</span>
               {b.status === "scheduled" ? (
                 <Button size="xs" variant="ghost" onClick={() => void run(() => cancel({ companyId, batchId: b.batchId, reason: "Canceled before sending." }))}>
@@ -502,7 +521,9 @@ function Batches() {
                   <span className="text-strong">{r.name}</span>
                   <span className="tabular-nums">{usd(r.amountCents)}</span>
                   {r.payout ? <Chip tone={PAYOUT_TONE[r.payout.state]}>{r.payout.words}</Chip> : <Chip tone={r.status === "paid" ? "success" : "progress"}>{r.status === "paid" ? "Confirmed paid" : r.status === "canceled" ? "Canceled" : "Started: confirm it in the cleaner's pay when it arrives"}</Chip>}
-                  {r.payout?.state === "uncertain" ? (
+                  {b.route === "live_provider" && r.payout?.ref ? <span>Stripe {r.payout.ref}</span> : null}
+                  {b.route === "live_provider" && r.status === "paid" && r.payout?.state === "submitted" ? <Chip tone="success">Receipt confirmed</Chip> : null}
+                  {(b.route === "live_provider" ? r.payout?.ref && ["uncertain", "submitted"].includes(r.payout.state) : r.payout?.state === "uncertain") ? (
                     <Button size="xs" variant="outline" onClick={() => void run(() => check({ companyId, paymentId: r.paymentId }))}>
                       <RotateCcw aria-hidden /> Check status
                     </Button>

@@ -629,7 +629,7 @@ export const financeTables = {
   /**
    * A payment to a cleaner, for one or more approved earnings. Recorded by the Owner: "started" when the
    * money is on its way (a transfer sent, a check handed over, payroll run), "paid" only when they
-   * confirm it arrived. Selestial does not move this money.
+   * confirm it arrived. An approved ACH run uses the company’s Stripe account.
    */
   teamPayments: defineTable({
     companyId: v.id("companies"),
@@ -653,13 +653,19 @@ export const financeTables = {
     /** The release batch this payment was reviewed in (convex/payRelease.ts). Absent for a payment recorded on its own. */
     batchId: v.optional(v.id("payReleaseBatches")),
     /**
-     * Sent through a payout provider rather than paid outside Selestial. Only the test adapter exists: no live
-     * provider can send a company's money to its cleaners today (docs/cleaners/02-onboarding-and-release.md).
+     * Sent through a payout provider rather than paid outside Selestial. Only opaque provider IDs are stored.
      * `operationKey` is fixed before any call and used for every try, so a retry can never pay twice.
      */
     provider: v.optional(
       v.object({
-        adapter: v.literal("test"),
+        adapter: v.union(v.literal("test"), v.literal("stripe_ach")),
+        ach: v.optional(v.object({
+          mode: v.union(v.literal("test"), v.literal("live")), account: v.string(),
+          recipient: v.string(), bank: v.string(), preference: v.string(), reserveCents: v.number(),
+        })),
+        achStatus: v.optional(v.string()),
+        attempts: v.optional(v.number()),
+        leaseUntil: v.optional(v.number()),
         operationKey: v.string(),
         state: payoutStateValidator,
         ref: v.optional(v.string()),
@@ -701,11 +707,12 @@ export const financeTables = {
   /** One reviewed release: the recipients and amounts exactly as the Owner approved them, and how they are paid. */
   payReleaseBatches: defineTable({
     companyId: v.id("companies"),
-    route: v.union(v.literal("outside"), v.literal("test_provider")),
+    route: v.union(v.literal("outside"), v.literal("test_provider"), v.literal("live_provider")),
+    reserveCents: v.optional(v.number()),
     period: v.object({ from: v.string(), to: v.string() }),
     recipients: v.array(v.object({ cleanerId: v.id("cleaners"), paymentId: v.id("teamPayments"), amountCents: v.number(), operationKey: v.string() })),
     totalCents: v.number(),
-    feesCents: v.number(),
+    feesCents: v.optional(v.number()),
     currency: v.literal("usd"),
     /** When it is to be submitted (not when money arrives). */
     scheduledFor: v.number(),
