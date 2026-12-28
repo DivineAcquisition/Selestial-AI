@@ -553,10 +553,12 @@ export async function onRevenueEvent(ctx: MutationCtx, revenueEventId: Id<"reven
   // A partner with a rate of their own (a Founding Partner's 25%) earns at it; everyone else at the program's.
   const partner = await ctx.db.get(referral.partnerId);
   const rules = partner?.rateBps !== undefined ? { ...base, rateBps: partner.rateBps } : base;
-  const earlier = await ctx.db
-    .query("partnerCommissions")
-    .withIndex("by_referral", (q) => q.eq("referralId", referral._id))
-    .collect();
+  const earlier = (
+    await ctx.db
+      .query("partnerCommissions")
+      .withIndex("by_referral", (q) => q.eq("referralId", referral._id))
+      .collect()
+  ).filter((c) => c.env === event.env);
   const reversalsAfter = await Promise.all(earlier.map((c) => reversedAfterPayout(ctx, c._id)));
   // An invoice paid while the partner wasn't active earned nothing but was still one of the company's first paid
   // invoices: it keeps its place, so reinstating never moves the window on to later invoices (nothing back-filled).
@@ -761,7 +763,11 @@ async function ledgerOf(ctx: QueryCtx, partnerId: Id<"partners">) {
     .query("partnerAdjustments")
     .withIndex("by_partner", (q) => q.eq("partnerId", partnerId))
     .collect();
-  return { commissions, adjustments };
+  // Earned while Selestial's Stripe was in test mode: nobody paid anything, so it is never owed (nor its reversals).
+  const env = billingEnv();
+  const other = new Set(env === null ? [] : commissions.filter((c) => c.env !== env).map((c) => c._id));
+  if (!other.size) return { commissions, adjustments };
+  return { commissions: commissions.filter((c) => !other.has(c._id)), adjustments: adjustments.filter((a) => !a.commissionId || !other.has(a.commissionId)) };
 }
 
 function figures(ledger: Awaited<ReturnType<typeof ledgerOf>>, now: number) {
@@ -1069,7 +1075,16 @@ export const adjust = staffMutation({
       .query("partnerAdjustments")
       .withIndex("by_source", (q) => q.eq("sourceRef", sourceRef))
       .first();
-    if (seen) return seen._id;
+    if (seen) {
+      if (seen.partnerId !== partner._id || seen.kind !== args.kind || seen.cents !== args.cents) throw userError("That adjustment was already recorded with a different amount. Close this partner, open it again and look at the ledger.");
+      return seen._id;
+    }
+    if (args.kind === "write_off") {
+      // Only ever back to zero: a second write-off from another tab would otherwise become money owed to the partner.
+      const { availableCents } = figures(await ledgerOf(ctx, partner._id), Date.now());
+      if (availableCents >= 0) throw userError("This balance isn't negative, so there is nothing to write off.");
+      if (args.cents > -availableCents) throw userError(`This balance is -$${(-availableCents / 100).toFixed(2)}. A write-off can't be more than that.`);
+    }
     const reason = text(args.reason, "Reason", 500);
     const id = await ctx.db.insert("partnerAdjustments", { partnerId: partner._id, kind: args.kind, cents: args.cents, reason, sourceRef, by: { kind: "staff", staffId: ctx.staff._id }, at: Date.now() });
     await audit(ctx, { by: { kind: "staff", staffId: ctx.staff._id }, partnerId: partner._id, kind: `adjust_${args.kind}`, reason, refs: [id] });
@@ -1111,7 +1126,7 @@ export const prepareBatch = staffMutation({
       .withIndex("by_period", (q) => q.eq("period", args.period))
       .filter((q) => q.neq(q.field("status"), "canceled"))
       .first();
-    if (existing) return { batchId: existing._id, payouts: 0, skipped: [] as { partnerId: Id<"partners">; reason: string }[] };
+    if (existing) return { batchId: existing._id, payouts: 0, skipped: [] as { partnerId: Id<"partners">; name: string; reason: string }[], already: existing.status };
     const { rules, row } = await program(ctx);
     const now = Date.now();
     const batchId = await ctx.db.insert("partnerPayoutBatches", { status: "draft", period: args.period, preparedBy: ctx.staff._id, createdAt: now });
@@ -1120,14 +1135,14 @@ export const prepareBatch = staffMutation({
       .withIndex("by_status", (q) => q.eq("status", "active"))
       .collect();
     let made = 0;
-    const skipped: { partnerId: Id<"partners">; reason: string }[] = [];
+    const skipped: { partnerId: Id<"partners">; name: string; reason: string }[] = [];
     for (const partner of active) {
       const ledger = await ledgerOf(ctx, partner._id);
       const totals = figures(ledger, now);
       if (totals.availableCents === 0 && totals.pendingCents === 0) continue;
       const check = payoutCheck(rules, { availableCents: totals.availableCents, status: partner.status, approvedForPayout: partner.approvedForPayout, country: partner.country, payoutsEnabled: partner.payoutsEnabled, held: Boolean(partner.hold), globalHold: Boolean(row?.globalHold) });
       if (!check.ok || !partner.stripeAccountId) {
-        skipped.push({ partnerId: partner._id, reason: check.ok ? "No Stripe account." : check.reason });
+        skipped.push({ partnerId: partner._id, name: partner.name, reason: check.ok ? "No Stripe account." : check.reason });
         continue;
       }
       const payoutId = await ctx.db.insert("partnerPayouts", { partnerId: partner._id, batchId, cents: check.cents, status: "reserved", idempotencyKey: `selestial-partner-payout-${batchId}-${partner._id}`, stripeAccountId: partner.stripeAccountId, attempts: 0, createdAt: now, updatedAt: now });
@@ -1146,7 +1161,32 @@ export const prepareBatch = staffMutation({
       made += 1;
     }
     await audit(ctx, { by: { kind: "staff", staffId: ctx.staff._id }, kind: "batch_prepared", reason: `${args.period}: ${made} payouts, ${skipped.length} skipped.`, refs: [batchId] });
-    return { batchId, payouts: made, skipped };
+    return { batchId, payouts: made, skipped, already: null };
+  },
+});
+
+/** The latest batches with every payout in them: who, how much, and where each one stands. Staff release from this. */
+export const batches = staffQuery({
+  args: {},
+  capability: "growth.partners",
+  handler: async (ctx) => {
+    const latest = await ctx.db.query("partnerPayoutBatches").order("desc").take(6);
+    return Promise.all(
+      latest.map(async (batch) => {
+        const payouts = await ctx.db
+          .query("partnerPayouts")
+          .withIndex("by_batch", (q) => q.eq("batchId", batch._id))
+          .take(500);
+        return {
+          id: batch._id,
+          period: batch.period,
+          status: batch.status,
+          createdAt: batch.createdAt,
+          releasedAt: batch.releasedAt ?? null,
+          payouts: await Promise.all(payouts.map(async (p) => ({ id: p._id, partnerId: p.partnerId, name: (await ctx.db.get(p.partnerId))?.name ?? "A partner", cents: p.cents, status: p.status, problem: p.problem ?? null }))),
+        };
+      }),
+    );
   },
 });
 
@@ -1223,11 +1263,12 @@ export const payoutForSend = internalMutation({
         return null;
       }
       await setPayoutStatus(ctx, payout, "processing", { attempts: payout.attempts + 1, cents });
-      return { ...payout, cents, attempts: payout.attempts + 1 };
+      return { ...payout, cents, attempts: payout.attempts + 1, stop: null };
     }
     // A retry after a lost answer: the amount was fixed with the idempotency key on the first try.
+    // Held or paused since then: it is only looked up at Stripe, and sent no more if it never went out (sendPayout).
     await ctx.db.patch(payout._id, { attempts: payout.attempts + 1, updatedAt: Date.now() });
-    return { ...payout, attempts: payout.attempts + 1 };
+    return { ...payout, attempts: payout.attempts + 1, stop: reason };
   },
 });
 
@@ -1270,11 +1311,45 @@ export const sendPayout = internalAction({
         await ctx.runMutation(internal.partners.payoutResult, { payoutId: payout._id, outcome: "unknown" });
         return;
       }
+      if (payout.stop) {
+        await ctx.runMutation(internal.partners.payoutResult, { payoutId: payout._id, outcome: "failed", problem: payout.stop });
+        return;
+      }
     }
     const answer = await createTransfer({ payoutId: payout._id, accountId: payout.stripeAccountId, cents: payout.cents, idempotencyKey: payout.idempotencyKey });
     if (answer.kind === "ok") await ctx.runMutation(internal.partners.payoutResult, { payoutId: payout._id, outcome: "transferred", transferId: answer.data.id });
     else if (answer.kind === "refused") await ctx.runMutation(internal.partners.payoutResult, { payoutId: payout._id, outcome: "failed", problem: answer.message });
     else await ctx.runMutation(internal.partners.payoutResult, { payoutId: payout._id, outcome: "unknown" });
+  },
+});
+
+/** Longer than the longest wait between a payout's own tries, so one picked up here has nothing else coming for it. */
+const PAYOUT_STUCK_MS = 60 * 60_000;
+
+/**
+ * Hourly: a released payout nobody is working on any more. An action runs at most once, so one cut off by a deploy left
+ * its payout "processing" for good, and so did an hour without an answer from Stripe. Each is looked up at Stripe
+ * before anything is sent again (sendPayout), under the same key.
+ */
+export const sweepPayouts = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const before = Date.now() - PAYOUT_STUCK_MS;
+    const stuck = (status: "processing" | "reserved") =>
+      ctx.db
+        .query("partnerPayouts")
+        .withIndex("by_status", (q) => q.eq("status", status).lt("updatedAt", before))
+        .take(100);
+    let again = 0;
+    for (const payout of [...(await stuck("processing")), ...(await stuck("reserved"))]) {
+      if (payout.status === "reserved") {
+        const batch = await ctx.db.get(payout.batchId);
+        if (batch?.status !== "released" || (batch.releasedAt ?? 0) > before) continue;
+      }
+      await ctx.scheduler.runAfter(0, internal.partners.sendPayout, { payoutId: payout._id });
+      again += 1;
+    }
+    return again;
   },
 });
 

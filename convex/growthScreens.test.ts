@@ -159,6 +159,7 @@ describe("Growth's screens", () => {
       "acquisition:report": await as.query(api.acquisition.report, { days: 90 }),
       "acquisitionFunnel:funnel": await as.query(api.acquisitionFunnel.funnel, { month: "2026-12" }),
       "metaConversions:health": await as.query(api.metaConversions.health, {}),
+      "partners:batches": await as.query(api.partners.batches, {}),
       "partners:reviewQueue": await as.query(api.partners.reviewQueue, {}),
       "partners:staffOverview": await as.query(api.partners.staffOverview, {}),
       "searchVisibility:overview": await as.query(api.searchVisibility.overview, {}),
