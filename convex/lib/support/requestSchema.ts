@@ -88,6 +88,11 @@ export const supportRequestTables = {
     references: v.array(referenceValidator),
     /** The incident it is about: an issue card's Contact support, or staff linking a shared outage. */
     incidentId: v.optional(v.id("incidents")),
+    /**
+     * Stage "assistant" only: the issue card this private conversation was started from. It becomes `incidentId` when the
+     * person sends it to the team, so nothing that posts to an incident's requests ever reads a conversation nobody sent.
+     */
+    aboutIncidentId: v.optional(v.id("incidents")),
     /** An earlier request this one follows (asked again after the reopen window closed). */
     followsId: v.optional(v.id("supportRequests")),
     /** The browser's key for this send, so a double click or a retry is the same request. */

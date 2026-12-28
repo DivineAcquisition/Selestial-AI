@@ -607,7 +607,8 @@ async function openIssues(input: ToolInput): Promise<ToolOutcome> {
     .query("incidents")
     .withIndex("by_company_resolved", (q) => q.eq("companyId", company._id).eq("resolvedAt", 0))
     .order("desc")
-    .take(20);
+    // As many as the cards are read from (convex/operations.ts issues), so a card's reference is always found here.
+    .take(50);
   // Only what the company's own issue cards say: plain titles and next steps, never provider codes or diagnostics.
   const issues = open.flatMap((incident) => {
     const card = ownerCard(incident);

@@ -56,6 +56,7 @@ import { prospectTables } from "./lib/prospects/schema";
 import { sequenceTables } from "./lib/demo/sequence/schema";
 import { growthTables } from "./lib/growth/schema";
 import { configureTables } from "./lib/configure/schema";
+import { launchTables } from "./lib/launch/schema";
 import { operationsTables } from "./lib/operations/schema";
 import { platformTables } from "./lib/platform/schema";
 import { supportTables } from "./lib/support/schema";
@@ -1637,6 +1638,8 @@ export default defineSchema({
   ...jobberTables,
   ...quickbooksTables,
   ...configureTables,
+  // ── Launch: what the Owner approved after setup, published piece by piece (convex/lib/launch/schema.ts) ─
+  ...launchTables,
   ...quoTables,
   ...inboxTables,
   ...highlevelTables,

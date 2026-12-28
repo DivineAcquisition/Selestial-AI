@@ -156,6 +156,9 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("expenses"), id: v.id("expenses") }),
   v.object({ table: v.literal("expenseRules"), id: v.id("expenseRules") }),
   v.object({ table: v.literal("expenseImports"), id: v.id("expenseImports") }),
+  // Launch (convex/lib/launch/schema.ts).
+  v.object({ table: v.literal("launches"), id: v.id("launches") }),
+  v.object({ table: v.literal("launchCreatives"), id: v.id("launchCreatives") }),
   // Booking Experiences (convex/lib/booking/schema.ts).
   v.object({ table: v.literal("bookingExperiences"), id: v.id("bookingExperiences") }),
   v.object({ table: v.literal("bookingSessions"), id: v.id("bookingSessions") }),

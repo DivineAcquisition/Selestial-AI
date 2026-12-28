@@ -6,7 +6,7 @@
 import type { Doc } from "../../_generated/dataModel";
 import { userError } from "../errors";
 import { isEmail } from "../text";
-import { answerIs, answerKey, BUILTINS, OVER_18_WORDING, WEEKDAYS, WORK_AUTHORIZED_WORDING, type FieldKind, type FormDefinition, type Knockout } from "./formDefinition";
+import { answerIs, answerKey, BUILTINS, helpForApplicant, OVER_18_WORDING, WEEKDAYS, WORK_AUTHORIZED_WORDING, type FieldKind, type FormDefinition, type Knockout } from "./formDefinition";
 import { classicForm } from "./formTemplates";
 import { normalizePhone, oneLine } from "./mail";
 import type { Answer, Answers, Question } from "./schema";
@@ -66,7 +66,7 @@ export function fieldsFor(definition: FormDefinition, need: NeedPart, company?: 
         kind: field.kind,
         required: field.required,
         ...(options ? { options } : {}),
-        ...(field.help ? { help: field.help } : {}),
+        ...(helpForApplicant(field.help) ? { help: field.help } : {}),
         ...(field.placeholder ? { placeholder: field.placeholder } : {}),
         section: section.id,
         ...(field.link ? { link: field.link } : {}),

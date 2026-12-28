@@ -31,7 +31,9 @@ import { companyMutation, companyQuery } from "./lib/builders";
 import { ModelError, type ModelMessage, type ToolSpec } from "./lib/chat/model";
 import { currentMember } from "./lib/chat/state";
 import { notFound, userError } from "./lib/errors";
+import { incidentReference, ownerCard } from "./lib/operations/owner";
 import { allow } from "./lib/rateLimit";
+import { isManager } from "./lib/roles";
 import {
   ASSISTANT_LIMITS,
   LIMIT_WORDS,
@@ -55,7 +57,7 @@ import { runStatusValidator, type AssistantRunStatus } from "./lib/support/assis
 import { assistantToolSpecs, cardLine, runAssistantTool } from "./lib/support/assistantTools";
 import { requestSnapshot } from "./lib/support/health";
 import { AREAS, AREA_INFO, LIMITS, areaValidator, canSee, initialPriority, type Area, type Category } from "./lib/support/requestCatalog";
-import { audit, eligibility, emailRequester, latestMessages, newReference, queueAlert, randomKey } from "./lib/support/requests";
+import { audit, eligibility, emailRequester, latestMessages, newReference, noteRequestOnIncident, queueAlert, randomKey } from "./lib/support/requests";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -187,7 +189,14 @@ export const conversation = companyQuery({
 type Refused = { ok: false; state: "off" | "locked" | "plan" | "limited" | "busy"; words: string };
 
 export const ask = companyMutation({
-  args: { requestId: v.optional(v.id("supportRequests")), text: v.string(), clientKey: v.string(), page: v.optional(v.string()) },
+  args: {
+    requestId: v.optional(v.id("supportRequests")),
+    text: v.string(),
+    clientKey: v.string(),
+    page: v.optional(v.string()),
+    /** A new conversation asked from an issue card: kept with it, so sending it to the team keeps the issue attached. */
+    incidentId: v.optional(v.id("incidents")),
+  },
   handler: async (ctx, args): Promise<{ ok: true; requestId: Id<"supportRequests"> } | Refused> => {
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(args.clientKey)) throw userError("Something went wrong sending your question. Reload and try again.");
     const question = args.text.replace(/\u0000/g, "").trim();
@@ -204,6 +213,11 @@ export const ask = companyMutation({
         if (earlier.requesterId !== ctx.member._id) notFound();
         return { ok: true, requestId: earlier._id };
       }
+    }
+    // Only an issue whose card this person can see: their own company's, for the Owner and Managers.
+    if (args.incidentId) {
+      const incident = await ctx.db.get(args.incidentId);
+      if (!isManager(ctx.role) || !incident || incident.companyId !== ctx.companyId || !ownerCard(incident)) notFound();
     }
     let request: Doc<"supportRequests"> | null = null;
     if (args.requestId) {
@@ -251,6 +265,7 @@ export const ask = companyMutation({
         source: "assistant",
         context: page ? { page } : {},
         references: [],
+        ...(args.incidentId ? { aboutIncidentId: args.incidentId } : {}),
         clientKey: args.clientKey,
         replyKey: randomKey(),
         createdAt: now,
@@ -408,8 +423,13 @@ export const escalate = companyMutation({
     // The description and first message are what Managers read (canSee); the team reads the full list.
     const shown = canSee({ memberId: "", role: "manager" }, { requesterId: ctx.member._id, category }) ? checkedLines(messages, { forManagers: true }) : checked;
     const body = summaryText({ issue, checked: shown, unknown, impact, nextStep });
+    // Asked from an issue card: the issue goes with it, as with that card's Contact support.
+    const about = request.aboutIncidentId ? await ctx.db.get(request.aboutIncidentId) : null;
+    const incident = about && about.companyId === ctx.companyId ? about : null;
     await ctx.db.patch(request._id, {
       stage: "team",
+      aboutIncidentId: undefined,
+      ...(incident ? { incidentId: incident._id, references: [{ table: "incidents" as const, id: incident._id, label: incidentReference(incident._id) }] } : {}),
       subject: issue.split("\n")[0].slice(0, LIMITS.subject),
       description: body,
       category,
@@ -430,6 +450,7 @@ export const escalate = companyMutation({
     const sent = (await ctx.db.get(request._id))!;
     await ctx.db.insert("supportMessages", { requestId: request._id, companyId: ctx.companyId, author: "customer", memberId: ctx.member._id, body, via: "app", attachmentIds: [], at: now });
     await audit(ctx, sent, { kind: "member", memberId: ctx.member._id }, "created", { from: "assistant", to: "new" });
+    if (incident) await noteRequestOnIncident(ctx, incident, ctx.member.name, sent.reference, now);
     await queueAlert(ctx, { requestId: request._id, reason: "new", urgent: args.blocking || locked });
     await emailRequester(ctx, sent, "support_received", "created");
     await bumpStats(ctx, ctx.companyId, now, { escalations: 1 });

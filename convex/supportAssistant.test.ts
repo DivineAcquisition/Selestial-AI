@@ -400,6 +400,58 @@ describe("Support assistant", () => {
     expect(await ask(t, owner, companyId, "Anything else?", requestId)).toMatchObject({ ok: false, state: "busy" });
   });
 
+  test("a question from an issue card keeps the issue: private until sent, then with it, and one request for both ways", async () => {
+    const { t, owner, companyId } = await setup();
+    const office = await addMember(t, owner, companyId, "office-inc", "office");
+    const incident = (id: Id<"companies">, kind: "mailbox_reconnect" | "ai_settlement_unverified" = "mailbox_reconnect") =>
+      t.run((ctx) => ctx.db.insert("incidents", { key: `${kind}:${id}:${key()}`, check: "mailboxes", kind, area: "connections", companyId: id, severity: "high", state: "waiting_owner", title: "Inbox", impact: "x", nextAction: "x", related: [], occurrences: 1, recoveryAttempts: 0, firstSeenAt: NOW, lastSeenAt: NOW, lastCheckedAt: NOW, resolvedAt: 0, updatedAt: NOW }));
+    const incidentId = await incident(companyId);
+    const card = (await owner.query(api.operations.issues, { companyId })).open[0];
+
+    // Refused: another company's issue, one with no card, and anyone who doesn't see the cards.
+    const { companyId: other } = await company(t, "owner-other", "Beta Cleaning");
+    const from = (as: As, id: Id<"incidents">) => as.mutation(api.supportAssistant.ask, { companyId, text: "Explain it", clientKey: key(), incidentId: id });
+    expect(await refusal(from(owner, await incident(other)))).toBe("Not found.");
+    expect(await refusal(from(owner, await incident(companyId, "ai_settlement_unverified")))).toBe("Not found.");
+    expect(await refusal(from(office, incidentId))).toBe("Not found.");
+
+    // The same press twice is one question, and the model finds the issue by the reference on the card.
+    mockChat.script = [{ toolCalls: [{ name: "open_issues", input: {} }] }, { text: "Your inbox needs reconnecting." }];
+    const press = { companyId, text: `Explain our open issue ${card.reference}`, clientKey: key(), page: "/app", incidentId };
+    const [one, two] = [await owner.mutation(api.supportAssistant.ask, press), await owner.mutation(api.supportAssistant.ask, press)];
+    await settle(t);
+    if (!one.ok || !two.ok) throw new Error("refused");
+    expect(two.requestId).toBe(one.requestId);
+    expect(mockChat.seen).toHaveLength(2);
+    expect(JSON.stringify(mockChat.seen[1].messages)).toContain(card.reference);
+
+    // Not sent yet: nothing that works from an issue's requests can reach the conversation, and support hasn't been told.
+    const linked = () => t.run((ctx) => ctx.db.query("supportRequests").withIndex("by_incident", (q) => q.eq("incidentId", incidentId)).collect());
+    expect(await linked()).toEqual([]);
+    expect((await owner.query(api.operations.issues, { companyId })).open[0].supportAsked).toBe(false);
+
+    const sent = await owner.mutation(api.supportAssistant.escalate, { companyId, requestId: one.requestId, issue: "Our inbox needs reconnecting and we can't.", unknown: "", impact: "", nextStep: "", area: "email_connection", blocking: false, shareConversation: true, shareStatus: true });
+    expect(await linked()).toMatchObject([{ _id: one.requestId, stage: "team" }]);
+    expect((await linked())[0].aboutIncidentId).toBeUndefined();
+    expect((await owner.query(api.operations.issues, { companyId })).open[0].supportAsked).toBe(true);
+
+    // Selestial's team sees it in the queue with the issue; Contact support on the card opens it, not a second one.
+    const desk = await staffDesk(t);
+    expect((await desk.query(api.supportDesk.queue, { view: "open" })).map((row) => [row.reference, row.incident])).toEqual([[sent.reference, card.reference]]);
+    expect(await owner.mutation(api.supportRequests.fromIssue, { companyId, incidentId, clientKey: key() })).toMatchObject({ kind: "request", requestId: one.requestId, existing: true });
+  });
+
+  test("the instructions keep a rejection, a missing issue and sign-in codes straight", async () => {
+    const { t, owner, companyId } = await setup();
+    mockChat.script = [{ text: "ok" }];
+    await asked(t, owner, companyId, "Hello");
+    const { system } = mockChat.seen[0];
+    expect(system).toContain("If none has it, say you can't find it");
+    expect(system).toContain("is not a rejection");
+    expect(system).toContain("When no reason was recorded, say so");
+    expect(system).toContain("for sign-in trouble, offer the team");
+  });
+
   test("a shared conversation goes to the team; without the model the summary is built from the checks", async () => {
     const { t, owner, companyId } = await setup();
     mockChat.script = [{ toolCalls: [{ name: "agent_settings", input: { agent: "sales" } }] }, { text: "Sales is on." }];

@@ -65,7 +65,10 @@ export const OVER_18_WORDING = "Are you 18 or older?";
 type Builtin = {
   kind: FieldKind;
   label: string;
+  /** Read by applicants, under the question. */
   help?: string;
+  /** Read by the Owner in the form builder. Never shown to an applicant. */
+  note?: string;
   /** required: always required. wording: the label and choices cannot change. */
   locked?: readonly ("required" | "wording")[];
   options?: readonly string[];
@@ -81,7 +84,7 @@ export const BUILTINS: Record<string, Builtin> = {
   fullName: { name: "Full name", kind: "text", label: "Full name", locked: ["required"] },
   email: { name: "Email", kind: "email", label: "Email address", locked: ["required"] },
   phone: { name: "Phone", kind: "phone", label: "Phone number" },
-  smsConsent: { name: "Permission to text", kind: "consent", label: "Permission to text", locked: ["wording"], help: "The wording is set by what phone carriers require, with your company's name." },
+  smsConsent: { name: "Permission to text", kind: "consent", label: "Permission to text", locked: ["wording"], note: "The wording is set by what phone carriers require, with your company's name." },
   city: { name: "City or area", kind: "text", label: "City or area you live in", help: "A general area is enough. We do not need your street address." },
   address: { name: "Home address", kind: "address", label: "Where do you live?" },
   experienceYears: { name: "Years of experience", kind: "number", label: "Years of paid cleaning experience" },
@@ -89,12 +92,15 @@ export const BUILTINS: Record<string, Builtin> = {
   availableDays: { name: "Days available", kind: "multi", label: "Days you can usually work", options: WEEKDAYS, locked: ["wording"] },
   hoursPerWeek: { name: "Hours per week", kind: "number", label: "Hours you want to work in a week" },
   earliestStart: { name: "Earliest start", kind: "text", label: "When could you start?" },
-  serviceAreas: { name: "Areas they can work in", kind: "multi", label: "Areas you can work in", help: "The choices are the role's coverage areas. Shown only for a role that has them.", locked: ["wording"] },
-  workAuthorized: { name: "Work authorization", kind: "yes_no", label: WORK_AUTHORIZED_WORDING, locked: ["wording"], help: "Fixed wording. Have your counsel confirm how and when you ask this in your state." },
-  over18: { name: "18 or older", kind: "yes_no", label: OVER_18_WORDING, locked: ["wording"], help: "Fixed wording. Have your counsel confirm how and when you ask this in your state." },
+  serviceAreas: { name: "Areas they can work in", kind: "multi", label: "Areas you can work in", note: "The choices are the role's coverage areas. Shown only for a role that has them.", locked: ["wording"] },
+  workAuthorized: { name: "Work authorization", kind: "yes_no", label: WORK_AUTHORIZED_WORDING, locked: ["wording"], note: "Fixed wording. Have your counsel confirm how and when you ask this in your state." },
+  over18: { name: "18 or older", kind: "yes_no", label: OVER_18_WORDING, locked: ["wording"], note: "Fixed wording. Have your counsel confirm how and when you ask this in your state." },
   resume: { name: "Resume", kind: "file", label: "Resume", help: "PDF, Word, plain text, JPG or PNG, up to 10 MB." },
 };
 export const BUILTIN_KEYS = Object.keys(BUILTINS);
+/** What an applicant may read under a question. Forms saved before notes were kept apart carry an Owner's note as their help. */
+const OWNER_NOTES = new Set(Object.values(BUILTINS).flatMap((row) => (row.note ? [row.note] : [])));
+export const helpForApplicant = (help: string): string => (OWNER_NOTES.has(help) ? "" : help);
 
 /** Wording an application never asks for, in a label, help text or choice. Onboarding collects these, privately. */
 const SENSITIVE: { pattern: RegExp; about: string }[] = [
