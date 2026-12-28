@@ -19,14 +19,14 @@ import { DIMENSIONS, FORMAT_WORDS, isVideoFormat, LIMITS, narrationSeconds, RATI
 import { PreviewStage, type PreviewAsset, type PreviewBrand } from "./preview";
 import { dropDraft, keepDraft, readDraft, type SetItem } from "./words";
 
-export type LibraryAsset = { assetId: string; kind: string; label: string; url: string | null; origin: string; realWork: boolean; permitted: boolean; provenance: "real" | "generated" | "mixed" | "own"; adApproval: { state: string } | null; ad: unknown; marketingPermission: unknown; appearance: unknown };
+export type LibraryAsset = { fromSet: { setId: string } | null; assetId: string; kind: string; label: string; url: string | null; origin: string; realWork: boolean; permitted: boolean; provenance: "real" | "generated" | "mixed" | "own"; adApproval: { state: string } | null; ad: unknown; marketingPermission: unknown; appearance: unknown };
 
 const SOURCE: Record<LibraryAsset["provenance"], string> = { real: "Your own work", generated: "Made with AI", mixed: "Your photos and AI pictures", own: "Yours" };
 /** What a picture is, in the same words everywhere a set shows one. */
 export const sourceWords = (provenance: string) => SOURCE[provenance as LibraryAsset["provenance"]] ?? "Yours";
 
 function Picker({ open, onClose, title, video, realOnly, library, onPick }: { open: boolean; onClose: () => void; title: string; video: boolean; realOnly: boolean; library: LibraryAsset[]; onPick: (asset: LibraryAsset) => void }) {
-  const fits = library.filter((asset) => (video ? asset.kind === "video" || asset.kind === "image" : asset.kind === "image") && !asset.ad && (!realOnly || (asset.origin === "original" && asset.realWork)));
+  const fits = library.filter((asset) => (video ? asset.kind === "video" || asset.kind === "image" : asset.kind === "image") && !asset.ad && !asset.fromSet && (!realOnly || (asset.origin === "original" && asset.realWork)));
   return (
     <Modal open={open} onClose={onClose} title={title} description="Real photos need the customer’s permission before they can go in an ad.">
       {fits.length ? (

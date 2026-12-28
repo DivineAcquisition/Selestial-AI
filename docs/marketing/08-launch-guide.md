@@ -7,6 +7,7 @@ part of your Selestial plan.
 1. **Say what you want.** Open Marketing › Launch ads. For example: "I have room for four more recurring clients in Baltimore. About $30 a day for two
    weeks." Selestial fills in the rest and asks only what it can't know.
 2. **Read the ads.** Change anything in your own words, like "only target Towson" or "change the total to $250". Undo takes the last change back.
+   On Facebook and Instagram, **Choose creative set** lets you make several ads and pick the one that runs here. Download the others to use yourself.
 3. **Approve the ads.** Selestial makes them in your ad account, paused. They can't spend yet.
 4. **Allow the spending.** Read the amounts and dates, then hold the button. Only the Owner can do this.
 

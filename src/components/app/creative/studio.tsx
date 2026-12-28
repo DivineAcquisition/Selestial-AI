@@ -11,11 +11,12 @@ import { Modal } from "@/components/app/modal";
 import { Door, Doors, Headline } from "@/components/app/one-answer";
 import { Panel } from "@/components/app/shell";
 import { useReasonPrompt } from "@/components/app/reason-prompt";
-import { CalendarIcon, CheckCircle2, Download, FileImage, FolderClosed, Hand, Lock, Palette, RotateCcw, ShieldCheck, Sparkles, Upload, X } from "@/components/icons";
+import { CalendarIcon, CheckCircle2, Download, FileImage, FolderClosed, Hand, Lock, Megaphone, Palette, RotateCcw, ShieldCheck, Sparkles, Upload, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { LaunchDrafts } from "./launch-drafts";
 import { Spinner } from "@/components/ui/spinner";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
+import { drawAd } from "@/lib/app/creative/draw";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -23,23 +24,25 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { Checkbox, SegmentedControl, Select } from "@/components/ui/selection";
 
 import { PublishingView } from "../marketing/publishing";
+import { CreativeSets } from "./ad-sets/screen";
 import { ContentPlanView, monthNow } from "./content-plan";
-import { SetsView, StartSetDoor } from "./sets/sets";
+import { SetsView } from "./sets/sets";
 
-type Asset = { provenance: "real" | "generated" | "mixed" | "own"; permitted: boolean; ad: { setId: string; itemId: string; version: number; ratio: string } | null; appearance: { at: number } | null; assetId: string; kind: "image" | "video" | "logo"; origin: "original" | "composed" | "generated"; realWork: boolean; label: string; contentType: string; url: string | null; marketingPermission: { at: number; note: string } | null; generation: { prompt: string; jobId: string } | null; sources: string[]; selectedFor: string[]; adApproval: { state: "approved" | "not_for_ads"; at: number; note: string | null } | null; archivedAt: number | null; createdAt: number };
+type Asset = { imported: { tool: string; rights: string } | null; jobPhoto: boolean; fromSet: { setId: string } | null; provenance: "real" | "generated" | "mixed" | "own"; permitted: boolean; ad: { setId: string; itemId: string; version: number; ratio: string } | null; appearance: { at: number } | null; assetId: string; kind: "image" | "video" | "logo"; origin: "original" | "composed" | "generated"; realWork: boolean; label: string; contentType: string; url: string | null; marketingPermission: { at: number; note: string } | null; generation: { prompt: string; jobId: string } | null; sources: string[]; selectedFor: string[]; adApproval: { state: "approved" | "not_for_ads"; at: number; note: string | null } | null; archivedAt: number | null; createdAt: number };
 
-/** Each view has its own address (?view=), so a link from Marketing opens the right one. Three doors, and what is inside each. */
+/** Each view has its own address (?view=), so a link from Marketing opens the right one. Four doors, and what is inside each. */
 const GROUPS = [
   { id: "pictures", label: "Pictures", icon: FileImage, tabs: [{ id: "assets", label: "Pictures" }] },
+  { id: "sets", label: "Ad creative sets", icon: Megaphone, tabs: [{ id: "sets", label: "Make them yourself" }, { id: "set", label: "Have them made" }] },
   { id: "posts", label: "Posts", icon: CalendarIcon, tabs: [{ id: "plan", label: "Your posts" }, { id: "publishing", label: "Where they go" }] },
-  { id: "make", label: "Make one", icon: Palette, tabs: [{ id: "compose", label: "From your photos" }, { id: "generate", label: "With AI" }, { id: "set", label: "Create a set" }, { id: "jobs", label: "Being made" }] },
+  { id: "make", label: "Make one", icon: Palette, tabs: [{ id: "compose", label: "From your photos" }, { id: "generate", label: "With AI" }, { id: "jobs", label: "Being made" }] },
 ] as const;
 type Tab = (typeof GROUPS)[number]["tabs"][number]["id"];
 const isTab = (value: string | null): value is Tab => GROUPS.some((group) => group.tabs.some((tab) => tab.id === value));
 
 /** How an asset came to be, in words, on every card. Real work and generated work never look alike. */
 function Provenance({ asset }: { asset: Asset }) {
-  if (asset.origin === "generated") return <span className="rounded-full border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold text-brand-300">AI generated</span>;
+  if (asset.origin === "generated") return <span className="rounded-full border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold text-brand-300">AI generated{asset.imported ? ` · ${asset.imported.tool}` : null}</span>;
   // An ad with AI pictures in it says so, whatever else it holds.
   if (asset.origin === "composed" && (asset.provenance === "generated" || asset.provenance === "mixed")) return <span className="rounded-full border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold text-brand-300">{asset.provenance === "mixed" ? "Real photos and AI pictures" : "Composed from AI pictures"}</span>;
   if (asset.origin === "composed") return <span className={cn("rounded-full border px-2 py-0.5 text-2xs font-semibold", asset.realWork ? "border-success/40 bg-success/10 text-success-foreground" : "border-border bg-muted text-muted-foreground")}>{asset.realWork ? "Composed from real photos" : "Composed"}</span>;
@@ -208,10 +211,10 @@ function Library({ assets, canSpend, onCompose, jobs, onGo, sets }: { /** Whethe
           ))}
         </ul>
       )}
-      <Doors label="More in Creative Studio" className="@2xl/main:grid-cols-3">
+      <Doors label="More in Creative Studio" className="@2xl/main:grid-cols-2 @5xl/main:grid-cols-4">
         <Door icon={Hand} title={asking ? "Show every picture" : "Need permission"} detail={needing.length ? `${needing.length} real ${needing.length === 1 ? "photo" : "photos"} to ask the customer about` : "None waiting"} flag={!asking && needing.length ? String(needing.length) : null} onPress={() => setAsking((before) => !before && needing.length > 0)} expanded={asking} />
+        <Door icon={Megaphone} title="Ad creative sets" detail={sets ? "Make a whole set yourself, or have it made" : "Pictures, videos and carousels for one campaign"} onPress={() => onGo("sets")} />
         <Door icon={Sparkles} title="Make a new one" detail="From your photos, or with AI" onPress={() => onGo("compose")} />
-        {sets ? <StartSetDoor onPress={() => onGo("set")} /> : null}
         <Door icon={RotateCcw} title="Being made" detail={jobs ? `${jobs} on the way` : "Nothing on the way"} onPress={() => onGo("jobs")} />
       </Doors>
       <Modal open={asset !== null} onClose={() => setOpenId(null)} title={asset?.label ?? "Picture"}>
@@ -296,89 +299,6 @@ function Library({ assets, canSpend, onCompose, jobs, onGo, sets }: { /** Whethe
       </Modal>
     </div>
   );
-}
-
-type Sheet = { a: HTMLImageElement | null; b: HTMLImageElement | null; logo: HTMLImageElement | null; caption: string; small: string };
-
-/** Crops to fill a box without stretching: the photo's content is shown as it is, only framed. */
-function cover(context: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number, w: number, h: number) {
-  const scale = Math.max(w / image.width, h / image.height);
-  const sw = w / scale;
-  const sh = h / scale;
-  context.drawImage(image, (image.width - sw) / 2, (image.height - sh) / 2, sw, sh, x, y, w, h);
-}
-
-/** The words over as many lines as they need, two or three at most; the last is cut with an ellipsis rather than run off. */
-function wrapWords(context: CanvasRenderingContext2D, text: string, width: number, most: number): string[] {
-  const lines: string[] = [];
-  let line = "";
-  for (const word of text.split(/\s+/).filter(Boolean)) {
-    const longer = line ? `${line} ${word}` : word;
-    if (!line || context.measureText(longer).width <= width) line = longer;
-    else {
-      lines.push(line);
-      line = word;
-    }
-  }
-  if (line) lines.push(line);
-  if (lines.length <= most) return lines;
-  const last = `${lines[most - 1]}…`;
-  return [...lines.slice(0, most - 1), last];
-}
-
-function drawAd(context: CanvasRenderingContext2D, width: number, height: number, sheet: Sheet) {
-  context.fillStyle = "#e9e1ff";
-  context.fillRect(0, 0, width, height);
-  const { a, b, logo } = sheet;
-  const tall = height > width * 1.2;
-  if (a && b) {
-    if (tall) {
-      cover(context, a, 0, 0, width, height / 2);
-      cover(context, b, 0, height / 2, width, height / 2);
-    } else {
-      cover(context, a, 0, 0, width / 2, height);
-      cover(context, b, width / 2, 0, width / 2, height);
-    }
-  } else if (a || b) cover(context, (a ?? b)!, 0, 0, width, height);
-  const unit = Math.min(width, height);
-  const pad = Math.round(unit * 0.065);
-  if (a && b) {
-    context.font = `600 ${Math.round(unit * 0.036)}px Inter, sans-serif`;
-    const label = (text: string, x: number, y: number) => {
-      const h = Math.round(unit * 0.062);
-      context.fillStyle = "rgba(23,10,70,.82)";
-      context.fillRect(x, y, context.measureText(text).width + h * 0.7, h);
-      context.fillStyle = "#ffffff";
-      context.fillText(text, x + h * 0.35, y + h * 0.7);
-    };
-    label("Before", pad, pad);
-    label("After", tall ? pad : width / 2 + pad, tall ? height / 2 + pad : pad);
-  }
-  // Words sit on a shade drawn over the lower part, so they read on any photo. The photo itself isn't changed.
-  const size = Math.round(unit * (tall ? 0.092 : 0.085));
-  const smallSize = Math.round(size * 0.46);
-  const room = width - pad * 2 - (logo ? size * 2.2 : 0);
-  context.font = `700 ${size}px Inter, sans-serif`;
-  const lines = wrapWords(context, sheet.caption, room, tall ? 4 : 2);
-  const block = lines.length * size * 1.08 + (sheet.small ? smallSize * 1.9 : 0) + pad;
-  const top = Math.max(0, height - block - unit * 0.2);
-  const shade = context.createLinearGradient(0, top, 0, height);
-  shade.addColorStop(0, "rgba(23,10,70,0)");
-  shade.addColorStop(0.45, "rgba(23,10,70,.7)");
-  shade.addColorStop(1, "rgba(23,10,70,.94)");
-  context.fillStyle = shade;
-  context.fillRect(0, top, width, height - top);
-  context.fillStyle = "#ffffff";
-  lines.forEach((text, index) => context.fillText(text, pad, height - block + size * 0.86 + index * size * 1.08, room));
-  if (sheet.small) {
-    context.font = `500 ${smallSize}px Inter, sans-serif`;
-    context.fillText(sheet.small, pad, height - pad * 0.95, room);
-  }
-  if (logo) {
-    const box = size * 1.9;
-    const scale = Math.min(box / logo.width, box / logo.height);
-    context.drawImage(logo, width - pad - logo.width * scale, height - pad - logo.height * scale, logo.width * scale, logo.height * scale);
-  }
 }
 
 const FORMATS = [
@@ -884,6 +804,7 @@ export function CreativeStudio() {
   const making = useQuery(api.creative.jobs, { companyId });
   const assets = library.results as Asset[];
   const group = GROUPS.find((row) => row.tabs.some((option) => option.id === tab))!;
+  const tabs = group.tabs.filter((option) => option.id !== "set" || showSets || tab === "set");
   const more = library.status === "CanLoadMore";
   const jobs = (making ?? []).filter((job) => job.state === "queued" || job.state === "running").length;
   const title = tab === "assets" ? (library.status === "LoadingFirstPage" ? "Your pictures" : assets.length ? `${assets.length}${more ? "+" : ""} ${assets.length === 1 ? "picture" : "pictures"} to use.` : "No pictures yet.") : tab === "compose" ? "One photo. Every size." : tab === "generate" ? "Describe it. AI draws it." : tab === "jobs" ? (jobs ? `${jobs} being made.` : "Nothing being made.") : tab === "publishing" ? "Where your posts go." : null;
@@ -910,9 +831,9 @@ export function CreativeStudio() {
         ) : null}
       </div>
       {title ? <Headline over="Creative Studio" title={title} className="mb-0" /> : null}
-      {group.tabs.length > 1 ? (
+      {tabs.length > 1 ? (
         <nav aria-label={group.label} className="flex flex-wrap gap-2">
-          {group.tabs.filter((option) => option.id !== "set" || showSets || tab === "set").map((option) => (
+          {tabs.map((option) => (
             <button key={option.id} type="button" aria-current={option.id === tab ? "page" : undefined} onClick={() => go(option.id)} className={cn("inline-flex h-11 items-center rounded-xl px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:h-10", option.id === tab ? "bg-brand-soft text-brand-300" : "text-muted-foreground hover:bg-state-hover hover:text-strong")}>
               {option.label}
             </button>
@@ -941,6 +862,7 @@ export function CreativeStudio() {
           <Archived canRestore={allowance?.canSpend ?? false} />
         </>
       ) : null}
+      {tab === "sets" ? <CreativeSets /> : null}
       {tab === "plan" ? <ContentPlanView assets={assets} month={month ?? monthNow(timezone)} onMonth={(next) => go("plan", { month: next })} /> : null}
       {tab === "publishing" ? <PublishingView /> : null}
       {tab === "compose" ? <Composer key={composeFrom ?? "none"} assets={assets} initial={composeFrom} /> : null}

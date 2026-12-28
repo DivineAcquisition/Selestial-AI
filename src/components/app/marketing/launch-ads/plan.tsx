@@ -18,6 +18,7 @@ import { api } from "../../../../../convex/_generated/api";
 import { SERVICE_KIND_WORDS, SERVICE_KINDS } from "../../../../../convex/lib/marketing/spec";
 import { AdStage } from "../look";
 import { campaignPath, dollars } from "../shared";
+import { CreativePicker } from "./creative-picker";
 import { card, ChangeBox, Fact, isMeta, Preview, wasOf, type Editing, type Launch, type LaunchChannel, type Step } from "./parts";
 
 export const title = "font-heading text-[2.1rem] leading-[1.04] font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[3rem]";
@@ -346,6 +347,7 @@ export function PlanScreen({ launch, editing, onStep, timezone }: { launch: Laun
           ))}
         </AdStage>
         <div className="grid min-w-0 gap-5">
+          {meta || brief.creative ? <CreativePicker launch={launch} editing={editing} can={can} /> : null}
           {can ? <ChangeBox launch={launch} editing={editing} /> : null}
           <section aria-label="The plan" className={card}>
             <ul className="divide-y divide-line-subtle">

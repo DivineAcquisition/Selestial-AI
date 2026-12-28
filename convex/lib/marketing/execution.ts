@@ -24,6 +24,7 @@ import { liveGrant } from "./metaGrants";
 import { agentState, workspaceState } from "./access";
 import { dailyRows, measure, readFunnel } from "./funnel";
 import { capacityPlan, freeCleanerHours } from "./capacity";
+import { pickProblem } from "./creative/sets";
 import { adPlatformOf, instructionsFor, PLATFORM_NAME, type Instructions } from "./instructions";
 import { dayCount } from "./launchPlan";
 import { diagnose, metricsOf, raiseBlocked } from "./metrics";
@@ -349,6 +350,12 @@ export async function checkStep(ctx: Ctx, input: Pick<StepInput, "companyId" | "
   // A campaign from Launch ads needs the switch open at every step, a scheduled start's own moment included.
   const closed = input.kind === "pause" ? null : await launchProblem(ctx, campaign, ex?.platform ?? platform);
   if (closed) return { ok: false, why: closed };
+  // The ad picked from a creative set is looked at again at every step, a scheduled start's own moment included.
+  if (campaign.launchId && platform === "meta" && ["create_paused", "activate", "resume"].includes(input.kind)) {
+    const launch = await ctx.db.get(campaign.launchId);
+    const wrong = launch ? await pickProblem(ctx, company, launch.brief, version.stages.channel.channel!) : null;
+    if (wrong) return { ok: false, why: wrong };
+  }
   const where = PLATFORM_NAME[ex?.platform ?? platform];
   const name = campaign.name;
   switch (input.kind) {

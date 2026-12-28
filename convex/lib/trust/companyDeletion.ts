@@ -627,6 +627,13 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("marketingAdStats", "What the ad account reported, by day."),
   del("marketingConversionEvents", "Outcomes sent to the company's own Meta dataset."),
   del("marketingMetaOperations", "What Selestial asked Meta to make or change."),
+  del("marketingCreativeSets", "Ad creative sets and their briefs."),
+  del("marketingCreativeItems", "The ads in each creative set."),
+  del("marketingCreativeRevisions", "Every version of those ads' words and plans."),
+  del("marketingCreativeRenders", "Which files were made for them."),
+  del("marketingCreativePresets", "Saved ad mixes."),
+  del("marketingQuotes", "Customer reviews saved for reuse, with how each person agreed."),
+  del("marketingCreativeUses", "Which ad version ran in which launch."),
   // Care (convex/lib/clientCare/schema.ts).
   del("careRequests", "Care requests."),
   del("careMessages", "Clients' messages as Care read them."),

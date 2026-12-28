@@ -32,6 +32,7 @@
     "convex": "^1.51.2",
     "fflate": "^0.8.3",
     "h264-mp4-encoder": "2.0.0",
+    "mediabunny": "1.66.8",
     "motion": "^13.2.0",
     "next": "16.4.6",
     "qrcode": "1.5.4",

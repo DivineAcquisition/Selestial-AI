@@ -34,6 +34,10 @@
  *  - marketingExternalCampaigns / marketingAdStats: what exists in the connected ad account, and what it reported.
  *  - marketingConversionEvents: each outcome offered to the company's own dataset, once, and what Meta answered.
  *  - marketingMetaOperations: every object the gated Meta campaign adapter made or changed, step by step.
+ *  - marketingCreativeSets / Items / Revisions / Renders: a saved collection of ads with one brief (convex/marketingCreativeSets.ts):
+ *    the ads in order, every version of each one's words and plan, and each file asked for, once. Files are Creative Studio's
+ *    own mediaAssets. marketingCreativePresets: a mix a company saved. marketingQuotes: reviews it may reuse, with permission.
+ *    marketingCreativeUses: which exact version went into which launch, so results are credited to it and to nothing else.
  */
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
@@ -42,6 +46,8 @@ import { channelValidator } from "../compliance/schema";
 import { actorValidator } from "../eventShapes";
 import { SERVICE_KINDS as WORK_KINDS } from "../sales/serviceKinds";
 import { agentValidator, literals } from "../statuses";
+import { PRESETS, SIZES, STYLES, TREATMENTS } from "./creative/catalog";
+import { contentValidator, setBriefValidator } from "./creative/content";
 import { LEAD_FIELDS } from "./leadMapping";
 import {
   CAMPAIGN_STATES,
@@ -63,7 +69,7 @@ import {
   VERSION_STATES,
 } from "./spec";
 
-export const RUN_KINDS = ["campaign_draft", "content_plan", "results_read", "weekly_review", "research"] as const;
+export const RUN_KINDS = ["campaign_draft", "content_plan", "results_read", "weekly_review", "research", "creative_set"] as const;
 export const RUN_STATES = ["queued", "running", "complete", "failed", "canceled", "blocked"] as const;
 export type RunState = (typeof RUN_STATES)[number];
 export const STEP_STATES = ["waiting", "running", "done", "failed", "skipped"] as const;
@@ -146,6 +152,16 @@ export const launchBriefValidator = v.object({
   questions: v.array(v.object({ id: v.string(), words: v.string(), options: v.array(v.object({ id: v.string(), label: v.string() })) })),
   /** What was assumed from the company's records, said to the owner. */
   notes: v.array(v.string()),
+  /**
+   * The creative set chosen for this launch, and the one ad picked from it to run. Kept with the brief so it survives edits,
+   * a refresh and an undo. `pick` names an exact approved version and file: a newer version of the ad is not this one.
+   */
+  creative: v.optional(
+    v.object({
+      setId: v.id("marketingCreativeSets"),
+      pick: v.optional(v.object({ itemId: v.id("marketingCreativeItems"), revisionId: v.id("marketingCreativeRevisions"), number: v.number(), size: literals(SIZES), assetId: v.id("mediaAssets"), at: v.number(), /** Its words were changed in this launch after it was picked. */ edited: v.optional(v.boolean()) })),
+    }),
+  ),
 });
 export type LaunchBrief = typeof launchBriefValidator.type;
 
@@ -408,6 +424,8 @@ export const marketingTables = {
     versionId: v.optional(v.id("marketingCampaignVersions")),
     /** For a campaign draft: the stages the person asked for. Absent means every stage a person hasn't written. */
     stages: v.optional(v.array(literals(STAGES))),
+    /** For a creative set: the set, the ads to word again, and the set's revision when it was asked for. */
+    creative: v.optional(v.object({ setId: v.id("marketingCreativeSets"), itemIds: v.array(v.id("marketingCreativeItems")) })),
     /** For a content plan: the month, YYYY-MM, its channels and how many posts a week. */
     month: v.optional(v.string()),
     plan: v.optional(v.object({ channels: v.array(literals(CONTENT_CHANNELS)), postsPerWeek: v.number() })),
@@ -932,4 +950,127 @@ export const marketingTables = {
     createdBy: v.id("members"),
     createdAt: v.number(),
   }).index("by_company_created", ["companyId", "createdAt"]),
+
+  marketingCreativeSets: defineTable({
+    companyId: v.id("companies"),
+    name: v.string(),
+    state: v.union(v.literal("open"), v.literal("archived")),
+    /** One brief for every ad in it. Facts are read again from the company's records whenever they matter. */
+    brief: setBriefValidator,
+    sizes: v.array(literals(SIZES)),
+    /** Bumped on every change, so one made from an older screen is refused instead of overwriting. */
+    revision: v.number(),
+    presetKey: v.optional(literals(PRESETS)),
+    presetId: v.optional(v.id("marketingCreativePresets")),
+    /** The launch it was started from, which it goes back to. */
+    launchId: v.optional(v.id("marketingLaunches")),
+    runId: v.optional(v.id("marketingRuns")),
+    createdBy: v.id("members"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_updated", ["companyId", "state", "updatedAt"])
+    .index("by_launch", ["companyId", "launchId"]),
+
+  marketingCreativeItems: defineTable({
+    companyId: v.id("companies"),
+    setId: v.id("marketingCreativeSets"),
+    position: v.number(),
+    style: literals(STYLES),
+    treatment: literals(TREATMENTS),
+    /** The version being worked on. Absent until its words are first drafted. */
+    revisionId: v.optional(v.id("marketingCreativeRevisions")),
+    /** Its words stay as they are, whatever is written again around it. */
+    locked: v.boolean(),
+    /** A person's yes to exactly these words, files, offer and destination. `key` is a fingerprint of all of them. */
+    approval: v.optional(v.object({ revisionId: v.id("marketingCreativeRevisions"), key: v.string(), by: v.id("members"), at: v.number() })),
+    /** An illustration being made for it by the media worker. It is used only when a person puts it in. */
+    pictureJobId: v.optional(v.id("mediaJobs")),
+    removedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_set", ["companyId", "setId", "position"]),
+
+  /** One version of one ad. Never changed after it is written: every edit is a new row. */
+  marketingCreativeRevisions: defineTable({
+    companyId: v.id("companies"),
+    setId: v.id("marketingCreativeSets"),
+    itemId: v.id("marketingCreativeItems"),
+    number: v.number(),
+    style: literals(STYLES),
+    treatment: literals(TREATMENTS),
+    content: contentValidator,
+    origin: v.union(v.literal("draft"), v.literal("person"), v.literal("agent"), v.literal("restore")),
+    note: v.string(),
+    by: v.optional(v.id("members")),
+    createdAt: v.number(),
+  }).index("by_item_number", ["companyId", "itemId", "number"]),
+
+  /** One output asked for: one version in one size. One row for good, so asking twice finds it and nothing is made or counted twice. */
+  marketingCreativeRenders: defineTable({
+    companyId: v.id("companies"),
+    setId: v.id("marketingCreativeSets"),
+    itemId: v.id("marketingCreativeItems"),
+    revisionId: v.id("marketingCreativeRevisions"),
+    size: literals(SIZES),
+    key: v.string(),
+    state: v.union(v.literal("rendering"), v.literal("ready"), v.literal("failed"), v.literal("cancelled")),
+    /** The one attempt whose answer counts. A late answer from an earlier attempt is thrown away. */
+    token: v.string(),
+    attempts: v.number(),
+    /** In card order for a carousel. */
+    assetIds: v.array(v.id("mediaAssets")),
+    posterId: v.optional(v.id("mediaAssets")),
+    seconds: v.optional(v.number()),
+    sound: v.optional(v.boolean()),
+    problem: v.optional(v.string()),
+    note: v.optional(v.string()),
+    by: v.id("members"),
+    startedAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_key", ["companyId", "key"])
+    .index("by_item", ["companyId", "itemId", "revisionId"]),
+
+  /** A mix a company saved to start from again. Only the choices: never words, approvals, prices or an offer. */
+  marketingCreativePresets: defineTable({
+    companyId: v.id("companies"),
+    name: v.string(),
+    mix: v.array(v.object({ style: literals(STYLES), treatment: literals(TREATMENTS) })),
+    sizes: v.array(literals(SIZES)),
+    archivedAt: v.optional(v.number()),
+    createdBy: v.id("members"),
+    createdAt: v.number(),
+  }).index("by_company_created", ["companyId", "createdAt"]),
+
+  /** A real review the company may reuse, copied word for word, with where it is from and how the person agreed. */
+  marketingQuotes: defineTable({
+    companyId: v.id("companies"),
+    text: v.string(),
+    author: v.string(),
+    source: v.string(),
+    sourceUrl: v.optional(v.string()),
+    rating: v.optional(v.number()),
+    permission: v.object({ note: v.string(), by: v.id("members"), at: v.number() }),
+    revokedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  }).index("by_company_created", ["companyId", "createdAt"]),
+
+  /** One exact version of one ad, in one campaign of one launch. The platform's ids are on the campaign itself. */
+  marketingCreativeUses: defineTable({
+    companyId: v.id("companies"),
+    setId: v.id("marketingCreativeSets"),
+    itemId: v.id("marketingCreativeItems"),
+    revisionId: v.id("marketingCreativeRevisions"),
+    assetId: v.id("mediaAssets"),
+    launchId: v.id("marketingLaunches"),
+    campaignId: v.id("marketingCampaigns"),
+    /** The approved campaign version these went into. */
+    versionId: v.id("marketingCampaignVersions"),
+    at: v.number(),
+    /** Another ad took its place before it ran. */
+    replacedAt: v.optional(v.number()),
+  })
+    .index("by_set", ["companyId", "setId", "at"])
+    .index("by_campaign", ["companyId", "campaignId", "at"]),
 };

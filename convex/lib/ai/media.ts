@@ -114,7 +114,14 @@ export async function planGeneration(ctx: QueryCtx | MutationCtx, input: Generat
 }
 
 /** Sets aside the allowance and queues one generation. Nothing reaches a provider here; the job runs in internal.media.run. */
-export async function queueGeneration(ctx: MutationCtx, input: GenerationRequest & { member: Doc<"members">; promptVersion?: number }): Promise<Id<"mediaJobs">> {
+export async function queueGeneration(
+  ctx: MutationCtx,
+  input: GenerationRequest & { member: Doc<"members">; promptVersion?: number; /** Names one press of one button. The same key finds the job already started and never reserves or charges twice. */ requestKey?: string },
+): Promise<Id<"mediaJobs">> {
+  if (input.requestKey) {
+    const started = await ctx.db.query("mediaJobs").withIndex("by_company_request", (q) => q.eq("companyId", input.company._id).eq("requestKey", input.requestKey)).first();
+    if (started) return started._id;
+  }
   const { prompt, params, sources, capability, model, want, task, units, variant } = await planGeneration(ctx, input);
   await reserve(ctx, input.company, want);
   const now = Date.now();
@@ -127,6 +134,7 @@ export async function queueGeneration(ctx: MutationCtx, input: GenerationRequest
     model: model.model,
     prompt,
     promptVersion: input.promptVersion ?? 1,
+    ...(input.requestKey ? { requestKey: input.requestKey } : {}),
     sources,
     params: JSON.stringify(params),
     state: "queued",

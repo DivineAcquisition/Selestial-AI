@@ -142,6 +142,10 @@ export const aiTables = {
     layout: v.optional(v.string()),
     /** A generation's job, provider, model and prompt. */
     generation: v.optional(v.object({ jobId: v.id("mediaJobs"), provider: v.string(), model: v.string(), prompt: v.string(), revisedPrompt: v.optional(v.string()), provenance: v.string() })),
+    /** Made with AI in another tool and brought in: which tool, and the rights the person says they have. Never real work. */
+    imported: v.optional(v.object({ tool: v.string(), rights: v.string(), by: v.id("members"), at: v.number() })),
+    /** A file made for one ad of a creative set (convex/marketingCreativeSets.ts): exactly which revision, size and card. */
+    creative: v.optional(v.object({ setId: v.id("marketingCreativeSets"), itemId: v.id("marketingCreativeItems"), revisionId: v.id("marketingCreativeRevisions"), size: v.string(), card: v.optional(v.number()) })),
     /** Permission to use a real job photo or footage in marketing. Required before it can be composed. */
     marketingPermission: v.optional(v.object({ by: v.id("members"), at: v.number(), note: v.string() })),
     /** Chosen for a campaign draft. Selecting is explicit and recorded. */
@@ -180,6 +184,8 @@ export const aiTables = {
     model: v.string(),
     prompt: v.string(),
     promptVersion: v.number(),
+    /** One per press, so a double press or a repeated request finds this job. */
+    requestKey: v.optional(v.string()),
     sources: v.array(v.id("mediaAssets")),
     params: v.string(),
     state: jobStateValidator,
@@ -228,6 +234,7 @@ export const aiTables = {
     finishedAt: v.optional(v.number()),
   })
     .index("by_company_created", ["companyId", "createdAt"])
+    .index("by_company_request", ["companyId", "requestKey"])
     .index("by_state_heartbeat", ["state", "heartbeatAt"])
     .index("by_quote", ["set.quoteId"])
     .index("by_provider_ref", ["providerRef"])

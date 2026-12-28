@@ -3,6 +3,8 @@
 An Owner or Manager says what work they want more of, looks over a suggested set of ads, sees the most it can cost, and approves it once.
 Finished ads can go into a campaign draft. Later, the Marketing Agent reads what came of each ad and suggests one thing to try next.
 
+In Creative Studio this is **Ad creative sets › Have them made**. Making a set by hand, without credits, is [the other way](./11-ad-creative-sets.md).
+
 **State on December 28, 2026.** Built and tested on one machine, with every outside company stood in for. **No provider was contacted, nothing was
 billed and nothing is deployed.** Every switch is off by default. The figures below are test rates and simulated costs, not results.
 
