@@ -197,6 +197,7 @@ function Manage({ view }: { view: Connected }) {
 
       <Panel title="Test text and reply">
         <p className="text-sm text-muted-foreground">Selestial sends one text to your own mobile. Reply to it from your phone: once your reply arrives here, replies are proven to reach Selestial. Nothing else is sent through Quo until then.</p>
+        <blockquote className="my-3 rounded-xl bg-muted p-3 text-sm" aria-label="Test message preview">{view.testPreview}</blockquote>
         {view.test ? (
           <p className="mt-2 text-sm text-strong">
             {view.test.replyAt ? `Reply received from ${view.test.to}.` : view.test.problem ? `The test didn't go: ${view.test.problem}` : view.test.sent ? `Sent to ${view.test.to}. Reply to it from your phone.` : `Sending to ${view.test.to}…`}

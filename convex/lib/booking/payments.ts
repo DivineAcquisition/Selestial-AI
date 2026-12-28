@@ -32,9 +32,9 @@ import type { InvoiceLine } from "../finance/schema";
 import { allow } from "../rateLimit";
 import { ensureCustomer, ensureProperty } from "./handoff";
 import { funnel } from "./funnel";
-import { load } from "./session";
+import { matchesAcceptedPrice } from "./logic";
+import { finishReason, load } from "./session";
 
-const MIN_CARD_CENTS = 50;
 const MINUTE = 60_000;
 
 const KIND: Record<Doc<"bookingExperiences">["kind"], Doc<"customers">["kind"]> = { residential: "home", recurring: "home", campaign: "home", commercial: "commercial", short_term_rental: "short_term_rental" };
@@ -80,13 +80,15 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   const L = await load(ctx, session, company);
   const quote = session.quote;
   if (!quote || quote.outcome !== "firm" || quote.grandTotalCents === null) throw userError("There's no firm price to pay yet.");
-  if (!session.accepted || session.accepted.inputHash !== quote.inputHash || session.accepted.grandTotalCents !== quote.grandTotalCents) throw userError(`The price is now $${(quote.grandTotalCents / 100).toFixed(2)}. Please review it before paying.`);
-  if (quote.dueNowCents < MIN_CARD_CENTS) throw userError("Nothing needs to be paid now.");
+  if (!matchesAcceptedPrice(quote, session.accepted ?? null)) return { refused: "The price or amount due now changed. Review and accept the updated terms before paying." };
+  if (session.inArea !== true || finishReason(session, L, quote)) throw userError("Check the service area and choose a confirmed time before paying.");
+  if (quote.dueNowCents <= 0) throw userError("Nothing needs to be paid now.");
   if (session.capacityState !== "held") throw userError(session.capacityState === "expired" ? "The time you chose is no longer held. Please choose a time again." : "Choose a time first.");
   if (session.agreementState === "pending") throw userError("Please sign the agreement first.");
   if (L.def.behavior.detailsTiming === "before_payment" && session.answersState !== "complete") throw userError("Please finish the property details first.");
   if (!L.eligible.ok) throw userError(L.eligible.why ?? "This company isn't taking online bookings right now.");
   const online = await onlinePaymentState(ctx, company._id);
+  if (quote.dueNowCents < online.minCents) throw userError("This amount is below the online payment minimum. Please contact the company.");
   const config = stripeConfig();
   const account = await currentStripeAccount(ctx, company._id);
   const unavailable = `${L.settings.profile.displayName || company.name} can't take card payments right now. Please contact them directly.`;
@@ -105,7 +107,7 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   // The invoice: reused while it still says exactly this; otherwise a new one (the old one voided with a reason).
   let invoice = fresh.invoiceId ? await ctx.db.get(fresh.invoiceId) : null;
   const deposit = quote.dueNowCents < quote.grandTotalCents ? quote.dueNowCents : undefined;
-  if (invoice && (invoice.status !== "open" || invoice.totals.totalCents !== quote.grandTotalCents || invoice.depositCents !== deposit)) {
+  if (invoice && (invoice.status !== "open" || invoice.propertyId !== (propertyId ?? undefined) || invoice.totals.totalCents !== quote.grandTotalCents || invoice.depositCents !== deposit)) {
     if (invoice.status === "open" && invoice.totals.paidCents === 0 && invoice.totals.processingCents === 0) {
       await cancelStartedPayments(ctx, invoice._id);
       await ctx.db.patch(invoice._id, { status: "void", voided: { at: now, reason: "The booking's price changed before payment." }, updatedAt: now });

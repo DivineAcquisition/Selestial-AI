@@ -49,7 +49,7 @@ export function resumeStep(view: SessionView | null, steps: StepId[]): StepId {
   const has = (s: StepId) => steps.includes(s);
   if (has("size") && view.size.needed && !view.selection && (view.home.area === undefined && view.home.bedrooms === undefined && view.home.beds === undefined)) return "size";
   if (!view.selection || !view.schedule || (!view.request && !view.accepted)) return "service";
-  if (view.payment.state === "succeeded" && view.states.answers !== "complete") return "details";
+  if ((view.payment.state === "succeeded" || view.payment.state === "simulated") && view.states.answers !== "complete") return "details";
   const detailsFirst = steps.indexOf("details") < steps.indexOf("checkout");
   if (detailsFirst && (view.states.answers !== "complete" || view.states.agreement === "pending")) return "details";
   return "checkout";
@@ -167,6 +167,8 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
     setSeenStatus(view?.status);
     if (view && (view.status === "confirmed" || view.status === "requested" || view.status === "needs_attention")) setStep("confirmation");
   }
+  // If coverage changed while this page was open, a corrected ZIP starts at location again.
+  if (view?.status === "active" && view.outOfArea && step !== "location") setStep("location");
   const [seenAsk, setSeenAsk] = useState(showStep?.n);
   if (showStep && showStep.n !== seenAsk) {
     setSeenAsk(showStep.n);
@@ -177,13 +179,14 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
     setStep(s);
     top.current?.scrollIntoView({ block: "start" });
   }, []);
-  const active: StepId = steps.includes(step) ? step : steps[0];
+  const needsDetails = view?.status === "active" && (view.payment.state === "succeeded" || view.payment.state === "simulated") && view.states.answers !== "complete" && steps.includes("details");
+  const active: StepId = needsDetails ? "details" : steps.includes(step) ? step : steps[0];
   const index = steps.indexOf(active);
   const next = useCallback(() => {
-    const i = steps.indexOf(step);
+    const i = steps.indexOf(active);
     if (i >= 0 && i < steps.length - 1) go(steps[i + 1]);
-  }, [steps, step, go]);
-  const back = index > 0 && active !== "confirmation" ? () => go(steps[index - 1]) : null;
+  }, [steps, active, go]);
+  const back = !needsDetails && index > 0 && active !== "confirmation" ? () => go(steps[index - 1]) : null;
   const theme = resolveTheme(def.theme, company);
   // Inside a still (src/components/still.tsx) the page is drawn without its main landmark.
   const Main = useStill() ? "div" : "main";
