@@ -34,11 +34,10 @@ concurrency:
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
-  # A download from GitHub that stalls (under 1 KB a second for 30 seconds) gives up, and actions/checkout tries it again.
-  # Without this git waits forever: on 28 Dec 2026 one job sat in `git fetch` until its 15-minute limit (#485).
-  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
-  GIT_HTTP_LOW_SPEED_TIME: "30"
 
+# Every job downloads the code twice at most: a first try that is stopped after 3 minutes (it takes under one), and a second
+# only when the first didn't finish. On 28 Dec 2026 two jobs froze in `git fetch` until their whole time limit (#485), and
+# on `main` one frozen job is enough for the release gate to stop a production deployment.
 jobs:
   changes:
     name: Change scope
@@ -56,7 +55,15 @@ jobs:
       interactions: ${{ steps.plan.outputs.interactions }}
       journeys: ${{ steps.plan.outputs.journeys }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: plan
@@ -70,7 +77,15 @@ jobs:
       ran: ${{ steps.scope.outputs.run }}
       modules-cache: ${{ steps.setup.outputs.cache-hit }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: scope
@@ -93,7 +108,15 @@ jobs:
       modules-cache: ${{ steps.setup.outputs.cache-hit }}
       compiler-cache: ${{ steps.tsc-cache.outputs.cache-matched-key != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: scope
@@ -135,7 +158,15 @@ jobs:
       modules-cache: ${{ steps.setup.outputs.cache-hit }}
       compiler-cache: ${{ steps.tsc-cache.outputs.cache-matched-key != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: scope
@@ -178,7 +209,15 @@ jobs:
       ran: ${{ steps.scope.outputs.run }}
       modules-cache: ${{ steps.setup.outputs.cache-hit }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: scope
@@ -213,7 +252,15 @@ jobs:
       # Types are checked by "Type-check the app" in this same run, and the aggregate requires both jobs.
       SELESTIAL_BUILD_TYPECHECK: skip
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: scope
@@ -265,7 +312,15 @@ jobs:
       modules-cache: ${{ steps.setup.outputs.cache-hit }}
       browser-cache: ${{ steps.browser-cache.outputs.cache-hit }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: scope
@@ -316,7 +371,15 @@ jobs:
     outputs:
       ran: ${{ steps.scope.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: scope
@@ -342,7 +405,15 @@ jobs:
     outputs:
       state: ${{ steps.state.outputs.state }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          sparse-checkout: scripts
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           sparse-checkout: scripts
       - id: state
@@ -373,7 +444,13 @@ jobs:
             echo "CI must not hold CONVEX_DEPLOY_KEY or run as a production build." >&2
             exit 1
           fi
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -417,7 +494,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          sparse-checkout: scripts
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           sparse-checkout: scripts
       - env:
@@ -438,7 +523,15 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          sparse-checkout: scripts
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           sparse-checkout: scripts
       - name: Summarise this run
