@@ -297,6 +297,7 @@ async function vacate(ctx: MutationCtx, loaded: Loaded, cause: "drop" | "no_show
     if (task) await setTaskState(ctx, task, "done", { outcome: dropped ? `${cleaner.name} said they cannot attend. Cover is being arranged.` : `Recorded as a no-show. Cover is being arranged.`, closedAt: Date.now(), withPersonSince: null }, DISPATCH);
   }
   await coverJob(ctx, job._id);
+  await reportWhenEveryoneHas(ctx, company, job, actor);
 }
 
 /** The cleaner says they cannot come. The place is open again and cover starts in the same step. */
@@ -508,38 +509,49 @@ export async function submitCompletion(ctx: MutationCtx, assignmentId: Id<"assig
     await ctx.db.insert("jobReports", { companyId: company._id, jobId: job._id, assignmentId: assignment._id, cleanerId: cleaner._id, kind: "incomplete", text: note, status: "awaiting_decision", createdAt: now });
   }
 
-  // The visit goes to review once everyone who is on it has reported. A crew member who has not is named.
+  return { status: "submitted_for_review" as const, submittedAt: now, waitingOnCrew: await reportWhenEveryoneHas(ctx, company, job, actor, true) };
+}
+
+/**
+ * The visit goes to review once everyone who is on it has reported. Asked when a cleaner submits, and when one leaves: a
+ * visit whose last cleaner still to report was taken off used to wait for them for good, and could not be reviewed or
+ * closed. Answers how many are still to report.
+ */
+export async function reportWhenEveryoneHas(ctx: MutationCtx, company: Doc<"companies">, at: Pick<Doc<"jobs">, "_id">, actor: Actor, submitted = false): Promise<number> {
+  const job = await ctx.db.get(at._id);
+  if (!job || job.status !== "in_progress") return 0;
   const crew = (await jobAssignments(ctx, job)).filter((row) => row.status === "accepted");
-  const waitingOn = crew.filter((row) => row._id !== assignment._id && !row.completion);
-  if (waitingOn.length === 0) {
-    await ctx.db.patch(job._id, { completionReportedAt: now });
-    await recordEvent(ctx, { companyId: company._id, type: "job.completion_reported", actor, subject: { table: "jobs", id: job._id }, data: { crew: crew.length } });
-    const items = await jobChecklist(ctx, job);
-    const evidence = await jobEvidence(ctx, job);
-    const skipped = items.filter((item) => item.state === "skipped").length;
-    const areas = (await jobAreas(ctx, job)).filter((area) => area.confirm);
-    const open = areas.filter((area) => area.outcome?.status !== "complete");
-    const exceptions = crew.filter((row) => row._id === assignment._id ? input.incomplete : row.completion?.incomplete).length;
-    const customer = await ctx.db.get(job.customerId);
-    await handOff(ctx, {
-      companyId: company._id,
-      to: "quality",
-      key: reviewKey(job._id),
-      title: `Review the completed visit for ${customer?.name ?? "a customer"} on ${whenWords(job.startsAt, company.timezone)}`,
-      question:
-        `The crew reported this visit complete. Checklist: ${items.filter((item) => item.state === "done").length} done, ${skipped} skipped, of ${items.length}. ` +
-        `Photos: ${evidence.filter((row) => row.kind === "before").length} before, ${evidence.filter((row) => row.kind === "after").length} after. ` +
-        `${areas.length ? `Areas confirmed complete: ${areas.length - open.length} of ${areas.length}${open.length ? ` (${open.slice(0, 5).map((area) => `${area.name}: ${area.outcome ? OUTCOME_WORDS[area.outcome.status].toLowerCase() : "not confirmed"}`).join("; ")}${open.length > 5 ? "; and more" : ""})` : ""}. ` : ""}` +
-        `${exceptions > 0 ? `${exceptions} crew ${exceptions === 1 ? "member" : "members"} reported work left unfinished. ` : ""}Review it, then close the visit or send it back. Nothing has been approved or paid.`,
-      trigger: "Every cleaner on the visit submitted completion.",
-      completionCondition: "A person reviewed the evidence and closed the visit or arranged corrective work",
-      escalation: "The visit stays open and unpaid until someone reviews it.",
-      dueAt: now + 24 * 60 * MINUTE,
-      about: { table: "jobs", id: job._id },
-      actor: DISPATCH,
-    });
-    // Quality reviews the visit against the standard that applied. A manager still closes it.
-    await qualityOnCompletionReported(ctx, (await ctx.db.get(job._id))!);
-  }
-  return { status: "submitted_for_review" as const, submittedAt: now, waitingOnCrew: waitingOn.length };
+  const waitingOn = crew.filter((row) => !row.completion).length;
+  // Someone leaving a visit already in review changes nothing. A later report (a replacement's) goes to review with what it adds.
+  if (waitingOn > 0 || crew.length === 0 || (job.completionReportedAt !== undefined && !submitted)) return waitingOn;
+  const now = Date.now();
+  await ctx.db.patch(job._id, { completionReportedAt: now });
+  await recordEvent(ctx, { companyId: company._id, type: "job.completion_reported", actor, subject: { table: "jobs", id: job._id }, data: { crew: crew.length } });
+  const items = await jobChecklist(ctx, job);
+  const evidence = await jobEvidence(ctx, job);
+  const skipped = items.filter((item) => item.state === "skipped").length;
+  const areas = (await jobAreas(ctx, job)).filter((area) => area.confirm);
+  const open = areas.filter((area) => area.outcome?.status !== "complete");
+  const exceptions = crew.filter((row) => row.completion?.incomplete).length;
+  const customer = await ctx.db.get(job.customerId);
+  await handOff(ctx, {
+    companyId: company._id,
+    to: "quality",
+    key: reviewKey(job._id),
+    title: `Review the completed visit for ${customer?.name ?? "a customer"} on ${whenWords(job.startsAt, company.timezone)}`,
+    question:
+      `The crew reported this visit complete. Checklist: ${items.filter((item) => item.state === "done").length} done, ${skipped} skipped, of ${items.length}. ` +
+      `Photos: ${evidence.filter((row) => row.kind === "before").length} before, ${evidence.filter((row) => row.kind === "after").length} after. ` +
+      `${areas.length ? `Areas confirmed complete: ${areas.length - open.length} of ${areas.length}${open.length ? ` (${open.slice(0, 5).map((area) => `${area.name}: ${area.outcome ? OUTCOME_WORDS[area.outcome.status].toLowerCase() : "not confirmed"}`).join("; ")}${open.length > 5 ? "; and more" : ""})` : ""}. ` : ""}` +
+      `${exceptions > 0 ? `${exceptions} crew ${exceptions === 1 ? "member" : "members"} reported work left unfinished. ` : ""}Review it, then close the visit or send it back. Nothing has been approved or paid.`,
+    trigger: "Every cleaner on the visit submitted completion.",
+    completionCondition: "A person reviewed the evidence and closed the visit or arranged corrective work",
+    escalation: "The visit stays open and unpaid until someone reviews it.",
+    dueAt: now + 24 * 60 * MINUTE,
+    about: { table: "jobs", id: job._id },
+    actor: DISPATCH,
+  });
+  // Quality reviews the visit against the standard that applied. A manager still closes it.
+  await qualityOnCompletionReported(ctx, (await ctx.db.get(job._id))!);
+  return 0;
 }
