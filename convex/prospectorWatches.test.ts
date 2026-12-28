@@ -221,7 +221,10 @@ describe("Prospector's watches: end to end", () => {
     rows = [{ business: "Pat Doe", fact: "@patdoe asked for a move-out clean on Friday.", sourceUrl: "https://x.com/patdoe/status/99" }];
     await s.as.mutation(api.prospectorWatches.turnOn, { companyId: s.companyId, kind: "x_requests" });
     await settle(t);
-    expect((await s.view()).spotted[0]).toMatchObject({ name: "Someone on X", fact: "someone asked for a move-out clean on Friday.", adds: false });
+    expect((await s.view()).spotted[0]).toMatchObject({ name: "Someone on X", fact: "someone asked for a move-out clean on Friday.", sourceUrl: "https://x.com/i/status/99", adds: false });
+    // Nor in the search record behind it, which is in the company's export.
+    const kept = await t.run(async (ctx) => [await ctx.db.query("publicResearchRuns").collect(), await ctx.db.query("prospectorSpotted").collect()]);
+    expect(JSON.stringify(kept)).not.toMatch(/patdoe|Pat Doe/i);
   }, 30_000);
 
   it("charges nothing for a look that fails, says why, and tries again the next day", async () => {

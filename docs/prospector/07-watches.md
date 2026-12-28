@@ -27,7 +27,8 @@ businesses, not a page of their own.
 - **A person decides.** Adding a business puts it in Accounts as one a person added: the same fit checks, verification and
   approvals follow. What was spotted is kept on it with its source, and is never quoted in an email. Nothing is sent, bid on or
   replied to from a watch.
-- **People on X.** The post is kept by its link and what was asked for. The person's name and handle are not kept.
+- **People on X.** The post is kept by its link (without the author's handle) and what was asked for, in Spotted and in the search record behind it.
+  The person's name and handle are not kept. The link still leads to the post.
 
 Sent to Grok: the question, the company's town, the kinds of business in the strategy. Never a customer, a contact or the company's
 name.

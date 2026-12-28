@@ -179,6 +179,15 @@ export function sameSource(url: string): string {
   const post = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/[^/]+\/status\/(\d+)/i.exec(url);
   return post ? `x:${post[1]}` : url.replace(/^https?:\/\/(www\.)?/i, "").replace(/#.*$/, "").replace(/\/+$/, "");
 }
+/** An X post's link without its author's handle; any other link as it is. Pure. */
+export function plainLink(url: string): string {
+  const post = sameSource(url);
+  return post.startsWith("x:") ? `https://x.com/i/status/${post.slice(2)}` : url;
+}
+/** A post by someone asking for a cleaner, without who wrote it: what they asked for and the post's own link. Pure. */
+export function withoutPoster(finding: Finding): Finding {
+  return { ...finding, business: "Someone on X", domain: null, publisher: null, sourceTitle: null, fact: finding.fact.replace(/@\w{1,20}/g, "someone"), nextAction: "", sourceUrl: finding.sourceUrl && plainLink(finding.sourceUrl) };
+}
 const stripContacts = (text: string) => text.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email removed]").replace(/\+?\d[\d\s().-]{8,}\d/g, "[phone removed]");
 
 /** The findings the answer's JSON block names, validated against the request's own citations and searches. Pure. */

@@ -17,7 +17,7 @@ import { managerQuery } from "./lib/builders";
 import { settleCharge } from "./lib/prospector/credits";
 import { fileFindings, lookFailed } from "./lib/prospector/watches";
 import { presenterEnvironment } from "./lib/presenter/identity";
-import { buildRequest, dedupe, extractFindings, grokConfig, normalName, parseResponse, providerCostMicros, SEARCHES_PER_UNIT, TIMEOUT_MS, type Finding } from "./lib/research/grok";
+import { buildRequest, dedupe, extractFindings, grokConfig, normalName, parseResponse, plainLink, providerCostMicros, SEARCHES_PER_UNIT, TIMEOUT_MS, withoutPoster, type Finding } from "./lib/research/grok";
 import { findingValidator } from "./lib/research/schema";
 
 export const context = internalQuery({
@@ -126,13 +126,13 @@ export const run = internalAction({
     const known = { domains: new Set(read.knownDomains), names: new Set(read.knownNames) };
     // Two bids from one city, or two posts, are two findings: only businesses are merged and matched to known ones.
     const bySource = read.run.watch === "bids" || read.run.watch === "x_requests";
-    const { findings, skippedKnown, merged } = bySource ? { findings: extracted.findings, skippedKnown: 0, merged: 0 } : dedupe(extracted.findings, known);
+    const { findings, skippedKnown, merged } = bySource ? { findings: read.run.watch === "x_requests" ? extracted.findings.map(withoutPoster) : extracted.findings, skippedKnown: 0, merged: 0 } : dedupe(extracted.findings, known);
     await ctx.runMutation(internal.grokResearch.save, {
       researchId: args.researchId,
       findings: findings as Finding[],
       skippedKnown,
       merged,
-      citations: parsed.citations.map((c) => c.url),
+      citations: parsed.citations.map((c) => plainLink(c.url)),
       usage: { webCalls: parsed.webCalls, xPosts: parsed.xPosts, xUsers: parsed.xUsers, inputTokens: parsed.inputTokens, cachedTokens: parsed.cachedTokens, outputTokens: parsed.outputTokens, reasoningTokens: parsed.reasoningTokens },
       providerCostMicros: providerCostMicros(parsed),
       ...(extracted.problem ? { problem: extracted.problem } : parsed.webCalls + parsed.xCalls === 0 ? { problem: "No search ran, so nothing here is verified as current." } : {}),
