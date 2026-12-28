@@ -181,6 +181,76 @@ describe("what a notice says, written when it goes", () => {
   });
 });
 
+describe("fewer emails, nothing lost", () => {
+  const ask = (s: Awaited<ReturnType<typeof setup>>, summary: string, extra: Partial<{ decideBy: number; action: string }> = {}) =>
+    s.t.run((ctx) => requestApproval(ctx, { companyId: s.companyId, action: extra.action ?? "sales.reply_and_quote", summary, reason: "They wrote in.", decideBy: extra.decideBy ?? Date.now() + 24 * HOUR }));
+  const run = (s: Awaited<ReturnType<typeof setup>>, ms: number) => {
+    vi.advanceTimersByTime(ms);
+    return s.t.finishInProgressScheduledFunctions();
+  };
+  const toOwner = () => mockEmails.filter((m) => m.to === "owner-a@example.com");
+
+  it("sends the first request at once and gathers the texts that follow into one email", async () => {
+    const s = await setup();
+    await ask(s, "Text Karen: which day suits?");
+    await run(s, 1000);
+    expect(toOwner().map((m) => m.subject)).toEqual(["Sales needs your decision: Text Karen: which day suits?"]);
+    for (const [who, action] of [["Luis", "sales.reply_and_quote"], ["Priya", "sales.follow_up"], ["Ana", "care.send_update"]]) {
+      await run(s, 20 * 60_000);
+      await ask(s, `Text ${who} back`, { action });
+    }
+    await run(s, 1000);
+    expect(toOwner()).toHaveLength(1);
+    await run(s, 4 * HOUR);
+    expect(toOwner()).toHaveLength(2);
+    expect(toOwner()[1].subject).toBe("4 decisions from Sales and Care");
+    for (const who of ["Karen", "Luis", "Priya", "Ana"]) expect(toOwner()[1].text).toContain(who);
+  });
+
+  it("sends nothing more when the new ones were decided before the next email", async () => {
+    const s = await setup();
+    await ask(s, "Text Karen");
+    await run(s, 1000);
+    const second = await ask(s, "Text Luis");
+    await s.owner.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: second, decision: "skipped" });
+    await run(s, 5 * HOUR);
+    expect(toOwner()).toHaveLength(1);
+  });
+
+  it("never holds one until too little time is left to decide it", async () => {
+    const s = await setup();
+    await ask(s, "Text Karen");
+    await run(s, 1000);
+    await ask(s, "Offer today's visit to three cleaners", { action: "dispatch.broadcast_offer", decideBy: Date.now() + 3 * HOUR });
+    await run(s, 1000);
+    expect(toOwner().map((m) => m.subject)).toEqual(["Sales needs your decision: Text Karen", "Dispatch needs your decision: Offer today's visit to three cleaners"]);
+  });
+
+  it("puts what every agent did on its own in one recap at 5:30 PM, and starts a new one after", async () => {
+    const s = await setup();
+    const acted = (agent: "sales" | "dispatch" | "customer-care", action: string, ref: string) =>
+      s.t.run((ctx) => recordEvent(ctx, { companyId: s.companyId, type: `${agent}.reported`, actor: { kind: "agent", agent }, subject: { table: "companies", id: s.companyId }, data: { action, ref, stage: "queued" } }));
+    for (let i = 0; i < 5; i += 1) await acted("sales", "sales.follow_up", `text-${i}`);
+    await acted("dispatch", "dispatch.send_reminder", "r1");
+    await acted("customer-care", "care.send_update", "u1");
+    await run(s, 6 * HOUR);
+    expect(mockEmails).toHaveLength(0);
+    // 5:30 PM in Chicago is 6.5 hours after 11 AM.
+    await run(s, HOUR);
+    expect(mockEmails.map((m) => m.to).sort()).toEqual(["manny@example.com", "owner-a@example.com"]);
+    expect(toOwner()[0].subject).toBe("Your agents' day: 7 updates from Sales, Dispatch and Care");
+    expect(toOwner()[0].text).toContain("Send follow-up messages (5)");
+    // A late retry of the same report adds nothing; new work goes in tomorrow's.
+    await acted("sales", "sales.follow_up", "text-0");
+    expect((await notices(s.t, s.companyId)).filter((m) => m.status === "held")).toHaveLength(0);
+    await acted("sales", "sales.follow_up", "text-9");
+    await run(s, HOUR);
+    expect(toOwner()).toHaveLength(1);
+    await run(s, 24 * HOUR);
+    expect(toOwner()).toHaveLength(2);
+  });
+});
+
 describe("after it goes", () => {
   async function sentNotice() {
     const s = await setup();

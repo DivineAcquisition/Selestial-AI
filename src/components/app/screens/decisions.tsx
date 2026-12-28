@@ -8,6 +8,7 @@ import { BulkBar } from "@/components/app/approvals/bulk-bar";
 import { DecisionResults } from "@/components/app/approvals/decision-result";
 import { ReviewAllDialog } from "@/components/app/approvals/review-all-dialog";
 import { StandingRules } from "@/components/app/approvals/standing-rules";
+import { TrustedWork } from "@/components/app/approvals/trusted-work";
 import { canManage, useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { LiveGroup, LiveRow, useArrivals } from "@/components/motion/live";
@@ -158,6 +159,7 @@ export function DecisionsScreen({ department }: { department?: string }) {
   return (
     <>
       <PageHeader title="Approvals" lead="The soonest is first. Hold the button to say yes; a tap does nothing." />
+      <TrustedWork />
       {all && (all.length >= FILTERS_FROM || filtering) ? (
         <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="Filter approvals">
           {departments.length > 1 ? (

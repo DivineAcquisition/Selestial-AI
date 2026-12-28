@@ -169,8 +169,21 @@ Yahoo require DMARC from bulk senders. The fix is at GoDaddy (DNS is on `domainc
 **Priority:**
 - `critical`: sent at once, any hour.
 - `high`: sent at once, inside the member's working hours, otherwise at the start of the next one.
-- `normal`: sent at once and may be grouped within 10 minutes.
+- `normal`: sent at once, unless it is gathered (below).
 - `digest`: appears only in the weekly summary.
+
+**Gathered notices** (December 28, 2026, `convex/lib/notify/gather.ts`). A busy Sales day used to be one email for each
+text. Two kinds of notice are now gathered per person:
+- **Decisions** (`approval_needed`, `approval_expiring`). The first goes at once. Any that follow within 4 hours go
+  together in one email that lists everything still undecided when it goes. An urgent one, or one the next email would
+  reach with under 2 hours left, goes at once by itself. The deadline reminder also covers what is due in the next 8
+  hours, if it has already waited longer than it has left.
+- **What agents did on their own** (`agent_acted`, `retention_outcome`, Recruiter's applicant counts). One recap a day at
+  5:30 PM company time, for every agent. A later stage of the same work replaces the earlier one. A recap with one thing
+  in it is that notice's own email.
+
+Escalations, replies that need a person, a booked interview, a business handed to Sales, payment and security notices are
+never gathered. "Recent notices" and the message rows show one row per email.
 
 **Channels:**
 - **In-app** always exists: the task, the approval and the record already appear in the product. Email is
@@ -196,7 +209,7 @@ Yahoo require DMARC from bulk senders. The fix is at GoDaddy (DNS is on `domainc
 | Sign-in, password, new device | Clerk | Member | Clerk template | — | — | — | — | — | — | **Clerk** | Keep in Clerk |
 | `approval_needed` | `approval.requested` where the agent's authority is **Ask me first** | Members who can decide | Agent approval | Agent, what it wants, why, what approving authorizes, what happens if nobody decides, deadline | `/app/approvals?open={id}` (signed in) | high | email | approvals | `approval:{id}` | Selestial | Build now |
 | `approval_expiring` | Approval still pending 2 h before `decideBy` | Same | Agent approval (reminder) | Same plus time left | Same | high | email | approvals | `approval-expiring:{id}` | Selestial | Build now |
-| `agent_acted` | Agent action with authority **Act and notify me** | Members watching that agent | Activity recap (one email for up to 10 min of actions) | What was done, to which record, and how to undo it if possible | The record | normal | email | activity | `acted:{event id}`, grouped per member per 10 min | Selestial | Needs agents to write `agent.acted` events (Phase 5) |
+| `agent_acted` | Agent action with authority **Act and notify me** | Members watching that agent | Daily recap, 5:30 PM company time | What was done, to which record, and how to undo it if possible | The record | normal | email | activity | `notice:recap:{day}:{member}` | Selestial | Built |
 | (authority **Act automatically**) | — | — | — | — | — | — | Digest only | digest | — | — | By design: no per-action email |
 | `dispatch_escalation` | `assignment.no_check_in_alerted`, `assignment.no_show_suspected`, `dispatch.handed_back`, a coverage request unfilled within 2 h of start | Owner and office members | Dispatch escalation | Visit, customer, area, start time, cleaner, what Dispatch already tried, what's needed | `/app/dispatch?job={id}` | critical | email | escalations | `escalation:{assignment}:{kind}` | Selestial | Build now |
 | `weekly_digest` | Monday 07:30 company time | Each member with the digest on | Weekly digest | Counts from records: visits done/cancelled, approvals decided/expired, invoices paid (sum), applicants, bookings; open decisions | `/app` | digest | email | digest | `digest:{member}:{ISO week}` | Selestial | Build now |

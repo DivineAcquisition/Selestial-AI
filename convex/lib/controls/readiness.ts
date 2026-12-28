@@ -264,5 +264,5 @@ export async function reportRecipients(ctx: QueryCtx, company: Doc<"companies">,
   const on: string[] = [];
   const off: string[] = [];
   for (const m of audience) (emailOn(await preferencesOf(ctx, company._id, m._id), "activity", roleOf(m.role)) ? on : off).push(m.name);
-  return { on, off, channel: "Email, outside night hours on your company's clock", settings: "/app/settings/notifications" };
+  return { on, off, channel: "One email a day, at 5:30 PM on your company's clock", settings: "/app/settings/notifications" };
 }

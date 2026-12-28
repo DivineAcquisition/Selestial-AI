@@ -43,9 +43,25 @@ export function demoBackendForEachTest(now = DEMO_NOW) {
   });
 }
 
-/** Runs everything scheduled (sends, agent runs, their follow-ons) to the end. */
+/** Work due within this long is what a presenter sees happen; anything later is planned for another time of day. */
+const SOON = 60 * 60_000;
+
+/**
+ * Runs what is scheduled for now (sends, agent runs, their follow-ons) to the end. Work planned for later in the day, such
+ * as the 5:30 PM recap of what agents did, stays planned: running it here would move the clock past the links' ends.
+ */
 export async function settle(t: T) {
-  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  const until = Date.now() + SOON;
+  for (let i = 0; i < 1_000; i += 1) {
+    await t.finishInProgressScheduledFunctions();
+    const due = await t.run(async (ctx) => {
+      const waiting = (await ctx.db.system.query("_scheduled_functions").collect()).filter((job) => job.state.kind === "pending" && job.scheduledTime <= until);
+      return waiting.length ? Math.min(...waiting.map((job) => job.scheduledTime)) : null;
+    });
+    if (due === null) return;
+    vi.advanceTimersByTime(Math.max(1, due - Date.now()));
+  }
+  expect.fail("Scheduled work kept making more work.");
 }
 
 export async function resetAs(t: T, who = presenter) {
