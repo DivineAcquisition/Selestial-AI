@@ -405,6 +405,12 @@ describe("cases, findings and corrections", () => {
     expect((await s.requests()).filter((r) => r.caseId === qcase._id).map((r) => r.status)).toEqual(["awaiting_approval"]);
     await s.as.mutation(api.quality.takeOver, { companyId: s.companyId, caseId: qcase._id });
     expect((await s.requests()).filter((r) => r.caseId === qcase._id).map((r) => r.status)).toEqual(["cancelled"]);
+    // Handed back: the same question waits for approval again, and approving it asks the cleaner once.
+    await s.as.mutation(api.quality.handBack, { companyId: s.companyId, caseId: qcase._id });
+    const [again] = (await s.requests()).filter((r) => r.caseId === qcase._id);
+    expect(again.status).toBe("awaiting_approval");
+    await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: again.approvalId!, decision: "approved" });
+    expect((await s.requests()).filter((r) => r.caseId === qcase._id).map((r) => r.status)).toEqual(["sent"]);
   });
 
   it("17. an imported visit is reviewed for the record and never triggers outreach", async () => {

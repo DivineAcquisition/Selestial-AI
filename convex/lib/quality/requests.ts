@@ -212,6 +212,30 @@ export async function routeRequest(ctx: MutationCtx, company: Doc<"companies">, 
   return carryOutRequest(ctx, company, request, actor, permit.label);
 }
 
+/** Why a request the agent had prepared stopped when a person took its case. */
+export const TAKEN_OVER = "A person took over the case.";
+
+/**
+ * A case handed back to Quality: what the agent was about to ask when a person took it is prepared again, and goes by the
+ * Owner's authority as before. A person who has asked the same cleaner about the case since has asked already.
+ */
+export async function resumeRequests(ctx: MutationCtx, company: Doc<"companies">, caseId: Id<"qualityCases">): Promise<void> {
+  const rows = await ctx.db
+    .query("qualityRequests")
+    .withIndex("by_company_case", (q) => q.eq("companyId", company._id).eq("caseId", caseId))
+    .take(40);
+  for (const row of rows) {
+    if (row.status !== "cancelled" || row.result !== TAKEN_OVER || row.createdBy.kind !== "agent") continue;
+    if (rows.some((other) => other._id !== row._id && other.createdAt > row.updatedAt && other.status !== "cancelled" && sameRecipient(other.recipient, row.recipient))) continue;
+    const job = await ctx.db.get(row.jobId);
+    if (!job) continue;
+    const now = Date.now();
+    const hours = row.recipient.kind === "cleaner" ? qualitySettings(company).cleanerAnswerHours : 72;
+    await ctx.db.patch(row._id, { status: "prepared", result: undefined, approvalId: undefined, dueAt: now + hours * HOUR, stamp: await requestStamp(ctx, job, caseId), updatedAt: now });
+    await routeRequest(ctx, company, (await ctx.db.get(row._id))!, QUALITY);
+  }
+}
+
 /** Sends one request, after every check runs again against the record as it is now. */
 export async function carryOutRequest(ctx: MutationCtx, company: Doc<"companies">, request: Request, actor: Actor, authorization: string): Promise<{ status: Request["status"]; detail: string }> {
   const job = await ctx.db.get(request.jobId);

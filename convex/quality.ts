@@ -35,7 +35,7 @@ import { submitImprovement, visitsDoneSince } from "./lib/quality/improvements";
 import { highLevelApp } from "./lib/highlevel/client";
 import { quoConnectionOf } from "./lib/quo/route";
 import { PASS_MINIMUM, PASS_WINDOW_DAYS, passRates, passWords } from "./lib/quality/score";
-import { prepareRequest, recipientName, routeRequest, wordingProblem } from "./lib/quality/requests";
+import { prepareRequest, recipientName, resumeRequests, routeRequest, TAKEN_OVER, wordingProblem } from "./lib/quality/requests";
 import { agentState } from "./lib/quality/runs";
 import { CASE_CLOSURES, CASE_STAGES, FINDING_CATEGORIES, qualitySettingsValidator, requirementValidator, remedyPolicyValidator, STANDARD_LEVELS, STANDARD_TEMPLATES, type CaseStage } from "./lib/quality/schema";
 import { checkedQualitySettings, qualitySettings } from "./lib/quality/settings";
@@ -478,7 +478,7 @@ export const takeOver = companyMutation({
     if (row.heldBy) return null;
     await moveCase(ctx, row, { heldBy: { memberId: ctx.member._id, since: Date.now() }, ownerId: row.ownerId ?? ctx.member._id, doing: "A person is handling this case. Quality sends nothing until it is handed back." }, member(ctx));
     // The agent's own unsent requests stop: the person decides who is asked what.
-    for (const r of await ctx.db.query("qualityRequests").withIndex("by_company_case", (q) => q.eq("companyId", ctx.companyId).eq("caseId", row._id)).take(40)) if ((r.status === "prepared" || r.status === "awaiting_approval") && r.createdBy.kind === "agent") await ctx.db.patch(r._id, { status: "cancelled", result: "A person took over the case.", updatedAt: Date.now() });
+    for (const r of await ctx.db.query("qualityRequests").withIndex("by_company_case", (q) => q.eq("companyId", ctx.companyId).eq("caseId", row._id)).take(40)) if ((r.status === "prepared" || r.status === "awaiting_approval") && r.createdBy.kind === "agent") await ctx.db.patch(r._id, { status: "cancelled", result: TAKEN_OVER, updatedAt: Date.now() });
     await addEntry(ctx, row, { kind: "note", text: "Taken over by a person. Quality prepares nothing more for anyone outside until it is handed back.", actor: member(ctx) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "quality_case.taken_over", actor: member(ctx), subject: { table: "qualityCases", id: row._id }, data: {} });
     return null;
@@ -494,6 +494,7 @@ export const handBack = companyMutation({
     if (row.serious && !row.serious.decision) throw userError("A serious concern stays with a person until the Owner records a decision.");
     await moveCase(ctx, row, { clearHeld: true, doing: "Handed back to Quality." }, member(ctx));
     await addEntry(ctx, row, { kind: "note", text: "Handed back to Quality.", actor: member(ctx) });
+    await resumeRequests(ctx, ctx.company, row._id);
     return null;
   },
 });
