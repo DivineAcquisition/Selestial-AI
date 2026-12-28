@@ -75,6 +75,17 @@ describe("key checks", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("catches two Stripe keys of the same mode from different accounts, which would leave customers without a card form", async () => {
+    const key = (kind: string, account: string) => `${kind}_test_5${account.repeat(16)}${"x".repeat(24)}`;
+    const crossed = await byKey({ STRIPE_SECRET_KEY: key("sk", "A"), STRIPE_PUBLISHABLE_KEY: key("pk", "B") }, provider(200).fetcher);
+    expect(crossed.stripe.state).toBe("failed");
+    expect(crossed.stripe.detail).toContain("two different Stripe accounts");
+    expect(crossed.stripe.detail).not.toMatch(/A{16}|B{16}/);
+    expect((await byKey({ STRIPE_SECRET_KEY: key("rk", "A"), STRIPE_PUBLISHABLE_KEY: key("pk", "A") }, provider(200).fetcher)).stripe.state).toBe("passed");
+    // An older key doesn't say which account it is from: nothing is claimed.
+    expect((await byKey({ STRIPE_SECRET_KEY: key("sk", "A"), STRIPE_PUBLISHABLE_KEY: "pk_test_old" }, provider(200).fetcher)).stripe.state).toBe("passed");
+  });
+
   it("says when Stripe's keys and Autumn's key are different modes, since Autumn charges through the same Stripe account", async () => {
     const same = await byKey({ STRIPE_SECRET_KEY: "sk_test_abc", STRIPE_PUBLISHABLE_KEY: "pk_test_abc", AUTUMN_SECRET_KEY: "am_sk_test_abc" }, provider(200).fetcher);
     expect(same.stripe.state).toBe("passed");

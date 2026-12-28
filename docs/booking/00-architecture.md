@@ -95,7 +95,15 @@ the 100-form limit, and are restored from Archived forms below it.
    mutation that re-checks supply; a second visitor at the same moment is refused. Holds expire (15
    minutes by default, 20 while a payment is in flight and at most two hours in all, 24 hours once paid while the
    customer adds details) and are swept every five minutes. A company
-   can choose request-only scheduling instead.
+   can choose request-only scheduling instead. Without a ready cleaner who has said when they work, or with
+   request-only scheduling, a chosen time is only a preference: nothing is reserved, and the booking is sent as a
+   request that takes no payment. The Owner can choose **Take the payment before the time is confirmed**
+   (`scheduling.payForPreferred`, off by default). Then a firm price with something due now is accepted, signed and
+   paid as usual, the customer is told at every step that the time isn't confirmed, and the paid booking waits as
+   `requested` with `timeToConfirm`. An Owner or Manager presses Confirm time in Recent bookings
+   (`bookingExperiences.confirmTime`), with the time asked for or another they agreed; only then is there a visit, on
+   the invoice already paid toward, and a confirmation. A fully refunded payment can't be confirmed. Someone who
+   already paid keeps these terms if the setting is turned off.
 5. **Accept.** The accepted quote (total, lines, engine version, tax, amount due now) is frozen. If the
    price changes before payment the visitor is asked to accept again; the amount charged is always the
    amount accepted, checked against the invoice before an intent is created.

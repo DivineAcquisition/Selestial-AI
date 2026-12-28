@@ -264,6 +264,17 @@ describe("paying Alpha Cleaning by Stripe", () => {
     await shot(page, "card-form-blocked-390");
   });
 
+  it("doesn't blame the customer's connection when Stripe refuses to open the form", async () => {
+    const { page } = await w.open({ stripeJs: "refused" });
+    await toCheckout(page, alpha, { person: ["Remy", "Olsen"] });
+    await (await pressable(page, "Pay $35.00 with Stripe")).click();
+    await page.getByText("The card form isn't working right now").waitFor();
+    await page.getByText("which the company has to fix").waitFor();
+    expect(await page.getByText(/browser extension|weak connection/).count()).toBe(0);
+    expect((await mine(alpha, "remy@example.com")).jobs).toHaveLength(0);
+    await shot(page, "card-form-refused-390");
+  });
+
   it("doesn't wait forever for a card form or a checkout that never comes", async () => {
     const { page } = await w.open({ stripeJs: "never_ready" });
     await toCheckout(page, alpha, { person: ["Ira", "Cole"] });
@@ -459,6 +470,47 @@ describe("bookings that take no payment", () => {
       expect([got.jobs.length, got.invoices.length]).toEqual([0, 0]);
     } finally {
       await saveRules(beta, { scheduling: { ...rules, mode: "capacity" } });
+    }
+  });
+
+  it("a preferred time is paid for first when the Owner chose that, on Stripe's form and on Square's page", async () => {
+    const rules = { mode: "request" as const, noticeHours: 12, horizonDays: 30, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 };
+    for (const [c, first, amount, press] of [[alpha, "Paya", "$35.00", "Pay $35.00 with Stripe"], [beta, "Payb", "$40.00", "Pay $40.00 with Square"]] as const) {
+      await saveRules(c, { scheduling: { ...rules, payForPreferred: true } });
+      try {
+        const { page } = await w.open();
+        await page.goto(address(c));
+        await enterZip(page, "02108");
+        await contact(page, [first, "First"]);
+        await size(page);
+        await service(page);
+        await page.getByText(`You pay to book, then ${c.name} confirms this time or agrees another with you.`).waitFor();
+        await time(page);
+        await forward(page);
+        await details(page);
+        await page.getByRole("button", { name: /^(Continue|Save|Review)/ }).first().click();
+        await page.getByText("Your time isn't confirmed yet").waitFor();
+        expect(await page.getByRole("button", { name: "Send request" }).count()).toBe(0);
+        await shot(page, `pay-first-checkout-${c.handle}-390`);
+        await (await pressable(page, press)).click();
+        if (c === alpha) await (await pressable(page, `Pay ${amount}`)).click();
+        else {
+          await (await pressable(page, `Continue to Square to pay ${amount}`)).click();
+          await page.locator("#pay").click();
+        }
+        await page.getByText("Payment received. Time not confirmed").waitFor({ timeout: 20_000 });
+        const words = await page.locator("main").innerText();
+        expect(words).toContain(`${c.name} will confirm your time.`);
+        expect(words).toContain(amount);
+        expect(words).toMatch(/About \d+:\d\d [AP]M, once the team confirms it/);
+        expect(await page.locator("header").first().innerText()).toMatch(/Sent/i);
+        expect(words).not.toMatch(/Booking confirmed|Add to calendar|nothing is charged/i);
+        await shot(page, `pay-first-done-${c.handle}-390`);
+        const got = await mine(c, `${first.toLowerCase()}@example.com`);
+        expect([got.jobs.length, got.payments.filter((p) => p.status === "succeeded").length, got.sessions[0]?.timeToConfirm]).toEqual([0, 1, true]);
+      } finally {
+        await saveRules(c, { scheduling: { ...rules, mode: "capacity" } });
+      }
     }
   });
 

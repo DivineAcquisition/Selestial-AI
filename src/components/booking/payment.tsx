@@ -71,12 +71,14 @@ function StripeForm({ paymentId, amountCents }: { paymentId: string; amountCents
   const elements = useElements();
   const { actions } = useBooking();
   const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"connection" | "setup" | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const slow = useSlow(!loaded && !failed);
   const { busy, problem, checkOnly, submit } = usePaymentConfirmation();
   const working = busy || checking;
+  // Stripe answered and refused: reloading or another browser won't help the customer, only the company can fix it.
+  if (failed === "setup") return <Stuck title="The card form isn't working right now">Nothing was charged and your booking isn&apos;t confirmed. Stripe refused to open the form, which the company has to fix. <ContactLine /> to finish your booking.</Stuck>;
   if (failed) return <Stuck title="We couldn't load the card form">Nothing was charged. A browser extension or a weak connection can block Stripe&apos;s form.</Stuck>;
   return (
     <form
@@ -106,7 +108,7 @@ function StripeForm({ paymentId, amountCents }: { paymentId: string; amountCents
     >
       <div className="rounded-lg border border-[color:var(--bk-hairline)] bg-white p-4">
         {!loaded ? <p role="status" className="text-sm text-[color:var(--bk-muted-text)]">Loading Stripe&apos;s card form…</p> : null}
-        <PaymentElement options={{ layout: "tabs" }} onReady={() => setLoaded(true)} onLoadError={() => setFailed(true)} />
+        <PaymentElement options={{ layout: "tabs" }} onReady={() => setLoaded(true)} onLoadError={({ error }) => setFailed(error.type === "api_connection_error" ? "connection" : "setup")} />
       </div>
       {slow ? <Stuck title="The card form is taking longer than usual">Nothing was charged. Keep waiting, or reload to load it again.</Stuck> : null}
       {checkOnly && !busy && !problem ? <p role="status" className="text-sm">Waiting for the bank&apos;s answer. Checking the status won&apos;t charge you again.</p> : null}

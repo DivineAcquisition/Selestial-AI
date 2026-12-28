@@ -177,7 +177,22 @@ export function requestReason(session: Doc<"bookingSessions">, L: Loaded, quote:
  * stop live times being offered again.
  */
 export function finishReason(session: Doc<"bookingSessions">, L: Loaded, quote: SessionQuote | null): string | null {
-  return requestReason(session, L, quote) ?? (session.schedule?.preferredOnly ? "preferred_time" : null);
+  return requestReason(session, L, quote) ?? (session.schedule?.preferredOnly && !timeLater(session, L, quote) ? "preferred_time" : null);
+}
+
+/**
+ * The Owner chose to take the payment for a preferred time (`payForPreferred`): this booking is priced, signed and
+ * paid like any other, and a person confirms its time afterwards. Only with a firm price and something due today;
+ * otherwise it stays a request. Once someone paid this way, turning the setting off doesn't change what they were told.
+ */
+export function timeLater(session: Doc<"bookingSessions">, L: Loaded, quote: SessionQuote | null): boolean {
+  if (!session.schedule?.preferredOnly) return false;
+  return paysForPreferred(session, L, quote) || Boolean(session.payBeforeTime && moneyMoving(session) && requestReason(session, L, quote) === null);
+}
+
+/** Whether a preferred time chosen now would be paid for: what the calendar says before one is chosen. */
+function paysForPreferred(session: Doc<"bookingSessions">, L: Loaded, quote: SessionQuote | null): boolean {
+  return Boolean(L.settings.scheduling.payForPreferred && quote && quote.outcome === "firm" && quote.dueNowCents > 0) && requestReason(session, L, quote) === null;
 }
 
 export const REQUEST_WORDS: Record<string, string> = {
@@ -363,6 +378,7 @@ export async function recalc(ctx: MutationCtx, sessionId: Id<"bookingSessions">)
     paymentSucceeded: (paymentState === "succeeded" && !paymentMismatch) || paymentState === "simulated",
     paymentMismatch,
     capacity: capacityState,
+    timeLater: timeLater(session, L, quote),
     eligible: L.eligible.ok && area !== false,
     eligibilityWhy: area === false ? REQUEST_WORDS.out_of_area : L.eligible.why,
   });
@@ -551,7 +567,9 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
         }
       : null,
     accepted: session.accepted ?? null,
-    scheduling: { mode: L.settings.scheduling.mode, horizonDays: L.settings.scheduling.horizonDays },
+    scheduling: { mode: L.settings.scheduling.mode, horizonDays: L.settings.scheduling.horizonDays, payForPreferred: paysForPreferred(session, L, quote) },
+    /** Paid (or to be paid) before a person confirms the preferred time. */
+    timeToConfirm: Boolean(session.timeToConfirm) || (session.status === "active" && timeLater(session, L, quote)),
     schedule: session.schedule
       ? {
           date: session.schedule.date,
@@ -560,7 +578,8 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
           preferredOnly: session.schedule.preferredOnly,
           label: new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long", month: "long", day: "numeric" }).format(new Date(session.schedule.startsAt)),
           windowLabel: session.schedule.preferredOnly
-            ? "Preferred time — the team confirms it"
+            ? // The time they asked for, never as a promise.
+              `About ${fmtClock(session.schedule.startsAt, tz)}, once the team confirms it`
             : session.schedule.windowMinutes > 0
               ? `Arrives ${fmtClock(session.schedule.startsAt, tz)}–${fmtClock(session.schedule.startsAt + session.schedule.windowMinutes * MINUTE, tz)}`
               : `Starts at ${fmtClock(session.schedule.startsAt, tz)}`,

@@ -444,12 +444,22 @@ export const setDetails = bookingMutation({
     // Paid before the details were given: finishing the details finishes the booking.
     if (after.answersState === "complete" && after.paymentState === "succeeded" && !after.test) await commitBooking(ctx, after._id);
     if (after.test && after.paymentState === "simulated" && after.answersState === "complete" && !after.blockers.length) {
-      await ctx.db.patch(after._id, { status: "confirmed", confirmationState: "confirmed", confirmedAt: Date.now() });
-      await funnel(ctx, after, "booking_confirmed", { amountCents: after.quote?.grandTotalCents ?? undefined });
+      await finishTest(ctx, after);
     }
     return { complete: after.answersState === "complete", outOfArea: after.inArea === false };
   },
 });
+
+/** How a test ends: as the same booking would for a customer, without a visit, a message or money. */
+async function finishTest(ctx: MutationCtx, session: Doc<"bookingSessions">): Promise<void> {
+  const now = Date.now();
+  if (session.schedule?.preferredOnly) {
+    await ctx.db.patch(session._id, { status: "requested", confirmationState: "requested", requestedAt: now, timeToConfirm: true });
+    return funnel(ctx, session, "request_sent");
+  }
+  await ctx.db.patch(session._id, { status: "confirmed", confirmationState: "confirmed", confirmedAt: now });
+  await funnel(ctx, session, "booking_confirmed", { amountCents: session.quote?.grandTotalCents ?? undefined });
+}
 
 /** Sends a request (estimate, walkthrough, recurring set-up, a size past online pricing, or out of area). */
 export const sendRequest = bookingMutation({
@@ -485,13 +495,12 @@ export const confirm = bookingMutation({
     if (session.paymentState === "pending" || session.paymentState === "started" || session.paymentState === "failed") throw userError("This booking needs its payment first.");
     if (session.test) {
       if (session.blockers.length) return { ok: false, blockers: session.blockers };
-      await ctx.db.patch(session._id, { status: "confirmed", confirmationState: "confirmed", confirmedAt: Date.now() });
-      await funnel(ctx, session, "booking_confirmed", { amountCents: session.quote?.grandTotalCents ?? undefined });
+      await finishTest(ctx, session);
       return { ok: true, blockers: [] as string[] };
     }
     const outcome = await commitBooking(ctx, session._id);
     const after = (await ctx.db.get(session._id))!;
-    return { ok: outcome === "committed" || outcome === "already", blockers: after.blockers };
+    return { ok: outcome === "committed" || outcome === "already" || outcome === "time_to_confirm", blockers: after.blockers };
   },
 });
 
@@ -544,8 +553,7 @@ export const simulatePayment = bookingMutation({
     const after = await recalc(ctx, session._id);
     await funnel(ctx, after, "payment_verified", { amountCents: session.quote.dueNowCents });
     if (!after.blockers.length && after.answersState === "complete") {
-      await ctx.db.patch(session._id, { status: "confirmed", confirmationState: "confirmed", confirmedAt: Date.now() });
-      await funnel(ctx, after, "booking_confirmed", { amountCents: session.quote.grandTotalCents ?? undefined });
+      await finishTest(ctx, after);
     }
     return { ok: true, blockers: after.blockers };
   },

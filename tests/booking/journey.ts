@@ -191,12 +191,14 @@ export async function contact(page: Page, name: [string, string] = ["Dana", "Whi
 export async function pressable(page: Page, name: string | RegExp) {
   const button = page.getByRole("button", { name }).first();
   await button.scrollIntoViewIfNeeded();
+  // Clear of the bar fixed to the bottom of a phone, as a person would scroll it. What still covers it there is a fault.
+  await button.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
   const covered = await button.evaluate((el) => {
     const box = el.getBoundingClientRect();
     const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-    return !top || !(el === top || el.contains(top));
+    return !top ? `off the screen at ${Math.round(box.top)} of ${window.innerHeight}` : el === top || el.contains(top) ? null : `under ${top.tagName} "${(top.textContent ?? "").slice(0, 40)}"`;
   });
-  expect(covered, `${String(name)} is covered`).toBe(false);
+  expect(covered, `${String(name)} is covered`).toBeNull();
   return button;
 }
 

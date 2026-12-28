@@ -18,7 +18,7 @@ import { IntegrationMark } from "@/components/app/integration-mark";
 import { Notice, Segmented } from "@/components/app/services/shared";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { dueNow } from "../../../../convex/lib/booking/settings";
-import { Consequence, Select, type Option } from "@/components/ui/selection";
+import { CheckboxRow, Consequence, Select, type Option } from "@/components/ui/selection";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -226,7 +226,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
             </p>
             <p>
               <span className="font-medium text-strong">Open times: </span>
-              {state.scheduling.mode === "request" ? "Customers ask for a time and you confirm it." : rules.hasTimes ? "Counted from your ready cleaners' working hours." : "No ready cleaner has said when they work, so customers can only ask for a time."}
+              {state.scheduling.mode === "request" ? "Customers ask for a time and you confirm it." : rules.hasTimes ? "Counted from your ready cleaners' working hours." : "No ready cleaner has said when they work, so customers can only ask for a time."}{state.scheduling.payForPreferred && (state.scheduling.mode === "request" || !rules.hasTimes) ? " They pay first, and you confirm the time." : ""}
             </p>
             <p className="flex flex-wrap gap-x-4 gap-y-1">
               <Link href="/app/settings/business" className="font-medium text-brand-300 hover:underline">Review ZIP codes and hours</Link>
@@ -244,15 +244,25 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
                 <span className="font-medium">{rules.paymentProvider === "square" ? "Square's hosted checkout" : "Stripe's card form"}</span> · {rules.paymentReady ? "Ready to take payments" : "Not ready"}
                 {rules.paymentTestMode ? " · Test mode: no real money moves" : ""}
               </p>
-              <p>Customers pay when they book an open time on a published form that books instantly. Requests, preferred times and test bookings never take a payment.</p>
+              <p>Customers pay when they book an open time on a published form that books instantly. {state.scheduling.payForPreferred ? "Estimate and walkthrough requests and test bookings never take a payment." : "Requests, preferred times and test bookings never take a payment."}</p>
               <Link href="/app/finance/setup" className="font-medium text-brand-300 hover:underline">{rules.paymentReady ? "Payment setup in Revenue" : "Finish payment setup in Revenue"}</Link>
             </div>
           </div>
           {!rules.paymentReady && state.policies.some((p) => p.kind !== "none") ? (
             <Notice tone="warning" title={`${rules.paymentProvider === "square" ? "Square" : "Stripe"} can't take payments yet`}>Published forms that ask for a payment stop at checkout until this is fixed. Selestial never switches to another provider for you.</Notice>
           ) : null}
-          {state.policies.some((p) => p.kind !== "none") && (state.scheduling.mode === "request" || !rules.hasTimes) ? (
-            <Notice tone="warning" title="Customers aren't asked to pay right now">{state.scheduling.mode === "request" ? "Preferred times skip payment. Choose “Open times, held for them” to take a payment when customers book." : "There are no open times to hold, so every booking is a request. Add working hours to a ready cleaner to take payments."}</Notice>
+          {state.policies.some((p) => p.kind !== "none") ? (
+            <CheckboxRow
+              checked={state.scheduling.payForPreferred === true}
+              onCheckedChange={(checked) => set({ scheduling: { ...state.scheduling, payForPreferred: checked } })}
+              disabled={!can || busy}
+              title="Take the payment before the time is confirmed"
+              description="When no cleaner can be held for a time, customers still pay to book. You then confirm the time in Recent bookings, or refund them in Revenue."
+              bordered
+            />
+          ) : null}
+          {state.policies.some((p) => p.kind !== "none") && !state.scheduling.payForPreferred && (state.scheduling.mode === "request" || !rules.hasTimes) ? (
+            <Notice tone="warning" title="Customers aren't asked to pay right now">{state.scheduling.mode === "request" ? "Preferred times skip payment. Choose “Open times, held for them”, or choose to take the payment first, above." : "There are no open times to hold, so every booking is a request. Add working hours to a ready cleaner, or choose to take the payment first, above."}</Notice>
           ) : null}
           {rules.forms
             .filter((f) => [f.published && f.liveInstant ? f.livePolicyId : null, f.instant ? f.policyId : null].some((id) => id !== null && !rules.paymentPolicies.some((p) => p.id === id)))
