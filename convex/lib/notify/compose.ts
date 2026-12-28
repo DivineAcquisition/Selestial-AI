@@ -10,7 +10,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { platformSender } from "../email/senders";
 import { documentWords, noticeFacts, readyWords } from "../recruiter/onboarding";
 import { roleFacts } from "../recruiter/roleSets";
-import { activationEmail, agentActedEmail, agentApprovalEmail, agentRecapEmail, approvalsWaitingEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, recruiterReadyEmail, securityEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
+import { activationEmail, agentActedEmail, agentApprovalEmail, agentRecapEmail, approvalsWaitingEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, recruiterReadyEmail, securityEmail, supportAiEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
 import { AGENT_FACES, money, ROLE_WORDS, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
 import { staffing } from "../dispatch/crew";
 import { outcomeWords } from "../dispatch/coverRule";
@@ -37,6 +37,8 @@ import { workingSupportAddress } from "../email/support";
 import { liveStandards } from "../quality/live";
 import { OUTCOME_WORDS } from "../retention/cases";
 import { SUPPORT_NAME } from "../support/catalog";
+import { caseFor, isAiNotice, noticeNow } from "../support/emailCase";
+import { AI_NAME } from "../support/emailPolicy";
 import { CUSTOMER_STATUS_WORDS, customerStatusOf } from "../support/requestCatalog";
 import { replyAddressFor, supportDomain } from "../support/requests";
 
@@ -45,7 +47,7 @@ export type Composed =
   | { ok: false; problem: string; refusal?: string; retryAt?: number };
 
 type Context = { companyName: string; timezone: string; role: MemberRole; origin: string | null; unsubscribeUrl: string | null };
-type Built = Email | { problem: string };
+type Built = Email | { problem: string; refusal?: string };
 
 const str = (facts: NoticeFacts | undefined, key: string): string | null => {
   const value = facts?.[key];
@@ -1280,6 +1282,9 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
     case "support_needs_info":
     case "support_resolved":
       return supportNotice(ctx, company, member, notice.event, notice.ref, facts, c);
+    case "support_ai_answer":
+    case "support_ai_followup":
+      return supportAiNotice(ctx, message, c);
     case "weekly_digest": {
       const weekStart = num(facts, "weekStart");
       if (weekStart === null) return { problem: "The notice didn't say which week it was for." };
@@ -1324,6 +1329,16 @@ async function supportNotice(ctx: MutationCtx, company: Doc<"companies">, member
     return supportEmail({ ...base, subject: `We need something from you (${request.reference})`, heading: "We need something from you", body: "To carry on with your request, Selestial Support needs the details below.", quote: { by, text: message.body }, facts: rows, tone: "warning", note: "Your request waits on you until you answer." });
   }
   return supportEmail({ ...base, subject: `Re: ${request.subject} (${request.reference})`, heading: "Selestial Support replied", body: "Here's the reply to your request.", quote: { by, text: message.body }, facts: rows });
+}
+
+/**
+ * A reply from the email support agent, asked again as it goes (lib/support/emailCase.ts noticeNow). The words were checked
+ * when they were written; the sender, the links and where replies go are only ever decided here.
+ */
+async function supportAiNotice(ctx: MutationCtx, message: Doc<"messages">, c: Context): Promise<Built> {
+  const now = await noticeNow(ctx, message, Date.now());
+  if (!now.ok) return { problem: now.problem, ...(now.refusal ? { refusal: now.refusal } : {}) };
+  return supportAiEmail({ ...c, subject: now.subject, text: now.text, reference: now.request.reference, step: now.step, requestPath: `/app/help/requests/${now.request._id}`, replyByEmail: supportDomain() !== null, checkIns: now.reminder });
 }
 
 /**
@@ -1650,6 +1665,13 @@ function dateOnly(at: number, timezone: string): string {
   }
 }
 
+/** Keeps support mail in the thread it answers, for a request that began as an email. Automatic replies say that they are. */
+async function supportThread(ctx: MutationCtx, ref: string | undefined, automatic: boolean): Promise<Record<string, string>> {
+  const id = ref ? ctx.db.normalizeId("supportRequests", ref) : null;
+  const answers = id ? (await caseFor(ctx, id))?.thread?.messageId : undefined;
+  return { ...(answers ? { "In-Reply-To": answers, References: answers } : {}), ...(automatic ? { "Auto-Submitted": "auto-replied" } : {}) };
+}
+
 async function supportReplyTo(ctx: MutationCtx, ref: string | undefined): Promise<string | null> {
   const id = ref ? ctx.db.normalizeId("supportRequests", ref) : null;
   const request = id ? await ctx.db.get(id) : null;
@@ -1674,15 +1696,16 @@ export async function composeNotice(ctx: MutationCtx, message: Doc<"messages">, 
     const until = quietUntil(now, company.timezone, NIGHT);
     if (until !== null) return { ok: false, problem: "Waiting for the morning: only critical notices go overnight.", retryAt: until };
   }
-  const sender = platformSender();
+  const automatic = isAiNotice(message);
+  const sender = platformSender(automatic ? AI_NAME : undefined);
   if (!sender.ok) return { ok: false, problem: sender.words };
   const unsubscribe = CATEGORY_INFO[info.category].unsubscribable && unsubscribable(message.notice.event) ? await unsubscribeFor(message._id) : null;
   const context: Context = { companyName: company.name, timezone: company.timezone, role, origin: appOrigin(), unsubscribeUrl: unsubscribe?.pageUrl ?? null };
   const built = await build(ctx, message, company, member, context);
-  if ("problem" in built) return { ok: false, problem: built.problem };
+  if ("problem" in built) return { ok: false, problem: built.problem, ...(built.refusal ? { refusal: built.refusal } : {}) };
   // A support update's replies go to its request's own address, so a reply finds the request (never by subject).
   const supportReply = message.notice.event.startsWith("support_") && message.notice.event !== "support_summary" ? await supportReplyTo(ctx, message.notice.ref) : null;
   const replyTo = supportReply ?? sender.replyTo;
-  return { ok: true, email: built, from: sender.from, ...(replyTo ? { replyTo } : {}), headers: unsubscribe?.headers ?? {} };
+  return { ok: true, email: built, from: sender.from, ...(replyTo ? { replyTo } : {}), headers: { ...(unsubscribe?.headers ?? {}), ...(message.notice.event.startsWith("support_") ? await supportThread(ctx, message.notice.ref, automatic) : {}) } };
 }
 

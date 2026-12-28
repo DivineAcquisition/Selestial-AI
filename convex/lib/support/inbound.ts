@@ -15,6 +15,9 @@
  *  - The same email twice is one message (its provider id).
  *
  * The subject line is never used to find a request.
+ *
+ * With the email support agent on (lib/support/emailPolicy.ts agentMode), a new email to help@ from a proven Owner or
+ * Manager becomes a request instead, and a proven reply on it is worked on. Everything above still holds for all other mail.
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
@@ -24,27 +27,33 @@ import { allow } from "../rateLimit";
 import { bareAddress, replyText } from "../sales/replyAddress";
 import { roleOf } from "../roles";
 import { LIMITS, canSee } from "./requestCatalog";
+import { customerSpoke, openFromEmail } from "./emailCase";
+import { provenSender, type Authentication } from "./emailPolicy";
 import { audit, canReopen, changeState, queueAlert, supportDomain, supportEmailsOn } from "./requests";
 
-export type Inbound = { providerId: string; from: string; recipients: string[]; subject: string; text: string; automatic: boolean; failedAuthentication: boolean; receivedAt: number };
+export type Inbound = { providerId: string; from: string; recipients: string[]; subject: string; text: string; automatic: boolean; failedAuthentication: boolean; receivedAt: number; /** What the receiving provider found, when it said: the only proof the email agent accepts. */ authentication?: Authentication; /** The email's own Message-ID, so an answer joins its thread. */ messageId?: string };
 
 const REPLY_LOCAL = /^s-([0-9a-f]{32})$/;
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 
-/** Which support address a message was sent to, if any. */
-export function supportRecipient(recipients: string[]): { kind: "reply"; key: string } | { kind: "help" } | null {
+/** Which support address a message was sent to, if any. One naming two different requests names neither. */
+export function supportRecipient(recipients: string[]): { kind: "reply"; key: string } | { kind: "help" } | { kind: "unclear" } | null {
   const domain = supportDomain();
   if (!domain) return null;
+  const keys = new Set<string>();
+  let help = false;
   for (const raw of recipients.slice(0, 20)) {
     const address = bareAddress(raw);
     if (!address || !address.endsWith(`@${domain}`)) continue;
     const local = address.slice(0, address.lastIndexOf("@"));
     const match = REPLY_LOCAL.exec(local);
-    if (match) return { kind: "reply", key: match[1] };
-    if (local === "help") return { kind: "help" };
+    if (match) keys.add(match[1]);
+    if (local === "help") help = true;
   }
-  return null;
+  if (keys.size > 1) return { kind: "unclear" };
+  if (keys.size === 1) return { kind: "reply", key: [...keys][0] };
+  return help ? { kind: "help" } : null;
 }
 
 /** Files a support email. Returns null when the mail is not for support, so the Sales path takes it. */
@@ -69,6 +78,10 @@ export async function receiveSupportEmail(ctx: MutationCtx, args: Inbound): Prom
   if (target.kind === "help") {
     // Each sender is limited first, so one address can't use up help@ for everyone else.
     if (!(await allow(ctx, `support-help-inbox:${sender}`, 20, DAY)) || !(await allow(ctx, "support-help-inbox", 500, DAY))) return { taken: false, why: "limited" };
+    // The email agent's, when it can be sure who wrote and what they may see. Otherwise it is kept for staff, as before,
+    // and nothing says why: an answer that differs would tell a stranger whether an address has an account.
+    const opened = await openFromEmail(ctx, { providerId: args.providerId, subject: args.subject.slice(0, 200), body, at, messageId: args.messageId, authentication: args.authentication }, sender);
+    if (opened) return { taken: true, why: "email_request" };
     const answer = supportEmailsOn() && (await allow(ctx, `support-help-answer:${sender}`, 1, DAY));
     const inboxId = await ctx.db.insert("supportInbox", { kind: "help_address", from: sender, subject: args.subject.slice(0, 200), body: (body || args.text).slice(0, 8000), automatic: false, failedAuthentication: args.failedAuthentication, providerId: args.providerId, receivedAt: at, autoReplied: answer });
     await queueAlert(ctx, { inboxId, reason: "email_inbox", urgent: false });
@@ -76,10 +89,13 @@ export async function receiveSupportEmail(ctx: MutationCtx, args: Inbound): Prom
     return { taken: true, why: "help_inbox" };
   }
 
-  const request = await ctx.db
-    .query("supportRequests")
-    .withIndex("by_replyKey", (q) => q.eq("replyKey", target.key))
-    .unique();
+  const request =
+    target.kind === "reply"
+      ? await ctx.db
+          .query("supportRequests")
+          .withIndex("by_replyKey", (q) => q.eq("replyKey", target.key))
+          .unique()
+      : null;
   if (!request || request.stage !== "team") {
     // A made-up or stale address names nothing. Kept for staff, never answered.
     if (!(await allow(ctx, "support-unknown-reply", 200, DAY))) return { taken: false, why: "limited" };
@@ -103,7 +119,12 @@ export async function receiveSupportEmail(ctx: MutationCtx, args: Inbound): Prom
 
   const now = Date.now();
   let reason: "customer_replied" | "reopened" = "customer_replied";
-  if (request.state === "resolved") {
+  // Written before something they have said since, and only now arriving. A reply that merely crossed with one of ours isn't.
+  const late = at < (request.lastCustomerAt ?? 0);
+  if (request.state === "resolved" && request.resolvedAt !== undefined && at <= request.resolvedAt) {
+    // Not news since the fix, so it doesn't reopen it. It is kept in its place, and staff are told to look.
+    await audit(ctx, request, { kind: "system" }, "email_late");
+  } else if (request.state === "resolved") {
     await changeState(ctx, request, "investigating", { kind: "system" }, now, { silent: true });
     await ctx.db.patch(request._id, { reopenedCount: request.reopenedCount + 1 });
     await audit(ctx, request, { kind: "member", memberId: member._id }, "reopened");
@@ -111,12 +132,16 @@ export async function receiveSupportEmail(ctx: MutationCtx, args: Inbound): Prom
   } else if (request.state === "waiting_customer") {
     await changeState(ctx, request, "investigating", { kind: "system" }, now, { silent: true });
   }
-  await ctx.db.insert("supportMessages", { requestId: request._id, companyId: request.companyId, author: "customer", memberId: member._id, body, via: "email", attachmentIds: [], providerId: args.providerId, at });
+  const messageId = await ctx.db.insert("supportMessages", { requestId: request._id, companyId: request.companyId, author: "customer", memberId: member._id, body, via: "email", attachmentIds: [], providerId: args.providerId, at });
   // An email can arrive late: it takes its place in the conversation by when it was received, and never moves
   // "last heard from the customer" back in time.
   await ctx.db.patch(request._id, { lastCustomerAt: Math.max(request.lastCustomerAt ?? 0, at), updatedAt: now, awaitingStaff: true });
   await audit(ctx, request, { kind: "member", memberId: member._id }, "email_in");
-  await queueAlert(ctx, { requestId: request._id, reason, urgent: request.priority === "urgent" });
+  // The email agent carries on with a request it is answering, only for a sender the provider vouched for. Staff are told
+  // of everything else, exactly as before.
+  const carriedOn = await customerSpoke(ctx, { request: (await ctx.db.get(request._id))!, messageId, member, body, proven: provenSender(args.authentication), late, emailId: args.messageId, via: "email" });
+  if (carriedOn) await ctx.db.patch(request._id, { awaitingStaff: false });
+  else await queueAlert(ctx, { requestId: request._id, reason, urgent: request.priority === "urgent" });
   return { taken: true, why: reason === "reopened" ? "reopened" : "reply" };
 }
 

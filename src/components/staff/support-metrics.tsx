@@ -75,7 +75,7 @@ function Metrics() {
 }
 
 function Body({ data }: { data: Overview }) {
-  const { requests, assistant, problems } = data;
+  const { requests, assistant, emailAgent, problems } = data;
   const thisMonth = assistant.spend[0];
   return (
     <div className="grid gap-5">
@@ -105,6 +105,35 @@ function Body({ data }: { data: Overview }) {
       </Panel>
       <Panel title="By area" flush>
         <TimesTable caption="Reply and resolution times by area" first="Area" rows={requests.byArea} />
+      </Panel>
+
+      <Panel title="Email answered by AI" action={<span className="text-xs text-muted-foreground">Confirmed means the customer said so in the app</span>}>
+        {emailAgent.eligible + emailAgent.drafted === 0 ? (
+          <EmptyState title="No email was answered or drafted by AI in this period" />
+        ) : (
+          <div className="grid gap-4">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <StatTile label="Could be answered" value={emailAgent.eligible} hint={`${emailAgent.open} still open · ${emailAgent.drafted} drafted for staff only`} />
+              <StatTile label="First answer sent, median" value={span(emailAgent.firstAnswer.median)} hint={`${emailAgent.answered} of ${emailAgent.eligible} got an email`} />
+              <StatTile label="Confirmed without staff" value={share(emailAgent.confirmedRate)} hint={`${emailAgent.confirmedWithoutStaff} of ${emailAgent.eligible}. Silence isn't counted`} />
+              <StatTile label="Reopened" value={share(emailAgent.reopenRate)} hint={`${emailAgent.reopened} of ${emailAgent.resolvedOnce} resolved came back`} />
+              <StatTile label="Passed to a person" value={emailAgent.handedOff} hint={`of ${emailAgent.eligible}`} />
+              <StatTile label="Didn't arrive" value={emailAgent.deliveryFailures} tone={emailAgent.deliveryFailures ? "warning" : "neutral"} hint="Bounced, marked as spam, or not known" />
+              <StatTile label="Overdue with us" value={emailAgent.overdue} tone={emailAgent.overdue ? "warning" : "neutral"} hint="Passed over a day ago, and still waiting" />
+              <StatTile label="AI cost" value={dollars(emailAgent.costMicros)} hint="Selestial's, never a company's credits" />
+            </div>
+            {emailAgent.handoffs.length ? (
+              <ul className="grid gap-1 text-sm" aria-label="Why they went to a person">
+                {emailAgent.handoffs.map((row) => (
+                  <li key={row.key} className="flex justify-between gap-3">
+                    <span className="text-strong">{row.label}</span>
+                    <span className="text-muted-foreground">{row.count}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        )}
       </Panel>
 
       <Panel title="The assistant" action={<span className="text-xs text-muted-foreground">Support AI cost is tracked apart from a company&apos;s credits</span>}>
