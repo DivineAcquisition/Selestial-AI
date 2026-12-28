@@ -116,6 +116,8 @@ export const supportRequestTables = {
     reopenedCount: v.number(),
     /** Set while it waits for staff to read a customer's message: cleared by a staff reply or a state change. */
     awaitingStaff: v.boolean(),
+    /** Since when it has waited for a reply, and how many reminders staff have had about that wait (convex/supportMail.ts). */
+    waitingAlert: v.optional(v.object({ since: v.number(), step: v.number() })),
     /** When the requester last opened it, so a Selestial reply since then shows as new. */
     customerSeenAt: v.optional(v.number()),
     /** Stage "assistant": the summary being prepared for "Talk to our team", before the person sends it. */
@@ -269,7 +271,7 @@ export const supportRequestTables = {
   supportAlerts: defineTable({
     requestId: v.optional(v.id("supportRequests")),
     inboxId: v.optional(v.id("supportInbox")),
-    reason: v.union(v.literal("new"), v.literal("customer_replied"), v.literal("reopened"), v.literal("email_inbox"), v.literal("ai_handoff"), v.literal("ai_delivery"), v.literal("overdue")),
+    reason: v.union(v.literal("new"), v.literal("customer_replied"), v.literal("reopened"), v.literal("email_inbox"), v.literal("ai_handoff"), v.literal("ai_delivery"), v.literal("overdue"), v.literal("waiting")),
     /** Text the staff with a confirmed alert phone too: a blocking or urgent request. */
     urgent: v.boolean(),
     at: v.number(),
