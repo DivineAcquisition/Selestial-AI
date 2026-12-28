@@ -7,6 +7,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { addItems, type ChecklistSeed } from "../commercial/contracts";
+import { visitWords } from "../commercial/scope";
 import { applyTemplate } from "../dispatch/templates";
 import { coverJob } from "../dispatch/workflow";
 import { visitBooked } from "../clients/directory";
@@ -44,17 +45,19 @@ export async function createVisit(ctx: MutationCtx, input: VisitInput): Promise<
   const version = await ctx.db.get(input.versionId);
   if (!version || version.companyId !== input.company._id) throw new Error("The service version is missing.");
   const spec = version.spec;
+  // A contract's visit says what is due that day, as its checklist does. The service's own list would name other work.
+  const scope = input.checklist ? visitWords(spec, input.checklist) : visitScope(spec).slice(0, 2000);
   const jobId = await ctx.db.insert("jobs", {
     companyId: input.company._id,
     customerId: input.customerId,
     propertyId: input.propertyId,
     serviceType: spec.name.slice(0, 80),
-    scope: visitScope(spec).slice(0, 2000),
+    scope,
     requiredSkills: spec.team.skills,
     serviceSnapshot: {
       serviceId: input.serviceKey,
       name: spec.name,
-      scope: visitScope(spec),
+      scope,
       durationMinutes: Math.max(15, Math.round((input.endsAt - input.startsAt) / 60_000)),
       defaultCrew: spec.team.crewSize,
       skills: spec.team.skills,

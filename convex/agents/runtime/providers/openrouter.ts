@@ -119,6 +119,7 @@ export function openRouterProvider(options: Options): LLMProvider {
         if (error instanceof ProviderError) throw error;
         if (error instanceof AiError) {
           if (error.kind === "cancelled") throw new ProviderError("Stopped.", false);
+          if (error.kind === "business_refusal") throw new ProviderError(error.words, true);
           if (error.kind === "not_configured" || error.status === 401 || error.status === 403) throw new ProviderError("The model provider refused the key.", false);
           if (error.kind === "rejected_input") throw new ProviderError("The model could not take this request.", false);
           // A model call writes nothing, so a lost answer may be asked again.

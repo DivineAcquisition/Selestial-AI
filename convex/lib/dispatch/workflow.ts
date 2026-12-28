@@ -12,6 +12,7 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { countSends, runsAbout, sendsLeft, workingOn } from "../../agents/runtime/unfinished";
+import { runForVisitInRange } from "../../agents/triggers/events";
 import { requestApproval } from "../approvalQueue";
 import { hoursWarning, weekMinutes } from "../commercial/facilities";
 import { authorityFor, UNFINISHED } from "../authority";
@@ -30,7 +31,7 @@ import { carryOutReminder } from "./live";
 import { offerProblem, placeOffer, type OfferKind } from "./offers";
 import { money, payFor } from "./pay";
 import { crewPayOf, dispatchPolicy } from "./policy";
-import { dispatchSettings, type DispatchSettings } from "./settings";
+import { dispatchSettings, opensAt, type DispatchSettings } from "./settings";
 
 export const DISPATCH: Actor = { kind: "agent", agent: "dispatch" };
 const SYSTEM: Actor = { kind: "system" };
@@ -164,11 +165,13 @@ export const issueKey = (jobId: Id<"jobs">) => `dispatch.issue:${jobId}`;
  * (agents/runtime/unfinished.ts): no run is on it, and Dispatch asked no person to decide about it. A run is about the
  * visit, or about an assignment on it.
  */
-async function leftToRun(ctx: MutationCtx, job: Doc<"jobs">, assignments: Doc<"assignments">[], now: number): Promise<string | null> {
+async function leftToRun(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"jobs">, assignments: Doc<"assignments">[], now: number): Promise<string | null> {
   const runs = await runsAbout(ctx, job.companyId, "dispatch", [`jobs:${job._id}`, ...assignments.map((row) => `assignments:${row._id}`)]);
   const run = workingOn(runs, now);
   if (run) return run.status === "waiting_approval" ? "Dispatch has a suggestion for this visit. It waits for your decision in Approvals." : "Dispatch is working on this visit now.";
   if (await liveTaskByKey(ctx, job.companyId, issueKey(job._id))) return "Dispatch asked you to decide about a problem with this visit. It asks no other cleaner until that is settled.";
+  // Booked before it was near enough to look at: its run starts now, while it still needs someone.
+  if (!runs.length && (await runForVisitInRange(ctx, company, job))) return "Dispatch is working on this visit now.";
   return null;
 }
 
@@ -434,10 +437,10 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
     return "too_late";
   }
 
-  const opensAt = job.startsAt - settings.lookAheadDays * DAY;
-  if (now < opensAt) {
+  const opens = opensAt(company, job);
+  if (now < opens) {
     const days = settings.lookAheadDays;
-    await setTaskState(ctx, task, "open", { nextAction: `Find a cleaner once the visit is within ${days} ${days === 1 ? "day" : "days"}`, dueAt: opensAt }, DISPATCH, same);
+    await setTaskState(ctx, task, "open", { nextAction: `Find a cleaner once the visit is within ${days} ${days === 1 ? "day" : "days"}`, dueAt: opens }, DISPATCH, same);
     return "too_early";
   }
 
@@ -452,7 +455,7 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
   // Dispatch does this in its own runs. Once none is on this visit and it still has no cleaner, it is finished here.
   const unfinished = authority.kind === "paused" && authority.by === "run";
   if (unfinished) {
-    const nextAction = await leftToRun(ctx, job, assignments, now);
+    const nextAction = await leftToRun(ctx, company, job, assignments, now);
     if (nextAction !== null) {
       await setTaskState(ctx, task, "open", { nextAction, dueAt: taskDeadline(job, settings, now) }, DISPATCH, same);
       return "paused";

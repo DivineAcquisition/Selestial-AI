@@ -40,10 +40,22 @@ export function hostOfRequest(input: Parameters<typeof fetch>[0]): string | null
   }
 }
 
+/**
+ * The published keys of the sign-in service this backend already trusts (convex/auth.config.ts), and nothing else there.
+ * Without them no one could confirm a sign-in on the sandbox (convex/signInFactors.ts). They are public, and reading them
+ * sends nothing.
+ */
+function ownSignInKeys(input: Parameters<typeof fetch>[0], env: Env): boolean {
+  const issuer = env.CLERK_JWT_ISSUER_DOMAIN?.trim().replace(/\/+$/, "");
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.method === "GET" ? input.url : null;
+  return Boolean(issuer?.startsWith("https://") && url === `${issuer}/.well-known/jwks.json`);
+}
+
 /** Whether a request may leave the sandbox: a listed host. Model hosts are decided by the live-AI switch instead. */
 export function sandboxMayReach(input: Parameters<typeof fetch>[0], env: Env = process.env): boolean {
   const host = hostOfRequest(input);
   if (!host) return false;
+  if (ownSignInKeys(input, env)) return true;
   return sandboxAllowedHosts(env).includes(host);
 }
 

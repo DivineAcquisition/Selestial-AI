@@ -13,7 +13,7 @@
 import { feeWords, type FixedFee } from "../commercial/fees";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
-import { isStructured, neverDue, readScope, recurrenceWords, type ScopeTask } from "../commercial/scope";
+import { isStructured, neverDue, readScope, recurrenceWords, type ScopeTask, stillExcluded } from "../commercial/scope";
 import { cadenceLabel, cadenceProblem, cadenceRate, pricingSchedule, visitsPerWeek, type Cadence } from "./cadence";
 import type { DraftBody, ProposalDraft, ProposalSiteDraft } from "./draft";
 import { priceChoice } from "./pricing";
@@ -169,7 +169,7 @@ async function siteContent(ctx: QueryCtx, company: Doc<"companies">, template: P
     address: ownProperty ? `${ownProperty.address.line1}, ${ownProperty.address.city}, ${ownProperty.address.region} ${ownProperty.address.postalCode}` : null,
     service: priced ? { key: priced.serviceKey, name: priced.name, version: priced.version } : null,
     scope: structured ? [] : (priced?.quote.includedScope ?? []),
-    excluded: spec?.excluded ?? [],
+    excluded: stillExcluded(spec?.excluded ?? [], rows.filter((row) => !row.extra).map((row) => row.task)),
     details,
     matrix: rows.map((row) => ({
       task: row.task.trim().slice(0, 200),

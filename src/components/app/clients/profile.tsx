@@ -140,13 +140,14 @@ function ClientFacts({ profile }: { profile: Profile }) {
   if (!summary) return <Skeleton className="h-16 rounded-none" />;
   const next = summary.nextVisit;
   const urgent = summary.attention[0];
-  const active = summary.plans.filter((plan) => plan.state === "active").length;
+  const active = summary.plans.filter((plan) => plan.state === "active").length + summary.recurring.active;
+  const waiting = summary.plans.length + summary.recurring.active + summary.recurring.other - active;
   return (
     <RecordFacts
       facts={[
         next ? { label: "Next visit", value: now ? whenLabel(next.startsAt, now, timezone) : "", detail: [next.service, next.staffing?.words].filter(Boolean).join(" · "), attention: next.staffing !== null && next.staffing.state !== "full", onOpen: () => open({ kind: "job", id: next.id }) } : { label: "Next visit", value: "Nothing booked" },
         urgent ? { label: summary.attention.length > 1 ? `Needs attention · ${summary.attention.length}${summary.attention.length === 8 ? "+" : ""}` : "Needs attention", value: urgent.title, attention: true, href: clientPath(profile.id, "overview") } : { label: "Needs attention", value: "Nothing needs a person" },
-        { label: "Service plans", value: active ? `${active} active` : "None active", detail: summary.plans.length > active ? `${summary.plans.length - active} paused or being set up` : null, href: `${clientPath(profile.id, "services")}?view=plans` },
+        { label: "Service plans", value: active ? `${active} active` : "None active", detail: waiting ? `${waiting} paused or being set up` : null, href: `${clientPath(profile.id, "services")}?view=plans` },
         { label: "Being handled", value: summary.handling[0]?.title ?? "No open work", detail: summary.handling.length > 1 ? `and ${summary.handling.length - 1} more` : null },
       ]}
     />

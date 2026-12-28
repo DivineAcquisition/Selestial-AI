@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { cadenceDates, type Cadence } from "../sales/cadence";
-import { dueOn, isStructured, neverDue, readScope, recurrenceWords, withService, type ScopeRow } from "./scope";
+import { dueOn, isStructured, neverDue, readScope, recurrenceWords, stillExcluded, visitWords, withService, type ScopeRow } from "./scope";
 
 const MWF: Cadence = { kind: "weekly", weekdays: [1, 3, 5] };
 /** The brief's Monday, Wednesday and Friday office. */
@@ -73,5 +73,17 @@ describe("a site's scope", () => {
 
   it("says when in plain words", () => {
     expect(tasks.map((task) => recurrenceWords(task.recurrence))).toEqual(["Every visit", "Every visit", "Monday and Friday", "Wednesday", "First Friday of each month", "First Friday of each quarter"]);
+  });
+
+  it("doesn't say something is left out when the client's own list has it", () => {
+    const excluded = ["Carpet extraction", "Inside refrigerators", "Window exteriors", "Floor stripping and waxing"];
+    expect(stillExcluded(excluded, ["Extract carpet", "Detail floors", "Clean windows"])).toEqual(["Inside refrigerators", "Window exteriors", "Floor stripping and waxing"]);
+    expect(stillExcluded(excluded, ["Clean the inside of the refrigerator"])).toEqual(["Carpet extraction", "Window exteriors", "Floor stripping and waxing"]);
+    expect(stillExcluded(excluded, [])).toEqual(excluded);
+  });
+
+  it("describes a visit by that day's own tasks", () => {
+    const spec = { name: "Office cleaning", summary: "Nightly cleaning.", excluded: ["Carpet extraction", "Electronics"] };
+    expect(visitWords(spec, [{ section: "Offices", label: "Empty trash" }, { label: "Extract carpet" }])).toBe("Nightly cleaning.\n- Offices: Empty trash\n- Extract carpet\nNot included: Electronics.");
   });
 });

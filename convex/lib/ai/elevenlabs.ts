@@ -86,7 +86,9 @@ export async function transcribe(input: { url: string; mimeType: string }): Prom
   } catch (error) {
     const kind = error instanceof AiError ? error.kind : "outage";
     const note =
-      kind === "rejected_input"
+      kind === "business_refusal"
+        ? `${(error as AiError).words} Nothing was charged.`
+        : kind === "rejected_input"
         ? "ElevenLabs couldn't read this recording. Check it plays, then add it again. Nothing was charged."
         : kind === "uncertain" || kind === "timeout"
           ? "The transcription took too long to come back. Nothing was charged; try again."

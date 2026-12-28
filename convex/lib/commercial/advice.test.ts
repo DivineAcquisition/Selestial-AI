@@ -12,7 +12,10 @@ describe("advice for a commercial cleaner in setup", () => {
   });
 
   it("matches the catalog: what it sends to Operate is on Operate and not on Launch, and what it calls later isn't built", () => {
-    for (const feature of ["commercial_estimating", "commercial_contracts"] as const) expect([...PLAN_FEATURES[feature].plans]).toEqual(["operate", "expand"]);
+    for (const feature of ["commercial_estimating", "commercial_contracts", "commercial_billing"] as const) expect([...PLAN_FEATURES[feature].plans]).toEqual(["operate", "expand"]);
+    // One fixed fee a month is sold today, so nobody who bills that way is told to wait or sent to a plan without it.
+    expect(commercialAdvice({ "commercial.billing": ["monthly_fee"] })).toMatchObject({ plan: "Operate", reasons: ["billing the same fee every month"], later: [] });
+    expect(PLAN_FEATURES.commercial_billing.built).toBe(true);
     expect(PLAN_FEATURES.team_governance.built).toBe(false);
     expect(commercialAdvice({ "commercial.branches": "2+", "commercial.needs": ["supervisors"] }).later).toHaveLength(2);
   });

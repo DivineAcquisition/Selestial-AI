@@ -75,8 +75,10 @@ describe("provider readiness", () => {
     // The test price card may or may not price research; either way the answer says why.
     expect(["configured", "unavailable"]).toContain(first.state);
     if (first.state === "unavailable") return void expect(first.missing).toMatch(/approved rate for research briefs/);
+    // Each run is later than the one before it, even when two are made in the same millisecond: the report reads the newest.
+    let made = 0;
     const run = (state: "queued" | "done" | "failed", why?: string) =>
-      s.t.run((ctx) => ctx.db.insert("publicResearchRuns", { companyId: s.companyId, agent: "prospector", provider: "grok", question: "q", location: "l", options: { domains: [], excludeDomains: [], includeX: false }, cacheKey: `k${Math.random()}`, state, ...(why ? { why } : {}), findings: [], attempts: 1, createdAt: Date.now() + Math.random() }));
+      s.t.run((ctx) => ctx.db.insert("publicResearchRuns", { companyId: s.companyId, agent: "prospector", provider: "grok", question: "q", location: "l", options: { domains: [], excludeDomains: [], includeX: false }, cacheKey: `k${Math.random()}`, state, ...(why ? { why } : {}), findings: [], attempts: 1, createdAt: Date.now() + (made += 1) }));
     await run("queued");
     expect((await s.report()).grok_research.state).toBe("pending");
     await run("done");

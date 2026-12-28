@@ -7,13 +7,17 @@
  * The goal names the record; the agent reads it with its own tools, which return anything a customer, applicant,
  * cleaner or prospect wrote as untrusted data.
  */
-import type { Id } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { opensAt } from "../../lib/dispatch/settings";
 import type { Actor } from "../../lib/events";
 import type { Agent } from "../../lib/statuses";
 import { enqueueAgentRun } from "../runtime/runs";
 
 type Trigger = { agent: Agent; goal: (ref: string) => string };
+
+/** A visit's goal, whether it was just booked or has just come near enough to look for a cleaner. */
+const COVER = (ref: string) => `A visit was booked (${ref}). Make sure it is covered: find eligible cleaners and offer it.`;
 
 export const EVENT_TRIGGERS: Record<string, Trigger> = {
   "application.received": { agent: "recruiter", goal: (ref) => `A new application arrived (${ref}). Read it, score the applicant, and take the next step your permissions allow.` },
@@ -22,7 +26,7 @@ export const EVENT_TRIGGERS: Record<string, Trigger> = {
   "opportunity.reply_received": { agent: "sales", goal: (ref) => `A prospect replied (${ref}). Read the conversation and answer, quote or book as fits.` },
   "care_request.opened": { agent: "customer-care", goal: (ref) => `A client wrote in (${ref}). Read the request and answer, act, or hand it off.` },
   "care_request.needs_attention": { agent: "customer-care", goal: (ref) => `A client request needs attention (${ref}). Read it and take the next step, or tell the owner why you cannot.` },
-  "job.created": { agent: "dispatch", goal: (ref) => `A visit was booked (${ref}). Make sure it is covered: find eligible cleaners and offer it.` },
+  "job.created": { agent: "dispatch", goal: COVER },
   "assignment.cancelled": { agent: "dispatch", goal: (ref) => `A cleaner dropped a visit (${ref}). Find cover for it.` },
   "assignment.no_show_suspected": { agent: "dispatch", goal: (ref) => `A cleaner may not have arrived (${ref}). Check the visit and arrange backup cover, or escalate.` },
   "job.completion_reported": { agent: "quality", goal: (ref) => `A visit was reported done (${ref}). Review it against the standard; ask the cleaner for anything missing.` },
@@ -49,11 +53,40 @@ async function refFor(ctx: MutationCtx, subject: { table: string; id: string }):
   return parts.join(", ");
 }
 
+/**
+ * A visit booked further ahead than the company has Dispatch look. A recurring plan or contract books weeks of visits at
+ * once: a run for each, before anyone may be asked, spends the company's credits on nothing. Dispatch's own check starts
+ * the run once the visit is near, if it still needs a cleaner (runForVisitInRange).
+ */
+async function tooEarly(ctx: MutationCtx, event: { companyId: Id<"companies">; type: string; subject: { table: string; id: string } }): Promise<boolean> {
+  if (event.type !== "job.created") return false;
+  const [job, company] = await Promise.all([ctx.db.get(event.subject.id as Id<"jobs">), ctx.db.get(event.companyId)]);
+  return Boolean(job && company && Date.now() < opensAt(company, job));
+}
+
+/**
+ * Starts the run a visit booked far ahead didn't get when it was booked. False: it was never put off, or the runtime isn't
+ * doing Dispatch's work, and the older check covers the visit itself.
+ */
+export async function runForVisitInRange(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"jobs">): Promise<boolean> {
+  if (job.createdAt >= opensAt(company, job)) return false;
+  const run = await enqueueAgentRun(ctx, {
+    companyId: company._id,
+    agent: "dispatch",
+    trigger: { kind: "event", name: "job.created", ref: { table: "jobs", id: job._id } },
+    entityKey: `jobs:${job._id}`,
+    dedupKey: `visit-in-range:${job._id}`,
+    goal: COVER(`jobs:${job._id}`),
+  });
+  return run !== null && run.outcome !== "duplicate";
+}
+
 export async function runForEvent(ctx: MutationCtx, event: { id: Id<"events">; companyId: Id<"companies">; type: string; actor: Actor; subject: { table: string; id: string } }): Promise<void> {
   const trigger = EVENT_TRIGGERS[event.type];
   if (!trigger) return;
   // What the agent itself did never wakes it again.
   if (event.actor.kind === "agent" && event.actor.agent === trigger.agent) return;
+  if (await tooEarly(ctx, event)) return;
   const ref = await refFor(ctx, event.subject);
   await enqueueAgentRun(ctx, {
     companyId: event.companyId,

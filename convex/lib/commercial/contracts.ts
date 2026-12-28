@@ -9,9 +9,10 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { recordEvent, type Actor } from "../events";
 import type { Cadence } from "../sales/cadence";
 import type { ProposalContent } from "../sales/proposalContent";
-import { openTask } from "../taskState";
+import { visitScope as serviceWords } from "../services/operations";
+import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { commercialVerdict } from "./access";
-import { dueOn, type DueTask, type ScopeTask } from "./scope";
+import { dueOn, visitWords, type DueTask, type ScopeTask } from "./scope";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -93,6 +94,13 @@ export async function visitScope(ctx: Ctx, plan: Doc<"recurringPlans">, date: st
   return { contractId: plan.contractId, siteKey: plan.contractSiteKey, items, owed };
 }
 
+/** The to-do that asks a person where owed work goes. Settling the work settles it, however it was settled. */
+const owedKey = (id: Id<"scopeObligations">) => `scope-owed:${id}`;
+export async function closeOwedTask(ctx: MutationCtx, companyId: Id<"companies">, id: Id<"scopeObligations">, outcome: string, actor: Actor, to: "done" | "cancelled" = "done"): Promise<void> {
+  const task = await liveTaskByKey(ctx, companyId, owedKey(id));
+  if (task) await setTaskState(ctx, task, to, { outcome, closedAt: Date.now(), withPersonSince: null }, actor);
+}
+
 /** Records the month's or quarter's work a date owes, on its visit, or on no visit when the date had none. */
 export async function recordOwed(ctx: MutationCtx, plan: Doc<"recurringPlans">, scope: VisitScope | null, date: string, jobId: Id<"jobs"> | null, actor: Actor): Promise<void> {
   if (!scope) return;
@@ -101,7 +109,8 @@ export async function recordOwed(ctx: MutationCtx, plan: Doc<"recurringPlans">, 
     let id = rowId;
     if (id) await ctx.db.patch(id, { planId: plan._id, task: task.task, dueDate: date, jobId: jobId ?? undefined, updatedAt: now });
     else id = await ctx.db.insert("scopeObligations", { companyId: plan.companyId, contractId: scope.contractId, siteKey: scope.siteKey, planId: plan._id, taskId: task.id, task: task.task, period, dueDate: date, ...(jobId ? { jobId } : {}), createdAt: now, updatedAt: now });
-    if (!jobId)
+    if (jobId) await closeOwedTask(ctx, plan.companyId, id, `It is on the ${date} visit.`, actor);
+    else if (!(await liveTaskByKey(ctx, plan.companyId, owedKey(id))))
       await openTask(ctx, {
         companyId: plan.companyId,
         agent: "dispatch",
@@ -110,7 +119,7 @@ export async function recordOwed(ctx: MutationCtx, plan: Doc<"recurringPlans">, 
         dueAt: now + 2 * 86_400_000,
         completionCondition: "The task is on another visit, or waived with a reason.",
         about: { table: "customers", id: plan.customerId },
-        key: `scope-owed:${id}`,
+        key: owedKey(id),
         actor,
       });
   }
@@ -126,6 +135,26 @@ export const itemsOf = (ctx: Ctx, companyId: Id<"companies">, jobId: Id<"jobs">)
     .query("checklistItems")
     .withIndex("by_company_job", (q) => q.eq("companyId", companyId).eq("jobId", jobId))
     .take(300);
+
+/**
+ * Keeps a booked visit's words with its checklist after the checklist changed, for the office and for whoever has an offer
+ * or accepted: the crew's page shows both. `before` is what the checklist held. Words a person wrote are left alone.
+ */
+export async function followChecklist(ctx: MutationCtx, jobId: Id<"jobs">, before: readonly Doc<"checklistItems">[]): Promise<void> {
+  const job = await ctx.db.get(jobId);
+  const version = job?.serviceSnapshot?.versionId ? await ctx.db.get(job.serviceSnapshot.versionId) : null;
+  if (!job || !version) return;
+  // Visits booked before their words followed the contract still carry the service's own list.
+  const inOrder = (items: readonly Doc<"checklistItems">[]) => [...items].sort((a, b) => a.order - b.order);
+  const ours = new Set([visitWords(version.spec, inOrder(before)), serviceWords(version.spec).slice(0, 2000)]);
+  const scope = visitWords(version.spec, inOrder(await itemsOf(ctx, job.companyId, jobId)));
+  if (ours.has(job.scope) && job.scope !== scope) await ctx.db.patch(jobId, { scope, serviceSnapshot: { ...job.serviceSnapshot!, scope } });
+  const crew = await ctx.db
+    .query("assignments")
+    .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", jobId))
+    .take(50);
+  for (const row of crew) if ((row.status === "offered" || row.status === "accepted") && ours.has(row.scope) && row.scope !== scope) await ctx.db.patch(row._id, { scope });
+}
 
 export type OwedState = "scheduled" | "done" | "moved" | "waived" | "needs_decision";
 export const OWED_WORDS: Record<OwedState, string> = { scheduled: "On a visit", done: "Done", moved: "Moved to another visit", waived: "Agreed as not owed", needs_decision: "Needs a decision" };

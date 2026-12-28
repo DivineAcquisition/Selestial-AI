@@ -23,7 +23,7 @@ import { createAgreement } from "./lib/agreements/store";
 import { commercialVerdict } from "./lib/commercial/access";
 import { contractOfSetup, ensureContract } from "./lib/commercial/contracts";
 import { feeWords } from "./lib/commercial/fees";
-import { recurrenceWords } from "./lib/commercial/scope";
+import { recurrenceWords, stillExcluded } from "./lib/commercial/scope";
 import { assertSiteRoom } from "./lib/commercial/sites";
 import { companyMutation, companyQuery, salesLinkMutation, salesLinkQuery, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
@@ -482,6 +482,29 @@ function proposalDocType(template: ProposalTemplate): string {
   return template === "office" ? "office_janitorial" : template === "str" ? "str_turnover" : "commercial_msa";
 }
 
+/** "Monday and Friday", but "every visit" and "first Friday of each month": as it reads inside a sentence. */
+const whenIn = (recurrence: Parameters<typeof recurrenceWords>[0]) => recurrenceWords(recurrence).replace(/^(Every|First|On)\b/, (word) => word.toLowerCase());
+
+/** A site's tasks and the days they're done. Null: its list has no exact days. */
+const datedWork = (s: SiteContent) => s.internal.scopeTasks?.map((t) => `${t.task}${t.zone ? `, ${t.zone}` : ""} (${whenIn(t.recurrence)})`).join("; ") || null;
+
+/**
+ * The commercial and office agreements ask for the tasks and what is left out under their own names (lib/agreements/
+ * clauses.ts "commercial_sites" and "exclusions_standards"). Both are what the client just accepted, so nobody is asked
+ * to type them again. An older list without exact days carries its own frequency words.
+ */
+function acceptedWork(content: ProposalContent): { taskFrequency?: string; exclusions?: string } {
+  const named = (words: string[]) => content.sites.map((s, i) => `${content.sites.length > 1 ? `${s.label}: ` : ""}${words[i]}`).join("\n");
+  const priced = (s: SiteContent) => s.matrix.filter((row) => !row.extra);
+  const work = content.sites.map((s) => datedWork(s) ?? (priced(s).map((row) => `${row.task} (${row.frequency.toLowerCase()})`).join("; ") || s.scope.join("; ")));
+  const left = content.sites.map((s) => [...stillExcluded(s.excluded, s.matrix.map((row) => row.task)), ...s.matrix.filter((row) => row.extra).map((row) => `${row.task} (quoted separately)`)].join("; "));
+  return {
+    // A list with no days or frequencies at all is still a person's to describe.
+    ...(content.sites.some((s) => priced(s).length) ? { taskFrequency: named(work) } : {}),
+    ...(left.some(Boolean) ? { exclusions: new Set(left).size === 1 ? left[0]! : named(left.map((words) => words || "nothing listed")) } : {}),
+  };
+}
+
 /** Prepares the agreement from the accepted version: sites, service, rates and terms carried over. */
 export const prepareAgreement = companyMutation({
   fullPlan: true,
@@ -517,12 +540,14 @@ export const prepareAgreement = companyMutation({
       if (!response?.optionId && s.monthlyEstimateCents) parts.push(`about ${formatCents(s.monthlyEstimateCents)} a month on average (an estimate; ${content.terms.invoiceFrequency.toLowerCase()})`);
       return parts.join("; ");
     });
+    // A schedule with exact days is stated in full for every site: it is what each visit is held to.
+    const scopeSummary = content.sites.some((s) => s.internal.scopeTasks)
+      ? content.sites.map((s) => `${content.sites.length > 1 ? `${s.label}: ` : ""}${datedWork(s) ?? s.scope.join("; ")}`).join("\n")
+      : content.sites.flatMap((s) => s.scope).slice(0, 40).join("; ");
     const terms: Record<string, string | number | string[]> = {
       [proposal.template === "str" ? "propertyList" : "siteList"]: sites.join("\n"),
-      // A schedule with exact days is stated in full for every site: it is what each visit is held to.
-      scopeSummary: content.sites.some((s) => s.internal.scopeTasks)
-        ? content.sites.map((s) => `${content.sites.length > 1 ? `${s.label}: ` : ""}${s.internal.scopeTasks ? s.internal.scopeTasks.map((t) => `${t.task}${t.zone ? `, ${t.zone}` : ""} (${recurrenceWords(t.recurrence).toLowerCase()})`).join("; ") : s.scope.join("; ")}`).join("\n")
-        : content.sites.flatMap((s) => s.scope).slice(0, 40).join("; "),
+      scopeSummary,
+      ...(proposal.template === "str" ? {} : acceptedWork(content)),
       serviceName: content.sites.map((s) => rate(s).name).filter(Boolean).join(", "),
     };
     if (content.terms.netDays !== null) terms.paymentDueDays = content.terms.netDays;
