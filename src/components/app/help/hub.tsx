@@ -135,7 +135,7 @@ export function HelpBody({
     if (!health) return <HelpHome overview={overview} guides={Boolean(onGuides)} onPick={(entry) => (entry === "guides" ? onGuides?.() : go({ name: entry }))} />;
     return (
       <HelpBoundary compact={compact}>
-        <AccountHealth companyId={companyId} role={health} compact={compact} onReport={(area) => go({ name: "report", area })} />
+        <AccountHealth companyId={companyId} role={health} compact={compact} part={view.part} onReport={(area) => go({ name: "report", area })} />
       </HelpBoundary>
     );
   }

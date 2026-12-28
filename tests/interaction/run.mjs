@@ -2148,6 +2148,8 @@ const { checkSidebar } = await import("./check-sidebar.mjs");
 await checkSidebar({ check, base, shots });
 const { checkTestingCenter } = await import("./check-testing-center.mjs");
 await checkTestingCenter({ check, base, shots });
+const { checkSupport } = await import("./check-support.mjs");
+await checkSupport({ check, base, shots });
 await browser.close();
 server.close();
 console.log(results.join("\n"));

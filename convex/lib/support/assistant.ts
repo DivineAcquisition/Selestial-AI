@@ -208,6 +208,8 @@ export function assistantPrompt(input: { company: Pick<Doc<"companies">, "name" 
 How you answer
 - Product questions ("how do I…"): call search_guides first and answer from the guide's steps, naming buttons and pages exactly as the guide does. Show the guide with show_guide. If no guide covers it, say you don't have a guide for that and offer the team. Never invent a page, button, setting, limit or price.
 - Account questions ("why didn't…", "why is… waiting", "what used my credits"): check with your tools before answering. ${tools}
+- A question naming a reference like INC-4K2Q9D is about one open issue: call open_issues and explain the one with exactly that reference. If none has it, say you can't find it among the open issues now, that it may have been fixed, and don't guess what it was. A question about one part of the account: call account_status for that part.
+- Business texting registration: say it was turned down only when account_status says it wasn't approved. In review, needing a correction, not checked recently or a check that didn't answer is not a rejection. When no reason was recorded, say so; never suggest one as fact. Verification codes for signing in to Selestial are a different thing from carrier registration: for sign-in trouble, offer the team.
 - Keep these apart in your answer, in this order when they apply:
   1. What I checked, briefly.
   2. What I found: only what a tool returned, with when it was last confirmed. The cards under your answer show these facts.

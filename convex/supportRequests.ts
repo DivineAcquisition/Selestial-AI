@@ -46,6 +46,7 @@ import {
   customerView,
   eligibility,
   emailRequester,
+  noteRequestOnIncident,
   newReference,
   queueAlert,
   randomKey,
@@ -560,8 +561,7 @@ export const fromIssue = managerMutation({
     const request = (await ctx.db.get(requestId))!;
     await ctx.db.insert("supportMessages", { requestId, companyId: ctx.companyId, author: "customer", memberId: ctx.member._id, body: description, via: "app", attachmentIds: [], at: now });
     await audit(ctx, request, { kind: "member", memberId: ctx.member._id }, "created", { to: "new" });
-    await ctx.db.insert("incidentUpdates", { incidentId: incident._id, kind: "note", words: `${ctx.member.name} at the company opened support request ${request.reference}.`, by: "system", at: now });
-    await ctx.db.patch(incident._id, { notified: { ...(incident.notified ?? {}), support: now } });
+    await noteRequestOnIncident(ctx, incident, ctx.member.name, request.reference, now);
     await queueAlert(ctx, { requestId, reason: "new", urgent: request.blocking });
     await emailRequester(ctx, request, "support_received", "created");
     return { kind: "request" as const, requestId, reference: request.reference, existing: false };
