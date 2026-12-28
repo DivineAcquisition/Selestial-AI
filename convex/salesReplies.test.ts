@@ -13,7 +13,7 @@ import { isAcknowledgement } from "./lib/sales/decide";
 
 const DAY = 24 * HOUR;
 const MONDAY = Date.UTC(2027, 2, 1, 17);
-const ADDRESS = { address: { line1: "12 Elm St", city: "Austin", region: "TX", postalCode: AREA }, access: "Key under the mat." };
+type Address = { line1: string; city: string; region: string; postalCode: string };
 
 describe("a customer with a quote", () => {
   let undo: () => void;
@@ -31,7 +31,7 @@ describe("a customer with a quote", () => {
     return {
       ...s, opportunityId, token,
       says: async (words: string) => { await s.text(PROSPECT.phone, words, `evt-${(n += 1)}`); await flush(s.t); },
-      accepts: async (extra: { startsAt?: number; address?: typeof ADDRESS.address; access?: string } = {}) => {
+      accepts: async (extra: { startsAt?: number; address?: Address; access?: string } = {}) => {
         const view = (await s.t.query(api.quotePage.view, { token }))!;
         const answer = await s.t.mutation(api.quotePage.accept, { token, hash: view.quote.hash!, name: "Maria Lopez", ...extra });
         await flush(s.t);
@@ -105,6 +105,16 @@ describe("a customer with a quote", () => {
     await c.as.mutation(api.salesInquiries.handBack, { companyId: c.companyId, opportunityId: c.opportunityId });
     await flush(c.t);
     expect(c.textsTo(PROSPECT.phone)).toHaveLength(sent);
+  }, 30_000);
+
+  it("asked for later and stays quiet after the one check-in: the lead goes to a person", async () => {
+    const c = await quoted();
+    await c.says("Not right now, maybe later");
+    const sent = c.textsTo(PROSPECT.phone).length;
+    await c.days(33);
+    expect(c.textsTo(PROSPECT.phone)).toHaveLength(sent + 1);
+    expect(await c.waiting()).toEqual([]);
+    expect(await c.lead()).toMatchObject({ nextBy: "owner", nextAction: expect.stringContaining("has not answered after 1 reminder") });
   }, 30_000);
 
   it("tells a thanks from a message", () => {
