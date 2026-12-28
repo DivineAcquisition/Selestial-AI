@@ -13,7 +13,7 @@ import { notFound } from "./lib/errors";
 import { KIND_LABELS } from "./lib/operations/catalog";
 import { dayOf, monthOf } from "./lib/support/assistant";
 import { capabilitiesOf } from "./lib/support/catalog";
-import { assistantMetrics, areaGroup, requestMetrics, topRows } from "./lib/support/metrics";
+import { assistantMetrics, areaGroup, emailAgentMetrics, requestMetrics, topRows } from "./lib/support/metrics";
 import { AREA_INFO, type Area } from "./lib/support/requestCatalog";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -59,6 +59,17 @@ export const overview = staffQuery({
     // Incidents seen in the period: open now, or resolved within it. Shared outages count once, not per company.
     const incidents = [...open, ...closed].filter((row) => row.lastSeenAt >= since && row.parentId === undefined);
 
+    const cases = await ctx.db
+      .query("supportEmailCases")
+      .withIndex("by_created", (q) => q.gte("createdAt", since))
+      .take(READ_LIMIT);
+    const byId = new Map(requests.map((row) => [row._id, row]));
+    const emailed = [];
+    for (const row of cases) {
+      const request = byId.get(row.requestId) ?? (await ctx.db.get(row.requestId));
+      if (request) emailed.push({ row, request });
+    }
+
     const metrics = requestMetrics(requests, now);
     const isOpen = (row: Doc<"supportRequests">) => row.state !== "resolved";
     const areaLabel = (key: string) => AREA_INFO[key as Area]?.label ?? key;
@@ -69,6 +80,7 @@ export const overview = staffQuery({
       partial: requests.length >= READ_LIMIT,
       requests: metrics,
       assistant: { ...assistantMetrics(stats), spend },
+      emailAgent: emailAgentMetrics(emailed),
       problems: {
         byAgent: topRows(requests.filter((row) => areaGroup(row.area) === "agent"), (row) => row.area, areaLabel, isOpen),
         byIntegration: topRows(requests.filter((row) => areaGroup(row.area) === "integration"), (row) => row.area, areaLabel, isOpen),

@@ -2150,6 +2150,8 @@ const { checkTestingCenter } = await import("./check-testing-center.mjs");
 await checkTestingCenter({ check, base, shots });
 const { checkSupport } = await import("./check-support.mjs");
 await checkSupport({ check, base, shots });
+const { checkSupportEmail } = await import("./check-support-email.mjs");
+await checkSupportEmail({ check, base, shots });
 await browser.close();
 server.close();
 console.log(results.join("\n"));

@@ -36,6 +36,7 @@ import { continuesManaged, countSend, resolveManagedFrom, type ManagedFrom } fro
 import { MANAGED_TAKEN_OVER, MANAGED_WAITING, recordManagedOutcome, threadHeaders } from "./lib/email/managedSend";
 import { companyEmail, withMarketingFooter } from "./lib/messaging/companyMail";
 import { composeNotice } from "./lib/notify/compose";
+import { onNotice, publishTurn } from "./lib/support/emailCase";
 import { suppressAfterProblem } from "./lib/notify/delivery";
 import { accessToken, googleApp, rawMessage, replySubject, sendFromGmail, threadReplyHeaders } from "./lib/recruiter/gmail";
 import { inboxPurposeOf, routeFor, threadFor, WAITING_FOR_INBOX } from "./lib/inbox/mailboxes";
@@ -578,11 +579,14 @@ async function claimNotice(ctx: MutationCtx, message: Doc<"messages">) {
     }
     await ctx.db.patch(message._id, { status: "not_sent", problem: composed.problem, ...(composed.refusal ? { refusal: composed.refusal } : {}) });
     await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, event: message.notice?.event ?? null } });
+    await onNotice(ctx, message._id);
     return null;
   }
   const attempt = message.attempts + 1;
   // What went is kept on the row: the subject and the plain words. The HTML is rebuilt from the same records.
   await ctx.db.patch(message._id, { status: "sending", attempts: attempt, attemptedAt: now, subject: composed.email.subject, body: composed.email.text, provider: emailProvider()?.name ?? message.provider, problem: undefined });
+  // An automatic support reply appears on its request as it goes, never while it only waits.
+  await publishTurn(ctx, message, now);
   return {
     to: message.to!,
     from: "",
@@ -654,6 +658,7 @@ export const settle = internalMutation({
       if (message.retentionActionId) await afterCareMessage(ctx, (await ctx.db.get(message._id))!);
       if (message.qualityRequestId) await afterQualityMessage(ctx, (await ctx.db.get(message._id))!);
       if (message.careRequestId) await afterCareReply(ctx, (await ctx.db.get(message._id))!);
+      await onNotice(ctx, message._id);
       return null;
     }
     // The company's inbox stopped letting Selestial send as it tried: nothing went, so the message waits
@@ -679,6 +684,7 @@ export const settle = internalMutation({
       await ctx.db.patch(message._id, { status: "unconfirmed", problem: result.problem, reconcile: undefined });
       if (charge) await markPending(ctx, charge._id);
       await logStep(ctx, message, { type: "message.unconfirmed", data: { purpose: message.purpose } });
+      await onNotice(ctx, message._id);
       return null;
     }
     // The provider is paused for everyone: this waits for it with the rest, and the attempt isn't counted against it.
@@ -705,7 +711,7 @@ export const settle = internalMutation({
     if (charge) await releaseCharge(ctx, charge._id, "The provider did not take the message, so nothing was charged.");
     await logStep(ctx, message, { type: result.bounced ? "message.bounced" : "message.failed", data: { purpose: message.purpose, attempts: message.attempts } });
     if (result.bounced) await suppressAfterProblem(ctx, message, "bounce", now);
-    if (message.purpose === "member_notice") return null;
+    if (message.purpose === "member_notice") return void (await onNotice(ctx, message._id));
     if (message.applicationId) await afterApplicantMessage(ctx, (await ctx.db.get(message._id))!, "failed");
     else if (message.retentionActionId) await afterCareMessage(ctx, { ...message, status: "failed", problem: result.problem });
     else if (message.qualityRequestId) await afterQualityMessage(ctx, { ...message, status: "failed", problem: result.problem });
@@ -967,6 +973,7 @@ async function applyOutcome(ctx: MutationCtx, message: Doc<"messages">, outcome:
       await ctx.db.patch(message._id, { complainedAt: now, ...(message.status !== "delivered" ? { status: "delivered" as const, deliveredAt: now } : {}) });
       await logStep(ctx, message, { type: "message.complained", data: { purpose: message.purpose } });
       await suppressAfterProblem(ctx, message, "complaint", now);
+      await onNotice(ctx, message._id);
       return "complained" as const;
     }
     if (args.outcome === "delayed") {
@@ -980,6 +987,7 @@ async function applyOutcome(ctx: MutationCtx, message: Doc<"messages">, outcome:
       await logStep(ctx, message, { type: "message.delivered", data: { purpose: message.purpose } });
       // Care keeps accepted and delivered apart on its step.
       if (message.careRequestId) await afterCareReply(ctx, (await ctx.db.get(message._id))!);
+      await onNotice(ctx, message._id);
       return "delivered" as const;
     }
     const bounced = args.outcome === "bounced";
@@ -997,6 +1005,7 @@ async function applyOutcome(ctx: MutationCtx, message: Doc<"messages">, outcome:
     await logStep(ctx, message, { type: bounced ? "message.bounced" : suppressed ? "message.suppressed" : "message.failed", data: { purpose: message.purpose, attempts: message.attempts } });
     if (bounced || suppressed) await suppressAfterProblem(ctx, message, bounced ? "bounce" : "provider", now);
     if (errorCode === "40300" && (message.channel ?? "sms") === "sms") await suppressProviderBlock(ctx, message, now);
+    if (message.purpose === "member_notice") await onNotice(ctx, message._id);
     if (message.purpose === "member_notice") return bounced ? ("bounced" as const) : ("failed" as const);
     if (message.applicationId) await afterApplicantMessage(ctx, (await ctx.db.get(message._id))!, "failed");
     else if (message.retentionActionId) await afterCareMessage(ctx, { ...message, status: "failed", problem });
@@ -1037,7 +1046,10 @@ export const sweepStuck = internalMutation({
       if (message.provider === "quo") await ctx.scheduler.runAfter(0, internal.quoSend.reconcile, { messageId: message._id });
       // A HighLevel text likewise, against its HighLevel conversation (convex/highlevelSend.ts).
       if (message.provider === "highlevel") await ctx.scheduler.runAfter(0, internal.highlevelSend.reconcile, { messageId: message._id });
-      if (message.purpose === "member_notice") continue;
+      if (message.purpose === "member_notice") {
+        await onNotice(ctx, message._id);
+        continue;
+      }
       if (message.applicationId) await afterApplicantMessage(ctx, (await ctx.db.get(message._id))!, "failed");
       else if (message.retentionActionId) await afterCareMessage(ctx, { ...message, status: "unconfirmed", problem });
       else if (message.qualityRequestId) await afterQualityMessage(ctx, { ...message, status: "unconfirmed", problem });

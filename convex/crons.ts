@@ -221,6 +221,8 @@ crons.interval("operations checks find and verify incidents", { minutes: 5 }, in
 crons.interval("operations alerts reach staff", { minutes: 5 }, internal.operations.sendStaffAlerts, {});
 // Help & Support (docs/support/00-architecture.md): replies and email waiting on staff, grouped; new requests go at once.
 crons.interval("support alerts reach staff", { minutes: 5 }, internal.supportMail.sendStaffAlerts, {});
+// The email support agent (convex/supportEmailAgent.ts): lost turns, check-ins, silence and overdue handoffs. Nothing is due while it has no cases.
+crons.interval("support email agent does what is due", { minutes: 5 }, internal.supportEmailAgent.sweep, {});
 crons.interval("support files past their time are removed", { hours: 24 }, internal.supportMail.sweep, {});
 // The support assistant: answers whose worker stopped are closed; conversations nobody escalated go after 90 days.
 crons.interval("support assistant closes interrupted answers", { minutes: 2 }, internal.supportAssistant.sweep, {});
