@@ -17,8 +17,11 @@
  *  - tells "GitHub could not be read" from "still running", and an invalid token from a rate limit;
  *  - polls every 5 seconds with a token (20 without), slowing down only to stay inside GitHub's rate limit,
  *    and waits for the limit's reset instead of failing on it;
- *  - stops a build whose commit is no longer the head of its branch (superseded), so an older build that
- *    finishes late can never replace a newer release, and a "Redeploy" of an old commit cannot push old backend code;
+ *  - lets a build whose own checks passed release even when main has moved on, unless something newer is live, or has
+ *    passed and is about to be. It used to stop as soon as anything newer was merged: on 28 Dec 2026, with a merge
+ *    every few minutes, every release was dropped for the next one and nothing went live for over an hour. An older build
+ *    still never replaces a newer release, a "Redeploy" of an old commit still cannot push old backend code, and when
+ *    GitHub cannot say what is live the older build stops;
  *  - reports how long it waited and how many requests it made.
  *
  * Settings (Vercel › selestial-ai › Settings › Environment Variables, Production):
@@ -156,6 +159,7 @@ export function gateSettings(env = process.env) {
     token,
     intervalMs: token ? 5_000 : 20_000,
     bypass: env.RELEASE_GATE_BYPASS?.trim().toLowerCase() || undefined,
+    previousSha: /^[0-9a-f]{40}$/i.test(env.VERCEL_GIT_PREVIOUS_SHA?.trim() ?? "") ? env.VERCEL_GIT_PREVIOUS_SHA.trim().toLowerCase() : undefined,
     allowSuperseded: env.RELEASE_GATE_ALLOW_SUPERSEDED?.trim().toLowerCase() || undefined,
   };
 }
@@ -237,10 +241,58 @@ export async function supersession(reader, sha, branch) {
     // The branch head is an ancestor of this commit: this build is the newer one, and GitHub's answer has not caught
     // up yet (it lags a few seconds after a push; on 15 Dec 2026 that stopped 38701e9, main's newest commit).
     if (compare.status === "behind") return { current: true, head, lagging: true };
-    if (compare.status === "ahead") return { current: false, head, why: `${branch} has moved on to ${head.slice(0, 7)} (${compare.ahead_by ?? "some"} newer commit(s)); that newer commit's build releases this change` };
+    if (compare.status === "ahead") return { current: false, head, ahead: true, newer: newerMerges(compare, head), why: `${branch} has moved on to ${head.slice(0, 7)} (${compare.ahead_by ?? "some"} newer commit(s)); that newer commit's build releases this change` };
     return { current: false, head, why: `${sha.slice(0, 7)} is no longer on ${branch} (now ${head.slice(0, 7)}, ${compare.status})` };
   } catch (error) {
     return { unknown: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** The branch's own commits after this one, newest first: its head, and the merges on the way to it. */
+function newerMerges(compare, head) {
+  const merges = (compare.commits ?? []).filter((commit) => (commit.parents ?? []).length > 1).map((commit) => commit.sha).reverse();
+  return [...new Set([head, ...merges])];
+}
+
+/** The environment Vercel reports this project's production releases under, on GitHub. */
+export const PRODUCTION_ENVIRONMENT = "Production – selestial-ai";
+/** How many newer merges are asked about, newest first. Beyond them the older build stops, as it always did. */
+const NEWER_LIMIT = 12;
+
+/**
+ * Whether an older commit whose checks passed may still be released: null when it may, or why not. It may when
+ *  1. it is still on the branch (only then does `moved.ahead` hold),
+ *  2. it is newer than what is live: Vercel says which release was live when this build started
+ *     (VERCEL_GIT_PREVIOUS_SHA), and GitHub's deployments say whether another one has gone live since, and
+ *  3. no newer merge has passed its checks: one that has is about to be released, and it contains this commit.
+ * Anything GitHub can't answer stops the older build, as before.
+ */
+export async function overtaken(reader, settings, moved, { startedAt = 0 } = {}) {
+  const { sha } = settings;
+  if (!moved.ahead) return moved.why;
+  try {
+    const releases = await reader.get(`/deployments?environment=${encodeURIComponent(PRODUCTION_ENVIRONMENT)}&per_page=30`);
+    let live;
+    for (const release of releases) {
+      // Vercel reports a release when its build ends, so one from before this build started is what Vercel already named.
+      if (settings.previousSha && Date.parse(release.created_at) < startedAt) break;
+      const statuses = await reader.get(`/deployments/${release.id}/statuses?per_page=10`);
+      if (statuses.some((status) => status.state === "success")) {
+        live = String(release.sha).toLowerCase();
+        break;
+      }
+    }
+    live ??= settings.previousSha;
+    if (!live) return `${moved.why}, and nothing says which release is live`;
+    const since = await reader.get(`/compare/${live}...${sha}`);
+    if (since.status !== "ahead") return `${live.slice(0, 7)} is live, and it is not older than this commit`;
+    if (moved.newer.length > NEWER_LIMIT) return moved.why;
+    for (const newer of moved.newer) {
+      if (decide(await checkRuns(reader, newer), settings.required).verdict === "pass") return `${newer.slice(0, 7)} is newer and has passed its checks too; its build releases this change`;
+    }
+    return null;
+  } catch (error) {
+    return `${moved.why}, and GitHub could not say what is live (${error instanceof Error ? error.message : String(error)})`;
   }
 }
 
@@ -250,7 +302,7 @@ export async function supersession(reader, sha, branch) {
  */
 export async function waitForChecks(
   settings,
-  { fetchImpl = fetch, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now = Date.now, log = console.log, intervalMs, supersededEveryMs = 30_000, startGraceMs = 10 * 60_000 } = {},
+  { fetchImpl = fetch, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now = Date.now, log = console.log, intervalMs, supersededEveryMs = 120_000, startGraceMs = 10 * 60_000 } = {},
 ) {
   const started = now();
   let polls = 0;
@@ -272,11 +324,16 @@ export async function waitForChecks(
   let lastSupersessionAt = -Infinity;
   let last = "";
   let errorStreak = 0;
-  const superseded = async () => {
+  const superseded = async (passed) => {
     lastSupersessionAt = now();
     const answer = await supersession(reader, settings.sha, settings.branch);
     if (answer.unknown) log(`Release gate: could not tell whether ${short} is still the head of ${settings.branch} (${answer.unknown}); going on.`);
-    return answer.current === false ? answer : null;
+    if (answer.current !== false) return null;
+    // While it waits, a newer merge is no reason to stop: only leaving the branch is. The rest is asked once, at the end.
+    if (!passed) return answer.ahead ? null : answer;
+    const why = await overtaken(reader, settings, answer, { startedAt: started });
+    if (!why) log(`Release gate: ${answer.why.split(";")[0]}, but nothing newer is live or ready, so ${short} is released now.`);
+    return why ? { why } : null;
   };
   log(`Release gate: waiting for ${settings.required.join("; ")} on ${short}${settings.token ? "" : " (no RELEASE_GATE_GITHUB_TOKEN: anonymous, 60 requests an hour)"}; checking every ${Math.round(base / 1000)}s.`);
   for (;;) {
@@ -289,7 +346,7 @@ export async function waitForChecks(
       if (result.verdict === "fail") return done({ ok: false, outcome: "failed", reason: `Required checks did not pass on ${short}: ${result.failed.join("; ")}.` });
       if (result.verdict === "pass") {
         if (watchSupersession) {
-          const moved = await superseded();
+          const moved = await superseded(true);
           if (moved) return done({ ok: false, outcome: "superseded", reason: `${short} is superseded: ${moved.why}. Nothing from this build is released.` });
         }
         log(`Release gate: every required check passed on ${short} (${settings.required.join("; ")}).`);
@@ -315,7 +372,7 @@ export async function waitForChecks(
       }
     }
     if (watchSupersession && now() - lastSupersessionAt >= supersededEveryMs) {
-      const moved = await superseded();
+      const moved = await superseded(false);
       if (moved) return done({ ok: false, outcome: "superseded", reason: `${short} is superseded: ${moved.why}. Stopped early; nothing from this build is released.` });
     }
     if (now() >= deadline) return done({ ok: false, outcome: "timeout", reason: `Release gate timed out after ${Math.round(settings.timeoutMs / 60_000)} minutes (${line}).` });
