@@ -15,6 +15,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
 import { recordEvent } from "../events";
 import { publishedCatalog } from "../services/store";
+import { openTask } from "../taskState";
 import { formatCents } from "../services/words";
 import { businessSettingsOf, normalizePostalCode } from "../settings/business";
 import { AI_MODES, designSummary, type MessageDesign } from "../workflows/messageDesign";
@@ -22,10 +23,10 @@ import { CONFIRM_BOOKING, FOLLOW_UP, prepareAction, REPLY_AND_QUOTE, routeAction
 import { quiet } from "./quiet";
 import { bookingReadiness, whenWords } from "./agentBooking";
 import { dueProblem, planFollowUp, PURPOSE_WORDS, resumeFollowUps } from "./agentFollowUps";
-import { approvedAnswer, PRICE_QUESTION } from "./decide";
+import { approvedAnswer, isAcknowledgement, PRICE_QUESTION } from "./decide";
 import { salesHold } from "../quo/route";
 import { bump, currentQuote, isOpen, load, SALES, SEGMENT_OF_KIND, setNext, setStage, type Opp } from "./agentOpportunity";
-import { priceOpportunity, quotePer, quoteService, quoteTotal, reviewReason, saveAgentQuote, type Priced } from "./agentQuotes";
+import { priceOpportunity, quotedForOtherDetails, quotePer, quoteService, quoteTotal, reviewReason, saveAgentQuote, type Priced } from "./agentQuotes";
 import type { Reading, RunStep, Trigger } from "./agentSchema";
 import { factOf, FACT_LABELS, factWords, kindOfService, known, missingFor, requirementsFor, withFact } from "./facts";
 import { asFacts, lostReasonFrom } from "./interpret";
@@ -257,6 +258,19 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
   // ── A booking in progress ───────────────────────────────────────────────────────────────────────
   if (opportunity.agent.stage === "booking_pending") {
     const readiness = await bookingReadiness(ctx, company, opportunity);
+    // What they wrote since accepting. How the team gets in is on the checklist already, and a "thanks" needs no answer. An
+    // approved answer is sent; anything else goes to a person, who was told nothing before. The time they chose is still booked
+    // while a question waits, unless they asked to wait.
+    if (reading && !isAcknowledgement(input.messageText ?? "") && !(reading.facts.length > 0 && !asked.length && reading.intent !== "defer" && reading.facts.every((fact) => fact.key === "access"))) {
+      if (answer && reading.intent !== "defer") {
+        const routed = await act({ kind: "reply", channel, subject: `Your booking with ${voice.company}`, body: answerMessage(onRecord, voice, answer.answer, null), quoteId: readiness.quote?._id, summary: `Answer ${first}'s question from an approved answer.`, reason: "The Playbook has an approved answer for what they asked.", evidence: [{ label: `${first} asked`, detail: answer.question }, { label: "Approved answer", detail: answer.answer.slice(0, 280) }], nextStep: "The booking carries on where it was.", permission: REPLY_AND_QUOTE });
+        if (routed !== "sent") return done("Answered from an approved answer.");
+      } else {
+        const wrote = [{ label: `${first} wrote`, detail: (unanswered ?? input.messageText ?? "").slice(0, 280) }];
+        await escalate(reading.intent === "defer" ? `${name} accepted the quote and now asks to wait.` : `${name} wrote about their booking, and the agent has nothing approved to say back.`, "They accepted the quote, and this is not something the booking steps cover. Reply yourself, then hand it back.", wrote);
+        if (!readiness.ready || reading.intent === "defer") return done("The message about the booking needs a person.");
+      }
+    }
     step("check_booking_readiness", "read", readiness.booking ? `The booking is ${readiness.booking.status}${readiness.blockers.length ? `: ${readiness.blockers[0]}` : ""}.` : readiness.ready ? "Everything the booking needs is in place and the time is open." : `Not ready: ${readiness.blockers[0]}`);
     if (readiness.booking) {
       const waiting = readiness.items.filter((item) => item.state === "todo" || item.state === "blocked");
@@ -278,7 +292,12 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
         nextStep: "The booking holds the time. Payment and an agreement, when your Playbook asks for them, come next; then it is confirmed and handed to Dispatch.",
         permission: CONFIRM_BOOKING,
       });
-      return done((await fresh()).bookingId ? "The booking was requested." : "The booking is ready and waiting on the next step.");
+      const booked = await fresh();
+      // A confirmed booking closes what was waiting on the deal, so their question is kept as a task of its own.
+      if (booked.agent.stage === "won" && reading && unanswered) {
+        await openTask(ctx, { companyId: company._id, agent: "sales", title: `Answer ${name}'s question about their booking`, nextAction: `They asked: "${unanswered.slice(0, 300)}". The booking is confirmed, so the Sales agent won't answer. Reply to them.`, dueAt: Date.now() + 4 * HOUR, completionCondition: "A person answered the customer's question", about: { table: "salesOpportunities", id: opportunity._id }, key: `booking-question:${input.messageRef ?? opportunity._id}`, actor: SALES });
+      }
+      return done(booked.bookingId ? "The booking was requested." : "The booking is ready and waiting on the next step.");
     }
     const theirs = readiness.items.filter((item) => (item.state === "todo" || item.state === "blocked") && item.by === "customer");
     const mine = readiness.items.filter((item) => (item.state === "todo" || item.state === "blocked") && item.by === "owner");
@@ -343,6 +362,14 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
       }
       await escalate(`${name} replied about the quote and the agent has nothing approved to say back.`, "The message is not an acceptance, a decline or a question with an approved answer.", input.messageText ? [{ label: `${first} wrote`, detail: input.messageText.slice(0, 280) }] : []);
       return done("The reply needs a person.");
+    }
+    // A person corrected a detail the price depends on: the quote they hold is no longer the service's price for this home, so
+    // it is replaced. A price list published since does not change a quote that is out.
+    const corrected = await priceOpportunity(ctx, company, opportunity);
+    if (corrected.kind === "priced" && corrected.pricing.firstCents !== quoteTotal(quote) && (await quotedForOtherDetails(ctx, quote, corrected))) {
+      step("calculate_quote", "done", `The corrected details change the price from ${formatCents(quoteTotal(quote))} to ${formatCents(corrected.pricing.firstCents)}.`);
+      opportunity = await setStage(ctx, opportunity, "quote_ready", SALES);
+      return quoteFrom(corrected, true);
     }
     // Handed back, or asked to look again: the reminders that stopped while a person had the conversation carry on.
     const next = await resumeFollowUps(ctx, company, opportunity, { purpose: "quote", quoteId: quote._id, reason: `${first} has the quote and has not answered.`, preview: "A reminder about the quote, written when it is due.", actor: SALES });
