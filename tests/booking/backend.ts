@@ -21,7 +21,8 @@ const { WebSocketServer } = createRequire(path.join(process.cwd(), "package.json
 type Socket = { on: (event: "message" | "close", listener: (data: Buffer) => void) => void; send: (data: string) => void; close: () => void; terminate: () => void; readyState: number };
 
 const STORAGE = "https://some-deployment.convex.cloud/api/storage/";
-const POLL_MS = 150;
+/** How often open pages are asked again. Real Convex sends changes instead; a crowd (tests/stress) asks less often, or asking is all this machine does. */
+const POLL_MS = Number(process.env.BOOKING_POLL_MS ?? 150);
 
 export type Backend = {
   url: string;

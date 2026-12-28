@@ -54,10 +54,8 @@ export async function step(page: Page, who: Person): Promise<string> {
       if (who.ovens && !(await page.getByRole("checkbox", { name: /Inside the oven/ }).isChecked(quick))) await page.getByRole("checkbox", { name: /Inside the oven/ }).click(quick);
       if (!(await page.locator('button[aria-pressed="true"][aria-label^="Arrives"]').count())) {
         const day = page.getByRole("button", { name: DAY }).and(page.locator("button:enabled"));
-        if (!(await day.count())) {
-          await page.getByRole("button", { name: "Next month" }).click(quick);
-          await day.first().waitFor(quick);
-        }
+        // The calendar opens on a month with a day to press.
+        await day.first().waitFor(quick);
         await day.nth(Math.min(who.day ?? 0, (await day.count()) - 1)).click(quick);
         const slot = page.getByRole("button", { name: /^(Arrives|Starts)/ }).and(page.locator("button:enabled"));
         await slot.first().waitFor(quick);
@@ -75,10 +73,14 @@ export async function step(page: Page, who: Person): Promise<string> {
       }
       await page.getByRole("button", { name: /^(Continue|Save|Review|Finish)/ }).first().click(quick);
     } else if (at === "checkout") {
-      const go = page.getByRole("button", { name: /^(Pay \$[\d,.]+ with Stripe|Continue to Square|Pay \$[\d,.]+ with Square|Try again|Check again|Choose a (new )?time|Accept|Review the new|Continue with|Choose another time|Pick a (new )?time|Go back)/ }).and(page.locator("button:enabled"));
-      await go.first().click(quick);
+      const go = page.getByRole("button", { name: /^(Pay \$[\d,.]+ with Stripe|Continue to Square|Pay \$[\d,.]+ with Square|Try again|Check again|Choose a (new )?time|Accept|Review the new|Continue with|Choose another time|Pick a (new )?time)/ }).and(page.locator("button:enabled"));
+      // Nothing to press while the provider's form is on its way: they wait, as a person would.
+      if (await go.count()) await go.first().click(quick);
+      else await page.waitForTimeout(600);
     } else if (at === "card") await page.getByRole("button", { name: /^(Pay \$|Check payment status)/ }).and(page.locator("button:enabled")).last().click(quick);
     else if (at === "square") await page.getByRole("button", { name: "Pay", exact: true }).click(quick);
+    // The browser's own "no internet" page, after leaving for Square without a connection: they reload it.
+    else if (at === "unknown" && page.url().startsWith("chrome-error:")) await page.reload({ timeout: 8_000 });
     else await page.waitForTimeout(400);
   } catch (error) {
     await page.waitForTimeout(150).catch(() => undefined);

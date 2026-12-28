@@ -373,7 +373,8 @@ export function SchedulePicker({ onContinue, continueLabel, busy }: { onContinue
   const slots = useQuery(api.bookingSessions.slots, token && date ? { token, date } : "skip");
   const [error, setError] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<number | null>(null);
-  const first = days?.days[0]?.date ?? null;
+  // The first day that can be booked: late in a month, the current month may have none left and would look like nothing is open.
+  const first = (days?.days.find((d) => d.available) ?? days?.days[0])?.date ?? null;
   const [month, setMonth] = useState<string | null>(null);
   const shown = month ?? (date ?? first)?.slice(0, 7) ?? null;
 

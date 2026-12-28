@@ -22,6 +22,8 @@ export default defineConfig({
     testTimeout: 600_000,
     hookTimeout: 120_000,
     fileParallelism: false,
+    // Dozens of open pages: asked for news once a second each, or the stand-in backend does nothing else.
+    env: { BOOKING_POLL_MS: process.env.BOOKING_POLL_MS ?? "1000" },
   },
   resolve: { alias: { "@": path.join(root, "src") } },
 });

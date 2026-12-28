@@ -122,7 +122,7 @@ describe("a crowd", () => {
   });
 
   it("gives the last place to one of ten who press it together, and the rest another time or a plain answer", async () => {
-    const people = Array.from({ length: 10 }, (_, i): Person => ({ first: `Rush${i}`, last: "Hour", email: `rush${i}@example.com`, line1: `${i + 1} Beacon St` }));
+    const people = Array.from({ length: Number(process.env.STRESS_RUSH ?? 10) }, (_, i): Person => ({ first: `Rush${i}`, last: "Hour", email: `rush${i}@example.com`, line1: `${i + 1} Beacon St` }));
     const pages = await Promise.all(people.map(async (who) => {
       const { page } = await w.open();
       await page.goto(address(small));
@@ -130,10 +130,14 @@ describe("a crowd", () => {
       return page;
     }));
     // Everybody is looking at the same first open time, with one cleaner to do it.
-    const out = await inGroups(people, 10, async (who, i) => finish(pages[i]!, who, 70));
+    const began = Date.now();
+    const out = await inGroups(people, people.length, async (who, i) => {
+      const { trail } = await within(240, () => who.email, finish(pages[i]!, who, 70));
+      console.log(`${who.first} booked after ${Math.round((Date.now() - began) / 1000)}s: ${trail.join(" > ")}`);
+    });
     expect(failures(out)).toEqual([]);
     for (const who of people) await sound(small, who.email);
-    expect(await neverOverbooked(small, 1)).toBe(10);
+    expect(await neverOverbooked(small, 1)).toBe(people.length);
   });
 });
 
