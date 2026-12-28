@@ -223,6 +223,8 @@ crons.interval("support assistant closes interrupted answers", { minutes: 2 }, i
 crons.interval("support assistant conversations past 90 days are removed", { hours: 24 }, internal.supportAssistant.purge, {});
 // Selestial's own Telnyx account, read only: the key still works, Telnyx answers, and the balance (convex/providerHealth.ts).
 crons.interval("providers answer a read-only health check", { hours: 1 }, internal.providerHealth.probe, {});
+// Selestial's OpenAI account still pays: one word embedded, so staff hear it ran out before a customer does.
+crons.interval("the AI provider account still pays", { hours: 1 }, internal.providerHealth.probeAi, {});
 // The Testing Center's checks, once a day and only on the sandbox (convex/testingCenter.ts). Nothing is sent or charged.
 crons.daily("testing center sandbox checks", { hourUTC: 8, minuteUTC: 19 }, internal.testingCenter.smoke, {});
 // Admin Support Sessions past their hour end and send the owner their summary. Requests already refuse them.
