@@ -263,6 +263,55 @@ describe("launching ads, with simulated ad platforms", () => {
     expect(j.problems).toEqual([]);
   });
 
+  it("a budget changed in Google Ads: it won't start, and Check again clears it once it is put back", async () => {
+    await ready();
+    const { page } = await person("owner-a");
+    await page.goto("/app/agents/marketing/launch");
+    await page.getByLabel("Say it your way").fill(ASK);
+    await page.getByRole("button", { name: "Plan my ads" }).click();
+    await h1(page, "Here's what I understood.");
+    await page.getByRole("button", { name: "Show me the ads" }).click();
+    await h1(page, "Here's the campaign I'd run.");
+    await work(j.t);
+    await page.getByRole("button", { name: "Review and launch", exact: true }).last().click();
+    await page.getByRole("button", { name: "Approve ads and prepare" }).click();
+    await work(j.t);
+    await h1(page, "Ready when you are.");
+    const [campaign] = [...s.ads.google.campaigns.values()];
+    const approved = campaign.budget.amountMicros;
+    campaign.budget.amountMicros = "90000000";
+    await hold(page, /Hold to authorize/);
+    await page.getByRole("heading", { name: "It couldn't start" }).waitFor({ timeout: 15_000 }).catch(async () => {
+      await work(j.t);
+      await page.getByRole("heading", { name: "It couldn't start" }).waitFor({ timeout: 15_000 });
+    });
+    expect(on()).toBe(0);
+    await page.getByRole("button", { name: /^Review it again/ }).click();
+    await page.getByText(/Google Ads has \$90 a day/).first().waitFor();
+    const again = page.getByRole("button", { name: "Check again" });
+    await sound(page, "changed in Google Ads");
+    await shot(page, "11-changed-in-google");
+    await again.click();
+    await page.getByText("Asking Google Ads. This can take a minute or two.").waitFor();
+    await work(j.t);
+    await page.getByText("Checked again. It's still different.").waitFor();
+    campaign.budget.amountMicros = approved;
+    // Past the few seconds in which two presses count as one.
+    await page.waitForTimeout(5_500);
+    await again.click();
+    await page.getByText("Asking Google Ads. This can take a minute or two.").waitFor();
+    await work(j.t);
+    await h1(page, "Ready when you are.");
+    expect(await again.count()).toBe(0);
+    await sound(page, "put back");
+    await hold(page, /Hold to authorize/);
+    await page.locator('[data-live="google_search"]').waitFor({ timeout: 15_000 });
+    await work(j.t);
+    expect(on()).toBe(1);
+    expect(s.ads.google.campaigns.size).toBe(1);
+    expect(j.problems).toEqual([]);
+  });
+
   it("an unclear amount is one question with two answers, and Meta not being open doesn't stop Google", async () => {
     vi.stubEnv("META_ADS_MANAGEMENT", "off");
     await ready();

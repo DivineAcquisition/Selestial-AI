@@ -689,6 +689,32 @@ describe("Scenario 5: when something fails", () => {
     expect(at(v, "google_search").running).toBe(false);
   });
 
+  it("checks again each time someone asks, so putting it back is seen, and nothing has to be made twice", async () => {
+    const { s, id } = await ready();
+    const [campaign] = [...s.ads.google.campaigns.values()];
+    campaign.budget.amountMicros = "90000000";
+    await authorize(s, id);
+    await sweep(t);
+    expect(at(await view(s, id), "google_search").state).toBe("changed");
+    const checkAgain = async () => {
+      vi.setSystemTime(Date.now() + 10_000);
+      await s.as.mutation(api.marketingLaunches.checkAgain, { companyId: s.companyId, launchId: id });
+      await work(t);
+      return at(await view(s, id), "google_search");
+    };
+    // Asked before it was put back: still different, and the page can tell this is a new answer.
+    const before = at(await view(s, id), "google_search").seenAt;
+    const still = await checkAgain();
+    expect(still).toMatchObject({ state: "changed", differences: [expect.stringMatching(/Google Ads has \$90 a day/)] });
+    expect(still.seenAt).not.toBe(before);
+    campaign.budget.amountMicros = "15000000";
+    // Seconds later, well inside the time an automatic look would be skipped.
+    expect(await checkAgain()).toMatchObject({ state: "paused_ready", differences: [], ready: { spend: true } });
+    await authorize(s, id);
+    expect(campaign.status).toBe("ENABLED");
+    expect(s.ads.google.campaigns.size).toBe(1);
+  });
+
   it("won't restart on a spend reading that is too old", async () => {
     const { s, id } = await ready();
     await authorize(s, id);

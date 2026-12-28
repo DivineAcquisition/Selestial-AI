@@ -709,8 +709,11 @@ export const sweep = internalMutation({
   },
 });
 
-/** Asks the platform how one campaign is doing: a read. Asked again within the same few minutes, it is asked once. */
-export async function observeCampaign(ctx: MutationCtx, campaign: Doc<"marketingCampaigns">) {
+/**
+ * Asks the platform how one campaign is doing: a read. Asked again within the same few minutes, it is asked once, unless
+ * a person asks (`byPerson`): they may have just put something back in the ad account, and are waiting for the answer.
+ */
+export async function observeCampaign(ctx: MutationCtx, campaign: Doc<"marketingCampaigns">, byPerson = false) {
   const ex = campaign.execution;
   if (!ex || (ex.state !== "active" && ex.state !== "paused")) return;
   if (ex.platform === "meta") {
@@ -718,7 +721,7 @@ export async function observeCampaign(ctx: MutationCtx, campaign: Doc<"marketing
     return;
   }
   const connection = await adsConnection(ctx, campaign.companyId);
-  if (connection) await enqueue(ctx, { companyId: campaign.companyId, connectionId: connection._id, kind: "marketing_observe", key: `marketing_observe:${ex.googleDraftId}:${Math.floor(Date.now() / 120_000)}`, payload: { campaignId: campaign._id } });
+  if (connection) await enqueue(ctx, { companyId: campaign.companyId, connectionId: connection._id, kind: "marketing_observe", key: `marketing_observe:${ex.googleDraftId}:${byPerson ? `asked:${Math.floor(Date.now() / 5_000)}` : Math.floor(Date.now() / 120_000)}`, payload: { campaignId: campaign._id } });
 }
 
 /** For the reader: a campaign, its draft and what it was approved as. Null once it isn't one Selestial runs. */

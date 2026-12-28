@@ -144,7 +144,7 @@ use this switch. It now also sends the tracked link and excluded searches it was
    The test backend can't be used: it refuses every change to a Google ad account.
 4. Connect the test account there and run one launch:
    - **Prepare.** One paused campaign. Budget, dates, places, searches, link and words match by eye in Google Ads.
-   - **Change the budget in Google Ads, then turn on.** Selestial refuses and says what differs. Put it back.
+   - **Change the budget in Google Ads, then turn on.** Selestial refuses and says what differs. Put it back and press Check again on the review page.
    - **Turn on, pause, turn on, stop.** Google Ads shows each one. Selestial never says the ads are showing.
    - **Send a request through the ad's link**, with your own contact details. One lead reaches Sales, tied to the campaign.
 5. Unset `AD_LAUNCHES` and disconnect the test account. A test account can't show ads, report results, bill or take conversion uploads, so none of that is
