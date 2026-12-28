@@ -107,7 +107,7 @@ export function StaffingPlanScreen() {
                 </span>
                 <span className="text-muted-foreground">Needs {hours(day.neededMinutes)}</span>
                 <span className="text-muted-foreground">Taken {hours(day.committedMinutes)}</span>
-                <span className="text-muted-foreground">Free: {hours(day.remainingMinutes)}</span>
+                {day.remainingMinutes === null ? null : <span className="text-muted-foreground">Free: {hours(day.remainingMinutes)}</span>}
                 {!day.works ? <span className="text-xs text-muted-foreground">Closed</span> : null}
               </div>
               {day.uncovered.map((visit) => (
