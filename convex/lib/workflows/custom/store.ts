@@ -30,6 +30,7 @@ import { revisionOf } from "./runs";
 import type { WorkflowState } from "./schema";
 import { testWorkflow, type TestResult } from "./simulate";
 import { definitionKey, LIMITS, NO_LAYOUT, stepById, type Definition, type Layout } from "./types";
+import { customerFacingName } from "../../booking/settings";
 
 type Reader = QueryCtx & MemberAccess;
 type Writer = MutationCtx & MemberAccess;
@@ -296,7 +297,7 @@ export async function reviewOf(ctx: Reader | Writer, workflow: Workflow): Promis
 /** Runs the whole test on the draft someone read, with made-up records and a clock of its own. Nothing is sent, booked or charged. */
 export async function testDraft(ctx: Writer, workflow: Workflow, version: number): Promise<{ ok: true; testId: Id<"customWorkflowTests">; result: TestResult; at: number } | { ok: false; words: string }> {
   if (workflow.draftVersion !== version) return { ok: false, words: "The draft changed since you opened it. Look at the newer version, then test it." };
-  const result = testWorkflow(workflow.draft, workflow.name, { timezone: ctx.company.timezone, hours: businessSettingsOf(ctx.company).hours, company: ctx.company.name });
+  const result = testWorkflow(workflow.draft, workflow.name, { timezone: ctx.company.timezone, hours: businessSettingsOf(ctx.company).hours, company: await customerFacingName(ctx, ctx.company) });
   const at = Date.now();
   const testId = await ctx.db.insert("customWorkflowTests", {
     companyId: ctx.companyId,

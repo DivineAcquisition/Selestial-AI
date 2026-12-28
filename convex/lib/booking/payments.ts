@@ -15,6 +15,7 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { cancelStartedPayments } from "../../finance";
+import { closeUnpaidCheckout } from "./checkout";
 import { userError } from "../errors";
 import { recordEvent } from "../events";
 import { amountRequested } from "../finance/invoiceState";
@@ -25,6 +26,7 @@ import { newPublicId } from "../finance/payLinks";
 import { invoiceNumber, settingsOf, settingsRow } from "../finance/settings";
 import { startSquareAttempt } from "../../financeSquarePay";
 import { onlinePaymentState } from "../finance/provider";
+import { linkOrigin } from "../dispatch/links";
 import { returnOrigin } from "../invitations";
 import { stripeConfig } from "../finance/stripe";
 import { currentStripeAccount } from "../finance/stripeState";
@@ -32,10 +34,15 @@ import type { InvoiceLine } from "../finance/schema";
 import { allow } from "../rateLimit";
 import { ensureCustomer, ensureProperty } from "./handoff";
 import { funnel } from "./funnel";
-import { load } from "./session";
+import { matchesAcceptedPrice } from "./logic";
+import { customerName, finishReason, load } from "./session";
+import { liveTaskByKey, openTask } from "../taskState";
 
-const MIN_CARD_CENTS = 50;
 const MINUTE = 60_000;
+/** How long a paid customer's time stays theirs while they finish their details. */
+const PAID_HOLD = 24 * 60 * MINUTE;
+/** How long after a payment the office is told that its details are still missing. */
+const DETAILS_CHASE = 30 * MINUTE;
 
 const KIND: Record<Doc<"bookingExperiences">["kind"], Doc<"customers">["kind"]> = { residential: "home", recurring: "home", campaign: "home", commercial: "commercial", short_term_rental: "short_term_rental" };
 
@@ -47,7 +54,9 @@ export function invoiceLines(quote: NonNullable<Doc<"bookingSessions">["quote"]>
     if (line.kind === "billed_later" || line.amountCents === 0) continue;
     i += 1;
     const discount = line.amountCents < 0;
-    const label = line.kind === "base" ? `${serviceName}${line.detail ? ` — ${line.detail}` : ""}` : line.label;
+    // More than one of an extra says how many on the invoice too ("2 × $25.00 per oven"), as the customer's review does.
+    const many = line.kind === "add_on" && line.detail && !line.detail.startsWith("1 × ") ? ` (${line.detail})` : "";
+    const label = line.kind === "base" ? `${serviceName}${line.detail ? ` — ${line.detail}` : ""}` : `${line.label}${many}`;
     lines.push({ id: `bk${i}`, kind: discount ? "discount" : line.kind === "add_on" ? "item" : "service", description: label.slice(0, 190), quantity: 1, unitCents: line.amountCents, amountCents: line.amountCents, taxable, ...(line.kind === "base" ? { serviceId: quote.serviceKey } : {}) });
   }
   return cleanLines(lines);
@@ -80,20 +89,26 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   const L = await load(ctx, session, company);
   const quote = session.quote;
   if (!quote || quote.outcome !== "firm" || quote.grandTotalCents === null) throw userError("There's no firm price to pay yet.");
-  if (!session.accepted || session.accepted.inputHash !== quote.inputHash || session.accepted.grandTotalCents !== quote.grandTotalCents) throw userError(`The price is now $${(quote.grandTotalCents / 100).toFixed(2)}. Please review it before paying.`);
-  if (quote.dueNowCents < MIN_CARD_CENTS) throw userError("Nothing needs to be paid now.");
+  if (!matchesAcceptedPrice(quote, session.accepted ?? null)) return { refused: "The price or amount due now changed. Review and accept the updated terms before paying." };
+  if (session.inArea === false) throw userError(`We don't currently serve ${session.address ? "this address" : session.postalCode}, so nothing was charged.`);
+  if (session.inArea !== true) throw userError("We're still checking that we serve this address, so nothing can be paid yet.");
+  if (finishReason(session, L, quote)) throw userError("This booking is sent as a request, so nothing is paid online.");
+  if (quote.dueNowCents <= 0) throw userError("Nothing needs to be paid now.");
   if (session.capacityState !== "held") throw userError(session.capacityState === "expired" ? "The time you chose is no longer held. Please choose a time again." : "Choose a time first.");
   if (session.agreementState === "pending") throw userError("Please sign the agreement first.");
   if (L.def.behavior.detailsTiming === "before_payment" && session.answersState !== "complete") throw userError("Please finish the property details first.");
   if (!L.eligible.ok) throw userError(L.eligible.why ?? "This company isn't taking online bookings right now.");
   const online = await onlinePaymentState(ctx, company._id);
+  if (quote.dueNowCents < online.minCents) throw userError(`${L.settings.profile.displayName || company.name} can't take an amount this small online. Please contact them to book.`);
   const config = stripeConfig();
   const account = await currentStripeAccount(ctx, company._id);
   const unavailable = `${L.settings.profile.displayName || company.name} can't take card payments right now. Please contact them directly.`;
   // Square sends the customer back to this booking page, which must be one of Selestial's own addresses.
   const back = online.provider === "square" ? bookingReturn(returnTo) : null;
   if (online.provider === "square") {
-    if (!online.connection || !back) throw userError(unavailable);
+    if (!online.connection) throw userError(unavailable);
+    // Not the provider's fault: this page's address isn't one Square may send people back to.
+    if (!back) throw userError(`The payment can't be started from this address. Open the booking link ${L.settings.profile.displayName || company.name} shared, then try again.`);
   } else if (!config || !account?.accountId || account.status !== "active" || account.livemode !== config.livemode || !config.publishableKey) throw userError(unavailable);
 
   const kind = KIND[L.experience.kind];
@@ -105,11 +120,8 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   // The invoice: reused while it still says exactly this; otherwise a new one (the old one voided with a reason).
   let invoice = fresh.invoiceId ? await ctx.db.get(fresh.invoiceId) : null;
   const deposit = quote.dueNowCents < quote.grandTotalCents ? quote.dueNowCents : undefined;
-  if (invoice && (invoice.status !== "open" || invoice.totals.totalCents !== quote.grandTotalCents || invoice.depositCents !== deposit)) {
-    if (invoice.status === "open" && invoice.totals.paidCents === 0 && invoice.totals.processingCents === 0) {
-      await cancelStartedPayments(ctx, invoice._id);
-      await ctx.db.patch(invoice._id, { status: "void", voided: { at: now, reason: "The booking's price changed before payment." }, updatedAt: now });
-    }
+  if (invoice && (invoice.status !== "open" || invoice.propertyId !== (propertyId ?? undefined) || invoice.totals.totalCents !== quote.grandTotalCents || invoice.depositCents !== deposit)) {
+    await closeUnpaidCheckout(ctx, fresh, "The booking's price changed before payment.");
     invoice = null;
   }
   if (!invoice) {
@@ -183,16 +195,68 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   return { paymentId };
 }
 
+/**
+ * Whether this attempt may be paid at this moment. Called by the page just before the card is confirmed or Square's
+ * page opens, after everything about the booking has been worked out again. A refusal closes the attempt when it is no
+ * longer for this booking, so the same form can't be paid from another tab either.
+ */
+export async function checkBookingPayment(ctx: MutationCtx, session: Doc<"bookingSessions">, paymentId: Id<"payments">): Promise<{ ok: true } | { ok: false; why: string }> {
+  const payment = await ctx.db.get(paymentId);
+  if (!payment || payment.companyId !== session.companyId || !session.invoiceId) return { ok: false, why: "This checkout is no longer open. Please start the payment again." };
+  if (session.paymentState === "succeeded" || payment.status === "succeeded") return { ok: false, why: "Your payment was received. There's nothing more to pay now." };
+  if (session.paymentState === "processing" || payment.status === "processing") return { ok: false, why: "Your payment is being processed. There's nothing more to pay now." };
+  const stop = async (why: string) => {
+    if (session.status === "active") {
+      await closeUnpaidCheckout(ctx, session, "The booking changed before it was paid.");
+      await ctx.db.patch(session._id, { paymentId: undefined, paymentState: "pending", updatedAt: Date.now() });
+    }
+    return { ok: false as const, why };
+  };
+  const quote = session.quote;
+  const invoice = await ctx.db.get(session.invoiceId);
+  if (session.paymentId !== paymentId || payment.invoiceId !== session.invoiceId || !invoice || invoice.status !== "open") return { ok: false, why: "This checkout was replaced by a newer one. Reload the page to continue." };
+  if (session.inArea !== true) return stop("The service area for this booking changed, so nothing was charged. Check your ZIP code and address.");
+  if (!quote || !matchesAcceptedPrice(quote, session.accepted ?? null) || payment.amountCents !== quote.dueNowCents || invoice.totals.totalCents !== quote.grandTotalCents) return stop("The price or the amount due today changed, so nothing was charged. Please review and accept it.");
+  if (session.capacityState !== "held") return stop("The time you chose is no longer held, so nothing was charged. Please choose a time again.");
+  if (session.agreementState === "pending") return stop("Please sign the agreement before paying.");
+  const online = await onlinePaymentState(ctx, session.companyId);
+  if (online.provider !== (payment.square ? "square" : "stripe") || !online.ready) return stop("This company's online payments changed, so nothing was charged. Please start the payment again.");
+  // Square's own page takes a few minutes: the time stays held for the customer who is on their way to it.
+  const hold = session.schedule?.holdId ? await ctx.db.get(session.schedule.holdId) : null;
+  // Never past two hours from when it was chosen, however often this is asked: a time can't be kept by not paying.
+  if (hold?.status === "held") await ctx.db.patch(hold._id, { expiresAt: Math.max(hold.expiresAt, Math.min(hold.createdAt + 120 * MINUTE, Date.now() + 20 * MINUTE)), updatedAt: Date.now() });
+  return { ok: true };
+}
+
 /** The booking page Square returns the customer to: an allowed Selestial address on a booking path, or nothing. */
 export function bookingReturn(candidate: string | undefined): string | null {
   if (!candidate || candidate.length > 2000) return null;
-  const origin = returnOrigin(candidate);
-  if (!origin) return null;
+  if (!URL.canParse(candidate)) return null;
   const url = new URL(candidate);
+  // The host booking pages are served on is Selestial's own too, whatever it is called on this deployment.
+  const origin = returnOrigin(candidate) ?? (linkOrigin() === url.origin ? url.origin : null);
+  if (!origin) return null;
   if (!url.pathname.startsWith("/b/")) return null;
   url.searchParams.delete("square");
   url.hash = "";
   return `${origin}${url.pathname}${url.search}`;
+}
+
+/** Two attempts for one booking both went through at the provider. Nothing is refunded by itself: a person is told, once. */
+async function paidTwice(ctx: MutationCtx, session: Doc<"bookingSessions">, payment: Doc<"payments">): Promise<void> {
+  const key = `booking-paid-twice:${session._id}`;
+  if (await liveTaskByKey(ctx, session.companyId, key)) return;
+  await openTask(ctx, {
+    companyId: session.companyId,
+    agent: "sales",
+    title: `Two payments for one booking: ${customerName(session) || "a customer"}`.slice(0, 200),
+    nextAction: `A second payment of $${(payment.amountCents / 100).toFixed(2)} was received for the same online booking. Open its invoice in Revenue and refund the extra payment, or agree with the customer to keep it toward the balance.`,
+    dueAt: Date.now() + 60 * MINUTE,
+    completionCondition: "The extra payment is refunded, or the customer agreed it counts toward their balance.",
+    about: { table: "bookingSessions", id: session._id },
+    key,
+    actor: { kind: "system" },
+  });
 }
 
 /**
@@ -206,12 +270,20 @@ export async function bookingPaymentChanged(ctx: MutationCtx, payment: Doc<"paym
   if (!session || session.companyId !== payment.companyId) return;
   const now = Date.now();
   if (payment.status === "succeeded") {
+    // The deposit is in, whichever attempt brought it: any other card form or Square page for this booking is closed, so
+    // it can't be paid a second time (a deposit leaves the invoice open, so Finance doesn't do this itself).
+    if (session.status !== "confirmed") await cancelStartedPayments(ctx, payment.invoiceId, payment._id);
+    if (session.paymentState === "succeeded" && session.paymentId && session.paymentId !== payment._id && payment.createdAt < (session.confirmedAt ?? now + 1)) await paidTwice(ctx, session, payment);
     if (session.paymentState !== "succeeded") {
       await ctx.db.patch(session._id, { paymentState: "succeeded", paymentId: payment._id, updatedAt: now });
+      // They paid for this time: it isn't given away while they type an address.
+      const hold = session.schedule?.holdId ? await ctx.db.get(session.schedule.holdId) : null;
+      if (hold?.status === "held" && hold.expiresAt > now) await ctx.db.patch(hold._id, { expiresAt: Math.max(hold.expiresAt, now + PAID_HOLD), updatedAt: now });
       await funnel(ctx, (await ctx.db.get(session._id))!, "payment_verified", { amountCents: payment.amountCents });
       await recordEvent(ctx, { companyId: session.companyId, type: "booking.payment_received", actor: { kind: "system" }, subject: { table: "bookingSessions", id: session._id }, data: { amountCents: payment.amountCents } });
     }
     await ctx.scheduler.runAfter(0, internal.bookingOps.finalize, { sessionId: session._id });
+    await ctx.scheduler.runAfter(DETAILS_CHASE, internal.bookingOps.paidWithoutDetails, { sessionId: session._id });
   } else if (session.paymentId === payment._id && session.status === "active") {
     const state = payment.status === "processing" ? "processing" : payment.status === "failed" || payment.status === "canceled" ? "failed" : session.paymentState;
     if (state !== session.paymentState) await ctx.db.patch(session._id, { paymentState: state, updatedAt: now });

@@ -340,7 +340,7 @@ function Sessions() {
                   <td className="py-2 pr-3">
                     <span className={cn("inline-flex items-center gap-1 text-strong", r.status === "needs_attention" && "text-warning-foreground")}>
                       {r.status === "needs_attention" ? <Warning aria-hidden className="size-4" /> : null}
-                      {SESSION_WORDS[r.status] ?? r.status}
+                      {r.status === "active" && r.states.payment === "succeeded" ? "Payment received, details needed" : r.status === "active" && r.states.payment === "processing" ? "Payment processing" : (SESSION_WORDS[r.status] ?? r.status)}
                     </span>
                     {r.status === "active" ? <span className="block text-xs text-muted-foreground">Reached {STEP_WORDS[r.step] ?? r.step}</span> : null}
                     {r.blockers.length && r.status !== "confirmed" ? <span className="block max-w-[260px] text-xs text-muted-foreground">{r.blockers[0]}</span> : null}

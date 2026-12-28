@@ -7,9 +7,11 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import { internalMutation, type MutationCtx } from "./_generated/server";
-import { commitBooking } from "./lib/booking/handoff";
+import { closeUnpaidCheckout } from "./lib/booking/checkout";
+import { commitBooking, needsAttention } from "./lib/booking/handoff";
 import { funnel } from "./lib/booking/funnel";
-import { recalc } from "./lib/booking/session";
+import { customerName, load, recalc } from "./lib/booking/session";
+import { liveTaskByKey, openTask } from "./lib/taskState";
 import { recordEvent } from "./lib/events";
 
 const MINUTE = 60_000;
@@ -21,8 +23,40 @@ export const finalize = internalMutation({
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session || session.test || session.jobId) return { outcome: "skipped" as const };
+    // Money for a booking that was already closed (sent as a request, or left for a week): a person has to see it.
+    if (["requested", "expired", "abandoned"].includes(session.status) && session.paymentState === "succeeded") {
+      const company = await ctx.db.get(session.companyId);
+      if (!company) return { outcome: "skipped" as const };
+      await needsAttention(ctx, session, await load(ctx, session, company), "A payment arrived for a booking that had already been closed. Call the customer to agree a time, or refund them.");
+      return { outcome: "needs_attention" as const };
+    }
     if (session.status !== "active") return { outcome: "skipped" as const };
     return { outcome: await commitBooking(ctx, args.sessionId) };
+  },
+});
+
+/**
+ * A customer paid and hasn't added their details half an hour later. Their time is still held; the office is told
+ * once, so a paid booking never waits unseen. The task closes itself when the booking is confirmed.
+ */
+export const paidWithoutDetails = internalMutation({
+  args: { sessionId: v.id("bookingSessions") },
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.sessionId);
+    if (!session || session.test || session.status !== "active" || session.paymentState !== "succeeded" || session.answersState === "complete") return;
+    const key = `booking-details:${session._id}`;
+    if (await liveTaskByKey(ctx, session.companyId, key)) return;
+    await openTask(ctx, {
+      companyId: session.companyId,
+      agent: "sales",
+      title: `Paid booking is missing its details: ${customerName(session) || "a customer"}`.slice(0, 200),
+      nextAction: "The payment was received, but the customer hasn't added the address or answers the visit needs. Contact them and ask them to finish on their booking page. Their time stays held for a day.",
+      dueAt: Date.now() + 4 * 60 * MINUTE,
+      completionCondition: "The booking has its details and is confirmed, or the customer is refunded.",
+      about: { table: "bookingSessions", id: session._id },
+      key,
+      actor: { kind: "system" },
+    });
   },
 });
 
@@ -78,6 +112,7 @@ async function markStale(ctx: MutationCtx, now: number, cursor: string | null): 
     .paginate({ cursor, numItems: 200 });
   for (const session of page.page) {
     if (session.paymentState === "succeeded" || session.paymentState === "processing" || session.paymentState === "started") continue;
+    await closeUnpaidCheckout(ctx, session, "The customer left before paying, so the booking wasn't made.");
     await ctx.db.patch(session._id, { status: session.expiresAt < now ? "expired" : "abandoned", updatedAt: now });
     if (!session.test) await recordEvent(ctx, { companyId: session.companyId, type: "booking.abandoned", actor: { kind: "system" }, subject: { table: "bookingSessions", id: session._id }, data: { step: session.step } });
   }

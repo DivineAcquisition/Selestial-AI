@@ -105,10 +105,21 @@ export type RobotsInput = { host: string; env: Env; presenterDemo?: boolean };
  * The robots.txt for one host. Named crawlers get a group of their own, so every named group must carry the private
  * paths itself: a crawler reads only the most specific group that names it and ignores "*".
  */
+/**
+ * The programs that draw a link's preview when a person shares it in a message or a post. They are not search crawlers:
+ * they read one page because somebody sent it. Several obey robots.txt, so "Disallow: /" on the link host left every
+ * shared booking link without the company's name and picture there.
+ */
+export const LINK_PREVIEW_AGENTS: readonly string[] = ["facebookexternalhit", "Facebot", "Twitterbot", "LinkedInBot", "Slackbot-LinkExpanding", "Slackbot", "WhatsApp", "TelegramBot", "Discordbot", "Pinterestbot", "redditbot", "SkypeUriPreview", "Iframely", "Embedly"];
+
+/** On the link host, a preview may read a company's public booking page. Private links there stay closed to everyone. */
+const PREVIEW_CLOSED = ["/", "/b/resume", "/b/unsubscribe"];
+
 export function robotsFor({ host, env, presenterDemo = false }: RobotsInput): MetadataRoute.Robots {
   const closed: MetadataRoute.Robots = { rules: { userAgent: "*", disallow: "/" } };
   if (presenterDemo || !isProductionDeployment(env)) return closed;
   const map: HostMap = hostMap(env);
+  if (roleOfHost(host, map) === "link") return { rules: [{ userAgent: "*", disallow: "/" }, { userAgent: [...LINK_PREVIEW_AGENTS], allow: "/b/", disallow: [...PREVIEW_CLOSED] }] };
   if (!indexable(host, map)) return closed;
   const disallow = [...PRIVATE_PATHS, ...(roleOfHost(host, map) === "partners" ? PARTNER_PORTAL_PATHS : [])];
   const open = { allow: "/", disallow };

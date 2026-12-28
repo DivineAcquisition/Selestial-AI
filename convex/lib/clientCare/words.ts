@@ -4,11 +4,12 @@
  * never signs as a person.
  */
 import type { Doc } from "../../_generated/dataModel";
+import { greetingName } from "../greeting";
 
 export type Voice = { tone: "warm" | "direct" | "formal"; sender: string; clientName: string; first: boolean };
 
 export function firstName(name: string): string {
-  return name.trim().split(/\s+/)[0] || name;
+  return greetingName(name);
 }
 
 export function greet(voice: Voice): string {

@@ -94,6 +94,9 @@ export function normalizeAreas(input: string[]): string[] {
   if (out.length > LIMITS.areas) throw userError(`A company can list up to ${LIMITS.areas} postal codes.`);
   const bad = out.find((code) => !POSTAL.test(code));
   if (bad !== undefined) throw userError(`"${bad}" is not a postal code.`);
+  // A spreadsheet drops the zero a ZIP code starts with. "2108" would be saved and then match nobody.
+  const short = out.find((code) => /^[\d -]+$/.test(code) && !/^\d{5}$/.test(code));
+  if (short !== undefined) throw userError(`"${short}" isn't a 5-digit ZIP code.${/^\d{3,4}$/.test(short) ? ` If it starts with 0, type ${short.padStart(5, "0")}.` : ""}`);
   return out.sort();
 }
 

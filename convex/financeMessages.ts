@@ -344,6 +344,8 @@ export const sweep = internalMutation({
         settingsCache.set(invoice.companyId, on);
       }
       if (!on) continue;
+      // An online booking nobody finished paying for is not a debt: no visit was made from it, so nobody is reminded.
+      if (invoice.bookingSessionId && !invoice.jobId && invoice.totals.paidCents === 0) continue;
       const stage = stageDue(invoice, now);
       if (!stage) continue;
       const drafts = await invoiceDrafts(ctx, invoice);

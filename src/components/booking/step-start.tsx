@@ -7,12 +7,18 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 import { BATHROOM_CHOICES, BEDROOM_CHOICES, bathroomFacts, bookingEmailDisclosure } from "../../../convex/lib/booking/logic";
+import { bookingPostalCode } from "../../../convex/lib/booking/area";
 import { copyOf, sectionOn, useBooking } from "./context";
-import { BottomBar, Editable, Field, HomeSizePlan, Notice, Pill, SelectedMark, StepHeading } from "./parts";
+import { BottomBar, Editable, Field, focusField, HomeSizePlan, Notice, Pill, SelectedMark, StepHeading } from "./parts";
 import { Checkbox, RadioButtonGroup } from "@/components/ui/selection";
 
-function formatPhone(value: string): string {
-  const d = value.replace(/\D/g, "").slice(0, 10);
+/**
+ * A US number as it is typed. A phone's autofill gives "+1 (512) 555-0199": the country code comes off, instead of
+ * pushing the last digit out of the box and saving somebody else's number. Another country's number stays as typed.
+ */
+export function formatPhone(value: string): string {
+  if (/^\s*\+(?!1)/.test(value)) return `+${value.replace(/\D/g, "").slice(0, 15)}`;
+  const d = value.replace(/\D/g, "").replace(/^1/, "").slice(0, 10);
   if (d.length < 4) return d;
   if (d.length < 7) return `(${d.slice(0, 3)}) ${d.slice(3)}`;
   return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
@@ -34,10 +40,16 @@ export function TrustRow() {
   );
 }
 
+/** The words a new form starts with. The line above them already says it, with the ZIP code. */
+const STOCK_TITLE = "We don't serve this area yet.";
+
 export function LocationStep() {
   const { def, view, actions, next, company } = useBooking();
   const copy = copyOf(def, "location").copy;
-  const [zip, setZip] = useState(() => view?.postalCode ?? (typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("zip") ?? "").replace(/[^\w -]/g, "").slice(0, 10) : ""));
+  // A link can fill the ZIP code in. It is offered for checking, never taken as an answer.
+  const [linked] = useState(() => (typeof window === "undefined" ? "" : (new URLSearchParams(window.location.search).get("zip") ?? "").replace(/[^\w -]/g, "").slice(0, 10)));
+  const relinked = view?.status === "active" && bookingPostalCode(linked) !== null && bookingPostalCode(linked) !== view.postalCode;
+  const [zip, setZip] = useState(relinked ? linked : (view?.postalCode ?? linked));
   const [first, setFirst] = useState(view?.contact?.firstName ?? "");
   const [last, setLast] = useState(view?.contact?.lastName ?? "");
   const [email, setEmail] = useState(view?.contact?.email ?? "");
@@ -46,28 +58,56 @@ export function LocationStep() {
   const [textOk, setTextOk] = useState(view?.contact?.textOk === true && view?.contact?.textVersion === company.texting?.version);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [editingZip, setEditingZip] = useState(!view?.postalCode);
+  const [editingZip, setEditingZip] = useState(!view?.postalCode || relinked);
+  const [requestZip, setRequestZip] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [tried, setTried] = useState(false);
 
   const submitZip = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!/^[A-Za-z0-9][A-Za-z0-9 -]{2,9}$/.test(zip.trim())) return setError("Enter a valid ZIP code.");
+    const code = bookingPostalCode(zip);
+    if (!code) {
+      setError("Enter a 5-digit ZIP code, like 02108.");
+      return focusField("bk-zip");
+    }
+    setRequestZip(null);
     setBusy(true);
     setError(null);
-    const result = view ? await actions.setLocation(zip.trim()) : await actions.start(zip.trim());
+    const result = view ? await actions.setLocation(code) : await actions.start(code);
     setBusy(false);
-    if (!result.ok) setError(result.why);
-    else setEditingZip(false);
+    if (!result.ok) {
+      setError(result.why);
+      return focusField("bk-zip");
+    }
+    setZip(code);
+    setEditingZip(false);
+    // Answered: reloading the page doesn't ask about the link's ZIP code again.
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("zip")) {
+      url.searchParams.delete("zip");
+      window.history.replaceState(null, "", url);
+    }
   };
 
   // A page that arranges a visit first has no price to promise.
   const visitFirst = def.behavior.mode === "walkthrough_request";
   const outOfArea = view?.outOfArea === true;
-  const contactReady = first.trim() && last.trim() && /.+@.+\..+/.test(email) && phone.replace(/\D/g, "").length === 10;
+  const requestOpen = outOfArea && def.behavior.outOfArea === "request" && requestZip === view?.postalCode;
+  const digits = phone.replace(/\D/g, "").length;
+  const problems = {
+    "bk-first": first.trim() ? null : "Enter your first name.",
+    "bk-last": last.trim() ? null : "Enter your last name.",
+    "bk-email": /^\S+@\S+\.\S+$/.test(email.trim()) ? null : "Enter an email address like name@example.com.",
+    "bk-phone": digits === 10 || (phone.startsWith("+") && digits >= 8) ? null : "Enter a 10-digit phone number.",
+  };
+  const problem = (id: keyof typeof problems) => (tried ? problems[id] : null);
 
   const submitContact = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!contactReady) return;
+    if (busy || (outOfArea && !requestOpen)) return;
+    setTried(true);
+    const wrong = (Object.keys(problems) as (keyof typeof problems)[]).find((id) => problems[id]);
+    if (wrong) return focusField(wrong);
     setBusy(true);
     setError(null);
     const saved = await actions.setContact({ firstName: first, lastName: last, email, phone, textOk: textOk && !!company.texting, ...(textOk && company.texting ? { textVersion: company.texting.version } : {}) });
@@ -85,6 +125,11 @@ export function LocationStep() {
     next();
   };
 
+  const changeZip = () => {
+    setError(null);
+    setEditingZip(true);
+    focusField("bk-zip");
+  };
   const showZipForm = !view || editingZip;
   return (
     <div className="mx-auto max-w-xl px-4 py-8 @3xl:py-14">
@@ -96,11 +141,13 @@ export function LocationStep() {
       ) : null}
       <div className="bk-card space-y-5 p-5 @2xl:p-6">
         {showZipForm ? (
-          <form onSubmit={submitZip} className="space-y-4 bk-rise">
-            <Field id="bk-zip" label="Your ZIP code" help={visitFirst ? "We check that we serve your area." : "We check that we serve your area. It does not change the price."} error={error}>
-              <input id="bk-zip" className="bk-input h-14 text-center text-lg" inputMode="numeric" autoComplete="postal-code" maxLength={10} placeholder="12345" value={zip} onChange={(e) => setZip(e.target.value.replace(/[^\w -]/g, ""))} />
+          // Two forms, never one reused: "Change ZIP code" would otherwise become this form's submit button mid-press and
+          // send the old ZIP code again.
+          <form key="zip" onSubmit={submitZip} className="space-y-4 bk-rise">
+            <Field id="bk-zip" label="Your ZIP code" help="We check your ZIP code against our service area." error={error}>
+              <input id="bk-zip" className="bk-input h-14 text-center text-lg" inputMode="numeric" autoComplete="postal-code" maxLength={10} placeholder="12345" aria-invalid={Boolean(error)} aria-describedby="bk-zip-error" value={zip} onChange={(e) => setZip(e.target.value.replace(/[^\w -]/g, ""))} />
             </Field>
-            <button type="submit" disabled={busy || zip.trim().length < 3} className="bk-btn h-12 w-full text-base @2xl:h-14 @2xl:text-lg">
+            <button type="submit" disabled={busy} className="bk-btn h-12 w-full text-base @2xl:h-14 @2xl:text-lg">
               {busy ? "Checking…" : copy.button || "Continue"}
             </button>
           </form>
@@ -113,14 +160,15 @@ export function LocationStep() {
             <p className="text-sm text-[color:var(--bk-muted-text)]">{def.behavior.outOfArea === "request" ? `${company.name} has your details and will reach out if they can help.` : `Please contact ${company.name} directly.`}</p>
           </div>
         ) : (
-          <form onSubmit={submitContact} className="space-y-5 bk-rise">
+          <form key="contact" onSubmit={submitContact} className="space-y-5 bk-rise">
             {outOfArea ? (
               <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-left">
                 <MapPin className="mt-0.5 h-6 w-6 shrink-0 text-amber-700" aria-hidden weight="duotone" />
                 <div>
                   <Editable id="content:outOfArea" label="the out-of-area message">
-                    <p data-editable-text className="font-semibold text-amber-900">{def.content.outOfAreaTitle}</p>
-                    <p data-editable-text className="text-sm text-amber-800">{def.content.outOfAreaBody}</p>
+                    <h2 role="alert" className="font-semibold text-amber-900">{view?.outOfAreaPlace === "address" ? "We don't currently serve that address" : `We don't currently serve ${view?.postalCode}`}</h2>
+                    {def.content.outOfAreaTitle && def.content.outOfAreaTitle !== STOCK_TITLE ? <p data-editable-text className="text-sm text-amber-900">{def.content.outOfAreaTitle}</p> : null}
+                    {def.behavior.outOfArea === "request" ? <p data-editable-text className="text-sm text-amber-800">{def.content.outOfAreaBody}</p> : null}
                   </Editable>
                 </div>
               </div>
@@ -128,29 +176,50 @@ export function LocationStep() {
               <div className="flex items-start gap-3 rounded-lg bg-[var(--bk-muted)] p-4 text-left">
                 <CheckCircle className="mt-0.5 h-6 w-6 shrink-0 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" />
                 <div>
-                  <p className="font-semibold">Good news — we serve {view?.postalCode}.</p>
-                  <p className="text-sm text-[color:var(--bk-muted-text)]">{visitFirst ? "Enter your details, then tell us what you need cleaned." : "Enter your details and we'll show the price for your property."}</p>
+                  <p className="font-semibold">{view?.areaPending ? "We'll check your exact address in a moment" : `Good news: we serve ${view?.postalCode}.`}</p>
+                  <p className="text-sm text-[color:var(--bk-muted-text)]">{view?.areaPending ? "You can see prices and times now. Nothing is booked or charged until we know we serve your address." : visitFirst ? "Enter your details, then tell us what you need cleaned." : "Enter your details and we'll show the price for your property."}</p>
                 </div>
               </div>
             )}
-            {outOfArea && def.behavior.outOfArea === "contact_only" ? (
+            {outOfArea ? (
+              <button type="button" onClick={changeZip} className="bk-btn h-12 w-full text-base">
+                Change ZIP code
+              </button>
+            ) : null}
+            {outOfArea && !requestOpen && def.behavior.outOfArea === "request" ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setRequestZip(view?.postalCode ?? null);
+                  focusField("bk-first");
+                }}
+                className="bk-btn-outline h-12 w-full"
+              >
+                Ask about future service
+              </button>
+            ) : outOfArea && !requestOpen ? (
               <p className="text-sm text-[color:var(--bk-muted-text)]">{company.phone ? `Call ${company.phone}` : company.email ? `Email ${company.email}` : `Contact ${company.name}`} to ask about service in your area.</p>
             ) : (
               <>
+                {requestOpen ? (
+                  <Notice tone="info" title="This is a question, not a booking">
+                    Nothing is reserved and nothing is charged. {company.name} contacts you if they can serve {view?.postalCode}.
+                  </Notice>
+                ) : null}
                 <div className="grid grid-cols-2 gap-4">
-                  <Field id="bk-first" label="First name" required>
-                    <input id="bk-first" className="bk-input" autoComplete="given-name" value={first} onChange={(e) => setFirst(e.target.value)} />
+                  <Field id="bk-first" label="First name" required error={problem("bk-first")}>
+                    <input id="bk-first" className="bk-input" autoComplete="given-name" aria-invalid={Boolean(problem("bk-first"))} aria-describedby="bk-first-error" value={first} onChange={(e) => setFirst(e.target.value)} />
                   </Field>
-                  <Field id="bk-last" label="Last name" required>
-                    <input id="bk-last" className="bk-input" autoComplete="family-name" value={last} onChange={(e) => setLast(e.target.value)} />
+                  <Field id="bk-last" label="Last name" required error={problem("bk-last")}>
+                    <input id="bk-last" className="bk-input" autoComplete="family-name" aria-invalid={Boolean(problem("bk-last"))} aria-describedby="bk-last-error" value={last} onChange={(e) => setLast(e.target.value)} />
                   </Field>
                 </div>
-                <Field id="bk-email" label="Email" required>
-                  <input id="bk-email" type="email" className="bk-input" autoComplete="email" aria-describedby="bk-email-note" value={email} onChange={(e) => setEmail(e.target.value)} />
+                <Field id="bk-email" label="Email" required error={problem("bk-email")}>
+                  <input id="bk-email" type="email" className="bk-input" autoComplete="email" inputMode="email" aria-invalid={Boolean(problem("bk-email"))} aria-describedby="bk-email-note bk-email-error" value={email} onChange={(e) => setEmail(e.target.value)} />
                   <p id="bk-email-note" className="mt-1.5 text-xs text-[color:var(--bk-muted-text)]">{bookingEmailDisclosure(company.name)}</p>
                 </Field>
-                <Field id="bk-phone" label="Phone number" required error={error}>
-                  <input id="bk-phone" type="tel" className="bk-input" autoComplete="tel" value={phone} onChange={(e) => setPhone(formatPhone(e.target.value))} />
+                <Field id="bk-phone" label="Phone number" required error={problem("bk-phone")}>
+                  <input id="bk-phone" type="tel" className="bk-input" autoComplete="tel" aria-invalid={Boolean(problem("bk-phone"))} aria-describedby="bk-phone-error" value={phone} onChange={(e) => setPhone(formatPhone(e.target.value))} />
                 </Field>
                 {company.texting ? (
                   <label className="flex items-start gap-3 rounded-[var(--bk-radius)] border border-[color:var(--bk-hairline)] p-3 text-left text-xs leading-5 text-[color:var(--bk-muted-text)]">
@@ -168,14 +237,17 @@ export function LocationStep() {
                     </span>
                   </label>
                 ) : null}
-                <button type="submit" disabled={!contactReady || busy} className="bk-btn h-12 w-full text-base @2xl:h-14 @2xl:text-lg">
-                  {busy ? "Saving…" : outOfArea ? "Send my details" : visitFirst ? "Continue" : "See my price"}
+                {error ? <Notice tone="bad" title={error} /> : null}
+                <button type="submit" disabled={busy} className={cn("h-12 w-full text-base @2xl:h-14 @2xl:text-lg", outOfArea ? "bk-btn-outline" : "bk-btn")}>
+                  {busy ? "Saving…" : outOfArea ? "Send my question" : visitFirst ? "Continue" : "See my price"}
                 </button>
               </>
             )}
-            <button type="button" onClick={() => setEditingZip(true)} className="text-sm font-medium text-[color:var(--bk-brand-text)] underline underline-offset-2">
-              ← Change ZIP code ({view?.postalCode})
-            </button>
+            {outOfArea ? null : (
+              <button type="button" onClick={changeZip} className="min-h-11 text-sm font-medium text-[color:var(--bk-brand-text)] underline underline-offset-2">
+                ← Change ZIP code ({view?.postalCode})
+              </button>
+            )}
           </form>
         )}
       </div>

@@ -25,7 +25,7 @@ export function fakeSquare() {
     orders: new Map<string, Order>(),
     payments: new Map<string, Payment>(),
     refunds: new Map<string, Refund>(),
-    replies: new Map<string, { status: number; body: unknown }>(),
+    replies: new Map<string, { status: number; body: unknown; asked: string }>(),
     calls: [] as { method: string; path: string; key: string | null; token: string | null }[],
     losses: [] as Loss[],
     /** New refunds start in this state. */
@@ -105,6 +105,9 @@ export function fakeSquare() {
       const order = body!.order as { location_id: string; reference_id: string; line_items: { name: string; base_price_money: Money }[] };
       const location = merchant.locations.find((l) => l.id === order.location_id);
       if (!location || location.status !== "ACTIVE") return { status: 400, body: { errors: [{ category: "INVALID_REQUEST_ERROR", code: "INVALID_LOCATION", detail: "The location can't take payments." }] } };
+      // Square refuses the whole checkout over an email it doesn't accept (its Sandbox: "dana@gmail.con").
+      const buyer = (body!.pre_populated_data as { buyer_email?: string } | undefined)?.buyer_email;
+      if (buyer?.endsWith(".con")) return { status: 400, body: { errors: [{ category: "INVALID_REQUEST_ERROR", code: "INVALID_EMAIL_ADDRESS", detail: "Invalid email address.", field: "pre_populated_data.buyer_email" }] } };
       const orderId = next("ORD");
       const total = order.line_items.reduce((s, li) => s + li.base_price_money.amount, 0);
       state.orders.set(orderId, { id: orderId, location_id: order.location_id, reference_id: order.reference_id, state: "DRAFT", line_items: order.line_items, tenders: [], total, merchant: merchant.id });
@@ -171,11 +174,13 @@ export function fakeSquare() {
       throw new TypeError("network down");
     }
     const replayKey = key ? `${method} ${path} ${key}` : null;
-    let reply = replayKey ? state.replies.get(replayKey) : undefined;
-    if (!reply) {
-      reply = handle(method, `${path}${url.search ? "" : ""}`, body, token, client);
-      if (replayKey && reply.status < 500) state.replies.set(replayKey, reply);
-    }
+    const asked = String(init?.body ?? "");
+    const before = replayKey ? state.replies.get(replayKey) : undefined;
+    // As Square's Sandbox answered on December 28, 2026: a refusal leaves the key unused, and a key used for one request
+    // is refused for a different one.
+    const reused = { status: 400, body: { errors: [{ category: "INVALID_REQUEST_ERROR", code: "IDEMPOTENCY_KEY_REUSED", detail: "The idempotency key can only be retried with the same request data." }] } };
+    const reply: { status: number; body: unknown } = before ? (before.asked === asked ? before : reused) : handle(method, path, body, token, client);
+    if (replayKey && !before && reply.status < 300) state.replies.set(replayKey, { ...reply, asked });
     if (loss?.when === "after") {
       loss.times = (loss.times ?? 1) - 1;
       throw new TypeError("connection reset after the request was sent");

@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils";
 import { BOOKING, BOOKING_COMPANY, CONFIRMED, COVER_TEXTS, DAY_STEPS, EXAMPLE_COMPANY, HIRING, OFFER, QUOTE_TEXTS, SEEN, visitDetail, type BookingStep, type SeenTab } from "@/lib/marketing/screens";
 import { defaultDefinition } from "../../../convex/lib/booking/definition";
 import { price, quoteInputFor, sizePlan, stepsFor } from "../../../convex/lib/booking/logic";
+import { bookingSummary } from "../../../convex/lib/booking/summary";
 import { candidateStarts, slotOf } from "../../../convex/lib/booking/capacity";
 import { SCHEDULING_DEFAULTS } from "../../../convex/lib/booking/settings";
 import { localParts } from "../../../convex/lib/availability";
@@ -267,7 +268,9 @@ function bookingView(step: BookingStep): SessionView {
     quote: chosen ? { serviceKey: BOOKING.service.key, outcome: priced.quote.outcome, grandTotalCents: priced.grandTotalCents, dueNowCents: priced.dueNowCents, balanceCents: priced.balanceCents, elapsedMinutes: priced.quote.time.elapsedMinutes, windowMinutes: WINDOW_MINUTES, crew: priced.quote.time.crewSize, inputHash: "example" } : null,
     schedule: chosen ? { ...BOOKING.when, windowMinutes: WINDOW_MINUTES, preferredOnly: false } : null,
     address: booked ? BOOKING.place : null,
-    payment: { required: false, state: "not_required", canPayByCard: false, testMode: false, paymentId: null, problem: null },
+    eligible: { ok: true },
+    summary: chosen ? bookingSummary(spec, { home, selection: { serviceKey: BOOKING.service.key, addOns: [], answers } }) : null,
+    payment: { required: false, state: "not_required", canPayByCard: false, testMode: false, paymentId: null, problem: null, belowMinimum: false, paidCents: 0 },
     confirmation: { confirmedAt: booked ? BOOKING.when.startsAt : null, requestedAt: null, reference: BOOKING.reference, visitScheduled: booked },
     versionNotice: null,
   } as unknown as SessionView;

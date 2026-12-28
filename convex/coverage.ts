@@ -220,22 +220,28 @@ export const locateSession = internalAction({
     const address = await ctx.runQuery(internal.coverage.sessionAddress, args);
     if (!address) return;
     const result = await geocodeUS(address);
-    await ctx.runMutation(internal.coverage.saveSessionLocation, { sessionId: args.sessionId, expected: { line1: address.line1, postalCode: address.postalCode }, location: result ? { lat: result.lat, lng: result.lng } : null });
+    await ctx.runMutation(internal.coverage.saveSessionLocation, { sessionId: args.sessionId, expected: { line1: address.line1, postalCode: address.postalCode, city: address.city, region: address.region }, location: result ? { lat: result.lat, lng: result.lng } : null });
   },
 });
 
 export const saveSessionLocation = internalMutation({
-  args: { sessionId: v.id("bookingSessions"), expected: v.object({ line1: v.string(), postalCode: v.string() }), location: v.union(v.null(), v.object({ lat: v.number(), lng: v.number() })) },
+  // `city` and `region` are optional only for a lookup already running when they were added.
+  args: { sessionId: v.id("bookingSessions"), expected: v.object({ line1: v.string(), postalCode: v.string(), city: v.optional(v.string()), region: v.optional(v.string()) }), location: v.union(v.null(), v.object({ lat: v.number(), lng: v.number() })) },
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
-    if (!session?.address || session.address.line1 !== args.expected.line1 || session.address.postalCode !== args.expected.postalCode) return;
+    // The address changed while it was being looked up: the answer is for another place, and its own lookup is running.
+    const { line1, postalCode, city, region } = args.expected;
+    if (!session?.address || session.address.line1 !== line1 || session.address.postalCode !== postalCode || (city !== undefined && session.address.city !== city) || (region !== undefined && session.address.region !== region)) return;
     const company = await ctx.db.get(session.companyId);
     if (!company) return;
     // Not found: the answer stays unknown and the booking goes to the team as a request ("area_check").
-    if (!args.location) return;
+    if (!args.location) {
+      if (session.areaLookup) await ctx.db.patch(session._id, { areaLookup: { state: "not_found", at: Date.now() } });
+      return;
+    }
     const address = { ...session.address, lat: args.location.lat, lng: args.location.lng };
-    const answer = coverageAnswer(evaluateCoverage(coverageConfig(businessSettingsOf(company)), address));
-    await ctx.db.patch(session._id, { address, ...(answer !== null ? { inArea: answer } : {}) });
+    await ctx.db.patch(session._id, { address, areaLookup: undefined });
+    // Decides coverage from the located address, by the same rule as every other step.
     await recalc(ctx, session._id);
   },
 });

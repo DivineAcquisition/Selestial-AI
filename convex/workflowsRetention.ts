@@ -24,6 +24,7 @@ import { afterWords, checkedReturnOffers, followUpWordsFor, liveReturnOffers, pe
 import { returnOfferScenarios, simulateReturnOffer } from "./lib/workflows/returnOffersSim";
 import { holdWorkflow, resumeRunning, stopWorkflow } from "./lib/workflows/running";
 import * as store from "./lib/workflows/store";
+import { customerFacingName } from "./lib/booking/settings";
 
 const { draftMutation, testMutation, publishMutation, controlMutation, resumeMutation, deleteMutation } = workflowBuilders();
 
@@ -148,7 +149,7 @@ export const remove = deleteMutation({
 
 /** Runs every case against these settings and keeps the result. Sends, charges and changes nothing. */
 async function runTests(ctx: MutationCtx & MemberAccess, settings: ReturnOfferSettings, draft: Doc<"workflowDrafts"> | null) {
-  const scenarios = returnOfferScenarios({ companyName: ctx.company.name, timezone: ctx.company.timezone, quietDays: retentionSettings(ctx.company).quietDays, afterDays: settings.afterDays });
+  const scenarios = returnOfferScenarios({ companyName: await customerFacingName(ctx, ctx.company), timezone: ctx.company.timezone, quietDays: retentionSettings(ctx.company).quietDays, afterDays: settings.afterDays });
   const runs = scenarios.map((scenario) => simulateReturnOffer(settings, scenario));
   const cases = runs.map((run) => ({ scenario: run.scenario, title: run.title, outcome: run.outcome.kind, words: run.outcome.words, passed: run.passed, broken: run.broken, texts: run.texts, segments: run.segments, costCents: run.costCents }));
   const { runId, passed } = await store.recordRun(ctx, DEF, settings, draft, cases);
