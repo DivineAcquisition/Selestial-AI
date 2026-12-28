@@ -48,6 +48,21 @@ staff move Essentials to `public` in Staff › Subscriptions › Releases (it ne
 
 ## Last run
 
+December 28, 2026, against live Autumn (catalog `2026-12-28.1`), at the Owner's request: `feature_advanced_workflows` added
+to `operate` (version 2), `operate_early` and `operate_founding_partner` (version 1), matching the app, which already gave
+Operate workflows. Each was a `catalog.update` with `versioning: "existing"` and `skip_deletions: true`, one plan at a time,
+sending the live items unchanged plus the one feature and no price. `catalog.preview_update` came first each time and showed
+one added feature, no price or allowance change, no new version and no migration. `operate_early` has two subscriptions in
+their trial; every customer's record read the same before and after. NovaraCleaning stays on `operate` version 1, which
+doesn't list the feature; the app reads its access from the plan, so it has workflows.
+
+**Still planned, not made:** `agent_quality` on `operate` and `operate_founding_partner` (catalog `2026-12-20.1`).
+
+From a cloud session the check needs `NODE_USE_ENV_PROXY=1`, and `AUTUMN_SECRET_KEY` set to a placeholder that starts with
+`am_sk_live_`: the environment's network adds the real key.
+
+### December 19
+
 December 19, 2026, against live Autumn (catalog `2026-12-18.2`), with the Owner's approval: `agent_prospector` added to
 `operate` (version 2), `operate_early` and `operate_founding_partner` (version 1), the three lines the December 18 drift
 check had left. `plans.update` sent each plan's existing items unchanged plus Prospector, and its price unchanged; each

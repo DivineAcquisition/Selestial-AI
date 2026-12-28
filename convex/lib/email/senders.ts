@@ -45,18 +45,20 @@ const mock = () => env("EMAIL_PROVIDER")?.toLowerCase() === "mock" || isPresente
 /** Nothing really leaves this deployment (tests, the presenter demo): its senders are the mock ones. */
 export const mockSending = mock;
 
+/** Every address Selestial itself is set up to send from. One of these is never a company's own. */
+export function ownAddresses(): string[] {
+  const names = ["EMAIL_FROM", "NOTIFY_EMAIL_FROM", "COMPANY_EMAIL_FROM", "RECRUITER_EMAIL_FROM", "GROWTH_EMAIL_FROM", "DEMO_FOUNDER_EMAIL_FROM"];
+  const set = names.map((name) => addressOf(env(name))).filter((address): address is string => address !== null);
+  return [...new Set([...set, ...(mock() ? [MOCK_ADDRESS] : [])])];
+}
+
 /** The domains this deployment sends from: the domains of its own configured sender addresses. */
 export function verifiedDomains(): string[] {
-  const domains = new Set<string>();
-  for (const name of ["EMAIL_FROM", "NOTIFY_EMAIL_FROM", "COMPANY_EMAIL_FROM", "RECRUITER_EMAIL_FROM", "GROWTH_EMAIL_FROM", "DEMO_FOUNDER_EMAIL_FROM"]) {
-    const address = addressOf(env(name));
-    if (address) domains.add(domainOf(address));
-  }
+  const domains = new Set<string>(ownAddresses().map(domainOf));
   // The domain each company's own managed address is on (convex/lib/email/managed.ts). Set only to a domain
   // verified for sending with the email provider.
   const managed = env("MANAGED_EMAIL_DOMAIN")?.toLowerCase();
   if (managed && /^([a-z0-9-]+\.)+[a-z]{2,}$/.test(managed)) domains.add(managed);
-  if (mock()) domains.add(domainOf(MOCK_ADDRESS));
   return [...domains];
 }
 

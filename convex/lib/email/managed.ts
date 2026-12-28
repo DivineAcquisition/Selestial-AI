@@ -32,7 +32,7 @@ export const DEFAULT_DAILY_LIMIT = 500;
 /** Characters that can't be confused with each other when read aloud or in a small font. */
 const SUFFIX_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 /** Words no company's address may start with: they would read as Selestial, a mail system, or a role. */
-const RESERVED = new Set(["selestial", "admin", "administrator", "support", "help", "billing", "security", "abuse", "postmaster", "hostmaster", "webmaster", "noreply", "no-reply", "mailer-daemon", "root", "info", "notify", "notifications", "team", "hiring", "sales", "mail", "test", "staff", "legal", "privacy"]);
+const RESERVED = new Set(["selestial", "hello", "contact", "admin", "administrator", "support", "help", "billing", "security", "abuse", "postmaster", "hostmaster", "webmaster", "noreply", "no-reply", "mailer-daemon", "root", "info", "notify", "notifications", "team", "hiring", "sales", "mail", "test", "staff", "legal", "privacy"]);
 
 export const TEAM_DEFAULT_LABEL: Record<EmailTeam, string> = { hiring: "Hiring Team", team: "Team" };
 
