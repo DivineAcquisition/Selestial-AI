@@ -689,6 +689,16 @@ describe("Part of a run", () => {
     expect((await s.paymentOf(s.ana)).provider).toMatchObject({ state: "failed", failureCode: "ach_restricted" });
   });
 
+  it("a different bank account behind the same Stripe method, after approval, is left out", async () => {
+    const s = await achCompany();
+    await s.refresh();
+    await s.approve({ at: AFTER + HOUR });
+    s.stripe.world.banks.get("usba_ana")!.last4 = "9999";
+    await later(s.t, HOUR + 5 * MIN);
+    expect(asked(s)).toEqual([["usba_ben", 23000]]);
+    expect((await s.paymentOf(s.ana)).provider).toMatchObject({ state: "failed", failureCode: "method_changed" });
+  });
+
   it("sending turned off in the middle: nothing new is asked for, and what was sent is still followed", async () => {
     const s = await achCompany();
     await s.refresh();
@@ -844,7 +854,7 @@ describe("What the screens and records hold", () => {
     expect((await s.view()).contractors).toEqual([]);
     const p = await s.preview();
     expect(p.recipients).toEqual([]);
-    expect(p.excluded.map((x) => x.words).join(" ")).toMatch(/payroll.*subcontractor/s);
+    expect(p.excluded.map((x) => x.words).join(" ")).toMatch(/payroll[^]*subcontractor/);
     expect(await refusal(s.approve())).toMatch(/Nobody selected/);
   });
 

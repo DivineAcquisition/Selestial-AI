@@ -343,7 +343,7 @@ async function achPlan(ctx: Ctx, f: Pick<Facts, "cleaners" | "cut">, sel: Select
 }
 type Plan = Awaited<ReturnType<typeof achPlan>>;
 /** Every transfer, once the gate has passed: none may be missing. */
-const transfersOf = (plan: Plan): ach.Transfer[] => plan.targets.map((t) => { if (!t?.ok) throw userError("Review the run again."); return t.transfer; });
+const transfersOf = (plan: Pick<Plan, "targets">) => plan.targets.map((t) => { if (!t?.ok) throw userError("Review the run again."); return { ...t.transfer, last4: t.last4 }; });
 
 async function reviewFacts(ctx: Ctx, sel: Selection, plan: Plan, route: Route, scheduledFor: number, period: { from: string; to: string }) {
   const s = plan.s;
@@ -699,7 +699,7 @@ async function recipientProblem(ctx: MutationCtx, p: Payment, batch: Batch): Pro
   if (!row || !cleaner || cleaner.companyId !== p.companyId || p.companyId !== batch.companyId || batch.approvedBy !== p.recordedBy || row.cleanerId !== p.cleanerId || row.amountCents !== p.amountCents || row.operationKey !== p.provider?.operationKey) return "amounts_changed";
   const target = await contractorTarget(ctx, s, cleaner, await payoutOf(ctx, p.companyId, p.cleanerId), Date.now());
   if (!target.ok) return target.code;
-  if (ach.binding(target.transfer) !== ach.binding(p.provider?.ach ?? null)) return "method_changed";
+  if (ach.binding(target.transfer) !== ach.binding(p.provider?.ach ?? null) || target.last4 !== p.provider?.ach?.last4) return "method_changed";
   const company = (await ctx.db.get(p.companyId))!;
   // Only this contractor's own rows: a run of 50 reads each of them in one transaction.
   const { readiness } = await cleanerReadiness(ctx, company, cleaner, Date.now());
@@ -789,7 +789,10 @@ async function notePartial(ctx: MutationCtx, batchId: Id<"payReleaseBatches">): 
 }
 
 type Work = { company: Id<"companies">; t: ach.Instruction; ref?: string; generation: number };
-const instruction = (p: Payment): ach.Instruction => ({ ...p.provider!.ach!, amount: p.amountCents, key: p.provider!.operationKey });
+const instruction = (p: Payment): ach.Instruction => {
+  const { account, recipient, bank, mode, reserveCents, preference } = p.provider!.ach!;
+  return { account, recipient, bank, mode, reserveCents, preference, amount: p.amountCents, key: p.provider!.operationKey };
+};
 
 /** One read of a payout at a time, whoever asked for it, and an answer that comes back late is dropped (saveAch). */
 async function takeRead(ctx: MutationCtx, p: Payment): Promise<number | null> {

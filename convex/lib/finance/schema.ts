@@ -662,6 +662,8 @@ export const financeTables = {
         ach: v.optional(v.object({
           mode: v.union(v.literal("test"), v.literal("live")), account: v.string(),
           recipient: v.string(), bank: v.string(), preference: v.string(), reserveCents: v.number(),
+          /** The bank account the Owner saw when approving. A different one behind the same method stops the transfer. */
+          last4: v.optional(v.string()),
         })),
         achStatus: v.optional(v.string()),
         /** What Stripe last said, checked against this payment: only "posted" has left the company's account. */
