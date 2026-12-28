@@ -130,6 +130,9 @@ export function ChatFrame({ children }: { children: React.ReactNode }) {
   // Room for the list beside a full reading column, and never beside the app's own open sidebar.
   const fits = width >= (side ? 1380 : 880) && folding?.collapsed !== false;
   const inline = fits && !closed;
+  // Beside the conversation the list is already open, so a link that asked for it is answered: nothing is left to open over
+  // the page later, when the list is hidden or the sidebar is unfolded.
+  if (inline && drawer) setDrawer(false);
   const toggle = () => {
     if (!fits) return setDrawer((before) => !before);
     setClosed((before) => {
@@ -201,19 +204,25 @@ export function ChatFrame({ children }: { children: React.ReactNode }) {
             </div>
           </SideColumn>
         ) : null}
-        <Sheet open={drawer && !inline} onOpenChange={setDrawer}>
-          <SheetPopup side="left" showCloseButton={false} className="chat-rail max-w-[min(21rem,calc(100vw-2.5rem))] pt-[env(safe-area-inset-top)]">
-            <SheetTitle className="sr-only">Conversations</SheetTitle>
-            {drawer
-              ? list(
-                  () => setDrawer(false),
-                  <button type="button" onClick={() => setDrawer(false)} aria-label="Close conversations" className={ICON}>
-                    <X className="size-4" aria-hidden />
-                  </button>,
-                )
-              : null}
-          </SheetPopup>
-        </Sheet>
+        {/*
+          Not before Chat's width is known, and not at all while the list is beside the conversation. A sheet that opens and
+          is closed again before it is painted never finishes closing, and its backdrop then covers the whole app.
+        */}
+        {width > 0 && !inline ? (
+          <Sheet open={drawer} onOpenChange={setDrawer}>
+            <SheetPopup side="left" showCloseButton={false} className="chat-rail max-w-[min(21rem,calc(100vw-2.5rem))] pt-[env(safe-area-inset-top)]">
+              <SheetTitle className="sr-only">Conversations</SheetTitle>
+              {drawer
+                ? list(
+                    () => setDrawer(false),
+                    <button type="button" onClick={() => setDrawer(false)} aria-label="Close conversations" className={ICON}>
+                      <X className="size-4" aria-hidden />
+                    </button>,
+                  )
+                : null}
+            </SheetPopup>
+          </Sheet>
+        ) : null}
       </div>
     </FrameContext.Provider>
   );
