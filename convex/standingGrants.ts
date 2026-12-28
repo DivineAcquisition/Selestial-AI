@@ -25,7 +25,7 @@ const hoursValidator = v.object({ startMinute: v.number(), endMinute: v.number()
 function words(grant: Doc<"standingGrants">): string {
   const def = actionDef(grant.action);
   const what = grant.appTool ? (GRANTABLE_APP_TOOLS[grant.appTool]?.words ?? grant.appTool) : (def?.label ?? grant.action);
-  return `${what}, up to ${grant.perDay} a day${grant.total !== undefined ? ` (${grant.total} in all)` : ""}, ${grant.level === "execute" ? "without asking" : "without asking, and you're notified each time"}`;
+  return `${what}, up to ${grant.perDay} a day${grant.total !== undefined ? ` (${grant.total} in all)` : ""}, ${grant.level === "execute" ? "without asking" : "without asking, and it's in your daily recap"}`;
 }
 
 function view(grant: Doc<"standingGrants">, now: number) {

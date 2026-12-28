@@ -9,7 +9,8 @@
  *    an inbox). Never a member of another company.
  *  - Whether: their notification settings, except for locked categories.
  *  - Once: one notice per event, record and person (`dedupeKey`), however often the event is reported.
- *  - When: critical notices at once; others wait out the night on the company's clock.
+ *  - When: critical notices at once; others wait out the night on the company's clock. Waiting decisions and what
+ *    agents did on their own are gathered, so a busy day is a few emails and not one for each text (gather.ts).
  *
  * Planning a notice costs no AI credits. Notices stay out of the company's activity log: they are listed
  * on their own rows and in each person's Recent notices.
@@ -22,6 +23,7 @@ import { emailProvider } from "../email/provider";
 import { quietUntil } from "../messaging/policy";
 import { roleOf } from "../roles";
 import { CATEGORY_INFO, EVENT_INFO, NIGHT, rolesFor, type NoticeEvent, type NoticeFacts } from "./catalog";
+import { GATHER_MS, gatherAt, gathers, joinRecap, inRecap, NO_EMAIL, type NoticeItem } from "./gather";
 import { DEFAULT_SMS_QUIET, emailOn, noticeSuppression, preferencesOf, smsOn, SUPPRESSION_WORDS } from "./preferences";
 import { queueNoticeIn } from "../../platformSms";
 import { SMS_WORDS } from "./smsWords";
@@ -44,7 +46,7 @@ export type NoticeInput = {
 };
 
 export type Planned = { memberId: Id<"members">; messageId: Id<"messages">; status: Doc<"messages">["status"] };
-export type Skipped = { memberId: Id<"members">; why: "settings" | "duplicate" | "no_address" };
+export type Skipped = { memberId: Id<"members">; why: "settings" | "duplicate" | "no_address" | "gathered" };
 
 export function noticeKey(input: Pick<NoticeInput, "event" | "ref" | "key">, memberId: Id<"members">): string {
   return `notice:${input.event}:${input.ref ?? "-"}:${input.key ?? "-"}:${memberId}`;
@@ -94,15 +96,25 @@ export async function notifyMembers(ctx: MutationCtx, input: NoticeInput): Promi
   const provider = emailProvider();
   const planned: Planned[] = [];
   const skipped: Skipped[] = [];
+  const recap = inRecap(input);
+  const decision = recap ? null : await gathers(ctx, input);
 
   for (const member of await recipientsFor(ctx, input)) {
     const role = roleOf(member.role);
     const prefs = await preferencesOf(ctx, input.companyId, member._id);
+    const place = decision ? await gatherAt(ctx, { companyId: input.companyId, memberId: member._id, event: input.event, decideBy: decision.decideBy, now, timezone: company.timezone }) : "alone";
+    const gather = place !== "alone";
     // A text too, to the person's own confirmed phone, when they turned it on for this category. Selestial's own
     // text (never charged to the company), naming the company and what happened, never a customer.
-    await planText(ctx, { input, member, company, prefs, now });
+    await planText(ctx, { input, member, company, prefs, now, gather });
     if (!emailOn(prefs, info.category, role)) {
       skipped.push({ memberId: member._id, why: "settings" });
+      continue;
+    }
+    if (recap) {
+      const outcome = await planRecap(ctx, { input, member, company, now, provider: provider?.name });
+      if ("why" in outcome) skipped.push(outcome);
+      else planned.push(outcome);
       continue;
     }
     const dedupeKey = noticeKey(input, member._id);
@@ -121,15 +133,21 @@ export async function notifyMembers(ctx: MutationCtx, input: NoticeInput): Promi
     }
     // Reasons it can't go, in order. Each is kept on the row in words, so the record says why.
     const suppressed = await noticeSuppression(ctx, to);
-    const problem = !provider ? "Email is not connected." : suppressed ? SUPPRESSION_WORDS[suppressed.reason] : null;
-    const waitUntil = !problem && info.priority !== "critical" ? quietUntil(now, company.timezone, NIGHT) : null;
+    const problem = !provider ? NO_EMAIL : suppressed ? SUPPRESSION_WORDS[suppressed.reason] : null;
+    // An email that hasn't gone yet lists this one too: it reads what is waiting when it goes.
+    if (place === "joined" && !problem) {
+      skipped.push({ memberId: member._id, why: "gathered" });
+      continue;
+    }
+    const night = !problem && info.priority !== "critical" ? quietUntil(now, company.timezone, NIGHT) : null;
+    const waitUntil = problem ? null : typeof place === "object" ? place.at : night;
     const status: Doc<"messages">["status"] = problem ? "not_sent" : waitUntil !== null ? "held" : "queued";
     const messageId = await ctx.db.insert("messages", {
       companyId: input.companyId,
       purpose: "member_notice",
       channel: "email",
       memberId: member._id,
-      notice: { event: input.event, ...(input.ref ? { ref: input.ref } : {}), ...(input.facts ? { facts: input.facts } : {}) },
+      notice: { event: input.event, ...(input.ref ? { ref: input.ref } : {}), ...(input.facts ? { facts: input.facts } : {}), ...(gather ? { gathered: true } : {}) },
       to,
       // The words are written when it goes, from the records as they are then.
       body: "",
@@ -138,7 +156,7 @@ export async function notifyMembers(ctx: MutationCtx, input: NoticeInput): Promi
       status,
       attempts: 0,
       provider: provider?.name,
-      problem: problem ?? (waitUntil !== null ? `Waiting for the morning: only critical notices go overnight. It goes at the end of ${NIGHT.start}–${NIGHT.end} company time.` : undefined),
+      problem: problem ?? (waitUntil === null ? undefined : night === null ? "Waiting to go with any others that need a decision, so they come in one email." : `Waiting for the morning: only critical notices go overnight. It goes at the end of ${NIGHT.start}–${NIGHT.end} company time.`),
       refusal: suppressed ? "suppressed" : undefined,
       queuedAt: now,
     });
@@ -151,8 +169,37 @@ export async function notifyMembers(ctx: MutationCtx, input: NoticeInput): Promi
   return { planned, skipped };
 }
 
-async function planText(ctx: MutationCtx, args: { input: NoticeInput; member: Doc<"members">; company: Doc<"companies">; prefs: Doc<"notificationPreferences"> | null; now: number }) {
-  const { input, member, company, prefs, now } = args;
+/** Puts what an agent did into this person's daily recap, planning the day's recap when this is its first. */
+async function planRecap(ctx: MutationCtx, args: { input: NoticeInput; member: Doc<"members">; company: Doc<"companies">; now: number; provider?: string }): Promise<Planned | Skipped> {
+  const { input, member, company, now, provider } = args;
+  const to = member.email.trim().toLowerCase();
+  if (!to.includes("@")) return { memberId: member._id, why: "no_address" };
+  const item: NoticeItem = { event: input.event, ...(input.ref ? { ref: input.ref } : {}), ...(input.key ? { key: input.key } : {}), ...(input.facts ? { facts: input.facts } : {}) };
+  const place = await joinRecap(ctx, { companyId: input.companyId, memberId: member._id, item, now, timezone: company.timezone });
+  if ("joined" in place) return { memberId: member._id, why: place.joined === "added" ? "gathered" : "duplicate" };
+  const status = provider ? ("held" as const) : ("not_sent" as const);
+  const messageId = await ctx.db.insert("messages", {
+    companyId: input.companyId,
+    purpose: "member_notice",
+    channel: "email",
+    memberId: member._id,
+    notice: { event: item.event, ...(item.ref ? { ref: item.ref } : {}), ...(item.facts ? { facts: item.facts } : {}), items: [item] },
+    to,
+    body: "",
+    subject: "",
+    dedupeKey: place.key,
+    status,
+    attempts: 0,
+    provider,
+    problem: provider ? "Waiting for the daily recap, at 5:30 PM company time." : NO_EMAIL,
+    queuedAt: now,
+  });
+  if (provider) await ctx.scheduler.runAt(place.at, internal.messaging.deliver, { messageId });
+  return { memberId: member._id, messageId, status };
+}
+
+async function planText(ctx: MutationCtx, args: { input: NoticeInput; member: Doc<"members">; company: Doc<"companies">; prefs: Doc<"notificationPreferences"> | null; now: number; gather: boolean }) {
+  const { input, member, company, prefs, now, gather } = args;
   const info = EVENT_INFO[input.event];
   const words = SMS_WORDS[input.event];
   if (!words || !member.userId || !smsOn(prefs, info.category)) return;
@@ -162,7 +209,9 @@ async function planText(ctx: MutationCtx, args: { input: NoticeInput; member: Do
     .first();
   if (!phone?.phone || !phone.verifiedAt) return;
   const waitUntil = info.priority === "critical" ? null : quietUntil(now, company.timezone, prefs?.smsQuiet ?? DEFAULT_SMS_QUIET);
-  await queueNoticeIn(ctx, { kind: "account_notice", reason: input.event, dedupeKey: `text:${noticeKey(input, member._id)}`, to: phone.phone, userId: member.userId, body: `Selestial · ${company.name.slice(0, 40)}: ${words} Open Selestial to see it.`, recheck: { companyId: company._id, memberId: member._id, category: info.category }, ...(waitUntil !== null ? { notBefore: waitUntil } : {}) });
+  // The words name no one decision, so several that would arrive together are one text.
+  const key = gather ? `notice:${input.event}:gathered:${Math.floor((waitUntil ?? now) / GATHER_MS)}:${member._id}` : noticeKey(input, member._id);
+  await queueNoticeIn(ctx, { kind: "account_notice", reason: input.event, dedupeKey: `text:${key}`, to: phone.phone, userId: member.userId, body: `Selestial · ${company.name.slice(0, 40)}: ${words} Open Selestial to see it.`, recheck: { companyId: company._id, memberId: member._id, category: info.category }, ...(waitUntil !== null ? { notBefore: waitUntil } : {}) });
 }
 
 /** Whether a notice in this category may carry an unsubscribe link for this person. */

@@ -1272,7 +1272,18 @@ export default defineSchema({
     complainedAt: v.optional(v.number()),
     /** A notification: the member it went to, what it's about, and facts captured when it happened. */
     memberId: v.optional(v.id("members")),
-    notice: v.optional(v.object({ event: noticeEventValidator, ref: v.optional(v.string()), facts: v.optional(noticeFactsValidator) })),
+    notice: v.optional(
+      v.object({
+        event: noticeEventValidator,
+        ref: v.optional(v.string()),
+        facts: v.optional(noticeFactsValidator),
+        /** An email about waiting decisions that lists every one still undecided when it goes (lib/notify/gather.ts). */
+        gathered: v.optional(v.boolean()),
+        /** The daily recap: each thing agents did since the last one, and how many more there were than it keeps. */
+        items: v.optional(v.array(v.object({ event: noticeEventValidator, ref: v.optional(v.string()), key: v.optional(v.string()), facts: v.optional(noticeFactsValidator) }))),
+        more: v.optional(v.number()),
+      }),
+    ),
     cleanerId: v.optional(v.id("cleaners")),
     /**
      * Sales messages: the links the body carries as placeholders, made at the moment of sending from the
