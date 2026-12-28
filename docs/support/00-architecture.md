@@ -708,6 +708,56 @@ requests per period and says when a period has more.
   here).
 - **Not deployed:** nothing was deployed, and no outbound automation was switched on.
 
+## Help beside the work
+
+When a page is about something account health has found wrong, one slim, dismissible suggestion says so there: what is
+wrong, the next step, and when it was last confirmed. It offers **Review status** (Account health, at that part), **Ask
+AI about this** and **Report a problem**. It goes when the record clears. Nothing opens by itself.
+
+### Decisions (confirmed with the owner, December 28, 2026)
+
+- A slim strip, not a card or a panel.
+- On First work, only failed or blocked work and paused agents. Waiting approvals stay in that page's own list.
+- A conversation asked from an issue card keeps that issue when it is sent to the team.
+
+### Where, and for whom
+
+| Page | Part of account health |
+|---|---|
+| Business texting | Texting |
+| Connected apps | Email, then other apps; a problem before anything that only needs a look |
+| Move to Selestial | Imports |
+| Plan & usage | Billing, for the Owner only |
+| First work | Agents |
+
+The Owner and Managers of the whole company see it. Office, Supervisors, people limited to some branches and support
+sessions don't. "Get answers" and "Report a problem" (`need-help.tsx`) stay for everyone, and need no AI.
+
+### Rules
+
+- **It only reads.** It uses `supportHealth.overview` and `supportAssistant.availability`. No provider, question, report
+  or fix runs until a button is pressed.
+- **Codes, not sentences.** Each health row has a `finding` (`FINDINGS` in `lib/support/health.ts`): null when the part is
+  healthy, not set up or under way. The words for each are fixed in `help/findings.ts`; a code the page doesn't know shows
+  nothing. A part being checked now shows nothing. An old reading, or a check that got no answer, goes to Account health.
+- **A rejection comes only from its record.** `rejected` is Selestial's own review, before anything is filed. The carriers
+  sending a registration back is `needs_you`, with its own issue card. With no reason recorded, it says so.
+- **Never twice.** A part with an open issue has that issue's card on the page, so the suggestion stays away.
+- **One question.** `ask-about.tsx` sends fixed words, a fixed page path and a retry key. An issue's question holds only
+  its public reference, checked against `INC-` and six characters. A second press while it is sent does nothing; a retry
+  is the same question; afterwards the button opens the same conversation.
+- **A late answer stays closed** if Help was opened, moved or closed since (`openLater` in `context.tsx`), or if the
+  company, the role or the problem changed.
+- **Private until sent.** `ask` takes an `incidentId` from the Owner and Managers, for an issue of theirs with a card. It
+  is kept as `aboutIncidentId`, which no incident job reads. `escalate` turns it into `incidentId`, so staff see the issue,
+  its card says support was told, and Contact support opens the same request.
+
+### Tests
+
+`help/suggestion.test.tsx`, `supportHealth.test.ts` and `supportAssistant.test.ts`; and in a browser over made-up records,
+`tests/interaction/check-support.mjs`:
+`INTERACTION_ONLY='^support:' node tests/interaction/run.mjs <screenshot-directory>`.
+
 ## Verifying the whole experience
 
 Run after Phase 4 (December 3, 2026), across all four phases. Nothing was deployed, no real customer was
