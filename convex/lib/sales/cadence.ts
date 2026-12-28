@@ -193,6 +193,34 @@ export function cadenceDates(cadence: Cadence, anchor: string, start: string, un
   return out;
 }
 
+/** Whether a date is one the cadence falls on. A plan whose first date isn't has no visit on the day it was booked for. */
+export function cadenceIncludes(cadence: Cadence, date: string): boolean {
+  return cadenceDates(cadence, date, date, date).length === 1;
+}
+
+/**
+ * The same cadence, falling on this date: its own weekday or day of the month. What the date can't say is kept: the other days
+ * of a week with several visits, and the other day of a month with two.
+ */
+export function cadenceFrom(cadence: Cadence, date: string): Cadence {
+  if (cadenceIncludes(cadence, date)) return cadence;
+  const weekday = weekdayOf(date);
+  const day = Number(date.slice(8, 10));
+  switch (cadence.kind) {
+    case "weekly":
+      return { kind: "weekly", weekdays: cadence.weekdays.length > 1 ? [...new Set([...cadence.weekdays, weekday])].sort((a, b) => a - b) : [weekday] };
+    case "every_2_weeks":
+    case "every_4_weeks":
+      return { kind: cadence.kind, weekday };
+    case "monthly":
+      return { kind: "monthly", dayOfMonth: day };
+    case "twice_monthly": {
+      const kept = [...cadence.days].reverse().map((other): Cadence => ({ kind: "twice_monthly", days: [day, other] })).find((next) => !cadenceProblem(next));
+      return kept ?? { kind: "twice_monthly", days: day <= 14 ? [day, day + 14] : [day - 14, day] };
+    }
+  }
+}
+
 /** The instant a local date and minute-of-day happen on the company's clock, across daylight-saving changes. */
 export function localInstant(date: string, minuteOfDay: number, timezone: string): number {
   const day = dayNumber(date);

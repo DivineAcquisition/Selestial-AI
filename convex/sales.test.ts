@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember, company, NOW, readyCleaner, refusal, start } from "../tests/harness";
 import { api } from "./_generated/api";
-import { cadenceDates, cadenceProblem, localInstant, previewVisits, pricingSchedule, visitsPerMonth } from "./lib/sales/cadence";
+import { cadenceDates, cadenceFrom, cadenceIncludes, cadenceProblem, type Cadence, localInstant, previewVisits, pricingSchedule, visitsPerMonth } from "./lib/sales/cadence";
 import { homeSpec, publish } from "../tests/salesHarness";
 
 describe("cadences", () => {
@@ -41,6 +41,26 @@ describe("cadences", () => {
     expect(cadenceProblem({ kind: "weekly", weekdays: [] })).toMatch(/at least one/);
     expect(cadenceProblem({ kind: "twice_monthly", days: [10, 12] })).toMatch(/a week apart/);
     expect(cadenceProblem({ kind: "twice_monthly", days: [5, 5] })).toMatch(/different/);
+  });
+
+  it("moves a cadence onto the first date, and keeps what the date can't say", () => {
+    const friday = "2026-12-18";
+    expect(cadenceIncludes({ kind: "every_2_weeks", weekday: 2 }, friday)).toBe(false);
+    expect(cadenceFrom({ kind: "every_2_weeks", weekday: 2 }, friday)).toEqual({ kind: "every_2_weeks", weekday: 5 });
+    expect(cadenceFrom({ kind: "weekly", weekdays: [2] }, friday)).toEqual({ kind: "weekly", weekdays: [5] });
+    expect(cadenceFrom({ kind: "weekly", weekdays: [1, 3] }, friday)).toEqual({ kind: "weekly", weekdays: [1, 3, 5] });
+    expect(cadenceFrom({ kind: "twice_monthly", days: [1, 15] }, "2027-01-03")).toEqual({ kind: "twice_monthly", days: [3, 15] });
+    expect(cadenceFrom({ kind: "twice_monthly", days: [1, 15] }, "2027-01-20")).toEqual({ kind: "twice_monthly", days: [20, 1] });
+    // "Last day" and the 31st stay as they are on a month's last day.
+    for (const dayOfMonth of [0, 31]) expect(cadenceFrom({ kind: "monthly", dayOfMonth }, "2027-02-28")).toEqual({ kind: "monthly", dayOfMonth });
+    // Every cadence, moved onto any date, is one a person could mean and starts on that date.
+    const all: Cadence[] = [{ kind: "weekly", weekdays: [0, 3] }, { kind: "every_4_weeks", weekday: 0 }, { kind: "monthly", dayOfMonth: 9 }, { kind: "twice_monthly", days: [8, 22] }, { kind: "twice_monthly", days: [15, 0] }];
+    for (const cadence of all) for (let i = 0; i < 400; i += 1) {
+      const date = new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10);
+      const moved = cadenceFrom(cadence, date);
+      expect(cadenceProblem(moved), `${JSON.stringify(moved)} ${date}`).toBeNull();
+      expect(cadenceDates(moved, date, date, "2029-01-01", 1)[0], `${JSON.stringify(moved)} ${date}`).toBe(date);
+    }
   });
 
   it("keeps the clock time across daylight-saving changes", () => {

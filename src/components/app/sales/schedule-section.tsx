@@ -9,12 +9,13 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { addDays, cadenceDates, cadenceProblem, cadenceRate, previewVisits, visitsPerMonth, type Cadence } from "../../../../convex/lib/sales/cadence";
+import { addDays, cadenceDates, cadenceFrom, cadenceIncludes, cadenceLabel, cadenceProblem, cadenceRate, previewVisits, visitsPerMonth, type Cadence } from "../../../../convex/lib/sales/cadence";
 import type { DraftBody } from "../../../../convex/lib/sales/draft";
 import { CadencePicker } from "./cadence-picker";
 import { Chip, fieldClass, FormSection, minutesToTime, WEEKDAYS } from "./kit";
 import type { DraftData, Working } from "./use-draft";
 import { Field } from "@/components/app/form";
+import { Button } from "@/components/ui/button";
 import { Checkbox, cleanerOption, SearchableSelect, Select } from "@/components/ui/selection";
 
 type Summary = FunctionReturnType<typeof api.sales.price>;
@@ -160,14 +161,29 @@ export function ScheduleSection({ n, data, working, setBody, summary, done, comp
   const booking = summary?.mode === "booking" ? summary : null;
   const capacity = booking?.capacity ?? null;
   const setSchedule = (patch: Partial<NonNullable<DraftBody["schedule"]>>) => setBody((b) => ({ ...b, schedule: { ...b.schedule, ...patch } }));
+  // The first day decides which day the visits repeat on, so the two can't disagree.
+  const setDate = (date: string | undefined) =>
+    setBody((b) => ({ ...b, schedule: { ...b.schedule, date }, ...(date && b.recurring?.cadence ? { recurring: { ...b.recurring, cadence: cadenceFrom(b.recurring.cadence, date) } } : {}) }));
+  const apart = recurring && cadence && schedule.date && !cadenceProblem(cadence) && !cadenceIncludes(cadence, schedule.date) ? { cadence, date: schedule.date } : null;
   const setCadence = (next: Cadence) => setBody((b) => ({ ...b, recurring: { ...b.recurring, cadence: next } }));
 
   return (
     <FormSection n={n} id="schedule" title={recurring ? "Schedule & cadence" : "Schedule"} lead={`Times are on the company's clock (${data.timezone.replace(/_/g, " ")}).`} done={done}>
-      {recurring ? <CadencePicker cadence={cadence} onChange={setCadence} anchorDate={schedule.date} /> : null}
+      {recurring ? <CadencePicker cadence={cadence} onChange={setCadence} anchorDate={schedule.date} calendar /> : null}
 
       {recurring ? <p className="text-sm font-medium text-strong">First-service date</p> : null}
-      <DayAndTime data={data} date={schedule.date} minute={schedule.arrivalMinute} times={times} label={recurring ? "First-service date" : "Date"} onDate={(date) => setSchedule({ date })} onMinute={(arrivalMinute) => setSchedule({ arrivalMinute })} />
+      <DayAndTime data={data} date={schedule.date} minute={schedule.arrivalMinute} times={times} label={recurring ? "First-service date" : "Date"} onDate={setDate} onMinute={(arrivalMinute) => setSchedule({ arrivalMinute })} />
+
+      {/* Only a draft saved before the first day decided it can be apart. */}
+      {apart ? (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/8 px-3 py-2.5 text-sm">
+          <span className="min-w-0">
+            <span className="block font-medium text-strong">The first day isn’t one this repeats on</span>
+            <span className="block text-xs text-muted-foreground">Saved as: {cadenceLabel(apart.cadence)}. No visit would be made for the first day.</span>
+          </span>
+          <Button size="sm" variant="outline" onClick={() => setCadence(cadenceFrom(apart.cadence, apart.date))}>Repeat from the first day</Button>
+        </div>
+      ) : null}
 
       {capacity ? (
         <div role="status" className={cn("flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm", capacity.state === "fits" ? "border-success/30 bg-success/6" : capacity.state === "tight" ? "border-warning/30 bg-warning/8" : capacity.state === "unknown" ? "border-border bg-muted/30" : "border-destructive/30 bg-destructive/6")}>

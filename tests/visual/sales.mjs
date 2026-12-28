@@ -111,6 +111,7 @@ const list = [
     await page.getByRole("navigation", { name: "Booking sections" }).getByRole("link", { name: /^When/ }).click();
     const days = page.getByRole("group", { name: /^(Date|First-service date)$/ });
     const times = page.getByRole("group", { name: "Arrival time" });
+    await times.waitFor();
     assert.equal(await page.getByRole("combobox", { name: "Arrival time" }).count(), 0, "the arrival time is asked for twice");
     assert.equal(await page.locator("#schedule").getByRole("group", { name: "Arrival time" }).count(), 1);
     assert.equal(await days.getByRole("button", { name: "Previous month" }).isDisabled(), true, "a month already over can be opened");
@@ -156,6 +157,26 @@ const list = [
     await page.getByText("No arrival times are left today.").waitFor();
     await tomorrow.click();
     assert.equal(await page.getByText("No arrival times are left today.").count(), 0);
+  }],
+  ["booking: a recurring visit repeats on the first day chosen, with no second place to choose the day", STEPS, async (page) => {
+    await page.getByRole("navigation", { name: "Booking sections" }).getByRole("link", { name: /^When/ }).click();
+    const when = page.locator("#schedule");
+    // The sample was saved starting on a Wednesday and repeating on Tuesdays.
+    await when.getByText("The first day isn’t one this repeats on").waitFor();
+    await when.getByRole("button", { name: "Repeat from the first day" }).click();
+    await when.getByText("Every 2 weeks on Wednesday").waitFor();
+    assert.equal(await when.getByText("The first day isn’t one this repeats on").count(), 0);
+    assert.equal(await when.getByText("Day of the week", { exact: true }).count(), 0, "the day is asked for twice");
+    await when.getByRole("button", { name: "Friday, December 18" }).click();
+    await when.getByText("Every 2 weeks on Friday").waitFor();
+    assert.match(await when.getByRole("listitem").first().innerText(), /Fri, Dec 18\s+First visit/);
+    await when.getByRole("radio", { name: "Monthly" }).check({ force: true });
+    assert.equal(await when.getByText("Day of the month", { exact: true }).count(), 0);
+    await when.getByRole("radio", { name: "Weekly", exact: true }).check({ force: true });
+    await when.getByText("Weekly on Friday").waitFor();
+    // Pressing the day again clears it, and the page says where the day will come from.
+    await when.getByRole("button", { name: "Friday, December 18" }).click();
+    await when.getByText("It repeats on the first day you choose.").waitFor();
   }],
   ["phone: the day and time fit the screen", { ...STEPS, width: 390, height: 844 }, async (page) => {
     await page.getByRole("navigation", { name: "Booking sections" }).getByRole("link", { name: /^When/ }).click();
