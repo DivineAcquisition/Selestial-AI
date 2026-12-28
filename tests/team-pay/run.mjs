@@ -359,6 +359,8 @@ if (shots) {
         await page.screenshot({ path: path.join(shots, `${set}-review-${width}.png`) });
         if (set === "ready") {
           await dialog.getByText("Schedule ACH", { exact: true }).click();
+          // The day the recorded answer is for, so the field and the review agree.
+          await dialog.getByLabel("Day").fill("2027-03-12");
           await page.waitForTimeout(200);
           await page.screenshot({ path: path.join(shots, `${set}-schedule-${width}.png`) });
         }
