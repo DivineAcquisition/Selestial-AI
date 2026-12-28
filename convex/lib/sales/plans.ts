@@ -15,6 +15,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { endAssignment } from "../dispatch/assignmentState";
 import { coverJob } from "../dispatch/workflow";
 import { refreshClient } from "../clients/directory";
+import type { Pause } from "../clients/pauses";
 import { recordEvent, type Actor } from "../events";
 import { recompute, emptyTotals, invoicesCovering } from "../finance/ledger";
 import type { InvoiceLine } from "../finance/schema";
@@ -159,6 +160,20 @@ export async function createPlanFromBooking(ctx: MutationCtx, company: Doc<"comp
   );
 }
 
+/** The plan's pause with the day service starts again; a stored `until` is the last paused day. */
+export function pauseOf(plan: Pick<Doc<"recurringPlans">, "pause">): Pause | null {
+  return plan.pause ? { from: plan.pause.from, ...(plan.pause.until ? { until: addDays(plan.pause.until, 1) } : {}) } : null;
+}
+
+/**
+ * What a plan holds once it is paused. A pause until resumed that starts later than the visits made so far leaves the
+ * plan active, so the dates before it are still made as they come up; generateVisits stops it when it reaches the pause.
+ */
+export function pausedPlan(plan: Pick<Doc<"recurringPlans">, "generatedThrough">, pause: Pause, reason: string): Pick<Doc<"recurringPlans">, "pause"> & { status: "active" | "paused" } {
+  const reached = plan.generatedThrough !== undefined && pause.from <= addDays(plan.generatedThrough, 1);
+  return { status: pause.until || !reached ? "active" : "paused", pause: { from: pause.from, ...(pause.until ? { until: addDays(pause.until, -1) } : {}), reason } };
+}
+
 /**
  * Makes the plan's visits from where it left off to the horizon. Safe to run again at any time: a date
  * that already has a visit is passed over. Returns how many visits it made.
@@ -246,7 +261,8 @@ export async function generateVisits(ctx: MutationCtx, plan: Doc<"recurringPlans
   }
   // Only claim the whole window when every date in it was handled.
   const finished = made < MAX_PER_RUN;
-  await ctx.db.patch(plan._id, { generatedThrough: finished ? until : through, updatedAt: Date.now() });
+  const generatedThrough = finished ? until : through;
+  await ctx.db.patch(plan._id, { ...(plan.pause && !plan.pause.until ? pausedPlan({ generatedThrough }, { from: plan.pause.from }, plan.pause.reason) : {}), generatedThrough, updatedAt: Date.now() });
   return made;
 }
 

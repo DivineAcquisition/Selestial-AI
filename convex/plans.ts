@@ -15,12 +15,14 @@ import { activeVersions, scopeAt } from "./lib/commercial/contracts";
 import { neverDue } from "./lib/commercial/scope";
 import { coverageOf } from "./lib/dispatch/crew";
 import { userError } from "./lib/errors";
+import { addDays } from "./lib/agreements/store";
 import { refreshClient } from "./lib/clients/directory";
+import { joinPause, standingPause } from "./lib/clients/pauses";
 import { byMember, recordEvent } from "./lib/events";
 import { isOwner } from "./lib/roles";
 import { cadenceValidator } from "./lib/sales/schema";
 import { cadenceLabel, cadenceProblem, cadenceRate, type Cadence } from "./lib/sales/cadence";
-import { cancelVisitJob, closeDateTask, draftMonthlyInvoice, futureVisits, generateVisits, isDate, replaceFrom, todayIn, versionFor, versionsOf } from "./lib/sales/plans";
+import { cancelVisitJob, closeDateTask, draftMonthlyInvoice, futureVisits, generateVisits, isDate, pausedPlan, pauseOf, replaceFrom, todayIn, versionFor, versionsOf } from "./lib/sales/plans";
 import { priceChoice } from "./lib/sales/pricing";
 import { pricingSchedule } from "./lib/sales/cadence";
 import { quoteInputValidator } from "./lib/services/schema";
@@ -77,7 +79,8 @@ export const get = companyQuery({
       .order("desc")
       .take(30);
     return {
-      plan,
+      // A pause that is over is history, not something to resume.
+      plan: standingPause(pauseOf(plan), today) ? plan : { ...plan, pause: undefined },
       customer: customer ? { _id: customer._id, name: customer.name } : null,
       property: property ? { label: property.label ?? null, line1: property.address.line1, city: property.address.city } : null,
       current: current ? { ...current, cadenceWords: cadenceLabel(current.cadence as Cadence), rate: cadenceRate(current.cadence as Cadence) } : null,
@@ -168,6 +171,8 @@ export const pause = companyMutation({
     if (!isDate(args.from) || (args.until && (!isDate(args.until) || args.until < args.from))) throw userError("Choose when the pause starts, and an end on or after it.");
     if (args.from < todayIn(plan.timezone)) throw userError("A pause starts today or later.");
     const reason = text(args.reason, "The reason", 300);
+    const joined = joinPause(pauseOf(plan), { from: args.from, until: args.until ? addDays(args.until, 1) : undefined }, todayIn(plan.timezone));
+    if ("refused" in joined) throw userError(joined.refused);
     let cancelled = 0;
     for (const row of await futureVisits(ctx, plan, args.from)) {
       if (args.until && row.visit.date > args.until) continue;
@@ -175,7 +180,7 @@ export const pause = companyMutation({
       await ctx.db.patch(row.visit._id, { state: "skipped", exception: "Paused", updatedAt: Date.now() });
       cancelled += 1;
     }
-    await ctx.db.patch(plan._id, { status: args.until ? "active" : "paused", pause: { from: args.from, ...(args.until ? { until: args.until } : {}), reason }, updatedAt: Date.now() });
+    await ctx.db.patch(plan._id, { ...pausedPlan(plan, joined.pause, reason), updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recurring_plan.paused", actor: byMember(ctx), subject: { table: "recurringPlans", id: plan._id }, data: { from: args.from, until: args.until ?? null, cancelled } });
     return { cancelled };
   },
@@ -185,7 +190,7 @@ export const resume = companyMutation({
   args: { planId: v.id("recurringPlans"), from: v.string() },
   handler: async (ctx, args) => {
     const plan = await owned(ctx, args.planId);
-    if (!plan.pause && plan.status !== "paused") throw userError("This plan isn't paused.");
+    if (!standingPause(pauseOf(plan), todayIn(plan.timezone)) && plan.status !== "paused") throw userError("This plan isn't paused.");
     if (!isDate(args.from) || args.from < todayIn(plan.timezone)) throw userError("Resume today or later.");
     await ctx.db.patch(plan._id, { status: "active", pause: undefined, updatedAt: Date.now() });
     const fresh = (await ctx.db.get(plan._id))!;
@@ -377,22 +382,33 @@ export const noteVisit = companyMutation({
 
 const SWEEP_PAGE = 100;
 
+/** Monthly invoices look back two finished months, so a plan that ended longer ago has nothing left to draft. */
+const LAST_BILLS_MS = 100 * 24 * 60 * 60 * 1000;
+
 /**
  * The sweep: makes visits to each active plan's horizon, ends plans past their last date, and drafts
  * monthly invoices. Every active plan of every company is reached: it reads a bounded page, hands each
  * plan to its own step, and schedules itself for the next page until none are left. Only plans last
  * changed before the sweep began are read, so a plan this sweep already touched is never read twice.
+ *
+ * Paused plans and plans that ended lately follow, for their monthly invoices only: the visits done before a client
+ * paused or left are still billed once that month is over.
  */
 export const sweep = internalMutation({
-  args: { cursor: v.optional(v.union(v.string(), v.null())), before: v.optional(v.number()), pageSize: v.optional(v.number()) },
+  args: { cursor: v.optional(v.union(v.string(), v.null())), before: v.optional(v.number()), pageSize: v.optional(v.number()), status: v.optional(v.union(v.literal("active"), v.literal("paused"), v.literal("ended"))) },
   handler: async (ctx, args) => {
     const before = args.before ?? Date.now();
+    const status = args.status ?? "active";
     const numItems = Math.min(Math.max(Math.round(args.pageSize ?? SWEEP_PAGE), 1), SWEEP_PAGE);
     const page = await ctx.db
       .query("recurringPlans")
-      .withIndex("by_status", (q) => q.eq("status", "active").lte("updatedAt", before))
+      .withIndex("by_status", (q) => q.eq("status", status).gte("updatedAt", status === "ended" ? before - LAST_BILLS_MS : 0).lte("updatedAt", before))
       .paginate({ numItems, cursor: args.cursor ?? null });
     for (const plan of page.page) {
+      if (status !== "active") {
+        if (plan.billing === "monthly_consolidated") await ctx.scheduler.runAfter(0, internal.plans.generateOne, { planId: plan._id });
+        continue;
+      }
       if (plan.endDate && plan.endDate < todayIn(plan.timezone)) {
         await ctx.db.patch(plan._id, { status: "ended", endedReason: "Reached its last date", updatedAt: Date.now() });
         await refreshClient(ctx, plan.customerId);
@@ -401,7 +417,8 @@ export const sweep = internalMutation({
       // Each plan in its own step, so one plan's problem never stops the others.
       await ctx.scheduler.runAfter(0, internal.plans.generateOne, { planId: plan._id });
     }
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.plans.sweep, { cursor: page.continueCursor, before, ...(args.pageSize ? { pageSize: args.pageSize } : {}) });
+    const next = !page.isDone ? { cursor: page.continueCursor, status } : status === "active" ? { status: "paused" as const } : status === "paused" ? { status: "ended" as const } : null;
+    if (next) await ctx.scheduler.runAfter(0, internal.plans.sweep, { ...next, before, ...(args.pageSize ? { pageSize: args.pageSize } : {}) });
     return { plans: page.page.length, more: !page.isDone };
   },
 });
