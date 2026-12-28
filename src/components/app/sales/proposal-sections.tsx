@@ -24,6 +24,7 @@ import { BidPanel } from "./bid-panel";
 import { ActionCard } from "./booking-actions";
 import { CadencePicker } from "./cadence-picker";
 import { CustomerSection } from "./customer-section";
+import { useRetryKey } from "@/lib/app/retry-key";
 import { Chip, fieldClass, FormSection, ReadyLine, SummaryRow } from "./kit";
 import { Ticket } from "./look";
 import { Stepper, type Step } from "./steps";
@@ -103,6 +104,7 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
   const applyFindings = useMutation(api.assessments.applyToSite);
   const saveVersion = useMutation(api.proposals.saveVersion);
   const send = useMutation(api.proposals.send);
+  const sendKey = useRetryKey("proposal");
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -427,7 +429,8 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
                 disabled={busy || !preview?.proposal || preview.proposal.latestVersion === 0 || preview.content.unresolved.length > 0}
                 onClick={() =>
                   run(async () => {
-                    const result = await send({ companyId, proposalId: preview!.proposal!._id as Id<"proposals">, version: preview!.proposal!.latestVersion });
+                    const result = await send({ companyId, proposalId: preview!.proposal!._id as Id<"proposals">, version: preview!.proposal!.latestVersion, clientKey: sendKey.key(`${preview!.proposal!._id}:${preview!.proposal!.latestVersion}`) });
+                    sendKey.done();
                     if (!result.url) return "Sent.";
                     return (await copyText(result.url)) ? "Sent. The client's link is copied." : "Sent. Copy the client's link from the proposal when you need it.";
                   })

@@ -68,6 +68,36 @@ export async function issueBookingInvoice(ctx: MutationCtx, booking: Doc<"bookin
 }
 
 /**
+ * A site's one-time charge from the proposal the client accepted, as a draft for the Owner to review and issue. It was
+ * promised as "charged once" in the proposal and the agreement, and nothing billed it. Called once, when the site starts.
+ */
+export async function draftInitialCharge(ctx: MutationCtx, input: { companyId: Id<"companies">; customerId: Id<"customers">; propertyId: Id<"properties">; siteLabel: string; serviceKey: string; charge: { label: string; cents: number }; by: Id<"members"> }): Promise<Id<"invoices">> {
+  const settings = settingsOf(await settingsRow(ctx, input.companyId));
+  const taxRateBps = settings.taxRateBps ?? 0;
+  const lines = [{ id: lineId(), kind: "service" as const, description: `${input.charge.label} · ${input.siteLabel}`.slice(0, 190), quantity: 1, unitCents: input.charge.cents, amountCents: input.charge.cents, taxable: settings.taxableServiceIds.includes(input.serviceKey), serviceId: input.serviceKey }];
+  const base = linesTotal(lines, taxRateBps);
+  const now = Date.now();
+  const invoiceId = await ctx.db.insert("invoices", {
+    companyId: input.companyId,
+    customerId: input.customerId,
+    propertyId: input.propertyId,
+    status: "draft",
+    lines,
+    taxRateBps,
+    taxLabel: settings.taxLabel,
+    totals: { ...emptyTotals(), ...base, balanceCents: base.totalCents },
+    memo: "The one-time charge in the accepted proposal.",
+    revision: 0,
+    createdBy: input.by,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await recompute(ctx, invoiceId);
+  await recordEvent(ctx, { companyId: input.companyId, type: "invoice.created", actor: { kind: "system" }, subject: { table: "invoices", id: invoiceId }, data: { amountCents: base.totalCents } });
+  return invoiceId;
+}
+
+/**
  * Whether what the booking asked for up front has been paid, from the invoice's recorded payments only. Money given
  * back doesn't count as kept, and a credit lowers what is owed (platform review P3-003: a refunded deposit still
  * confirmed the booking, and a credited pay-in-full booking could never confirm).

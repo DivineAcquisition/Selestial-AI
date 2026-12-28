@@ -28,6 +28,7 @@ import { recurrenceWords, stillExcluded } from "./lib/commercial/scope";
 import { assertSiteRoom } from "./lib/commercial/sites";
 import { companyMutation, companyQuery, salesLinkMutation, salesLinkQuery, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
+import { draftInitialCharge } from "./lib/sales/invoices";
 import { byMember, recordEvent } from "./lib/events";
 import { isOwner } from "./lib/roles";
 import { localInstant, type Cadence } from "./lib/sales/cadence";
@@ -158,7 +159,11 @@ export const saveVersion = companyMutation({
 /** Sends the latest version. Refused while anything is unresolved or custom rates are unapproved. */
 export const send = companyMutation({
   fullPlan: true,
-  args: { proposalId: v.id("proposals"), version: v.number(), message: v.optional(v.string()) },
+  /**
+   * clientKey: the same for every retry of one click, so a retry after a lost answer sends nothing twice. A later click
+   * has its own, so sending the same version again (it expired, or the client lost it) emails the client again.
+   */
+  args: { proposalId: v.id("proposals"), version: v.number(), message: v.optional(v.string()), clientKey: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const proposal = await owned(ctx, args.proposalId);
     const status = effectiveStatus(proposal);
@@ -185,7 +190,7 @@ export const send = companyMutation({
       subject: `${row.version > 1 ? "Updated proposal" : "Your proposal"} from ${ctx.company.name}`,
       body: `Hi ${customer.name.split(" ")[0] || "there"},\n\n${note ?? `${ctx.company.name} has prepared a proposal for you.`}\n\nRead it, and accept, ask for changes or decline here:\n{proposal}\n\nIt's open until ${new Date(now + content.expiresInDays * DAY).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: ctx.company.timezone })}.`,
       links: [{ placeholder: "{proposal}", kind: "proposal", id: proposal._id }],
-      dedupeKey: `proposal:${proposal._id}:v${row.version}`,
+      dedupeKey: `proposal:${proposal._id}:v${row.version}${args.clientKey ? `:${args.clientKey.slice(0, 80)}` : ""}`,
       actor: byMember(ctx),
     });
     await setMilestone(ctx, proposal.opportunityId, "proposal_sent", "Follow up if the client hasn't answered");
@@ -648,6 +653,7 @@ export const activateSite = companyMutation({
       billing: content.terms.fixedFee ? "fixed_monthly" : content.terms.invoiceFrequency.includes("monthly") ? "monthly_consolidated" : "per_visit",
       createdBy: ctx.member._id,
     });
+    if (info.initialCharge) await draftInitialCharge(ctx, { companyId: ctx.companyId, customerId: row.customerId, propertyId: site.propertyId, siteLabel: site.label, serviceKey: accepted.serviceKey, charge: info.initialCharge, by: ctx.member._id });
     const now = Date.now();
     const sites = row.sites.map((s) => (s.key === site.key ? { ...s, schedule: "done" as const, planId, activatedAt: now } : s));
     await ctx.db.patch(row._id, { sites, status: sites.every((s) => s.planId || s.schedule === "not_needed") ? "active" : "open", updatedAt: now });
@@ -682,6 +688,8 @@ export const scheduleTurnover = companyMutation({
     if (capacity.state !== "fits" && capacity.state !== "tight") throw userError(capacity.why);
     const jobId = await createVisit(ctx, { company: ctx.company, customerId: row.customerId, propertyId: site.propertyId, versionId: accepted.versionId as Id<"serviceVersions">, serviceKey: accepted.serviceKey, priceCents: accepted.priceCents, startsAt, endsAt, crew, arrivalWindowMinutes: 0, instructions: info.internal.accessNotes ?? undefined, actor: byMember(ctx), from: "plan" });
     if (args.deadlineMinute !== undefined) await ctx.db.patch(jobId, { hardDeadlineAt: localInstant(args.date, args.deadlineMinute, ctx.company.timezone) });
+    // The first turnover is when this property's service starts.
+    if (site.schedule !== "done" && info.initialCharge) await draftInitialCharge(ctx, { companyId: ctx.companyId, customerId: row.customerId, propertyId: site.propertyId, siteLabel: site.label, serviceKey: accepted.serviceKey, charge: info.initialCharge, by: ctx.member._id });
     if (site.schedule !== "done") await ctx.db.patch(row._id, { sites: row.sites.map((s) => (s.key === site.key ? { ...s, schedule: "done" as const, activatedAt: s.activatedAt ?? Date.now() } : s)), updatedAt: Date.now() });
     return jobId;
   },
