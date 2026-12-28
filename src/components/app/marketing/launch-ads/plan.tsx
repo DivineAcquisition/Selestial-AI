@@ -5,6 +5,7 @@ import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput } from "@/components/app/form";
 import { ArrowRight } from "@/components/icons";
@@ -317,12 +318,19 @@ export function PlanScreen({ launch, editing, onStep, timezone }: { launch: Laun
       {can ? (
         <div role="radiogroup" aria-label="Where it runs" className="grid gap-2 sm:grid-cols-3">
           {[
-            { id: "google", label: "Google Search", note: "People already looking" },
-            { id: "meta", label: "Facebook and Instagram", note: "People nearby, with your photo" },
-            { id: "both", label: "Both", note: "One budget, split between them" },
+            { id: "google", label: "Google Search", note: "People already looking", marks: ["google"] },
+            { id: "meta", label: "Facebook and Instagram", note: "People nearby, with your photo", marks: ["meta"] },
+            { id: "both", label: "Both", note: "One budget, split between them", marks: ["google", "meta"] },
           ].map((o) => (
             <button key={o.id} type="button" role="radio" aria-checked={where === o.id} disabled={editing.busy} onClick={() => (where === o.id ? undefined : pick(o.id))} className={cn("min-h-14 rounded-2xl border bg-card px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-60", where === o.id ? "border-brand-500 ring-2 ring-brand-500/45" : "border-border hover:border-brand-500/45")}>
-              <span className="block text-base font-semibold text-strong">{o.label}</span>
+              <span className="flex items-center gap-2 text-base font-semibold text-strong">
+                <span className="flex shrink-0 gap-1">
+                  {o.marks.map((id) => (
+                    <IntegrationMark key={id} id={id} size="sm" />
+                  ))}
+                </span>
+                {o.label}
+              </span>
               <span className="block text-sm text-muted-foreground">{o.note}</span>
             </button>
           ))}
@@ -369,7 +377,9 @@ export function PlanScreen({ launch, editing, onStep, timezone }: { launch: Laun
           {launch.channels.map((c) => (
             <div key={c.campaignId} className="grid gap-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-lg font-semibold tracking-[-0.02em] text-strong">{c.name}</h3>
+                <h3 className="flex items-center gap-2 text-lg font-semibold tracking-[-0.02em] text-strong">
+                  <IntegrationMark id={isMeta(c.channel) ? "meta" : "google"} size="sm" /> {c.name}
+                </h3>
                 <Link href={campaignPath(c.campaignId)} className="text-sm font-medium text-brand-300 underline-offset-2 hover:underline">
                   Open the full editor
                 </Link>

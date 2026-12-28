@@ -9,6 +9,7 @@
 import { useMutation } from "convex/react";
 import { useMemo, useState, type ReactNode } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Check, CheckCircle2, Copy, Download, ExternalLink, Rocket } from "@/components/icons";
@@ -24,9 +25,9 @@ import { downloadText, useStoredValue, type CampaignDetail } from "./shared";
 
 type Package = NonNullable<CampaignDetail["package"]>;
 
-const PLATFORM_HOME: Record<string, { label: string; url: string } | null> = {
-  meta: { label: "Open Meta Ads Manager", url: "https://adsmanager.facebook.com/" },
-  google: { label: "Open Google Ads", url: "https://ads.google.com/" },
+const PLATFORM_HOME: Record<string, { mark: string; label: string; url: string } | null> = {
+  meta: { mark: "meta", label: "Open Meta Ads Manager", url: "https://adsmanager.facebook.com/" },
+  google: { mark: "google-ads", label: "Open Google Ads", url: "https://ads.google.com/" },
   organic: null,
 };
 
@@ -111,7 +112,7 @@ export function LaunchPackageView({ pkg, campaignId, versionId, launched, aside 
           <div className="mt-4 flex flex-wrap gap-2">
             {home ? (
               <Button size="lg" variant={launched ? "outline" : "primary"} render={<a href={home.url} target="_blank" rel="noreferrer noopener" />}>
-                <ExternalLink className="size-4" aria-hidden /> {home.label}
+                <IntegrationMark id={home.mark} size="xs" /> {home.label} <ExternalLink className="size-4" aria-hidden />
               </Button>
             ) : null}
             {pkg.files.map((file) => (

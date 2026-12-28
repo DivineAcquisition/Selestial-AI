@@ -10,6 +10,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useSearchParams } from "next/navigation";
 import { createContext, useContext, useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { AgentAvatar } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { ConfirmInbox } from "@/components/app/integrations/confirm-inbox";
@@ -405,7 +406,9 @@ function InboxesView({ listing, owner, result }: { listing: Listing; owner: bool
       {owner ? (
         adding ? (
           <div className="rounded-xl border border-border bg-card p-4">
-            <p className="mb-3 font-medium text-strong">Connect a Gmail inbox</p>
+            <p className="mb-3 flex items-center gap-2 font-medium text-strong">
+              <IntegrationMark id="gmail" size="sm" /> Connect a Gmail inbox
+            </p>
             {listing.canConnect ? <ConnectForm onCancel={() => setAdding(false)} /> : <p className="text-sm text-muted-foreground">Connecting Gmail isn&apos;t switched on for your account yet. Selestial&apos;s team has to finish Google&apos;s setup first.</p>}
           </div>
         ) : (

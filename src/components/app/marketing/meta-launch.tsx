@@ -10,6 +10,7 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, useRun } from "@/components/app/form";
 import { Parts } from "@/components/app/sales/look";
@@ -59,7 +60,9 @@ export function RunInMeta({ campaignId, approved, lead, onLimit }: { campaignId:
   return (
     <section aria-labelledby="run-meta" className="grid min-w-0 gap-5 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-6">
       <div>
-        <p className="text-sm font-medium text-muted-foreground">Meta, through Selestial{preview.simulated ? " (simulated)" : ""}</p>
+        <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+          <IntegrationMark id="meta" size="sm" /> Meta, through Selestial{preview.simulated ? " (simulated)" : ""}
+        </p>
         <h2 id="run-meta" className="mt-1 font-heading text-[1.9rem] leading-tight font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[2.5rem]">
           {title}
         </h2>

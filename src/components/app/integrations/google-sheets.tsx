@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { ConfirmGoogle } from "@/components/app/integrations/confirm-google";
@@ -115,7 +116,8 @@ function Connection({ status }: { status: Status }) {
     <Panel flush title="Connection" action={<Badge variant={words.variant}>{words.label}</Badge>}>
       <div className="grid gap-3 p-4 text-sm sm:p-5">
         {status.account ? (
-          <p className="text-strong">
+          <p className="flex flex-wrap items-center gap-2 text-strong">
+            <IntegrationMark id="google-sheets" size="sm" />
             <span className="font-medium">{status.account.email}</span> <span className="text-muted-foreground">· connected {new Date(status.account.connectedAt).toLocaleDateString()}</span>
           </p>
         ) : null}
@@ -125,7 +127,7 @@ function Connection({ status }: { status: Status }) {
           <div className="flex flex-wrap gap-2">
             {status.state === "not_connected" || status.state === "disconnected" ? (
               <Button variant="primary" disabled={connecting} onClick={() => connect()}>
-                Connect Google Sheets
+                <IntegrationMark id="google-sheets" size="xs" /> Connect Google Sheets
               </Button>
             ) : null}
             {status.state === "reconnect_required" ? (

@@ -28,6 +28,9 @@ const MARKS: Record<string, Mark> = {
   "google-local-services-ads": mark("google.svg"),
   "google-ads": mark("google-ads.svg"),
   "meta-lead-ads": mark("meta.svg"),
+  // The companies themselves, where a screen is about the ad network or the sign-in rather than one tool.
+  meta: mark("meta.svg"),
+  google: mark("google.svg"),
   "google-address": mark("google-maps.svg"),
   "google-maps-travel": mark("google-maps.svg"),
   "google-drive": mark("google-drive.svg"),

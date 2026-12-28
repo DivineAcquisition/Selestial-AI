@@ -14,6 +14,7 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { HoldButton } from "@/components/app/hold-button";
@@ -74,7 +75,9 @@ export function RunInGoogleAds({ campaignId, approved, onLimit }: { campaignId: 
   return (
     <section aria-labelledby="run-google" className="grid gap-5 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-6">
       <div>
-        <p className="text-sm font-medium text-muted-foreground">Google Ads, through Selestial</p>
+        <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+          <IntegrationMark id="google-ads" size="sm" /> Google Ads, through Selestial
+        </p>
         <h2 id="run-google" className="mt-1 font-heading text-[1.9rem] leading-tight font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[2.5rem]">
           {title}
         </h2>
@@ -259,7 +262,9 @@ function LimitForm({ campaignId, name, data, owner, timezone, onDone }: { campai
         <Dial value={daily} onChange={setDaily} disabled={!owner || busy} />
         <div className="grid min-w-0 content-start gap-4">
           <div>
-            <p className="text-sm font-medium text-muted-foreground">{name}, on {placeOf(data) === "Meta" ? "Meta" : "Google"}</p>
+            <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+              <IntegrationMark id={placeOf(data) === "Meta" ? "meta" : "google-ads"} size="sm" /> {name}, on {placeOf(data) === "Meta" ? "Meta" : "Google"}
+            </p>
             <h2 className="mt-1 font-heading text-[2.1rem] leading-[1.04] font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[3rem]">{owner ? "You set the limit." : "The Owner sets the limit."}</h2>
           </div>
           <div className="grid gap-4 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) @md/main:grid-cols-2 sm:p-5">
