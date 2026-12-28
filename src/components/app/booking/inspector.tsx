@@ -37,13 +37,14 @@ import {
 } from "../../../../convex/lib/booking/definition";
 import { policyWords } from "../../../../convex/lib/booking/settings";
 import { contrast } from "@/components/booking/theme";
+import { PairList, PairPanel } from "./pair-panel";
 import { Checkbox, ChoiceChips, Select } from "@/components/ui/selection";
 import { Disclosure, StoredNumberField } from "@/components/ui/fields";
 
 export type BuilderData = {
   kind: ExperienceKind;
   services: { key: string; id: string; name: string; category: string; summary: string; method: string; startingCents: number | null; version: number; included: { label: string; section: string | null }[]; schedules?: { schedule: string; label: string }[]; promotions: { id: string; label: string; approved: boolean }[]; frequencies: string[] }[];
-  settings: { handle: string | null; profile: { displayName: string; brandColor: string; accentColor: string; phone?: string; email?: string; website?: string }; paymentPolicies: { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string }[]; agreements: { id: string; label: string }[]; scheduling: { mode: string; noticeHours: number; horizonDays: number; holdMinutes: number } };
+  settings: { capabilities?: { pairs?: boolean; plans?: boolean; auto_balance?: boolean }; handle: string | null; profile: { displayName: string; brandColor: string; accentColor: string; phone?: string; email?: string; website?: string }; paymentPolicies: { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string }[]; agreements: { id: string; label: string }[]; scheduling: { mode: string; noticeHours: number; horizonDays: number; holdMinutes: number } };
   inherited: { timezone: string; serviceAreas: number; excludedAreas?: number; radii?: number; hours: { weekday: number; startMinute: number; endMinute: number }[]; canPayByCard: boolean; paymentProvider?: "stripe" | "square"; stripeTestMode?: boolean; plan: string | null };
   canEdit: boolean;
   /** The published page's address, or null while it isn't live. */
@@ -276,6 +277,7 @@ function ServicesPanel({ def, change, data }: Props) {
       <Field label="Featured service">
         <Select value={def.services.featuredKey ?? ""} onValueChange={(next) => change((d) => void (d.services.featuredKey = (next ?? "") || null))} options={def.services.offered.map((o) => ({ value: o.serviceKey, label: o.displayName || data.services.find((s) => s.key === o.serviceKey)?.name || o.serviceKey }))} emptyLabel="None" placeholder="None" searchable="auto" />
       </Field>
+      <PairList def={def} change={change} data={data} />
       <Toggle label="Show extras on the selected card" checked={def.services.showExtras} onChange={(v) => change((d) => void (d.services.showExtras = v))} />
       <Toggle label="Show recurring schedules" description="Choosing one sends a request: recurring billing isn't connected yet." checked={def.services.showFrequencies} onChange={(v) => change((d) => void (d.services.showFrequencies = v))} />
     </Panel>
@@ -805,6 +807,7 @@ export function Inspector(props: Props) {
   if (selected === "theme") return <ThemePanel {...props} />;
   if (selected === "header") return <HeaderPanel {...props} />;
   if (selected === "services") return <ServicesPanel {...props} />;
+  if (selected.startsWith("pair:")) return <Panel title="Two-visit offer"><PairPanel {...props} pairId={selected.slice(5)} /></Panel>;
   if (selected.startsWith("service:")) return <ServiceCardPanel {...props} serviceKey={selected.slice(8)} />;
   if (selected.startsWith("copy:")) return <StepPanel {...props} step={selected.slice(5) as StepId} />;
   if (selected === "section:comparison") return <ComparisonPanel {...props} />;

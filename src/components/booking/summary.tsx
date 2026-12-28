@@ -96,7 +96,18 @@ export function SummaryDetails({ summary, showIncluded }: { summary: Summary; sh
           </ul>
         </section>
       ) : null}
-      {showIncluded && summary.itemCount ? (
+      {showIncluded && summary.visits
+        ? summary.visits.map((visit, i) => (
+            <section key={i} aria-label={`What's included in the ${i === 0 ? "first" : "second"} visit`}>
+              <p className="mb-2 flex items-center gap-2 text-base font-semibold">
+                <CheckCircle className="h-4 w-4 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> {i === 0 ? "First" : "Second"} visit: {visit.name}
+                <span className="text-sm font-normal text-[color:var(--bk-muted-text)]">({visit.itemCount})</span>
+              </p>
+              <IncludedList sections={visit.sections} count={visit.itemCount} />
+            </section>
+          ))
+        : null}
+      {showIncluded && !summary.visits && summary.itemCount ? (
         <section aria-label="What's included">
           <p className="mb-2 flex items-center gap-2 text-base font-semibold">
             <CheckCircle className="h-4 w-4 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> What&apos;s included

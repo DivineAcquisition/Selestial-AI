@@ -473,9 +473,9 @@ function Checklist({ items, onPayment, onCard }: { items: { severity: "blocker" 
               Choose how customers pay
             </button>
           ) : null}
-          {item.field?.startsWith("service:") ? (
+          {item.field?.startsWith("service:") || item.field?.startsWith("pair:") ? (
             <button type="button" onClick={() => onCard(item.field!)} className="mt-1.5 pl-6 text-sm font-medium text-brand-300 hover:underline">
-              Open its card
+              {item.field.startsWith("pair:") ? "Open the offer" : "Open its card"}
             </button>
           ) : null}
         </div>

@@ -19,7 +19,7 @@ export type SummaryExtra = { id: string; label: string; quantity: number; includ
  * days (two or three times in a month) or a fixed number of times, and a repeating visit is charged each time.
  */
 export type Cadence = {
-  kind: "one_time" | "per_visit" | "monthly_schedule" | "monthly_visits";
+  kind: "one_time" | "two_visits" | "per_visit" | "monthly_schedule" | "monthly_visits";
   /** "One time", "Every 14 days", "4 visits each calendar month". */
   visits: string;
   /** What one price buys: "per visit", "per calendar month". */
@@ -45,6 +45,8 @@ export type BookingSummary = {
   frequency: string | null;
   cadence: Cadence;
   property: { label: string; value: string }[];
+  /** Two visits sold together: each one's own name, tasks and time. Everything above is then the first's, or for both. */
+  visits?: BookingSummary[];
 };
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;

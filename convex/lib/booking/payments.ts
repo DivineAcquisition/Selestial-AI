@@ -15,6 +15,7 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { cancelStartedPayments } from "../../finance";
+import { extendHolds } from "./capacity";
 import { closeUnpaidCheckout } from "./checkout";
 import { userError } from "../errors";
 import { recordEvent } from "../events";
@@ -36,7 +37,7 @@ import { ensureCustomer, ensureProperty } from "./handoff";
 import { funnel } from "./funnel";
 import { matchesAccepted, matchesAcceptedPrice } from "./logic";
 import { termsAccepted } from "./sameDay";
-import { customerName, finishReason, load, policiesPending, type Loaded } from "./session";
+import { customerName, finishReason, load, policiesPending, quotedRow, type Loaded } from "./session";
 import { liveTaskByKey, openTask } from "../taskState";
 
 const MINUTE = 60_000;
@@ -47,18 +48,24 @@ const DETAILS_CHASE = 30 * MINUTE;
 
 const KIND: Record<Doc<"bookingExperiences">["kind"], Doc<"customers">["kind"]> = { residential: "home", recurring: "home", campaign: "home", commercial: "commercial", short_term_rental: "short_term_rental" };
 
-/** The engine's lines as invoice lines. A line that takes money off is a discount line, as Finance requires. */
-export function invoiceLines(quote: NonNullable<Doc<"bookingSessions">["quote"]>, serviceName: string, taxable: boolean): InvoiceLine[] {
+/**
+ * The engine's lines as invoice lines. A line that takes money off is a discount line, as Finance requires. Two visits are
+ * billed on one invoice, each line saying which visit it is for and taxed as that visit's service is.
+ */
+export function invoiceLines(quote: NonNullable<Doc<"bookingSessions">["quote"]>, first: { name: string; taxable: boolean }, second?: { name: string; taxable: boolean }): InvoiceLine[] {
   const lines: InvoiceLine[] = [];
   let i = 0;
   for (const line of quote.lines) {
     if (line.kind === "billed_later" || line.amountCents === 0) continue;
     i += 1;
+    const other = line.visit === 2 && second ? second : null;
+    const { name: serviceName, taxable } = other ?? first;
+    const which = second ? `${other ? "Second" : "First"} visit: ` : "";
     const discount = line.amountCents < 0;
     // More than one of an extra says how many on the invoice too ("2 × $25.00 per oven"), as the customer's review does.
     const many = line.kind === "add_on" && line.detail && !line.detail.startsWith("1 × ") ? ` (${line.detail})` : "";
-    const label = line.key.startsWith("space:") ? `${serviceName}: ${line.label} (${line.detail})` : line.kind === "base" ? `${serviceName}${line.detail ? ` — ${line.detail}` : ""}` : `${line.label}${many}`;
-    lines.push({ id: `bk${i}`, kind: discount ? "discount" : line.kind === "add_on" ? "item" : "service", description: label.slice(0, 190), quantity: 1, unitCents: line.amountCents, amountCents: line.amountCents, taxable, ...(line.kind === "base" ? { serviceId: quote.serviceKey } : {}) });
+    const label = which + (line.key.startsWith("space:") ? `${serviceName}: ${line.label} (${line.detail})` : line.kind === "base" ? `${serviceName}${line.detail ? ` — ${line.detail}` : ""}` : `${line.label}${many}`);
+    lines.push({ id: other ? `bk2-${i}` : `bk${i}`, kind: discount ? "discount" : line.kind === "add_on" ? "item" : "service", description: label.slice(0, 190), quantity: 1, unitCents: line.amountCents, amountCents: line.amountCents, taxable, ...(line.kind === "base" ? { serviceId: other ? quote.pair!.second.serviceKey : quote.serviceKey } : {}) });
   }
   return cleanLines(lines);
 }
@@ -107,12 +114,12 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   if (session.inArea !== true) throw userError("We're still checking that we serve this address, so nothing can be paid yet.");
   if (finishReason(session, L, quote)) throw userError("This booking is sent as a request, so nothing is paid online.");
   if (!matchesAcceptedPrice(quote, session.accepted ?? null)) return { refused: "The price or amount due now changed. Review and accept the updated terms before paying." };
-  if (!matchesAccepted(quote, session.accepted ?? null, session.schedule?.startsAt)) return { refused: "The arrival time changed. Review and accept it before paying." };
+  if (!matchesAccepted(quote, session.accepted ?? null, session.schedule?.startsAt, session.followUp?.startsAt)) return { refused: "The arrival time changed. Review and accept it before paying." };
   if (quote.dueNowCents <= 0) throw userError("Nothing needs to be paid now.");
   const today = sameDayStop(session, L);
   if (today) return { refused: today };
   if (policiesPending(session, L)) throw userError("Please acknowledge the policies first.");
-  if (session.capacityState !== "held") throw userError(session.capacityState === "expired" ? "The time you chose is no longer held. Please choose a time again." : "Choose a time first.");
+  if (session.capacityState !== "held") throw userError(session.capacityState === "expired" ? "The time you chose is no longer held. Please choose a time again." : quote.pair ? "Choose a time for both visits first." : "Choose a time first.");
   if (session.agreementState === "pending") throw userError("Please sign the agreement first.");
   if (L.def.behavior.detailsTiming === "before_payment" && session.answersState !== "complete") throw userError("Please finish the property details first.");
   if (!L.eligible.ok) throw userError(L.eligible.why ?? "This company isn't taking online bookings right now.");
@@ -143,10 +150,10 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
     invoice = null;
   }
   if (!invoice) {
-    const row = L.offered.find((r) => r.service.key === quote.serviceKey)!;
     const fin = settingsOf(await settingsRow(ctx, company._id));
-    const taxable = fin.taxableServiceIds.includes(quote.serviceKey) && (fin.taxRateBps ?? 0) > 0;
-    const lines = invoiceLines(quote, row.spec.name, taxable);
+    const billed = async (part: Pick<typeof quote, "serviceKey" | "versionId" | "serviceId">) => ({ name: (await quotedRow(ctx, L, part))!.spec.name, taxable: fin.taxableServiceIds.includes(part.serviceKey) && (fin.taxRateBps ?? 0) > 0 });
+    const lines = invoiceLines(quote, await billed(quote), quote.pair ? await billed(quote.pair.second) : undefined);
+    const taxable = lines.some((line) => line.taxable);
     const finRow = await settingsRow(ctx, company._id);
     const number = invoiceNumber(fin);
     if (finRow) await ctx.db.patch(finRow._id, { nextInvoiceNumber: fin.nextInvoiceNumber + 1 });
@@ -162,8 +169,9 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
       ...(taxable ? { taxLabel: fin.taxLabel } : {}),
       totals: emptyTotals(),
       ...(deposit !== undefined ? { depositCents: deposit } : {}),
-      dueAt: fresh.schedule?.startsAt ?? now,
-      memo: `Online booking${fresh.schedule ? ` for ${new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, month: "long", day: "numeric", year: "numeric" }).format(new Date(fresh.schedule.startsAt))}` : ""}.${quote.policy?.balanceTerms && deposit !== undefined ? ` ${quote.policy.balanceTerms}` : ""}`.slice(0, 500),
+      // The rest of one purchase falls due once, with its last visit.
+      dueAt: (quote.pair ? fresh.followUp?.startsAt : undefined) ?? fresh.schedule?.startsAt ?? now,
+      memo: `Online booking${fresh.schedule ? ` for ${[fresh.schedule, ...(quote.pair && fresh.followUp ? [fresh.followUp] : [])].map((time) => new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, month: "long", day: "numeric", year: "numeric" }).format(new Date(time.startsAt))).join(" and ")}` : ""}.${quote.policy?.balanceTerms && deposit !== undefined ? ` ${quote.policy.balanceTerms}` : ""}`.slice(0, 500),
       revision: 1,
       publicId: newPublicId(),
       issuedAt: now,
@@ -202,11 +210,7 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   // A Square attempt records its own start (financeSquarePay.startSquareAttempt).
   if (online.provider === "stripe") await recordEvent(ctx, { companyId: company._id, type: "payment.started", actor: { kind: "system" }, subject: { table: "payments", id: paymentId }, data: { amountCents: quote.dueNowCents, source: "booking" } });
   // The time stays held while the customer is paying.
-  const holdId = fresh.schedule?.holdId;
-  if (holdId) {
-    const hold = await ctx.db.get(holdId);
-    if (hold && hold.status === "held") await ctx.db.patch(holdId, { expiresAt: Math.max(hold.expiresAt, now + 20 * MINUTE), updatedAt: now });
-  }
+  await extendHolds(ctx, company._id, session._id, now + 20 * MINUTE);
   await ctx.db.patch(session._id, { paymentId, paymentState: "started", payBeforeTime: undefined, updatedAt: now });
   await funnel(ctx, (await ctx.db.get(session._id))!, "payment_started", { amountCents: quote.dueNowCents });
   if (online.provider === "stripe") await ctx.scheduler.runAfter(0, internal.financeStripe.createIntent, { paymentId });
@@ -234,7 +238,7 @@ export async function checkBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   const invoice = await ctx.db.get(session.invoiceId);
   if (session.paymentId !== paymentId || payment.invoiceId !== session.invoiceId || !invoice || invoice.status !== "open") return { ok: false, why: "This checkout was replaced by a newer one. Reload the page to continue." };
   if (session.inArea !== true) return stop("The service area for this booking changed, so nothing was charged. Check your ZIP code and address.");
-  if (!quote || !matchesAccepted(quote, session.accepted ?? null, session.schedule?.startsAt) || payment.amountCents !== quote.dueNowCents || invoice.totals.totalCents !== quote.grandTotalCents) return stop("The price or the amount due today changed, or your time moved, so nothing was charged. Please review and accept it.");
+  if (!quote || !matchesAccepted(quote, session.accepted ?? null, session.schedule?.startsAt, session.followUp?.startsAt) || payment.amountCents !== quote.dueNowCents || invoice.totals.totalCents !== quote.grandTotalCents) return stop("The price or the amount due today changed, or your time moved, so nothing was charged. Please review and accept it.");
   const L = await load(ctx, session, (await ctx.db.get(session.companyId))!);
   const today = sameDayStop(session, L);
   if (today) return stop(today);
@@ -244,9 +248,8 @@ export async function checkBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   const online = await onlinePaymentState(ctx, session.companyId);
   if (online.provider !== (payment.square ? "square" : "stripe") || !online.ready) return stop("This company's online payments changed, so nothing was charged. Please start the payment again.");
   // Square's own page takes a few minutes: the time stays held for the customer who is on their way to it.
-  const hold = session.schedule?.holdId ? await ctx.db.get(session.schedule.holdId) : null;
   // Never past two hours from when it was chosen, however often this is asked: a time can't be kept by not paying.
-  if (hold?.status === "held") await ctx.db.patch(hold._id, { expiresAt: Math.max(hold.expiresAt, Math.min(hold.createdAt + 120 * MINUTE, Date.now() + 20 * MINUTE)), updatedAt: Date.now() });
+  await extendHolds(ctx, session.companyId, session._id, Date.now() + 20 * MINUTE, 120 * MINUTE);
   return { ok: true };
 }
 
@@ -299,8 +302,7 @@ export async function bookingPaymentChanged(ctx: MutationCtx, payment: Doc<"paym
     if (session.paymentState !== "succeeded") {
       await ctx.db.patch(session._id, { paymentState: "succeeded", paymentId: payment._id, updatedAt: now });
       // They paid for this time: it isn't given away while they type an address.
-      const hold = session.schedule?.holdId ? await ctx.db.get(session.schedule.holdId) : null;
-      if (hold?.status === "held" && hold.expiresAt > now) await ctx.db.patch(hold._id, { expiresAt: Math.max(hold.expiresAt, now + PAID_HOLD), updatedAt: now });
+      await extendHolds(ctx, session.companyId, session._id, now + PAID_HOLD);
       await funnel(ctx, (await ctx.db.get(session._id))!, "payment_verified", { amountCents: payment.amountCents });
       await recordEvent(ctx, { companyId: session.companyId, type: "booking.payment_received", actor: { kind: "system" }, subject: { table: "bookingSessions", id: session._id }, data: { amountCents: payment.amountCents } });
     }

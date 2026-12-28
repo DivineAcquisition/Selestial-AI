@@ -415,3 +415,33 @@ makes no customer, task or booking and is not marketing permission. Booking Form
 Nothing is sent from it: telling people is still a person's job.
 
 **Verified by** `convex/bookingOfferRules.test.ts`, `convex/lib/services/engine.test.ts`, and in a browser `tests/booking/choices.e2e.ts`.
+
+## 12. Two visits sold as one purchase
+
+A form can sell a first visit and a second one within a number of days as one offer (`services.pairs`, at most six,
+`lib/booking/pairs.ts`): two published services, what comes off each, the days between, and its own payment policy. It is
+shown while **Two visits sold together** is on in the booking rules (`capabilities.pairs`). Nothing about one visit changes.
+
+**One price from two.** Each visit is priced by the same path as any service, on its own day, with the offer's discount
+in place of the form's promotion, inside the service's own discount limit and above its minimum. `pairQuote.ts` joins them:
+one total, tax worked out once the way the invoice does, one amount due today, one hash to accept. The session's `quote`
+holds both amounts, with each visit's share in `quote.pair`. A second visit is never asked anything of its own, so a service
+priced by the hour, by a count, by the spaces or after a walkthrough can't be the second one (`pairBlocker`), and the form
+can't be published with it.
+
+**Two times, one transaction.** `schedule` is the first visit's time and `followUp` the second's, each with its own hold
+(`bookingHolds.visit`), length, crew and skills. `acquireHolds` takes every time asked for or none, and both end at the same
+moment. The second calendar offers only the company's calendar days inside the offer. Moving the first keeps the second
+while it is still inside them, and lets it go with a sentence when it isn't. `capacityState` is as sure as the less sure of
+the two, so nothing is accepted, charged or confirmed with one.
+
+**One invoice, two visits.** `makeVisit` makes both jobs in one transaction, each marked `purchase { visit, of, invoiceId }`,
+with its own price, checklist and crew. The one invoice lists both (`coveredJobIds`) and says which line bills which visit
+(`coveredLines`), so Finance never offers either to be invoiced again, and `purchase.ts` `sharesOf` always adds up to the
+invoice. It falls due with the last visit. One confirmation names both dates, and the calendar file has two events.
+
+**When a time is lost after the money arrived**, both are taken again if both are free. Otherwise neither is booked, the
+payment stays as recorded, and one task asks the office to agree both times; **Confirm time** takes the two together.
+
+**When one visit is cancelled**, the other keeps its price, time and crew. One task says the share to credit, what to refund
+if it was already paid, and what is then left. Nothing is credited or refunded by itself.

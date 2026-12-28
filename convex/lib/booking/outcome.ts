@@ -120,13 +120,13 @@ export function describeOutcome(f: OutcomeFacts): Outcome {
 
 // ── What moved since the customer accepted ──────────────────────────────────────────────────────────
 
-export type AcceptedTerms = { grandTotalCents: number; dueNowCents: number; serviceKey?: string; startsAt?: number };
+export type AcceptedTerms = { grandTotalCents: number; dueNowCents: number; serviceKey?: string; startsAt?: number; followUpStartsAt?: number };
 
 /** The part of the booking to accept again, worst first, or null when it is only the wording of the terms. */
-export function whatChanged(accepted: AcceptedTerms, now: { serviceKey: string; grandTotalCents: number | null; dueNowCents: number; startsAt?: number }): "service" | "price" | "due" | "time" | "terms" {
+export function whatChanged(accepted: AcceptedTerms, now: { serviceKey: string; grandTotalCents: number | null; dueNowCents: number; startsAt?: number; followUpStartsAt?: number }): "service" | "price" | "due" | "time" | "terms" {
   if (accepted.serviceKey !== undefined && accepted.serviceKey !== now.serviceKey) return "service";
   if (accepted.grandTotalCents !== now.grandTotalCents) return "price";
   if (accepted.dueNowCents !== now.dueNowCents) return "due";
-  if (accepted.startsAt !== undefined && accepted.startsAt !== now.startsAt) return "time";
+  if ((accepted.startsAt !== undefined && accepted.startsAt !== now.startsAt) || (accepted.followUpStartsAt !== undefined && accepted.followUpStartsAt !== now.followUpStartsAt)) return "time";
   return "terms";
 }

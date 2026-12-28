@@ -14,7 +14,9 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { literals } from "../statuses";
+import { capabilitiesValidator } from "./capabilities";
 import { definitionValidator, experienceKindValidator, stepIdValidator } from "./definition";
+import { pairQuoteValidator } from "./pairs";
 
 export const EXPERIENCE_STATUSES = ["draft", "published", "unpublished", "archived"] as const;
 export type ExperienceStatus = (typeof EXPERIENCE_STATUSES)[number];
@@ -100,6 +102,8 @@ export const bookingSettingsFields = {
   }),
   paymentPolicies: v.array(paymentPolicyValidator),
   agreements: v.array(bookingAgreementValidator),
+  /** What the company sells beyond one visit. Absent: nothing, as before any of it existed. */
+  capabilities: v.optional(capabilitiesValidator),
   revision: v.number(),
   updatedBy: v.optional(v.id("members")),
   updatedAt: v.number(),
@@ -118,7 +122,8 @@ export const CONFIRMATION_STATES = ["open", "requested", "confirmed", "needs_att
 export type PaymentState = (typeof PAYMENT_STATES)[number];
 export type CapacityState = (typeof CAPACITY_STATES)[number];
 
-export const quoteLineValidator = v.object({ key: v.string(), kind: v.string(), label: v.string(), detail: v.string(), amountCents: v.number() });
+/** `visit`: which of two visits sold together the line is for. Absent on every other price. */
+export const quoteLineValidator = v.object({ key: v.string(), kind: v.string(), label: v.string(), detail: v.string(), amountCents: v.number(), visit: v.optional(v.number()) });
 
 /** A price the customer was shown, with everything needed to show it again and to prove where it came from. */
 export const sessionQuoteValidator = v.object({
@@ -153,9 +158,28 @@ export const sessionQuoteValidator = v.object({
   awaitingDate: v.optional(v.boolean()),
   /** What the customer agrees to, hashed: service, scope, cadence, every amount and how the rest is paid. */
   termsHash: v.optional(v.string()),
+  /** Two visits sold together: the amounts above are for both, the service, length and crew for the first (pairs.ts). */
+  pair: v.optional(pairQuoteValidator),
   computedAt: v.number(),
 });
 export type SessionQuote = typeof sessionQuoteValidator.type;
+
+/** An arrival time a customer chose. */
+export const chosenTimeValidator = v.object({
+  /** YYYY-MM-DD on the company's calendar. */
+  date: v.string(),
+  /** The start of the arrival window. */
+  startsAt: v.number(),
+  windowMinutes: v.number(),
+  /** The customer's preference only: nothing is reserved. */
+  preferredOnly: v.boolean(),
+  holdId: v.optional(v.id("bookingHolds")),
+  /** It was reserved until another choice made the booking a request. Reserved again if that choice is undone. */
+  wasHeld: v.optional(v.boolean()),
+  /** Chosen on the day itself, under the same-day rule. */
+  sameDay: v.optional(v.boolean()),
+});
+export type ChosenTime = typeof chosenTimeValidator.type;
 
 export const bookingTables = {
   bookingSettings: defineTable(bookingSettingsFields).index("by_company", ["companyId"]).index("by_handle", ["handle"]),
@@ -241,6 +265,8 @@ export const bookingTables = {
         serviceKey: v.string(),
         condition: v.optional(v.string()),
         schedule: v.optional(v.string()),
+        /** A two-visit offer of the form, by id. `serviceKey` is then its first service, and every other choice is the first visit's. */
+        pairId: v.optional(v.string()),
         /** For a per-unit service (rooms, windows): how many. */
         units: v.optional(v.number()),
         /** For a focused clean: the spaces chosen, and how many of each. */
@@ -254,23 +280,10 @@ export const bookingTables = {
     spacesBefore: v.optional(v.array(v.object({ serviceKey: v.string(), spaces: v.array(v.object({ id: v.string(), quantity: v.number() })) }))),
     quote: v.optional(sessionQuoteValidator),
     /** The quote the customer accepted, exactly as shown. A later change asks them again. */
-    accepted: v.optional(v.object({ inputHash: v.string(), grandTotalCents: v.number(), dueNowCents: v.number(), version: v.number(), acceptedAt: v.number(), termsHash: v.optional(v.string()), serviceKey: v.optional(v.string()), startsAt: v.optional(v.number()) })),
-    schedule: v.optional(
-      v.object({
-        /** YYYY-MM-DD on the company's calendar. */
-        date: v.string(),
-        /** The start of the arrival window. */
-        startsAt: v.number(),
-        windowMinutes: v.number(),
-        /** The customer's preference only: nothing is reserved. */
-        preferredOnly: v.boolean(),
-        holdId: v.optional(v.id("bookingHolds")),
-        /** It was reserved until another choice made the booking a request. Reserved again if that choice is undone. */
-        wasHeld: v.optional(v.boolean()),
-        /** Chosen on the day itself, under the same-day rule. */
-        sameDay: v.optional(v.boolean()),
-      }),
-    ),
+    accepted: v.optional(v.object({ inputHash: v.string(), grandTotalCents: v.number(), dueNowCents: v.number(), version: v.number(), acceptedAt: v.number(), termsHash: v.optional(v.string()), serviceKey: v.optional(v.string()), startsAt: v.optional(v.number()), followUpStartsAt: v.optional(v.number()) })),
+    schedule: v.optional(chosenTimeValidator),
+    /** The second visit's time, for two visits sold together. Never without the first. */
+    followUp: v.optional(chosenTimeValidator),
     /** The policies this customer acknowledged, as they were named and linked, and when. */
     policiesAccepted: v.optional(v.array(v.object({ id: v.string(), label: v.string(), url: v.string(), at: v.number() }))),
     /** What they wrote when asking for a custom quote. For the office, never for analytics. */
@@ -305,6 +318,8 @@ export const bookingTables = {
     customerId: v.optional(v.id("customers")),
     propertyId: v.optional(v.id("properties")),
     jobId: v.optional(v.id("jobs")),
+    /** The second visit, made in the same step as `jobId`. */
+    followUpJobId: v.optional(v.id("jobs")),
     taskId: v.optional(v.id("tasks")),
     /** Where the visitor came from. Never a name, email or phone. */
     attribution: v.object({ source: v.string(), medium: v.string(), campaign: v.string(), referrer: v.string(), landing: v.string() }),
@@ -337,6 +352,8 @@ export const bookingTables = {
     crew: v.number(),
     /** The service it was taken for, so a service with other skills never keeps it. */
     serviceKey: v.optional(v.string()),
+    /** 2: the second of two visits sold together. Absent: the first, or the only one. */
+    visit: v.optional(v.number()),
     status: literals(["held", "committed", "released", "expired"] as const),
     expiresAt: v.number(),
     jobId: v.optional(v.id("jobs")),

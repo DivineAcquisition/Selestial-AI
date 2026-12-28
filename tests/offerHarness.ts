@@ -7,7 +7,8 @@ import type { Id } from "../convex/_generated/dataModel";
 import type { Spec } from "../convex/lib/services/spec";
 import { instantBlocker } from "../convex/lib/booking/logic";
 import { dayStartOf } from "../convex/lib/booking/capacity";
-import { ALPHA, bookingCompany, cleanSpec, editForm, startBooking, type BookingCompany } from "./bookingHarness";
+import type { PairOffer } from "../convex/lib/booking/pairs";
+import { ALPHA, bookingCompany, cleanSpec, editForm, saveRules, see, startBooking, type BookingCompany } from "./bookingHarness";
 import { dispatchPlace, start, type T } from "./harness";
 
 export const HALF = { id: "half", label: "Deposit", kind: "deposit_percent" as const, percent: 50, balanceTerms: "Invoiced after the visit" };
@@ -86,3 +87,47 @@ export async function chooseOn(t: T, token: string, date: string, at = 0) {
   return { slot, result: await t.mutation(api.bookingSessions.chooseTime, { token, startsAt: slot.startsAt }) };
 }
 
+
+// ── Two visits sold as one purchase ─────────────────────────────────────────────────────────────────
+
+const visitSpec = (name: string, amountCents: number, laborMinutes: number, patch: Partial<Spec> = {}): Spec =>
+  flatSpec({ name, pricing: { method: "fixed", amountCents, laborMinutes }, modifiers: { ...base.modifiers, discounts: { ...base.modifiers.discounts, maxTotalPercent: 100 } }, ...patch });
+
+export const DEEP = (patch: Partial<Spec> = {}) => visitSpec("Deep clean", 24000, 240, patch);
+export const STANDARD = (patch: Partial<Spec> = {}) => visitSpec("Standard clean", 16000, 120, patch);
+
+/** The brief's fixture: $240, then $160 at half price, 1 to 14 days later. Only a fixture, never a default. */
+export const FRESH_START = { id: "fresh", name: "Fresh start", blurb: "A deep clean, then a standard clean once it has settled.", badge: "", hidden: false, minDays: 1, maxDays: 14 };
+
+/** A company that sells the pair beside the deep clean. The second service is published and not sold on its own. */
+export async function pairShop(options: { deep?: Partial<Spec>; standard?: Partial<Spec>; cleaners?: number; pair?: Partial<PairOffer> } = {}): Promise<{ t: T; c: BookingCompany; second: string }> {
+  const { t, c } = await shopWith(DEEP(options.deep), { cleaners: options.cleaners ?? 10 });
+  const second = await alsoOffer(c, STANDARD(options.standard));
+  await saveRules(c, { capabilities: { pairs: true } });
+  await editForm(c, (def) => {
+    def.services.pairs = [{ ...FRESH_START, first: { serviceKey: c.serviceKey }, second: { serviceKey: second, off: { kind: "percent", value: 50 } }, ...options.pair }];
+  });
+  return { t, c, second };
+}
+
+/** Contact, home and the pair: everything before the two calendars. */
+export async function toPair(t: T, c: BookingCompany, options: { visitor?: string; email?: string } = {}) {
+  const token = await toCalendar(t, c, options);
+  await t.mutation(api.bookingSessions.selectService, { token, serviceKey: c.serviceKey, pairId: FRESH_START.id, addOns: [], answers: {} });
+  return token;
+}
+
+export async function secondDaysOpen(t: T, token: string): Promise<string[]> {
+  return (await t.query(api.bookingSessions.days, { token, visit: 2 }))!.days.filter((d) => d.available).map((d) => d.date);
+}
+
+export async function chooseSecond(t: T, token: string, date: string, at = 0) {
+  const slot = (await t.query(api.bookingSessions.slots, { token, date, visit: 2 }))!.filter((s) => s.available)[at]!;
+  return { slot, result: await t.mutation(api.bookingSessions.chooseTime, { token, startsAt: slot.startsAt, visit: 2 }) };
+}
+
+/** Accepts exactly what the page shows, both times included. */
+export async function acceptPair(t: T, token: string) {
+  const { quote, schedule, followUp } = await see(t, token);
+  return t.mutation(api.bookingSessions.acceptQuote, { token, inputHash: quote!.inputHash, termsHash: quote!.termsHash ?? undefined, grandTotalCents: quote!.grandTotalCents!, dueNowCents: quote!.dueNowCents, startsAt: schedule?.startsAt, followUpStartsAt: followUp?.startsAt });
+}

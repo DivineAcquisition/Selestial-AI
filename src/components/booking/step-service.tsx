@@ -41,9 +41,16 @@ function useOffers() {
         pending: false,
       });
     }
+    for (const pair of def.services.pairs ?? []) {
+      const data = pair.hidden ? undefined : view?.offers.find((o) => o.pair?.id === pair.id);
+      if (data) out.push({ ...data, name: pair.name || data.name, blurb: pair.blurb, badge: pair.badge, pending: false });
+    }
     return out;
   }, [def, view]);
 }
+
+/** Whether a choice is this card's: the same service, and the same two-visit offer or none. */
+const isChoice = (offer: Pick<Offer, "serviceKey" | "pair">, picked: { serviceKey: string; pairId?: string } | null | undefined) => picked?.serviceKey === offer.serviceKey && (picked.pairId ?? null) === (offer.pair?.id ?? null);
 
 type Outcome = Offer["outcomeFor"];
 
@@ -89,7 +96,7 @@ function PriceLine({ offer }: { offer: Offer }) {
       <div className="flex items-baseline gap-2">
         <span className="text-3xl font-extrabold tracking-tight text-[color:var(--bk-brand-text)] @3xl:text-4xl">{money(offer.grandTotalCents)}</span>
         {offer.savings ? <s className="text-base text-[color:var(--bk-muted-text)]" aria-label={`Without the offer ${money(offer.savings.wasCents)}`}>{money(offer.savings.wasCents)}</s> : null}
-        <span className="text-sm text-[color:var(--bk-muted-text)]">{offer.pendingDate ? "before you choose a date" : `total / ${offer.per}`}</span>
+        <span className="text-sm text-[color:var(--bk-muted-text)]">{offer.pair ? "for both visits" : offer.pendingDate ? "before you choose a date" : `total / ${offer.per}`}</span>
       </div>
     );
   }
@@ -132,7 +139,7 @@ type Picked = NonNullable<SessionView["selection"]>;
 function useChoices() {
   const { view, actions } = useBooking();
   const [draft, setDraft] = useState<Picked | null>(null);
-  const [error, setError] = useState<{ serviceKey: string; why: string } | null>(null);
+  const [error, setError] = useState<{ picked: Picked; why: string } | null>(null);
   const waiting = useRef<Picked | null>(null);
   const sending = useRef<Promise<string[]> | null>(null);
   const shown = draft ?? view?.selection ?? null;
@@ -141,11 +148,11 @@ function useChoices() {
     let needs: string[] = [];
     while (waiting.current) {
       const now = waiting.current;
-      const result = await actions.selectService({ serviceKey: now.serviceKey, condition: now.condition, schedule: now.schedule, units: now.units, spaces: now.spaces, addOns: now.addOns, answers: now.answers });
+      const result = await actions.selectService({ serviceKey: now.serviceKey, ...(now.pairId ? { pairId: now.pairId } : {}), condition: now.condition, schedule: now.schedule, units: now.units, spaces: now.spaces, addOns: now.addOns, answers: now.answers });
       if (waiting.current !== now) continue;
       waiting.current = null;
       if (result.ok) needs = result.needs ?? [];
-      else setError({ serviceKey: now.serviceKey, why: result.why });
+      else setError({ picked: now, why: result.why });
     }
     sending.current = null;
     setDraft(null);
@@ -159,9 +166,9 @@ function useChoices() {
     sending.current ??= run();
     return sending.current;
   };
-  const change = (serviceKey: string, patch: Partial<Picked>) => {
+  const change = (offer: Pick<Offer, "serviceKey" | "pair">, patch: Partial<Picked>) => {
     const base = waiting.current ?? view?.selection;
-    return send({ ...(base?.serviceKey === serviceKey ? base : { serviceKey, addOns: [], answers: base?.answers ?? {} }), ...patch });
+    return send({ ...(base && isChoice(offer, base) ? base : { serviceKey: offer.serviceKey, ...(offer.pair ? { pairId: offer.pair.id } : {}), addOns: [], answers: base?.answers ?? {} }), ...patch });
   };
   return { shown, pending: draft !== null, error, change };
 }
@@ -172,10 +179,10 @@ const choiceId = (need: string) => `bk-choice-${need}`;
 
 /** The selected card's own choices: spaces, condition, frequency, how many, extras and the service's questions. */
 function Choices({ offer, choices }: { offer: Offer; choices: ChoiceState }) {
-  const sel = choices.shown?.serviceKey === offer.serviceKey ? choices.shown : null;
-  const update = (patch: Partial<Picked>) => choices.change(offer.serviceKey, patch);
-  const error = choices.error?.serviceKey === offer.serviceKey ? choices.error.why : null;
-  if (!sel) return null;
+  const sel = isChoice(offer, choices.shown) ? choices.shown : null;
+  const update = (patch: Partial<Picked>) => choices.change(offer, patch);
+  const error = isChoice(offer, choices.error?.picked) ? choices.error!.why : null;
+  if (!sel || (!error && !offer.spaces.length && !offer.unitWord && !offer.conditions.length && !offer.frequencies.length && !offer.extras.length && !offer.questions.length)) return null;
   const spaces = (id: string) => sel.spaces?.find((s) => s.id === id)?.quantity ?? 0;
   const setSpace = (id: string, quantity: number) => void update({ spaces: [...(sel.spaces ?? []).filter((s) => s.id !== id), ...(quantity > 0 ? [{ id, quantity }] : [])] });
   const qty = (id: string) => sel.addOns.find((a) => a.id === id)?.quantity ?? 0;
@@ -244,7 +251,7 @@ function Choices({ offer, choices }: { offer: Offer; choices: ChoiceState }) {
       ) : null}
       {offer.extras.length ? (
         <fieldset>
-          <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-[color:var(--bk-muted-text)]">Extras</legend>
+          <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-[color:var(--bk-muted-text)]">{offer.pair ? "Extras on the first visit" : "Extras"}</legend>
           <div className="grid gap-2">
             {offer.extras.map((x) => {
               const n = qty(x.id);
@@ -300,13 +307,13 @@ function Choices({ offer, choices }: { offer: Offer; choices: ChoiceState }) {
 function OfferCard({ offer, index, choices }: { offer: Offer; index: number; choices: ChoiceState }) {
   const { view } = useBooking();
   const Name = useStill() ? "p" : "h3";
-  const selected = choices.shown?.serviceKey === offer.serviceKey;
+  const selected = isChoice(offer, choices.shown);
   // Pressed, and not yet the service the server has.
-  const busy = selected && view?.selection?.serviceKey !== offer.serviceKey;
-  const error = !selected && choices.error?.serviceKey === offer.serviceKey ? choices.error.why : null;
+  const busy = selected && !isChoice(offer, view?.selection);
+  const error = !selected && isChoice(offer, choices.error?.picked) ? choices.error!.why : null;
   const choose = async () => {
     if (selected) return;
-    const needs = await choices.change(offer.serviceKey, {});
+    const needs = await choices.change(offer, {});
     // What this service still needs comes first; the calendar only once it has a price.
     if (needs.length) return focusField(choiceId(needs[0]!));
     window.setTimeout(() => document.getElementById("bk-schedule")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }), 120);
@@ -322,7 +329,7 @@ function OfferCard({ offer, index, choices }: { offer: Offer; index: number; cho
           <Pill tone={offer.outcomeFor.kind === "request" || offer.outcomeFor.kind === "needs_info" ? "muted" : "brand"}>{offer.outcomeFor.badge}</Pill>
         </div>
         <div className="text-left">
-          <Editable id={`service:${offer.serviceKey}`} label="this service's card">
+          <Editable id={offer.pair ? offer.id : `service:${offer.serviceKey}`} label={offer.pair ? "this two-visit offer" : "this service's card"}>
             <Name data-editable-text className="text-xl font-bold @3xl:text-2xl">{offer.name}</Name>
             <p data-editable-text className="text-xs text-[color:var(--bk-muted-text)] @3xl:text-sm">{offer.blurb}</p>
           </Editable>
@@ -332,7 +339,24 @@ function OfferCard({ offer, index, choices }: { offer: Offer; index: number; cho
           {offer.savings ? <p className="mt-1 text-xs font-medium text-emerald-800">You save {moneyExact(offer.savings.cents)}: {offer.savings.label}</p> : null}
           <Split outcome={offer.outcomeFor} />
         </div>
-        <ul className="space-y-2 text-left">
+        {offer.pair ? (
+          <ol className="grid gap-2 text-left text-sm">
+            {offer.pair.visits.map((visit, i) => (
+              <li key={i} className="flex items-start gap-3 rounded-lg border border-[color:var(--bk-hairline)] px-3 py-2.5">
+                <span aria-hidden className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[rgb(var(--bk-brand-rgb)/0.1)] text-xs font-bold text-[color:var(--bk-brand-text)]">{i + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium [overflow-wrap:anywhere]">{visit.name}</span>
+                  <span className="block text-xs text-[color:var(--bk-muted-text)]">
+                    {i === 0 ? "First visit" : `Second visit, ${offer.pair!.days} after the first`}
+                    {visit.off ? ` · ${visit.off}` : ""}
+                  </span>
+                </span>
+                {visit.totalCents !== null ? <span className="shrink-0 font-semibold tabular-nums">{money(visit.totalCents)}</span> : null}
+              </li>
+            ))}
+          </ol>
+        ) : null}
+        <ul className={cn("space-y-2 text-left", offer.pair && "hidden")}>
           {offer.benefits.map((line) => (
             <li key={line} className="flex items-start gap-2 text-xs @3xl:text-sm">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-[color:var(--bk-brand-text)]" aria-hidden weight="bold" />
@@ -390,7 +414,7 @@ function OfferCard({ offer, index, choices }: { offer: Offer; index: number; cho
 
 function Comparison({ onClose }: { onClose: () => void }) {
   const { def, view } = useBooking();
-  const offers = useOffers();
+  const offers = useOffers().filter((offer) => !offer.pair);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.focus();
@@ -463,9 +487,10 @@ const PERIODS = { morning: { label: "Morning", Icon: Sun }, afternoon: { label: 
  * The day on screen, the time that is reserved, and what is still missing, once for the whole step: the picker's button
  * and the bar at the bottom of a phone read the same answer and do the same thing (schedule-state.ts).
  */
-export function useSchedule() {
+export function useSchedule(visit: 1 | 2 = 1) {
   const { view, actions } = useBooking();
-  const reserved = view?.schedule ? { date: view.schedule.date, startsAt: view.schedule.startsAt } : null;
+  const time = visit === 2 ? view?.followUp : view?.schedule;
+  const reserved = time ? { date: time.date, startsAt: time.startsAt } : null;
   const [state, send] = useReducer(pickReducer, reserved, openOn);
   const waiting = useRef(false);
   const expired = view?.states?.capacity === "expired";
@@ -474,34 +499,35 @@ export function useSchedule() {
     waiting.current = true;
     const press = state.press + 1;
     send({ type: "ask", startsAt });
-    const result = await actions.chooseTime(startsAt);
+    const result = await actions.chooseTime(startsAt, visit);
     waiting.current = false;
     send({ type: "answer", press, ok: result.ok, ...(result.ok ? {} : { why: result.why }) });
   };
   // Ticked for the words on screen, for this day: other words or another day start unticked.
   const [ticked, setTicked] = useState<string | null>(null);
-  const today = view?.sameDay && !expired ? view.sameDay : null;
+  const today = visit === 1 && view?.sameDay && !expired ? view.sameDay : null;
   const words = today ? `${today.version}:${reserved?.date}` : null;
   const agreed = Boolean(today?.accepted || (words && ticked === words));
   const needed = stillNeeded(state, reserved, expired) ?? (today && !agreed ? "Please read and accept the terms for a same-day visit." : null);
-  return { state, reserved, expired, today, agreed, agree: (on: boolean) => setTicked(on ? words : null), sameDayVersion: today && agreed ? today.version : undefined, needed, pick, look: (date: string) => send({ type: "day", date }), say: (why: string) => send({ type: "need", why }) };
+  return { visit, time: time ?? null, state, reserved, expired, today, agreed, agree: (on: boolean) => setTicked(on ? words : null), sameDayVersion: today && agreed ? today.version : undefined, needed, pick, look: (date: string) => send({ type: "day", date }), say: (why: string) => send({ type: "need", why }) };
 }
 export type Schedule = ReturnType<typeof useSchedule>;
 
 /** The date and arrival-window picker. Times come from capacity on the server; a full day is marked in words. */
-export function SchedulePicker({ schedule, onContinue, continueLabel, busy }: { schedule: Schedule; onContinue: () => void; continueLabel: string; busy: boolean }) {
+export function SchedulePicker({ schedule, onContinue, continueLabel, busy, title, note }: { schedule: Schedule; /** Absent on the first of two visits: the second one's picker goes on. */ onContinue?: () => void; continueLabel: string; busy: boolean; title?: string; note?: string }) {
   const { token, view, company } = useBooking();
-  const days = useQuery(api.bookingSessions.days, token ? { token } : "skip");
+  const which = schedule.visit === 2 ? { visit: 2 as const } : {};
+  const days = useQuery(api.bookingSessions.days, token ? { token, ...which } : "skip");
   const daysSlow = useSlow(Boolean(token) && days === undefined);
   const { date, asking: choosing, error } = schedule.state;
-  const slots = useQuery(api.bookingSessions.slots, token && date ? { token, date } : "skip");
+  const slots = useQuery(api.bookingSessions.slots, token && date ? { token, date, ...which } : "skip");
   // The first day that can be booked: late in a month, the current month may have none left and would look like nothing is open.
   const first = (days?.days.find((d) => d.available) ?? days?.days[0])?.date ?? null;
   const [month, setMonth] = useState<string | null>(null);
   const sameDays = useMemo(() => new Set((days?.days ?? []).filter((d) => d.sameDay).map((d) => d.date)), [days]);
   const byDate = useMemo(() => new Map((days?.days ?? []).map((d) => [d.date, d.available])), [days]);
   // A chosen day somebody else filled no longer holds the calendar on its month, unless the time on it is already theirs.
-  const chosen = date && (byDate.get(date) !== false || view?.schedule?.date === date) ? date : null;
+  const chosen = date && (byDate.get(date) !== false || schedule.time?.date === date) ? date : null;
   const shown = month ?? (chosen ?? first)?.slice(0, 7) ?? null;
 
   const months = useMemo(() => [...new Set((days?.days ?? []).map((d) => d.date.slice(0, 7)))], [days]);
@@ -520,18 +546,21 @@ export function SchedulePicker({ schedule, onContinue, continueLabel, busy }: { 
   const monthLabel = shown ? new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${shown}-15T12:00:00Z`)) : "";
   const mi = shown ? months.indexOf(shown) : -1;
   // A time that ran out is no longer anybody's: it can be pressed again, like any other.
-  const selectedTime = schedule.expired ? null : (view.schedule?.startsAt ?? null);
+  const mine = schedule.time;
+  const selectedTime = schedule.expired ? null : (mine?.startsAt ?? null);
   const preferredOnly = slots?.some((s) => s.preferredOnly) ?? !days?.capacity;
   const complete = schedule.needed === null || (schedule.today !== null && stillNeeded(schedule.state, schedule.reserved, schedule.expired) === null);
   // Another day is on screen while a time is still kept: said, with a way back, so nobody thinks it moved.
-  const kept = view.schedule && !schedule.expired && date !== view.schedule.date && choosing === null ? view.schedule : null;
+  const kept = mine && !schedule.expired && date !== mine.date && choosing === null ? mine : null;
+  const minutes = schedule.visit === 2 ? view.pair?.elapsedMinutes : view.quote?.elapsedMinutes;
 
   return (
     <Editable id="schedule" label="the date and time picker" className="bk-card overflow-hidden">
       <div className="bg-gradient-to-r from-[rgb(var(--bk-brand-rgb)/0.1)] via-[rgb(var(--bk-brand-rgb)/0.05)] to-transparent p-5 pb-4 text-left">
         <Heading className="flex items-center gap-2 text-xl font-semibold">
-          <CalendarBlank className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> Pick your date &amp; time
+          <CalendarBlank className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> {title ?? "Pick your date & time"}
         </Heading>
+        {note ? <p className="mt-1 text-sm font-medium">{note}</p> : null}
         <p className="mt-1 text-sm text-[color:var(--bk-muted-text)]">{preferredOnly ? "Choose a preferred time. It isn't reserved: the team confirms it with you, and nothing is charged online." : "Times shown are open right now and held for you while you finish."}</p>
       </div>
       <div className="border-b border-[color:var(--bk-hairline)] p-4 @3xl:p-6">
@@ -557,7 +586,8 @@ export function SchedulePicker({ schedule, onContinue, continueLabel, busy }: { 
             <button type="button" onClick={() => window.location.reload()} className="bk-btn-outline mt-3 h-11 w-full">Reload</button>
           </Notice>
         ) : days && days.days.length > 0 && days.days.every((d) => !d.available) ? (
-          <Notice tone="warn" title={`No times are open in the next ${view.scheduling.horizonDays} days`}>
+          <Notice tone="warn" title={schedule.visit === 2 ? "No times are open for the second visit" : `No times are open in the next ${view.scheduling.horizonDays} days`}>
+            {schedule.visit === 2 ? "Choose another day for the first visit, or ask us. " : ""}
             {company.phone ? `Call ${company.phone}` : company.email ? `Email ${company.email}` : `Contact ${company.name}`} to find a time. Nothing has been booked or charged.
           </Notice>
         ) : days === undefined ? (
@@ -603,7 +633,7 @@ export function SchedulePicker({ schedule, onContinue, continueLabel, busy }: { 
           </>
         )}
       </div>
-      <div id="bk-time" className="scroll-mt-28 p-4 text-left @3xl:p-6">
+      <div id={schedule.visit === 2 ? "bk-time-2" : "bk-time"} className="scroll-mt-28 p-4 text-left @3xl:p-6">
         <p className="mb-4 flex items-center gap-2 text-sm font-semibold">
           <span className={cn("grid h-6 w-6 place-items-center rounded-full text-xs font-bold", date ? "bg-[var(--bk-brand)] text-[color:var(--bk-on-brand)]" : "bg-[var(--bk-muted)] text-[color:var(--bk-muted-text)]")}>2</span> Select arrival time
         </p>
@@ -646,7 +676,7 @@ export function SchedulePicker({ schedule, onContinue, continueLabel, busy }: { 
                 </div>
               );
             })}
-            <p className="text-xs text-[color:var(--bk-muted-text)]">The time is when the team arrives. The visit itself takes {view.quote ? `about ${Math.round((view.quote.elapsedMinutes / 60) * 2) / 2} hours` : "longer"}.</p>
+            <p className="text-xs text-[color:var(--bk-muted-text)]">The time is when the team arrives. The visit itself takes {minutes ? `about ${Math.round((minutes / 60) * 2) / 2} hours` : "longer"}.</p>
           </div>
         )}
         {schedule.today ? <SameDayTerms schedule={schedule} /> : null}
@@ -655,17 +685,17 @@ export function SchedulePicker({ schedule, onContinue, continueLabel, busy }: { 
       <div className="border-t border-[color:var(--bk-hairline)] bg-gradient-to-r from-[var(--bk-muted)] to-white p-4 @3xl:p-6">
         <div className="flex flex-col items-center justify-between gap-4 @3xl:flex-row">
           <div className="text-center text-sm @3xl:text-left">
-            {complete && view.schedule ? (
+            {complete && mine ? (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-center gap-2 @3xl:justify-start">
                   <Pill>
-                    <CalendarBlank className="h-3.5 w-3.5" aria-hidden /> {view.schedule.label}
+                    <CalendarBlank className="h-3.5 w-3.5" aria-hidden /> {mine.label}
                   </Pill>
                   <Pill>
-                    <Clock className="h-3.5 w-3.5" aria-hidden /> {view.schedule.windowLabel}
+                    <Clock className="h-3.5 w-3.5" aria-hidden /> {mine.windowLabel}
                   </Pill>
                 </div>
-                <Amounts />
+                {onContinue ? <Amounts /> : <p className="text-[color:var(--bk-muted-text)]">Now choose the second visit below.</p>}
               </div>
             ) : (
               <p className="text-[color:var(--bk-muted-text)]" aria-live="polite">
@@ -683,12 +713,14 @@ export function SchedulePicker({ schedule, onContinue, continueLabel, busy }: { 
             )}
           </div>
           {/* On a phone the bar at the bottom is the one way on, and it presses the same thing. A wrapper hides this: .bk-btn sets its own display. */}
-          <div className="hidden @3xl:block">
-            <button type="button" onClick={onContinue} disabled={busy || choosing !== null} className="bk-btn h-12 min-w-[200px] px-6">
-              {busy ? "Working…" : continueLabel}
-              <CaretRight className="h-4 w-4" aria-hidden />
-            </button>
-          </div>
+          {onContinue ? (
+            <div className="hidden @3xl:block">
+              <button type="button" onClick={onContinue} disabled={busy || choosing !== null} className="bk-btn h-12 min-w-[200px] px-6">
+                {busy ? "Working…" : continueLabel}
+                <CaretRight className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
     </Editable>
@@ -740,27 +772,40 @@ export function ServiceStep() {
   const [error, setError] = useState<string | null>(null);
   const quote = view?.quote;
   const schedule = useSchedule();
+  const second = useSchedule(2);
   const choices = useChoices();
+  const pair = view?.selection?.pairId ? (view.pair ?? null) : null;
+  const names = view?.offers.find((o) => isChoice(o, view.selection))?.pair?.visits.map((visit) => visit.name) ?? [];
+  // The second calendar opens once the first time is kept, and comes into view the moment it does.
+  const firstKept = pair !== null && schedule.time !== null && !schedule.expired;
+  const wasKept = useRef(firstKept);
+  useEffect(() => {
+    if (firstKept && !wasKept.current && !view?.followUp) document.getElementById("bk-schedule-2")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    wasKept.current = firstKept;
+  }, [firstKept, view?.followUp]);
+
+  const goOn = copy.button || (view?.request ? "Continue" : "Continue with this price");
 
   const proceed = async () => {
     if (!view || busy || choices.pending) return;
     // Says what is still needed instead of leaving a grey button to work out.
     if (!view.selection || !quote) return setError("Choose a service first.");
     if (!view.request && quote.outcome === "incomplete") {
-      const chosen = view.offers.find((o) => o.serviceKey === quote.serviceKey);
+      const chosen = view.offers.find((o) => isChoice(o, view.selection));
       if (chosen?.needs.length) focusField(choiceId(chosen.needs[0]!));
       return setError(`We need a little more for your price: ${(chosen?.missing ?? []).join(", ") || "answer the questions on the service you chose"}.`);
     }
-    if (schedule.needed) {
-      schedule.say(schedule.needed);
-      const at = !schedule.state.date ? "bk-schedule" : schedule.today && !schedule.agreed ? "bk-same-day" : "bk-time";
+    const waits = schedule.needed ? schedule : pair && second.needed ? second : null;
+    if (waits) {
+      waits.say(waits.needed!);
+      const at = waits === second ? (second.state.date ? "bk-time-2" : "bk-schedule-2") : !schedule.state.date ? "bk-schedule" : schedule.today && !schedule.agreed ? "bk-same-day" : "bk-time";
       document.getElementById(at)?.scrollIntoView({ block: at === "bk-same-day" ? "center" : "start" });
       return;
     }
     setBusy(true);
     setError(null);
     if (!view.request && quote.grandTotalCents !== null) {
-      const accepted = await actions.acceptQuote({ ...quote, grandTotalCents: quote.grandTotalCents }, view.schedule?.startsAt, schedule.sameDayVersion);
+      const accepted = await actions.acceptQuote({ ...quote, grandTotalCents: quote.grandTotalCents }, view.schedule?.startsAt, { sameDayVersion: schedule.sameDayVersion, followUpStartsAt: pair ? view.followUp?.startsAt : undefined });
       if (!accepted.ok) {
         setBusy(false);
         return setError(accepted.why);
@@ -799,12 +844,23 @@ export function ServiceStep() {
       ) : null}
       {view?.versionNotice ? <Notice tone="warn" title={view.versionNotice} /> : null}
       <div className="mx-auto grid max-w-xl gap-5 @3xl:gap-6">
-        {offers.length === 0 ? <Notice tone="info" title="No services to show yet">{view ? "This page has no services that can be booked right now." : "Saving…"}</Notice> : offers.map((offer, i) => <OfferCard key={offer.serviceKey} offer={offer} index={i} choices={choices} />)}
+        {offers.length === 0 ? <Notice tone="info" title="No services to show yet">{view ? "This page has no services that can be booked right now." : "Saving…"}</Notice> : offers.map((offer, i) => <OfferCard key={offer.id} offer={offer} index={i} choices={choices} />)}
       </div>
       {view?.selection && quote ? (
         <div id="bk-schedule" className="mx-auto max-w-4xl scroll-mt-28 bk-rise">
           {view.request && view.requestWords ? <div className="mx-auto mb-4 max-w-xl"><Notice tone="info" title={view.requestWords} /></div> : null}
-          <SchedulePicker schedule={schedule} onContinue={() => void proceed()} continueLabel={copy.button || (view.request ? "Continue" : "Continue with this price")} busy={busy || choices.pending} />
+          <div role="group" aria-label={pair ? "First visit" : "Date and time"}>
+            <SchedulePicker schedule={schedule} onContinue={pair ? undefined : () => void proceed()} continueLabel={goOn} busy={busy || choices.pending} title={pair ? `First visit: ${names[0] ?? ""}` : undefined} />
+          </div>
+          {pair ? (
+            <div id="bk-schedule-2" role="group" aria-label="Second visit" className="mt-6 scroll-mt-28">
+              {firstKept ? (
+                <SchedulePicker schedule={second} onContinue={() => void proceed()} continueLabel={goOn} busy={busy || choices.pending} title={`Second visit: ${names[1] ?? ""}`} note={`${pair.days[0]!.toUpperCase()}${pair.days.slice(1)} after ${view.schedule!.label}`} />
+              ) : (
+                <p className="rounded-[var(--bk-radius)] border border-dashed border-[color:var(--bk-hairline)] p-4 text-center text-sm text-[color:var(--bk-muted-text)]">Choose the first visit&apos;s time, then the second one&apos;s here, {pair.days} later.</p>
+              )}
+            </div>
+          ) : null}
         </div>
       ) : null}
       {error ? <div className="mx-auto max-w-xl"><Notice tone="bad" title={error} /></div> : null}
@@ -818,7 +874,7 @@ export function ServiceStep() {
         </div>
       ) : null}
       {compare ? <Comparison onClose={() => setCompare(false)} /> : null}
-      <BottomBar onBack={back ?? undefined} onContinue={() => void proceed()} continueLabel="Continue" busy={busy || choices.pending || schedule.state.asking !== null} priceCents={quote?.outcome === "firm" ? quote.grandTotalCents : undefined} priceNote={dueWords(view?.outcome)} />
+      <BottomBar onBack={back ?? undefined} onContinue={() => void proceed()} continueLabel="Continue" busy={busy || choices.pending || schedule.state.asking !== null || second.state.asking !== null} priceCents={quote?.outcome === "firm" ? quote.grandTotalCents : undefined} priceNote={dueWords(view?.outcome)} />
     </div>
   );
 }

@@ -33,6 +33,8 @@ export type BookingFacts = {
   schedule?: string;
   /** For a focused clean: the spaces chosen. Only their rooms are in the agreement. */
   spaces?: { id: string; quantity: number }[];
+  /** Two visits sold together: the offer's name, the second service, how long after the first it may be, and its own time. */
+  second?: { name: string; spec: Spec; days: string; startsAt?: number; windowMinutes?: number };
 };
 
 /** Every schedule a customer can book: one left out would make a repeating booking's agreement say "One time". */
@@ -73,8 +75,31 @@ export function bookingTerms(facts: BookingFacts): Terms {
       terms.serviceWindow = facts.windowMinutes > 0 ? `Arrival between ${fmt(facts.startsAt)} and ${fmt(facts.startsAt + facts.windowMinutes * 60_000)}` : `Starting at ${fmt(facts.startsAt)}`;
     }
   }
+  if (facts.second) Object.assign(terms, twoVisits(facts, facts.second));
   if (facts.elapsedMinutes) terms.visitDurationHours = Math.max(1, Math.round(facts.elapsedMinutes / 60));
   if (facts.accessNotes) terms.accessMethod = "As given by the customer when booking.";
+  return terms;
+}
+
+/** One signature for two visits: both services, both days and the price for the two of them, never as a price for each visit. */
+function twoVisits(facts: BookingFacts, second: NonNullable<BookingFacts["second"]>): Terms {
+  const day = (at: number) => new Intl.DateTimeFormat("en-US", { timeZone: facts.timezone, month: "long", day: "numeric", year: "numeric" }).format(new Date(at));
+  const clock = (at: number) => new Intl.DateTimeFormat("en-US", { timeZone: facts.timezone, hour: "numeric", minute: "2-digit" }).format(new Date(at));
+  const at = (startsAt: number, windowMinutes: number) => `${day(startsAt)}, ${windowMinutes > 0 ? `arrival between ${clock(startsAt)} and ${clock(startsAt + windowMinutes * 60_000)}` : `starting at ${clock(startsAt)}`}`;
+  const scope = (spec: Spec) => spec.summary || spec.name;
+  const terms: Terms = {
+    serviceName: `${second.name} (${facts.spec?.name ?? "the first visit"}, then ${second.spec.name} ${second.days} later)`,
+    scopeSummary: `first visit, ${facts.spec ? scope(facts.spec) : ""}; second visit, ${scope(second.spec)}`,
+    frequency: "Two visits",
+    pricePerVisitCents: "",
+  };
+  const excluded = [...new Set([...(facts.spec?.excluded ?? []), ...second.spec.excluded])];
+  if (excluded.length) terms.exclusions = excluded.join("; ");
+  if (facts.priceCents !== undefined && facts.priceCents !== null) terms.fixedMonthlyFee = `${formatCents(facts.priceCents)} for both visits together`;
+  if (facts.startsAt !== undefined && second.startsAt !== undefined) {
+    terms.startDate = `${day(facts.startsAt)} and ${day(second.startsAt)}`;
+    terms.serviceWindow = `${at(facts.startsAt, facts.windowMinutes ?? 0)}, and ${at(second.startsAt, second.windowMinutes ?? facts.windowMinutes ?? 0)}`;
+  }
   return terms;
 }
 
@@ -103,10 +128,12 @@ export async function prepareAgreement(ctx: QueryCtx, companyId: Id<"companies">
   const terms: Terms = { ...rule.standing, ...bookingTerms(facts) };
   const rendered = render(type, terms, { kit: found.kit, titleOverride: found.template.title });
   if (rendered.unresolved.length) return { ok: false, why: "Some answers the agreement needs aren't set.", unresolved: rendered.unresolved };
+  // A template that can only say a price for each visit would have the customer sign for the wrong amount.
+  if (facts.second && !rendered.markdown.includes(String(terms.fixedMonthlyFee))) return { ok: false, why: `"${found.template.title}" has no clause that can say one price for two visits. Add the "Price and payment" clause for a fixed fee, then approve it again.`, unresolved: [] };
   return { ok: true, title: rendered.title, markdown: rendered.markdown, hash: contentHash(rendered.markdown), templateId: rule.templateId, templateVersion: found.version };
 }
 
 /** A sample booking, to check before publishing that the agreement will fill completely. */
-export function sampleFacts(companyName: string, spec: Spec | undefined, timezone: string): BookingFacts {
-  return { companyName, customerName: "Sample Customer", address: "1 Sample St, Sample City", spec, priceCents: 10000, depositCents: 5000, startsAt: Date.UTC(2030, 0, 15, 15), windowMinutes: 60, elapsedMinutes: 120, timezone, accessNotes: "Sample" };
+export function sampleFacts(companyName: string, spec: Spec | undefined, timezone: string, second?: { name: string; spec: Spec; days: string }): BookingFacts {
+  return { ...(second ? { second: { ...second, startsAt: Date.UTC(2030, 0, 22, 15) } } : {}), companyName, customerName: "Sample Customer", address: "1 Sample St, Sample City", spec, priceCents: 10000, depositCents: 5000, startsAt: Date.UTC(2030, 0, 15, 15), windowMinutes: 60, elapsedMinutes: 120, timezone, accessNotes: "Sample" };
 }

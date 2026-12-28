@@ -55,8 +55,10 @@ async function cadenceLine(ctx: MutationCtx, session: Doc<"bookingSessions">, co
 
 function compose(purpose: Purpose, session: Doc<"bookingSessions">, company: string, tz: string, paidCents: number, cadence: string): { subject: string; body: string } {
   const first = greetingName(session.contact?.firstName);
-  const when = session.schedule
-    ? new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(session.schedule.startsAt))
+  // Two visits sold together are confirmed together, so both are named.
+  const times = [session.schedule, session.quote?.pair ? session.followUp : undefined].filter((time) => time !== undefined);
+  const when = times.length
+    ? times.map((time) => new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(time.startsAt))).join(", and for ")
     : null;
   if (purpose === "booking_confirmation") {
     return {

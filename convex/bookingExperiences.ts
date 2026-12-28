@@ -26,6 +26,7 @@ import { VARIABLE_BY_KEY } from "./lib/agreements/variables";
 import { allow } from "./lib/rateLimit";
 import { queueBookingMessage } from "./lib/booking/messages";
 import { blockersOf, catalogOf, FIX_LINKS, readiness, offerNotes } from "./lib/booking/readiness";
+import { capabilitiesValidator } from "./lib/booking/capabilities";
 import { bookingAgreementValidator, paymentPolicyValidator, sameDayValidator } from "./lib/booking/schema";
 import { policiesUsed } from "./lib/booking/logic";
 import { bookingSettingsOf, normalizeSettings, RESERVED, settingsRow, slugify, normalizeSlug, SCHEDULING_LIMITS } from "./lib/booking/settings";
@@ -244,6 +245,7 @@ export const get = companyQuery({
       settings: {
         handle: settings.handle ?? null,
         profile: { ...settings.profile, logoUrl },
+        capabilities: settings.capabilities ?? {},
         scheduling: settings.scheduling,
         paymentPolicies: settings.paymentPolicies,
         agreements: settings.agreements,
@@ -324,6 +326,7 @@ export const rules = companyQuery({
       areaCounts: { listed: business.serviceAreas.length, excluded: business.excludedAreas.length, radii: business.radii.length },
       handle: settings.handle ?? null,
       profile: { ...settings.profile, logoUrl: settings.profile.logo ? await fileUrl(ctx, settings.profile.logo) : null },
+      capabilities: settings.capabilities ?? {},
       scheduling: settings.scheduling,
       paymentPolicies: settings.paymentPolicies,
       agreements: settings.agreements,
@@ -421,6 +424,8 @@ export const sessions = companyQuery({
         hasEmail: Boolean(s.contact?.email),
         service: s.quote?.serviceKey ?? null,
         totalCents: s.quote?.grandTotalCents ?? null,
+        /** Two visits sold together: the offer's name and the second visit's time. */
+        pair: s.quote?.pair ? { name: s.quote.pair.name, when: s.followUp ? new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(s.followUp.startsAt)) : null } : null,
         when: s.schedule ? new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(s.schedule.startsAt)) : null,
         states: { answers: s.answersState, quote: s.quoteState, agreement: s.agreementState, payment: s.paymentState, capacity: s.capacityState, confirmation: s.confirmationState },
         blockers: s.blockers,
@@ -431,7 +436,10 @@ export const sessions = companyQuery({
         campaign: s.attribution.campaign || null,
         recoveryOfferedAt: s.recoveryOfferedAt ?? null,
         /** Paid, but the time couldn't be kept: a person settles one, starting from what the customer asked for. */
-        confirmTime: s.timeToConfirm && !s.test && s.schedule ? { date: s.schedule.date, minute: localParts(s.schedule.startsAt, tz).minute } : null,
+        confirmTime:
+          s.timeToConfirm && !s.test && s.schedule
+            ? { date: s.schedule.date, minute: localParts(s.schedule.startsAt, tz).minute, followUp: s.quote?.pair && s.followUp ? { date: s.followUp.date, minute: localParts(s.followUp.startsAt, tz).minute } : null }
+            : null,
         canRecover: !s.test && s.status === "active" && Boolean(s.contact?.email) && !s.recoveryOfferedAt,
         createdAt: s.createdAt,
         updatedAt: s.updatedAt,
@@ -698,6 +706,8 @@ export const saveRules = ownerMutation({
     scheduling: v.object({ mode: v.union(v.literal("capacity"), v.literal("request")), noticeHours: v.number(), horizonDays: v.number(), slotMinutes: v.number(), holdMinutes: v.number(), defaultWindowMinutes: v.number(), payForPreferred: v.optional(v.boolean()), sameDay: v.optional(sameDayValidator) }),
     paymentPolicies: v.array(paymentPolicyValidator),
     agreements: v.array(bookingAgreementValidator),
+    /** Absent from a page opened before these existed: what is on stays on. */
+    capabilities: v.optional(capabilitiesValidator),
   },
   handler: async (ctx, args) => {
     const row = await settingsRow(ctx, ctx.companyId);
@@ -888,13 +898,16 @@ export const sendRecovery = managerMutation({
  */
 export const confirmTime = managerMutation({
   fullPlan: true,
-  args: { sessionId: v.id("bookingSessions"), date: v.string(), minute: v.number() },
+  args: { sessionId: v.id("bookingSessions"), date: v.string(), minute: v.number(), /** The second visit's, for two visits sold together. */ followUp: v.optional(v.object({ date: v.string(), minute: v.number() })) },
   handler: async (ctx, args) => {
     const session = await owned(ctx, args.sessionId);
     if (session.test) throw userError("A test booking never makes a visit.");
-    const day = dayStartOf(args.date, ctx.company.timezone);
-    if (day === null || !Number.isInteger(args.minute) || args.minute < 0 || args.minute >= 1440) throw userError("Choose a date and a start time.");
-    return { jobId: await confirmPaidTime(ctx, session, atLocalMinute(day, args.minute, ctx.company.timezone), byMember(ctx)) };
+    const at = (chosen: { date: string; minute: number }) => {
+      const day = dayStartOf(chosen.date, ctx.company.timezone);
+      if (day === null || !Number.isInteger(chosen.minute) || chosen.minute < 0 || chosen.minute >= 1440) throw userError("Choose a date and a start time.");
+      return atLocalMinute(day, chosen.minute, ctx.company.timezone);
+    };
+    return { jobId: await confirmPaidTime(ctx, session, at(args), byMember(ctx), args.followUp ? at(args.followUp) : undefined) };
   },
 });
 

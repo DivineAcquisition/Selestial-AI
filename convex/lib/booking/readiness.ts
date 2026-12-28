@@ -16,7 +16,9 @@ import type { Spec } from "../services/spec";
 import { prepareAgreement, sampleFacts } from "./agreement";
 import { anyoneWorks, hasSupply, loadSupply } from "./capacity";
 import type { Definition } from "./definition";
-import { instantBlocker, policyIdFor, sizePlan } from "./logic";
+import { capabilityOn } from "./capabilities";
+import { instantBlocker, pairPolicyId, policyIdFor, sizePlan } from "./logic";
+import { daysWords, pairBlocker } from "./pairs";
 import { dueNow, policyWords, type BookingSettings } from "./settings";
 
 export type Fix = "services" | "booking_rules" | "agreements" | "finance" | "business" | "experience" | "billing" | "cleaners";
@@ -151,6 +153,8 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
     }
   }
 
+  await pairItems(ctx, company, def, settings, catalog, (severity, message, fix, field) => items.push({ severity, message, fix, field }));
+
   for (const t of def.content.trust) if (!t.confirmed) block(`Confirm that "${t.text}" is true before it's published.`, "experience", `trust:${t.id}`);
 
   // Where and when: the company's own rules, read from Business details.
@@ -178,8 +182,48 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
   return items;
 }
 
+/**
+ * Two-visit offers: both services live and able to be one of two visits, a payment policy that still exists, terms that
+ * can say one price for both, and the switch in the booking rules. `add` files each against its own offer.
+ */
+export async function pairItems(ctx: QueryCtx, company: Doc<"companies">, def: Definition, settings: BookingSettings, catalog: Catalog, add: (severity: Item["severity"], message: string, fix: Fix, field: string) => void): Promise<void> {
+  const shown = (def.services.pairs ?? []).filter((pair) => !pair.hidden);
+  if (!shown.length) return;
+  if (def.behavior.mode !== "instant") return add("warning", "This form sends requests, so its two-visit offers aren't shown.", "experience", "behavior.mode");
+  if (!capabilityOn(settings, "pairs")) add("warning", "Two-visit offers are switched off in the booking rules, so customers don't see them.", "booking_rules", `pair:${shown[0]!.id}`);
+  const online = await onlinePaymentState(ctx, company._id);
+  for (const pair of shown) {
+    const field = `pair:${pair.id}`;
+    const blockers = (["first", "second"] as const).map((which) => {
+      const found = catalog.get(pair[which].serviceKey);
+      if (!found) return `The ${which} visit's service isn't published in Services`;
+      return found.status !== "active" ? `"${found.name}" is archived in Services` : pairBlocker(found.spec, which);
+    });
+    const why = blockers.find((words) => words !== null);
+    if (why) {
+      add("blocker", `"${pair.name}" can't be sold: ${why}.`, "services", field);
+      continue;
+    }
+    const [first, second] = [catalog.get(pair.first.serviceKey)!, catalog.get(pair.second.serviceKey)!];
+    for (const [which, spec, off] of [["first", first.spec, pair.first.off], ["second", second.spec, pair.second.off]] as const) {
+      if (!off || off.kind !== "percent") continue;
+      const limit = spec.modifiers.discounts.maxTotalPercent;
+      if (off.value > limit) add("warning", `"${pair.name}" takes ${off.value}% off the ${which} visit, but "${spec.name}" allows discounts up to ${limit}% in Services. Customers get ${limit}%.`, "services", field);
+    }
+    const id = pairPolicyId(def, pair);
+    const policy = id ? settings.paymentPolicies.find((p) => p.id === id) : null;
+    if (id && !policy) add("blocker", `The payment policy chosen for "${pair.name}" no longer exists in the booking rules.`, "booking_rules", field);
+    if (policy && policy.kind !== "none" && !online.ready) add("blocker", `"${pair.name}" takes a card payment, but online payments aren't ready in Revenue.`, "finance", field);
+    const rule = def.behavior.agreementId && !def.behavior.serviceAgreements?.length ? settings.agreements.find((a) => a.id === def.behavior.agreementId) : undefined;
+    if (rule) {
+      const prepared = await prepareAgreement(ctx, company._id, rule, sampleFacts(settings.profile.displayName, first.spec, company.timezone, { name: pair.name, spec: second.spec, days: daysWords(pair) }));
+      if (!prepared.ok) add("blocker", `"${pair.name}" needs terms for two visits. ${prepared.why}`, "agreements", field);
+    }
+  }
+}
+
 /** What one offered service does on the page before a customer gives any answer, and what makes it a request. */
-export type OfferNote = { kind: "book" | "request"; badge: string; why: string | null; fix: Fix | null };
+export type OfferNote = { kind: "book" | "request" | "off"; badge: string; why: string | null; fix: Fix | null };
 
 /**
  * The Owner's side of the customer's badge (outcome.ts): which cards book, which only send a request, and where that is
@@ -209,6 +253,17 @@ export async function offerNotes(ctx: QueryCtx, company: Doc<"companies">, def: 
               : settings.scheduling.mode === "request"
                 ? request("Request a time", "Your booking rules take preferred times. Choose open times to reserve them and take payment.", "booking_rules")
                 : request("Request a time", "No ready cleaner has said when they work, so no time can be reserved and nothing is charged.", "cleaners");
+  }
+  for (const pair of def.services.pairs ?? []) {
+    const id = pairPolicyId(def, pair);
+    const policy = settings.paymentPolicies.find((p) => p.id === id);
+    out[`pair:${pair.id}`] = !capabilityOn(settings, "pairs")
+      ? { kind: "off", badge: "Not shown", why: "Two-visit offers are switched off in the booking rules.", fix: "booking_rules" }
+      : def.behavior.mode !== "instant"
+        ? { kind: "off", badge: "Not shown", why: "This form sends requests.", fix: "experience" }
+        : holds
+          ? { kind: "book", badge: policy && policy.kind !== "none" ? `Books both visits. ${policyWords(policy)}` : "Books both visits with nothing due today", why: null, fix: null }
+          : request("Request both times", "No time can be reserved with your booking rules and cleaners as they are, so both visits are asked for and nothing is charged.", settings.scheduling.mode === "request" ? "booking_rules" : "cleaners");
   }
   return out;
 }

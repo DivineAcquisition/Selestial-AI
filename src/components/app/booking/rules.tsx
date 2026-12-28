@@ -107,6 +107,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
     handle: rules.handle ?? "",
     profile: { displayName: rules.profile.displayName, phone: rules.profile.phone ?? "", email: rules.profile.email ?? "", website: rules.profile.website ?? "", logo: rules.profile.logo as Id<"_storage"> | undefined, brandColor: rules.profile.brandColor, accentColor: rules.profile.accentColor, mailingAddress: rules.profile.mailingAddress ?? "" },
     scheduling: rules.scheduling,
+    capabilities: rules.capabilities,
     policies: rules.paymentPolicies as Policy[],
     agreements: rules.agreements as Agreement[],
     revision: rules.revision,
@@ -315,6 +316,16 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
             <Plus aria-hidden /> Add a payment policy
           </button>
 
+          <h3 className="pt-2 font-medium text-strong">More than one visit</h3>
+          <p className="text-sm text-muted-foreground">Each is its own switch. Turning one off stops new sales at once; what customers already bought carries on.</p>
+          <CheckboxRow
+            checked={state.capabilities.pairs === true}
+            onCheckedChange={(pairs) => set({ capabilities: { ...state.capabilities, pairs } })}
+            title="Two visits sold together"
+            description="A first visit and a second one within the days you set, on one invoice. Both times are held together, and neither is confirmed without the other. Add the offer on a form, under Services."
+            bordered
+          />
+
           <h3 className="pt-2 font-medium text-strong">Booking agreements</h3>
           {rules.templates.length === 0 ? <Notice tone="info" title="No approved customer templates">Approve a customer agreement template in Company Agreements first.</Notice> : null}
           {state.agreements.map((a, i) => (
@@ -342,6 +353,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
                   handle: state.handle || undefined,
                   profile: { displayName: state.profile.displayName, phone: state.profile.phone || undefined, email: state.profile.email || undefined, website: state.profile.website || undefined, logo: state.profile.logo, brandColor: state.profile.brandColor, accentColor: state.profile.accentColor, mailingAddress: state.profile.mailingAddress || undefined },
                   scheduling: state.scheduling,
+                  capabilities: state.capabilities,
                   paymentPolicies: state.policies,
                   agreements: state.agreements,
                 });

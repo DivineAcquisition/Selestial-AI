@@ -332,7 +332,7 @@ function NewExperience({ open, onClose }: { open: boolean; onClose: () => void }
   );
 }
 
-type Confirming = { id: Id<"bookingSessions">; name: string; asked: string; date: string; minute: number };
+type Confirming = { id: Id<"bookingSessions">; name: string; asked: string; date: string; minute: number; /** The second of two visits sold together. */ followUp: { date: string; minute: number } | null };
 const clockValue = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 
 /** Settles the time of a booking that is already paid: the one the customer asked for, or another they agreed to. */
@@ -342,7 +342,9 @@ function ConfirmTime({ row, onDone }: { row: Confirming; onDone: () => void }) {
   const { busy, error, run } = useRun();
   const [date, setDate] = useState(row.date);
   const [time, setTime] = useState(clockValue(row.minute));
-  const moved = date !== row.date || time !== clockValue(row.minute);
+  const [secondDate, setSecondDate] = useState(row.followUp?.date ?? "");
+  const [secondTime, setSecondTime] = useState(row.followUp ? clockValue(row.followUp.minute) : "");
+  const moved = date !== row.date || time !== clockValue(row.minute) || (row.followUp != null && (secondDate !== row.followUp.date || secondTime !== clockValue(row.followUp.minute)));
   return (
     <form
       className="space-y-4"
@@ -350,15 +352,22 @@ function ConfirmTime({ row, onDone }: { row: Confirming; onDone: () => void }) {
         event.preventDefault();
         const [hours, minutes] = time.split(":").map(Number);
         void run(async () => {
-          await confirm({ companyId, sessionId: row.id, date, minute: hours! * 60 + minutes! });
+          const [secondHours, secondMinutes] = secondTime.split(":").map(Number);
+          await confirm({ companyId, sessionId: row.id, date, minute: hours! * 60 + minutes!, ...(row.followUp ? { followUp: { date: secondDate, minute: secondHours! * 60 + secondMinutes! } } : {}) });
           onDone();
         });
       }}
     >
       <p className="text-sm text-muted-foreground">{row.name} asked for {row.asked} and already paid, but that time couldn&apos;t be kept. This makes the visit, sends them the confirmation, and passes it to Dispatch to find a cleaner.</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Date"><TextInput type="date" required value={date} onChange={(event) => setDate(event.target.value)} /></Field>
+        <Field label={row.followUp ? "First visit" : "Date"}><TextInput type="date" required value={date} onChange={(event) => setDate(event.target.value)} /></Field>
         <Field label="Start time" hint="On your company's clock."><TextInput type="time" required value={time} onChange={(event) => setTime(event.target.value)} /></Field>
+        {row.followUp ? (
+          <>
+            <Field label="Second visit"><TextInput type="date" required value={secondDate} onChange={(event) => setSecondDate(event.target.value)} /></Field>
+            <Field label="Start time" hint="Both visits are made together."><TextInput type="time" required value={secondTime} onChange={(event) => setSecondTime(event.target.value)} /></Field>
+          </>
+        ) : null}
       </div>
       {moved ? <Notice tone="warning" title="Agree this with the customer first">It isn&apos;t the time they asked for.</Notice> : null}
       <FormError message={error} />
@@ -425,13 +434,13 @@ function Sessions() {
                     {r.status === "active" ? <span className="block text-xs text-muted-foreground">Reached {STEP_WORDS[r.step] ?? r.step}</span> : null}
                     {r.blockers.length && r.status !== "confirmed" ? <span className="block max-w-[260px] text-xs text-muted-foreground">{r.blockers[0]}</span> : null}
                   </td>
-                  <td className="py-2 pr-3 text-muted-foreground">{r.when ?? "—"}<span className="block text-xs">{r.states.capacity === "held" ? "Held" : r.states.capacity === "committed" ? "Reserved" : r.states.capacity === "requested" ? "Preferred only" : r.states.capacity === "expired" ? "Hold ended" : ""}</span></td>
+                  <td className="py-2 pr-3 text-muted-foreground">{r.when ?? "—"}{r.pair ? <span className="block">{r.pair.when ? `Then ${r.pair.when}` : "Second visit not chosen"}</span> : null}<span className="block text-xs">{r.states.capacity === "held" ? "Held" : r.states.capacity === "committed" ? "Reserved" : r.states.capacity === "requested" ? "Preferred only" : r.states.capacity === "expired" ? "Hold ended" : ""}</span></td>
                   <td className="py-2 pr-3 text-muted-foreground">{{ not_required: "None now", pending: "Not started", started: "Started", processing: "Processing", succeeded: "Received", failed: "Didn't go through", simulated: "Simulated" }[r.states.payment] ?? r.states.payment}</td>
                   <td className="py-2 pr-3 text-muted-foreground">{r.campaign ? `${r.source ?? ""} · ${r.campaign}` : (r.source ?? "Direct")}</td>
                   <td className="py-2 text-right">
                     <span className="flex flex-wrap justify-end gap-1">
                       {canAct && r.confirmTime ? (
-                        <button type="button" onClick={() => setConfirming({ id: r.id, name: r.name ?? "this customer", asked: r.when ?? "", ...r.confirmTime! })} className={buttonVariants({ size: "xs" })}>
+                        <button type="button" onClick={() => setConfirming({ id: r.id, name: r.name ?? "this customer", asked: [r.when, r.pair?.when].filter(Boolean).join(" and "), ...r.confirmTime! })} className={buttonVariants({ size: "xs" })}>
                           Confirm time
                         </button>
                       ) : null}

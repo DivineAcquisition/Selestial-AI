@@ -71,6 +71,12 @@ export type QuoteInput = {
    * and rounding still come from the service.
    */
   propertyPrice?: PropertyPrice;
+  /**
+   * What an Owner's published two-visit offer takes off this visit (lib/booking/pairs.ts). Selestial adds it from the
+   * form's published version; it is never taken from what a person or a model typed. Used instead of a promotion, on the
+   * cleaning amount, inside the service's discount limit and above its minimum.
+   */
+  offer?: { label: string; discount: Adjustment };
 };
 
 export type PropertyPrice = {
@@ -762,7 +768,8 @@ export function quote(spec: Spec, input: QuoteInput): Quote {
   return finish(estimate.length ? "estimate" : "firm", total, cleaningCents, estimate);
 }
 
-function applicablePromotion(m: Modifiers, input: QuoteInput): { promotion: Modifiers["promotions"][number] | null; note: string | null } {
+function applicablePromotion(m: Modifiers, input: QuoteInput): { promotion: Pick<Modifiers["promotions"][number], "label" | "discount"> | null; note: string | null } {
+  if (input.offer) return { promotion: input.offer, note: null };
   if (!input.promotionId) return { promotion: null, note: null };
   const promotion = m.promotions.find((p) => p.id === input.promotionId);
   if (!promotion) return { promotion: null, note: "That promotion is not on this service." };

@@ -8,6 +8,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
 import { isEmail } from "../text";
+import { normalizeCapabilities, type Capabilities } from "./capabilities";
 import { plain } from "./definition";
 import type { BookingAgreementRule, PaymentPolicy } from "./schema";
 
@@ -167,6 +168,8 @@ export type SettingsInput = {
   scheduling: BookingSettings["scheduling"];
   paymentPolicies: PaymentPolicy[];
   agreements: BookingAgreementRule[];
+  /** Absent: left as they are, for a page from before there were any. */
+  capabilities?: Capabilities;
 };
 
 /** The same-day rule, tidied. New words get a new version, so an acceptance always names the words it was for. */
@@ -186,7 +189,7 @@ function sameDay(input: NonNullable<BookingSettings["scheduling"]["sameDay"]>, b
 }
 
 /** Checks and tidies the whole rules draft. Nothing is written until every part is valid. */
-export function normalizeSettings(input: SettingsInput, before?: Pick<BookingSettings, "scheduling">): Omit<BookingSettings, "companyId" | "revision" | "updatedAt" | "updatedBy"> {
+export function normalizeSettings(input: SettingsInput, before?: Pick<BookingSettings, "scheduling" | "capabilities">): Omit<BookingSettings, "companyId" | "revision" | "updatedAt" | "updatedBy"> {
   const policies = input.paymentPolicies.map(normalizePolicy);
   if (policies.length > 8) throw userError("At most 8 payment policies.");
   if (new Set(policies.map((p) => p.id)).size !== policies.length) throw userError("Two payment policies share an id.");
@@ -220,6 +223,7 @@ export function normalizeSettings(input: SettingsInput, before?: Pick<BookingSet
     },
     paymentPolicies: policies,
     agreements,
+    capabilities: normalizeCapabilities(input.capabilities ?? before?.capabilities),
   };
 }
 

@@ -974,6 +974,11 @@ export default defineSchema({
     /** The service plan that booked this visit, and the day of the series it is. */
     planId: v.optional(v.id("servicePlans")),
     planDate: v.optional(v.string()),
+    /**
+     * One of several visits a customer bought at once on a booking page: the booking, which visit of how many, and the
+     * one invoice that bills them all. Its price is its share of that invoice (lib/booking/purchase.ts).
+     */
+    purchase: v.optional(v.object({ sessionId: v.id("bookingSessions"), invoiceId: v.optional(v.id("invoices")), name: v.string(), visit: v.number(), of: v.number() })),
     /** Cancelled because a person skipped it (a plan's visit), kept apart from a cancellation. */
     skipped: v.optional(v.boolean()),
     /**

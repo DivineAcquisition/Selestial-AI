@@ -16,6 +16,7 @@
  */
 import { v } from "convex/values";
 
+import { normalizePair, PAIR_LIMITS, pairOfferValidator } from "./pairs";
 import { userError } from "../errors";
 import { literals } from "../statuses";
 
@@ -223,6 +224,8 @@ export const definitionValidator = v.object({
     offered: v.array(offeredServiceValidator),
     featuredKey: v.union(v.string(), v.null()),
     comparison: v.object({ title: v.string(), rows: v.array(comparisonRowValidator) }),
+    /** Two visits sold as one purchase (pairs.ts). Shown while the booking rules allow it. */
+    pairs: v.optional(v.array(pairOfferValidator)),
     /** Show the extras of a selected service. */
     showExtras: v.boolean(),
     showFrequencies: v.boolean(),
@@ -539,6 +542,9 @@ export function normalizeDefinition(input: Definition): Definition {
   const featuredKey = def.services.featuredKey && serviceKeys.has(def.services.featuredKey) ? def.services.featuredKey : null;
   if (def.services.featuredKey && !featuredKey) throw userError("The featured service must be one of the offered services.");
 
+  const pairs = unique(def.services.pairs ?? [], (p) => p.id, "two-visit offers").map((p) => normalizePair(p, plain));
+  if (pairs.length > PAIR_LIMITS.offers) throw userError(`An experience can have at most ${PAIR_LIMITS.offers} two-visit offers.`);
+
   const earlier = new Set<string>();
   const questions = unique(def.behavior.questions, (q) => q.id, "questions").map((q) => {
     const checked = question(q, earlier);
@@ -598,6 +604,7 @@ export function normalizeDefinition(input: Definition): Definition {
       }),
       featuredKey,
       comparison: { title: plain(def.services.comparison.title, "The comparison title", LIMITS.title), rows },
+      ...(pairs.length ? { pairs } : {}),
       showExtras: def.services.showExtras,
       showFrequencies: def.services.showFrequencies,
     },

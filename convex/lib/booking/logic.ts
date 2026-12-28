@@ -15,6 +15,7 @@ import { chosenSpaces } from "../services/spaces";
 import type { Schedule, Spec } from "../services/spec";
 import { conditionHolds, STEP_LABELS, type BookingMode, type CustomQuestion, type Definition, type StepId } from "./definition";
 import { dueNow } from "./settings";
+import type { PairOffer } from "./pairs";
 import type { PaymentPolicy } from "./schema";
 
 // ── Sizes ───────────────────────────────────────────────────────────────────────────────────────────
@@ -119,10 +120,10 @@ export function sizeNeedsRequest(plan: SizePlan, home: HomeFacts, customQuoteAbo
 
 // ── Quotes ──────────────────────────────────────────────────────────────────────────────────────────
 
-export type Selection = { serviceKey: string; condition?: string; schedule?: string; units?: number; spaces?: { id: string; quantity: number }[]; addOns: { id: string; quantity: number }[]; answers: Record<string, string | number | boolean> };
+export type Selection = { serviceKey: string; pairId?: string; condition?: string; schedule?: string; units?: number; spaces?: { id: string; quantity: number }[]; addOns: { id: string; quantity: number }[]; answers: Record<string, string | number | boolean> };
 
 /** The engine's input for one service, from what the session knows. Only facts the customer gave, and the date once chosen. */
-export function quoteInputFor(spec: Spec, facts: { home: HomeFacts; selection: Selection | null; postalCode?: string; date?: string; sameDay?: boolean; promotionId?: string | null }): QuoteInput {
+export function quoteInputFor(spec: Spec, facts: { home: HomeFacts; selection: Selection | null; postalCode?: string; date?: string; sameDay?: boolean; promotionId?: string | null; /** What a published two-visit offer takes off this visit. */ offer?: QuoteInput["offer"]; /** The second of two visits: not a first clean. */ again?: boolean }): QuoteInput {
   const input: QuoteInput = {};
   const home = facts.home;
   if (home.area !== undefined && (spec.pricing.method === "size_bands" || spec.pricing.method === "per_area")) input.area = home.area;
@@ -149,7 +150,8 @@ export function quoteInputFor(spec: Spec, facts: { home: HomeFacts; selection: S
     for (const q of spec.questions) if (sel.answers[q.id] !== undefined) answers[q.id] = sel.answers[q.id];
     if (Object.keys(answers).length) input.answers = answers;
   }
-  if (spec.modifiers.firstClean.enabled) input.firstVisit = true;
+  if (spec.modifiers.firstClean.enabled) input.firstVisit = !facts.again;
+  if (facts.offer) input.offer = facts.offer;
   if (facts.postalCode) input.postalCode = facts.postalCode;
   if (facts.date) input.date = facts.date;
   // The service's own rush charge, once, for a visit booked on the day itself.
@@ -192,11 +194,17 @@ export function policyIdFor(def: Pick<Definition, "services" | "behavior">, serv
   return own === undefined ? def.behavior.paymentPolicyId : own;
 }
 
+/** The payment policy a two-visit offer uses: its own choice, or its first service's. */
+export function pairPolicyId(def: Pick<Definition, "services" | "behavior">, pair: PairOffer): string | null {
+  return pair.paymentPolicyId === undefined ? policyIdFor(def, pair.first.serviceKey) : pair.paymentPolicyId;
+}
+
 /** Every policy a form's visible services use, each once. A form that sends requests uses none. */
 export function policiesUsed(def: Pick<Definition, "services" | "behavior">): string[] {
   if (def.behavior.mode !== "instant") return [];
   const used = def.services.offered.filter((s) => !s.hidden).map((s) => policyIdFor(def, s.serviceKey));
-  return [...new Set([...(used.length ? used : [def.behavior.paymentPolicyId])])].filter((id): id is string => id !== null);
+  const pairs = (def.services.pairs ?? []).filter((pair) => !pair.hidden).map((pair) => pairPolicyId(def, pair));
+  return [...new Set([...(used.length ? used : [def.behavior.paymentPolicyId]), ...pairs])].filter((id): id is string => id !== null);
 }
 
 /**
@@ -276,9 +284,11 @@ export type ConfirmationFacts = {
   request: boolean;
   answersComplete: boolean;
   quote: { outcome: string; grandTotalCents: number | null; inputHash: string; dueNowCents?: number; termsHash?: string } | null;
-  accepted: { inputHash: string; grandTotalCents: number; dueNowCents?: number; termsHash?: string; startsAt?: number } | null;
+  accepted: { inputHash: string; grandTotalCents: number; dueNowCents?: number; termsHash?: string; startsAt?: number; followUpStartsAt?: number } | null;
   /** The arrival time as it stands. */
   startsAt?: number;
+  /** Two visits sold together: the second one's time, or null while it isn't chosen. Absent for one visit. */
+  followUpStartsAt?: number | null;
   /** A policy the page asks to be acknowledged hasn't been. */
   policiesPending?: boolean;
   /** The visit is for today and its same-day terms haven't been accepted as they read now. */
@@ -309,9 +319,9 @@ export function matchesAcceptedPrice(quote: NonNullable<ConfirmationFacts["quote
   return accepted.inputHash === quote.inputHash;
 }
 
-/** The same, and the arrival time is the one that was on screen when it was accepted. */
-export function matchesAccepted(quote: NonNullable<ConfirmationFacts["quote"]>, accepted: ConfirmationFacts["accepted"], startsAt: number | undefined): boolean {
-  return matchesAcceptedPrice(quote, accepted) && (accepted!.startsAt === undefined || accepted!.startsAt === startsAt);
+/** The same, and the arrival times are the ones that were on screen when it was accepted. */
+export function matchesAccepted(quote: NonNullable<ConfirmationFacts["quote"]>, accepted: ConfirmationFacts["accepted"], startsAt: number | undefined, followUpStartsAt?: number | null): boolean {
+  return matchesAcceptedPrice(quote, accepted) && (accepted!.startsAt === undefined || accepted!.startsAt === startsAt) && (accepted!.followUpStartsAt === undefined || accepted!.followUpStartsAt === (followUpStartsAt ?? undefined));
 }
 
 export type Gate = { ready: boolean; blockers: string[] };
@@ -327,8 +337,9 @@ export function confirmationGate(f: ConfirmationFacts): Gate {
   if (!f.request) {
     if (!f.quote || f.quote.outcome !== "firm" || f.quote.grandTotalCents === null) blockers.push("There is no firm price for this booking.");
     else if (!matchesAcceptedPrice(f.quote, f.accepted)) blockers.push("The price changed and needs to be accepted again.");
-    else if (!matchesAccepted(f.quote, f.accepted, f.startsAt)) blockers.push("The time changed and needs to be accepted again.");
-    if (f.capacity !== "held" && f.capacity !== "committed" && !(f.timeLater && f.capacity === "requested")) blockers.push(f.capacity === "expired" ? "The reserved time expired." : f.capacity === "unavailable" ? "The chosen time is no longer available." : "No time is reserved.");
+    else if (!matchesAccepted(f.quote, f.accepted, f.startsAt, f.followUpStartsAt)) blockers.push("The time changed and needs to be accepted again.");
+    if (f.followUpStartsAt === null && f.startsAt !== undefined) blockers.push("The second visit has no time yet.");
+    else if (f.capacity !== "held" && f.capacity !== "committed" && !(f.timeLater && f.capacity === "requested")) blockers.push(f.capacity === "expired" ? "The reserved time expired." : f.capacity === "unavailable" ? "The chosen time is no longer available." : "No time is reserved.");
   }
   if (!f.request && f.sameDayPending) blockers.push("The same-day terms haven't been accepted.");
   if (!f.request && f.policiesPending) blockers.push("The company's policies haven't been acknowledged.");

@@ -109,14 +109,14 @@ export function useSessionActions(token: string | null, server: { start: (postal
         const r = await attempt(() => selectService({ token: t, ...sel }));
         return r.ok ? { ok: true, needs: (r.value as { needs?: string[] } | null)?.needs ?? [] } : r;
       },
-      chooseTime: async (startsAt) => {
-        const r = await attempt(() => chooseTime({ token: t, startsAt }));
+      chooseTime: async (startsAt, visit) => {
+        const r = await attempt(() => chooseTime({ token: t, startsAt, ...(visit === 2 ? { visit } : {}) }));
         if (!r.ok) return r;
         const v = r.value as { ok?: boolean; why?: string };
         return v.ok === false ? { ok: false, why: v.why ?? "That time can't be held." } : { ok: true };
       },
-      acceptQuote: async (shown, startsAt, sameDayVersion) => {
-        const r = await attempt(() => acceptQuote({ token: t, inputHash: shown.inputHash, grandTotalCents: shown.grandTotalCents, dueNowCents: shown.dueNowCents, ...(shown.termsHash ? { termsHash: shown.termsHash } : {}), ...(startsAt !== undefined ? { startsAt } : {}), ...(sameDayVersion !== undefined ? { sameDayVersion } : {}) }));
+      acceptQuote: async (shown, startsAt, more) => {
+        const r = await attempt(() => acceptQuote({ token: t, inputHash: shown.inputHash, grandTotalCents: shown.grandTotalCents, dueNowCents: shown.dueNowCents, ...(shown.termsHash ? { termsHash: shown.termsHash } : {}), ...(startsAt !== undefined ? { startsAt } : {}), ...(more?.followUpStartsAt !== undefined ? { followUpStartsAt: more.followUpStartsAt } : {}), ...(more?.sameDayVersion !== undefined ? { sameDayVersion: more.sameDayVersion } : {}) }));
         if (!r.ok) return r;
         const v = r.value as { ok?: boolean; why?: string };
         return v.ok === false ? { ok: false, why: v.why ?? "The price changed." } : { ok: true };
