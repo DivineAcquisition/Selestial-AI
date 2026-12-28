@@ -2,7 +2,7 @@
 
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { CalendarIcon, TriangleAlert } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -63,17 +63,22 @@ function CalendarPreview({ cadence, firstDate, endDate, hours }: { cadence: Cade
   );
 }
 
-/** The next days the company works, and its arrival times, to press. A day or time further out is a field below. */
-function Pick({ data, date, minute, onDate, onMinute, times }: { data: DraftData; date: string | undefined; minute: number | undefined; onDate: (date: string) => void; onMinute: (minute: number) => void; times: number[] }) {
+/**
+ * The one place the day and arrival time are chosen: the next seven days and the company's hours, to press. "Later" opens the
+ * calendar for any other day, "Half hours" adds the times between, and pressing what is chosen clears it.
+ */
+function Pick({ data, date, minute, onDate, onMinute, times, dateLabel }: { data: DraftData; date: string | undefined; minute: number | undefined; onDate: (date: string | undefined) => void; onMinute: (minute: number | undefined) => void; times: number[]; /** "Date", or "First-service date" for a recurring booking. */ dateLabel: string }) {
+  const calendar = useRef<HTMLInputElement>(null);
+  const [halves, setHalves] = useState(false);
   const first = today(data.timezone);
   const closed = (day: string) => data.hours.length > 0 && !data.hours.some((hour) => hour.weekday === new Date(`${day}T12:00:00Z`).getUTCDay());
   const days = Array.from({ length: 7 }, (_, index) => addDays(first, index));
   const shown = date && !days.includes(date) ? [date, ...days.slice(0, 6)].sort() : days;
-  const hourly = times.filter((time) => time % 60 === 0);
-  const slots = minute !== undefined && !hourly.includes(minute) ? [...hourly, minute].sort((one, two) => one - two) : hourly;
+  const offered = halves ? times : times.filter((time) => time % 60 === 0);
+  const slots = minute !== undefined && !offered.includes(minute) ? [...offered, minute].sort((one, two) => one - two) : offered;
   return (
     <div className="grid gap-4">
-      <div role="group" aria-label="Day" className="grid grid-cols-4 gap-2 @xl/main:grid-cols-7">
+      <div role="group" aria-label={dateLabel} className="grid grid-cols-4 gap-2 @xl/main:grid-cols-8">
         {shown.map((day) => {
           const on = day === date;
           const off = closed(day);
@@ -85,7 +90,7 @@ function Pick({ data, date, minute, onDate, onMinute, times }: { data: DraftData
               type="button"
               aria-pressed={on}
               aria-label={`${words({ weekday: "long", month: "long", day: "numeric" })}${off ? ", closed" : ""}`}
-              onClick={() => onDate(day)}
+              onClick={() => onDate(on ? undefined : day)}
               className={cn(
                 "rounded-[1.25rem] px-1 py-3 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none",
                 on ? "bg-[linear-gradient(176deg,#7a4df7,#5729d2)] text-white shadow-[0_16px_24px_-16px_rgb(90_43_220/.8)]" : off ? "bg-muted text-muted-foreground" : "bg-card text-strong ring-1 ring-border ring-inset hover:ring-brand-500/60",
@@ -97,16 +102,29 @@ function Pick({ data, date, minute, onDate, onMinute, times }: { data: DraftData
             </button>
           );
         })}
+        <div className="relative grid">
+          <button type="button" aria-label="Choose a later date" onClick={() => calendar.current?.showPicker()} className="grid place-content-center justify-items-center gap-1.5 rounded-[1.25rem] bg-card px-1 py-3 text-center text-strong ring-1 ring-border transition-colors ring-inset hover:ring-brand-500/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none">
+            <CalendarIcon aria-hidden className="size-6 text-brand-600" />
+            <span className="text-sm text-muted-foreground">Later</span>
+          </button>
+          {/* Never seen or tabbed to: it holds the browser's calendar, which opens under the button. */}
+          <input ref={calendar} type="date" aria-hidden tabIndex={-1} min={first} value={date ?? ""} onChange={(event) => onDate(event.target.value || undefined)} className="pointer-events-none absolute inset-x-0 bottom-0 h-px w-full opacity-0" />
+        </div>
       </div>
       <div role="group" aria-label="Arrival time" className="grid grid-cols-3 gap-2 @xl/main:grid-cols-4 @5xl/main:grid-cols-6">
         {slots.map((time) => {
           const on = time === minute;
           return (
-            <button key={time} type="button" aria-pressed={on} onClick={() => onMinute(time)} className={cn("min-h-12 rounded-2xl text-base font-semibold tracking-[-0.02em] tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none", on ? "bg-brand-soft text-brand-pressed shadow-[inset_0_0_0_2.5px_var(--color-brand-500)] dark:text-brand-200" : "bg-card text-strong ring-1 ring-border ring-inset hover:ring-brand-500/60")}>
+            <button key={time} type="button" aria-pressed={on} onClick={() => onMinute(on ? undefined : time)} className={cn("min-h-12 rounded-2xl text-base font-semibold tracking-[-0.02em] tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none", on ? "bg-brand-soft text-brand-pressed shadow-[inset_0_0_0_2.5px_var(--color-brand-500)] dark:text-brand-200" : "bg-card text-strong ring-1 ring-border ring-inset hover:ring-brand-500/60")}>
               {minutesToTime(time)}
             </button>
           );
         })}
+        {times.some((time) => time % 60 !== 0) ? (
+          <button type="button" onClick={() => setHalves(!halves)} className="min-h-12 rounded-2xl text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none">
+            {halves ? "Hours only" : "Half hours"}
+          </button>
+        ) : null}
       </div>
     </div>
   );
@@ -128,7 +146,8 @@ export function ScheduleSection({ n, data, working, setBody, summary, done, comp
     <FormSection n={n} id="schedule" title={recurring ? "Schedule & cadence" : "Schedule"} lead={`Times are on the company's clock (${data.timezone.replace(/_/g, " ")}).`} done={done}>
       {recurring ? <CadencePicker cadence={cadence} onChange={setCadence} anchorDate={schedule.date} /> : null}
 
-      <Pick data={data} date={schedule.date} minute={schedule.arrivalMinute} times={times} onDate={(date) => setSchedule({ date })} onMinute={(arrivalMinute) => setSchedule({ arrivalMinute })} />
+      {recurring ? <p className="text-sm font-medium text-strong">First-service date</p> : null}
+      <Pick data={data} date={schedule.date} minute={schedule.arrivalMinute} times={times} dateLabel={recurring ? "First-service date" : "Date"} onDate={(date) => setSchedule({ date })} onMinute={(arrivalMinute) => setSchedule({ arrivalMinute })} />
 
       {capacity ? (
         <div role="status" className={cn("flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm", capacity.state === "fits" ? "border-success/30 bg-success/6" : capacity.state === "tight" ? "border-warning/30 bg-warning/8" : capacity.state === "unknown" ? "border-border bg-muted/30" : "border-destructive/30 bg-destructive/6")}>
@@ -143,26 +162,16 @@ export function ScheduleSection({ n, data, working, setBody, summary, done, comp
 
       <div className="grid gap-3 @2xl/main:grid-cols-3">
         <label className="grid gap-1.5 text-sm">
-          <span className="font-medium text-strong">{recurring ? "First-service date" : "Date"}</span>
-          <input type="date" min={today(data.timezone)} className={fieldClass()} value={schedule.date ?? ""} onChange={(e) => setSchedule({ date: e.target.value || undefined })} />
-        </label>
-        <label className="grid gap-1.5 text-sm">
-          <span className="font-medium text-strong">Arrival time</span>
-          <Select value={String(schedule.arrivalMinute ?? "")} onValueChange={(next) => setSchedule({ arrivalMinute: (next ?? "") === "" ? undefined : Number(next ?? "") })} options={times.map((m) => ({ value: String(m), label: minutesToTime(m) }))} emptyLabel="Choose a time" placeholder="Choose a time" searchable="auto" />
-        </label>
-        <label className="grid gap-1.5 text-sm">
           <span className="font-medium text-strong">Arrival window</span>
           <Select value={String(schedule.windowMinutes ?? 60)} onValueChange={(next) => setSchedule({ windowMinutes: Number(next ?? "") })} options={[0, 30, 60, 120, 180].map((m) => ({ value: String(m), label: m === 0 ? "Exact time" : `${m < 60 ? `${m} min` : `${m / 60} hour${m === 60 ? "" : "s"}`}` }))} />
         </label>
-      </div>
-      {recurring ? (
-        <div className="grid gap-3 @2xl/main:grid-cols-3">
+        {recurring ? (
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium text-strong">End date (optional)</span>
             <input type="date" min={schedule.date} className={fieldClass()} value={body.recurring?.endDate ?? ""} onChange={(e) => setBody((b) => ({ ...b, recurring: { ...b.recurring, endDate: e.target.value || undefined } }))} />
           </label>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
       <label className="flex items-start gap-2 text-sm">
         <Checkbox className="mt-0.5" checked={schedule.proposed === true} onCheckedChange={(checked) => setSchedule({ proposed: checked })} />
         <span>

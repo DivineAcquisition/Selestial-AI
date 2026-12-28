@@ -95,7 +95,7 @@ const list = [
     await page.getByRole("navigation", { name: "Booking sections" }).getByRole("link", { name: /^When/ }).click();
     await page.getByRole("heading", { name: /When should we come\?/ }).waitFor();
     assert.deepEqual(await shown(), ["schedule"]);
-    await page.getByRole("group", { name: "Day" }).getByRole("button", { name: /December 18/ }).click();
+    await page.getByRole("group", { name: /^(Date|First-service date)$/ }).getByRole("button", { name: /December 18/ }).click();
     await page.getByRole("group", { name: "Arrival time" }).getByRole("button", { name: "2:00 PM", exact: true }).click();
     await page.getByRole("link", { name: /^Next: pay/ }).click();
     await page.getByRole("heading", { name: /How will they pay\?/ }).waitFor();
@@ -106,6 +106,33 @@ const list = [
     await page.getByRole("complementary", { name: "Live summary" }).getByRole("link", { name: /Add an email or mobile/ }).click();
     await page.getByRole("heading", { name: /Who is it for\?/ }).waitFor();
     assert.deepEqual(await shown(), ["customer"]);
+  }],
+  ["booking: the day and time are chosen in one place, which reaches later days and half hours, and clears", STEPS, async (page) => {
+    await page.getByRole("navigation", { name: "Booking sections" }).getByRole("link", { name: /^When/ }).click();
+    await page.getByRole("heading", { name: /When should we come\?/ }).waitFor();
+    const days = page.getByRole("group", { name: /^(Date|First-service date)$/ });
+    const times = page.getByRole("group", { name: "Arrival time" });
+    assert.equal(await page.getByRole("combobox", { name: "Arrival time" }).count(), 0, "the arrival time is asked for twice");
+    // The browser's own calendar can't be pressed from here, so its opening and its answer are checked apart.
+    await page.evaluate(() => { HTMLInputElement.prototype.showPicker = function () { window.__opened = this.type; }; });
+    await days.getByRole("button", { name: "Choose a later date" }).click();
+    assert.equal(await page.evaluate(() => window.__opened), "date");
+    await days.locator('input[type="date"]').fill("2027-02-09");
+    const later = days.getByRole("button", { name: /February 9/ });
+    assert.equal(await later.getAttribute("aria-pressed"), "true");
+    await later.click();
+    assert.equal(await days.locator('[aria-pressed="true"]').count(), 0, "pressing the chosen day did not clear it");
+    assert.equal(await times.getByRole("button", { name: "2:30 PM", exact: true }).count(), 0);
+    await times.getByRole("button", { name: "Half hours" }).click();
+    await times.getByRole("button", { name: "2:30 PM", exact: true }).click();
+    await times.getByRole("button", { name: "Hours only" }).click();
+    assert.equal(await times.getByRole("button", { name: "2:30 PM", exact: true }).getAttribute("aria-pressed"), "true", "the half hour chosen was lost");
+    await times.getByRole("button", { name: "2:30 PM", exact: true }).click();
+    assert.equal(await times.locator('[aria-pressed="true"]').count(), 0);
+  }],
+  ["phone: the day and time fit the screen", { ...STEPS, width: 390, height: 844 }, async (page) => {
+    await page.getByRole("navigation", { name: "Booking sections" }).getByRole("link", { name: /^When/ }).click();
+    await page.getByRole("button", { name: "Choose a later date" }).waitFor();
   }],
   ["Internal Booking: two presses on New booking ask for one draft", { screen: "sales-booking", address: "/app/agents/sales/internal-booking" }, async (page) => {
     await page.getByRole("heading", { level: 1, name: "Who’s calling?" }).waitFor();
