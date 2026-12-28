@@ -60,6 +60,8 @@ export function LiveScreen({ launch, onStep, timezone }: { launch: Launch; onSte
   const base = { companyId, launchId: launch.id };
   const running = launch.channels.some((c) => c.running);
   const waiting = launch.channels.some((c) => c.state === "scheduled" || c.state === "starting" || c.state === "checking");
+  // Paused from another tab while this one was asking: the question doesn't wait there for the next time they run.
+  if (asking && !running && !waiting) setAsking(false);
   const next = launch.channels.map((c) => c.nextLookAt).filter((t): t is number => t !== null).sort((a, b) => a - b)[0];
   const r = launch.results;
   const act = (action: NonNullable<Launch["alerts"][number]["action"]>) => {

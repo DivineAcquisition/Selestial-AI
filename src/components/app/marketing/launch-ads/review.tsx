@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import { AdStage } from "../look";
 import { dollars } from "../shared";
+import { headline } from "./live";
 import { card, ChannelStanding, Checks, GoogleAccount, isMeta, MetaChoices, Preview, type Editing, type Launch, type LaunchChannel, type Step } from "./parts";
 import { title } from "./plan";
 
@@ -155,6 +156,9 @@ export function ReviewScreen({ launch, editing, onStep, timezone }: { launch: La
   const approved = launch.approval !== null && !launch.approval.problem;
   const working = launch.channels.some((c) => c.state === "preparing" || c.state === "checking" || c.state === "starting");
   const made = launch.channels.every((c) => c.state === "paused_ready" || c.state === "paused");
+  // Past both decisions: on, about to be, or over. The page then says what the live page says, and offers no second go.
+  const on = launch.channels.some((c) => c.running);
+  const settled = on || launch.channels.some((c) => c.state === "scheduled" || c.state === "starting") || launch.channels.every((c) => c.state === "ended");
   const ready = approved && made && launch.channels.every((c) => c.ready.spend) && !launch.problems.length;
   const stops = launch.channels.flatMap((c) => c.checks.filter((k) => k.state === "blocked").map((k) => `${c.name}: ${k.words}`));
   const cantApprove = launch.problems[0] ?? launch.channels.flatMap((c) => c.checks.filter((k) => k.state === "blocked" && (k.id === "content" || k.id === "photo")).map((k) => `${c.name}: ${k.words}`))[0] ?? (launch.channels.some((c) => c.ready.prepare) ? null : (stops[0] ?? null));
@@ -163,7 +167,7 @@ export function ReviewScreen({ launch, editing, onStep, timezone }: { launch: La
     <div className="grid min-w-0 gap-6">
       <header>
         <p className="text-sm font-medium text-muted-foreground">{launch.name}</p>
-        <h1 className={cn(title, "mt-1")}>{ready ? "Ready when you are." : approved ? (working ? "Getting it ready, paused." : "Prepared. A few things left.") : "Read it, then decide."}</h1>
+        <h1 className={cn(title, "mt-1")}>{settled ? headline(launch) : ready ? "Ready when you are." : approved ? (working ? "Getting it ready, paused." : "Prepared. A few things left.") : "Read it, then decide."}</h1>
         <p className="mt-2 max-w-2xl text-base text-foreground">
           {brief.hardLimit ? `${dollars(plan.totalCents)} at most` : `${dollars(plan.totalCents)} planned`} over {brief.days} days, {brief.startWords} to {brief.endWords}. New requests go to {launch.leadsGo}.
         </p>
@@ -212,12 +216,12 @@ export function ReviewScreen({ launch, editing, onStep, timezone }: { launch: La
           <section aria-labelledby="decide-2" data-decision="authorize" className={cn(card, "grid gap-3", ready && "border-brand-500 ring-2 ring-brand-500/40", !approved && "opacity-75")}>
             <p className="text-sm font-medium text-muted-foreground">Then, separately</p>
             <h2 id="decide-2" className="text-xl leading-tight font-semibold tracking-[-0.03em] text-strong">
-              {terms.scheduled ? "Allow the spending and schedule it" : "Allow the spending and launch"}
+              {settled ? (launch.authorization ? "The spending is allowed" : on ? "The spending isn't allowed now" : "This launch is over") : terms.scheduled ? "Allow the spending and schedule it" : "Allow the spending and launch"}
             </h2>
             <div className="rounded-2xl bg-muted/50 p-3.5">
-              <p className="text-sm font-medium text-muted-foreground">You are allowing</p>
+              <p className="text-sm font-medium text-muted-foreground">{settled ? "What was allowed" : "You are allowing"}</p>
               <p data-terms className="mt-1 text-base leading-relaxed whitespace-pre-line text-strong">
-                {terms.summary}
+                {settled && launch.authorization ? launch.authorization.summary : terms.summary}
               </p>
             </div>
             <ul className="grid gap-1.5 text-sm text-muted-foreground">
@@ -230,7 +234,11 @@ export function ReviewScreen({ launch, editing, onStep, timezone }: { launch: La
                 <span>{launch.channels.map((c) => (c.platform === "google" ? "Google" : "Meta")).join(" and ")} charge{launch.channels.length > 1 ? "" : "s"} your ad account directly. It isn&apos;t part of your Selestial plan or credits. Selestial never raises a budget or moves money between places by itself.</span>
               </li>
             </ul>
-            {can.decide ? (
+            {settled ? (
+              <Button size="lg" variant="outline" className="w-full" onClick={() => onStep("live")}>
+                {on ? "See, pause or stop them" : "See how it went"}
+              </Button>
+            ) : can.decide ? (
               <>
                 <HoldButton label={terms.scheduled ? "Hold to authorize and schedule" : "Hold to authorize spend and launch"} holdingLabel="Keep holding" busy={busy} disabled={!ready} className="w-full" onConfirm={() => press(async () => (await authorize({ companyId, launchId: launch.id, key: launch.key, summary: terms.summary }), onStep("live")))} />
                 {!ready ? <p className="text-sm text-strong">{!approved ? "Approve the ads first." : working ? "Waiting for the ads to be prepared and checked." : (launch.problems[0] ?? stops[0] ?? launch.channels.find((c) => c.state !== "paused_ready" && c.state !== "paused")?.words)}</p> : null}
