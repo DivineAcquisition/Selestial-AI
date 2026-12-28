@@ -159,6 +159,13 @@ export async function workTextsAllowed(as: ReturnType<T["withIdentity"]>, compan
   });
 }
 
+/** A company with no address of its own to email from, as one made before Selestial gave each its own at sign-up. */
+export async function withoutEmailAddress(t: T, companyId: Id<"companies">) {
+  await t.run(async (ctx) => {
+    for (const row of await ctx.db.query("emailSenders").withIndex("by_company", (q) => q.eq("companyId", companyId)).collect()) await ctx.db.patch(row._id, { status: "retired" });
+  });
+}
+
 /** A link secret for tests. It is not a real one: nothing outside the test run is signed with it. */
 export const TEST_LINK_SECRET = "test-only-secret-for-action-links-0123456789";
 

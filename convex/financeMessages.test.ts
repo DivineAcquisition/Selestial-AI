@@ -3,7 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, dispatchJob, dispatchPlace, NOW, refusal, start, type T } from "../tests/harness";
+import { addMember, company, dispatchJob, dispatchPlace, NOW, refusal, start, type T, withoutEmailAddress } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { NOT_ALLOWED } from "./lib/errors";
@@ -133,6 +133,7 @@ describe("Selestial prepares, the Owner approves", () => {
 
   it("says plainly why a message can't go, before and after approving, and never sends without permission", async () => {
     const s = await setup();
+    await withoutEmailAddress(s.t, s.companyId);
     const { draftId } = await s.as.mutation(api.financeMessages.prepare, { companyId: s.companyId, invoiceId: s.invoiceId, kind: "reminder" });
     let item = (await s.as.query(api.financeMessages.queue, { companyId: s.companyId })).waiting[0];
     expect(item.canSend).toMatchObject({ ok: false, code: "sender_not_ready" });
