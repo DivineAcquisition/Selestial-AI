@@ -31,6 +31,13 @@ function today(timezone: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
+/** Minutes since midnight on the company's clock. */
+function minuteNow(timezone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: timezone, hourCycle: "h23", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date());
+  const get = (type: string) => Number(parts.find((part) => part.type === type)?.value);
+  return get("hour") * 60 + get("minute");
+}
+
 function CalendarPreview({ cadence, firstDate, endDate, hours }: { cadence: Cadence; firstDate: string; endDate?: string; hours: DraftData["hours"] }) {
   const closed = hours.length ? [0, 1, 2, 3, 4, 5, 6].filter((d) => !hours.some((h) => h.weekday === d)) : [];
   const visits = previewVisits({ cadence, firstDate, endDate, count: 10, closedWeekdays: closed });
@@ -65,7 +72,8 @@ function CalendarPreview({ cadence, firstDate, endDate, hours }: { cadence: Cade
 
 /**
  * The one place the day and arrival time are chosen: the next seven days and the company's hours, to press. "Later" opens the
- * calendar for any other day, "Half hours" adds the times between, and pressing what is chosen clears it.
+ * calendar for any other day, "Half hours" adds the times between, and pressing what is chosen clears it. Today offers only the
+ * times still ahead; a chosen time that has passed stays in view, so the check under it has something to point at.
  */
 function Pick({ data, date, minute, onDate, onMinute, times, dateLabel }: { data: DraftData; date: string | undefined; minute: number | undefined; onDate: (date: string | undefined) => void; onMinute: (minute: number | undefined) => void; times: number[]; /** "Date", or "First-service date" for a recurring booking. */ dateLabel: string }) {
   const calendar = useRef<HTMLInputElement>(null);
@@ -74,7 +82,10 @@ function Pick({ data, date, minute, onDate, onMinute, times, dateLabel }: { data
   const closed = (day: string) => data.hours.length > 0 && !data.hours.some((hour) => hour.weekday === new Date(`${day}T12:00:00Z`).getUTCDay());
   const days = Array.from({ length: 7 }, (_, index) => addDays(first, index));
   const shown = date && !days.includes(date) ? [date, ...days.slice(0, 6)].sort() : days;
-  const offered = halves ? times : times.filter((time) => time % 60 === 0);
+  const now = date === first ? minuteNow(data.timezone) : -1;
+  const ahead = times.filter((time) => time > now);
+  const hourly = ahead.filter((time) => time % 60 === 0);
+  const offered = halves || !hourly.length ? ahead : hourly;
   const slots = minute !== undefined && !offered.includes(minute) ? [...offered, minute].sort((one, two) => one - two) : offered;
   return (
     <div className="grid gap-4">
@@ -120,12 +131,13 @@ function Pick({ data, date, minute, onDate, onMinute, times, dateLabel }: { data
             </button>
           );
         })}
-        {times.some((time) => time % 60 !== 0) ? (
+        {hourly.length && ahead.length > hourly.length ? (
           <button type="button" onClick={() => setHalves(!halves)} className="min-h-12 rounded-2xl text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none">
             {halves ? "Hours only" : "Half hours"}
           </button>
         ) : null}
       </div>
+      {ahead.length ? null : <p role="status" className="text-sm text-muted-foreground">No arrival times are left today. Choose another day.</p>}
     </div>
   );
 }

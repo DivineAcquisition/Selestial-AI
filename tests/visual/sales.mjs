@@ -130,6 +130,32 @@ const list = [
     await times.getByRole("button", { name: "2:30 PM", exact: true }).click();
     assert.equal(await times.locator('[aria-pressed="true"]').count(), 0);
   }],
+  ["booking: today offers only the times still ahead, and says when none are left", STEPS, async (page) => {
+    await page.getByRole("navigation", { name: "Booking sections" }).getByRole("link", { name: /^When/ }).click();
+    const today = page.getByRole("button", { name: "Monday, December 14" });
+    const tomorrow = page.getByRole("button", { name: "Tuesday, December 15" });
+    const time = (name) => page.getByRole("group", { name: "Arrival time" }).getByRole("button", { name, exact: true });
+    // It is just after 9 AM at the company. The time chosen stays in view even once it has passed.
+    await tomorrow.click();
+    await time("8:00 AM").click();
+    await today.click();
+    assert.equal(await time("8:00 AM").getAttribute("aria-pressed"), "true");
+    await time("10:00 AM").click();
+    for (const name of ["7:00 AM", "8:00 AM", "9:00 AM"]) assert.equal(await time(name).count(), 0, `${name} has passed and is still offered`);
+    await tomorrow.click();
+    await time("7:00 AM").waitFor();
+    // 5:10 PM: only a half hour is ahead, so it shows without being asked for.
+    await page.clock.setSystemTime(Date.UTC(2026, 11, 14, 23, 10));
+    await today.click();
+    await time("5:30 PM").waitFor();
+    assert.equal(await time("5:00 PM").count(), 0);
+    await tomorrow.click();
+    await page.clock.setSystemTime(Date.UTC(2026, 11, 15, 1, 0));
+    await today.click();
+    await page.getByText("No arrival times are left today.").waitFor();
+    await tomorrow.click();
+    assert.equal(await page.getByText("No arrival times are left today.").count(), 0);
+  }],
   ["phone: the day and time fit the screen", { ...STEPS, width: 390, height: 844 }, async (page) => {
     await page.getByRole("navigation", { name: "Booking sections" }).getByRole("link", { name: /^When/ }).click();
     await page.getByRole("button", { name: "Choose a later date" }).waitFor();

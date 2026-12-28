@@ -29,7 +29,7 @@ Moving on is never blocked: the summary says what is left, and the server decide
 
 Days and times to press are the company's open days and hours. They are not a promise of a crew: the capacity check under them is.
 They are the only place the day and time are chosen: "Later" opens a calendar for any other day, "Half hours" adds the times between,
-and pressing what is chosen clears it.
+and pressing what is chosen clears it. Today offers only the times still ahead on the company's clock.
 
 ## Shared pieces (`src/components/app/sales/look.tsx`)
 
