@@ -109,7 +109,7 @@ function CollectionButton({ active, onClick, label, count }: { active: boolean; 
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={cn("flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors", active ? "bg-brand-50 font-semibold text-brand-700" : "text-strong hover:bg-muted/60")}
+      className={cn("flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors", active ? "bg-brand-950 font-semibold text-brand-300" : "text-strong hover:bg-muted/60")}
     >
       <span className="truncate">{label}</span>
       <span className="text-xs tabular-nums text-muted-foreground">{count}</span>

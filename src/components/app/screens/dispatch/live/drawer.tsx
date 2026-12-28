@@ -52,7 +52,7 @@ export function QualityBadge({ state }: { state: keyof typeof QUALITY_LOOK }) {
 }
 
 export function OwnerChip({ owner }: { owner: string }) {
-  return <span className="inline-flex h-5 items-center rounded-md border border-brand-500/30 bg-brand-50 px-1.5 text-2xs font-semibold text-brand-700">{OWNER_WORDS[owner as Owner] ?? owner}</span>;
+  return <span className="inline-flex h-5 items-center rounded-md border border-brand-500/30 bg-brand-950 px-1.5 text-2xs font-semibold text-brand-300">{OWNER_WORDS[owner as Owner] ?? owner}</span>;
 }
 
 function CopyLinkButton({ url }: { url: string }) {

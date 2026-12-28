@@ -58,7 +58,7 @@ const CAPABILITY: Record<Capability, { label: string; variant: "success" | "warn
 function Step({ n, title, done, children }: { n: number; title: string; done: boolean; children: React.ReactNode }) {
   return (
     <li className="grid grid-cols-[2rem_1fr] gap-3">
-      <span aria-hidden className={done ? "grid size-8 place-items-center rounded-full bg-brand-500 text-sm font-semibold text-white" : "grid size-8 place-items-center rounded-full border border-brand-500/40 bg-brand-50 text-sm font-semibold text-brand-700"}>
+      <span aria-hidden className={done ? "grid size-8 place-items-center rounded-full bg-brand-500 text-sm font-semibold text-white" : "grid size-8 place-items-center rounded-full border border-brand-500/40 bg-brand-950 text-sm font-semibold text-brand-300"}>
         {done ? "✓" : n}
       </span>
       <div className="min-w-0">

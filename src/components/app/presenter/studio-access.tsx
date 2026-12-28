@@ -116,7 +116,7 @@ export function AccessPanel({ canResetOthers, canAudit }: { canResetOthers: bool
               <li key={row.email} className="rounded-lg border border-border p-2">
                 <p className="flex items-center gap-2">
                   <span className="font-medium text-strong">{row.email}</span>
-                  <span className="ml-auto rounded bg-brand-50 px-1.5 py-0.5 text-2xs text-brand-700 dark:bg-brand-900/40 dark:text-brand-100">Founder</span>
+                  <span className="ml-auto rounded bg-brand-950 px-1.5 py-0.5 text-2xs text-brand-300">Founder</span>
                 </p>
                 <p className="text-2xs text-muted-foreground">From the backend’s {row.source} setting. Change it in the Convex dashboard, not here.</p>
               </li>

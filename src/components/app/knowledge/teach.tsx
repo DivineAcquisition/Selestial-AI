@@ -189,7 +189,7 @@ function UploadTeach() {
         }}
       >
         <Field label="File" hint="Word (.docx), Excel (.xlsx), CSV, text, Markdown, saved web pages, PDFs and photos of documents. Up to 15 MB.">
-          <input ref={input} type="file" accept={UPLOAD_ACCEPT} onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-sm text-strong file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-700" />
+          <input ref={input} type="file" accept={UPLOAD_ACCEPT} onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-sm text-strong file:mr-3 file:rounded-lg file:border-0 file:bg-brand-950 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-300" />
         </Field>
         {frame ? (
           <Field label="Collection for its drafts" hint="Selestial suggests a collection for each draft; this is where the rest go.">
@@ -318,7 +318,7 @@ function TemplatesTeach() {
           const on = chosen.includes(t.key);
           return (
             <li key={t.key}>
-              <label className={cn("flex cursor-pointer items-start gap-3 rounded-2xl border bg-card px-4 py-3", on ? "border-brand-500/50 bg-brand-50/40" : "border-border")}>
+              <label className={cn("flex cursor-pointer items-start gap-3 rounded-2xl border bg-card px-4 py-3", on ? "border-brand-500/50 bg-brand-950/40" : "border-border")}>
                 <Checkbox checked={on} onCheckedChange={(next: boolean) => setChosen(next ? [...chosen, t.key] : chosen.filter((k) => k !== t.key))} />
                 <span className="grid gap-0.5">
                   <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-strong">
