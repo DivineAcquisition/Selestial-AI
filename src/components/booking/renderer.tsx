@@ -228,7 +228,8 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
       <div ref={top} className={cn("bk @container flex min-h-full flex-col", className)} style={theme.style}>
         <BookingHeader company={company} progress={progress} header={def.header} />
         <Main className="flex flex-1 flex-col pb-28 @3xl:pb-8" key={active}>
-          <div className="bk-rise flex flex-1 flex-col">
+          {/* Each step takes this column's width: left to its content, large text made checkout wider than a phone's screen. */}
+          <div className="bk-rise flex flex-1 flex-col [&>*]:w-full">
             {view?.status === "active" && view.eligible?.ok === false && active !== "checkout" ? (
               <div className="mx-auto w-full max-w-xl px-4 pt-6">
                 <Notice tone="warn" title={view.eligible.why ?? "Online booking is unavailable right now."}>

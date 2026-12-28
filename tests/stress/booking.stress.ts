@@ -75,8 +75,8 @@ async function sound(c: BookingCompany, email: string, visits = 1) {
 /** Never more visits at one moment than there are cleaners. */
 async function neverOverbooked(c: BookingCompany, cleaners: number) {
   const { jobs } = await records(w.t, c.companyId);
-  const live = jobs.filter((j) => j.status !== "canceled");
-  for (const j of live) expect(live.filter((o) => o.startsAt < j.endsAt && o.endsAt > j.startsAt).reduce((n, o) => n + (o.cleanersNeeded ?? 1), 0), `visits at ${new Date(j.startsAt).toISOString()}`).toBeLessThanOrEqual(cleaners);
+  const live = jobs.filter((j) => j.status !== "cancelled");
+  for (const j of live) expect(live.filter((o) => o.startsAt < j.endsAt && o.endsAt > j.startsAt).reduce((n, o) => n + (o.requiredCrew ?? 1), 0), `visits at ${new Date(j.startsAt).toISOString()}`).toBeLessThanOrEqual(cleaners);
   return live.length;
 }
 async function inGroups<T, R>(items: T[], size: number, run: (item: T, i: number) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
@@ -89,6 +89,12 @@ async function inGroups<T, R>(items: T[], size: number, run: (item: T, i: number
     }
   }));
   return out;
+}
+/** Ends a customer who is stuck, saying where, instead of holding up everybody. */
+async function within<R>(seconds: number, what: () => string, run: Promise<R>): Promise<R> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`stuck for ${seconds}s: ${what()}`)), seconds * 1000); });
+  return Promise.race([run, late]).finally(() => clearTimeout(timer));
 }
 const failures = (out: PromiseSettledResult<unknown>[]) => out.flatMap((r) => (r.status === "rejected" ? [String((r.reason as Error).message).slice(0, 2200)] : []));
 
@@ -132,7 +138,7 @@ describe("a crowd", () => {
 });
 
 describe("customers who behave badly", () => {
-  const walks = process.env.STRESS_SEED ? [Number(process.env.STRESS_SEED)] : Array.from({ length: 24 * TIMES }, (_, i) => 1000 + i);
+  const walks = process.env.STRESS_SEED ? [Number(process.env.STRESS_SEED)] : Array.from({ length: Number(process.env.STRESS_WALKS ?? 24) * TIMES }, (_, i) => Number(process.env.STRESS_FROM ?? 1000) + i);
   it(`${walks.length} random walks: back, reload, second tabs, other ZIPs, changed minds, dropped answers, no connection. Each still books once`, async () => {
     const LOSABLE = ["bookingSessions:setLocation", "bookingSessions:setContact", "bookingSessions:setHome", "bookingSessions:selectService", "bookingSessions:chooseTime", "bookingSessions:acceptQuote", "bookingSessions:setDetails", "bookingSessions:startPayment", "bookingSessions:checkPayment"];
     const out = await inGroups(walks, 6, async (seed) => {
@@ -142,8 +148,8 @@ describe("customers who behave badly", () => {
       const { page: first, context } = await w.open({ viewport: r.pick(SIZES) });
       let page: Page = first;
       const did: string[] = [];
+      const walk = async () => {
       await page.goto(address(c));
-      try {
         for (let i = 0; i < 26; i += 1) {
           const at = await screen(page).catch(() => "loading" as const);
           if (at === "confirmed") break;
@@ -167,6 +173,9 @@ describe("customers who behave badly", () => {
         expect(end.how).toBe("confirmed");
         // Every other tab says the same, once it has caught up.
         for (const other of context.pages()) if (other !== page && other.url().includes("/b/")) await expect.poll(() => screen(other), { timeout: 15_000 }).toMatch(/confirmed|zip/);
+      };
+      try {
+        await within(150, () => did.slice(-6).join(" | "), walk());
       } catch (error) {
         throw new Error(`seed ${seed} at ${c.name}\nDid: ${did.join(" | ")}\n${(error as Error).message}`);
       } finally {
@@ -174,6 +183,7 @@ describe("customers who behave badly", () => {
       }
       const got = await books(c, who.email);
       await sound(c, who.email, got.sessions.filter((s) => s.status === "confirmed").length || 1);
+      console.log(`walk ${seed}: ${did.length} moves, booked`);
       return did.length;
     });
     const bad = failures(out);
