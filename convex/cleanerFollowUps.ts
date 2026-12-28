@@ -69,6 +69,7 @@ export const sendNow = managerMutation({
   args: { cleanerId: v.id("cleaners"), topic: followUpTopicValidator },
   handler: async (ctx, args) => {
     const cleaner = await owned(ctx, args.cleanerId);
+    if (cleaner.migration?.held) throw userError(`${cleaner.name} was brought in from your old system. Nothing is sent to them until the Owner turns on "Your imported team gets onboarding follow-ups" in Migration.`);
     if (!(await needFor(ctx, ctx.company, cleaner, args.topic, Date.now()))) throw userError("There is nothing to remind them about right now.");
     const row = await ensureFollowUp(ctx, ctx.company, cleaner, args.topic, Date.now());
     if (!row) throw userError("There is nothing to remind them about right now.");

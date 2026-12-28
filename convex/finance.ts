@@ -1056,31 +1056,57 @@ export const voidInvoice = ownerMutation({
  * still pay it after a new payment was started. It is cancelled at Stripe like an unfinished one.
  */
 export async function cancelStartedPayments(ctx: MutationCtx, invoiceId: Id<"invoices">, except?: Id<"payments">) {
+  for (const payment of await paymentsOn(ctx, invoiceId)) if (payment._id !== except) await closeStarted(ctx, payment);
+}
+
+/**
+ * Closes a started payment that asks for more than is still owed: money came in another way, or a credit was given,
+ * while the customer had the card form open. What still fits stays open, newest first; the page then shows the new balance.
+ */
+export async function closeOversizedPayments(ctx: MutationCtx, invoiceId: Id<"invoices">) {
   const invoice = (await ctx.db.get(invoiceId))!;
-  const started = await ctx.db
+  if (invoice.status !== "open") return;
+  let room = invoice.totals.balanceCents - invoice.totals.processingCents;
+  for (const payment of (await paymentsOn(ctx, invoiceId)).sort((a, b) => b.createdAt - a.createdAt)) {
+    if (!isStarted(payment)) continue;
+    if (payment.amountCents <= room) room -= payment.amountCents;
+    else await closeStarted(ctx, payment);
+  }
+}
+
+async function paymentsOn(ctx: MutationCtx, invoiceId: Id<"invoices">) {
+  const invoice = (await ctx.db.get(invoiceId))!;
+  return ctx.db
     .query("payments")
     .withIndex("by_company_invoice", (q) => q.eq("companyId", invoice.companyId).eq("invoiceId", invoiceId))
     .take(200);
-  for (const payment of started) {
-    if (payment._id === except) continue;
-    const declinedButOpen = payment.status === "failed" && Boolean(payment.stripe?.paymentIntentId);
-    // A Square checkout being confirmed may still be open for the buyer: it is closed too, then read back.
-    const squareOpen = payment.source === "square" && (payment.status === "awaiting_customer" || (payment.status === "checking" && !payment.square?.linkClosed));
-    // A card payment whose start Stripe never clearly answered: its retry would hand the customer a second live
-    // payment (platform review). Canceled now; the retry still learns which payment Stripe made and cancels it there.
-    if (payment.source !== "square" && payment.status === "checking" && payment.stripe && !payment.stripe.paymentIntentId) {
-      await ctx.db.patch(payment._id, { status: "canceled", updatedAt: Date.now(), stripe: { ...payment.stripe, clientSecret: undefined } });
-      continue;
-    }
-    if (payment.status !== "awaiting_customer" && !declinedButOpen && !squareOpen) continue;
-    if (payment.source === "square") {
-      // Marked canceled now, so a checkout Square is still making is closed the moment it exists (financeSquarePay.linkCreated).
-      if (!payment.square?.linkId) await ctx.db.patch(payment._id, { status: "canceled", updatedAt: Date.now() });
-      await ctx.scheduler.runAfter(0, internal.financeSquarePay.closeLink, { paymentId: payment._id });
-      continue;
-    }
-    await ctx.scheduler.runAfter(0, internal.financeStripe.cancelStarted, { paymentId: payment._id });
+}
+
+/** A card payment whose start Stripe never clearly answered: whether it exists there isn't known yet. */
+const startUnclear = (payment: Doc<"payments">) => payment.source !== "square" && payment.status === "checking" && payment.stripe !== undefined && !payment.stripe.paymentIntentId;
+/** Whether the customer could still pay this one: a form or checkout that is open, or a declined card Stripe would try again. */
+function isStarted(payment: Doc<"payments">): boolean {
+  const declinedButOpen = payment.status === "failed" && Boolean(payment.stripe?.paymentIntentId);
+  // A Square checkout being confirmed may still be open for the buyer: it is closed too, then read back.
+  const squareOpen = payment.source === "square" && (payment.status === "awaiting_customer" || (payment.status === "checking" && !payment.square?.linkClosed));
+  return payment.status === "awaiting_customer" || declinedButOpen || squareOpen || startUnclear(payment);
+}
+
+async function closeStarted(ctx: MutationCtx, payment: Doc<"payments">) {
+  if (!isStarted(payment)) return;
+  // Its retry would hand the customer a second live payment (platform review). Canceled now; the retry still learns
+  // which payment Stripe made and cancels it there.
+  if (startUnclear(payment)) {
+    await ctx.db.patch(payment._id, { status: "canceled", updatedAt: Date.now(), stripe: { ...payment.stripe!, clientSecret: undefined } });
+    return;
   }
+  if (payment.source === "square") {
+    // Marked canceled now, so a checkout Square is still making is closed the moment it exists (financeSquarePay.linkCreated).
+    if (!payment.square?.linkId) await ctx.db.patch(payment._id, { status: "canceled", updatedAt: Date.now() });
+    await ctx.scheduler.runAfter(0, internal.financeSquarePay.closeLink, { paymentId: payment._id });
+    return;
+  }
+  await ctx.scheduler.runAfter(0, internal.financeStripe.cancelStarted, { paymentId: payment._id });
 }
 
 // ── Payments recorded by hand ────────────────────────────────────────────────────────────────────
@@ -1142,7 +1168,7 @@ export const recordPayment = ownerMutation({
     if (after.status === "paid") {
       await recordEvent(ctx, { companyId: ctx.companyId, type: "invoice.paid", actor: byMember(ctx), subject: { table: "invoices", id: invoice._id }, data: { amountCents: after.totals.totalCents } });
       await cancelStartedPayments(ctx, invoice._id);
-    }
+    } else await closeOversizedPayments(ctx, invoice._id);
     return { paymentId, repeated: false };
   },
 });
@@ -1233,6 +1259,7 @@ export async function applyCredit(ctx: MutationCtx & MemberAccess, args: { invoi
     const after = await recompute(ctx, invoice._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "credit.added", actor: byMember(ctx), subject: { table: "invoiceCredits", id: creditId }, data: { amountCents: args.amountCents } });
     if (after.status === "paid") await cancelStartedPayments(ctx, invoice._id);
+    else await closeOversizedPayments(ctx, invoice._id);
     return { creditId };
 }
 
