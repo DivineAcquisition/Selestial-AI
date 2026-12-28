@@ -156,7 +156,7 @@ async function followUpDraft(ctx: MutationCtx, company: Doc<"companies">, custom
   const first = greetingName(customer.name);
   const what = quote.title ? ` for ${quote.title}` : "";
   const channel = channelFor(customer);
-  const body = `Hi ${first}, it's ${from}. Just checking in on the quote we sent${what}. Do you have any questions, or would you like to go ahead? Reply here anytime.`;
+  const body = `Hi ${first}, it's ${from}. Following up on the quote we sent${what}. Do you have any questions, or would you like to go ahead? Reply here anytime.`;
   return channel === "email" ? { kind: "quote_follow_up", channel, subject: `Your quote from ${from}`, body } : { kind: "quote_follow_up", channel, body };
 }
 

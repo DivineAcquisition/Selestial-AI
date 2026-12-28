@@ -19,6 +19,8 @@ import type { QueryCtx } from "../../_generated/server";
 import { authorityFor } from "../authority";
 import { retrieve } from "../knowledge/retrieve";
 import { workContext } from "../knowledge/use";
+import { knownFirstName } from "../greeting";
+import { agentSender } from "../messaging/sender";
 import { publishedByKey } from "../services/store";
 import { FOLLOW_UP } from "../sales/actions";
 import { quoteTotal } from "../sales/agentQuotes";
@@ -37,12 +39,6 @@ function statusAt(quote: Doc<"salesQuotes">, asOf: number): NonNullable<QuoteSna
   if (quote.declined && quote.declined.at > asOf) return "sent";
   if (quote.status === "expired" && quote.expiresAt > asOf) return "sent";
   return quote.status as NonNullable<QuoteSnapshot["quote"]>["status"];
-}
-
-/** A first name to greet by, only when the name is a name: a customer known by a phone number or an email has none. */
-export function greetingName(name: string | undefined): string {
-  const first = (name ?? "").trim().split(/\s+/)[0] ?? "";
-  return /^\p{L}[\p{L}'’-]{0,39}$/u.test(first) ? first : "";
 }
 
 export async function captureFollowUp(ctx: QueryCtx, companyId: Id<"companies">, followUpId: Id<"salesFollowUps">): Promise<Captured | null> {
@@ -106,12 +102,12 @@ export async function captureFollowUp(ctx: QueryCtx, companyId: Id<"companies">,
   const snapshot: QuoteSnapshot = {
     caseId: `live:${followUp._id}`,
     companyRef: companyId,
-    companyName: company.name,
+    companyName: await agentSender(ctx, company),
     timezone: company.timezone,
     asOf,
     trigger: "follow_up_due",
     customerRef: customer._id,
-    firstName: greetingName(customer.name),
+    firstName: knownFirstName(customer.name) ?? "",
     opportunity: { ref: row._id, stage: opportunity.agent.stage, takeover: opportunity.agent.takeover !== null, nextBy: (row.nextBy as "owner" | "sales" | "customer" | undefined) ?? null, lastInboundAt: inbound?.at ?? null, channel: opportunity.agent.channel },
     followUp: { ref: followUp._id, purpose: followUp.purpose, attempt: followUp.attempt, maxAttempts: followUp.maxAttempts, status: followUp.doneAt ? "sent" : "scheduled", basis: { lastInboundAt: followUp.basis.lastInboundAt, quoteRef: followUp.basis.quoteId } },
     quote: live

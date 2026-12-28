@@ -159,7 +159,7 @@ export const write = internalAction({
     }
     await recordMeter(ctx, meter, { agent: loaded.agent, task: WRITING_TASK, executionId });
     // Code decides whether the words may be used: no invented price, link, promise or fact (lib/workflows/messageDesign.ts).
-    const problem = written.text ? aiTextProblem(written.text, MESSAGE_SPECS[loaded.input.kind], loaded.input.part, loaded.approved) : (written.why ?? "AI wrote nothing usable.");
+    const problem = written.text ? aiTextProblem(written.text, MESSAGE_SPECS[loaded.input.kind], loaded.input.part, loaded.approved, loaded.input.company) : (written.why ?? "AI wrote nothing usable.");
     if (!written.text || problem) return without(problem ?? "AI wrote nothing usable.", executionId);
     await ctx.runMutation(internal.workflowRuns.settleWriting, { ...args, executionId, written: { [loaded.input.part]: written.text.trim() }, byModel: written.byModel, why: null });
     return null;

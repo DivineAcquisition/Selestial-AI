@@ -17,6 +17,7 @@ import { createHandoff } from "../../lib/recruiter/handoff";
 import { sendInformationRequest } from "../../lib/recruiter/screening";
 import { runTool, type ToolName } from "../../lib/recruiter/tools";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
+import { footer } from "../../lib/recruiter/words";
 import { claimedBy } from "../../lib/workflows/custom/claims";
 import { applicationOwnedBy } from "../../lib/workflows/ownership";
 import { idField, isRunEntity, own, refuse, sendProblem, workflowHas } from "./common";
@@ -50,7 +51,7 @@ async function applicantSend(ctx: ToolCtx, applicationId: unknown, words: string
   if (!applicant || applicant.redactedAt || applicant.doNotContact) return refuse("Applicant message", "This applicant can't be contacted.");
   // A text goes only to the number the applicant agreed to be texted at.
   const to = channel === "sms" ? (applicant.smsConsent ? `+${applicant.smsConsent.phone}` : null) : application.contact.bouncedAt ? null : application.contact.address;
-  const problem = await sendProblem(ctx, { channel, to, recipient: { kind: "applicant", id: applicant._id }, category: "recruiting", words });
+  const problem = await sendProblem(ctx, { channel, to, recipient: { kind: "applicant", id: applicant._id }, category: "recruiting", words, voice: { signedAs: recruiterSettings(ctx.company).fromName } });
   if (problem) return refuse("Applicant message", problem);
   return { summary: summary(applicant.name ?? "the applicant"), recipient: to ?? undefined, recipientOnRecord: isRunEntity(ctx.run, "applications", application._id) };
 }
@@ -118,6 +119,8 @@ export const RECRUITER_TOOLS: AgentTool[] = [
       const consented = applicant.smsConsent !== undefined;
       const by = (args.by as "email" | "text" | "email_and_text" | undefined) ?? (consented ? "email_and_text" : "email");
       if (by !== "email" && !consented) return refuse("Invitation", `${applicant.name ?? "The applicant"} has not agreed to be texted, so the link can only go by email. A phone number alone is not permission.`);
+      // The text's own words keep what the standard one carries: who it is from and how to stop (lib/recruiter/words.ts).
+      if (args.text !== undefined && ctx.approvedBy === undefined && !(String(args.text).toLowerCase().includes(ctx.company.name.toLowerCase()) && /\breply stop\b/i.test(String(args.text)))) return refuse("Invitation", `The text must say it is from ${ctx.company.name} and end with "Reply STOP to opt out."`);
       const emailUsable = USABLE_CONTACT.includes(application.contact.status) && !application.contact.bouncedAt;
       const viaText = by === "text" || (by === "email_and_text" && !emailUsable);
       const how = by === "text" || viaText ? "Text" : by === "email_and_text" ? "Email and text" : "Email";
@@ -133,7 +136,10 @@ export const RECRUITER_TOOLS: AgentTool[] = [
       return review;
     },
     async execute(ctx, args) {
-      const override = args.body !== undefined ? { subject: String(args.subject ?? "Your application"), body: String(args.body) } : undefined;
+      // Every email says it was sent by the hiring assistant and how to stop, whoever wrote the words above it.
+      const disclosure = footer({ company: ctx.company.name, fromName: recruiterSettings(ctx.company).fromName });
+      const body = String(args.body ?? "");
+      const override = args.body !== undefined ? { subject: String(args.subject ?? "Your application"), body: body.includes("hiring assistant, an automated system") ? body : `${body}\n\n${disclosure}` } : undefined;
       return done(
         await sendInvitation(ctx, args.applicationId as Id<"applications">, RECRUITER, {
           ...(override ? { override } : {}),

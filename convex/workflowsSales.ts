@@ -22,6 +22,7 @@ import { currentQuote, view } from "./lib/sales/agentOpportunity";
 import { quoteService, quoteTotal } from "./lib/sales/agentQuotes";
 import { designedQuoteReminder, quoteReminderValues } from "./lib/sales/words";
 import { readProfile } from "./lib/compliance/profile";
+import { agentSender } from "./lib/messaging/sender";
 import { workflowsOn } from "./lib/dispatch/coverRule";
 import { userError } from "./lib/errors";
 import { mayWorkflow } from "./lib/workflows/powers";
@@ -40,7 +41,6 @@ import { quoteScenarios, simulateQuote } from "./lib/workflows/quoteSim";
 import type { Level } from "./lib/workflows/simulate";
 import { holdWorkflow, resumeRunning, stopWorkflow } from "./lib/workflows/running";
 import * as store from "./lib/workflows/store";
-import { customerFacingName } from "./lib/booking/settings";
 
 const { draftMutation, testMutation, publishMutation, controlMutation, resumeMutation, deleteMutation } = workflowBuilders();
 
@@ -122,7 +122,7 @@ export const quoteFollowUp = companyQuery({
       playbookSteps: facts.playbookSteps,
       notes: quoteNotes(shown, { followUpLevel: facts.level, hoursListed: facts.hours.length > 0, validDays: facts.validDays, playbookSteps: facts.playbookSteps, aiWriting: facts.aiWriting }),
       recent: await recentReminders(ctx, company._id),
-      message: { company: await customerFacingName(ctx, company), signature: facts.voice.signature, ai: facts.aiWriting },
+      message: { company: await agentSender(ctx, company), signature: facts.voice.signature, ai: facts.aiWriting },
       previewable: await previewable(ctx, company._id),
     };
   },
@@ -144,7 +144,7 @@ export const reminderPreview = companyQuery({
     const problem = quoteWordingProblem(args.message);
     const design = cleanDesign(args.message);
     const customer = await ctx.db.get(opportunity.customerId);
-    const voice = { company: await customerFacingName(ctx, ctx.company), tone: salesSettings(ctx.company).voice.tone, signature: salesSettings(ctx.company).voice.signature, firstContact: false, channel: opportunity.agent.channel };
+    const voice = { company: await agentSender(ctx, ctx.company), tone: salesSettings(ctx.company).voice.tone, signature: salesSettings(ctx.company).voice.signature, firstContact: false, channel: opportunity.agent.channel };
     const input = { service: quoteService(quote), totalCents: quoteTotal(quote), validUntil: shortDate(quote.expiresAt, ctx.company.timezone) };
     const example = problem ? undefined : design.mode === "personalize" ? { line: QUOTE_REMINDER_SPEC.fixtures.line } : design.mode === "instructions" ? { body: QUOTE_REMINDER_SPEC.fixtures.body } : undefined;
     const words = designedQuoteReminder(customer?.name ?? "", voice, input, problem ? undefined : design, example);
@@ -225,7 +225,7 @@ export const remove = deleteMutation({
 /** Runs every case against these settings and keeps the result. Sends, charges and changes nothing. */
 async function runTests(ctx: MutationCtx & MemberAccess, settings: QuoteFollowUpSettings, draft: Doc<"workflowDrafts"> | null) {
   const facts = await companyFacts(ctx, ctx.company);
-  const scenarios = quoteScenarios({ companyName: await customerFacingName(ctx, ctx.company), timezone: ctx.company.timezone, tone: facts.voice.tone, signature: facts.voice.signature, level: facts.level, quietHours: facts.quietHours, hours: facts.hours, playbookSteps: facts.playbookSteps, validDays: facts.validDays });
+  const scenarios = quoteScenarios({ companyName: await agentSender(ctx, ctx.company), timezone: ctx.company.timezone, tone: facts.voice.tone, signature: facts.voice.signature, level: facts.level, quietHours: facts.quietHours, hours: facts.hours, playbookSteps: facts.playbookSteps, validDays: facts.validDays });
   const runs = scenarios.map((scenario) => simulateQuote(settings, scenario));
   const cases = runs.map((run) => ({ scenario: run.scenario, title: run.title, outcome: run.outcome.kind, words: run.outcome.words, passed: run.passed, broken: run.broken, texts: run.texts, segments: run.segments, costCents: run.costCents, ...(run.aiWrites ? { aiWrites: run.aiWrites } : {}) }));
   const { runId, passed } = await store.recordRun(ctx, DEF, settings, draft, cases);

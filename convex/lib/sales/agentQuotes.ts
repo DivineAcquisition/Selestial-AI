@@ -160,6 +160,15 @@ export async function draftFor(ctx: MutationCtx, opportunity: Opp, body: DraftBo
   return (await ctx.db.get(draftId))!;
 }
 
+/** Whether a saved quote was priced from other answers, or another service, than these. The same answers at a new price list are the same details. */
+export async function quotedForOtherDetails(ctx: Ctx, quote: Doc<"salesQuotes">, priced: Extract<Priced, { kind: "priced" }>): Promise<boolean> {
+  if (quote.visit.serviceKey !== priced.pricing.visit.serviceKey) return true;
+  const saved = await ctx.db.get(quote.visit.serviceQuoteId);
+  // The day and how full it is move by themselves; they are not something a person corrected.
+  const answers = (input: Record<string, unknown>) => canonical({ ...input, date: null, dayFullnessPercent: null });
+  return saved !== null && answers(JSON.parse(saved.input) as Record<string, unknown>) !== answers(priced.pricing.visit.input as Record<string, unknown>);
+}
+
 /** What a quote can still do: be sent, or be accepted. */
 export const LIVE_QUOTES: readonly Doc<"salesQuotes">["status"][] = ["saved", "awaiting_approval", "sent"];
 

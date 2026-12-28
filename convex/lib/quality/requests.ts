@@ -30,6 +30,7 @@ import { queueQualityMessage } from "./outbox";
 import type { RequestPurpose, RequirementResult } from "./schema";
 import { qualitySettings } from "./settings";
 import { DAY, HOUR, PURPOSE_WORDS, QUALITY, SYSTEM } from "./words";
+import { greetingName } from "../greeting";
 
 type Ctx = QueryCtx | MutationCtx;
 type Request = Doc<"qualityRequests">;
@@ -157,7 +158,6 @@ export async function recipientName(ctx: Ctx, request: Pick<Request, "recipient"
   return (await ctx.db.get(request.recipient.customerId))?.name ?? "the customer";
 }
 
-const first = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 function cleanerBody(company: Doc<"companies">, cleaner: Doc<"cleaners">, job: Doc<"jobs">, property: Doc<"properties"> | null, request: Request): string {
   const when = dayName(job.startsAt, company.timezone);
@@ -290,7 +290,7 @@ async function handToRetention(ctx: MutationCtx, company: Doc<"companies">, requ
     summary: `Ask ${customer.name} a question for Quality's review`,
     reason: `Quality needs the customer's view to review the visit: ${questions}`.slice(0, 900),
     permission: "retention.send_case_message",
-    message: { channel, subject: channel === "email" ? "A quick question about your recent service" : undefined, body: `Hi ${first(customer.name)}, thank you for your patience. To look into your recent service properly, could you help with a quick question? ${questions} You can answer, and add photos if you have them, here: {qualityLink} - ${company.name}` },
+    message: { channel, subject: channel === "email" ? "A quick question about your recent service" : undefined, body: `Hi ${greetingName(customer.name)}, thank you for your patience. To look into your recent service properly, could you help with a quick question? ${questions} You can answer, and add photos if you have them, here: {qualityLink} - ${company.name}` },
     actor: RETENTION,
   });
   await ctx.db.patch(request._id, { status: "handed_to_retention", retentionActionId: action._id, result: "With Retention, which owns the conversation with this customer.", updatedAt: now });
