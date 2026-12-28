@@ -13,6 +13,7 @@ import { roleFacts } from "../recruiter/roleSets";
 import { activationEmail, agentActedEmail, agentApprovalEmail, agentRecapEmail, approvalsWaitingEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, recruiterReadyEmail, securityEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
 import { AGENT_FACES, money, ROLE_WORDS, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
 import { staffing } from "../dispatch/crew";
+import { jobChecklist, jobEvidence } from "../checklist/records";
 import { outcomeWords } from "../dispatch/coverRule";
 import { weeklyDigestData } from "./digest";
 import { actionDef } from "../permissionCatalog";
@@ -793,14 +794,8 @@ async function visitReported(ctx: MutationCtx, company: Doc<"companies">, messag
   const job = await ctx.db.get(assignment.jobId);
   if (!job || job.status === "cancelled") return { problem: "The visit was cancelled before this notice went." };
   const [customer, cleaner] = await Promise.all([ctx.db.get(job.customerId), ctx.db.get(assignment.cleanerId)]);
-  const items = await ctx.db
-    .query("checklistItems")
-    .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
-    .take(300);
-  const evidence = await ctx.db
-    .query("evidence")
-    .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
-    .take(500);
+  const items = await jobChecklist(ctx, job);
+  const evidence = await jobEvidence(ctx, job);
   const done = items.filter((item) => item.state === "done").length;
   const skipped = items.filter((item) => item.state === "skipped").length;
   const who = cleaner?.name ?? "A cleaner";

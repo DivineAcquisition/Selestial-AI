@@ -276,6 +276,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("performanceViews", "Each person's Performance dashboard layout and saved views."),
   del("performanceGoals", "The Owner's Performance goals and their earlier versions."),
   del("checklistItems", "Visit checklists."),
+  del("checklistAreas", "Areas of visit checklists with photos or a confirmation of their own."),
   del("checklistTemplates", "Checklist templates."),
   del("evidence", "Photos from visits, with their files."),
   del("jobReports", "Reports cleaners wrote about visits."),

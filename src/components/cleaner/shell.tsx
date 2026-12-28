@@ -37,20 +37,28 @@ export function problemWords(error: unknown): string {
   return messageOf(error, "This link or item is unavailable. Ask the office for a new link.");
 }
 
-export function Page({ company, title, children }: { company: string | null; title: string; children: ReactNode }) {
+/** `header` stands in for the plain company and title when a page has its own; `strip` sits under it and stays in view. */
+export function Page({ company, title, header, strip, wide, children }: { company: string | null; title: string; header?: ReactNode; strip?: ReactNode; /** Uses a large screen's width, for a page with a list beside its actions. */ wide?: boolean; children: ReactNode }) {
   // Inside a still (src/components/still.tsx) the same look is drawn without a landmark or a heading.
   const still = useStill();
   const Main = still ? "div" : "main";
   const Header = still ? "div" : "header";
   const Title = still ? "p" : "h1";
   return (
-    <Main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-4 px-4 pt-5 pb-28">
-      <Header className="flex flex-col gap-1">
-        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase" data-testid="company">
-          {company ?? "Selestial"}
-        </p>
-        <Title className="text-xl font-semibold tracking-tight">{title}</Title>
-      </Header>
+    <Main className={cn("mx-auto flex min-h-dvh w-full max-w-md flex-col gap-4 px-4 pt-5 pb-28", wide && "lg:max-w-5xl lg:pt-10")}>
+      {header ? (
+        <>
+          <div className={cn("overflow-hidden shadow-(--elevation-xs)", strip ? "-mb-4 rounded-t-3xl" : "rounded-3xl")}>{header}</div>
+          {strip}
+        </>
+      ) : (
+        <Header className="flex flex-col gap-1">
+          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase" data-testid="company">
+            {company ?? "Selestial"}
+          </p>
+          <Title className="text-xl font-semibold tracking-tight">{title}</Title>
+        </Header>
+      )}
       {children}
     </Main>
   );
@@ -167,7 +175,7 @@ export function linkKey(token: string): string {
   return token.split(".")[0] ?? "link";
 }
 
-export function TextBox({ value, onChange, placeholder, label, testId }: { value: string; onChange: (value: string) => void; placeholder?: string; label: string; testId?: string }) {
+export function TextBox({ value, onChange, placeholder, label, testId, maxLength = 1000, autoFocus }: { value: string; onChange: (value: string) => void; placeholder?: string; label: string; testId?: string; maxLength?: number; autoFocus?: boolean }) {
   return (
     <label className="flex flex-col gap-1 text-sm">
       <span className="font-medium">{label}</span>
@@ -177,7 +185,9 @@ export function TextBox({ value, onChange, placeholder, label, testId }: { value
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         rows={3}
-        maxLength={1000}
+        maxLength={maxLength}
+        // Only where pressing a button opened this box to be typed in.
+        autoFocus={autoFocus}
         className="w-full rounded-xl border border-border bg-background px-3 py-2 text-base outline-none focus:border-brand-500"
       />
     </label>

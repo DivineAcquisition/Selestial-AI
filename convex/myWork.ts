@@ -13,6 +13,7 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
+import { AREA_OUTCOMES } from "./lib/checklist/areas";
 import { shiftWords } from "./lib/commercial/facilities";
 import { cleanerMutation, cleanerQuery, signedInMutation, signedInQuery, type CleanerAccess } from "./lib/builders";
 import { answerOffer } from "./lib/dispatch/assignmentState";
@@ -29,6 +30,7 @@ import { assignmentEntries, summarize } from "./lib/field/time";
 import {
   attachPhoto,
   backOnSite,
+  confirmArea,
   firstName,
   photoUploadUrl,
   removePhoto,
@@ -304,8 +306,13 @@ export const cannotAttendVisit = cleanerMutation({
 });
 
 export const setChecklistItemVisit = cleanerMutation({
-  args: { assignmentId: v.id("assignments"), itemId: v.id("checklistItems"), state: checklistState, skipReason: v.optional(v.string()), expected: v.optional(checklistState) },
+  args: { assignmentId: v.id("assignments"), itemId: v.id("checklistItems"), state: checklistState, skipReason: v.optional(v.string()), expected: v.optional(checklistState), revision: v.optional(v.number()) },
   handler: async (ctx, { assignmentId, ...rest }) => setChecklistItem(ctx, await mine(ctx, assignmentId), rest),
+});
+
+export const confirmAreaVisit = cleanerMutation({
+  args: { assignmentId: v.id("assignments"), areaKey: v.string(), status: literals(AREA_OUTCOMES), note: v.optional(v.string()), revision: v.optional(v.number()) },
+  handler: async (ctx, { assignmentId, ...rest }) => confirmArea(ctx, await mine(ctx, assignmentId), rest),
 });
 
 export const photoUploadUrlVisit = cleanerMutation({
@@ -314,7 +321,7 @@ export const photoUploadUrlVisit = cleanerMutation({
 });
 
 export const attachPhotoVisit = cleanerMutation({
-  args: { assignmentId: v.id("assignments"), storageId: v.id("_storage"), kind: photoKind, clientKey: v.string(), itemId: v.optional(v.id("checklistItems")) },
+  args: { assignmentId: v.id("assignments"), storageId: v.id("_storage"), kind: photoKind, clientKey: v.string(), itemId: v.optional(v.id("checklistItems")), areaKey: v.optional(v.string()) },
   handler: async (ctx, { assignmentId, ...rest }) => attachPhoto(ctx, await mine(ctx, assignmentId), rest),
 });
 

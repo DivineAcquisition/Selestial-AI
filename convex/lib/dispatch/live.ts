@@ -7,6 +7,8 @@
  * delay, not silence. A crew reporting completion hands the visit to Quality: it approves nothing and
  * pays nobody.
  */
+import { missingPair, OUTCOME_WORDS, totalsOf } from "../checklist/areas";
+import { jobAreas, jobChecklist, jobEvidence } from "../checklist/records";
 import { atSiteClock } from "../commercial/facilities";
 import { qualityOnCompletionReported } from "../quality/hooks";
 import { endByCompletion, startWork, viaOf } from "../field/time";
@@ -425,38 +427,59 @@ export async function watchJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<voi
 
 // ── Completion ───────────────────────────────────────────────────────────────────────────────────
 
-export async function jobChecklist(ctx: QueryCtx | MutationCtx, job: Pick<Doc<"jobs">, "_id" | "companyId">): Promise<Doc<"checklistItems">[]> {
-  return ctx.db
-    .query("checklistItems")
-    .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
-    .take(300);
-}
+export { jobChecklist, jobEvidence };
 
-export async function jobEvidence(ctx: QueryCtx | MutationCtx, job: Pick<Doc<"jobs">, "_id" | "companyId">): Promise<Doc<"evidence">[]> {
-  return ctx.db
-    .query("evidence")
-    .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
-    .take(500);
+/** One thing that stands between this cleaner and submitting the job as done. */
+export type Gap = { code: "check_in" | "tasks" | "before" | "after" | "item_photo" | "area_photos" | "area_outcome"; text: string; itemId?: Id<"checklistItems">; areaKey?: string };
+
+/**
+ * Whether this cleaner confirms the visit's areas: the crew lead does. With no lead on the visit (they dropped out),
+ * whoever is on it can, so the visit is never stuck on someone who isn't there.
+ */
+export function confirmsAreas(assignment: Pick<Doc<"assignments">, "role">, crew: readonly Pick<Doc<"assignments">, "status" | "role">[]): boolean {
+  return (assignment.role ?? "lead") === "lead" || !crew.some((row) => row.status === "accepted" && (row.role ?? "lead") === "lead");
 }
 
 /** What still stands between this cleaner and submitting the job as done. Empty means nothing. */
-export async function completionGaps(ctx: QueryCtx | MutationCtx, loaded: Pick<Loaded, "assignment" | "job" | "company">): Promise<string[]> {
+export async function completionGapList(ctx: QueryCtx | MutationCtx, loaded: Pick<Loaded, "assignment" | "job" | "company">): Promise<Gap[]> {
   const { assignment, job, company } = loaded;
   const policy = dispatchPolicy(company);
-  const gaps: string[] = [];
-  if (!assignment.checkIn) gaps.push("Check in first.");
+  const gaps: Gap[] = [];
+  if (!assignment.checkIn) gaps.push({ code: "check_in", text: "Check in first." });
   const items = await jobChecklist(ctx, job);
-  const pending = items.filter((item) => item.state === "pending").length;
-  if (pending > 0) gaps.push(`${pending} checklist ${pending === 1 ? "item is" : "items are"} not done or skipped.`);
+  const pending = totalsOf(items).left;
+  if (pending > 0) gaps.push({ code: "tasks", text: `${pending} checklist ${pending === 1 ? "item is" : "items are"} not done or skipped.` });
   const evidence = await jobEvidence(ctx, job);
   const before = evidence.filter((row) => row.kind === "before").length;
   const after = evidence.filter((row) => row.kind === "after").length;
-  if (before < policy.beforePhotosRequired) gaps.push(`${policy.beforePhotosRequired - before} more before ${policy.beforePhotosRequired - before === 1 ? "photo" : "photos"} needed.`);
-  if (after < policy.afterPhotosRequired) gaps.push(`${policy.afterPhotosRequired - after} more after ${policy.afterPhotosRequired - after === 1 ? "photo" : "photos"} needed.`);
+  if (before < policy.beforePhotosRequired) gaps.push({ code: "before", text: `${policy.beforePhotosRequired - before} more before ${policy.beforePhotosRequired - before === 1 ? "photo" : "photos"} needed.` });
+  if (after < policy.afterPhotosRequired) gaps.push({ code: "after", text: `${policy.afterPhotosRequired - after} more after ${policy.afterPhotosRequired - after === 1 ? "photo" : "photos"} needed.` });
+  const pictured = new Set(evidence.map((row) => row.checklistItemId));
   for (const item of items) {
-    if (item.requiresPhoto && item.state === "done" && !evidence.some((row) => row.checklistItemId === item._id)) gaps.push(`"${item.label}" needs a photo.`);
+    if (item.requiresPhoto && item.state === "done" && !pictured.has(item._id)) gaps.push({ code: "item_photo", text: `"${item.label}" needs a photo.`, itemId: item._id });
+  }
+  const areas = await jobAreas(ctx, job);
+  if (areas.length === 0) return gaps;
+  const crew = (await jobAssignments(ctx, job)).filter((row) => row.status === "accepted");
+  const mine = confirmsAreas(assignment, crew);
+  // A lead who already reported can't confirm any more. Their teammate isn't asked to call the visit incomplete for it:
+  // the area stays unconfirmed for the office to see.
+  const leadReported = crew.some((row) => row._id !== assignment._id && (row.role ?? "lead") === "lead" && row.completion);
+  for (const area of areas) {
+    const count = (kind: "before" | "after") => evidence.filter((row) => row.kind === kind && row.areaKey === area.key).length;
+    const missing = missingPair(count("before"), count("after"));
+    if (area.confirm) {
+      if (!area.outcome) {
+        if (mine) gaps.push({ code: "area_outcome", text: `"${area.name}" isn't confirmed. Mark it complete, partial or not done.`, areaKey: area.key });
+        else if (!leadReported) gaps.push({ code: "area_outcome", text: `The crew lead hasn't confirmed "${area.name}" yet.`, areaKey: area.key });
+      } else if (area.outcome.status === "complete" && missing) gaps.push({ code: "area_photos", text: `"${area.name}" is marked complete and needs ${missing}.`, areaKey: area.key });
+    } else if (area.photos && missing) gaps.push({ code: "area_photos", text: `"${area.name}" needs ${missing}.`, areaKey: area.key });
   }
   return gaps;
+}
+
+export async function completionGaps(ctx: QueryCtx | MutationCtx, loaded: Pick<Loaded, "assignment" | "job" | "company">): Promise<string[]> {
+  return (await completionGapList(ctx, loaded)).map((gap) => gap.text);
 }
 
 export const reviewKey = (jobId: Id<"jobs">) => `quality.review:${jobId}`;
@@ -494,6 +517,8 @@ export async function submitCompletion(ctx: MutationCtx, assignmentId: Id<"assig
     const items = await jobChecklist(ctx, job);
     const evidence = await jobEvidence(ctx, job);
     const skipped = items.filter((item) => item.state === "skipped").length;
+    const areas = (await jobAreas(ctx, job)).filter((area) => area.confirm);
+    const open = areas.filter((area) => area.outcome?.status !== "complete");
     const exceptions = crew.filter((row) => row._id === assignment._id ? input.incomplete : row.completion?.incomplete).length;
     const customer = await ctx.db.get(job.customerId);
     await handOff(ctx, {
@@ -504,6 +529,7 @@ export async function submitCompletion(ctx: MutationCtx, assignmentId: Id<"assig
       question:
         `The crew reported this visit complete. Checklist: ${items.filter((item) => item.state === "done").length} done, ${skipped} skipped, of ${items.length}. ` +
         `Photos: ${evidence.filter((row) => row.kind === "before").length} before, ${evidence.filter((row) => row.kind === "after").length} after. ` +
+        `${areas.length ? `Areas confirmed complete: ${areas.length - open.length} of ${areas.length}${open.length ? ` (${open.slice(0, 5).map((area) => `${area.name}: ${area.outcome ? OUTCOME_WORDS[area.outcome.status].toLowerCase() : "not confirmed"}`).join("; ")}${open.length > 5 ? "; and more" : ""})` : ""}. ` : ""}` +
         `${exceptions > 0 ? `${exceptions} crew ${exceptions === 1 ? "member" : "members"} reported work left unfinished. ` : ""}Review it, then close the visit or send it back. Nothing has been approved or paid.`,
       trigger: "Every cleaner on the visit submitted completion.",
       completionCondition: "A person reviewed the evidence and closed the visit or arranged corrective work",

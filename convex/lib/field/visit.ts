@@ -8,11 +8,14 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { facilityOf, shiftWords } from "../commercial/facilities";
+import { type AreaOutcome, missingPair, MIN_REASON, photoRefusal, totalsOf } from "../checklist/areas";
+import { jobAreas } from "../checklist/records";
+import { bookedExtras } from "../checklist/customerScope";
+import { atSiteClock, facilityOf, shiftWords } from "../commercial/facilities";
 import { requiredCrew } from "../dispatch/crew";
 import { jobAssignments } from "../dispatch/facts";
 import { handOff } from "../dispatch/handoffs";
-import { arrivalEndsAt, completionGaps, EARLY_CHECK_IN_MINUTES, jobChecklist, jobEvidence, liveAssignment } from "../dispatch/live";
+import { arrivalEndsAt, completionGapList, confirmsAreas, EARLY_CHECK_IN_MINUTES, jobChecklist, jobEvidence, liveAssignment } from "../dispatch/live";
 import { money } from "../dispatch/pay";
 import { signedPhotoUrl, signingTime } from "../dispatch/photoLinks";
 import { dispatchPolicy } from "../dispatch/policy";
@@ -35,7 +38,6 @@ import { admitFile, fileUrl } from "../files/intake";
 type Ctx = QueryCtx | MutationCtx;
 export type PhotoKind = Doc<"evidence">["kind"];
 
-const MAX_PHOTOS_PER_KIND = 30;
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
 const MINUTE = 60_000;
 
@@ -74,8 +76,8 @@ export function visitState(assignment: Doc<"assignments">, job: Doc<"jobs">): Vi
  * Everything the cleaner needs for the visit. `focused` (a checklist or photos link) leaves out the way in, the
  * pay and the reports. Only ever called while the cleaner is the accepted cleaner and the way in is theirs.
  */
-export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; assignment: Doc<"assignments">; job: Doc<"jobs">; cleaner: Doc<"cleaners">; focused: boolean; asOf?: number }) {
-  const { company, assignment, job: jobDoc, focused } = input;
+export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; assignment: Doc<"assignments">; job: Doc<"jobs">; cleaner: Doc<"cleaners">; focused: boolean; /** A focused link's own task: the checklist, or one kind of photo. It gets that task's photos and no other. */ focus?: { purpose: string; kinds: PhotoKind[] }; asOf?: number }) {
+  const { company, assignment, job: jobDoc, focused, focus } = input;
   const tz = company.timezone;
   const policy = dispatchPolicy(company);
   const property = await ctx.db.get(jobDoc.propertyId);
@@ -87,9 +89,11 @@ export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; 
   const items = await jobChecklist(ctx, jobDoc);
   const evidence = await jobEvidence(ctx, jobDoc);
   const at = signingTime(input.asOf);
-  const photo = async (row: Doc<"evidence">) => ({ id: row._id, url: (await signedPhotoUrl(row._id, at)) ?? (await fileUrl(ctx, row.storageId)), mine: row.assignmentId === assignment._id, by: names.get(row.cleanerId) ?? "A cleaner", itemId: row.checklistItemId ?? null, uploadedAt: row.uploadedAt });
+  const areas = await jobAreas(ctx, jobDoc);
+  const photosOf = (key: string, kind: "before" | "after") => evidence.filter((row) => row.kind === kind && row.areaKey === key).length;
+  const photo = async (row: Doc<"evidence">) => ({ id: row._id, url: (await signedPhotoUrl(row._id, at)) ?? (await fileUrl(ctx, row.storageId)), mine: row.assignmentId === assignment._id, by: names.get(row.cleanerId) ?? "A cleaner", itemId: row.checklistItemId ?? null, areaKey: row.areaKey ?? null, uploadedAt: row.uploadedAt });
   const photos = { before: [] as Awaited<ReturnType<typeof photo>>[], after: [] as Awaited<ReturnType<typeof photo>>[], item: [] as Awaited<ReturnType<typeof photo>>[], issue: [] as Awaited<ReturnType<typeof photo>>[] };
-  for (const row of evidence) photos[row.kind].push(await photo(row));
+  for (const row of evidence) if (!focus || focus.kinds.includes(row.kind)) photos[row.kind].push(await photo(row));
   const reports = await ctx.db
     .query("jobReports")
     .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", jobDoc._id))
@@ -102,8 +106,15 @@ export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; 
     .withIndex("by_company_assignment", (q) => q.eq("companyId", company._id).eq("assignmentId", assignment._id))
     .take(50);
   const lead = crewRows.find((row) => (row.role ?? "lead") === "lead");
+  // A photos link opens its photos only: the crew's answers are the checklist's.
+  const showsChecklist = !focus || focus.purpose === "checklist";
+  const gaps = await completionGapList(ctx, { assignment, job: jobDoc, company });
   return {
     serviceType: jobDoc.serviceType,
+    /** The clock this visit runs on: the building's, or the company's. Every time on the page is said on it. */
+    timezone: (await atSiteClock(ctx, company, jobDoc)).timezone,
+    /** Extras the customer added to this visit, by name. Never what they cost. */
+    extras: await bookedExtras(ctx, jobDoc),
     scope: assignment.scope,
     // The visit's instructions carry the way in (access notes and answers), so a focused link leaves them out too.
     instructions: focused ? null : (jobDoc.instructions ?? null),
@@ -134,7 +145,19 @@ export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; 
     completion: assignment.completion ?? null,
     // The office's note when it sent the report back, until this cleaner reports again.
     returned: !assignment.completion && jobDoc.completionReturn ? jobDoc.completionReturn : null,
-    checklist: items.map((item) => ({ id: item._id, section: item.section ?? null, label: item.label, instruction: item.instruction ?? null, requiresPhoto: item.requiresPhoto, state: item.state, skipReason: item.skipReason ?? null, by: item.byCleanerId ? (names.get(item.byCleanerId) ?? "A cleaner") : null, at: item.at ?? null })),
+    checklist: (showsChecklist ? items : []).map((item) => ({ id: item._id, section: item.section ?? null, areaKey: item.areaKey ?? null, label: item.label, instruction: item.instruction ?? null, requiresPhoto: item.requiresPhoto, state: item.state, revision: item.revision ?? 0, skipReason: item.skipReason ?? null, by: item.byCleanerId ? (names.get(item.byCleanerId) ?? "A cleaner") : null, at: item.at ?? null })),
+    /** Areas with a rule of their own, with how many photos each has. Empty on an ordinary visit. */
+    areas: areas.map((area) => ({
+      key: area.key,
+      name: area.name,
+      photos: area.photos,
+      confirm: area.confirm,
+      before: photosOf(area.key, "before"),
+      after: photosOf(area.key, "after"),
+      revision: area.revision ?? 0,
+      outcome: showsChecklist && area.outcome ? { status: area.outcome.status, note: area.outcome.note ?? null, by: names.get(area.outcome.byCleanerId) ?? "A cleaner", at: area.outcome.at } : null,
+    })),
+    confirmsAreas: confirmsAreas(assignment, crewRows),
     photos,
     required: { before: policy.beforePhotosRequired, after: policy.afterPhotosRequired },
     /** Requests and reports, with whether a person has decided. A request alone changes no scope and no price. */
@@ -166,8 +189,9 @@ export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; 
         .map((row) => ({ id: row._id, kind: row.kind, entryId: row.entryId ?? null, requested: row.requested, reason: row.reason, status: row.status, note: row.decision?.note ?? null, at: row.requestedAt })),
     },
     safety: { phone: company.fieldOps?.safetyPhone ?? null, guidance: company.fieldOps?.emergencyGuidance?.trim() || DEFAULT_EMERGENCY },
-    /** What still has to be done before the job can be submitted as complete. */
-    beforeSubmit: await completionGaps(ctx, { assignment, job: jobDoc, company }),
+    /** What still has to be done before the job can be submitted as complete, in words and by what it is about. */
+    beforeSubmit: gaps.map((gap) => gap.text),
+    gaps: gaps.map((gap) => ({ code: gap.code, text: gap.text })),
   };
 }
 
@@ -175,25 +199,33 @@ export type VisitDetail = Awaited<ReturnType<typeof visitDetail>>;
 
 // ── Actions ───────────────────────────────────────────────────────────────────────────────────────
 
+type ItemState = Doc<"checklistItems">["state"];
+const STATE_WORDS: Record<ItemState, string> = { pending: "not done", done: "done", skipped: "skipped" };
+
 /**
  * Marks one checklist item done, skipped with a reason, or not done. Whoever marks it is recorded on it.
- * `expected` is the state the cleaner's screen showed: when a teammate changed it since, the change is refused
- * and they are told who did, instead of one overwriting the other.
+ *
+ * The first answer stands. `revision` (or, from pages that don't send it, `expected`, the state shown) is what the
+ * cleaner's screen had. When the item was answered since, the change is refused and they are told who by, so a
+ * teammate's answer, reason and name are never replaced by an older screen. The same answer again changes nothing.
  */
-export async function setChecklistItem(ctx: MutationCtx, caller: VisitCaller, args: { itemId: Id<"checklistItems">; state: "pending" | "done" | "skipped"; skipReason?: string; expected?: "pending" | "done" | "skipped" }) {
+export async function setChecklistItem(ctx: MutationCtx, caller: VisitCaller, args: { itemId: Id<"checklistItems">; state: ItemState; skipReason?: string; expected?: ItemState; revision?: number }) {
   const { assignment, job } = await liveAssignment(ctx, caller.assignmentId);
   if (!assignment.checkIn) throw userError("Check in before you start the checklist.");
   if (assignment.completion) throw userError("You have already submitted this job.");
   const item = await ctx.db.get(args.itemId);
   // An item from another job, or another company, is not this caller's to touch.
   if (!item || item.companyId !== caller.companyId || item.jobId !== job._id) notFound();
-  if (args.expected !== undefined && item.state !== args.expected && item.state !== args.state) {
-    const by = item.byCleanerId ? await ctx.db.get(item.byCleanerId) : null;
-    throw userError(`${by ? firstName(by.name) : "Someone"} already marked “${item.label}” ${item.state === "done" ? "done" : item.state === "skipped" ? "skipped" : "not done"}. Your screen is up to date now; check it and try again.`);
-  }
-  if (item.state === args.state && (args.state !== "skipped" || item.skipReason === args.skipReason?.trim())) return null;
   const reason = args.skipReason?.trim().slice(0, 300);
-  if (args.state === "skipped" && (!reason || reason.length < 3)) throw userError("Say why this item is skipped.");
+  if (item.state === args.state && (args.state !== "skipped" || item.skipReason === reason)) return null;
+  const revision = item.revision ?? 0;
+  // A page that says neither may still answer, but never over someone's reason.
+  const seen = args.revision !== undefined ? args.revision === revision : args.expected !== undefined ? args.expected === item.state : !(item.state === "skipped" && args.state === "skipped");
+  if (!seen) {
+    const by = item.byCleanerId ? await ctx.db.get(item.byCleanerId) : null;
+    throw userError(`${by ? firstName(by.name) : "Someone"} already marked “${item.label}” ${STATE_WORDS[item.state]}${item.state === "skipped" && item.skipReason ? ` (“${item.skipReason}”)` : ""}. Nothing was changed. Your screen is up to date now; check it and try again.`, "conflict");
+  }
+  if (args.state === "skipped" && (!reason || reason.length < MIN_REASON)) throw userError("Say why this item is skipped.");
   if (args.state === "done" && item.requiresPhoto) {
     const has = (await jobEvidence(ctx, job)).some((row) => row.checklistItemId === item._id);
     if (!has) throw userError("Add the photo for this item first.");
@@ -203,8 +235,39 @@ export async function setChecklistItem(ctx: MutationCtx, caller: VisitCaller, ar
     skipReason: args.state === "skipped" ? reason : undefined,
     byCleanerId: args.state === "pending" ? undefined : caller.cleanerId,
     at: args.state === "pending" ? undefined : Date.now(),
+    revision: revision + 1,
   });
   await recordEvent(ctx, { companyId: caller.companyId, type: "job.checklist_item_set", actor: caller.actor, subject: { table: "jobs", id: job._id }, data: { itemId: item._id, state: args.state } });
+  await qualityOnEvidence(ctx, job);
+  return null;
+}
+
+/**
+ * The crew lead says how an area was left: complete, partial or not done. Complete needs the area's tasks answered and
+ * a before and an after photo of that area; anything else needs a note. Only areas the service's checklist set up this
+ * way can be confirmed, and each keeps the first answer the same way a task does.
+ */
+export async function confirmArea(ctx: MutationCtx, caller: VisitCaller, args: { areaKey: string; status: AreaOutcome; note?: string; revision?: number }) {
+  const { assignment, job } = await liveAssignment(ctx, caller.assignmentId);
+  if (!assignment.checkIn) throw userError("Check in before you confirm an area.");
+  if (assignment.completion) throw userError("You have already submitted this job.");
+  const area = (await jobAreas(ctx, job)).find((row) => row.key === args.areaKey && row.confirm);
+  if (!area) notFound();
+  if (!confirmsAreas(assignment, await jobAssignments(ctx, job))) throw userError("The crew lead confirms each area.", "not_allowed");
+  const note = args.note?.trim().slice(0, 500) || undefined;
+  if (area.outcome && area.outcome.status === args.status && area.outcome.note === note) return null;
+  if (args.revision !== undefined && args.revision !== (area.revision ?? 0)) throw userError(`“${area.name}” was confirmed since your screen loaded. Nothing was changed. Your screen is up to date now; check it and try again.`, "conflict");
+  if (args.status !== "complete" && (!note || note.length < MIN_REASON)) throw userError(`Say what was left in “${area.name}”.`);
+  if (args.status === "complete") {
+    const evidence = await jobEvidence(ctx, job);
+    const count = (kind: "before" | "after") => evidence.filter((row) => row.kind === kind && row.areaKey === area.key).length;
+    const missing = missingPair(count("before"), count("after"));
+    if (missing) throw userError(`Add ${missing} of “${area.name}” before you mark it complete.`);
+    const left = totalsOf((await jobChecklist(ctx, job)).filter((item) => item.areaKey === area.key)).left;
+    if (left > 0) throw userError(`${left} ${left === 1 ? "task" : "tasks"} in “${area.name}” ${left === 1 ? "isn't" : "aren't"} done or skipped yet.`);
+  }
+  await ctx.db.patch(area._id, { outcome: { status: args.status, ...(note ? { note } : {}), byCleanerId: caller.cleanerId, at: Date.now() }, revision: (area.revision ?? 0) + 1 });
+  await recordEvent(ctx, { companyId: caller.companyId, type: "job.area_confirmed", actor: caller.actor, subject: { table: "jobs", id: job._id }, data: { area: area.name, status: args.status } });
   await qualityOnEvidence(ctx, job);
   return null;
 }
@@ -221,7 +284,7 @@ export async function photoUploadUrl(ctx: MutationCtx, caller: VisitCaller, kind
  * bad connection, or a page reopened half way, never records the same photo twice. The upload time is the
  * server's; a time the phone reports for the photo is never taken as when or where it was taken.
  */
-export async function attachPhoto(ctx: MutationCtx, caller: VisitCaller, args: { storageId: Id<"_storage">; kind: PhotoKind; clientKey: string; itemId?: Id<"checklistItems"> }) {
+export async function attachPhoto(ctx: MutationCtx, caller: VisitCaller, args: { storageId: Id<"_storage">; kind: PhotoKind; clientKey: string; itemId?: Id<"checklistItems">; areaKey?: string }) {
   const { assignment, job } = await liveAssignment(ctx, caller.assignmentId);
   // An issue photo can come before check-in (a locked door, a hazard at the entrance); the rest need a check-in.
   if (!assignment.checkIn && args.kind !== "issue") throw userError("Check in before you add photos.");
@@ -241,20 +304,32 @@ export async function attachPhoto(ctx: MutationCtx, caller: VisitCaller, args: {
     await discardUpload(ctx, args.storageId);
     throw userError("Photos must be images, 15 MB or smaller.");
   }
-  const all = await jobEvidence(ctx, job);
+  // Everything about where the photo belongs is settled before the file is taken in.
+  let itemId: Id<"checklistItems"> | undefined;
+  let areaKey: string | undefined;
+  const items = await jobChecklist(ctx, job);
+  const areas = await jobAreas(ctx, job);
+  if (args.kind === "item") {
+    itemId = items.find((row) => row._id === args.itemId)?._id;
+    if (!itemId) notFound();
+  } else if (args.areaKey !== undefined) {
+    // A photo of an area is a before or an after photo, and the area is one of this visit's own.
+    if (args.kind === "issue") notFound();
+    areaKey = areas.find((row) => row.key === args.areaKey)?.key;
+    if (!areaKey) notFound();
+  }
+  const policy = dispatchPolicy(caller.company);
+  const refused = photoRefusal({ kind: args.kind, itemId, areaKey }, { photos: await jobEvidence(ctx, job), items, areas, before: policy.beforePhotosRequired, after: policy.afterPhotosRequired });
+  if (refused) {
+    await discardUpload(ctx, args.storageId);
+    throw userError(refused);
+  }
   const admitted = await admitFile(ctx, { storageId: args.storageId, policy: "photo", source: "visit.photo", companyId: caller.companyId, fromLink: true });
   if ("refused" in admitted) {
     await discardUpload(ctx, args.storageId);
     throw userError(admitted.refused);
   }
-  if (all.filter((row) => row.kind === args.kind).length >= MAX_PHOTOS_PER_KIND) throw userError(`This job already has ${MAX_PHOTOS_PER_KIND} photos of this kind.`);
-  let itemId: Id<"checklistItems"> | undefined;
-  if (args.kind === "item") {
-    const item = args.itemId ? await ctx.db.get(args.itemId) : null;
-    if (!item || item.companyId !== caller.companyId || item.jobId !== job._id) notFound();
-    itemId = item._id;
-  }
-  const evidenceId = await ctx.db.insert("evidence", { companyId: caller.companyId, jobId: job._id, assignmentId: assignment._id, cleanerId: caller.cleanerId, kind: args.kind, checklistItemId: itemId, storageId: args.storageId, clientKey, uploadedAt: Date.now() });
+  const evidenceId = await ctx.db.insert("evidence", { companyId: caller.companyId, jobId: job._id, assignmentId: assignment._id, cleanerId: caller.cleanerId, kind: args.kind, checklistItemId: itemId, ...(areaKey ? { areaKey } : {}), storageId: args.storageId, clientKey, uploadedAt: Date.now() });
   await recordEvent(ctx, { companyId: caller.companyId, type: "job.photo_added", actor: caller.actor, subject: { table: "jobs", id: job._id }, data: { kind: args.kind, assignmentId: assignment._id } });
   await qualityOnEvidence(ctx, job);
   return { evidenceId, duplicate: false };

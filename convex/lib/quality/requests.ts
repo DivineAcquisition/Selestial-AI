@@ -15,6 +15,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
+import { jobChecklist, jobEvidence } from "../checklist/records";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
 import { newLinkId } from "../sales/links";
@@ -66,14 +67,8 @@ const sameRecipient = (a: Request["recipient"], b: Request["recipient"]) => (a.k
 
 /** What a request depends on. If it differs when it is about to go, it is not sent as prepared. */
 export async function requestStamp(ctx: Ctx, job: Doc<"jobs">, caseId?: Id<"qualityCases">): Promise<string> {
-  const photos = await ctx.db
-    .query("evidence")
-    .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
-    .take(500);
-  const items = await ctx.db
-    .query("checklistItems")
-    .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
-    .take(300);
+  const photos = await jobEvidence(ctx, job);
+  const items = await jobChecklist(ctx, job);
   const row = caseId ? await ctx.db.get(caseId) : null;
   return [job.status, job.completionReturns ?? 0, photos.length, items.filter((i) => i.state !== "pending").length, row ? `${row.stage}:${row.heldBy ? "held" : ""}:${row.serious ? "serious" : ""}` : "-"].join("|");
 }

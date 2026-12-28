@@ -16,6 +16,7 @@ import { jobCoverageRequests } from "./lib/dispatch/coverage";
 import { staffing } from "./lib/dispatch/crew";
 import { jobAssignments } from "./lib/dispatch/facts";
 import { linkState } from "./lib/dispatch/links";
+import { jobAreas } from "./lib/checklist/records";
 import { affectedLaterJobs, arrivalEndsAt, jobChecklist, jobEvidence, noShowConditions } from "./lib/dispatch/live";
 import { isManager } from "./lib/roles";
 import { photoLinksReady, signedPhotoUrl, signingTime } from "./lib/dispatch/photoLinks";
@@ -463,6 +464,7 @@ export const jobPhotos = companyQuery({
     const at = signingTime(args.asOf);
     const rows = await jobEvidence(ctx, job);
     const items = await jobChecklist(ctx, job);
+    const areas = await jobAreas(ctx, job);
     const names = new Map<string, string>();
     const out = [];
     for (const row of [...rows].sort((a, b) => a.uploadedAt - b.uploadedAt)) {
@@ -478,7 +480,7 @@ export const jobPhotos = companyQuery({
         expiring: photoLinksReady(),
         by: names.get(row.cleanerId)!,
         uploadedAt: row.uploadedAt,
-        item: row.checklistItemId ? (items.find((item) => item._id === row.checklistItemId)?.label ?? null) : null,
+        item: row.checklistItemId ? (items.find((item) => item._id === row.checklistItemId)?.label ?? null) : row.areaKey ? (areas.find((area) => area.key === row.areaKey)?.name ?? null) : null,
       });
     }
     return out;

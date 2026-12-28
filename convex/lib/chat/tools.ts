@@ -19,6 +19,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { checkedNeed, openNeed } from "../../hiringNeeds";
 import { authorityFor, pausedWords } from "../authority";
 import { agentVerdict } from "../billing/access";
+import { jobChecklist } from "../checklist/records";
 import { AGENT_PROFILES } from "../departments";
 import { runTool as dispatchTool, type ToolInput as DispatchInput, type ToolName as DispatchToolName } from "../dispatch/tools";
 import { coverKey, currentCoverAction } from "../dispatch/workflow";
@@ -691,7 +692,7 @@ const TOOLS: ChatTool[] = [
       if (!job) return refused("No such visit in this company.");
       const evidence = await ctx.db.query("evidence").withIndex("by_company_job", (q) => q.eq("companyId", ctx.company._id).eq("jobId", job._id)).take(40);
       if (evidence.length === 0) return refused("No photos were uploaded for this visit, so there is nothing to review.");
-      const items = await ctx.db.query("checklistItems").withIndex("by_company_job", (q) => q.eq("companyId", ctx.company._id).eq("jobId", job._id)).take(60);
+      const items = await jobChecklist(ctx, job);
       const photos = [];
       for (const photo of evidence.slice(0, 8)) {
         const meta = await ctx.db.system.get(photo.storageId);

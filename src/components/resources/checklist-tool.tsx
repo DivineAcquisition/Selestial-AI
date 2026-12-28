@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { AreaHeader, AreaIndex, plural, ScopeNote } from "@/components/checklists/areas";
 import { CameraIcon, Check, RotateCcw } from "@/components/icons";
 import { CopyButton, PrintButton } from "@/components/resources/actions";
 import { quietTool, solidTool, toolButton } from "@/components/resources/styles";
@@ -13,6 +14,8 @@ import { cn } from "@/lib/utils";
 type LastLook = { label: string; done: string }[];
 type Room = Checklist["rooms"][number];
 
+/** The heading of one area, so a link can open the list at it. */
+const areaId = (list: string, index: number) => `${list}-area-${index + 1}`;
 const lastRoom = (list: Checklist, lastLook: LastLook): Room => ({ name: "Before you leave", tasks: lastLook.map((item, index) => ({ id: `${list.id}-last-${index}`, label: item.label, done: item.done, photo: false })) });
 
 /** Which room of the drawing each part of a list lights. */
@@ -23,6 +26,14 @@ const LIGHTS: Record<string, (keyof RoomProgress)[]> = {
   "Whole home": ["living", "bedroom"],
   Bedrooms: ["bedroom"],
   "Guest-ready check": ["living"],
+  "Work areas": ["living"],
+  Restrooms: ["bath"],
+  "Break room": ["kitchen"],
+  "Sales floor": ["living"],
+  "Fitting rooms": ["bedroom"],
+  Lobby: ["living"],
+  "Hallways and stairs": ["bedroom"],
+  "Shared restrooms": ["bath"],
   "Before you leave": ["door"],
 };
 
@@ -38,7 +49,7 @@ export function checklistText(list: Checklist, lastLook: LastLook): string {
 function Row({ task, on, onChange }: { task: Task; on: boolean; onChange: (on: boolean) => void }) {
   return (
     <li className="break-inside-avoid">
-      <label className="group flex cursor-pointer items-start gap-3 rounded-xl px-2 py-2.5 hover:bg-[#e7f5ff] print:gap-2 print:px-0 print:py-0.5">
+      <label className="group flex min-h-11 cursor-pointer items-start gap-3 rounded-xl bg-[#eef7ff] px-3 py-2.5 hover:bg-[#e0f1ff] print:min-h-0 print:gap-2 print:bg-white print:px-0 print:py-0.5">
         <input type="checkbox" checked={on} onChange={(event) => onChange(event.target.checked)} className="peer sr-only" />
         <span aria-hidden className={cn("mt-px flex size-6 shrink-0 items-center justify-center rounded-[7px] ring-2 peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#0b62a8] print:size-3.5 print:rounded-none print:border print:border-black print:bg-white print:ring-0", on ? "bg-[#0b62a8] ring-[#0b62a8]" : "bg-white ring-[#0c3a5c]/35")}>
           {on ? <Check className="size-4 text-white print:hidden" /> : null}
@@ -70,7 +81,8 @@ export function ChecklistTool({ lists, lastLook }: { lists: Checklist[]; lastLoo
   useEffect(() => {
     const read = () => {
       const id = window.location.hash.slice(1);
-      const list = lists.find((row) => row.id === id);
+      // One of its areas opens the list it is on.
+      const list = lists.find((row) => row.id === id || id.startsWith(`${row.id}-area-`));
       if (list) setChosen(list.id);
     };
     read();
@@ -84,6 +96,8 @@ export function ChecklistTool({ lists, lastLook }: { lists: Checklist[]; lastLoo
   for (const room of rooms) for (const light of LIGHTS[room.name] ?? []) progress[light] = Math.max(progress[light], room.tasks.filter((task) => ticked.has(task.id)).length / room.tasks.length);
   const all = rooms.flatMap((room) => room.tasks);
   const done = all.filter((task) => ticked.has(task.id)).length;
+
+  const countOf = (room: Room) => room.tasks.filter((task) => ticked.has(task.id)).length;
 
   const tick = (id: string, on: boolean) => {
     trackResourceUsed(ID);
@@ -100,12 +114,19 @@ export function ChecklistTool({ lists, lastLook }: { lists: Checklist[]; lastLoo
       <div className="min-w-0">
         <fieldset className="print:hidden">
           <legend className="sr-only">Which clean is it?</legend>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {lists.map((row) => (
-              <label key={row.id} className="relative cursor-pointer">
-                <input type="radio" name="checklist" value={row.id} checked={row.id === chosen} onChange={() => setChosen(row.id)} className="peer sr-only" />
-                <span className="flex min-h-12 items-center justify-center rounded-xl bg-white px-2 text-center text-[15px] font-semibold text-strong ring-1 ring-[#0c3a5c]/20 peer-checked:bg-[#06263f] peer-checked:text-white peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#0b62a8] hover:bg-[#e7f5ff] peer-checked:hover:bg-[#06263f]">{row.name}</span>
-              </label>
+          <div className="grid gap-3">
+            {[...new Set(lists.map((row) => row.group))].map((group) => (
+              <div key={group} role="group" aria-label={group}>
+                <p className="mb-1.5 px-1 text-sm font-semibold text-[#0b4a7c]">{group}</p>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {lists.filter((row) => row.group === group).map((row) => (
+                    <label key={row.id} className="relative cursor-pointer">
+                      <input type="radio" name="checklist" value={row.id} checked={row.id === chosen} onChange={() => setChosen(row.id)} className="peer sr-only" />
+                      <span className="flex min-h-12 items-center justify-center rounded-xl bg-white px-2 text-center text-[15px] font-semibold text-strong ring-1 ring-[#0c3a5c]/20 peer-checked:bg-[#06263f] peer-checked:text-white peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#0b62a8] hover:bg-[#e7f5ff] peer-checked:hover:bg-[#06263f]">{row.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
         </fieldset>
@@ -119,10 +140,14 @@ export function ChecklistTool({ lists, lastLook }: { lists: Checklist[]; lastLoo
               <span>Date: ____________</span>
               <span>Cleaner: ________________</span>
             </p>
-            {[...row.rooms, lastRoom(row, lastLook)].map((room) => (
-              <div key={room.name} className="mt-6 print:mt-2">
-                <h3 className="px-2 font-heading text-lg font-semibold tracking-tight text-[#0b4a7c] print:px-0 print:text-sm print:text-black">{room.name}</h3>
-                <ul className="mt-1 grid">
+            {[...row.rooms, lastRoom(row, lastLook)].map((room, index) => (
+              <div key={room.name} className="@container mt-4 overflow-hidden rounded-2xl ring-1 ring-[#0c3a5c]/12 print:mt-2 print:rounded-none print:ring-0">
+                <AreaHeader id={areaId(row.id, index)} name={room.name} over={`Area ${index + 1}`} count={`${countOf(room)} of ${room.tasks.length}`} countLabel={`${countOf(room)} of ${plural(room.tasks.length, "task")} ticked`} look="site" className="scroll-mt-28 print:hidden" />
+                {/* On paper an area is a plain heading, so a list stays on a page. */}
+                <p aria-hidden className="hidden font-heading text-sm font-semibold tracking-tight text-black print:block">
+                  {room.name}
+                </p>
+                <ul className="grid gap-2 p-3 @2xl:grid-cols-2 print:block print:p-0">
                   {room.tasks.map((task) => (
                     <Row key={task.id} task={task} on={ticked.has(task.id)} onChange={(on) => tick(task.id, on)} />
                   ))}
@@ -132,6 +157,9 @@ export function ChecklistTool({ lists, lastLook }: { lists: Checklist[]; lastLoo
             <p className="mt-6 rounded-2xl bg-[#eef7ff] px-4 py-3 text-[15px] leading-relaxed text-strong print:mt-3 print:bg-white print:p-0 print:text-xs">
               <strong className="font-semibold">Not included unless you agree it:</strong> {row.notIncluded.map((item, index) => (index ? item.charAt(0).toLowerCase() + item.slice(1) : item)).join("; ")}.
             </p>
+            <div className="mt-4 print:hidden">
+              <ScopeNote tone="available" title="Available add-ons" items={row.addOns} look="site" />
+            </div>
           </section>
         ))}
         {/* On a phone the house is under the list, so the count follows the thumb. */}
@@ -160,6 +188,7 @@ export function ChecklistTool({ lists, lastLook }: { lists: Checklist[]; lastLoo
           ) : null}
         </div>
         <p className="text-[13px] leading-snug">Ticks stay on this page and clear when you close it.</p>
+        <AreaIndex look="site" className="-mx-2 hidden border-t border-[#06263f]/15 pt-3 lg:block" areas={rooms.map((room, index) => ({ id: areaId(list.id, index), name: room.name, count: `${countOf(room)}/${room.tasks.length}` }))} />
       </aside>
     </div>
   );

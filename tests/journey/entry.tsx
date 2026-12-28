@@ -87,11 +87,27 @@ class Catch extends Component<{ children: React.ReactNode; at: string }, { error
 const LiveBooking = lazy(async () => ({ default: (await import("@/components/booking/live")).LiveBooking }));
 const RoleApplyPage = lazy(async () => ({ default: (await import("@/components/applicant/public-apply")).RoleApplyPage }));
 const ApplyPage = lazy(async () => ({ default: (await import("@/components/applicant/apply-page")).ApplyPage }));
+const JobPage = lazy(async () => ({ default: (await import("@/components/cleaner/job-page")).JobPage }));
+const FocusPage = lazy(async () => ({ default: (await import("@/components/cleaner/job-page")).FocusPage }));
+const CarePage = lazy(async () => ({ default: (await import("@/components/public/care-page")).CarePage }));
+const MyWorkVisit = lazy(async () => ({ default: (await import("@/components/cleaner/my-work")).MyWorkVisit }));
+const MyWorkHome = lazy(async () => ({ default: (await import("@/components/cleaner/my-work")).MyWorkHome }));
+/** A free resource with its real page body; the site's own header and footer read a server this journey has none of. */
+const ResourceBody = lazy(async () => {
+  const [{ ResourcePageView }, { resourceBy }] = await Promise.all([import("@/components/resources/resource-page"), import("@/lib/resources/content")]);
+  return { default: ({ slug }: { slug: string }) => <ResourcePageView resource={resourceBy(slug)!} /> };
+});
 function outside(pathname: string): React.ReactNode {
-  const [kind, first, second] = pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  const [kind, first, second, third] = pathname.split("/").filter(Boolean).map(decodeURIComponent);
   if (kind === "b" && second) return <LiveBooking handle={first} slug={second} />;
   if (kind === "apply" && second) return <RoleApplyPage handle={first} slug={second} />;
   if (kind === "c" && first === "apply" && second) return <ApplyPage token={second} />;
+  if (kind === "c" && first === "job" && second) return <JobPage token={second} view={third === "photos" || third === "delay" ? third : "job"} />;
+  if (kind === "c" && (first === "checklist" || first === "photos") && second) return <FocusPage token={second} />;
+  if (kind === "c" && first === "care" && second) return <CarePage token={second} />;
+  if (kind === "work" && first && second === "visit" && third) return <MyWorkVisit companyId={first as never} assignmentId={third as never} view="job" />;
+  if (kind === "work" && first) return <MyWorkHome companyId={first as never} />;
+  if (kind === "resources" && first) return <ResourceBody slug={first} />;
   return null;
 }
 

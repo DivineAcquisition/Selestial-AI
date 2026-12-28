@@ -8,7 +8,8 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { addItems, type ChecklistSeed } from "../commercial/contracts";
 import { visitWords } from "../commercial/scope";
-import { applyTemplate } from "../dispatch/templates";
+import { issueAreas, rulesFor } from "../checklist/records";
+import { applyTemplate, currentTemplate } from "../dispatch/templates";
 import { coverJob } from "../dispatch/workflow";
 import { visitBooked } from "../clients/directory";
 import { recordEvent, type Actor } from "../events";
@@ -79,7 +80,12 @@ export async function createVisit(ctx: MutationCtx, input: VisitInput): Promise<
     ...(input.preferredCleanerIds?.length ? { preferredCleanerIds: input.preferredCleanerIds } : {}),
     createdAt: Date.now(),
   });
-  if (input.checklist) await addItems(ctx, input.company._id, jobId, input.checklist);
+  if (input.checklist) {
+    // The contract says which tasks; the service's checklist says which zones need photos or the lead's confirmation.
+    const rules = rulesFor((await currentTemplate(ctx, input.company._id, spec.name, input.serviceKey))?.areas, input.checklist.map((item) => item.section));
+    if (rules.length) await issueAreas(ctx, { _id: jobId, companyId: input.company._id }, rules);
+    await addItems(ctx, input.company._id, jobId, input.checklist);
+  }
   const template = input.checklist ? null : await applyTemplate(ctx, (await ctx.db.get(jobId))!);
   await recordEvent(ctx, { companyId: input.company._id, type: "job.created", actor: input.actor, subject: { table: "jobs", id: jobId }, data: { from: input.from, ...(template ? { checklistVersion: template.version } : {}) } });
   await coverJob(ctx, jobId);

@@ -44,6 +44,7 @@ export const BY = {
   chatArtifactVersions: ["artifactId"],
   chatMessages: ["conversationId"],
   chatRuns: ["conversationId"],
+  checklistAreas: ["jobId"],
   checklistItems: ["jobId"],
   cleanerAccounts: ["cleanerId"],
   clientContacts: ["customerId"],

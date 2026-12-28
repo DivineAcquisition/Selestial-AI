@@ -13,6 +13,7 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { jobFacts } from "./lib/dispatch/facts";
+import { AREA_OUTCOMES } from "./lib/checklist/areas";
 import { shiftWords } from "./lib/commercial/facilities";
 import { linkMutation, linkQuery, type LinkAccess } from "./lib/builders";
 import { answerOffer } from "./lib/dispatch/assignmentState";
@@ -29,6 +30,7 @@ import {
   attachPhoto as attach,
   backOnSite,
   categoryForKind,
+  confirmArea as confirm,
   photoUploadUrl as uploadUrl,
   removePhoto as remove,
   reportIssue,
@@ -205,7 +207,7 @@ export const job = linkQuery({
     const focus = { purpose: ctx.link.purpose as "job" | "checklist" | "photos", photoKind: ctx.link.photoKind ?? null, allowed: ctx.link.allowed };
     const base = { company: ctx.company.name, cleanerFirstName: firstName(cleaner.name), state, asOf: now, focus };
     if (state !== "active" && state !== "submitted") return { ...base, detail: null };
-    const detail = await visitDetail(ctx, { company: ctx.company, assignment, job: jobDoc, cleaner, focused, asOf: args.asOf });
+    const detail = await visitDetail(ctx, { company: ctx.company, assignment, job: jobDoc, cleaner, focused, ...(focused ? { focus: { purpose: ctx.link.purpose, kinds: photoKindsFor(ctx.link) } } : {}), asOf: args.asOf });
     return { ...base, detail: { ...detail, guidance: await visitGuidance(ctx, jobDoc) } };
   },
 });
@@ -297,10 +299,20 @@ const checklistState = v.union(v.literal("pending"), v.literal("done"), v.litera
 /** Marks one checklist item done, skipped with a reason, or not done. A teammate's newer answer is never overwritten. */
 export const setChecklistItem = linkMutation({
   action: "checklist",
-  args: { itemId: v.id("checklistItems"), state: checklistState, skipReason: v.optional(v.string()), expected: v.optional(checklistState) },
+  args: { itemId: v.id("checklistItems"), state: checklistState, skipReason: v.optional(v.string()), expected: v.optional(checklistState), revision: v.optional(v.number()) },
   handler: async (ctx, args) => {
     jobLinkOnly(ctx);
     return setItem(ctx, caller(ctx), args);
+  },
+});
+
+/** The crew lead confirms one area of the visit: complete, partial or not done. Part of working the checklist. */
+export const confirmArea = linkMutation({
+  action: "checklist",
+  args: { areaKey: v.string(), status: literals(AREA_OUTCOMES), note: v.optional(v.string()), revision: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    jobLinkOnly(ctx);
+    return confirm(ctx, caller(ctx), args);
   },
 });
 
@@ -321,7 +333,7 @@ export const photoUploadUrl = linkMutation({
  */
 export const attachPhoto = linkMutation({
   action: "photos",
-  args: { storageId: v.id("_storage"), kind: photoKind, clientKey: v.string(), itemId: v.optional(v.id("checklistItems")) },
+  args: { storageId: v.id("_storage"), kind: photoKind, clientKey: v.string(), itemId: v.optional(v.id("checklistItems")), areaKey: v.optional(v.string()) },
   handler: async (ctx, args) => {
     jobLinkOnly(ctx);
     photoKindAllowed(ctx, args.kind);

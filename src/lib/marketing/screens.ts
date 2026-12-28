@@ -221,6 +221,8 @@ export function visitDetail(stage: "checklist" | "submitted") {
     duration: "about 3.6 hours",
     mustFinishBy: null,
     place: ["3 bedrooms", "2 bathrooms", "Dog at home"],
+    /** The visit's own clock, so the page's times read the same wherever the visitor is. */
+    timezone: "America/Chicago",
     startsAt: AT,
     arrivalEndsAt: AT,
     checkInOpensAt: AT,

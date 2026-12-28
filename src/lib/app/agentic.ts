@@ -7,6 +7,10 @@
  * function it mirrors; the server still checks every save.
  */
 
+import { AREA_RULES, groupAreas } from "./areas";
+
+export { groupAreas };
+
 // ── Time in words ───────────────────────────────────────────────────────────────────────────────────
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -164,8 +168,13 @@ export const runSettled = (state: RunState) => state === "completed" || state ==
 // ── Checklists as rooms and tasks ───────────────────────────────────────────────────────────────────
 
 /** A checklist item as Dispatch stores it (convex/schema.ts `checklistTemplates.items`). */
-export type ChecklistItem = { label: string; section?: string; requiresPhoto: boolean };
-export type ChecklistSection = { name: string; items: { label: string; requiresPhoto: boolean }[] };
+export type ChecklistItem = { label: string; section?: string; requiresPhoto: boolean; areaId?: string };
+/**
+ * A room in the editor. `id` is the area's own, kept from save to save, so two rooms with one name stay two. `photos`
+ * and `confirm` ask for that area's own before and after photos, and for the crew lead to say how it was left.
+ */
+export type ChecklistSection = { name: string; items: { label: string; requiresPhoto: boolean }[]; id?: string; photos?: boolean; confirm?: boolean };
+export type ChecklistAreaRule = { id: string; photos: boolean; confirm: boolean };
 
 /** The backend's limits (convex/dispatchOps.ts `setChecklistTemplate`). */
 export const CHECKLIST_LIMITS = { items: 200, label: 200, section: 80 } as const;
@@ -173,17 +182,16 @@ export const CHECKLIST_LIMITS = { items: 200, label: 200, section: 80 } as const
 /**
  * Stored items as rooms with their tasks, in first-seen order. Items with no section are grouped under
  * "" (shown as "General"). Items of one room that were stored apart are brought together; the order of
- * tasks within a room is kept.
+ * tasks within a room is kept. For editing: a visit's own tasks are grouped whole by `groupAreas`.
  */
-export function groupChecklist(items: readonly ChecklistItem[]): ChecklistSection[] {
-  const sections: ChecklistSection[] = [];
-  for (const item of items) {
-    const name = (item.section ?? "").trim();
-    let section = sections.find((row) => row.name === name);
-    if (!section) sections.push((section = { name, items: [] }));
-    section.items.push({ label: item.label, requiresPhoto: item.requiresPhoto });
-  }
-  return sections;
+export function groupChecklist(items: readonly ChecklistItem[], rules: readonly ChecklistAreaRule[] = []): ChecklistSection[] {
+  return groupAreas(
+    items.map((item) => ({ ...item, areaKey: item.areaId })),
+    "",
+  ).map((area) => {
+    const rule = area.id ? rules.find((row) => row.id === area.id) : undefined;
+    return { name: area.name, items: area.rows.map(({ row }) => ({ label: row.label, requiresPhoto: row.requiresPhoto })), ...(area.id ? { id: area.id } : {}), ...(rule?.photos ? { photos: true } : {}), ...(rule?.confirm ? { confirm: true } : {}) };
+  });
 }
 
 /** Rooms and tasks back to the stored shape. Blank tasks are dropped; a blank room name stores no section. */
@@ -192,9 +200,17 @@ export function flattenChecklist(sections: readonly ChecklistSection[]): Checkli
     section.items
       .map((item) => ({ ...item, label: item.label.trim() }))
       .filter((item) => item.label)
-      .map((item) => ({ label: item.label, ...(section.name.trim() ? { section: section.name.trim() } : {}), requiresPhoto: item.requiresPhoto })),
+      .map((item) => ({ label: item.label, ...(section.name.trim() ? { section: section.name.trim() } : {}), requiresPhoto: item.requiresPhoto, ...(section.id ? { areaId: section.id } : {}) })),
   );
 }
+
+/** The rooms that ask for something of their own, for a save. A room with no tasks left asks for nothing. */
+export function checklistRules(sections: readonly ChecklistSection[]): ChecklistAreaRule[] {
+  return sections.flatMap((section) => (section.id && (section.photos || section.confirm) && section.items.some((item) => item.label.trim()) ? [{ id: section.id, photos: true, confirm: section.confirm === true }] : []));
+}
+
+/** An id for a room made in the editor. It names the room, whatever the room is called. */
+export const newAreaId = () => `a-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
 
 /** What would stop a checklist from saving, before the server refuses it. */
 export function checklistProblems(sections: readonly ChecklistSection[]): string[] {
@@ -203,6 +219,9 @@ export function checklistProblems(sections: readonly ChecklistSection[]): string
   if (items.length === 0) problems.push("Add at least one task.");
   if (items.length > CHECKLIST_LIMITS.items) problems.push(`Keep it to ${CHECKLIST_LIMITS.items} tasks.`);
   if (items.some((item) => item.label.length > CHECKLIST_LIMITS.label)) problems.push(`Keep each task under ${CHECKLIST_LIMITS.label} characters.`);
+  const rules = checklistRules(sections);
+  if (sections.some((section) => (section.photos || section.confirm) && !section.name.trim())) problems.push("Name each room that asks for its own photos or confirmation.");
+  if (rules.length > AREA_RULES) problems.push(`At most ${AREA_RULES} rooms can ask for their own photos or confirmation.`);
   if (sections.some((section) => section.name.trim().length > CHECKLIST_LIMITS.section)) problems.push(`Keep each room name under ${CHECKLIST_LIMITS.section} characters.`);
   return problems;
 }

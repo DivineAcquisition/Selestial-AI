@@ -8,6 +8,8 @@
 import { useMutation } from "convex/react";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 
+import type { AreaOutcome } from "@/lib/app/areas";
+
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 
@@ -29,9 +31,11 @@ export type VisitActions = {
   setBreak: (on: boolean) => Promise<unknown>;
   reportDelay: (input: { etaMinutes: number; reason?: string }) => Promise<{ etaWords: string }>;
   cannotAttend: (reason: string) => Promise<unknown>;
-  setItem: (input: { itemId: Id<"checklistItems">; state: ItemState; skipReason?: string; expected?: ItemState }) => Promise<unknown>;
+  setItem: (input: { itemId: Id<"checklistItems">; state: ItemState; skipReason?: string; expected?: ItemState; /** The answer the screen showed, so an older screen never replaces a newer one. */ revision?: number }) => Promise<unknown>;
+  /** The crew lead's word on one area. The server decides who may give it. */
+  confirmArea: (input: { areaKey: string; status: AreaOutcome; note?: string; revision?: number }) => Promise<unknown>;
   uploadUrl: (kind: PhotoKind) => Promise<string>;
-  attach: (input: { storageId: Id<"_storage">; kind: PhotoKind; clientKey: string; itemId?: Id<"checklistItems"> }) => Promise<unknown>;
+  attach: (input: { storageId: Id<"_storage">; kind: PhotoKind; clientKey: string; itemId?: Id<"checklistItems">; areaKey?: string }) => Promise<unknown>;
   remove: (evidenceId: Id<"evidence">) => Promise<unknown>;
   reportIssue: (input: { category: IssueCategory; text: string; urgency?: Urgency; canContinue?: boolean }) => Promise<{ owner: string; meanwhile: string; urgency: Urgency }>;
   submit: (input: { incomplete: boolean; note?: string }) => Promise<unknown>;
@@ -61,6 +65,7 @@ export function useLinkActions(token: string): VisitActions {
   const reportDelay = useMutation(api.links.reportDelayJob);
   const cannotAttend = useMutation(api.links.cannotAttendJob);
   const setItem = useMutation(api.links.setChecklistItem);
+  const confirmArea = useMutation(api.links.confirmArea);
   const uploadUrl = useMutation(api.links.photoUploadUrl);
   const attach = useMutation(api.links.attachPhoto);
   const remove = useMutation(api.links.removePhoto);
@@ -80,6 +85,7 @@ export function useLinkActions(token: string): VisitActions {
       reportDelay: (input) => reportDelay({ token, ...input }),
       cannotAttend: (reason) => cannotAttend({ token, reason }),
       setItem: (input) => setItem({ token, ...input }),
+      confirmArea: (input) => confirmArea({ token, ...input }),
       uploadUrl: (kind) => uploadUrl({ token, kind }),
       attach: (input) => attach({ token, ...input }),
       remove: (evidenceId) => remove({ token, evidenceId }),
@@ -88,7 +94,7 @@ export function useLinkActions(token: string): VisitActions {
       requestCorrection: (input) => requestCorrection({ token, ...input }),
       suggest: (text) => suggest({ token, text }),
     }),
-    [token, checkIn, checkOut, backOnSite, setBreak, reportDelay, cannotAttend, setItem, uploadUrl, attach, remove, reportIssue, submit, requestCorrection, suggest],
+    [token, checkIn, checkOut, backOnSite, setBreak, reportDelay, cannotAttend, setItem, confirmArea, uploadUrl, attach, remove, reportIssue, submit, requestCorrection, suggest],
   );
 }
 
@@ -101,6 +107,7 @@ export function useMyWorkActions(companyId: Id<"companies">, assignmentId: Id<"a
   const reportDelay = useMutation(api.myWork.reportDelayVisit);
   const cannotAttend = useMutation(api.myWork.cannotAttendVisit);
   const setItem = useMutation(api.myWork.setChecklistItemVisit);
+  const confirmArea = useMutation(api.myWork.confirmAreaVisit);
   const uploadUrl = useMutation(api.myWork.photoUploadUrlVisit);
   const attach = useMutation(api.myWork.attachPhotoVisit);
   const remove = useMutation(api.myWork.removePhotoVisit);
@@ -121,6 +128,7 @@ export function useMyWorkActions(companyId: Id<"companies">, assignmentId: Id<"a
       reportDelay: (input) => reportDelay({ ...base, ...input }),
       cannotAttend: (reason) => cannotAttend({ ...base, reason }),
       setItem: (input) => setItem({ ...base, ...input }),
+      confirmArea: (input) => confirmArea({ ...base, ...input }),
       uploadUrl: (kind) => uploadUrl({ ...base, kind }),
       attach: (input) => attach({ ...base, ...input }),
       remove: (evidenceId) => remove({ ...base, evidenceId }),
@@ -129,5 +137,5 @@ export function useMyWorkActions(companyId: Id<"companies">, assignmentId: Id<"a
       requestCorrection: (input) => requestCorrection({ ...base, ...input }),
       suggest: (text) => suggest({ ...base, text }),
     } satisfies VisitActions;
-  }, [companyId, assignmentId, checkIn, checkOut, backOnSite, setBreak, reportDelay, cannotAttend, setItem, uploadUrl, attach, remove, reportIssue, submit, requestCorrection, suggest]);
+  }, [companyId, assignmentId, checkIn, checkOut, backOnSite, setBreak, reportDelay, cannotAttend, setItem, confirmArea, uploadUrl, attach, remove, reportIssue, submit, requestCorrection, suggest]);
 }
