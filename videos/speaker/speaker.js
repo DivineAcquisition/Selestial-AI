@@ -23,10 +23,12 @@ function say(t0, t1, text, { x = 0, y, size = 88, align = "center", dark, w = W,
   set(el, { o: 1 }); to(el, t1 + .7, .01, { o: 0 }, "linear"); return el;
 }
 const tag = (a, b, y, words, dark = 1, parent = over.el) => { const e = add(`<div class="tag" style="top:${y}px;color:${dark ? "#7a7592" : "rgba(255,255,255,.78)"}">${words}</div>`, parent); set(e, { o: 0 }); to(e, a, .3, { o: 1 }, "linear"); to(e, b, .2, { o: 0 }, "linear"); };
-const pictures = async (t) => { // his two layers for this moment, decoded before a picture is taken
+/** REEL.retime: when a take is cut again, its pictures follow the new cut and the graphics follow his words. [time the film was written in, time now] */
+const line = (M, x, i, j) => { let k = 1; while (k < M.length - 1 && M[k][i] < x) k++; const a = M[k - 1], b = M[k]; return a[j] + (b[j] - a[j]) * (x - a[i]) / (b[i] - a[i]); };
+const pictures = async (t, g = t) => { // his two layers for this moment, decoded before a picture is taken
   const n = String(Math.min(REEL.frames, Math.max(1, Math.floor(t * 60 + 1e-6) + 1))).padStart(5, "0"), draw = async (c, src, on, wipe) => { c.style.visibility = on ? "visible" : "hidden"; if (!on || c.dataset.n === n) return; const i = new Image(); i.src = src; await i.decode(); const g = c.getContext("2d"); if (wipe) g.clearRect(0, 0, W, H); g.drawImage(i, 0, 0); c.dataset.n = n; };
-  await Promise.all([draw(win.firstElementChild, `footage/room/${n}.jpg`, REEL.room(t)), draw(cut.firstElementChild, `footage/cut/${n}.webp`, REEL.me(t), true)]); win.style.visibility = REEL.room(t) && REEL.me(t) ? "visible" : "hidden"; };
-window.seek = async (t) => { TL.render(t); await pictures(t); };
+  await Promise.all([draw(win.firstElementChild, `footage/room/${n}.jpg`, REEL.room(g)), draw(cut.firstElementChild, `footage/cut/${n}.webp`, REEL.me(g), true)]); win.style.visibility = REEL.room(g) && REEL.me(g) ? "visible" : "hidden"; };
+window.seek = async (t) => { const g = REEL.retime ? line(REEL.retime, t, 1, 0) : t; TL.render(g); await pictures(t, g); };
 /** Captions: a few words at a time, the one he is saying marked. Call it in scenes(). */
 function captions() {
   const G = []; let g = []; const W2 = []; for (const [a, b, w] of WORDS) { if (w === "day" && W2.at(-1)?.[2] === "7") { W2.at(-1)[2] = "7-day"; W2.at(-1)[1] = b; } else W2.push([a, b, w]); }
