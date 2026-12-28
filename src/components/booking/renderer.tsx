@@ -222,6 +222,8 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
   const Main = useStill() ? "div" : "main";
   const value: BookingCtx = { def, company, heroUrl, token, view, actions, step: active, steps, go, next, back, preview, persistent, startOver };
   const progress = stopped ? null : active === "location" && !view ? { index: 1, total: steps.length, label: "Location" } : progressOf(steps, active);
+  // The last step is called "Confirmed", which only a confirmed booking is.
+  if (progress && active === "confirmation" && view && view.status !== "confirmed") progress.label = view.status === "requested" ? "Sent" : "Received";
 
   const body = (
     <Ctx.Provider value={value}>

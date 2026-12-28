@@ -96,6 +96,7 @@ const SCREENS = [
   ["clients", "/app/clients", "clients"],
   ["booking-forms", "/app/agents/sales/booking-forms", "booking-forms"],
   ["booking-forms-rules", "/app/agents/sales/booking-forms", "booking-forms", "panel=rules&act=booking-policies"],
+  ["booking-forms-confirm-time", "/app/agents/sales/booking-forms", "booking-forms", "act=booking-confirm-time"],
   ["booking-forms-remove", "/app/agents/sales/booking-forms", "booking-forms", "act=booking-remove"],
   ["booking-forms-archived", "/app/agents/sales/booking-forms", "booking-forms", "act=booking-archived"],
   ["booking-builder", "/app/agents/sales/booking-forms/experience_1", "booking-builder"],
@@ -374,6 +375,12 @@ const ACTS = {
     await page.waitForTimeout(600);
   },
   "booking-policies": async (page) => page.getByRole("heading", { name: "Payment policies" }).evaluate((el) => el.scrollIntoView({ block: "center" })),
+  "booking-confirm-time": async (page) => {
+    await page.getByRole("button", { name: "Confirm time" }).click();
+    await page.getByRole("dialog").getByLabel("Start time").fill("13:30");
+    await page.getByText("Agree this with the customer first").waitFor();
+    await page.waitForTimeout(600);
+  },
   "booking-archived": async (page) => {
     await page.getByRole("button", { name: /Archived forms/ }).click();
     await page.getByRole("button", { name: "Restore Spring special" }).scrollIntoViewIfNeeded();

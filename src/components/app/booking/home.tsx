@@ -12,7 +12,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { FormError, useRun } from "@/components/app/form";
+import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { Notice } from "@/components/app/services/shared";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +27,7 @@ import { ArchiveIcon, ClipboardList, Settings2 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { EXPERIENCE_KINDS, KIND_LABELS, type ExperienceKind } from "../../../../convex/lib/booking/definition";
 import { BookingRules } from "./rules";
 import { StepPhone } from "./step-phone";
@@ -291,12 +292,48 @@ function NewExperience({ open, onClose }: { open: boolean; onClose: () => void }
   );
 }
 
+type Confirming = { id: Id<"bookingSessions">; name: string; asked: string; date: string; minute: number };
+const clockValue = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+
+/** Settles the time of a booking that is already paid: the one the customer asked for, or another they agreed to. */
+function ConfirmTime({ row, onDone }: { row: Confirming; onDone: () => void }) {
+  const { companyId } = useCompany();
+  const confirm = useMutation(api.bookingExperiences.confirmTime);
+  const { busy, error, run } = useRun();
+  const [date, setDate] = useState(row.date);
+  const [time, setTime] = useState(clockValue(row.minute));
+  const moved = date !== row.date || time !== clockValue(row.minute);
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const [hours, minutes] = time.split(":").map(Number);
+        void run(async () => {
+          await confirm({ companyId, sessionId: row.id, date, minute: hours! * 60 + minutes! });
+          onDone();
+        });
+      }}
+    >
+      <p className="text-sm text-muted-foreground">{row.name} asked for {row.asked} and already paid. This makes the visit, sends them the confirmation, and passes it to Dispatch to find a cleaner.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Date"><TextInput type="date" required value={date} onChange={(event) => setDate(event.target.value)} /></Field>
+        <Field label="Start time" hint="On your company's clock."><TextInput type="time" required value={time} onChange={(event) => setTime(event.target.value)} /></Field>
+      </div>
+      {moved ? <Notice tone="warning" title="Agree this with the customer first">It isn&apos;t the time they asked for.</Notice> : null}
+      <FormError message={error} />
+      <button type="submit" disabled={busy || !date || !time} className={buttonVariants({ size: "sm" })}>{busy ? "Confirming…" : "Confirm time"}</button>
+    </form>
+  );
+}
+
 function Sessions() {
   const { companyId, role } = useCompany();
   const rows = useQuery(api.bookingExperiences.sessions, { companyId });
   const recover = useMutation(api.bookingExperiences.sendRecovery);
   const revoke = useMutation(api.bookingExperiences.revokeLink);
   const [showTests, setShowTests] = useState(false);
+  const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const { error, run } = useRun();
   const canAct = role === "owner" || role === "manager";
@@ -315,6 +352,9 @@ function Sessions() {
       </header>
       {notice ? <Notice tone="info" title={notice} className="mb-3">{" "}</Notice> : null}
       <FormError message={error} />
+      <Modal open={confirming !== null} onClose={() => setConfirming(null)} title="Confirm the time">
+        {confirming ? <ConfirmTime key={confirming.id} row={confirming} onDone={() => { setConfirming(null); setNotice("The time is confirmed and the visit is made."); }} /> : null}
+      </Modal>
       {shown.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted-foreground">No {showTests ? "test " : ""}bookings yet.</p>
       ) : (
@@ -338,9 +378,9 @@ function Sessions() {
                     {r.totalCents ? <span className="text-xs text-muted-foreground">${(r.totalCents / 100).toFixed(2)}</span> : null}
                   </td>
                   <td className="py-2 pr-3">
-                    <span className={cn("inline-flex items-center gap-1 text-strong", r.status === "needs_attention" && "text-warning-foreground")}>
-                      {r.status === "needs_attention" ? <Warning aria-hidden className="size-4" /> : null}
-                      {r.status === "active" && r.states.payment === "succeeded" ? "Payment received, details needed" : r.status === "active" && r.states.payment === "processing" ? "Payment processing" : (SESSION_WORDS[r.status] ?? r.status)}
+                    <span className={cn("inline-flex items-center gap-1 text-strong", (r.status === "needs_attention" || r.confirmTime) && "text-warning-foreground")}>
+                      {r.status === "needs_attention" || r.confirmTime ? <Warning aria-hidden className="size-4" /> : null}
+                      {r.status === "active" && r.states.payment === "succeeded" ? "Payment received, details needed" : r.status === "active" && r.states.payment === "processing" ? "Payment processing" : r.confirmTime ? "Paid. Time to confirm" : (SESSION_WORDS[r.status] ?? r.status)}
                     </span>
                     {r.status === "active" ? <span className="block text-xs text-muted-foreground">Reached {STEP_WORDS[r.step] ?? r.step}</span> : null}
                     {r.blockers.length && r.status !== "confirmed" ? <span className="block max-w-[260px] text-xs text-muted-foreground">{r.blockers[0]}</span> : null}
@@ -350,6 +390,11 @@ function Sessions() {
                   <td className="py-2 pr-3 text-muted-foreground">{r.campaign ? `${r.source ?? ""} · ${r.campaign}` : (r.source ?? "Direct")}</td>
                   <td className="py-2 text-right">
                     <span className="flex flex-wrap justify-end gap-1">
+                      {canAct && r.confirmTime ? (
+                        <button type="button" onClick={() => setConfirming({ id: r.id, name: r.name ?? "this customer", asked: r.when ?? "", ...r.confirmTime! })} className={buttonVariants({ size: "xs" })}>
+                          Confirm time
+                        </button>
+                      ) : null}
                       {r.jobId ? (
                         <Link href={`/app/agents/dispatch/dispatch-board?open=${r.jobId}`} className={buttonVariants({ variant: "outline", size: "xs" })}>
                           Visit

@@ -81,6 +81,8 @@ export const bookingSettingsFields = {
     holdMinutes: v.number(),
     /** Arrival window when the service has none. */
     defaultWindowMinutes: v.number(),
+    /** Customers pay for a time nobody could hold for them, and a person confirms it afterwards. Absent: such a booking is a request and takes no money. */
+    payForPreferred: v.optional(v.boolean()),
   }),
   paymentPolicies: v.array(paymentPolicyValidator),
   agreements: v.array(bookingAgreementValidator),
@@ -264,6 +266,10 @@ export const bookingTables = {
     acceptanceId: v.optional(v.id("bookingAcceptances")),
     invoiceId: v.optional(v.id("invoices")),
     paymentId: v.optional(v.id("payments")),
+    /** The payment was started for a preferred time, which the customer was told a person still confirms. */
+    payBeforeTime: v.optional(v.boolean()),
+    /** Paid, sent, and waiting for a person to confirm the time (handoff.confirmPaidTime). */
+    timeToConfirm: v.optional(v.boolean()),
     customerId: v.optional(v.id("customers")),
     propertyId: v.optional(v.id("properties")),
     jobId: v.optional(v.id("jobs")),

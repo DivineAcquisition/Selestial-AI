@@ -496,7 +496,14 @@ export function CheckoutStep() {
             Nothing was charged and your booking isn&apos;t confirmed.
           </Notice>
         ) : pays ? (
-          <Payment />
+          <div className="space-y-4">
+            {view.timeToConfirm && view.payment.state !== "succeeded" ? (
+              <Notice tone="info" title="Your time isn't confirmed yet">
+                <p>You pay now, then {company.name} confirms your preferred time or agrees another with you.</p>
+              </Notice>
+            ) : null}
+            <Payment />
+          </div>
         ) : (
           <>
             {!request && view.blockers.length ? <Notice tone="info" title="Before confirming">{view.blockers.join(" ")}</Notice> : null}
@@ -576,7 +583,9 @@ export function ConfirmationStep() {
   const confirmed = status === "confirmed";
   const requested = status === "requested";
   const attention = status === "needs_attention";
-  const paidWaiting = !confirmed && view.payment.state === "succeeded" && !attention;
+  // Paid for a preferred time: received, and not a confirmed visit until the company says so.
+  const timeWaiting = requested && view.timeToConfirm;
+  const paidWaiting = !confirmed && !timeWaiting && view.payment.state === "succeeded" && !attention;
   const processing = !confirmed && view.payment.state === "processing";
   // A question about an area the company doesn't serve is neither a booking nor a request for one.
   const inquiry = requested && view.outOfArea;
@@ -587,6 +596,8 @@ export function ConfirmationStep() {
     ? { pill: "good" as const, label: view.test ? "Test confirmed" : "Booking confirmed" }
     : inquiry
       ? { pill: "brand" as const, label: "Question sent" }
+      : timeWaiting
+        ? { pill: "brand" as const, label: view.test ? "Test paid. Time not confirmed" : "Payment received. Time not confirmed" }
       : requested
         ? { pill: "brand" as const, label: "Request received" }
         : attention
@@ -596,11 +607,13 @@ export function ConfirmationStep() {
             : processing
               ? { pill: "muted" as const, label: "Payment processing" }
               : { pill: "muted" as const, label: "In progress" };
-  const title = confirmed ? copy.title : inquiry ? "Thanks. We've got your question." : requested ? def.content.requestTitle : attention ? "Your payment is received. We're confirming your booking." : paidWaiting ? "Your payment is received." : processing ? "Your payment is processing." : "Almost there.";
+  const title = confirmed ? copy.title : inquiry ? "Thanks. We've got your question." : timeWaiting ? `${company.name} will confirm your time.` : requested ? def.content.requestTitle : attention ? "Your payment is received. We're confirming your booking." : paidWaiting ? "Your payment is received." : processing ? "Your payment is processing." : "Almost there.";
   const body = confirmed
     ? copy.subtitle
     : inquiry
       ? `This isn't a booking: nothing is reserved and nothing is charged. ${company.name} will contact you if they can serve ${view.postalCode}.`
+      : timeWaiting
+        ? `Your payment is received, and your visit isn't set yet. ${company.name} will confirm the time you asked for, or agree another with you. Please don't pay or book again.`
       : requested
         ? `${def.content.requestBody} No time is reserved until ${company.name} confirms it with you.`
         : attention
@@ -630,7 +643,7 @@ export function ConfirmationStep() {
           <div className="space-y-4 px-4 pb-6 @3xl:space-y-8 @3xl:px-6">
             <div className="rounded-[var(--bk-radius)] border border-[rgb(var(--bk-brand-rgb)/0.2)] bg-[rgb(var(--bk-brand-rgb)/0.05)] p-4 text-left @3xl:p-6">
               <p className="mb-3 flex items-center gap-2 text-base font-semibold @3xl:text-xl">
-                <CalendarCheck className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> {inquiry ? "Your question" : requested ? "What you asked for" : "Your booking details"}
+                <CalendarCheck className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> {inquiry ? "Your question" : requested && !timeWaiting ? "What you asked for" : "Your booking details"}
               </p>
               <div className="grid gap-3">
                 {view.schedule ? (
@@ -644,9 +657,9 @@ export function ConfirmationStep() {
                 {summary && view.quote && !inquiry ? <Row icon={<Clock className="h-4 w-4" aria-hidden />} label="About" value={`${Math.round((view.quote.elapsedMinutes / 60) * 2) / 2} hours`} /> : null}
                 {inquiry ? <Row icon={<MapPin className="h-4 w-4" aria-hidden />} label="ZIP code" value={view.postalCode ?? "—"} /> : null}
                 {view.address ? <Row icon={<MapPin className="h-4 w-4" aria-hidden />} label="Location" value={`${view.address.line1}, ${view.address.city}, ${view.address.region}`} /> : null}
-                {total !== null && !inquiry ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={requested ? "Estimate" : "Total"} value={moneyExact(total)} /> : null}
+                {total !== null && !inquiry ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={requested && !timeWaiting ? "Estimate" : "Total"} value={moneyExact(total)} /> : null}
                 {paidCents > 0 ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={view.test ? "Paid (test)" : "Paid"} value={moneyExact(paidCents)} /> : null}
-                {total !== null && !requested && total > paidCents ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label="Due later" value={moneyExact(total - paidCents)} /> : null}
+                {total !== null && (!requested || timeWaiting) && total > paidCents ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label="Due later" value={moneyExact(total - paidCents)} /> : null}
                 <Row icon={<Envelope className="h-4 w-4" aria-hidden />} label="Reference" value={view.confirmation.reference} />
               </div>
               {confirmed && view.schedule && !view.test ? (

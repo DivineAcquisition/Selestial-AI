@@ -197,6 +197,7 @@ export function normalizeSettings(input: SettingsInput): Omit<BookingSettings, "
       slotMinutes: bounded(s.slotMinutes, "Time between start times", SCHEDULING_LIMITS.slotMinutes),
       holdMinutes: bounded(s.holdMinutes, "How long a time is held", SCHEDULING_LIMITS.holdMinutes),
       defaultWindowMinutes: bounded(s.defaultWindowMinutes, "The arrival window", SCHEDULING_LIMITS.defaultWindowMinutes),
+      ...(s.payForPreferred ? { payForPreferred: true } : {}),
     },
     paymentPolicies: policies,
     agreements,

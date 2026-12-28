@@ -236,6 +236,8 @@ export type ConfirmationFacts = {
   /** Money was received, but not for this booking as it now stands (a different price, or it became a request). */
   paymentMismatch?: boolean;
   capacity: "none" | "held" | "expired" | "committed" | "requested" | "unavailable";
+  /** The customer pays for a preferred time and a person confirms it afterwards. */
+  timeLater?: boolean;
   /** The company can take this booking: still publishing, still serving the area, not suspended. */
   eligible: boolean;
   eligibilityWhy?: string;
@@ -259,7 +261,7 @@ export function confirmationGate(f: ConfirmationFacts): Gate {
   if (!f.request) {
     if (!f.quote || f.quote.outcome !== "firm" || f.quote.grandTotalCents === null) blockers.push("There is no firm price for this booking.");
     else if (!matchesAcceptedPrice(f.quote, f.accepted)) blockers.push("The price changed and needs to be accepted again.");
-    if (f.capacity !== "held" && f.capacity !== "committed") blockers.push(f.capacity === "expired" ? "The reserved time expired." : f.capacity === "unavailable" ? "The chosen time is no longer available." : "No time is reserved.");
+    if (f.capacity !== "held" && f.capacity !== "committed" && !(f.timeLater && f.capacity === "requested")) blockers.push(f.capacity === "expired" ? "The reserved time expired." : f.capacity === "unavailable" ? "The chosen time is no longer available." : "No time is reserved.");
   }
   if (f.agreementRequired && !f.agreementAccepted) blockers.push("The service agreement hasn't been signed.");
   if (f.paymentMismatch) blockers.push("The payment received doesn't match this booking as it now stands.");

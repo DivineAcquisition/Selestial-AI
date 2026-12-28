@@ -37,7 +37,10 @@ import { siteOrigin } from "./lib/dispatch/links";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { onlinePaymentState } from "./lib/finance/provider";
-import { hasSupply, loadSupply } from "./lib/booking/capacity";
+import { dayStartOf, hasSupply, loadSupply } from "./lib/booking/capacity";
+import { confirmPaidTime } from "./lib/booking/handoff";
+import { localParts } from "./lib/availability";
+import { atLocalMinute } from "./lib/time";
 import { businessSettingsOf } from "./lib/settings/business";
 import { publishedCatalog } from "./lib/services/store";
 import { startingCents } from "./lib/services/engine";
@@ -169,6 +172,13 @@ export const overview = companyQuery({
       .query("bookingSessions")
       .withIndex("by_company_status_updated", (q) => q.eq("companyId", ctx.companyId).eq("status", "needs_attention"))
       .take(20);
+    // Paid for a time nobody has confirmed yet: a person is needed there too.
+    const timesWaiting = await ctx.db
+      .query("bookingSessions")
+      .withIndex("by_company_status_updated", (q) => q.eq("companyId", ctx.companyId).eq("status", "requested"))
+      .order("desc")
+      .filter((q) => q.and(q.eq(q.field("timeToConfirm"), true), q.eq(q.field("test"), false)))
+      .take(20);
     return {
       handle: settings.handle ?? null,
       linkBase: `${siteOrigin()}/b/`,
@@ -176,7 +186,7 @@ export const overview = companyQuery({
       experiences,
       /** Kept out of the list, and restorable from below it. */
       archived: archived.map((row) => ({ id: row._id, name: row.name, kindLabel: KIND_LABELS[row.kind].label, archivedAt: row.archivedAt ?? row.updatedAt, everPublished: row.publishedVersion !== undefined })),
-      needsAttention: attention.length,
+      needsAttention: attention.length + timesWaiting.length,
       plan: verifiedPlan(ctx.company),
       canDraft: ctx.role === "owner" || ctx.role === "manager",
       canPublish: ctx.role === "owner",
@@ -390,6 +400,8 @@ export const sessions = companyQuery({
         source: s.attribution.source || null,
         campaign: s.attribution.campaign || null,
         recoveryOfferedAt: s.recoveryOfferedAt ?? null,
+        /** Paid for a preferred time that a person still has to confirm, and what the customer asked for. */
+        confirmTime: s.timeToConfirm && !s.test && s.schedule ? { date: s.schedule.date, minute: localParts(s.schedule.startsAt, tz).minute } : null,
         canRecover: !s.test && s.status === "active" && Boolean(s.contact?.email) && !s.recoveryOfferedAt,
         createdAt: s.createdAt,
         updatedAt: s.updatedAt,
@@ -653,7 +665,7 @@ export const saveRules = ownerMutation({
     expectedRevision: v.number(),
     handle: v.optional(v.string()),
     profile: v.object({ displayName: v.string(), phone: v.optional(v.string()), email: v.optional(v.string()), website: v.optional(v.string()), logo: v.optional(v.id("_storage")), brandColor: v.string(), accentColor: v.string(), mailingAddress: v.optional(v.string()) }),
-    scheduling: v.object({ mode: v.union(v.literal("capacity"), v.literal("request")), noticeHours: v.number(), horizonDays: v.number(), slotMinutes: v.number(), holdMinutes: v.number(), defaultWindowMinutes: v.number() }),
+    scheduling: v.object({ mode: v.union(v.literal("capacity"), v.literal("request")), noticeHours: v.number(), horizonDays: v.number(), slotMinutes: v.number(), holdMinutes: v.number(), defaultWindowMinutes: v.number(), payForPreferred: v.optional(v.boolean()) }),
     paymentPolicies: v.array(paymentPolicyValidator),
     agreements: v.array(bookingAgreementValidator),
   },
@@ -834,6 +846,22 @@ export const sendRecovery = managerMutation({
     await ctx.db.patch(session._id, { recoveryOfferedAt: Date.now(), updatedAt: Date.now() });
     await funnel(ctx, (await ctx.db.get(session._id))!, "recovery_offered");
     return { status: message?.status ?? "not_sent", problem: message?.problem ?? null };
+  },
+});
+
+/**
+ * Confirms the time of a booking that was paid for before anyone could be reserved: the time the customer asked for,
+ * or another they agreed to. The visit is made on the invoice they already paid toward, and they get the confirmation.
+ */
+export const confirmTime = managerMutation({
+  fullPlan: true,
+  args: { sessionId: v.id("bookingSessions"), date: v.string(), minute: v.number() },
+  handler: async (ctx, args) => {
+    const session = await owned(ctx, args.sessionId);
+    if (session.test) throw userError("A test booking never makes a visit.");
+    const day = dayStartOf(args.date, ctx.company.timezone);
+    if (day === null || !Number.isInteger(args.minute) || args.minute < 0 || args.minute >= 1440) throw userError("Choose a date and a start time.");
+    return { jobId: await confirmPaidTime(ctx, session, atLocalMinute(day, args.minute, ctx.company.timezone), byMember(ctx)) };
   },
 });
 
