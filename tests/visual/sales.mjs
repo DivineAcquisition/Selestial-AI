@@ -114,6 +114,13 @@ const list = [
     await times.waitFor();
     assert.equal(await page.getByRole("combobox", { name: "Arrival time" }).count(), 0, "the arrival time is asked for twice");
     assert.equal(await page.locator("#schedule").getByRole("group", { name: "Arrival time" }).count(), 1);
+    // The window is part of the same card, which says what it means for the time chosen.
+    await page.getByText("Crew arrives 9:00 AM to 10:00 AM").waitFor();
+    await page.getByRole("radio", { name: "2 hours", exact: true }).check({ force: true });
+    await page.getByText("Crew arrives 9:00 AM to 11:00 AM").waitFor();
+    await page.getByRole("radio", { name: "Exact time", exact: true }).check({ force: true });
+    await page.getByText("Crew arrives at 9:00 AM").waitFor();
+    assert.equal(await page.getByRole("combobox", { name: "Arrival window" }).count(), 0, "the arrival window is asked for apart");
     assert.equal(await days.getByRole("button", { name: "Previous month" }).isDisabled(), true, "a month already over can be opened");
     assert.equal(await days.getByRole("button", { name: /December 13/ }).isDisabled(), true, "a day already over can be chosen");
     await days.getByRole("button", { name: "Next month" }).click();
