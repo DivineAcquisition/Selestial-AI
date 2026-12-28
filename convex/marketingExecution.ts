@@ -517,11 +517,14 @@ export async function noteReadback(ctx: MutationCtx, campaignId: Id<"marketingCa
  * an authorization here is paused again.
  */
 export const observed = internalMutation({
-  args: { campaignId: v.id("marketingCampaigns"), /** The Google Ads draft, or Meta's campaign id: a look at an earlier one is dropped. */ draftId: v.string(), delivery: literals(DELIVERY), words: v.string(), running: v.boolean(), resultsRead: v.optional(v.boolean()), readback: v.optional(v.object({ matches: v.boolean(), differences: v.array(v.string()), applied: v.array(v.string()) })), liveDailyCents: v.optional(v.number()) },
+  args: { campaignId: v.id("marketingCampaigns"), /** The Google Ads draft, or Meta's campaign id: a look at an earlier one is dropped. */ draftId: v.string(), delivery: literals(DELIVERY), words: v.string(), running: v.boolean(), /** Whether it was on or paused here when the look began. */ stateThen: v.optional(v.string()), resultsRead: v.optional(v.boolean()), readback: v.optional(v.object({ matches: v.boolean(), differences: v.array(v.string()), applied: v.array(v.string()) })), liveDailyCents: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const campaign = await ctx.db.get(args.campaignId);
     const ex = campaign?.execution;
     if (!campaign || !ex || (ex.googleDraftId ?? ex.meta?.campaignId) !== args.draftId || (ex.state !== "active" && ex.state !== "paused")) return null;
+    // Turned on or paused here while the platform was being read: what was read is from before. Kept, a look from before an
+    // emergency pause showed the campaign as on again, and the next one as paused by a person. The next look says how it is.
+    if (args.stateThen !== undefined && args.stateThen !== ex.state) return null;
     const now = Date.now();
     const where = PLATFORM_NAME[ex.platform];
     // Eligible isn't delivering until someone was reported to have seen it. The reported rows say so.
@@ -733,7 +736,7 @@ export const observing = internalQuery({
     const company = campaign ? await ctx.db.get(campaign.companyId) : null;
     if (!campaign || !draft || draft.platform !== "google" || !draft.row.googleCampaign || !company) return null;
     const account = (await googleAccounts(ctx, campaign.companyId)).find((r) => r.externalId.replace(/-/g, "") === draft.row.accountId);
-    return account ? { draft: draft.row, loginCustomerId: account.detail ?? null, externalId: campaign.launch?.externalCampaignId ?? null, today: dayIn(Date.now(), company.timezone), from: dayIn(Date.now() - 30 * 86_400_000, company.timezone) } : null;
+    return account ? { draft: draft.row, stateThen: campaign.execution!.state, loginCustomerId: account.detail ?? null, externalId: campaign.launch?.externalCampaignId ?? null, today: dayIn(Date.now(), company.timezone), from: dayIn(Date.now() - 30 * 86_400_000, company.timezone) } : null;
   },
 });
 const dayIn = (at: number, timezone: string) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));

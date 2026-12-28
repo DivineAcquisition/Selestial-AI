@@ -15,6 +15,7 @@ const overview = {
   readAt: AT,
   partial: false,
   requests: { overall: group("all", "All requests"), byPriority: [group("urgent", "Urgent")], byArea: [{ ...group("dispatch", "Dispatch (visits and cleaners)"), group: "agent" }], reopen: { resolved: 2, reopened: 1, rate: 0.5 }, oldestWaiting: 2 * 60 * MINUTE },
+  emailAgent: { eligible: 8, drafted: 2, firstAnswer: { count: 6, median: 90_000, p90: 240_000 }, answered: 6, handedOff: 3, handoffs: [{ key: "billing_dispute", label: "A billing dispute, refund or cancellation", count: 2, open: 1 }], deliveryFailures: 1, overdue: 1, confirmedWithoutStaff: 2, confirmedRate: 0.25, open: 5, resolvedOnce: 3, reopened: 1, reopenRate: 1 / 3, costMicros: 40_000 },
   assistant: { conversations: 10, questions: 14, answers: 13, failed: 1, limited: 0, helpful: 6, unhelpful: 2, helpfulRate: 0.75, escalations: 2, sentToTeamRate: 0.2, backups: 1, backupRate: 1 / 13, costMicros: 120_000, spend: [{ month: "2026-12", micros: 120_000, runs: 13 }, { month: "2026-11", micros: 0, runs: 0 }, { month: "2026-10", micros: 0, runs: 0 }] },
   problems: { byAgent: [{ key: "dispatch", label: "Dispatch (visits and cleaners)", count: 2, open: 1 }], byIntegration: [], byAccount: [], incidentsByKind: [{ key: "mailbox_reconnect", label: "Inbox needs reconnecting", count: 1, open: 1 }], incidentsByArea: [], incidentsByProvider: [] },
 };
@@ -48,6 +49,10 @@ describe("Staff › Support metrics", () => {
     expect(html).toContain("December 2026");
     expect(html).toContain("Inbox needs reconnecting");
     expect(html).toContain("Nothing in this period.");
+    // Email answered by AI: every rate says what it is out of, and silence isn't success.
+    expect(html).toContain("2 of 8. Silence isn");
+    expect(html).toContain("1 of 3 resolved came back");
+    expect(html).toContain("A billing dispute, refund or cancellation");
     for (const word of ["target:", "breach", "overdue", "late", "SLA"]) expect(html).not.toContain(word);
     // A table wider than a phone scrolls in a box that takes keyboard focus and is named.
     expect(html).toMatch(/<div[^>]*tabindex="0"[^>]*role="region"[^>]*aria-label="Reply and resolution times by priority"/);

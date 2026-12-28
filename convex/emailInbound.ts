@@ -214,7 +214,7 @@ export const file = internalMutation({
     const ownAddress = thread ? null : await senderForRecipients(ctx, recipients);
     if (!thread && !ownAddress) {
       // Not managed email: Support, Growth, Prospector or Sales, exactly as before. Nothing of its content is kept here.
-      const handed = await receiveReply(ctx, { providerId: `resend-in:${row.providerEmailId}`, from: email.from, recipients, subject: email.subject, text: email.text, automatic: email.automatic, failedAuthentication, receivedAt: facts.receivedAt });
+      const handed = await receiveReply(ctx, { providerId: `resend-in:${row.providerEmailId}`, from: email.from, recipients, subject: email.subject, text: email.text, automatic: email.automatic, failedAuthentication, receivedAt: facts.receivedAt, authentication: email.authentication, ...(email.messageId ? { messageId: email.messageId } : {}) });
       await ctx.db.patch(row._id, { ...facts, status: handed.taken ? "passed" : "unmatched", note: handed.taken ? `Handed on: ${handed.why}.` : `No conversation matched (${handed.why}).`, attachments: [] });
       return { status: handed.taken ? "passed" : "unmatched", storeAttachments: false };
     }

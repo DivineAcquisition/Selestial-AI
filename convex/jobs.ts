@@ -17,6 +17,7 @@ import { dispatchPolicy } from "./lib/dispatch/policy";
 import { returnedSms } from "./lib/dispatch/sms";
 import { queueMessage } from "./lib/messaging/outbox";
 import { commitMove, planMove } from "./lib/dispatch/reschedule";
+import { SCOPE_LIMIT } from "./lib/booking/summary";
 import { withdrawOpenOffers } from "./lib/dispatch/assignmentState";
 import { coverJob } from "./lib/dispatch/workflow";
 import { userError } from "./lib/errors";
@@ -171,7 +172,7 @@ export const edit = companyMutation({
     }
     if (args.scope !== undefined && args.scope.trim() !== job.scope) {
       told("scope");
-      patch.scope = text(args.scope, "Scope", 2000);
+      patch.scope = text(args.scope, "Scope", SCOPE_LIMIT);
       changed.push("scope");
     }
     if (args.requiredSkills !== undefined) {

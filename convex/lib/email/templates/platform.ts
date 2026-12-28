@@ -497,6 +497,39 @@ export function supportEmail(input: Recipient & {
   });
 }
 
+/**
+ * A reply from the email support agent: reads like the email it is, not like a notice. The words come first, then the one
+ * step as a button, then the request, a person, and how to stop check-ins. Every link is written here.
+ */
+export function supportAiEmail(input: Recipient & {
+  subject: string;
+  text: string;
+  reference: string;
+  step: { label: string; path: string } | null;
+  requestPath: string;
+  replyByEmail: boolean;
+  /** This conversation can send check-ins, so it says how to stop them. */
+  checkIns: boolean;
+}): Email {
+  const request = appLink(input.origin, input.requestPath) ?? "";
+  return finish({
+    origin: input.origin,
+    subject: input.subject,
+    preheader: input.text.split("\n\n")[1]?.slice(0, 120) ?? input.text.slice(0, 120),
+    blocks: [
+      ...input.text.split(/\n{2,}/).map((part) => lead(part.trim())),
+      input.step ? action({ label: input.step.label, url: appLink(input.origin, input.step.path) ?? "" }) : { html: "", text: "" },
+      divider(),
+      // One button for the one step. The request is a link beside its reference, or the button when there is no step.
+      input.step ? textLink({ before: `Reference ${input.reference}.`, label: "Open your request", url: request }) : facts([{ label: "Reference", value: input.reference }]),
+      input.step ? { html: "", text: "" } : action({ label: "Open your request", url: request }),
+      paragraph(`This reply was written by AI and can be wrong. For a person, ${input.replyByEmail ? "reply PERSON" : "open your request"} or choose Ask for a person on your request.${input.checkIns ? ` To stop automatic check-ins, ${input.replyByEmail ? "reply STOP or " : ""}turn them off on your request.` : ""}`),
+      paragraph("Please don't send passwords, card numbers or sign-in codes by email."),
+    ],
+    footer: memberFooter({ ...input, because: "you asked Selestial Support for help" }),
+  });
+}
+
 // ── An agent acted (Act and notify me) ───────────────────────────────────────────────────────────
 
 export function agentActedEmail(input: Recipient & { agent: AgentId; did: string; at: number; about: { label: string; value: string | null }[]; path: string | null }): Email {

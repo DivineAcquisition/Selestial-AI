@@ -37,6 +37,7 @@ import { checked, readByRule, type ReadInput } from "./lib/sales/interpret";
 import { salesModel, type WordingInput } from "./lib/sales/model";
 import { enqueueRun } from "./lib/sales/runs";
 import { salesSettings } from "./lib/sales/settings";
+import { customerFacingName } from "./lib/booking/settings";
 import { acceptWording } from "./lib/sales/words";
 import { publishedCatalog } from "./lib/services/store";
 import { recordMeter } from "./agentUsage";
@@ -129,7 +130,7 @@ export const begin = internalMutation({
       read,
       executionId,
       billingNote,
-      wording: { tone: settings.voice.tone, channel: opportunity.agent.channel, companyName: company.name, approvedAnswers: settings.answers.map((row) => ({ question: row.question, answer: row.answer })), knowledge, customerMessage: message?.direction === "in" ? message.body : null, customerName: customer?.name ?? "" },
+      wording: { tone: settings.voice.tone, channel: opportunity.agent.channel, companyName: await customerFacingName(ctx, company), approvedAnswers: settings.answers.map((row) => ({ question: row.question, answer: row.answer })), knowledge, customerMessage: message?.direction === "in" ? message.body : null, customerName: customer?.name ?? "" },
     };
   },
 });
@@ -180,7 +181,7 @@ export const finish = internalMutation({
       for (const row of args.wording) {
         const action = await ctx.db.get(row.actionId);
         if (!action || action.runId !== run._id || action.status !== "prepared" || !action.body || !action.channel) continue;
-        const accepted = acceptWording(action.body, row.text, action.channel);
+        const accepted = acceptWording(action.body, row.text, action.channel, await customerFacingName(ctx, company));
         if (accepted) await ctx.db.patch(action._id, { body: accepted, writtenBy: args.reader, updatedAt: Date.now() });
         else if (row.text) steps.push(note("send_message", "refused", "The AI's rewording added something the draft did not say, so the company's own wording was kept."));
         const opportunity = await load(ctx, action.opportunityId).catch(() => null);

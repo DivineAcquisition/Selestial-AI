@@ -41,6 +41,7 @@ import { prepareStep, routeStep, stepsOf, type NewStep } from "./steps";
 import { compose, numbered, placeName, type Voice } from "./words";
 import { agentConsult, workContext } from "../knowledge/use";
 import { onTriage } from "./triage";
+import { customerFacingName } from "../booking/settings";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -54,7 +55,7 @@ type W = { company: Doc<"companies">; request: Request; customer: Doc<"customers
 
 async function voiceFor(ctx: Ctx, company: Doc<"companies">, request: Request): Promise<Voice> {
   const profile = await readProfile(ctx, company._id);
-  return { tone: careSettings(company).tone, sender: profile.messaging.senderName?.trim() || company.name, clientName: request.authority.name, first: request.updatesSent === 0 };
+  return { tone: careSettings(company).tone, sender: profile.messaging.senderName?.trim() || (await customerFacingName(ctx, company)), clientName: request.authority.name, first: request.updatesSent === 0 };
 }
 
 /** One step, prepared and routed. Its key names the request, the version it was prepared on and what it is. */

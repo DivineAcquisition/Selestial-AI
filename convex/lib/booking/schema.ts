@@ -245,6 +245,8 @@ export const bookingTables = {
     ),
     /** lat/lng: found by the background lookup (convex/coverage.ts locateSession) when a coverage circle needs them. */
     address: v.optional(v.object({ line1: v.string(), line2: v.optional(v.string()), city: v.string(), region: v.string(), postalCode: v.string(), lat: v.optional(v.number()), lng: v.optional(v.number()) })),
+    /** The address's map lookup, for companies that serve a distance: still running, or no location was found. */
+    areaLookup: v.optional(v.object({ state: v.union(v.literal("pending"), v.literal("not_found")), at: v.number() })),
     /** The experience's own questions, without the access answers. */
     answers: v.record(v.string(), v.union(v.string(), v.number(), v.boolean(), v.array(v.string()))),
     /** Access answers: shown to the assigned crew through the visit's instructions, and to nobody else. */

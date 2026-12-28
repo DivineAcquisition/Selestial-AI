@@ -7,6 +7,7 @@
  * to the team. A shared incident update is not a personal first reply, so it doesn't count as one.
  */
 import type { Doc } from "../../_generated/dataModel";
+import { HANDOFF_REASONS, type HandoffReason } from "./emailPolicy";
 import { AREA_INFO, type Area } from "./requestCatalog";
 
 export const METRIC_DAYS = [7, 30, 90] as const;
@@ -143,4 +144,59 @@ export function topRows<T>(rows: T[], keyOf: (row: T) => string, labelOf: (key: 
     .map(([key, entry]) => ({ key, label: labelOf(key), ...entry }))
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
     .slice(0, limit);
+}
+
+export type EmailAgentMetrics = {
+  /** Requests the agent could answer by itself: from a proven sender, with the switch on. Drafts are counted apart. */
+  eligible: number;
+  drafted: number;
+  /** From the email arriving to the provider taking the first answer. Of the requests that got one. */
+  firstAnswer: Durations;
+  answered: number;
+  handedOff: number;
+  handoffs: ProblemRow[];
+  deliveryFailures: number;
+  overdue: number;
+  /** Confirmed solved by the customer, with no reply, takeover or resolution by staff. Never one that only went quiet. */
+  confirmedWithoutStaff: number;
+  confirmedRate: number | null;
+  open: number;
+  resolvedOnce: number;
+  reopened: number;
+  reopenRate: number | null;
+  costMicros: number;
+};
+
+/** The email support agent's requests in the period, each with its request as it is now. Rates say what they are out of. */
+export function emailAgentMetrics(rows: { row: Doc<"supportEmailCases">; request: Doc<"supportRequests"> }[]): EmailAgentMetrics {
+  const auto = rows.filter(({ row }) => row.mode === "auto");
+  const answered = auto.filter(({ row }) => row.firstSentAt !== undefined);
+  const handed = auto.filter(({ row }) => row.handoffs.length > 0);
+  const resolvedOnce = auto.filter(({ request }) => request.state === "resolved" || request.reopenedCount > 0);
+  const reopened = resolvedOnce.filter(({ request }) => request.reopenedCount > 0).length;
+  const confirmed = answered.filter(({ row, request }) => request.state === "resolved" && request.resolution?.by === "customer" && !row.staffTouched).length;
+  return {
+    eligible: auto.length,
+    drafted: rows.length - auto.length,
+    firstAnswer: durations(answered.map(({ row }) => row.firstSentAt! - row.createdAt)),
+    answered: answered.length,
+    handedOff: handed.length,
+    // Each reason once per request, so one request passed back and forth isn't counted as many.
+    handoffs: topRows(
+      handed.flatMap(({ row, request }) => [...new Set(row.handoffs)].map((reason) => ({ reason, request }))),
+      (item) => item.reason,
+      (reason) => HANDOFF_REASONS[reason as HandoffReason] ?? reason,
+      (item) => item.request.state !== "resolved",
+      12,
+    ),
+    deliveryFailures: auto.filter(({ row }) => row.deliveryFailures > 0).length,
+    overdue: auto.filter(({ row, request }) => row.overdueAt !== undefined && request.state !== "resolved" && request.awaitingStaff).length,
+    confirmedWithoutStaff: confirmed,
+    confirmedRate: auto.length ? confirmed / auto.length : null,
+    open: auto.filter(({ request }) => request.state !== "resolved").length,
+    resolvedOnce: resolvedOnce.length,
+    reopened,
+    reopenRate: resolvedOnce.length ? reopened / resolvedOnce.length : null,
+    costMicros: rows.reduce((total, { row }) => total + row.costMicros, 0),
+  };
 }

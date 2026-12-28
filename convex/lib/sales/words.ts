@@ -6,12 +6,13 @@
  *
  * Sales never pretends to be a person. It introduces itself once as the company's assistant.
  */
+import { greetingName } from "../greeting";
 import { formatCents } from "../services/words";
 import { cleanDesign, compose, QUOTE_REMINDER_SPEC, type MergeValues, type MessageDesign } from "../workflows/messageDesign";
 import type { Requirement } from "./facts";
 
 /** Greets by first name. A record that only has a number or an address for the person is greeted without one. */
-const first = (name: string) => (/^[+\d\s().-]+$/.test(name.trim()) || name.includes("@") || !name.trim() ? "there" : name.trim().split(/\s+/)[0]);
+const first = greetingName;
 
 /** "Mar 12", for a date a message names. */
 export const shortDate = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric" }).format(new Date(at));
@@ -130,9 +131,10 @@ const tokens = (value: string, pattern: RegExp) => new Set((value.match(pattern)
 /**
  * A rewording is kept only if it says nothing the draft did not: every number in it is one the draft
  * has, the link placeholder is where it was (once, or not at all), it carries no address of its own,
- * and it makes no promise the draft did not make. Anything else and the draft goes out as written.
+ * and it makes no promise the draft did not make, and it still names the company when the draft did. Anything else and
+ * the draft goes out as written.
  */
-export function acceptWording(draft: string, candidate: string | null, channel: "sms" | "email"): string | null {
+export function acceptWording(draft: string, candidate: string | null, channel: "sms" | "email", company?: string): string | null {
   if (!candidate) return null;
   const text = candidate.trim();
   if (text.length < 10 || text.length > (channel === "sms" ? 640 : 2400)) return null;
@@ -144,6 +146,8 @@ export function acceptWording(draft: string, candidate: string | null, channel: 
   for (const number of tokens(text, NUMBERS)) if (!allowed.has(number)) return null;
   const promised = tokens(draft, PROMISES);
   for (const promise of tokens(text, PROMISES)) if (!promised.has(promise)) return null;
+  // A message that says which company is writing must still say it, by that name.
+  if (company && draft.includes(company) && !text.includes(company)) return null;
   // A text that opted the person in to stopping must still say so.
   if (/Reply STOP/i.test(draft) && !/Reply STOP/i.test(text)) return null;
   return text;

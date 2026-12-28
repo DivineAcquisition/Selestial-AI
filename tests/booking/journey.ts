@@ -1,0 +1,251 @@
+/** What every booking journey shares: the running site, a customer's browser, the stand-in bank, and what no page may do. */
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import http from "node:http";
+import { createRequire } from "node:module";
+import path from "node:path";
+
+import type { Browser, BrowserContext, BrowserContextOptions, Page } from "playwright";
+import { expect, vi } from "vitest";
+
+import { setSquareTransportForTests } from "../../convex/lib/finance/square";
+import { setStripeTransportForTests, signForTests } from "../../convex/lib/finance/stripe";
+import { BOOKING_ENV, type BookingCompany } from "../bookingHarness";
+import { fakeSquare } from "../fakeSquare";
+import { fakeStripe } from "../fakeStripe";
+import { start, type T } from "../harness";
+import { serveBackend, type Backend } from "./backend";
+import { BACKEND_PORT, CERTS, SITE_PORT, siteEnv } from "./build";
+import { squarePage, stripeScript, type StripeScript } from "./providers";
+
+const { chromium } = createRequire(path.join(process.cwd(), "package.json"))("playwright") as typeof import("playwright");
+export const SITE = `http://127.0.0.1:${SITE_PORT}`;
+const SHOTS = process.env.BOOKING_SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+
+/** The two widths every step is checked at. */
+export const PHONE = { width: 390, height: 844 };
+export const DESKTOP = { width: 1440, height: 900 };
+
+export type Open = { page: Page; context: BrowserContext };
+export type World = {
+  t: T;
+  backend: Backend;
+  browser: Browser;
+  stripe: ReturnType<typeof fakeStripe>;
+  square: ReturnType<typeof fakeSquare>;
+  problems: string[];
+  /** What the bank does when a card is confirmed, and whether Stripe's notice arrives. */
+  bank: { answer: "succeeded" | "declined" | "processing" | "lost"; notice: "now" | "never"; confirmed: { account: string; returnUrl: string; intent: string }[] };
+  /** What every open page says, for a check that failed. */
+  said: () => Promise<string>;
+  open: (options?: BrowserContextOptions & { stripeJs?: StripeScript; noStorage?: boolean }) => Promise<Open>;
+  settle: () => Promise<void>;
+  notify: (intentId: string) => Promise<void>;
+  close: () => Promise<void>;
+};
+
+const reach = (url: string) =>
+  new Promise<boolean>((resolve) => {
+    http.get(url, (response) => (response.resume(), resolve(true))).on("error", () => resolve(false));
+  });
+
+let visitors = 0;
+export async function world(): Promise<World> {
+  for (const [name, value] of Object.entries({ ...BOOKING_ENV, LINK_ORIGIN: SITE })) vi.stubEnv(name, value);
+  const stripe = fakeStripe();
+  const square = fakeSquare();
+  setStripeTransportForTests(stripe.fetch);
+  setSquareTransportForTests(square.fetch);
+  const t = start();
+  const backend = await serveBackend(t, { key: readFileSync(path.join(CERTS, "key.pem"), "utf8"), cert: readFileSync(path.join(CERTS, "cert.pem"), "utf8") }, BACKEND_PORT);
+  const site: ChildProcess = spawn("npx", ["next", "start", "-H", "127.0.0.1", "-p", String(SITE_PORT)], { env: siteEnv(), stdio: ["ignore", "pipe", "pipe"], detached: true });
+  let log = "";
+  for (const stream of [site.stdout, site.stderr]) stream?.on("data", (part: Buffer) => (log += part.toString()));
+  for (let i = 0; !(await reach(`${SITE}/robots.txt`)); i += 1) {
+    if (i > 150 || site.exitCode !== null) throw new Error(`The site didn't start:\n${log.slice(-2000)}`);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  const browser = await chromium.launch(existsSync(chromium.executablePath()) ? {} : { executablePath: "/opt/pw-browsers/chromium" });
+  const problems: string[] = [];
+  const bank: World["bank"] = { answer: "succeeded", notice: "now", confirmed: [] };
+  const settle = async () => {
+    for (let i = 0; i < 4; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      await t.finishInProgressScheduledFunctions();
+    }
+  };
+  /** Stripe's own notice, signed the way Stripe signs it, through the real webhook route. */
+  const notify = async (intentId: string) => {
+    const account = stripe.state.intents.get(intentId)!.account;
+    const event = JSON.stringify({ id: `evt_${intentId}_${Date.now()}`, type: "payment_intent.succeeded", account, livemode: false, data: { object: { id: intentId, object: "payment_intent" } } });
+    const answer = await t.fetch("/webhooks/stripe", { method: "POST", headers: { "stripe-signature": await signForTests(BOOKING_ENV.STRIPE_CONNECT_WEBHOOK_SECRET!, event, Math.floor(Date.now() / 1000)), "content-type": "application/json" }, body: event });
+    expect(answer.status).toBe(200);
+    await settle();
+  };
+
+  const open: World["open"] = async ({ stripeJs = "works", noStorage = false, ...options } = {}) => {
+    visitors += 1;
+    const context = await browser.newContext({ baseURL: SITE, viewport: PHONE, deviceScaleFactor: SHOTS ? 2 : 1, ignoreHTTPSErrors: true, reducedMotion: "reduce", extraHTTPHeaders: { "x-forwarded-for": `203.0.113.${visitors % 250}` }, ...options });
+    context.setDefaultTimeout(10_000);
+    if (noStorage)
+      await context.addInitScript(() => {
+        const refuse = () => {
+          throw new DOMException("Storage is blocked.", "SecurityError");
+        };
+        for (const name of ["getItem", "setItem", "removeItem"]) Object.defineProperty(Storage.prototype, name, { value: refuse });
+      });
+    context.on("page", (page) => {
+      page.on("pageerror", (error) => problems.push(`page error at ${new URL(page.url()).pathname}: ${error.message}`));
+      page.on("console", (message) => {
+        // A blocked script, a refused call and a dropped connection are what some checks are about.
+        if (message.type() === "error" && !/Failed to load resource|ERR_|WebSocket|\[CONVEX|Failed to load Stripe|<link rel=preload>/.test(message.text())) problems.push(`console at ${new URL(page.url()).pathname}: ${message.text().slice(0, 300)}`);
+      });
+    });
+    await context.exposeBinding("__bank", async (_source, asked: { clientSecret: string; account: string; returnUrl: string }) => {
+      const intent = [...stripe.state.intents.values()].find((row) => row.client_secret === asked.clientSecret);
+      if (!intent || intent.account !== asked.account) return { error: { type: "invalid_request_error", message: "No such payment on this account." } };
+      bank.confirmed.push({ account: asked.account, returnUrl: asked.returnUrl, intent: intent.id });
+      if (intent.status === "canceled") return { error: { type: "invalid_request_error", message: "This payment was canceled." } };
+      if (bank.answer === "declined") {
+        stripe.settle(intent.id, "declined");
+        return { error: { type: "card_error", code: "card_declined", message: "Your card was declined." } };
+      }
+      stripe.settle(intent.id, bank.answer === "processing" ? "processing" : "succeeded");
+      if (bank.answer !== "processing" && bank.notice === "now") await notify(intent.id);
+      if (bank.answer === "lost") return { error: { type: "api_connection_error", message: "The connection dropped." } };
+      return { paymentIntent: { id: intent.id, status: "succeeded" } };
+    });
+    await context.exposeBinding("__square", async (_source, orderId: string, paid: boolean) => {
+      if (paid) square.pay(orderId);
+      return square.linkFor(orderId)!.redirect_url;
+    });
+    await context.route(/^https:\/\/js\.stripe\.com\//, (route) => (stripeJs === "blocked" ? route.abort() : route.fulfill({ contentType: "text/javascript", body: stripeScript(stripeJs) })));
+    await context.route(/^https:\/\/square\.link\//, async (route) => {
+      const link = [...square.state.links.values()].find((row) => route.request().url().startsWith(row.url));
+      const order = link ? square.state.orders.get(link.order_id) : null;
+      if (!order) return route.fulfill({ status: 404, contentType: "text/html", body: "<h1>This checkout is closed</h1>" });
+      return route.fulfill({ contentType: "text/html", body: squarePage({ id: order.id, total: order.total, name: order.line_items[0]?.name ?? "" }) });
+    });
+    // Anywhere else is outside this machine: refused, and reported.
+    await context.route(
+      (url) => !["127.0.0.1", "js.stripe.com", "square.link"].includes(url.hostname) && !/^(data|blob|about):/.test(url.protocol),
+      (route) => {
+        problems.push(`a page asked for ${route.request().url()}`);
+        return route.abort();
+      },
+    );
+    return { page: await context.newPage(), context };
+  };
+
+  const said = async () => {
+    const out: string[] = [];
+    for (const context of browser.contexts()) for (const page of context.pages()) out.push(`${page.url().replace(/#.*/, "")}\n${(await page.locator("body").innerText({ timeout: 1000 }).catch(() => "?")).slice(0, 2500)}`);
+    return out.join("\n----\n");
+  };
+
+  return {
+    t, backend, browser, stripe, square, problems, bank, open, settle, notify, said,
+    close: async () => {
+      await browser.close();
+      if (site.pid) process.kill(-site.pid, "SIGTERM");
+      await backend.close();
+      await t.finishInProgressScheduledFunctions();
+      setStripeTransportForTests(null);
+      setSquareTransportForTests(null);
+      vi.unstubAllEnvs();
+    },
+  };
+}
+
+// ── The customer's own steps ─────────────────────────────────────────────────────────────────────────
+
+export const address = (c: BookingCompany, query = "") => `/b/${c.handle}/${c.slug}${query}`;
+const shots = new Set<string>();
+/** Keeps a picture, and checks the page fits its width: nothing may need sideways scrolling. */
+export async function shot(page: Page, name: string) {
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(wide, `${name} scrolls sideways`).toBeLessThanOrEqual(1);
+  if (!SHOTS || shots.has(name)) return;
+  shots.add(name);
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true });
+}
+
+export async function enterZip(page: Page, zip: string) {
+  await page.getByLabel("Your ZIP code").fill(zip);
+  await page.getByRole("button", { name: /^(Continue|Check|Get started|See)/ }).first().click();
+}
+
+export async function contact(page: Page, name: [string, string] = ["Dana", "Whitfield"]) {
+  await page.getByLabel("First name").fill(name[0]);
+  await page.getByLabel("Last name").fill(name[1]);
+  await page.getByLabel("Email").fill(`${name[0].toLowerCase()}@example.com`);
+  await page.getByLabel("Phone number").fill("+1 (617) 555-0199");
+  await page.getByRole("button", { name: "See my price" }).click();
+}
+
+/** On the screen and not under anything: the point in its middle belongs to it. */
+export async function pressable(page: Page, name: string | RegExp) {
+  const button = page.getByRole("button", { name }).first();
+  await button.scrollIntoViewIfNeeded();
+  const covered = await button.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return !top || !(el === top || el.contains(top));
+  });
+  expect(covered, `${String(name)} is covered`).toBe(false);
+  return button;
+}
+
+export async function size(page: Page) {
+  await page.getByRole("radiogroup", { name: "Bedrooms" }).getByRole("radio", { name: "2", exact: true }).click();
+  await page.getByRole("radiogroup", { name: "Bathrooms" }).getByRole("radio", { name: "1", exact: true }).click();
+  await (await pressable(page, /^(Continue|Next)/)).click();
+}
+
+export async function service(page: Page, options: { ovens?: number } = {}) {
+  await page.getByRole("button", { name: /^Choose Standard clean/ }).click();
+  await page.getByRole("button", { name: "Selected" }).waitFor();
+  if (options.ovens) {
+    await page.getByRole("checkbox", { name: /Inside the oven/ }).click();
+    for (let i = 1; i < options.ovens; i += 1) {
+      await page.getByRole("button", { name: "More oven" }).click();
+      await page.getByRole("group", { name: "oven" }).getByText(String(i + 1), { exact: true }).waitFor();
+    }
+  }
+}
+
+export async function time(page: Page) {
+  const day = page.getByRole("button", { name: /^(January|February|March|April|May|June|July|August|September|October|November|December) \d+$/ }).and(page.locator("button:enabled"));
+  if (!(await day.count())) await page.getByRole("button", { name: "Next month" }).click();
+  await day.first().click();
+  const slot = page.getByRole("button", { name: /^(Arrives|Starts)/ }).and(page.locator("button:enabled")).first();
+  await slot.click();
+  await page.locator('button[aria-pressed="true"][aria-label^="Arrives"]').waitFor();
+}
+
+export async function forward(page: Page) {
+  const name = /^(Continue|Continue with this price)$/;
+  await (await pressable(page, name)).click();
+}
+
+export async function details(page: Page, line1 = "12 Beacon St") {
+  await page.locator("#bk-line1").fill(line1);
+  await page.getByLabel("City").fill("Boston");
+  await page.getByLabel("State").fill("MA");
+  await page.locator("#bk-q-pets").click();
+  await page.getByRole("option", { name: "No pets" }).click();
+  const access = page.locator("#bk-q-access");
+  await access.fill("Key under the mat, code 4471");
+}
+
+/** The field a mistake sends the person to. */
+export async function focused(page: Page, id: string) {
+  await page.waitForFunction((want) => document.activeElement?.id === want, id);
+}
+
+/** The heading a step opens with, once it has the page's focus. */
+export async function heading(page: Page, name: string | RegExp) {
+  await page.getByRole("heading", { level: 1, name }).waitFor();
+}

@@ -35,6 +35,8 @@ import { agentsOf, OPEN_ACTION_STATUSES, type ActionKind, type JobberAgent } fro
 import { isWrite, WRITES, writeAvailability, type WriteKind } from "./lib/jobber/writes";
 import { readProfile } from "./lib/compliance/profile";
 import { canReach, channelFor, deliveryWords, queueSalesMessage } from "./lib/sales/outbox";
+import { customerFacingName } from "./lib/booking/settings";
+import { greetingName } from "./lib/greeting";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -150,8 +152,8 @@ async function stillRight(ctx: Ctx, action: Pick<Action, "kind" | "companyId" | 
 
 async function followUpDraft(ctx: MutationCtx, company: Doc<"companies">, customer: Doc<"customers">, quote: JobberRecord): Promise<Change> {
   const profile = await readProfile(ctx, company._id);
-  const from = profile.messaging.senderName?.trim() || company.name;
-  const first = customer.name.split(/\s+/)[0] || customer.name;
+  const from = profile.messaging.senderName?.trim() || (await customerFacingName(ctx, company));
+  const first = greetingName(customer.name);
   const what = quote.title ? ` for ${quote.title}` : "";
   const channel = channelFor(customer);
   const body = `Hi ${first}, it's ${from}. Just checking in on the quote we sent${what}. Do you have any questions, or would you like to go ahead? Reply here anytime.`;

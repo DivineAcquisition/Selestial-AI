@@ -12,7 +12,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { owned } from "./lib/access";
 import { companyQuery } from "./lib/builders";
 import { cadenceLabel, type Cadence } from "./lib/sales/cadence";
-import { todayIn, versionFor, versionsOf } from "./lib/sales/plans";
+import { standingPause } from "./lib/clients/pauses";
+import { pauseOf, todayIn, versionFor, versionsOf } from "./lib/sales/plans";
 import { MILESTONE_WORDS } from "./pipeline";
 import { STATUS_WORDS as PROPOSAL_WORDS } from "./proposals";
 
@@ -154,7 +155,8 @@ export const forClient = companyQuery({
         startDate: plan.startDate,
         endDate: plan.endDate ?? null,
         bookedThrough: plan.generatedThrough ?? null,
-        pause: plan.pause ?? null,
+        // Only a pause that holds or is coming; one that is over isn't shown as the plan's pause.
+        pause: standingPause(pauseOf(plan), todayIn(plan.timezone)) ? (plan.pause ?? null) : null,
         pendingChange: versions.some((ver) => ver.state === "pending"),
         href: `${SALES}/plans/${plan._id}`,
       });

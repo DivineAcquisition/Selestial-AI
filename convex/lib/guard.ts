@@ -117,11 +117,16 @@ export function eventLogViolations(files: GuardFile[]): string[] {
 const STAFF_ONLY_TABLES = /["'](supportNotes|supportInbox)["']/;
 const STAFF_ONLY_READERS = ["convex/lib/branches/rules.ts", "convex/supportDesk.ts", "convex/supportMail.ts", "convex/lib/support/inbound.ts", "convex/lib/support/requestSchema.ts", "convex/lib/trust/companyDeletion.ts", "convex/lib/trust/exportTables.ts"];
 
+/** What the email support agent checked and drafted: only its own worker and the desk's view of a request read it. */
+const DRAFT_TABLE = /["']supportEmailTurns["']/;
+const DRAFT_READERS = ["convex/lib/branches/rules.ts", "convex/supportEmailAgent.ts", "convex/lib/support/emailCase.ts", "convex/lib/support/emailSchema.ts", "convex/lib/trust/companyDeletion.ts", "convex/lib/trust/exportTables.ts"];
+
 export function staffOnlyTableViolations(files: GuardFile[]): string[] {
   const violations: string[] = [];
   for (const file of files) {
     const path = file.path.replace(/\\/g, "/");
     if (path.endsWith(".test.ts") || path.includes("/_generated/")) continue;
+    if (DRAFT_TABLE.test(file.source) && !DRAFT_READERS.some((allowed) => path.endsWith(allowed))) violations.push(`${file.path} names the email agent's drafts`);
     if (STAFF_ONLY_READERS.some((allowed) => path.endsWith(allowed))) continue;
     if (STAFF_ONLY_TABLES.test(file.source)) violations.push(`${file.path} names a staff-only support table`);
   }

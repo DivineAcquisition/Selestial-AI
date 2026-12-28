@@ -16,6 +16,9 @@ import { dateOrderOf, guessKind, guessMapping, isOptOut, parseAvailability, pars
 import { CHOOSABLE, DATASETS, guideFor, NO_PASSWORDS, SOURCE_CARDS, templateCsv } from "./lib/migration/sources";
 import { blankSpec, type Spec } from "./lib/services/spec";
 
+// The first test in a file also loads the whole backend: 2.5 to 5 seconds on CI, against a default limit of 5.
+vi.setConfig({ testTimeout: 30_000 });
+
 const notice = { required: false, note: "" };
 
 describe("Reading a file: deterministic rules", () => {
@@ -201,6 +204,21 @@ describe("A migration, end to end", () => {
     vi.setSystemTime(NOW);
   });
   afterEach(() => vi.useRealTimers());
+
+  it("moving between steps never says someone else changed it, and never puts another person's edit out of date", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await as.mutation(api.migration.open, { companyId });
+    const now = async () => (await t.run((ctx) => ctx.db.query("migrations").collect()))[0];
+    const { revision } = await now();
+    // A double click, then the next step, all from the same screen.
+    for (const step of ["files", "files", "review"] as const) await as.mutation(api.migration.save, { companyId, revision, step });
+    expect(await now()).toMatchObject({ step: "review", revision });
+    // An edit still has to be made on the latest.
+    await as.mutation(api.migration.save, { companyId, revision, source: "jobber" });
+    expect(await refusal(as.mutation(api.migration.save, { companyId, revision, source: "other" }))).toContain("changed in another tab");
+    expect((await now()).source).toBe("jobber");
+  });
 
   it("reads the files on the server and recognizes what each contains", async () => {
     const { as, companyId } = await prepared();

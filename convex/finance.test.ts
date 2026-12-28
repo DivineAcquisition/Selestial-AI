@@ -341,6 +341,42 @@ describe("a declined card and a second try", () => {
   });
 });
 
+describe("a card form left open while the balance changes", () => {
+  it("closes when a part payment or a credit leaves less owed than it asks for, and stays when it still fits", async () => {
+    const s = await setup();
+    await connectStripe(s);
+    const invoiceId = await issued(s);
+    const token = await tokenOf(s.t, invoiceId);
+    const { companyId } = s;
+    const open = async (amountCents: number, n: number) => {
+      const { paymentId } = await s.t.mutation(api.pay.start, { token, amountCents, clientKey: key(n) });
+      await settle(s.t);
+      return { paymentId: paymentId!, intent: stripe.intentsFor(paymentId!)[0] };
+    };
+    const full = await open(24000, 80);
+    await s.as.mutation(api.finance.recordPayment, { companyId, invoiceId, amountCents: 10000, method: "check", receivedOn: "2027-03-01", reference: null, note: null, confirmedReceived: true, clientKey: key(81) });
+    await settle(s.t);
+    // The old tab can no longer take $240 for the $140 still owed, and its page offers to start again.
+    expect(stripe.state.intents.get(full.intent.id)!.status).toBe("canceled");
+    expect(await s.t.query(api.pay.attempt, { token, paymentId: full.paymentId })).toMatchObject({ status: "canceled", clientSecret: null });
+
+    const rest = await open(14000, 82);
+    const credit = await s.as.query(api.finance.creditPreview, { companyId, invoiceId, amountCents: 1000 });
+    await s.as.mutation(api.finance.addCredit, { companyId, invoiceId, amountCents: 1000, reason: "Late arrival", bindsTo: credit.bindsTo });
+    await settle(s.t);
+    expect(stripe.state.intents.get(rest.intent.id)!.status).toBe("canceled");
+
+    // One that asks for no more than what's owed is left alone.
+    await s.t.run(async (ctx) => { const row = (await ctx.db.query("financeSettings").first()); if (row) await ctx.db.patch(row._id, { allowPartialPayments: true } as never); });
+    const last = await open(13000, 83);
+    expect(stripe.state.intents.get(last.intent.id)!.status).toBe("requires_payment_method");
+    stripe.settle(last.intent.id, "succeeded");
+    await s.t.mutation(api.pay.returned, { token, paymentId: last.paymentId });
+    await settle(s.t);
+    expect((await s.as.query(api.finance.invoice, { companyId, invoiceId })).totals).toMatchObject({ balanceCents: 0 });
+  });
+});
+
 describe("refunds through Stripe", () => {
   async function paidByCard() {
     const s = await setup();

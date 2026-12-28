@@ -83,12 +83,12 @@ export type Sender = { ok: true; from: string; replyTo?: string } | { ok: false;
 const NOT_SET = "Selestial's sending address for this kind of email isn't set up yet, so it's waiting.";
 
 /** Selestial writing to the people who use it. Always from an address with somewhere for a reply to go. */
-export function platformSender(): (Extract<Sender, { ok: true }> & { replyTo: string }) | Extract<Sender, { ok: false }> {
+export function platformSender(name = "Selestial"): (Extract<Sender, { ok: true }> & { replyTo: string }) | Extract<Sender, { ok: false }> {
   const address = addressOf(env("NOTIFY_EMAIL_FROM")) ?? addressOf(env("EMAIL_FROM")) ?? (mock() ? MOCK_ADDRESS : null);
   if (!address) return { ok: false, words: NOT_SET };
   // Nobody reads the notice address itself. A reply goes to people, at the address every footer gives: that is better for
   // the person writing, and mail providers trust a sender that can be answered.
-  return { ok: true, from: header("Selestial", address), replyTo: addressOf(env("PLATFORM_REPLY_TO")) ?? PLATFORM.supportEmail };
+  return { ok: true, from: header(name, address), replyTo: addressOf(env("PLATFORM_REPLY_TO")) ?? PLATFORM.supportEmail };
 }
 
 /**

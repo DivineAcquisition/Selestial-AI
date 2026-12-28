@@ -24,6 +24,7 @@ import { v } from "convex/values";
 import type { Doc } from "../../_generated/dataModel";
 import { workflowPaused, workflowsOn } from "../dispatch/coverRule";
 import { returnOfferPinValidator } from "./returnOfferPin";
+import { greetingName } from "../greeting";
 
 export const RETURN_OFFERS = "retention.return_offers";
 
@@ -64,7 +65,7 @@ export function followUpFor(company: Pick<Doc<"companies">, "workflows">, row: P
 
 // ── Words ────────────────────────────────────────────────────────────────────────────────────────
 
-const firstName = (name: string) => name.trim().split(/\s+/)[0] || "there";
+const firstName = greetingName;
 
 /** Retention's standard return offer. It names no price, discount or anything free: offers follow approved pricing. */
 export function offerWords(input: { name: string; company: string; lastService: string | null }): string {

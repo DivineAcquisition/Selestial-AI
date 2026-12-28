@@ -223,6 +223,9 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("supportNotes", "Staff notes about the company's support requests."),
   del("supportAttachments", "Screenshots and files on support requests, with the files themselves."),
   del("supportDrafts", "Unsent support requests."),
+  del("supportEmailCases", "Where automatic email support stands on each request."),
+  del("supportEmailTurns", "What automatic email support checked and drafted for each request."),
+  del("supportEmailOptOuts", "Who turned automatic support check-ins off."),
   del("supportChecks", "When someone last asked Selestial to check a part of the account again."),
   // The support assistant: conversations are supportRequests above; these are its runs and daily counts.
   del("supportAssistantRuns", "Each support assistant answer's run: its state, tokens and cost."),
