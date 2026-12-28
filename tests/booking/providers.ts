@@ -4,7 +4,7 @@
  * draws a labelled box, says it is ready, and passes "pay" to the stand-in bank in ../fakeStripe.ts. Square's hosted page
  * is a plain page with "Pay" and "Cancel". No real card form is drawn and no card detail exists anywhere here.
  */
-export type StripeScript = "works" | "blocked" | "never_ready";
+export type StripeScript = "works" | "blocked" | "never_ready" | "refused";
 
 export const stripeScript = (mode: Exclude<StripeScript, "blocked">) => `
 window.Stripe = function (key, options) {
@@ -27,6 +27,8 @@ window.Stripe = function (key, options) {
           box.innerHTML = '<label style="display:block;font:14px system-ui">Test card (stand-in for Stripe)<input aria-label="Test card" value="4242 4242 4242 4242" readonly style="display:block;width:100%;padding:10px;border:1px solid #ccc;border-radius:8px"></label>';
           target.appendChild(box);
           if (${mode === "works"}) setTimeout(() => (listeners.ready || []).forEach((run) => run(element)), 60);
+          // What Stripe says when the page's key can't open this account's payment.
+          if (${mode === "refused"}) setTimeout(() => (listeners.loaderror || []).forEach((run) => run({ elementType: type, error: { type: "invalid_request_error", message: "stand-in refusal" } })), 60);
         },
       };
       return element;

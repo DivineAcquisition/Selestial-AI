@@ -264,6 +264,17 @@ describe("paying Alpha Cleaning by Stripe", () => {
     await shot(page, "card-form-blocked-390");
   });
 
+  it("doesn't blame the customer's connection when Stripe refuses to open the form", async () => {
+    const { page } = await w.open({ stripeJs: "refused" });
+    await toCheckout(page, alpha, { person: ["Remy", "Olsen"] });
+    await (await pressable(page, "Pay $35.00 with Stripe")).click();
+    await page.getByText("The card form isn't working right now").waitFor();
+    await page.getByText("which the company has to fix").waitFor();
+    expect(await page.getByText(/browser extension|weak connection/).count()).toBe(0);
+    expect((await mine(alpha, "remy@example.com")).jobs).toHaveLength(0);
+    await shot(page, "card-form-refused-390");
+  });
+
   it("doesn't wait forever for a card form or a checkout that never comes", async () => {
     const { page } = await w.open({ stripeJs: "never_ready" });
     await toCheckout(page, alpha, { person: ["Ira", "Cole"] });

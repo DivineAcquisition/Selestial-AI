@@ -39,6 +39,15 @@ export function stripeConfig(): StripeConfig | null {
   return { secretKey, publishableKey: pkOk ? publishable : null, livemode: live };
 }
 
+/**
+ * The Stripe account a key was made in: current keys carry it after "5", as acct_ does. Null for an older key without it.
+ * Two keys of one mode from two accounts look fine apart, and Stripe then refuses to draw the card form.
+ */
+export function accountInStripeKey(key: string): string | null {
+  const found = /^(?:sk|rk|pk)_(?:test|live)_5([A-Za-z0-9]{16})[A-Za-z0-9]{20,}$/.exec(key.trim());
+  return found ? found[1] : null;
+}
+
 let transport: typeof fetch | null = null;
 /** Where requests go. Tests point this at a stand-in for Stripe; nothing else changes it. */
 export function setStripeTransportForTests(next: typeof fetch | null): void {
