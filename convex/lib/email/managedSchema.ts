@@ -53,6 +53,15 @@ export const managedEmailTables = {
     source: v.union(v.literal("managed"), v.literal("custom")),
     customDomainId: v.optional(v.id("emailDomains")),
     status: v.union(v.literal("active"), v.literal("retired")),
+    /**
+     * support: the address customers write to for help (lib/email/support.ts). Email to it goes to Care, and no email is
+     * sent as a team from it. Absent: a team's own From address.
+     */
+    purpose: v.optional(v.literal("support")),
+    /** Selestial's own check of a support address: the email it sent there, and when it arrived back in this company. */
+    check: v.optional(v.object({ token: v.string(), sentAt: v.number(), tries: v.number(), receivedAt: v.optional(v.number()), problem: v.optional(v.string()) })),
+    /** The first time a check arrived. Until then the address is never shown as working. */
+    verifiedAt: v.optional(v.number()),
     createdAt: v.number(),
     retiredAt: v.optional(v.number()),
   })

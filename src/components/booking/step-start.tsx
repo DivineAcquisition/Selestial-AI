@@ -89,6 +89,8 @@ export function LocationStep() {
     }
   };
 
+  // A page that arranges a visit first has no price to promise.
+  const visitFirst = def.behavior.mode === "walkthrough_request";
   const outOfArea = view?.outOfArea === true;
   const requestOpen = outOfArea && def.behavior.outOfArea === "request" && requestZip === view?.postalCode;
   const digits = phone.replace(/\D/g, "").length;
@@ -175,7 +177,7 @@ export function LocationStep() {
                 <CheckCircle className="mt-0.5 h-6 w-6 shrink-0 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" />
                 <div>
                   <p className="font-semibold">{view?.areaPending ? "We'll check your exact address in a moment" : `Good news: we serve ${view?.postalCode}.`}</p>
-                  <p className="text-sm text-[color:var(--bk-muted-text)]">{view?.areaPending ? "You can see prices and times now. Nothing is booked or charged until we know we serve your address." : "Enter your details and we'll show the price for your property."}</p>
+                  <p className="text-sm text-[color:var(--bk-muted-text)]">{view?.areaPending ? "You can see prices and times now. Nothing is booked or charged until we know we serve your address." : visitFirst ? "Enter your details, then tell us what you need cleaned." : "Enter your details and we'll show the price for your property."}</p>
                 </div>
               </div>
             )}
@@ -237,7 +239,7 @@ export function LocationStep() {
                 ) : null}
                 {error ? <Notice tone="bad" title={error} /> : null}
                 <button type="submit" disabled={busy} className={cn("h-12 w-full text-base @2xl:h-14 @2xl:text-lg", outOfArea ? "bk-btn-outline" : "bk-btn")}>
-                  {busy ? "Saving…" : outOfArea ? "Send my question" : "See my price"}
+                  {busy ? "Saving…" : outOfArea ? "Send my question" : visitFirst ? "Continue" : "See my price"}
                 </button>
               </>
             )}

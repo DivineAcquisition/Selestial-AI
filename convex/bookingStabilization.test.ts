@@ -400,6 +400,26 @@ describe("what is due, and who takes it", () => {
     expect(items).toContain("Preferred times are requests and skip payment");
   });
 
+  it("asks for the address before any money when the terms depend on the state, and takes none where no terms are approved", async () => {
+    const { t, c } = await alphaOnStripe();
+    await editForm(c, (def) => { def.behavior.detailsTiming = "after_payment"; });
+    // Launch writes one agreement for each service and state. Here, New Hampshire has one and Massachusetts doesn't.
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("bookingExperienceVersions").collect()) await ctx.db.patch(row._id, { definition: { ...row.definition, behavior: { ...row.definition.behavior, serviceAgreements: [{ serviceKey: c.serviceKey, state: "NH", agreementId: "terms-nh" }] } } });
+    });
+    const token = await startBooking(t, c);
+    await toAccepted(t, c, token);
+    const before = await see(t, token);
+    expect(before.steps.indexOf("details")).toBeLessThan(before.steps.indexOf("checkout"));
+    expect(before.states.agreement).toBe("pending");
+    expect(await refusal(pay(t, token))).toMatch(/sign the agreement/);
+    await giveDetails(t, token);
+    expect(await see(t, token)).toMatchObject({ request: true, requestWords: expect.stringMatching(/confirms the terms/), payment: { required: false } });
+    expect(await refusal(pay(t, token))).toMatch(/request/);
+    const got = await records(t, c.companyId);
+    expect([got.invoices.length, got.payments.length, got.jobs.length]).toEqual([0, 0, 0]);
+  });
+
   it("stops checkout, without switching provider or terms, when the provider or the policy is missing", async () => {
     const { t, c } = await betaOnSquare();
     const token = await startBooking(t, c);

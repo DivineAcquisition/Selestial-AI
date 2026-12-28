@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { BUILTINS, FIELD_KIND_LABELS, FORM_LIMITS, WEEKDAYS, type FieldKind, type FormDefinition, type FormField, type FormSection } from "../../../../convex/lib/recruiter/formDefinition";
 
 export type Catalog = {
-  builtins: { id: string; name: string; kind: FieldKind; label: string; help: string; locked: ("required" | "wording")[] }[];
+  builtins: { id: string; name: string; kind: FieldKind; label: string; help: string; note?: string; locked: ("required" | "wording")[] }[];
   kinds: { kind: FieldKind; label: string }[];
   displays: { id: string; label: string; blurb: string }[];
 };
@@ -139,7 +139,7 @@ export function FieldPanel({ def, change, sectionIndex, fieldIndex, catalog, onR
       {lockedWording ? (
         <div className="rounded-xl border border-border bg-muted/40 px-3.5 py-3 text-sm">
           <p className="font-medium text-strong">{field.id === "smsConsent" ? "Wording set by phone carriers" : field.id === "availableDays" || field.id === "serviceAreas" ? "Choices set by Recruiter" : "Fixed wording"}</p>
-          <p className="mt-0.5 text-muted-foreground">{builtin?.help || field.label}</p>
+          <p className="mt-0.5 text-muted-foreground">{builtin?.note || builtin?.help || field.label}</p>
         </div>
       ) : (
         <Text label={field.kind === "statement" ? "Text" : field.kind === "consent" ? "What they agree to" : "Question"} value={field.label} max={FORM_LIMITS.label} area={field.kind === "consent" || field.kind === "statement"} onChange={(value) => set((row) => void (row.label = value))} />

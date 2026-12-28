@@ -29,6 +29,16 @@ export function agentState(company: Doc<"companies">, settings: Pick<Doc<"prospe
   return { ok: true };
 }
 
+/**
+ * Finding and checking businesses, and nothing after that: allowed by a full confirmation, or by the Owner's own approval of
+ * research at launch (lib/launch/publish/prospector.ts). It never opens writing to anyone: every step that verifies,
+ * writes or sends still asks agentState, which stays closed until Prospector's own confirmation.
+ */
+export function researchState(company: Doc<"companies">, settings: Pick<Doc<"prospectorSettings">, "status" | "researchApproved"> | null): State {
+  const agent = agentState(company, settings);
+  return agent.ok || (agent.code === "not_confirmed" && settings?.researchApproved !== undefined) ? { ok: true } : agent;
+}
+
 /** New first emails: the agent's state, then the outreach pause. */
 export function outreachState(company: Doc<"companies">, settings: Pick<Doc<"prospectorSettings">, "status" | "outreachPausedUntil" | "outreachPauseReason"> | null, now: number): State {
   const agent = agentState(company, settings);

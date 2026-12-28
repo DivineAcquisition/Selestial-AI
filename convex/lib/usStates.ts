@@ -24,3 +24,7 @@ export function zipSpelling(value: string): string {
   const plus = /^(\d{5})[\s-]?(\d{4})$/.exec(compact);
   return plus ? `${plus[1]}-${plus[2]}` : compact.replace(/\s+/g, " ");
 }
+
+/** The state's name for its code, or null when it isn't one. */
+export const stateName = (code: string): string | null => STATES[code.trim().toUpperCase()] ?? null;
+export const STATE_CODES: readonly string[] = Object.keys(STATES);

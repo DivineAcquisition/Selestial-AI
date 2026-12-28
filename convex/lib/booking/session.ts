@@ -24,6 +24,7 @@ import { scheduleLabel } from "../services/words";
 import type { Spec } from "../services/spec";
 import { localParts } from "../availability";
 import { sha256 } from "../agreements/hash";
+import { stateCode } from "../usStates";
 import { prepareAgreement, type BookingFacts, type Prepared } from "./agreement";
 import { holdLive, releaseHolds } from "./capacity";
 import { closeUnpaidCheckout, moneyMoving } from "./checkout";
@@ -51,6 +52,8 @@ export type Loaded = {
   finance: { taxRateBps: number; taxLabel: string; taxable: Set<string> };
   policy: PaymentPolicy | null;
   agreementRule: BookingAgreementRule | null;
+  /** This page has terms for each service and state, and none are approved for this choice (or it isn't known yet). */
+  agreementGap: "none_approved" | "not_known_yet" | null;
   /** The experience can take bookings right now, or why not. */
   eligible: { ok: boolean; why?: string };
   provider: "stripe" | "square";
@@ -81,6 +84,17 @@ export async function offeredRows(ctx: Ctx, companyId: Id<"companies">, def: Def
   return rows;
 }
 
+/** Which agreement this booking signs: the page's one agreement, or the one for the chosen service in the state it is in. */
+export function agreementChoice(def: Definition, settings: Pick<BookingSettings, "agreements">, session: Pick<Doc<"bookingSessions">, "address" | "selection">): { rule: BookingAgreementRule | null; gap: Loaded["agreementGap"] } {
+  const rows = def.behavior.serviceAgreements ?? [];
+  const find = (id: string | null) => (id ? (settings.agreements.find((a) => a.id === id) ?? null) : null);
+  if (!rows.length) return { rule: find(def.behavior.agreementId), gap: null };
+  if (!session.selection || !session.address) return { rule: null, gap: "not_known_yet" };
+  const state = stateCode(session.address.region);
+  const rule = find(rows.find((row) => row.serviceKey === session.selection!.serviceKey && row.state === state)?.agreementId ?? null);
+  return rule ? { rule, gap: null } : { rule: null, gap: "none_approved" };
+}
+
 export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: Doc<"companies">): Promise<Loaded> {
   const experience = (await ctx.db.get(session.experienceId))!;
   const def = await definitionFor(ctx, session, experience);
@@ -88,7 +102,7 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   const offered = await offeredRows(ctx, company._id, def);
   const fin = financeSettingsOf(await financeRow(ctx, company._id));
   const policy = def.behavior.paymentPolicyId ? (settings.paymentPolicies.find((p) => p.id === def.behavior.paymentPolicyId) ?? null) : null;
-  const agreementRule = def.behavior.agreementId ? (settings.agreements.find((a) => a.id === def.behavior.agreementId) ?? null) : null;
+  const { rule: agreementRule, gap: agreementGap } = agreementChoice(def, settings, session);
   const online = await onlinePaymentState(ctx, company._id);
   let eligible: Loaded["eligible"] = { ok: true };
   if (company.suspendedAt) eligible = { ok: false, why: "This company isn't taking online bookings right now." };
@@ -113,6 +127,7 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
     finance: { taxRateBps: fin.taxRateBps ?? 0, taxLabel: fin.taxLabel, taxable: new Set(fin.taxableServiceIds) },
     policy,
     agreementRule,
+    agreementGap,
     eligible,
     provider: online.provider,
     minCents: online.minCents,
@@ -143,6 +158,7 @@ export function requestReason(session: Doc<"bookingSessions">, L: Loaded, quote:
   if (session.address && session.inArea === undefined && L.business.radii.length > 0) return "area_check";
   if (L.def.behavior.mode === "estimate_request") return "estimate";
   if (L.def.behavior.mode === "walkthrough_request") return "walkthrough";
+  if (L.agreementGap === "none_approved") return "agreement";
   if (sizeNeedsRequest(L.plan, session.home, L.def.behavior.customQuoteAboveArea)) return "size";
   const row = session.selection ? L.offered.find((r) => r.offered.serviceKey === session.selection!.serviceKey) : null;
   if (row) {
@@ -168,6 +184,7 @@ export const REQUEST_WORDS: Record<string, string> = {
   out_of_area: "This address is outside our service area.",
   estimate: "This page sends a request. The team replies with a price.",
   walkthrough: "This page asks for a walkthrough. The team will arrange a time to see the property.",
+  agreement: "The team confirms the terms for this service with you before it's booked.",
   size: "This property is larger than we price online, so we'll prepare a custom quote.",
   service: "This choice is set up by the team, so it's sent as a request.",
   preferred_time: "You chose a preferred time. The team confirms it with you.",
@@ -319,7 +336,7 @@ export async function recalc(ctx: MutationCtx, sessionId: Id<"bookingSessions">)
   const capacityState: Doc<"bookingSessions">["capacityState"] = !session.schedule ? "none" : session.schedule.preferredOnly ? "requested" : hold?.status === "committed" ? "committed" : holdLive(hold) ? "held" : "expired";
   const prepared = request ? null : await agreementFor(ctx, session, L, quote);
   const acceptance = session.acceptanceId ? await ctx.db.get(session.acceptanceId) : null;
-  const agreementState: Doc<"bookingSessions">["agreementState"] = !L.agreementRule || request ? "not_required" : acceptance && prepared?.ok && acceptance.contentHash === prepared.hash ? "accepted" : "pending";
+  const agreementState: Doc<"bookingSessions">["agreementState"] = request || (!L.agreementRule && !L.agreementGap) ? "not_required" : acceptance && prepared?.ok && acceptance.contentHash === prepared.hash ? "accepted" : "pending";
   const payment = session.paymentId ? paymentRow : null;
   const pays = !request && Boolean(quote && quote.dueNowCents > 0);
   // Money that arrived (or is arriving) is never forgotten, even if the booking no longer asks for any.
@@ -468,7 +485,7 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   // A customer who paid keeps their steps, whatever happened to the service area since: nobody sends them back to a ZIP form.
   const stopped = outOfArea && session.status === "active" && !paidFor;
   const pays = !request && Boolean(quote && quote.dueNowCents > 0);
-  const steps = stepsFor(L.def, { mode: L.def.behavior.mode as BookingMode, sizeNeeded: L.plan.needed, outOfArea: stopped, request, pays: pays || paidFor, detailsFirst: Boolean(L.agreementRule) || (session.inArea !== true && !paidFor) });
+  const steps = stepsFor(L.def, { mode: L.def.behavior.mode as BookingMode, sizeNeeded: L.plan.needed, outOfArea: stopped, request, pays: pays || paidFor, detailsFirst: Boolean(L.agreementRule || L.agreementGap) || (session.inArea !== true && !paidFor) });
   const prepared = request || !session.selection ? null : await agreementFor(ctx, session, L, quote);
   const acceptance = session.acceptanceId ? await ctx.db.get(session.acceptanceId) : null;
   const logoUrl = L.settings.profile.logo ? await fileUrl(ctx, L.settings.profile.logo) : null;
@@ -564,7 +581,10 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
           accepted: session.agreementState === "accepted",
           signerName: acceptance?.signerName ?? null,
         }
-      : null,
+      : L.agreementGap === "not_known_yet" && !request
+        ? // Which terms depends on the state, so they follow the address. Said now, so the page stops to have them signed.
+          { required: true, title: "service agreement", markdown: null, hash: null, unavailable: null, accepted: false, signerName: null }
+        : null,
     payment: {
       required: pays,
       state: session.paymentState,

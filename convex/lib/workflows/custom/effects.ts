@@ -33,6 +33,7 @@ import type { StepOf } from "./types";
 import { queueClientUpdate } from "./clientMessage";
 import { customerFacingName } from "../../booking/settings";
 import { knownFirstName } from "../../greeting";
+import { WIN_BACK } from "../../launch/programs";
 
 type Ctx = QueryCtx | MutationCtx;
 const HOUR = 3_600_000;
@@ -238,6 +239,7 @@ export async function carryOut(ctx: MutationCtx, d: Doer, step: StepOf<"action">
           ...(job ? { jobId: job._id, about: { table: "jobs", id: job._id, label: `${job.serviceType}, ${dayName(job.startsAt, company.timezone)}` } } : {}),
           dedupeKey,
           workflowRunId: run._id,
+          marketing: action.key === "retention.check_in" && (await ctx.db.get(run.workflowId))?.templateKey === WIN_BACK,
         }),
       };
     }

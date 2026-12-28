@@ -127,7 +127,8 @@ export const PLAN_FEATURES = {
   customer_portal: { name: "Customer portal", plans: ["expand"], built: false },
   /** The company's own domain (for example book.theircompany.com) for booking pages, instead of link.selestial.io. */
   custom_domain: { name: "Your own domain for booking pages", plans: ["expand"], built: false },
-  advanced_workflows: { name: "Advanced workflow customization", plans: ["expand"], built: true },
+  /** Workflows a company makes or publishes itself: on Operate too since December 28, 2026, the Owner's decision. */
+  advanced_workflows: { name: "Advanced workflow customization", plans: ["operate", "expand"], built: true },
   advanced_approvals: { name: "Advanced approval routing", plans: ["expand"], built: true },
   template_governance: { name: "Agreement template governance", plans: ["expand"], built: true },
   team_governance: { name: "Advanced team and location governance", plans: ["expand"], built: false },

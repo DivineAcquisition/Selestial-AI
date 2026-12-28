@@ -235,6 +235,11 @@ export function PrepareBusiness({ showLink = true }: { showLink?: boolean }) {
             Review your business setup
           </Button>
         ) : null}
+        {view.canEdit && view.started && !preparing ? (
+          <Button variant="outline" size="sm" render={<Link href="/app/setup/launch" />}>
+            Review and launch
+          </Button>
+        ) : null}
       </div>
       {!view.canEdit ? <p className="text-xs text-muted-foreground">Only the Owner can prepare the business setup.</p> : null}
       <FormError message={error} />

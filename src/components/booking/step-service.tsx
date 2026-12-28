@@ -45,6 +45,8 @@ function useOffers() {
 }
 
 function PriceLine({ offer }: { offer: Offer }) {
+  // On a page that arranges a visit first, there is no price to wait for.
+  const visitFirst = useBooking().def.behavior.mode === "walkthrough_request";
   if (offer.outcome === "firm" && offer.grandTotalCents !== null) {
     return (
       <div className="flex items-baseline gap-2">
@@ -62,6 +64,7 @@ function PriceLine({ offer }: { offer: Offer }) {
     );
   }
   if (offer.outcome === "walkthrough") return <p className="text-xl font-bold text-[color:var(--bk-brand-text)]">{offer.fromCents ? `From ${money(offer.fromCents)}` : "Priced after a walkthrough"}</p>;
+  if (visitFirst) return <p className="text-sm font-medium text-[color:var(--bk-muted-text)]">Priced after a walkthrough</p>;
   return <p className="text-sm font-medium text-[color:var(--bk-muted-text)]">{offer.missing.length ? `Needs: ${offer.missing.join(", ")}` : "Choose this to see the price"}</p>;
 }
 
@@ -595,7 +598,7 @@ export function ServiceStep() {
         eyebrow={
           <div className="mb-3">
             <Pill>
-              <Sparkle className="h-3.5 w-3.5" aria-hidden weight="fill" /> Prices for this property
+              <Sparkle className="h-3.5 w-3.5" aria-hidden weight="fill" /> {def.behavior.mode === "walkthrough_request" ? "What you need" : "Prices for this property"}
             </Pill>
           </div>
         }
