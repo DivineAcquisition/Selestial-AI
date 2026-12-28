@@ -8,7 +8,7 @@ Delivered in phases, stacked on the Recruiter activation rebuild (#372, `claude/
 
 ## Owner decisions (December 19 to 20, 2026)
 
-- Quality is on Operate, for every Operate company, existing ones included. The live Autumn change is the Owner's (planned catalog `2026-12-20.1`). Expand's copy names approval routing and template governance.
+- Quality is on Operate, for every Operate company, existing ones included. Live Autumn lists it since December 28, 2026. Expand's copy names approval routing and template governance.
 - A $49 Recruiter company that chooses other outcomes gets an inline upgrade to Operate, keeping its answers. Setup never builds an outcome the verified plan doesn't open.
 - The contractor agreement and offer letter wording comes from the existing repository templates.
 - The Owner's own words are read by rules only before checkout (no model, nothing paid, nothing sent). Recorded as the reading taken while the Owner was away; change it if a capped model is wanted.

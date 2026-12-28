@@ -56,7 +56,9 @@ one added feature, no price or allowance change, no new version and no migration
 their trial; every customer's record read the same before and after. NovaraCleaning stays on `operate` version 1, which
 doesn't list the feature; the app reads its access from the plan, so it has workflows.
 
-**Still planned, not made:** `agent_quality` on `operate` and `operate_founding_partner` (catalog `2026-12-20.1`).
+Later the same day, at the Owner's request, `agent_quality` was added the same way to `operate` (version 2) and
+`operate_founding_partner` (catalog `2026-12-20.1`; `operate_early` already had it). Customers' records again read the same
+before and after, and the drift check reports no changes.
 
 From a cloud session the check needs `NODE_USE_ENV_PROXY=1`, and `AUTUMN_SECRET_KEY` set to a placeholder that starts with
 `am_sk_live_`: the environment's network adds the real key.
