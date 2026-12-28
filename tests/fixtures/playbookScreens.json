@@ -826,7 +826,7 @@
     },
     "ceiling": "execute",
     "changed": false,
-    "implemented": false,
+    "implemented": true,
     "key": "sales.draft_ad_campaign",
     "label": "Draft a Google Ads campaign (costs nothing; the Owner approves and turns it on)",
     "level": "execute",
@@ -839,12 +839,15 @@
     "standard": "execute",
     "status": {
      "expired": false,
-     "next": null,
-     "reason": "Google Search campaigns are prepared in Marketing now, where you approve each one and its budget. Sales doesn't draft ads.",
-     "status": "unavailable",
-     "words": "Unavailable"
+     "next": {
+      "href": "/app/settings/integrations?tool=ads",
+      "label": "Connect Google Ads"
+     },
+     "reason": "Blocked: Google Ads isn't connected.",
+     "status": "setup_required",
+     "words": "Setup required"
     },
-    "unavailable": "Google Search campaigns are prepared in Marketing now, where you approve each one and its budget. Sales doesn't draft ads.",
+    "unavailable": null,
     "until": null
    },
    {
@@ -2484,7 +2487,7 @@
     "level": "propose",
     "measures": null,
     "money": false,
-    "note": "Google Search campaigns, and ads on Facebook and Instagram once Meta is connected for running ads. Created paused: nothing runs or spends until it is turned on, which is its own permission.",
+    "note": "Google Search campaigns only for now. Created paused: nothing runs or spends until it is turned on, which is its own permission. Meta campaigns are still launched by you from the launch package.",
     "ownerDecides": false,
     "perActionCents": null,
     "perDayCents": null,
@@ -4053,7 +4056,7 @@
    "retired": false,
    "service": null,
    "serviceType": "Move-out clean",
-   "templateId": "00000000010033checklistTemplates",
+   "templateId": "00000000010032checklistTemplates",
    "version": 1
   },
   {
@@ -4074,7 +4077,7 @@
     "status": "active"
    },
    "serviceType": "Standard clean",
-   "templateId": "00000000010022checklistTemplates",
+   "templateId": "00000000010021checklistTemplates",
    "version": 1
   }
  ],
@@ -4140,19 +4143,13 @@
     "label": "How long before the start the reminder goes out",
     "max": 2880,
     "min": 15
-   },
-   "weeklyHoursMark": {
-    "label": "The weekly hours to warn at",
-    "max": 168,
-    "min": 0
    }
   },
   "linksReady": true,
   "messaging": "mock",
   "noShowAfterMinutes": 40,
   "reminderLeadMinutes": 120,
-  "sendBeforePhotoLink": false,
-  "weeklyHoursMark": 40
+  "sendBeforePhotoLink": false
  },
  "dispatchOps:messageSamples": [
   {
@@ -4233,7 +4230,7 @@
   "canResume": true,
   "canTest": true,
   "draft": null,
-  "enabled": true,
+  "enabled": false,
   "inFlight": {
    "count": 0,
    "more": false,
@@ -4273,7 +4270,7 @@
   "canResume": true,
   "canTest": true,
   "draft": null,
-  "enabled": true,
+  "enabled": false,
   "hoursListed": false,
   "inFlight": {
    "count": 0,
@@ -4427,7 +4424,7 @@
      "label": "Ask for feedback after a first service"
     }
    ],
-   "id": "0000000000010037playbookVersions",
+   "id": "0000000000010036playbookVersions",
    "more": 0,
    "proposal": null,
    "revision": null,
@@ -4648,7 +4645,7 @@
   "canResume": true,
   "canTest": true,
   "draft": null,
-  "enabled": true,
+  "enabled": false,
   "facts": {
    "aiWriting": {
     "credits": 1,
@@ -4723,7 +4720,7 @@
   "canResume": true,
   "canTest": true,
   "draft": null,
-  "enabled": true,
+  "enabled": false,
   "facts": {
    "handlesComplaints": true,
    "intakeAutomatic": true,
@@ -4769,7 +4766,7 @@
   "canResume": true,
   "canTest": true,
   "draft": null,
-  "enabled": true,
+  "enabled": false,
   "facts": {
    "cancelledNow": 0,
    "eligibleNow": 0
@@ -4819,7 +4816,7 @@
   "windowDays": 90
  },
  "workflowsTests:state": {
-  "blocked": "Publish this workflow first: a test runs one change against what is live.",
+  "blocked": "Workflows aren’t switched on for your company yet, so nothing can be tested on real work.",
   "canOwn": true,
   "canStop": true,
   "candidate": null,
@@ -5056,7 +5053,7 @@
     "current": null,
     "draft": {
      "changeNote": null,
-     "id": "0000000000010035qualityStandards",
+     "id": "0000000000010034qualityStandards",
      "updatedAt": 1803902400001,
      "version": 1
     },
@@ -5064,7 +5061,7 @@
      {
       "changeNote": null,
       "endedAt": null,
-      "id": "0000000000010035qualityStandards",
+      "id": "0000000000010034qualityStandards",
       "publishedAt": null,
       "status": "draft",
       "version": 1
@@ -5363,7 +5360,7 @@
   "agreement": null,
   "changeNote": null,
   "endedAt": null,
-  "id": "0000000000010035qualityStandards",
+  "id": "0000000000010034qualityStandards",
   "key": "company",
   "level": "company",
   "levelWords": "Company default",
