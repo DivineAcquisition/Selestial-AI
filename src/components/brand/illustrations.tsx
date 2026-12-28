@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 const STAR = "M12 0C12.9 7.6 16.4 11.1 24 12C16.4 12.9 12.9 16.4 12 24C11.1 16.4 7.6 12.9 0 12C7.6 11.1 11.1 7.6 12 0Z";
 
-function Sparkle({ x, y, size, fill, opacity = 1 }: { x: number; y: number; size: number; fill: string; opacity?: number }) {
+export function Sparkle({ x, y, size, fill, opacity = 1 }: { x: number; y: number; size: number; fill: string; opacity?: number }) {
   return <path d={STAR} transform={`translate(${x} ${y}) scale(${size / 24})`} fill={fill} opacity={opacity} />;
 }
 
@@ -163,7 +163,7 @@ export function MissingArt({ className }: { className?: string }) {
  */
 
 /** The shared gradients and the ground shadow every spot uses, under ids unique to this instance. */
-function SpotDefs({ id }: { id: string }) {
+export function SpotDefs({ id }: { id: string }) {
   return (
     <defs>
       <linearGradient id={`${id}-white`} x1="0" y1="0" x2="0" y2="1">
