@@ -6,7 +6,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { useRun } from "@/components/app/form";
+import { messageOf, useRun } from "@/components/app/form";
 import type { Ad, Brand, Picture } from "@/lib/app/creative/draw";
 import { drawingFont, readPicture } from "@/lib/app/creative/make";
 
@@ -75,7 +75,7 @@ export function usePictures(content: Content | null, files: CreativeSet["files"]
     const list = current.current;
     Promise.all(list.map(async (f) => [f.id, await readPicture(f.url!)] as const))
       .then((rows) => (gone ? undefined : setLoaded({ key, pictures: new Map(rows), error: null })))
-      .catch((error: Error) => (gone ? undefined : setLoaded({ key, pictures: new Map(), error: error.message })));
+      .catch((caught: unknown) => (gone ? undefined : setLoaded({ key, pictures: new Map(), error: messageOf(caught) })));
     return () => {
       gone = true;
     };

@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useMemo, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
+import { Field, FormError, messageOf, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { ArrowDown, ArrowUp, Copy, Plus, Sparkles, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -67,7 +67,7 @@ function SceneRow({ scene, index, count, item, onChange, onMove, onRemove, set }
       setLength(seconds);
       if ((scene.to ?? 0) > seconds || (scene.from ?? 0) >= seconds) onChange({ ...scene, from: 0, to: Math.min(seconds, scene.seconds * (scene.speed ?? 1)) });
     } catch (caught) {
-      setProblem(caught instanceof Error ? caught.message : "That clip couldn't be read.");
+      setProblem(messageOf(caught));
     }
   };
   const press = cn("grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-state-hover hover:text-strong disabled:opacity-35 sm:size-9", focusRing);

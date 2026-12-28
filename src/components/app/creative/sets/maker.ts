@@ -76,7 +76,7 @@ export function useMaker() {
         await finish({ companyId, renderId, token, files, ...(poster ? { poster } : {}), ...(made.seconds ? { seconds: made.seconds } : {}), ...(made.sound !== undefined ? { sound: made.sound } : {}), ...(made.note ? { note: made.note } : {}) });
       } catch (caught) {
         const stopped = caught instanceof Stopped || control.signal.aborted;
-        const words = caught instanceof CantMake ? caught.message : messageOf(caught);
+        const words = messageOf(caught);
         await report({ companyId, renderId, token, state: stopped ? "cancelled" : "failed", ...(stopped ? {} : { problem: words }) }).catch(() => undefined);
       } finally {
         clearInterval(beat);
