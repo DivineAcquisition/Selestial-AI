@@ -9,7 +9,7 @@
 import { useMutation } from "convex/react";
 import { useMemo, useState, type ReactNode } from "react";
 
-import { IntegrationMark } from "@/components/app/integration-mark";
+import { BrandMark, IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Check, CheckCircle2, Copy, Download, ExternalLink, Rocket } from "@/components/icons";
@@ -104,6 +104,7 @@ export function LaunchPackageView({ pkg, campaignId, versionId, launched, aside 
       <div className="grid min-w-0 items-start gap-6 @4xl/main:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] @4xl/main:gap-9">
         <section aria-labelledby="launch-copy" className="min-w-0">
           <p className="text-sm font-medium text-muted-foreground">
+            <BrandMark words={pkg.channelWords} className="mr-1.5 -mt-0.5 inline-flex align-middle" />
             {pkg.channelWords}, from approved version {pkg.version}
           </p>
           <h2 id="launch-copy" className="mt-1 font-heading text-[2.1rem] leading-[1.04] font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[3rem]">

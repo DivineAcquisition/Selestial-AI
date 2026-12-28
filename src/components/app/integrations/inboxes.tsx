@@ -15,7 +15,7 @@ import { AgentAvatar } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { ConfirmInbox } from "@/components/app/integrations/confirm-inbox";
 import { messageOf } from "@/components/app/form";
-import { AlertTriangle, CheckCircle2, Lock, Mail, Plug } from "@/components/icons";
+import { AlertTriangle, CheckCircle2, Lock, Mail } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { comingSoonAgent } from "@/lib/app/coming-soon";
@@ -156,7 +156,7 @@ function ConnectForm({ onCancel, initial }: { onCancel?: () => void; initial?: {
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant="primary" loading={busy} disabled={purposes.length === 0}>
-          <Plug aria-hidden className="size-4" />
+          <IntegrationMark id="google" size="xs" />
           Continue to Google
         </Button>
         {onCancel ? (
@@ -413,7 +413,7 @@ function InboxesView({ listing, owner, result }: { listing: Listing; owner: bool
           </div>
         ) : (
           <Button variant={active.length ? "secondary" : "primary"} className="w-fit" onClick={() => setAdding(true)}>
-            <Plug aria-hidden className="size-4" />
+            <IntegrationMark id="gmail" size="xs" />
             {active.length ? "Connect another inbox" : "Connect a Gmail inbox"}
           </Button>
         )

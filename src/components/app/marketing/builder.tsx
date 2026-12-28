@@ -11,6 +11,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { BrandMark } from "@/components/app/integration-mark";
 import { ActionMenu } from "@/components/app/clients/menu";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
@@ -104,6 +105,7 @@ function Workspace({ detail, campaignId, tab, setTab }: { detail: CampaignDetail
         <div className="min-w-0 flex-1 basis-44">
           <h1 className="truncate text-xl leading-tight font-semibold tracking-[-0.03em] text-strong">{c.name}</h1>
           <p className="line-clamp-2 text-sm text-muted-foreground">
+            <BrandMark words={c.channelWords} className="mr-1.5 -mt-0.5 inline-flex align-middle" />
             {c.channelWords}. Tracking code <code className="font-mono text-strong">{c.trackingCode}</code>
           </p>
         </div>

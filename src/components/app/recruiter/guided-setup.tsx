@@ -13,6 +13,7 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { Logo } from "@/components/brand/logo";
 import { InboxLine, PayRing, PeopleLine, TermsDrawing } from "@/components/art/hiring";
 import { KindDrawing } from "@/components/art/kinds";
@@ -27,7 +28,7 @@ import { More, SetupLine } from "@/components/app/setup/frame";
 import { FromSite, KnownValue, StepHeading } from "@/components/app/setup/steps";
 import { TimeZonePicker, zoneHint } from "@/components/app/setup/time-zone";
 import { useWebsite, WebsiteScreen, type Website } from "@/components/app/setup/website";
-import { ArrowLeft, ArrowRight, Check, Lightbulb, LoaderCircle, Mail, Minus, PenLine, Plus } from "@/components/icons";
+import { ArrowLeft, ArrowRight, Check, Lightbulb, LoaderCircle, Minus, PenLine, Plus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -332,7 +333,7 @@ function Flow({ state, details, facts, notice }: { state: Live; details: Details
               />
             ) : at === "inbox" && !state.checklist.inbox.connected ? (
               <Button variant="primary" size="lg" className="min-h-12 sm:min-w-44" onClick={connect} loading={busy}>
-                <Mail aria-hidden />
+                <IntegrationMark id="gmail" size="xs" />
                 {state.checklist.inbox.attention ? "Reconnect Gmail" : "Connect Gmail"}
               </Button>
             ) : (

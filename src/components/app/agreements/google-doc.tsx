@@ -8,6 +8,7 @@
  */
 import { useMutation, useQuery } from "convex/react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
@@ -28,12 +29,12 @@ export function GoogleDocExport({ agreementId, version }: { agreementId: string;
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       {mine?.status === "done" && mine.link ? (
-        <a href={mine.link} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center rounded-lg border border-border bg-card px-2.5 text-sm font-medium text-strong hover:bg-muted">
-          Open in Google Docs
+        <a href={mine.link} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-sm font-medium text-strong hover:bg-muted">
+          <IntegrationMark id="google-drive" size="xs" /> Open in Google Docs
         </a>
       ) : (
         <Button size="sm" variant="secondary" loading={busy || mine?.status === "queued" || mine?.status === "running"} onClick={() => void run(() => save({ companyId, agreementId, version }))} title={`A copy of version ${version} for reading, saved in “${ready.folder}”. It never signs or changes the agreement.`}>
-          {mine && (mine.status === "failed" || mine.status === "cancelled") ? "Try saving as a Google Doc again" : "Save as a Google Doc"}
+          <IntegrationMark id="google-drive" size="xs" /> {mine && (mine.status === "failed" || mine.status === "cancelled") ? "Try saving as a Google Doc again" : "Save as a Google Doc"}
         </Button>
       )}
       {mine && mine.status !== "done" ? <span className="text-xs text-muted-foreground">{STATUS_WORDS[mine.status] ?? mine.status}{mine.error && (mine.status === "failed" || mine.status === "cancelled") ? `: ${mine.error}` : ""}</span> : null}

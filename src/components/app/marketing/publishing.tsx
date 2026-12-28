@@ -11,7 +11,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
-import { IntegrationMark } from "@/components/app/integration-mark";
+import { BrandMark, IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
@@ -48,6 +48,7 @@ export function PublishResults({ results }: { results: readonly PublishResult[] 
     <ul className="grid gap-1 text-xs">
       {results.map((r) => (
         <li key={r.target} className="flex flex-wrap items-center gap-1.5">
+          <BrandMark words={TARGET_WORDS[r.target]} className="mr-1.5 -mt-0.5 inline-flex align-middle" />
           <span className="font-medium text-strong">{TARGET_WORDS[r.target]}:</span>
           <span className={r.state === "published" ? "text-success-foreground" : r.state === "failed" ? "text-destructive" : "text-warning-foreground"}>{RESULT_WORDS[r.state]}</span>
           {r.url ? (

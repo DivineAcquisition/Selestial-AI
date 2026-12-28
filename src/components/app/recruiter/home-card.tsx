@@ -8,11 +8,12 @@
  * in yet it shows the three things that bring the first ones: copy the application link, share a hiring
  * post, connect Gmail. Everything comes from recruiterOnboarding.state; nothing here decides what's ready.
  */
-import { Copy, EnvelopeSimple, Megaphone } from "@phosphor-icons/react";
+import { Copy, Megaphone } from "@phosphor-icons/react";
 import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { Button } from "@/components/ui/button";
 
@@ -97,7 +98,7 @@ export function RecruiterHomeCard({ applicants }: { applicants?: number }) {
           </Button>
           {checklist.inbox.connected || !state.owner ? null : (
             <Button variant="outline" size="sm" render={<Link href="/app/agents/recruiter/hiring-setup#inbox" />}>
-              <EnvelopeSimple aria-hidden />
+              <IntegrationMark id="gmail" size="xs" />
               Connect Gmail
             </Button>
           )}

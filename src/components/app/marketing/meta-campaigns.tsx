@@ -11,6 +11,7 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useState } from "react";
 
+import { BrandMark, IntegrationMark } from "@/components/app/integration-mark";
 import { EmptyState } from "@/components/app/agentic";
 import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
 import { ActionMenu } from "@/components/app/clients/menu";
@@ -70,7 +71,8 @@ function AllCampaigns() {
   return (
     <div className="grid min-w-0 gap-5">
       <section aria-label="The ad account" className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
-        <div className="min-w-0 flex-[1_1_16rem]">
+        <IntegrationMark id="meta" />
+        <div className="min-w-0 flex-[1_1_12rem]">
           <p className="text-base font-semibold text-strong [overflow-wrap:anywhere]">{data.account.name || data.account.id}</p>
           <p className="mt-0.5 text-sm text-muted-foreground">
             {data.reading ? "Reading now." : data.readAt && now ? `Read ${whenLabel(data.readAt, now, timezone)}.` : "Not read yet."} {data.reported ? `${spent(data.reported.spendCents, currency)} across the whole account since ${dayWords(data.since)}.` : "Meta has reported no spending in the last 30 days."}
@@ -271,6 +273,7 @@ function OneCampaign({ campaignId }: { campaignId: Id<"marketingCampaigns"> }) {
         <div className="min-w-0 flex-[1_1_12rem]">
           <h3 className="text-xl leading-tight font-semibold tracking-[-0.03em] text-strong [overflow-wrap:anywhere]">{c.name}</h3>
           <p className="text-sm text-muted-foreground">
+            <BrandMark words={c.channelWords} className="mr-1.5 -mt-0.5 inline-flex align-middle" />
             {c.channelWords}
             {r.firstDay ? `. ${dayWords(r.firstDay)} to ${dayWords(r.lastDay!)}` : ""}
             {r.readAt && now ? `. Read ${whenLabel(r.readAt, now, timezone)}` : ""}

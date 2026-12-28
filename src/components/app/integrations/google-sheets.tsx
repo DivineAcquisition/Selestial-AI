@@ -132,7 +132,7 @@ function Connection({ status }: { status: Status }) {
             ) : null}
             {status.state === "reconnect_required" ? (
               <Button variant="primary" disabled={connecting} onClick={() => connect()}>
-                Reconnect Google Sheets
+                <IntegrationMark id="google-sheets" size="xs" /> Reconnect Google Sheets
               </Button>
             ) : null}
             {status.account ? (

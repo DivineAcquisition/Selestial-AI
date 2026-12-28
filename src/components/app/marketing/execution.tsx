@@ -521,7 +521,8 @@ export function StopAdvertising() {
               <Link href={`/app/agents/marketing/campaigns/${c._id}?stage=results`} className="font-medium text-strong underline-offset-2 hover:underline">
                 {c.name}
               </Link>
-              <span className="text-muted-foreground">
+              <span className="flex items-center gap-1.5 text-muted-foreground">
+                <IntegrationMark id="google-ads" size="xs" />
                 {STATE_WORDS[c.state]}, {money(c.dailyCents)} a day{c.authorized ? "" : ", no authorization"}
               </span>
             </li>

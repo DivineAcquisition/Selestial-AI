@@ -5,6 +5,7 @@
  * Sales prepared and on what evidence, what a quote says, what a booking still needs. Nothing here
  * animates unless a run is really in progress, and nothing shows a prompt, an id or a model's reasoning.
  */
+import { BrandMark } from "@/components/app/integration-mark";
 import { OperationsBriefing } from "@/components/app/agent-operations/briefing";
 import { StatusPill, VARIANT_TONE } from "@/components/app/agentic/status";
 import type { FunctionReturnType } from "convex/server";
@@ -158,7 +159,7 @@ export function OpportunityCard({ card, now, onOpen, timezone, dense }: { card: 
         <span className="min-w-0">
           <span className="block truncate text-sm font-semibold text-strong">{card.customer}</span>
           <span className="block truncate text-xs text-muted-foreground">
-            {card.service ?? card.kindWords} · {card.sourceWords}
+            {card.service ?? card.kindWords} · <BrandMark words={card.sourceWords} className="mr-1 -mt-0.5 inline-flex align-middle" />{card.sourceWords}
           </span>
         </span>
         {card.quote ? <span className="shrink-0 text-sm font-semibold text-strong tabular-nums">{money(card.quote.totalCents)}</span> : null}

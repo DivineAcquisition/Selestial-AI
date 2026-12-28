@@ -12,6 +12,7 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { canManage, useCompany } from "@/components/app/company";
 import { Field, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Panel } from "@/components/app/shell";
@@ -572,7 +573,10 @@ function Options({ view }: { view: Overview }) {
         {options.map((option) => (
           <li key={option.key}>
             <Link href={option.href} className="grid h-full gap-1 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-colors hover:border-[#6838ef]/50 focus-visible:outline-2 focus-visible:outline-[#6838ef]">
-              <span className="text-sm font-medium text-strong">{option.title}</span>
+              <span className="flex items-center gap-2 text-sm font-medium text-strong">
+                {option.key === "gmail" ? <IntegrationMark id="gmail" size="xs" /> : null}
+                {option.title}
+              </span>
               <span className="text-xs text-muted-foreground">{option.body}</span>
               <Badge size="sm" variant={option.tone} className="mt-1 w-fit max-w-full justify-start" title={option.state}>
                 <span className="truncate">{option.state}</span>
@@ -748,7 +752,7 @@ export function HiringEmailCard() {
         </Button>
         {card.isOwner ? (
           <Button size="sm" variant="ghost" render={<Link href="/app/settings/integrations" />}>
-            Connect Gmail instead
+            <IntegrationMark id="gmail" size="xs" /> Connect Gmail instead
           </Button>
         ) : null}
       </div>

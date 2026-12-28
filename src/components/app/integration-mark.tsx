@@ -88,3 +88,17 @@ export function IntegrationMark({ id, size = "md", className }: { id: string; si
     </span>
   );
 }
+
+/** Whose logo a line of words is about ("Meta ads to your booking page", "google · cpc", "Facebook"), or null for anyone else's. Pure. */
+export function brandOf(words: string): string | null {
+  if (/google business/i.test(words)) return "google-business-profile";
+  if (/\bgoogle\b/i.test(words)) return "google";
+  if (/\b(meta|facebook|instagram|fb|ig)\b/i.test(words)) return "meta";
+  return null;
+}
+
+/** Google's or Meta's logo before words that name one of them, and nothing before words that don't. */
+export function BrandMark({ words, size = "xs", className }: { words: string; size?: keyof typeof BOX; className?: string }) {
+  const id = brandOf(words);
+  return id ? <IntegrationMark id={id} size={size} className={className} /> : null;
+}

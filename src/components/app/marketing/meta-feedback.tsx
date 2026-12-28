@@ -9,6 +9,7 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { EmptyState } from "@/components/app/agentic";
 import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
 import { useCompany } from "@/components/app/company";
@@ -58,8 +59,9 @@ function Connected({ data, dataset }: { data: Status; dataset: { id: string; nam
   return (
     <div className="grid min-w-0 gap-5">
       <section aria-label="Your dataset" className="rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-3">
+          <IntegrationMark id="meta" />
+          <div className="min-w-0 flex-1">
             <p className="text-base font-semibold text-strong [overflow-wrap:anywhere]">{dataset.name || "Your dataset"}</p>
             <p className="text-sm text-muted-foreground">…{dataset.id.slice(-4)}{data.testedAt && now ? `. Tested ${whenLabel(data.testedAt, now, timezone)}` : ". Not tested yet"}</p>
           </div>
