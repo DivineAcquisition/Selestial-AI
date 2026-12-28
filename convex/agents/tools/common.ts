@@ -4,6 +4,8 @@
  */
 import type { Doc, Id, TableNames } from "../../_generated/dataModel";
 import type { Category, Channel, Recipient } from "../../lib/compliance/schema";
+import { readProfile } from "../../lib/compliance/profile";
+import { senderNameOf, voiceProblem, type VoiceRules } from "../../lib/messaging/smsVoice";
 import { ownedWords, type Owned } from "../../lib/workflows/ownership";
 import { outboundProblem } from "../runtime/safety";
 import { consentProblem } from "../runtime/send";
@@ -60,15 +62,41 @@ export function isRunEntity(run: Doc<"agentRuns">, table: string, id: string): b
 
 /**
  * The checks every send runs in its review: the hard rules on its words, and consent (STOP, unsubscribe,
- * permission, registration). Returns a refusal, or null.
+ * permission, registration). `words` is each message or part of one; `voice` says where the conversation stands, for a
+ * tool that knows. Returns a refusal, or null.
  */
-export async function sendProblem(ctx: ToolCtx, input: { channel: Channel; to: string | null | undefined; recipient?: Recipient; category: Category; words: string[] }): Promise<string | null> {
+export async function sendProblem(ctx: ToolCtx, input: { channel: Channel; to: string | null | undefined; recipient?: Recipient; category: Category; words: string[]; voice?: Voice }): Promise<string | null> {
   for (const words of input.words) {
     const problem = outboundProblem(words);
     if (problem) return problem;
   }
+  const voice = await introductionProblem(ctx, input.words, input.voice);
+  if (voice) return voice;
   if (!input.to) return "There is no address on the record to send to.";
   return consentProblem(ctx, { companyId: ctx.run.companyId, channel: input.channel, to: input.to, recipient: input.recipient, category: input.category, agent: ctx.run.agent });
+}
+
+export type Voice = Pick<VoiceRules, "thread" | "askedIfAutomated"> & {
+  /** Names the company configured to write as: a signature, a hiring sender. */
+  signedAs?: string | null;
+};
+
+/**
+ * Who the words say is writing (lib/messaging/smsVoice.ts). Skipped for words a person read and approved: they are that
+ * person's to send, and a proposal made before a conversation moved on isn't refused for its greeting.
+ */
+async function introductionProblem(ctx: ToolCtx, words: string[], voice: Voice = {}): Promise<string | null> {
+  const written = words.filter((text) => text.trim());
+  if (ctx.approvedBy !== undefined || !written.length) return null;
+  const names = [...new Set([senderNameOf(await readProfile(ctx, ctx.company._id), ctx.company), ctx.company.name])];
+  // A name the person asking gave ("tell her it's Sam") isn't invented.
+  const approved = [voice.signedAs ?? "", forPerson(ctx.run) ? ctx.run.goal : ""].join("\n");
+  const { thread, askedIfAutomated } = voice;
+  for (const text of written) {
+    const problem = voiceProblem(text, { names, approved, askedIfAutomated });
+    if (problem) return problem;
+  }
+  return thread ? voiceProblem(written.join("\n"), { names, approved, askedIfAutomated, thread }) : null;
 }
 
 /**

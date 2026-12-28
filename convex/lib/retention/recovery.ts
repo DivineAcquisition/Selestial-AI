@@ -32,12 +32,12 @@ import { followUpFor, followUpWords } from "./returnOfferRule";
 import { workflowHeld, workflowsOn } from "../dispatch/coverRule";
 import { retentionSettings } from "./settings";
 import type { Diagnosis } from "./schema";
+import { greetingName } from "../messaging/smsVoice";
 
 type Case = Doc<"retentionCases">;
 /** A rating at or below this is never read as a satisfied customer. */
 const LOW_RATING = 2;
 
-const first = (name: string) => name.trim().split(/\s+/)[0] || name;
 /** What went wrong, without the lead-in the approvals queue adds. */
 const plain = (detail: string) => detail.replace(/^Not carried out\. /, "").replace(/^The (text|email) was not sent: /, "");
 
@@ -275,7 +275,7 @@ export async function planRecovery(ctx: MutationCtx, company: Doc<"companies">, 
         summary: `Explain to ${customer.name} that "${excluded}" was not part of the service booked, and offer to add it`,
         reason: row.diagnosis.reasons.join(" "),
         permission: "retention.send_case_message",
-        message: { channel, subject: channel === "email" ? "About your recent service" : undefined, body: `Hi ${first(customer.name)}, thank you for telling us. We looked at the service that was booked for your visit. "${excluded}" was not part of it, which is why it was not done. We are sorry that was not clear. If you would like it included in future visits, reply here and we will tell you what that would involve. - ${company.name}` },
+        message: { channel, subject: channel === "email" ? "About your recent service" : undefined, body: `Hi ${greetingName(customer.name)}, thank you for telling us. We looked at the service that was booked for your visit. "${excluded}" was not part of it, which is why it was not done. We are sorry that was not clear. If you would like it included in future visits, reply here and we will tell you what that would involve. - ${company.name}` },
         actor: RETENTION,
       });
     }
@@ -299,7 +299,7 @@ export async function planRecovery(ctx: MutationCtx, company: Doc<"companies">, 
         summary: `Ask ${customer.name} which part of the service the concern is about`,
         reason: "The customer has not said which task or area was affected, so there is nothing yet to correct.",
         permission: "retention.send_case_message",
-        message: { channel, subject: channel === "email" ? "About your recent service" : undefined, body: `Hi ${first(customer.name)}, thank you for telling us about your recent service. So we can put it right, could you tell us which rooms or tasks were not as expected? You can describe it here: {link} - ${company.name}`, linkPurpose: "issue" },
+        message: { channel, subject: channel === "email" ? "About your recent service" : undefined, body: `Hi ${greetingName(customer.name)}, thank you for telling us about your recent service. So we can put it right, could you tell us which rooms or tasks were not as expected? You can describe it here: {link} - ${company.name}`, linkPurpose: "issue" },
         actor: RETENTION,
       });
       const routed = await submitAction(ctx, company, action._id, RETENTION);
@@ -446,7 +446,7 @@ export async function correctionCompleted(ctx: MutationCtx, company: Doc<"compan
     summary: `Ask ${customer.name} whether the correction addressed ${what}`,
     reason: "A completed correction is not a recovered relationship until the customer says so.",
     permission: "retention.send_case_message",
-    message: { channel, subject: channel === "email" ? "Did we put it right?" : undefined, body: `Hi ${first(customer.name)}, we came back to take care of ${what}. Did that put it right? Tell us here, yes or no: {link} - ${company.name}`, linkPurpose: "confirm" },
+    message: { channel, subject: channel === "email" ? "Did we put it right?" : undefined, body: `Hi ${greetingName(customer.name)}, we came back to take care of ${what}. Did that put it right? Tell us here, yes or no: {link} - ${company.name}`, linkPurpose: "confirm" },
     actor: RETENTION,
   });
   const routed = await submitAction(ctx, company, action._id, RETENTION);

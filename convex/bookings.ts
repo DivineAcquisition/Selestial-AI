@@ -37,6 +37,7 @@ import { cadenceLabel, cadenceProblem, localInstant } from "./lib/sales/cadence"
 import { checkCapacity, expireHolds, holdCapacity, liveHold, placeOf, releaseHolds, type CapacityPlace } from "./lib/sales/capacity";
 import type { DraftBody } from "./lib/sales/draft";
 import { issueBookingInvoice, paidUpFront } from "./lib/sales/invoices";
+import { greetingName } from "./lib/messaging/smsVoice";
 import { channelFor, queueSalesMessage } from "./lib/sales/outbox";
 import { createPlanFromBooking } from "./lib/sales/plans";
 import { bookingDetails, detailsCheck, priceBooking, type PricedVisit } from "./lib/sales/pricing";
@@ -276,7 +277,7 @@ async function sendBookingRequest(ctx: MutationCtx, booking: Doc<"bookings">, ac
   const when = new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(booking.slot.startsAt));
   const pay = booking.requirements.payment;
   const lines = [
-    `Hi ${customer.name.split(" ")[0] || "there"},`,
+    `Hi ${greetingName(customer.name)},`,
     "",
     `Thanks for booking with ${company.name}. Here is what we have for you:`,
     `${version?.spec.name ?? "Cleaning"}${booking.slot.proposed ? ", proposed for" : ","} ${when}.`,
@@ -446,7 +447,7 @@ export const handoff = internalMutation({
       const customer = (await ctx.db.get(booking.customerId))!;
       const when = new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(booking.slot.startsAt));
       const opportunity = booking.opportunityId ? await ctx.db.get(booking.opportunityId) : null;
-      await queueSalesMessage(ctx, { company, customer, opportunity: opportunity ? view(opportunity) : null, purpose: "booking_confirmed", channel: opportunity?.channel ?? channelFor(customer), subject: `Booked: ${when}`, body: `Hi ${customer.name.split(" ")[0] || "there"},\n\nYou're booked with ${company.name} for ${when}. We'll send a reminder before the visit.`, links: [], dedupeKey: `booking-confirmed:${booking._id}`, actor: { kind: "system" } });
+      await queueSalesMessage(ctx, { company, customer, opportunity: opportunity ? view(opportunity) : null, purpose: "booking_confirmed", channel: opportunity?.channel ?? channelFor(customer), subject: `Booked: ${when}`, body: `Hi ${greetingName(customer.name)},\n\nYou're booked with ${company.name} for ${when}. We'll send a reminder before the visit.`, links: [], dedupeKey: `booking-confirmed:${booking._id}`, actor: { kind: "system" } });
     } catch (caught) {
       const problem = caught instanceof Error ? caught.message.slice(0, 300) : "The handoff failed.";
       await ctx.db.patch(booking._id, { handoff: { state: "failed", attempts, problem }, updatedAt: Date.now() });

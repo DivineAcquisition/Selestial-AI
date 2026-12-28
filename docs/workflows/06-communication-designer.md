@@ -48,8 +48,10 @@ after. No live token is ever in a model input, a template, a trace or a preview.
 What comes back is checked by code before it is used (`messageDesign.ts#aiTextProblem`): no links, email addresses or
 phone numbers; no opt-out wording (Selestial adds that); the personal line is plain words in at most two sentences;
 a body uses known fields only and `{link}` exactly once; **no figure (price, date, time, percentage) that is not in
-what the owner approved**; no discount, promise or guarantee the owner didn't write; no pressure; and for applicants,
-nothing about a hiring decision. Recruiter's own grounding check (`lib/recruiter/drafting.ts#checkDraft`) runs too.
+what the owner approved**; no discount, promise or guarantee the owner didn't write; no pressure; **no sender but the
+company or its assistant** (no invented name, job title or claim to be a person, and no second introduction in a
+personal line: `lib/messaging/smsVoice.ts`, [agent texts](../agents/message-voice.md)); and for applicants, nothing
+about a hiring decision. Recruiter's own grounding check (`lib/recruiter/drafting.ts#checkDraft`) runs too.
 
 If AI's words can't be had or fail a check, they are not used: a personalized reminder goes **without the personal
 line**, an instructions reminder goes in the agent's **standard words**, and the reason is kept where the owner sees

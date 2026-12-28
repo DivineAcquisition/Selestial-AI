@@ -63,12 +63,12 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   "dispatch.jobber_reschedule_visit": [],
   "dispatch.override_time_between_jobs": [],
   "sales.reply_and_quote": [
+    "convex/agentVoice.test.ts",
     "convex/deskPreview.test.ts",
     "convex/earnedTrust.test.ts",
     "convex/intelligence/detectors.test.ts",
     "convex/notifications.test.ts",
-    "convex/presenterSales.test.ts",
-    "convex/recordOnly.test.ts"
+    "convex/presenterSales.test.ts"
   ],
   "sales.follow_up": [
     "convex/agents/api.test.ts",
@@ -164,6 +164,7 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   ],
   "quality.propose_improvement": [],
   "care.answer_question": [
+    "convex/agentVoice.test.ts",
     "convex/authority.test.ts",
     "convex/careScreens.test.ts",
     "convex/clientTriage.test.ts",
@@ -335,12 +336,12 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/agents/recruiterRecords.test.ts"
   ],
   "recruiter.send_invitation": [
+    "convex/agentVoice.test.ts",
     "convex/agents/api.test.ts",
     "convex/agents/recruiterRecords.test.ts",
     "convex/controls.test.ts",
     "convex/intelligence/intelligence.test.ts",
-    "convex/recordOnly.test.ts",
-    "convex/recruiterFindings.test.ts"
+    "convex/recordOnly.test.ts"
   ],
   "recruiter.follow_up": [
     "convex/intelligence/intelligence.test.ts",

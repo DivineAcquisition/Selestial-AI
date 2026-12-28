@@ -67,7 +67,7 @@ export function requirementsFor(spec: Spec | null, kind: ServiceKind): Requireme
   }
   if (p.method === "bed_bath") {
     out.push({ key: "bedrooms", label: "Bedrooms", ask: "How many bedrooms?", type: "number", why: "price", phase: "quote" });
-    out.push({ key: "bathrooms", label: "Bathrooms", ask: "How many bathrooms (count a half bath as .5)?", type: "number", why: "price", phase: "quote" });
+    out.push({ key: "bathrooms", label: "Bathrooms", ask: "How many bathrooms? Count a half bath as 0.5.", type: "number", why: "price", phase: "quote" });
   }
   if (p.method === "per_unit") {
     out.push({ key: "units", label: `Number of ${p.unitWord}s`, ask: `How many ${p.unitWord}s?`, type: "number", why: "price", phase: "quote" });

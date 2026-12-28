@@ -30,6 +30,8 @@ import { queueSalesMessage, type SalesLink, type SalesPurpose } from "./outbox";
 import { OPEN_STATUSES, closeApproval, openActions, retire } from "./quiet";
 import { salesSettings } from "./settings";
 import type { Voice } from "./words";
+import { readProfile } from "../compliance/profile";
+import { senderNameOf, threadActive, usableFirstName } from "../messaging/smsVoice";
 
 type Ctx = QueryCtx | MutationCtx;
 const HOUR = 60 * 60_000;
@@ -125,14 +127,20 @@ export async function staleReason(ctx: Ctx, opportunity: Opp, action: Doc<"sales
   return null;
 }
 
+/** Whether anything was sent to them yet, and whether the conversation is under way now. */
+export function conversationState(opportunity: Pick<Opp, "firstResponseAt" | "lastInboundAt" | "lastOutboundAt">, now: number): { firstContact: boolean; active: boolean } {
+  const firstContact = opportunity.firstResponseAt === undefined;
+  return { firstContact, active: !firstContact && threadActive(Math.max(opportunity.lastInboundAt ?? 0, opportunity.lastOutboundAt ?? 0), now) };
+}
+
 export async function voiceOf(ctx: Ctx, company: Doc<"companies">, opportunity: Opp): Promise<Voice> {
   const settings = salesSettings(company);
-  return { company: company.name, tone: settings.voice.tone, signature: settings.voice.signature, firstContact: opportunity.firstResponseAt === undefined, channel: opportunity.agent.channel };
+  return { company: senderNameOf(await readProfile(ctx, company._id), company), tone: settings.voice.tone, signature: settings.voice.signature, ...conversationState(opportunity, Date.now()), channel: opportunity.agent.channel };
 }
 
 export type Sent = { ok: boolean; detail: string };
 
-const firstNameOf = (name: string) => (/^[+\d\s().-]+$/.test(name.trim()) || name.includes("@") ? "the customer" : name.split(/\s+/)[0] || "the customer");
+const firstNameOf = (name: string) => usableFirstName(name) ?? "the customer";
 
 /**
  * Sends one action, if it is still right to. `actor` is who is sending: the agent (its own permission, or

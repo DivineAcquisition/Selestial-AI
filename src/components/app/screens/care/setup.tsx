@@ -140,7 +140,7 @@ function CarePreview({ tone, signature, companyName }: { tone: Voice["tone"]; si
   const first: Voice = { tone, sender: companyName, clientName: "Dana Lee", first: true };
   const options = [{ label: "Just the next visit (Friday)" }, { label: "Every visit from now on" }];
   const text = compose(first, `Got it. Should that apply ${numbered(options)}? Reply with the number.`);
-  const handOff = compose({ ...first, first: false }, "Thanks for your message. I've passed it to the team, who'll get back to you.");
+  const handOff = compose({ ...first, first: false, channel: "email" }, "Thanks for your message. I've passed it to the team, who'll get back to you.");
   const email = signature.trim() ? `${handOff}\n\n${signature.trim()}` : handOff;
   return (
     <div className="mt-4 grid gap-3 rounded-xl border border-border bg-muted/30 p-3">

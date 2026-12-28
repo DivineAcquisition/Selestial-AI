@@ -14,6 +14,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
 import { recordEvent } from "../events";
+import { asksForPerson, asksIfAutomated, automationAnswer, usableFirstName } from "../messaging/smsVoice";
 import { publishedCatalog } from "../services/store";
 import { formatCents } from "../services/words";
 import { businessSettingsOf, normalizePostalCode } from "../settings/business";
@@ -31,7 +32,7 @@ import { asFacts, lostReasonFrom } from "./interpret";
 import { canReach } from "./outbox";
 import { quoteReminderDesign } from "./quoteRule";
 import { salesSettings } from "./settings";
-import { shortDate, acceptOnPageMessage, answerMessage, bookingHeldMessage, bookingStepsMessage, designedQuoteReminder, missingInfoReminder, plural, questionMessage, quoteMessage, requestedDateMessage, serviceQuestion } from "./words";
+import { shortDate, acceptOnPageMessage, answerMessage, bookingHeldMessage, bookingStepsMessage, designedQuoteReminder, missingInfoReminder, plural, questionMessage, quoteMessage, requestedDateMessage, roomsHeard, serviceQuestion } from "./words";
 
 export const TOOLS = ["read_opportunity", "read_services", "record_facts", "ask_customer", "answer_question", "calculate_quote", "prepare_quote", "request_approval", "send_message", "schedule_follow_up", "cancel_follow_ups", "check_booking_readiness", "request_booking", "escalate", "close_opportunity", "defer_opportunity"] as const;
 export type Tool = (typeof TOOLS)[number];
@@ -65,7 +66,7 @@ export type RunInput = {
 export type RunOutput = { steps: RunStep[]; result: string; drafts: Id<"salesActions">[]; usedWritten?: boolean };
 
 /** A first name to greet by, or a neutral word when the record only has a number or an address for them. */
-const firstName = (name: string, fallback: string) => (/^[+\d\s().-]+$/.test(name.trim()) || name.includes("@") || !name.trim() ? fallback : name.trim().split(/\s+/)[0]);
+const firstName = (name: string, fallback: string) => usableFirstName(name) ?? fallback;
 
 
 export async function advance(ctx: MutationCtx, company: Doc<"companies">, opportunityId: Id<"salesOpportunities">, input: RunInput): Promise<RunOutput> {
@@ -127,16 +128,19 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
 
   // ── What the customer just said ─────────────────────────────────────────────────────────────────
   const reading = input.reading;
+  let heard: string | null = null;
   if (reading) {
     const at = Date.now();
     let facts = opportunity.agent.facts;
     const recorded: string[] = [];
     const conflicts: string[] = [];
+    const changed: string[] = [];
     for (const fact of asFacts(reading, input.messageRef ?? "", at)) {
       const next = withFact(facts, fact);
       if (next.conflict && !next.changed) conflicts.push(`${FACT_LABELS[fact.key] ?? fact.key}: on record as ${String(next.conflict.value)}, the message says ${String(fact.value)}`);
       if (next.changed) {
         facts = next.facts;
+        changed.push(fact.key);
         recorded.push(FACT_LABELS[fact.key] ?? fact.key.replace(/^answer:/, ""));
       }
     }
@@ -144,6 +148,9 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
       opportunity = await bump(ctx, opportunity, { facts, ...(factOf(facts, "timing") && !opportunity.timing?.slot ? { timing: { ...opportunity.timing, text: String(factOf(facts, "timing")!.value) } } : {}) });
       step("record_facts", "done", `Recorded from ${first}'s message: ${recorded.join(", ")}.`);
     }
+    // A reply that gives only the room count is acknowledged with that count, once. A count from a form, an import or an
+    // earlier message isn't said back.
+    if (input.trigger === "reply" && changed.length > 0 && changed.every((key) => key === "bedrooms" || key === "bathrooms")) heard = roomsHeard(Object.fromEntries(changed.map((key) => [key, factOf(facts, key)?.value])));
     if (conflicts.length > 0) {
       await escalate(`${name} said something that differs from what is on record.`, "A confirmed detail is not overwritten by a message. A person should say which is right.", conflicts.map((detail) => ({ label: "Differs", detail })));
       return done("A detail in the message conflicts with the record, so it went to a person.");
@@ -154,6 +161,11 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
       await quiet(ctx, opportunity, "The message raised something a person must handle.", SALES);
       await escalate(`${name} raised something only a person should answer.`, "Damage, disputes, refunds, legal matters and the words your Playbook lists always go to a person, whatever the agent is allowed to send.", said);
       return done("Handed to a person. The agent sent nothing.");
+    }
+    if (reading.intent !== "opt_out" && input.messageText && asksForPerson(input.messageText)) {
+      await quiet(ctx, opportunity, "The customer asked for a person.", SALES);
+      await escalate(`${name} asked to talk to a person.`, "Reply to them yourself, or hand the conversation back to the agent.", said);
+      return done("The customer asked for a person, so it went to one.");
     }
     if (reading.intent === "opt_out") {
       await quiet(ctx, opportunity, "The customer asked not to be contacted.", SALES);
@@ -175,7 +187,7 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
       opportunity = await setStage(ctx, await fresh(), "deferred", SALES, { deferredUntil: when, note: input.messageText?.slice(0, 300) });
       const voice = await voiceOf(ctx, company, opportunity);
       const service = opportunity.serviceKey ? (await publishedCatalog(ctx, company._id)).find((row) => row.service.key === opportunity.serviceKey)?.version.spec.name ?? null : null;
-      const planned = await planFollowUp(ctx, company, opportunity, { purpose: reading.date ? "requested_date" : "deferred", attempt: 1, reason: reading.date ? `${first} asked to be contacted on this date.` : `${first} asked for more time. One check-in, then it is yours to decide.`, preview: requestedDateMessage(onRecord, voice, { service }), at: when, actor: SALES });
+      const planned = await planFollowUp(ctx, company, opportunity, { purpose: reading.date ? "requested_date" : "deferred", attempt: 1, reason: reading.date ? `${first} asked to be contacted on this date.` : `${first} asked for more time. One check-in, then it is yours to decide.`, preview: requestedDateMessage(onRecord, { ...voice, active: false }, { service }), at: when, actor: SALES });
       await setNext(ctx, opportunity, { what: `Check back with ${first} once`, by: "sales", dueAt: planned?.dueAt ?? when });
       step("defer_opportunity", "done", `${first} asked for more time. Deferred, with one check-in planned.`);
       return done("Deferred at the customer's request.");
@@ -226,9 +238,12 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
   const channel = opportunity.agent.channel;
   // "How much is it?" is the request itself: the agent answers it by getting what the price needs and quoting.
   // Any other question needs an answer the Owner approved.
-  const asked = (reading?.questions ?? []).filter((question) => !PRICE_QUESTION.test(question));
+  const asked = (reading?.questions ?? []).filter((question) => !PRICE_QUESTION.test(question) && !asksIfAutomated(question));
   const answer = asked.length > 0 ? approvedAnswer(asked, settings.answers) : null;
   const unanswered = asked.length > 0 && !answer ? asked[0] : null;
+  // "Is this a bot?" gets the true answer, before anything else the reply says.
+  const honest = input.messageText && reading && asksIfAutomated(input.messageText) ? automationAnswer(voice.company) : null;
+  const answered = [honest, answer?.answer].filter(Boolean).join(" ") || null;
   if (unanswered && opportunity.agent.stage !== "booking_pending") {
     await escalate(`${name} asked a question the agent has no approved answer for.`, "The agent answers only from the Playbook's approved answers and the service catalog. Reply yourself, or add an approved answer and hand it back.", [{ label: `${first} asked`, detail: unanswered }]);
     return done("The customer asked something the agent cannot answer from approved information.");
@@ -236,7 +251,7 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
   if (!service) {
     const fitting = catalog.filter((row) => kindOfService(row.version.spec) === opportunity.agent.kind);
     const options = (fitting.length ? fitting : catalog).map((row) => row.version.spec.name);
-    await act({ kind: "question", channel, subject: `Your request to ${company.name}`, body: serviceQuestion(onRecord, voice, options), summary: `Ask ${first} which service they want.`, reason: "The request does not say which service, and more than one could fit.", evidence: [{ label: "Request", detail: (opportunity.inquiry ?? "").slice(0, 280) }], nextStep: "Once the service is known, the agent asks only what that service's price needs.", permission: REPLY_AND_QUOTE });
+    await act({ kind: "question", channel, subject: `Your request to ${voice.company}`, body: serviceQuestion(onRecord, voice, options, answered), summary: `Ask ${first} which service they want.`, reason: "The request does not say which service, and more than one could fit.", evidence: [{ label: "Request", detail: (opportunity.inquiry ?? "").slice(0, 280) }], nextStep: "Once the service is known, the agent asks only what that service's price needs.", permission: REPLY_AND_QUOTE });
     return done("Asked which service is wanted.");
   }
   const spec = service.version.spec;
@@ -246,12 +261,16 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
   if (opportunity.agent.stage === "deferred") {
     if (input.trigger !== "follow_up_due" || !followUp) return done("Deferred. The agent waits for the date or the customer.");
     opportunity = await setStage(ctx, opportunity, opportunity.firstResponseAt ? "qualifying" : "new", SALES);
-    await act({ kind: "follow_up", channel, subject: `Checking back from ${company.name}`, body: requestedDateMessage(onRecord, voice, { service: spec.name }), followUpId: followUp._id, summary: `Check back with ${first}, as they asked.`, reason: followUp.reason, evidence: [{ label: "Planned", detail: PURPOSE_WORDS[followUp.purpose] }], nextStep: "If there is no answer, the opportunity goes to you. The agent does not keep chasing.", permission: FOLLOW_UP });
+    await act({ kind: "follow_up", channel, subject: `Checking back from ${voice.company}`, body: requestedDateMessage(onRecord, voice, { service: spec.name }), followUpId: followUp._id, summary: `Check back with ${first}, as they asked.`, reason: followUp.reason, evidence: [{ label: "Planned", detail: PURPOSE_WORDS[followUp.purpose] }], nextStep: "If there is no answer, the opportunity goes to you. The agent does not keep chasing.", permission: FOLLOW_UP });
     return done("Checked back with the customer on the date they asked for.");
   }
 
   // ── A booking in progress ───────────────────────────────────────────────────────────────────────
   if (opportunity.agent.stage === "booking_pending") {
+    if (honest) {
+      await act({ kind: "reply", channel, subject: `Your booking with ${voice.company}`, body: answerMessage(onRecord, voice, honest, null), summary: `Tell ${first} they are writing with an assistant.`, reason: "They asked whether they are talking to a machine.", evidence: [], permission: REPLY_AND_QUOTE });
+      return done("Said plainly that it is an assistant, and offered a person.");
+    }
     const readiness = await bookingReadiness(ctx, company, opportunity);
     step("check_booking_readiness", "read", readiness.booking ? `The booking is ${readiness.booking.status}${readiness.blockers.length ? `: ${readiness.blockers[0]}` : ""}.` : readiness.ready ? "Everything the booking needs is in place and the time is open." : `Not ready: ${readiness.blockers[0]}`);
     if (readiness.booking) {
@@ -265,7 +284,7 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
       await act({
         kind: "booking_request",
         channel,
-        subject: `Your booking with ${company.name}`,
+        subject: `Your booking with ${voice.company}`,
         body: bookingHeldMessage(onRecord, voice, { when, depositCents: readiness.quote.depositCents ?? null, agreement: readiness.quote.agreementRequired === true }),
         quoteId: readiness.quote._id,
         summary: `Book ${first} for ${when}.`,
@@ -284,7 +303,7 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
       const stepsForCustomer = theirs.map((item) => (item.key === "details" ? "add the service address and how our team gets in." : item.key === "time" ? "choose a time that works for you." : item.detail));
       await ctx.db.patch(opportunity._id, { asked: [...opportunity.agent.asked.filter((row) => row.key !== key), { key, at: Date.now(), times: (told?.times ?? 0) + 1 }].slice(-30) });
       const body = bookingStepsMessage(onRecord, voice, stepsForCustomer);
-      const routed = await act({ kind: followUp ? "follow_up" : "booking_steps", channel, subject: `Next steps for your booking with ${company.name}`, body, quoteId: readiness.quote?._id, followUpId: followUp?._id, summary: `Tell ${first} what is still needed before the booking can be requested.`, reason: "The quote is accepted, and the booking cannot be made until these are done.", evidence: theirs.map((item) => ({ label: item.label, detail: item.detail })), nextStep: "The agent requests the booking as soon as these are done and the time is still open.", permission: followUp ? FOLLOW_UP : REPLY_AND_QUOTE });
+      const routed = await act({ kind: followUp ? "follow_up" : "booking_steps", channel, subject: `Next steps for your booking with ${voice.company}`, body, quoteId: readiness.quote?._id, followUpId: followUp?._id, summary: `Tell ${first} what is still needed before the booking can be requested.`, reason: "The quote is accepted, and the booking cannot be made until these are done.", evidence: theirs.map((item) => ({ label: item.label, detail: item.detail })), nextStep: "The agent requests the booking as soon as these are done and the time is still open.", permission: followUp ? FOLLOW_UP : REPLY_AND_QUOTE });
       if (routed === "sent" && !followUp) {
         const planned = await planFollowUp(ctx, company, await fresh(), { purpose: "missing_info", attempt: 1, reason: `${first} accepted the quote and has not finished the booking details.`, preview: body, quoteId: readiness.quote?._id, actor: SALES });
         if (planned) step("schedule_follow_up", "done", "Planned one reminder about the booking details.");
@@ -315,7 +334,7 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
           : [{ label: "Wording", detail: `${designSummary(design)}, from the published workflow (revision ${followUp.rule!.revision})${AI_MODES.includes(design.mode) ? (words.fallback ? `. ${input.writingNote ?? "AI's words weren't available."} ${design.mode === "personalize" ? "It goes without the personal line." : "It goes in Sales' standard words."}` : ". AI wrote part of it; code checked it first.") : "."}` }];
       if (wording.length) step("send_message", "read", wording[0].detail);
       usedWritten = !person && Boolean(input.written) && !words.fallback;
-      await act({ kind: "follow_up", channel, subject: channel === "email" ? words.subject : `Your quote from ${company.name}`, body: words.body, quoteId: quote._id, followUpId: followUp._id, summary: `Remind ${first} about the quote (reminder ${followUp.attempt} of ${followUp.maxAttempts}).`, reason: followUp.reason, evidence: [{ label: "Quote", detail: `${formatCents(quoteTotal(quote))}, open until ${validUntil}` }, ...wording], nextStep: followUp.attempt >= followUp.maxAttempts ? "This is the last reminder. After it, the opportunity comes to you." : "One more reminder is planned if there is no answer.", permission: FOLLOW_UP });
+      await act({ kind: "follow_up", channel, subject: channel === "email" ? words.subject : `Your quote from ${voice.company}`, body: words.body, quoteId: quote._id, followUpId: followUp._id, summary: `Remind ${first} about the quote (reminder ${followUp.attempt} of ${followUp.maxAttempts}).`, reason: followUp.reason, evidence: [{ label: "Quote", detail: `${formatCents(quoteTotal(quote))}, open until ${validUntil}` }, ...wording], nextStep: followUp.attempt >= followUp.maxAttempts ? "This is the last reminder. After it, the opportunity comes to you." : "One more reminder is planned if there is no answer.", permission: FOLLOW_UP });
       return done("Sent a quote reminder.");
     }
     if (reading) {
@@ -326,13 +345,13 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
         opportunity = await setStage(ctx, opportunity, "quote_ready", SALES);
         return quoteFrom(priced, true);
       }
-      if (reading.intent === "accept") {
-        await act({ kind: "reply", channel, subject: `Your quote from ${company.name}`, body: acceptOnPageMessage(onRecord, voice), quoteId: quote._id, summary: `Point ${first} to the quote page to accept.`, reason: "A yes by message does not say which quote was accepted. The quote page records the exact price and scope.", evidence: input.messageText ? [{ label: `${first} wrote`, detail: input.messageText.slice(0, 280) }] : [], nextStep: "When they accept on the page, the agent starts the booking.", permission: REPLY_AND_QUOTE });
+      if (reading.intent === "accept" && !honest) {
+        await act({ kind: "reply", channel, subject: `Your quote from ${voice.company}`, body: acceptOnPageMessage(onRecord, voice), quoteId: quote._id, summary: `Point ${first} to the quote page to accept.`, reason: "A yes by message does not say which quote was accepted. The quote page records the exact price and scope.", evidence: input.messageText ? [{ label: `${first} wrote`, detail: input.messageText.slice(0, 280) }] : [], nextStep: "When they accept on the page, the agent starts the booking.", permission: REPLY_AND_QUOTE });
         return done("Pointed the customer to the quote page to accept.");
       }
-      if (answer) {
-        await act({ kind: "reply", channel, subject: `Your quote from ${company.name}`, body: answerMessage(onRecord, voice, answer.answer, "Your quote is here whenever you're ready: {link}"), quoteId: quote._id, summary: `Answer ${first}'s question from an approved answer.`, reason: "The Playbook has an approved answer for what they asked.", evidence: [{ label: `${first} asked`, detail: answer.question }, { label: "Approved answer", detail: answer.answer.slice(0, 280) }], nextStep: "The quote stays open for them to accept.", permission: REPLY_AND_QUOTE });
-        return done("Answered from an approved answer.");
+      if (answered) {
+        await act({ kind: "reply", channel, subject: `Your quote from ${voice.company}`, body: answerMessage(onRecord, voice, answered, "Your quote is here whenever you're ready: {link}"), quoteId: quote._id, summary: answer ? `Answer ${first}'s question from an approved answer.` : `Tell ${first} they are writing with an assistant.`, reason: answer ? "The Playbook has an approved answer for what they asked." : "They asked whether they are talking to a machine.", evidence: answer ? [{ label: `${first} asked`, detail: answer.question }, { label: "Approved answer", detail: answer.answer.slice(0, 280) }] : [], nextStep: "The quote stays open for them to accept.", permission: REPLY_AND_QUOTE });
+        return done(answer ? "Answered from an approved answer." : "Said plainly that it is an assistant, and offered a person.");
       }
       await escalate(`${name} replied about the quote and the agent has nothing approved to say back.`, "The message is not an acceptance, a decline or a question with an approved answer.", input.messageText ? [{ label: `${first} wrote`, detail: input.messageText.slice(0, 280) }] : []);
       return done("The reply needs a person.");
@@ -364,14 +383,14 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
       await escalate(`${name} has been asked twice for ${ask.map((row) => row.label.toLowerCase()).join(" and ")} and has not answered.`, "The agent does not keep repeating a question. Ask another way, call them, or close it.", ask.map((row) => ({ label: "Still missing", detail: row.label })));
       return done("Still missing details after two asks; handed to a person.");
     }
-    const body = followUp ? missingInfoReminder(onRecord, voice, { service: spec.name, ask }) : questionMessage(onRecord, voice, { service: spec.name, ask, answered: answer ? answer.answer : null });
+    const body = followUp ? missingInfoReminder(onRecord, voice, { service: spec.name, ask }) : questionMessage(onRecord, voice, { service: spec.name, ask, answered, heard });
     await ctx.db.patch(opportunity._id, { asked: [...opportunity.agent.asked.filter((row) => !ask.some((item) => item.key === row.key)), ...ask.map((row, index) => ({ key: row.key, at: now, times: repeats[index] + 1 }))].slice(-30) });
     const have = requirements.filter((row) => row.phase === "quote" && known(facts, row.key));
     if (opportunity.agent.stage === "new" && input.route === false) opportunity = await setStage(ctx, await fresh(), "qualifying", SALES);
     await act({
       kind: followUp ? "follow_up" : "question",
       channel,
-      subject: `Your ${spec.name} request with ${company.name}`,
+      subject: `Your ${spec.name} request with ${voice.company}`,
       body,
       followUpId: followUp?._id,
       summary: followUp ? `Remind ${first} about the details still needed (reminder ${followUp.attempt} of ${followUp.maxAttempts}).` : `Ask ${first} for ${ask.map((row) => row.label.toLowerCase()).join(" and ")}.`,
@@ -443,11 +462,11 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
     const validUntil = shortDate(Date.now() + settings.quotes.validDays * DAY, company.timezone);
     const snapshot = (current.snapshot ?? {}) as { cadence?: string | null; outcome?: string };
     const ongoing = current.kind === "recurring" && snapshot.cadence ? { cents: current.visit.totalCents, cadence: snapshot.cadence } : null;
-    const body = quoteMessage(onRecord, await voiceOf(ctx, company, await fresh()), { service: quoteService(current), totalCents: quoteTotal(current), per: quotePer(current), estimate: (snapshot.outcome ?? current.visit.outcome) === "estimate", validUntil, depositCents: current.depositCents, ongoing });
+    const body = quoteMessage(onRecord, await voiceOf(ctx, company, await fresh()), { service: quoteService(current), totalCents: quoteTotal(current), per: quotePer(current), estimate: (snapshot.outcome ?? current.visit.outcome) === "estimate", validUntil, depositCents: current.depositCents, ongoing, lead: [answered, heard].filter(Boolean).join(" ") || null });
     await act({
       kind: "send_quote",
       channel,
-      subject: `${revised ? "Your updated quote" : "Your quote"} from ${company.name}`,
+      subject: `${revised ? "Your updated quote" : "Your quote"} from ${voice.company}`,
       body: revised ? body.replace("Your quote for", "Your updated quote for") : body,
       quoteId: current._id,
       summary: `Send ${first} ${revised ? "the updated" : "the"} quote: ${formatCents(quoteTotal(current))} for ${quoteService(current)}.`,

@@ -9,6 +9,8 @@ import { visitsInScope } from "../../lib/clientCare/context";
 import { CARE, entriesOf, isOpen, type Request } from "../../lib/clientCare/requests";
 import type { StepKind } from "../../lib/clientCare/schema";
 import { carryOut, prepareStep } from "../../lib/clientCare/steps";
+import { conversationState } from "../../lib/clientCare/workflows";
+import { asksIfAutomated, threadState, usableFirstName } from "../../lib/messaging/smsVoice";
 import { whenWords } from "../../lib/dispatch/workflow";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
 import { complaintOwnedBy } from "../../lib/workflows/ownership";
@@ -30,7 +32,14 @@ async function clientReview(ctx: ToolCtx, request: Request | null, words: string
   if (request.owner.kind === "member") return refuse(summary, "A person has this request.");
   const owned = permission && COMPLAINT_ACTIONS.has(permission) ? workflowHas(ctx, complaintOwnedBy(ctx.company, request), "acknowledges this complaint and keeps the client updated") : null;
   if (owned) return refuse(summary, owned);
-  const problem = await sendProblem(ctx, { channel: request.conversation.channel, to: request.conversation.address, recipient: { kind: "customer", id: request.customerId }, category: "operational", words });
+  const state = await conversationState(ctx, request, ctx.now);
+  const said = (await entriesOf(ctx, request)).filter((entry) => entry.kind === "received").at(-1);
+  const voice = {
+    ...(state.first ? { thread: "first" as const } : state.active && request.conversation.channel === "sms" ? { thread: "active" as const } : {}),
+    askedIfAutomated: said !== undefined && asksIfAutomated(said.text),
+    signedAs: ctx.company.clientCare?.signature,
+  };
+  const problem = await sendProblem(ctx, { channel: request.conversation.channel, to: request.conversation.address, recipient: { kind: "customer", id: request.customerId }, category: "operational", words, voice });
   if (problem) return refuse(summary, problem);
   return { summary, recipient: request.conversation.address, recipientOnRecord: isRunEntity(ctx.run, "careRequests", request._id) };
 }
@@ -87,6 +96,9 @@ export const CARE_TOOLS: AgentTool[] = [
           blocker: request.blocker ?? null,
           promised: request.promised ?? null,
           channel: request.conversation.channel,
+          /** first: say it is the company's assistant. active: no introduction. */
+          conversationIs: threadState(await conversationState(ctx, request, ctx.now)),
+          clientFirstName: usableFirstName(request.authority.name),
           conversation: entries.slice(-20).map((entry) => (entry.kind === "received" ? { kind: entry.kind, at: entry.at, untrusted: entry.text.slice(0, 1500) } : { kind: entry.kind, at: entry.at, text: entry.text.slice(0, 600) })),
           visits: visits.slice(0, 15).map((job) => ({ jobId: job._id, when: whenWords(job.startsAt, ctx.company.timezone), startsAt: job.startsAt, endsAt: job.endsAt, status: job.status })),
         },

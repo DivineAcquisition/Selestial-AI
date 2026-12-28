@@ -861,6 +861,7 @@ import type * as lib_messaging_policy from "../lib/messaging/policy.js";
 import type * as lib_messaging_provider from "../lib/messaging/provider.js";
 import type * as lib_messaging_recipientTime from "../lib/messaging/recipientTime.js";
 import type * as lib_messaging_resend from "../lib/messaging/resend.js";
+import type * as lib_messaging_smsVoice from "../lib/messaging/smsVoice.js";
 import type * as lib_messaging_telnyx from "../lib/messaging/telnyx.js";
 import type * as lib_messaging_telnyxAccount from "../lib/messaging/telnyxAccount.js";
 import type * as lib_messaging_throughput from "../lib/messaging/throughput.js";
@@ -2391,6 +2392,7 @@ declare const fullApi: ApiFromModules<{
   "lib/messaging/provider": typeof lib_messaging_provider;
   "lib/messaging/recipientTime": typeof lib_messaging_recipientTime;
   "lib/messaging/resend": typeof lib_messaging_resend;
+  "lib/messaging/smsVoice": typeof lib_messaging_smsVoice;
   "lib/messaging/telnyx": typeof lib_messaging_telnyx;
   "lib/messaging/telnyxAccount": typeof lib_messaging_telnyxAccount;
   "lib/messaging/throughput": typeof lib_messaging_throughput;
