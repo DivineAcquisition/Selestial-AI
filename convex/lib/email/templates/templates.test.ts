@@ -1,9 +1,13 @@
+import { existsSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
+import { AGENTS } from "../../statuses";
 import { action, renderEmail, safeAccent, TOKENS, webAddress } from "../kit";
 import { bookingConfirmationEmail, conversationEmail } from "./company";
 import { PREVIEWS, SAMPLE_BRAND } from "./gallery";
 import { activationEmail, agentApprovalEmail, securityEmail, weeklyDigestEmail, welcomeEmail } from "./platform";
+import { AGENT_FACES } from "./shared";
 
 const ORIGIN = "https://app.selestial.test";
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
@@ -125,6 +129,17 @@ describe("what the emails promise", () => {
     expect(mail.text).toContain("Visit: Standard clean");
     expect(mail.text).not.toContain("Approving lets it");
     expect(mail.text).toContain("Decide by: Wednesday, November 18 at 12:00 PM");
+  });
+});
+
+describe("an approval email", () => {
+  // Prospector was missing here, so an approval of its work threw as it was written and its email never went.
+  it("can be written for every agent, each with its own portrait", () => {
+    for (const agent of AGENTS) {
+      const mail = agentApprovalEmail({ origin: ORIGIN, companyName: "Alpha", role: "owner", agent, approvalId: "a1", summary: "Write to Oak Clinic", reason: "Ask first.", decideBy: Date.UTC(2026, 10, 18, 18), timezone: "America/Chicago" });
+      expect(mail.subject, agent).toMatch(/^\w+ needs your decision: Write to Oak Clinic$/);
+      expect(existsSync(`public/email/agents/${AGENT_FACES[agent].image}.png`), agent).toBe(true);
+    }
   });
 });
 
