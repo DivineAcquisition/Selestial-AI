@@ -36,6 +36,12 @@ export function groupAreas<T extends { section?: string | null; areaKey?: string
   return [...areas.values()];
 }
 
+/** Tells apart areas that share a name, by where each comes among them: "Restroom (2 of 3)". By area key; other areas are left out. */
+export function repeatedNames(areas: readonly Pick<Area<unknown>, "key" | "name">[]): Map<string, string> {
+  const same = (name: string) => areas.filter((area) => area.name.toLowerCase() === name.toLowerCase());
+  return new Map(areas.flatMap((area) => (same(area.name).length > 1 ? [[area.key, `${area.name} (${same(area.name).indexOf(area) + 1} of ${same(area.name).length})`] as const] : [])));
+}
+
 export type Totals = { total: number; done: number; skipped: number; left: number; /** Done and skipped with a reason. Never "done". */ reviewed: number };
 type Answered = { state: "pending" | "done" | "skipped"; skipReason?: string | null };
 
@@ -60,9 +66,8 @@ export const reviewedWords = (t: Totals): string => `${t.reviewed} of ${t.total}
 
 // ── Limits ──────────────────────────────────────────────────────────────────────────────────────────
 
-/** Tasks one saved checklist may have, and one visit may have once property and contract tasks are on it. */
+/** Tasks one saved checklist may have. A visit can hold more once property and contract tasks are on it. */
 export const TEMPLATE_TASKS = 200;
-export const VISIT_TASKS = 300;
 /** Areas on one checklist that can carry a rule of their own. */
 export const AREA_RULES = 40;
 /** Read this many so a visit issued before these limits, or grown since, is read whole. */

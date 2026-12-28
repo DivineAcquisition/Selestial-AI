@@ -7,6 +7,7 @@
  * A visit that wasn't priced from a published service, one already invoiced, or an add-on the service doesn't
  * publish is a person's to handle (or Sales', for a custom scope).
  */
+import { EXTRA_LINE } from "../checklist/customerScope";
 import { SCOPE_LIMIT } from "../booking/summary";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -109,7 +110,7 @@ export async function addExtra(ctx: MutationCtx, company: Doc<"companies">, job:
     moved = (await ctx.db.get(job._id))!;
   }
   const quoteId: Id<"serviceQuotes"> = await saveQuote(ctx, { companyId: company._id, service: base.service, version: base.version, quoteInput: input, result, purpose: "visit", actor, jobId: job._id });
-  const line = `Extra: ${offer.label}${offer.quantity > 1 ? ` × ${offer.quantity}` : ""}${offer.extraMinutes ? ` (adds about ${offer.extraMinutes} minutes)` : ""}`;
+  const line = `${EXTRA_LINE}${offer.label}${offer.quantity > 1 ? ` × ${offer.quantity}` : ""}${offer.extraMinutes ? ` (adds about ${offer.extraMinutes} minutes)` : ""}`;
   await ctx.db.patch(job._id, { priceCents: offer.newPriceCents, scope: `${moved.scope}\n${line}`.slice(0, SCOPE_LIMIT), serviceSnapshot: { ...moved.serviceSnapshot!, quoteId, priceSource: "quote" } });
   await recordEvent(ctx, { companyId: company._id, type: "job.extra_added", actor, subject: { table: "jobs", id: job._id }, data: { addOn: offer.addOnId, quantity: offer.quantity, extraCents: offer.extraCents, extraMinutes: offer.extraMinutes } });
   return { ok: true, detail: `Added ${offer.label} to the visit for ${money(offer.extraCents)}${offer.extraMinutes ? `, ${offer.extraMinutes} minutes longer; Dispatch asks the crew again for the longer visit` : ""}.` };

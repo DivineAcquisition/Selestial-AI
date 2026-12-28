@@ -12,6 +12,7 @@ import { accepted, dispatchTestEnv, setup } from "../tests/dispatchHarness";
 import { HOUR, JOB_END, JOB_START, NOW, TEST_LINK_SECRET } from "../tests/harness";
 import { homeSpec, publish, republish } from "../tests/salesHarness";
 import { api } from "./_generated/api";
+import { addExtra, priceExtra } from "./lib/clientCare/extras";
 import type { Id } from "./_generated/dataModel";
 import type { Spec } from "./lib/services/spec";
 
@@ -70,6 +71,26 @@ describe("the work a customer's visit link shows", () => {
     expect(await scopeOf(s, token)).toEqual(expected);
     const next = await book(DAY);
     expect(await scopeOf(s, await link(s, next))).toMatchObject({ areas: [{ name: "Kitchen", tasks: ["A shorter list"] }] });
+  });
+
+  it("keeps the list, and adds the extra, when a customer accepts one after booking", async () => {
+    const s = await setup();
+    const key = await publish(s.as, s.companyId, spec());
+    const jobId = await s.as.mutation(api.jobs.create, { companyId: s.companyId, ...s.place, serviceId: key, quoteInput: { bedrooms: 2, bathrooms: 1 }, startsAt: JOB_START, endsAt: JOB_END });
+    const token = await link(s, jobId);
+    const before = await scopeOf(s, token);
+    expect(before).toMatchObject({ kind: "list", added: [], excluded: ["Inside the oven", "Exterior windows"] });
+    await s.t.run(async (ctx) => {
+      const [company, job, member] = [(await ctx.db.get(s.companyId))!, (await ctx.db.get(jobId))!, (await ctx.db.query("members").first())!];
+      const priced = await priceExtra(ctx, job, "Interior windows");
+      if (!priced.ok) throw new Error(priced.why);
+      expect(await addExtra(ctx, company, job, "Interior windows", priced.offer, { kind: "member", memberId: member._id })).toMatchObject({ ok: true });
+    });
+    expect((await s.t.run((ctx) => ctx.db.get(jobId)))!.scope).toContain("Extra: Interior windows");
+    expect(await scopeOf(s, token)).toEqual({ ...before, added: ["Interior windows"] });
+    // Words a person adds are still theirs, not the service's, and are never shown.
+    await s.t.run(async (ctx) => ctx.db.patch(jobId, { scope: `${(await ctx.db.get(jobId))!.scope}\nExtra: watch the owner` }));
+    expect(await scopeOf(s, token)).toMatchObject({ kind: "summary", added: ["Interior windows"] });
   });
 
   it("holds nothing of the crew's: no instruction, answer, reason, photo, name, pay, way in or property note", async () => {
@@ -179,5 +200,27 @@ describe("a contract's visit", () => {
     const scope = await scopeOf(s, await link(s, day.jobId));
     expect(scope).toEqual({ kind: "list", areas: [{ name: "Offices", tasks: ["Empty trash"] }, { name: "Restrooms", tasks: ["Clean restrooms"] }, { name: "General", tasks: ["Clean glass"] }], added: [], excluded: ["Window exteriors"] });
     expect(JSON.stringify(scope)).not.toContain("Lobby doors");
+  });
+
+  it("follows a change to the contract: a zone taken off stops asking, and a new one asks as it would today", async () => {
+    const s = await commercialSetup();
+    const { as, companyId, t } = s;
+    const [template] = await as.query(api.dispatchOps.checklistTemplates, { companyId });
+    const zones = [{ id: "wc", name: "Restrooms" }, { id: "kit", name: "Kitchen" }];
+    await as.mutation(api.dispatchOps.setChecklistTemplate, { companyId, templateId: template.templateId, serviceType: template.serviceType, expectedVersion: 1, items: zones.map((zone) => ({ label: "Tidy", section: zone.name, areaId: zone.id })), areas: zones.map((zone) => ({ id: zone.id, photos: true, confirm: true })) });
+    const { setupId } = await accept(s, await draftFor(s, [{ key: "hq", propertyId: await property(s, "1 Main St"), matrix: SCOPE }]));
+    const planId = await begin(s, setupId, "hq");
+    const contract = (await as.query(api.commercialContracts.forSetup, { companyId, setupId }))!;
+    const rows = [...SCOPE.filter((row) => row.id !== "restrooms" && !row.extra), { id: "kitchen", task: "Clean kitchen", frequency: "each_visit" as const, zone: "Kitchen", recurrence: { kind: "every_visit" as const } }];
+    const { version } = await as.mutation(api.commercialContracts.proposeAmendment, { companyId, contractId: contract._id, siteKey: "hq", rows, effectiveFrom: "2027-04-12", reason: "The client asked" });
+    await as.mutation(api.commercialContracts.decideAmendment, { companyId, contractId: contract._id, version, approve: true, clientAgreed: "By email" });
+    const days = await shifts(s, planId);
+    const visit = (date: string) =>
+      t.run(async (ctx) => ({
+        areas: (await ctx.db.query("checklistAreas").collect()).filter((row) => row.jobId === days[date]!.jobId).map((row) => row.key),
+        items: (await ctx.db.query("checklistItems").collect()).filter((row) => row.jobId === days[date]!.jobId && row.areaKey).map((row) => [row.label, row.areaKey]),
+      }));
+    expect(await visit("2027-04-07")).toEqual({ areas: ["wc"], items: [["Clean restrooms", "wc"]] });
+    expect(await visit("2027-04-14")).toEqual({ areas: ["kit"], items: [["Clean kitchen", "kit"]] });
   });
 });

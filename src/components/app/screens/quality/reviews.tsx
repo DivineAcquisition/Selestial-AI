@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { EvidenceSections, Flag, OpenLink, QUALITY_PATH, RunSummary, useParam, type ReviewDetail } from "./shared";
+import { EvidenceSections, Flag, OpenLink, PHOTO_KIND_WORDS, QUALITY_PATH, RunSummary, useParam, type ReviewDetail } from "./shared";
 
 const OUTCOME_LOOK: Record<string, { icon: typeof CheckCircle2; tone: string; words: string }> = {
   met: { icon: CheckCircle2, tone: "text-success-foreground", words: "Met" },
@@ -113,7 +113,7 @@ export function ReviewBody({ reviewId }: { reviewId: Id<"qualityReviews"> }) {
           <h3 className="text-sm font-semibold text-strong">Photos</h3>
           <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">
             {review.photos.map((p) => <li key={p.id}>{p.url ? <a href={p.url} target="_blank" rel="noreferrer noopener">{/* eslint-disable-next-line @next/next/no-img-element -- a private, signed storage URL; nothing to optimize */}
-                      <img src={p.url} alt={`${p.kind} photo`} className="aspect-square w-full rounded-lg border border-border object-cover" loading="lazy" /></a> : null}<span className="text-2xs text-muted-foreground">{p.kind}</span></li>)}
+                      <img src={p.url} alt={`${p.kind} photo${p.of ? ` of ${p.of}` : ""}`} className="aspect-square w-full rounded-lg border border-border object-cover" loading="lazy" /></a> : null}<span className="text-2xs text-muted-foreground">{PHOTO_KIND_WORDS[p.kind]}{p.of ? `: ${p.of}` : ""}</span></li>)}
           </ul>
         </section>
       ) : null}
